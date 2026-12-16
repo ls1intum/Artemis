@@ -385,14 +385,13 @@ public class SandboxTestRepositoryService {
     }
 
     /**
-     * A sandbox commit is unprocessed if its processing did not complete and the builds of the head were not admitted, and either the commit is still
-     * recorded as pending or it is the head itself. A processing counts as complete once it returned, see {@link #PROCESSED_MAP}, which also covers Jenkins,
-     * whose builds leave no local trace until Jenkins reports back. The builds of the head count as admitted once the build of the solution, which then
-     * builds the template, too, reached the build queue, see {@link #buildsAdmitted}. A submission is no such evidence, because the processing saves it
-     * before it queues the builds and may fail in between. The pending entry covers a sandbox commit that others pushed on top of before its processing
-     * completed, as long as it is kept; once it is gone, e.g. after all nodes restarted or after {@link #PENDING_PROCESSING_TIME_TO_LIVE}, only the head is
-     * checked. Only the latest sandbox commit counts: once its processing completed, it built every earlier one, and the processing of the head builds it,
-     * too.
+     * A sandbox commit is unprocessed if its processing did not complete and the builds of the head were not admitted. A processing counts as complete
+     * once it returned, see {@link #PROCESSED_MAP}, which also covers Jenkins, whose builds leave no local trace until Jenkins reports back. The builds of
+     * the head count as admitted once the build of the solution, which then builds the template, too, reached the build queue, see {@link #buildsAdmitted}.
+     * A submission is no such evidence, because the processing saves it before it queues the builds and may fail in between. A sandbox commit that others
+     * pushed on top of counts, too, also once its pending entry is gone, e.g. after all nodes restarted: if the processing of the newer push failed as well,
+     * nothing built the change, and the processing of the head builds it. At worst a retry builds the head once more, e.g. with Jenkins after the record of
+     * the completed processing expired. Only the latest sandbox commit counts: once its processing completed, it built every earlier one.
      *
      * @return the latest sandbox commit up to the head, if its processing has not completed
      */
@@ -407,9 +406,7 @@ public class SandboxTestRepositoryService {
                     if (processingCompleted(exercise, commit.name())) {
                         return Optional.empty();
                     }
-                    boolean isHead = commit.name().equals(head);
-                    boolean pending = pendingProcessing().get(pendingProcessingKey(exercise, commit.name())) != null;
-                    return pending || isHead ? Optional.of(commit.name()) : Optional.empty();
+                    return Optional.of(commit.name());
                 }
             }
         }

@@ -328,6 +328,41 @@ class TestRepositoryFilesTest {
         assertUnsupported(UnsupportedReasonType.TEST_CLASS_WITHOUT_ARES, "de.example.OtherTest");
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = { "    @org.junit.jupiter.api.\\u0054est\n", "    // \\u000a@org.junit.jupiter.api.Test\n",
+            "    @org.junit.jupiter.api.Test\n    String s = \"\\u0022;\n" })
+    void aSourceThatJavaReadsDifferentlyThroughAUnicodeEscapeIsUnsupported(String escaped) throws IOException {
+        writeBuildFile();
+        writeTestClass("test/de/example/SortingTest.java", "de.example", "SortingTest");
+        // Java translates the escape first, so the method is a JUnit test that runs without the sandbox, or the rest of the source reads differently.
+        writeSource("test/de/example/OtherTest.java", "package de.example;\n\nclass OtherTest {\n\n" + escaped + "    void runs() {\n    }\n}\n");
+
+        assertUnsupported(UnsupportedReasonType.UNICODE_ESCAPE, "test/de/example/OtherTest.java");
+    }
+
+    @Test
+    void aUnicodeEscapeInTheTextOfALiteralIsRead() throws IOException {
+        writeBuildFile();
+        writeTestClass("test/de/example/SortingTest.java", "de.example", "SortingTest");
+        writeSource("test/de/example/Names.java", "package de.example;\n\nclass Names {\n\n    static final String NAME = \"Ren\\u00e9\";\n    char c = '\\u0041';\n}\n");
+
+        assertThat(evaluateFiles().unsupportedReasons()).isEmpty();
+    }
+
+    @Test
+    @Timeout(value = 5, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
+    void readsALongChainOfComposedTestAnnotationsQuickly() {
+        // Each annotation type carries the next one, and only the last carries the test annotation, so the chain is found from its end.
+        int length = 20_000;
+        StringBuilder chain = new StringBuilder("package de.example;\n\n");
+        for (int link = 0; link < length; link++) {
+            chain.append("@C").append(link + 1).append(" @interface C").append(link).append(" {}\n");
+        }
+        chain.append("@org.junit.jupiter.api.Test @interface C").append(length).append(" {}\n");
+
+        assertThat(ComposedTestAnnotations.find(List.of(chain.toString()))).hasSize(length + 1).contains("C0");
+    }
+
     @Test
     void aMarkerTheFileDeclaresItselfDoesNotRegisterAres() throws IOException {
         writeBuildFile();

@@ -1058,6 +1058,42 @@ class SandboxPolicyServiceTest {
     }
 
     @Test
+    void acceptsSplittingASubclassIfItsSuperclassOnlyAddedATestThatTheSubclassOverrides() throws Exception {
+        String moreSortingTestPath = "test/de/example/MoreSortingTest.java";
+        pushToTests(moreSortingTestPath, """
+                package de.example;
+
+                import org.junit.jupiter.api.Test;
+
+                @de.tum.cit.ase.ares.api.jupiter.Public
+                @de.tum.cit.ase.ares.api.Policy(value = "SecurityPolicy.yaml")
+                class MoreSortingTest extends SortingTest {
+
+                    @Test
+                    void testQuickSort() {
+                    }
+                }
+                """);
+        SandboxPoliciesDTO loaded = policyService.getPolicies(exercise());
+        List<String> testClasses = new ArrayList<>(loadedPolicy(loaded).testClasses());
+        if (!testClasses.contains("de.example.MoreSortingTest")) {
+            testClasses.add("de.example.MoreSortingTest");
+        }
+        // The superclass gets a test that the subclass overrides, so the subclass runs the same tests as before.
+        pushToTests(SORTING_TEST_PATH, SORTING_TEST.replace("    @Test\n    void testMergeSort() {\n    }",
+                "    @Test\n    void testMergeSort() {\n    }\n\n    @Test\n    void testQuickSort() {\n    }"));
+        List<String> split = new ArrayList<>(loaded.policies().getFirst().assignedTests());
+        // The subclass is assigned test by test, its inherited tests included.
+        split.remove("de.example.MoreSortingTest");
+        split.addAll(List.of("de.example.MoreSortingTest#testBubbleSort", "de.example.MoreSortingTest#testMergeSort", "de.example.MoreSortingTest#testQuickSort"));
+
+        policyService.save(exercise(), change(loaded, edited(withTestClasses(loadedPolicy(loaded), "SecurityPolicy.yaml", testClasses), split)), user);
+
+        // Saved without a conflict; every test of the subclass is assigned, so the class is assigned as a whole.
+        assertThat(policyService.getPolicies(exercise()).policies().getFirst().assignedTests()).contains("de.example.MoreSortingTest");
+    }
+
+    @Test
     void refusesTheCommitIfSomeonePushesWhileItIsPrepared() throws Exception {
         SandboxPoliciesDTO loaded = policyService.getPolicies(exercise());
         SandboxPolicyDocumentDTO changed = withFiles(loadedPolicy(loaded), List.of(LOGS));
@@ -1860,12 +1896,28 @@ class SandboxPolicyServiceTest {
     }
 
     @Test
+    void previewRefusesAChangeOfPoliciesThatChangedSinceTheyWereLoadedLikeTheSave() throws Exception {
+        SandboxPoliciesDTO loaded = policyService.getPolicies(exercise());
+        SandboxPolicyChangeDTO change = change(loaded, edited(withFiles(loadedPolicy(loaded), List.of(LOGS)), BOTH_CLASSES));
+        // Someone edits the policy, so the review would show a change of the edited policy, which the save refuses.
+        pushToTests(TestRepositoryFiles.POLICY_FILE_NAME, POLICY + "\n# Edited in the online editor\n");
+
+        assertThatExceptionOfType(ConflictException.class).isThrownBy(() -> policyService.preview(exercise(), change))
+                .satisfies(exception -> assertThat(exception.getErrorKey()).isEqualTo("sandboxPolicyChanged"));
+        // Changed back, the preview and the save render the change from the same policy again.
+        pushToTests(TestRepositoryFiles.POLICY_FILE_NAME, POLICY);
+        assertThat(policyService.preview(exercise(), change).files()).isNotEmpty();
+    }
+
+    @Test
     void previewCannotVerifyThePoliciesIfTheTestsRepositoryPinsNoVersion() throws Exception {
         SandboxPoliciesDTO loaded = policyService.getPolicies(exercise());
-        // The preview checks the policies against the head commit, whose build file no longer pins Ares.
+        // The preview checks the policies against the head commit, whose build file no longer pins Ares. A change that names no loaded commit is not
+        // checked against one, see previewRefusesAChangeOfPoliciesThatChangedSinceTheyWereLoadedLikeTheSave.
         pushToTests("build.gradle", "plugins {\n    id 'java'\n}\n");
+        SandboxPolicyChangeDTO change = change(loaded, edited(withFiles(loadedPolicy(loaded), List.of(LOGS)), BOTH_CLASSES));
 
-        SandboxPolicyPreviewDTO preview = policyService.preview(exercise(), change(loaded, edited(withFiles(loadedPolicy(loaded), List.of(LOGS)), BOTH_CLASSES)));
+        SandboxPolicyPreviewDTO preview = policyService.preview(exercise(), new SandboxPolicyChangeDTO(null, null, change.policies(), change.removedPolicyPaths()));
 
         assertThat(preview.frameworkVersion()).isNull();
         assertThat(preview.verdict()).isEqualTo(CompatibilityVerdict.UNVERIFIED);
