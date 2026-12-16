@@ -182,7 +182,19 @@ final class PolicyFileComments {
      */
     private static String key(String content) {
         int colon = content.indexOf(':');
-        return colon < 0 ? content : content.substring(0, colon).strip();
+        String key = colon < 0 ? content : content.substring(0, colon).strip();
+        // A quoted key, e.g. "regardingThreadCreations", is the same key as the bare one the writer writes.
+        if (colon >= 0 && (key.startsWith("\"") || key.startsWith("'"))) {
+            try {
+                if (SecurityPolicyYaml.newYaml().load(key) instanceof String parsed) {
+                    return parsed;
+                }
+            }
+            catch (YAMLException _) {
+                // Labeled as written.
+            }
+        }
+        return key;
     }
 
     private static boolean isCommentOrBlank(String line) {

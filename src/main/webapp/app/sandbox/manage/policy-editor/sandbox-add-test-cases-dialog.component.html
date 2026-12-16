@@ -104,6 +104,15 @@
                                 } @else if (locked) {
                                     <tumaet-ui-tag severity="secondary" size="sm" [value]="prefix + 'coveredBy' | artemisTranslate: { policy: lockedBy ?? '' }" />
                                 } @else {
+                                    @if (node.casesOnly && node.allSelected) {
+                                        <tumaet-ui-tag
+                                            severity="secondary"
+                                            size="sm"
+                                            [value]="prefix + 'casesOnlyTag' | artemisTranslate"
+                                            [tumAetUiTooltip]="prefix + 'casesOnly' | artemisTranslate"
+                                            data-testid="sandbox-add-test-cases-cases-only"
+                                        />
+                                    }
                                     <span class="sp-mut text-xs">{{ prefix + 'selectedOf' | artemisTranslate: { selected: node.selected, total: node.available.length } }}</span>
                                 }
                             </span>

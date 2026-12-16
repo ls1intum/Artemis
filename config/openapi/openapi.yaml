@@ -10616,6 +10616,9 @@ components:
         inheritedCases:
           type: array
           items: {type: string}
+        subclassCases:
+          type: array
+          items: {type: string}
     SandboxPolicySuggestion:
       type: object
       properties:

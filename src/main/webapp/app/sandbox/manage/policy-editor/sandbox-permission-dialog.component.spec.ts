@@ -256,7 +256,39 @@ describe('SandboxPermissionDialogComponent', () => {
         comp.host.set(host);
         comp.portText.set('80');
         handlers.setNetworkAction('open', true);
-        expect(comp.problem()).not.toBe(PROBLEM + 'hostFormat');
+        expect(comp.problem()).toBeUndefined();
+    });
+
+    it.each(['data/*.csv', '${TYPO}/report.txt', '${PROJECT_ROOT'])('refuses the path %s, whose pattern Ares does not accept', (path) => {
+        open('files');
+        comp.path.set(path);
+        handlers.setFileAction('read', true);
+        expect(comp.problem()).toBe(PROBLEM + 'pathPattern');
+    });
+
+    it.each(['*', '${PROJECT_ROOT}/report.txt', '${java.io.tmpdir}/out', '"data/.. "'])('accepts the path %s', (path) => {
+        open('files');
+        comp.path.set(path);
+        handlers.setFileAction('read', true);
+        expect(comp.problem()).toBeUndefined();
+    });
+
+    it('refuses an entry longer than Ares reads, and accepts one of exactly that length', () => {
+        open('files');
+        handlers.setFileAction('read', true);
+        comp.path.set('a'.repeat(1025));
+        expect(comp.problem()).toBe(PROBLEM + 'tooLong');
+        comp.path.set('a'.repeat(1024));
+        expect(comp.problem()).toBeUndefined();
+
+        open('packages');
+        comp.packageName.set('a'.repeat(1025));
+        expect(comp.problem()).toBe(PROBLEM + 'tooLong');
+
+        open('threads');
+        comp.maxThreadsText.set('2');
+        comp.threadClass.set('a'.repeat(1025));
+        expect(comp.problem()).toBe(PROBLEM + 'tooLong');
     });
 
     it('keeps a quoted path with a comma as one path, so the row grants exactly that file', () => {

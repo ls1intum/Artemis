@@ -1,6 +1,7 @@
 package de.tum.cit.aet.artemis.sandbox.util;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
 import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException;
 
 import java.util.Map;
@@ -519,6 +520,54 @@ class AresPolicyAnnotationsTest {
     }
 
     @Test
+    void doesNotCopyAWithinPathThatIsNoStringLiteralIntoAMethodAnnotation() {
+        // A constant could mean another field inside the class than at its annotation, e.g. a field of the class instead of a static import.
+        String source = TEST_CLASS.replace("@Policy(value = \"SecurityPolicy.yaml\", withinPath = \"test\")", "@Policy(value = \"SecurityPolicy.yaml\", withinPath = ROOT)");
+        assertThat(source).isNotEqualTo(TEST_CLASS);
+
+        assertThatExceptionOfType(AresPolicyAnnotations.UncopyableWithinPathException.class)
+                .isThrownBy(() -> AresPolicyAnnotations.assign("test/de/example/SortingTest.java", source, null, Map.of("testBubbleSort", "Stress.yaml"), Set.of()));
+        // Assigning the class as a whole adds no method annotation.
+        assertThat(AresPolicyAnnotations.assign("test/de/example/SortingTest.java", source, "Stress.yaml", Map.of(), Set.of())).contains("withinPath = ROOT");
+    }
+
+    @Test
+    void keepsACommentBetweenTheNameAndTheArgumentsOfARewrittenAnnotation() {
+        String source = TEST_CLASS.replace("@Policy(value = \"Old.yaml\", withinPath = \"test\")", "@Policy /* why */ (\"P.yaml\")");
+        String lineComment = TEST_CLASS.replace("@Policy(value = \"Old.yaml\", withinPath = \"test\")", "@Policy // why\n(\"P.yaml\")");
+
+        assertThat(AresPolicyAnnotations.assign("test/de/example/SortingTest.java", source, "Q.yaml", Map.of(), Set.of())).contains("@Policy /* why */ (\"Q.yaml\")");
+        assertThat(AresPolicyAnnotations.assign("test/de/example/SortingTest.java", lineComment, null, Map.of(), Set.of()))
+                .contains("@Policy // why\n()\n    @Test\n    void testMergeSort()");
+    }
+
+    @Test
+    void aNewMethodAnnotationIsQualifiedAlsoWhereAnInheritedTypeCouldShadowItsName() {
+        // The superclass in another file may declare an annotation type named Policy, which the analysis of this file cannot see.
+        String source = """
+                package de.example;
+
+                import de.tum.cit.ase.ares.api.Policy;
+
+                @Policy("P.yaml")
+                class SortingTest extends Helper {
+
+                    @org.junit.jupiter.api.Test
+                    void runs() {
+                    }
+
+                    @org.junit.jupiter.api.Test
+                    void stays() {
+                    }
+                }
+                """;
+
+        String assigned = AresPolicyAnnotations.assign("test/de/example/SortingTest.java", source, null, Map.of("runs", "Q.yaml"), Set.of());
+
+        assertThat(assigned).contains("    @de.tum.cit.ase.ares.api.Policy(value = \"Q.yaml\")\n    @org.junit.jupiter.api.Test\n    void runs()");
+    }
+
+    @Test
     void aNewMethodAnnotationIsQualifiedWhereAnAnnotationOfTheClassShadowsItsName() {
         String source = """
                 package de.example;
@@ -564,7 +613,7 @@ class AresPolicyAnnotationsTest {
                 Map.of("testBubbleSort", "Stress.yaml", "testMergeSort", "SecurityPolicy.yaml"), Set.of());
 
         assertThat(assigned).contains("@Public\n@Policy(withinPath = \"test\")\nclass SortingTest {")
-                .contains("    @Policy(value = \"Stress.yaml\", withinPath = \"test\")\n    @Test\n    void testBubbleSort()")
+                .contains("    @de.tum.cit.ase.ares.api.Policy(value = \"Stress.yaml\", withinPath = \"test\")\n    @Test\n    void testBubbleSort()")
                 .contains("    @Policy(value = \"SecurityPolicy.yaml\", withinPath = \"test\")\n    @Test\n    void testMergeSort()")
                 .contains("    }\n\n    @Test\n    void testQuickSort()");
         AresTestSources.TypeDeclaration type = AresTestSources.analyze("test/de/example/SortingTest.java", assigned).topLevelTypes().getFirst();
@@ -590,7 +639,8 @@ class AresPolicyAnnotationsTest {
         String assigned = AresPolicyAnnotations.assign("test/de/example/SortingTest.java", source, null, methods, Set.of());
         String wholeClass = AresPolicyAnnotations.assign("test/de/example/SortingTest.java", source, "Stress.yaml", Map.of(), Set.of());
 
-        assertThat(assigned).contains("    @Policy(value = \"Stress.yaml\", withinPath = \"test\")\r    @Test\r    void testBubbleSort()").doesNotContain("\n");
+        assertThat(assigned).contains("    @de.tum.cit.ase.ares.api.Policy(value = \"Stress.yaml\", withinPath = \"test\")\r    @Test\r    void testBubbleSort()")
+                .doesNotContain("\n");
         // Removing the annotation of testMergeSort removes its whole line, as in a file with line feeds.
         String expected = AresPolicyAnnotations.assign("test/de/example/SortingTest.java", TEST_CLASS, "Stress.yaml", Map.of(), Set.of()).replace("\n", "\r");
         assertThat(wholeClass).isEqualTo(expected);

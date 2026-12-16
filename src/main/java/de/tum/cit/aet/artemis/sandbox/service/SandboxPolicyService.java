@@ -287,7 +287,7 @@ public class SandboxPolicyService {
         if (TestRepositoryCommitFiles.liesBelowAFile(repository, tree, path, deleted)) {
             throw PolicyChangeRules.invalidPath(path, "lies below a file of the tests repository.");
         }
-        return new SandboxPolicyPreviewDTO.FileDTO(path, previousPath, before, PolicyDocuments.render(policy.document(), before));
+        return new SandboxPolicyPreviewDTO.FileDTO(path, previousPath, before, PolicyChangeRules.requireReadableSize(path, PolicyDocuments.render(policy.document(), before)));
     }
 
     /**

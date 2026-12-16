@@ -378,6 +378,8 @@
                         "pathRequired": "Enter a path.",
                         "pathCharacters": "A path cannot contain a line break or a NUL character.",
                         "pathParent": "A path cannot contain a .. part, which leads out of its directory.",
+                        "pathPattern": "A path can only be * as a whole, and the only placeholders it can name are ${PROJECT_ROOT}, ${java.home}, ${user.home} and ${java.io.tmpdir}.",
+                        "tooLong": "An entry can be at most 1024 characters long.",
                         "hostRequired": "Enter a host name or IP address without spaces.",
                         "hostFormat": "Enter *, localhost, an IP address or a DNS name such as example.org.",
                         "portRange": "Enter a port between 0 and 65535.",
@@ -444,7 +446,8 @@
                         "casesUnknown": "Artemis cannot load the test cases of {{ testClass }}, which keeping the removal needs. You can also choose them under Add Test Cases.",
                         "groupRemoved": "{{ testCases }} of {{ testClass }} share a name or are inherited in the newer version, so they use the policy of its class annotation, which removing any of them would change. Keep all test cases.",
                         "keepsClassPolicy": "In the newer version, {{ testCases }} of {{ testClass }} share a name or are inherited, so its class annotation keeps this policy, which {{ removed }} would then keep as well. Keep all test cases, or assign {{ removed }} to another policy first.",
-                        "groupOwnedElsewhere": "{{ testCases }} of {{ testClass }} share a name or are inherited in the newer version, so they use the policy of its class annotation together, but {{ policy }} already assigns some of them. Assign all of them to one policy first."
+                        "groupOwnedElsewhere": "{{ testCases }} of {{ testClass }} share a name or are inherited in the newer version, so they use the policy of its class annotation together, but {{ policy }} already assigns some of them. Assign all of them to one policy first.",
+                        "runBySubclasses": "Other test classes extend {{ testClass }} and run {{ testCases }} with its annotations, so its test cases cannot be assigned one by one. Keep all test cases."
                     }
                 },
                 "assign": {
@@ -466,9 +469,11 @@
                     "switchedOff": "The sandbox is deactivated for this class, so its test cases cannot use a policy.",
                     "switchedOffCase": "This test case cannot be assigned: its own @Policy annotation deactivates the sandbox.",
                     "switchedOffTag": "Sandbox deactivated",
+                    "casesOnlyTag": "Only these test cases",
+                    "casesOnly": "The sandbox is deactivated for another test case of this class, so the checked test cases are captured one by one, not the class as a whole. A test case added to the class later does not use this policy.",
                     "willBeAdded": "Will be added",
                     "willBeRemoved": "Will be removed",
-                    "hint": "A fully checked class is captured as a whole; otherwise only the checked test cases are.",
+                    "hint": "A fully checked class is captured as a whole, unless the sandbox is deactivated for one of its test cases; otherwise only the checked test cases are.",
                     "selectAll": "Select All Unconnected Test Cases ({{ count }})",
                     "noChanges": "No changes",
                     "apply": "Apply",
