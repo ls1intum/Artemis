@@ -82,23 +82,6 @@ if (prebuiltWebappDir.exists()) {
         inputs.dir("src/main/webapp/")
             .withPropertyName("webapp-source-dir")
             .withPathSensitivity(PathSensitivity.RELATIVE)
-        inputs.files(tumAetUiRuntimeSources)
-            .withPropertyName("tum-aet-ui-source-dir")
-            .withPathSensitivity(PathSensitivity.RELATIVE)
-        inputs.files(
-            "packages/tum-aet-ui/package.json",
-            "packages/tum-aet-ui/tsconfig.base.json",
-            "packages/tum-aet-ui/tsconfig.lib.json",
-            "packages/tum-aet-ui/tsconfig.lib.prod.json",
-            "packages/tum-aet-ui/tailwind.css",
-            "packages/tum-aet-ui/tailwind-theme.css",
-            "packages/tum-aet-ui/themes.css",
-            "packages/tum-aet-ui/build-styles.mjs",
-            "packages/tum-aet-ui/check-styles.mjs",
-            "packages/tum-aet-ui/write-entry-stubs.mjs",
-        )
-            .withPropertyName("tumaet-ui-build-config")
-            .withPathSensitivity(PathSensitivity.RELATIVE)
         outputs.dir(webappBuildDir).withPropertyName("webapp-build-dir")
         args = ["run", "webapp:prod"]
         environment = [APP_VERSION: project.version]
