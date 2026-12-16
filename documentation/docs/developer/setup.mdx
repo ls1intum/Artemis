@@ -2,7 +2,7 @@
 id: setup
 title: Setup Guide
 sidebar_label: Setup Guide
-last_reviewed: 2026-11-14
+last_reviewed: 2026-11-29
 ---
 
 import TumLiveVideo from "../../src/components/TumLiveVideo/TumLiveVideo";
@@ -74,12 +74,14 @@ Before installing Artemis, install and configure the following dependencies:
 
    We migrated from npm to pnpm to get deterministic, content-addressable installs (faster cold installs locally and in CI, byte-identical `node_modules` across machines, stricter override semantics, and patch application via `pnpm.patchedDependencies` instead of a `postinstall` `patch-package` step).
 
-5. **Graphviz (Optional, but Recommended for Production Setups)**
-   Install from [Graphviz](https://www.graphviz.org/download/) to enable graph generation in exercise descriptions.
+5. **Diagram renderer**. Exercise diagrams and Hyperion problem-statement validation use a companion service.
+   Start it for a host JVM from the repository root.
 
-<Callout variant={CalloutVariant.warning}>
-    Missing Graphviz in production may cause rendering errors for exercise descriptions.
-</Callout>
+   ```bash
+   docker compose --env-file .env -f deployment/docker/plantuml-local.yml up -d --build --wait
+   ```
+
+   The default renderer URL is `http://localhost:8079`. See [Deploy the diagram renderer](/admin/production-setup/diagram-renderer) for VM and cluster setups.
 
 ### IDE Setup
 

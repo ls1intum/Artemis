@@ -1,6 +1,9 @@
 package de.tum.cit.aet.artemis.exercise;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.client.match.MockRestRequestMatchers.jsonPath;
+import static org.springframework.test.web.client.match.MockRestRequestMatchers.requestTo;
+import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -21,9 +24,11 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.security.test.context.support.WithMockUser;
+import org.springframework.test.web.client.MockRestServiceServer;
 
 import tools.jackson.databind.json.JsonMapper;
 
+import de.tum.cit.aet.artemis.core.connector.MockRestClientServers;
 import de.tum.cit.aet.artemis.core.util.FilePathConverter;
 import de.tum.cit.aet.artemis.exercise.dto.ProblemStatementRenderRequestDTO;
 import de.tum.cit.aet.artemis.exercise.dto.RenderedProblemStatementDTO;
@@ -42,8 +47,14 @@ class ProblemStatementRenderingIntegrationTest extends AbstractSpringIntegration
     @Autowired
     private JsonMapper objectMapper;
 
+    @Autowired
+    private MockRestClientServers servers;
+
+    private MockRestServiceServer renderer;
+
     @BeforeEach
     void setUp() {
+        renderer = servers.serverOf("plantUmlRestClient");
         userUtilService.addUsers(TEST_PREFIX, 1, 1, 1, 1);
     }
 
@@ -51,6 +62,22 @@ class ProblemStatementRenderingIntegrationTest extends AbstractSpringIntegration
     void cleanUpFixtureImage() throws IOException {
         Path fixturePath = FilePathConverter.getMarkdownFilePath().resolve(FIXTURE_IMAGE_NAME);
         Files.deleteIfExists(fixturePath);
+    }
+
+    @AfterEach
+    void verifyRendererCalls() {
+        try {
+            renderer.verify();
+        }
+        finally {
+            renderer.reset();
+        }
+    }
+
+    private void expectDiagram(String source, boolean dark) {
+        String svg = "<svg xmlns=\"http://www.w3.org/2000/svg\"><text>Rendered diagram</text><script>alert(1)</script></svg>";
+        renderer.expect(requestTo("http://plantuml.invalid/render/svg")).andExpect(jsonPath("$.source").value(source)).andExpect(jsonPath("$.dark").value(dark))
+                .andRespond(withSuccess(svg, MediaType.parseMediaType("image/svg+xml")));
     }
 
     // --- Basic rendering ---
@@ -328,10 +355,11 @@ class ProblemStatementRenderingIntegrationTest extends AbstractSpringIntegration
     @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
     void shouldInlineSvg() throws Exception {
         var body = new ProblemStatementRenderRequestDTO("@startuml\n!pragma layout smetana\nclass A\n@enduml", null, null, "en", false, true, null, null);
+        expectDiagram(body.markdown(), false);
 
         RenderedProblemStatementDTO result = request.postWithResponseBody(POST_URL, body, RenderedProblemStatementDTO.class, HttpStatus.OK);
 
-        assertThat(result.html()).contains("<svg");
+        assertThat(result.html()).contains("<svg", "Rendered diagram");
         // Document contains legitimate <script> tags (interactive JS), so only check SVG doesn't contain scripts
         assertThat(result.html()).doesNotContain("<script>alert");
     }
@@ -342,10 +370,10 @@ class ProblemStatementRenderingIntegrationTest extends AbstractSpringIntegration
         var testResults = List.of(new TestFeedbackInputDTO(42L, "testSort", true, null, 1.0));
         var body = new ProblemStatementRenderRequestDTO("@startuml\n!pragma layout smetana\nclass A\n<color:testsColor(<testid>42</testid>)>colored</color>\n@enduml", testResults,
                 null, "en", false, true, null, null);
+        expectDiagram(body.markdown().replace("testsColor(<testid>42</testid>)", "green"), false);
 
         RenderedProblemStatementDTO result = request.postWithResponseBody(POST_URL, body, RenderedProblemStatementDTO.class, HttpStatus.OK);
 
-        // Assert the color was resolved (not that PlantUML rendered successfully — that's timing-dependent)
         assertThat(result.html()).doesNotContain("testsColor");
     }
 
@@ -355,6 +383,7 @@ class ProblemStatementRenderingIntegrationTest extends AbstractSpringIntegration
         var testResults = List.of(new TestFeedbackInputDTO(1L, "testClass[Vehicle]", true, null, 1.0));
         var body = new ProblemStatementRenderRequestDTO("@startuml\n!pragma layout smetana\nabstract class Vehicle <<abstract>> #text:testsColor(testClass[Vehicle]) {\n}\n@enduml",
                 testResults, null, "en", false, true, null, null);
+        expectDiagram(body.markdown().replace("testsColor(testClass[Vehicle])", "green"), false);
 
         RenderedProblemStatementDTO result = request.postWithResponseBody(POST_URL, body, RenderedProblemStatementDTO.class, HttpStatus.OK);
 
@@ -367,6 +396,7 @@ class ProblemStatementRenderingIntegrationTest extends AbstractSpringIntegration
         var testResults = List.of(new TestFeedbackInputDTO(1L, "testClass[Car]", false, null, 0.0));
         var body = new ProblemStatementRenderRequestDTO("@startuml\n!pragma layout smetana\nVehicle <|-- Car #testsColor(testClass[Car])\n@enduml", testResults, null, "en", false,
                 true, null, null);
+        expectDiagram(body.markdown().replace("testsColor(testClass[Car])", "red"), false);
 
         RenderedProblemStatementDTO result = request.postWithResponseBody(POST_URL, body, RenderedProblemStatementDTO.class, HttpStatus.OK);
 
@@ -392,10 +422,11 @@ class ProblemStatementRenderingIntegrationTest extends AbstractSpringIntegration
     @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
     void shouldRenderPlantUmlWithDarkTheme() throws Exception {
         var body = new ProblemStatementRenderRequestDTO("@startuml\n!pragma layout smetana\nclass A\n@enduml", null, null, "en", true, true, null, null);
+        expectDiagram(body.markdown(), true);
 
         RenderedProblemStatementDTO result = request.postWithResponseBody(POST_URL, body, RenderedProblemStatementDTO.class, HttpStatus.OK);
 
-        assertThat(result.html()).contains("<svg");
+        assertThat(result.html()).contains("<svg", "Rendered diagram");
         assertThat(result.html()).doesNotContain("#FFFFFF");
     }
 
@@ -572,7 +603,11 @@ class ProblemStatementRenderingIntegrationTest extends AbstractSpringIntegration
     void shouldLimitPlantUmlDiagrams() throws Exception {
         StringBuilder markdown = new StringBuilder();
         for (int i = 0; i < 11; i++) {
-            markdown.append("@startuml\n!pragma layout smetana\nclass C").append(i).append("\n@enduml\n\n");
+            String source = "@startuml\n!pragma layout smetana\nclass C" + i + "\n@enduml";
+            markdown.append(source).append("\n\n");
+            if (i < 10) {
+                expectDiagram(source, false);
+            }
         }
         var body = new ProblemStatementRenderRequestDTO(markdown.toString(), null, null, "en", false, true, null, null);
 

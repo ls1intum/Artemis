@@ -37,6 +37,8 @@ artemis:
         engine-path: ${JPLAG_ENGINE_PATH:artemis-jplag}
         engine-max-heap: ${JPLAG_ENGINE_MAX_HEAP:2g}
         timeout: ${JPLAG_TIMEOUT_SECONDS:3600}s
+    plantuml:
+        url: http://localhost:8079
     cache:
         time-to-live-seconds: 3600
     course-home:
