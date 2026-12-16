@@ -42,6 +42,7 @@ import {
 
 const ACTIVATE_CONFIRMATION_KEY = 'sandboxActivateConfirmation';
 const DEACTIVATE_CONFIRMATION_KEY = 'sandboxDeactivateConfirmation';
+const UPGRADE_CONFIRMATION_KEY = 'sandboxUpgradeConfirmation';
 
 /**
  * The sandbox card of an existing Java programming exercise, shown in the advanced mode of its edit form.
@@ -81,6 +82,7 @@ export class SandboxConfigurationCardComponent {
     protected readonly SandboxCardStatus = SandboxCardStatus;
     protected readonly ACTIVATE_CONFIRMATION_KEY = ACTIVATE_CONFIRMATION_KEY;
     protected readonly DEACTIVATE_CONFIRMATION_KEY = DEACTIVATE_CONFIRMATION_KEY;
+    protected readonly UPGRADE_CONFIRMATION_KEY = UPGRADE_CONFIRMATION_KEY;
     protected readonly faQuestionCircle = faQuestionCircle;
     protected readonly faCircleNotch = faCircleNotch;
     protected readonly faTriangleExclamation = faTriangleExclamation;
@@ -184,6 +186,10 @@ export class SandboxConfigurationCardComponent {
     private readonly activationDetails = viewChild('activationDetails', { read: TemplateRef });
     /** What deactivating switches off, shown below the confirmation text. */
     private readonly deactivationDetails = viewChild('deactivationDetails', { read: TemplateRef });
+    /** What to check before the exercise moves to a newer Ares version, shown below the confirmation text. */
+    private readonly upgradeDetails = viewChild('upgradeDetails', { read: TemplateRef });
+    /** True while the confirmation of a move to a newer Ares version is open. */
+    private readonly upgradePending = signal(false);
     /** True when loading the configuration failed, so the card shows a load error and Retry instead of a misleading INACTIVE state. */
     readonly loadFailed = signal(false);
     /** True while the configuration loads. Keeps the controls disabled until it settles, so an early toggle cannot be overwritten by a late load. */
@@ -196,6 +202,8 @@ export class SandboxConfigurationCardComponent {
     private readonly pendingVersion = signal<string | undefined>(undefined);
     /** The version the select shows: the one awaiting confirmation, otherwise the one the card state pins. */
     readonly selectedVersion = computed(() => this.pendingVersion() ?? this.state().frameworkVersion);
+    /** What to check before the exercise moves to the version awaiting confirmation, or else to the version an activation pins. */
+    protected readonly pendingUpgradeNotes = computed(() => this.upgradeNotesFor(this.pendingVersion() ?? this.activationVersion()));
 
     readonly isActive = computed(() => this.status() === SandboxCardStatus.CONFIGURED);
     /** Loading or a change in flight: the spinner shows and the controls are locked, so nothing acts on a state that is not loaded or settled yet. */
@@ -374,6 +382,11 @@ export class SandboxConfigurationCardComponent {
             this.confirmationService.close(DEACTIVATE_CONFIRMATION_KEY);
             this.deactivationPending.set(false);
         }
+        if (this.upgradePending()) {
+            this.confirmationService.close(UPGRADE_CONFIRMATION_KEY);
+            this.upgradePending.set(false);
+            this.pendingVersion.set(undefined);
+        }
     }
 
     /** Whether a change of the shown exercise is still running. A failed change stays in {@link pendingOperation} only so that Retry can re-run it. */
@@ -476,9 +489,12 @@ export class SandboxConfigurationCardComponent {
         }
     }
 
-    /** MISCONFIGURED: activating again writes the missing policy files with the selected version. */
+    /** MISCONFIGURED: activating again writes the missing policy files with the selected version, after confirming what a newer version needs. */
     onRepair(): void {
-        this.activate();
+        const version = this.activationVersion();
+        if (version) {
+            this.confirmUpgrade(version, () => this.activate());
+        }
     }
 
     /** Switching the sandbox off, or Deactivate in MISCONFIGURED: switches the policies off after confirmation. */
@@ -498,16 +514,65 @@ export class SandboxConfigurationCardComponent {
         if (this.isMisconfigured()) {
             // Repairing activates with the chosen version, which checks the policy against that version: a policy that only the pinned version refuses
             // becomes usable, and Repair may be disabled exactly then, so a version picked here must not stay a local, unsaved choice.
-            this.runActivation(exerciseId, newVersion);
+            this.confirmUpgrade(newVersion, () => this.runActivation(exerciseId, newVersion));
         } else if (this.status() === SandboxCardStatus.ERROR && this.failedActivation()) {
             // The failed activation left the repository unchanged, so the sandbox is still off: activating with the chosen version turns it on, which the
             // instructor confirms like the switch. The server pins the chosen version only if the activation succeeds.
             this.confirmActivation(newVersion);
         } else if (this.isActive()) {
-            this.runOperation({ status: SandboxCardStatus.GENERATING, frameworkVersion: newVersion }, () =>
-                this.sandboxApi.updateFrameworkVersion(exerciseId, { frameworkVersion: newVersion }),
+            this.confirmUpgrade(newVersion, () =>
+                this.runOperation({ status: SandboxCardStatus.GENERATING, frameworkVersion: newVersion }, () =>
+                    this.sandboxApi.updateFrameworkVersion(exerciseId, { frameworkVersion: newVersion }),
+                ),
             );
         }
+    }
+
+    /**
+     * @param version an Ares version
+     * @returns what to check before the exercise moves to it from the pinned version, as the server reports it; empty for an older version or without notes
+     */
+    private upgradeNotesFor(version: string | undefined): string[] {
+        return version ? (this.state().upgradeNotes?.[version] ?? []) : [];
+    }
+
+    /**
+     * A newer Ares version may need changes to the policies, e.g. a permission it no longer grants implicitly. Before the exercise moves to a version with
+     * such notes, the instructor confirms them; cancelling leaves everything as it was and the select shows the pinned version again. Without notes, the
+     * change runs right away. The activation confirmation shows the notes itself, so it does not ask twice.
+     *
+     * @param version the version the exercise moves to
+     * @param proceed the change that moves it
+     */
+    private confirmUpgrade(version: string, proceed: () => void): void {
+        if (this.upgradeNotesFor(version).length === 0) {
+            proceed();
+            return;
+        }
+        const visit = this.visit;
+        this.upgradePending.set(true);
+        this.pendingVersion.set(version);
+        this.confirmationService.confirm({
+            key: UPGRADE_CONFIRMATION_KEY,
+            header: this.translateService.instant('artemisApp.sandbox.upgradeConfirmation.header', { version }),
+            message: this.translateService.instant('artemisApp.sandbox.upgradeConfirmation.message'),
+            details: this.upgradeDetails(),
+            acceptLabel: this.translateService.instant('artemisApp.sandbox.upgradeConfirmation.confirm'),
+            rejectLabel: this.translateService.instant('entity.action.cancel'),
+            acceptSeverity: 'warn',
+            accept: () => {
+                this.upgradePending.set(false);
+                this.pendingVersion.set(undefined);
+                // The card may have been reused for another exercise while the confirmation was open; never change the new one unasked.
+                if (visit === this.visit) {
+                    proceed();
+                }
+            },
+            reject: () => {
+                this.upgradePending.set(false);
+                this.pendingVersion.set(undefined);
+            },
+        });
     }
 
     /**
