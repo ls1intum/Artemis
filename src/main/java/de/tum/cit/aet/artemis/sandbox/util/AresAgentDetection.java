@@ -1,10 +1,7 @@
 package de.tum.cit.aet.artemis.sandbox.util;
 
-import java.util.ArrayDeque;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.Comparator;
-import java.util.Deque;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -97,7 +94,7 @@ public final class AresAgentDetection {
     private static final int MAX_GRADLE_STATEMENTS = 4096;
 
     /** The longest statement the detection reads; a longer one is cut there, which can only make it miss an agent. */
-    private static final int MAX_STATEMENT_LENGTH = 4000;
+    static final int MAX_STATEMENT_LENGTH = 4000;
 
     /**
      * A call that passes arguments to a JVM that Gradle starts, e.g. {@code jvmArgs "-javaagent:..."} or {@code jvmArgs += [...]}, or a use of these arguments,
@@ -250,7 +247,7 @@ public final class AresAgentDetection {
         if (calls.size() > MAX_GRADLE_CALLS || interfaces.size() > MAX_GRADLE_DECLARATIONS || testTasks.isEmpty()) {
             return List.of();
         }
-        GradleBuild build = new GradleBuild(code, strings, Braces.of(code, strings), argumentProviders(code, strings, interfaces));
+        GradleBuild build = new GradleBuild(code, strings, GradleBraces.of(code, strings), argumentProviders(code, strings, interfaces));
         List<Effect> effects = new ArrayList<>();
         for (MatchResult call : calls) {
             Optional<Effect> effect = effectOf(build, testTasks.get(), call);
@@ -271,7 +268,7 @@ public final class AresAgentDetection {
         /** For each character of the build file whether it belongs to a string. */
         private final boolean[] strings;
 
-        private final Braces braces;
+        private final GradleBraces braces;
 
         /** The argument provider classes of the build file. */
         private final List<MatchResult> providers;
@@ -279,7 +276,7 @@ public final class AresAgentDetection {
         /** The variables that hold an instance of each provider class, see {@link AresAgentDetection#providerHolders}; read once a call registers a provider. */
         private Map<String, Set<String>> holders;
 
-        private GradleBuild(String code, boolean[] strings, Braces braces, List<MatchResult> providers) {
+        private GradleBuild(String code, boolean[] strings, GradleBraces braces, List<MatchResult> providers) {
             this.code = code;
             this.strings = strings;
             this.braces = braces;
@@ -294,7 +291,7 @@ public final class AresAgentDetection {
             return strings;
         }
 
-        Braces braces() {
+        GradleBraces braces() {
             return braces;
         }
 
@@ -389,7 +386,7 @@ public final class AresAgentDetection {
      * configures, passes an empty file, so its agent does not count. An agent that does not take its file through a property, e.g. one that names the
      * configuration itself, is the same for every instance. Which file the property takes is checked later, see {@link #takesFileFrom}.
      */
-    private static boolean configuresItsFile(String code, boolean[] strings, Braces braces, String agent, ProviderInstance instance) {
+    private static boolean configuresItsFile(String code, boolean[] strings, GradleBraces braces, String agent, ProviderInstance instance) {
         Matcher interpolation = INTERPOLATION.matcher(agent);
         if (!interpolation.find()) {
             return true;
@@ -400,7 +397,7 @@ public final class AresAgentDetection {
         }
         String property = variable.group(1);
         int classStart = instance.provider().end();
-        int classEnd = endOfBlock(code, strings, classStart);
+        int classEnd = GradleBraces.endOfBlock(code, strings, classStart);
         Matcher identifier = IDENTIFIER.matcher(code);
         int occurrences = 0;
         while (identifier.find()) {
@@ -529,63 +526,14 @@ public final class AresAgentDetection {
     }
 
     /**
-     * The blocks of a build file, computed once in linear time, so that the blocks around each call need not be searched from the start of the file again.
-     */
-    static final class Braces {
-
-        /** For each offset, the brace of the innermost block that is open there, or -1. */
-        private final int[] innermost;
-
-        /** For each brace that opens a block, the brace of the block around it, or -1. */
-        private final int[] parent;
-
-        private Braces(int[] innermost, int[] parent) {
-            this.innermost = innermost;
-            this.parent = parent;
-        }
-
-        static Braces of(String code, boolean[] strings) {
-            int[] innermost = new int[code.length() + 1];
-            int[] parent = new int[code.length()];
-            Deque<Integer> open = new ArrayDeque<>();
-            for (int index = 0; index < code.length(); index++) {
-                innermost[index] = open.isEmpty() ? -1 : open.peek();
-                if (!strings[index] && code.charAt(index) == '{') {
-                    parent[index] = innermost[index];
-                    open.push(index);
-                }
-                else if (!strings[index] && code.charAt(index) == '}' && !open.isEmpty()) {
-                    open.pop();
-                }
-            }
-            innermost[code.length()] = open.isEmpty() ? -1 : open.peek();
-            return new Braces(innermost, parent);
-        }
-
-        /** The offset of the brace of the innermost block that is open at the offset, or -1. */
-        int innermostAt(int offset) {
-            return innermost[offset];
-        }
-
-        /** The offsets of the braces of the blocks around the offset, innermost first. */
-        List<Integer> around(int offset) {
-            List<Integer> braces = new ArrayList<>();
-            for (int brace = innermost[offset]; brace >= 0; brace = parent[brace]) {
-                braces.add(brace);
-            }
-            return braces;
-        }
-    }
-
-    /**
      * Whether the call at the offset runs only under a condition: in a block that runs only under a condition or for each element of something, e.g.
      * {@code if (...) { ... }} or {@code .each { ... }}, see {@link #isConditionalBlock}, or in a statement with a condition without braces, e.g.
      * {@code if (ares) jvmArgs '...'}, also with the condition on the line before, or as an operand of a ternary or short-circuit operator.
      *
      * @param strings for each character of the build file whether it belongs to a string
      */
-    private static boolean runsConditionally(String code, boolean[] strings, Braces braces, int offset) {
-        if (braces.around(offset).stream().anyMatch(brace -> isConditionalBlock(blockOpener(code, strings, brace)))) {
+    private static boolean runsConditionally(String code, boolean[] strings, GradleBraces braces, int offset) {
+        if (braces.around(offset).stream().anyMatch(brace -> isConditionalBlock(GradleBraces.blockOpener(code, strings, brace)))) {
             return true;
         }
         int start = conditionStart(code, strings, code.lastIndexOf('\n', offset - 1) + 1);
@@ -661,14 +609,14 @@ public final class AresAgentDetection {
      *
      * @param strings for each character of the build file whether it belongs to a string
      */
-    private static List<String> providedAgents(String code, boolean[] strings, Braces braces, MatchResult provider) {
-        Matcher method = GRADLE_AS_ARGUMENTS.matcher(code).region(provider.end(), endOfBlock(code, strings, provider.end()));
+    private static List<String> providedAgents(String code, boolean[] strings, GradleBraces braces, MatchResult provider) {
+        Matcher method = GRADLE_AS_ARGUMENTS.matcher(code).region(provider.end(), GradleBraces.endOfBlock(code, strings, provider.end()));
         while (method.find()) {
             // Only the method of the provider itself, not one of a class or closure in it.
             if (strings[method.start()] || braces.innermostAt(method.start()) != provider.end() - 1) {
                 continue;
             }
-            int bodyEnd = endOfBlock(code, strings, method.end());
+            int bodyEnd = GradleBraces.endOfBlock(code, strings, method.end());
             Matcher returned = GRADLE_RETURN.matcher(code).region(method.end(), bodyEnd);
             int valueStart = returned.lookingAt() ? returned.end() : method.end();
             int valueEnd = Math.min(endOfArguments(code, strings, valueStart), bodyEnd);
@@ -677,67 +625,6 @@ public final class AresAgentDetection {
                     : List.of();
         }
         return List.of();
-    }
-
-    /**
-     * @return the code of the statement before the brace that opens a block, e.g. {@code tasks.withType(Test).configureEach} or {@code def configureAgent()}:
-     *         from the end of the previous statement, on the last line that is not blank and does not continue the line before with a method call such as
-     *         {@code .configureEach}
-     */
-    static String blockOpener(String code, boolean[] strings, int brace) {
-        int start = brace;
-        while (start > 0 && brace - start < MAX_STATEMENT_LENGTH && (strings[start - 1] || ";{}".indexOf(code.charAt(start - 1)) < 0)) {
-            start--;
-        }
-        String[] lines = code.substring(start, brace).split("\n", -1);
-        int first = lines.length - 1;
-        // A brace on a line of its own opens the block of the statement on the lines before it, such as an if with its condition.
-        while (first > 0 && lines[first].isBlank()) {
-            first--;
-        }
-        while (first > 0 && lines[first].strip().startsWith(".")) {
-            first--;
-        }
-        // A header whose parentheses span several lines starts on the line that opens them; parentheses in strings do not count.
-        while (first > 0 && parenthesesClosedBefore(code, strings, start + lineOffset(lines, first), brace) > 0) {
-            first--;
-        }
-        return String.join("\n", Arrays.copyOfRange(lines, first, lines.length)).strip();
-    }
-
-    /** The offset of a line within the text the lines were split from at line breaks. */
-    private static int lineOffset(String[] lines, int line) {
-        int offset = 0;
-        for (int index = 0; index < line; index++) {
-            offset += lines[index].length() + 1;
-        }
-        return offset;
-    }
-
-    /**
-     * How many parentheses the code between the offsets closes that it does not open, outside strings, e.g. 1 for ") {" of a header whose condition starts
-     * on an earlier line.
-     */
-    private static int parenthesesClosedBefore(String code, boolean[] strings, int from, int to) {
-        int open = 0;
-        int unopened = 0;
-        for (int index = from; index < to; index++) {
-            if (strings[index]) {
-                continue;
-            }
-            if (code.charAt(index) == '(') {
-                open++;
-            }
-            else if (code.charAt(index) == ')') {
-                if (open > 0) {
-                    open--;
-                }
-                else {
-                    unopened++;
-                }
-            }
-        }
-        return unopened;
     }
 
     /**
@@ -785,7 +672,7 @@ public final class AresAgentDetection {
             if (strings[index]) {
                 continue;
             }
-            depth += bracketChange(code.charAt(index));
+            depth += GradleBraces.bracketChange(code.charAt(index));
             if (depth == 0 && code.charAt(index) == ',') {
                 elements.add(code.substring(start, index).strip());
                 start = index + 1;
@@ -844,50 +731,14 @@ public final class AresAgentDetection {
      */
     private static int endOfArguments(String code, boolean[] strings, int offset) {
         int end = offset + statementAfter(code, offset).length();
-        int open = openBrackets(code, strings, offset, end);
+        int open = GradleBraces.openBrackets(code, strings, offset, end);
         while (open > 0 && end < code.length()) {
             int next = code.indexOf('\n', end + 1);
             next = next < 0 ? code.length() : next;
-            open += openBrackets(code, strings, end, next);
+            open += GradleBraces.openBrackets(code, strings, end, next);
             end = next;
         }
         return end;
-    }
-
-    /**
-     * @param strings for each character of the build file whether it belongs to a string, whose brackets are text
-     * @return the offset of the brace that closes the block whose content starts at the offset
-     */
-    private static int endOfBlock(String code, boolean[] strings, int offset) {
-        int open = 1;
-        for (int index = offset; index < code.length(); index++) {
-            if (strings[index]) {
-                continue;
-            }
-            open += bracketChange(code.charAt(index));
-            if (open == 0) {
-                return index;
-            }
-        }
-        return code.length();
-    }
-
-    private static int openBrackets(String code, boolean[] strings, int from, int to) {
-        int open = 0;
-        for (int index = from; index < to; index++) {
-            if (!strings[index]) {
-                open += bracketChange(code.charAt(index));
-            }
-        }
-        return open;
-    }
-
-    static int bracketChange(char character) {
-        return switch (character) {
-            case '(', '[', '{' -> 1;
-            case ')', ']', '}' -> -1;
-            default -> 0;
-        };
     }
 
     /**
@@ -918,7 +769,7 @@ public final class AresAgentDetection {
         // Each agent is checked once, though several test tasks receive it.
         Map<String, Boolean> aresAgents = new HashMap<>();
         boolean[] strings = GradleStringSyntax.commentsAndStrings(code);
-        Braces braces = Braces.of(code, strings);
+        GradleBraces braces = GradleBraces.of(code, strings);
         return passed.stream().allMatch(agents -> agents.stream().anyMatch(agent -> aresAgents.computeIfAbsent(agent,
                 candidate -> namesAres(candidate) || aresOnly.stream().anyMatch(configuration -> takesFileFrom(code, strings, braces, candidate, configuration)))));
     }
@@ -930,7 +781,7 @@ public final class AresAgentDetection {
      * file; a value that merely mentions the configuration, e.g. in a condition such as {@code useAres ? configurations.aresAgent : files('jacoco.jar')},
      * leaves open which file the agent takes.
      */
-    private static boolean takesFileFrom(String code, boolean[] strings, Braces braces, String agent, String configuration) {
+    private static boolean takesFileFrom(String code, boolean[] strings, GradleBraces braces, String agent, String configuration) {
         Matcher interpolation = INTERPOLATION.matcher(agent);
         if (!interpolation.find()) {
             return false;
