@@ -530,7 +530,7 @@ jobs:
           DEFAULT_BRANCH: ${{ inputs.base_branch }}
         run: |
           set -Eeuo pipefail
-          # compile:tests already prepared assets and UI sources; reuse them in every mode.
+          # compile:tests already prepared the assets; reuse them in every mode.
           if [ "$RUN_ALL_TESTS" = "true" ]; then
             pnpm run test:ci:affected --full --prebuilt
           elif git fetch --no-tags origin "+refs/heads/$DEFAULT_BRANCH:refs/remotes/origin/$DEFAULT_BRANCH"; then
