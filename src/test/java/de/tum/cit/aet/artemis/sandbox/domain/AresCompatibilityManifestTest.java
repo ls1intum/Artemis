@@ -224,8 +224,56 @@ class AresCompatibilityManifestTest {
             RELEASE + "aresVersion: \"2.2.1\"\n    policyFormatVersions: { minimum: 1, maximum: 1 }",
             RELEASE + "aresVersion: \"2.2.1\"\n    policyFormatVersions: { minimum: 1, maximum: 1 }\n    fields: [ 1 ]",
             RELEASE + "aresVersion: \"2.2.1\"\n    policyFormatVersions: { minimum: 1, maximum: 1 }\n    fields: [ \" \" ]",
-            RELEASE + "aresVersion: \"2.2.1\"\n    policyFormatVersions: { minimum: 1, maximum: 1 }\n    fields: [ \"a.\" ]" })
+            RELEASE + "aresVersion: \"2.2.1\"\n    policyFormatVersions: { minimum: 1, maximum: 1 }\n    fields: [ \"a.\" ]", RELEASE + "aresVersion: \"2.2.2\"",
+            RELEASE + "aresVersion: \"2.2.2\"\n    upgradeNotes: [ ]", RELEASE + "aresVersion: \"2.2.2\"\n    upgradeNotes: [ \" \" ]",
+            RELEASE + "aresVersion: \"2.2.2\"\n    upgradeNotes: [ 1 ]", RELEASE + "aresVersion: \"2.2.2\"\n    upgradeNotes: \"a note\"",
+            RELEASE + "aresVersion: \"2.2.2\"\n    upgradeNotes: [ a ]\n    fields: [ a ]",
+            RELEASE + "aresVersion: \"2.2.2\"\n    upgradeNotes: [ a ]\n    policyFormatVersions: { minimum: 1, maximum: 1 }" })
     void anInvalidManifestIsRefused(String content) {
         assertThatIllegalArgumentException().isThrownBy(() -> AresCompatibilityManifest.parse(content));
+    }
+
+    @Test
+    void theBundledManifestOnlyNotesWhatChangesWithAres222() {
+        assertThat(manifest.release("2.2.2")).hasValueSatisfying(release -> {
+            assertThat(release.checkable()).isFalse();
+            assertThat(release.upgradeNotes()).singleElement().asString().contains("java.lang", "java.io", "regardingPackageImports");
+        });
+        assertThat(manifest.check("2.2.2", FULL_POLICY)).isEqualTo(CompatibilityCheck.UNVERIFIED);
+        assertThat(manifest.release(SecurityPolicySchema.VERIFIED_ARES_VERSION)).hasValueSatisfying(release -> assertThat(release.upgradeNotes()).isEmpty());
+    }
+
+    @Test
+    void anUpgradeShowsTheNotesOfEveryReleaseItPassesOldestFirst() {
+        AresCompatibilityManifest withNotes = AresCompatibilityManifest.parse(RELEASE + """
+                aresVersion: "2.10.0"
+                    upgradeNotes: [ "ten" ]
+                  - aresVersion: "2.2.2"
+                    upgradeNotes: [ "two", "two again" ]
+                  - aresVersion: "2.3.0"
+                    policyFormatVersions: { minimum: 1, maximum: 1 }
+                    fields: [ thisPolicyFileCompliesToThePolicyVersion ]
+                    upgradeNotes: [ "three" ]
+                """);
+        assertThat(withNotes.upgradeNotes("2.2.1", "2.10.0")).containsExactly("two", "two again", "three", "ten");
+        assertThat(withNotes.upgradeNotes("2.2.2", "2.3.0")).containsExactly("three");
+        assertThat(withNotes.upgradeNotes("2.2.1", "2.2.5")).containsExactly("two", "two again");
+        assertThat(withNotes.release("2.3.0")).hasValueSatisfying(release -> assertThat(release.checkable()).isTrue());
+    }
+
+    @Test
+    void aDowngradeOrTheSameReleaseHasNothingToCheck() {
+        assertThat(manifest.upgradeNotes("2.2.2", "2.2.1")).isEmpty();
+        assertThat(manifest.upgradeNotes("2.2.2", "2.2.2")).isEmpty();
+        assertThat(manifest.upgradeNotes("2.2.1", "2.2.1")).isEmpty();
+    }
+
+    @Test
+    void anUnknownPinnedVersionShowsOnlyTheNotesOfTheTarget() {
+        assertThat(manifest.upgradeNotes(null, "2.2.2")).hasSize(1);
+        assertThat(manifest.upgradeNotes("not a version", "2.2.2")).hasSize(1);
+        assertThat(manifest.upgradeNotes(null, "2.3.0")).isEmpty();
+        assertThat(manifest.upgradeNotes("2.2.1", "not a version")).isEmpty();
+        assertThat(manifest.upgradeNotes("2.2.1", "2.2.2")).hasSize(1);
     }
 }
