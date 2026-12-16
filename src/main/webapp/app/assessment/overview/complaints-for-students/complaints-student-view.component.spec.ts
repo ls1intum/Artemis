@@ -715,6 +715,21 @@ describe('ComplaintsStudentViewComponent', () => {
         expect(result.submission?.participation).toStrictEqual(participation);
     }
 
+    it('should look up the complaint of the submission the result belongs to, not of the latest one', () => {
+        const lookup = vi.spyOn(complaintService, 'findBySubmissionId').mockReturnValue(of());
+        const submissions = [
+            { id: 8, results: [{ id: 80 }] },
+            { id: 7, results: [{ id: result.id }] },
+        ] as Submission[];
+        fixture.componentRef.setInput('exercise', courseExercise);
+        fixture.componentRef.setInput('participation', { ...participation, submissions } as Participation);
+        fixture.componentRef.setInput('result', result);
+
+        fixture.detectChanges();
+
+        expect(lookup).toHaveBeenCalledExactlyOnceWith(7);
+    });
+
     it('should set time of complaint invalid without completion date', () => {
         const participationWithoutCompletionDate: Participation = { id: 2, results: [resultWithoutCompletionDate], submissions: [submission], student: user } as Participation;
         fixture.componentRef.setInput('exercise', courseExercise);

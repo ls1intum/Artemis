@@ -431,17 +431,23 @@ describe('ResizablePanelsComponent', () => {
         const component = createFixture();
         component.onResizeEnd([50, 50]);
         fixture.detectChanges();
-        const split = component.savedSizes();
+        const shownSizes = () => fixture.debugElement.query(By.css('tumaet-ui-splitter')).componentInstance.panelSizes();
 
         fixture.componentInstance.leftMinSizePercent = 36;
         fixture.componentRef.injector.get(ChangeDetectorRef).markForCheck();
         fixture.detectChanges();
-        expect(component.savedSizes()).toBe(split);
+        expect(shownSizes()).toEqual([50, 50]);
 
         fixture.componentInstance.leftMinSizePercent = 60;
         fixture.componentRef.injector.get(ChangeDetectorRef).markForCheck();
         fixture.detectChanges();
-        expect(component.savedSizes()).toEqual([60, 40]);
+        expect(shownSizes()).toEqual([60, 40]);
+
+        // The split the user chose comes back once the minimum allows it again
+        fixture.componentInstance.leftMinSizePercent = 36;
+        fixture.componentRef.injector.get(ChangeDetectorRef).markForCheck();
+        fixture.detectChanges();
+        expect(shownSizes()).toEqual([50, 50]);
     });
 
     it('widens a remembered split whose left panel is below the minimum, so the slider is not frozen', () => {
@@ -452,9 +458,7 @@ describe('ResizablePanelsComponent', () => {
         fixture.componentInstance.leftMinSizePercent = 36;
         fixture.detectChanges();
         fixture.detectChanges();
-        const component = fixture.debugElement.query(By.directive(ResizablePanelsComponent)).componentInstance as ResizablePanelsComponent;
 
-        expect(component.savedSizes()).toEqual([36, 64]);
         expect(fixture.debugElement.query(By.css('tumaet-ui-splitter')).componentInstance.panelSizes()).toEqual([36, 64]);
     });
 
