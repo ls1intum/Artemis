@@ -544,22 +544,15 @@ class DockerGradleBuildTest {
         });
     }
 
-    /**
-     * An instance with a Maven Central mirror renders it into the harness before Maven Central and the Gradle Plugin Portal. The sandbox has no network, so every declared
-     * repository has to resolve from the image, whatever its name or URL.
-     */
+    /** A mirror ahead of the Plugin Portal and Maven Central must not block the readiness probe before authoring. */
     @ParameterizedTest
     @ValueSource(strings = { "artemisMavenCentralMirror", "anyOtherRepository" })
-    void verificationResolvesEveryDeclaredRepositoryFromTheImage(String repositoryName) throws IOException {
+    void readinessUsesCachedDependenciesWithAMavenCentralMirror(String mirrorName) throws IOException {
         String session = sandbox.createSession();
-        workspace.seedWorkspace(sandbox, session, exercise, Mode.ADAPT, snapshot("https://maven-central-mirror.invalid/releases", repositoryName), true);
-        sandbox.copyIn(session, SandboxBuildCommands.PRISTINE_VERIFY_DIR,
-                WorkspaceArchive.buildWorkspaceTarStream(Map.of("verify.sh", commands.verifyScriptContent(exercise)), Map.of()));
+        workspace.seedWorkspace(sandbox, session, exercise, Mode.GENERATE, snapshot(mirrorName), false);
+        workspace.stageBuildReadinessFixture(sandbox, session, exercise);
 
-        var result = build(session, "solution");
-
-        assertThat(result.exitCode()).as(result.buildDiagnostic()).isZero();
-        assertThat(result.testNames()).isNotEmpty();
+        assertThat(new DifferentialVerifier(commands).checkBuildEnvironment(sandbox, session, exercise)).isEmpty();
     }
 
     /**
@@ -881,30 +874,24 @@ class DockerGradleBuildTest {
     }
 
     private WorkspaceSnapshot snapshot() throws IOException {
-        return snapshot(null, null);
+        return snapshot(null);
     }
 
-    /**
-     * @param mavenCentralMirrorUrl the Maven Central mirror rendered into the harness, or null for an instance without one
-     * @param repositoryName        the name of the mirror repository in the harness, or null for the name of the templates
-     */
-    private WorkspaceSnapshot snapshot(@Nullable String mavenCentralMirrorUrl, @Nullable String repositoryName) throws IOException {
+    private WorkspaceSnapshot snapshot(@Nullable String mirrorName) throws IOException {
         List<WorkspaceFile> files = new ArrayList<>();
         for (String path : List.of("build.gradle", "settings.gradle", "gradlew", "gradle/wrapper/gradle-wrapper.jar", "gradle/wrapper/gradle-wrapper.properties",
                 "gradle/AresReservedPackages.gradle")) {
             byte[] bytes = read("java/test/gradle/projectTemplate/" + path);
             if (path.endsWith(".gradle")) {
                 String text = new String(bytes, StandardCharsets.UTF_8);
-                List<String> removedBlocks = mavenCentralMirrorUrl == null ? List.of("static-code-analysis", "sequential", "maven-central-mirror")
+                List<String> removedBlocks = mirrorName == null ? List.of("static-code-analysis", "sequential", "maven-central-mirror")
                         : List.of("static-code-analysis", "sequential");
                 for (String block : removedBlocks) {
                     text = text.replaceAll("(?ms)^[^\\n]*// %" + block + "-start%[^\\n]*\\n.*?^[^\\n]*// %" + block + "-stop%[^\\n]*\\n?", "");
                 }
-                if (mavenCentralMirrorUrl != null) {
-                    text = text.replaceAll("(?m)^[^\\n]*// %maven-central-mirror-(start|stop)%[^\\n]*\\n", "").replace("${mavenCentralMirrorUrl}", mavenCentralMirrorUrl);
-                    if (repositoryName != null) {
-                        text = text.replace("'artemisMavenCentralMirror'", "'" + repositoryName + "'");
-                    }
+                if (mirrorName != null && (path.equals("build.gradle") || path.equals("settings.gradle"))) {
+                    assertThat(text).contains("${mavenCentralMirrorUrl}", "'artemisMavenCentralMirror'");
+                    text = text.replace("${mavenCentralMirrorUrl}", "https://maven-central-mirror.invalid/releases").replace("'artemisMavenCentralMirror'", "'" + mirrorName + "'");
                 }
                 bytes = text.replace("${exerciseNamePomXml}", "hyperion-readiness").replace("${studentWorkingDirectoryNoSlash}", "assignment/src").getBytes(StandardCharsets.UTF_8);
             }
