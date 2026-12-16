@@ -388,6 +388,19 @@ public class ProgrammingSubmissionService extends SubmissionService {
     }
 
     /**
+     * Finds the TEST submission of a participation for a tests commit that has no result yet, e.g. because the processing of its push failed after it saved the
+     * submission but before the build was triggered, so that processing the push again does not save a second submission for the same commit.
+     *
+     * @param participationId the solution participation id
+     * @param commitHash      the tests commit hash
+     * @return the latest submission of the participation for the commit, if it is a TEST submission without a result
+     */
+    public Optional<ProgrammingSubmission> findTestSubmissionWithoutResult(long participationId, String commitHash) {
+        return programmingSubmissionRepository.findByParticipationIdAndCommitHashOrderByIdDescWithFeedbacksAndTeamStudents(participationId, commitHash).stream().findFirst()
+                .filter(submission -> submission.getType() == SubmissionType.TEST && submission.getResults().isEmpty());
+    }
+
+    /**
      * Checks whether a successful TEST build result newer than the pre-trigger baseline exists for the given participation and tests commit.
      *
      * @param participationId        the solution participation id
