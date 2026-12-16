@@ -30,7 +30,13 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.io.TempDir;
 import org.redisson.Redisson;
+import org.redisson.api.RList;
 import org.redisson.api.RedissonClient;
+import org.redisson.api.stream.StreamAddArgs;
+import org.redisson.api.stream.StreamCreateGroupArgs;
+import org.redisson.api.stream.StreamMessageId;
+import org.redisson.api.stream.StreamReadGroupArgs;
+import org.redisson.client.codec.ByteArrayCodec;
 import org.redisson.client.codec.StringCodec;
 import org.redisson.config.Config;
 import org.testcontainers.containers.GenericContainer;
@@ -159,6 +165,34 @@ class JplagQueueTest {
         work((options, files, result, remaining) -> Files.copy(files.resolve(SOURCE), result));
         submission.get(20, TimeUnit.SECONDS);
         assertArrayEquals(new byte[] { 42 }, Files.readAllBytes(output));
+    }
+
+    @Test
+    void findsAnAbandonedJobBehindTheJobsOfActiveWorkers() throws Exception {
+        var stream = redis.getStream("artemis:jplag:v1:jobs", StringCodec.INSTANCE);
+        stream.createGroup(StreamCreateGroupArgs.name(JplagQueue.GROUP).id(StreamMessageId.ALL).makeStream());
+        var ids = new ArrayList<StreamMessageId>();
+        for (int index = 0; index < 12; index++) {
+            ids.add(stream.add(StreamAddArgs.entry("job", "entry-" + index)));
+        }
+        assertEquals(12, stream.readGroup(JplagQueue.GROUP, "silent", StreamReadGroupArgs.neverDelivered().count(12)).size());
+        Thread.sleep(LIVENESS.toMillis() + 200);
+        // Eleven jobs belong to workers that renew their claim. One call of the reclaim scan examines at most ten pending entries.
+        stream.claim(JplagQueue.GROUP, "active", 0, TimeUnit.MILLISECONDS, ids.subList(0, 11).toArray(StreamMessageId[]::new));
+        assertEquals(java.util.Set.of(ids.get(11)), core.claimAbandoned().keySet());
+    }
+
+    @Test
+    void givesEveryChunkOfAResultTheExpiryWhenTheCallerRemovedTheListInBetween() throws Exception {
+        RList<byte[]> list = redis.getList("artemis:jplag:v1:{expiry}:out:1", ByteArrayCodec.INSTANCE);
+        try (var output = new JplagQueue.ChunkOutput(redis, list, System.currentTimeMillis() + 30_000)) {
+            output.write(new byte[JplagQueue.CHUNK_BYTES]);
+            assertTrue(list.remainTimeToLive() > 0);
+            list.unlink();
+            output.write(new byte[JplagQueue.CHUNK_BYTES]);
+            assertEquals(1, list.size());
+            assertTrue(list.remainTimeToLive() > 0, "The recreated list must expire with its job");
+        }
     }
 
     @Test
