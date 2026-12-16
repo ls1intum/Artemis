@@ -10669,6 +10669,9 @@ components:
         problems:
           type: array
           items: {type: string}
+        warnings:
+          type: array
+          items: {type: string}
     SandboxSuggestionBuild:
       type: object
       properties:
