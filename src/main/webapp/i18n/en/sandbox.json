@@ -51,7 +51,8 @@
                 "ACTIVE_POLICY_IN_SWITCHED_OFF_CLASS": "{{ location }}: A test method, possibly one inherited from another test class, uses the Ares sandbox through its own @Policy annotation, although the annotation of the test class deactivates the sandbox.",
                 "TEST_INTERFACE": "{{ location }}: An interface declares tests or Ares annotations, which Artemis cannot manage.",
                 "INHERITED_METHOD_POLICY": "{{ location }}: The test class inherits a test method with its own @Policy annotation from another test class, so that test keeps that policy whatever the class is assigned to.",
-                "TEST_CLASS_HIERARCHY_TOO_DEEP": "{{ location }}: The test class extends more than 32 test classes in a row, so Artemis cannot tell which inherited tests it runs."
+                "TEST_CLASS_HIERARCHY_TOO_DEEP": "{{ location }}: The test class extends more than 32 test classes in a row, so Artemis cannot tell which inherited tests it runs.",
+                "SOURCE_TOO_LARGE": "{{ location }}: The Java file is larger than 1 MiB, so Artemis cannot read which tests and policies it holds."
             },
             "sync": {
                 "loading": "Loading the state of the tests repository…",

@@ -47,6 +47,7 @@ import de.tum.cit.aet.artemis.programming.repository.ProgrammingExerciseBuildCon
 import de.tum.cit.aet.artemis.sandbox.domain.CompatibilityVerdict;
 import de.tum.cit.aet.artemis.sandbox.domain.PolicyFileProblem;
 import de.tum.cit.aet.artemis.sandbox.domain.SandboxStatus;
+import de.tum.cit.aet.artemis.sandbox.domain.UnsupportedReasonType;
 import de.tum.cit.aet.artemis.sandbox.dto.SandboxConfigurationDTO;
 import de.tum.cit.aet.artemis.sandbox.dto.SandboxFrameworkVersionsDTO;
 import de.tum.cit.aet.artemis.sandbox.util.SecurityPolicyTestAnnotations;
@@ -509,14 +510,15 @@ class SandboxConfigurationServiceTest {
     }
 
     @Test
-    void aJavaSourceAboveTheSizeLimitIsNotRead() throws Exception {
+    void aJavaSourceAboveTheSizeLimitIsNotReadAndLeavesTheRepositoryUnsupported() throws Exception {
         String padding = "// padding\n".repeat(110_000);
         pushCheckoutChange(checkout -> FileUtils.writeStringToFile(checkout.resolve("test/de/example/NewTest.java").toFile(), NEW_TEST_CLASS + padding, StandardCharsets.UTF_8));
 
-        // Read, the class would be a test class missing from the policy; above the limit it is not loaded at all.
+        // Above the limit, the source is not loaded at all, so its tests and policies are unknown and the other sources cannot tell the state alone.
         SandboxConfigurationDTO config = configurationService.getConfiguration(exercise(ProgrammingLanguage.JAVA));
-        assertThat(config.status()).isEqualTo(SandboxStatus.CONFIGURED);
-        assertThat(config.policyFiles()).allSatisfy(policyFile -> assertThat(policyFile.missingTestClasses()).isEmpty());
+        assertThat(config.status()).isEqualTo(SandboxStatus.UNSUPPORTED);
+        assertThat(config.unsupportedReasons())
+                .containsExactly(new SandboxConfigurationDTO.SandboxUnsupportedReasonDTO("test/de/example/NewTest.java", UnsupportedReasonType.SOURCE_TOO_LARGE));
 
         pushCheckoutChange(checkout -> FileUtils.writeStringToFile(checkout.resolve("test/de/example/NewTest.java").toFile(), NEW_TEST_CLASS, StandardCharsets.UTF_8));
         assertThat(configurationService.getConfiguration(exercise(ProgrammingLanguage.JAVA)).policyFiles())
