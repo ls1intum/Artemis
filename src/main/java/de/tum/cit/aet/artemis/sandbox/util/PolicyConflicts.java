@@ -118,11 +118,13 @@ public final class PolicyConflicts {
             Map<String, String> baseSources = TestRepositoryCommitFiles.javaSources(repository, parseCommit(revWalk, base).getTree());
             Map<String, String> headSources = head == null ? Map.of() : TestRepositoryCommitFiles.javaSources(repository, revWalk.parseCommit(head).getTree());
             Map<String, PolicyAssignments.TestClass> loaded = PolicyAssignments.read(baseSources);
+            Map<String, AresTestSources.TypeDeclaration> baseTypes = typesByName(baseSources);
+            Map<String, AresTestSources.TypeDeclaration> headTypes = typesByName(headSources);
             for (PolicyAssignments.TestClass testClass : split) {
                 PolicyAssignments.TestClass loadedClass = loaded.get(testClass.qualifiedName());
-                // A test that replaces a loaded one under the same name, e.g. runs() by runs(RepetitionInfo), was not shown either; a changed body was.
-                if (loadedClass == null || !testSignatures(loadedClass.sourcePath(), baseSources.get(loadedClass.sourcePath()), loadedClass.qualifiedName())
-                        .containsAll(testSignatures(testClass.sourcePath(), headSources.get(testClass.sourcePath()), testClass.qualifiedName()))) {
+                // A test that replaces a loaded one under the same name, e.g. runs() by runs(RepetitionInfo), was not shown either, also one the class
+                // inherits from its superclass; a changed body was.
+                if (loadedClass == null || !testSignatures(baseTypes, loadedClass.qualifiedName()).containsAll(testSignatures(headTypes, testClass.qualifiedName()))) {
                     throw policiesChanged();
                 }
             }
@@ -150,17 +152,29 @@ public final class PolicyConflicts {
         return entry.indexOf(PolicyAssignments.METHOD_SEPARATOR) >= 0;
     }
 
+    /** @return the top-level types of the sources, by their qualified name */
+    private static Map<String, AresTestSources.TypeDeclaration> typesByName(Map<String, String> javaSources) {
+        Map<String, AresTestSources.TypeDeclaration> types = new HashMap<>();
+        TestRepositoryFiles.summaries(javaSources).forEach(summary -> summary.topLevelTypes().forEach(type -> types.putIfAbsent(type.qualifiedName(), type)));
+        return types;
+    }
+
     /**
      * @param qualifiedName the test class whose test methods are read; another type of the same file, e.g. a helper with a test method of the same signature,
      *                          does not count
-     * @return the signatures of the test methods of the test class, e.g. {@code runs(int)}; none if there is no source
+     * @return the signatures of the test methods the test class runs, e.g. {@code runs(int)}, its own and those of its superclasses in the repository, each
+     *         with the class that declares it, so a replaced inherited test counts as a change, too; none if there is no source
      */
-    private static Set<String> testSignatures(String path, @Nullable String source, String qualifiedName) {
-        if (source == null) {
-            return Set.of();
+    private static Set<String> testSignatures(Map<String, AresTestSources.TypeDeclaration> types, String qualifiedName) {
+        Set<String> signatures = new HashSet<>();
+        Set<String> visited = new HashSet<>();
+        AresTestSources.TypeDeclaration type = types.get(qualifiedName);
+        while (type != null && visited.add(type.qualifiedName())) {
+            String declaringClass = type.qualifiedName();
+            type.testSignatures().forEach(signature -> signatures.add(declaringClass + PolicyAssignments.METHOD_SEPARATOR + signature.text()));
+            type = type.superclass().stream().map(types::get).filter(Objects::nonNull).findFirst().orElse(null);
         }
-        return AresTestSources.analyze(path, source).topLevelTypes().stream().filter(type -> type.qualifiedName().equals(qualifiedName))
-                .flatMap(type -> type.testSignatures().stream()).map(AresTestCases.TestSignature::text).collect(Collectors.toSet());
+        return signatures;
     }
 
     /**

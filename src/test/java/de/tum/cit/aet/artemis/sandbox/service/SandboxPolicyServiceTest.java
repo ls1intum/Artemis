@@ -1748,6 +1748,28 @@ class SandboxPolicyServiceTest {
     }
 
     @Test
+    void refusesARenameOnceAnInheritedTestOfAClassAssignedCaseByCaseWasReplacedUnderTheSameName() throws Exception {
+        SandboxPoliciesDTO initial = withChildTest();
+        SandboxPolicyDocumentDTO own = withTestClasses(loadedPolicy(initial), "OwnTests.yaml", List.of("de.example.ChildTest"));
+        List<String> kept = new ArrayList<>(CHILD_INHERITED);
+        kept.addAll(List.of("de.example.ChildTest#testOwnC", "de.example.SortingTest", "de.example.StressTest"));
+        policyService.save(exercise(), change(initial, edited(loadedPolicy(initial), kept), added(own, List.of("de.example.ChildTest#testOwnB"))), user);
+        SandboxPoliciesDTO loaded = policyService.getPolicies(exercise());
+        SandboxPolicyDocumentDTO policy = loaded.policies().getLast().document();
+        SandboxPolicyChangeDTO rename = change(loaded,
+                new SandboxPolicyChangeDTO.PolicyChangeDTO("SecurityPolicy.yaml", withTestClasses(policy, "Renamed.yaml", policy.testClasses()), kept));
+        // Meanwhile, the superclass replaces testMergeSort() by testMergeSort(RepetitionInfo), which ChildTest inherits under the same name.
+        pushToTests(SORTING_TEST_PATH,
+                readPushed(SORTING_TEST_PATH).orElseThrow().replace("void testMergeSort()", "void testMergeSort(org.junit.jupiter.api.RepetitionInfo repetition)"));
+        String headBefore = pushedHead();
+
+        // The rename would move the replaced test of ChildTest to the renamed policy, which the review never showed.
+        assertThatExceptionOfType(ConflictException.class).isThrownBy(() -> policyService.save(exercise(), rename, user))
+                .satisfies(exception -> assertThat(exception.getErrorKey()).isEqualTo("sandboxPolicyChanged"));
+        assertThat(pushedHead()).isEqualTo(headBefore);
+    }
+
+    @Test
     void refusesToRenameThePolicyOfATestThatSharesTheNameOfAnInheritedTest() throws Exception {
         SandboxPoliciesDTO initial = withChildTest();
         SandboxPolicyDocumentDTO own = withTestClasses(loadedPolicy(initial), "OwnTests.yaml", List.of("de.example.ChildTest"));
