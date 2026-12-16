@@ -196,9 +196,9 @@ record GradleTestTasks(Set<String> names, boolean unnamed, Set<String> types) {
      * @param strings for each character of the build file whether it belongs to a string
      * @param braces  the blocks of the build file
      */
-    Scope scopeOf(String code, boolean[] strings, AresAgentDetection.Braces braces, int offset) {
+    Scope scopeOf(String code, boolean[] strings, GradleBraces braces, int offset) {
         List<Integer> around = braces.around(offset);
-        List<String> openers = around.stream().map(brace -> AresAgentDetection.blockOpener(code, strings, brace)).toList();
+        List<String> openers = around.stream().map(brace -> GradleBraces.blockOpener(code, strings, brace)).toList();
         if (openers.stream().anyMatch(GradleTestTasks::runsLater)) {
             return Scope.UNKNOWN;
         }
