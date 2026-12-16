@@ -627,6 +627,27 @@ class SandboxActivationServiceTest {
     }
 
     @Test
+    void aTestMethodThatReplacedASwitchedOffOneOfTheSameNameIsNotSwitchedOffByItsRestoration() throws Exception {
+        String withSwitchedOffMethod = TEST_CLASS.replace("    @Test\n    void sorts()",
+                "    @de.tum.cit.ase.ares.api.Policy(value = \"SecurityPolicy.yaml\", activated = false)\n    @Test\n    void sorts()");
+        pushCheckoutChange(checkout -> FileUtils.writeStringToFile(checkout.resolve("test/de/example/SortingTest.java").toFile(), withSwitchedOffMethod, StandardCharsets.UTF_8));
+        ProgrammingExercise exercise = exercise(ProgrammingLanguage.JAVA);
+        activationService.deactivate(exercise, user);
+        // While the sandbox is inactive, another test method of the same name with other parameters replaces the switched-off one.
+        pushCheckoutChange(checkout -> {
+            Path testFile = checkout.resolve("test/de/example/SortingTest.java");
+            FileUtils.writeStringToFile(testFile.toFile(), Files.readString(testFile).replace("void sorts()", "void sorts(org.junit.jupiter.api.TestInfo info)"),
+                    StandardCharsets.UTF_8);
+        });
+
+        activationService.activate(exercise, "2.2.1", user);
+
+        // The new method is another test, so its annotation follows the class instead of taking over the state of the removed one.
+        assertThat(readPushed("test/de/example/SortingTest.java")).hasValueSatisfying(content -> assertThat(content)
+                .contains("@de.tum.cit.ase.ares.api.Policy(value = \"SecurityPolicy.yaml\")\n    @Test\n    void sorts(org.junit.jupiter.api.TestInfo info)"));
+    }
+
+    @Test
     void deactivatingDeletesThePolicyFileOfATestMethodAndActivatingRestoresIt() throws Exception {
         String stressPolicy = CUSTOM_POLICY.replace(
                 "    regardingThreadCreations:\n      - createTheFollowingNumberOfThreads: 1\n        ofThisClass: \"java.util.concurrent.ThreadLocalRandom\"\n",
@@ -1049,6 +1070,28 @@ class SandboxActivationServiceTest {
         assertThat(config.status()).isEqualTo(SandboxStatus.INACTIVE);
         assertThat(pushedHead()).isEqualTo(pushedHead);
         verify(localVCPushProcessingService, times(2)).processNewPush(eq(pushedHead), any(Repository.class), eq(user), eq(Optional.empty()), eq(Optional.empty()));
+    }
+
+    @Test
+    void resumingTheProcessingOfASavedChangeChangesNothingThatAnotherEditorSavedSince() throws Exception {
+        ProgrammingExercise exercise = exercise(ProgrammingLanguage.JAVA);
+        doThrow(new VersionControlException("Build trigger failed")).when(localVCPushProcessingService).processNewPush(anyString(), any(Repository.class), any(), any(), any());
+        assertThatExceptionOfType(InternalServerErrorAlertException.class).isThrownBy(() -> activationService.deactivate(exercise, user))
+                .matches(exception -> "sandboxProcessingFailed".equals(exception.getErrorKey()));
+        // Another editor changes the tests repository before the first one resumes the processing of the deactivation.
+        pushCheckoutChange(checkout -> FileUtils.writeStringToFile(checkout.resolve("README.md").toFile(), "Edited by another editor", StandardCharsets.UTF_8));
+        String headBefore = pushedHead();
+        int commitsBefore = pushedCommitCount();
+        doNothing().when(localVCPushProcessingService).processNewPush(anyString(), any(Repository.class), any(), any(), any());
+
+        SandboxConfigurationDTO config = activationService.resumeProcessing(exercise, user);
+
+        // Nothing is written again; the processing runs at the head, which holds the deactivation.
+        assertThat(pushedCommitCount()).isEqualTo(commitsBefore);
+        assertThat(pushedHead()).isEqualTo(headBefore);
+        assertThat(readPushed("README.md")).contains("Edited by another editor");
+        assertThat(config.status()).isEqualTo(SandboxStatus.INACTIVE);
+        verify(localVCPushProcessingService).processNewPush(eq(headBefore), any(Repository.class), eq(user), eq(Optional.empty()), eq(Optional.empty()));
     }
 
     @Test

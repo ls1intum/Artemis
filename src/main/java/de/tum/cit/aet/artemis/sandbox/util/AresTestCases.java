@@ -283,7 +283,30 @@ final class AresTestCases {
      */
     private static boolean hasReturnType(String masked, int declaration) {
         String header = METHOD_MODIFIERS.matcher(withoutAnnotations(masked.substring(memberStart(masked, declaration), declaration))).replaceFirst("");
+        // A call is no declaration: one in the initializer of a field, e.g. the checks() of Stream<DynamicTest> all = this.<String>checks(), whose header
+        // holds an assignment, or one with explicit type arguments, e.g. this.<String>checks(), whose header ends with them after a dot.
+        if (header.indexOf('=') >= 0 || endsWithTypeArgumentsOfACall(header)) {
+            return false;
+        }
         return !(header.startsWith("<") ? header.substring(typeParameterList(header).length()) : header).isBlank();
+    }
+
+    /** Whether a header ends with type arguments after a dot, e.g. {@code this.<String>} of {@code this.<String>checks()}, also nested ones. */
+    private static boolean endsWithTypeArgumentsOfACall(String header) {
+        int end = header.stripTrailing().length() - 1;
+        if (end < 0 || header.charAt(end) != '>') {
+            return false;
+        }
+        int depth = 0;
+        for (int index = end; index >= 0; index--) {
+            char character = header.charAt(index);
+            depth += character == '>' ? 1 : character == '<' ? -1 : 0;
+            if (depth == 0) {
+                String before = header.substring(0, index).stripTrailing();
+                return before.endsWith(".");
+            }
+        }
+        return false;
     }
 
     /**

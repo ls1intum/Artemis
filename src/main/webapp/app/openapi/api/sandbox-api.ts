@@ -84,6 +84,17 @@ export class SandboxApi {
      *
      *
      * @param exerciseId
+     * @param options the HttpContext and extra headers of this request; a declared header parameter overrides a header of the same name
+     */
+    resumeProcessing(exerciseId: number, options?: import('./request-options').RequestOptions): Observable<SandboxConfiguration> {
+        const url = `${this.basePath}/api/sandbox/programming-exercises/${exerciseId}/configuration/resume-processing`;
+        return this.http.post<SandboxConfiguration>(url, null, options && { ...(options.context !== undefined && { context: options.context }), ...(options.headers !== undefined && { headers: options.headers }) });
+    }
+
+    /**
+     *
+     *
+     * @param exerciseId
      * @param sandboxFrameworkVersion
      * @param options the HttpContext and extra headers of this request; a declared header parameter overrides a header of the same name
      */

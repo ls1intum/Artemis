@@ -339,15 +339,28 @@ public final class TestRepositoryFiles {
 
         /**
          * @param testClass the fully qualified name of the test class of the Java file; null if the file has none
-         * @param method    the test method the annotation is on; null for the annotation of the class
+         * @param method    the signature of the test method the annotation is on, see {@link TestRepositoryFiles#methodSignature}, e.g.
+         *                      {@code sorts(int)}; null for the annotation of the class
          * @return whether the annotation should enforce its policy
          */
         boolean isActive(@Nullable String testClass, @Nullable String method);
     }
 
     /**
+     * The signature by which an annotation of a test method is restored, e.g. {@code sorts(int)}: a method of the same name with other parameters, e.g. one
+     * that replaced it, is another method, which keeps the state of its own annotation rather than taking over the one the earlier method had.
+     *
+     * @param type   the test class
+     * @param method the name of a test method of it with a {@code @Policy} annotation, which no other test method of the class has
+     * @return the signature of the method; its name if the class declares no test method of that name
+     */
+    static String methodSignature(AresTestSources.TypeDeclaration type, String method) {
+        return type.testSignatures().stream().filter(signature -> signature.name().equals(method)).findFirst().map(AresTestCases.TestSignature::text).orElse(method);
+    }
+
+    /**
      * @param testClass the fully qualified name of a test class
-     * @param method    the test method of an annotation; null for the annotation of the class
+     * @param method    the signature of the test method of an annotation, see {@link #methodSignature}; null for the annotation of the class
      * @return the key of the annotation in {@link #annotationStates(Map)}
      */
     public static String annotationKey(String testClass, @Nullable String method) {
@@ -367,7 +380,7 @@ public final class TestRepositoryFiles {
                     states.put(annotationKey(type.qualifiedName(), null), type.policies().getFirst().isActivated());
                     type.methodPolicies().forEach((method, annotation) -> {
                         if (annotation.isEvaluable()) {
-                            states.put(annotationKey(type.qualifiedName(), method), annotation.isActivated());
+                            states.put(annotationKey(type.qualifiedName(), methodSignature(type, method)), annotation.isActivated());
                         }
                     });
                 }));

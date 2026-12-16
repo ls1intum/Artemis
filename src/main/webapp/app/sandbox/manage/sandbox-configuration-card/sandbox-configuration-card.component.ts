@@ -556,11 +556,22 @@ export class SandboxConfigurationCardComponent {
         }
     }
 
-    /** Retry after an ERROR: re-run whichever change failed (activation, deactivation, a version change or adding test classes). */
+    /**
+     * Retry after an ERROR: re-run whichever change failed (activation, deactivation, a version change or adding test classes). A change that was saved and
+     * only failed to start its builds is not run again, since another editor may have changed the sandbox since, which the change would undo; only its
+     * builds are started.
+     */
     onRetry(): void {
-        if (this.pendingOperation?.visit === this.visit) {
-            this.runOperation(this.pendingOperation.transientPatch, this.pendingOperation.run, this.pendingOperation.activation);
+        const pending = this.pendingOperation;
+        if (pending?.visit !== this.visit) {
+            return;
         }
+        const exerciseId = this.loadedExerciseId;
+        if (this.failedAfterCommit && exerciseId !== undefined) {
+            this.runOperation(pending.transientPatch, () => this.sandboxApi.resumeProcessing(exerciseId), pending.activation);
+            return;
+        }
+        this.runOperation(pending.transientPatch, pending.run, pending.activation);
     }
 
     /** Whether an activation can pin the version: it is selectable and does not refuse the policy files. */
