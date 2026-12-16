@@ -95,17 +95,22 @@ class PolicySuggestionAnswersTest {
     void warnsAboutAShellAndTheInternalsOfTheJdkButAcceptsThem() {
         TestPermissions test = new TestPermissions(SORTING_TEST, List.of(), List.of(),
                 List.of(new CommandAccess("/bin/sh", List.of("-c", "make"), null), new CommandAccess("C:\\Windows\\System32\\CMD.EXE", List.of(), null),
-                        new CommandAccess("python3", List.of("check.py"), null), new CommandAccess("shellcheck", List.of(), null)),
-                List.of(), List.of(new PackageAccess("sun.misc", null), new PackageAccess("java.lang.reflect", null), new PackageAccess("java.lang.invoke.util", null),
-                        new PackageAccess("java.lang", null), new PackageAccess("sunny.days", null)));
+                        new CommandAccess("/usr/bin/env", List.of("bash", "-c", "make"), null), new CommandAccess("busybox", List.of("sh"), null),
+                        new CommandAccess("/bin/ash", List.of(), null), new CommandAccess("/usr/bin/env", List.of("-S", "bash -c make"), null),
+                        new CommandAccess("python3", List.of("check.py"), null), new CommandAccess("shellcheck", List.of("run.sh"), null)),
+                List.of(),
+                List.of(new PackageAccess("sun.misc", null), new PackageAccess("java.lang.reflect", null), new PackageAccess("java.lang.invoke.util", null),
+                        new PackageAccess("java.lang", null), new PackageAccess("jdk", null), new PackageAccess("com", null), new PackageAccess("sunny.days", null),
+                        new PackageAccess("java.util", null), new PackageAccess("com.example", null)));
 
         PolicySuggestionAnswers.Checked checked = check(test);
 
         assertThat(checked.isValid()).isTrue();
         assertThat(checked.answer().tests()).hasSize(1);
-        assertThat(checked.warnings()).hasSize(5).allSatisfy(warning -> assertThat(warning).startsWith(SORTING_TEST + ": "));
-        assertThat(String.join("\n", checked.warnings())).contains("\"/bin/sh\"", "CMD.EXE", "\"sun.misc\"", "\"java.lang.reflect\"", "\"java.lang.invoke.util\"")
-                .doesNotContain("python3", "shellcheck", "\"java.lang\"", "sunny.days");
+        assertThat(checked.warnings()).hasSize(12).allSatisfy(warning -> assertThat(warning).startsWith(SORTING_TEST + ": "));
+        assertThat(String.join("\n", checked.warnings())).contains("\"/bin/sh\"", "CMD.EXE", "\"/usr/bin/env\"", "\"busybox\"", "\"/bin/ash\"", "\"sun.misc\"",
+                "\"java.lang.reflect\"", "\"java.lang.invoke.util\"", "\"java.lang\"", "\"jdk\"", "\"com\"")
+                .doesNotContain("python3", "shellcheck", "sunny.days", "java.util", "com.example");
     }
 
     private static TestPermissions packages(String... packageNames) {
