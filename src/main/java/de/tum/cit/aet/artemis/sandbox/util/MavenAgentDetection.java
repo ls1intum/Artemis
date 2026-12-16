@@ -233,7 +233,12 @@ final class MavenAgentDetection {
         });
         List<SurefireSettings> runs = new ArrayList<>();
         boolean declaresDefaultExecution = false;
-        for (List<Element> parts : mergedExecutions(plugins)) {
+        Optional<List<List<Element>>> executions = mergedExecutions(plugins);
+        if (executions.isEmpty()) {
+            // Maven refuses a POM that declares an execution twice in one section, so it runs no tests Artemis could tell the agent of.
+            return List.of();
+        }
+        for (List<Element> parts : executions.get()) {
             declaresDefaultExecution |= named(parts, "id").anyMatch(id -> DEFAULT_TEST_EXECUTION.equals(decodeXml(id.content()).strip()));
             // An execution that overrides the configuration, e.g. with combine.self="override", inherits none of the plugin, its skip settings included.
             boolean overrides = named(parts, CONFIGURATION).anyMatch(configuration -> MAVEN_OVERRIDING_CONFIGURATION.matcher(configuration.startTag()).find());
@@ -270,15 +275,18 @@ final class MavenAgentDetection {
      * {@code combine.self="override"}, keeps none of the managed one. Goals of both run.
      *
      * @param plugins the declarations of Surefire outside profiles
+     * @return the executions; empty if a section declares an execution id twice, which Maven refuses, and which is checked before anything is merged, so
+     *         that thousands of such executions cost no more than reading them
      */
-    private static List<List<Element>> mergedExecutions(List<Declaration> plugins) {
+    private static Optional<List<List<Element>>> mergedExecutions(List<Declaration> plugins) {
         Map<String, List<Element>> managed = new LinkedHashMap<>();
         Map<String, List<Element>> applied = new LinkedHashMap<>();
         for (Declaration declaration : plugins) {
             for (List<Element> execution : executions(List.of(declaration.text()))) {
                 String id = named(execution, "id").map(element -> decodeXml(element.content()).strip()).findFirst().orElse(DEFAULT_EXECUTION_ID);
-                // Two declarations of one execution in the same section are merged like a managed and an applied one, the later one taking precedence.
-                (declaration.managed() ? managed : applied).merge(id, execution, MavenAgentDetection::mergeExecution);
+                if ((declaration.managed() ? managed : applied).putIfAbsent(id, execution) != null) {
+                    return Optional.empty();
+                }
             }
         }
         List<List<Element>> merged = new ArrayList<>();
@@ -288,7 +296,7 @@ final class MavenAgentDetection {
                 merged.add(execution);
             }
         });
-        return merged;
+        return Optional.of(merged);
     }
 
     /** @return the execution that the inherited one and the own one make up, see {@link #mergedExecutions} */
@@ -312,7 +320,12 @@ final class MavenAgentDetection {
             children(ownConfiguration.get().text()).stream().filter(setting -> !(SKIP_SETTINGS.contains(setting.name()) && decodeXml(setting.content()).isBlank()))
                     .forEach(setting -> settings.put(setting.name(), setting));
             String content = settings.values().stream().map(Element::text).collect(Collectors.joining());
-            String startTag = "<" + CONFIGURATION + ">";
+            // An inherited configuration that overrides keeps doing so, e.g. with combine.self="override", so the merged one inherits nothing of the plugin
+            // either; the own start tag, which does not override, keeps its other attributes otherwise.
+            Element inheritedStart = inheritedConfiguration.get();
+            String tag = MAVEN_OVERRIDING_CONFIGURATION.matcher(inheritedStart.startTag()).find() ? inheritedStart.startTag() : ownConfiguration.get().startTag();
+            // An empty configuration, e.g. <configuration combine.self="override"/>, gets the start tag of one with content.
+            String startTag = tag.endsWith("/>") ? tag.substring(0, tag.length() - 2).stripTrailing() + ">" : tag;
             merged.add(new Element(CONFIGURATION, startTag, content, startTag + content + "</" + CONFIGURATION + ">"));
         }
         return merged;
