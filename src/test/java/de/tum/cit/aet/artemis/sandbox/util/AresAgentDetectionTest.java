@@ -247,6 +247,10 @@ class AresAgentDetectionTest {
         assertThat(AresAgentDetection.attachesAresAgent(gradle(direct.replace("${configurations.agent.singleFile}", "${ configurations.agent.singleFile }")))).isTrue();
         assertThat(AresAgentDetection.attachesAresAgent(gradle(variable))).isTrue();
         assertThat(AresAgentDetection.attachesAresAgent(gradle(continued))).isTrue();
+        // A value given in a closure that may never be called, or under a condition, leaves the file collection empty.
+        String inClosure = variable.replace("def agentJar = configurations.agent", "def agentJar = files()\ndef unusedSetup = {\n    agentJar.from(configurations.agent)\n}");
+        assertThat(AresAgentDetection.attachesAresAgent(gradle(inClosure))).isFalse();
+        assertThat(AresAgentDetection.attachesAresAgent(gradle(inClosure.replace("def unusedSetup = {", "if (false) {")))).isFalse();
         assertThat(AresAgentDetection.attachesAresAgent(
                 gradle(direct.replace("agent \"de.tum.cit.ase:ares:${aresVersion}:agent\"", "agent(\n        \"de.tum.cit.ase:ares:${aresVersion}:agent\"\n    )")))).isTrue();
         assertThat(AresAgentDetection.attachesAresAgent(gradle(chained))).isTrue();
