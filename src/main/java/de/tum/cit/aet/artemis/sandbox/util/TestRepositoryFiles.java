@@ -348,14 +348,15 @@ public final class TestRepositoryFiles {
 
     /**
      * The signature by which an annotation of a test method is restored, e.g. {@code sorts(int)}: a method of the same name with other parameters, e.g. one
-     * that replaced it, is another method, which keeps the state of its own annotation rather than taking over the one the earlier method had.
+     * that replaced it, is another method, which keeps the state of its own annotation rather than taking over the one the earlier method had. The parameter
+     * types are named by their simple names, so writing a type differently, e.g. {@code java.lang.String} for {@code String}, keeps the state.
      *
      * @param type   the test class
      * @param method the name of a test method of it with a {@code @Policy} annotation, which no other test method of the class has
      * @return the signature of the method; its name if the class declares no test method of that name
      */
     static String methodSignature(AresTestSources.TypeDeclaration type, String method) {
-        return type.testSignatures().stream().filter(signature -> signature.name().equals(method)).findFirst().map(AresTestCases.TestSignature::text).orElse(method);
+        return type.testSignatures().stream().filter(signature -> signature.name().equals(method)).findFirst().map(AresTestCases.TestSignature::simpleText).orElse(method);
     }
 
     /**
