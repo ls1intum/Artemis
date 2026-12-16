@@ -1,6 +1,8 @@
 package de.tum.cit.aet.artemis.sandbox.domain;
 
+import java.lang.module.ModuleDescriptor;
 import java.math.BigInteger;
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -95,6 +97,17 @@ public record AresCompatibilityManifest(Map<String, AresRelease> releases) {
         if (!(entry instanceof Map<?, ?> release) || !(release.get("aresVersion") instanceof String aresVersion) || aresVersion.isBlank()) {
             throw new IllegalArgumentException("Every release of the compatibility manifest needs an aresVersion");
         }
+        List<String> upgradeNotes = parseUpgradeNotes(aresVersion, release.get("upgradeNotes"));
+        // A release may only state what changes on an upgrade: it then cannot be checked, like a release the manifest does not list. The format versions and
+        // the fields are only meaningful together, so a release states both or neither.
+        boolean statesFormatVersions = release.containsKey("policyFormatVersions");
+        boolean statesFields = release.containsKey("fields");
+        if (!statesFormatVersions && !statesFields) {
+            if (upgradeNotes.isEmpty()) {
+                throw new IllegalArgumentException("Ares " + aresVersion + " needs policyFormatVersions and fields, or upgradeNotes");
+            }
+            return new AresRelease(aresVersion, 0, 0, Set.of(), upgradeNotes);
+        }
         if (!(release.get("policyFormatVersions") instanceof Map<?, ?> formatVersions) || !(formatVersions.get("minimum") instanceof Integer minimum)
                 || !(formatVersions.get("maximum") instanceof Integer maximum) || minimum < 1 || maximum < minimum) {
             throw new IllegalArgumentException("Ares " + aresVersion + " needs policyFormatVersions with a minimum of at least 1 and a maximum not below it");
@@ -109,7 +122,24 @@ public record AresCompatibilityManifest(Map<String, AresRelease> releases) {
             }
             fields.add(path);
         }
-        return new AresRelease(aresVersion, minimum, maximum, Collections.unmodifiableSet(fields));
+        return new AresRelease(aresVersion, minimum, maximum, Collections.unmodifiableSet(fields), upgradeNotes);
+    }
+
+    private static List<String> parseUpgradeNotes(String aresVersion, @Nullable Object notes) {
+        if (notes == null) {
+            return List.of();
+        }
+        if (!(notes instanceof List<?> noteEntries) || noteEntries.isEmpty()) {
+            throw new IllegalArgumentException("Ares " + aresVersion + " needs a non-empty list of upgradeNotes, or none");
+        }
+        List<String> upgradeNotes = new ArrayList<>();
+        for (Object note : noteEntries) {
+            if (!(note instanceof String text) || text.isBlank()) {
+                throw new IllegalArgumentException("Ares " + aresVersion + " lists an invalid upgrade note: " + note);
+            }
+            upgradeNotes.add(text.strip());
+        }
+        return List.copyOf(upgradeNotes);
     }
 
     /**
@@ -125,11 +155,12 @@ public record AresCompatibilityManifest(Map<String, AresRelease> releases) {
      *
      * @param aresVersion the release to pin
      * @param policy      the content of the policy file
-     * @return the result; {@link CompatibilityVerdict#UNVERIFIED} if the manifest does not list the release, the file cannot be read as a policy, or it declares no
+     * @return the result; {@link CompatibilityVerdict#UNVERIFIED} if the manifest does not list the release or does not state what it accepts, the file cannot be read as a policy,
+     *         or it declares no
      *         whole number as its format version, because then another check reports the problem
      */
     public CompatibilityCheck check(String aresVersion, String policy) {
-        Optional<AresRelease> release = release(aresVersion);
+        Optional<AresRelease> release = release(aresVersion).filter(AresRelease::checkable);
         if (release.isEmpty()) {
             return CompatibilityCheck.UNVERIFIED;
         }
@@ -148,6 +179,39 @@ public record AresCompatibilityManifest(Map<String, AresRelease> releases) {
             return CompatibilityCheck.COMPATIBLE;
         }
         return new CompatibilityCheck(CompatibilityVerdict.INCOMPATIBLE, List.copyOf(unsupportedFields), unsupportedFormatVersion);
+    }
+
+    /**
+     * What an instructor has to check when an exercise moves from one Ares release to a newer one: the upgrade notes of every listed release after the
+     * current one up to and including the target, oldest release first. A move to an older or the same release has nothing to check.
+     *
+     * @param currentVersion the release the exercise pins now; null if it pins none or the pinned version cannot be read, then only the notes of the target
+     *                           count, because Artemis cannot tell which releases the exercise skips
+     * @param targetVersion  the release the exercise moves to
+     * @return the notes, in the order the releases follow each other; empty if a version is not a valid version number
+     */
+    public List<String> upgradeNotes(@Nullable String currentVersion, String targetVersion) {
+        Optional<ModuleDescriptor.Version> target = parseVersion(targetVersion);
+        if (target.isEmpty()) {
+            return List.of();
+        }
+        if (currentVersion == null || parseVersion(currentVersion).isEmpty()) {
+            return release(targetVersion).map(AresRelease::upgradeNotes).orElse(List.of());
+        }
+        ModuleDescriptor.Version current = parseVersion(currentVersion).orElseThrow();
+        return releases.values().stream().filter(release -> !release.upgradeNotes().isEmpty())
+                .flatMap(release -> parseVersion(release.aresVersion()).filter(version -> version.compareTo(current) > 0 && version.compareTo(target.get()) <= 0)
+                        .map(version -> Map.entry(version, release.upgradeNotes())).stream())
+                .sorted(Map.Entry.comparingByKey()).flatMap(entry -> entry.getValue().stream()).toList();
+    }
+
+    private static Optional<ModuleDescriptor.Version> parseVersion(String version) {
+        try {
+            return Optional.of(ModuleDescriptor.Version.parse(version));
+        }
+        catch (IllegalArgumentException _) {
+            return Optional.empty();
+        }
     }
 
     /**

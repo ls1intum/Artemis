@@ -62,3 +62,7 @@ releases:
       - regardingTheSupervisedCode.theFollowingResourceAccessesArePermitted.regardingPackageImports[].importTheFollowingPackage
       - regardingTheSupervisedCode.theFollowingResourceAccessesArePermitted.regardingTimeouts
       - regardingTheSupervisedCode.theFollowingResourceAccessesArePermitted.regardingTimeouts[].timeout
+  # Only the upgrade notes: the fields and values of Ares 2.2.2 are not verified against Artemis yet.
+  - aresVersion: "2.2.2"
+    upgradeNotes:
+      - "Ares 2.2.2 permits only the packages java.lang and java.io implicitly. List every other package the student code imports, e.g. java.util or java.text, under regardingPackageImports of each policy, or the tests fail with a forbidden import."
