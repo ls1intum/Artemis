@@ -116,6 +116,9 @@ Like the build agents' default build images, the sandbox has its own toolchain v
 The shipped default is `ghcr.io/ls1intum/artemis-hyperion-sandbox:java25-3`.
 The worker reuses the local image if present and pulls it only when missing. Before accepting jobs,
 it resolves the reference to an immutable local image ID. Registry access is not needed to reuse a cached image.
+Generated code builds without network access, from the dependency cache in the sandbox image. Inside the sandbox, Gradle
+ignores the Maven Central mirror that `artemis.programming.maven-central-mirror-url` adds to exercises, because the mirror
+only proxies Maven Central. A custom sandbox image therefore has to cache the dependencies from Maven Central and the Gradle Plugin Portal.
 An Artemis upgrade can keep using the same sandbox version; no image is selected from the Artemis commit.
 Configuration files containing secrets must be readable only by the deployment account
 and worker UID, and mounted read-only.
