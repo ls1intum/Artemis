@@ -229,6 +229,17 @@ class AresAgentDetectionTest {
     }
 
     @Test
+    void anAgentArgumentWhoseStatementRunsOnBeyondTheReadLengthIsUnknown() {
+        String dependency = "dependencies {\n    aresAgent \"de.tum.cit.ase:ares:${aresVersion}:agent\"\n}\n";
+        // Many spaces hide a call after the literal that passes another agent, which a statement clipped at the read length would not show.
+        String spaces = " ".repeat(AresAgentDetection.MAX_STATEMENT_LENGTH + 100);
+        assertThat(AresAgentDetection.attachesAresAgent(gradle(dependency + "test {\n    jvmArgs '-javaagent:ares-agent.jar'" + spaces + ".replace('ares', 'jacoco')\n}\n")))
+                .isFalse();
+        // The same call within the read length is read and passes Ares.
+        assertThat(AresAgentDetection.attachesAresAgent(gradle(dependency + "test {\n    jvmArgs '-javaagent:ares-agent.jar'" + " ".repeat(100) + "\n}\n"))).isTrue();
+    }
+
+    @Test
     void theForkCountPropertyAlsoRunsTheTestsInTheMavenJvm() throws IOException {
         String maven = Files.readString(TEMPLATES.resolve(MAVEN_TEMPLATE), StandardCharsets.UTF_8);
         String inProcess = maven.replaceFirst("<properties>", "<properties><forkCount>0</forkCount>");
