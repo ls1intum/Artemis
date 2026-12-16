@@ -322,6 +322,34 @@ describe('SandboxPermissionDialogComponent', () => {
         expect(comp.problemField()).toBe('arguments');
     });
 
+    it('judges a blank argument like Java isBlank on the server', () => {
+        open('commands');
+        comp.command.set('python3');
+        // U+001F counts as whitespace in Java, but trim() keeps it.
+        comp.argumentsText.set('"\u001F"');
+        expect(comp.problem()).toBe(PROBLEM + 'argumentBlank');
+        // A non-breaking space is no whitespace in Java, so the server accepts it.
+        comp.argumentsText.set('"\u00A0"');
+        expect(comp.problem()).toBeUndefined();
+    });
+
+    it('keeps what was entered but does not save while the editor is locked', () => {
+        open('files');
+        comp.path.set('data/input.txt');
+        handlers.setFileAction('read', true);
+        fixture.componentRef.setInput('locked', true);
+        fixture.detectChanges();
+
+        handlers.save();
+        expect(saved).toEqual([]);
+        expect(comp.visible()).toBe(true);
+        expect(comp.path()).toBe('data/input.txt');
+
+        fixture.componentRef.setInput('locked', false);
+        handlers.save();
+        expect(saved).toHaveLength(1);
+    });
+
     it('accepts a command without arguments', () => {
         open('commands');
         comp.command.set('python3');

@@ -181,7 +181,14 @@
     </div>
 </ng-template>
 
-<jhi-sandbox-permission-dialog [(visible)]="dialogOpen" [kind]="activeTab()" [editing]="editingRow()" [existingKeys]="existingKeys()" (saved)="onSaved($event)" />
+<jhi-sandbox-permission-dialog
+    [(visible)]="dialogOpen"
+    [kind]="activeTab()"
+    [editing]="editingRow()"
+    [existingKeys]="existingKeys()"
+    [locked]="disabled()"
+    (saved)="onSaved($event)"
+/>
 
 <jhi-sandbox-confirm-dialog
     [(visible)]="confirmOpen"

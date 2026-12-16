@@ -194,7 +194,12 @@ describe('SandboxTestCasesComponent', () => {
     });
 
     it('offers to load the test structure again for a conflict of a class assigned as a whole', () => {
-        const conflicting = { ...policy(['de.a.SortingTest']), assignmentConflicts: [{ testClass: 'de.a.SortingTest', removedTestCases: ['de.a.SortingTest#sorts'] }] };
+        // Only the conflict needs the test structure: the policy assigns no test case on its own, now or before.
+        const conflicting = {
+            ...policy(['de.a.SortingTest']),
+            baseTests: ['de.a.SortingTest'],
+            assignmentConflicts: [{ testClass: 'de.a.SortingTest', removedTestCases: ['de.a.SortingTest#sorts'] }],
+        };
         fixture.componentRef.setInput('policy', conflicting);
         fixture.componentRef.setInput('structureFailed', true);
         fixture.detectChanges();

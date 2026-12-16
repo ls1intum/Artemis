@@ -144,6 +144,20 @@ const DNS_NAME = `(?!\\d+\\.\\d+\\.\\d+\\.\\d+\\.?$)(?=.{1,253}\\.?$)${DNS_LABEL
 /** The hosts the server accepts, like its schema: any host, localhost, an IPv4 or IPv6 address or a DNS name. */
 const HOST = new RegExp(`^(?:\\*|localhost|${IPV4_ADDRESS}|${IPV6_ADDRESS}|${DNS_NAME})$`);
 
+/** The characters other than the Unicode space separators that Java's {@code Character.isWhitespace} counts: tab, line and form feeds, carriage return and U+001C to U+001F. */
+const JAVA_CONTROL_WHITESPACE = new Set([0x09, 0x0a, 0x0b, 0x0c, 0x0d, 0x1c, 0x1d, 0x1e, 0x1f]);
+
+/** The Unicode space separators that are no whitespace for Java, because they do not break a line. */
+const NON_BREAKING_SPACES = new Set([0x00a0, 0x2007, 0x202f]);
+
+/** @returns whether Java's {@code String.isBlank} holds for a text, as the server checks it */
+function isJavaBlank(text: string): boolean {
+    return [...text].every((character) => {
+        const codePoint = character.codePointAt(0)!;
+        return JAVA_CONTROL_WHITESPACE.has(codePoint) || (/\p{Zs}|\u2028|\u2029/u.test(character) && !NON_BREAKING_SPACES.has(codePoint));
+    });
+}
+
 /** The characters the server refuses in a path, a command or an argument. */
 const UNSUPPORTED_CHARACTERS = /[\r\n\0]/;
 
@@ -183,6 +197,8 @@ export class SandboxPermissionDialogComponent {
 
     /** Emits the rows to add, or the one row replacing the edited row. */
     readonly saved = output<ResourceRow[]>();
+    /** Whether the editor is locked, e.g. while it reloads the policies; the dialog stays open with what was entered, but cannot save. */
+    readonly locked = input(false);
 
     readonly path = signal('');
     readonly fileActions = signal<Record<FileAction, boolean>>({ read: false, overwrite: false, create: false, execute: false, delete: false });
@@ -324,8 +340,8 @@ export class SandboxPermissionDialogComponent {
         if (!splitArguments(this.argumentsText())) {
             return 'argumentsQuote';
         }
-        // Like the server, which refuses a blank argument such as "" or " "; no arguments at all are fine.
-        if (commands.some((command) => (command.arguments ?? []).some((argument) => !argument.trim()))) {
+        // Like the server, which refuses a blank argument such as "" or " " by Java's isBlank; no arguments at all are fine.
+        if (commands.some((command) => (command.arguments ?? []).some(isJavaBlank))) {
             return 'argumentBlank';
         }
         return commands.some((command) => [command.command, ...(command.arguments ?? [])].some((part) => UNSUPPORTED_CHARACTERS.test(part))) ? 'commandCharacters' : undefined;
@@ -456,6 +472,9 @@ export class SandboxPermissionDialogComponent {
     }
 
     protected save(): void {
+        if (this.locked()) {
+            return;
+        }
         this.submitted.set(true);
         if (!this.canSave()) {
             return;
