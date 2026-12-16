@@ -4,6 +4,11 @@ import { TUM_AET_UI_FORM_FIELD } from '../form-field/tumaet-ui-form-field.token'
 
 let nextInputId = 0;
 
+/**
+ * Applies the kit's text field styles to a native `<input>` or `<textarea>`; `tumAetUiTextarea` is an alias for a textarea. It manages
+ * the element's `id`, `aria-describedby` and `aria-invalid`, so set those through its inputs rather than by binding the attributes. Inside
+ * a `tumaet-ui-form-field` it takes the field's label target, description and error state without further wiring.
+ */
 @Directive({
     selector: 'input[tumAetUiInput], textarea[tumAetUiInput], textarea[tumAetUiTextarea]',
     host: {
@@ -20,15 +25,19 @@ export class TumAetUiInputDirective {
     private readonly formField = inject(TUM_AET_UI_FORM_FIELD, { optional: true });
 
     readonly tumAetUiInputSize = input<TumAetUiInputSize | undefined>(undefined);
+    /** Shows the error border and sets `aria-invalid`. Inside a `tumaet-ui-form-field`, the field's invalid state applies as well. */
     readonly tumAetUiInputInvalid = input(false, { transform: booleanAttribute });
 
     /**
-     * Overrides the element id. Set it from a wrapper that owns the id; a plain `id` attribute on the element
-     * works just as well and is left untouched.
+     * Overrides the element id. Bind an id through this input: the directive sets the `id` attribute itself, so a bound `[id]` is
+     * overwritten, while a static `id` attribute is kept.
      */
     readonly tumAetUiInputId = input<string>();
 
-    /** Extra description ids to merge in, for a wrapper component that owns describing text of its own. */
+    /**
+     * Ids of elements that describe the field, such as an error message, merged with a static `aria-describedby` attribute and the
+     * description of an enclosing form field. Bind ids through this input: a bound `[attr.aria-describedby]` is overwritten.
+     */
     readonly tumAetUiInputDescribedBy = input<string>();
 
     // Read before any binding is applied, so an id written as a static attribute keeps precedence over the id

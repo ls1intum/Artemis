@@ -22,6 +22,10 @@ const meta = {
     argTypes: {
         debounceMs: { control: { type: 'number', min: 0, step: 50 } },
         minLength: { control: { type: 'number', min: 0, step: 1 } },
+        optionTemplate: { control: false },
+        searchRequested: { control: false },
+        optionSelected: { control: false },
+        optionRemoved: { control: false },
     },
     decorators: [
         formStoryDecorator,

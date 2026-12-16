@@ -4,6 +4,7 @@ import type { Meta, StoryObj } from '@storybook/angular-vite';
 
 import { TumAetUiButtonComponent } from '../button/tumaet-ui-button.component';
 import { TumAetUiEmptyStateComponent } from './tumaet-ui-empty-state.component';
+import { TumAetUiEmptyStateActionsDirective, TumAetUiEmptyStateDocumentationDirective } from './tumaet-ui-empty-state-slot.directive';
 import type { TumAetUiEmptyStateVariant } from './tumaet-ui-empty-state.variants';
 
 const variants: TumAetUiEmptyStateVariant[] = ['outlined', 'solid', 'plain'];
@@ -19,6 +20,7 @@ interface EmptyStateStoryArgs {
 const meta = {
     title: 'Data Display/Empty State',
     component: TumAetUiEmptyStateComponent,
+    subcomponents: { EmptyStateActions: TumAetUiEmptyStateActionsDirective, EmptyStateDocumentation: TumAetUiEmptyStateDocumentationDirective },
     args: {
         title: 'No exercises yet',
         description: 'Exercises you create for this course will be listed here. You can also import exercises from an existing course.',
@@ -30,7 +32,7 @@ const meta = {
             options: variants,
         },
         actions: {
-            description: 'Optional content projected into the action area using the `[tumAetUiEmptyStateActions]` attribute.',
+            description: 'Optional actions, each in an `<ng-template tumAetUiEmptyStateActions>`.',
             control: false,
             table: {
                 category: 'Content projection',
@@ -39,7 +41,7 @@ const meta = {
             },
         },
         documentation: {
-            description: 'Optional link projected below the actions using the `[tumAetUiEmptyStateDocumentation]` attribute.',
+            description: 'Optional link below the actions, in an `<ng-template tumAetUiEmptyStateDocumentation>`.',
             control: false,
             table: {
                 category: 'Content projection',
@@ -50,7 +52,7 @@ const meta = {
     },
     decorators: [
         moduleMetadata({
-            imports: [TumAetUiButtonComponent],
+            imports: [TumAetUiButtonComponent, TumAetUiEmptyStateActionsDirective, TumAetUiEmptyStateDocumentationDirective],
         }),
     ],
     render: (args) => ({
@@ -109,14 +111,20 @@ const renderWithProjectedContent = (args: EmptyStateStoryArgs, content: string) 
 });
 
 const actionsContent = `
-    <tumaet-ui-button tumAetUiEmptyStateActions [icon]="addIcon">Add exercise</tumaet-ui-button>
-    <tumaet-ui-button tumAetUiEmptyStateActions [icon]="importIcon" variant="outlined">Import from course</tumaet-ui-button>
+    <ng-template tumAetUiEmptyStateActions>
+        <tumaet-ui-button [icon]="addIcon">Add exercise</tumaet-ui-button>
+    </ng-template>
+    <ng-template tumAetUiEmptyStateActions>
+        <tumaet-ui-button [icon]="importIcon" variant="outlined">Import from course</tumaet-ui-button>
+    </ng-template>
 `;
 
 const documentationContent = `
-    <a tumAetUiEmptyStateDocumentation href="https://docs.artemis.tum.de/instructor/exercises/intro" target="_blank" rel="noopener noreferrer">
-        Learn about exercises
-    </a>
+    <ng-template tumAetUiEmptyStateDocumentation>
+        <a href="https://docs.artemis.tum.de/instructor/exercises/intro" target="_blank" rel="noopener noreferrer">
+            Learn about exercises
+        </a>
+    </ng-template>
 `;
 
 export const WithActions: Story = {

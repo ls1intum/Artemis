@@ -5,6 +5,11 @@ import { TumAetUiTableDirective } from './tumaet-ui-table.directive';
 
 type TumAetUiSortDirection = 'asc' | 'desc' | 'none';
 
+/**
+ * Sortable header cell of a `table[tumAetUiTable]`, for example `<th tumAetUiSortableColumn="name">Name</th>`. Its content becomes a
+ * button, a click anywhere in the cell asks the table to sort by the field through `sortChange`, and the cell shows the table's
+ * current direction with an icon and `aria-sort`.
+ */
 @Component({
     selector: 'th[tumAetUiSortableColumn]',
     templateUrl: './tumaet-ui-table-sortable-column.component.html',
@@ -20,6 +25,7 @@ type TumAetUiSortDirection = 'asc' | 'desc' | 'none';
 export class TumAetUiTableSortableColumnComponent {
     private readonly table = inject(TumAetUiTableDirective);
 
+    /** Field this column sorts by, set as the value of the `tumAetUiSortableColumn` attribute. It is the `field` of the table's `sortChange`. */
     readonly field = input.required<string>({ alias: 'tumAetUiSortableColumn' });
 
     readonly disabled = input(false, { transform: booleanAttribute });

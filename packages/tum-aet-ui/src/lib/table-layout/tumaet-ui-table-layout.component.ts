@@ -1,7 +1,9 @@
-import { ChangeDetectionStrategy, Component, DestroyRef, ElementRef, afterNextRender, booleanAttribute, computed, inject, input, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, ElementRef, afterNextRender, booleanAttribute, computed, contentChildren, inject, input, signal } from '@angular/core';
 import { TumAetUiEmptyStateComponent } from '../empty-state/tumaet-ui-empty-state.component';
+import { TumAetUiEmptyStateActionsDirective } from '../empty-state/tumaet-ui-empty-state-slot.directive';
 import { TumAetUiTranslatePipe } from '../i18n/tumaet-ui-translate.pipe';
 import { TumAetUiProgressSpinnerComponent } from '../progress-spinner/tumaet-ui-progress-spinner.component';
+import { TumAetUiTableEmptyLayoutActionsDirective } from './tumaet-ui-table-empty-layout-actions.directive';
 
 /**
  * The measured frame never gets smaller than this: toolbar, header, about eight rows and the footer. A table far down a
@@ -25,6 +27,8 @@ function scrollParent(element: HTMLElement): HTMLElement | undefined {
 /**
  * Frame shared by every data table: a sticky toolbar of 40px by default, a body that is the only part that scrolls
  * (with the 30px column header of `table[tumAetUiTable]` stuck to its top) and a sticky footer of at most 40px.
+ * The toolbar never wraps: when it is too wide it scrolls sideways, so let its labels collapse to icons on narrow
+ * screens.
  *
  * ```html
  * <tumaet-ui-table-layout [loading]="loading()">
@@ -36,7 +40,7 @@ function scrollParent(element: HTMLElement): HTMLElement | undefined {
  *
  * Empty: bind `empty` to "no rows and not loading" and the body shows a centered empty state under the column header. Set
  * `emptyTitle` and `emptyDescription` (translation keys) for the page's wording and project actions such as "Create" with
- * `[tumAetUiTableEmptyActions]`.
+ * `[tumAetUiTableEmptyLayoutActions]`.
  *
  * Do not wrap a slotted node in `@if`: with preserved whitespace Angular no longer projects it (NG8011). Set `[hidden]` on
  * the node instead, or put the `@if` inside it.
@@ -51,7 +55,7 @@ function scrollParent(element: HTMLElement): HTMLElement | undefined {
     selector: 'tumaet-ui-table-layout',
     templateUrl: './tumaet-ui-table-layout.component.html',
     styleUrl: './tumaet-ui-table-layout.component.css',
-    imports: [TumAetUiEmptyStateComponent, TumAetUiProgressSpinnerComponent, TumAetUiTranslatePipe],
+    imports: [TumAetUiEmptyStateActionsDirective, TumAetUiEmptyStateComponent, TumAetUiProgressSpinnerComponent, TumAetUiTranslatePipe],
     host: {
         '[class.tumaet-ui-table-layout-fill]': 'fill()',
         '[attr.aria-busy]': "loading() ? 'true' : null",
@@ -63,13 +67,17 @@ export class TumAetUiTableLayoutComponent {
     private readonly host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
     private readonly destroyRef = inject(DestroyRef);
 
+    protected readonly emptyActions = contentChildren(TumAetUiTableEmptyLayoutActionsDirective, { descendants: true });
+
     /** Dims the body and shows a spinner while the consumer loads rows. */
     readonly loading = input(false, { transform: booleanAttribute });
     /** Takes the height of a flex-column parent instead of sizing to the table. */
     readonly fill = input(false, { transform: booleanAttribute });
+    /** Gives the empty area the background of the first row when the table uses striped rows. */
+    readonly striped = input(false, { transform: booleanAttribute });
     /** Shows the empty state in the body, under the column header, instead of leaving it blank. Bind it to "no rows and not loading". */
     readonly empty = input(false, { transform: booleanAttribute });
-    /** Translation key of the empty state heading. */
+    /** Translation key of the empty state text. It becomes a heading above `emptyDescription` when that is set. */
     readonly emptyTitle = input('tumAetUi.table.empty');
     /** Optional translation key of a sentence below the heading, for example how to add the first entry. */
     readonly emptyDescription = input<string | undefined>(undefined);

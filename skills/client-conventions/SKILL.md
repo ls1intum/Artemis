@@ -21,7 +21,7 @@ component; there is no unmigrated-module exception.
 
 A `computed()`, `linkedSignal()`, `effect()` or `afterRenderEffect()` must read a signal, or it
 never re-runs; a value that reads none is a constant and belongs in a plain `readonly` field
-(`@angular-eslint/reactive-context-must-read-signal`).
+(`@angular-eslint/reactive-context-must-read-signal`, checked by `pnpm run type-check:client`).
 
 Read a signal with `()` when checking its value; `@angular-eslint/no-uncalled-signals` catches
 accidental checks of the signal function. Keep Angular lifecycle hooks synchronous. Delegate
@@ -183,7 +183,7 @@ In production `src/main/webapp/app/**/*.ts`, use the wrappers in
 - `hydrate(new Course(), dto)` gives a parsed DTO its prototype.
 
 `config/eslint/rules/prefer-deep-clone.mjs` bans object spread, `Object.assign` and `structuredClone` in that
-scope, even for plain objects; specs are exempt. `eslint.config.mjs` also restricts direct lodash
+scope, even for plain objects; specs are exempt. `oxlint.config.mts` also restricts direct lodash
 cloning imports. Array spread and object rest remain allowed.
 
 Shallow copies share nested state; `structuredClone` loses custom prototypes such as `dayjs`.
@@ -219,13 +219,13 @@ Details: the _Exercise update forms_ subsection of
 Use TUM AET UI components and Tailwind v4 utilities. Import each component from its own entry point,
 `@tumaet/ui-angular/<component>` (named after the directory in `packages/tum-aet-ui/src/lib`), never from the
 package root `@tumaet/ui-angular`: the build splits code per file, so the root puts every component that any
-route uses into the first download. ESLint rejects the root. After a merge that brought in a root import, run
+route uses into the first download. The linter rejects the root. After a merge that brought in a root import, run
 `node supporting_scripts/client/migrate-tum-aet-ui-imports.mjs` to rewrite it. Bootstrap, ng-bootstrap
 and PrimeNG are removed from the client; do not add them again.
 
 Import each FontAwesome icon from its own module for the same reason,
 `import { faTrash } from '@fortawesome/free-solid-svg-icons/faTrash'` (and `free-regular-svg-icons`), never from
-the package root. ESLint rejects the root; after a merge, `node supporting_scripts/client/migrate-fontawesome-imports.mjs`
+the package root. The linter rejects the root; after a merge, `node supporting_scripts/client/migrate-fontawesome-imports.mjs`
 rewrites it. The build maps the import to an ES module that `pnpm run prebuild` generates.
 
 Choose button severity by the established action family and its context, following
@@ -273,7 +273,7 @@ primitives, never `text-red-500`, never `text-danger`, never the superseded arbi
 
 `localRules/no-raw-tailwind-color-palette` enforces the palette part across
 `src/main/webapp/app/**/*.html` and `packages/tum-aet-ui/src/lib/**/*.html`. Every module is in
-`migratedModules` of `eslint.config.mjs`, and lint keeps the removed libraries out of them: it rejects
+`migratedModules` of `config/eslint/client-lint-settings.mjs`, and lint keeps the removed libraries out of them: it rejects
 Bootstrap classes in external and inline templates (`localRules/no-bootstrap-classes`), Bootstrap class
 names built in TypeScript (`localRules/no-bootstrap-classes-in-code`), PrimeNG root classes such as
 `class="p-button"` (`localRules/no-primeng-component-classes`),

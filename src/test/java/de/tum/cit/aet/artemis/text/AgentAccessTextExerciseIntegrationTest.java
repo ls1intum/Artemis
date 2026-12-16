@@ -26,9 +26,9 @@ import org.springframework.test.web.servlet.request.AbstractMockHttpServletReque
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.node.ObjectNode;
 
-import de.tum.cit.aet.artemis.account.repository.PersonalAccessTokenRepository;
-import de.tum.cit.aet.artemis.account.util.PersonalAccessTokenTestUtil;
-import de.tum.cit.aet.artemis.account.util.PersonalAccessTokenTestUtil.SavedToken;
+import de.tum.cit.aet.artemis.account.repository.AgentTokenRepository;
+import de.tum.cit.aet.artemis.account.util.AgentTokenTestUtil;
+import de.tum.cit.aet.artemis.account.util.AgentTokenTestUtil.SavedToken;
 import de.tum.cit.aet.artemis.core.security.allowedScopes.AgentScope;
 import de.tum.cit.aet.artemis.core.util.JsonObjectMapper;
 import de.tum.cit.aet.artemis.course.domain.Course;
@@ -38,14 +38,14 @@ import de.tum.cit.aet.artemis.text.domain.TextExercise;
 import de.tum.cit.aet.artemis.text.util.TextExerciseUtilService;
 
 /**
- * Creating, reading and changing text exercises with a personal access token: always as a draft.
+ * Creating, reading and changing text exercises with an agent token: always as a draft.
  */
 class AgentAccessTextExerciseIntegrationTest extends AbstractSpringIntegrationIndependentTest {
 
     private static final String TEST_PREFIX = "agenttext";
 
     @Autowired
-    private PersonalAccessTokenRepository personalAccessTokenRepository;
+    private AgentTokenRepository agentTokenRepository;
 
     @Autowired
     private TextExerciseUtilService textExerciseUtilService;
@@ -65,7 +65,7 @@ class AgentAccessTextExerciseIntegrationTest extends AbstractSpringIntegrationIn
 
     @AfterEach
     void tearDown() {
-        personalAccessTokenRepository.deleteAll();
+        agentTokenRepository.deleteAll();
     }
 
     @Test
@@ -159,7 +159,7 @@ class AgentAccessTextExerciseIntegrationTest extends AbstractSpringIntegrationIn
 
     private SavedToken tokenOf(String loginWithoutPrefix, AgentScope... scopes) {
         long userId = userUtilService.getUserByLogin(TEST_PREFIX + loginWithoutPrefix).getId();
-        return PersonalAccessTokenTestUtil.saveToken(personalAccessTokenRepository, userId, Set.of(scopes), Duration.ofDays(1));
+        return AgentTokenTestUtil.saveToken(agentTokenRepository, userId, Set.of(scopes), Duration.ofDays(1));
     }
 
     private ResultActions perform(AbstractMockHttpServletRequestBuilder<?> requestBuilder, SavedToken token) throws Exception {

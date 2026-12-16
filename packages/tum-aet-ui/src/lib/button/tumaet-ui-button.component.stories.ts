@@ -54,6 +54,9 @@ const meta = {
         icon: {
             control: false,
         },
+        clicked: {
+            control: false,
+        },
     },
     render: ({ label, ...args }) => ({
         props: { ...args, label },
