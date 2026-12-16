@@ -54,6 +54,36 @@ class PolicyFileCommentsTest {
     }
 
     @Test
+    void keepsTheCommentsOfArgumentListsThatDifferOnlyInTheirSplitting() {
+        String previous = """
+                commands:
+                  # one argument
+                  - executeTheCommand: "run"
+                    withTheseArguments: ["a, b"]
+                  # two arguments
+                  - executeTheCommand: "run"
+                    withTheseArguments: ["a", "b"]
+                """;
+        String written = """
+                commands:
+                  - executeTheCommand: "run"
+                    withTheseArguments: ["a", "b"]
+                  - executeTheCommand: "run"
+                    withTheseArguments: ["a, b"]
+                """;
+
+        assertThat(PolicyFileComments.keep(previous, written)).isEqualTo("""
+                commands:
+                  # two arguments
+                  - executeTheCommand: "run"
+                    withTheseArguments: ["a", "b"]
+                  # one argument
+                  - executeTheCommand: "run"
+                    withTheseArguments: ["a, b"]
+                """);
+    }
+
+    @Test
     void aNewFileHasNoComments() {
         assertThat(PolicyFileComments.keep(null, "thisPolicyFileCompliesToThePolicyVersion: 1\n")).isEqualTo("thisPolicyFileCompliesToThePolicyVersion: 1\n");
     }

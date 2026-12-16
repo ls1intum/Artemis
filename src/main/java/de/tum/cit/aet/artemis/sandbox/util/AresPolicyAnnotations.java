@@ -324,7 +324,10 @@ final class AresPolicyAnnotations {
      *         when the method annotation leaves out one the class annotation sets, e.g. {@code withinPath}, so Ares applies its default for the method
      */
     private static boolean hasOwnArguments(Annotation methodAnnotation, Annotation classAnnotation) {
-        return !otherArguments(methodAnnotation).equals(otherArguments(classAnnotation));
+        Map<String, String> own = otherArguments(methodAnnotation);
+        // The same expression can name another constant in the method than in the class, e.g. a field the class declares instead of a static import, so only
+        // equal literals make the method annotation redundant.
+        return !own.equals(otherArguments(classAnnotation)) || own.values().stream().anyMatch(expression -> !STRING_LITERAL.matcher(expression.strip()).matches());
     }
 
     /**

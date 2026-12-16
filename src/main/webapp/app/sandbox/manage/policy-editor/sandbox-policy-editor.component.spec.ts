@@ -1486,7 +1486,12 @@ describe('SandboxPolicyEditorComponent', () => {
 
             // Someone deleted the last committed policy before the switch was read.
             api.getPolicies.mockReturnValue(
-                of({ ...loaded('d'.repeat(40), []), scanAvailable: true, newPolicyTemplate: { policyPath: '', languageConfiguration: 'JAVA_USING_GRADLE_ARCHUNIT_AND_ASPECTJ' } }),
+                of({
+                    ...loaded('d'.repeat(40)),
+                    policies: [],
+                    scanAvailable: true,
+                    newPolicyTemplate: { policyPath: '', languageConfiguration: SCANNING },
+                }),
             );
             handlers.reload();
 

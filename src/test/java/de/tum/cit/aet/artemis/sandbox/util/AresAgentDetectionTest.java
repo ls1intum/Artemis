@@ -72,7 +72,7 @@ class AresAgentDetectionTest {
 
     @ParameterizedTest
     @ValueSource(strings = { "<forkCount>&#48;</forkCount>", "<forkCount>&#x30;C</forkCount>", "<forkCount>${zero}</forkCount>", "<forkCount>&unknown;</forkCount>",
-            "<forkCount>+0</forkCount>", "<forkCount>0.0C</forkCount>", "<forkCount>-1</forkCount>", "<forkCount>1.5</forkCount>" })
+            "<forkCount>+0</forkCount>", "<forkCount>0.0C</forkCount>", "<forkCount>-1</forkCount>", "<forkCount>1.5</forkCount>", "<forkCount>0.5C</forkCount>" })
     void readsTheForkCountAsMavenDecodesIt(String forkCount) throws IOException {
         String maven = mavenTemplate().replaceFirst("<properties>", "<properties><zero>&#48;</zero>");
 
@@ -80,7 +80,10 @@ class AresAgentDetectionTest {
         assertThat(AresAgentDetection.attachesAresAgent(mavenBuild(inSurefireConfiguration(maven, forkCount)))).isFalse();
         assertThat(AresAgentDetection.attachesAresAgent(mavenBuild(inSurefireConfiguration(maven, "<forkCount>&#49;</forkCount>")))).isTrue();
         assertThat(AresAgentDetection.attachesAresAgent(mavenBuild(inSurefireConfiguration(maven, "<forkCount>+2</forkCount>")))).isTrue();
-        assertThat(AresAgentDetection.attachesAresAgent(mavenBuild(inSurefireConfiguration(maven, "<forkCount>0.5C</forkCount>")))).isTrue();
+        // Like Surefire, a multiple of the cores is a floating-point number, also with a space or an exponent before the C.
+        assertThat(AresAgentDetection.attachesAresAgent(mavenBuild(inSurefireConfiguration(maven, "<forkCount>1.5C</forkCount>")))).isTrue();
+        assertThat(AresAgentDetection.attachesAresAgent(mavenBuild(inSurefireConfiguration(maven, "<forkCount>1 C</forkCount>")))).isTrue();
+        assertThat(AresAgentDetection.attachesAresAgent(mavenBuild(inSurefireConfiguration(maven, "<forkCount>1e0C</forkCount>")))).isTrue();
     }
 
     @Test
@@ -443,6 +446,8 @@ class AresAgentDetectionTest {
         assertThat(start).isNotNegative();
         assertThat(AresAgentDetection.attachesAresAgent(mavenBuild(managedSkip))).isFalse();
         assertThat(AresAgentDetection.attachesAresAgent(mavenBuild(inSurefireConfiguration(managedSkip, "<skipTests>false</skipTests>")))).isTrue();
+        // An empty setting sets nothing, so the managed true stays.
+        assertThat(AresAgentDetection.attachesAresAgent(mavenBuild(inSurefireConfiguration(managedSkip, "<skipTests/>")))).isFalse();
         // A default execution bound after test does not run in mvn clean test, so only the execution bound to test counts.
         String laterDefault = "<executions><execution><id>default-test</id><phase>integration-test</phase><configuration><argLine/></configuration></execution>"
                 + "<execution><id>instrumented</id><phase>test</phase><goals><goal>test</goal></goals></execution></executions>";
@@ -588,6 +593,7 @@ class AresAgentDetectionTest {
         // Parentheses around a later argument group it like those around the first.
         assertThat(AresAgentDetection.attachesAresAgent(gradle(dependency + "test {\n    jvmArgs('-Xmx1g', ('-javaagent:ares-agent.jar'))\n}\n"))).isTrue();
         assertThat(AresAgentDetection.attachesAresAgent(gradle(dependency + "test {\n    jvmArgs('-Xmx1g', ['-javaagent:ares-agent.jar'])\n}\n"))).isFalse();
+        assertThat(AresAgentDetection.attachesAresAgent(gradle(dependency + "test {\n    jvmArgs('-Xmx1g', (['-javaagent:ares-agent.jar']))\n}\n"))).isFalse();
         assertThat(AresAgentDetection.attachesAresAgent(gradle(dependency + "test {\n    jvmArgs(((['-javaagent:ares-agent.jar'])))\n}\n"))).isTrue();
         assertThat(AresAgentDetection.attachesAresAgent(gradle(dependency + "test {\n    jvmArgs ['-javaagent:ares-agent.jar']\n}\n"))).isFalse();
         String maven = mavenTemplate();
