@@ -68,14 +68,11 @@ final class MavenAgentDetection {
     /** The group of Surefire, which Maven takes for a plugin that names no group. */
     private static final String MAVEN_PLUGINS_GROUP = "org.apache.maven.plugins";
 
-    /** The configuration of an execution that replaces the configuration of the plugin instead of being merged into it. */
-    private static final Pattern MAVEN_OVERRIDING_CONFIGURATION = Pattern.compile("<configuration\\s[^<>]*?combine\\.self\\s*+=\\s*+['\"]override['\"]");
-
     /**
-     * An element whose content replaces the one it inherits instead of being merged into it, e.g. {@code <configuration combine.self="override">}; only
-     * {@code merge}, the default, keeps the inherited settings.
+     * The {@code combine.self} attribute of an element, which tells whether its content replaces the one it inherits, e.g. {@code combine.self="override"};
+     * group 2 is its value as written, which Maven decodes, e.g. {@code overr&#105;de}.
      */
-    private static final Pattern MAVEN_REPLACING_COMBINATION = Pattern.compile("combine\\.self\\s*+=\\s*+['\"](?!\\s*+merge\\s*+['\"])");
+    private static final Pattern MAVEN_COMBINE_SELF = Pattern.compile("combine\\.self\\s*+=\\s*+(['\"])([^'\"<>]*+)\\1");
 
     /** The JVM setting of Surefire, e.g. {@code <jvm>/opt/wrapper.sh</jvm>}: another program in place of the JVM may start the tests without the agent. */
     private static final Pattern MAVEN_JVM = Pattern.compile("<jvm[\\s/>]");
@@ -204,7 +201,7 @@ final class MavenAgentDetection {
         List<String> profilePlugins = surefirePlugins(code, profiles, activated, true).stream().filter(declaration -> !plugins.contains(declaration)).map(Declaration::text)
                 .toList();
         return profilePlugins.stream().flatMap(declaration -> settings(declaration, MAVEN_FORK_COUNT)).anyMatch(forkCount -> inProcess(forkCount, properties))
-                || profilePlugins.stream().anyMatch(declaration -> MAVEN_REPLACING_COMBINATION.matcher(declaration).find() || MAVEN_JVM.matcher(declaration).find());
+                || profilePlugins.stream().anyMatch(declaration -> replacesInherited(declaration) || MAVEN_JVM.matcher(declaration).find());
     }
 
     /** Whether another program in place of the JVM, e.g. a script, may start the tests without the arguments of Surefire. */
@@ -223,8 +220,8 @@ final class MavenAgentDetection {
                 argLines(code).filter(argLine -> properties.declared().get(argLine.start())).map(MavenAgentDetection::argLineValue).toList(),
                 forkCountProperty ? List.of("${forkCount}") : List.of());
         // A declaration that the build uses replaces the configuration of the managed ones if it overrides it, e.g. with combine.self="override".
-        boolean managedReplaced = plugins.stream().anyMatch(declaration -> !declaration.managed()
-                && named(children(declaration.text()), CONFIGURATION).anyMatch(configuration -> MAVEN_REPLACING_COMBINATION.matcher(configuration.startTag()).find()));
+        boolean managedReplaced = plugins.stream().anyMatch(
+                declaration -> !declaration.managed() && named(children(declaration.text()), CONFIGURATION).anyMatch(configuration -> replacesInherited(configuration.startTag())));
         SurefireSettings plugin = property.under(plugins.stream().filter(declaration -> !(managedReplaced && declaration.managed()))
                 .map(declaration -> configuredSettings(children(declaration.text()))).reduce(new SurefireSettings(List.of(), List.of()), SurefireSettings::with));
         // A skip setting of the plugin applies to each execution that does not set it itself, the default one included. A setting of the declaration the
@@ -248,7 +245,7 @@ final class MavenAgentDetection {
         for (List<Element> parts : executions.get()) {
             declaresDefaultExecution |= named(parts, "id").anyMatch(id -> DEFAULT_TEST_EXECUTION.equals(decodeXml(id.content()).strip()));
             // An execution that overrides the configuration, e.g. with combine.self="override", inherits none of the plugin, its skip settings included.
-            boolean overrides = named(parts, CONFIGURATION).anyMatch(configuration -> MAVEN_OVERRIDING_CONFIGURATION.matcher(configuration.startTag()).find());
+            boolean overrides = named(parts, CONFIGURATION).anyMatch(configuration -> overridesInherited(configuration.startTag()));
             if (runsTestGoal(parts) && !skipsTests(parts, overrides ? Set.of() : pluginSkips)) {
                 runs.add((overrides ? property : plugin).under(configuredSettings(parts)));
             }
@@ -316,7 +313,7 @@ final class MavenAgentDetection {
                 .forEach(merged::add);
         Optional<Element> ownConfiguration = named(own, CONFIGURATION).findFirst();
         Optional<Element> inheritedConfiguration = named(inherited, CONFIGURATION).findFirst();
-        if (ownConfiguration.isPresent() && (inheritedConfiguration.isEmpty() || MAVEN_OVERRIDING_CONFIGURATION.matcher(ownConfiguration.get().startTag()).find())) {
+        if (ownConfiguration.isPresent() && (inheritedConfiguration.isEmpty() || overridesInherited(ownConfiguration.get().startTag()))) {
             merged.add(ownConfiguration.get());
         }
         else if (ownConfiguration.isEmpty()) {
@@ -332,12 +329,22 @@ final class MavenAgentDetection {
             // An inherited configuration that overrides keeps doing so, e.g. with combine.self="override", so the merged one inherits nothing of the plugin
             // either; the own start tag, which does not override, keeps its other attributes otherwise.
             Element inheritedStart = inheritedConfiguration.get();
-            String tag = MAVEN_OVERRIDING_CONFIGURATION.matcher(inheritedStart.startTag()).find() ? inheritedStart.startTag() : ownConfiguration.get().startTag();
+            String tag = overridesInherited(inheritedStart.startTag()) ? inheritedStart.startTag() : ownConfiguration.get().startTag();
             // An empty configuration, e.g. <configuration combine.self="override"/>, gets the start tag of one with content.
             String startTag = tag.endsWith("/>") ? tag.substring(0, tag.length() - 2).stripTrailing() + ">" : tag;
             merged.add(new Element(CONFIGURATION, startTag, content, startTag + content + "</" + CONFIGURATION + ">"));
         }
         return merged;
+    }
+
+    /** Whether an element in the text has a {@code combine.self} other than {@code merge}, the default, so its content replaces the one it inherits. */
+    private static boolean replacesInherited(String text) {
+        return MAVEN_COMBINE_SELF.matcher(text).results().anyMatch(combination -> !"merge".equals(decodeXml(combination.group(2)).strip()));
+    }
+
+    /** Whether the start tag has {@code combine.self="override"}, after Maven decoded its value once, e.g. also {@code overr&#105;de}. */
+    private static boolean overridesInherited(String startTag) {
+        return MAVEN_COMBINE_SELF.matcher(startTag).results().anyMatch(combination -> "override".equals(decodeXml(combination.group(2)).strip()));
     }
 
     /** The elements of each execution of the Surefire declarations. */

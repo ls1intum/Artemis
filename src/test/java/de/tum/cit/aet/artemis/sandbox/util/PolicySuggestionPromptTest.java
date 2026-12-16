@@ -135,6 +135,8 @@ class PolicySuggestionPromptTest {
         assertThat(PolicySuggestionPrompt.entryOf(STRUCTURE, "de.example.MoreSortingTest", "sorts()")).contains("de.example.MoreSortingTest#sorts");
         // A test case of a nested class or one that the sources do not show, e.g. a dynamic test, belongs to its top-level class.
         assertThat(PolicySuggestionPrompt.entryOf(STRUCTURE, SORTING_TEST + "$Nested", "checks()")).contains(SORTING_TEST);
+        // Also one whose name a test case of the top-level class has, which is another test case.
+        assertThat(PolicySuggestionPrompt.entryOf(STRUCTURE, SORTING_TEST + "$Nested", "sorts()")).contains(SORTING_TEST);
         assertThat(PolicySuggestionPrompt.entryOf(STRUCTURE, "de.example.TestHelper", "sorts()")).isEmpty();
         assertThat(PolicySuggestionPrompt.entryOf(STRUCTURE, "de.example.Unknown", "sorts()")).isEmpty();
         // Without a class, only a test case that one test class has can be named.
