@@ -69,6 +69,8 @@ export class CourseNotificationSettingSpecificationCardComponent {
                         exerciseTitle: 'Modeling 123',
                         unitName: 'Modeling 123',
                         groupTitle: 'Grp 123',
+                        dockerImage: 'ls1tum/artemis-maven-template:java25-7',
+                        downloadDetails: 'Gradle 9.8.1',
                         chatTitle: 'Exercise 1',
                         messagePreview: 'Sure! Let me help you with that exercise.',
                         appliedCount: 3,

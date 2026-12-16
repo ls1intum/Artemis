@@ -34,6 +34,7 @@ import de.tum.cit.aet.artemis.notification.domain.course_notifications.NewMentio
 import de.tum.cit.aet.artemis.notification.domain.course_notifications.NewPlagiarismCaseNotification;
 import de.tum.cit.aet.artemis.notification.domain.course_notifications.NewPostNotification;
 import de.tum.cit.aet.artemis.notification.domain.course_notifications.PlagiarismCaseVerdictNotification;
+import de.tum.cit.aet.artemis.notification.domain.course_notifications.ProgrammingBuildDownloadsNotification;
 import de.tum.cit.aet.artemis.notification.domain.course_notifications.ProgrammingBuildRunUpdateNotification;
 import de.tum.cit.aet.artemis.notification.domain.course_notifications.ProgrammingTestCasesChangedNotification;
 import de.tum.cit.aet.artemis.notification.domain.course_notifications.QuizExerciseStartedNotification;
@@ -74,6 +75,8 @@ class CourseNotificationDeliveryPolicyTest {
                         List.of(NotificationChannelOption.WEBAPP, NotificationChannelOption.PUSH)),
                 Arguments.of(ChannelDeletedNotification.class, CourseNotificationCategory.COMMUNICATION, 7,
                         List.of(NotificationChannelOption.WEBAPP, NotificationChannelOption.PUSH)),
+                Arguments.of(ProgrammingBuildDownloadsNotification.class, CourseNotificationCategory.GENERAL, 14,
+                        List.of(NotificationChannelOption.EMAIL, NotificationChannelOption.WEBAPP, NotificationChannelOption.PUSH)),
                 Arguments.of(ProgrammingBuildRunUpdateNotification.class, CourseNotificationCategory.GENERAL, 7,
                         List.of(NotificationChannelOption.WEBAPP, NotificationChannelOption.PUSH)),
                 Arguments.of(PlagiarismCaseVerdictNotification.class, CourseNotificationCategory.GENERAL, 7,

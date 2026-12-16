@@ -20,6 +20,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.CancellationException;
 
 import org.apache.commons.compress.archivers.tar.TarArchiveEntry;
@@ -38,6 +39,7 @@ import org.springframework.test.util.ReflectionTestUtils;
 
 import com.github.dockerjava.api.DockerClient;
 import com.github.dockerjava.api.async.ResultCallback;
+import com.github.dockerjava.api.command.ContainerDiffCmd;
 import com.github.dockerjava.api.command.CopyArchiveFromContainerCmd;
 import com.github.dockerjava.api.command.CreateContainerCmd;
 import com.github.dockerjava.api.command.CreateContainerResponse;
@@ -49,12 +51,16 @@ import com.github.dockerjava.api.command.InspectExecResponse;
 import com.github.dockerjava.api.command.KillContainerCmd;
 import com.github.dockerjava.api.command.ListContainersCmd;
 import com.github.dockerjava.api.command.RemoveContainerCmd;
+import com.github.dockerjava.api.command.StatsCmd;
 import com.github.dockerjava.api.command.StopContainerCmd;
 import com.github.dockerjava.api.exception.NotFoundException;
 import com.github.dockerjava.api.exception.NotModifiedException;
+import com.github.dockerjava.api.model.ChangeLog;
 import com.github.dockerjava.api.model.Container;
 import com.github.dockerjava.api.model.Frame;
 import com.github.dockerjava.api.model.HostConfig;
+import com.github.dockerjava.api.model.StatisticNetworksConfig;
+import com.github.dockerjava.api.model.Statistics;
 import com.github.dockerjava.api.model.StreamType;
 
 import de.tum.cit.aet.artemis.buildagent.BuildAgentConfiguration;
@@ -124,6 +130,74 @@ class BuildJobContainerLifecycleTest {
                 .hasMessageContaining("Docker is not available");
         assertThatThrownBy(() -> service.startContainer("build")).isInstanceOf(LocalCIException.class).hasMessageContaining("Cannot start container build");
         assertThat(service.getIDOfRunningContainer("build")).isNull();
+    }
+
+    @Test
+    void networkBytesReceivedAreSummedOverAllInterfaces() {
+        reportStatistics(statistics(Map.of("eth0", network(100L), "eth1", network(23L))));
+
+        assertThat(service.readNetworkBytesReceived("container")).contains(123L);
+    }
+
+    @Test
+    void networkBytesReceivedAreUnknownWithoutNetworkStatistics() {
+        reportStatistics(statistics(null));
+
+        assertThat(service.readNetworkBytesReceived("container")).isEmpty();
+    }
+
+    @Test
+    void networkBytesReceivedAreUnknownWhenDockerFails() {
+        when(docker.statsCmd("container")).thenThrow(new NotFoundException("no such container"));
+
+        assertThat(service.readNetworkBytesReceived("container")).isEmpty();
+    }
+
+    @Test
+    void addedPathsLeaveOutChangedAndDeletedEntries() {
+        ContainerDiffCmd diff = mock(ContainerDiffCmd.class);
+        when(docker.containerDiffCmd("container")).thenReturn(diff);
+        var changes = List.of(change("/root/.gradle/wrapper/dists/gradle-9.8.1-bin", 1), change("/root/.gradle", 0), change("/root/.gradle/wrapper/dists/gradle-9.8.0-bin", 2));
+        when(diff.exec()).thenReturn(changes);
+
+        assertThat(service.readAddedPaths("container")).containsExactly("/root/.gradle/wrapper/dists/gradle-9.8.1-bin");
+    }
+
+    @Test
+    void addedPathsAreEmptyWhenDockerFails() {
+        when(docker.containerDiffCmd("container")).thenThrow(new NotFoundException("no such container"));
+
+        assertThat(service.readAddedPaths("container")).isEmpty();
+    }
+
+    private static ChangeLog change(String path, int kind) {
+        ChangeLog change = mock(ChangeLog.class);
+        when(change.getPath()).thenReturn(path);
+        when(change.getKind()).thenReturn(kind);
+        return change;
+    }
+
+    private void reportStatistics(Statistics statistics) {
+        StatsCmd stats = mock(StatsCmd.class, RETURNS_SELF);
+        when(docker.statsCmd("container")).thenReturn(stats);
+        when(stats.exec(any())).thenAnswer(invocation -> {
+            ResultCallback.Adapter<Statistics> callback = invocation.getArgument(0);
+            callback.onNext(statistics);
+            callback.onComplete();
+            return callback;
+        });
+    }
+
+    private static Statistics statistics(Map<String, StatisticNetworksConfig> networks) {
+        Statistics statistics = mock(Statistics.class);
+        when(statistics.getNetworks()).thenReturn(networks);
+        return statistics;
+    }
+
+    private static StatisticNetworksConfig network(long receivedBytes) {
+        StatisticNetworksConfig network = mock(StatisticNetworksConfig.class);
+        when(network.getRxBytes()).thenReturn(receivedBytes);
+        return network;
     }
 
     @ParameterizedTest

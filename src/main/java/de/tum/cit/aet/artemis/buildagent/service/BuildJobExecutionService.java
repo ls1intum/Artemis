@@ -30,6 +30,7 @@ import org.springframework.context.annotation.Profile;
 import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Service;
 
+import de.tum.cit.aet.artemis.buildagent.dto.BuildDownloadsDTO;
 import de.tum.cit.aet.artemis.buildagent.dto.BuildJobQueueItem;
 import de.tum.cit.aet.artemis.buildagent.dto.BuildLogDTO;
 import de.tum.cit.aet.artemis.buildagent.dto.BuildResult;
@@ -43,6 +44,7 @@ import de.tum.cit.aet.artemis.buildagent.service.runner.PreparedBuildJob;
 import de.tum.cit.aet.artemis.core.exception.EntityNotFoundException;
 import de.tum.cit.aet.artemis.core.util.TimeLogUtil;
 import de.tum.cit.aet.artemis.localci.exception.LocalCIException;
+import de.tum.cit.aet.artemis.localci.service.DistributedDataAccessService;
 import de.tum.cit.aet.artemis.localci.service.scaparser.ReportParser;
 import de.tum.cit.aet.artemis.localci.service.scaparser.exception.UnsupportedToolException;
 import de.tum.cit.aet.artemis.localvc.service.LocalVCRepositoryUri;
@@ -68,6 +70,8 @@ public class BuildJobExecutionService {
     private final BuildJobRunner buildJobRunner;
 
     private final BuildLogsMap buildLogsMap;
+
+    private final DistributedDataAccessService distributedDataAccessService;
 
     /**
      * The waits before the second and every later attempt to clone a repository. A repository that the server has just created, for example for the first
@@ -116,10 +120,12 @@ public class BuildJobExecutionService {
 
     private static final Duration TEMP_DIR_RETENTION_PERIOD = Duration.ofMinutes(5);
 
-    public BuildJobExecutionService(BuildJobGitService buildJobGitService, BuildJobRunner buildJobRunner, BuildLogsMap buildLogsMap) {
+    public BuildJobExecutionService(BuildJobGitService buildJobGitService, BuildJobRunner buildJobRunner, BuildLogsMap buildLogsMap,
+            DistributedDataAccessService distributedDataAccessService) {
         this.buildJobGitService = buildJobGitService;
         this.buildJobRunner = buildJobRunner;
         this.buildLogsMap = buildLogsMap;
+        this.distributedDataAccessService = distributedDataAccessService;
     }
 
     @PostConstruct
@@ -242,6 +248,7 @@ public class BuildJobExecutionService {
 
             PreparedBuildJob preparedBuildJob = new PreparedBuildJob(assignmentRepositoryPath, testRepositoryPath, solutionRepositoryPath, List.of(auxiliaryRepositoryPaths));
             BuildJobRunnerResult runnerResult = buildJobRunner.execute(buildJob, preparedBuildJob);
+            publishDownloads(buildJob, runnerResult.downloads());
             try {
                 if (runnerResult.resultArchive() == null) {
                     String message = "The build execution did not produce a result archive for build job " + buildJob.id();
@@ -297,6 +304,23 @@ public class BuildJobExecutionService {
             String message = "Could not find last commit hash for " + repositoryKind + " repository " + repositoryUri.repositorySlug();
             buildLogsMap.appendBuildLogEntry(buildJob.id(), message);
             throw new LocalCIException(message, e);
+        }
+    }
+
+    /**
+     * Hands what a template or solution build downloaded to the node that processes the result. This has to happen before the result is published. A failure must not
+     * affect the build, the warning for the instructors is all that is lost.
+     */
+    private void publishDownloads(BuildJobQueueItem buildJob, @Nullable BuildDownloadsDTO downloads) {
+        if (downloads == null) {
+            return;
+        }
+        log.info("The {} build {} received {} MB", buildJob.repositoryInfo().repositoryType(), buildJob.id(), "%.1f".formatted(downloads.receivedBytes() / 1_000_000.0));
+        try {
+            distributedDataAccessService.getDistributedBuildDownloads().put(DistributedDataAccessService.buildDownloadsKey(buildJob), downloads);
+        }
+        catch (RuntimeException e) {
+            log.warn("Could not publish the downloads of build job {}", buildJob.id(), e);
         }
     }
 

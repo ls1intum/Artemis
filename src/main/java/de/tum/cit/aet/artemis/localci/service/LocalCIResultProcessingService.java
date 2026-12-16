@@ -93,6 +93,8 @@ public class LocalCIResultProcessingService {
 
     private final ProgrammingExerciseDeletionService programmingExerciseDeletionService;
 
+    private final BuildDownloadWarningService buildDownloadWarningService;
+
     private UUID listenerId;
 
     private final AtomicLong processedResults = new AtomicLong();
@@ -109,7 +111,7 @@ public class LocalCIResultProcessingService {
             ProgrammingTriggerService programmingTriggerService, BuildLogEntryService buildLogEntryService,
             ProgrammingExerciseBuildStatisticsRepository programmingExerciseBuildStatisticsRepository, DistributedDataAccessService distributedDataAccessService,
             ProgrammingSubmissionMessagingService programmingSubmissionMessagingService, Optional<LocalCIQueueWebsocketService> localCIQueueWebsocketService,
-            ProgrammingExerciseDeletionService programmingExerciseDeletionService) {
+            ProgrammingExerciseDeletionService programmingExerciseDeletionService, BuildDownloadWarningService buildDownloadWarningService) {
         this.programmingExerciseRepository = programmingExerciseRepository;
         this.participationRepository = participationRepository;
         this.programmingExerciseGradingService = programmingExerciseGradingService;
@@ -122,6 +124,7 @@ public class LocalCIResultProcessingService {
         this.programmingSubmissionMessagingService = programmingSubmissionMessagingService;
         this.localCIQueueWebsocketService = localCIQueueWebsocketService;
         this.programmingExerciseDeletionService = programmingExerciseDeletionService;
+        this.buildDownloadWarningService = buildDownloadWarningService;
     }
 
     /**
@@ -389,6 +392,11 @@ public class LocalCIResultProcessingService {
                     }
                 }
             }
+        }
+
+        // The warning is a courtesy for instructors, so it runs apart from the result processing and its failure never affects the result
+        if (buildDownloadWarningService.isMeasuredBuild(buildJob)) {
+            runFollowUpAsync(() -> buildDownloadWarningService.warnAboutBuildDownloads(buildJob));
         }
 
         // If the build job is a solution build of a test or auxiliary push, we need to trigger the build of the corresponding template repository

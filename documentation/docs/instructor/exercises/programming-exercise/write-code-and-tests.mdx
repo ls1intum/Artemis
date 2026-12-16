@@ -2,7 +2,7 @@
 id: write-code-and-tests
 title: Write the Exercise Code and Tests
 sidebar_label: Write the Exercise Code and Tests
-last_reviewed: 2026-12-10
+last_reviewed: 2026-12-16
 ---
 
 import Callout from "../../../../src/components/Callout/Callout";
@@ -355,6 +355,46 @@ Main features:
 - Utilities to test exercises using System.out and System.in
 
 **For more information see** [Ares 2 GitHub](https://github.com/ls1intum/Ares2) and the [Ares 2 documentation](https://ls1intum.github.io/Ares2/)
+
+## Avoid Downloads During the Build
+
+Artemis starts a fresh container from the Docker image for every build, so nothing a build downloads is kept for the next one. If the build fetches files that the image does not contain, every student build downloads them again.
+This makes the builds slower and can fill the build queue when many students submit at the same time, for example during an exam. A download that is only a few megabytes is harmless. A download of hundreds of megabytes per build is not.
+
+The Docker image of a language caches what the Artemis template of that language needs, see [Image Drift Check](/instructor/exercises/programming-exercise#supported-programming-languages). The most common cause of a download is therefore a deliberate change in the test repository that the image does not know about, for example a newer Gradle wrapper or a newer Ares version.
+
+### The Warning
+
+After the template or solution build of an exercise, Artemis checks what the build container fetched over the network. If it is at least 20 MB, editors and instructors of the course receive a notification and an e-mail.
+Both name the exercise and the Docker image, say **what** was downloaded, for example `Gradle 9.8.1; de.tum.cit.ase:ares:2.2.2, com.google.guava:guava:33.4.0 (+26)`, and the e-mail adds what to change for each kind.
+Artemis sends it at most once per day for each exercise and image. Template and solution builds run after every change of the test repository, so the warning appears soon after a change that introduces a download.
+You can switch it off or choose its channels in the notification settings of the course ("Build download warning").
+
+### What to Change
+
+| What was downloaded | Where it comes from | What to do |
+| --- | --- | --- |
+| `Gradle 9.8.1` (a Gradle version) | `distributionUrl` in `gradle/wrapper/gradle-wrapper.properties` of the test repository | Set it back to the Gradle version of the Artemis template, which the image holds, or choose a Docker image that contains the version you need. |
+| Gradle libraries such as `de.tum.cit.ase:ares:2.2.2` | `build.gradle` of the test repository | Use the versions of the Artemis template, including the Ares version. Libraries that you add yourself are downloaded by every build unless the image contains them. |
+| Maven libraries | `pom.xml` of the test repository | Same as for Gradle libraries. |
+| Python packages | `pip install` in the build script or `requirements.txt` | Choose a Docker image that already contains the packages. |
+| npm packages | `npm install` or `npm ci` in the build script | Use the packages of the template (`package-lock.json`) or choose a Docker image that already contains yours. |
+| Operating system packages | `apt-get install` in the build script | Choose a Docker image that already contains them. |
+| Only an amount, such as `178 MB` | Something else, for example `curl` or `wget` in the build script | Find the command in the build script and in the build logs of the template build, and move what it fetches into the Docker image. |
+
+To check which Gradle versions and libraries an image holds, start it and look into the caches, for example `docker run --rm <image> ls /root/.gradle/wrapper/dists` for the Gradle distributions and `docker run --rm <image> ls /root/.gradle/caches/modules-2/files-2.1` for the libraries. Your administrators can also publish an image with the additional files, see [Edit Container Configuration](/instructor/exercises/programming-exercise/configure-the-build#edit-container-configuration-optional).
+
+A Maven or Gradle mirror, see [Prevent Maven Central Rate Limits](#prevent-maven-central-rate-limits-java-and-kotlin), prevents failed builds, but the build still downloads the libraries from it. Only an image that contains them avoids the download.
+
+<Callout variant={CalloutVariant.info}>
+
+  Artemis recognizes Gradle, Maven, pip, npm and apt by the files that the build adds to its container. Other package managers show up with the amount only. The measurement exists for the Docker build runner. The Kubernetes runner does not report it, so no warning is sent there.
+
+</Callout>
+
+### For Administrators: Configure the Threshold
+
+The threshold is `artemis.continuous-integration.build-download-warning-threshold-mb` and is evaluated on the core nodes. It defaults to `20`; `0` turns the warning off. Build agents measure only template and solution builds, so student builds are not slowed down, and name the dependencies only if the build received at least 1 MB. The agent log shows the received megabytes of each measured build, so you can also find expensive exercises there.
 
 ## Best Practices for Writing Test Cases
 

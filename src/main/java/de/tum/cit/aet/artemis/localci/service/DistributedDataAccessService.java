@@ -22,6 +22,7 @@ import org.springframework.stereotype.Service;
 import de.tum.cit.aet.artemis.buildagent.dto.BuildAgentAddressInfo;
 import de.tum.cit.aet.artemis.buildagent.dto.BuildAgentInformation;
 import de.tum.cit.aet.artemis.buildagent.dto.BuildAgentStatus;
+import de.tum.cit.aet.artemis.buildagent.dto.BuildDownloadsDTO;
 import de.tum.cit.aet.artemis.buildagent.dto.BuildJobQueueItem;
 import de.tum.cit.aet.artemis.buildagent.dto.ResultQueueItem;
 import de.tum.cit.aet.artemis.core.service.distributed.api.DistributedDataProvider;
@@ -45,6 +46,8 @@ public class DistributedDataAccessService {
      */
     private static final Duration REPORTED_ADDRESS_TIME_TO_LIVE = Duration.ofMinutes(5);
 
+    private static final Duration BUILD_DOWNLOADS_TIME_TO_LIVE = Duration.ofHours(2);
+
     private final DistributedDataProvider distributedDataProvider;
 
     private DistributedQueue<BuildJobQueueItem> buildJobQueue;
@@ -60,6 +63,8 @@ public class DistributedDataAccessService {
     private DistributedMap<String, BuildAgentAddressInfo> buildAgentReportedAddresses;
 
     private DistributedMap<String, ZonedDateTime> dockerImageCleanupInfo;
+
+    private DistributedMap<String, BuildDownloadsDTO> buildDownloads;
 
     private DistributedTopic<String> canceledBuildJobsTopic;
 
@@ -352,6 +357,33 @@ public class DistributedDataAccessService {
      */
     public Map<String, BuildAgentAddressInfo> getBuildAgentReportedAddressMap() {
         return getDistributedBuildAgentReportedAddresses().getMapCopy();
+    }
+
+    /**
+     * What template and solution builds downloaded, keyed by build job id. A build agent writes the entry before it publishes the result of the build, and the node that
+     * processes the result takes it. This is a map of its own, not part of the build result, so that the build result stays readable for build agents and core nodes of
+     * different versions during an update.
+     * <p>
+     * Entries expire, because the result of a build that is discarded or never processed leaves its entry behind. Use {@link #buildDownloadsKey} for the key: a build job that
+     * is recovered from a lost build agent keeps its id and only counts up its retry, and the attempts must not take each other's measurements.
+     *
+     * @return the distributed map of build downloads
+     */
+    public DistributedMap<String, BuildDownloadsDTO> getDistributedBuildDownloads() {
+        if (this.buildDownloads == null) {
+            this.buildDownloads = this.distributedDataProvider.getExpiringMap("buildDownloads", BUILD_DOWNLOADS_TIME_TO_LIVE);
+        }
+        return this.buildDownloads;
+    }
+
+    /**
+     * The key of the measurement of one build attempt in the map of {@link #getDistributedBuildDownloads()}.
+     *
+     * @param buildJob the build job of the attempt
+     * @return the key of its measurement
+     */
+    public static String buildDownloadsKey(BuildJobQueueItem buildJob) {
+        return buildJob.id() + ":" + buildJob.retryCount();
     }
 
     /**

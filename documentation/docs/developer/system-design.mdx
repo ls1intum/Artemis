@@ -326,6 +326,7 @@ Local CI uses the following shared structures.
 | `canceledBuildJobsTopic` | Topic          | Topic to order build agents to cancel a specific build job.                     |
 | `buildResultQueue`       | Queue          | Queue containing the results produced by the build job execution.               |
 | `dockerImageCleanupInfo` | Map            | Map containing information about the last date of use of Docker images.         |
+| `buildDownloads`         | Expiring map   | What template and solution builds downloaded, for the warning to instructors.   |
 | `pauseBuildAgentTopic`   | Topic          | Topic used to notify which build agent should be paused.                        |
 | `resumeBuildAgentTopic`  | Topic          | Topic used to notify which build agent should be resumed.                       |
 
