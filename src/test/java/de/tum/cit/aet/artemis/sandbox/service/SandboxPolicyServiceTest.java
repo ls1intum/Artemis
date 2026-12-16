@@ -1586,6 +1586,25 @@ class SandboxPolicyServiceTest {
     }
 
     @Test
+    void refusesToSplitAClassWhoseImportedParameterTypeAMemberTypeOfItsSuperclassShadowsSinceThePoliciesWereLoaded() throws Exception {
+        String base = "package de.example;\n\npublic class BaseTest {\n}\n";
+        String withDateTest = SORTING_TEST.replace("import org.junit.jupiter.api.Test;\n", "import java.util.Date;\n\nimport org.junit.jupiter.api.Test;\n")
+                .replace("class SortingTest {", "class SortingTest extends BaseTest {").replace("    @Test\n    void testMergeSort() {\n    }",
+                        "    @Test\n    void testMergeSort() {\n    }\n\n    @org.junit.jupiter.params.ParameterizedTest\n    @org.junit.jupiter.params.provider.NullSource\n    void runs(Date value) {\n    }");
+        pushToTests("test/de/example/BaseTest.java", base);
+        pushToTests(SORTING_TEST_PATH, withDateTest);
+        SandboxPoliciesDTO loaded = policyService.getPolicies(exercise());
+        SandboxPolicyChangeDTO split = change(loaded, edited(loadedPolicy(loaded), List.of("de.example.SortingTest#testBubbleSort", "de.example.StressTest")));
+        // The superclass gets a member type Date, which shadows the import, so runs(Date) takes a BaseTest.Date now: another test, which the review never showed.
+        pushToTests("test/de/example/BaseTest.java", base.replace("public class BaseTest {\n", "public class BaseTest {\n\n    public static class Date {\n    }\n"));
+        String headBefore = pushedHead();
+
+        assertThatExceptionOfType(ConflictException.class).isThrownBy(() -> policyService.save(exercise(), split, user))
+                .satisfies(exception -> assertThat(exception.getErrorKey()).isEqualTo("sandboxPolicyChanged"));
+        assertThat(pushedHead()).isEqualTo(headBefore);
+    }
+
+    @Test
     void aHelperInTheSameFileDoesNotHideATestThatWasReplacedUnderTheSameName() throws Exception {
         // A helper in the file with a method of the signature that later replaces a test of SortingTest.
         String helper = "\nclass Helper {\n\n    @net.jqwik.api.Example\n    void testMergeSort(org.junit.jupiter.api.RepetitionInfo repetition) {\n    }\n}\n";

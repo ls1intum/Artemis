@@ -8,7 +8,6 @@ import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
@@ -17,7 +16,7 @@ import java.util.function.UnaryOperator;
 import java.util.regex.MatchResult;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
-import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 import org.jspecify.annotations.Nullable;
 
@@ -105,17 +104,7 @@ final class AresTestCases {
     private static final Set<String> PRIMITIVE_TYPES = Set.of("boolean", "byte", "char", "short", "int", "long", "float", "double");
 
     /** Marks a simple type name in a {@link TestSignature} that may refer to a type of the package, of {@code java.lang} or of a wildcard import. */
-    private static final char UNRESOLVED_TYPE = '?';
-
-    /**
-     * A name in the text of a signature that the file does not resolve, see {@link #UNRESOLVED_TYPE}: the first group is its first name, the second the rest
-     * of a qualified name, e.g. {@code .Inner} in {@code ?a.Inner}, whose first name may name a type or a package.
-     */
-    private static final Pattern UNRESOLVED_SIMPLE_NAME = Pattern
-            .compile("\\?(\\p{javaJavaIdentifierStart}\\p{javaJavaIdentifierPart}*+)((?:\\.\\p{javaJavaIdentifierStart}\\p{javaJavaIdentifierPart}*+)++)?");
-
-    /** The package {@code java.lang} before a type name in the text of a signature, which every file imports implicitly. */
-    private static final Pattern JAVA_LANG_QUALIFIER = Pattern.compile("(?<![\\p{javaJavaIdentifierPart}.])java\\.lang\\.(?=\\p{javaJavaIdentifierStart})");
+    static final char UNRESOLVED_TYPE = '?';
 
     /** The name of an explicit receiver parameter, e.g. {@code runs(SortingTest this)}, which is no formal parameter and so no part of the signature. */
     private static final Pattern RECEIVER_PARAMETER = Pattern.compile("(?<!\\p{javaJavaIdentifierPart})this\\s*+$");
@@ -227,8 +216,8 @@ final class AresTestCases {
      * @param importedNames          the first names of the type names whose meaning a member type in scope of the class would change: the simple names
      *                                   that only a single-type import resolves, and the packages that start a qualified name, e.g. {@code a} in
      *                                   {@code a.Inner}
-     * @param wildcardImports        the packages and types whose members the file imports on demand, sorted, e.g. {@code java.util}; a simple name marked
-     *                                   with {@code ?} may name a type of one of them
+     * @param wildcardImports        the packages and types whose members the file imports on demand, sorted, e.g. {@code java.util} or
+     *                                   {@code static example.Markers}; a simple name marked with {@code ?} may name a type of one of them
      */
     record TestSignature(String name, String text, boolean visibleInOtherPackages, Set<String> importedNames, List<String> wildcardImports) {
 
@@ -242,37 +231,6 @@ final class AresTestCases {
          */
         boolean dependsOnPackage() {
             return text.indexOf(UNRESOLVED_TYPE) >= 0;
-        }
-
-        /**
-         * @return the text in a canonical form, by which a method is identified across spellings of its parameter types, without the package
-         *         {@code java.lang}: a simple name the file does not resolve itself is qualified where {@code java.lang} or a wildcard import of a JDK
-         *         package provides it, e.g. {@code check(String)} for {@code check(?String)} and {@code check(java.lang.String)}, and
-         *         {@code sorts(java.util.Date)} for {@code sorts(?Date)} with {@code import java.util.*;} and {@code sorts(java.util.Date)}. Types of other
-         *         packages keep their package, e.g. {@code java.sql.Date}. Any other simple name keeps its mark, e.g. {@code ?String} for a type of the
-         *         repository that shadows {@code java.lang.String}, so it stays apart from the type it shadows. If such a name may name a type of a wildcard
-         *         import, whose types are unknown, the text ends with the wildcard imports, e.g. {@code sorts(?Date) with example.*}, so the same text with
-         *         {@code import other.*;} is another method.
-         *
-         * @param shadowed whether a type of the repository may have the simple name where the method is declared, e.g. a type of the package of the file or
-         *                     a member type in scope
-         */
-        String simpleText(Predicate<String> shadowed) {
-            boolean unknown = false;
-            StringBuilder canonical = new StringBuilder();
-            Matcher unresolved = UNRESOLVED_SIMPLE_NAME.matcher(text);
-            while (unresolved.find()) {
-                String simpleName = unresolved.group(1);
-                Optional<String> resolved = unresolved.group(2) == null && !shadowed.test(simpleName) ? JdkTypes.resolve(simpleName, wildcardImports) : Optional.empty();
-                unknown |= resolved.isEmpty();
-                unresolved.appendReplacement(canonical, Matcher.quoteReplacement(resolved.orElse(UNRESOLVED_TYPE + simpleName) + Objects.toString(unresolved.group(2), "")));
-            }
-            unresolved.appendTail(canonical);
-            String simpleText = JAVA_LANG_QUALIFIER.matcher(canonical).replaceAll("");
-            if (!unknown || wildcardImports.isEmpty()) {
-                return simpleText;
-            }
-            return simpleText + " with " + wildcardImports.stream().map(imported -> imported + ".*").collect(Collectors.joining(", "));
         }
     }
 
@@ -307,7 +265,7 @@ final class AresTestCases {
     static Map<Integer, TestSignature> testSignatures(String masked, JavaSourceIndex index, Set<String> composedTests) {
         Map<Integer, TestSignature> signatures = new HashMap<>();
         Map<String, String> imported = importedTypes(masked);
-        List<String> wildcardImports = AresPolicyAnnotations.wildcardImports(masked).stream().distinct().sorted().toList();
+        List<String> wildcardImports = wildcardImports(masked);
         List<TypeVariableScope> typeVariableScopes = typeVariableScopes(masked, index);
         for (MatchResult annotation : testAnnotations(masked, index, composedTests)) {
             MatchResult method = methodAfter(masked, annotation.end());
@@ -331,7 +289,7 @@ final class AresTestCases {
     static Map<Integer, TestSignature> methodSignatures(String masked, JavaSourceIndex index) {
         Map<Integer, TestSignature> signatures = new HashMap<>();
         Map<String, String> imported = importedTypes(masked);
-        List<String> wildcardImports = AresPolicyAnnotations.wildcardImports(masked).stream().distinct().sorted().toList();
+        List<String> wildcardImports = wildcardImports(masked);
         List<TypeVariableScope> typeVariableScopes = typeVariableScopes(masked, index);
         Matcher method = IDENTIFIER_BEFORE_PARENTHESIS.matcher(masked);
         while (method.find()) {
@@ -729,6 +687,15 @@ final class AresTestCases {
             return null;
         }
         return imported.get(simpleName);
+    }
+
+    /**
+     * @return the packages and types whose members the wildcard imports of the masked source import, sorted, each once: a static one with {@code static}
+     *         before it, e.g. {@code static example.Markers}, since it may import member types as well
+     */
+    private static List<String> wildcardImports(String masked) {
+        return Stream.concat(AresPolicyAnnotations.wildcardImports(masked).stream(), AresPolicyAnnotations.staticWildcardImports(masked).stream().map(type -> "static " + type))
+                .distinct().sorted().toList();
     }
 
     /**
