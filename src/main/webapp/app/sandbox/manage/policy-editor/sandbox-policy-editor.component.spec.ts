@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { HttpContext, HttpErrorResponse, provideHttpClient } from '@angular/common/http';
 import { provideRouter } from '@angular/router';
+import { By } from '@angular/platform-browser';
 import { TranslateService } from '@ngx-translate/core';
 import { Subject, of, throwError } from 'rxjs';
 import { MockTranslateService } from 'test/helpers/mocks/service/mock-translate.service';
@@ -198,6 +199,29 @@ describe('SandboxPolicyEditorComponent', () => {
         fixture.detectChanges();
         expect(comp.loadFailed()).toBe(false);
         expect(comp.policies()).toHaveLength(1);
+    });
+
+    it('keeps the shown policies mounted and locked while a reload fails and its Retry runs, so an open dialog keeps its input', () => {
+        create();
+        comp.sectionCollapsed.set(false);
+        fixture.detectChanges();
+        const panel = fixture.debugElement.query(By.css('jhi-sandbox-policy-panel'));
+        expect(panel).not.toBeNull();
+
+        api.getPolicies.mockReturnValue(throwError(() => new HttpErrorResponse({ status: 500 })));
+        handlers.retryLoad();
+        fixture.detectChanges();
+
+        expect(element('sandbox-policies-load-error')).not.toBeNull();
+        // The same panel instance, so a dialog it opened stays with its input.
+        expect(fixture.debugElement.query(By.css('jhi-sandbox-policy-panel'))?.componentInstance).toBe(panel.componentInstance);
+        expect(comp.editingDisabled()).toBe(true);
+
+        api.getPolicies.mockReturnValue(of(loaded()));
+        element('sandbox-policies-retry')!.click();
+        fixture.detectChanges();
+        expect(element('sandbox-policies-load-error')).toBeNull();
+        expect(comp.editingDisabled()).toBe(false);
     });
 
     it('applies only the answer of the latest load', () => {
