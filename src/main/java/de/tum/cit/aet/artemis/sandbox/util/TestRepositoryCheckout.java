@@ -242,7 +242,7 @@ public final class TestRepositoryCheckout {
      */
     private static int setPolicyAnnotationsActive(Path repositoryRoot, BiPredicate<String, String> activeForFile) {
         // The simple name Policy is resolved like the evaluation resolves it: a type of the same package declared in another file shadows the Ares one.
-        Set<String> shadowingTypes = shadowingTypes(repositoryRoot);
+        Set<String> shadowingTypes = repositoryTypes(repositoryRoot).shadowing();
         int changedFiles = 0;
         for (Path javaFile : javaFiles(repositoryRoot)) {
             String content = readFile(javaFile);
