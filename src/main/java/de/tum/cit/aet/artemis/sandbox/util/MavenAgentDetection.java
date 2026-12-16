@@ -1,6 +1,5 @@
 package de.tum.cit.aet.artemis.sandbox.util;
 
-import java.math.BigDecimal;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -34,12 +33,6 @@ final class MavenAgentDetection {
 
     /** The {@code forkCount} of a Surefire configuration or its property; group 1 is its value, e.g. {@code 0}, {@code 1C} or {@code ${test.forks}}. */
     private static final Pattern MAVEN_FORK_COUNT = Pattern.compile("<forkCount" + MAVEN_ATTRIBUTES + ">([^<]*+)</forkCount\\s*+>");
-
-    /**
-     * A {@code forkCount} Surefire reads as a positive number, also as {@code 1.5C}, a multiple of the number of cores; it then forks the test JVM with its
-     * {@code argLine}. Any other value, e.g. {@code 0}, {@code +0} or {@code 0.0C}, runs the tests in the Maven JVM or is no count Artemis can tell.
-     */
-    private static final Pattern FORK_COUNT_NUMBER = Pattern.compile("\\s*+\\+?+(\\d*+(?:\\.\\d*+)?)(C?)\\s*+");
 
     /** A single profile of a POM, from its start tag to its end tag; see {@link #elements} for searching it. */
     private static final Pattern MAVEN_PROFILE = Pattern.compile("<profile\\s*+>.*?</profile\\s*+>", Pattern.DOTALL);
@@ -387,16 +380,18 @@ final class MavenAgentDetection {
             return true;
         }
         Map<String, String> own = new HashMap<>();
+        // An empty setting, e.g. <skipTests/>, sets nothing, so the execution inherits the setting of the plugin.
         named(parts, CONFIGURATION).flatMap(configuration -> children(configuration.text()).stream()).filter(setting -> SKIP_SETTINGS.contains(setting.name()))
-                .forEach(setting -> own.put(setting.name(), decodeXml(setting.content()).strip()));
+                .filter(setting -> !decodeXml(setting.content()).isBlank()).forEach(setting -> own.put(setting.name(), decodeXml(setting.content()).strip()));
         return SKIP_SETTINGS.stream().anyMatch(name -> "true".equals(own.getOrDefault(name, pluginSkips.contains(name) ? "true" : "false")));
     }
 
     /** @return whether each skip setting that the configuration of a Surefire declaration sets is {@code true}, by its name; its executions inherit them */
     private static Map<String, Boolean> skipSettings(String declaration) {
         Map<String, Boolean> skips = new HashMap<>();
+        // An empty setting, e.g. <skipTests/>, sets nothing, so the value of the managed declaration stays.
         named(children(declaration), CONFIGURATION).flatMap(configuration -> children(configuration.text()).stream()).filter(setting -> SKIP_SETTINGS.contains(setting.name()))
-                .forEach(setting -> skips.put(setting.name(), "true".equals(decodeXml(setting.content()).strip())));
+                .filter(setting -> !decodeXml(setting.content()).isBlank()).forEach(setting -> skips.put(setting.name(), "true".equals(decodeXml(setting.content()).strip())));
         return skips;
     }
 
@@ -419,13 +414,24 @@ final class MavenAgentDetection {
         return setting.matcher(configuration).results().map(match -> decodeXml(match.group(1)));
     }
 
-    /** Whether Surefire reads the forkCount as a positive number, see {@link #FORK_COUNT_NUMBER}. */
+    /**
+     * Whether Surefire forks the test JVM for the forkCount, so that it gets the {@code argLine}: like Surefire, a value ending in {@code C} is a multiple of
+     * the number of cores, read as a floating-point number, e.g. {@code 1.5C} or {@code 1 C}, and any other value an integer, e.g. {@code 2}. A count of zero, a
+     * negative one, one that is no number or a multiple below 1, which yields zero forks on a machine with one core, runs the tests in the Maven JVM or cannot
+     * be told.
+     */
     private static boolean forks(String forkCount) {
-        Matcher number = FORK_COUNT_NUMBER.matcher(forkCount);
-        if (!number.matches() || number.group(1).isEmpty() || ".".equals(number.group(1)) || (number.group(2).isEmpty() && number.group(1).contains("."))) {
+        String value = forkCount.strip();
+        try {
+            if (value.endsWith("C")) {
+                double multiple = Double.parseDouble(value.substring(0, value.length() - 1));
+                return Double.isFinite(multiple) && multiple >= 1;
+            }
+            return Integer.parseInt(value) > 0;
+        }
+        catch (NumberFormatException e) {
             return false;
         }
-        return new BigDecimal(number.group(1)).signum() > 0;
     }
 
     /** @return the text as Maven reads it, with its character references and predefined entities decoded once, e.g. {@code 0} for {@code &#48;} */

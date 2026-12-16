@@ -532,6 +532,17 @@ class AresPolicyAnnotationsTest {
     }
 
     @Test
+    void keepsAMethodAnnotationWhoseNonLiteralWithinPathEqualsTheOneOfItsClass() {
+        // ROOT can name a static import at the class and a field of the class at the method, so the method annotation is not redundant.
+        String source = TEST_CLASS.replace("withinPath = \"test\"", "withinPath = ROOT");
+        assertThat(source).isNotEqualTo(TEST_CLASS);
+
+        String assigned = AresPolicyAnnotations.assign("test/de/example/SortingTest.java", source, "Stress.yaml", Map.of(), Set.of());
+
+        assertThat(assigned).contains("@Policy(value = \"Stress.yaml\", withinPath = ROOT)\n    @Test\n    void testMergeSort()");
+    }
+
+    @Test
     void keepsACommentBetweenTheNameAndTheArgumentsOfARewrittenAnnotation() {
         String source = TEST_CLASS.replace("@Policy(value = \"Old.yaml\", withinPath = \"test\")", "@Policy /* why */ (\"P.yaml\")");
         String lineComment = TEST_CLASS.replace("@Policy(value = \"Old.yaml\", withinPath = \"test\")", "@Policy // why\n(\"P.yaml\")");

@@ -173,12 +173,17 @@ final class GradleArgumentList {
         boolean inList = false;
         // Grouping parentheses directly in the call, e.g. jvmArgs((['-javaagent:ares-agent.jar']), '-Xmx1g'), keep it the argument of the call.
         int groups = 0;
+        // Whether the offset lies in a later argument, e.g. ('-javaagent:ares-agent.jar') of jvmArgs('-Xmx1g', ('-javaagent:ares-agent.jar')), where a list is
+        // one of several arguments, whose text Gradle passes.
+        boolean laterArgument = false;
         for (Iterator<Integer> outward = open.descendingIterator(); outward.hasNext();) {
             int bracket = outward.next();
             Optional<Enclosure> enclosure = enclosureOf(code, arguments, start, bracket);
-            if (enclosure.isEmpty() || (enclosure.get() == Enclosure.LIST && inList) || !passesItsValue(code, strings, arguments, bracket, enclosure.get(), inCall, groups)) {
+            if (enclosure.isEmpty() || (enclosure.get() == Enclosure.LIST && (inList || laterArgument))
+                    || !passesItsValue(code, strings, arguments, bracket, enclosure.get(), inCall, groups)) {
                 return false;
             }
+            laterArgument |= enclosure.get() == Enclosure.GROUP && code.substring(start, bracket).strip().endsWith(",");
             boolean group = enclosure.get() == Enclosure.GROUP && inCall;
             groups = group ? groups + 1 : 0;
             inCall = enclosure.get() == Enclosure.CALL || group;
