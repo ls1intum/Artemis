@@ -505,7 +505,7 @@ class AresAgentDetectionTest {
     }
 
     @Test
-    void onlyTheBuildFileOfTheBuildToolThatPinsAresCounts() {
+    void onlyTheBuildFileOfTheBuildToolThatPinsAresCounts() throws IOException {
         String gradleWithoutAgent = "ext { aresVersion = '2.2.1' }\n";
         // The version of a POM is a property of the project, so the properties stand in its project element, as in every POM Maven reads.
         String mavenWithAgent = "<project><properties><ares.version>2.2.1</ares.version></properties><artifactId>ares</artifactId><classifier>agent</classifier>"
@@ -520,6 +520,11 @@ class AresAgentDetectionTest {
         // Pins of different versions leave the version unknown, but the Gradle build that sets them still runs instead of the pom.xml.
         String conflictingPins = "project.ext.aresVersion = '2.3.0'\nproject.ext.aresVersion = '2.2.1'\n";
         assertThat(AresAgentDetection.attachesAresAgent(new BuildFiles(conflictingPins, mavenWithAgent))).isFalse();
+        // If both build files pin Ares, the project type of the exercise decides which one runs, so both have to attach the agent.
+        String gradleWithAgent = Files.readString(TEMPLATES.resolve("test/gradle/projectTemplate/build.gradle"), StandardCharsets.UTF_8);
+        String mavenWithoutAgent = mavenWithAgent.replaceAll("<argLine>.*?</argLine>", "");
+        assertThat(AresAgentDetection.attachesAresAgent(new BuildFiles(gradleWithAgent, mavenWithoutAgent))).isFalse();
+        assertThat(AresAgentDetection.attachesAresAgent(new BuildFiles(gradleWithAgent, mavenWithAgent))).isTrue();
     }
 
     @Test
@@ -811,6 +816,9 @@ class AresAgentDetectionTest {
                 .replace(registration, "jvmArgumentProviders.add(freshJvmArguments)")))).isFalse();
         assertThat(AresAgentDetection.attachesAresAgent(gradle(gradle.replace(instance, instance + "\ndef freshJvmArguments = objects.newInstance(AresJvmArguments)")
                 .replace("aresJvmArguments.agentJar.from", "freshJvmArguments.agentJar.from").replace(registration, "jvmArgumentProviders.add(freshJvmArguments)")))).isTrue();
+        // A variable that is given a new instance again after the setup of the file holds an instance whose file nobody set up.
+        assertThat(AresAgentDetection.attachesAresAgent(gradle(gradle.replace(registration, "aresJvmArguments = objects.newInstance(AresJvmArguments)\n    " + registration))))
+                .isFalse();
         // The setup of the file has to run: under a condition, or in a method that may never be called, it leaves the file of the instance empty.
         String setup = "aresJvmArguments.agentJar.from(configurations.aresAgent)";
         assertThat(gradle).contains(setup);
