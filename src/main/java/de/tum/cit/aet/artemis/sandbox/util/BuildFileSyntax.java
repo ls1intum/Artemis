@@ -101,9 +101,6 @@ final class BuildFileSyntax {
     /** Whitespace, to tell a contiguous {@code $name.name} of a string from the text after a name. */
     private static final Pattern WHITESPACE = Pattern.compile("\\s");
 
-    /** The names a qualified name is read from, with their dots, as its first group, e.g. the {@code project.ext.} of {@code project.ext.aresVersion}. */
-    private static final Pattern GRADLE_RECEIVER_CHAIN = Pattern.compile("(?<![\\w.])((?:[A-Za-z_]\\w*+\\s*+\\.\\s*+)++)$");
-
     /**
      * The delimiter that closes a string of a Gradle build, by the delimiter that opens it; the dollar slashy string is the only one whose delimiters
      * differ. A notation must reach the closing one, so the slash of {@code $/de.tum.in.ase:artemis-java-test-sandbox:1.13.0/helper.jar/$} ends no
@@ -386,13 +383,14 @@ final class BuildFileSyntax {
             Arrays.fill(declared, declaration[0], declaration[1], true);
             Matcher reference = GRADLE_NAME_REFERENCE.matcher(withoutComments).region(declaration[0], declaration[1]);
             while (reference.find()) {
-                // The names read from the reference belong to it, so the next reference starts after them.
-                int end = endOfReadNames(withoutComments, reference.end(1), declaration[1]);
                 // A name in the code or interpolated in a string refers to a variable, e.g. ares1 in "${ares1}", but not the text of a string, e.g. 'org.example:hint'.
+                // The text reads no names, so the scan goes on after its own word, and an interpolation after it, e.g. the $legacy of "prefix['$legacy']", is a
+                // reference of its own.
+                int end = reference.end(1);
                 if (!noCode[reference.start(1)] || interpolated[reference.start(1)]) {
                     // The scan goes on where the names the reference reads end, so that an interpolation in a part it does not read, e.g. the $legacy in the
                     // text subscript of "$deps.current['$legacy']", is a reference of its own.
-                    end = addUsedNames(withoutComments, noCode, interpolated, usedNames, reference, end);
+                    end = addUsedNames(withoutComments, noCode, interpolated, usedNames, reference, endOfReadNames(withoutComments, reference.end(1), declaration[1]));
                 }
                 reference.region(end, declaration[1]);
             }
@@ -744,11 +742,53 @@ final class BuildFileSyntax {
      *         e.g. the {@code project.ext} of {@code project.ext.aresVersion}, are the project itself
      */
     private static boolean assignsThroughAnotherObject(String code, int offset) {
-        Matcher receiver = GRADLE_RECEIVER_CHAIN.matcher(code).useTransparentBounds(true).region(Math.max(0, offset - MAX_VALUE_DISTANCE), offset);
-        if (!receiver.find()) {
-            return false;
+        // The names are read backwards from the offset, so a build file full of assignments is read in linear time; searching each region for a chain that
+        // ends at its offset would try every start in it.
+        List<String> names = new ArrayList<>();
+        List<String> receiver = List.of();
+        int position = offset;
+        while (true) {
+            int dot = startOfWhitespace(code, position);
+            if (dot == 0 || code.charAt(dot - 1) != '.') {
+                break;
+            }
+            int nameEnd = startOfWhitespace(code, dot - 1);
+            int nameStart = nameEnd;
+            while (nameStart > 0 && isWordCharacter(code.charAt(nameStart - 1))) {
+                nameStart--;
+            }
+            if (nameStart == nameEnd || Character.isDigit(code.charAt(nameStart)) || nameStart < offset - MAX_VALUE_DISTANCE) {
+                break;
+            }
+            names.add(code.substring(nameStart, nameEnd));
+            // A chain that follows a dot is part of a longer expression, e.g. the b. of f().b.aresVersion, so it names no receiver of its own.
+            if (nameStart == 0 || code.charAt(nameStart - 1) != '.') {
+                receiver = List.copyOf(names);
+            }
+            position = nameStart;
         }
-        return !GRADLE_NAME.matcher(receiver.group(1)).results().allMatch(name -> GRADLE_PROPERTY_ALIASES.contains(name.group()));
+        return !receiver.isEmpty() && !GRADLE_PROPERTY_ALIASES.containsAll(receiver);
+    }
+
+    /**
+     * @return the offset at which the whitespace that ends at {@code end} starts
+     */
+    private static int startOfWhitespace(String code, int end) {
+        int start = end;
+        while (start > 0 && isWhitespace(code.charAt(start - 1))) {
+            start--;
+        }
+        return start;
+    }
+
+    /** Whether the character is one of {@code \s}: a space, tab, line feed, vertical tab, form feed or carriage return. */
+    private static boolean isWhitespace(char character) {
+        return character == ' ' || character == '\t' || character == '\n' || character == 0x0B || character == '\f' || character == '\r';
+    }
+
+    /** Whether the character is one of {@code \w}: an ASCII letter or digit or the underscore. */
+    private static boolean isWordCharacter(char character) {
+        return (character >= 'a' && character <= 'z') || (character >= 'A' && character <= 'Z') || (character >= '0' && character <= '9') || character == '_';
     }
 
     /**

@@ -262,11 +262,11 @@ public final class PolicyChanges {
         List<PolicyAssignments.TestClass> reassigned = PolicyChangeRules.reassignedTestClasses(testClasses, PolicyChangeRules.requestedEntries(change, testClasses, touched),
                 vacated);
         List<SandboxPolicyPreviewDTO.FileDTO> files = new ArrayList<>();
-        Set<String> shadowingTypes = TestRepositoryFiles.shadowingTypes(javaSources);
+        AresTestSources.RepositoryTypes repositoryTypes = TestRepositoryFiles.repositoryTypes(javaSources);
         for (PolicyAssignments.TestClass testClass : reassigned) {
             String path = testClass.sourcePath();
             String before = javaSources.get(path);
-            String after = PolicyAssignments.assigned(testClass, before, shadowingTypes);
+            String after = PolicyAssignments.assigned(testClass, before, repositoryTypes);
             if (!after.equals(before)) {
                 files.add(new SandboxPolicyPreviewDTO.FileDTO(path, path, before, after));
             }
