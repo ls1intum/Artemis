@@ -17,7 +17,7 @@ const incomingDependencies = [
     ['app.routes.ts', "import 'app/sharing/programming-exercise-sharing.service';"],
     ['core/about-us/about-us-data.ts', 'const load = () => import(`../../sharing/sharing.component`);'],
     // Outside the application folder, which the rule takes from the checkout that is linted rather than from the path of the file.
-    ['../../../../packages/tum-aet-ui/src/lib/probe/probe.ts', "import '../../../../../src/main/webapp/app/sharing/sharing.model';"],
+    ['../probe.ts', "import './app/sharing/sharing.model';"],
 ];
 const directRequests = ["http.get('api/core/sharing/config/is-enabled');", 'http.post(`/api/programming/sharing/export?exerciseId=${id}`, callback);'];
 const outgoingDependencies = [

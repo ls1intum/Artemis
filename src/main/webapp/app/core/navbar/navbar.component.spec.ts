@@ -805,6 +805,18 @@ describe('NavbarComponent', () => {
             expect(component.breadcrumbs()[4]).toEqual(assessmentCrumb);
         });
 
+        it.each([
+            ['/course-management/1/programming-exercises/2/code-editor/TESTS/3', '/course-management/1/programming-exercises/2/code-editor/TESTS/'],
+            ['/course-management/1/members/students', '/course-management/1/members/'],
+        ])('should not link to a segment without a page of its own in %s', (testUrl, deadUri) => {
+            router.setUrl(testUrl);
+
+            fixture.detectChanges();
+
+            expect(component.breadcrumbs().length).toBeGreaterThan(2);
+            expect(component.breadcrumbs().map((crumb) => crumb.uri)).not.toContain(deadUri);
+        });
+
         it('exercise assessment dashboard', () => {
             const courseId = 1;
             const exerciseId = 2;

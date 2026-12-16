@@ -30,6 +30,22 @@ describe('ProgrammingFeedbackItemService', () => {
         service = TestBed.inject(ProgrammingFeedbackItemService);
     });
 
+    it('should show AI feedback as a stable severity-sorted list regardless of credits', () => {
+        const severities = [undefined, 'low', 'high', 'medium', 'high'] as const;
+        const feedbacks: Feedback[] = severities.map((severity, id) => ({
+            id,
+            severity,
+            type: FeedbackType.AUTOMATIC,
+            text: NON_GRADED_FEEDBACK_SUGGESTION_IDENTIFIER + `Issue ${id}`,
+            credits: id - 2,
+        }));
+        const items = service.create(feedbacks, true);
+        expect(service.group(items, exercise)).toEqual([items[2], items[4], items[3], items[1], items[0]]);
+        expect(items.every((item) => item.isAiFeedback && item.name === '' && item.credits === undefined)).toBe(true);
+        expect(items.map((item) => item.color)).toEqual([undefined, 'info', 'danger', 'warning', 'danger']);
+        expect(feedbacks.map((feedback) => feedback.credits)).toEqual([-2, -1, 0, 1, 2]);
+    });
+
     it('should create submission policy feedback item', () => {
         const feedback = {
             type: FeedbackType.AUTOMATIC,
@@ -262,30 +278,6 @@ describe('ProgrammingFeedbackItemService', () => {
             line: 12,
             lineEnd: 14,
         });
-    });
-
-    it('should keep the credits of a non-graded feedback for grouping but hide them', () => {
-        // The AI feedback is not graded, so its points are not shown; they still decide whether it is listed as correct or wrong.
-        const feedback = {
-            id: 1,
-            type: FeedbackType.AUTOMATIC,
-            text: `${NON_GRADED_FEEDBACK_SUGGESTION_IDENTIFIER}Extract a helper method`,
-            detailText: 'The loop body is repeated.',
-            credits: 2.5,
-        } as Feedback;
-
-        const item = service.create([feedback], false)[0];
-
-        expect(item.credits).toBe(2.5);
-        expect(item.hideCredits).toBe(true);
-    });
-
-    it('should show the credits of a test feedback', () => {
-        const feedback = { id: 1, type: FeedbackType.AUTOMATIC, text: 'testBubbleSort()', positive: true, credits: 0.77 } as Feedback;
-
-        const item = service.create([feedback], false)[0];
-
-        expect(item.hideCredits).toBeFalsy();
     });
 
     it('should not recover ranged code references from regular feedback suggestion titles', () => {

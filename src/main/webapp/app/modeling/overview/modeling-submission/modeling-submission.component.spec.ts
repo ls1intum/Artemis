@@ -452,6 +452,8 @@ describe('ModelingSubmissionComponent', () => {
         expect(comp.submission()?.results).toHaveLength(2);
         expect(comp.result()?.id).toBe(99);
         expect(comp.result()?.assessmentType).toBe(AssessmentType.MANUAL);
+        // The exercise details ask for the rating of this assessment
+        expect(comp.displayedResult()?.id).toBe(99);
     });
 
     it('should show an older result by id after the real service conversion of a newest-first response', () => {

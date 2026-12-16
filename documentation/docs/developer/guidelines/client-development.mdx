@@ -106,7 +106,7 @@ Key principles:
 <Callout variant={CalloutVariant.danger}>
     **TUM AET UI is the Artemis component system. Bootstrap, ng-bootstrap, and PrimeNG are removed from the client; do not add them again.** Use a component from
     [`@tumaet/ui-angular`](/developer/tum-aet-ui-reference) whenever one exists, and import it from its entry point (`@tumaet/ui-angular/<component>`), not from the package root. The [TUM AET UI component kit](/developer/guidelines/tum-aet-ui-kit) is built on Angular Aria,
-    Angular CDK, and Tailwind tokens. When it lacks a capability, add the capability to the kit.
+    Angular CDK, and Tailwind tokens. When it lacks a capability, add the capability to the kit in [its repository](https://github.com/ls1intum/tum-aet-ui-angular).
 </Callout>
 
 Choose the smallest stable abstraction that meets the requirement:
@@ -114,16 +114,17 @@ Choose the smallest stable abstraction that meets the requirement:
 1. Use semantic native HTML when the platform already supplies the required behavior.
 2. Use an existing TUM AET UI component for a reusable control or visual pattern.
 3. If a reusable pattern is missing, add or evolve a TUM AET UI component around native HTML, Angular
-   Aria, and stable Angular CDK primitives. The pull request must include a concrete Artemis
-   consumer; a second application is not required.
+   Aria, and stable Angular CDK primitives in the [kit repository](https://github.com/ls1intum/tum-aet-ui-angular).
+   The change needs a concrete Artemis consumer, which adopts it with a version update; a second application is
+   not required.
 4. Keep domain-specific composition, routing, requests, and application translations in Artemis.
    Compose those features from TUM AET UI primitives instead of exporting application policy as a
    package API.
 
 Do not reimplement keyboard navigation, focus management, overlays, selection, or virtual scrolling
 when native HTML, Angular Aria, or Angular CDK already provides the behavior. Follow the
-[TUM AET UI package guide](/developer/guidelines/tum-aet-ui-kit) for ownership, public API, stories, and
-validation.
+[TUM AET UI package guide](/developer/guidelines/tum-aet-ui-kit) for ownership, requesting and contributing a
+change, and updating the version.
 
 #### Points inputs
 
@@ -321,7 +322,7 @@ export class ExampleComponent {
 }
 ```
 
-A lint rule (`localRules/prefer-signal-reactivity-over-ngonchanges`) **errors** on `ngOnChanges` across `src/main/webapp/app`, `packages/tum-aet-ui/src/lib`, and `src/test/javascript`, including specs. The checked paths are free of the hook, and error severity prevents an accidental reintroduction from passing CI.
+A lint rule (`localRules/prefer-signal-reactivity-over-ngonchanges`) **errors** on `ngOnChanges` across `src/main/webapp/app` and `src/test/javascript`, including specs. The checked paths are free of the hook, and error severity prevents an accidental reintroduction from passing CI.
 
 The rule deliberately does **not** require an `@Component` / `@Directive` decorator. Angular invokes `ngOnChanges` on the component _instance_, so a hook inherited from an undecorated base class runs exactly like one declared on the component — requiring the decorator would leave that route open. Type-only declarations (`interface X { ngOnChanges(...) }`), object-literal properties, and `static ngOnChanges` helpers are not flagged, because Angular never calls those.
 
@@ -848,11 +849,10 @@ Tools that only a few commands need are not dependencies of the project. They ar
 version, which keeps their packages out of every `pnpm install` and out of every advisory scan of the lockfile.
 Each version is declared once, in the script that runs the tool:
 
-| Tool                      | Command                          | Version declared in                                |
-| ------------------------- | -------------------------------- | -------------------------------------------------- |
-| publint, AreTheTypesWrong | `pnpm run tum-aet-ui:pack:check` | `packages/tum-aet-ui/pack.mjs`                     |
-| knip                      | `pnpm run dead-code:client`      | `supporting_scripts/client/knip.mjs`               |
-| Lighthouse                | `pnpm run lighthouse`            | `supporting_scripts/lighthouse/run-lighthouse.mjs` |
+| Tool       | Command                     | Version declared in                                |
+| ---------- | --------------------------- | -------------------------------------------------- |
+| knip       | `pnpm run dead-code:client` | `supporting_scripts/client/knip.mjs`               |
+| Lighthouse | `pnpm run lighthouse`       | `supporting_scripts/lighthouse/run-lighthouse.mjs` |
 
 Run the command to use the tool; there is nothing to install first. To use a newer release, change the version constant
 and run the command once. A `// renovate:` comment above the constant lets Renovate propose the update. Do not add such a
@@ -981,7 +981,7 @@ The page is a column of two elements, defined in `layout.css`:
 
 Every table that is the main content of a page or of a large dialog uses the same frame, so tables look and behave
 alike and the controls never leave the screen. The [design template](/developer/guidelines/tum-aet-ui-kit#data-table-design-template)
-describes the anatomy, sizes and responsive behaviour; the Storybook story **Data Display / Table Layout** shows it live:
+describes the anatomy, sizes and responsive behaviour; the story **Data Display / Table Layout** of the [component reference](/developer/tum-aet-ui-reference) shows it live:
 
 ```html
 <tumaet-ui-table-layout [loading]="isLoading()">
@@ -1518,13 +1518,13 @@ not compile either.
 as a string as well and are not type checked, so they are no substitute. The rule does not cover them, because they are not
 calls to `setInput`.
 
-`@tumaet/ui-angular` owns and exports the shared implementation in `packages/tum-aet-ui/src/lib/internal/set-inputs.ts`.
+`@tumaet/ui-angular` owns the shared implementation and exports it from its `@tumaet/ui-angular/set-inputs` entry point.
 The application utility re-exports it, so existing callers keep their import path without a second implementation.
 
 `localRules/no-component-ref-set-input` (`config/eslint/rules/no-component-ref-set-input.mjs`) bans any use of the `setInput`
-member in production code under `src/main/webapp` and `packages/tum-aet-ui` at error level, so aliasing, destructuring and
-`call`, `apply` or `bind` do not get around it. Specs are exempt, because they set inputs on fixtures. The package helper is the
-only place that disables the rule.
+member in production code under `src/main/webapp` at error level, so aliasing, destructuring and
+`call`, `apply` or `bind` do not get around it. Specs are exempt, because they set inputs on fixtures. The helper of the
+package is the only code that calls `setInput`, and it lives in the repository of the kit, so no Artemis file disables the rule.
 
 ### First load of the sign-in page
 
