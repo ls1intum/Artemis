@@ -407,6 +407,28 @@ public class SandboxPolicyService {
     }
 
     /**
+     * The commit of the tests repository that holds this very change, found by the fingerprint its commit carries, e.g. for a save that pushed its change but
+     * could not confirm it. A push after it does not count: only the commit of the change itself is named.
+     *
+     * @param exercise the programming exercise
+     * @param change   the change as it was sent to {@link #saveAtUnchangedHead}
+     * @return the hash of the commit; empty if the tests repository holds no commit of this change or could not be read
+     */
+    public Optional<String> commitOfChange(ProgrammingExercise exercise, SandboxPolicyChangeDTO change) {
+        if (change.baseCommitHash() == null || !ObjectId.isId(change.baseCommitHash())) {
+            return Optional.empty();
+        }
+        String fingerprint = fingerprint(change);
+        try {
+            return readTestRepository(exercise, (repository, head) -> appliedCommit(repository, head, fingerprint, String.valueOf(change.baseCommitHash())));
+        }
+        catch (RuntimeException e) {
+            log.warn("Could not look for the commit of a saved change in the tests repository of exercise {}: {}", exercise.getId(), e.getMessage());
+            return Optional.empty();
+        }
+    }
+
+    /**
      * Applies a change to the tests repository in one commit and pushes it, unless the commit of this very request is there already.
      *
      * @param atUnchangedHead whether the change is refused if the tests repository has another head commit than the one the change is based on

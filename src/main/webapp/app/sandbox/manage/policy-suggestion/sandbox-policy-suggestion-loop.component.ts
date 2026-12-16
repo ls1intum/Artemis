@@ -194,6 +194,9 @@ export class SandboxPolicySuggestionLoopComponent {
         const command = ++this.commands;
         this.busy.set(true);
         this.failure.set(undefined);
+        // The confirmation covers this one request: the server may start the application even if its answer gets lost, and the application read
+        // afterwards must not leave the confirmation in place for the next start.
+        this.confirmed.set(false);
         this.suggestionApi
             .startPolicySuggestionLoop(this.exerciseId(), this.maxRounds(), ownErrors())
             // A start without an answer is treated like a lost answer: the application of the exercise is read.
@@ -205,7 +208,6 @@ export class SandboxPolicySuggestionLoopComponent {
                         return;
                     }
                     this.busy.set(false);
-                    this.confirmed.set(false);
                     if (request === this.requests) {
                         // The application started a suggestion of its own, which the dialog shows instead of the one it showed before.
                         this.show(loop, true);

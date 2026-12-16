@@ -383,7 +383,7 @@ public class SandboxPolicySuggestionLoopService {
                 commit = save(run, change);
             }
             catch (SavedButUnconfirmedException e) {
-                // The commit may be in the tests repository, so the round names the head commit, which the instructor checks.
+                // The commit may be in the tests repository, so the round names the commit of this change, which the instructor checks.
                 log.warn("The automatic application for programming exercise {} saved round {}, but the save could not be completed", run.exercise.getId(), round, e);
                 recordUnconfirmedSave(run);
                 return new Ending(PolicySuggestionLoopState.FAILED, PolicySuggestionLoopOutcome.SAVE_FAILED, null);
@@ -500,6 +500,7 @@ public class SandboxPolicySuggestionLoopService {
         String message = "Allow the accesses the policy suggestion found (automatic round " + run.round + " of " + run.maxRounds + ")";
         SandboxPolicyChangeDTO named = new SandboxPolicyChangeDTO(change.baseCommitHash(), message, change.policies(), change.removedPolicyPaths());
         run.resumedSave = false;
+        run.savedChange = named;
         try {
             return saveAttempts(run, named);
         }
@@ -513,12 +514,13 @@ public class SandboxPolicySuggestionLoopService {
     }
 
     /**
-     * Records in the current round that its change may be in the tests repository: it names the head commit, which the instructor checks.
+     * Records in the current round that its change may be in the tests repository: it names the commit that carries the fingerprint of this very change, which
+     * the instructor checks. A commit pushed after it belongs to another change and is not named; without a commit of this change, the round names none.
      */
     private void recordUnconfirmedSave(Run run) {
         RoundDTO current = run.current;
-        run.current = new RoundDTO(current.round(), current.baseCommitHash(), current.blockedAccesses(), current.testsWithAccess(), current.changedPolicies(),
-                inputService.testsHeadCommit(run.exercise).orElse(null), null);
+        String commit = run.savedChange == null ? null : policyService.commitOfChange(run.exercise, run.savedChange).orElse(null);
+        run.current = new RoundDTO(current.round(), current.baseCommitHash(), current.blockedAccesses(), current.testsWithAccess(), current.changedPolicies(), commit, null);
     }
 
     private Optional<String> saveAttempts(Run run, SandboxPolicyChangeDTO named)
@@ -828,6 +830,9 @@ public class SandboxPolicySuggestionLoopService {
 
         /** Whether the last save resumed the processing of a change it had pushed before, which then ran at the head commit the repository had by then. */
         private boolean resumedSave;
+
+        /** The change the last save sent, by whose fingerprint its commit is found if the save could not confirm it; null before the first save. */
+        private @Nullable SandboxPolicyChangeDTO savedChange;
 
         /** The round that is under way; null between two rounds. */
         private @Nullable RoundDTO current;

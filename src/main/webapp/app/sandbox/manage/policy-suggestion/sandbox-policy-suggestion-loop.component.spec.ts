@@ -351,6 +351,27 @@ describe('SandboxPolicySuggestionLoopComponent', () => {
         expect(comp.running()).toBe(true);
     });
 
+    it('asks for a new confirmation after an application whose start got no answer has ended', () => {
+        suggestionApi.startPolicySuggestionLoop.mockReturnValue(NEVER);
+        open();
+        confirm();
+        suggestionApi.getPolicySuggestionLoop.mockReturnValue(of(running()));
+
+        handlers.start();
+        expect(comp.confirmed()).toBe(false);
+        vi.advanceTimersByTime(LOOP_POLL_REQUEST_TIMEOUT);
+        fixture.detectChanges();
+        expect(comp.running()).toBe(true);
+
+        suggestionApi.getPolicySuggestionLoop.mockReturnValue(of(running({ state: 'FINISHED', step: undefined, outcome: 'NO_BLOCKED_ACCESS', rounds: [SAVED_ROUND] })));
+        advance();
+
+        expect(comp.running()).toBe(false);
+        expect(comp.confirmed()).toBe(false);
+        expect(comp.canStart()).toBe(false);
+        expect(startButton().disabled).toBe(true);
+    });
+
     it('says that a stop without an answer is not confirmed, and clears that once the application shows it stops', () => {
         suggestionApi.getPolicySuggestionLoop.mockReturnValue(of(running()));
         suggestionApi.stopPolicySuggestionLoop.mockReturnValue(NEVER);
@@ -383,6 +404,9 @@ describe('SandboxPolicySuggestionLoopComponent', () => {
         suggestionApi.startPolicySuggestionLoop.mockReturnValue(NEVER);
         handlers.start();
         expect(comp.busy()).toBe(true);
+        // A start consumes the confirmation when it is sent; the instructor confirms again while it waits for its answer.
+        expect(comp.confirmed()).toBe(false);
+        comp.confirmed.set(true);
         late.next(running());
         fixture.detectChanges();
 
