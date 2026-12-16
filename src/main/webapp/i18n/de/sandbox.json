@@ -47,7 +47,8 @@
                 "ARES_1": "{{ location }}: Die Tests verwenden Ares 1, dessen eigene Sandbox weiterläuft.",
                 "NO_ARES_2": "{{ location }}: Die Tests verwenden nicht Ares 2.",
                 "NO_ARES_VERSION_PINNED": "{{ location }}: Die Build-Datei legt keine Ares-Version fest.",
-                "ARES_VERSION_IN_MAVEN_PROFILE": "{{ location }}: Ein Maven-Profil legt die Ares-Version fest, daher hängt die verwendete Version von den aktiven Profilen ab."
+                "ARES_VERSION_IN_MAVEN_PROFILE": "{{ location }}: Ein Maven-Profil legt die Ares-Version fest, daher hängt die verwendete Version von den aktiven Profilen ab.",
+                "SOURCE_TOO_LARGE": "{{ location }}: Die Java-Datei ist größer als 1 MiB, daher kann Artemis nicht lesen, welche Tests und Richtlinien sie enthält."
             },
             "sync": {
                 "loading": "Der Zustand des Test-Repositorys wird geladen…",
