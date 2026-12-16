@@ -419,6 +419,8 @@ describe('FileUploadSubmissionComponent', () => {
             load.mockReturnValue(throwError(() => new HttpErrorResponse({ status: 500 })));
             latestResult$.next({ id: 999 } as Result);
             expect(shownFeedback()).toEqual([['First', -5]]);
+            // The exercise details offer the rating for the assessment still on screen, not for the one that arrived
+            expect(component.displayedResult()?.feedbacks?.[0].text).toBe('First');
 
             load.mockReturnValue(of(createAssessedSubmission('Second', -3)));
             latestResult$.next({ id: 999 } as Result);

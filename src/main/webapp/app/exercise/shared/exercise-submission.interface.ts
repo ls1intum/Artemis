@@ -20,7 +20,7 @@ export interface ExerciseSubmission {
      */
     readonly canSubmitExercise?: Signal<boolean>;
 
-    /** The result on screen. Implemented only by components that can open an earlier submission, so the shell asks for the rating of that assessment. */
+    /** The result on screen, which can differ from the latest one the shell knows, so the shell asks for the rating of the assessment the student reads. */
     readonly displayedResult?: Signal<Result | undefined>;
 }
 
