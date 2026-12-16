@@ -580,7 +580,7 @@ describe('SandboxPolicyEditorComponent', () => {
         expect(comp.editingDisabled()).toBe(false);
     });
 
-    it('asks the card to read the configuration also when Reload reads the policies of a save whose recovery read failed', () => {
+    it('asks the card to read the configuration once the Retry of the failed recovery read reads the policies of the save', () => {
         create();
         editFirstPolicy();
         api.savePolicies.mockReturnValue(throwError(() => new HttpErrorResponse({ status: 500, error: { message: 'error.sandboxPolicySavedButNotRead' } })));
@@ -588,12 +588,30 @@ describe('SandboxPolicyEditorComponent', () => {
         const stale: boolean[] = [];
         comp.configurationStale.subscribe((processed) => stale.push(processed));
         save();
+        fixture.detectChanges();
         expect(stale).toEqual([]);
 
         api.getPolicies.mockReturnValue(of(loaded('c'.repeat(40))));
-        (comp as unknown as { reload(): void }).reload();
+        element('sandbox-policies-retry')!.click();
 
         expect(stale).toEqual([true]);
+    });
+
+    it('replaces the draft of a pushed save that waits for its policies when a change of the card reads them', () => {
+        create();
+        editFirstPolicy();
+        api.savePolicies.mockReturnValue(throwError(() => new HttpErrorResponse({ status: 500, error: { message: 'error.sandboxPolicySavedButNotRead' } })));
+        api.getPolicies.mockReturnValue(throwError(() => new HttpErrorResponse({ status: 500 })));
+        save();
+        expect(comp.totalChanges()).toBeGreaterThan(0);
+
+        // A change of the card brings a new configuration; the policies of the newer commit replace the saved draft instead of rebasing it.
+        api.getPolicies.mockReturnValue(of(loaded('d'.repeat(40))));
+        fixture.componentRef.setInput('configuration', { ...comp.configuration()!, frameworkVersion: '9.9.9' });
+        fixture.detectChanges();
+
+        expect(comp.loaded()?.baseCommitHash).toBe('d'.repeat(40));
+        expect(comp.totalChanges()).toBe(0);
     });
 
     it('ignores the structure of the previous commit when it answers after the policies of a newer commit were shown', () => {
@@ -894,8 +912,11 @@ describe('SandboxPolicyEditorComponent', () => {
             expect(comp.banner()).toEqual({ kind: 'failed', message: 'error.sandboxPolicyFileExists', newer: { authorName: 'Other Instructor', hash: 'ccccccc' } });
             expect(element('sandbox-banner-failed-newer')?.textContent).toContain('artemisApp.sandbox.editor.banner.failedNewer');
             element('sandbox-banner-failed-reload')!.click();
+            fixture.detectChanges();
             expect(comp.loaded()?.baseCommitHash).toBe('c'.repeat(40));
             expect(comp.totalChanges()).toBeGreaterThan(0);
+            // The editor is based on the newer commit now, so the refusal no longer offers Reload.
+            expect(element('sandbox-banner-failed-reload')).toBeNull();
 
             // A refusal without a newer commit only names the reason, also for a save; an unknown author is not named.
             api.savePolicies.mockReturnValue(refused());

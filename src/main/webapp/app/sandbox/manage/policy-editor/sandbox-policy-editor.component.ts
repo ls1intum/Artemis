@@ -506,7 +506,9 @@ export class SandboxPolicyEditorComponent {
                 if (exerciseId === undefined || ownSave || this.isSaving()) {
                     return;
                 }
-                if (this.loaded() && this.totalChanges() > 0) {
+                // While a pushed save waits for its policies to be read, its draft is what was saved; the policies replace it, as the Retry of that read
+                // would, instead of bringing an edit back that someone removed since.
+                if (this.loaded() && this.totalChanges() > 0 && !this.recovering() && !this.configurationRefreshPending) {
                     this.reload(false);
                 } else {
                     this.load(exerciseId);
@@ -606,8 +608,10 @@ export class SandboxPolicyEditorComponent {
             .subscribe({
                 next: (policies) => {
                     if (request === this.loadRequests) {
-                        // A conflict or failed reload named the commit the editor was based on, which it no longer is.
-                        if (this.banner()?.kind === 'conflict') {
+                        // A conflict, a failed reload or a refused save that offered Reload named a newer commit than the editor was based on; it is based on
+                        // that commit or a later one now.
+                        const banner = this.banner();
+                        if (banner?.kind === 'conflict' || (banner?.kind === 'failed' && banner.newer)) {
                             this.banner.set(undefined);
                         }
                         this.rebaseOnto(toLoadedPolicies(policies), announce);
