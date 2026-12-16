@@ -160,6 +160,8 @@ export class ModelingSubmissionComponent implements OnInit, OnDestroy, Component
     readonly sortedResultHistory = signal<Result[]>([]);
 
     readonly assessmentResult = signal<Result | undefined>(undefined);
+    /** {@link assessmentResult} once its feedback has loaded, and until then, or if that fails, the result it belongs to. */
+    readonly displayedResult = computed(() => this.assessmentResult() ?? this.result());
     readonly assessmentsNames = signal<AssessmentNamesForModelId>({});
     totalScore = 0;
 
