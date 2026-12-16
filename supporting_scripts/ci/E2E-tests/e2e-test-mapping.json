@@ -86,8 +86,7 @@
             "sourcePaths": [
                 "src/main/webapp/app/course/overview/course-home/",
                 "src/main/java/de/tum/cit/aet/artemis/course/service/home/",
-                "src/main/java/de/tum/cit/aet/artemis/course/dto/home/",
-                "packages/tum-aet-ui/src/lib/avatar/"
+                "src/main/java/de/tum/cit/aet/artemis/course/dto/home/"
             ]
         }
     },
@@ -115,7 +114,6 @@
         "src/main/webapp/app/shared-ui/",
         "src/main/webapp/app/editor/",
         "src/main/webapp/app/openapi/",
-        "packages/tum-aet-ui/",
         "src/main/webapp/content/",
         "package.json",
         "pnpm-lock.yaml",

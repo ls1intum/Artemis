@@ -104,16 +104,19 @@ describe('ExamParticipationComponent', () => {
                 params: of({}),
             },
             params: of({ examId: '2', testRunId: '3' }),
+            snapshot: { firstChild: undefined },
         };
     }
 
     /**
-     * Points the route at a test exam by giving it the child route that carries the `studentExamId`, or clears it again
+     * Points the route at a test exam by giving its snapshot the child that carries the `studentExamId`, or clears it again
      * to model a regular exam. The component reads this child snapshot directly, so tests that navigate between the two
-     * kinds of exam have to switch it explicitly.
+     * kinds of exam have to switch it explicitly. Like the router while it activates a reused parent, the child route
+     * itself has no snapshot yet.
      */
     function setRouteStudentExamId(activatedRoute: ActivatedRoute, studentExamId: string | undefined): void {
-        (activatedRoute as any).firstChild = studentExamId ? { snapshot: { params: { studentExamId } } } : undefined;
+        (activatedRoute as any).snapshot = { firstChild: studentExamId ? { params: { studentExamId } } : undefined };
+        (activatedRoute as any).firstChild = studentExamId ? { snapshot: undefined } : undefined;
     }
 
     beforeEach(async () => {
@@ -556,11 +559,7 @@ describe('ExamParticipationComponent', () => {
         studentExamWithExercises.id = 3;
         studentExamWithExercises.exam = exam;
         const activatedRoute = TestBed.inject(ActivatedRoute);
-        (activatedRoute as any).firstChild = {
-            snapshot: {
-                params: { studentExamId: '3' },
-            },
-        };
+        setRouteStudentExamId(activatedRoute, '3');
         activatedRoute.params = of({ courseId: '1', examId: '2' });
         vi.spyOn(courseStorageService, 'getCourse').mockReturnValue({ id: 1 } as Course);
         vi.spyOn(courseOverviewTabDataService, 'loadExamsIfNeeded').mockReturnValue(of([exam as any]));

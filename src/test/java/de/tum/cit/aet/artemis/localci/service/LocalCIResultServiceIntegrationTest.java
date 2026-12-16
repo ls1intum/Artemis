@@ -210,13 +210,14 @@ class LocalCIResultServiceIntegrationTest extends AbstractProgrammingIntegration
         assertThat(programmingSubmissionService.getLatestPendingSubmissionsForProgrammingExercise(programmingExercise.getId()))
                 .filteredOn(pending -> pending.participationId() == participation.getId()).singleElement()
                 .satisfies(pending -> assertThat(pending.submission()).isNotNull().extracting(ProgrammingSubmissionInfoDTO::id).isEqualTo(submissionId));
-        assertThat(resultRepository.findLatestResultWithFeedbacksBySubmissionId(submissionId, ZonedDateTime.now())).isEmpty();
+        assertThat(resultRepository.findLatestOfficialAndAthenaResultsWithFeedbacksBySubmissionId(submissionId, ZonedDateTime.now())).isEmpty();
         assertThat(resultRepository.findLatestVisibleResultIdForParticipation(participation.getId(), ZonedDateTime.now())).isEmpty();
 
         // once the last container has finished, the submission has its result
         Result finalizedResult = programmingExerciseGradingService.finalizeContainerResult(aggregatedResult.getId(), participation, true, false, ZonedDateTime.now(), null);
         assertThat(programmingSubmissionService.getLatestPendingSubmission(participation.getId(), false)).isEmpty();
-        assertThat(resultRepository.findLatestResultWithFeedbacksBySubmissionId(submissionId, ZonedDateTime.now())).map(Result::getId).contains(finalizedResult.getId());
+        assertThat(resultRepository.findLatestOfficialAndAthenaResultsWithFeedbacksBySubmissionId(submissionId, ZonedDateTime.now())).extracting(Result::getId)
+                .containsExactly(finalizedResult.getId());
         assertThat(resultRepository.findLatestVisibleResultIdForParticipation(participation.getId(), ZonedDateTime.now())).contains(finalizedResult.getId());
     }
 
