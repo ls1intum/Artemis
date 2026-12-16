@@ -519,13 +519,13 @@ class ProgrammingExerciseParticipationIntegrationTest extends AbstractProgrammin
     }
 
     @ParameterizedTest(name = "{displayName} [{index}] {argumentsWithNames}")
-    @CsvSource({ "true, true", "false, true", ", false" })
+    @CsvSource({ "true, true, true", "false, true, true", ", true, false", "true, false, true", ", false, false" })
     @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
-    void testGetParticipationWithAllResultsShowsFinishedAiFeedbackBeforeTheAssessmentDueDate(Boolean successful, boolean expectAiFeedback) throws Exception {
-        // the student opens an AI feedback they just received from the result history, long before any manual assessment is due
+    void testGetParticipationWithAllResultsShowsOnlyFinishedAiFeedback(Boolean successful, boolean hasAssessmentDueDate, boolean expectAiFeedback) throws Exception {
+        // the student opens an AI feedback they just received from the result history, long before any manual assessment is due, or where there is none
         programmingExercise.setReleaseDate(ZonedDateTime.now().minusDays(4));
         programmingExercise.setStartDate(ZonedDateTime.now().minusDays(3));
-        programmingExercise.setAssessmentDueDate(ZonedDateTime.now().plusDays(3));
+        programmingExercise.setAssessmentDueDate(hasAssessmentDueDate ? ZonedDateTime.now().plusDays(3) : null);
         programmingExerciseRepository.save(programmingExercise);
         Result testResult = addStudentParticipationWithResult(AssessmentType.AUTOMATIC, null);
         // the overload that only saves the result: the submission's results are not loaded here

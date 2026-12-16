@@ -62,7 +62,8 @@ public interface ProgrammingExerciseStudentParticipationRepository extends Artem
                 AND (
                     r.assessmentType = 'AUTOMATIC'
                     OR (r.assessmentType = 'AUTOMATIC_ATHENA' AND r.successful IS NOT NULL)
-                    OR (r.completionDate IS NOT NULL AND (p.exercise.assessmentDueDate IS NULL OR p.exercise.assessmentDueDate < :dateTime))
+                    OR ((r.assessmentType IS NULL OR r.assessmentType <> 'AUTOMATIC_ATHENA')
+                        AND r.completionDate IS NOT NULL AND (p.exercise.assessmentDueDate IS NULL OR p.exercise.assessmentDueDate < :dateTime))
                     OR r.id IS NULL
                     )
             """)

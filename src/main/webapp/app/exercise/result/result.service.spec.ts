@@ -419,6 +419,14 @@ describe('ResultService', () => {
             });
         });
 
+        it.each([
+            [ParticipationType.PROGRAMMING, 'artemisApp.result.notGraded'],
+            [ParticipationType.STUDENT, 'artemisApp.result.graded'],
+        ])('should call AI feedback graded only where it counts: %s participation', (type, text) => {
+            const result: Result = { rated: true, successful: true, assessmentType: AssessmentType.AUTOMATIC_ATHENA };
+            expect(ResultService.evaluateBadge({ type }, result).text).toBe(text);
+        });
+
         it('should be calculated correctly for unrated submission', () => {
             const participation: Participation = {};
             const result: Result = { rated: false };
