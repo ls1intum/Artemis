@@ -1165,9 +1165,10 @@ class SandboxActivationServiceTest {
         ProgrammingExercise exercise = exercise(ProgrammingLanguage.JAVA);
         int commitsBefore = pushedCommitCount();
 
-        // Deleting the shared policy would leave the annotation of the large test pointing to the deleted file.
+        // Artemis cannot read the large test, so it does not manage the repository; deleting the shared policy would leave its annotation pointing to the
+        // deleted file.
         assertThatExceptionOfType(BadRequestAlertException.class).isThrownBy(() -> activationService.deactivate(exercise, user))
-                .matches(exception -> "sandboxSourceTooLarge".equals(exception.getErrorKey()));
+                .matches(exception -> "sandboxUnsupportedRepository".equals(exception.getErrorKey()));
         assertThat(pushedCommitCount()).isEqualTo(commitsBefore);
         assertThat(readPushed(TestRepositoryFiles.POLICY_FILE_NAME)).contains(CUSTOM_POLICY);
     }
@@ -1363,6 +1364,33 @@ class SandboxActivationServiceTest {
         try (Repository repository = new Repository(new FileRepositoryBuilder().setGitDir(checkout.resolve(".git").toFile()).setWorkTree(checkout.toFile()).setup(), checkout,
                 mock(LocalVCRepositoryUri.class))) {
             assertThat(TestRepositoryCommitFiles.findPreviousPolicy(repository, TestRepositoryFiles.POLICY_FILE_NAME)).isEmpty();
+        }
+    }
+
+    @Test
+    void thePreviousPolicyIsFoundAcrossAMergeThatDeletedIt() throws Exception {
+        Path checkout = newDirectory("merged-");
+        try (Git git = Git.init().setDirectory(checkout.toFile()).setInitialBranch("main").call()) {
+            FileUtils.writeStringToFile(checkout.resolve("README.md").toFile(), "Tests", StandardCharsets.UTF_8);
+            git.add().addFilepattern(".").call();
+            git.commit().setMessage("Start").setSign(false).call();
+            // The custom policy is written on one branch, and the merge of that branch deletes it.
+            git.checkout().setCreateBranch(true).setName("policies").call();
+            FileUtils.writeStringToFile(checkout.resolve(TestRepositoryFiles.POLICY_FILE_NAME).toFile(), CUSTOM_POLICY, StandardCharsets.UTF_8);
+            git.add().addFilepattern(".").call();
+            git.commit().setMessage("Write the policy").setSign(false).call();
+            git.checkout().setName("main").call();
+            FileUtils.writeStringToFile(checkout.resolve("README.md").toFile(), "Tests of the exercise", StandardCharsets.UTF_8);
+            git.add().addFilepattern(".").call();
+            git.commit().setMessage("Edit the readme").setSign(false).call();
+            git.merge().include(git.getRepository().resolve("policies")).setCommit(false).call();
+            git.rm().addFilepattern(TestRepositoryFiles.POLICY_FILE_NAME).call();
+            git.commit().setMessage("Merge without the policy").setSign(false).call();
+        }
+        try (Repository repository = new Repository(new FileRepositoryBuilder().setGitDir(checkout.resolve(".git").toFile()).setWorkTree(checkout.toFile()).setup(), checkout,
+                mock(LocalVCRepositoryUri.class))) {
+            assertThat(TestRepositoryCommitFiles.findPreviousPolicy(repository, TestRepositoryFiles.POLICY_FILE_NAME))
+                    .hasValueSatisfying(policy -> assertThat(policy.content()).isEqualTo(CUSTOM_POLICY));
         }
     }
 
