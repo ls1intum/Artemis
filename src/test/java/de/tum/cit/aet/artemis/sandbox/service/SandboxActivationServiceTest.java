@@ -691,6 +691,51 @@ class SandboxActivationServiceTest {
                 content -> assertThat(content).contains("@de.tum.cit.ase.ares.api.Policy(value = \"SecurityPolicy.yaml\")\n    @Test\n    void sorts(Date date)"));
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = { "String", "Date" })
+    void aSwitchedOffTestMethodStaysSwitchedOffIfItsParameterTypeIsQualifiedUnderAWildcardImport(String simpleName) throws Exception {
+        String qualifiedName = "String".equals(simpleName) ? "java.lang.String" : "java.util.Date";
+        String withSwitchedOffMethod = TEST_CLASS.replace("package de.example;\n", "package de.example;\n\nimport java.util.*;\n").replace("    @Test\n    void sorts()",
+                "    @de.tum.cit.ase.ares.api.Policy(value = \"SecurityPolicy.yaml\", activated = false)\n    @Test\n    void sorts(" + simpleName + " value)");
+        pushCheckoutChange(checkout -> FileUtils.writeStringToFile(checkout.resolve("test/de/example/SortingTest.java").toFile(), withSwitchedOffMethod, StandardCharsets.UTF_8));
+        ProgrammingExercise exercise = exercise(ProgrammingLanguage.JAVA);
+        activationService.deactivate(exercise, user);
+        // While the sandbox is inactive, the parameter type of the same method is written with the package the wildcard import or java.lang provides it from.
+        pushCheckoutChange(checkout -> {
+            Path testFile = checkout.resolve("test/de/example/SortingTest.java");
+            FileUtils.writeStringToFile(testFile.toFile(), Files.readString(testFile).replace("void sorts(" + simpleName + " value)", "void sorts(" + qualifiedName + " value)"),
+                    StandardCharsets.UTF_8);
+        });
+
+        activationService.activate(exercise, "2.2.1", user);
+
+        assertThat(readPushed("test/de/example/SortingTest.java")).hasValueSatisfying(content -> assertThat(content)
+                .contains("@de.tum.cit.ase.ares.api.Policy(value = \"SecurityPolicy.yaml\", activated = false)\n    @Test\n    void sorts(" + qualifiedName + " value)"));
+    }
+
+    @Test
+    void aTestMethodWhoseParameterTypeATypeOfThePackageShadowedDoesNotTakeOverTheStateOfTheReplacedOne() throws Exception {
+        String withSwitchedOffMethod = TEST_CLASS.replace("package de.example;\n", "package de.example;\n\nimport java.util.*;\n").replace("    @Test\n    void sorts()",
+                "    @de.tum.cit.ase.ares.api.Policy(value = \"SecurityPolicy.yaml\", activated = false)\n    @Test\n    void sorts(Date date)");
+        pushCheckoutChange(checkout -> {
+            FileUtils.writeStringToFile(checkout.resolve("test/de/example/SortingTest.java").toFile(), withSwitchedOffMethod, StandardCharsets.UTF_8);
+            // A type of the package shadows java.util.Date, so sorts(Date) takes a de.example.Date.
+            FileUtils.writeStringToFile(checkout.resolve("test/de/example/Date.java").toFile(), "package de.example;\n\nclass Date {\n}\n", StandardCharsets.UTF_8);
+        });
+        ProgrammingExercise exercise = exercise(ProgrammingLanguage.JAVA);
+        activationService.deactivate(exercise, user);
+        // While the sandbox is inactive, a method that takes a java.util.Date replaces the switched-off one.
+        pushCheckoutChange(checkout -> {
+            Path testFile = checkout.resolve("test/de/example/SortingTest.java");
+            FileUtils.writeStringToFile(testFile.toFile(), Files.readString(testFile).replace("void sorts(Date date)", "void sorts(java.util.Date date)"), StandardCharsets.UTF_8);
+        });
+
+        activationService.activate(exercise, "2.2.1", user);
+
+        assertThat(readPushed("test/de/example/SortingTest.java")).hasValueSatisfying(
+                content -> assertThat(content).contains("@de.tum.cit.ase.ares.api.Policy(value = \"SecurityPolicy.yaml\")\n    @Test\n    void sorts(java.util.Date date)"));
+    }
+
     @Test
     void aSwitchedOffTestMethodStaysSwitchedOffIfItsParameterTypeIsWrittenDifferently() throws Exception {
         String withSwitchedOffMethod = TEST_CLASS.replace("    @Test\n    void sorts()",

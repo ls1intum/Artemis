@@ -8,6 +8,7 @@ import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
@@ -105,6 +106,13 @@ final class AresTestCases {
 
     /** Marks a simple type name in a {@link TestSignature} that may refer to a type of the package, of {@code java.lang} or of a wildcard import. */
     private static final char UNRESOLVED_TYPE = '?';
+
+    /**
+     * A name in the text of a signature that the file does not resolve, see {@link #UNRESOLVED_TYPE}: the first group is its first name, the second the rest
+     * of a qualified name, e.g. {@code .Inner} in {@code ?a.Inner}, whose first name may name a type or a package.
+     */
+    private static final Pattern UNRESOLVED_SIMPLE_NAME = Pattern
+            .compile("\\?(\\p{javaJavaIdentifierStart}\\p{javaJavaIdentifierPart}*+)((?:\\.\\p{javaJavaIdentifierStart}\\p{javaJavaIdentifierPart}*+)++)?");
 
     /** The package {@code java.lang} before a type name in the text of a signature, which every file imports implicitly. */
     private static final Pattern JAVA_LANG_QUALIFIER = Pattern.compile("(?<![\\p{javaJavaIdentifierPart}.])java\\.lang\\.(?=\\p{javaJavaIdentifierStart})");
@@ -237,15 +245,29 @@ final class AresTestCases {
         }
 
         /**
-         * @return the text without the marks of names the file does not resolve and without the package {@code java.lang}, e.g. {@code check(String)} for
-         *         both {@code check(?String)} and {@code check(java.lang.String)}: a type of {@code java.lang} is the same for both spellings, while types of
-         *         other packages keep their package, e.g. {@code java.util.Date} and {@code java.sql.Date}. A name the file does not resolve may name a type of
-         *         a wildcard import, so the text then ends with them, e.g. {@code sorts(Date) with java.util.*}: {@code sorts(Date)} with
-         *         {@code import java.sql.*;} instead is another method.
+         * @return the text in a canonical form, by which a method is identified across spellings of its parameter types, without the package
+         *         {@code java.lang}: a simple name the file does not resolve itself is qualified where {@code java.lang} or a wildcard import of a JDK
+         *         package provides it, e.g. {@code check(String)} for {@code check(?String)} and {@code check(java.lang.String)}, and
+         *         {@code sorts(java.util.Date)} for {@code sorts(?Date)} with {@code import java.util.*;} and {@code sorts(java.util.Date)}. Types of other
+         *         packages keep their package, e.g. {@code java.sql.Date}. A simple name that may name a type of another wildcard import, whose types are
+         *         unknown, stays simple, and the text then ends with the wildcard imports, e.g. {@code sorts(Date) with example.*}, so the same text with
+         *         {@code import other.*;} is another method. So does a simple name that a type of the package of the file has, which shadows both.
+         *
+         * @param declaredInPackage whether a type of the package of the file has the simple name
          */
-        String simpleText() {
-            String simpleText = JAVA_LANG_QUALIFIER.matcher(text.replace(String.valueOf(UNRESOLVED_TYPE), "")).replaceAll("");
-            if (!dependsOnPackage() || wildcardImports.isEmpty()) {
+        String simpleText(Predicate<String> declaredInPackage) {
+            boolean unknown = false;
+            StringBuilder canonical = new StringBuilder();
+            Matcher unresolved = UNRESOLVED_SIMPLE_NAME.matcher(text);
+            while (unresolved.find()) {
+                String simpleName = unresolved.group(1);
+                Optional<String> resolved = unresolved.group(2) == null && !declaredInPackage.test(simpleName) ? JdkTypes.resolve(simpleName, wildcardImports) : Optional.empty();
+                unknown |= resolved.isEmpty();
+                unresolved.appendReplacement(canonical, Matcher.quoteReplacement(resolved.orElse(simpleName) + Objects.toString(unresolved.group(2), "")));
+            }
+            unresolved.appendTail(canonical);
+            String simpleText = JAVA_LANG_QUALIFIER.matcher(canonical).replaceAll("");
+            if (!unknown || wildcardImports.isEmpty()) {
                 return simpleText;
             }
             return simpleText + " with " + wildcardImports.stream().map(imported -> imported + ".*").collect(Collectors.joining(", "));
