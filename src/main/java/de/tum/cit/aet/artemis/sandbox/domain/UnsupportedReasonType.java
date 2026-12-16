@@ -30,5 +30,10 @@ public enum UnsupportedReasonType {
     /** A Maven profile pins the Ares version, so the version the build uses depends on which profiles are active. */
     ARES_VERSION_IN_MAVEN_PROFILE,
     /** A Java source is larger than Artemis reads, so it cannot tell which tests and policies the source holds. */
-    SOURCE_TOO_LARGE
+    SOURCE_TOO_LARGE,
+    /**
+     * A Java source writes code or a comment with a Unicode escape, a backslash, a u and four hexadecimal digits, or writes a quote, a backslash or a line
+     * break that way in a literal. Java translates the escapes before it reads the code, so the source may hold tests or annotations that do not show.
+     */
+    UNICODE_ESCAPE
 }
