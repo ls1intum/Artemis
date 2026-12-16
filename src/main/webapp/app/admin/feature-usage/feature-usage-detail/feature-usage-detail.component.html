@@ -1,0 +1,71 @@
+<div class="flex flex-col gap-4 py-2" [attr.data-testid]="'feature-detail-' + feature().feature">
+    <p class="mb-0 text-sm text-muted-color">{{ featureTranslationKey(feature().feature, 'description') | artemisTranslate }}</p>
+
+    <dl class="m-0 grid gap-x-6 gap-y-2 text-sm" style="grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr))" data-testid="feature-detail-stats">
+        <div>
+            <dt class="text-muted-color" jhiTranslate="artemisApp.featureUsage.column.actions"></dt>
+            <dd class="m-0 text-lg font-semibold">{{ feature().actionCount }}</dd>
+        </div>
+        <div>
+            <dt class="text-muted-color" jhiTranslate="artemisApp.featureUsage.column.views"></dt>
+            <dd class="m-0 text-lg font-semibold">{{ feature().viewCount }}</dd>
+        </div>
+        <div>
+            <dt class="text-muted-color" jhiTranslate="artemisApp.featureUsage.column.activeDays"></dt>
+            <dd class="m-0 text-lg font-semibold">{{ feature().activeDays }}</dd>
+        </div>
+        <div>
+            <dt class="text-muted-color" jhiTranslate="artemisApp.featureUsage.column.meanDuration"></dt>
+            <dd class="m-0 text-lg font-semibold">{{ meanDurationMs() === undefined ? '-' : (meanDurationMs() | number: '1.0-0') }}</dd>
+        </div>
+        <!-- The calls that are not use, kept apart and muted so a busy status probe cannot pass for popularity. -->
+        <div class="text-muted-color">
+            <dt jhiTranslate="artemisApp.featureUsage.column.automatic"></dt>
+            <dd class="m-0 text-lg">{{ feature().automaticCount }}</dd>
+        </div>
+        <div class="text-muted-color">
+            <dt jhiTranslate="artemisApp.featureUsage.column.system"></dt>
+            <dd class="m-0 text-lg">{{ feature().systemCount }}</dd>
+        </div>
+    </dl>
+
+    @if (adoption().length) {
+        <div class="flex flex-wrap items-center gap-2" data-testid="feature-detail-adoption">
+            <span class="text-sm text-muted-color" jhiTranslate="artemisApp.featureUsage.detail.adoption"></span>
+            @for (entry of adoption(); track entry.module + '/' + entry.key) {
+                <tumaet-ui-tag severity="secondary">
+                    <span class="font-mono text-xs">{{ entry.module }}/{{ entry.key }}</span
+                    >:
+                    {{ 'artemisApp.featureUsage.adoptionTag' | artemisTranslate: { count: entry.count, total: entry.total } }}
+                </tumaet-ui-tag>
+            }
+        </div>
+    }
+
+    @if (hasCalls()) {
+        <jhi-feature-usage-trend [feature]="feature().feature" [days]="days()" [from]="from()" [callerRole]="callerRole()" />
+    }
+
+    @if (sortedEndpoints().length) {
+        <div>
+            <h6 class="mb-1 text-sm font-semibold" jhiTranslate="artemisApp.featureUsage.detail.endpoints"></h6>
+            <ul class="m-0 flex list-none flex-col gap-1 p-0" data-testid="feature-detail-endpoints">
+                @for (endpoint of sortedEndpoints(); track endpoint.featureId) {
+                    <li class="flex flex-wrap items-center gap-2 text-sm" [class.text-muted-color]="endpoint.retired">
+                        <tumaet-ui-tag [severity]="interactionSeverity(endpoint.interaction)">{{
+                            'artemisApp.featureUsage.interaction.' + endpoint.interaction | artemisTranslate
+                        }}</tumaet-ui-tag>
+                        @if (verbOf(endpoint); as verb) {
+                            <tumaet-ui-tag severity="secondary">{{ verb }}</tumaet-ui-tag>
+                        }
+                        <span class="font-mono text-xs wrap-anywhere">{{ pathOf(endpoint) }}</span>
+                        @if (endpoint.retired) {
+                            <tumaet-ui-tag severity="secondary"><span jhiTranslate="artemisApp.featureUsage.retiredTag"></span></tumaet-ui-tag>
+                        }
+                        <span class="ms-auto whitespace-nowrap">{{ endpoint.callCount }}</span>
+                    </li>
+                }
+            </ul>
+        </div>
+    }
+</div>

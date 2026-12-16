@@ -5,10 +5,19 @@ import { TranslateService } from '@ngx-translate/core';
 import { MockTranslateService } from 'test/helpers/mocks/service/mock-translate.service';
 import { Subject, of, throwError } from 'rxjs';
 
-import { FeatureUsageComponent, TAB_ENDPOINTS } from './feature-usage.component';
+import { FeatureUsageComponent, TAB_ENDPOINTS, TAB_FEATURES, TAB_OVERVIEW } from './feature-usage.component';
 import { FeatureUsageService } from './feature-usage.service';
 import { AlertService } from 'app/foundation/service/alert.service';
-import { FeatureAdoption, FeatureInteraction, FeatureKind, FeatureUsageEndpoint, FeatureUsageOverview, FeatureUsageStatus, UserFeatureUsage } from './feature-usage.model';
+import {
+    FeatureAdoption,
+    FeatureInteraction,
+    FeatureKind,
+    FeatureStatusFilter,
+    FeatureUsageEndpoint,
+    FeatureUsageOverview,
+    FeatureUsageStatus,
+    UserFeatureUsage,
+} from './feature-usage.model';
 
 function endpoint(featureId: number, overrides: Partial<FeatureUsageEndpoint>): FeatureUsageEndpoint {
     return {
@@ -44,6 +53,7 @@ function feature(name: string, area: string, overrides: Partial<UserFeatureUsage
         actionDays: 0,
         endpointCount: 1,
         hasActionEndpoints: true,
+        previousUseCount: 0,
         ...overrides,
     };
 }
@@ -54,7 +64,14 @@ describe('FeatureUsageComponent', () => {
     let featureUsageService: FeatureUsageService;
     let alertService: AlertService;
 
-    const editor = feature('PROGRAMMING_ONLINE_EDITOR', 'PROGRAMMING', { actionCount: 15, viewCount: 40, activeDays: 3, modules: ['programming'] });
+    const editor = feature('PROGRAMMING_ONLINE_EDITOR', 'PROGRAMMING', {
+        actionCount: 15,
+        viewCount: 40,
+        activeDays: 3,
+        modules: ['programming'],
+        previousUseCount: 44,
+        trend: [0, 10, 45],
+    });
     const variants = feature('HYPERION_VARIANT_GENERATION', 'AI_AUTHORING', { status: FeatureUsageStatus.ONLY_AUTOMATIC, automaticCount: 700, modules: ['hyperion'] });
     const faq = feature('FAQ', 'COMMUNICATION', { noActions: true, viewCount: 20, modules: ['communication'] });
     const science = feature('SCIENCE', 'COMPETENCIES', { status: FeatureUsageStatus.NOT_AVAILABLE, endpointCount: 0 });
@@ -86,6 +103,10 @@ describe('FeatureUsageComponent', () => {
         viewCount: 60,
         automaticCount: 700,
         systemCount: 0,
+        previousUseCount: 50,
+        previousUsedFeatures: 1,
+        useTrend: [0, 10, 65],
+        previousUseTrend: [20, 20, 10],
         recordingSince: '2026-01-15T08:00:00Z',
         features: [editor, faq, science, variants],
         endpoints,
@@ -142,7 +163,93 @@ describe('FeatureUsageComponent', () => {
         expect(component.useCount()).toBe(75);
         const card = fixture.nativeElement.querySelector('[data-testid="kpi-calls"] [data-testid="kpi-value"]');
         expect(card.textContent.trim()).toBe('75');
-        expect(fixture.nativeElement.querySelector('[data-testid="kpi-only-automatic"] [data-testid="kpi-value"]').textContent.trim()).toBe('1');
+        // the feature only automatic calls reached counts as not used, next to the one nobody called at all
+        expect(fixture.nativeElement.querySelector('[data-testid="kpi-not-used"] [data-testid="kpi-value"]').textContent.trim()).toBe('1');
+    });
+
+    it('should compare the headline numbers with the period before', () => {
+        fixture.detectChanges();
+
+        // the features used went from one to two, the ones not used from two to one, which is good news in both directions
+        // 75 against 50 is half as many again, and the change is drawn next to the number
+        expect(fixture.nativeElement.querySelector('[data-testid="kpi-calls"] [data-testid="change-value"]').textContent).toContain('50%');
+    });
+
+    it('should not compare with a period that was not recorded in full', () => {
+        // recording began inside the previous period: every feature would read as new, which says nothing about use
+        vi.spyOn(featureUsageService, 'getOverview').mockReturnValue(of({ ...overview, recordingSince: '2026-09-15T08:00:00Z' }));
+
+        fixture.detectChanges();
+
+        expect(component.comparable()).toBe(false);
+        expect(fixture.nativeElement.querySelector('[data-testid="change-value"]')).toBeNull();
+        expect(fixture.nativeElement.querySelector('[data-testid="change-new"]')).toBeNull();
+        expect(fixture.nativeElement.querySelector('[data-testid="kpi-value"]')).not.toBeNull();
+    });
+
+    it('should compare when recording covers the previous period', () => {
+        fixture.detectChanges();
+
+        expect(component.comparable()).toBe(true);
+    });
+
+    it('should open on the overview, and leave the features table for its own tab', () => {
+        fixture.detectChanges();
+
+        expect(component.activeTab()).toBe(TAB_OVERVIEW);
+        expect(fixture.nativeElement.querySelector('[data-testid="overview"]')).not.toBeNull();
+        expect(fixture.nativeElement.querySelector('[data-testid="feature-table"]')).toBeNull();
+        // the area filter and the search belong to the lists, which the overview does not have
+        expect(fixture.nativeElement.querySelector('[data-testid="search-input"]')).toBeNull();
+        expect(fixture.nativeElement.querySelector('[data-testid="status-filter"]')).toBeNull();
+    });
+
+    it('should jump from the overview to the features nobody used', () => {
+        fixture.detectChanges();
+
+        fixture.nativeElement.querySelector('[data-testid="show-not-used"]').click();
+        fixture.detectChanges();
+
+        expect(component.activeTab()).toBe(TAB_FEATURES);
+        expect(component.statusFilter()).toBe(FeatureStatusFilter.NOT_USED);
+        expect(fixture.nativeElement.querySelector('[data-testid="feature-table"]')).not.toBeNull();
+        // the table lists them by what became of them: the status, the use before and the automatic calls
+        expect(fixture.nativeElement.querySelector('[data-testid="feature-row-HYPERION_VARIANT_GENERATION"] [data-testid="feature-automatic-calls"]').textContent.trim()).toBe(
+            '700',
+        );
+    });
+
+    it('should give the table all the height the tabs leave, and scroll inside it', () => {
+        component.activeTab.set(TAB_FEATURES);
+        fixture.detectChanges();
+
+        const area: HTMLElement = fixture.nativeElement.querySelector('[data-testid="feature-usage-table-area"]');
+        expect(area.querySelector('[data-testid="feature-table"]')).not.toBeNull();
+        expect(area.classList).toContain('flex-1');
+        // the kit's layout is told to fill the area, instead of capping itself at a fixed share of the viewport
+        expect(area.querySelector('tumaet-ui-table-layout')!.classList).toContain('tumaet-ui-table-layout-fill');
+        // the explanation moved behind the info button, so no legend is printed above the table any more
+        expect(fixture.nativeElement.querySelector('[data-testid="interaction-legend"]')).toBeNull();
+    });
+
+    it('should count what each status chip holds, among the features the other filters leave', () => {
+        fixture.detectChanges();
+
+        const counts = () => Object.fromEntries(component.statusOptions().map((option) => [option.value, option.count]));
+        expect(counts()).toEqual({ ALL: 3, USED: 2, NOT_USED: 1, ONLY_VIEWED: 1 });
+
+        component.selectedArea.set('PROGRAMMING');
+        expect(counts()).toEqual({ ALL: 1, USED: 1, NOT_USED: 0, ONLY_VIEWED: 0 });
+    });
+
+    it('should list only the features the selected status chip lets through', () => {
+        fixture.detectChanges();
+
+        component.statusFilter.set(FeatureStatusFilter.NOT_USED);
+        expect(component.visibleFeatures().map((entry) => entry.feature)).toEqual([variants.feature]);
+
+        component.statusFilter.set(FeatureStatusFilter.ONLY_VIEWED);
+        expect(component.visibleFeatures().map((entry) => entry.feature)).toEqual([faq.feature]);
     });
 
     it('should hide features this deployment does not offer unless asked to show them', () => {
@@ -214,49 +321,6 @@ describe('FeatureUsageComponent', () => {
         expect(component.overview()?.days).toBe(90);
     });
 
-    it('should chart a feature as actions, views, automatic and system calls, over every day of the window', () => {
-        fixture.detectChanges();
-        const trendSpy = vi.spyOn(featureUsageService, 'getFeatureTrend');
-
-        component.showTrend({ feature: variants });
-
-        expect(trendSpy).toHaveBeenCalledWith(variants.feature, 30, undefined);
-        const chart = component.trendChartData()!;
-        expect(chart.labels).toHaveLength(7);
-        // system calls are not made by the page, so they get their own line rather than joining the automatic one
-        expect(chart.series.map((series) => series.data.at(-1))).toEqual([2, 0, 400, 3]);
-    });
-
-    it('should chart a single endpoint and keep the role filter', () => {
-        fixture.detectChanges();
-        component.selectedCallerRole.set('EDITOR');
-        const trendSpy = vi.spyOn(featureUsageService, 'getEndpointTrend');
-
-        component.showTrend({ endpoint: endpoints[2] });
-
-        expect(trendSpy).toHaveBeenCalledWith([3], 30, 'EDITOR');
-        expect(component.trendTarget()).toEqual({ title: endpoints[2].identifier, isFeature: false });
-    });
-
-    it('should close the trend when it cannot be loaded, instead of spinning forever', () => {
-        fixture.detectChanges();
-        vi.spyOn(featureUsageService, 'getFeatureTrend').mockReturnValue(throwError(() => new Error('boom')));
-
-        component.showTrend({ feature: editor });
-
-        expect(alertService.error).toHaveBeenCalledWith('boom');
-        expect(component.trendTarget()).toBeUndefined();
-    });
-
-    it('should close the trend when the window changes, because it would chart the old window', () => {
-        fixture.detectChanges();
-        component.showTrend({ feature: editor });
-
-        component.onWindowChanged(7);
-
-        expect(component.trendTarget()).toBeUndefined();
-    });
-
     it('should report whether the digest email could be sent', () => {
         fixture.detectChanges();
 
@@ -278,9 +342,20 @@ describe('FeatureUsageComponent', () => {
         expect(component.loading()).toBe(false);
     });
 
-    it('should render the feature tree and the endpoints table', () => {
+    it('should render the feature table with a row per listed feature, and open the details of one', () => {
+        component.activeTab.set(TAB_FEATURES);
         fixture.detectChanges();
-        expect(fixture.nativeElement.querySelector('[data-testid="feature-tree"]')).not.toBeNull();
+        expect(fixture.nativeElement.querySelectorAll('[data-testid^="feature-row-"]')).toHaveLength(3);
+
+        fixture.nativeElement.querySelector('[data-testid="toggle-feature-PROGRAMMING_ONLINE_EDITOR"]').click();
+        fixture.detectChanges();
+
+        expect(fixture.nativeElement.querySelector('[data-testid="detail-row-PROGRAMMING_ONLINE_EDITOR"]')).not.toBeNull();
+        expect(fixture.nativeElement.querySelector('[data-testid="feature-detail-endpoints"]').textContent).toContain('api/programming/participations');
+    });
+
+    it('should render the endpoints table', () => {
+        fixture.detectChanges();
 
         component.activeTab.set(TAB_ENDPOINTS);
         fixture.detectChanges();

@@ -6,6 +6,7 @@ import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -33,11 +34,13 @@ import de.tum.cit.aet.artemis.admin.dto.ComponentVulnerabilitiesDTO;
 import de.tum.cit.aet.artemis.admin.dto.ComponentWithVulnerabilitiesDTO;
 import de.tum.cit.aet.artemis.admin.dto.FeatureUsageAreaSummaryDTO;
 import de.tum.cit.aet.artemis.admin.dto.FeatureUsageDigestDTO;
+import de.tum.cit.aet.artemis.admin.dto.FeatureUsageFeatureChangeDTO;
 import de.tum.cit.aet.artemis.admin.dto.VulnerabilityDTO;
 import de.tum.cit.aet.artemis.core.config.ArtemisProperties;
 import de.tum.cit.aet.artemis.core.dto.ArtemisVersionDTO;
 import de.tum.cit.aet.artemis.core.dto.PasswordResetKeyDTO;
 import de.tum.cit.aet.artemis.core.service.featureusage.ProductArea;
+import de.tum.cit.aet.artemis.core.service.featureusage.UserFeature;
 import de.tum.cit.aet.artemis.notification.dto.DataExportEmailDTO;
 import de.tum.cit.aet.artemis.notification.dto.MailRecipientDTO;
 import de.tum.cit.aet.artemis.notification.service.TestAccountEmailService;
@@ -594,15 +597,16 @@ class MailServiceEmailIntegrationTest extends AbstractSpringIntegrationIndepende
         testMailService.sendFeatureUsageDigestEmail(MailRecipientDTO.from(recipient), featureUsageDigest());
 
         String body = getDeliveredEmailBody();
+        assertThat(body).doesNotContain("??");
         // areas are named the way users know them, not by module
-        assertThat(body).contains("Programming exercises");
-        assertThat(body).contains("1500");
-        // the previous window was smaller, so the change has to read as a rise
-        assertThat(body).contains("+50%");
-        // an area nobody used is named rather than shown as a row of zeros
-        assertThat(body).contains("Lectures");
-        // features that only received automatic or system calls are called out, because that is what made them look used
-        assertThat(body).contains("only received automatic or system calls");
+        assertThat(body).contains("Programming exercises").contains("Exams");
+        // the headline and the areas read as a direction, and a rise and a drop look different
+        assertThat(body).contains("▲ 21%").contains("▲ 50%").contains("▼ 50%");
+        // an area that offers features nobody used is a red row instead of an omission
+        assertThat(body).contains("0 / 2");
+        assertThat(body).contains("+ 5 more areas");
+        // numbers are grouped and the recording start is a date, not a timestamp
+        assertThat(body).contains("1,500").contains("Recording since:").contains("2026-01-01").doesNotContain("T00:00:00Z");
         // the whole point of the mail is to get someone onto the page
         assertThat(body).contains("admin/feature-usage");
     }
@@ -616,45 +620,64 @@ class MailServiceEmailIntegrationTest extends AbstractSpringIntegrationIndepende
         String body = getDeliveredEmailBody();
         // proves the German message keys exist too, including one per product area; a missing key would render as ??key??
         assertThat(body).doesNotContain("??");
-        assertThat(body).contains("Nutzung pro Bereich");
+        assertThat(body).contains("Bereiche");
         assertThat(body).contains("Programmieraufgaben");
         assertThat(body).contains("admin/feature-usage");
     }
 
     @Test
+    void featureUsageDigestEmail_shouldNameTheFeaturesThatChangedStoppedAndWereNeverUsed() throws Exception {
+        testMailService.sendFeatureUsageDigestEmail(MailRecipientDTO.from(recipient), featureUsageDigest());
+
+        String body = getDeliveredEmailBody();
+        assertThat(body).doesNotContain("??");
+        assertThat(body).contains("Growing").contains("Declining").contains("Offered but not used");
+        // a feature that went from nothing to something has no percentage
+        assertThat(body).contains("▲ 80%").contains(">new</span>").contains("▼ 33%");
+        // a feature that dropped to nothing is called out on its own, with what it used to do
+        assertThat(body).contains("Stopped, although used in the period before").contains("Take an exam").contains("was 120 uses");
+        // 20 features were never used and 2 are named, so the rest is counted instead of listed
+        assertThat(body).contains("and 18 more");
+    }
+
+    @Test
     void featureUsageDigestEmail_shouldSayWhenNothingWasRecorded() throws Exception {
-        var empty = new FeatureUsageDigestDTO(7, LocalDate.of(2026, 2, 10), LocalDate.of(2026, 2, 16), 0, 0, 0, 0, 0, 0, 0, null, List.of(), List.of());
+        var empty = new FeatureUsageDigestDTO(7, LocalDate.of(2026, 2, 10), LocalDate.of(2026, 2, 16), 0, 0, 0, 0, 0, 0, true, null, List.of(), 0, List.of(), List.of(), List.of(),
+                0, List.of());
 
         testMailService.sendFeatureUsageDigestEmail(MailRecipientDTO.from(recipient), empty);
 
         String body = getDeliveredEmailBody();
         // an empty deployment must not receive a table of zeros presented as a finding
         assertThat(body).contains("No usage at all was recorded");
-        assertThat(body).doesNotContain("Usage per area");
+        assertThat(body).doesNotContain("Features used");
     }
 
     @Test
     void featureUsageDigestEmail_shouldOmitTheChangeWhenThereIsNoPreviousData() throws Exception {
-        var area = new FeatureUsageAreaSummaryDTO(ProductArea.PROGRAMMING, 1500, 0, 900, 3, 10, 13, 1);
-        var digest = new FeatureUsageDigestDTO(7, LocalDate.of(2026, 2, 10), LocalDate.of(2026, 2, 16), 1500, 0, 60, 40, 20, 0, 2, null, List.of(area), List.of());
+        var area = new FeatureUsageAreaSummaryDTO(ProductArea.PROGRAMMING, 1500, 0, 10, 13);
+        var digest = new FeatureUsageDigestDTO(7, LocalDate.of(2026, 2, 10), LocalDate.of(2026, 2, 16), 1500, 0, 60, 40, 40, 20, false, null, List.of(area), 0, List.of(),
+                List.of(), List.of(), 0, List.of());
 
         testMailService.sendFeatureUsageDigestEmail(MailRecipientDTO.from(recipient), digest);
 
         String body = getDeliveredEmailBody();
-        assertThat(body).contains("n/a");
-        assertThat(body).doesNotContain("%</span>");
+        assertThat(body).contains("n/a").contains("not recorded in full");
+        assertThat(body).doesNotContain("▲").doesNotContain("▼");
     }
 
     /**
-     * Every product area has to render by name in both languages, which a template that looks the name up by a computed
-     * key only proves when each area actually appears.
+     * Every product area and every feature has to render by name in both languages, which a template that looks the name up by
+     * a computed key only proves when each of them actually appears.
      */
     @Test
-    void featureUsageDigestEmail_shouldNameEveryProductAreaInBothLanguages() throws Exception {
+    void featureUsageDigestEmail_shouldNameEveryProductAreaAndFeatureInBothLanguages() throws Exception {
         for (String language : List.of("en", "de")) {
             recipient.setLangKey(language);
-            var digest = new FeatureUsageDigestDTO(7, LocalDate.of(2026, 2, 10), LocalDate.of(2026, 2, 16), 1, 0, 1, 1, 0, 0, 0, null,
-                    List.of(new FeatureUsageAreaSummaryDTO(ProductArea.COURSES, 1, 0, 1, 0, 1, 1, 0)), List.of(ProductArea.values()));
+            var areas = Arrays.stream(ProductArea.values()).map(area -> new FeatureUsageAreaSummaryDTO(area, 1, 0, 1, 1)).toList();
+            var digest = new FeatureUsageDigestDTO(7, LocalDate.of(2026, 2, 10), LocalDate.of(2026, 2, 16), 1, 0, 1, 1, 0, 0, true, null, areas, 0,
+                    List.of(new FeatureUsageFeatureChangeDTO(UserFeature.values()[0], ProductArea.COURSES, 1, 0)), List.of(),
+                    List.of(new FeatureUsageFeatureChangeDTO(UserFeature.values()[1], ProductArea.COURSES, 0, 50)), UserFeature.values().length, List.of(UserFeature.values()));
 
             testMailService.sendFeatureUsageDigestEmail(MailRecipientDTO.from(recipient), digest);
 
@@ -664,10 +687,16 @@ class MailServiceEmailIntegrationTest extends AbstractSpringIntegrationIndepende
     }
 
     private static FeatureUsageDigestDTO featureUsageDigest() {
-        var programming = new FeatureUsageAreaSummaryDTO(ProductArea.PROGRAMMING, 1500, 1000, 900, 3, 10, 13, 1);
-        var exams = new FeatureUsageAreaSummaryDTO(ProductArea.EXAMS, 200, 400, 150, 0, 5, 11, 0);
-        return new FeatureUsageDigestDTO(7, LocalDate.of(2026, 2, 10), LocalDate.of(2026, 2, 16), 1700, 1400, 72, 50, 22, 4, 2, Instant.parse("2026-01-01T00:00:00Z"),
-                List.of(programming, exams), List.of(ProductArea.LECTURES, ProductArea.QUIZ));
+        var programming = new FeatureUsageAreaSummaryDTO(ProductArea.PROGRAMMING, 1500, 1000, 10, 13);
+        var exams = new FeatureUsageAreaSummaryDTO(ProductArea.EXAMS, 200, 400, 5, 11);
+        var quizzes = new FeatureUsageAreaSummaryDTO(ProductArea.QUIZ, 0, 0, 0, 2);
+        return new FeatureUsageDigestDTO(7, LocalDate.of(2026, 2, 10), LocalDate.of(2026, 2, 16), 1700, 1400, 72, 50, 49, 22, true, Instant.parse("2026-01-01T00:00:00Z"),
+                List.of(programming, exams, quizzes), 5,
+                List.of(new FeatureUsageFeatureChangeDTO(UserFeature.PROGRAMMING_ONLINE_EDITOR, ProductArea.PROGRAMMING, 900, 500),
+                        new FeatureUsageFeatureChangeDTO(UserFeature.QUIZ_LIVE, ProductArea.QUIZ, 40, 0)),
+                List.of(new FeatureUsageFeatureChangeDTO(UserFeature.PROGRAMMING_RESULTS, ProductArea.PROGRAMMING, 300, 450)),
+                List.of(new FeatureUsageFeatureChangeDTO(UserFeature.EXAM_TAKE, ProductArea.EXAMS, 0, 120)), 20,
+                List.of(UserFeature.PROGRAMMING_ONLINE_IDE, UserFeature.QUIZ_TRAINING));
     }
 
     private Map<String, Object> createLoginEmailContext(String authMethod, String loginDate, String loginTime, String requestOrigin, String resetLink) {
