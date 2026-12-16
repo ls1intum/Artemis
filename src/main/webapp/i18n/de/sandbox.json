@@ -801,6 +801,7 @@
                         "NO_BLOCKED_ACCESS": "Der letzte Build der Lösung zeigt keinen blockierten Zugriff.",
                         "NOTHING_TO_ALLOW": "Der letzte Vorschlag erlaubt nichts, was die Richtlinien nicht schon erlauben. Prüfe die Zugriffe, die laut Vorschlag blockiert bleiben.",
                         "ROUND_LIMIT": "Sie hat {{ maxRounds }} Änderungen gespeichert, so viele wie gewählt. Prüfe den letzten Vorschlag und die letzten Builds.",
+                        "REVIEW_NEEDED": "Der letzte Vorschlag erlaubt einen Zugriff, der selten gewollt ist, daher wurde er nicht gespeichert. Prüfe seine Warnungen und speichere ihn selbst, wenn die Tests diese Zugriffe brauchen.",
                         "STOPPED_BY_INSTRUCTOR": "Sie wurde vor ihrem nächsten Schritt angehalten. Die gespeicherten Änderungen bleiben im Test-Repository.",
                         "REPOSITORY_CHANGED": "Das Test-Repository hat sich währenddessen geändert, daher hat sie nichts mehr gespeichert.",
                         "BUILDS_TIMED_OUT": "Die Builds der gespeicherten Änderung wurden nicht rechtzeitig fertig, daher hat sie angehalten.",

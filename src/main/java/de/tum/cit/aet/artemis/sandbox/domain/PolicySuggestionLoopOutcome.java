@@ -11,6 +11,8 @@ public enum PolicySuggestionLoopOutcome {
     NOTHING_TO_ALLOW,
     /** Every round saved a change and the last suggestion still proposes one. */
     ROUND_LIMIT,
+    /** The last suggestion warns about an access it allows, e.g. a shell, so the instructor reviews it in the dialog instead of having it saved. */
+    REVIEW_NEEDED,
     /** The instructor stopped it. */
     STOPPED_BY_INSTRUCTOR,
     /** The tests repository changed elsewhere, so a suggestion no longer fits it. */

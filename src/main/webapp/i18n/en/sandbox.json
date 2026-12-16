@@ -801,6 +801,7 @@
                         "NO_BLOCKED_ACCESS": "The latest solution build shows no blocked access.",
                         "NOTHING_TO_ALLOW": "The latest suggestion allows nothing that the policies do not allow already. Check the accesses that stay blocked in the suggestion.",
                         "ROUND_LIMIT": "It saved {{ maxRounds }} changes, as many as you chose. Check the latest suggestion and the latest builds.",
+                        "REVIEW_NEEDED": "The latest suggestion allows an access that is rarely meant, so it was not saved. Review its warnings and save it yourself if the tests need these accesses.",
                         "STOPPED_BY_INSTRUCTOR": "It was stopped before its next step. The changes it saved stay in the tests repository.",
                         "REPOSITORY_CHANGED": "The tests repository changed while it ran, so it saved nothing more.",
                         "BUILDS_TIMED_OUT": "The builds of the saved change did not finish in time, so it stopped.",

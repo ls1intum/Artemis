@@ -374,6 +374,10 @@ public class SandboxPolicySuggestionLoopService {
             if (change == null) {
                 return new Ending(PolicySuggestionLoopState.FINISHED, PolicySuggestionLoopOutcome.NOTHING_TO_ALLOW, null);
             }
+            // A warning names an access that is rarely meant, so only the instructor decides whether it is saved; the suggestion stays for the review.
+            if (!suggestion.warnings().isEmpty()) {
+                return new Ending(PolicySuggestionLoopState.STOPPED, PolicySuggestionLoopOutcome.REVIEW_NEEDED, null);
+            }
             if (round > run.maxRounds) {
                 return new Ending(PolicySuggestionLoopState.STOPPED, PolicySuggestionLoopOutcome.ROUND_LIMIT, null);
             }

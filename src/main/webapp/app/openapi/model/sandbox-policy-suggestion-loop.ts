@@ -45,12 +45,13 @@ export const SandboxPolicySuggestionLoopStepEnum = {
 
 export const SandboxPolicySuggestionLoopStepEnumValues = ['SUGGESTING', 'SAVING', 'WAITING_FOR_BUILDS'] as const;
 
-export type SandboxPolicySuggestionLoopOutcomeEnum = 'NO_BLOCKED_ACCESS' | 'NOTHING_TO_ALLOW' | 'ROUND_LIMIT' | 'STOPPED_BY_INSTRUCTOR' | 'REPOSITORY_CHANGED' | 'BUILDS_TIMED_OUT' | 'SUGGESTION_FAILED' | 'SAVE_FAILED' | 'INTERRUPTED' | 'ERROR';
+export type SandboxPolicySuggestionLoopOutcomeEnum = 'NO_BLOCKED_ACCESS' | 'NOTHING_TO_ALLOW' | 'ROUND_LIMIT' | 'REVIEW_NEEDED' | 'STOPPED_BY_INSTRUCTOR' | 'REPOSITORY_CHANGED' | 'BUILDS_TIMED_OUT' | 'SUGGESTION_FAILED' | 'SAVE_FAILED' | 'INTERRUPTED' | 'ERROR';
 
 export const SandboxPolicySuggestionLoopOutcomeEnum = {
     NoBlockedAccess: 'NO_BLOCKED_ACCESS' as const,
     NothingToAllow: 'NOTHING_TO_ALLOW' as const,
     RoundLimit: 'ROUND_LIMIT' as const,
+    ReviewNeeded: 'REVIEW_NEEDED' as const,
     StoppedByInstructor: 'STOPPED_BY_INSTRUCTOR' as const,
     RepositoryChanged: 'REPOSITORY_CHANGED' as const,
     BuildsTimedOut: 'BUILDS_TIMED_OUT' as const,
@@ -60,7 +61,7 @@ export const SandboxPolicySuggestionLoopOutcomeEnum = {
     Error: 'ERROR' as const,
 } as const;
 
-export const SandboxPolicySuggestionLoopOutcomeEnumValues = ['NO_BLOCKED_ACCESS', 'NOTHING_TO_ALLOW', 'ROUND_LIMIT', 'STOPPED_BY_INSTRUCTOR', 'REPOSITORY_CHANGED', 'BUILDS_TIMED_OUT', 'SUGGESTION_FAILED', 'SAVE_FAILED', 'INTERRUPTED', 'ERROR'] as const;
+export const SandboxPolicySuggestionLoopOutcomeEnumValues = ['NO_BLOCKED_ACCESS', 'NOTHING_TO_ALLOW', 'ROUND_LIMIT', 'REVIEW_NEEDED', 'STOPPED_BY_INSTRUCTOR', 'REPOSITORY_CHANGED', 'BUILDS_TIMED_OUT', 'SUGGESTION_FAILED', 'SAVE_FAILED', 'INTERRUPTED', 'ERROR'] as const;
 
 export type SandboxPolicySuggestionLoopFailureEnum = 'MODEL_FAILED' | 'INVALID_ANSWER' | 'INTERRUPTED' | 'ERROR';
 

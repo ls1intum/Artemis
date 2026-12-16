@@ -10745,7 +10745,7 @@ components:
         stopRequested: {type: boolean}
         outcome:
           type: string
-          enum: [NO_BLOCKED_ACCESS, NOTHING_TO_ALLOW, ROUND_LIMIT, STOPPED_BY_INSTRUCTOR,
+          enum: [NO_BLOCKED_ACCESS, NOTHING_TO_ALLOW, ROUND_LIMIT, REVIEW_NEEDED, STOPPED_BY_INSTRUCTOR,
             REPOSITORY_CHANGED, BUILDS_TIMED_OUT, SUGGESTION_FAILED, SAVE_FAILED,
             INTERRUPTED, ERROR]
         failure:
