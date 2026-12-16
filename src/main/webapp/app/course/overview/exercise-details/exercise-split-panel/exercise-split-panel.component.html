@@ -27,6 +27,7 @@
             />
             <div class="mb-4">
                 <jhi-exercise-headers-information
+                    [(displayedResult)]="displayedResult"
                     [exercise]="exercise()"
                     [studentParticipation]="studentParticipation()"
                     [submissionPolicy]="submissionPolicy()"
@@ -116,6 +117,7 @@
              a quiz always has an editor panel, and panels()[0] becomes the left pane. -->
         <ng-template jhiPanel [label]="'artemisApp.courseOverview.exerciseDetails.details'" [icon]="faCircleInfo" [startsCollapsed]="collapseSidePanels()">
             <jhi-exercise-headers-information
+                [(displayedResult)]="displayedResult"
                 [exercise]="exercise()"
                 [studentParticipation]="studentParticipation()"
                 [submissionPolicy]="submissionPolicy()"
