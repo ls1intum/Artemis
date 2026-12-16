@@ -553,8 +553,9 @@ public class SandboxPolicySuggestionLoopService {
     /**
      * Runs a step that does not return to the application for a while, e.g. a save that waits for a repository copy of the exercise, while another thread keeps
      * storing its state every {@link #HEARTBEAT}. Otherwise a save that takes longer than {@link #INTERRUPTED_AFTER} lets the application count as
-     * interrupted, and the application loses its slot although its save goes on. The reports end with the step; a request to stop or a lost slot that a
-     * report finds is taken up once the step returned, like after any other step.
+     * interrupted, and the application loses its slot although its save goes on. The reports end with the step. A request to stop that a report finds
+     * does not end them: they keep renewing the stored state with the request, so that the application still has its slot when the step returns, can record
+     * what the step saved and then stops. A lost slot ends them; the application takes it up once the step returned, like after any other step.
      *
      * @return what the step returned
      */
@@ -564,17 +565,29 @@ public class SandboxPolicySuggestionLoopService {
             try {
                 while (!done.get()) {
                     Thread.sleep(reportCheckInterval);
-                    if (!done.get() && !ZonedDateTime.now(clock).isBefore(run.reportedAt.plus(HEARTBEAT))) {
-                        store(run, run.step);
+                    if (done.get() || ZonedDateTime.now(clock).isBefore(run.reportedAt.plus(HEARTBEAT))) {
+                        continue;
+                    }
+                    if (!run.stopRequested) {
+                        try {
+                            store(run, run.step);
+                            continue;
+                        }
+                        catch (StopRequestedException e) {
+                            run.stopRequested = true;
+                        }
+                    }
+                    if (!renewWithStopRequested(run)) {
+                        return;
                     }
                 }
             }
             catch (InterruptedException e) {
                 Thread.currentThread().interrupt();
             }
-            catch (StopRequestedException | SupersededException e) {
+            catch (SupersededException e) {
                 // The application takes this up itself once the step returned, see requireOwnership.
-                log.debug("The reports of the automatic application for programming exercise {} ended: {}", run.exercise.getId(), e.getClass().getSimpleName());
+                log.debug("The reports of the automatic application for programming exercise {} ended, because it lost its slot", run.exercise.getId());
             }
         });
         try {
@@ -585,6 +598,27 @@ public class SandboxPolicySuggestionLoopService {
             reports.interrupt();
             awaitEnd(reports);
         }
+    }
+
+    /**
+     * Stores the state of an application that the instructor asked to stop again, with that request, so that it keeps its slot while a step still runs.
+     *
+     * @return whether the application still has its slot; a state that another request changed meanwhile is renewed at the next report
+     */
+    private boolean renewWithStopRequested(Run run) {
+        DistributedMap<String, String> loops = loops();
+        String current = loops.get(run.key);
+        if (!owns(run, current) || !read(current).map(SandboxPolicySuggestionLoopDTO::stopRequested).orElse(false)) {
+            return false;
+        }
+        ZonedDateTime now = ZonedDateTime.now(clock);
+        String next = write(withStopRequested(run.state(PolicySuggestionLoopState.RUNNING, run.step, null, null, now)));
+        if (loops.replace(run.key, current, next)) {
+            loops.refreshTimeToLive(run.key, TIME_TO_LIVE);
+            run.stored = next;
+            run.reportedAt = now;
+        }
+        return true;
     }
 
     /** Waits until the thread has ended, also if the waiting thread is interrupted meanwhile, whose interruption is then kept. */
@@ -655,6 +689,10 @@ public class SandboxPolicySuggestionLoopService {
      * @throws SupersededException    if another application took its slot, or its entry expired
      */
     private void store(Run run, PolicySuggestionLoopStep step) throws StopRequestedException, SupersededException {
+        // A state without the request to stop would replace the one the reports during the last step kept renewing with it.
+        if (run.stopRequested) {
+            throw new StopRequestedException();
+        }
         ZonedDateTime now = ZonedDateTime.now(clock);
         String next = write(run.state(PolicySuggestionLoopState.RUNNING, step, null, null, now));
         DistributedMap<String, String> loops = loops();
@@ -803,6 +841,12 @@ public class SandboxPolicySuggestionLoopService {
 
         /** When this application stored its state last. */
         private ZonedDateTime reportedAt;
+
+        /**
+         * Whether the reports during a step found that the instructor asked the application to stop, so that its stored state, which they keep renewing,
+         * carries that request; see {@link SandboxPolicySuggestionLoopService#whileReporting}.
+         */
+        private boolean stopRequested;
 
         private Run(String key, ProgrammingExercise exercise, long courseId, User user, int maxRounds, ZonedDateTime startedAt) {
             this.key = key;

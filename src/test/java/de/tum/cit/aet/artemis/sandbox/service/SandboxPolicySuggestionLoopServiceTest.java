@@ -228,6 +228,39 @@ class SandboxPolicySuggestionLoopServiceTest {
     }
 
     @Test
+    void keepsItsSlotWhileALongSaveRunsAfterTheInstructorAskedItToStopAndRecordsTheSavedCommit() {
+        theSuggestionsAre(suggestion(PolicySuggestionState.SUCCEEDED, 1, change()));
+        SandboxPolicySuggestionLoopService service = service(Runnable::run);
+        service.useReportCheckInterval(Duration.ofMillis(5));
+        AtomicReference<Optional<SandboxPolicySuggestionLoopDTO>> seenDuringTheSave = new AtomicReference<>();
+        when(policyService.saveAtUnchangedHead(eq(exercise), any(), eq(user))).thenAnswer(_ -> {
+            ZonedDateTime until = ZonedDateTime.now(clock).plus(SandboxPolicySuggestionLoopService.INTERRUPTED_AFTER).plusMinutes(2);
+            boolean stopped = false;
+            while (ZonedDateTime.now(clock).isBefore(until)) {
+                clock.advance(Duration.ofSeconds(30));
+                Thread.sleep(20);
+                // The instructor asks it to stop while the save still runs.
+                if (!stopped) {
+                    service.stop(exercise, null);
+                    stopped = true;
+                }
+            }
+            seenDuringTheSave.set(service.find(exercise));
+            return SAVED;
+        });
+
+        SandboxPolicySuggestionLoopDTO loop = service.start(exercise, COURSE_ID, user, 3);
+
+        // It still had its slot, with the request to stop, when the save returned.
+        assertThat(seenDuringTheSave.get()).hasValueSatisfying(running -> {
+            assertThat(running.state()).isEqualTo(PolicySuggestionLoopState.RUNNING);
+            assertThat(running.stopRequested()).isTrue();
+        });
+        assertThat(loop.outcome()).isEqualTo(PolicySuggestionLoopOutcome.STOPPED_BY_INSTRUCTOR);
+        assertThat(loop.rounds()).singleElement().satisfies(round -> assertThat(round.savedCommitHash()).isEqualTo(SAVED));
+    }
+
+    @Test
     void savesEachChangeWaitsForItsBuildsAndRepeatsUntilNothingIsLeftToAllow() {
         theSuggestionsAre(suggestion(PolicySuggestionState.SUCCEEDED, 2, change()), suggestion(PolicySuggestionState.SUCCEEDED, 1, null));
         when(policyService.saveAtUnchangedHead(eq(exercise), any(), eq(user))).thenReturn("c".repeat(40));
