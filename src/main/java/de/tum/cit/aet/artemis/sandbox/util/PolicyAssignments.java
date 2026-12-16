@@ -1,5 +1,6 @@
 package de.tum.cit.aet.artemis.sandbox.util;
 
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
@@ -354,11 +355,33 @@ public final class PolicyAssignments {
                 continue;
             }
             String content = TestRepositoryCheckout.readFile(javaFile);
-            if (TestRepositoryCheckout.writeIfChanged(javaFile, content, AresPolicyAnnotations.assign(testClass.sourcePath(), content, testClass.classPolicyPath(),
-                    testClass.methodPolicyPaths(), testClass.keptMethods(), shadowingTypes))) {
+            if (TestRepositoryCheckout.writeIfChanged(javaFile, content, assigned(testClass, content, shadowingTypes))) {
                 changedFiles++;
             }
         }
         return changedFiles;
+    }
+
+    /**
+     * The source of a test class with the annotations it should have, see {@link AresPolicyAnnotations#assign}.
+     *
+     * @throws de.tum.cit.aet.artemis.core.exception.BadRequestAlertException naming the test class, if its {@code withinPath} cannot be copied to a method, or
+     *                                                                            if the rewritten source would be larger than the readers read
+     */
+    static String assigned(TestClass testClass, String content, Set<String> shadowingTypes) {
+        String rewritten;
+        try {
+            rewritten = AresPolicyAnnotations.assign(testClass.sourcePath(), content, testClass.classPolicyPath(), testClass.methodPolicyPaths(), testClass.keptMethods(),
+                    shadowingTypes);
+        }
+        catch (AresPolicyAnnotations.UncopyableWithinPathException e) {
+            throw PolicyChangeRules.withinPathNotCopyable(testClass.qualifiedName());
+        }
+        // A source above the limit would be skipped by the readers, so the policy it uses would seem unused and the source could no longer be rewritten.
+        if (!rewritten.equals(content) && rewritten.getBytes(StandardCharsets.UTF_8).length > TestRepositoryFiles.MAX_SOURCE_SIZE) {
+            throw PolicyChangeRules.refused("The rewritten test source " + testClass.sourcePath() + " would be larger than 1 MiB, which the sandbox does not read.",
+                    "sandboxSourceTooLarge", Map.of("path", testClass.sourcePath()));
+        }
+        return rewritten;
     }
 }

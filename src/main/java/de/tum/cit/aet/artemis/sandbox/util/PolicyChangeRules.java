@@ -59,9 +59,11 @@ public final class PolicyChangeRules {
                 throw listedTwice(path);
             }
         }
+        Set<String> removed = new HashSet<>();
         for (String removedPath : change.removedPolicyPaths()) {
             String path = requireValidPolicyPath(removedPath);
-            if (paths.contains(path)) {
+            // Also a path listed twice for removal, e.g. as P.yaml and ./P.yaml, which the preview would show as two deletions of one file.
+            if (paths.contains(path) || !removed.add(path)) {
                 throw listedTwice(path);
             }
         }
