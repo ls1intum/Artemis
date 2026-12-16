@@ -166,6 +166,12 @@ export class SandboxTestCasesComponent {
      * keeping all of them keeps the class policy, which a removed test case without another policy would then keep as well.
      */
     private keepRemovalBlocked(conflict: AssignmentConflict): SandboxTranslatable | undefined {
+        // Keeping the removal assigns the other test cases one by one, which changes their annotations; a subclass that runs them would change its policy too.
+        const runBySubclasses = this.subclassCases().get(conflict.testClass);
+        if (runBySubclasses?.length) {
+            const simpleName = conflict.testClass.substring(conflict.testClass.lastIndexOf('.') + 1);
+            return { key: `${PREFIX}.conflict.runBySubclasses`, params: { testClass: simpleName, testCases: runBySubclasses.join(', ') } };
+        }
         const group = this.classBoundGroups().get(conflict.testClass) ?? [];
         if (!group.length) {
             return undefined;
@@ -211,6 +217,14 @@ export class SandboxTestCasesComponent {
      * The overloaded and inherited test cases of each class, by the class, as entries. They use the policy of their class annotation together, so they are
      * removed and restored together; the server refuses to assign only some of them.
      */
+    /** The test cases of each test class that another test class runs because it extends the class, by the qualified name of the class. */
+    private readonly subclassCases = computed(
+        () =>
+            new Map(
+                (this.structure()?.testClasses ?? []).filter((testClass) => testClass.qualifiedName).map((testClass) => [testClass.qualifiedName!, testClass.subclassCases ?? []]),
+            ),
+    );
+
     private readonly classBoundGroups = computed(() => {
         const groups = new Map<string, string[]>();
         for (const testClass of this.structure()?.testClasses ?? []) {

@@ -424,7 +424,13 @@ export function rebasePolicy(policy: EditorPolicy, file: PolicyFile): EditorPoli
         const after = new Map(rowsOf(working, kind).map((row) => [rowKey(kind, row), row]));
         const rows = new Map(rowsOf(result, kind).map((row) => [rowKey(kind, row), row]));
         after.forEach((row, key) => {
-            if (!before.has(key) || !isSameValue(before.get(key), row)) {
+            const committed = before.get(key);
+            const current = rows.get(key);
+            if (committed !== undefined && current !== undefined && !isSameValue(committed, row)) {
+                // A row both the newer commit and the unsaved changes changed, e.g. one revoking Delete and the other granting Create, keeps the change of
+                // each: only the fields changed here replace those of the newer commit.
+                rows.set(key, withChangedFields(current, committed, row));
+            } else if (committed === undefined || !isSameValue(committed, row)) {
                 rows.set(key, row);
             }
         });
@@ -448,6 +454,23 @@ export function rebasePolicy(policy: EditorPolicy, file: PolicyFile): EditorPoli
         assignmentConflicts: assignmentConflicts.length ? assignmentConflicts : undefined,
     });
     return withAssignment(rebased, tests, extraClasses);
+}
+
+/** @returns the row of the newer commit with the fields the unsaved changes changed since the committed row they started from */
+function withChangedFields<T extends object>(current: T, committed: T, changed: T): T {
+    const merged = deepClone(current) as Record<string, unknown>;
+    const before = committed as Record<string, unknown>;
+    const after = changed as Record<string, unknown>;
+    for (const field of new Set([...Object.keys(before), ...Object.keys(after)])) {
+        if (!isSameValue(before[field], after[field])) {
+            if (after[field] === undefined) {
+                delete merged[field];
+            } else {
+                merged[field] = deepClone(after[field]);
+            }
+        }
+    }
+    return merged as T;
 }
 
 /**
@@ -497,6 +520,14 @@ export function policyFileName(name: string): string {
         return '';
     }
     return words.map((word) => word.charAt(0).toUpperCase() + word.slice(1)).join('') + POLICY_EXTENSION;
+}
+
+/** @returns a repository path without {@code .} parts and repeated separators, e.g. {@code test/A.yaml} for {@code ./test//A.yaml}, as the server names files */
+export function normalizedPolicyPath(path: string): string {
+    return path
+        .split('/')
+        .filter((part) => part !== '' && part !== '.')
+        .join('/');
 }
 
 /**

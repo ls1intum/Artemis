@@ -1234,9 +1234,10 @@ class SandboxPolicyServiceTest {
     void theAnswerOfASaveDescribesItsCommitAlsoIfSomeonePushedRightAfterIt() throws Exception {
         SandboxPoliciesDTO loaded = policyService.getPolicies(exercise());
         SandboxPolicyChangeDTO change = change(loaded, edited(withFiles(loadedPolicy(loaded), List.of(LOGS)), BOTH_CLASSES));
-        // Right after the change is processed, someone pushes a commit that reverts the policy.
+        // Right after the change is processed, someone pushes a commit that reverts the policy and pins another version.
         doAnswer(_ -> {
             pushToTests(TestRepositoryFiles.POLICY_FILE_NAME, POLICY);
+            pushToTests("build.gradle", "ext {\n    aresVersion = '2.3.0'\n}\n");
             return null;
         }).when(localVCPushProcessingService).processNewPush(anyString(), any(), any(), any(), any());
 
@@ -1244,6 +1245,8 @@ class SandboxPolicyServiceTest {
 
         assertThat(loadedPolicy(result.policies()).files()).containsExactly(LOGS);
         assertThat(result.policies().baseCommitHash()).isNotEqualTo(pushedHead());
+        // The configuration is read from the same commit, not from the later head.
+        assertThat(result.configuration().frameworkVersion()).isEqualTo("2.2.1");
     }
 
     @Test

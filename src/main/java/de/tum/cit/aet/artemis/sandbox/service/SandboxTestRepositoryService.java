@@ -9,11 +9,11 @@ import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.List;
-import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.function.Consumer;
+import java.util.function.Function;
 
 import org.apache.commons.io.FileUtils;
 import org.eclipse.jgit.api.errors.GitAPIException;
@@ -24,7 +24,6 @@ import org.eclipse.jgit.lib.FileMode;
 import org.eclipse.jgit.lib.ObjectId;
 import org.eclipse.jgit.revwalk.RevCommit;
 import org.eclipse.jgit.revwalk.RevWalk;
-import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.annotation.Conditional;
@@ -131,7 +130,7 @@ public class SandboxTestRepositoryService {
      * @return the configuration after the change
      */
     public SandboxConfigurationDTO changeTestRepository(ProgrammingExercise exercise, User user, String commitMessage, String action, Consumer<Repository> change) {
-        return Objects.requireNonNull(change(exercise, user, commitMessage, action, "", change, true));
+        return change(exercise, user, commitMessage, action, "", change, repository -> configurationService.getConfiguration(repository.getLocalPath()));
     }
 
     /**
@@ -147,15 +146,17 @@ public class SandboxTestRepositoryService {
      * @param change        changes the files of the checkout
      */
     public void commitToTestRepository(ProgrammingExercise exercise, User user, String commitMessage, String action, String trailers, Consumer<Repository> change) {
-        change(exercise, user, commitMessage, action, trailers, change, false);
+        change(exercise, user, commitMessage, action, trailers, change, _ -> null);
     }
 
     /**
-     * @param readConfiguration whether the configuration of the checkout is read after the change
-     * @return the configuration after the change; null if it is not read
+     * Applies a change to a checkout of the tests repository, commits it and pushes it.
+     *
+     * @param afterChange reads what the caller needs from the checkout once the change is pushed, e.g. its configuration
+     * @return what {@code afterChange} read
      */
-    private @Nullable SandboxConfigurationDTO change(ProgrammingExercise exercise, User user, String commitMessage, String action, String trailers, Consumer<Repository> change,
-            boolean readConfiguration) {
+    private <T> T change(ProgrammingExercise exercise, User user, String commitMessage, String action, String trailers, Consumer<Repository> change,
+            Function<Repository, T> afterChange) {
         LocalVCRepositoryUri testRepositoryUri = configurationService.testRepositoryUri(exercise);
         String branch = configurationService.repositoryBranch(exercise);
         Repository repository = null;
@@ -176,7 +177,7 @@ public class SandboxTestRepositoryService {
             else if (checkedOutHead != null) {
                 resumeProcessing(exercise, user, repository, branch, checkedOutHead);
             }
-            return readConfiguration ? configurationService.getConfiguration(repository.getLocalPath()) : null;
+            return afterChange.apply(repository);
         }
         catch (GitAPIException | IOException | UncheckedIOException e) {
             // Writing a file of the checkout throws UncheckedIOException; like a failed push, it leaves nothing pushed.
@@ -204,10 +205,8 @@ public class SandboxTestRepositoryService {
         }
         if (!pushWithLease(exercise, repository, commitHash, branch, checkedOutHead)) {
             // Someone pushed on top of the change before its push was confirmed. That push is processed on its own, at the newer head; processing this commit
-            // now would build an older state of the tests, e.g. without test cases the newer commit added.
-            if (localVCPushProcessingService.isPresent()) {
-                pendingProcessing().remove(pendingProcessingKey(exercise, commitHash));
-            }
+            // now would build an older state of the tests, e.g. without test cases the newer commit added. The pending entry stays, so a retry resumes the
+            // processing at the head if the processing of that push fails as well.
             return;
         }
         processPushToTestRepository(exercise, configurationService.testRepositoryUri(exercise), branch, commitHash, user);
