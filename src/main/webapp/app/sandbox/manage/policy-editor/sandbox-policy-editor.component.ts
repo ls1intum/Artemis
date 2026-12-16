@@ -766,7 +766,13 @@ export class SandboxPolicyEditorComponent {
             });
         // After library scanning was switched, a new policy follows the language configuration of the committed policies; an ordinary reload keeps its own.
         // Without the agent a new policy cannot start scanning, so it follows them only without scanning, like a policy added then.
-        const committed = followScanning ? files.find((file) => file.document)?.document?.languageConfiguration : undefined;
+        // Without a committed policy left to follow, e.g. after someone deleted the last one, a new policy takes the template without scanning, so it does
+        // not bring scanning back that the switch turned off.
+        const template = loaded.newPolicyTemplate?.languageConfiguration;
+        const committed = followScanning
+            ? (files.find((file) => file.document)?.document?.languageConfiguration ??
+              (template?.endsWith(INSTRUMENTATION) ? template.replace(ANALYSIS_AND_WEAVING, NOT_SCANNING) : template))
+            : undefined;
         const languageConfiguration = committed && !loaded.scanAvailable && committed.endsWith(INSTRUMENTATION) ? committed.replace(ANALYSIS_AND_WEAVING, NOT_SCANNING) : committed;
         const added = previous
             .filter((policy) => isNewPolicy(policy))
