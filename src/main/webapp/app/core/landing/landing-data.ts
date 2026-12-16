@@ -291,7 +291,7 @@ export const FOOTER_LINK_GROUPS: FooterLinkGroup[] = [
         lectures: 'https://docs.artemis.tum.de/student/learning-content/lectures',
         communication: 'https://docs.artemis.tum.de/student/communication-support/communication',
         adaptiveLearning: 'https://docs.artemis.tum.de/student/progress-analytics/adaptive-learning',
-        iris: 'https://ls1intum.github.io/edutelligence/iris/',
+        iris: 'https://ls1intum.github.io/Pyris/',
     }),
     footerLinkGroup('instructors', {
         examMode: 'https://docs.artemis.tum.de/instructor/exams/participation-checker',
