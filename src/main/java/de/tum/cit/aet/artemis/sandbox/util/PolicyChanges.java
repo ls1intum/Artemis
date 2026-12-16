@@ -111,7 +111,7 @@ public final class PolicyChanges {
         if (PolicyChangeRules.liesBelowAFile(root, path, deleted)) {
             throw PolicyChangeRules.invalidPath(path, "lies below a file of the tests repository.");
         }
-        return PolicyDocuments.render(policy.document(), previous);
+        return PolicyChangeRules.requireReadableSize(path, PolicyDocuments.render(policy.document(), previous));
     }
 
     /**
@@ -155,7 +155,13 @@ public final class PolicyChanges {
         // A vacated path that holds no policy, e.g. a directory or an unrelated YAML file that an annotation named by mistake, keeps what it holds.
         changedPaths.deleted().forEach(path -> TestRepositoryCheckout.deletePolicyFileIfPolicy(root, path));
         rendered.forEach((path, content) -> TestRepositoryCheckout.writePolicy(root, path, content));
-        PolicyAssignments.assignTestCases(root, reassigned);
+        try {
+            PolicyAssignments.assignTestCases(root, reassigned);
+        }
+        catch (AresPolicyAnnotations.UncopyableWithinPathException e) {
+            throw PolicyChangeRules.withinPathNotCopyable(
+                    reassigned.stream().filter(testClass -> !testClass.methodPolicyPaths().isEmpty()).map(PolicyAssignments.TestClass::qualifiedName).findFirst().orElse(""));
+        }
         requireUsedPoliciesAndConfiguration(root, rendered.keySet(), unusedBefore);
     }
 
@@ -215,7 +221,13 @@ public final class PolicyChanges {
         for (PolicyAssignments.TestClass testClass : reassigned) {
             String path = testClass.sourcePath();
             String before = javaSources.get(path);
-            String after = AresPolicyAnnotations.assign(path, before, testClass.classPolicyPath(), testClass.methodPolicyPaths(), testClass.keptMethods(), shadowingTypes);
+            String after;
+            try {
+                after = AresPolicyAnnotations.assign(path, before, testClass.classPolicyPath(), testClass.methodPolicyPaths(), testClass.keptMethods(), shadowingTypes);
+            }
+            catch (AresPolicyAnnotations.UncopyableWithinPathException e) {
+                throw PolicyChangeRules.withinPathNotCopyable(testClass.qualifiedName());
+            }
             if (!after.equals(before)) {
                 files.add(new SandboxPolicyPreviewDTO.FileDTO(path, path, before, after));
             }

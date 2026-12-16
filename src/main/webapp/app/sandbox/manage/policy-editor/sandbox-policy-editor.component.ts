@@ -573,6 +573,8 @@ export class SandboxPolicyEditorComponent {
         this.loaded.set(loaded);
         // The test cases of another commit may differ, so the structure is read again when a dialog needs it.
         if (this.structureCommit !== loaded.baseCommitHash) {
+            // A request for the structure of the previous commit that is still under way no longer applies.
+            this.structureRequests++;
             this.structure.set(undefined);
             this.structureFailed.set(false);
             this.structureCommit = undefined;
@@ -944,6 +946,13 @@ export class SandboxPolicyEditorComponent {
                         this.banner.set({ kind: 'processingFailed' });
                         this.recovering.set(true);
                         this.configurationRefreshPending = true;
+                        this.retryLoad();
+                    } else if (this.unprocessed() && error.status === 409) {
+                        // The policies changed since the save, so its request can no longer be sent again. The editor reads the current policies, so editing
+                        // goes on from them; the builds of the earlier save may still not have started, which the banner says.
+                        this.unprocessed.set(undefined);
+                        this.recovering.set(false);
+                        this.banner.set({ kind: 'failed', message: this.translateService.instant(`${PREFIX}.banner.retryConflict`) });
                         this.retryLoad();
                     } else if (this.unprocessed()) {
                         // A retry of a save whose processing failed: the change stays committed, so the banner keeps saying so and shows why the retry failed.

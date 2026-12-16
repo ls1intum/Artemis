@@ -22,6 +22,7 @@ import { SandboxPolicySaveResult } from 'app/openapi/model/sandbox-policy-save-r
 import { SandboxTestStructure } from 'app/openapi/model/sandbox-test-structure';
 import { ProgrammingExercise } from 'app/programming/shared/entities/programming-exercise.model';
 import { SandboxPolicyEditorComponent } from 'app/sandbox/manage/policy-editor/sandbox-policy-editor.component';
+import { LoadedPolicies, toLoadedPolicies } from 'app/sandbox/manage/policy-editor/sandbox-policy-editor.model';
 import { EditorPolicy, withAssignment, withRows } from 'app/sandbox/manage/policy-editor/sandbox-policy-editor.util';
 
 const DOCUMENT: SandboxPolicyDocument = {
@@ -541,6 +542,40 @@ describe('SandboxPolicyEditorComponent', () => {
         expect(comp.banner()).toEqual({ kind: 'saved', hash: 'bbbbbbb' });
         handlers.dismissBanner();
         expect(comp.banner()).toBeUndefined();
+    });
+
+    it('stops offering Retry for a save whose processing failed once the policies changed since, and reads the current policies', () => {
+        create();
+        editFirstPolicy();
+        api.savePolicies.mockReturnValueOnce(throwError(() => new HttpErrorResponse({ status: 500, error: { message: 'error.sandboxProcessingFailed' } })));
+        api.getPolicies.mockReturnValue(of(loaded('c'.repeat(40))));
+        comp.sectionCollapsed.set(false);
+        handlers.save();
+        fixture.detectChanges();
+        expect(comp.banner()).toEqual({ kind: 'processingFailed' });
+
+        // Someone pushed on top of the save, so the server refuses its request.
+        api.getPolicies.mockReturnValue(of(loaded('d'.repeat(40))));
+        api.savePolicies.mockReturnValueOnce(throwError(() => new HttpErrorResponse({ status: 409, error: { message: 'error.sandboxPolicyChanged' } })));
+        element('sandbox-banner-retry')!.click();
+        fixture.detectChanges();
+
+        expect(element('sandbox-banner-processing-failed')).toBeNull();
+        expect(comp.banner()?.kind).toBe('failed');
+        expect(comp.loaded()?.baseCommitHash).toBe('d'.repeat(40));
+        expect(comp.editingDisabled()).toBe(false);
+    });
+
+    it('ignores the structure of the previous commit when it answers after the policies of a newer commit were shown', () => {
+        create();
+        const structure$ = new Subject<SandboxTestStructure>();
+        api.getTestStructure.mockReturnValue(structure$);
+        handlers.requestStructure();
+
+        (comp as unknown as { apply(policies: LoadedPolicies): void }).apply(toLoadedPolicies(loaded('e'.repeat(40))));
+        structure$.next({ testClasses: [] });
+
+        expect(comp.structure()).toBeUndefined();
     });
 
     it('does not save while the policies load, while the card changes the repository or while a save runs', () => {
