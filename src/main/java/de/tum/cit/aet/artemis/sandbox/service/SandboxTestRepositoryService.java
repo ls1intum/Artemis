@@ -48,6 +48,7 @@ import de.tum.cit.aet.artemis.localvc.service.BareGitRepositoryService;
 import de.tum.cit.aet.artemis.localvc.service.GitService;
 import de.tum.cit.aet.artemis.localvc.service.LocalVCPushProcessingService;
 import de.tum.cit.aet.artemis.localvc.service.LocalVCRepositoryUri;
+import de.tum.cit.aet.artemis.localvc.service.StagedContentValidator;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
 import de.tum.cit.aet.artemis.programming.domain.Repository;
 import de.tum.cit.aet.artemis.programming.domain.build.BuildStatus;
@@ -217,6 +218,7 @@ public class SandboxTestRepositoryService {
             boolean changed = gitService.stageAllChanges(repository);
             requireStagedPolicyFiles(repository);
             if (changed) {
+                requireWithinRepositoryLimits(testRepositoryUri, branch, repository);
                 String allTrailers = "\n\n" + trailers + ACTION_TRAILER + action + "\n" + COMMIT_TRAILER;
                 String commitHash = gitService.commitStagedChanges(repository, commitMessage + allTrailers, user);
                 pushAndProcess(exercise, user, repository, branch, commitHash, checkedOutHead);
@@ -238,6 +240,18 @@ public class SandboxTestRepositoryService {
             if (temporaryCheckout != null && !FileUtils.deleteQuietly(temporaryCheckout.toFile())) {
                 log.warn("Could not delete the temporary sandbox checkout {}", temporaryCheckout);
             }
+        }
+    }
+
+    /**
+     * Refuses a change whose staged content breaks a limit that a push to the tests repository has to keep, e.g. a policy that grows the repository beyond
+     * its configured size, like the online editor refuses such a commit, see {@link StagedContentValidator}. The change is not pushed then.
+     *
+     * @throws BadRequestAlertException if the staged content breaks a limit
+     */
+    private void requireWithinRepositoryLimits(LocalVCRepositoryUri testRepositoryUri, String branch, Repository repository) {
+        try (Repository destination = bareGitRepositoryService.getBareRepository(testRepositoryUri, branch, false)) {
+            StagedContentValidator.validate(repository, destination, bareGitRepositoryService.getMaxRepositorySizeBytes(repository));
         }
     }
 
