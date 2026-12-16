@@ -8,6 +8,7 @@ import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.time.Duration;
 import java.util.List;
+import java.util.Optional;
 import java.util.concurrent.Semaphore;
 import java.util.concurrent.TimeUnit;
 
@@ -37,9 +38,19 @@ public final class EmbeddedJplag implements JplagClient, AutoCloseable {
     }
 
     @Override
+    public Optional<String> problem() {
+        if (Files.isDirectory(engineDirectory.resolve("lib"))) {
+            return Optional.empty();
+        }
+        return Optional.of("The JPlag engine is not installed in " + engineDirectory + ". In a development checkout, build it with './gradlew -p services/jplag :worker:installDist'. "
+                + "On a server installation, unpack artemis-jplag.zip of the same release there.");
+    }
+
+    @Override
     public void requireCapacity() throws WorkerUnavailableException {
-        if (!Files.isDirectory(engineDirectory.resolve("lib"))) {
-            throw new WorkerUnavailableException("The JPlag engine is not installed in " + engineDirectory);
+        Optional<String> problem = problem();
+        if (problem.isPresent()) {
+            throw new WorkerUnavailableException(problem.get());
         }
     }
 

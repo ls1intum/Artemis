@@ -35,6 +35,8 @@ With the `Local` provider there is no second process that could take a job. The 
 
 The Docker image `ghcr.io/ls1intum/artemis` contains the engine in `/opt/artemis/artemis-jplag`. The Compose files for a single node work without any change.
 
+In a development checkout, `./gradlew bootRun` builds the engine. A run from an IDE needs `./gradlew -p services/jplag :worker:installDist` once, see [Companion services](/developer/setup#required-dependencies) in the developer setup.
+
 For an installation that runs the WAR directly, install the engine next to it:
 
 1. Download `artemis-jplag.zip` from the [GitHub release](https://github.com/ls1intum/Artemis/releases) of your Artemis version.

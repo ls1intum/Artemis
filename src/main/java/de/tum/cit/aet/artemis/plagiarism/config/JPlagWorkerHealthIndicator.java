@@ -14,7 +14,7 @@ import de.tum.cit.aet.jplag.JplagClient;
 
 /**
  * Reports whether a JPlag worker is alive. Without one, a plagiarism check is rejected with a 503, and the administrator sees that here before an instructor runs into it.
- * A server that runs the analysis itself has no workers to count and reports that it is up.
+ * A server that runs the analysis itself has no workers to count. It reports that it is up, unless the engine it needs is missing.
  */
 public class JPlagWorkerHealthIndicator implements HealthIndicator {
 
@@ -31,7 +31,8 @@ public class JPlagWorkerHealthIndicator implements HealthIndicator {
         try {
             OptionalInt workers = client.liveWorkers();
             if (workers.isEmpty()) {
-                return Health.up().withDetail("mode", "embedded").build();
+                return client.problem().map(problem -> Health.status(ConnectorHealth.DEGRADED).withDetail("mode", "embedded").withDetail("error", problem).build())
+                        .orElseGet(() -> Health.up().withDetail("mode", "embedded").build());
             }
             int alive = workers.getAsInt();
             Health.Builder health = alive > 0 ? Health.up() : Health.status(ConnectorHealth.DEGRADED).withDetail("error", "No JPlag worker is alive, plagiarism checks fail");

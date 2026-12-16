@@ -2,6 +2,7 @@ package de.tum.cit.aet.jplag;
 
 import java.io.IOException;
 import java.nio.file.Path;
+import java.util.Optional;
 import java.util.OptionalInt;
 
 /** Runs one JPlag analysis and returns when its result is in place. */
@@ -38,5 +39,14 @@ public interface JplagClient {
      */
     default OptionalInt liveWorkers() {
         return OptionalInt.empty();
+    }
+
+    /**
+     * What keeps every analysis from succeeding right now, for example an engine that is not installed.
+     *
+     * @return an explanation that says how to fix it, or empty when nothing is known to be wrong
+     */
+    default Optional<String> problem() {
+        return Optional.empty();
     }
 }

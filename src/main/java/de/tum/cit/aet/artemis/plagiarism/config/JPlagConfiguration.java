@@ -47,7 +47,9 @@ public class JPlagConfiguration {
         String mode = configuredMode.isBlank() ? (redis ? REMOTE : EMBEDDED) : configuredMode.strip();
         if (EMBEDDED.equalsIgnoreCase(mode)) {
             log.info("JPlag runs as a child process of this node with the engine in {}", Path.of(enginePath).toAbsolutePath());
-            return new EmbeddedJplag(Path.of(enginePath), engineMaxHeap, timeout);
+            var embedded = new EmbeddedJplag(Path.of(enginePath), engineMaxHeap, timeout);
+            embedded.problem().ifPresent(problem -> log.warn("{} Plagiarism checks fail with HTTP 503 until then.", problem));
+            return embedded;
         }
         if (REMOTE.equalsIgnoreCase(mode) && redis) {
             log.info("JPlag jobs are sent to JPlag workers through the distributed data store");

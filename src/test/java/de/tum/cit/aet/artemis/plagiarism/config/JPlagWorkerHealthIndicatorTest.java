@@ -5,6 +5,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import java.util.List;
+import java.util.Optional;
 import java.util.OptionalInt;
 
 import org.junit.jupiter.api.Test;
@@ -51,6 +52,17 @@ class JPlagWorkerHealthIndicatorTest {
 
         assertThat(health.getStatus()).isEqualTo(Status.UP);
         assertThat(health.getDetails()).containsEntry("mode", "embedded").doesNotContainKey(HealthDetails.METRICS);
+    }
+
+    @Test
+    void isDegradedWithTheFixWhenTheEngineOfTheEmbeddedServerIsMissing() {
+        when(client.liveWorkers()).thenReturn(OptionalInt.empty());
+        when(client.problem()).thenReturn(Optional.of("The JPlag engine is not installed in /opt/artemis/artemis-jplag"));
+
+        Health health = indicator.health();
+
+        assertThat(health.getStatus()).isEqualTo(ConnectorHealth.DEGRADED);
+        assertThat(health.getDetails()).containsEntry("mode", "embedded").containsEntry("error", "The JPlag engine is not installed in /opt/artemis/artemis-jplag");
     }
 
     @Test
