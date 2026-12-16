@@ -425,6 +425,14 @@ public final class TestRepositoryFiles {
     }
 
     /**
+     * @param buildFiles the build files of the tests repository, e.g. only those its project type runs, see {@link BuildFiles#ranBy}
+     * @return the build tool whose build file pins an Ares version, see {@link #detectBuildTool(String, String)}
+     */
+    public static Optional<BuildTool> detectBuildTool(BuildFiles buildFiles) {
+        return detectBuildTool(buildFiles.gradleBuild(), buildFiles.mavenPom());
+    }
+
+    /**
      * @param gradleBuild content of {@code build.gradle}, if the repository has one
      * @param mavenPom    content of {@code pom.xml}, if the repository has one
      * @return the build tool whose build file pins an Ares version; a Gradle build that assigns the version decides it, so if Artemis cannot read its pins,

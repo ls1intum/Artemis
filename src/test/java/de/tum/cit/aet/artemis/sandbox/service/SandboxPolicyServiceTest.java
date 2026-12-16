@@ -447,6 +447,29 @@ class SandboxPolicyServiceTest {
     }
 
     @Test
+    void takesTheBuildToolOfTheBuildFileThatTheProjectTypeOfTheExerciseRuns() throws Exception {
+        // A POM next to the Gradle build pins Ares as well; a Maven exercise runs the POM, so its policies have to name Maven.
+        pushToTests("pom.xml", "<project><properties><ares.version>2.2.1</ares.version></properties><dependencies><dependency><artifactId>ares</artifactId>"
+                + "<version>${ares.version}</version></dependency></dependencies></project>");
+        ProgrammingExercise mavenExercise = exercise();
+        when(mavenExercise.getProjectType()).thenReturn(ProjectType.MAVEN_MAVEN);
+
+        SandboxPoliciesDTO loaded = policyService.getPolicies(mavenExercise);
+        assertThat(loaded.newPolicyTemplate().languageConfiguration()).isEqualTo("JAVA_USING_MAVEN_ARCHUNIT_AND_ASPECTJ");
+        assertThat(policyService.getPolicies(exercise()).newPolicyTemplate().languageConfiguration()).isEqualTo("JAVA_USING_GRADLE_ARCHUNIT_AND_ASPECTJ");
+
+        // The policy of the repository names Gradle, which it may keep, but a new policy of the Maven exercise must name Maven.
+        SandboxPolicyDocumentDTO existing = withTestClasses(loadedPolicy(loaded), "SecurityPolicy.yaml", List.of("de.example.SortingTest"));
+        SandboxPolicyDocumentDTO gradle = withTestClasses(loadedPolicy(loaded), "StressTests.yaml", List.of("de.example.StressTest"));
+        SandboxPolicyChangeDTO change = change(loaded, edited(existing, List.of("de.example.SortingTest")), added(gradle, List.of("de.example.StressTest")));
+        assertThatExceptionOfType(BadRequestAlertException.class).isThrownBy(() -> policyService.preview(mavenExercise, change))
+                .satisfies(exception -> assertThat(exception.getErrorKey()).isEqualTo("sandboxPolicyBuildToolMismatch"));
+        assertThatExceptionOfType(BadRequestAlertException.class).isThrownBy(() -> policyService.save(mavenExercise, change, user))
+                .satisfies(exception -> assertThat(exception.getErrorKey()).isEqualTo("sandboxPolicyBuildToolMismatch"));
+        assertThat(policyService.preview(exercise(), change).files()).extracting(SandboxPolicyPreviewDTO.FileDTO::path).contains("StressTests.yaml");
+    }
+
+    @Test
     void startsScanningTheLibrariesOnlyIfTheBuildAttachesTheAresAgent() throws Exception {
         SandboxPoliciesDTO loaded = policyService.getPolicies(exercise());
         assertThat(loaded.scanAvailable()).isFalse();

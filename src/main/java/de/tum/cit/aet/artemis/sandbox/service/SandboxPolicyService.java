@@ -172,11 +172,12 @@ public class SandboxPolicyService {
         boolean configured = state.status() == SandboxStatus.CONFIGURED;
         Set<String> deleted = configured ? PolicyChanges.changedPaths(path -> TestRepositoryCommitFiles.readPolicyFile(repository, tree, path), change, existing).deleted()
                 : deletedPolicyFiles(repository, tree, change);
+        BuildFiles buildFiles = TestRepositoryCommitFiles.buildFiles(repository, tree).ranBy(projectType);
+        boolean attachesAresAgent = AresAgentDetection.attachesAresAgent(buildFiles);
         @Nullable
-        BuildTool buildTool = TestRepositoryCommitFiles.detectBuildTool(repository, tree).orElse(null);
-        boolean attachesAresAgent = AresAgentDetection.attachesAresAgent(TestRepositoryCommitFiles.buildFiles(repository, tree).ranBy(projectType));
+        BuildTool buildTool = TestRepositoryFiles.detectBuildTool(buildFiles).orElse(null);
         for (SandboxPolicyChangeDTO.PolicyChangeDTO policy : change.policies()) {
-            files.add(previewOfChangedPolicy(repository, tree, policy, existing, deleted, configured, buildTool, attachesAresAgent));
+            files.add(previewOfChangedPolicy(repository, tree, policy, existing, deleted, configured, attachesAresAgent, buildTool));
         }
         for (String removedPath : change.removedPolicyPaths()) {
             previewOfRemovedPolicy(repository, tree, PolicyChangeRules.requireValidPolicyPath(removedPath), existingPaths).ifPresent(files::add);
@@ -207,7 +208,7 @@ public class SandboxPolicyService {
      * file that the commit would refuse to write.
      */
     private static SandboxPolicyPreviewDTO.FileDTO previewOfChangedPolicy(Repository repository, RevTree tree, SandboxPolicyChangeDTO.PolicyChangeDTO policy,
-            Map<String, PolicyFile> existing, Set<String> deleted, boolean configured, @Nullable BuildTool buildTool, boolean attachesAresAgent) throws IOException {
+            Map<String, PolicyFile> existing, Set<String> deleted, boolean configured, boolean attachesAresAgent, @Nullable BuildTool buildTool) throws IOException {
         String path = PolicyChangeRules.requireValidPolicyPath(policy.document().policyPath());
         @Nullable
         String previousPath = policy.previousPolicyPath() == null ? null : PolicyChangeRules.requireValidPolicyPath(policy.previousPolicyPath());
@@ -221,8 +222,8 @@ public class SandboxPolicyService {
         }
         if (configured) {
             PolicyChanges.requireAgentToStartScanning(path, policy.document().languageConfiguration(), previousLanguageConfiguration, attachesAresAgent);
+            PolicyChanges.requireMatchingBuildTool(path, policy.document().languageConfiguration(), previousLanguageConfiguration, buildTool);
         }
-        PolicyChanges.requireMatchingBuildTool(path, policy.document().languageConfiguration(), previousLanguageConfiguration, buildTool);
         if (!path.equals(previousPath) && !deleted.contains(path) && TestRepositoryCommitFiles.exists(repository, tree, path)) {
             throw PolicyChangeRules.fileExists(path);
         }
@@ -387,13 +388,14 @@ public class SandboxPolicyService {
         @Nullable
         String frameworkVersion = TestRepositoryCheckout.readAresVersion(root).orElse(null);
         PolicyChanges.ChangedPaths changedPaths = PolicyChanges.changedPaths(root, change, existing);
+        BuildFiles buildFiles = TestRepositoryCheckout.buildFiles(root).ranBy(projectType);
+        boolean attachesAresAgent = AresAgentDetection.attachesAresAgent(buildFiles);
         @Nullable
-        BuildTool buildTool = TestRepositoryCheckout.detectBuildTool(root).orElse(null);
-        boolean attachesAresAgent = AresAgentDetection.attachesAresAgent(TestRepositoryCheckout.buildFiles(root).ranBy(projectType));
+        BuildTool buildTool = TestRepositoryFiles.detectBuildTool(buildFiles).orElse(null);
         Map<String, String> rendered = new LinkedHashMap<>();
         for (SandboxPolicyChangeDTO.PolicyChangeDTO policy : change.policies()) {
             String path = PolicyChangeRules.requireValidPolicyPath(policy.document().policyPath());
-            String content = PolicyChanges.render(root, policy, existing, changedPaths.deleted(), buildTool, attachesAresAgent);
+            String content = PolicyChanges.render(root, policy, existing, changedPaths.deleted(), attachesAresAgent, buildTool);
             requireAccepted(path, content, frameworkVersion);
             rendered.put(path, content);
         }
@@ -503,7 +505,8 @@ public class SandboxPolicyService {
                 ZonedDateTime.ofInstant(author.getWhenAsInstant(), author.getZoneId()));
         BuildFiles buildFiles = TestRepositoryCommitFiles.buildFiles(repository, tree);
         return new SandboxPoliciesDTO(commit.name(), lastCommit, TestRepositoryFiles.parseAresVersion(buildFiles.gradleBuild(), buildFiles.mavenPom()).orElse(null),
-                AresAgentDetection.attachesAresAgent(buildFiles.ranBy(projectType)), policies, PolicyDocuments.newPolicyTemplate(buildFiles, packageName).orElse(null));
+                AresAgentDetection.attachesAresAgent(buildFiles.ranBy(projectType)), policies,
+                PolicyDocuments.newPolicyTemplate(buildFiles.ranBy(projectType), packageName).orElse(null));
     }
 
     /** Reads something from a commit of the tests repository. */

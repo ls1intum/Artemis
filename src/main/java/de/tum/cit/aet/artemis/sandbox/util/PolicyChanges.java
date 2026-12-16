@@ -99,12 +99,12 @@ public final class PolicyChanges {
      * @param policy            the changed policy
      * @param existing          the policy files that active annotations point to, by their path
      * @param deleted           the policy files the change deletes, which make room for the policy
-     * @param buildTool         the build tool the tests repository is built with; null if it cannot be detected
      * @param attachesAresAgent whether the build of the checkout attaches the Ares agent, see {@link AresAgentDetection#attachesAresAgent}
+     * @param buildTool         the build tool the tests repository is built with; null if it cannot be detected
      * @return the content of the policy file
      */
-    public static String render(Path root, SandboxPolicyChangeDTO.PolicyChangeDTO policy, Map<String, PolicyFile> existing, Set<String> deleted, @Nullable BuildTool buildTool,
-            boolean attachesAresAgent) {
+    public static String render(Path root, SandboxPolicyChangeDTO.PolicyChangeDTO policy, Map<String, PolicyFile> existing, Set<String> deleted, boolean attachesAresAgent,
+            @Nullable BuildTool buildTool) {
         String path = PolicyChangeRules.requireValidPolicyPath(policy.document().policyPath());
         @Nullable
         String previousPath = policy.previousPolicyPath() == null ? null : PolicyChangeRules.requireValidPolicyPath(policy.previousPolicyPath());
