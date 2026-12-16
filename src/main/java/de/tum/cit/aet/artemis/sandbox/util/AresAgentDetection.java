@@ -935,6 +935,12 @@ public final class AresAgentDetection {
         if (!interpolation.find()) {
             return false;
         }
+        // The interpolation has to be the whole path of the JAR, up to the options after =, e.g. not ${configurations.aresAgent.singleFile}.bak, which
+        // names another file.
+        int options = agent.indexOf('=', interpolation.end());
+        if (interpolation.start() != 0 || interpolation.end() != (options < 0 ? agent.length() : options)) {
+            return false;
+        }
         String expression = interpolatedExpression(interpolation.group());
         if (isFileOf(expression, configuration)) {
             return true;
