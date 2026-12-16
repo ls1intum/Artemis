@@ -944,8 +944,9 @@ public final class AresAgentDetection {
                 if (!isFileOf(assignedValue(statement, assignment), configuration)) {
                     return false;
                 }
-                // A value given under a condition, e.g. in if (false) { ... }, may never be given, so it alone does not set the file.
-                takesValue |= !runsConditionally(code, strings, braces, identifier.start());
+                // Only a value given on the top level of the build file certainly sets the file: one under a condition, e.g. in if (false) { ... }, or in a
+                // closure or method, which may never be called, may leave it empty.
+                takesValue |= braces.innermostAt(identifier.start()) < 0 && !runsConditionally(code, strings, braces, identifier.start());
             }
         }
         return takesValue;
