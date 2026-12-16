@@ -101,6 +101,16 @@
             }
             @case ('succeeded') {
                 @if (suggestion(); as current) {
+                    @if (current.warnings?.length) {
+                        <tumaet-ui-message severity="warn" [icon]="faTriangleExclamation" data-testid="sandbox-suggestion-warnings">
+                            <span class="sp-strong block" [jhiTranslate]="prefix + 'warnings'"></span>
+                            <ul class="sp-key-map text-sm">
+                                @for (warning of current.warnings; track warning) {
+                                    <li>{{ warning }}</li>
+                                }
+                            </ul>
+                        </tumaet-ui-message>
+                    }
                     @if (current.outdated && saved() === undefined && !pendingSave()) {
                         <tumaet-ui-message severity="warn" [icon]="faTriangleExclamation" data-testid="sandbox-suggestion-outdated">
                             <span class="text-sm" [jhiTranslate]="prefix + (loopRunning() ? 'outdatedWhileLoopRuns' : 'outdated')"></span>

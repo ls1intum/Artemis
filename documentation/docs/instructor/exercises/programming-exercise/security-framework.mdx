@@ -224,6 +224,13 @@ possible, the exercise stays on its previous version and the card shows the erro
 If the repository pins a version that is no longer offered, the selector shows it as no longer supported, and you can
 switch to a supported one while the sandbox is **Configured** or **Misconfigured**.
 
+A newer version can need changes to the policies. For example, Ares 2.2.2 permits only the packages `java.lang` and
+`java.io` without a permission, so a policy that worked with 2.2.1 has to list every other package the code imports,
+such as `java.util`, under `regardingPackageImports`. Before an exercise moves to such a version, the card lists what
+to check and asks you to confirm; **Cancel** keeps the pinned version. The activation confirmation lists the same notes
+for the version it pins. A version that Artemis only knows these notes of, but cannot check the policies against,
+is marked as not verified.
+
 Ares fails every test if the policy uses a field that the pinned version does not know. Artemis therefore checks
 each version against the policy files of the exercise, using a compatibility manifest that lists the fields and
 policy-format versions each Ares release accepts:
@@ -256,8 +263,8 @@ switched off are switched on again. Add them back in the tests repository.
 While the sandbox is **Configured**, the section **Manage Security Policies** below the card lists every policy file
 that an active `@Policy` annotation of the tests refers to; a policy file that no test refers to is not shown. In it,
 you decide which resources the student code may access and which test cases run
-under which policy, without editing YAML or annotations. The section is shown to instructors only; editors of the
-course see the card without it.
+under which policy, without editing YAML or annotations. Like the card, the section is shown to editors and
+instructors of the course, and both can save it.
 
 Each policy shows its file, its name, the supervised code it applies to and two boxes:
 
@@ -383,9 +390,13 @@ policy files, so that no test is allowed what only another one needs of the acce
 policy allowed before stays with every test of it. The exception are the test cases that can
 only use the policy of their class, which are the inherited and the overloaded ones: they share one policy, and it
 allows what any of them needs. Artemis refuses an answer that names a test the repository does not have, contains a
-wildcard, allows the whole project directory or the root of the file system, or that the pinned Ares version does
-not accept. It then asks the model once more with these problems, and the suggestion fails without changing
-anything if the second answer is refused as well.
+wildcard, allows the whole project directory or the root of the file system, allows the packages of Ares itself
+(`de.tum.cit.ase.ares`) or a package that contains them, allows more than 100 threads of one class, or that the
+pinned Ares version does not accept. It then asks the model once more with these problems, and the suggestion fails
+without changing anything if the second answer is refused as well. A suggestion that allows a shell, such as `bash`
+or `cmd`, or a package of the JDK internals or of reflection, such as `sun.misc` or `java.lang.reflect`, is not
+refused, because a test may need it, but the dialog lists these accesses as warnings above the tests: check that the
+tests need them before you save.
 
 Nothing is saved by a suggestion. **Review and Save** opens the review of the
 [policy editor](#edit-the-policies-in-the-policy-editor): the changes of every file side by side, the test case

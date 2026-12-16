@@ -3,6 +3,7 @@ package de.tum.cit.aet.artemis.sandbox.util;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 import java.util.stream.IntStream;
@@ -60,6 +61,56 @@ class PolicySuggestionAnswersTest {
         assertThat(checked.isValid()).isTrue();
         assertThat(checked.problems()).isEmpty();
         assertThat(checked.answer().tests()).containsExactly(wholeClass, inherited);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = { "de.tum.cit.ase.ares", "de.tum.cit.ase.ares.api", "de.tum.cit.ase.ares.api.policy", "de.tum", "de" })
+    void refusesThePackageOfAresAndEveryPackageThatContainsIt(String packageName) {
+        PolicySuggestionAnswers.Checked checked = check(packages(packageName));
+
+        assertThat(checked.isValid()).isFalse();
+        assertThat(checked.problems()).singleElement().asString().contains(packageName, "de.tum.cit.ase.ares");
+    }
+
+    @Test
+    void acceptsAPackageThatOnlyStartsLikeThePackageOfAres() {
+        PolicySuggestionAnswers.Checked checked = check(packages("de.tum.cit.ase.aresx", "de.tum.cit.aset"));
+
+        assertThat(checked.isValid()).isTrue();
+        assertThat(checked.warnings()).isEmpty();
+    }
+
+    @Test
+    void refusesMoreThreadsOfAClassThanASuggestionMayPermit() {
+        TestPermissions tooMany = new TestPermissions(SORTING_TEST, List.of(), List.of(), List.of(),
+                List.of(new ThreadAccess("java.lang.Thread", PolicySuggestionAnswers.MAX_THREADS + 1, null)), List.of());
+        TestPermissions atTheLimit = new TestPermissions(SORTING_TEST, List.of(), List.of(), List.of(),
+                List.of(new ThreadAccess("java.lang.Thread", PolicySuggestionAnswers.MAX_THREADS, null)), List.of());
+
+        assertThat(check(tooMany).problems()).singleElement().asString().contains(String.valueOf(PolicySuggestionAnswers.MAX_THREADS + 1));
+        assertThat(check(atTheLimit).isValid()).isTrue();
+    }
+
+    @Test
+    void warnsAboutAShellAndTheInternalsOfTheJdkButAcceptsThem() {
+        TestPermissions test = new TestPermissions(SORTING_TEST, List.of(), List.of(),
+                List.of(new CommandAccess("/bin/sh", List.of("-c", "make"), null), new CommandAccess("C:\\Windows\\System32\\CMD.EXE", List.of(), null),
+                        new CommandAccess("python3", List.of("check.py"), null), new CommandAccess("shellcheck", List.of(), null)),
+                List.of(), List.of(new PackageAccess("sun.misc", null), new PackageAccess("java.lang.reflect", null), new PackageAccess("java.lang.invoke.util", null),
+                        new PackageAccess("java.lang", null), new PackageAccess("sunny.days", null)));
+
+        PolicySuggestionAnswers.Checked checked = check(test);
+
+        assertThat(checked.isValid()).isTrue();
+        assertThat(checked.answer().tests()).hasSize(1);
+        assertThat(checked.warnings()).hasSize(5).allSatisfy(warning -> assertThat(warning).startsWith(SORTING_TEST + ": "));
+        assertThat(String.join("\n", checked.warnings())).contains("\"/bin/sh\"", "CMD.EXE", "\"sun.misc\"", "\"java.lang.reflect\"", "\"java.lang.invoke.util\"")
+                .doesNotContain("python3", "shellcheck", "\"java.lang\"", "sunny.days");
+    }
+
+    private static TestPermissions packages(String... packageNames) {
+        return new TestPermissions(SORTING_TEST, List.of(), List.of(), List.of(), List.of(),
+                Arrays.stream(packageNames).map(packageName -> new PackageAccess(packageName, null)).toList());
     }
 
     @ParameterizedTest

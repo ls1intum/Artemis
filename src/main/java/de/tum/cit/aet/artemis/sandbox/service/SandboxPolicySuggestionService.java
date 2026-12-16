@@ -323,7 +323,7 @@ public class SandboxPolicySuggestionService {
             if (problems.isEmpty()) {
                 log.info("Suggested the security policies of programming exercise {}: {} tests need accesses, {} findings, {} policies change", exercise.getId(),
                         checked.answer().tests().size(), checked.answer().findings().size(), change == null ? 0 : change.policies().size());
-                return progress.succeeded(checked.answer(), built);
+                return progress.succeeded(checked.answer(), built, checked.warnings());
             }
         }
         log.info("The policy suggestion for programming exercise {} was refused: {}", exercise.getId(), problems);
@@ -367,18 +367,19 @@ public class SandboxPolicySuggestionService {
         }
 
         private SandboxPolicySuggestionDTO at(PolicySuggestionState state) {
-            return new SandboxPolicySuggestionDTO(state, startedAt, baseCommitHash, false, builds, inputTruncated, List.of(), List.of(), null, List.of(), null, List.of());
+            return new SandboxPolicySuggestionDTO(state, startedAt, baseCommitHash, false, builds, inputTruncated, List.of(), List.of(), null, List.of(), null, List.of(),
+                    List.of());
         }
 
         private SandboxPolicySuggestionDTO failed(PolicySuggestionFailure failure, List<String> problems) {
             return new SandboxPolicySuggestionDTO(PolicySuggestionState.FAILED, startedAt, baseCommitHash, false, builds, inputTruncated, List.of(), List.of(), null, List.of(),
-                    failure, problems);
+                    failure, problems, List.of());
         }
 
-        private SandboxPolicySuggestionDTO succeeded(PolicySuggestionAnswer answer, PolicySuggestionChanges.Built built) {
+        private SandboxPolicySuggestionDTO succeeded(PolicySuggestionAnswer answer, PolicySuggestionChanges.Built built, List<String> warnings) {
             return new SandboxPolicySuggestionDTO(PolicySuggestionState.SUCCEEDED, startedAt, baseCommitHash, false, builds, inputTruncated,
                     PolicySuggestionResults.tests(answer.tests(), built.policyPathsByTest()), PolicySuggestionResults.findings(answer.findings()), built.change(),
-                    PolicySuggestionResults.assignmentChanges(built), null, List.of());
+                    PolicySuggestionResults.assignmentChanges(built), null, List.of(), warnings);
         }
     }
 
@@ -388,7 +389,7 @@ public class SandboxPolicySuggestionService {
 
     private static SandboxPolicySuggestionDTO interrupted(SandboxPolicySuggestionDTO suggestion) {
         return new SandboxPolicySuggestionDTO(PolicySuggestionState.FAILED, suggestion.startedAt(), suggestion.baseCommitHash(), false, suggestion.builds(),
-                suggestion.inputTruncated(), List.of(), List.of(), null, List.of(), PolicySuggestionFailure.INTERRUPTED, List.of());
+                suggestion.inputTruncated(), List.of(), List.of(), null, List.of(), PolicySuggestionFailure.INTERRUPTED, List.of(), List.of());
     }
 
     /**
@@ -402,7 +403,7 @@ public class SandboxPolicySuggestionService {
             return suggestion;
         }
         return new SandboxPolicySuggestionDTO(suggestion.state(), suggestion.startedAt(), suggestion.baseCommitHash(), true, suggestion.builds(), suggestion.inputTruncated(),
-                suggestion.tests(), suggestion.findings(), suggestion.change(), suggestion.assignmentChanges(), suggestion.failure(), suggestion.problems());
+                suggestion.tests(), suggestion.findings(), suggestion.change(), suggestion.assignmentChanges(), suggestion.failure(), suggestion.problems(), suggestion.warnings());
     }
 
     /**
