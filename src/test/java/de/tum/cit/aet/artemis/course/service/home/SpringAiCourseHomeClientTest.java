@@ -76,7 +76,7 @@ class SpringAiCourseHomeClientTest {
             return response();
         });
         try (var client = new SpringAiCourseHomeClient(Map.of("welcome", new SpringAiCourseHomeClient.Model(model, PRESET)), new SimpleMeterRegistry())) {
-            assertThat(SpringAiCourseHomeClient.TIMEOUT).isEqualTo(Duration.ofSeconds(3));
+            assertThat(SpringAiCourseHomeClient.TIMEOUT).isEqualTo(Duration.ofSeconds(4));
             assertThat(client.generate("welcome", input)).succeedsWithin(Duration.ofSeconds(8)).isEqualTo(Optional.empty());
         }
         finally {
@@ -112,7 +112,7 @@ class SpringAiCourseHomeClientTest {
             assertThat(received.await(10, TimeUnit.SECONDS)).isTrue();
             assertThat(result).succeedsWithin(Duration.ofSeconds(8)).isEqualTo(Optional.empty());
             assertThat(calls).hasValue(1);
-            assertThat(body.get()).contains("\"max_output_tokens\":160");
+            assertThat(body.get()).contains("\"max_output_tokens\":512");
         }
         finally {
             server.stop(0);
