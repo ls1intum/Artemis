@@ -21,6 +21,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.zip.GZIPInputStream;
 import java.util.zip.GZIPOutputStream;
 
+import org.redisson.api.BatchOptions;
 import org.redisson.api.RBlockingQueue;
 import org.redisson.api.RList;
 import org.redisson.api.RMap;
@@ -49,13 +50,13 @@ public final class JplagQueue implements JplagClient, AutoCloseable {
 
     private static final String WORKERS = PREFIX + "workers";
 
-    private static final String GROUP = "workers";
+    static final String GROUP = "workers";
 
     private static final String VERSION = "1";
 
     private static final int MAX_ATTEMPTS = 3;
 
-    private static final int CHUNK_BYTES = 512 * 1024;
+    static final int CHUNK_BYTES = 512 * 1024;
 
     private static final long POLL_MILLIS = 2_000;
 
@@ -263,8 +264,8 @@ public final class JplagQueue implements JplagClient, AutoCloseable {
             while (!closed) {
                 checkInterrupted();
                 // Unfinished jobs of silent workers come first, then new ones.
-                var abandoned = jobs().autoClaim(GROUP, consumer, livenessMillis, TimeUnit.MILLISECONDS, StreamMessageId.MIN, 1).getMessages();
-                var delivery = abandoned == null || abandoned.isEmpty()
+                var abandoned = claimAbandoned();
+                var delivery = abandoned.isEmpty()
                         ? jobs().readGroup(GROUP, consumer, StreamReadGroupArgs.neverDelivered().count(1).timeout(Duration.ofMillis(Math.min(POLL_MILLIS, livenessMillis))))
                         : abandoned;
                 if (delivery != null) {
@@ -295,6 +296,23 @@ public final class JplagQueue implements JplagClient, AutoCloseable {
                 }
             }
         }
+    }
+
+    /**
+     * The first job of a silent worker. One call examines only a few pending entries, so the scan follows the returned cursor through the whole pending list.
+     * Jobs of workers that still renew their claim do not hide an abandoned job behind them.
+     */
+    Map<StreamMessageId, Map<String, String>> claimAbandoned() {
+        StreamMessageId cursor = StreamMessageId.MIN;
+        do {
+            var result = jobs().autoClaim(GROUP, consumer, livenessMillis, TimeUnit.MILLISECONDS, cursor, 1);
+            if (result.getMessages() != null && !result.getMessages().isEmpty()) {
+                return result.getMessages();
+            }
+            cursor = result.getNextId();
+        }
+        while (cursor != null && (cursor.getId0() != 0 || cursor.getId1() != 0));
+        return Map.of();
     }
 
     /** Tell core nodes that this worker is alive, keep the claim on its job, and stop an analysis whose caller has gone. */
@@ -465,7 +483,7 @@ public final class JplagQueue implements JplagClient, AutoCloseable {
     private void upload(String key, Path file, long expiration) throws IOException {
         RList<byte[]> chunks = redis.getList(key, ByteArrayCodec.INSTANCE);
         chunks.unlink();
-        try (var input = Files.newInputStream(file, LinkOption.NOFOLLOW_LINKS); var output = new GZIPOutputStream(new ChunkOutput(chunks, expiration), 64 * 1024)) {
+        try (var input = Files.newInputStream(file, LinkOption.NOFOLLOW_LINKS); var output = new GZIPOutputStream(new ChunkOutput(redis, chunks, expiration), 64 * 1024)) {
             input.transferTo(output);
         }
     }
@@ -478,7 +496,9 @@ public final class JplagQueue implements JplagClient, AutoCloseable {
     }
 
     /** Appends fixed-size list elements, so that no single command carries a large body. */
-    private static final class ChunkOutput extends OutputStream {
+    static final class ChunkOutput extends OutputStream {
+
+        private final RedissonClient redis;
 
         private final RList<byte[]> chunks;
 
@@ -490,7 +510,8 @@ public final class JplagQueue implements JplagClient, AutoCloseable {
 
         private long stored;
 
-        private ChunkOutput(RList<byte[]> chunks, long expiration) {
+        ChunkOutput(RedissonClient redis, RList<byte[]> chunks, long expiration) {
+            this.redis = redis;
             this.chunks = chunks;
             this.expiration = expiration;
         }
@@ -517,11 +538,12 @@ public final class JplagQueue implements JplagClient, AutoCloseable {
         private void store() throws IOException {
             remaining(expiration);
             SourceArchive.requireSize(stored + filled, SourceArchive.MAX_BYTES);
-            chunks.add(Arrays.copyOf(buffer, filled));
-            if (stored == 0) {
-                // From the first chunk on, an abandoned transfer expires with its job.
-                chunks.expire(expiry(expiration));
-            }
+            // Every append carries the expiry, because the caller may have removed the list in the meantime and the append then creates it again.
+            var batch = redis.createBatch(BatchOptions.defaults().executionMode(BatchOptions.ExecutionMode.IN_MEMORY_ATOMIC));
+            var list = batch.getList(chunks.getName(), ByteArrayCodec.INSTANCE);
+            list.addAsync(Arrays.copyOf(buffer, filled));
+            list.expireAsync(expiry(expiration));
+            batch.execute();
             stored += filled;
             filled = 0;
         }
