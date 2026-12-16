@@ -86,10 +86,10 @@ public class PlantUmlClientService {
 
     private byte[] render(String path, MediaType format, String source, boolean dark) {
         if (!StringUtils.hasText(source)) {
-            throw new IllegalArgumentException("The plantUml input cannot be empty");
+            throw new IllegalArgumentException("The plantUml input cannot be empty"); // NOSONAR - input validation
         }
         if (source.length() > MAX_SOURCE_LENGTH) {
-            throw new IllegalArgumentException("Cannot parse plantUml input longer than 10.000 characters");
+            throw new IllegalArgumentException("Cannot parse plantUml input longer than 10.000 characters"); // NOSONAR - input validation
         }
         return client.post().uri(path).contentType(MediaType.APPLICATION_JSON).accept(format).body(new DiagramRequest(source, dark)).exchange((_, response) -> {
             var status = response.getStatusCode();
