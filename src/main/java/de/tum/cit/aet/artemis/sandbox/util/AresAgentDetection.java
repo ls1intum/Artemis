@@ -962,7 +962,15 @@ public final class AresAgentDetection {
                 return false;
             }
             Matcher assignment = TAKES_VALUE.matcher(statement);
-            // An empty file collection, e.g. "def agentJar = files()", only gets its content from the next statements.
+            if (!strings[identifier.start()] && EMPTY_COLLECTION.matcher(statement).matches()) {
+                // An empty file collection, e.g. "def agentJar = files()", only gets its content from the next statements, and one assigned after the setup
+                // empties the alias again. Under a condition or in a closure, it may or may not empty it, which leaves the file open.
+                if (braces.innermostAt(identifier.start()) >= 0 || runsConditionally(code, strings, braces, identifier.start())) {
+                    return false;
+                }
+                takesValue = false;
+                continue;
+            }
             if (assignment.lookingAt() && !EMPTY_COLLECTION.matcher(statement).matches()) {
                 if (!isFileOf(assignedValue(statement, assignment), configuration)) {
                     return false;

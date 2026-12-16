@@ -163,6 +163,13 @@ class AresAgentDetectionTest {
         // With more assignments than the detection reads, the variable that holds the provider of the template cannot be told.
         assertThat(AresAgentDetection.attachesAresAgent(gradle(gradle + "\n" + "x =\n".repeat(size / 4)))).isFalse();
         assertThat(AresAgentDetection.attachesAresAgent(gradle(gradle + "\n" + "x =\n".repeat(1000)))).isTrue();
+        // A managed and a declared execution with thousands of settings each are merged in linear time.
+        String manySettings = "<x/>".repeat(size / 8);
+        String managedMany = maven.replaceFirst("<build>", Matcher.quoteReplacement("<build><pluginManagement><plugins><plugin><artifactId>maven-surefire-plugin</artifactId>"
+                + "<executions><execution><id>default-test</id>" + manySettings + "</execution></executions></plugin></plugins></pluginManagement>"));
+        assertThat(AresAgentDetection.attachesAresAgent(
+                mavenBuild(inAppliedSurefirePlugin(managedMany, "<executions><execution><id>default-test</id>" + manySettings.replace("x", "y") + "</execution></executions>"))))
+                .isTrue();
         // Thousands of executions with the same id are refused before any of them is merged.
         String sameId = "<execution><id>x</id><goals><goal>test</goal></goals></execution>";
         assertThat(AresAgentDetection.attachesAresAgent(mavenBuild(inSurefirePlugin(maven, "<executions>" + sameId.repeat(size / sameId.length()) + "</executions>")))).isFalse();
@@ -255,6 +262,10 @@ class AresAgentDetectionTest {
         // Setup text in a string sets nothing either.
         String inString = variable.replace("def agentJar = configurations.agent", "def agentJar = files()\ndef example = '''\nagentJar.from(configurations.agent)\n'''");
         assertThat(AresAgentDetection.attachesAresAgent(gradle(inString))).isFalse();
+        // An empty collection assigned after the setup empties the alias again, also under a condition, which may or may not run.
+        String reset = variable.replace("def agentJar = configurations.agent", "def agentJar = configurations.agent\nagentJar = files()");
+        assertThat(AresAgentDetection.attachesAresAgent(gradle(reset))).isFalse();
+        assertThat(AresAgentDetection.attachesAresAgent(gradle(reset.replace("agentJar = files()", "if (false) {\n    agentJar = files()\n}")))).isFalse();
         // A compound assignment may remove the file again.
         assertThat(AresAgentDetection
                 .attachesAresAgent(gradle(variable.replace("def agentJar = configurations.agent", "def agentJar = configurations.agent\nagentJar -= configurations.agent"))))
@@ -501,6 +512,10 @@ class AresAgentDetectionTest {
         assertThat(AresAgentDetection.attachesAresAgent(mavenBuild(otherGroup.replaceFirst("<build>", managedOther.replace("com.example", "org.apache.maven.plugins"))))).isTrue();
         // A group that a property names may be another plugin.
         assertThat(AresAgentDetection.attachesAresAgent(mavenBuild(otherGroup.replaceFirst("<build>", managedOther.replace("com.example", "\\${plugin.group}"))))).isFalse();
+        // Maven decodes the artifact id, so an encoded one still names Surefire.
+        assertThat(AresAgentDetection.attachesAresAgent(mavenBuild(inAppliedSurefirePlugin(
+                managedInProcess.replace("<artifactId>maven-surefire-plugin</artifactId><executions>", "<artifactId>maven-surefire&#45;plugin</artifactId><executions>"),
+                execution.formatted("<skipTests>false</skipTests>"))))).isFalse();
         // A managed configuration that overrides the one of the plugin keeps doing so after the merge, so the execution has no argLine with the agent.
         String managedOverride = maven.replaceFirst("<build>",
                 Matcher.quoteReplacement("<build><pluginManagement><plugins><plugin><artifactId>maven-surefire-plugin</artifactId><executions><execution><id>default-test</id>"
@@ -533,7 +548,9 @@ class AresAgentDetectionTest {
         String mavenWithoutAgent = mavenWithAgent.replaceAll("<argLine>.*?</argLine>", "");
         assertThat(AresAgentDetection.attachesAresAgent(new BuildFiles(gradleWithAgent, mavenWithoutAgent))).isFalse();
         assertThat(AresAgentDetection.attachesAresAgent(new BuildFiles(gradleWithAgent, mavenWithAgent))).isTrue();
-        // The project type of the exercise tells which one runs.
+        // The project type of the exercise tells which one runs; an exercise without one is a Maven exercise created before Artemis had project types.
+        assertThat(AresAgentDetection.attachesAresAgent(new BuildFiles(gradleWithAgent, mavenWithoutAgent).ranBy(null))).isFalse();
+        assertThat(AresAgentDetection.attachesAresAgent(new BuildFiles(gradleWithoutAgent, mavenWithAgent).ranBy(null))).isTrue();
         assertThat(AresAgentDetection.attachesAresAgent(new BuildFiles(gradleWithAgent, mavenWithoutAgent).ranBy(ProjectType.GRADLE_GRADLE))).isTrue();
         assertThat(AresAgentDetection.attachesAresAgent(new BuildFiles(gradleWithAgent, mavenWithoutAgent).ranBy(ProjectType.MAVEN_MAVEN))).isFalse();
         assertThat(AresAgentDetection.attachesAresAgent(new BuildFiles(gradleWithAgent, mavenWithAgent).ranBy(ProjectType.MAVEN_MAVEN))).isTrue();

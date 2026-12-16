@@ -327,6 +327,8 @@ class SandboxPolicyServiceTest {
         when(exercise.getProgrammingLanguage()).thenReturn(language);
         when(exercise.getPackageName()).thenReturn("de.example");
         when(exercise.getVcsTestRepositoryUri()).thenReturn(mock(LocalVCRepositoryUri.class));
+        // The tests repository of these tests is built with Gradle.
+        when(exercise.getProjectType()).thenReturn(ProjectType.GRADLE_GRADLE);
         return exercise;
     }
 
