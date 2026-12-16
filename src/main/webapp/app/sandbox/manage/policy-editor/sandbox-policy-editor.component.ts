@@ -48,6 +48,7 @@ import {
     listChanges,
     nameFromPath,
     newPolicyDocument,
+    normalizedPolicyPath,
     policyPathFor,
     rebasePolicy,
     summarizeChanges,
@@ -668,11 +669,17 @@ export class SandboxPolicyEditorComponent {
         // The file a kept policy is saved to is derived from its name, so two names that differ only in characters a file name drops, e.g. Sécurité and
         // Securite, must not lead to the same file either.
         const existingPaths = files.map((file) => file.policyPath).filter((path): path is string => !!path);
-        const takenPaths = new Set([...existingPaths, ...added.map((policy) => policyPathFor(policy.name, undefined, existingPaths))]);
+        // A new policy is saved next to the first policy, in the order of paths(): the shown policies first, then the deletions it stages, so the paths
+        // checked here are the ones it is saved to.
+        const siblingPaths = [
+            ...reloaded.map((policy) => policy.file?.policyPath),
+            ...files.filter((file) => deleted.some((policy) => policy.file?.policyPath === file.policyPath)).map((file) => file.policyPath),
+        ].filter((path): path is string => !!path);
+        const takenPaths = new Set([...existingPaths, ...added.map((policy) => policyPathFor(policy.name, undefined, siblingPaths))]);
         const orphaned = vanished.map((policy) => {
-            const kept = this.asNewPolicy(policy, takenNames, (name) => takenPaths.has(policyPathFor(name, undefined, existingPaths)));
+            const kept = this.asNewPolicy(policy, takenNames, (name) => takenPaths.has(policyPathFor(name, undefined, siblingPaths)));
             takenNames.push(kept.name);
-            takenPaths.add(policyPathFor(kept.name, undefined, existingPaths));
+            takenPaths.add(policyPathFor(kept.name, undefined, siblingPaths));
             return kept;
         });
         this.policies.set([...reloaded, ...added, ...orphaned]);
@@ -947,13 +954,6 @@ export class SandboxPolicyEditorComponent {
                         this.recovering.set(true);
                         this.configurationRefreshPending = true;
                         this.retryLoad();
-                    } else if (this.unprocessed() && error.status === 409) {
-                        // The policies changed since the save, so its request can no longer be sent again. The editor reads the current policies, so editing
-                        // goes on from them; the builds of the earlier save may still not have started, which the banner says.
-                        this.unprocessed.set(undefined);
-                        this.recovering.set(false);
-                        this.banner.set({ kind: 'failed', message: this.translateService.instant(`${PREFIX}.banner.retryConflict`) });
-                        this.retryLoad();
                     } else if (this.unprocessed()) {
                         // A retry of a save whose processing failed: the change stays committed, so the banner keeps saying so and shows why the retry failed.
                         this.banner.set({ kind: 'processingFailed', retryError: this.errorMessage(error) });
@@ -1061,7 +1061,8 @@ export class SandboxPolicyEditorComponent {
             .subscribe({
                 next: (preview) => {
                     if (request === this.yamlRequests) {
-                        const file = preview.files?.find((candidate) => candidate.path === path);
+                        // The server names the files by their normalized path, which differs from the requested one if a policy is referenced as ./test/A.yaml.
+                        const file = preview.files?.find((candidate) => normalizedPolicyPath(candidate.path ?? '') === normalizedPolicyPath(path));
                         this.yamlUnsaved.set(file?.after ?? policy.file?.content);
                     }
                 },

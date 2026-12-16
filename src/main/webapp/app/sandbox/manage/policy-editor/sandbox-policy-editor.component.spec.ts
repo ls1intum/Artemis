@@ -544,13 +544,13 @@ describe('SandboxPolicyEditorComponent', () => {
         expect(comp.banner()).toBeUndefined();
     });
 
-    it('stops offering Retry for a save whose processing failed once the policies changed since, and reads the current policies', () => {
+    it('stops offering Retry for a save whose processing failed once the policies changed since, and offers to reload', () => {
         create();
         editFirstPolicy();
         api.savePolicies.mockReturnValueOnce(throwError(() => new HttpErrorResponse({ status: 500, error: { message: 'error.sandboxProcessingFailed' } })));
         api.getPolicies.mockReturnValue(of(loaded('c'.repeat(40))));
         comp.sectionCollapsed.set(false);
-        handlers.save();
+        save();
         fixture.detectChanges();
         expect(comp.banner()).toEqual({ kind: 'processingFailed' });
 
@@ -560,10 +560,10 @@ describe('SandboxPolicyEditorComponent', () => {
         element('sandbox-banner-retry')!.click();
         fixture.detectChanges();
 
+        // The conflict banner names the newer commit and offers to reload instead of a Retry that cannot succeed.
         expect(element('sandbox-banner-processing-failed')).toBeNull();
-        expect(comp.banner()?.kind).toBe('failed');
-        expect(comp.loaded()?.baseCommitHash).toBe('d'.repeat(40));
-        expect(comp.editingDisabled()).toBe(false);
+        expect(comp.banner()?.kind).toBe('conflict');
+        expect(element('sandbox-banner-retry')).toBeNull();
     });
 
     it('ignores the structure of the previous commit when it answers after the policies of a newer commit were shown', () => {

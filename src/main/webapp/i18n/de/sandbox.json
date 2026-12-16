@@ -446,7 +446,8 @@
                         "casesUnknown": "Artemis kann die Testfälle von {{ testClass }} nicht laden, die zum Beibehalten des Entfernens nötig sind. Du kannst sie auch unter „Testfälle hinzufügen“ wählen.",
                         "groupRemoved": "{{ testCases }} von {{ testClass }} haben in der neueren Version denselben Namen oder sind geerbt, daher verwenden sie die Richtlinie ihrer Klassenannotation, die das Entfernen eines davon ändern würde. Behalte alle Testfälle.",
                         "keepsClassPolicy": "In der neueren Version haben {{ testCases }} von {{ testClass }} denselben Namen oder sind geerbt, daher behält ihre Klassenannotation diese Richtlinie, die dann auch {{ removed }} behalten würde. Behalte alle Testfälle, oder ordne {{ removed }} zuerst einer anderen Richtlinie zu.",
-                        "groupOwnedElsewhere": "{{ testCases }} von {{ testClass }} haben in der neueren Version denselben Namen oder sind geerbt, daher verwenden sie gemeinsam die Richtlinie ihrer Klassenannotation, aber {{ policy }} weist einige davon schon zu. Weise zuerst alle einer Richtlinie zu."
+                        "groupOwnedElsewhere": "{{ testCases }} von {{ testClass }} haben in der neueren Version denselben Namen oder sind geerbt, daher verwenden sie gemeinsam die Richtlinie ihrer Klassenannotation, aber {{ policy }} weist einige davon schon zu. Weise zuerst alle einer Richtlinie zu.",
+                        "runBySubclasses": "Andere Testklassen erweitern {{ testClass }} und führen {{ testCases }} mit deren Annotationen aus, daher können ihre Testfälle nicht einzeln zugewiesen werden. Behalte alle Testfälle."
                     }
                 },
                 "assign": {
@@ -501,7 +502,6 @@
                     "failedNewerUnknown": "Jemand hat nach dem Öffnen des Editors Commit {{ hash }} im Test-Repository gespeichert, was der Grund sein kann. Lade ihn neu; deine ungespeicherten Änderungen bleiben erhalten.",
                     "processingFailed": "Gespeichert, aber die Builds wurden nicht gestartet",
                     "processingFailedText": "Gespeichert und die Richtlinien zeigen die Änderung, aber Artemis konnte die Builds der Vorlage und der Lösung nicht starten. Versuche es erneut, um sie zu starten.",
-                    "retryConflict": "Die Richtlinien haben sich seit deinem Speichern geändert, daher wurde es nicht erneut gesendet. Der Editor zeigt die aktuellen Richtlinien. Prüfe in der Build-Übersicht, ob die Builds deines Speicherns liefen; pushe sonst einen Commit, um sie zu starten.",
                     "savedButNotRead": "Gespeichert, aber die gespeicherten Richtlinien konnten nicht zurückgelesen werden, daher lädt der Editor sie erneut.",
                     "retry": "Erneut versuchen",
                     "readOnly": "Schreibgeschützt angezeigt",

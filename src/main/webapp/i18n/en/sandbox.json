@@ -446,7 +446,8 @@
                         "casesUnknown": "Artemis cannot load the test cases of {{ testClass }}, which keeping the removal needs. You can also choose them under Add Test Cases.",
                         "groupRemoved": "{{ testCases }} of {{ testClass }} share a name or are inherited in the newer version, so they use the policy of its class annotation, which removing any of them would change. Keep all test cases.",
                         "keepsClassPolicy": "In the newer version, {{ testCases }} of {{ testClass }} share a name or are inherited, so its class annotation keeps this policy, which {{ removed }} would then keep as well. Keep all test cases, or assign {{ removed }} to another policy first.",
-                        "groupOwnedElsewhere": "{{ testCases }} of {{ testClass }} share a name or are inherited in the newer version, so they use the policy of its class annotation together, but {{ policy }} already assigns some of them. Assign all of them to one policy first."
+                        "groupOwnedElsewhere": "{{ testCases }} of {{ testClass }} share a name or are inherited in the newer version, so they use the policy of its class annotation together, but {{ policy }} already assigns some of them. Assign all of them to one policy first.",
+                        "runBySubclasses": "Other test classes extend {{ testClass }} and run {{ testCases }} with its annotations, so its test cases cannot be assigned one by one. Keep all test cases."
                     }
                 },
                 "assign": {
@@ -501,7 +502,6 @@
                     "failedNewerUnknown": "Someone saved commit {{ hash }} to the tests repository after you opened the editor, which may be the reason. Reload to read it; your unsaved changes are kept.",
                     "processingFailed": "Saved, but the builds did not start",
                     "processingFailedText": "Saved, so the policies show the change, but Artemis could not start the builds of the template and solution. Retry to start them.",
-                    "retryConflict": "The policies changed since your save, so it was not sent again. The editor shows the current policies. Check in the build overview whether the builds of your save ran; push a commit to start them if not.",
                     "savedButNotRead": "Saved, but the saved policies could not be read back, so the editor loads them again.",
                     "retry": "Retry",
                     "readOnly": "Shown read-only",
