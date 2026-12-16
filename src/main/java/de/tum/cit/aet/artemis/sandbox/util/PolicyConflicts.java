@@ -66,7 +66,16 @@ public final class PolicyConflicts {
      * @throws IOException if a commit cannot be read
      */
     public static void requireUnchangedSince(Repository repository, String baseCommitHash) throws IOException {
-        ObjectId head = repository.resolve(Constants.HEAD);
+        requireUnchangedSince(repository, repository.resolve(Constants.HEAD), baseCommitHash);
+    }
+
+    /**
+     * Like {@link #requireUnchangedSince(Repository, String)}, for a commit that need not be the head of the repository, e.g. the head of a branch of a
+     * bare repository.
+     *
+     * @param head the commit the change is applied to; null for a repository without a commit
+     */
+    public static void requireUnchangedSince(Repository repository, @Nullable ObjectId head, String baseCommitHash) throws IOException {
         if (head != null && head.name().equals(baseCommitHash)) {
             return;
         }
@@ -163,15 +172,18 @@ public final class PolicyConflicts {
      * @param qualifiedName the test class whose test methods are read; another type of the same file, e.g. a helper with a test method of the same signature,
      *                          does not count
      * @return the signatures of the test methods the test class runs, e.g. {@code runs(int)}, its own and those of its superclasses in the repository, each
-     *         with the class that declares it, so a replaced inherited test counts as a change, too; none if there is no source
+     *         with the class that declares it, so a replaced inherited test counts as a change, too; none if there is no source. A test method of a
+     *         superclass that a subclass overrides is not run as it is written, so a change of it changes no test the class runs.
      */
     private static Set<String> testSignatures(Map<String, AresTestSources.TypeDeclaration> types, String qualifiedName) {
         Set<String> signatures = new HashSet<>();
         Set<String> visited = new HashSet<>();
+        Set<String> overridden = new HashSet<>();
         AresTestSources.TypeDeclaration type = types.get(qualifiedName);
         while (type != null && visited.add(type.qualifiedName())) {
             String declaringClass = type.qualifiedName();
-            type.testSignatures().forEach(signature -> signatures.add(declaringClass + PolicyAssignments.METHOD_SEPARATOR + signature.text()));
+            type.testSignatures().stream().filter(signature -> overridden.add(signature.text()))
+                    .forEach(signature -> signatures.add(declaringClass + PolicyAssignments.METHOD_SEPARATOR + signature.text()));
             type = type.superclass().stream().map(types::get).filter(Objects::nonNull).findFirst().orElse(null);
         }
         return signatures;

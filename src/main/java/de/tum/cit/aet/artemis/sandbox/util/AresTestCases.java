@@ -1,6 +1,7 @@
 package de.tum.cit.aet.artemis.sandbox.util;
 
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -130,7 +131,17 @@ final class AresTestCases {
      * @return the names of the test methods the type declares, in the order of the source, each once
      */
     static List<String> testCases(String source, String typeName) {
-        return new ArrayList<>(testAnnotationOffsets(source, typeName).keySet());
+        return testCases(source, typeName, Set.of());
+    }
+
+    /**
+     * @param source        the content of a Java file
+     * @param typeName      the simple name of a top-level type of the file
+     * @param composedTests the annotation types of the repository that make a method a test, see {@link ComposedTestAnnotations#find}
+     * @return the names of the test methods the type declares, in the order of the source, each once
+     */
+    static List<String> testCases(String source, String typeName, Set<String> composedTests) {
+        return new ArrayList<>(testAnnotationOffsets(source, typeName, composedTests).keySet());
     }
 
     /**
@@ -140,7 +151,16 @@ final class AresTestCases {
      *         goes before it
      */
     static Map<String, Integer> testAnnotationOffsets(String source, String typeName) {
-        return testMethods(source, typeName).offsets();
+        return testAnnotationOffsets(source, typeName, Set.of());
+    }
+
+    /**
+     * Like {@link #testAnnotationOffsets(String, String)}, also for the methods that an annotation type of the repository makes tests.
+     *
+     * @param composedTests the annotation types of the repository that make a method a test, see {@link ComposedTestAnnotations#find}
+     */
+    static Map<String, Integer> testAnnotationOffsets(String source, String typeName, Set<String> composedTests) {
+        return testMethods(source, typeName, composedTests).offsets();
     }
 
     /**
@@ -150,7 +170,16 @@ final class AresTestCases {
      *         {@code @ParameterizedTest void check(int)}: an entry {@code Class#check} cannot name one of them, so they cannot be assigned one by one
      */
     static Set<String> overloadedTestCases(String source, String typeName) {
-        return testMethods(source, typeName).overloaded();
+        return overloadedTestCases(source, typeName, Set.of());
+    }
+
+    /**
+     * Like {@link #overloadedTestCases(String, String)}, also for the methods that an annotation type of the repository makes tests.
+     *
+     * @param composedTests the annotation types of the repository that make a method a test, see {@link ComposedTestAnnotations#find}
+     */
+    static Set<String> overloadedTestCases(String source, String typeName, Set<String> composedTests) {
+        return testMethods(source, typeName, composedTests).overloaded();
     }
 
     /**
@@ -161,13 +190,13 @@ final class AresTestCases {
      *         an annotation is matched to the declaration it is on: not to a name that a method that is no test may share with a test, and not to a name
      *         that several test methods of a type share, because an entry {@code Class#method} could not tell them apart
      */
-    static Set<Integer> uniqueTestDeclarationOffsets(String masked, JavaSourceIndex index, List<AresTestSources.Declaration> declarations, int[] depth) {
+    static Set<Integer> uniqueTestDeclarationOffsets(String masked, JavaSourceIndex index, List<AresTestSources.Declaration> declarations, int[] depth, Set<String> composedTests) {
         // The bodies of the top-level types do not overlap, so only the last one that starts before an offset can contain it.
         TreeMap<Integer, AresTestSources.Declaration> typesByBodyStart = new TreeMap<>();
         declarations.forEach(declaration -> typesByBodyStart.put(declaration.bodyStart(), declaration));
         // A test method of another top-level type of the file with the same name is another test case, so the names are counted per type.
         Map<Integer, Map<String, List<Integer>>> offsetsByTypeAndName = new HashMap<>();
-        testSignatures(masked, index).forEach((offset, signature) -> {
+        testSignatures(masked, index, composedTests).forEach((offset, signature) -> {
             Map.Entry<Integer, AresTestSources.Declaration> type = typesByBodyStart.floorEntry(offset);
             if (type != null && AresTestSources.isDeclaredInBody(type.getValue(), offset, depth)) {
                 offsetsByTypeAndName.computeIfAbsent(type.getKey(), _ -> new HashMap<>()).computeIfAbsent(signature.name(), _ -> new ArrayList<>()).add(offset);
@@ -229,10 +258,19 @@ final class AresTestCases {
      * @return the signatures of its test method declarations, by the offset of their names
      */
     static Map<Integer, TestSignature> testSignatures(String masked, JavaSourceIndex index) {
+        return testSignatures(masked, index, Set.of());
+    }
+
+    /**
+     * @param masked        the masked content of a Java file
+     * @param composedTests the annotation types of the repository that make a method a test, see {@link ComposedTestAnnotations#find}
+     * @return the signatures of its test method declarations, by the offset of their names
+     */
+    static Map<Integer, TestSignature> testSignatures(String masked, JavaSourceIndex index, Set<String> composedTests) {
         Map<Integer, TestSignature> signatures = new HashMap<>();
         Map<String, String> imported = importedTypes(masked);
         List<TypeVariableScope> typeVariableScopes = typeVariableScopes(masked, index);
-        for (MatchResult annotation : testAnnotations(masked, index)) {
+        for (MatchResult annotation : testAnnotations(masked, index, composedTests)) {
             MatchResult method = methodAfter(masked, annotation.end());
             if (method != null && !signatures.containsKey(method.start(1))) {
                 signatures.put(method.start(1), signature(masked, index, memberStart(masked, annotation.start()), method, imported, typeVariableScopes));
@@ -475,10 +513,12 @@ final class AresTestCases {
      * marker such as {@code @example.Test} is no test annotation. A simple name refers to the test annotation unless the file declares a type of that name
      * where it is used or imports one from another package; which types a wildcard import provides is unknown, so it is assumed to be the test annotation.
      *
-     * @param masked the masked content of a Java file
-     * @return the matches of {@link #TEST_ANNOTATION} that are test annotations, in the order of the source
+     * @param masked        the masked content of a Java file
+     * @param composedTests the annotation types of the repository that make a method a test, see {@link ComposedTestAnnotations#find}; they are read by
+     *                          their simple name, whatever package declares them
+     * @return the matches of {@link #TEST_ANNOTATION} that are test annotations, and the uses of the composed ones, in the order of the source
      */
-    private static List<MatchResult> testAnnotations(String masked, JavaSourceIndex index) {
+    private static List<MatchResult> testAnnotations(String masked, JavaSourceIndex index, Set<String> composedTests) {
         Map<String, String> imported = importedTypes(masked);
         List<MatchResult> annotations = new ArrayList<>();
         Matcher annotation = TEST_ANNOTATION.matcher(masked);
@@ -496,6 +536,15 @@ final class AresTestCases {
             if (resolves) {
                 annotations.add(annotation.toMatchResult());
             }
+        }
+        if (!composedTests.isEmpty()) {
+            Matcher composed = ComposedTestAnnotations.ANNOTATION_USE.matcher(masked);
+            while (composed.find()) {
+                if (composedTests.contains(composed.group(2))) {
+                    annotations.add(composed.toMatchResult());
+                }
+            }
+            annotations.sort(Comparator.comparingInt(MatchResult::start));
         }
         return annotations;
     }
@@ -783,7 +832,7 @@ final class AresTestCases {
     private record TestMethods(Map<String, Integer> offsets, Set<String> overloaded) {
     }
 
-    private static TestMethods testMethods(String source, String typeName) {
+    private static TestMethods testMethods(String source, String typeName, Set<String> composedTests) {
         String masked = AresPolicyAnnotations.mask(source);
         JavaSourceIndex index = JavaSourceIndex.of(masked);
         int[] depth = AresTestSources.braceDepths(masked);
@@ -795,7 +844,7 @@ final class AresTestCases {
         if (type.isEmpty()) {
             return new TestMethods(offsets, overloaded);
         }
-        for (MatchResult annotation : testAnnotations(masked, index)) {
+        for (MatchResult annotation : testAnnotations(masked, index, composedTests)) {
             MatchResult method = methodAfter(masked, annotation.end());
             // Only a method the type declares itself is a test case of its own: not one of a nested type such as a jqwik group, where no @Policy may go, and
             // not one of another top-level type of the file, e.g. a helper with jqwik examples.
