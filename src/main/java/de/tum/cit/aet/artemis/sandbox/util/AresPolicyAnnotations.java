@@ -13,6 +13,7 @@ import java.util.StringJoiner;
 import java.util.function.Predicate;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.stream.Stream;
 
 /**
  * Finds and rewrites the Ares {@code @Policy} annotations of a Java source file.
@@ -400,6 +401,14 @@ final class AresPolicyAnnotations {
      */
     static List<String> staticWildcardImports(String masked) {
         return STATIC_WILDCARD_IMPORT.matcher(masked).results().map(imported -> WHITESPACE.matcher(imported.group(1)).replaceAll("")).toList();
+    }
+
+    /**
+     * @return the packages and types whose members the wildcard imports of the masked source import, sorted, each once: a static one with {@code static}
+     *         before it, e.g. {@code static example.Markers}, since it may import member types as well
+     */
+    static List<String> allWildcardImports(String masked) {
+        return Stream.concat(wildcardImports(masked).stream(), staticWildcardImports(masked).stream().map(type -> "static " + type)).distinct().sorted().toList();
     }
 
     private static int skipWhitespace(String text, int from) {

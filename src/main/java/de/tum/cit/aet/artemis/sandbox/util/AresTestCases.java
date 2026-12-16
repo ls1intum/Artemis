@@ -16,7 +16,6 @@ import java.util.function.UnaryOperator;
 import java.util.regex.MatchResult;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
-import java.util.stream.Stream;
 
 import org.jspecify.annotations.Nullable;
 
@@ -105,6 +104,9 @@ final class AresTestCases {
 
     /** Marks a simple type name in a {@link TestSignature} that may refer to a type of the package, of {@code java.lang} or of a wildcard import. */
     static final char UNRESOLVED_TYPE = '?';
+
+    /** Marks a parameter type that a single-type import resolves in {@link TestSignature#importMarkedText()}. */
+    static final char IMPORT_MARK = '!';
 
     /** The name of an explicit receiver parameter, e.g. {@code runs(SortingTest this)}, which is no formal parameter and so no part of the signature. */
     private static final Pattern RECEIVER_PARAMETER = Pattern.compile("(?<!\\p{javaJavaIdentifierPart})this\\s*+$");
@@ -218,11 +220,14 @@ final class AresTestCases {
      *                                   {@code a.Inner}
      * @param wildcardImports        the packages and types whose members the file imports on demand, sorted, e.g. {@code java.util} or
      *                                   {@code static example.Markers}; a simple name marked with {@code ?} may name a type of one of them
+     * @param importMarkedText       the text with each parameter type that a single-type import resolves written as its simple name and the import, e.g.
+     *                                   {@code sorts(!Date=java.util.Date)}, so that a member type in scope that shadows the import can take its place, see
+     *                                   {@link RestorationKeys}
      */
-    record TestSignature(String name, String text, boolean visibleInOtherPackages, Set<String> importedNames, List<String> wildcardImports) {
+    record TestSignature(String name, String text, boolean visibleInOtherPackages, Set<String> importedNames, List<String> wildcardImports, String importMarkedText) {
 
         TestSignature(String name, String text, boolean visibleInOtherPackages, Set<String> importedNames) {
-            this(name, text, visibleInOtherPackages, importedNames, List.of());
+            this(name, text, visibleInOtherPackages, importedNames, List.of(), text);
         }
 
         /**
@@ -244,12 +249,6 @@ final class AresTestCases {
     }
 
     /**
-     * The type variables a generic type declares, which are in scope between the braces of its body.
-     */
-    private record TypeVariableScope(int bodyStart, int bodyEnd, Set<String> names, Map<String, String> bounds) {
-    }
-
-    /**
      * @param masked the masked content of a Java file
      * @return the signatures of its test method declarations, by the offset of their names
      */
@@ -265,8 +264,8 @@ final class AresTestCases {
     static Map<Integer, TestSignature> testSignatures(String masked, JavaSourceIndex index, Set<String> composedTests) {
         Map<Integer, TestSignature> signatures = new HashMap<>();
         Map<String, String> imported = importedTypes(masked);
-        List<String> wildcardImports = wildcardImports(masked);
-        List<TypeVariableScope> typeVariableScopes = typeVariableScopes(masked, index);
+        List<String> wildcardImports = AresPolicyAnnotations.allWildcardImports(masked);
+        TypeVariableScopes typeVariableScopes = typeVariableScopes(masked, index);
         MethodsAfterAnnotations methods = new MethodsAfterAnnotations(masked);
         for (MatchResult annotation : testAnnotations(masked, index, composedTests)) {
             MatchResult method = methods.after(annotation);
@@ -290,8 +289,8 @@ final class AresTestCases {
     static Map<Integer, TestSignature> methodSignatures(String masked, JavaSourceIndex index) {
         Map<Integer, TestSignature> signatures = new HashMap<>();
         Map<String, String> imported = importedTypes(masked);
-        List<String> wildcardImports = wildcardImports(masked);
-        List<TypeVariableScope> typeVariableScopes = typeVariableScopes(masked, index);
+        List<String> wildcardImports = AresPolicyAnnotations.allWildcardImports(masked);
+        TypeVariableScopes typeVariableScopes = typeVariableScopes(masked, index);
         Matcher method = IDENTIFIER_BEFORE_PARENTHESIS.matcher(masked);
         while (method.find()) {
             if (isMethodDeclaration(masked, index, method)) {
@@ -433,8 +432,8 @@ final class AresTestCases {
      * The type variables of a type the file declares are in scope in its body only, e.g. not in the methods of the class that declares a generic member type;
      * a type argument elsewhere, e.g. of a field, declares none.
      */
-    private static List<TypeVariableScope> typeVariableScopes(String masked, JavaSourceIndex index) {
-        List<TypeVariableScope> typeVariableScopes = new ArrayList<>();
+    private static TypeVariableScopes typeVariableScopes(String masked, JavaSourceIndex index) {
+        List<TypeVariableScopes.TypeVariableScope> typeVariableScopes = new ArrayList<>();
         List<MatchResult> types = AresPolicyAnnotations.TYPE_DECLARATION.matcher(masked).results().toList();
         for (int type = 0; type < types.size(); type++) {
             // The body opens before the next declaration, which a header never contains, so the source is searched once for all bodies.
@@ -444,10 +443,10 @@ final class AresTestCases {
             Set<String> names = typeVariables(typeParameters);
             if (!names.isEmpty()) {
                 int bodyEnd = index.closingBracket(body);
-                typeVariableScopes.add(new TypeVariableScope(body, bodyEnd < 0 ? masked.length() : bodyEnd, names, typeParameterBounds(typeParameters)));
+                typeVariableScopes.add(new TypeVariableScopes.TypeVariableScope(body, bodyEnd < 0 ? masked.length() : bodyEnd, names, typeParameterBounds(typeParameters)));
             }
         }
-        return typeVariableScopes;
+        return TypeVariableScopes.of(typeVariableScopes);
     }
 
     /**
@@ -455,7 +454,7 @@ final class AresTestCases {
      * @param method      the name of the method and its opening parenthesis, see {@link #methodAfter(String, int)}
      */
     private static TestSignature signature(String masked, JavaSourceIndex index, int memberStart, MatchResult method, Map<String, String> imported, List<String> wildcardImports,
-            List<TypeVariableScope> typeVariableScopes) {
+            TypeVariableScopes typeVariableScopes) {
         int close = index.closingBracket(method.end() - 1);
         String parameters = masked.substring(method.end(), close < 0 ? masked.length() : close);
         boolean visible = VISIBLE_IN_OTHER_PACKAGES.matcher(masked.substring(memberStart, method.start(1))).find();
@@ -465,7 +464,7 @@ final class AresTestCases {
         Set<String> typeVariables = typeVariables(header);
         Map<String, String> bounds = new HashMap<>();
         // The scopes are in the order of the file, so a type variable of a member type shadows one of the type around it, and one of the method both.
-        typeVariableScopes.stream().filter(scope -> scope.bodyStart() < declaration && declaration < scope.bodyEnd()).forEach(scope -> {
+        typeVariableScopes.around(declaration).forEach(scope -> {
             typeVariables.addAll(scope.names());
             bounds.putAll(scope.bounds());
         });
@@ -484,7 +483,12 @@ final class AresTestCases {
         };
         TypeNames names = new TypeNames(resolve, name -> isPackageName(index, name, declaration, typeVariables, importedNames));
         String text = method.group(1) + "(" + parameterTypes(parameters, names) + ")";
-        return new TestSignature(method.group(1), text, visible, Set.copyOf(importedNames), wildcardImports);
+        UnaryOperator<String> markImports = simpleName -> {
+            String resolved = resolve.apply(simpleName);
+            return resolved != null && !typeVariables.contains(simpleName) ? IMPORT_MARK + simpleName + "=" + resolved : resolved;
+        };
+        String importMarkedText = method.group(1) + "(" + parameterTypes(parameters, new TypeNames(markImports, names.isPackage())) + ")";
+        return new TestSignature(method.group(1), text, visible, Set.copyOf(importedNames), wildcardImports, importMarkedText);
     }
 
     /**
@@ -644,7 +648,8 @@ final class AresTestCases {
      * The erasure of a type variable where the method at the offset is declared: its leftmost bound, qualified like a parameter type, or
      * {@code java.lang.Object} without a bound.
      *
-     * @return the qualified erasure; null if the bound is a simple name the file does not resolve, e.g. another type variable or a type of the package
+     * @return the qualified erasure; a bound the file does not resolve, e.g. a type of the package, marked with {@link #UNRESOLVED_TYPE}; null if the bound
+     *         is another type variable
      */
     private static @Nullable String erasure(JavaSourceIndex index, String bound, int offset, Map<String, String> imported, Set<String> typeVariables, Set<String> importedNames) {
         if (bound.isEmpty()) {
@@ -660,7 +665,8 @@ final class AresTestCases {
             importedNames.add(firstName);
             return resolved + bound.substring(firstName.length());
         }
-        return dot >= 0 && isPackageName(index, firstName, offset, typeVariables, importedNames) ? bound : null;
+        // A bound the file does not resolve, e.g. Number of java.lang or a type of the package, stays marked as such, so the erasure still names it.
+        return dot >= 0 && isPackageName(index, firstName, offset, typeVariables, importedNames) ? bound : UNRESOLVED_TYPE + bound;
     }
 
     /**
@@ -688,15 +694,6 @@ final class AresTestCases {
             return null;
         }
         return imported.get(simpleName);
-    }
-
-    /**
-     * @return the packages and types whose members the wildcard imports of the masked source import, sorted, each once: a static one with {@code static}
-     *         before it, e.g. {@code static example.Markers}, since it may import member types as well
-     */
-    private static List<String> wildcardImports(String masked) {
-        return Stream.concat(AresPolicyAnnotations.wildcardImports(masked).stream(), AresPolicyAnnotations.staticWildcardImports(masked).stream().map(type -> "static " + type))
-                .distinct().sorted().toList();
     }
 
     /**
