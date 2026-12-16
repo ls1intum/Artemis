@@ -8,6 +8,7 @@ import { TumAetUiListComponent, TumAetUiListItemDirective } from '@tumaet/ui-ang
 import { TumAetUiMessageComponent } from '@tumaet/ui-angular/message';
 import { TumAetUiToggleSwitchComponent } from '@tumaet/ui-angular/toggle-switch';
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
+import { faCircleInfo } from '@fortawesome/free-solid-svg-icons/faCircleInfo';
 
 @Component({
     selector: 'jhi-quiz-training-settings',
@@ -18,6 +19,7 @@ export class QuizTrainingSettingsComponent implements OnInit {
     quizTrainingApi = inject(QuizTrainingApi);
     alertService = inject(AlertService);
 
+    protected readonly faCircleInfo = faCircleInfo;
     readonly isVisibleInLeaderboard = signal<boolean | undefined>(undefined);
 
     ngOnInit(): void {
