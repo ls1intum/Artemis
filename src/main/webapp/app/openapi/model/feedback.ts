@@ -10,6 +10,7 @@
 
 import type { FeedbackType } from './feedback-type';
 import type { TestCase } from './test-case';
+import type { FeedbackSeverity } from './feedback-severity';
 import type { Visibility } from './visibility';
 import type { GradingInstruction } from './grading-instruction';
 
@@ -25,4 +26,5 @@ export interface Feedback {
     visibility?: Visibility;
     gradingInstruction?: GradingInstruction;
     testCase?: TestCase;
+    severity?: FeedbackSeverity;
 }

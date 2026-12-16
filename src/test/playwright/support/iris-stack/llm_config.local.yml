@@ -5,7 +5,7 @@
 # the mock OpenAI server in this stack. No real model is ever contacted.
 #
 # Notes:
-#   * type: openai_chat on edutelligence/iris HEAD has a native `base_url` field
+#   * type: openai_chat on Pyris has a native `base_url` field
 #     (DirectOpenAIChatModel) that overrides the OpenAI client base URL.
 #   * supports_temperature: false matches the GPT-5-family entries Pyris ships;
 #     the mock ignores params anyway, but this keeps the request shape faithful.

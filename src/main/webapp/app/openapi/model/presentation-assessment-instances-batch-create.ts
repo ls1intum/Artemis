@@ -22,4 +22,5 @@ export interface PresentationAssessmentInstancesBatchCreate {
     meetingLink?: string;
     remark?: string;
     ratings?: Array<PresentationRubricRating>;
+    assessorLogin?: string;
 }

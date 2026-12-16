@@ -301,6 +301,7 @@ model/external-submission-result.ts
 model/feedback-affected-student.ts
 model/feedback-analysis-response.ts
 model/feedback-detail.ts
+model/feedback-severity.ts
 model/feedback-type.ts
 model/feedback.ts
 model/file-upload-exam-submission.ts
@@ -649,6 +650,7 @@ model/upcoming-exam.ts
 model/update-quiz-exercise.ts
 model/user-for-detail.ts
 model/user-for-registration.ts
+model/user-name-and-login.ts
 model/user-name.ts
 model/user-public-info.ts
 model/user-role.ts

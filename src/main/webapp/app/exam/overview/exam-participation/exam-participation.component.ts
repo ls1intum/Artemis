@@ -253,7 +253,9 @@ export class ExamParticipationComponent implements OnInit, OnDestroy, ComponentC
             this.examId.set(parseInt(params['examId'], 10));
             this.testRunId.set(parseInt(params['testRunId'], 10));
             // As a student can have multiple practice exams, the studentExamId is passed as a parameter.
-            const studentExamId = this.route.firstChild?.snapshot.params['studentExamId'];
+            // Read from the snapshot tree, which the router has completed before it emits: the child route of a practice exam that is navigated to has no
+            // snapshot of its own yet when this component is reused for another exam.
+            const studentExamId = this.route.snapshot.firstChild?.params['studentExamId'];
             this.practiceExam.set(!!studentExamId);
             this.studentExamId.set(studentExamId ? parseInt(studentExamId, 10) : undefined!);
             this.loadingExam.set(true);

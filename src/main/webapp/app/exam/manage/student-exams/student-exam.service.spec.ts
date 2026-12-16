@@ -5,7 +5,8 @@ import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { StudentExamWithGradeDTO } from 'app/exam/manage/exam-scores/exam-score-dtos.model';
 import { Course } from 'app/course/shared/entities/course.model';
-import { Exercise } from 'app/exercise/shared/entities/exercise/exercise.model';
+import { Exam } from 'app/exam/shared/entities/exam.model';
+import { Exercise, getCourseFromExercise } from 'app/exercise/shared/entities/exercise/exercise.model';
 import { StudentExam } from 'app/exam/shared/entities/student-exam.model';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -27,6 +28,23 @@ describe('Student Exam Service', () => {
     afterEach(() => {
         httpMock.verify();
         vi.restoreAllMocks();
+    });
+
+    it('should connect the exercises of a found student exam with its exam, so that their course is known', () => {
+        const course = { id: 1, accuracyOfScores: 2 } as Course;
+        const exam = { id: 2, course } as Exam;
+        // the server sends the exercise group without its exam
+        const exercise = { id: 4, exerciseGroup: { id: 5, title: 'Group', isMandatory: true } } as Exercise;
+        const studentExam = { id: 3, exam, exercises: [exercise] } as StudentExam;
+
+        let found: StudentExamWithGradeDTO | undefined;
+        service.find(1, 2, 3).subscribe((result) => (found = result));
+        httpMock.expectOne('/api/exam/courses/1/exams/2/student-exams/3').flush({ studentExam } as StudentExamWithGradeDTO);
+
+        const foundExercise = found!.studentExam!.exercises![0];
+        expect(getCourseFromExercise(foundExercise)).toEqual(course);
+        expect(foundExercise.exerciseGroup).toEqual(expect.objectContaining({ id: 5, title: 'Group', isMandatory: true, exam: expect.objectContaining({ id: 2 }) }));
+        expect(accountService.setAccessRightsForCourse).toHaveBeenCalledWith(expect.objectContaining({ id: 1 }));
     });
 
     it.each([{ exam: { course: { id: 1 } } }, { exam: { course: undefined } }, { exam: undefined }, undefined])(

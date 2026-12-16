@@ -2,7 +2,7 @@
 id: extensions-setup
 title: Setup of Extension Services
 sidebar_label: Extensions Setup
-last_reviewed: 2026-12-14
+last_reviewed: 2026-12-15
 ---
 
 import { CalloutVariant } from '../../src/components/Callout/Callout.types';
@@ -49,29 +49,22 @@ Secrets are kept out of the page: the user name and password and the parameters 
 
 The page shows a version only when the component reports one. Artemis reads the version from the health response of the component:
 
-| Component         | Where the version comes from                            |
-| ----------------- | ------------------------------------------------------- |
-| Database          | the JDBC driver, for example `PostgreSQL 18.7`          |
-| Redis             | `INFO server`                                           |
-| Jenkins           | the `X-Jenkins` response header                         |
-| Hermes            | `versionNumber` in the health response                  |
-| Athena, Pyris     | a top-level `version` (or `versionNumber`) in the health response |
-| Apollon converter | `version` in the health response                        |
+| Component         | Where the version comes from                                                                    |
+| ----------------- | ----------------------------------------------------------------------------------------------- |
+| Database          | the JDBC driver, for example `PostgreSQL 18.7`                                                  |
+| Redis             | `INFO server`                                                                                   |
+| Jenkins           | the `X-Jenkins` response header                                                                 |
+| Hermes            | `versionNumber` in the health response                                                          |
+| Athena, Pyris     | a top-level `version` (or `versionNumber`) in the health response                               |
+| Apollon converter | `version` in the status response of the converter, reported by Apollon servers newer than 5.6.0 |
+| Weaviate          | the `version` of the instance metadata (`/v1/meta`)                                             |
 
 An extension service that should appear with its version only needs to add a top-level `version` string to the JSON of its health endpoint, for example `{"status": "ok", "version": "2.1.0"}`.
 Artemis ignores empty values and values longer than 64 characters. A component that reports nothing is shown without a version.
 
-## EduTelligence Suite
+## Iris and Pyris {/* #edutelligence--iris */}
 
-EduTelligence is a comprehensive suite of AI-powered microservices designed to enhance Artemis with intelligent features. Some of the AI-powered services that integrate with Artemis are now part of this unified suite.
-
-**Compatibility**: EduTelligence maintains compatibility with different versions of Artemis. Please refer to the <a href="https://github.com/ls1intum/edutelligence#-artemis-compatibility">compatibility matrix</a> to ensure you're using compatible versions for optimal integration and functionality.
-
-**Repository**: <a href="https://github.com/ls1intum/edutelligence">github.com/ls1intum/edutelligence</a>
-
-## EduTelligence / Iris
-
-Iris is the AI-powered virtual tutor integrated into Artemis. It is backed by **Pyris**, a FastAPI service from the <a href="https://github.com/ls1intum/edutelligence">EduTelligence</a> suite. The Artemis-side configuration below is all that is required in this file; full Pyris deployment instructions live in the Iris admin documentation.
+Iris is the AI-powered virtual tutor in Artemis. The [Pyris service](https://github.com/ls1intum/Pyris) powers it. Check the [Pyris compatibility matrix](https://github.com/ls1intum/Pyris#artemis-compatibility) before selecting a release.
 
 ### Configure Artemis
 
@@ -100,7 +93,7 @@ artemis:
 
 ### Deploying Pyris and managing Iris
 
-For Pyris deployment and configuration, refer to the <a href="https://ls1intum.github.io/edutelligence/iris/">Iris admin documentation</a>. For the Artemis request, callback, WebSocket, ingestion, search, and memory boundaries, see the [AI Pipelines catalog](../developer/ai-pipelines#iris-and-pyris); service-owned execution and retrieval details are documented in the [Iris pipeline system](https://ls1intum.github.io/edutelligence/iris/docs/developer/pipeline-system) and [Iris RAG pipeline](https://ls1intum.github.io/edutelligence/iris/docs/developer/rag-pipeline).
+The [Pyris deployment guide](https://ls1intum.github.io/Pyris/docs/admin/deployment) explains how to set up Pyris using its `compose/` profiles. The [AI Pipelines catalog](/developer/ai-pipelines#iris-and-pyris) describes Artemis requests, callbacks, WebSocket updates, ingestion, search, and memory. For the service internals, see the [Iris pipeline system](https://ls1intum.github.io/Pyris/docs/developer/pipeline-system) and the [Iris RAG pipeline](https://ls1intum.github.io/Pyris/docs/developer/rag-pipeline).
 
 ### Global search (Weaviate)
 
@@ -108,13 +101,7 @@ Artemis's keyword and semantic search feature (global search) uses Weaviate inde
 
 ## Athena Service
 
-Athena is an EduTelligence assessment service that Artemis uses for configured feedback-suggestion modules and related assessment workflows. To enable Athena, special configuration is required. The [AI Pipelines catalog](../developer/ai-pipelines#athena) describes the Artemis-side selection, forwarding, scheduling, and repository-export boundaries; the [Athena module structure](https://ls1intum.github.io/edutelligence/athena/docs/dev/module/structure/) documents the service-owned module contract.
-
-<Callout variant={CalloutVariant.info}>
-
-Athena is now part of the EduTelligence suite. Please check the <a href="https://github.com/ls1intum/edutelligence#-artemis-compatibility">compatibility matrix</a> to ensure you're using compatible versions of Artemis and EduTelligence.
-
-</Callout>
+[Athena](https://github.com/ls1intum/Athena) provides feedback suggestions for assessment in Artemis. Check the [Athena compatibility matrix](https://github.com/ls1intum/Athena#artemis-compatibility) before following the [Athena Docker setup guide](https://ls1intum.github.io/Athena/docs/dev/run/docker). The [AI Pipelines catalog](/developer/ai-pipelines#athena) describes how Artemis selects modules, forwards requests, schedules work, and exports repository data.
 
 ### Enable Athena
 
@@ -141,7 +128,7 @@ Use a deployment-managed shared secret that is unique to your installation, for 
 Without a secret, Artemis neither sends requests to Athena nor answers its repository requests.
 Under the `prod` profile, Artemis refuses to start with the Athena module enabled when the secret is empty, is one of the example values shipped with Artemis, or starts with `CHANGE_ME`.
 The example environment files under `deployment/docker/artemis/config` carry such a placeholder on purpose.
-For the service-side module layout and decorator contracts, refer to the [Athena module structure](https://ls1intum.github.io/edutelligence/athena/docs/dev/module/structure/).
+For the service-side module layout and decorator contracts, see the [Athena module structure](https://ls1intum.github.io/Athena/docs/dev/module/structure/).
 
 ### Local AI for Athena
 

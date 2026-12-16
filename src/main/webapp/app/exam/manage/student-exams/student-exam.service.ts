@@ -6,6 +6,7 @@ import { AccountService } from 'app/core/auth/account.service';
 import { StudentExamWithGradeDTO } from 'app/exam/manage/exam-scores/exam-score-dtos.model';
 import { hydrate } from 'app/foundation/util/deep-clone.util';
 import { StudentExamOrDTO } from 'app/exam/shared/entities/student-exam-dto.model';
+import { connectExercisesToExam } from 'app/exam/shared/connect-exercises-to-exam.util';
 import { StudentExam as StudentExamEntity } from 'app/exam/shared/entities/student-exam.model';
 
 @Service()
@@ -24,13 +25,16 @@ export class StudentExamService {
             map((studentExamWithGrade) => hydrate(new StudentExamWithGradeDTO(), studentExamWithGrade)),
             tap((studentExamWithGrade) => {
                 this.processStudentExam(studentExamWithGrade.studentExam);
+                if (studentExamWithGrade.studentExam) {
+                    connectExercisesToExam(studentExamWithGrade.studentExam);
+                }
                 this.setAccessRightsForExercises(studentExamWithGrade.studentExam);
             }),
         );
     }
 
     /**
-     * The exercises of a student exam reference neither their course nor their exam, so they get the access rights of the course of the exam, which
+     * The exercises of a student exam come without the access rights of their course, so they get those of the course of the exam, which
      * {@link processStudentExam} set. The instructor's summary of the student exam needs them to decide whether it may follow the results of the exercises.
      */
     private setAccessRightsForExercises(studentExam?: StudentExamEntity) {

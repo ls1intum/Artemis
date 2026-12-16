@@ -24,6 +24,7 @@ import { PresentationRubric } from '../model/presentation-rubric';
 import { PresentationRubricRating } from '../model/presentation-rubric-rating';
 import { PresentationAssessmentInstancesBatchCreate } from '../model/presentation-assessment-instances-batch-create';
 import { PresentationAssessmentInstance } from '../model/presentation-assessment-instance';
+import { UserNameAndLogin } from '../model/user-name-and-login';
 import { PresentationAssessmentInstanceRequest } from '../model/presentation-assessment-instance-request';
 import { appendQueryParam } from './query-params';
 
@@ -156,6 +157,21 @@ export class PresentationAssessmentApi {
     savePresentationAssessmentInstances(courseId: number, assessmentId: number, presentationAssessmentInstancesBatchCreate: PresentationAssessmentInstancesBatchCreate, options?: import('./request-options').RequestOptions): Observable<Array<PresentationAssessmentInstance>> {
         const url = `${this.basePath}/api/assessment/courses/${courseId}/presentation-assessments/${assessmentId}/instances`;
         return this.http.post<Array<PresentationAssessmentInstance>>(url, presentationAssessmentInstancesBatchCreate, options && { ...(options.context !== undefined && { context: options.context }), ...(options.headers !== undefined && { headers: options.headers }) });
+    }
+
+    /**
+     *
+     *
+     * @param courseId
+     * @param searchTerm
+     * @param options the HttpContext and extra headers of this request; a declared header parameter overrides a header of the same name
+     */
+    searchPresentationAssessors(courseId: number, searchTerm: string, options?: import('./request-options').RequestOptions): Observable<Array<UserNameAndLogin>> {
+        const queryParams = new URLSearchParams();
+        appendQueryParam(queryParams, 'searchTerm', searchTerm);
+        const queryString = queryParams.toString();
+        const url = `${this.basePath}/api/assessment/courses/${courseId}/presentation-assessments/assessors${queryString ? `?${queryString}` : ''}`;
+        return this.http.get<Array<UserNameAndLogin>>(url, options && { ...(options.context !== undefined && { context: options.context }), ...(options.headers !== undefined && { headers: options.headers }) });
     }
 
     /**

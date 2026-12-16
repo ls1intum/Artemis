@@ -1,9 +1,9 @@
-// Lint configuration for the TypeScript and JavaScript of the client (src/main/webapp, src/test/javascript and packages/tum-aet-ui).
+// Lint configuration for the TypeScript and JavaScript of the client (src/main/webapp and src/test/javascript).
 // Angular templates are linted by ESLint (eslint.config.mjs), because Oxlint cannot parse them. The two type-aware Angular signal rules
 // run during the type check (supporting_scripts/client/type-check/type-check-client.mjs), which already builds the TypeScript program.
 //
-// Overrides apply in order and a later one wins, as the blocks of an ESLint flat config do. Rules with an `@angular-eslint`, `storybook`
-// or `localRules` prefix run as JavaScript plugins in Oxlint's ESLint-compatible plugin API; every other rule is implemented in Oxlint.
+// Overrides apply in order and a later one wins, as the blocks of an ESLint flat config do. Rules with an `@angular-eslint` or `localRules`
+// prefix run as JavaScript plugins in Oxlint's ESLint-compatible plugin API; every other rule is implemented in Oxlint.
 // Documentation: documentation/docs/developer/guidelines/client-development.mdx ("Formatting, linting and type checks").
 import { defineConfig } from 'oxlint';
 import {
@@ -14,7 +14,6 @@ import {
     noApollonModelValueImports,
     noDirectCloneDeepImports,
     noNgZoneImport,
-    tumAetUiConsumerImportPatterns,
 } from './config/eslint/client-lint-settings.mjs';
 
 // Every client block of `no-restricted-imports` overrides the rule rather than extending it, so it repeats these paths.
@@ -28,24 +27,18 @@ const applicationRestrictedImportPaths = [...baseRestrictedImportPaths, noApollo
 const unusedVariables = { vars: 'all', varsIgnorePattern: '^_', args: 'none', ignoreRestSiblings: true, caughtErrors: 'none' };
 
 const productionTypeScript = {
-    files: ['src/main/webapp/**/*.ts', 'packages/tum-aet-ui/**/*.ts'],
+    files: ['src/main/webapp/**/*.ts'],
     excludeFiles: ['**/*.spec.ts'],
 };
 
 export default defineConfig({
     plugins: ['eslint', 'typescript'],
-    jsPlugins: ['@angular-eslint/eslint-plugin', 'eslint-plugin-storybook', { name: 'localRules', specifier: './config/eslint/rules/index.mjs' }],
+    jsPlugins: ['@angular-eslint/eslint-plugin', { name: 'localRules', specifier: './config/eslint/rules/index.mjs' }],
     // Only the rules listed here run: Oxlint would otherwise enable its whole `correctness` category.
     categories: { correctness: 'off' },
     options: { typeAware: true, reportUnusedDisableDirectives: 'error' },
     env: { builtin: true, es2026: true },
-    ignorePatterns: [
-        'src/main/webapp/app/openapi/**',
-        'src/test/javascript/spec/stub.js',
-        'packages/tum-aet-ui/coverage/**',
-        'packages/tum-aet-ui/dist/**',
-        'packages/tum-aet-ui/dist-pack/**',
-    ],
+    ignorePatterns: ['src/main/webapp/app/openapi/**', 'src/test/javascript/spec/stub.js'],
     // ESLint's recommended rules (eslint.configs.recommended) that Oxlint implements, with the defaults of ESLint 10 where Oxlint's differ. `no-dupe-args` and `no-octal` are left out: both are
     // syntax errors in modules and in TypeScript.
     rules: {
@@ -114,28 +107,7 @@ export default defineConfig({
     },
     overrides: [
         {
-            files: ['packages/tum-aet-ui/**/*.mjs'],
-            globals: { clearTimeout: 'readonly', console: 'readonly', process: 'readonly', setTimeout: 'readonly' },
-        },
-        // The rules of eslint-plugin-storybook's recommended configuration.
-        {
-            files: ['**/*.stories.ts', '**/*.story.ts'],
-            rules: {
-                'storybook/await-interactions': 'error',
-                'storybook/context-in-play-function': 'error',
-                'storybook/default-exports': 'error',
-                'storybook/hierarchy-separator': 'warn',
-                'storybook/no-redundant-story-name': 'warn',
-                'storybook/no-renderer-packages': 'error',
-                'storybook/prefer-pascal-case': 'warn',
-                'storybook/static-csf-properties': 'error',
-                'storybook/story-exports': 'error',
-                'storybook/use-storybook-expect': 'error',
-                'storybook/use-storybook-testing-library': 'error',
-            },
-        },
-        {
-            files: ['src/main/webapp/**/*.ts', 'packages/tum-aet-ui/**/*.ts'],
+            files: ['src/main/webapp/**/*.ts'],
             rules: {
                 // TypeScript reports undefined names itself (TS2304), with the DOM and library types that `no-undef` does not know.
                 'no-undef': 'off',
@@ -211,14 +183,6 @@ export default defineConfig({
                 'localRules/require-chart-accessible-name': 'error',
             },
         },
-        // The specs of TUM AET UI import icons from the package root, as its sources do: the kit is a published package, so it cannot depend on the modules that
-        // the prebuild of this repository generates. The block repeats the other restrictions of the one above, which it overrides.
-        {
-            files: ['packages/tum-aet-ui/**/*.spec.ts'],
-            rules: {
-                'no-restricted-imports': ['error', { paths: [...baseRestrictedImportPaths, ...noDirectCloneDeepImports], patterns: tumAetUiConsumerImportPatterns }],
-            },
-        },
         {
             ...productionTypeScript,
             rules: {
@@ -270,11 +234,11 @@ export default defineConfig({
                 'typescript/no-base-to-string': 'error',
             },
         },
-        // Ban `ngOnChanges` across application, package, and test code. Angular 21 still calls the hook for signal
+        // Ban `ngOnChanges` across application and test code. Angular 21 still calls the hook for signal
         // inputs, so this is a consistency rule. A genuinely unavoidable previous-value or lifecycle-ordering case
         // requires a justified line-level disable; see the client-development guide.
         {
-            files: ['src/main/webapp/app/**/*.ts', 'packages/tum-aet-ui/src/lib/**/*.ts', 'src/test/javascript/**/*.ts'],
+            files: ['src/main/webapp/app/**/*.ts', 'src/test/javascript/**/*.ts'],
             rules: { 'localRules/prefer-signal-reactivity-over-ngonchanges': 'error' },
         },
         // Zoneless correctness: a mutable component/directive field that the template reads must be a signal,
@@ -282,12 +246,12 @@ export default defineConfig({
         // view silently goes stale. Full rationale: documentation/docs/developer/guidelines/client-development.mdx
         // ("Zoneless change detection & signal-based state").
         {
-            files: ['src/main/webapp/app/**/*.ts', 'packages/tum-aet-ui/src/lib/**/*.ts'],
+            files: ['src/main/webapp/app/**/*.ts'],
             excludeFiles: ['**/*.spec.ts'],
             rules: { 'localRules/prefer-signal-template-state': 'error' },
         },
         {
-            files: ['src/main/webapp/**/*.ts', 'packages/tum-aet-ui/src/**/*.ts'],
+            files: ['src/main/webapp/**/*.ts'],
             excludeFiles: ['**/*.spec.ts'],
             rules: { 'localRules/sharing-module-boundary': 'error' },
         },
@@ -363,7 +327,7 @@ export default defineConfig({
         },
         // Test code: legacy Angular decorators are banned here too, so test helpers, stubs and mocks use signal-based APIs.
         {
-            files: ['src/test/javascript/**', 'src/main/webapp/app/**/*.spec.ts', 'packages/tum-aet-ui/src/**/*.spec.ts'],
+            files: ['src/test/javascript/**', 'src/main/webapp/app/**/*.spec.ts'],
             rules: {
                 'localRules/enforce-signal-apis': 'error',
                 'typescript/no-deprecated': 'warn',
@@ -378,43 +342,6 @@ export default defineConfig({
         {
             files: ['src/test/javascript/**/*.ts'],
             rules: { 'no-unused-vars': 'off', 'no-undef': 'off' },
-        },
-        {
-            files: ['packages/tum-aet-ui/src/lib/**/*.ts'],
-            excludeFiles: ['**/*.spec.ts'],
-            rules: {
-                'no-restricted-imports': [
-                    'error',
-                    {
-                        paths: [
-                            ...baseRestrictedImportPaths,
-                            { name: '@tumaet/ui-angular', message: 'Inside TUM AET UI, import from a relative path, not the package entry point.' },
-                        ],
-                        patterns: [
-                            {
-                                group: ['app', 'app/**', 'test', 'test/**', '!storybook/test', 'primeng', 'primeng/**', '@ng-bootstrap/**', 'bootstrap', 'bootstrap/**'],
-                                message: 'TUM AET UI must not depend on Artemis or its application UI frameworks. Move host-specific code to app/shared-ui/tum-aet-ui-integration.',
-                            },
-                            {
-                                group: ['@tumaet/ui-angular/**'],
-                                message: 'Inside TUM AET UI, import from a relative path, not the entry point of a component.',
-                            },
-                        ],
-                    },
-                ],
-                '@angular-eslint/directive-selector': ['error', { type: 'attribute', prefix: 'tumAetUi', style: 'camelCase' }],
-                '@angular-eslint/component-selector': ['error', { type: 'element', prefix: 'tumaet-ui', style: 'kebab-case' }],
-            },
-        },
-        {
-            // Attribute-selector components preserve native element semantics while owning a template
-            // or component-scoped styles, so the element-selector convention does not apply.
-            files: [
-                'packages/tum-aet-ui/src/lib/button/tumaet-ui-button.directive.ts',
-                'packages/tum-aet-ui/src/lib/chart/tumaet-ui-chart-axes.component.ts',
-                'packages/tum-aet-ui/src/lib/table-directive/tumaet-ui-table-sortable-column.component.ts',
-            ],
-            rules: { '@angular-eslint/component-selector': 'off' },
         },
         {
             // Bootstrap class names that code builds, keeps in a map or looks up in the DOM: the template rules cannot see them.
