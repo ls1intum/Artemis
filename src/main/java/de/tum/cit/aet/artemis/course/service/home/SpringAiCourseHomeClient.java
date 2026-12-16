@@ -26,9 +26,9 @@ import io.micrometer.core.instrument.MeterRegistry;
 /** Calls Home's preset with a fixed time limit, no retries, a small output budget and at most four requests at once, without a queue. */
 public final class SpringAiCourseHomeClient implements CourseHomeAiClient {
 
-    static final Duration TIMEOUT = Duration.ofSeconds(3);
+    static final Duration TIMEOUT = Duration.ofSeconds(4);
 
-    static final int MAX_OUTPUT_TOKENS = 160;
+    static final int MAX_OUTPUT_TOKENS = 512;
 
     private final Map<String, Model> models;
 
