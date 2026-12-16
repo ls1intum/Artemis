@@ -76,6 +76,16 @@ public final class TestRepositoryFiles {
     }
 
     /**
+     * @param javaSources the Java sources of the repository by their path relative to its root
+     * @return the analysis of each source; a type of the same package shadows an Ares or JUnit annotation that a wildcard import provides, also when another
+     *         file declares it, so the names are resolved across the whole repository
+     */
+    static List<AresTestSources.Summary> summaries(Map<String, String> javaSources) {
+        Set<String> shadowingTypes = javaSources.values().stream().flatMap(source -> AresTestSources.shadowingTopLevelTypes(source).stream()).collect(Collectors.toSet());
+        return javaSources.entrySet().stream().map(source -> AresTestSources.analyze(source.getKey(), source.getValue(), shadowingTypes)).toList();
+    }
+
+    /**
      * Determines the Security Framework state of a tests repository, as Ares applies it when the tests run. This is the single rule for the state:
      * <ul>
      * <li>{@code UNSUPPORTED} if the repository uses Ares in a way the Security Framework cannot manage reliably, see
@@ -111,9 +121,7 @@ public final class TestRepositoryFiles {
      */
     public static SandboxState evaluate(Map<String, String> javaSources, Set<String> oversized, Function<String, PolicyFileContent> reader, BuildFiles buildFiles) {
         // A type of the same package shadows an Ares or JUnit annotation that a wildcard import provides, also when another file declares it.
-        Set<String> shadowingTypes = javaSources.values().stream().flatMap(source -> AresTestSources.shadowingTopLevelTypes(source).stream()).collect(Collectors.toSet());
-        List<AresTestSources.Summary> summaries = javaSources.entrySet().stream().map(source -> AresTestSources.analyze(source.getKey(), source.getValue(), shadowingTypes))
-                .toList();
+        List<AresTestSources.Summary> summaries = summaries(javaSources);
         List<AresApiUse> aresApiUses = summaries.stream().flatMap(summary -> summary.aresApis().stream().map(api -> new AresApiUse(summary.path(), api)))
                 .sorted(Comparator.comparing(AresApiUse::location).thenComparing(AresApiUse::api)).toList();
         List<AresTestSources.TypeDeclaration> testClasses = testClasses(summaries);
@@ -292,8 +300,8 @@ public final class TestRepositoryFiles {
      */
     public static Map<String, Boolean> annotationStates(Map<String, String> javaSources) {
         Map<String, Boolean> states = new TreeMap<>();
-        javaSources.forEach((path, source) -> AresTestSources.relevantType(AresTestSources.analyze(path, source))
-                .filter(type -> type.policies().size() == 1 && type.policies().getFirst().isEvaluable())
+        // The simple names are resolved like the evaluation resolves them: a type of the same package in another file shadows an Ares or JUnit annotation.
+        summaries(javaSources).forEach(summary -> AresTestSources.relevantType(summary).filter(type -> type.policies().size() == 1 && type.policies().getFirst().isEvaluable())
                 .ifPresent(type -> states.put(type.qualifiedName(), type.policies().getFirst().isActivated())));
         return states;
     }
