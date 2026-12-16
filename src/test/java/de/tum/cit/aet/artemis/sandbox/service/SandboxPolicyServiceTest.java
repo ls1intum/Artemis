@@ -790,6 +790,18 @@ class SandboxPolicyServiceTest {
                 .satisfies(exception -> assertThat(exception.getErrorKey()).isEqualTo("sandboxPolicyUnused"));
         assertThat(pushedHead()).isEqualTo(loaded.baseCommitHash());
         assertThat(readPushed("StressTests.yaml")).isEmpty();
+        // The review refuses it alike, before the instructor confirms the save.
+        assertThatExceptionOfType(BadRequestAlertException.class).isThrownBy(() -> policyService.preview(exercise(), change(loaded, added(unused, List.of()))))
+                .satisfies(exception -> assertThat(exception.getErrorKey()).isEqualTo("sandboxPolicyUnused"));
+    }
+
+    @Test
+    void refusesARemovalListedTwiceUnderTwoSpellingsOfItsPath() {
+        SandboxPoliciesDTO loaded = policyService.getPolicies(exercise());
+        SandboxPolicyChangeDTO twice = new SandboxPolicyChangeDTO(loaded.baseCommitHash(), null, List.of(), List.of("Old.yaml", "./Old.yaml"));
+
+        assertThatExceptionOfType(BadRequestAlertException.class).isThrownBy(() -> policyService.preview(exercise(), twice))
+                .satisfies(exception -> assertThat(exception.getErrorKey()).isEqualTo("sandboxPolicyDuplicate"));
     }
 
     @Test

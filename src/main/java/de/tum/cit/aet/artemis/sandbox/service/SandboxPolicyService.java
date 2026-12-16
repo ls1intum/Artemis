@@ -17,6 +17,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.TreeSet;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
@@ -87,6 +88,9 @@ public class SandboxPolicyService {
 
     /** The action recorded in the commits of the editor, see {@link SandboxTestRepositoryService#ACTION_TRAILER_KEY}. */
     private static final String POLICY_ACTION = "policy";
+
+    /** The refusals of rewriting a test class that depend on its source, which the editor cannot resolve by assigning the tests otherwise. */
+    private static final Set<String> REFUSALS_OF_THE_REWRITE = Set.of("sandboxPolicyWithinPathNotLiteral", "sandboxSourceTooLarge");
 
     /** The trailer of a policy commit that identifies its change, see {@link #fingerprint(SandboxPolicyChangeDTO)}. */
     private static final String CHANGE_TRAILER_KEY = "Sandbox-Policy-Change";
@@ -247,7 +251,7 @@ public class SandboxPolicyService {
         }
         List<VersionCheck> checks = files.stream().filter(file -> file.after() != null).map(file -> checkAgainstVersion(file.path(), file.after(), frameworkVersion)).toList();
         files.addAll(strictAssignments ? PolicyChanges.rewrittenTestClasses(TestRepositoryCommitFiles.javaSources(repository, tree), change)
-                : rewrittenTestClasses(repository, tree, change));
+                : rewrittenTestClasses(repository, tree, change, configured, existingPaths));
         VersionCheck combined = combined(checks);
         return new SandboxPolicyPreviewDTO(files, frameworkVersion, combined.verdict(), combined.problems());
     }
@@ -308,16 +312,28 @@ public class SandboxPolicyService {
 
     /**
      * The test classes whose {@code @Policy} annotations a commit of the change rewrites, before and after, computed like the commit does, so the review shows
-     * them. None while the assignments are invalid: the commit refuses them and reports why.
+     * them. While the sandbox is configured, the preview refuses a rewrite the commit refuses for the source itself, see {@link #REFUSALS_OF_THE_REWRITE}, and
+     * a policy no test would use; for any other invalid assignment, the commit reports why, so the preview shows no rewritten classes.
      */
-    private static List<SandboxPolicyPreviewDTO.FileDTO> rewrittenTestClasses(Repository repository, RevTree tree, SandboxPolicyChangeDTO change) throws IOException {
+    private static List<SandboxPolicyPreviewDTO.FileDTO> rewrittenTestClasses(Repository repository, RevTree tree, SandboxPolicyChangeDTO change, boolean configured,
+            Set<String> existingPaths) throws IOException {
         Map<String, String> javaSources = TestRepositoryCommitFiles.javaSources(repository, tree);
+        List<SandboxPolicyPreviewDTO.FileDTO> rewritten;
         try {
-            return PolicyChanges.rewrittenTestClasses(javaSources, change);
+            rewritten = PolicyChanges.rewrittenTestClasses(javaSources, change);
         }
-        catch (BadRequestAlertException _) {
+        catch (BadRequestAlertException e) {
+            // A refusal that no other edit in the editor resolves, e.g. a withinPath a method annotation cannot copy, is the answer while the sandbox is
+            // configured; an assignment that the editor is still completing, e.g. while it previews a single policy, shows the policy without the classes.
+            if (configured && REFUSALS_OF_THE_REWRITE.contains(e.getErrorKey())) {
+                throw e;
+            }
             return List.of();
         }
+        if (configured) {
+            PolicyChanges.requireUsedPolicies(javaSources, rewritten, change, existingPaths);
+        }
+        return rewritten;
     }
 
     /**
@@ -330,17 +346,18 @@ public class SandboxPolicyService {
      * @return the policies and the sandbox configuration after the commit
      */
     public SandboxPolicySaveResultDTO save(ProgrammingExercise exercise, SandboxPolicyChangeDTO change, User user) {
-        String fingerprint = commit(exercise, change, user, false);
+        Committed committed = commit(exercise, change, user, false);
         // The policies and the configuration are read from the commit of this change, also on a retry, so that a commit someone pushed right after it, e.g. one
-        // that reverts the policy, is not reported as what was saved. A change that wrote nothing new has no commit of its own and is read from the head. The
-        // change is pushed and processed at this point, so a failed read names that: the editor then reads the saved policies again instead of reporting a
-        // failed save.
+        // that reverts the policy, is not reported as what was saved. A change that wrote nothing new has no commit of its own and is read from the commit it
+        // was checked against. The change is pushed and processed at this point, so a failed read names that: the editor then reads the saved policies again
+        // instead of reporting a failed save.
         return readTestRepository(exercise, (repository, head) -> {
             RevCommit commit = head;
-            Optional<String> saved = appliedCommit(repository, head, fingerprint, String.valueOf(change.baseCommitHash()));
-            if (saved.isPresent()) {
+            Optional<String> saved = appliedCommit(repository, head, committed.fingerprint(), String.valueOf(change.baseCommitHash()));
+            ObjectId read = saved.map(ObjectId::fromString).orElse(committed.validated());
+            if (read != null && !read.equals(head)) {
                 try (RevWalk revWalk = new RevWalk(repository)) {
-                    commit = revWalk.parseCommit(ObjectId.fromString(saved.get()));
+                    commit = revWalk.parseCommit(read);
                 }
             }
             return new SandboxPolicySaveResultDTO(policiesAt(repository, commit, exercise.getPackageName()), configurationService.getConfiguration(repository, commit.getTree()));
@@ -359,7 +376,7 @@ public class SandboxPolicyService {
      * @throws ConflictException if the tests repository has another head commit than the one the change was made for, unless the change is saved already
      */
     public String saveAtUnchangedHead(ProgrammingExercise exercise, SandboxPolicyChangeDTO change, User user) {
-        String fingerprint = commit(exercise, change, user, true);
+        String fingerprint = commit(exercise, change, user, true).fingerprint();
         return readTestRepository(exercise, (repository, head) -> {
             Optional<String> applied = appliedCommit(repository, head, fingerprint, String.valueOf(change.baseCommitHash()));
             if (applied.isPresent()) {
@@ -377,9 +394,9 @@ public class SandboxPolicyService {
      * Applies a change to the tests repository in one commit and pushes it, unless the commit of this very request is there already.
      *
      * @param atUnchangedHead whether the change is refused if the tests repository has another head commit than the one the change is based on
-     * @return the fingerprint of the change, which its commit carries
+     * @return the fingerprint of the change, which its commit carries, and the commit it was checked against
      */
-    private String commit(ProgrammingExercise exercise, SandboxPolicyChangeDTO change, User user, boolean atUnchangedHead) {
+    private Committed commit(ProgrammingExercise exercise, SandboxPolicyChangeDTO change, User user, boolean atUnchangedHead) {
         validateJavaExercise(exercise);
         PolicyChangeRules.requireValidChange(change);
         if (change.policies().isEmpty() && change.removedPolicyPaths().isEmpty()) {
@@ -390,8 +407,10 @@ public class SandboxPolicyService {
             throw new BadRequestAlertException("The change does not name the commit the policies were loaded from.", ENTITY_NAME, "sandboxPolicyNoBaseCommit");
         }
         String fingerprint = fingerprint(change);
+        @Nullable
+        ObjectId validated;
         try {
-            applyInCommit(exercise, change, user, atUnchangedHead, fingerprint);
+            validated = applyInCommit(exercise, change, user, atUnchangedHead, fingerprint);
         }
         catch (ConflictException e) {
             if (!atUnchangedHead || !SandboxTestRepositoryService.CONCURRENT_CHANGE_ERROR_KEY.equals(e.getErrorKey())) {
@@ -400,18 +419,33 @@ public class SandboxPolicyService {
             // The push was refused because the head moved while the change was prepared. That can be an earlier send of this very request, e.g. one that
             // timed out in the client and pushed only after this retry checked out the repository. Reading the repository again tells: it either holds the
             // commit of this request, which then counts as saved, or another head, which refuses the change as made for an older repository.
-            applyInCommit(exercise, change, user, atUnchangedHead, fingerprint);
+            validated = applyInCommit(exercise, change, user, atUnchangedHead, fingerprint);
         }
         log.info("User {} changed the security policies {} and removed {} of programming exercise {}", user.getLogin(),
                 change.policies().stream().map(policy -> policy.document().policyPath()).toList(), change.removedPolicyPaths(), exercise.getId());
-        return fingerprint;
+        return new Committed(fingerprint, validated);
     }
 
-    private void applyInCommit(ProgrammingExercise exercise, SandboxPolicyChangeDTO change, User user, boolean atUnchangedHead, String fingerprint) {
+    /**
+     * A change that {@link #commit} saved.
+     *
+     * @param fingerprint the fingerprint of the change, which its commit carries
+     * @param validated   the commit the change was checked against; null for an empty repository
+     */
+    private record Committed(String fingerprint, @Nullable ObjectId validated) {
+    }
+
+    /**
+     * @return the commit the change was checked against, so a change that wrote nothing new answers with what it validated, not with a commit pushed after it;
+     *         null for an empty repository
+     */
+    private @Nullable ObjectId applyInCommit(ProgrammingExercise exercise, SandboxPolicyChangeDTO change, User user, boolean atUnchangedHead, String fingerprint) {
         String baseCommitHash = change.baseCommitHash();
+        AtomicReference<ObjectId> validated = new AtomicReference<>();
         testRepositoryService.commitToTestRepository(exercise, user, commitMessage(change.commitMessage()), POLICY_ACTION, CHANGE_TRAILER + fingerprint + "\n", repository -> {
             try {
                 ObjectId head = repository.resolve(Constants.HEAD);
+                validated.set(head);
                 Optional<String> appliedCommit = head == null ? Optional.empty() : appliedCommit(repository, head, fingerprint, baseCommitHash);
                 if (appliedCommit.isPresent()) {
                     PolicyConflicts.requireStillApplied(repository, appliedCommit.get());
@@ -426,6 +460,7 @@ public class SandboxPolicyService {
             }
             applyChange(repository, change, baseCommitHash);
         });
+        return validated.get();
     }
 
     /**

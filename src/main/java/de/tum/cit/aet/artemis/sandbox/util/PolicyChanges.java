@@ -5,6 +5,7 @@ import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -164,6 +165,12 @@ public final class PolicyChanges {
     public static void apply(Repository repository, String baseCommitHash, SandboxPolicyChangeDTO change, ChangedPaths changedPaths, Map<String, String> rendered,
             Set<String> existingPaths) throws IOException {
         Path root = repository.getLocalPath();
+        // A source the readers skip for its size may use a policy the change renames or deletes, which neither the rewrite nor the final check would see.
+        List<String> unreadable = TestRepositoryCheckout.oversizedPolicySources(root);
+        if (!unreadable.isEmpty()) {
+            throw PolicyChangeRules.refused("These test sources are larger than 1 MiB and are not read, so the policies cannot be changed: " + String.join(", ", unreadable),
+                    "sandboxSourceTooLarge", Map.of("path", unreadable.getFirst()));
+        }
         Map<String, PolicyAssignments.TestClass> testClasses = PolicyAssignments.read(TestRepositoryCheckout.javaSources(root));
         // A policy that no test used before the change, e.g. one that only a class annotation names whose test cases all override it, may stay unused.
         Map<String, List<String>> assignedBefore = PolicyAssignments.entriesByPolicy(testClasses.values());
@@ -175,13 +182,7 @@ public final class PolicyChanges {
         // A vacated path that holds no policy, e.g. a directory or an unrelated YAML file that an annotation named by mistake, keeps what it holds.
         changedPaths.deleted().forEach(path -> TestRepositoryCheckout.deletePolicyFileIfPolicy(root, path));
         rendered.forEach((path, content) -> TestRepositoryCheckout.writePolicy(root, path, content));
-        try {
-            PolicyAssignments.assignTestCases(root, reassigned);
-        }
-        catch (AresPolicyAnnotations.UncopyableWithinPathException e) {
-            throw PolicyChangeRules.withinPathNotCopyable(
-                    reassigned.stream().filter(testClass -> !testClass.methodPolicyPaths().isEmpty()).map(PolicyAssignments.TestClass::qualifiedName).findFirst().orElse(""));
-        }
+        PolicyAssignments.assignTestCases(root, reassigned);
         requireUsedPoliciesAndConfiguration(root, rendered.keySet(), unusedBefore);
     }
 
@@ -204,6 +205,30 @@ public final class PolicyChanges {
         if (after.status() != SandboxStatus.CONFIGURED) {
             throw PolicyChangeRules.refused("The change would leave the sandbox " + after.status() + ", so it was not saved.", "sandboxPolicyBreaksConfiguration",
                     Map.of("status", after.status().name()));
+        }
+    }
+
+    /**
+     * Refuses a change whose written policies no test would use after the rewrite of the annotations, like a commit of it does, so the review never shows a
+     * change that the save refuses for an unused policy. A policy that no test case used before the change may keep having none.
+     *
+     * @param javaSources   the Java sources of the commit the change is based on, by their path
+     * @param rewritten     the test classes the change rewrites, see {@link #rewrittenTestClasses}
+     * @param change        the change
+     * @param existingPaths the paths of the policy files that active annotations point to before the change
+     */
+    public static void requireUsedPolicies(Map<String, String> javaSources, List<SandboxPolicyPreviewDTO.FileDTO> rewritten, SandboxPolicyChangeDTO change,
+            Set<String> existingPaths) {
+        Map<String, List<String>> assignedBefore = PolicyAssignments.entriesByPolicy(PolicyAssignments.read(javaSources).values());
+        Map<String, String> after = new HashMap<>(javaSources);
+        rewritten.forEach(file -> after.put(file.path(), file.after()));
+        Map<String, List<String>> assignedAfter = PolicyAssignments.entriesByPolicy(PolicyAssignments.read(after).values());
+        for (SandboxPolicyChangeDTO.PolicyChangeDTO policy : change.policies()) {
+            String path = PolicyChangeRules.requireValidPolicyPath(policy.document().policyPath());
+            boolean unusedBefore = existingPaths.contains(path) && assignedBefore.getOrDefault(path, List.of()).isEmpty();
+            if (assignedAfter.getOrDefault(path, List.of()).isEmpty() && !unusedBefore) {
+                throw PolicyChangeRules.refused("No test uses the policy " + path + ". Assign at least one test case to it.", "sandboxPolicyUnused", Map.of("path", path));
+            }
         }
     }
 
@@ -241,13 +266,7 @@ public final class PolicyChanges {
         for (PolicyAssignments.TestClass testClass : reassigned) {
             String path = testClass.sourcePath();
             String before = javaSources.get(path);
-            String after;
-            try {
-                after = AresPolicyAnnotations.assign(path, before, testClass.classPolicyPath(), testClass.methodPolicyPaths(), testClass.keptMethods(), shadowingTypes);
-            }
-            catch (AresPolicyAnnotations.UncopyableWithinPathException e) {
-                throw PolicyChangeRules.withinPathNotCopyable(testClass.qualifiedName());
-            }
+            String after = PolicyAssignments.assigned(testClass, before, shadowingTypes);
             if (!after.equals(before)) {
                 files.add(new SandboxPolicyPreviewDTO.FileDTO(path, path, before, after));
             }
