@@ -32,6 +32,7 @@ import org.eclipse.jgit.api.Git;
 import org.eclipse.jgit.api.Status;
 import org.eclipse.jgit.api.errors.TransportException;
 import org.eclipse.jgit.lib.ObjectId;
+import org.eclipse.jgit.lib.RefUpdate;
 import org.eclipse.jgit.revwalk.RevCommit;
 import org.eclipse.jgit.revwalk.RevWalk;
 import org.eclipse.jgit.storage.file.FileRepositoryBuilder;
@@ -938,6 +939,27 @@ class SandboxPolicyServiceTest {
 
         assertThat(policyService.saveAtUnchangedHead(exercise(), unchanged, user)).isEqualTo(loaded.baseCommitHash());
         assertThat(pushedHead()).isNotEqualTo(loaded.baseCommitHash());
+    }
+
+    @Test
+    void aSuggestedChangeWhoseCommitIsGoneAfterItsPushDoesNotNameTheCommitItWasMadeFor() throws Exception {
+        SandboxPoliciesDTO loaded = policyService.getPolicies(exercise());
+        SandboxPolicyChangeDTO change = change(loaded, edited(withFiles(loadedPolicy(loaded), List.of(LOGS)), BOTH_CLASSES));
+        // Someone replaces the history with the commit the change was made for after the push, but before the save reads its commit back.
+        doAnswer(_ -> {
+            try (var repository = new FileRepositoryBuilder().setGitDir(testsRemote.toFile()).setBare().build()) {
+                RefUpdate update = repository.updateRef("refs/heads/main");
+                update.setNewObjectId(ObjectId.fromString(loaded.baseCommitHash()));
+                update.setForceUpdate(true);
+                update.update();
+            }
+            return null;
+        }).when(localVCPushProcessingService).processNewPush(anyString(), any(), any(), any(), any());
+
+        // The commit the change was made for never held it, so the save is reported as saved but not read rather than as that commit.
+        assertThatExceptionOfType(InternalServerErrorAlertException.class).isThrownBy(() -> policyService.saveAtUnchangedHead(exercise(), change, user))
+                .satisfies(exception -> assertThat(exception.getErrorKey()).isEqualTo("sandboxPolicySavedButNotRead"));
+        assertThat(pushedHead()).isEqualTo(loaded.baseCommitHash());
     }
 
     @Test

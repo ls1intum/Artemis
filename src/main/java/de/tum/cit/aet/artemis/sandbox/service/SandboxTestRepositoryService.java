@@ -12,8 +12,8 @@ import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.TreeSet;
+import java.util.function.BiFunction;
 import java.util.function.Consumer;
-import java.util.function.Function;
 import java.util.stream.Stream;
 
 import org.apache.commons.io.FileUtils;
@@ -25,6 +25,7 @@ import org.eclipse.jgit.lib.FileMode;
 import org.eclipse.jgit.lib.ObjectId;
 import org.eclipse.jgit.revwalk.RevCommit;
 import org.eclipse.jgit.revwalk.RevWalk;
+import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.annotation.Conditional;
@@ -172,7 +173,7 @@ public class SandboxTestRepositoryService {
      *                                      refused until the end date of the course is extended
      */
     public SandboxConfigurationDTO changeTestRepository(ProgrammingExercise exercise, User user, String commitMessage, String action, Consumer<Repository> change) {
-        return change(exercise, user, commitMessage, action, "", change, repository -> configurationService.getConfiguration(repository.getLocalPath()));
+        return change(exercise, user, commitMessage, action, "", change, (repository, _) -> configurationService.getConfiguration(repository.getLocalPath()));
     }
 
     /**
@@ -186,19 +187,21 @@ public class SandboxTestRepositoryService {
      * @param action        what the change does, recorded in the commit
      * @param trailers      further trailer lines of the commit, each ending with a line break; empty for none
      * @param change        changes the files of the checkout
+     * @return the hash of the commit the change created; null if the change wrote nothing new, so that no commit was created
      */
-    public void commitToTestRepository(ProgrammingExercise exercise, User user, String commitMessage, String action, String trailers, Consumer<Repository> change) {
-        change(exercise, user, commitMessage, action, trailers, change, _ -> null);
+    public @Nullable String commitToTestRepository(ProgrammingExercise exercise, User user, String commitMessage, String action, String trailers, Consumer<Repository> change) {
+        return change(exercise, user, commitMessage, action, trailers, change, (_, commitHash) -> commitHash);
     }
 
     /**
      * Applies a change to a checkout of the tests repository, commits it and pushes it.
      *
-     * @param afterChange reads what the caller needs from the checkout once the change is pushed, e.g. its configuration
+     * @param afterChange reads what the caller needs from the checkout once the change is pushed, e.g. its configuration, with the hash of the commit the
+     *                        change created, or null if the change wrote nothing new
      * @return what {@code afterChange} read
      */
     private <T> T change(ProgrammingExercise exercise, User user, String commitMessage, String action, String trailers, Consumer<Repository> change,
-            Function<Repository, T> afterChange) {
+            BiFunction<Repository, @Nullable String, T> afterChange) {
         // Like a push to the tests repository, a change is refused once the course has ended, see RepositoryAccessService#checkCourseOpenElseThrow.
         Course course = exercise.getCourseViaExerciseGroupOrCourseMember();
         if (course != null && ExerciseDateService.isCourseEnded(course.getEndDate())) {
@@ -216,15 +219,16 @@ public class SandboxTestRepositoryService {
             change.accept(repository);
             boolean changed = gitService.stageAllChanges(repository);
             requireStagedPolicyFiles(repository);
+            String commitHash = null;
             if (changed) {
                 String allTrailers = "\n\n" + trailers + ACTION_TRAILER + action + "\n" + COMMIT_TRAILER;
-                String commitHash = gitService.commitStagedChanges(repository, commitMessage + allTrailers, user);
+                commitHash = gitService.commitStagedChanges(repository, commitMessage + allTrailers, user);
                 pushAndProcess(exercise, user, repository, branch, commitHash, checkedOutHead);
             }
             else if (checkedOutHead != null) {
                 resumeProcessing(exercise, user, repository, branch, checkedOutHead);
             }
-            return afterChange.apply(repository);
+            return afterChange.apply(repository, commitHash);
         }
         catch (GitAPIException | IOException | UncheckedIOException e) {
             // Writing a file of the checkout throws UncheckedIOException; like a failed push, it leaves nothing pushed.
