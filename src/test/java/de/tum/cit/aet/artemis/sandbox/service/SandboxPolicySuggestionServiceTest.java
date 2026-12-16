@@ -16,6 +16,7 @@ import static org.mockito.Mockito.when;
 import java.time.Duration;
 import java.time.ZonedDateTime;
 import java.util.ArrayDeque;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -43,6 +44,7 @@ import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
 import de.tum.cit.aet.artemis.sandbox.domain.PolicySuggestionAnswer;
 import de.tum.cit.aet.artemis.sandbox.domain.PolicySuggestionFailure;
 import de.tum.cit.aet.artemis.sandbox.domain.PolicySuggestionInput;
+import de.tum.cit.aet.artemis.sandbox.domain.PolicySuggestionInput.TooLargeFiles;
 import de.tum.cit.aet.artemis.sandbox.domain.PolicySuggestionState;
 import de.tum.cit.aet.artemis.sandbox.domain.SandboxStatus;
 import de.tum.cit.aet.artemis.sandbox.dto.SandboxPoliciesDTO;
@@ -56,6 +58,8 @@ import de.tum.cit.aet.artemis.sandbox.dto.SandboxTestStructureDTO;
 class SandboxPolicySuggestionServiceTest {
 
     private static final long EXERCISE_ID = 42L;
+
+    private static final TooLargeFiles NO_TOO_LARGE_FILES = new TooLargeFiles(Set.of(), Set.of(), Set.of());
 
     private static final long COURSE_ID = 7L;
 
@@ -91,8 +95,8 @@ class SandboxPolicySuggestionServiceTest {
         SandboxPoliciesDTO policies = new SandboxPoliciesDTO(BASE_COMMIT, new SandboxPoliciesDTO.CommitDTO(BASE_COMMIT, "Ada", ZonedDateTime.parse("2026-12-01T09:00:00Z")),
                 "2.2.1", false, List.of(), null);
         when(policyService.getSnapshot(exercise))
-                .thenReturn(new SandboxPolicyService.Snapshot(SandboxStatus.CONFIGURED, policies, new SandboxTestStructureDTO(List.of()), Map.of(), null, Set.of()));
-        when(inputService.collect(any(), any())).thenReturn(new PolicySuggestionInput("Sort the numbers.", Map.of(), Map.of(), Map.of(), List.of()));
+                .thenReturn(new SandboxPolicyService.Snapshot(SandboxStatus.CONFIGURED, policies, new SandboxTestStructureDTO(List.of()), Map.of(), null, Set.of(), Set.of()));
+        when(inputService.collect(any(), any())).thenReturn(new PolicySuggestionInput("Sort the numbers.", Map.of(), Map.of(), Map.of(), NO_TOO_LARGE_FILES, List.of()));
         when(inputService.testsHeadCommit(exercise)).thenReturn(Optional.of(BASE_COMMIT));
     }
 
@@ -135,7 +139,7 @@ class SandboxPolicySuggestionServiceTest {
         String[] other = new String[1];
         when(inputService.collect(any(), any())).thenAnswer(_ -> {
             other[0] = anotherSuggestionTakesTheSlot();
-            return new PolicySuggestionInput(null, Map.of(), Map.of(), Map.of(), List.of());
+            return new PolicySuggestionInput(null, Map.of(), Map.of(), Map.of(), NO_TOO_LARGE_FILES, List.of());
         });
 
         service(Runnable::run).start(exercise, COURSE_ID, USER_ID);
@@ -286,7 +290,8 @@ class SandboxPolicySuggestionServiceTest {
                             secondClaimed.countDown();
                         }
                     });
-                    awaitQuietly(secondClaimed);
+                    // The second start waits for the lock of the slot while the first one holds it, so it may not get to claim it meanwhile.
+                    awaitBriefly(secondClaimed);
                 }
             }
         };
@@ -306,10 +311,87 @@ class SandboxPolicySuggestionServiceTest {
         assertThat(suggestions().get(KEY)).isNotNull();
     }
 
+    @Test
+    void aStartWhileARefusedStartPutsThePreviousSuggestionBackKeepsItsOwnTime() throws Exception {
+        String previous = jsonMapper.writeValueAsString(new SandboxPolicySuggestionDTO(PolicySuggestionState.FAILED, ZonedDateTime.now().minusMinutes(30), BASE_COMMIT, false,
+                List.of(), false, List.of(), List.of(), null, List.of(), PolicySuggestionFailure.MODEL_FAILED, List.of()));
+        suggestions().put(KEY, previous);
+        // Another start arrives right after the refused start put the previous suggestion back, before it set the rest of its time.
+        CountDownLatch otherStarted = new CountDownLatch(1);
+        Thread[] other = new Thread[1];
+        DistributedMap<String, String> interleaved = new DelegatingDistributedMap<>(suggestions()) {
+
+            @Override
+            public boolean replace(String key, String expectedValue, String replacementValue) {
+                boolean replaced = super.replace(key, expectedValue, replacementValue);
+                if (replaced && previous.equals(replacementValue)) {
+                    other[0] = Thread.ofVirtual().start(() -> {
+                        try {
+                            serviceWith(this, queued::add).start(exercise, COURSE_ID, USER_ID);
+                        }
+                        finally {
+                            otherStarted.countDown();
+                        }
+                    });
+                    awaitBriefly(otherStarted);
+                }
+                return replaced;
+            }
+        };
+        long before = System.nanoTime();
+
+        assertThatExceptionOfType(ServiceUnavailableAlertException.class).isThrownBy(() -> serviceWith(interleaved, _ -> {
+            throw new TaskRejectedException("The queue is full");
+        }).start(exercise, COURSE_ID, USER_ID));
+        other[0].join();
+
+        // The other start runs, and for its own time, not for the rest of the time of the suggestion that was put back.
+        assertThat(service(queued::add).find(exercise)).hasValueSatisfying(suggestion -> assertThat(suggestion.state()).isEqualTo(PolicySuggestionState.COLLECTING));
+        assertThat(deadlineOf(KEY)).isGreaterThanOrEqualTo(before + Duration.ofHours(2).toNanos());
+    }
+
+    @Test
+    void aStartRenewsTheTimeOfTheSlotBeforeItReplacesThePreviousSuggestion() {
+        String previous = jsonMapper.writeValueAsString(new SandboxPolicySuggestionDTO(PolicySuggestionState.FAILED, ZonedDateTime.now().minusMinutes(110), BASE_COMMIT, false,
+                List.of(), false, List.of(), List.of(), null, List.of(), PolicySuggestionFailure.MODEL_FAILED, List.of()));
+        suggestions().put(KEY, previous, Duration.ofMinutes(10));
+        // The entry would expire if its old time ran out between the replacement and the renewal, so the renewal must come first.
+        List<String> calls = new ArrayList<>();
+        DistributedMap<String, String> recorded = new DelegatingDistributedMap<>(suggestions()) {
+
+            @Override
+            public boolean replace(String key, String expectedValue, String replacementValue) {
+                calls.add("replace");
+                return super.replace(key, expectedValue, replacementValue);
+            }
+
+            @Override
+            public boolean refreshTimeToLive(String key, Duration timeToLive) {
+                calls.add("refresh");
+                return super.refreshTimeToLive(key, timeToLive);
+            }
+        };
+
+        serviceWith(recorded, queued::add).start(exercise, COURSE_ID, USER_ID);
+
+        assertThat(calls).startsWith("refresh", "replace");
+    }
+
     private SandboxPolicySuggestionService serviceWith(DistributedMap<String, String> map, Executor executor) {
         DistributedDataProvider provider = mock(DistributedDataProvider.class);
         when(provider.getExpiringMap(eq("sandboxPolicySuggestions"), any())).thenAnswer(_ -> map);
         return new SandboxPolicySuggestionService(policyService, inputService, modelService, provider, jsonMapper, executor);
+    }
+
+    /** Waits a moment for another thread, which may be held up by a lock this thread holds and then does not get to count down meanwhile. */
+    private static void awaitBriefly(CountDownLatch latch) {
+        try {
+            latch.await(500, TimeUnit.MILLISECONDS);
+        }
+        catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException(e);
+        }
     }
 
     private static void awaitQuietly(CountDownLatch latch) {

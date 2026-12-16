@@ -3,13 +3,16 @@ package de.tum.cit.aet.artemis.sandbox.service;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.ZonedDateTime;
 import java.util.List;
@@ -25,11 +28,14 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 import de.tum.cit.aet.artemis.assessment.domain.Result;
+import de.tum.cit.aet.artemis.assessment.domain.TestCaseFeedback;
 import de.tum.cit.aet.artemis.assessment.repository.ResultRepository;
 import de.tum.cit.aet.artemis.assessment.repository.TestCaseFeedbackRepository;
 import de.tum.cit.aet.artemis.localvc.service.BareGitRepositoryService;
+import de.tum.cit.aet.artemis.localvc.service.GitService;
 import de.tum.cit.aet.artemis.localvc.service.LocalVCRepositoryUri;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
+import de.tum.cit.aet.artemis.programming.domain.ProgrammingExerciseTestCase;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingSubmission;
 import de.tum.cit.aet.artemis.programming.domain.Repository;
 import de.tum.cit.aet.artemis.programming.domain.SolutionProgrammingExerciseParticipation;
@@ -41,6 +47,7 @@ import de.tum.cit.aet.artemis.sandbox.domain.BuildFiles;
 import de.tum.cit.aet.artemis.sandbox.domain.PolicySuggestionBuild;
 import de.tum.cit.aet.artemis.sandbox.domain.PolicySuggestionInput;
 import de.tum.cit.aet.artemis.sandbox.domain.PolicySuggestionInput.BuildOutcome;
+import de.tum.cit.aet.artemis.sandbox.domain.PolicySuggestionInput.TooLargeFiles;
 import de.tum.cit.aet.artemis.sandbox.domain.SandboxStatus;
 
 /**
@@ -68,6 +75,8 @@ class SandboxPolicySuggestionInputServiceTest {
 
     private BuildLogEntryService buildLogEntryService;
 
+    private TestCaseFeedbackRepository testCaseFeedbackRepository;
+
     private SandboxPolicySuggestionInputService service;
 
     private ProgrammingExercise exercise;
@@ -78,16 +87,17 @@ class SandboxPolicySuggestionInputServiceTest {
         resultRepository = mock(ResultRepository.class);
         programmingSubmissionRepository = mock(ProgrammingSubmissionRepository.class);
         buildLogEntryService = mock(BuildLogEntryService.class);
+        testCaseFeedbackRepository = mock(TestCaseFeedbackRepository.class);
         SandboxConfigurationService configurationService = mock(SandboxConfigurationService.class);
         when(configurationService.repositoryBranch(any())).thenReturn(BRANCH);
         service = new SandboxPolicySuggestionInputService(bareGitRepositoryService, configurationService, resultRepository, programmingSubmissionRepository,
-                mock(TestCaseFeedbackRepository.class), buildLogEntryService);
+                testCaseFeedbackRepository, buildLogEntryService);
         exercise = mock(ProgrammingExercise.class);
         when(exercise.getProblemStatement()).thenReturn("Sort the numbers.");
     }
 
     private static SandboxPolicyService.Snapshot snapshot(BuildFiles buildFiles) {
-        return new SandboxPolicyService.Snapshot(SandboxStatus.CONFIGURED, null, null, Map.of("test/SortingTest.java", "class SortingTest {}"), buildFiles, Set.of());
+        return new SandboxPolicyService.Snapshot(SandboxStatus.CONFIGURED, null, null, Map.of("test/SortingTest.java", "class SortingTest {}"), buildFiles, Set.of(), Set.of());
     }
 
     /** @return a bare repository without a commit, as a repository is right after its creation */
@@ -156,6 +166,33 @@ class SandboxPolicySuggestionInputServiceTest {
     }
 
     @Test
+    void namesTheFilesThatAreTooLargeToRead() throws Exception {
+        Path directory = tempDir.resolve("solution");
+        try (Git git = Git.init().setDirectory(directory.toFile()).setInitialBranch(BRANCH).call()) {
+            Files.createDirectories(directory.resolve("src"));
+            Files.writeString(directory.resolve("src/Small.java"), "class Small {}");
+            // Above the limit of a source, which is 1 MiB.
+            String filler = "x".repeat(1024 * 1024);
+            Files.writeString(directory.resolve("src/Large.java"), "/*" + filler + "*/ class Large {}");
+            Files.writeString(directory.resolve("pom.xml"), "<!--" + filler + "--><project/>");
+            git.add().addFilepattern(".").call();
+            GitService.commit(git).setMessage("Add the solution").setAuthor("Instructor", "instructor@example.org").call();
+        }
+        LocalVCRepositoryUri solutionUri = mock(LocalVCRepositoryUri.class);
+        when(exercise.getVcsSolutionRepositoryUri()).thenReturn(solutionUri);
+        Path gitDirectory = directory.resolve(".git");
+        when(bareGitRepositoryService.getBareRepository(eq(solutionUri), anyString(), anyBoolean()))
+                .thenReturn(new Repository(new FileRepositoryBuilder().setGitDir(gitDirectory.toFile()).setup(), gitDirectory, solutionUri));
+        SandboxPolicyService.Snapshot snapshot = new SandboxPolicyService.Snapshot(SandboxStatus.CONFIGURED, null, null, Map.of(), new BuildFiles(null, null),
+                Set.of("build.gradle"), Set.of());
+
+        PolicySuggestionInput input = service.collect(exercise, snapshot);
+
+        assertThat(input.solutionFiles().keySet()).containsExactly("src/Small.java");
+        assertThat(input.tooLarge()).isEqualTo(new TooLargeFiles(Set.of(), Set.of("pom.xml", "src/Large.java"), Set.of("build.gradle")));
+    }
+
+    @Test
     void readsTheBuildAgainIfItsSubmissionWasBuiltAgainMeanwhile() {
         theSolutionHasAFailedBuild();
         // The first read races a rebuild of the submission, whose status and log the submission then keeps.
@@ -171,10 +208,42 @@ class SandboxPolicySuggestionInputServiceTest {
     }
 
     @Test
+    void aFailedStatusOfANewerBuildIsNotTakenForTheResultThatRanTests() {
+        // Grading marks the submission as failed before it saves the result of the new build, so the latest result still ran its tests.
+        theSolutionHasAFailedBuild();
+        ProgrammingExerciseTestCase testCase = new ProgrammingExerciseTestCase();
+        testCase.setTestClass("SortingTest");
+        testCase.setTestName("sortsNumbers");
+        TestCaseFeedback passed = new TestCaseFeedback();
+        passed.setTestCase(testCase);
+        passed.setPositive(true);
+        when(testCaseFeedbackRepository.findWithTestCaseAndMessageByResultId(RESULT_ID)).thenReturn(List.of(passed));
+
+        assertThat(service.collect(exercise, snapshot(new BuildFiles(null, null))).builds().getLast()).isEqualTo(BuildOutcome.none(PolicySuggestionBuild.SOLUTION));
+        // Each of the three reads finds the same mix.
+        verify(programmingSubmissionRepository, times(3)).findByResultId(RESULT_ID);
+        verify(buildLogEntryService, never()).getBuildLogs(any(), anyLong());
+    }
+
+    @Test
+    void aFailedResultKeepsItsLogAndFailureWhenTheSubmissionWasMarkedForANewerBuild() {
+        // Grading marks the submission as not failed before it saves the result of the new build; the log stored for the result still tells the failure.
+        theSolutionHasAFailedBuild();
+        ProgrammingSubmission submission = programmingSubmissionRepository.findByResultId(RESULT_ID).orElseThrow();
+        submission.setBuildFailed(false);
+        when(buildLogEntryService.getBuildLogs(submission, RESULT_ID)).thenReturn(List.of(new BuildLogEntry(ZonedDateTime.now(), "error: cannot find symbol")));
+
+        BuildOutcome solution = service.collect(exercise, snapshot(new BuildFiles(null, null))).builds().getLast();
+
+        assertThat(solution.buildFailed()).isTrue();
+        assertThat(solution.logTail()).isEqualTo("error: cannot find symbol");
+    }
+
+    @Test
     void aFailedBuildKeepsTheEndOfItsLog() {
         theSolutionHasAFailedBuild();
         List<BuildLogEntry> log = IntStream.rangeClosed(1, 100).mapToObj(line -> new BuildLogEntry(ZonedDateTime.now(), "line " + line)).toList();
-        when(buildLogEntryService.getLatestBuildLogs(any())).thenReturn(log);
+        when(buildLogEntryService.getBuildLogs(any(), eq(RESULT_ID))).thenReturn(log);
 
         BuildOutcome solution = service.collect(exercise, snapshot(new BuildFiles(null, null))).builds().getLast();
 
@@ -189,14 +258,14 @@ class SandboxPolicySuggestionInputServiceTest {
     @Test
     void aFailedBuildWithoutAReadableLogIsStillReportedAsFailed() {
         theSolutionHasAFailedBuild();
-        when(buildLogEntryService.getLatestBuildLogs(any())).thenReturn(List.of());
+        when(buildLogEntryService.getBuildLogs(any(), eq(RESULT_ID))).thenReturn(List.of());
 
         BuildOutcome withoutLog = service.collect(exercise, snapshot(new BuildFiles(null, null))).builds().getLast();
 
         assertThat(withoutLog.buildFailed()).isTrue();
         assertThat(withoutLog.logTail()).isNull();
 
-        when(buildLogEntryService.getLatestBuildLogs(any())).thenThrow(new IllegalStateException("The build log is gone"));
+        when(buildLogEntryService.getBuildLogs(any(), eq(RESULT_ID))).thenThrow(new IllegalStateException("The build log is gone"));
 
         BuildOutcome withUnreadableLog = service.collect(exercise, snapshot(new BuildFiles(null, null))).builds().getLast();
 
