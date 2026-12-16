@@ -15,6 +15,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import java.io.IOException;
@@ -62,6 +63,7 @@ import de.tum.cit.aet.artemis.localvc.service.BareGitRepositoryService;
 import de.tum.cit.aet.artemis.localvc.service.GitService;
 import de.tum.cit.aet.artemis.localvc.service.LocalVCPushProcessingService;
 import de.tum.cit.aet.artemis.localvc.service.LocalVCRepositoryUri;
+import de.tum.cit.aet.artemis.localvc.service.StagedContentValidator;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExerciseBuildConfig;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingLanguage;
@@ -185,6 +187,9 @@ class SandboxPolicyServiceTest {
 
     private SandboxPolicyService policyService;
 
+    /** The size that the files of the tests repository may add up to, see {@link BareGitRepositoryService#getMaxRepositorySizeBytes}. */
+    private long maxRepositorySizeBytes = Long.MAX_VALUE;
+
     private final User user = new User();
 
     @BeforeEach
@@ -247,6 +252,8 @@ class SandboxPolicyServiceTest {
             doThrow(new IOException("The pack file is unreadable")).when(unreadable).resolve(anyString());
             return unreadable;
         });
+
+        when(bareGitRepositoryService.getMaxRepositorySizeBytes(any(Repository.class))).thenAnswer(_ -> maxRepositorySizeBytes);
 
         TempFileUtilService tempFileUtilService = mock(TempFileUtilService.class);
         when(tempFileUtilService.createTempDirectory(anyString())).thenAnswer(call -> newDirectory(call.getArgument(0, String.class)));
@@ -354,6 +361,21 @@ class SandboxPolicyServiceTest {
     private String pushedObjectId(String path) throws IOException {
         try (var repository = new FileRepositoryBuilder().setGitDir(testsRemote.toFile()).setBare().build()) {
             return repository.resolve("refs/heads/main:" + path).name();
+        }
+    }
+
+    /** @return the size of the files at the head of the tests repository, as {@link StagedContentValidator} adds them up */
+    private long sizeOfFilesAtHead() throws IOException {
+        try (var repository = new FileRepositoryBuilder().setGitDir(testsRemote.toFile()).setBare().build();
+                RevWalk revWalk = new RevWalk(repository);
+                TreeWalk treeWalk = new TreeWalk(repository)) {
+            treeWalk.addTree(revWalk.parseCommit(repository.resolve("refs/heads/main")).getTree());
+            treeWalk.setRecursive(true);
+            long size = 0;
+            while (treeWalk.next()) {
+                size += repository.getObjectDatabase().open(treeWalk.getObjectId(0)).getSize();
+            }
+            return size;
         }
     }
 
@@ -1177,6 +1199,21 @@ class SandboxPolicyServiceTest {
         assertThatExceptionOfType(ConflictException.class).isThrownBy(() -> policyService.save(exercise(), change, user))
                 .satisfies(exception -> assertThat(exception.getErrorKey()).isEqualTo("sandboxPolicyChanged"));
         assertThat(pushedHead()).isEqualTo(headBefore);
+    }
+
+    @Test
+    void refusesAChangeThatMakesTheTestsRepositoryLargerThanItsLimit() throws Exception {
+        SandboxPoliciesDTO loaded = policyService.getPolicies(exercise());
+        // The repository may not grow at all; a policy with one more file permission makes it larger.
+        maxRepositorySizeBytes = sizeOfFilesAtHead();
+        SandboxPolicyDocumentDTO larger = withFiles(loadedPolicy(loaded), List.of(LOGS));
+        String headBefore = pushedHead();
+
+        assertThatExceptionOfType(BadRequestAlertException.class)
+                .isThrownBy(() -> policyService.save(exercise(), change(loaded, edited(larger, loaded.policies().getFirst().assignedTests())), user))
+                .satisfies(exception -> assertThat(exception.getErrorKey()).startsWith(StagedContentValidator.ERROR_KEY));
+        assertThat(pushedHead()).isEqualTo(headBefore);
+        verifyNoInteractions(localVCPushProcessingService);
     }
 
     @Test
