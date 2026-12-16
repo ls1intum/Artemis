@@ -16,9 +16,8 @@ jobs:
     # covered post-merge by the develop/main push. (The repo's "require approval for fork PRs"
     # setting is the complementary control for the self-hosted jobs that cannot exclude forks.)
     if: >-
-      (github.event_name != 'pull_request' ||
-       github.event.pull_request.head.repo.full_name == github.repository) &&
-      (github.event_name != 'release' || !startsWith(github.event.release.tag_name, '@tumaet/'))
+      github.event_name != 'pull_request' ||
+      github.event.pull_request.head.repo.full_name == github.repository
     runs-on: [self-hosted, ase-large-android-sdk-34]
     timeout-minutes: 60
     permissions:
