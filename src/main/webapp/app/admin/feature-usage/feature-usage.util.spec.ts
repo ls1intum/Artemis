@@ -305,6 +305,15 @@ describe('feature usage utilities', () => {
             expect(changes.declining.map((entry) => entry.feature)).toEqual(['QUIZ_LIVE']);
         });
 
+        it('should apply the percentage threshold before rounding', () => {
+            const almost = feature('FILE_UPLOAD', 'COMMUNICATION', { viewCount: 219, previousUseCount: 200 });
+            const enough = feature('FAQ', 'COMMUNICATION', { viewCount: 220, previousUseCount: 200 });
+
+            // 9.5 percent displays as 10, but is below the threshold
+            expect(biggestChanges([almost], 4).growing).toEqual([]);
+            expect(biggestChanges([enough], 4).growing.map((entry) => entry.feature)).toEqual(['FAQ']);
+        });
+
         it('should not call a feature that dropped to nothing declining, because it stopped', () => {
             expect(biggestChanges([stopped], 4).declining).toEqual([]);
         });

@@ -132,6 +132,12 @@
                     No usage at all was recorded in this period. If the server was running, tracking may be switched off.
                 </p>
             </div>
+            <!-- Use that fell to nothing is the strongest form of stopping, so it is named even though the rest is left out. -->
+            <!-- The most urgent finding: something people used and then stopped using. -->
+            <div th:if="${digest.isEmpty() and !digest.stopped().isEmpty()}" class="callout">
+                <strong th:text="#{email.featureUsageDigest.stoppedTitle}">Stopped:</strong>
+                <th:block th:each="change, iteration : ${digest.stopped()}"><span th:text="#{${'email.featureUsageDigest.feature.' + change.feature().name()}}">Quiz training</span> <span class="caveat" th:text="#{email.featureUsageDigest.wasUses(${change.previousUseCount()})}">(was 0 uses)</span><span th:unless="${iteration.last}">, </span></th:block>
+            </div>
 
             <div th:unless="${digest.isEmpty()}">
                 <table class="stats">

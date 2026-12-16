@@ -204,6 +204,18 @@ describe('FeatureUsageComponent', () => {
         expect(fixture.nativeElement.querySelector('[data-testid="status-filter"]')).toBeNull();
     });
 
+    it('should clear a search and an area left over from the lists when jumping to the features nobody used', () => {
+        fixture.detectChanges();
+        component.searchTerm.set('faq');
+        component.selectedArea.set('COMMUNICATION');
+
+        component.showNotUsed();
+
+        expect(component.searchTerm()).toBe('');
+        expect(component.selectedArea()).toBe('');
+        expect(component.visibleFeatures().map((entry) => entry.feature)).toEqual([variants.feature]);
+    });
+
     it('should jump from the overview to the features nobody used', () => {
         fixture.detectChanges();
 

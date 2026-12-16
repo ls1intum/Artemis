@@ -132,8 +132,13 @@ export class FeatureUsageComponent implements OnInit {
         }
     }
 
-    /** Opens the table on the features nobody used, which the overview only sketches. */
+    /**
+     * Opens the table on the features nobody used, which the overview only sketches. A search or an area left over from
+     * earlier would hide features the overview just listed, so both are cleared. The period and the role stay.
+     */
     showNotUsed(): void {
+        this.searchTerm.set('');
+        this.selectedArea.set(ALL_AREAS);
         this.statusFilter.set(FeatureStatusFilter.NOT_USED);
         this.activeTab.set(TAB_FEATURES);
     }

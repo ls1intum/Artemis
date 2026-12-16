@@ -125,8 +125,8 @@ public class FeatureUsageDigestService {
         if (Math.max(change.useCount(), change.previousUseCount()) < MIN_USES_FOR_CHANGE) {
             return false;
         }
-        Long percent = change.changePercent();
-        return percent == null || Math.abs(percent) >= MIN_CHANGE_PERCENT;
+        // Compared unrounded: 219 against 200 is 9.5 percent, which the displayed 10 must not let through
+        return change.previousUseCount() == 0 || Math.abs(change.difference()) * 100 >= MIN_CHANGE_PERCENT * change.previousUseCount();
     }
 
     private static FeatureUsageAreaSummaryDTO summarize(ProductArea area, List<UserFeatureUsageDTO> features) {

@@ -136,6 +136,16 @@ class FeatureUsageDigestServiceTest {
     }
 
     @Test
+    void shouldApplyTheChangeThresholdBeforeRounding() {
+        // 219 against 200 is 9.5 percent, which displays as 10 but is below the threshold; 220 against 200 is exactly 10
+        givenOverview(Map.of(UserFeature.PROGRAMMING_ONLINE_EDITOR, used(219, 0, 0).after(200), UserFeature.QUIZ_LIVE, used(220, 0, 0).after(200)));
+
+        FeatureUsageDigestDTO digest = service.buildWeeklyDigest();
+
+        assertThat(digest.risers()).extracting(FeatureUsageFeatureChangeDTO::feature).containsExactly(UserFeature.QUIZ_LIVE);
+    }
+
+    @Test
     void shouldCompareEachAreaAgainstTheWindowBefore() {
         givenOverview(Map.of(UserFeature.PROGRAMMING_ONLINE_EDITOR, used(150, 0, 0).after(80), UserFeature.PROGRAMMING_RESULTS, used(0, 0, 0).after(20)));
 

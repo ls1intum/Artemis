@@ -263,8 +263,8 @@ function isNoticeable(feature: UserFeatureUsage): boolean {
     if (Math.max(current, previous) < MIN_USES_FOR_CHANGE) {
         return false;
     }
-    const percent = percentChange(current, previous);
-    return percent === undefined || Math.abs(percent) >= MIN_CHANGE_PERCENT;
+    // Compared unrounded: 219 against 200 is 9.5 percent, which the displayed 10 must not let through
+    return previous === 0 || Math.abs(current - previous) * 100 >= MIN_CHANGE_PERCENT * previous;
 }
 
 /**

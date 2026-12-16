@@ -654,6 +654,17 @@ class MailServiceEmailIntegrationTest extends AbstractSpringIntegrationIndepende
     }
 
     @Test
+    void featureUsageDigestEmail_shouldStillNameWhatStoppedWhenNothingWasUsedAtAll() throws Exception {
+        var digest = new FeatureUsageDigestDTO(7, LocalDate.of(2026, 2, 10), LocalDate.of(2026, 2, 16), 0, 300, 60, 0, 12, 60, true, Instant.parse("2026-01-01T00:00:00Z"),
+                List.of(), 0, List.of(), List.of(), List.of(new FeatureUsageFeatureChangeDTO(UserFeature.EXAM_TAKE, ProductArea.EXAMS, 0, 120)), 0, List.of());
+
+        testMailService.sendFeatureUsageDigestEmail(MailRecipientDTO.from(recipient), digest);
+
+        String body = getDeliveredEmailBody();
+        assertThat(body).contains("No usage at all was recorded").contains("Stopped, although used in the period before").contains("Take an exam");
+    }
+
+    @Test
     void featureUsageDigestEmail_shouldOmitTheChangeWhenThereIsNoPreviousData() throws Exception {
         var area = new FeatureUsageAreaSummaryDTO(ProductArea.PROGRAMMING, 1500, 0, 10, 13);
         var digest = new FeatureUsageDigestDTO(7, LocalDate.of(2026, 2, 10), LocalDate.of(2026, 2, 16), 1500, 0, 60, 40, 40, 20, false, null, List.of(area), 0, List.of(),
