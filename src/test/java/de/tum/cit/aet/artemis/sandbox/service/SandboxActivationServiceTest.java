@@ -25,6 +25,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.time.ZonedDateTime;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
@@ -71,12 +72,14 @@ import org.yaml.snakeyaml.Yaml;
 import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.buildagent.dto.BuildConfig;
 import de.tum.cit.aet.artemis.buildagent.dto.BuildJobQueueItem;
+import de.tum.cit.aet.artemis.core.exception.AccessForbiddenException;
 import de.tum.cit.aet.artemis.core.exception.BadRequestAlertException;
 import de.tum.cit.aet.artemis.core.exception.ConflictException;
 import de.tum.cit.aet.artemis.core.exception.InternalServerErrorAlertException;
 import de.tum.cit.aet.artemis.core.service.ResourceLoaderService;
 import de.tum.cit.aet.artemis.core.service.TempFileUtilService;
 import de.tum.cit.aet.artemis.core.service.distributed.local.LocalDataProviderService;
+import de.tum.cit.aet.artemis.course.domain.Course;
 import de.tum.cit.aet.artemis.localci.repository.BuildJobRepository;
 import de.tum.cit.aet.artemis.localci.service.DistributedDataAccessService;
 import de.tum.cit.aet.artemis.localvc.service.BareGitRepositoryService;
@@ -1282,6 +1285,50 @@ class SandboxActivationServiceTest {
         verify(localVCPushProcessingService, times(1)).processNewPush(anyString(), any(Repository.class), any(), any(), any());
     }
 
+    @Test
+    void theSandboxIsNotChangedAfterTheCourseEnded() throws Exception {
+        ProgrammingExercise exercise = exercise(ProgrammingLanguage.JAVA);
+        Course course = new Course();
+        course.setEndDate(ZonedDateTime.now().minusDays(1));
+        when(exercise.getCourseViaExerciseGroupOrCourseMember()).thenReturn(course);
+        String head = pushedHead();
+
+        // Like a push to the tests repository, the change is refused until the end date of the course is extended.
+        assertThatExceptionOfType(AccessForbiddenException.class).isThrownBy(() -> activationService.deactivate(exercise, user));
+        assertThat(pushedHead()).isEqualTo(head);
+        verifyNoInteractions(localVCPushProcessingService);
+
+        course.setEndDate(ZonedDateTime.now().plusDays(1));
+        assertThat(activationService.deactivate(exercise, user).status()).isEqualTo(SandboxStatus.INACTIVE);
+    }
+
+    @Test
+    void aChangeWhoseBuildLocalCiSkippedIsProcessedAgainOnRetry() throws Exception {
+        DistributedDataAccessService queue = mock(DistributedDataAccessService.class);
+        distributedDataAccess = Optional.of(queue);
+        activationService = createService("2.3.0", "2.2.1").activation();
+        ProgrammingExercise exercise = exercise(ProgrammingLanguage.JAVA);
+        // The processing returns, but LocalCI skipped the build, e.g. because the head of the solution repository was not available, so no job was queued.
+        doNothing().when(localVCPushProcessingService).processNewPush(anyString(), any(Repository.class), any(), any(), any());
+        when(queue.getQueuedJobsForParticipation(SOLUTION_PARTICIPATION_ID)).thenReturn(List.of());
+        when(queue.getProcessingJobsForParticipation(SOLUTION_PARTICIPATION_ID)).thenReturn(List.of());
+
+        assertThatExceptionOfType(InternalServerErrorAlertException.class).isThrownBy(() -> activationService.deactivate(exercise, user))
+                .matches(exception -> "sandboxProcessingFailed".equals(exception.getErrorKey()));
+
+        // The retry starts the builds of the saved change, which LocalCI now queues.
+        doAnswer(call -> {
+            BuildJobQueueItem queued = mock(BuildJobQueueItem.class);
+            when(queued.buildConfig()).thenReturn(mock(BuildConfig.class));
+            when(queued.buildConfig().commitHashToBuild()).thenReturn(call.getArgument(0, String.class));
+            when(queue.getQueuedJobsForParticipation(SOLUTION_PARTICIPATION_ID)).thenReturn(List.of(queued));
+            return null;
+        }).when(localVCPushProcessingService).processNewPush(anyString(), any(Repository.class), any(), any(), any());
+        assertThat(activationService.deactivate(exercise, user).status()).isEqualTo(SandboxStatus.INACTIVE);
+        activationService.deactivate(exercise, user);
+        verify(localVCPushProcessingService, times(2)).processNewPush(eq(pushedHead()), any(Repository.class), eq(user), eq(Optional.empty()), eq(Optional.empty()));
+    }
+
     private String pushedHead() throws IOException {
         try (Git git = Git.open(remote.toFile())) {
             return git.getRepository().resolve("refs/heads/main").name();
@@ -1597,6 +1644,26 @@ class SandboxActivationServiceTest {
         try (Repository repository = new Repository(new FileRepositoryBuilder().setGitDir(checkout.resolve(".git").toFile()).setWorkTree(checkout.toFile()).setup(), checkout,
                 mock(LocalVCRepositoryUri.class))) {
             assertThat(TestRepositoryCommitFiles.findPreviousPolicy(repository, TestRepositoryFiles.POLICY_FILE_NAME)).isEmpty();
+        }
+    }
+
+    @Test
+    void anUnreadableHistoryIsReportedInsteadOfHavingNoPreviousPolicy() throws Exception {
+        Path checkout = newDirectory("corrupt-");
+        ObjectId firstCommit;
+        try (Git git = Git.init().setDirectory(checkout.toFile()).setInitialBranch("main").call()) {
+            FileUtils.writeStringToFile(checkout.resolve(TestRepositoryFiles.POLICY_FILE_NAME).toFile(), CUSTOM_POLICY, StandardCharsets.UTF_8);
+            git.add().addFilepattern(".").call();
+            firstCommit = GitService.commit(git).setMessage("Write the policy").call().getId();
+            git.rm().addFilepattern(TestRepositoryFiles.POLICY_FILE_NAME).call();
+            GitService.commit(git).setMessage("Remove the policy").call();
+        }
+        // The commit with the policy is lost, so whether the history has a previous policy is unknown.
+        String name = firstCommit.name();
+        Files.delete(checkout.resolve(".git/objects").resolve(name.substring(0, 2)).resolve(name.substring(2)));
+        try (Repository repository = new Repository(new FileRepositoryBuilder().setGitDir(checkout.resolve(".git").toFile()).setWorkTree(checkout.toFile()).setup(), checkout,
+                mock(LocalVCRepositoryUri.class))) {
+            assertThatExceptionOfType(IOException.class).isThrownBy(() -> TestRepositoryCommitFiles.findPreviousPolicy(repository, TestRepositoryFiles.POLICY_FILE_NAME));
         }
     }
 
