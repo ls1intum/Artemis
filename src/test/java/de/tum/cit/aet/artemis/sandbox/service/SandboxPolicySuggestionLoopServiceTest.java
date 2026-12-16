@@ -28,6 +28,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.Queue;
 import java.util.concurrent.Executor;
+import java.util.concurrent.atomic.AtomicReference;
 
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
@@ -187,6 +188,46 @@ class SandboxPolicySuggestionLoopServiceTest {
     }
 
     @Test
+    void doesNotFinishOnACleanBuildOfAnotherCommit() {
+        // The latest solution build is clean, but it built an older commit; the head has not been built yet.
+        SandboxPolicySuggestionDTO clean = suggestion(PolicySuggestionState.SUCCEEDED, 0, null);
+        List<SandboxPolicySuggestionDTO.BuildDTO> olderBuilds = clean.builds().stream().map(build -> new SandboxPolicySuggestionDTO.BuildDTO(build.build(), build.available(),
+                build.buildFailed(), "a".repeat(40), build.completedAt(), build.testCases(), build.failedTestCases(), build.blockedAccesses(), build.violations())).toList();
+        theSuggestionsAre(
+                new SandboxPolicySuggestionDTO(clean.state(), clean.startedAt(), BASE_COMMIT, false, olderBuilds, false, List.of(), List.of(), null, List.of(), null, List.of()));
+
+        SandboxPolicySuggestionLoopDTO loop = service(Runnable::run).start(exercise, COURSE_ID, user, 3);
+
+        // That build says nothing about the policies of the head, so the application does not report them as enough.
+        assertThat(loop.outcome()).isEqualTo(PolicySuggestionLoopOutcome.NOTHING_TO_ALLOW);
+    }
+
+    @Test
+    void keepsReportingWhileASaveTakesLongerThanAnApplicationMayBeSilent() {
+        theSuggestionsAre(suggestion(PolicySuggestionState.SUCCEEDED, 1, change()));
+        SandboxPolicySuggestionLoopService service = service(Runnable::run);
+        service.useReportCheckInterval(Duration.ofMillis(5));
+        AtomicReference<Optional<SandboxPolicySuggestionLoopDTO>> seenDuringTheSave = new AtomicReference<>();
+        when(policyService.saveAtUnchangedHead(eq(exercise), any(), eq(user))).thenAnswer(_ -> {
+            // The save waits, e.g. for a repository copy of the exercise, for longer than an application may stay silent.
+            ZonedDateTime until = ZonedDateTime.now(clock).plus(SandboxPolicySuggestionLoopService.INTERRUPTED_AFTER).plusMinutes(2);
+            while (ZonedDateTime.now(clock).isBefore(until)) {
+                clock.advance(Duration.ofSeconds(30));
+                Thread.sleep(20);
+            }
+            // Another request reads the application meanwhile.
+            seenDuringTheSave.set(service.find(exercise));
+            return SAVED;
+        });
+        when(inputService.solutionBlocksNothingAt(exercise, SAVED)).thenReturn(true);
+
+        SandboxPolicySuggestionLoopDTO loop = service.start(exercise, COURSE_ID, user, 3);
+
+        assertThat(seenDuringTheSave.get()).hasValueSatisfying(running -> assertThat(running.state()).isEqualTo(PolicySuggestionLoopState.RUNNING));
+        assertThat(loop.outcome()).isEqualTo(PolicySuggestionLoopOutcome.NO_BLOCKED_ACCESS);
+    }
+
+    @Test
     void savesEachChangeWaitsForItsBuildsAndRepeatsUntilNothingIsLeftToAllow() {
         theSuggestionsAre(suggestion(PolicySuggestionState.SUCCEEDED, 2, change()), suggestion(PolicySuggestionState.SUCCEEDED, 1, null));
         when(policyService.saveAtUnchangedHead(eq(exercise), any(), eq(user))).thenReturn("c".repeat(40));
@@ -269,6 +310,8 @@ class SandboxPolicySuggestionLoopServiceTest {
         theSuggestionsAre(suggestion(PolicySuggestionState.SUCCEEDED, 1, change()), suggestion(PolicySuggestionState.SUCCEEDED, 0, null));
         when(policyService.saveAtUnchangedHead(eq(exercise), any(), eq(user)))
                 .thenThrow(new ConflictException("An exercise save is running", "hyperionExerciseGeneration", "exerciseSaveRunning")).thenReturn("c".repeat(40));
+        // The builds of the saved commit show no blocked access.
+        when(inputService.solutionBlocksNothingAt(exercise, "c".repeat(40))).thenReturn(true);
 
         SandboxPolicySuggestionLoopDTO loop = service(Runnable::run).start(exercise, COURSE_ID, user, 3);
 
@@ -722,7 +765,8 @@ class SandboxPolicySuggestionLoopServiceTest {
 
         private final Instant start;
 
-        private Instant now;
+        // A report thread reads it while the thread of a save advances it.
+        private volatile Instant now;
 
         private MutableClock(Instant start) {
             this.start = start;

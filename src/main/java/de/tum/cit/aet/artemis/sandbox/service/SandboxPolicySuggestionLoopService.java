@@ -10,6 +10,8 @@ import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.Executor;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.Supplier;
 
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
@@ -137,6 +139,9 @@ public class SandboxPolicySuggestionLoopService {
 
     private Pause pause = duration -> Thread.sleep(duration);
 
+    /** How often a report during a save looks whether the next {@link #HEARTBEAT} is due. */
+    private Duration reportCheckInterval = POLL_INTERVAL;
+
     public SandboxPolicySuggestionLoopService(SandboxPolicySuggestionService suggestionService, SandboxPolicyService policyService,
             SandboxPolicySuggestionInputService inputService, ProgrammingExerciseMutationGuardService mutationGuard, DistributedDataProvider distributedDataProvider,
             JsonMapper jsonMapper, @Qualifier(SandboxPolicySuggestionConfiguration.LOOP_EXECUTOR) Executor executor) {
@@ -165,6 +170,15 @@ public class SandboxPolicySuggestionLoopService {
     void useClockAndPause(Clock clock, Pause pause) {
         this.clock = clock;
         this.pause = pause;
+    }
+
+    /**
+     * Lets a test look more often whether a report is due while a save runs, see {@link #whileReporting}.
+     *
+     * @param interval how long the reports wait between two looks
+     */
+    void useReportCheckInterval(Duration interval) {
+        this.reportCheckInterval = interval;
     }
 
     /**
@@ -515,7 +529,7 @@ public class SandboxPolicySuggestionLoopService {
             try (var _ = mutationGuard.claimExternalMutation(run.exercise.getId())) {
                 // Claiming the exercise may take a while, during which a request to stop may arrive.
                 requireOwnership(run);
-                return Optional.ofNullable(policyService.saveAtUnchangedHead(run.exercise, named, run.user));
+                return Optional.ofNullable(whileReporting(run, () -> policyService.saveAtUnchangedHead(run.exercise, named, run.user)));
             }
             catch (ConflictException e) {
                 if (!EXERCISE_SAVE_RUNNING.equals(e.getErrorKey()) || attempt == SAVE_ATTEMPTS) {
@@ -533,6 +547,59 @@ public class SandboxPolicySuggestionLoopService {
                 run.resumedSave = true;
             }
             waitAWhile(run);
+        }
+    }
+
+    /**
+     * Runs a step that does not return to the application for a while, e.g. a save that waits for a repository copy of the exercise, while another thread keeps
+     * storing its state every {@link #HEARTBEAT}. Otherwise a save that takes longer than {@link #INTERRUPTED_AFTER} lets the application count as
+     * interrupted, and the application loses its slot although its save goes on. The reports end with the step; a request to stop or a lost slot that a
+     * report finds is taken up once the step returned, like after any other step.
+     *
+     * @return what the step returned
+     */
+    private <T> T whileReporting(Run run, Supplier<T> step) {
+        AtomicBoolean done = new AtomicBoolean();
+        Thread reports = Thread.ofVirtual().name("sandbox-policy-loop-report-" + run.key).start(() -> {
+            try {
+                while (!done.get()) {
+                    Thread.sleep(reportCheckInterval);
+                    if (!done.get() && !ZonedDateTime.now(clock).isBefore(run.reportedAt.plus(HEARTBEAT))) {
+                        store(run, run.step);
+                    }
+                }
+            }
+            catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+            catch (StopRequestedException | SupersededException e) {
+                // The application takes this up itself once the step returned, see requireOwnership.
+                log.debug("The reports of the automatic application for programming exercise {} ended: {}", run.exercise.getId(), e.getClass().getSimpleName());
+            }
+        });
+        try {
+            return step.get();
+        }
+        finally {
+            done.set(true);
+            reports.interrupt();
+            awaitEnd(reports);
+        }
+    }
+
+    /** Waits until the thread has ended, also if the waiting thread is interrupted meanwhile, whose interruption is then kept. */
+    private static void awaitEnd(Thread thread) {
+        boolean interrupted = false;
+        while (thread.isAlive()) {
+            try {
+                thread.join();
+            }
+            catch (InterruptedException e) {
+                interrupted = true;
+            }
+        }
+        if (interrupted) {
+            Thread.currentThread().interrupt();
         }
     }
 
@@ -567,12 +634,13 @@ public class SandboxPolicySuggestionLoopService {
     }
 
     /**
-     * Whether the latest solution build that the suggestion read ran tests, so that its blocked accesses say something. A build that only compiled, without a
-     * test result, does not count.
+     * Whether the latest solution build that the suggestion read ran the tests of the commit the suggestion is made for, so that its blocked accesses say
+     * something about the policies of that commit. A build that only compiled, without a test result, does not count, and neither does one of another
+     * commit, e.g. a clean build of an older commit while the head has not been built yet; the suggestion may still read it to learn from it.
      */
     private static boolean solutionRanTests(SandboxPolicySuggestionDTO suggestion) {
-        return suggestion.builds().stream()
-                .anyMatch(build -> build.build() == PolicySuggestionBuild.SOLUTION && build.available() && !build.buildFailed() && build.testCases() > 0);
+        return suggestion.builds().stream().anyMatch(build -> build.build() == PolicySuggestionBuild.SOLUTION && build.available() && !build.buildFailed() && build.testCases() > 0
+                && build.commitHash() != null && build.commitHash().equals(suggestion.baseCommitHash()));
     }
 
     private static int blockedInSolution(SandboxPolicySuggestionDTO suggestion) {
