@@ -44,6 +44,9 @@ public final class AresAgentDetection {
 
     private static final Pattern IDENTIFIER = Pattern.compile("[A-Za-z_]\\w*+");
 
+    /** A compound assignment other than {@code +=} right after a name, e.g. {@code -=} or {@code ?=}, which may remove or replace what the name holds. */
+    private static final Pattern REMOVES_VALUE = Pattern.compile("\\s*+(?:[-*/%&|^?]|\\*\\*|<<|>>>?)=(?!=)");
+
     /** The accesses that take the file of a file collection, e.g. {@code .singleFile.absolutePath}, and nothing else. */
     private static final String FILE_ACCESSES = "(?:\\s*+\\.\\s*+(?:singleFile|asPath|absolutePath|path|asFile|get(?:SingleFile|AsPath|AbsolutePath|Path|AsFile)?\\s*+\\(\\s*+\\)))*+";
 
@@ -954,6 +957,10 @@ public final class AresAgentDetection {
                 return false;
             }
             String statement = statementAfter(code, identifier.end());
+            // A compound assignment other than +=, e.g. agentJar -= configurations.aresAgent, may remove the file again.
+            if (REMOVES_VALUE.matcher(statement).lookingAt()) {
+                return false;
+            }
             Matcher assignment = TAKES_VALUE.matcher(statement);
             // An empty file collection, e.g. "def agentJar = files()", only gets its content from the next statements.
             if (assignment.lookingAt() && !EMPTY_COLLECTION.matcher(statement).matches()) {

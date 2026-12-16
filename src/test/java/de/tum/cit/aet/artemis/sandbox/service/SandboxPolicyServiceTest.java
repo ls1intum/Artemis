@@ -64,6 +64,7 @@ import de.tum.cit.aet.artemis.localvc.service.LocalVCRepositoryUri;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExerciseBuildConfig;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingLanguage;
+import de.tum.cit.aet.artemis.programming.domain.ProjectType;
 import de.tum.cit.aet.artemis.programming.domain.Repository;
 import de.tum.cit.aet.artemis.programming.domain.SolutionProgrammingExerciseParticipation;
 import de.tum.cit.aet.artemis.programming.exception.GitException;
@@ -421,6 +422,26 @@ class SandboxPolicyServiceTest {
                 .isThrownBy(() -> policyService.save(exercise(), change(loaded, edited(scanning, loaded.policies().getFirst().assignedTests())), user))
                 .satisfies(exception -> assertThat(exception.getErrorKey()).isEqualTo("sandboxPolicyAgentMissing"));
         assertThat(pushedHead()).isEqualTo(loaded.baseCommitHash());
+    }
+
+    @Test
+    void readsTheAgentFromTheBuildFileThatTheProjectTypeOfTheExerciseRuns() throws Exception {
+        pushToTests("build.gradle", BUILD_WITH_AGENT);
+        // A POM next to it pins Ares as well, but does not attach the agent.
+        pushToTests("pom.xml", "<project><properties><ares.version>2.2.1</ares.version></properties><dependencies><dependency><artifactId>ares</artifactId>"
+                + "<version>${ares.version}</version></dependency></dependencies></project>");
+        ProgrammingExercise gradleExercise = exercise();
+        when(gradleExercise.getProjectType()).thenReturn(ProjectType.GRADLE_GRADLE);
+        ProgrammingExercise mavenExercise = exercise();
+        when(mavenExercise.getProjectType()).thenReturn(ProjectType.MAVEN_MAVEN);
+
+        assertThat(policyService.getPolicies(gradleExercise).scanAvailable()).isTrue();
+        SandboxPoliciesDTO loaded = policyService.getPolicies(mavenExercise);
+        assertThat(loaded.scanAvailable()).isFalse();
+        SandboxPolicyDocumentDTO scanning = withLanguageConfiguration(loadedPolicy(loaded), SCANNING);
+        assertThatExceptionOfType(BadRequestAlertException.class)
+                .isThrownBy(() -> policyService.save(mavenExercise, change(loaded, edited(scanning, loaded.policies().getFirst().assignedTests())), user))
+                .satisfies(exception -> assertThat(exception.getErrorKey()).isEqualTo("sandboxPolicyAgentMissing"));
     }
 
     @Test
