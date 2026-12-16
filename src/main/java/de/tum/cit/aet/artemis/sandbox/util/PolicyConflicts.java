@@ -66,7 +66,16 @@ public final class PolicyConflicts {
      * @throws IOException if a commit cannot be read
      */
     public static void requireUnchangedSince(Repository repository, String baseCommitHash) throws IOException {
-        ObjectId head = repository.resolve(Constants.HEAD);
+        requireUnchangedSince(repository, repository.resolve(Constants.HEAD), baseCommitHash);
+    }
+
+    /**
+     * Like {@link #requireUnchangedSince(Repository, String)}, for a commit that need not be the head of the repository, e.g. the head of a branch of a
+     * bare repository.
+     *
+     * @param head the commit the change is applied to; null for a repository without a commit
+     */
+    public static void requireUnchangedSince(Repository repository, @Nullable ObjectId head, String baseCommitHash) throws IOException {
         if (head != null && head.name().equals(baseCommitHash)) {
             return;
         }

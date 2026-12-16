@@ -1746,12 +1746,28 @@ class SandboxPolicyServiceTest {
     }
 
     @Test
+    void previewRefusesAChangeOfPoliciesThatChangedSinceTheyWereLoadedLikeTheSave() throws Exception {
+        SandboxPoliciesDTO loaded = policyService.getPolicies(exercise());
+        SandboxPolicyChangeDTO change = change(loaded, edited(withFiles(loadedPolicy(loaded), List.of(LOGS)), BOTH_CLASSES));
+        // Someone edits the policy, so the review would show a change of the edited policy, which the save refuses.
+        pushToTests(TestRepositoryFiles.POLICY_FILE_NAME, POLICY + "\n# Edited in the online editor\n");
+
+        assertThatExceptionOfType(ConflictException.class).isThrownBy(() -> policyService.preview(exercise(), change))
+                .satisfies(exception -> assertThat(exception.getErrorKey()).isEqualTo("sandboxPolicyChanged"));
+        // Changed back, the preview and the save render the change from the same policy again.
+        pushToTests(TestRepositoryFiles.POLICY_FILE_NAME, POLICY);
+        assertThat(policyService.preview(exercise(), change).files()).isNotEmpty();
+    }
+
+    @Test
     void previewCannotVerifyThePoliciesIfTheTestsRepositoryPinsNoVersion() throws Exception {
         SandboxPoliciesDTO loaded = policyService.getPolicies(exercise());
-        // The preview checks the policies against the head commit, whose build file no longer pins Ares.
+        // The preview checks the policies against the head commit, whose build file no longer pins Ares. A change that names no loaded commit is not
+        // checked against one, see previewRefusesAChangeOfPoliciesThatChangedSinceTheyWereLoadedLikeTheSave.
         pushToTests("build.gradle", "plugins {\n    id 'java'\n}\n");
+        SandboxPolicyChangeDTO change = change(loaded, edited(withFiles(loadedPolicy(loaded), List.of(LOGS)), BOTH_CLASSES));
 
-        SandboxPolicyPreviewDTO preview = policyService.preview(exercise(), change(loaded, edited(withFiles(loadedPolicy(loaded), List.of(LOGS)), BOTH_CLASSES)));
+        SandboxPolicyPreviewDTO preview = policyService.preview(exercise(), new SandboxPolicyChangeDTO(null, null, change.policies(), change.removedPolicyPaths()));
 
         assertThat(preview.frameworkVersion()).isNull();
         assertThat(preview.verdict()).isEqualTo(CompatibilityVerdict.UNVERIFIED);
