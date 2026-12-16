@@ -2,6 +2,8 @@ package de.tum.cit.aet.artemis.sandbox.util;
 
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collection;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -79,6 +81,20 @@ final class AresTestSources {
     private static final List<String> ARES_CLASS_MARKERS = List.of("Public", "Hidden");
 
     private static final List<String> ARES_METHOD_MARKERS = List.of("PublicTest", "HiddenTest");
+
+    /** An annotation, with the qualifier of its name, if any, and its simple name. */
+    private static final Pattern ANNOTATION_USE = Pattern.compile(AresPolicyAnnotations.ANNOTATION_START
+            + "((?:\\p{javaJavaIdentifierStart}\\p{javaJavaIdentifierPart}*+\\s*+\\.\\s*+)*+)(\\p{javaJavaIdentifierStart}\\p{javaJavaIdentifierPart}*+)");
+
+    /** The declaration of an annotation type, with its simple name. */
+    private static final Pattern ANNOTATION_TYPE_DECLARATION = Pattern
+            .compile(AresPolicyAnnotations.ANNOTATION_START + "interface" + END_OF_IDENTIFIER + "\\s*+(\\p{javaJavaIdentifierStart}\\p{javaJavaIdentifierPart}*+)");
+
+    /** The modifiers that may stand between the annotations of an annotation type and its declaration. */
+    private static final Set<String> ANNOTATION_TYPE_MODIFIERS = Set.of("public", "protected", "private", "abstract", "static", "strictfp");
+
+    /** The simple names of the JUnit and Ares annotations that make a method a test; an annotation type that carries one makes a method a test, too. */
+    private static final Set<String> TEST_MARKER_NAMES = Stream.concat(JUNIT_TEST_MARKERS.keySet().stream(), ARES_METHOD_MARKERS.stream()).collect(Collectors.toUnmodifiableSet());
 
     /** An Ares annotation that registers the sandbox, but that the Security Framework does not manage. */
     private static final String UNSUPPORTED_ARES_MARKER = "JupiterAresTest";
@@ -203,6 +219,28 @@ final class AresTestSources {
     private record MarkerUse(int offset, boolean qualified) {
     }
 
+    /**
+     * The types of a repository that change how the annotations of its files are read.
+     *
+     * @param shadowing     the qualified names of the top-level types that are named like an Ares or JUnit annotation, see {@link #shadowingTopLevelTypes(String)}
+     * @param composedTests the simple names of the annotation types that make a method a test, because they carry a JUnit or Ares test annotation, directly or
+     *                          through another such type, e.g. {@code SortingCase} for {@code @Test @interface SortingCase}, see {@link #composedTestAnnotations}
+     */
+    record RepositoryTypes(Set<String> shadowing, Set<String> composedTests) {
+
+        /** The types of a repository that declares none of them. */
+        static final RepositoryTypes NONE = new RepositoryTypes(Set.of(), Set.of());
+
+        /**
+         * @param sources the contents of all Java files of the repository
+         * @return the types of the repository that change how the annotations of its files are read
+         */
+        static RepositoryTypes of(Collection<String> sources) {
+            Set<String> shadowing = sources.stream().flatMap(source -> shadowingTopLevelTypes(source).stream()).collect(Collectors.toUnmodifiableSet());
+            return new RepositoryTypes(shadowing, composedTestAnnotations(sources));
+        }
+    }
+
     private AresTestSources() {
         throw new UnsupportedOperationException("Utility class");
     }
@@ -213,23 +251,22 @@ final class AresTestSources {
      * @return how the file uses Ares, as if no other file of its package declared a type named like an Ares annotation
      */
     static Summary analyze(String path, String source) {
-        return analyze(path, source, Set.of());
+        return analyze(path, source, RepositoryTypes.NONE);
     }
 
     /**
      * @param path            the path of the file relative to the repository root
      * @param source          the content of the file
-     * @param repositoryTypes the qualified names of the top-level types of the repository that are named like an Ares or JUnit annotation, see
-     *                            {@link #shadowingTopLevelTypes(String)}
+     * @param repositoryTypes the types of the repository that change how the annotations of the file are read, see {@link RepositoryTypes#of}
      * @return how the file uses Ares
      */
-    static Summary analyze(String path, String source, Set<String> repositoryTypes) {
+    static Summary analyze(String path, String source, RepositoryTypes repositoryTypes) {
         String masked = AresPolicyAnnotations.mask(source);
         JavaSourceIndex index = JavaSourceIndex.of(masked);
         int[] depth = braceDepths(masked);
         String packageName = packageName(masked);
         // A type of the file's own package shadows an Ares annotation of the same simple name that only a wildcard import provides (JLS 6.4.1).
-        Set<String> packageTypes = SHADOWABLE_SIMPLE_NAMES.stream().filter(name -> repositoryTypes.contains(qualify(packageName, name))).collect(Collectors.toSet());
+        Set<String> packageTypes = SHADOWABLE_SIMPLE_NAMES.stream().filter(name -> repositoryTypes.shadowing().contains(qualify(packageName, name))).collect(Collectors.toSet());
         List<Declaration> declarations = topLevelDeclarations(masked, index, depth);
         List<UnsupportedReasonType> problems = new ArrayList<>();
         List<AresPolicyAnnotations.Annotation> annotations = AresPolicyAnnotations.find(source, packageTypes.contains(POLICY));
@@ -245,6 +282,7 @@ final class AresTestSources {
             addOnce(problems, UnsupportedReasonType.TEST_CLASS_WITHOUT_ARES);
         }
         markJUnitTests(file, depth, tests, problems);
+        markComposedTests(file, depth, tests, problems, repositoryTypes.composedTests());
 
         List<TypeDeclaration> types = typeDeclarations(index, packageName, declarations, policiesByType, registers, tests);
         if (types.stream().filter(TypeDeclaration::isRelevant).count() > 1) {
@@ -367,6 +405,124 @@ final class AresTestSources {
                 }
             }
         });
+    }
+
+    /**
+     * Marks the declarations whose methods are tests through an annotation type of the repository that carries a JUnit or Ares test annotation, e.g.
+     * {@code @SortingCase} for {@code @Test @interface SortingCase}. JUnit runs such a method, too, whether or not the class registers the sandbox. The use is
+     * read by the simple name, whatever package declares the type: a type of the same name that is no such annotation can only make a class a test class,
+     * which leaves the repository unsupported rather than reporting a test class without the sandbox as configured.
+     */
+    private static void markComposedTests(Source file, int[] depth, boolean[] tests, List<UnsupportedReasonType> problems, Set<String> composedTests) {
+        if (composedTests.isEmpty()) {
+            return;
+        }
+        Matcher annotation = ANNOTATION_USE.matcher(file.masked());
+        while (annotation.find()) {
+            if (!composedTests.contains(annotation.group(2))) {
+                continue;
+            }
+            int owner = enclosingDeclaration(file.declarations(), annotation.start(), depth);
+            if (owner >= 0) {
+                tests[owner] = true;
+            }
+            else if (depth[annotation.start()] > 0) {
+                addOnce(problems, UnsupportedReasonType.TESTS_IN_NESTED_TYPE);
+            }
+        }
+    }
+
+    /**
+     * Finds the annotation types of a repository that make a method a test: those that carry a JUnit or Ares test annotation, e.g. {@code SortingCase} in
+     * {@code @Test @interface SortingCase}, and those that carry such an annotation type in turn, in any file. The annotations are read by their simple name,
+     * see {@link #markComposedTests}.
+     *
+     * @param sources the contents of all Java files of the repository
+     * @return the simple names of the annotation types
+     */
+    static Set<String> composedTestAnnotations(Collection<String> sources) {
+        List<String> declaringAnnotationTypes = sources.stream().filter(source -> source.contains("interface")).map(AresPolicyAnnotations::mask)
+                .filter(masked -> ANNOTATION_TYPE_DECLARATION.matcher(masked).find()).toList();
+        Set<String> composedTests = new HashSet<>();
+        boolean grown = true;
+        while (grown) {
+            grown = false;
+            for (String masked : declaringAnnotationTypes) {
+                Matcher annotation = ANNOTATION_USE.matcher(masked);
+                while (annotation.find()) {
+                    String name = annotation.group(2);
+                    if (TEST_MARKER_NAMES.contains(name) || composedTests.contains(name)) {
+                        Optional<String> annotated = annotatedAnnotationType(masked, annotation.end());
+                        grown |= annotated.isPresent() && composedTests.add(annotated.get());
+                    }
+                }
+            }
+        }
+        return Set.copyOf(composedTests);
+    }
+
+    /**
+     * @param from the offset after the name of an annotation
+     * @return the simple name of the annotation type the annotation annotates, if it annotates one; other annotations and modifiers may come in between
+     */
+    private static Optional<String> annotatedAnnotationType(String masked, int from) {
+        int index = from;
+        while (true) {
+            while (index < masked.length() && Character.isWhitespace(masked.charAt(index))) {
+                index++;
+            }
+            if (index >= masked.length()) {
+                return Optional.empty();
+            }
+            char next = masked.charAt(index);
+            if (next == '(') {
+                index = endOfParentheses(masked, index);
+                if (index < 0) {
+                    return Optional.empty();
+                }
+            }
+            else if (next == '@') {
+                Matcher declaration = ANNOTATION_TYPE_DECLARATION.matcher(masked).region(index, masked.length());
+                if (declaration.lookingAt()) {
+                    return Optional.of(declaration.group(1));
+                }
+                Matcher annotation = ANNOTATION_USE.matcher(masked).region(index, masked.length());
+                if (!annotation.lookingAt()) {
+                    return Optional.empty();
+                }
+                index = annotation.end();
+            }
+            else if (Character.isJavaIdentifierStart(next)) {
+                int end = index + 1;
+                while (end < masked.length() && Character.isJavaIdentifierPart(masked.charAt(end))) {
+                    end++;
+                }
+                if (!ANNOTATION_TYPE_MODIFIERS.contains(masked.substring(index, end))) {
+                    return Optional.empty();
+                }
+                index = end;
+            }
+            else {
+                return Optional.empty();
+            }
+        }
+    }
+
+    /**
+     * @return the offset after the parenthesis that closes the one at {@code open}, or -1 if none does
+     */
+    private static int endOfParentheses(String masked, int open) {
+        int depth = 0;
+        for (int index = open; index < masked.length(); index++) {
+            char character = masked.charAt(index);
+            if (character == '(') {
+                depth++;
+            }
+            else if (character == ')' && --depth == 0) {
+                return index + 1;
+            }
+        }
+        return -1;
     }
 
     /**
