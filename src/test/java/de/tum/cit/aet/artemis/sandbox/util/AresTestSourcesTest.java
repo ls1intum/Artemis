@@ -118,6 +118,19 @@ class AresTestSourcesTest {
 
     @Test
     @Timeout(value = 5, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
+    void readsAFileWithVeryManyGenericTypesQuickly() {
+        // Each method looks up only the type variable scopes around it, not every generic type of the file.
+        StringBuilder types = new StringBuilder("package de.example;\n\n");
+        for (int type = 0; type < 18_000; type++) {
+            types.append("class C").append(type).append("<T>{@org.junit.jupiter.api.Test void m(){}}\n");
+        }
+        assertThat((long) types.length()).isLessThan(TestRepositoryFiles.MAX_SOURCE_SIZE);
+
+        assertThat(analyze(types.toString()).problems()).isNotEmpty();
+    }
+
+    @Test
+    @Timeout(value = 5, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
     void readsALongHeaderWithoutDotsQuickly() {
         // A long run of whitespace between the name of the class and its body, without a dot after it, is read once.
         String source = "package de.example;\n\nclass SortingTest" + " ".repeat(900_000) + "{\n}\n";

@@ -838,6 +838,59 @@ class SandboxActivationServiceTest {
                 content -> assertThat(content).contains("@de.tum.cit.ase.ares.api.Policy(value = \"SecurityPolicy.yaml\")\n    @Test\n    void sorts(Value value)"));
     }
 
+    @Test
+    void aTestMethodWhoseParameterTypeIsAMemberTypeOfAnotherSuperclassHidingOneOfTheirSuperclassDoesNotTakeOverTheStateOfTheReplacedOne() throws Exception {
+        // Root, First and Second each declare a member type Value; the ones of First and Second hide the one of Root.
+        assertRestoration("class SortingTest extends First {", "sorts(Value value)", "class SortingTest extends First {", "class SortingTest extends Second {", false,
+                Map.of("Root", "class Root {\n\n    public static class Value {\n    }\n}\n", "First", "class First extends Root {\n\n    public static class Value {\n    }\n}\n",
+                        "Second", "class Second extends Root {\n\n    public static class Value {\n    }\n}\n"));
+    }
+
+    @Test
+    void aTestMethodWhoseTypeVariableGotAnotherBoundDoesNotTakeOverTheStateOfTheReplacedOne() throws Exception {
+        assertRestoration("class SortingTest<T extends Number> {", "sorts(T value)", "<T extends Number>", "<T extends CharSequence>", false, Map.of());
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = { false, true })
+    void aSwitchedOffTestMethodStaysSwitchedOffIfItsMemberTypeParameterIsQualified(boolean shadowsAnImport) throws Exception {
+        // A member type of the superclass, also one that shadows the import of java.util.Date, written with the class that declares it.
+        String imports = shadowsAnImport ? "import java.util.Date;\n" : "";
+        assertRestoration(imports + "class SortingTest extends Base {", "sorts(Date value)", "sorts(Date value)", "sorts(Base.Date value)", true,
+                Map.of("Base", "class Base {\n\n    public static class Date {\n    }\n}\n"));
+    }
+
+    /**
+     * Switches off the policy of a test method, deactivates the sandbox, changes the repository and activates it again.
+     *
+     * @param classHeader  what replaces the header of the class SortingTest, e.g. with imports before it
+     * @param method       the declaration of the switched-off method, e.g. {@code sorts(Date value)}
+     * @param keepsState   whether the method after the change is the same method, which stays switched off
+     * @param otherClasses further classes of the package by their names, without the package declaration
+     */
+    private void assertRestoration(String classHeader, String method, String text, String replacement, boolean keepsState, Map<String, String> otherClasses) throws Exception {
+        String withSwitchedOffMethod = TEST_CLASS.replace("class SortingTest {", classHeader).replace("    @Test\n    void sorts()",
+                "    @de.tum.cit.ase.ares.api.Policy(value = \"SecurityPolicy.yaml\", activated = false)\n    @Test\n    void " + method);
+        pushCheckoutChange(checkout -> {
+            FileUtils.writeStringToFile(checkout.resolve("test/de/example/SortingTest.java").toFile(), withSwitchedOffMethod, StandardCharsets.UTF_8);
+            for (Map.Entry<String, String> other : otherClasses.entrySet()) {
+                FileUtils.writeStringToFile(checkout.resolve("test/de/example/" + other.getKey() + ".java").toFile(), "package de.example;\n\n" + other.getValue(),
+                        StandardCharsets.UTF_8);
+            }
+        });
+        ProgrammingExercise exercise = exercise(ProgrammingLanguage.JAVA);
+        activationService.deactivate(exercise, user);
+        replaceInSortingTest(text, replacement);
+
+        activationService.activate(exercise, "2.2.1", user);
+
+        String annotation = keepsState ? "@de.tum.cit.ase.ares.api.Policy(value = \"SecurityPolicy.yaml\", activated = false)"
+                : "@de.tum.cit.ase.ares.api.Policy(value = \"SecurityPolicy.yaml\")";
+        String changedMethod = method.equals(text) ? replacement : method;
+        assertThat(readPushed("test/de/example/SortingTest.java"))
+                .hasValueSatisfying(content -> assertThat(content).contains(annotation + "\n    @Test\n    void " + changedMethod));
+    }
+
     private void replaceInSortingTest(String text, String replacement) throws Exception {
         pushCheckoutChange(checkout -> {
             Path testFile = checkout.resolve("test/de/example/SortingTest.java");

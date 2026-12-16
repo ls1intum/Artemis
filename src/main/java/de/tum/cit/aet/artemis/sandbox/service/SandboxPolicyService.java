@@ -14,6 +14,7 @@ import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.TreeSet;
@@ -282,25 +283,30 @@ public class SandboxPolicyService {
             throw new BadRequestAlertException("The change does not name the commit the policies were loaded from.", ENTITY_NAME, "sandboxPolicyNoBaseCommit");
         }
         String fingerprint = fingerprint(change);
-        // The commit the change was checked against, so a change that wrote nothing new answers with what it validated, not with a commit pushed after it.
-        AtomicReference<ObjectId> validated = new AtomicReference<>();
-        testRepositoryService.commitToTestRepository(exercise, user, commitMessage(change.commitMessage()), POLICY_ACTION, CHANGE_TRAILER + fingerprint + "\n", repository -> {
-            ObjectId checkedOutHead;
-            try {
-                checkedOutHead = repository.resolve(Constants.HEAD);
-            }
-            catch (IOException e) {
-                throw new UncheckedIOException(e);
-            }
-            validated.set(checkedOutHead);
-            Optional<String> appliedCommit = checkedOutHead == null ? Optional.empty() : appliedCommit(repository, checkedOutHead, fingerprint, baseCommitHash);
-            if (appliedCommit.isEmpty()) {
-                applyChange(repository, change, baseCommitHash);
-            }
-            else {
-                PolicyConflicts.requireStillApplied(repository, appliedCommit.get());
-            }
-        });
+        // The commit of this change that an earlier request pushed, which a retry recognizes instead of applying the change again.
+        AtomicReference<String> recognized = new AtomicReference<>();
+        String checkoutHead = testRepositoryService.commitToTestRepository(exercise, user, commitMessage(change.commitMessage()), POLICY_ACTION,
+                CHANGE_TRAILER + fingerprint + "\n", repository -> {
+                    ObjectId checkedOutHead;
+                    try {
+                        checkedOutHead = repository.resolve(Constants.HEAD);
+                    }
+                    catch (IOException e) {
+                        throw new UncheckedIOException(e);
+                    }
+                    Optional<String> appliedCommit = checkedOutHead == null ? Optional.empty() : appliedCommit(repository, checkedOutHead, fingerprint, baseCommitHash);
+                    if (appliedCommit.isEmpty()) {
+                        applyChange(repository, change, baseCommitHash);
+                    }
+                    else {
+                        PolicyConflicts.requireStillApplied(repository, appliedCommit.get());
+                        recognized.set(appliedCommit.get());
+                    }
+                });
+        // The exact commit of this change: the one a retry recognized, the one this request pushed, or, for a change that wrote nothing new, the commit it was
+        // checked against. It is kept by its id, so a push or a rewrite of the branch after it, e.g. a force push that removes it from the history, does not
+        // make the answer report other policies as saved.
+        ObjectId saved = ObjectId.fromString(Objects.requireNonNullElse(recognized.get(), checkoutHead));
         log.info("User {} changed the security policies {} and removed {} of programming exercise {}", user.getLogin(),
                 change.policies().stream().map(policy -> policy.document().policyPath()).toList(), change.removedPolicyPaths(), exercise.getId());
         // The policies and the configuration are read from the commit of this change, also on a retry, so that a commit someone pushed right after it, e.g. one
@@ -310,11 +316,9 @@ public class SandboxPolicyService {
         // failed save.
         return readTestRepository(exercise, (repository, head) -> {
             RevCommit commit = head;
-            Optional<String> saved = appliedCommit(repository, head, fingerprint, baseCommitHash);
-            ObjectId read = saved.map(ObjectId::fromString).orElse(validated.get());
-            if (read != null && !read.equals(head)) {
+            if (!saved.equals(head)) {
                 try (RevWalk revWalk = new RevWalk(repository)) {
-                    commit = revWalk.parseCommit(read);
+                    commit = revWalk.parseCommit(saved);
                 }
             }
             return new SandboxPolicySaveResultDTO(policiesAt(repository, commit, exercise.getPackageName()), configurationService.getConfiguration(repository, commit.getTree()));
