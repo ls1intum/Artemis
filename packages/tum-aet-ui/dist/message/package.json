@@ -1,0 +1,8 @@
+{
+  "name": "@tumaet/ui-angular/message",
+  "main": "../fesm2022/tumaet-ui-angular-message.mjs",
+  "module": "../fesm2022/tumaet-ui-angular-message.mjs",
+  "types": "../types/tumaet-ui-angular-message.d.ts",
+  "typings": "../types/tumaet-ui-angular-message.d.ts",
+  "sideEffects": false
+}

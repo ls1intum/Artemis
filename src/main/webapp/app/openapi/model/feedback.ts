@@ -23,6 +23,7 @@ export interface Feedback {
     visibility?: FeedbackVisibilityEnum;
     gradingInstruction?: GradingInstruction;
     testCase?: TestCase;
+    severity?: FeedbackSeverityEnum;
 }
 
 export type FeedbackTypeEnum = 'MANUAL' | 'MANUAL_UNREFERENCED' | 'AUTOMATIC_ADAPTED' | 'AUTOMATIC';
@@ -45,3 +46,13 @@ export const FeedbackVisibilityEnum = {
 } as const;
 
 export const FeedbackVisibilityEnumValues = ['ALWAYS', 'AFTER_DUE_DATE', 'NEVER'] as const;
+
+export type FeedbackSeverityEnum = 'high' | 'medium' | 'low';
+
+export const FeedbackSeverityEnum = {
+    High: 'high' as const,
+    Medium: 'medium' as const,
+    Low: 'low' as const,
+} as const;
+
+export const FeedbackSeverityEnumValues = ['high', 'medium', 'low'] as const;

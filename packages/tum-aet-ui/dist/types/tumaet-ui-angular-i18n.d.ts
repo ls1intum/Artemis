@@ -1,0 +1,2 @@
+import { a as provideTumAetUiTranslator, i as TumAetUiTranslator, n as TumAetUiTranslationKey, r as TumAetUiTranslationParams, t as TUM_AET_UI_TRANSLATOR } from "./index-DzIKzg6d.js";
+export { TUM_AET_UI_TRANSLATOR, type TumAetUiTranslationKey, type TumAetUiTranslationParams, type TumAetUiTranslator, provideTumAetUiTranslator };

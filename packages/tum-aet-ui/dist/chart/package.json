@@ -1,0 +1,8 @@
+{
+  "name": "@tumaet/ui-angular/chart",
+  "main": "../fesm2022/tumaet-ui-angular-chart.mjs",
+  "module": "../fesm2022/tumaet-ui-angular-chart.mjs",
+  "types": "../types/tumaet-ui-angular-chart.d.ts",
+  "typings": "../types/tumaet-ui-angular-chart.d.ts",
+  "sideEffects": false
+}

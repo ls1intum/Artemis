@@ -1,0 +1,8 @@
+{
+  "name": "@tumaet/ui-angular/select-button",
+  "main": "../fesm2022/tumaet-ui-angular-select-button.mjs",
+  "module": "../fesm2022/tumaet-ui-angular-select-button.mjs",
+  "types": "../types/tumaet-ui-angular-select-button.d.ts",
+  "typings": "../types/tumaet-ui-angular-select-button.d.ts",
+  "sideEffects": false
+}

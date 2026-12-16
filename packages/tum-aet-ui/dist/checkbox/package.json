@@ -1,0 +1,8 @@
+{
+  "name": "@tumaet/ui-angular/checkbox",
+  "main": "../fesm2022/tumaet-ui-angular-checkbox.mjs",
+  "module": "../fesm2022/tumaet-ui-angular-checkbox.mjs",
+  "types": "../types/tumaet-ui-angular-checkbox.d.ts",
+  "typings": "../types/tumaet-ui-angular-checkbox.d.ts",
+  "sideEffects": false
+}

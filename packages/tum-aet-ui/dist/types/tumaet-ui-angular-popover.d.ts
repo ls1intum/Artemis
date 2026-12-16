@@ -1,0 +1,2 @@
+import { i as TumAetUiPopoverPaddingOption, n as TumAetUiPopoverComponent, r as TumAetUiPopoverOpenOn, t as TumAetUiPopoverTriggerDirective } from "./index-CtI3MNci.js";
+export { TumAetUiPopoverComponent, type TumAetUiPopoverOpenOn, type TumAetUiPopoverPaddingOption, TumAetUiPopoverTriggerDirective };

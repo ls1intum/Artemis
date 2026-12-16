@@ -1,0 +1,8 @@
+{
+  "name": "@tumaet/ui-angular/popover",
+  "main": "../fesm2022/tumaet-ui-angular-popover.mjs",
+  "module": "../fesm2022/tumaet-ui-angular-popover.mjs",
+  "types": "../types/tumaet-ui-angular-popover.d.ts",
+  "typings": "../types/tumaet-ui-angular-popover.d.ts",
+  "sideEffects": false
+}

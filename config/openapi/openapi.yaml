@@ -2,7 +2,7 @@ openapi: 3.1.0
 info:
   title: Artemis Application Server API
   contact: {name: Stephan Krusche, email: krusche@tum.de}
-  version: "10.9"
+  version: "10.10"
 servers:
 - {url: 'http://localhost:8080', description: Generated server url}
 tags:
@@ -1645,8 +1645,8 @@ paths:
       description: 'Adds an attachment video unit to a lecture. Send multipart/form-data
         with the part attachmentVideoUnit (JSON: name, releaseDate, description, videoSource),
         and for slides the part attachment (JSON: name, attachmentType FILE, releaseDate)
-        together with the part file (the PDF). A request with a personal access token
-        must set releaseDate to a time in the future, on the unit and on the attachment.
+        together with the part file (the PDF). A request with an agent token must
+        set releaseDate to a time in the future, on the unit and on the attachment.
         The material becomes visible automatically when its release dates have passed,
         so the instructor must review it before those dates and can move them in the
         Artemis web interface. The unit is returned at once; splitting the PDF into
@@ -4681,6 +4681,27 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/PresentationAssessmentStatistics'}
+  /api/assessment/courses/{courseId}/presentation-assessments/assessors:
+    get:
+      tags: [presentation-assessment]
+      operationId: searchPresentationAssessors
+      parameters:
+      - name: courseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      - name: searchTerm
+        in: query
+        required: true
+        schema: {type: string}
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/UserNameAndLogin'}
   /api/assessment/courses/{courseId}/grading-scale/match-grade-step:
     get:
       tags: [grade-step]
@@ -6304,6 +6325,19 @@ components:
         hardPercent: {type: integer, format: int32, description: 'Share of each lecture
             unit''s questions generated at the hard difficulty, in percent; the three
             shares add up to 100', maximum: 100, minimum: 0}
+        transcriptsEnabled: {type: boolean, description: 'Whether the material of
+            a lecture unit with slides and a completed transcription also holds what
+            the lecturer said, about one line per minute of speech attached to the
+            slide page it is most similar to. Applies to material numbered from then
+            on and keeps the existing questions. Omit on update to keep the current
+            value.'}
+        visualAnalysisEnabled: {type: boolean, description: 'Whether the material
+            of a lecture unit with slides also holds what the figure on each slide
+            page shows beyond the page''s text, as the pool''s generator model describes
+            it from the rendered page. A description is now and then wrong, so instructors
+            should check questions built on one against the slide. Applies to material
+            numbered from then on and keeps the existing questions. Omit on update
+            to keep the current value.'}
         studentPracticeEnabled: {type: boolean, description: Whether students may
             use Smart Quizzes in this course. Absent from generation snapshots., readOnly: true}
       required: [easyPercent, hardPercent, mediumPercent, multipleChoiceEnabled, multipleChoiceMaxCorrectOptions,
@@ -6468,6 +6502,9 @@ components:
           enum: [ALWAYS, AFTER_DUE_DATE, NEVER]
         gradingInstruction: {$ref: '#/components/schemas/GradingInstruction'}
         testCase: {$ref: '#/components/schemas/TestCase'}
+        severity:
+          type: string
+          enum: [high, medium, low]
     ResultRequest:
       type: object
       properties:
@@ -6600,6 +6637,7 @@ components:
           items: {$ref: '#/components/schemas/PresentationRubricRating'}
           maxItems: 20
           minItems: 1
+        assessorLogin: {type: string, maxLength: 50, minLength: 0}
       required: [language, mode, presentationDate, studentLogin]
     PresentationRubricRating:
       type: object
@@ -6624,6 +6662,8 @@ components:
         meetingLink: {type: string, maxLength: 1000, minLength: 0}
         remark: {type: string, maxLength: 1000, minLength: 0}
         student: {$ref: '#/components/schemas/PresentationAssessmentStudent'}
+        assessor: {$ref: '#/components/schemas/UserNameAndLogin'}
+        gradeEditedBy: {$ref: '#/components/schemas/UserNameAndLogin'}
       required: [language, mode, presentationDate]
     PresentationAssessmentStudent:
       type: object
@@ -6633,6 +6673,11 @@ components:
         firstName: {type: string}
         lastName: {type: string}
         email: {type: string}
+    UserNameAndLogin:
+      type: object
+      properties:
+        name: {type: string}
+        login: {type: string}
     GradingScaleUpdate:
       type: object
       properties:
@@ -8170,6 +8215,7 @@ components:
           items: {$ref: '#/components/schemas/PresentationRubricRating'}
           maxItems: 20
           minItems: 1
+        assessorLogin: {type: string, maxLength: 50, minLength: 0}
       required: [language, mode, presentationDate, studentLogins]
     ComplaintRequest:
       type: object
@@ -9784,6 +9830,9 @@ components:
             of the unit}
         lastBuiltAt: {type: string, format: date-time, description: 'When the unit
             was last built, absent before the first build'}
+        testableSlides: {type: integer, format: int32, description: Slide pages of
+            the unit that hold something to test; absent for a text and before a build
+            counted the unit's slides}
       required: [competencyId, lectureUnitId]
     AuthoringRunPage:
       type: object
@@ -9997,6 +10046,9 @@ components:
         filePath: {type: string}
         lineStart: {type: integer, format: int32}
         lineEnd: {type: integer, format: int32}
+        severity:
+          type: string
+          enum: [high, medium, low]
     ModelingFeedback:
       type: object
       properties:

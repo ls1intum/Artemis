@@ -9,6 +9,7 @@
  */
 
 import type { PresentationAssessmentStudent } from './presentation-assessment-student';
+import type { UserNameAndLogin } from './user-name-and-login';
 
 export interface PresentationAssessmentInstance {
     id?: number;
@@ -22,6 +23,8 @@ export interface PresentationAssessmentInstance {
     meetingLink?: string;
     remark?: string;
     student?: PresentationAssessmentStudent;
+    assessor?: UserNameAndLogin;
+    gradeEditedBy?: UserNameAndLogin;
 }
 
 export type PresentationAssessmentInstanceModeEnum = 'ONLINE' | 'IN_PERSON';

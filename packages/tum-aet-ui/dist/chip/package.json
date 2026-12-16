@@ -1,0 +1,8 @@
+{
+  "name": "@tumaet/ui-angular/chip",
+  "main": "../fesm2022/tumaet-ui-angular-chip.mjs",
+  "module": "../fesm2022/tumaet-ui-angular-chip.mjs",
+  "types": "../types/tumaet-ui-angular-chip.d.ts",
+  "typings": "../types/tumaet-ui-angular-chip.d.ts",
+  "sideEffects": false
+}

@@ -1,0 +1,8 @@
+{
+  "name": "@tumaet/ui-angular/accordion",
+  "main": "../fesm2022/tumaet-ui-angular-accordion.mjs",
+  "module": "../fesm2022/tumaet-ui-angular-accordion.mjs",
+  "types": "../types/tumaet-ui-angular-accordion.d.ts",
+  "typings": "../types/tumaet-ui-angular-accordion.d.ts",
+  "sideEffects": false
+}

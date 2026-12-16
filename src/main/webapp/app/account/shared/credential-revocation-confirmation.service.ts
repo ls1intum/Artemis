@@ -9,7 +9,7 @@ import { ButtonType } from 'app/shared-ui/components/buttons/button/button.compo
 /**
  * Asks the user to confirm before credentials are deleted, naming exactly which ones.
  * <p>
- * Revoking passkeys, SSH keys or access tokens cannot be undone, and it is reachable from four places: a password
+ * Revoking passkeys, SSH keys or git tokens cannot be undone, and it is reachable from four places: a password
  * change, a completed password reset, an administrator editing a user, and the revocation settings page. Deleting a
  * single SSH key has always asked for confirmation, so wiping all three categories in one submit must too - and the
  * reset flow arrives with every option preselected, which makes it the easiest one to trigger by accident.
@@ -34,7 +34,7 @@ export class CredentialRevocationConfirmationService {
      * @returns {@code true} if the action may proceed, {@code false} if the user dismissed the dialog
      */
     confirm(choice: CredentialRevocationChoice | undefined): Promise<boolean> {
-        if (!choice || !(choice.passkeys || choice.sshKeys || choice.vcsAccessTokens)) {
+        if (!choice || !(choice.passkeys || choice.sshKeys || choice.gitTokens)) {
             return Promise.resolve(true);
         }
 
@@ -83,8 +83,8 @@ export class CredentialRevocationConfirmationService {
         if (choice.sshKeys) {
             names.push(this.translateService.instant('artemisApp.credentialRevocation.types.sshKeys'));
         }
-        if (choice.vcsAccessTokens) {
-            names.push(this.translateService.instant('artemisApp.credentialRevocation.types.vcsAccessTokens'));
+        if (choice.gitTokens) {
+            names.push(this.translateService.instant('artemisApp.credentialRevocation.types.gitTokens'));
         }
         return names.join(', ');
     }

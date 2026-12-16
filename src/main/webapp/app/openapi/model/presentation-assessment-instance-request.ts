@@ -22,6 +22,7 @@ export interface PresentationAssessmentInstanceRequest {
     meetingLink?: string;
     remark?: string;
     ratings?: Array<PresentationRubricRating>;
+    assessorLogin?: string;
 }
 
 export type PresentationAssessmentInstanceRequestModeEnum = 'ONLINE' | 'IN_PERSON';

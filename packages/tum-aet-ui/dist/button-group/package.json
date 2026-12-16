@@ -1,0 +1,8 @@
+{
+  "name": "@tumaet/ui-angular/button-group",
+  "main": "../fesm2022/tumaet-ui-angular-button-group.mjs",
+  "module": "../fesm2022/tumaet-ui-angular-button-group.mjs",
+  "types": "../types/tumaet-ui-angular-button-group.d.ts",
+  "typings": "../types/tumaet-ui-angular-button-group.d.ts",
+  "sideEffects": false
+}

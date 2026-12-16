@@ -448,6 +448,7 @@ model/tutorial-group-summary-schedule.ts
 model/tutorial-group-summary-session.ts
 model/tutorial-group-summary.ts
 model/update-quiz-exercise.ts
+model/user-name-and-login.ts
 model/user-name.ts
 model/user-public-info.ts
 model/variant-generation-request.ts

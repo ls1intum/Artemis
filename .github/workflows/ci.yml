@@ -12,8 +12,8 @@ on:
       - main
       - release/*
   release:
-    # `published` covers draft promotion. No `push: tags:` trigger — UI release publish
-    # would otherwise double-fire.
+    # `published` covers draft promotion. No `push: tags:` trigger: the tag of a published release
+    # would start a second run.
     types: [published]
   merge_group:
   workflow_dispatch:
@@ -45,8 +45,7 @@ permissions: {}
 jobs:
   detect-changes:
     if: >-
-      (github.event_name != 'release' || !startsWith(github.event.release.tag_name, '@tumaet/')) &&
-      (github.event.action != 'edited' || github.event.changes.base != null)
+      github.event.action != 'edited' || github.event.changes.base != null
     name: Detect Changed Areas
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -71,7 +70,6 @@ jobs:
       has_skills: ${{ steps.decide.outputs.has_skills }}
       has_exercise_images: ${{ steps.decide.outputs.has_exercise_images }}
       has_helm: ${{ steps.decide.outputs.has_helm }}
-      has_tum_aet_ui: ${{ steps.decide.outputs.has_tum_aet_ui }}
       sonar_relevant: ${{ steps.decide.outputs.sonar_relevant }}
       codeql_relevant: ${{ steps.decide.outputs.codeql_relevant }}
       run_server_tests: ${{ steps.decide.outputs.run_server_tests }}
@@ -122,10 +120,9 @@ jobs:
             # so a change that touches only those has nothing new for CodeQL to look at. A deny-list,
             # so a new top-level directory is scanned until someone decides it is not worth it.
             sonar:
-              - '{src/main/java,src/main/resources,src/core,src/buildagent,src/aiworker,src/worker,src/main/webapp,packages/tum-aet-ui/src}/**'
+              - '{src/main/java,src/main/resources,src/core,src/buildagent,src/aiworker,src/worker,src/main/webapp}/**'
               - '!src/main/resources/templates/**'
               - '!**/*.spec.ts'
-              - '!**/*.stories.ts'
             codeql:
               - '!**/*.md'
               - '!LICENSE'
@@ -148,13 +145,11 @@ jobs:
               - '!src/test/javascript/**'
               - '!src/test/vitest/**'
               - '!src/test/playwright/**'
-              - '!packages/**'
               - '!skills/**'
               - '!config/stylelint/stylelint.config.json'
               - '!config/stylelint/stylelint.config.js'
-            # `build.gradle` and `gradle/` are deliberately absent: supporting_scripts/client/prebuild.mjs
-            # reads the app version from build.gradle, and prebuild runs in front of every client test;
-            # config/eslint/rules/tum-aet-ui-package.spec.mjs reads gradle/profile_{dev,prod}.gradle.
+            # `build.gradle` is deliberately absent: supporting_scripts/client/prebuild.mjs reads the app
+            # version from it, and prebuild runs in front of every client test.
             client_tests:
               - '!**/*.md'
               - '!LICENSE'
@@ -167,7 +162,7 @@ jobs:
             # E2E runs against the built Docker image, so only what ships in it, or the Playwright tests
             # themselves, can change its outcome. A change confined to server tests, client tests or
             # documentation cannot. Playwright specs are named `*.spec.ts` as well, which is why the client
-            # specs are listed by location (src/main/webapp, packages) and not by suffix alone.
+            # specs are listed by location (src/main/webapp) and not by suffix alone.
             e2e_tests:
               - '!**/*.md'
               - '!LICENSE'
@@ -177,7 +172,6 @@ jobs:
               - '!src/test/javascript/**'
               - '!src/test/vitest/**'
               - '!src/main/webapp/**/*.spec.ts'
-              - '!packages/**/*.spec.ts'
       #   area (default `some`): positive allow-lists (OR logic) gating the per-area jobs.
       #   Each area includes its own workflow/helper files so edited checks run themselves.
       - id: area
@@ -212,8 +206,6 @@ jobs:
               - 'vitest.config.ts'
               - 'config/testing/**'
               - 'config/client/**'
-              - 'packages/tum-aet-ui/package.json'
-              - 'packages/tum-aet-ui/tsconfig*.json'
             has_java:
               - '.github/workflows/ci.yml'
               - '.github/workflows/ci-quality.yml'
@@ -295,6 +287,9 @@ jobs:
             migration_exam_user_unique:
               - 'supporting_scripts/liquibase/test_exam_user_unique_migration.py'
               - 'src/main/resources/config/liquibase/changelog/20261204145202_changelog.xml'
+            migration_quiz_open_submission_unique:
+              - 'supporting_scripts/liquibase/quiz-open-submission-unique-migration.test.mjs'
+              - 'src/main/resources/config/liquibase/changelog/20261207123719_changelog.xml'
             has_skills:
               - '.github/workflows/ci.yml'
               - '.github/workflows/ci-skills.yml'
@@ -343,40 +338,13 @@ jobs:
               - '.github/workflows/ci.yml'
               - '.github/workflows/ci-docs.yml'
               - 'documentation/**'
-              - 'packages/tum-aet-ui/**'
               - 'package.json'
               - 'pnpm-lock.yaml'
               - 'pnpm-workspace.yaml'
               - 'config/pnpm/**'
-              - 'supporting_scripts/generate-tum-aet-ui-reference-page.mjs'
               - 'supporting_scripts/check_docs_references.py'
               - 'supporting_scripts/check_docs_freshness.py'
               - 'supporting_scripts/generate_architecture_diagrams.py'
-            has_tum_aet_ui:
-              - '.github/workflows/release-tum-aet-ui.yml'
-              - '.github/workflows/ci.yml'
-              - '.github/workflows/ci-quality.yml'
-              - 'angular.json'
-              - 'build.gradle'
-              - 'gradle/profile_dev.gradle'
-              - 'gradle/profile_prod.gradle'
-              - 'package.json'
-              - 'packages/tum-aet-ui/**'
-              - 'pnpm-lock.yaml'
-              - 'pnpm-workspace.yaml'
-              - 'supporting_scripts/client/prebuild.mjs'
-              - 'config/client/**'
-              - 'config/eslint/**'
-              - 'config/stylelint/**'
-              - 'config/testing/**'
-              - 'config/pnpm/**'
-              - 'config/eslint/rules/tum-aet-ui-package.spec.mjs'
-              - 'config/eslint/rules/tum-aet-ui-release.spec.mjs'
-              - 'src/main/webapp/app/shared-ui/tum-aet-ui-integration/**'
-              - 'src/main/webapp/tailwind.css'
-              - 'tsconfig.json'
-              - 'config/client/tsconfig.app.json'
-              - 'config/client/tsconfig.serve.json'
             has_i18n:
               - '.github/workflows/ci.yml'
               - '.github/workflows/ci-translation.yml'
@@ -461,7 +429,6 @@ jobs:
           F_SKILLS: ${{ steps.area.outputs.has_skills }}
           F_EXERCISE_IMAGES: ${{ steps.area.outputs.has_exercise_images }}
           F_HELM: ${{ steps.area.outputs.has_helm }}
-          F_TUM_AET_UI: ${{ steps.area.outputs.has_tum_aet_ui }}
           F_SONAR: ${{ steps.relevant.outputs.sonar }}
           F_SONAR_CONFIG: ${{ steps.area.outputs.has_sonar_config }}
           F_CODEQL: ${{ steps.relevant.outputs.codeql }}
@@ -484,7 +451,7 @@ jobs:
             echo "liquibase_areas=$MATCHED_AREAS" >> "$GITHUB_OUTPUT"
           fi
           if [ "$FORCE" = "true" ]; then
-            for k in build_relevant has_java has_sandbox_tests has_docs has_i18n has_gradle has_workflows has_version has_beans has_skills has_exercise_images has_helm has_tum_aet_ui codeql_relevant sonar_relevant run_server_tests run_client_tests server_test_inputs run_e2e build_pr_image; do
+            for k in build_relevant has_java has_sandbox_tests has_docs has_i18n has_gradle has_workflows has_version has_beans has_skills has_exercise_images has_helm codeql_relevant sonar_relevant run_server_tests run_client_tests server_test_inputs run_e2e build_pr_image; do
               echo "$k=true" >> "$GITHUB_OUTPUT"
             done
           else
@@ -501,7 +468,6 @@ jobs:
               echo "has_skills=${F_SKILLS:-false}"
               echo "has_exercise_images=${F_EXERCISE_IMAGES:-false}"
               echo "has_helm=${F_HELM:-false}"
-              echo "has_tum_aet_ui=${F_TUM_AET_UI:-false}"
               if [ "${F_CODEQL:-false}" = "true" ] || [ "${F_CODEQL_CONFIG:-false}" = "true" ]; then
                 echo "codeql_relevant=true"
               else
@@ -694,7 +660,7 @@ jobs:
           path: build/test-results/vitest/coverage/
       - name: Setup Node.js
         if: needs.detect-changes.outputs.tests_deferred != 'true' && needs.test.outputs.affected_tests != 'true' && (steps.changes.outputs.has_client_changes == 'true' || steps.changes.outputs.has_server_changes == 'true')
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '26'
       - name: Generate coverage table
@@ -743,7 +709,6 @@ jobs:
       commit_sha: ${{ github.event.pull_request.head.sha || github.sha }}
       base_branch: ${{ github.event.pull_request.base.ref || github.event.repository.default_branch }}
       has_java: ${{ needs.detect-changes.outputs.has_java == 'true' }}
-      has_tum_aet_ui: ${{ needs.detect-changes.outputs.has_tum_aet_ui == 'true' }}
 
   # A push already validates the wrapper through ci-gradle-wrapper.yml's own push trigger (see the README).
   gradle-wrapper:
@@ -883,7 +848,7 @@ jobs:
       # a warning and the badge would silently stop updating.
       - name: Setup Node.js
         if: steps.badges-checkout.outcome == 'success'
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '26'
 
@@ -1023,9 +988,7 @@ jobs:
 
   # Prose changes need terminology checks regardless of which area changed.
   terminology:
-    if: >-
-      (github.event_name != 'release' || !startsWith(github.event.release.tag_name, '@tumaet/')) &&
-      (github.event.action != 'edited' || github.event.changes.base != null)
+    if: github.event.action != 'edited' || github.event.changes.base != null
     name: Terminology
     uses: ./.github/workflows/ci-terminology.yml
     permissions:
@@ -1036,9 +999,7 @@ jobs:
   # The documentation describes code, so a change to the code can make a page wrong without touching it.
   # These checks are cheap and read the whole tree, so they run for every change, like the terminology check.
   docs-checks:
-    if: >-
-      (github.event_name != 'release' || !startsWith(github.event.release.tag_name, '@tumaet/')) &&
-      (github.event.action != 'edited' || github.event.changes.base != null)
+    if: github.event.action != 'edited' || github.event.changes.base != null
     name: Documentation Checks
     uses: ./.github/workflows/ci-docs-checks.yml
     permissions:
@@ -1051,9 +1012,7 @@ jobs:
 
   # Deleting the last caller can orphan code in any area of the repository.
   dead-code:
-    if: >-
-      (github.event_name != 'release' || !startsWith(github.event.release.tag_name, '@tumaet/')) &&
-      (github.event.action != 'edited' || github.event.changes.base != null)
+    if: github.event.action != 'edited' || github.event.changes.base != null
     name: Dead Code
     uses: ./.github/workflows/ci-dead-code.yml
     permissions:
@@ -1063,7 +1022,6 @@ jobs:
 
   # Check baseline consistency and misplaced migrations. Two jobs start a container and replay every
   # changelog, so it runs only when something it reads changed (`has_liquibase` in `detect-changes`).
-  # `detect-changes` is skipped for `@tumaet/*` releases, and so is this job with it.
   liquibase:
     name: Liquibase Schema
     needs: detect-changes
@@ -1334,9 +1292,13 @@ jobs:
       - name: "Test validation scope: ${{ needs.detect-changes.outputs.tests_deferred == 'true' && 'deferred' || needs.test.outputs.affected_tests == 'true' && 'affected' || needs.test.result == 'success' && 'full' || 'unavailable' }} (${{ needs.test.result }})"
         run: echo 'Test validation scope and result are recorded in the step name.'
       - name: Render run timeline
-        uses: Kesin11/actions-timeline@460b1f8a750077029ad3589824d371b200e91dcf  # v3.2.1
+        uses: Kesin11/actions-timeline@d547cc51bd6e8016ac50219eeb29a9eb385a2546  # v4.0.0
         with:
           show-waiting-runner: true
+          # v4 enabled both by default. This job keeps the Gantt summary only: it uploads no artifact,
+          # and expanding composite actions would need more than the `actions: read` permission.
+          output-html: false
+          expand-composite-actions: false
       - name: Render summary
         env:
           NEEDS: ${{ toJSON(needs) }}

@@ -1,0 +1,8 @@
+{
+  "name": "@tumaet/ui-angular/form-field",
+  "main": "../fesm2022/tumaet-ui-angular-form-field.mjs",
+  "module": "../fesm2022/tumaet-ui-angular-form-field.mjs",
+  "types": "../types/tumaet-ui-angular-form-field.d.ts",
+  "typings": "../types/tumaet-ui-angular-form-field.d.ts",
+  "sideEffects": false
+}

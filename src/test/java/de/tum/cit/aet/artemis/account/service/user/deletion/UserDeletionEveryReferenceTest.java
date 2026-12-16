@@ -126,6 +126,40 @@ class UserDeletionEveryReferenceTest extends AbstractSpringIntegrationIndependen
     }
 
     @Test
+    void presentationAssessorCleanupDetachesTheAssessorAndKeepsTheGrade() {
+        Long instanceId = transactionTemplate.execute(status -> {
+            long assessmentId = insert("presentation_assessment", values("title", "Presentation assessor cleanup", "max_points", 10, "course_id", course.getId()));
+            Timestamp presentationDate = Timestamp.from(Instant.parse("2026-01-15T12:00:00Z"));
+            return insert("presentation_assessment_instance", values("presentation_assessment_id", assessmentId, "student_id", bystander.getId(), "assessor_id", target.getId(),
+                    "presentation_date", presentationDate, "language", "en", "presentation_mode", "IN_PERSON", "result_points", 7));
+        });
+
+        userReferenceCleanupService.resolve(UserDeletionReferencePolicy.PRESENTATION_ASSESSMENT_ASSESSOR, target.getId());
+
+        assertThat(jdbcTemplate.queryForObject("SELECT assessor_id FROM presentation_assessment_instance WHERE id = ?", Long.class, instanceId)).isNull();
+        assertThat(jdbcTemplate.queryForObject("SELECT result_points FROM presentation_assessment_instance WHERE id = ?", Double.class, instanceId)).isEqualTo(7.0);
+        assertThat(jdbcTemplate.queryForObject("SELECT student_id FROM presentation_assessment_instance WHERE id = ?", Long.class, instanceId)).isEqualTo(bystander.getId());
+        assertThat(userReferenceCleanupService.count(UserDeletionReferencePolicy.PRESENTATION_ASSESSMENT_ASSESSOR, List.of(target.getId()))).isEmpty();
+    }
+
+    @Test
+    void presentationGraderCleanupDetachesTheGraderAndKeepsTheGrade() {
+        Long instanceId = transactionTemplate.execute(status -> {
+            long assessmentId = insert("presentation_assessment", values("title", "Presentation grader cleanup", "max_points", 10, "course_id", course.getId()));
+            Timestamp presentationDate = Timestamp.from(Instant.parse("2026-01-15T12:00:00Z"));
+            return insert("presentation_assessment_instance", values("presentation_assessment_id", assessmentId, "student_id", bystander.getId(), "graded_by_id", target.getId(),
+                    "presentation_date", presentationDate, "language", "en", "presentation_mode", "IN_PERSON", "result_points", 7));
+        });
+
+        userReferenceCleanupService.resolve(UserDeletionReferencePolicy.PRESENTATION_ASSESSMENT_GRADER, target.getId());
+
+        assertThat(jdbcTemplate.queryForObject("SELECT graded_by_id FROM presentation_assessment_instance WHERE id = ?", Long.class, instanceId)).isNull();
+        assertThat(jdbcTemplate.queryForObject("SELECT result_points FROM presentation_assessment_instance WHERE id = ?", Double.class, instanceId)).isEqualTo(7.0);
+        assertThat(jdbcTemplate.queryForObject("SELECT student_id FROM presentation_assessment_instance WHERE id = ?", Long.class, instanceId)).isEqualTo(bystander.getId());
+        assertThat(userReferenceCleanupService.count(UserDeletionReferencePolicy.PRESENTATION_ASSESSMENT_GRADER, List.of(target.getId()))).isEmpty();
+    }
+
+    @Test
     void presentationCleanupDeletesTheRubricRatingsOfTheUsersInstancesOnly() {
         long[] instanceIds = transactionTemplate.execute(status -> {
             long assessmentId = insert("presentation_assessment", values("title", "Rubric cleanup", "grading_method", "RUBRIC", "course_id", course.getId()));
@@ -191,6 +225,7 @@ class UserDeletionEveryReferenceTest extends AbstractSpringIntegrationIndependen
         long courseNotificationId = insert("course_notification", values("course_id", courseId, "type", 1, "creation_date", now, "deletion_date", now));
         long threadId = insert("review_comment_thread", values("exercise_id", exerciseId, "initial_line_number", 1, "target_type", "FILE"));
         long presentationAssessmentId = insert("presentation_assessment", values("title", "Presentation", "max_points", 10, "course_id", courseId));
+        long gradedPresentationAssessmentId = insert("presentation_assessment", values("title", "Graded presentation", "max_points", 10, "course_id", courseId));
         insertInto("presentation_assessment_instance",
                 values("presentation_assessment_id", presentationAssessmentId, "student_id", userId, "presentation_date", now, "language", "en", "presentation_mode", "IN_PERSON"));
 
@@ -209,7 +244,7 @@ class UserDeletionEveryReferenceTest extends AbstractSpringIntegrationIndependen
         seed(UserDeletionReferencePolicy.IDE_MAPPING, userId, values("programming_language", "JAVA", "ide_id", ideId));
         seed(UserDeletionReferencePolicy.PASSKEY, userId, values("credential_id", TEST_PREFIX + "cred", "last_used", now, "created_by", "test", "created_date", now,
                 "credential_type", "public-key", "public_key_cose", new byte[] { 1, 2, 3 }));
-        seed(UserDeletionReferencePolicy.AGENT_ACCESS_TOKEN, userId, values("name", "agent", "token_prefix", "art_pat_abcd", "token_hash", TEST_PREFIX + "tokenhash", "scopes",
+        seed(UserDeletionReferencePolicy.AGENT_TOKEN, userId, values("name", "agent", "token_prefix", "art_pat_abcd", "token_hash", TEST_PREFIX + "tokenhash", "scopes",
                 "courses:read", "created_date", now, "expiry_date", inSixMonths));
         seed(UserDeletionReferencePolicy.SAVED_POST, userId, values("post_id", postId));
         seed(UserDeletionReferencePolicy.GLOBAL_NOTIFICATION_SETTING, userId, values("global_notification_type", "NEW_LOGIN"));
@@ -218,9 +253,9 @@ class UserDeletionEveryReferenceTest extends AbstractSpringIntegrationIndependen
         seed(UserDeletionReferencePolicy.COURSE_NOTIFICATION_SPECIFICATION, userId,
                 values("course_id", courseId, "course_notification_type", 1, "email", false, "push", false, "webapp", false, "summary", false));
         seed(UserDeletionReferencePolicy.COURSE_NOTIFICATION_STATUS, userId, values("course_notification_id", courseNotificationId, "status", 0));
-        seed(UserDeletionReferencePolicy.PARTICIPATION_TOKEN, userId, values("participation_id", participationId, "vcs_access_token", TEST_PREFIX + "pat"));
-        seed(UserDeletionReferencePolicy.REPOSITORY_TOKEN, userId,
-                values("exercise_id", exerciseId, "repository_type", "USER", "repository_uri", "http://localhost/repo.git", "vcs_access_token", TEST_PREFIX + "rt"));
+        seed(UserDeletionReferencePolicy.STUDENT_GIT_TOKEN, userId, values("participation_id", participationId, "token", TEST_PREFIX + "pat"));
+        seed(UserDeletionReferencePolicy.STAFF_GIT_TOKEN, userId,
+                values("exercise_id", exerciseId, "repository_type", "USER", "repository_uri", "http://localhost/repo.git", "token", TEST_PREFIX + "rt"));
 
         // COURSE MEMBERSHIP, COMMUNICATION and the course request
         seed(UserDeletionReferencePolicy.COURSE_ROLE, userId, values("course_id", courseId, "course_role", "STUDENT"));
@@ -245,6 +280,10 @@ class UserDeletionEveryReferenceTest extends AbstractSpringIntegrationIndependen
         seed(UserDeletionReferencePolicy.COMPLAINT_STUDENT, userId, values("result_id", resultId, "complaint_type", "COMPLAINT", "exercise_id", exerciseId));
         seed(UserDeletionReferencePolicy.COMPLAINT_REVIEWER, userId, values("complaint_id", complaintId));
         seed(UserDeletionReferencePolicy.TUTOR_PARTICIPATION, userId, values("assessed_exercise_id", exerciseId));
+        seed(UserDeletionReferencePolicy.PRESENTATION_ASSESSMENT_ASSESSOR, userId, values("presentation_assessment_id", presentationAssessmentId, "student_id", bystander.getId(),
+                "presentation_date", now, "language", "en", "presentation_mode", "IN_PERSON"));
+        seed(UserDeletionReferencePolicy.PRESENTATION_ASSESSMENT_GRADER, userId, values("presentation_assessment_id", gradedPresentationAssessmentId, "student_id",
+                bystander.getId(), "presentation_date", now, "language", "en", "presentation_mode", "IN_PERSON"));
         seed(UserDeletionReferencePolicy.SUBMISSION_VERSION_AUTHOR, userId, values("submission_id", submissionId));
         seed(UserDeletionReferencePolicy.EXERCISE_VERSION_AUTHOR, userId,
                 values("exercise_id", exerciseId, "exercise_snapshot", new Json("{}"), "created_by", "test", "created_date", now));

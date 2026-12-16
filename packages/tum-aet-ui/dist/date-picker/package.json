@@ -1,0 +1,8 @@
+{
+  "name": "@tumaet/ui-angular/date-picker",
+  "main": "../fesm2022/tumaet-ui-angular-date-picker.mjs",
+  "module": "../fesm2022/tumaet-ui-angular-date-picker.mjs",
+  "types": "../types/tumaet-ui-angular-date-picker.d.ts",
+  "typings": "../types/tumaet-ui-angular-date-picker.d.ts",
+  "sideEffects": false
+}

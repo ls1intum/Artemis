@@ -1,0 +1,8 @@
+{
+  "name": "@tumaet/ui-angular/radio-button",
+  "main": "../fesm2022/tumaet-ui-angular-radio-button.mjs",
+  "module": "../fesm2022/tumaet-ui-angular-radio-button.mjs",
+  "types": "../types/tumaet-ui-angular-radio-button.d.ts",
+  "typings": "../types/tumaet-ui-angular-radio-button.d.ts",
+  "sideEffects": false
+}

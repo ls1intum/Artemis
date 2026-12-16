@@ -1,0 +1,237 @@
+{
+  "description": "TUM AET UI: Angular components from the Applied Education Technologies research group at TUM",
+  "keywords": [
+    "angular",
+    "components",
+    "design-system",
+    "tumaet"
+  ],
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/ls1intum/Artemis.git",
+    "directory": "packages/tum-aet-ui"
+  },
+  "files": [
+    "fesm2022",
+    "types",
+    "styles.css",
+    "README.md",
+    "LICENSE"
+  ],
+  "peerDependencies": {
+    "@angular/aria": "^22.3.2",
+    "@angular/cdk": "^22.3.2",
+    "@angular/common": "^22.3.2",
+    "@angular/core": "^22.3.2",
+    "@angular/forms": "^22.3.2",
+    "@fortawesome/angular-fontawesome": "^5.1.0",
+    "@fortawesome/fontawesome-svg-core": "^7.3.1",
+    "rxjs": "^7.8.2"
+  },
+  "dependencies": {
+    "@fortawesome/free-solid-svg-icons": "7.3.1",
+    "dayjs": "1.11.23",
+    "lodash-es": "4.18.1"
+  },
+  "sideEffects": [
+    "./styles.css"
+  ],
+  "homepage": "https://docs.artemis.tum.de/developer/tum-aet-ui-reference",
+  "bugs": {
+    "url": "https://github.com/ls1intum/Artemis/issues"
+  },
+  "publishConfig": {
+    "access": "public",
+    "registry": "https://registry.npmjs.org/"
+  },
+  "name": "@tumaet/ui-angular",
+  "type": "module",
+  "main": "./fesm2022/tumaet-ui-angular.mjs",
+  "module": "./fesm2022/tumaet-ui-angular.mjs",
+  "typings": "./types/tumaet-ui-angular.d.ts",
+  "types": "./types/tumaet-ui-angular.d.ts",
+  "exports": {
+    "./styles.css": "./styles.css",
+    ".": {
+      "types": "./types/tumaet-ui-angular.d.ts",
+      "default": "./fesm2022/tumaet-ui-angular.mjs"
+    },
+    "./accordion": {
+      "types": "./types/tumaet-ui-angular-accordion.d.ts",
+      "default": "./fesm2022/tumaet-ui-angular-accordion.mjs"
+    },
+    "./autocomplete": {
+      "types": "./types/tumaet-ui-angular-autocomplete.d.ts",
+      "default": "./fesm2022/tumaet-ui-angular-autocomplete.mjs"
+    },
+    "./avatar": {
+      "types": "./types/tumaet-ui-angular-avatar.d.ts",
+      "default": "./fesm2022/tumaet-ui-angular-avatar.mjs"
+    },
+    "./button": {
+      "types": "./types/tumaet-ui-angular-button.d.ts",
+      "default": "./fesm2022/tumaet-ui-angular-button.mjs"
+    },
+    "./button-group": {
+      "types": "./types/tumaet-ui-angular-button-group.d.ts",
+      "default": "./fesm2022/tumaet-ui-angular-button-group.mjs"
+    },
+    "./card": {
+      "types": "./types/tumaet-ui-angular-card.d.ts",
+      "default": "./fesm2022/tumaet-ui-angular-card.mjs"
+    },
+    "./chart": {
+      "types": "./types/tumaet-ui-angular-chart.d.ts",
+      "default": "./fesm2022/tumaet-ui-angular-chart.mjs"
+    },
+    "./checkbox": {
+      "types": "./types/tumaet-ui-angular-checkbox.d.ts",
+      "default": "./fesm2022/tumaet-ui-angular-checkbox.mjs"
+    },
+    "./chip": {
+      "types": "./types/tumaet-ui-angular-chip.d.ts",
+      "default": "./fesm2022/tumaet-ui-angular-chip.mjs"
+    },
+    "./confirm-dialog": {
+      "types": "./types/tumaet-ui-angular-confirm-dialog.d.ts",
+      "default": "./fesm2022/tumaet-ui-angular-confirm-dialog.mjs"
+    },
+    "./date-picker": {
+      "types": "./types/tumaet-ui-angular-date-picker.d.ts",
+      "default": "./fesm2022/tumaet-ui-angular-date-picker.mjs"
+    },
+    "./dialog": {
+      "types": "./types/tumaet-ui-angular-dialog.d.ts",
+      "default": "./fesm2022/tumaet-ui-angular-dialog.mjs"
+    },
+    "./empty-state": {
+      "types": "./types/tumaet-ui-angular-empty-state.d.ts",
+      "default": "./fesm2022/tumaet-ui-angular-empty-state.mjs"
+    },
+    "./form-field": {
+      "types": "./types/tumaet-ui-angular-form-field.d.ts",
+      "default": "./fesm2022/tumaet-ui-angular-form-field.mjs"
+    },
+    "./i18n": {
+      "types": "./types/tumaet-ui-angular-i18n.d.ts",
+      "default": "./fesm2022/tumaet-ui-angular-i18n.mjs"
+    },
+    "./icon-field": {
+      "types": "./types/tumaet-ui-angular-icon-field.d.ts",
+      "default": "./fesm2022/tumaet-ui-angular-icon-field.mjs"
+    },
+    "./input": {
+      "types": "./types/tumaet-ui-angular-input.d.ts",
+      "default": "./fesm2022/tumaet-ui-angular-input.mjs"
+    },
+    "./input-group": {
+      "types": "./types/tumaet-ui-angular-input-group.d.ts",
+      "default": "./fesm2022/tumaet-ui-angular-input-group.mjs"
+    },
+    "./input-number": {
+      "types": "./types/tumaet-ui-angular-input-number.d.ts",
+      "default": "./fesm2022/tumaet-ui-angular-input-number.mjs"
+    },
+    "./set-inputs": {
+      "types": "./types/tumaet-ui-angular-set-inputs.d.ts",
+      "default": "./fesm2022/tumaet-ui-angular-set-inputs.mjs"
+    },
+    "./list": {
+      "types": "./types/tumaet-ui-angular-list.d.ts",
+      "default": "./fesm2022/tumaet-ui-angular-list.mjs"
+    },
+    "./menu": {
+      "types": "./types/tumaet-ui-angular-menu.d.ts",
+      "default": "./fesm2022/tumaet-ui-angular-menu.mjs"
+    },
+    "./message": {
+      "types": "./types/tumaet-ui-angular-message.d.ts",
+      "default": "./fesm2022/tumaet-ui-angular-message.mjs"
+    },
+    "./multi-select": {
+      "types": "./types/tumaet-ui-angular-multi-select.d.ts",
+      "default": "./fesm2022/tumaet-ui-angular-multi-select.mjs"
+    },
+    "./overlay": {
+      "types": "./types/tumaet-ui-angular-overlay.d.ts",
+      "default": "./fesm2022/tumaet-ui-angular-overlay.mjs"
+    },
+    "./paginator": {
+      "types": "./types/tumaet-ui-angular-paginator.d.ts",
+      "default": "./fesm2022/tumaet-ui-angular-paginator.mjs"
+    },
+    "./panel": {
+      "types": "./types/tumaet-ui-angular-panel.d.ts",
+      "default": "./fesm2022/tumaet-ui-angular-panel.mjs"
+    },
+    "./popover": {
+      "types": "./types/tumaet-ui-angular-popover.d.ts",
+      "default": "./fesm2022/tumaet-ui-angular-popover.mjs"
+    },
+    "./progress-bar": {
+      "types": "./types/tumaet-ui-angular-progress-bar.d.ts",
+      "default": "./fesm2022/tumaet-ui-angular-progress-bar.mjs"
+    },
+    "./progress-spinner": {
+      "types": "./types/tumaet-ui-angular-progress-spinner.d.ts",
+      "default": "./fesm2022/tumaet-ui-angular-progress-spinner.mjs"
+    },
+    "./radio-button": {
+      "types": "./types/tumaet-ui-angular-radio-button.d.ts",
+      "default": "./fesm2022/tumaet-ui-angular-radio-button.mjs"
+    },
+    "./search-field": {
+      "types": "./types/tumaet-ui-angular-search-field.d.ts",
+      "default": "./fesm2022/tumaet-ui-angular-search-field.mjs"
+    },
+    "./select": {
+      "types": "./types/tumaet-ui-angular-select.d.ts",
+      "default": "./fesm2022/tumaet-ui-angular-select.mjs"
+    },
+    "./select-button": {
+      "types": "./types/tumaet-ui-angular-select-button.d.ts",
+      "default": "./fesm2022/tumaet-ui-angular-select-button.mjs"
+    },
+    "./skeleton": {
+      "types": "./types/tumaet-ui-angular-skeleton.d.ts",
+      "default": "./fesm2022/tumaet-ui-angular-skeleton.mjs"
+    },
+    "./splitter": {
+      "types": "./types/tumaet-ui-angular-splitter.d.ts",
+      "default": "./fesm2022/tumaet-ui-angular-splitter.mjs"
+    },
+    "./table": {
+      "types": "./types/tumaet-ui-angular-table.d.ts",
+      "default": "./fesm2022/tumaet-ui-angular-table.mjs"
+    },
+    "./table-directive": {
+      "types": "./types/tumaet-ui-angular-table-directive.d.ts",
+      "default": "./fesm2022/tumaet-ui-angular-table-directive.mjs"
+    },
+    "./table-layout": {
+      "types": "./types/tumaet-ui-angular-table-layout.d.ts",
+      "default": "./fesm2022/tumaet-ui-angular-table-layout.mjs"
+    },
+    "./tabs": {
+      "types": "./types/tumaet-ui-angular-tabs.d.ts",
+      "default": "./fesm2022/tumaet-ui-angular-tabs.mjs"
+    },
+    "./tag": {
+      "types": "./types/tumaet-ui-angular-tag.d.ts",
+      "default": "./fesm2022/tumaet-ui-angular-tag.mjs"
+    },
+    "./toggle-switch": {
+      "types": "./types/tumaet-ui-angular-toggle-switch.d.ts",
+      "default": "./fesm2022/tumaet-ui-angular-toggle-switch.mjs"
+    },
+    "./tooltip": {
+      "types": "./types/tumaet-ui-angular-tooltip.d.ts",
+      "default": "./fesm2022/tumaet-ui-angular-tooltip.mjs"
+    },
+    "./package.json": {
+      "default": "./package.json"
+    }
+  },
+  "version": "0.3.0"
+}

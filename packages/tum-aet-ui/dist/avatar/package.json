@@ -1,0 +1,8 @@
+{
+  "name": "@tumaet/ui-angular/avatar",
+  "main": "../fesm2022/tumaet-ui-angular-avatar.mjs",
+  "module": "../fesm2022/tumaet-ui-angular-avatar.mjs",
+  "types": "../types/tumaet-ui-angular-avatar.d.ts",
+  "typings": "../types/tumaet-ui-angular-avatar.d.ts",
+  "sideEffects": false
+}

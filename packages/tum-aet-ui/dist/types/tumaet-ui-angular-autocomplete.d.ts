@@ -1,0 +1,2 @@
+import { n as TumAetUiAutoCompleteOptionEvent, r as TumAetUiAutoCompleteSearchEvent, t as TumAetUiAutoCompleteComponent } from "./index-Vvqc8Ff1.js";
+export { TumAetUiAutoCompleteComponent, type TumAetUiAutoCompleteOptionEvent, type TumAetUiAutoCompleteSearchEvent };

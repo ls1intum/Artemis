@@ -1,0 +1,8 @@
+{
+  "name": "@tumaet/ui-angular/set-inputs",
+  "main": "../fesm2022/tumaet-ui-angular-set-inputs.mjs",
+  "module": "../fesm2022/tumaet-ui-angular-set-inputs.mjs",
+  "types": "../types/tumaet-ui-angular-set-inputs.d.ts",
+  "typings": "../types/tumaet-ui-angular-set-inputs.d.ts",
+  "sideEffects": false
+}

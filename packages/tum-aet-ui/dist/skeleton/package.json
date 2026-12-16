@@ -1,0 +1,8 @@
+{
+  "name": "@tumaet/ui-angular/skeleton",
+  "main": "../fesm2022/tumaet-ui-angular-skeleton.mjs",
+  "module": "../fesm2022/tumaet-ui-angular-skeleton.mjs",
+  "types": "../types/tumaet-ui-angular-skeleton.d.ts",
+  "typings": "../types/tumaet-ui-angular-skeleton.d.ts",
+  "sideEffects": false
+}

@@ -1,0 +1,2 @@
+import { a as TumAetUiTabPanelComponent, i as TumAetUiTabPanelsComponent, n as TumAetUiTabValue, o as TumAetUiTabListComponent, r as TumAetUiTabComponent, t as TumAetUiTabsComponent } from "./index-Cxi4JTVl.js";
+export { TumAetUiTabComponent, TumAetUiTabListComponent, TumAetUiTabPanelComponent, TumAetUiTabPanelsComponent, type TumAetUiTabValue, TumAetUiTabsComponent };

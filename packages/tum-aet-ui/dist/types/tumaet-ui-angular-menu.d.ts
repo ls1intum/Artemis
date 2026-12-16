@@ -1,0 +1,2 @@
+import { a as TumAetUiMenuGroupComponent, i as TumAetUiMenuItemDirective, n as TumAetUiMenuSeparatorComponent, r as TumAetUiMenuTriggerDirective, t as TumAetUiMenuComponent } from "./index-N7EYN27M.js";
+export { TumAetUiMenuComponent, TumAetUiMenuGroupComponent, TumAetUiMenuItemDirective, TumAetUiMenuSeparatorComponent, TumAetUiMenuTriggerDirective };

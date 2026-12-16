@@ -1,0 +1,66 @@
+import { EnvironmentProviders, InjectionToken, Signal, Type } from "@angular/core";
+type TumAetUiTranslationParams = Readonly<Record<string, number | string>>;
+declare const TUM_AET_UI_DEFAULT_TRANSLATIONS: {
+  readonly 'tumAetUi.avatar.unknown': "Unknown person";
+  readonly 'tumAetUi.autocomplete.empty': "No results found";
+  readonly 'tumAetUi.autocomplete.remove': "Remove";
+  readonly 'tumAetUi.chip.remove': "Remove";
+  readonly 'tumAetUi.datePicker.timeZoneWarning': "The displayed date and time use the {timeZone} time zone.";
+  readonly 'tumAetUi.datePicker.clear': "Clear date";
+  readonly 'tumAetUi.datePicker.decrementHour': "Decrement hour";
+  readonly 'tumAetUi.datePicker.decrementMinute': "Decrement minute";
+  readonly 'tumAetUi.datePicker.dateDialog': "Choose date";
+  readonly 'tumAetUi.datePicker.dialog': "Choose date and time";
+  readonly 'tumAetUi.datePicker.done': "Done";
+  readonly 'tumAetUi.datePicker.now': "Now";
+  readonly 'tumAetUi.datePicker.hour': "Hour";
+  readonly 'tumAetUi.datePicker.incrementHour': "Increment hour";
+  readonly 'tumAetUi.datePicker.incrementMinute': "Increment minute";
+  readonly 'tumAetUi.datePicker.invalid': "Enter a valid date and time.";
+  readonly 'tumAetUi.datePicker.invalidDate': "Enter a valid date.";
+  readonly 'tumAetUi.datePicker.invalidTime': "Enter a valid time.";
+  readonly 'tumAetUi.datePicker.minute': "Minute";
+  readonly 'tumAetUi.datePicker.open': "Open calendar";
+  readonly 'tumAetUi.datePicker.openTime': "Open clock";
+  readonly 'tumAetUi.datePicker.datePlaceholder': "DD.MM.YYYY";
+  readonly 'tumAetUi.datePicker.placeholder': "DD.MM.YYYY HH:mm";
+  readonly 'tumAetUi.datePicker.nextMonth': "Next month: {month}";
+  readonly 'tumAetUi.datePicker.previousMonth': "Previous month: {month}";
+  readonly 'tumAetUi.datePicker.time': "Time";
+  readonly 'tumAetUi.datePicker.timeDialog': "Choose time";
+  readonly 'tumAetUi.datePicker.timePlaceholder': "HH:mm";
+  readonly 'tumAetUi.dialog.close': "Close";
+  readonly 'tumAetUi.splitter.resize': "Resize panels";
+  readonly 'tumAetUi.message.dismiss': "Dismiss";
+  readonly 'tumAetUi.multiSelect.selected': "{count} selected";
+  readonly 'tumAetUi.panel.collapse': "Collapse";
+  readonly 'tumAetUi.panel.expand': "Expand";
+  readonly 'tumAetUi.paginator.ariaLabel': "Pagination";
+  readonly 'tumAetUi.paginator.compactReport': "{first}–{second} of {total}";
+  readonly 'tumAetUi.paginator.first': "First page";
+  readonly 'tumAetUi.paginator.last': "Last page";
+  readonly 'tumAetUi.paginator.next': "Next page";
+  readonly 'tumAetUi.paginator.previous': "Previous page";
+  readonly 'tumAetUi.paginator.rowsPerPage': "Rows per page";
+  readonly 'tumAetUi.searchField.clear': "Clear search";
+  readonly 'tumAetUi.searchField.placeholder': "Search";
+  readonly 'tumAetUi.select.clear': "Clear selection";
+  readonly 'tumAetUi.select.empty': "No available options";
+  readonly 'tumAetUi.select.filter': "Filter options";
+  readonly 'tumAetUi.select.noResults': "No matching options";
+  readonly 'tumAetUi.table.actions': "Actions";
+  readonly 'tumAetUi.table.empty': "No entries yet";
+  readonly 'tumAetUi.table.noResults': "No results found";
+  readonly 'tumAetUi.table.searchPlaceholder': "Search";
+};
+type TumAetUiTranslationKey = keyof typeof TUM_AET_UI_DEFAULT_TRANSLATIONS;
+interface TumAetUiTranslator {
+  /** Optional signal that changes whenever the active translation catalog changes. */
+  readonly translationChanges?: Signal<unknown>;
+  /** Optional locale passed to locale-sensitive browser formatting APIs. */
+  readonly locale?: Signal<string | undefined>;
+  translate(key: string, params?: TumAetUiTranslationParams): string;
+}
+declare const TUM_AET_UI_TRANSLATOR: InjectionToken<TumAetUiTranslator>;
+declare function provideTumAetUiTranslator(translator: Type<TumAetUiTranslator>): EnvironmentProviders;
+export { provideTumAetUiTranslator as a, TumAetUiTranslator as i, TumAetUiTranslationKey as n, TumAetUiTranslationParams as r, TUM_AET_UI_TRANSLATOR as t };

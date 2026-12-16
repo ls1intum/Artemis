@@ -21,6 +21,7 @@ export interface PresentationAssessmentInstancesBatchCreate {
     meetingLink?: string;
     remark?: string;
     ratings?: Array<PresentationRubricRating>;
+    assessorLogin?: string;
 }
 
 export type PresentationAssessmentInstancesBatchCreateModeEnum = 'ONLINE' | 'IN_PERSON';

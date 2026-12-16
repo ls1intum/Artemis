@@ -1,8 +1,8 @@
 package de.tum.cit.aet.artemis.core.security.jwt;
 
+import static de.tum.cit.aet.artemis.core.config.Constants.AGENT_TOKEN_PREFIX;
 import static de.tum.cit.aet.artemis.core.config.Constants.BEARER_PREFIX;
 import static de.tum.cit.aet.artemis.core.config.Constants.JWT_COOKIE_NAME;
-import static de.tum.cit.aet.artemis.core.config.Constants.PERSONAL_ACCESS_TOKEN_PREFIX;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -337,8 +337,8 @@ public class JWTFilter extends GenericFilterBean {
         var cookie = WebUtils.getCookie(httpServletRequest, JWT_COOKIE_NAME);
         var authHeader = httpServletRequest.getHeader(HttpHeaders.AUTHORIZATION);
 
-        if (isPersonalAccessToken(authHeader)) {
-            // Authenticated by the personal access token filter. It is not a JWT, so it is neither validated nor logged here.
+        if (isAgentToken(authHeader)) {
+            // Authenticated by the agent token filter. It is not a JWT, so it is neither validated nor logged here.
             return null;
         }
 
@@ -369,10 +369,10 @@ public class JWTFilter extends GenericFilterBean {
         return new JwtWithSource(jwtToken, source);
     }
 
-    private static boolean isPersonalAccessToken(@Nullable String authorizationHeader) {
+    private static boolean isAgentToken(@Nullable String authorizationHeader) {
         // The scheme of an Authorization header is case-insensitive; a token sent as "bearer art_pat_..." must not reach the JWT check, which logs the headers.
         return authorizationHeader != null && authorizationHeader.regionMatches(true, 0, BEARER_PREFIX, 0, BEARER_PREFIX.length())
-                && authorizationHeader.substring(BEARER_PREFIX.length()).trim().startsWith(PERSONAL_ACCESS_TOKEN_PREFIX);
+                && authorizationHeader.substring(BEARER_PREFIX.length()).trim().startsWith(AGENT_TOKEN_PREFIX);
     }
 
     /**

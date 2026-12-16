@@ -1,0 +1,8 @@
+{
+  "name": "@tumaet/ui-angular/search-field",
+  "main": "../fesm2022/tumaet-ui-angular-search-field.mjs",
+  "module": "../fesm2022/tumaet-ui-angular-search-field.mjs",
+  "types": "../types/tumaet-ui-angular-search-field.d.ts",
+  "typings": "../types/tumaet-ui-angular-search-field.d.ts",
+  "sideEffects": false
+}

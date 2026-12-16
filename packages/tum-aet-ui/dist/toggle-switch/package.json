@@ -1,0 +1,8 @@
+{
+  "name": "@tumaet/ui-angular/toggle-switch",
+  "main": "../fesm2022/tumaet-ui-angular-toggle-switch.mjs",
+  "module": "../fesm2022/tumaet-ui-angular-toggle-switch.mjs",
+  "types": "../types/tumaet-ui-angular-toggle-switch.d.ts",
+  "typings": "../types/tumaet-ui-angular-toggle-switch.d.ts",
+  "sideEffects": false
+}

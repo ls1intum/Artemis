@@ -1,0 +1,8 @@
+{
+  "name": "@tumaet/ui-angular/multi-select",
+  "main": "../fesm2022/tumaet-ui-angular-multi-select.mjs",
+  "module": "../fesm2022/tumaet-ui-angular-multi-select.mjs",
+  "types": "../types/tumaet-ui-angular-multi-select.d.ts",
+  "typings": "../types/tumaet-ui-angular-multi-select.d.ts",
+  "sideEffects": false
+}

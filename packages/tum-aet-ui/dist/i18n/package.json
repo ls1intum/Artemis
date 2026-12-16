@@ -1,0 +1,8 @@
+{
+  "name": "@tumaet/ui-angular/i18n",
+  "main": "../fesm2022/tumaet-ui-angular-i18n.mjs",
+  "module": "../fesm2022/tumaet-ui-angular-i18n.mjs",
+  "types": "../types/tumaet-ui-angular-i18n.d.ts",
+  "typings": "../types/tumaet-ui-angular-i18n.d.ts",
+  "sideEffects": false
+}

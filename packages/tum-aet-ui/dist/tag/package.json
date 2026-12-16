@@ -1,0 +1,8 @@
+{
+  "name": "@tumaet/ui-angular/tag",
+  "main": "../fesm2022/tumaet-ui-angular-tag.mjs",
+  "module": "../fesm2022/tumaet-ui-angular-tag.mjs",
+  "types": "../types/tumaet-ui-angular-tag.d.ts",
+  "typings": "../types/tumaet-ui-angular-tag.d.ts",
+  "sideEffects": false
+}

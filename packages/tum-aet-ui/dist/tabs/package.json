@@ -1,0 +1,8 @@
+{
+  "name": "@tumaet/ui-angular/tabs",
+  "main": "../fesm2022/tumaet-ui-angular-tabs.mjs",
+  "module": "../fesm2022/tumaet-ui-angular-tabs.mjs",
+  "types": "../types/tumaet-ui-angular-tabs.d.ts",
+  "typings": "../types/tumaet-ui-angular-tabs.d.ts",
+  "sideEffects": false
+}
