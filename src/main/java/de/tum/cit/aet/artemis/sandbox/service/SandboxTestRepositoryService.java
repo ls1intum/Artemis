@@ -187,9 +187,17 @@ public class SandboxTestRepositoryService {
      * @param action        what the change does, recorded in the commit
      * @param trailers      further trailer lines of the commit, each ending with a line break; empty for none
      * @param change        changes the files of the checkout
+     * @return the commit the checkout ends at: the commit of the change, or the commit it started from if the change wrote nothing new
      */
-    public void commitToTestRepository(ProgrammingExercise exercise, User user, String commitMessage, String action, String trailers, Consumer<Repository> change) {
-        change(exercise, user, commitMessage, action, trailers, change, _ -> null);
+    public String commitToTestRepository(ProgrammingExercise exercise, User user, String commitMessage, String action, String trailers, Consumer<Repository> change) {
+        return change(exercise, user, commitMessage, action, trailers, change, repository -> {
+            try {
+                return gitService.getLocalHeadHash(repository);
+            }
+            catch (IOException e) {
+                throw new UncheckedIOException(e);
+            }
+        });
     }
 
     /**
