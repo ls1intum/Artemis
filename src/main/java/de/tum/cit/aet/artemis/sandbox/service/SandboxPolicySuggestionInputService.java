@@ -215,8 +215,8 @@ public class SandboxPolicySuggestionInputService {
     }
 
     /**
-     * Reads the latest build result of a repository: its test cases with the accesses Ares blocked, and the end of the build log if the build failed before
-     * the tests ran. If the submission of the result is built again while it is read, it is read again, at most {@link #BUILD_READS} times; after that, there
+     * Reads the latest build result of a repository: its test cases that ran, with the accesses Ares blocked, and the end of the build log if the build
+     * failed before the tests ran. If the submission of the result is built again while it is read, it is read again, at most {@link #BUILD_READS} times; after that, there
      * is no build to read, since the status and the log of the submission may be those of the other build.
      *
      * @param testsCommit the commit of the tests repository whose builds count, which a change of the tests starts, so that a later build of another commit
@@ -249,6 +249,10 @@ public class SandboxPolicySuggestionInputService {
         Optional<ProgrammingSubmission> submission = programmingSubmissionRepository.findByResultId(result.getId());
         List<TestOutcome> tests = new ArrayList<>();
         for (TestCaseFeedback feedback : testCaseFeedbackRepository.findWithTestCaseAndMessageByResultId(result.getId())) {
+            // A test case without a verdict did not run, e.g. one that a re-evaluation of the result added, so it shows neither a pass nor a blocked access.
+            if (feedback.isPositive() == null) {
+                continue;
+            }
             String message = feedback.getMessageText();
             boolean passed = Boolean.TRUE.equals(feedback.isPositive());
             tests.add(new TestOutcome(feedback.getTestCase().getTestClass(), feedback.getTestCase().getTestName(), passed, message,

@@ -216,6 +216,17 @@ class SandboxPolicySuggestionInputServiceTest {
         when(testCaseFeedbackRepository.findWithTestCaseAndMessageByResultId(RESULT_ID + 1)).thenReturn(List.of(passed));
 
         assertThat(service.solutionBlocksNothingAt(exercise, savedCommit)).isTrue();
+        // A test case without a verdict did not run, e.g. one that a re-evaluation added, so a result of only such test cases ran no tests.
+        TestCaseFeedback notRun = new TestCaseFeedback();
+        notRun.setTestCase(testCase);
+        when(testCaseFeedbackRepository.findWithTestCaseAndMessageByResultId(RESULT_ID + 1)).thenReturn(List.of(notRun));
+        assertThat(service.solutionBlocksNothingAt(exercise, savedCommit)).isFalse();
+        // An executed test that failed its assertions still ran.
+        TestCaseFeedback failedAssertion = new TestCaseFeedback();
+        failedAssertion.setTestCase(testCase);
+        failedAssertion.setPositive(false);
+        when(testCaseFeedbackRepository.findWithTestCaseAndMessageByResultId(RESULT_ID + 1)).thenReturn(List.of(notRun, failedAssertion));
+        assertThat(service.solutionBlocksNothingAt(exercise, savedCommit)).isTrue();
         // The commit of the failed build still needs a suggestion.
         Optional<Result> failed = resultRepository.findFirstBySubmissionParticipationIdOrderByCompletionDateDesc(PARTICIPATION_ID);
         when(programmingSubmissionRepository.findLatestResultForParticipationAndCommitHash(PARTICIPATION_ID, "c".repeat(40))).thenReturn(failed);
