@@ -4,13 +4,11 @@ import { GlobalNotificationsSettingsComponent } from 'app/account/user/settings/
 import { isAtlasModuleActive } from 'app/account/user/settings/learning/learner-profile-availability';
 import { ScienceSettingsComponent } from 'app/account/user/settings/profile/science-settings/science-settings.component';
 import { ProfileService } from 'app/core/layouts/profiles/shared/profile.service';
-import { IdeSettingsComponent } from 'app/account/user/settings/exercises/ide-preferences/ide-settings.component';
-import { QuizTrainingSettingsComponent } from 'app/account/user/settings/exercises/quiz-training-settings/quiz-training-settings.component';
 
 @Component({
     selector: 'jhi-profile-settings',
     templateUrl: './profile-settings.component.html',
-    imports: [AccountInformationComponent, GlobalNotificationsSettingsComponent, ScienceSettingsComponent, QuizTrainingSettingsComponent, IdeSettingsComponent],
+    imports: [AccountInformationComponent, GlobalNotificationsSettingsComponent, ScienceSettingsComponent],
 })
 export class ProfileSettingsComponent {
     private readonly profileService = inject(ProfileService);
