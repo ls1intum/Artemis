@@ -149,13 +149,19 @@ final class PolicyFileComments {
     private static String canonical(@Nullable Object value) {
         if (value instanceof Map<?, ?> map) {
             Map<String, String> sorted = new TreeMap<>();
-            map.forEach((key, field) -> sorted.put(String.valueOf(key), canonical(field)));
+            map.forEach((key, field) -> sorted.put(quoted(String.valueOf(key)), canonical(field)));
             return sorted.toString();
         }
         if (value instanceof List<?> list) {
+            // Each element is quoted, so the list ["a, b"] keeps another label than ["a", "b"].
             return list.stream().map(PolicyFileComments::canonical).toList().toString();
         }
-        return String.valueOf(value);
+        // A string is quoted and a number or a boolean is not, so "1" and 1 keep different labels as well.
+        return value instanceof String text ? quoted(text) : String.valueOf(value);
+    }
+
+    private static String quoted(String text) {
+        return '"' + text.replace("\\", "\\\\").replace("\"", "\\\"") + '"';
     }
 
     /**
