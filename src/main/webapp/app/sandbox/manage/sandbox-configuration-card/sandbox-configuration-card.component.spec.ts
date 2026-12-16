@@ -2074,6 +2074,22 @@ describe('SandboxConfigurationCardComponent rendering', () => {
         expect(card.hasUnsavedPolicyChanges()).toBe(false);
     });
 
+    it('locks the version while the policy editor has unsaved changes, which the server would refuse to save at another version', () => {
+        renderEdit(configuredConfig('3.4.1'));
+        const card = fixture.componentInstance;
+        api.updateFrameworkVersion.mockReturnValue(of(configuredConfig('3.2.2')));
+        expect(card.isVersionSelectDisabled()).toBe(false);
+
+        const editor = fixture.debugElement.query(By.directive(SandboxPolicyEditorComponent)).componentInstance as SandboxPolicyEditorComponent;
+        (editor as unknown as { addPolicy(): void }).addPolicy();
+        fixture.detectChanges();
+
+        expect(card.isVersionSelectDisabled()).toBe(true);
+        expect(query(fixture.nativeElement, 'sandbox-version-locked-by-draft')).not.toBeNull();
+        card.onFrameworkVersionChanged('3.2.2');
+        expect(api.updateFrameworkVersion).not.toHaveBeenCalled();
+    });
+
     it('keeps what a policy save committed when a load that started before the save answers after it', () => {
         renderEdit(configuredConfig('3.4.1'));
         const card = fixture.componentInstance;

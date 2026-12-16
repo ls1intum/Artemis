@@ -102,6 +102,7 @@
             "unverifiedSuffix": "(compatibility not verified)",
             "versionIncompatible": "Version {{ version }} cannot be pinned, because it does not accept these parts of the policy: {{ details }}",
             "versionsUnchecked": "Which versions accept the policy can only be checked once the policy file exists and is readable.",
+            "versionLockedByPolicyDraft": "Save or discard the unsaved policy changes before you change the Ares version.",
             "editor": {
                 "loading": "Loading…",
                 "loadError": "The security policies could not be loaded.",

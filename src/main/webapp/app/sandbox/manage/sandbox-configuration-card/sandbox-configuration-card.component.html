@@ -170,6 +170,9 @@
                                 <li jhiTranslate="artemisApp.sandbox.versionsUnchecked"></li>
                             </ul>
                         }
+                        @if (hasUnsavedPolicyChanges()) {
+                            <div class="sf-hint text-sm" data-testid="sandbox-version-locked-by-draft" jhiTranslate="artemisApp.sandbox.versionLockedByPolicyDraft"></div>
+                        }
                     }
                 </div>
 
