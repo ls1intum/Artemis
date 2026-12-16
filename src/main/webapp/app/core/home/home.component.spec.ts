@@ -406,6 +406,19 @@ describe('HomeComponent', () => {
             expect(signal.aborted).toBe(true);
         });
 
+        it('should cancel a selected passkey that still waits for a sign-out when the user goes back, and offer the passkey autofill again', () => {
+            const stopSpy = vi.spyOn(webauthnService, 'stopConditionalMediation');
+            const prefillSpy = vi.spyOn(component, 'prefillPasskeysIfPossible').mockResolvedValue(undefined);
+            component.currentStage.set(2);
+
+            component.goBack();
+
+            // Stopping aborts the signal the passkey waits with, so it sends no credential once the sign-out has its answer.
+            expect(stopSpy).toHaveBeenCalledOnce();
+            expect(prefillSpy).toHaveBeenCalledOnce();
+            expect(stopSpy.mock.invocationCallOrder[0]).toBeLessThan(prefillSpy.mock.invocationCallOrder[0]);
+        });
+
         it('should keep submitting while a newer sign-in runs, although the one it replaced ended', async () => {
             let cancelFirst!: (error: unknown) => void;
             vi.spyOn(loginService, 'login')
