@@ -7,6 +7,7 @@ import java.util.Map;
 import java.util.Set;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
@@ -445,5 +446,19 @@ class AresTestCasesTest {
         // may follow its parameters, also with type annotations.
         assertThat(signatures.values()).extracting(AresTestCases.TestSignature::text).containsExactlyInAnyOrder("Check(int)", "names()", "checks()", "annotatedChecks()",
                 "qualifiedChecks()");
+    }
+
+    @Test
+    @Timeout(value = 5, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
+    void readsAMethodWithVeryManyUsesOfAComposedTestAnnotationQuickly() {
+        // Every use of the repeatable composed annotation leads to the same method, so the run of annotations is read once, not again for each of them.
+        String annotations = "@SortingCase ".repeat(35_000);
+        String source = "package de.example;\n\nclass SortingTest {\n\n" + annotations + "    void sorts() {\n    }\n\n" + annotations + "    class Nested {\n    }\n}\n";
+        assertThat((long) source.length()).isLessThan(TestRepositoryFiles.MAX_SOURCE_SIZE);
+        String masked = AresPolicyAnnotations.mask(source);
+
+        assertThat(AresTestCases.testCases(source, "SortingTest", Set.of("SortingCase"))).containsExactly("sorts");
+        assertThat(AresTestCases.testSignatures(masked, JavaSourceIndex.of(masked), Set.of("SortingCase")).values()).extracting(AresTestCases.TestSignature::text)
+                .containsExactly("sorts()");
     }
 }
