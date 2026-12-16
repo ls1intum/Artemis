@@ -1284,7 +1284,7 @@ describe('SandboxConfigurationCardComponent', () => {
 
     describe('the policy editor', () => {
         beforeEach(() => {
-            vi.spyOn(TestBed.inject(AccountService), 'isAtLeastInstructorForExercise').mockReturnValue(true);
+            vi.spyOn(TestBed.inject(AccountService), 'isAtLeastEditorForExercise').mockReturnValue(true);
         });
 
         it('shows the policy editor once a configured sandbox is loaded and follows the configuration the card settles on', () => {
@@ -1497,7 +1497,7 @@ describe('SandboxConfigurationCardComponent rendering', () => {
     let fixture: ComponentFixture<SandboxConfigurationCardComponent>;
     let api: SandboxApiMock;
     let policyApi: { getPolicies: ReturnType<typeof vi.fn>; getTestStructure: ReturnType<typeof vi.fn>; savePolicies: ReturnType<typeof vi.fn> };
-    let instructor: ReturnType<typeof vi.spyOn>;
+    let editor: ReturnType<typeof vi.spyOn>;
 
     beforeEach(() => {
         api = createApiMock();
@@ -1510,12 +1510,12 @@ describe('SandboxConfigurationCardComponent rendering', () => {
                 { provide: SandboxPolicyApi, useValue: policyApi },
             ],
         });
-        instructor = vi.spyOn(TestBed.inject(AccountService), 'isAtLeastInstructorForExercise').mockReturnValue(true);
+        editor = vi.spyOn(TestBed.inject(AccountService), 'isAtLeastEditorForExercise').mockReturnValue(true);
         fixture = TestBed.createComponent(SandboxConfigurationCardComponent);
     });
 
-    it('shows the policy editor to instructors only, and the card to editors as well', () => {
-        instructor.mockReturnValue(false);
+    it('shows the policy editor to editors and instructors only, and the rest of the card without it to anyone else', () => {
+        editor.mockReturnValue(false);
         const element = renderEdit(configuredConfig());
 
         expect(query(element, 'sandbox-policy-editor')).toBeNull();

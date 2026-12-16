@@ -224,8 +224,8 @@ export class SandboxConfigurationCardComponent {
      * The policy editor is shown while the configuration the card last settled on is configured. It stays during a change or a load of the card, which only
      * lock it, so its unsaved changes survive them; its own saves lock the card, see {@link policySaving}. It also stays while it keeps a draft.
      */
-    /** Whether the user may save policies, which only instructors may; an editor of the course sees the card without the policy editor. */
-    readonly mayEditPolicies = computed(() => this.accountService.isAtLeastInstructorForExercise(this.programmingExercise()));
+    /** Whether the user may save policies, which editors and instructors of the course may, like they may change the rest of the card. */
+    readonly mayEditPolicies = computed(() => this.accountService.isAtLeastEditorForExercise(this.programmingExercise()));
     readonly showPolicyEditor = computed(() => this.mayEditPolicies() && (this.configuration()?.status === SandboxConfigurationStatusEnum.Configured || this.keepsPolicyDraft()));
     private readonly policyEditor = viewChild(SandboxPolicyEditorComponent);
     /** Whether the policy editor has unsaved changes. They are saved apart from the exercise, so the exercise page asks before it is left. */

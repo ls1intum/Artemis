@@ -80,7 +80,7 @@ const CHANGE_KINDS: readonly (keyof ChangeParts)[] = ['restrictions', 'testCases
 /**
  * The policy editor of the sandbox card (Objective 2): the security policies of the exercise, which resources each of them permits and which test cases use
  * it. It loads the policies from the tests repository, keeps every change as an unsaved change of a working copy, and saves all of them at once in one commit
- * of the tests repository. The sandbox card around it shows it to instructors only, who may save; an editor of the course sees the card without it.
+ * of the tests repository. The sandbox card around it shows it to editors and instructors of the course, who may save.
  */
 @Component({
     selector: 'jhi-sandbox-policy-editor',
@@ -180,8 +180,8 @@ export class SandboxPolicyEditorComponent {
     private refreshedSaveProcessed = false;
 
     readonly exerciseId = computed(() => this.programmingExercise().id);
-    /** Saving needs an instructor of the course, like the server requires; the card shows the editor only to them, and anyone else sees it read-only. */
-    readonly canSave = computed(() => this.accountService.isAtLeastInstructorForExercise(this.programmingExercise()));
+    /** Saving needs an editor or instructor of the course, like the server requires; the card shows the editor only to them, and anyone else sees it read-only. */
+    readonly canSave = computed(() => this.accountService.isAtLeastEditorForExercise(this.programmingExercise()));
     readonly isSaving = computed(() => this.saving());
     /**
      * Editing is paused while a save or a change of the card runs, while the policies load or are not loaded, since a load replaces them, while a pushed

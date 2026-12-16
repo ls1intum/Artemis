@@ -139,7 +139,7 @@
                     },
                     "notEnforced": "Nothing is enforced until you save.",
                     "nothing": "Everything is saved.",
-                    "instructorsOnly": "Only instructors of the course can change the security policies.",
+                    "editorsOnly": "Only editors and instructors of the course can change the security policies.",
                     "discard": "Discard",
                     "save": "Save Policies"
                 },

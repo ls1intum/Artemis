@@ -139,7 +139,7 @@
                     },
                     "notEnforced": "Nichts wird durchgesetzt, bevor du speicherst.",
                     "nothing": "Alles ist gespeichert.",
-                    "instructorsOnly": "Nur Lehrende des Kurses können die Sicherheitsrichtlinien ändern.",
+                    "editorsOnly": "Nur Editor:innen und Lehrende des Kurses können die Sicherheitsrichtlinien ändern.",
                     "discard": "Verwerfen",
                     "save": "Richtlinien speichern"
                 },
