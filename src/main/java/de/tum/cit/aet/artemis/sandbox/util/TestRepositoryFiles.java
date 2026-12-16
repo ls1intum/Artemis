@@ -346,24 +346,44 @@ public final class TestRepositoryFiles {
      * {@code java.lang.String} for {@code String}, keeps the state, while a type of another package, e.g. {@code java.sql.Date} for {@code java.util.Date},
      * makes another method.
      *
-     * @param type            the test class
-     * @param method          the name of a test method of it with a {@code @Policy} annotation, which no other test method of the class has
-     * @param repositoryTypes the qualified names of the top-level types of the repository, which shadow the types of {@code java.lang} and of wildcard imports
-     *                            in their package
+     * @param type   the test class
+     * @param method the name of a test method of it with a {@code @Policy} annotation, which no other test method of the class has
+     * @param types  the types of the repository that shadow the types of {@code java.lang} and of wildcard imports
      * @return the signature of the method; its name if the class declares no test method of that name
      */
-    static String methodSignature(AresTestSources.TypeDeclaration type, String method, Set<String> repositoryTypes) {
-        String packagePrefix = type.packageName().isEmpty() ? "" : type.packageName() + ".";
+    static String methodSignature(AresTestSources.TypeDeclaration type, String method, RestorationTypes types) {
         return type.testSignatures().stream().filter(signature -> signature.name().equals(method)).findFirst()
-                .map(signature -> signature.simpleText(simpleName -> repositoryTypes.contains(packagePrefix + simpleName))).orElse(method);
+                .map(signature -> signature.simpleText(simpleName -> types.shadow(type, simpleName))).orElse(method);
     }
 
     /**
-     * @param summaries the analyzed Java sources of a repository
-     * @return the qualified names of their top-level types, see {@link #methodSignature}
+     * The types of a repository that shadow a type of {@code java.lang} or of a wildcard import in a test class, so that a simple name there does not name
+     * the type of the JDK, see {@link #methodSignature}: the top-level types of its package and the member types in scope of the class, its own and those it
+     * inherits.
+     *
+     * @param topLevelTypes the qualified names of the top-level types of the repository
+     * @param memberTypes   the member types in scope of each top-level type of the repository
      */
-    static Set<String> topLevelTypeNames(Collection<AresTestSources.Summary> summaries) {
-        return summaries.stream().flatMap(summary -> summary.topLevelTypes().stream()).map(AresTestSources.TypeDeclaration::qualifiedName).collect(Collectors.toUnmodifiableSet());
+    record RestorationTypes(Set<String> topLevelTypes, AresTestInheritance.MemberTypes memberTypes) {
+
+        /**
+         * @param summaries the analyzed Java sources of a repository
+         * @return the types of the repository that shadow types of the JDK
+         */
+        static RestorationTypes of(Collection<AresTestSources.Summary> summaries) {
+            Map<String, AresTestSources.TypeDeclaration> typesByName = new HashMap<>();
+            summaries.forEach(summary -> summary.topLevelTypes().forEach(type -> typesByName.putIfAbsent(type.qualifiedName(), type)));
+            return new RestorationTypes(Set.copyOf(typesByName.keySet()), new AresTestInheritance.MemberTypes(typesByName));
+        }
+
+        /**
+         * @return whether a type of the repository may have the simple name in the body of the class: a top-level type of its package, or a member type in
+         *         scope, also an unknown one of a supertype outside the repository
+         */
+        boolean shadow(AresTestSources.TypeDeclaration type, String simpleName) {
+            String packagePrefix = type.packageName().isEmpty() ? "" : type.packageName() + ".";
+            return topLevelTypes.contains(packagePrefix + simpleName) || memberTypes.inScope(type).map(names -> names.contains(simpleName)).orElse(true);
+        }
     }
 
     /**
@@ -383,14 +403,14 @@ public final class TestRepositoryFiles {
     public static Map<String, Boolean> annotationStates(Map<String, String> javaSources) {
         Map<String, Boolean> states = new TreeMap<>();
         List<AresTestSources.Summary> summaries = summaries(javaSources);
-        Set<String> repositoryTypes = topLevelTypeNames(summaries);
+        RestorationTypes restorationTypes = RestorationTypes.of(summaries);
         // The simple name Policy is resolved like the evaluation and the rewriting resolve it: a type of the same package in another file shadows Ares.
         summaries.forEach(
                 summary -> AresTestSources.relevantType(summary).filter(type -> type.policies().size() == 1 && type.policies().getFirst().isEvaluable()).ifPresent(type -> {
                     states.put(annotationKey(type.qualifiedName(), null), type.policies().getFirst().isActivated());
                     type.methodPolicies().forEach((method, annotation) -> {
                         if (annotation.isEvaluable()) {
-                            states.put(annotationKey(type.qualifiedName(), methodSignature(type, method, repositoryTypes)), annotation.isActivated());
+                            states.put(annotationKey(type.qualifiedName(), methodSignature(type, method, restorationTypes)), annotation.isActivated());
                         }
                     });
                 }));
