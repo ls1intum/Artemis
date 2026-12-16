@@ -1367,6 +1367,33 @@ class SandboxActivationServiceTest {
     }
 
     @Test
+    void thePreviousPolicyIsFoundAcrossAMergeThatDeletedIt() throws Exception {
+        Path checkout = newDirectory("merged-");
+        try (Git git = Git.init().setDirectory(checkout.toFile()).setInitialBranch("main").call()) {
+            FileUtils.writeStringToFile(checkout.resolve("README.md").toFile(), "Tests", StandardCharsets.UTF_8);
+            git.add().addFilepattern(".").call();
+            git.commit().setMessage("Start").setSign(false).call();
+            // The custom policy is written on one branch, and the merge of that branch deletes it.
+            git.checkout().setCreateBranch(true).setName("policies").call();
+            FileUtils.writeStringToFile(checkout.resolve(TestRepositoryFiles.POLICY_FILE_NAME).toFile(), CUSTOM_POLICY, StandardCharsets.UTF_8);
+            git.add().addFilepattern(".").call();
+            git.commit().setMessage("Write the policy").setSign(false).call();
+            git.checkout().setName("main").call();
+            FileUtils.writeStringToFile(checkout.resolve("README.md").toFile(), "Tests of the exercise", StandardCharsets.UTF_8);
+            git.add().addFilepattern(".").call();
+            git.commit().setMessage("Edit the readme").setSign(false).call();
+            git.merge().include(git.getRepository().resolve("policies")).setCommit(false).call();
+            git.rm().addFilepattern(TestRepositoryFiles.POLICY_FILE_NAME).call();
+            git.commit().setMessage("Merge without the policy").setSign(false).call();
+        }
+        try (Repository repository = new Repository(new FileRepositoryBuilder().setGitDir(checkout.resolve(".git").toFile()).setWorkTree(checkout.toFile()).setup(), checkout,
+                mock(LocalVCRepositoryUri.class))) {
+            assertThat(TestRepositoryCommitFiles.findPreviousPolicy(repository, TestRepositoryFiles.POLICY_FILE_NAME))
+                    .hasValueSatisfying(policy -> assertThat(policy.content()).isEqualTo(CUSTOM_POLICY));
+        }
+    }
+
+    @Test
     void aRestorePointWhoseTestsWereUnsupportedIsNotRestored() throws Exception {
         pushTestClassChange(source -> source.replace("import org.junit.jupiter.api.Test;", "import org.junit.jupiter.api.Test;\nimport de.tum.in.test.api.jupiter.Public;"));
         Path checkout = newDirectory("instructor-");
