@@ -397,7 +397,7 @@ export class ExamResultSummaryComponent implements OnInit {
 
     private listenForLiveProgrammingResult(exerciseId: number, participationId: number, loadedSubmission?: Submission): Subscription {
         return this.participationWebsocketService
-            .subscribeForLatestResultOfParticipation(participationId, true, exerciseId)
+            .subscribeForLatestResultOfParticipation(participationId, true)
             .pipe(
                 filter(
                     (result): result is Result =>
@@ -849,7 +849,7 @@ export class ExamResultSummaryComponent implements OnInit {
     getTextColorAndIconClassByExercise(exercise: Exercise) {
         const participation = this.getParticipationForExercise(exercise)!;
         const showUngradedResults = false;
-        let result = getLatestResultOfStudentParticipation(participation, showUngradedResults);
+        let result = getLatestResultOfStudentParticipation(participation, showUngradedResults, exercise.type);
 
         // The exam grade info holds the authoritative achieved score (e.g. updated after an accepted
         // complaint), while the participation's result can be stale. Prefer that score so the color and

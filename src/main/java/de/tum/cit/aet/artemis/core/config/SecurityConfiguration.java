@@ -51,10 +51,10 @@ import org.springframework.security.web.header.writers.ReferrerPolicyHeaderWrite
 import org.springframework.web.filter.CorsFilter;
 import org.springframework.web.servlet.HandlerExceptionResolver;
 
+import de.tum.cit.aet.artemis.account.security.AgentTokenFilter;
 import de.tum.cit.aet.artemis.account.security.ArtemisInternalAuthenticationProvider;
-import de.tum.cit.aet.artemis.account.security.PersonalAccessTokenFilter;
 import de.tum.cit.aet.artemis.account.security.passkey.ArtemisPasskeyWebAuthnConfigurer;
-import de.tum.cit.aet.artemis.account.service.PersonalAccessTokenService;
+import de.tum.cit.aet.artemis.account.service.AgentTokenService;
 import de.tum.cit.aet.artemis.account.service.user.PasswordService;
 import de.tum.cit.aet.artemis.core.security.Role;
 import de.tum.cit.aet.artemis.core.security.UploadedFileHeaderWriter;
@@ -409,19 +409,19 @@ public class SecurityConfiguration {
      * </ul>
      * </p>
      *
-     * @param http                       The {@link HttpSecurity} object to configure security settings for HTTP requests.
-     * @param entryPoint                 The {@link AuthenticationEntryPoint} to handle unauthenticated requests.
-     * @param deniedHandler              The {@link AccessDeniedHandler} to handle access denied responses.
-     * @param personalAccessTokenService Resolved when a request arrives for the same reason as the elevated access service: the service exists only
-     *                                       when {@code artemis.agent-access.enabled} is true, and no request without a personal access token needs it.
-     *                                       A parameter of this method rather than of the constructor keeps the constructor within the dependency limit.
-     * @param monitoringAccessPolicy     Decides which peer addresses may read {@code /management/prometheus}, from addresses and CIDR blocks.
+     * @param http                   The {@link HttpSecurity} object to configure security settings for HTTP requests.
+     * @param entryPoint             The {@link AuthenticationEntryPoint} to handle unauthenticated requests.
+     * @param deniedHandler          The {@link AccessDeniedHandler} to handle access denied responses.
+     * @param agentTokenService      Resolved when a request arrives for the same reason as the elevated access service: the service exists only
+     *                                   when {@code artemis.agent-access.enabled} is true, and no request without an agent token needs it.
+     *                                   A parameter of this method rather than of the constructor keeps the constructor within the dependency limit.
+     * @param monitoringAccessPolicy Decides which peer addresses may read {@code /management/prometheus}, from addresses and CIDR blocks.
      * @return The configured {@link SecurityFilterChain}.
      * @throws Exception If an error occurs during the configuration process.
      */
     @Bean
     public SecurityFilterChain securityFilterChain(HttpSecurity http, AuthenticationEntryPoint entryPoint, AccessDeniedHandler deniedHandler,
-            ObjectProvider<PersonalAccessTokenService> personalAccessTokenService, MonitoringAccessPolicy monitoringAccessPolicy) throws Exception {
+            ObjectProvider<AgentTokenService> agentTokenService, MonitoringAccessPolicy monitoringAccessPolicy) throws Exception {
         // @formatter:off
         http
             // Disables Spring Security's CSRF token protection. Note what does and does not make that safe here:
@@ -449,8 +449,8 @@ public class SecurityConfiguration {
             .csrf(CsrfConfigurer::disable) // NOSONAR - reviewed (Sonar S4502), the comment above explains why SameSite=Lax is the CSRF defence // codeql[java/spring-disabled-csrf-protection]
             // Adds a CORS (Cross-Origin Resource Sharing) filter before the username/password authentication to handle cross-origin requests.
             .addFilterBefore(corsFilter, UsernamePasswordAuthenticationFilter.class)
-            // Authenticates personal access tokens (bearer tokens starting with art_pat_) on /api/ requests. Inert unless agent access is enabled.
-            .addFilterBefore(new PersonalAccessTokenFilter(personalAccessTokenService), UsernamePasswordAuthenticationFilter.class)
+            // Authenticates agent tokens (bearer tokens starting with art_pat_) on /api/ requests. Inert unless agent access is enabled.
+            .addFilterBefore(new AgentTokenFilter(agentTokenService), UsernamePasswordAuthenticationFilter.class)
             // Configures exception handling with a custom entry point and access denied handler for authentication issues.
             .exceptionHandling(handler -> handler.authenticationEntryPoint(entryPoint).accessDeniedHandler(deniedHandler))
             // Adds a custom filter for Single Page Applications (SPA), i.e. the client, after the basic authentication filter.

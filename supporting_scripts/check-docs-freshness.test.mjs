@@ -146,7 +146,7 @@ describe('select', () => {
         'documentation/docs/m.mdx': ok,
         'documentation/docs/t.mdx': 'See `FooService` for details.\n',
         'documentation/docs/e.mdx': ok,
-        'documentation/docs/developer/tum-aet-ui.mdx': front('[src/**]'),
+        'documentation/docs/developer/feature-usage-catalogue.mdx': front('[src/**]'),
     };
     const manifest = { screenshots: [{ pages: ['m.mdx'], source: ['src/main/webapp/app/exam'] }] };
     const changed = [
@@ -172,7 +172,7 @@ describe('select', () => {
     });
 
     it('never selects a generated page', () => {
-        assert.ok(!('documentation/docs/developer/tum-aet-ui.mdx' in picked.pages));
+        assert.ok(!('documentation/docs/developer/feature-usage-catalogue.mdx' in picked.pages));
     });
 
     it('lists the paths below src/main/ that no page claims', () => {

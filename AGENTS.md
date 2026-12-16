@@ -11,7 +11,7 @@ see [Work with AI](documentation/docs/developer/work-with-ai.mdx) for native ski
 | Diagnose failed, stuck, or missing CI checks                   | [ci-triage](skills/ci-triage/SKILL.md)                     |
 | Change server Java or investigate an architecture violation    | [server-arch-gates](skills/server-arch-gates/SKILL.md)     |
 | Change a database schema or fix a failing changeset            | [liquibase-migration](skills/liquibase-migration/SKILL.md) |
-| Change Angular application or TUM AET UI code                  | [client-conventions](skills/client-conventions/SKILL.md)   |
+| Change Angular application code or its TUM AET UI integration  | [client-conventions](skills/client-conventions/SKILL.md)   |
 | Write or debug JUnit or Vitest tests                           | [write-tests](skills/write-tests/SKILL.md)                 |
 | Set up, build, or troubleshoot the local application           | [local-setup](skills/local-setup/SKILL.md)                 |
 | Test a change in a local browser across every affected screen  | [browser-qa](skills/browser-qa/SKILL.md)                   |
@@ -77,15 +77,17 @@ These are Artemis-specific rules. The linked guidelines give reasons and excepti
   `structuredClone`; use the repository's deep-clone helpers. Array spread and object rest are
   allowed. [client development](documentation/docs/developer/guidelines/client-development.mdx)
 - Use TUM AET UI and Tailwind. Bootstrap, ng-bootstrap and PrimeNG are removed from the client; do
-  not add them again. If TUM AET UI lacks a reusable feature, extend it on native HTML, Angular
-  Aria or stable Angular CDK primitives. [TUM AET UI](documentation/docs/developer/guidelines/tum-aet-ui-kit.mdx)
+  not add them again. If TUM AET UI lacks a reusable feature, extend it in its repository
+  ([ls1intum/tum-aet-ui-angular](https://github.com/ls1intum/tum-aet-ui-angular)) on native HTML,
+  Angular Aria or stable Angular CDK primitives, then update `@tumaet/ui-angular`. [TUM AET UI](documentation/docs/developer/guidelines/tum-aet-ui-kit.mdx)
 - Use semantic colour tokens, not primitive colours or the class names of the removed libraries.
   [client theming](documentation/docs/developer/guidelines/client-theming.mdx)
 
 ### Everywhere
 
-- Remove unreachable code, even when its only user is its own test. Required checks run on every
-  PR: `python3 supporting_scripts/check_dead_code.py` and `pnpm run dead-code:client`.
+- Remove unreachable code, even when its only user is its own test. The server check,
+  `python3 supporting_scripts/check_dead_code.py`, runs on every PR. The client check,
+  `pnpm run dead-code:client`, skips a PR that changes only Markdown and documentation.
   [dead code](documentation/docs/developer/guidelines/dead-code.mdx)
 - Write new scripts for builds, CI and repository tooling in TypeScript or JavaScript (`.mjs`, run by Node) with a test
   beside them, not in Python; a workflow step calls a few commands directly and otherwise calls a script. Port an existing
@@ -101,8 +103,9 @@ These are Artemis-specific rules. The linked guidelines give reasons and excepti
   Node 26, and the pnpm version pinned in `package.json` (`npm install --global corepack`, then `corepack enable`). Exact versions live
   in `gradle.properties`, `pnpm-workspace.yaml`, and `package.json`.
 - Server features live under `src/main/java/de/tum/cit/aet/artemis/`; the Angular application is
-  under `src/main/webapp/app/`. Keep reusable TUM AET UI components in `packages/tum-aet-ui`, with no
-  imports from the Artemis application. Client tests are co-located; server tests are in
+  under `src/main/webapp/app/`. TUM AET UI is the npm package `@tumaet/ui-angular`, developed in
+  ls1intum/tum-aet-ui-angular: depend on one exact released version and do not add its source to this
+  repository. Client tests are co-located; server tests are in
   `src/test/java`, Playwright tests in `src/test/playwright`.
 - `src/main/webapp/app/openapi/` is generated client code. Change the API source/generation input
   rather than hand-editing generated output.

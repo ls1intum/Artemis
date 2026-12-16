@@ -9,7 +9,7 @@ artemis:
       # Home calls the LLM preset assigned here (see artemis.llm), independently of Iris and Atlas.
       # local-llm-preset: <preset> # Approved local inference for students who chose Local AI.
       # cloud-llm-preset: <preset> # External inference for students who chose Cloud AI.
-      # Fixed limits: 3 seconds, at most 160 output tokens, 4 workers, no queued work or retries.
+      # Fixed limits: 4 seconds, at most 512 output tokens, 4 workers, no queued work or retries.
   tum-live:
     integration-enabled: false
     # api-base-url: https://live.example.edu/api/v2
@@ -24,7 +24,7 @@ artemis:
   data-export-path: ./data-exports                # a folder in which data exports are stored. In a multi node setup, this folder should be in a shared file system area (e.g. based on NFS), because the node that serves a download is rarely the one that created the export
   build-logs-path: ./build-logs                   # a folder in which the complete log of every build job is stored, keyed by build job id, for download
   failed-build-logs-path: ./failed-build-logs     # a folder in which the build logs of failed builds are stored, keyed by submission id, to serve the build output panel, Iris and Hyperion. In a multi node setup, this folder should be in a shared file system area (e.g. based on NFS)
-  # Lets users create personal access tokens with which coding agents call a limited set of REST endpoints on their behalf.
+  # Lets users create agent tokens with which coding agents call a limited set of REST endpoints on their behalf.
   # Disabled by default: while false, the token endpoints do not exist and a request with a token is rejected with 401.
   # Administrators can never use tokens, whatever this is set to.
   agent-access:

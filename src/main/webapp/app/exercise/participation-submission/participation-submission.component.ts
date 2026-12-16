@@ -241,7 +241,7 @@ export class ParticipationSubmissionComponent implements OnInit {
             // Reloads replace the participation object; subscribe only when its id or the programming exercise changes.
             untracked(() => {
                 const subscription = this.programmingSubmissionService
-                    .getLatestPendingSubmissionByParticipationId(participationId, exerciseId, false)
+                    .getLatestPendingSubmissionByParticipationId(participationId, this.exercise()!, false)
                     .pipe(
                         switchMap((state) => {
                             if (this.showBuildProgressBar && state.submissionState === ProgrammingSubmissionState.IS_QUEUED) {

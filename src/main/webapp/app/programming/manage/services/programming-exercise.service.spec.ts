@@ -675,6 +675,28 @@ describe('ProgrammingExercise Service', () => {
         req.flush(null);
     });
 
+    it('should get a staff git token', () => {
+        service.getStaffGitToken(42, RepositoryType.AUXILIARY, 7).subscribe();
+
+        const req = httpMock.expectOne((request) => request.method === 'GET' && request.url === 'api/programming/staff-git-token');
+        expect(req.request.params.get('exerciseId')).toBe('42');
+        expect(req.request.params.get('repositoryType')).toBe(RepositoryType.AUXILIARY);
+        expect(req.request.params.get('auxiliaryRepositoryId')).toBe('7');
+        expect(req.request.params.has('participationId')).toBe(false);
+        req.flush('token');
+    });
+
+    it('should create a staff git token', () => {
+        service.createStaffGitToken(42, RepositoryType.USER, undefined, 9).subscribe();
+
+        const req = httpMock.expectOne((request) => request.method === 'PUT' && request.url === 'api/programming/staff-git-token');
+        expect(req.request.params.get('exerciseId')).toBe('42');
+        expect(req.request.params.get('repositoryType')).toBe(RepositoryType.USER);
+        expect(req.request.params.has('auxiliaryRepositoryId')).toBe(false);
+        expect(req.request.params.get('participationId')).toBe('9');
+        req.flush('token');
+    });
+
     afterEach(() => {
         httpMock.verify();
     });

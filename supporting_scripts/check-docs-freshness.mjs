@@ -53,7 +53,7 @@ const MANIFEST = 'documentation/screenshots/manifest.json';
 
 // Pages that a program writes, and that a test or a build step compares with its output. They are as current as the code
 // they are generated from, and a front matter field that the program does not write would fail that comparison.
-const GENERATED_PAGES = new Set(['documentation/docs/developer/tum-aet-ui.mdx', 'documentation/docs/developer/feature-usage-catalogue.mdx']);
+const GENERATED_PAGES = new Set(['documentation/docs/developer/feature-usage-catalogue.mdx']);
 
 const FRONT_MATTER = /^---\n([\s\S]*?)\n---\n/;
 const LAST_REVIEWED = /^last_reviewed:\s*['"]?([^'"\n]*?)['"]?\s*$/m;

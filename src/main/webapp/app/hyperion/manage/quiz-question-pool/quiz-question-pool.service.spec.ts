@@ -94,6 +94,7 @@ describe('QuizQuestionPoolService', () => {
             .expectOne((r) => r.method === 'GET' && r.url === '/api/hyperion/courses/7/quiz-question-pool/lecture-units')
             .flush([
                 { competencyId: 9, competencyTitle: 'Arrays', lectureUnitId: 4, lectureUnitName: 'Arrays in Java', excluded: false, materialChanged: true, questionCount: 12 },
+                { competencyId: 9, competencyTitle: 'Arrays', lectureUnitId: 5, lectureUnitName: 'Loops', excluded: false, questionCount: 0, testableSlides: 17 },
             ]);
 
         expect(units).toEqual([
@@ -108,6 +109,20 @@ describe('QuizQuestionPoolService', () => {
                 questionCount: 12,
                 approvedCount: 0,
                 lastBuiltAt: undefined,
+                testableSlides: undefined,
+            },
+            {
+                competencyId: 9,
+                competencyTitle: 'Arrays',
+                lectureUnitId: 5,
+                lectureUnitName: 'Loops',
+                lectureTitle: undefined,
+                excluded: false,
+                materialChanged: false,
+                questionCount: 0,
+                approvedCount: 0,
+                lastBuiltAt: undefined,
+                testableSlides: 17,
             },
         ]);
 
@@ -165,6 +180,8 @@ describe('QuizQuestionPoolService', () => {
             easyPercent: 20,
             mediumPercent: 50,
             hardPercent: 30,
+            transcriptsEnabled: false,
+            visualAnalysisEnabled: false,
         };
         let loaded: PoolSettings | undefined;
         service.getSettings(7).subscribe((settings) => (loaded = settings));
@@ -178,6 +195,8 @@ describe('QuizQuestionPoolService', () => {
             singleChoiceQuestionsPerLectureUnit: 30,
             multipleChoiceEnabled: true,
             hardPercent: 30,
+            transcriptsEnabled: true,
+            visualAnalysisEnabled: true,
         };
         let updated: PoolSettings | undefined;
         service.updateSettings(7, changed).subscribe((settings) => (updated = settings));
