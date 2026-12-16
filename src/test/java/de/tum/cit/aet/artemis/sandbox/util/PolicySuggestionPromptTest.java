@@ -7,6 +7,7 @@ import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.stream.IntStream;
 
 import org.junit.jupiter.api.Test;
@@ -16,6 +17,7 @@ import de.tum.cit.aet.artemis.sandbox.domain.PolicySuggestionBuild;
 import de.tum.cit.aet.artemis.sandbox.domain.PolicySuggestionInput;
 import de.tum.cit.aet.artemis.sandbox.domain.PolicySuggestionInput.BuildOutcome;
 import de.tum.cit.aet.artemis.sandbox.domain.PolicySuggestionInput.TestOutcome;
+import de.tum.cit.aet.artemis.sandbox.domain.PolicySuggestionInput.TooLargeFiles;
 import de.tum.cit.aet.artemis.sandbox.domain.SecurityViolation;
 import de.tum.cit.aet.artemis.sandbox.domain.SecurityViolationCategory;
 import de.tum.cit.aet.artemis.sandbox.dto.SandboxPoliciesDTO;
@@ -30,6 +32,8 @@ import de.tum.cit.aet.artemis.sandbox.dto.SandboxTestStructureDTO.TestClassDTO;
 class PolicySuggestionPromptTest {
 
     private static final String SORTING_TEST = "de.example.SortingTest";
+
+    private static final TooLargeFiles NO_TOO_LARGE_FILES = new TooLargeFiles(Set.of(), Set.of(), Set.of());
 
     private static final SandboxTestStructureDTO STRUCTURE = new SandboxTestStructureDTO(List.of(
             new TestClassDTO(SORTING_TEST, List.of("sorts", "sortsDates", "sortsWithoutSandbox"), true, false, List.of("sortsWithoutSandbox"), List.of("sortsDates"), List.of()),
@@ -50,7 +54,7 @@ class PolicySuggestionPromptTest {
     }
 
     private static PolicySuggestionInput input(String statement, Map<String, String> testFiles, BuildOutcome... builds) {
-        return new PolicySuggestionInput(statement, Map.of(), Map.of("src/de/example/Client.java", "class Client {\n}"), testFiles, List.of(builds));
+        return new PolicySuggestionInput(statement, Map.of(), Map.of("src/de/example/Client.java", "class Client {\n}"), testFiles, NO_TOO_LARGE_FILES, List.of(builds));
     }
 
     private static BuildOutcome build(PolicySuggestionBuild build, TestOutcome... tests) {
@@ -249,7 +253,7 @@ class PolicySuggestionPromptTest {
         List<String> cases = IntStream.range(100, 400).mapToObj(index -> "t" + index).toList();
         SandboxTestStructureDTO structure = new SandboxTestStructureDTO(
                 IntStream.range(10, 30).mapToObj(index -> new TestClassDTO("de.example.K" + index, cases, true, false, List.of(), List.of(), List.of())).toList());
-        PolicySuggestionInput input = new PolicySuggestionInput("s".repeat(PolicySuggestionPrompt.MAX_STATEMENT_LENGTH), files, files, files,
+        PolicySuggestionInput input = new PolicySuggestionInput("s".repeat(PolicySuggestionPrompt.MAX_STATEMENT_LENGTH), files, files, files, NO_TOO_LARGE_FILES,
                 List.of(build(PolicySuggestionBuild.TEMPLATE, failed), build(PolicySuggestionBuild.SOLUTION, failed)));
 
         PolicySuggestionPrompt.Data data = PolicySuggestionPrompt.data(input, policies(many), structure);
@@ -281,6 +285,19 @@ class PolicySuggestionPromptTest {
 
         assertThat(data.truncated()).isTrue();
         assertThat(data.text()).contains("test/T68.java and 11 more files]").doesNotContain("test/T69.java");
+    }
+
+    @Test
+    void namesTheFilesThatWereTooLargeToReadAndReportsTheDataAsIncomplete() {
+        PolicySuggestionInput input = new PolicySuggestionInput("Sort.", Map.of(), Map.of("src/Small.java", "class Small {}"), Map.of("test/T.java", "class T {}"),
+                new TooLargeFiles(Set.of(), Set.of("src/Large.java", "pom.xml"), Set.of("build.gradle")), List.of());
+
+        PolicySuggestionPrompt.Data data = PolicySuggestionPrompt.data(input, policies(), STRUCTURE);
+
+        assertThat(data.truncated()).isTrue();
+        assertThat(section(data.text(), "SOLUTION REPOSITORY")).isEqualTo("--- src/Small.java ---\nclass Small {}\n[not included: pom.xml, src/Large.java]\n");
+        assertThat(section(data.text(), "TESTS REPOSITORY")).isEqualTo("--- test/T.java ---\nclass T {}\n[not included: build.gradle]\n");
+        assertThat(section(data.text(), "TEMPLATE REPOSITORY")).isEqualTo("(no files)\n");
     }
 
     @Test

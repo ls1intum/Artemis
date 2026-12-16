@@ -7,6 +7,8 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
+import java.util.TreeSet;
 import java.util.stream.Collectors;
 
 import org.eclipse.jgit.lib.Constants;
@@ -41,6 +43,7 @@ import de.tum.cit.aet.artemis.sandbox.domain.PolicySuggestionBuild;
 import de.tum.cit.aet.artemis.sandbox.domain.PolicySuggestionInput;
 import de.tum.cit.aet.artemis.sandbox.domain.PolicySuggestionInput.BuildOutcome;
 import de.tum.cit.aet.artemis.sandbox.domain.PolicySuggestionInput.TestOutcome;
+import de.tum.cit.aet.artemis.sandbox.domain.PolicySuggestionInput.TooLargeFiles;
 import de.tum.cit.aet.artemis.sandbox.util.AresViolationMessages;
 import de.tum.cit.aet.artemis.sandbox.util.TestRepositoryCommitFiles;
 
@@ -103,8 +106,11 @@ public class SandboxPolicySuggestionInputService {
         Map<String, String> testFiles = withBuildFiles(snapshot.buildFiles(), snapshot.javaSources());
         List<BuildOutcome> builds = List.of(latestBuild(PolicySuggestionBuild.TEMPLATE, exercise.getTemplateParticipation()),
                 latestBuild(PolicySuggestionBuild.SOLUTION, exercise.getSolutionParticipation()));
-        return new PolicySuggestionInput(exercise.getProblemStatement(), filesOf(exercise.getVcsTemplateRepositoryUri(), branch, exercise),
-                filesOf(exercise.getVcsSolutionRepositoryUri(), branch, exercise), testFiles, builds);
+        RepositoryFiles template = filesOf(exercise.getVcsTemplateRepositoryUri(), branch, exercise);
+        RepositoryFiles solution = filesOf(exercise.getVcsSolutionRepositoryUri(), branch, exercise);
+        // A Java source of the tests repository that is too large makes the sandbox unsupported, so that no suggestion is made; only a build file can be left out.
+        return new PolicySuggestionInput(exercise.getProblemStatement(), template.files(), solution.files(), testFiles,
+                new TooLargeFiles(template.tooLarge(), solution.tooLarge(), snapshot.tooLargeBuildFiles()), builds);
     }
 
     /**
@@ -127,24 +133,37 @@ public class SandboxPolicySuggestionInputService {
     }
 
     /**
-     * @return the Java sources and the build files of the head commit of a repository, by their path; empty if the repository cannot be read, so that a
-     *         suggestion can still be made from the rest
+     * The files of the head commit of a repository.
+     *
+     * @param files    the Java sources and the build files, by their path
+     * @param tooLarge the paths of the Java sources and build files that are not read because they are too large
      */
-    private Map<String, String> filesOf(@Nullable LocalVCRepositoryUri repositoryUri, String branch, ProgrammingExercise exercise) {
+    private record RepositoryFiles(Map<String, String> files, Set<String> tooLarge) {
+
+        private static final RepositoryFiles NONE = new RepositoryFiles(Map.of(), Set.of());
+    }
+
+    /**
+     * @return the files of the head commit of a repository; none if the repository cannot be read, so that a suggestion can still be made from the rest
+     */
+    private RepositoryFiles filesOf(@Nullable LocalVCRepositoryUri repositoryUri, String branch, ProgrammingExercise exercise) {
         if (repositoryUri == null) {
-            return Map.of();
+            return RepositoryFiles.NONE;
         }
         try (Repository repository = bareGitRepositoryService.getBareRepository(repositoryUri, branch, false); RevWalk revWalk = new RevWalk(repository)) {
             ObjectId head = repository.resolve(Constants.R_HEADS + branch);
             if (head == null) {
-                return Map.of();
+                return RepositoryFiles.NONE;
             }
             RevTree tree = revWalk.parseCommit(head).getTree();
-            return withBuildFiles(TestRepositoryCommitFiles.buildFiles(repository, tree), TestRepositoryCommitFiles.javaSources(repository, tree));
+            TestRepositoryCommitFiles.JavaSources javaSources = TestRepositoryCommitFiles.readJavaSources(repository, tree);
+            Set<String> tooLarge = new TreeSet<>(javaSources.oversized());
+            tooLarge.addAll(TestRepositoryCommitFiles.tooLargeBuildFiles(repository, tree));
+            return new RepositoryFiles(withBuildFiles(TestRepositoryCommitFiles.buildFiles(repository, tree), javaSources.read()), tooLarge);
         }
         catch (IOException | GitException e) {
             log.warn("Could not read the repository {} of exercise {} for a policy suggestion", repositoryUri, exercise.getId(), e);
-            return Map.of();
+            return RepositoryFiles.NONE;
         }
     }
 
@@ -184,8 +203,8 @@ public class SandboxPolicySuggestionInputService {
     }
 
     /**
-     * @return the outcome of the build that the result belongs to; empty if its submission has a newer result, because its build status and log, which the
-     *         submission keeps, may then be those of the newer build
+     * @return the outcome of the build that the result belongs to; empty if its submission has a newer result or a newer build is being graded, because the
+     *         build status, which the submission keeps, may then be that of the newer build
      */
     private Optional<BuildOutcome> outcomeOf(PolicySuggestionBuild build, Result result) {
         Optional<ProgrammingSubmission> submission = programmingSubmissionRepository.findByResultId(result.getId());
@@ -197,8 +216,14 @@ public class SandboxPolicySuggestionInputService {
                     passed ? List.of() : AresViolationMessages.parse(message)));
         }
         tests.sort(Comparator.comparing((TestOutcome test) -> String.valueOf(test.testClass())).thenComparing(TestOutcome::testName));
-        boolean buildFailed = submission.map(ProgrammingSubmission::isBuildFailed).orElse(false);
-        String logTail = submission.filter(ProgrammingSubmission::isBuildFailed).map(this::logTail).orElse(null);
+        boolean submissionFailed = submission.map(ProgrammingSubmission::isBuildFailed).orElse(false);
+        // Grading marks the submission before it saves the new result, so a failed status next to a result with test cases is that of a newer build.
+        if (submissionFailed && !tests.isEmpty()) {
+            return Optional.empty();
+        }
+        // The log of this very result, never that of a newer build of the submission; a stored log also tells a failure that the submission no longer shows.
+        String logTail = tests.isEmpty() ? submission.map(failed -> logTail(failed, result.getId())).orElse(null) : null;
+        boolean buildFailed = tests.isEmpty() && (submissionFailed || logTail != null);
         // Checked after the status and the log were read, so that a build that changed them before has a newer result by now.
         if (submission.isPresent() && programmingSubmissionRepository.existsNewerResultForSubmission(submission.get().getId(), result.getId())) {
             return Optional.empty();
@@ -207,9 +232,9 @@ public class SandboxPolicySuggestionInputService {
                 List.copyOf(tests), logTail));
     }
 
-    private @Nullable String logTail(ProgrammingSubmission submission) {
+    private @Nullable String logTail(ProgrammingSubmission submission, long resultId) {
         try {
-            List<BuildLogEntry> entries = buildLogEntryService.getLatestBuildLogs(submission);
+            List<BuildLogEntry> entries = buildLogEntryService.getBuildLogs(submission, resultId);
             if (entries.isEmpty()) {
                 return null;
             }

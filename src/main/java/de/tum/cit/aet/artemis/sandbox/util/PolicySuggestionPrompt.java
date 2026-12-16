@@ -5,6 +5,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
@@ -112,9 +113,9 @@ public final class PolicySuggestionPrompt {
         writer.policies(policies);
         input.builds().forEach(build -> writer.build(build, structure));
         writer.statement(input.problemStatement());
-        writer.repository("TESTS REPOSITORY", input.testFiles());
-        writer.repository("SOLUTION REPOSITORY", input.solutionFiles());
-        writer.repository("TEMPLATE REPOSITORY", input.templateFiles());
+        writer.repository("TESTS REPOSITORY", input.testFiles(), input.tooLarge().tests());
+        writer.repository("SOLUTION REPOSITORY", input.solutionFiles(), input.tooLarge().solution());
+        writer.repository("TEMPLATE REPOSITORY", input.templateFiles(), input.tooLarge().template());
         return writer.data();
     }
 
@@ -342,9 +343,12 @@ public final class PolicySuggestionPrompt {
             text.append(cut(statement == null || statement.isBlank() ? "(none)" : statement, MAX_STATEMENT_LENGTH));
         }
 
-        private void repository(String title, Map<String, String> files) {
+        /**
+         * @param tooLarge the files of the repository that were not read because they are too large; they are named like the files the section cannot take
+         */
+        private void repository(String title, Map<String, String> files, Set<String> tooLarge) {
             section(title, MAX_REPOSITORY_LENGTH);
-            if (files.isEmpty()) {
+            if (files.isEmpty() && tooLarge.isEmpty()) {
                 text.append("(no files)\n");
             }
             List<String> omitted = new ArrayList<>();
@@ -353,6 +357,10 @@ public final class PolicySuggestionPrompt {
                 if (!appendIfItFits("--- " + file.getKey() + " ---\n" + cut(file.getValue(), MAX_FILE_LENGTH))) {
                     omitted.add(file.getKey());
                 }
+            }
+            if (!tooLarge.isEmpty()) {
+                truncated = true;
+                tooLarge.stream().sorted().forEach(omitted::add);
             }
             notIncluded(omitted, "files");
         }
