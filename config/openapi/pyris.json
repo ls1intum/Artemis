@@ -2788,14 +2788,7 @@
             "x-pyris-alias": "lecture_unit"
           },
           "lectureUnitId": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
+            "type": "integer",
             "x-pyris-alias": "lecture_unit_id"
           }
         },
