@@ -56,6 +56,10 @@ final class AresPolicyAnnotations {
     /** A type-import-on-demand such as {@code import java.util.*;}, whose first group is the package, see {@link #wildcardImports(String)}. */
     private static final Pattern WILDCARD_IMPORT = Pattern.compile("(?<![\\p{javaJavaIdentifierPart}.])import\\s++(" + QUALIFIED_NAME + ")\\s*+\\.\\s*+\\*\\s*+;");
 
+    /** A static-import-on-demand such as {@code import static example.Markers.*;}, whose first group is the type, see {@link #staticWildcardImports(String)}. */
+    private static final Pattern STATIC_WILDCARD_IMPORT = Pattern
+            .compile("(?<![\\p{javaJavaIdentifierPart}.])import\\s++static\\s++(" + QUALIFIED_NAME + ")\\s*+\\.\\s*+\\*\\s*+;");
+
     private static final Pattern WHITESPACE = Pattern.compile("\\s++");
 
     /** A declaration of a type, of any kind and at any depth; the second group is its simple name. */
@@ -387,6 +391,15 @@ final class AresPolicyAnnotations {
      */
     static List<String> wildcardImports(String masked) {
         return WILDCARD_IMPORT.matcher(masked).results().map(imported -> WHITESPACE.matcher(imported.group(1)).replaceAll("")).toList();
+    }
+
+    /**
+     * @param masked the masked content of a Java file
+     * @return the types whose static members, member types included, its static-imports-on-demand import, without the whitespace Java allows around their
+     *         dots
+     */
+    static List<String> staticWildcardImports(String masked) {
+        return STATIC_WILDCARD_IMPORT.matcher(masked).results().map(imported -> WHITESPACE.matcher(imported.group(1)).replaceAll("")).toList();
     }
 
     private static int skipWhitespace(String text, int from) {
