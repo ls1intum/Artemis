@@ -1133,6 +1133,53 @@ class SandboxPolicyServiceTest {
     }
 
     @Test
+    void refusesSplittingASubclassIfAnInheritedMemberTypeMakesItsMethodAnOverloadOfAReplacedTestOfItsSuperclass() throws Exception {
+        // The superclass declares a member type Date, which shadows the import of java.util.Date in the subclass, so runs(Date) of the subclass takes a
+        // SortingTest.Date and overrides no test.
+        String withMemberType = SORTING_TEST.replace("class SortingTest {\n", "class SortingTest {\n\n    public static class Date {\n    }\n")
+                .replace("    @Test\n    void testMergeSort() {\n    }", "    @Test\n    void testMergeSort() {\n    }\n\n    @Test\n    void runs(java.sql.Date date) {\n    }");
+        pushToTests(SORTING_TEST_PATH, withMemberType);
+        String moreSortingTestPath = "test/de/example/MoreSortingTest.java";
+        pushToTests(moreSortingTestPath, """
+                package de.example;
+
+                import java.util.Date;
+
+                import org.junit.jupiter.api.Test;
+
+                @de.tum.cit.ase.ares.api.jupiter.Public
+                @de.tum.cit.ase.ares.api.Policy(value = "SecurityPolicy.yaml")
+                class MoreSortingTest extends SortingTest {
+
+                    @Test
+                    void testQuickSort() {
+                    }
+
+                    void runs(Date date) {
+                    }
+                }
+                """);
+        SandboxPoliciesDTO loaded = policyService.getPolicies(exercise());
+        List<String> testClasses = new ArrayList<>(loadedPolicy(loaded).testClasses());
+        if (!testClasses.contains("de.example.MoreSortingTest")) {
+            testClasses.add("de.example.MoreSortingTest");
+        }
+        List<String> split = new ArrayList<>(loaded.policies().getFirst().assignedTests());
+        split.remove("de.example.MoreSortingTest");
+        split.addAll(List.of("de.example.MoreSortingTest#testBubbleSort", "de.example.MoreSortingTest#testMergeSort", "de.example.MoreSortingTest#runs",
+                "de.example.MoreSortingTest#testQuickSort"));
+        SandboxPolicyChangeDTO change = change(loaded, edited(withTestClasses(loadedPolicy(loaded), "SecurityPolicy.yaml", testClasses), split));
+        // The superclass replaces its test by runs(java.util.Date) under the same name, which the method of the subclass only overloads, so the subclass
+        // runs a test the review never showed.
+        pushToTests(SORTING_TEST_PATH, withMemberType.replace("void runs(java.sql.Date date)", "void runs(java.util.Date date)"));
+        String headBefore = pushedHead();
+
+        assertThatExceptionOfType(ConflictException.class).isThrownBy(() -> policyService.save(exercise(), change, user))
+                .satisfies(exception -> assertThat(exception.getErrorKey()).isEqualTo("sandboxPolicyChanged"));
+        assertThat(pushedHead()).isEqualTo(headBefore);
+    }
+
+    @Test
     void refusesTheCommitIfSomeonePushesWhileItIsPrepared() throws Exception {
         SandboxPoliciesDTO loaded = policyService.getPolicies(exercise());
         SandboxPolicyDocumentDTO changed = withFiles(loadedPolicy(loaded), List.of(LOGS));
