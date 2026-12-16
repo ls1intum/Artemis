@@ -61,10 +61,10 @@ export class ExamResolve implements Resolve<Exam> {
         return this.examManagementService.getExamTextTemplates(courseId).pipe(
             map((templates) => {
                 const exam = new Exam();
-                exam.startText = templates.startText;
-                exam.endText = templates.endText;
-                exam.confirmationStartText = templates.confirmationStartText;
-                exam.confirmationEndText = templates.confirmationEndText;
+                exam.startText = templates.startText ?? exam.startText;
+                exam.endText = templates.endText ?? exam.endText;
+                exam.confirmationStartText = templates.confirmationStartText ?? exam.confirmationStartText;
+                exam.confirmationEndText = templates.confirmationEndText ?? exam.confirmationEndText;
                 return exam;
             }),
             catchError(() => of(new Exam())),

@@ -117,24 +117,28 @@ public class TemplateFileResource {
      * GET /courses/{courseId}/files/templates/exam-texts : Get the available text defaults for a new exam.
      *
      * @param courseId the course in which the caller can create an exam
-     * @return the configured defaults, with absent templates omitted
+     * @return the configured defaults, with missing or unreadable templates omitted
      */
     @GetMapping("courses/{courseId}/files/templates/exam-texts")
     @EnforceAtLeastInstructorInCourse
     @FeatureUsage(UserFeature.EXAM_AUTHORING)
-    public ResponseEntity<ExamTextTemplatesDTO> getExamTextTemplates(@PathVariable long courseId) throws IOException {
+    public ResponseEntity<ExamTextTemplatesDTO> getExamTextTemplates(@PathVariable long courseId) {
         var templates = new ExamTextTemplatesDTO(readExamTextTemplate("start.md"), readExamTextTemplate("end.md"), readExamTextTemplate("confirmation-start.md"),
                 readExamTextTemplate("confirmation-end.md"));
         return ResponseEntity.ok(templates);
     }
 
-    private @Nullable String readExamTextTemplate(String filename) throws IOException {
+    private @Nullable String readExamTextTemplate(String filename) {
         Resource resource = resourceLoaderService.getResource(Path.of("templates", "exam", filename));
         if (!resource.exists()) {
             return null;
         }
         try (InputStream inputStream = resource.getInputStream()) {
             return new String(inputStream.readAllBytes(), StandardCharsets.UTF_8);
+        }
+        catch (IOException e) {
+            log.warn("Could not read exam text template {}", filename, e);
+            return null;
         }
     }
 

@@ -39,7 +39,7 @@ import { StudentExamDTO } from 'app/exam/shared/entities/student-exam-dto.model'
 import { cloneWith } from 'app/foundation/util/deep-clone.util';
 
 /** Text fields that the server can prefill from exam templates. */
-type ExamTextTemplates = Pick<Exam, 'startText' | 'endText' | 'confirmationStartText' | 'confirmationEndText'>;
+type ExamTextTemplates = Partial<Record<'startText' | 'endText' | 'confirmationStartText' | 'confirmationEndText', string | null>>;
 
 type EntityResponseType = HttpResponse<Exam>;
 type EntityArrayResponseType = HttpResponse<Exam[]>;

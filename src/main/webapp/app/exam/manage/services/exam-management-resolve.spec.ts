@@ -85,6 +85,18 @@ describe('Exam Resolve', () => {
         expect(exam).toMatchObject(templates);
     });
 
+    it('prefills available templates and keeps the defaults for null or omitted texts', async () => {
+        vi.spyOn(examManagementService, 'getExamTextTemplates').mockReturnValue(of({ startText: null, endText: 'Exam follow-up', confirmationEndText: 'End declaration' }));
+
+        const exam = await firstValueFrom(resolve.resolve({ params: { courseId: 1 }, data: {} } as unknown as ActivatedRouteSnapshot));
+        const defaultExam = new Exam();
+
+        expect(exam.startText).toBe(defaultExam.startText);
+        expect(exam.endText).toBe('Exam follow-up');
+        expect(exam.confirmationStartText).toBe(defaultExam.confirmationStartText);
+        expect(exam.confirmationEndText).toBe('End declaration');
+    });
+
     it('still opens the new exam form when template loading fails', async () => {
         vi.spyOn(examManagementService, 'getExamTextTemplates').mockReturnValue(throwError(() => new Error('Templates unavailable')));
 
