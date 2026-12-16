@@ -2,11 +2,10 @@ import { ExerciseService } from 'app/exercise/services/exercise.service';
 import { convertDateFromClient } from 'app/foundation/util/date.utils';
 import { ModelingExercise } from 'app/modeling/shared/entities/modeling-exercise.model';
 import { DiagramType, DiagramTypeValues } from 'app/openapi/model/diagram-type';
-import type { ImportModelingExercise } from 'app/openapi/model/import-modeling-exercise';
 import type { UpdateModelingExercise } from 'app/openapi/model/update-modeling-exercise';
 
 /**
- * Convert ModelingExercise → Update DTO.
+ * Converts a ModelingExercise to the DTO that the create, update, re-evaluate and import endpoints take.
  */
 export function toUpdateModelingExerciseDTO(modelingExercise: ModelingExercise): UpdateModelingExercise {
     modelingExercise = ExerciseService.setBonusPointsConstrainedByIncludedInOverallScore(modelingExercise);
@@ -52,17 +51,6 @@ export function toUpdateModelingExerciseDTO(modelingExercise: ModelingExercise):
             weight: link.weight ?? 1,
         })),
     };
-}
-
-/**
- * Converts a ModelingExercise entity to an ImportModelingExerciseDTO (flat course/exerciseGroup ids plus mode, team and
- * plagiarism configuration), so the import endpoint receives the dumb DTO shape instead of a nested entity.
- *
- * @param modelingExercise the (adapted) source exercise to import
- * @returns the corresponding ImportModelingExerciseDTO
- */
-export function toImportModelingExerciseDTO(modelingExercise: ModelingExercise): ImportModelingExercise {
-    return toUpdateModelingExerciseDTO(modelingExercise);
 }
 
 /**

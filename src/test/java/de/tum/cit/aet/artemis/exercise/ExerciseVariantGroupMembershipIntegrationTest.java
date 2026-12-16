@@ -43,7 +43,6 @@ import de.tum.cit.aet.artemis.fileupload.util.FileUploadExerciseFactory;
 import de.tum.cit.aet.artemis.fileupload.util.FileUploadExerciseUtilService;
 import de.tum.cit.aet.artemis.modeling.domain.DiagramType;
 import de.tum.cit.aet.artemis.modeling.domain.ModelingExercise;
-import de.tum.cit.aet.artemis.modeling.dto.ImportModelingExerciseDTO;
 import de.tum.cit.aet.artemis.modeling.dto.ModelingExerciseResponseDTO;
 import de.tum.cit.aet.artemis.modeling.dto.UpdateModelingExerciseDTO;
 import de.tum.cit.aet.artemis.modeling.util.ModelingExerciseFactory;
@@ -228,7 +227,7 @@ class ExerciseVariantGroupMembershipIntegrationTest extends AbstractSpringIntegr
         source.setTitle("Imported modeling variant");
         source.setChannelName("modeling-variant-import");
 
-        var imported = request.postWithResponseBody("/api/modeling/modeling-exercises/import?sourceExerciseId=" + sourceId, withVariantGroup(ImportModelingExerciseDTO.of(source)),
+        var imported = request.postWithResponseBody("/api/modeling/modeling-exercises/import?sourceExerciseId=" + sourceId, withVariantGroup(UpdateModelingExerciseDTO.of(source)),
                 ModelingExerciseResponseDTO.class, HttpStatus.CREATED);
 
         assertNotInAnyGroup(imported.id());

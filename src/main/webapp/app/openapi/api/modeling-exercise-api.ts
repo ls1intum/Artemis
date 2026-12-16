@@ -21,7 +21,6 @@ import { SubmissionExportOptions } from '../model/submission-export-options';
 import { ModelingExerciseListItem } from '../model/modeling-exercise-list-item';
 import { SortingOrder } from '../model/sorting-order';
 import { SearchResultPageDTOModelingExerciseListItem } from '../model/search-result-page-dto-modeling-exercise-list-item';
-import { ImportModelingExercise } from '../model/import-modeling-exercise';
 import { appendQueryParam } from './query-params';
 
 @Injectable({ providedIn: 'root' })
@@ -126,15 +125,15 @@ export class ModelingExerciseApi {
      *
      *
      * @param sourceExerciseId
-     * @param importModelingExercise
+     * @param updateModelingExercise
      * @param options the HttpContext and extra headers of this request; a declared header parameter overrides a header of the same name
      */
-    importExercise(sourceExerciseId: number, importModelingExercise: ImportModelingExercise, options?: import('./request-options').RequestOptions): Observable<ModelingExerciseResponse> {
+    importExercise(sourceExerciseId: number, updateModelingExercise: UpdateModelingExercise, options?: import('./request-options').RequestOptions): Observable<ModelingExerciseResponse> {
         const queryParams = new URLSearchParams();
         appendQueryParam(queryParams, 'sourceExerciseId', sourceExerciseId);
         const queryString = queryParams.toString();
         const url = `${this.basePath}/api/modeling/modeling-exercises/import${queryString ? `?${queryString}` : ''}`;
-        return this.http.post<ModelingExerciseResponse>(url, importModelingExercise, options && { ...(options.context !== undefined && { context: options.context }), ...(options.headers !== undefined && { headers: options.headers }) });
+        return this.http.post<ModelingExerciseResponse>(url, updateModelingExercise, options && { ...(options.context !== undefined && { context: options.context }), ...(options.headers !== undefined && { headers: options.headers }) });
     }
 
     /**

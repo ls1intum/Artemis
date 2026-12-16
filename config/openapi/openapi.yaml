@@ -1911,7 +1911,7 @@ paths:
       requestBody:
         content:
           application/json:
-            schema: {$ref: '#/components/schemas/ImportModelingExercise'}
+            schema: {$ref: '#/components/schemas/UpdateModelingExercise'}
         required: true
       responses:
         '200':
@@ -8218,46 +8218,6 @@ components:
         filterLateSubmissions: {type: boolean}
         filterLateSubmissionsDate: {type: string, format: date-time}
         participantIdentifierList: {type: string}
-    ImportModelingExercise:
-      type: object
-      properties:
-        id: {type: integer, format: int64}
-        title: {type: string}
-        channelName: {type: string}
-        shortName: {type: string}
-        problemStatement: {type: string}
-        categories:
-          type: array
-          items: {type: string}
-          uniqueItems: true
-        difficulty: {$ref: '#/components/schemas/DifficultyLevel'}
-        mode: {$ref: '#/components/schemas/ExerciseMode'}
-        maxPoints: {type: number, format: double}
-        bonusPoints: {type: number, format: double}
-        includedInOverallScore: {$ref: '#/components/schemas/IncludedInOverallScore'}
-        allowComplaintsForAutomaticAssessments: {type: boolean}
-        presentationScoreEnabled: {type: boolean}
-        secondCorrectionEnabled: {type: boolean}
-        gradingInstructions: {type: string}
-        releaseDate: {type: string, format: date-time}
-        startDate: {type: string, format: date-time}
-        dueDate: {type: string, format: date-time}
-        assessmentDueDate: {type: string, format: date-time}
-        exampleSolutionPublicationDate: {type: string, format: date-time}
-        diagramType: {$ref: '#/components/schemas/DiagramType'}
-        exampleSolutionModel: {type: string}
-        exampleSolutionExplanation: {type: string}
-        courseId: {type: integer, format: int64}
-        exerciseGroupId: {type: integer, format: int64}
-        teamAssignmentConfig: {$ref: '#/components/schemas/TeamAssignmentConfig'}
-        plagiarismDetectionConfig: {$ref: '#/components/schemas/PlagiarismDetectionConfig'}
-        gradingCriteria:
-          type: array
-          items: {$ref: '#/components/schemas/GradingCriterion'}
-        competencyLinks:
-          type: array
-          items: {$ref: '#/components/schemas/CompetencyLink'}
-          uniqueItems: true
     ApollonModel:
       type: object
       properties:

@@ -4,7 +4,7 @@ import { Observable } from 'rxjs';
 import { map } from 'rxjs/operators';
 import { ModelingExercise } from 'app/modeling/shared/entities/modeling-exercise.model';
 import { ExerciseServicable, ExerciseService, ExerciseUpdateRequestOptions } from 'app/exercise/services/exercise.service';
-import { toImportModelingExerciseDTO, toUpdateModelingExerciseDTO } from 'app/modeling/shared/entities/modeling-exercise-update-dto.model';
+import { toUpdateModelingExerciseDTO } from 'app/modeling/shared/entities/modeling-exercise-update-dto.model';
 import { hydrate } from 'app/foundation/util/deep-clone.util';
 import { ModelingExerciseApi } from 'app/openapi/api/modeling-exercise-api';
 import type { ModelingExerciseResponse } from 'app/openapi/model/modeling-exercise-response';
@@ -66,7 +66,7 @@ export class ModelingExerciseService implements ExerciseServicable<ModelingExerc
      */
     import(adaptedSourceModelingExercise: ModelingExercise): Observable<EntityResponseType> {
         return this.modelingExerciseApi
-            .importExercise(adaptedSourceModelingExercise.id!, toImportModelingExerciseDTO(adaptedSourceModelingExercise))
+            .importExercise(adaptedSourceModelingExercise.id!, toUpdateModelingExerciseDTO(adaptedSourceModelingExercise))
             .pipe(map((response) => this.fromServer(response)));
     }
 

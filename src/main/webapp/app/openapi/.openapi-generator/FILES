@@ -241,7 +241,6 @@ model/grading-scale-update.ts
 model/grading-scale.ts
 model/hidden-page-info.ts
 model/hyperion-course-settings.ts
-model/import-modeling-exercise.ts
 model/included-in-overall-score.ts
 model/index-overview.ts
 model/indexed-collection-count.ts

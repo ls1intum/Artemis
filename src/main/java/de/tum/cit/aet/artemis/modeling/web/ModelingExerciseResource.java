@@ -81,7 +81,6 @@ import de.tum.cit.aet.artemis.exercise.service.SubmissionExportService;
 import de.tum.cit.aet.artemis.lecture.api.SlideApi;
 import de.tum.cit.aet.artemis.modeling.config.ModelingEnabled;
 import de.tum.cit.aet.artemis.modeling.domain.ModelingExercise;
-import de.tum.cit.aet.artemis.modeling.dto.ImportModelingExerciseDTO;
 import de.tum.cit.aet.artemis.modeling.dto.ModelingExerciseListItemDTO;
 import de.tum.cit.aet.artemis.modeling.dto.ModelingExerciseResponseDTO;
 import de.tum.cit.aet.artemis.modeling.dto.UpdateModelingExerciseDTO;
@@ -499,7 +498,7 @@ public class ModelingExerciseResource {
     @PostMapping("modeling-exercises/import")
     @EnforceAtLeastStudent
     @ManualConfig
-    public ResponseEntity<ModelingExerciseResponseDTO> importExercise(@RequestParam long sourceExerciseId, @RequestBody ImportModelingExerciseDTO importExerciseDTO)
+    public ResponseEntity<ModelingExerciseResponseDTO> importExercise(@RequestParam long sourceExerciseId, @RequestBody UpdateModelingExerciseDTO importExerciseDTO)
             throws URISyntaxException {
         // Build a transient entity from the dumb DTO, attaching managed Course/ExerciseGroup loaded by id.
         final ModelingExercise importedExercise = toExercise(importExerciseDTO);
@@ -789,7 +788,7 @@ public class ModelingExerciseResource {
      * @param dto the import payload
      * @return a transient ModelingExercise carrying the values to overwrite in the imported exercise
      */
-    private ModelingExercise toExercise(ImportModelingExerciseDTO dto) {
+    private ModelingExercise toExercise(UpdateModelingExerciseDTO dto) {
         if (dto == null) {
             throw new BadRequestAlertException("No modeling exercise was provided.", ENTITY_NAME, "isNull");
         }
