@@ -268,14 +268,14 @@ class CourseHomeWelcomeServiceTest {
     @MethodSource("boundedFailures")
     void boundedProviderFailureReturnsFallback(Exception failure) throws Exception {
         var future = pendingBoundedWelcome();
-        when(future.get(3500, TimeUnit.MILLISECONDS)).thenThrow(failure);
+        when(future.get(4500, TimeUnit.MILLISECONDS)).thenThrow(failure);
         assertFallback(service.generateBounded(42, user, new CourseHomeWelcomeRequestDTO(FP, "en"), NOW));
     }
 
     @Test
     void boundedInterruptionPreservesTheInterruptAndReturnsFallback() throws Exception {
         var future = pendingBoundedWelcome();
-        when(future.get(3500, TimeUnit.MILLISECONDS)).thenThrow(new InterruptedException("request interrupted"));
+        when(future.get(4500, TimeUnit.MILLISECONDS)).thenThrow(new InterruptedException("request interrupted"));
         try {
             assertFallback(service.generateBounded(42, user, new CourseHomeWelcomeRequestDTO(FP, "en"), NOW));
             assertThat(Thread.currentThread().isInterrupted()).isTrue();

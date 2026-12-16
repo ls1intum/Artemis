@@ -10,10 +10,10 @@ import { migratedFolders } from './config/eslint/client-lint-settings.mjs';
 
 export default defineConfig(
     {
-        ignores: ['packages/tum-aet-ui/coverage/', 'packages/tum-aet-ui/dist/', 'packages/tum-aet-ui/dist-pack/', 'src/main/webapp/app/openapi/**'],
+        ignores: ['src/main/webapp/app/openapi/**'],
     },
     {
-        files: ['src/main/webapp/**/*.html', 'packages/tum-aet-ui/**/*.html'],
+        files: ['src/main/webapp/**/*.html'],
         languageOptions: {
             parser: angularTemplateParser,
         },
@@ -45,27 +45,9 @@ export default defineConfig(
         },
     },
     {
-        files: ['packages/tum-aet-ui/src/lib/**/*.html'],
-        rules: {
-            '@angular-eslint/template/click-events-have-key-events': 'error',
-            '@angular-eslint/template/interactive-supports-focus': 'error',
-            '@angular-eslint/template/label-has-associated-control': 'error',
-            '@angular-eslint/template/alt-text': 'error',
-            '@angular-eslint/template/elements-content': 'error',
-        },
-    },
-    {
         files: ['src/main/webapp/app/exercise/team/**/*.html'],
         rules: {
             '@angular-eslint/template/label-has-associated-control': 'error',
-        },
-    },
-    {
-        // These composite widgets manage option focus through aria-activedescendant.
-        files: ['packages/tum-aet-ui/src/lib/autocomplete/tumaet-ui-autocomplete.component.html', 'packages/tum-aet-ui/src/lib/select/tumaet-ui-select.component.html'],
-        rules: {
-            '@angular-eslint/template/click-events-have-key-events': 'off',
-            '@angular-eslint/template/interactive-supports-focus': 'off',
         },
     },
     {
@@ -85,7 +67,7 @@ export default defineConfig(
         // library (e.g. class="p-button") in ALL client templates: use semantic tokens and TUM AET UI components
         // instead. The stylelint
         // hex/--bs- guard (config/stylelint/stylelint.config.json) is scoped per migrated module. See client-development.mdx (### Styling).
-        files: ['src/main/webapp/app/**/*.html', 'packages/tum-aet-ui/src/lib/**/*.html'],
+        files: ['src/main/webapp/app/**/*.html'],
         languageOptions: {
             parser: angularTemplateParser,
         },
@@ -116,7 +98,6 @@ export default defineConfig(
             'src/main/webapp/app/quiz/manage/apollon-diagrams/**/*.html',
             'src/main/webapp/app/quiz/manage/question-reevaluation-actions/**/*.html',
             'src/main/webapp/app/quiz/manage/statistics/question-statistics-chart/**/*.html',
-            'packages/tum-aet-ui/src/lib/**/*.html',
             'src/main/webapp/app/quiz/manage/detail/**/*.html',
             'src/main/webapp/app/quiz/manage/manage-buttons/**/*.html',
             'src/main/webapp/app/quiz/manage/lifecyle-buttons/**/*.html',
