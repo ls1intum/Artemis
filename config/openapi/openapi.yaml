@@ -10424,6 +10424,11 @@ components:
         aresApiUses:
           type: array
           items: {$ref: '#/components/schemas/SandboxAresApiUse'}
+        upgradeNotes:
+          type: object
+          additionalProperties:
+            type: array
+            items: {type: string}
     SandboxPolicyFile:
       type: object
       properties:
@@ -10667,6 +10672,9 @@ components:
           type: string
           enum: [MODEL_FAILED, INVALID_ANSWER, INTERRUPTED, ERROR]
         problems:
+          type: array
+          items: {type: string}
+        warnings:
           type: array
           items: {type: string}
     SandboxSuggestionBuild:

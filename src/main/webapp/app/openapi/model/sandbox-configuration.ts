@@ -21,6 +21,7 @@ export interface SandboxConfiguration {
     unsupportedReasons?: Array<SandboxUnsupportedReason>;
     versionCompatibilities?: Array<SandboxVersionCompatibility>;
     aresApiUses?: Array<SandboxAresApiUse>;
+    upgradeNotes?: { [key: string]: Array<string>; };
 }
 
 export type SandboxConfigurationStatusEnum = 'INACTIVE' | 'CONFIGURED' | 'MISCONFIGURED' | 'UNSUPPORTED';

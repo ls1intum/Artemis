@@ -116,7 +116,7 @@ class SandboxPolicySuggestionServiceTest {
      */
     private String anotherSuggestionTakesTheSlot() {
         String other = jsonMapper.writeValueAsString(new SandboxPolicySuggestionDTO(PolicySuggestionState.ASKING_MODEL, ZonedDateTime.now(), BASE_COMMIT, false, List.of(), false,
-                List.of(), List.of(), null, List.of(), null, List.of()));
+                List.of(), List.of(), null, List.of(), null, List.of(), List.of()));
         suggestions().put(KEY, other);
         return other;
     }
@@ -234,7 +234,7 @@ class SandboxPolicySuggestionServiceTest {
     void aSuggestionThatFindsNoFreeWorkerPutsThePreviousOneBackForTheRestOfItsTime() {
         // The previous suggestion started half an hour ago, so it is kept for another hour and a half.
         String previous = jsonMapper.writeValueAsString(new SandboxPolicySuggestionDTO(PolicySuggestionState.FAILED, ZonedDateTime.now().minusMinutes(30), BASE_COMMIT, false,
-                List.of(), false, List.of(), List.of(), null, List.of(), PolicySuggestionFailure.MODEL_FAILED, List.of()));
+                List.of(), false, List.of(), List.of(), null, List.of(), PolicySuggestionFailure.MODEL_FAILED, List.of(), List.of()));
         suggestions().put(KEY, previous);
         long before = System.nanoTime();
         SandboxPolicySuggestionService busy = service(_ -> {
@@ -250,7 +250,7 @@ class SandboxPolicySuggestionServiceTest {
     @Test
     void overlappingStartsKeepTheSlotOccupiedSoThatARefusedStartCannotLoseThePreviousSuggestion() throws Exception {
         String previous = jsonMapper.writeValueAsString(new SandboxPolicySuggestionDTO(PolicySuggestionState.FAILED, ZonedDateTime.now().minusMinutes(30), BASE_COMMIT, false,
-                List.of(), false, List.of(), List.of(), null, List.of(), PolicySuggestionFailure.MODEL_FAILED, List.of()));
+                List.of(), false, List.of(), List.of(), null, List.of(), PolicySuggestionFailure.MODEL_FAILED, List.of(), List.of()));
         suggestions().put(KEY, previous);
         // A second start arrives right after the first one took the slot, and finds no free worker only after the first one finished its start.
         CountDownLatch secondClaimed = new CountDownLatch(1);
@@ -314,7 +314,7 @@ class SandboxPolicySuggestionServiceTest {
     @Test
     void aStartWhileARefusedStartPutsThePreviousSuggestionBackKeepsItsOwnTime() throws Exception {
         String previous = jsonMapper.writeValueAsString(new SandboxPolicySuggestionDTO(PolicySuggestionState.FAILED, ZonedDateTime.now().minusMinutes(30), BASE_COMMIT, false,
-                List.of(), false, List.of(), List.of(), null, List.of(), PolicySuggestionFailure.MODEL_FAILED, List.of()));
+                List.of(), false, List.of(), List.of(), null, List.of(), PolicySuggestionFailure.MODEL_FAILED, List.of(), List.of()));
         suggestions().put(KEY, previous);
         // Another start arrives right after the refused start put the previous suggestion back, before it set the rest of its time.
         CountDownLatch otherStarted = new CountDownLatch(1);
@@ -353,7 +353,7 @@ class SandboxPolicySuggestionServiceTest {
     @Test
     void aStartRenewsTheTimeOfTheSlotBeforeItReplacesThePreviousSuggestion() {
         String previous = jsonMapper.writeValueAsString(new SandboxPolicySuggestionDTO(PolicySuggestionState.FAILED, ZonedDateTime.now().minusMinutes(110), BASE_COMMIT, false,
-                List.of(), false, List.of(), List.of(), null, List.of(), PolicySuggestionFailure.MODEL_FAILED, List.of()));
+                List.of(), false, List.of(), List.of(), null, List.of(), PolicySuggestionFailure.MODEL_FAILED, List.of(), List.of()));
         suggestions().put(KEY, previous, Duration.ofMinutes(10));
         // The entry would expire if its old time ran out between the replacement and the renewal, so the renewal must come first.
         List<String> calls = new ArrayList<>();
@@ -408,7 +408,7 @@ class SandboxPolicySuggestionServiceTest {
     void aSuggestionThatCountsAsInterruptedIsStoredAsFailedSoThatItsWorkerCannotStoreAResultAfterwards() {
         String stale = jsonMapper.writeValueAsString(
                 new SandboxPolicySuggestionDTO(PolicySuggestionState.ASKING_MODEL, ZonedDateTime.now().minus(SandboxPolicySuggestionService.RUNNING_TIMEOUT).minusMinutes(1),
-                        BASE_COMMIT, false, List.of(), false, List.of(), List.of(), null, List.of(), null, List.of()));
+                        BASE_COMMIT, false, List.of(), false, List.of(), List.of(), null, List.of(), null, List.of(), List.of()));
         suggestions().put(KEY, stale);
         SandboxPolicySuggestionService service = service(queued::add);
 
@@ -428,9 +428,9 @@ class SandboxPolicySuggestionServiceTest {
     void anInterruptionIsStoredEvenIfAProgressUpdateOfTheWorkerDefeatsItsFirstReplacement() {
         ZonedDateTime startedAt = ZonedDateTime.now().minus(SandboxPolicySuggestionService.RUNNING_TIMEOUT).minusMinutes(1);
         String stale = jsonMapper.writeValueAsString(new SandboxPolicySuggestionDTO(PolicySuggestionState.COLLECTING, startedAt, BASE_COMMIT, false, List.of(), false, List.of(),
-                List.of(), null, List.of(), null, List.of()));
+                List.of(), null, List.of(), null, List.of(), List.of()));
         String progressed = jsonMapper.writeValueAsString(new SandboxPolicySuggestionDTO(PolicySuggestionState.ASKING_MODEL, startedAt, BASE_COMMIT, false, List.of(), false,
-                List.of(), List.of(), null, List.of(), null, List.of()));
+                List.of(), List.of(), null, List.of(), null, List.of(), List.of()));
         suggestions().put(KEY, stale);
         // The worker stores its progress between the read of the stale state and the replacement of it.
         AtomicBoolean progressStored = new AtomicBoolean();
@@ -464,7 +464,7 @@ class SandboxPolicySuggestionServiceTest {
     void aNewSuggestionIsKeptForItsOwnTimeAndNotForTheRestOfThePreviousOne() {
         // The previous suggestion ended a while ago, so its entry has far less time left than a new one gets.
         String previous = jsonMapper.writeValueAsString(new SandboxPolicySuggestionDTO(PolicySuggestionState.FAILED, ZonedDateTime.now().minusMinutes(110), BASE_COMMIT, false,
-                List.of(), false, List.of(), List.of(), null, List.of(), PolicySuggestionFailure.MODEL_FAILED, List.of()));
+                List.of(), false, List.of(), List.of(), null, List.of(), PolicySuggestionFailure.MODEL_FAILED, List.of(), List.of()));
         suggestions().put(KEY, previous, Duration.ofMinutes(10));
         long previousDeadline = deadlineOf(KEY);
         long before = System.nanoTime();

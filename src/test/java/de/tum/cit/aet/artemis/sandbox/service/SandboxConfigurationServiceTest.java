@@ -296,6 +296,23 @@ class SandboxConfigurationServiceTest {
     }
 
     @Test
+    void theNotesOfANewerSelectableVersionAreReportedAlsoWhileTheSandboxIsInactive() throws Exception {
+        configurationService = createService("2.2.2", "2.2.1");
+        assertThat(configurationService.getConfiguration(exercise(ProgrammingLanguage.JAVA)).upgradeNotes()).containsOnlyKeys("2.2.2").hasEntrySatisfying("2.2.2",
+                notes -> assertThat(notes).singleElement().asString().contains("java.util"));
+
+        // The policy is switched off, so no policy file is read and no version is checked, but the notes still apply to an activation.
+        pushTestClassChange(source -> source.replace(SecurityPolicyTestAnnotations.ACTIVE_ANNOTATION, SecurityPolicyTestAnnotations.INACTIVE_ANNOTATION));
+        SandboxConfigurationDTO inactive = configurationService.getConfiguration(exercise(ProgrammingLanguage.JAVA));
+        assertThat(inactive.status()).isEqualTo(SandboxStatus.INACTIVE);
+        assertThat(inactive.versionCompatibilities()).isEmpty();
+        assertThat(inactive.upgradeNotes()).containsOnlyKeys("2.2.2");
+
+        pushPolicyAndVersion(PARTIAL_POLICY, "2.2.2");
+        assertThat(configurationService.getConfiguration(exercise(ProgrammingLanguage.JAVA)).upgradeNotes()).isEmpty();
+    }
+
+    @Test
     void theTemplateTestsUseTheAnnotationThatIsToggled() throws IOException {
         assertThat(Files.readString(MAIN_RESOURCES.resolve("templates/java/test/testFiles/structural/ClassTest.java"))).contains(SecurityPolicyTestAnnotations.ACTIVE_ANNOTATION);
     }

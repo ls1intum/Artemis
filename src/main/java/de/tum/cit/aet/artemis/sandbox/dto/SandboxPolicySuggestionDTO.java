@@ -31,11 +31,12 @@ import io.swagger.v3.oas.annotations.media.Schema;
  * @param assignmentChanges the tests the change assigns to another policy
  * @param failure           why the suggestion failed; only for a failed suggestion
  * @param problems          what the checks refused in the answer of the model; only for {@link PolicySuggestionFailure#INVALID_ANSWER}
+ * @param warnings          what the change permits that the instructor should look at before saving it, e.g. a shell; only for a succeeded suggestion
  */
 @JsonInclude(JsonInclude.Include.NON_EMPTY)
 public record SandboxPolicySuggestionDTO(PolicySuggestionState state, ZonedDateTime startedAt, @Nullable String baseCommitHash, boolean outdated, List<BuildDTO> builds,
         boolean inputTruncated, List<TestDTO> tests, List<FindingDTO> findings, @Nullable SandboxPolicyChangeDTO change, List<AssignmentChangeDTO> assignmentChanges,
-        @Nullable PolicySuggestionFailure failure, List<String> problems) {
+        @Nullable PolicySuggestionFailure failure, List<String> problems, List<String> warnings) {
 
     /**
      * Replaces lists that were omitted, because they are empty, by empty lists.
@@ -46,6 +47,7 @@ public record SandboxPolicySuggestionDTO(PolicySuggestionState state, ZonedDateT
         findings = Objects.requireNonNullElse(findings, List.of());
         assignmentChanges = Objects.requireNonNullElse(assignmentChanges, List.of());
         problems = Objects.requireNonNullElse(problems, List.of());
+        warnings = Objects.requireNonNullElse(warnings, List.of());
     }
 
     /**
