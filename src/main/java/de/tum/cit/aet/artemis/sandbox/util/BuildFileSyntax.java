@@ -121,14 +121,25 @@ final class BuildFileSyntax {
     /** How far before a value Artemis looks for the name it is assigned to, or for the map or arguments a {@code name} entry is in. */
     private static final int MAX_VALUE_DISTANCE = 1_000;
 
-    /** The Ares 1 library as the artifact of a Maven dependency. */
-    private static final Pattern MAVEN_ARES_1_DEPENDENCY = Pattern.compile("<artifactId>\\s*+" + ARES_1_ARTIFACT + "\\s*+</artifactId>");
+    /**
+     * The text of a Maven element as written: characters, CDATA sections, whose content is text, and comments, which are no text; see {@link #mavenText}.
+     */
+    private static final String MAVEN_ELEMENT_TEXT = "(?:[^<]|<!\\[CDATA\\[.*?]]>|<!--.*?-->)*+";
+
+    /** The artifact of a Maven dependency, with its text as written as group 1, see {@link #mavenText}. */
+    private static final Pattern MAVEN_ARTIFACT_ID = Pattern.compile("<artifactId\\s*+>(" + MAVEN_ELEMENT_TEXT + ")</artifactId\\s*+>", Pattern.DOTALL);
+
+    /** A CDATA section or a comment in the text of a Maven element. */
+    private static final Pattern MAVEN_CDATA_OR_COMMENT = Pattern.compile("<!\\[CDATA\\[(.*?)]]>|<!--.*?-->", Pattern.DOTALL);
 
     /** The {@code exclusions} of a Maven dependency, whose artifacts are not dependencies of their own but libraries kept out of one. */
     private static final Pattern MAVEN_EXCLUSIONS = Pattern.compile("<exclusions\\s*+>.*?</exclusions\\s*+>", Pattern.DOTALL);
 
-    /** A tag of a POM, with a slash as its first group for a closing tag and as its second for one that closes itself. */
-    private static final Pattern MAVEN_TAG = Pattern.compile("<(/?)[A-Za-z_][\\w.:-]*+(?:\\s[^>]*?)?(/?)>", Pattern.DOTALL);
+    /**
+     * A tag of a POM, with a slash as its first group for a closing tag and as its second for one that closes itself. A quoted attribute value is read as a
+     * whole, so a {@code >} in it, e.g. in {@code <echo message=">"/>}, does not end the tag.
+     */
+    private static final Pattern MAVEN_TAG = Pattern.compile("<(/?)[A-Za-z_][\\w.:-]*+(?:\\s(?:\"[^\"]*+\"|'[^']*+'|[^>\"'])*?)?(/?)>", Pattern.DOTALL);
 
     private static final String MAVEN_COMMENT_START = "<!--";
 
@@ -184,7 +195,7 @@ final class BuildFileSyntax {
      * Any definition of the Ares version in a POM, whatever its value, e.g. also {@code <ares.version>${next.ares.version}</ares.version>}; XML allows
      * whitespace before the {@code >} of both tags.
      */
-    private static final Pattern MAVEN_ARES_VERSION_DEFINITION = Pattern.compile("<ares\\.version\\s*+>[^<]*+</ares\\.version\\s*+>");
+    private static final Pattern MAVEN_ARES_VERSION_DEFINITION = Pattern.compile("<ares\\.version\\s*+>" + MAVEN_ELEMENT_TEXT + "</ares\\.version\\s*+>", Pattern.DOTALL);
 
     /** The start tag of the profiles of a POM; XML allows whitespace before its {@code >}. */
     private static final Pattern MAVEN_PROFILES_START = Pattern.compile("<profiles\\s*+>");
@@ -330,7 +341,15 @@ final class BuildFileSyntax {
         boolean[] declared = mavenElementContent(mavenPom, masked, MAVEN_DEPENDENCIES, MAVEN_BUILD_ELEMENTS);
         boolean[] excluded = new boolean[mavenPom.length()];
         MAVEN_EXCLUSIONS.matcher(code).results().forEach(exclusions -> Arrays.fill(excluded, exclusions.start(), exclusions.end(), true));
-        return MAVEN_ARES_1_DEPENDENCY.matcher(code).results().anyMatch(artifact -> declared[artifact.start()] && !excluded[artifact.start()]);
+        // The artifact is read from the POM as written, so that a CDATA section in it, e.g. <artifactId><![CDATA[artemis-java-test-sandbox]]></artifactId>, is
+        // read as its text; only an element that starts outside a comment or a CDATA section counts.
+        return MAVEN_ARTIFACT_ID.matcher(mavenPom).results().anyMatch(
+                artifact -> !masked[artifact.start()] && declared[artifact.start()] && !excluded[artifact.start()] && ARES_1_ARTIFACT.equals(mavenText(artifact.group(1)).strip()));
+    }
+
+    /** @return the text of a Maven element as Maven reads it: with the content of its CDATA sections and without its comments */
+    static String mavenText(String written) {
+        return MAVEN_CDATA_OR_COMMENT.matcher(written).replaceAll(section -> Matcher.quoteReplacement(section.group(1) == null ? "" : section.group(1)));
     }
 
     /**
@@ -371,7 +390,9 @@ final class BuildFileSyntax {
                 int end = endOfReadNames(withoutComments, reference.end(1), declaration[1]);
                 // A name in the code or interpolated in a string refers to a variable, e.g. ares1 in "${ares1}", but not the text of a string, e.g. 'org.example:hint'.
                 if (!noCode[reference.start(1)] || interpolated[reference.start(1)]) {
-                    addUsedNames(withoutComments, noCode, interpolated, usedNames, reference, end);
+                    // The scan goes on where the names the reference reads end, so that an interpolation in a part it does not read, e.g. the $legacy in the
+                    // text subscript of "$deps.current['$legacy']", is a reference of its own.
+                    end = addUsedNames(withoutComments, noCode, interpolated, usedNames, reference, end);
                 }
                 reference.region(end, declaration[1]);
             }
@@ -386,8 +407,9 @@ final class BuildFileSyntax {
      *
      * @param interpolated for each character whether it is code in an interpolation of a string, e.g. {@code libs} in {@code "$libs.ares1"}
      * @param end          the offset after the names read from the reference, see {@link #endOfReadNames}
+     * @return the offset after the names the reference reads, which is before {@code end} if a part of it is no name it reads, e.g. a subscript in text
      */
-    private static void addUsedNames(String code, boolean[] noCode, boolean[] interpolated, Set<String> usedNames, MatchResult reference, int end) {
+    private static int addUsedNames(String code, boolean[] noCode, boolean[] interpolated, Set<String> usedNames, MatchResult reference, int end) {
         List<String> names = new ArrayList<>();
         names.add(reference.group(1));
         int read = reference.end(1);
@@ -410,6 +432,7 @@ final class BuildFileSyntax {
             read = parts.end();
         }
         addPath(usedNames, names);
+        return read;
     }
 
     /**
@@ -528,9 +551,10 @@ final class BuildFileSyntax {
      * @return the name of {@link #GRADLE_VALUE_NAME} or the key of {@link #GRADLE_VALUE_KEY} that names the value, or null if nothing names it there
      */
     private static ValueName valueNameBefore(String code, boolean[] noCode, int value) {
-        // Parentheses around a value keep it, e.g. def ares1 = ('...').
+        // Parentheses around a value keep it, e.g. def ares1 = ('...'), also with a comment between them, which the code holds as whitespace; a parenthesis
+        // in the text of a string is none.
         int name = value;
-        while (name > Math.max(0, value - MAX_VALUE_DISTANCE) && !noCode[name - 1] && (code.charAt(name - 1) == '(' || Character.isWhitespace(code.charAt(name - 1)))) {
+        while (name > Math.max(0, value - MAX_VALUE_DISTANCE) && (Character.isWhitespace(code.charAt(name - 1)) || (code.charAt(name - 1) == '(' && !noCode[name - 1]))) {
             name--;
         }
         int from = Math.max(0, name - MAX_VALUE_DISTANCE);
