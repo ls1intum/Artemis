@@ -386,13 +386,14 @@ final class BuildFileSyntax {
             Arrays.fill(declared, declaration[0], declaration[1], true);
             Matcher reference = GRADLE_NAME_REFERENCE.matcher(withoutComments).region(declaration[0], declaration[1]);
             while (reference.find()) {
-                // The names read from the reference belong to it, so the next reference starts after them.
-                int end = endOfReadNames(withoutComments, reference.end(1), declaration[1]);
                 // A name in the code or interpolated in a string refers to a variable, e.g. ares1 in "${ares1}", but not the text of a string, e.g. 'org.example:hint'.
+                // The text reads no names, so the scan goes on after its own word, and an interpolation after it, e.g. the $legacy of "prefix['$legacy']", is a
+                // reference of its own.
+                int end = reference.end(1);
                 if (!noCode[reference.start(1)] || interpolated[reference.start(1)]) {
                     // The scan goes on where the names the reference reads end, so that an interpolation in a part it does not read, e.g. the $legacy in the
                     // text subscript of "$deps.current['$legacy']", is a reference of its own.
-                    end = addUsedNames(withoutComments, noCode, interpolated, usedNames, reference, end);
+                    end = addUsedNames(withoutComments, noCode, interpolated, usedNames, reference, endOfReadNames(withoutComments, reference.end(1), declaration[1]));
                 }
                 reference.region(end, declaration[1]);
             }
