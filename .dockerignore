@@ -37,6 +37,8 @@ build/*
 
 # holds this Dockerfile, which `docker build -f` reads from the host rather than from the context
 deployment/docker/
+# the Gradle init script of the Hyperion sandbox image
+!deployment/docker/hyperion/offline-maven-central-mirror.gradle
 
 CITATION.cff
 .github/CODE_OF_CONDUCT.md

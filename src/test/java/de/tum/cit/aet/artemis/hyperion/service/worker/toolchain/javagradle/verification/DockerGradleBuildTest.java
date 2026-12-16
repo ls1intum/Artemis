@@ -16,6 +16,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -543,6 +544,20 @@ class DockerGradleBuildTest {
         });
     }
 
+    @Test
+    void verificationResolvesFromTheImageCacheWhenTheHarnessDeclaresAMavenCentralMirror() throws IOException {
+        // An instance with a Maven Central mirror renders it into the harness before Maven Central. The sandbox has no network, so the build has to use the image's cache.
+        String session = sandbox.createSession();
+        workspace.seedWorkspace(sandbox, session, exercise, Mode.ADAPT, snapshot("https://maven-central-mirror.invalid/releases"), true);
+        sandbox.copyIn(session, SandboxBuildCommands.PRISTINE_VERIFY_DIR,
+                WorkspaceArchive.buildWorkspaceTarStream(Map.of("verify.sh", commands.verifyScriptContent(exercise)), Map.of()));
+
+        var result = build(session, "solution");
+
+        assertThat(result.exitCode()).isZero();
+        assertThat(result.testNames()).isNotEmpty();
+    }
+
     /**
      * Learner-test probes executed once under the real Ares harness. The grader only counts the learner test's calls: removing the body is detected, suppressing its assertion is
      * not, and the survivor stays an open obligation once the starter already contains the learner work and it can no longer be re-executed.
@@ -862,14 +877,26 @@ class DockerGradleBuildTest {
     }
 
     private WorkspaceSnapshot snapshot() throws IOException {
+        return snapshot(null);
+    }
+
+    /**
+     * @param mavenCentralMirrorUrl the Maven Central mirror rendered into the harness, or null for an instance without one
+     */
+    private WorkspaceSnapshot snapshot(@Nullable String mavenCentralMirrorUrl) throws IOException {
         List<WorkspaceFile> files = new ArrayList<>();
         for (String path : List.of("build.gradle", "settings.gradle", "gradlew", "gradle/wrapper/gradle-wrapper.jar", "gradle/wrapper/gradle-wrapper.properties",
                 "gradle/AresReservedPackages.gradle")) {
             byte[] bytes = read("java/test/gradle/projectTemplate/" + path);
             if (path.endsWith(".gradle")) {
                 String text = new String(bytes, StandardCharsets.UTF_8);
-                for (String block : List.of("static-code-analysis", "sequential", "maven-central-mirror")) {
+                List<String> removedBlocks = mavenCentralMirrorUrl == null ? List.of("static-code-analysis", "sequential", "maven-central-mirror")
+                        : List.of("static-code-analysis", "sequential");
+                for (String block : removedBlocks) {
                     text = text.replaceAll("(?ms)^[^\\n]*// %" + block + "-start%[^\\n]*\\n.*?^[^\\n]*// %" + block + "-stop%[^\\n]*\\n?", "");
+                }
+                if (mavenCentralMirrorUrl != null) {
+                    text = text.replaceAll("(?m)^[^\\n]*// %maven-central-mirror-(start|stop)%[^\\n]*\\n", "").replace("${mavenCentralMirrorUrl}", mavenCentralMirrorUrl);
                 }
                 bytes = text.replace("${exerciseNamePomXml}", "hyperion-readiness").replace("${studentWorkingDirectoryNoSlash}", "assignment/src").getBytes(StandardCharsets.UTF_8);
             }

@@ -1,0 +1,15 @@
+// The sandbox has no network. Its Gradle cache was filled from Maven Central and the Gradle Plugin Portal when the image was built,
+// and Gradle keeps cache entries per repository. An exercise created on an instance with a Maven Central mirror declares that mirror
+// first, and offline Gradle stops at the mirror without trying the next repository. The mirror only proxies Maven Central, so the
+// sandbox drops it and resolves the same pinned artifacts from the cache. The name is the one of the Java Gradle templates.
+def isMavenCentralMirror = { repository -> repository instanceof MavenArtifactRepository && repository.name == 'artemisMavenCentralMirror' }
+
+settingsEvaluated { settings ->
+    settings.pluginManagement.repositories.removeIf(isMavenCentralMirror)
+}
+
+allprojects { project ->
+    project.afterEvaluate {
+        project.repositories.removeIf(isMavenCentralMirror)
+    }
+}

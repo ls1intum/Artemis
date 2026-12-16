@@ -113,7 +113,7 @@ Disable the universal image's HTTP health check for this profile. Verify worker 
 from core using the advertised capability and available slots. The packaged worker rejects
 a combined core, LocalVC, LocalCI or build-agent profile. Keep the core container away from the worker's Docker socket.
 Like the build agents' default build images, the sandbox has its own toolchain version.
-The shipped default is `ghcr.io/ls1intum/artemis-hyperion-sandbox:java25-2`.
+The shipped default is `ghcr.io/ls1intum/artemis-hyperion-sandbox:java25-3`.
 The worker reuses the local image if present and pulls it only when missing. Before accepting jobs,
 it resolves the reference to an immutable local image ID. Registry access is not needed to reuse a cached image.
 An Artemis upgrade can keep using the same sandbox version; no image is selected from the Artemis commit.

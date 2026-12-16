@@ -23,9 +23,14 @@ COPY src/main/resources/templates/hyperion/readiness/java/tests/structural/ /opt
 WORKDIR /opt/cache-fixture
 COPY src/main/resources/templates/hyperion/readiness/java/tests/SecurityPolicy.yaml /opt/cache-fixture/SecurityPolicy.yaml
 
+# Exercises of instances with a Maven Central mirror declare it before Maven Central; the init script resolves them from this cache.
+COPY deployment/docker/hyperion/offline-maven-central-mirror.gradle /root/.gradle/init.d/offline-maven-central-mirror.gradle
+
 # Render the supported non-SCA, non-sequential, public-repository template, just as exercise creation does.
-# Keep Teamscale and all canonical dependency versions: an offline cache is not a different grading harness.
-RUN sed -i \
+# Keep all canonical dependency versions: an offline cache is not a different grading harness.
+# Then render it again with a mirror, as on an instance that configures one, and build it offline from the same cache.
+RUN mkdir /opt/mirror-fixture && cp build.gradle settings.gradle /opt/mirror-fixture/ \
+    && sed -i \
         -e '/\/\/ %static-code-analysis-start%/,/\/\/ %static-code-analysis-stop%/d' \
         -e '/\/\/ %sequential-start%/,/\/\/ %sequential-stop%/d' \
         -e '/\/\/ %maven-central-mirror-start%/,/\/\/ %maven-central-mirror-stop%/d' \
@@ -34,7 +39,18 @@ RUN sed -i \
     && chmod +x gradlew \
     && ./gradlew --no-daemon clean compileJava compileTestJava test \
     && ./gradlew --no-daemon --offline clean compileJava compileTestJava test \
-    && rm -rf /opt/cache-fixture /root/.gradle/daemon /root/.gradle/notifications \
+    && sed -i \
+        -e '/\/\/ %static-code-analysis-start%/,/\/\/ %static-code-analysis-stop%/d' \
+        -e '/\/\/ %sequential-start%/,/\/\/ %sequential-stop%/d' \
+        -e '/\/\/ %maven-central-mirror-\(start\|stop\)%/d' \
+        -e 's#${mavenCentralMirrorUrl}#https://maven-central-mirror.invalid/releases#g' \
+        -e 's/${studentWorkingDirectoryNoSlash}/assignment\/src/g' \
+        -e 's/${exerciseNamePomXml}/hyperion-readiness/g' /opt/mirror-fixture/build.gradle /opt/mirror-fixture/settings.gradle \
+    && grep -q maven-central-mirror.invalid /opt/mirror-fixture/build.gradle \
+    && grep -q maven-central-mirror.invalid /opt/mirror-fixture/settings.gradle \
+    && cp /opt/mirror-fixture/build.gradle /opt/mirror-fixture/settings.gradle . \
+    && ./gradlew --no-daemon --offline clean compileJava compileTestJava test \
+    && rm -rf /opt/cache-fixture /opt/mirror-fixture /root/.gradle/daemon /root/.gradle/notifications \
     && chmod o+x /root && chmod -R a+rX /root/.gradle
 
 # Both Maven test harnesses resolve different dependency versions (MAVEN_MAVEN pins its own commons-lang3), so each is warmed.
