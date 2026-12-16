@@ -402,6 +402,11 @@ public final class TestRepositoryFiles {
                 }
 
                 @Override
+                public boolean isTopLevelType(String qualifiedName) {
+                    return topLevelTypes.contains(qualifiedName);
+                }
+
+                @Override
                 public Optional<String> packageType(String simpleName) {
                     return topLevelTypes.contains(packagePrefix + simpleName) ? Optional.of(packagePrefix + simpleName) : Optional.empty();
                 }
