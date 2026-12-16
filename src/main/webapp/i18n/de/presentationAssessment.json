@@ -185,6 +185,16 @@
                 "maxCriteriaReached": "Eine Rubrik kann höchstens {{ max }} Kriterien haben.",
                 "totalWeight": "Gesamtgewicht",
                 "lockedHint": "Einige Präsentationen wurden bereits bewertet. Kriterien können nicht mehr hinzugefügt oder entfernt werden, und ihre Skala ist festgelegt.",
+                "template": {
+                    "import": "Vorlage importieren",
+                    "export": "Als Vorlage exportieren",
+                    "invalid": "Die Datei ist keine gültige Rubrik-Vorlage.",
+                    "replace": {
+                        "header": "Kriterien ersetzen?",
+                        "message": "Der Import der Vorlage ersetzt alle aktuellen Kriterien und ihre Skalen.",
+                        "confirm": "Kriterien ersetzen"
+                    }
+                },
                 "scaleChange": {
                     "header": "Skala ändern",
                     "message": "Beim Ändern der Skala werden die Beschreibungen der Stufen dieses Kriteriums verworfen.",

@@ -4,6 +4,40 @@
             <div class="flex flex-col gap-1">
                 <h3 class="m-0 text-lg font-semibold">{{ 'artemisApp.presentationAssessment.rubric.heading' | artemisTranslate }}</h3>
                 <p class="m-0 text-sm text-(--text-body-secondary)" jhiTranslate="artemisApp.presentationAssessment.rubric.hint"></p>
+                <div class="mt-2 flex flex-wrap gap-2">
+                    @if (!locked()) {
+                        <tumaet-ui-button
+                            size="small"
+                            severity="secondary"
+                            variant="outlined"
+                            [icon]="faFileImport"
+                            data-testid="rubric-import-template"
+                            (clicked)="templateFile.click()"
+                        >
+                            <span jhiTranslate="artemisApp.presentationAssessment.rubric.template.import"></span>
+                        </tumaet-ui-button>
+                        <input
+                            #templateFile
+                            class="hidden"
+                            type="file"
+                            accept=".json,application/json"
+                            [attr.aria-label]="'artemisApp.presentationAssessment.rubric.template.import' | artemisTranslate"
+                            data-testid="rubric-template-file"
+                            (change)="importTemplate($event)"
+                        />
+                    }
+                    <tumaet-ui-button
+                        size="small"
+                        severity="secondary"
+                        variant="outlined"
+                        [icon]="faFileExport"
+                        [disabled]="form().length === 0"
+                        data-testid="rubric-export-template"
+                        (clicked)="exportTemplate()"
+                    >
+                        <span jhiTranslate="artemisApp.presentationAssessment.rubric.template.export"></span>
+                    </tumaet-ui-button>
+                </div>
             </div>
             @let total = totalState();
             <div
