@@ -552,6 +552,7 @@ export class SandboxPolicyEditorComponent {
     }
 
     private apply(loaded: LoadedPolicies): void {
+        this.closeStaleReview();
         this.setLoaded(loaded);
         this.policies.set((loaded.policies ?? []).map(editorPolicyOf));
         this.deletedPolicies.set([]);
@@ -649,7 +650,20 @@ export class SandboxPolicyEditorComponent {
     }
 
     /** Shows the loaded policies and rebases the unsaved changes made until now onto them, including those made while they were loading. */
+    /**
+     * Closes a review whose diff no longer shows what Save would send, because newer policies replaced or rebased the draft; a preview of the older draft
+     * that answers late is ignored. The instructor opens the review again to see the change as it is now.
+     */
+    private closeStaleReview(): void {
+        if (this.reviewOpen()) {
+            this.reviewRequests++;
+            this.reviewOpen.set(false);
+            this.reviewPreview.set(undefined);
+        }
+    }
+
     private rebaseOnto(loaded: LoadedPolicies, announce: boolean): void {
+        this.closeStaleReview();
         const previous = this.policies();
         const deleted = this.deletedPolicies();
         const changed = (policy: EditorPolicy) => !!policy.working && (this.summaries().get(policy.id)?.total ?? 0) > 0;

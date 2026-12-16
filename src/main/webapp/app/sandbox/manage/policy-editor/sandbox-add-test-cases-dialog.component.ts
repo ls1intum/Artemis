@@ -280,7 +280,8 @@ export class SandboxAddTestCasesDialogComponent {
                 this.keptChanges = undefined;
                 return;
             }
-            if (!this.structure()) {
+            // A structure that failed to load, which the editor shows as empty, keeps what the instructor checked until a Retry loads it.
+            if (!this.structure() || this.structureFailed()) {
                 if (this.initialized) {
                     untracked(() => {
                         const initial = this.initial();

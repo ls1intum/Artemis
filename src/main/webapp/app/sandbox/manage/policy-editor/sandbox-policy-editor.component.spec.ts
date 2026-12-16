@@ -614,6 +614,22 @@ describe('SandboxPolicyEditorComponent', () => {
         expect(comp.totalChanges()).toBe(0);
     });
 
+    it('closes the review when a reload rebases its draft onto newer policies, and ignores the preview of the older draft', () => {
+        create();
+        editFirstPolicy();
+        const preview$ = new Subject<SandboxPolicyPreview>();
+        api.previewPolicies.mockReturnValue(preview$);
+        handlers.openReview();
+        expect(comp.reviewOpen()).toBe(true);
+
+        api.getPolicies.mockReturnValue(of(loaded('c'.repeat(40))));
+        (comp as unknown as { reload(announce: boolean): void }).reload(false);
+        preview$.next({ files: [] });
+
+        expect(comp.reviewOpen()).toBe(false);
+        expect(comp.reviewPreview()).toBeUndefined();
+    });
+
     it('ignores the structure of the previous commit when it answers after the policies of a newer commit were shown', () => {
         create();
         const structure$ = new Subject<SandboxTestStructure>();
