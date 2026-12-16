@@ -158,7 +158,6 @@ for (const file of [
     'config/pnpm/patches/dependency.patch',
     'vitest.config.ts',
     'vite.config.ts',
-    'packages/tum-aet-ui/src/button.ts',
     'src/test/javascript/spec/vitest-test-setup.ts',
     'src/test/javascript/spec/helpers/mocks/mock-monaco-editor.ts',
     'src/test/vitest/test-utils.ts',
@@ -176,6 +175,15 @@ for (const file of [
         assert.equal(plan.mode, 'full');
     });
 }
+
+test('runs the whole suite for a TUM AET UI version update', async () => {
+    // The kit is an npm dependency: a new version changes every component that renders one of its controls, which no import edge of the repository shows.
+    for (const changes of [[change('package.json')], [change('pnpm-lock.yaml')], [change('package.json'), change('pnpm-lock.yaml'), change(component)]]) {
+        const plan = await planTests({ ...fixture(), changes });
+        assert.equal(plan.mode, 'full');
+        assert.match(plan.reason, /^Shared client infrastructure changed: (?:package\.json|pnpm-lock\.yaml)$/);
+    }
+});
 
 for (const file of [
     '.nvmrc',

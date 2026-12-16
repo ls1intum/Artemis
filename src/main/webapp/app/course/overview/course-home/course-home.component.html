@@ -31,7 +31,7 @@
                     <h2 class="text-xl font-semibold mb-3">{{ welcomeKeys()?.title | artemisTranslate: welcomeParams() }}</h2>
                     <p class="leading-relaxed max-w-prose mb-0" data-testid="home-welcome-body">{{ aiMessage() || (welcomeKeys()?.body | artemisTranslate: welcomeParams()) }}</p>
                     @if (aiMessage()) {
-                        <p class="text-xs text-muted-color mt-2 mb-0">{{ 'artemisApp.courseHome.aiSource' | artemisTranslate }}</p>
+                        <p class="text-[0.5625rem] text-muted-color mt-2 mb-0">{{ 'artemisApp.courseHome.aiSource' | artemisTranslate }}</p>
                     }
                     @if (data.nextStep; as next) {
                         @let destination = target(data.course.id, next.target);
