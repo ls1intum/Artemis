@@ -12,7 +12,7 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import java.nio.file.Files;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.time.ZonedDateTime;
 import java.util.List;
@@ -21,6 +21,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.stream.IntStream;
 
+import org.apache.commons.io.FileUtils;
 import org.eclipse.jgit.api.Git;
 import org.eclipse.jgit.storage.file.FileRepositoryBuilder;
 import org.junit.jupiter.api.BeforeEach;
@@ -169,12 +170,11 @@ class SandboxPolicySuggestionInputServiceTest {
     void namesTheFilesThatAreTooLargeToRead() throws Exception {
         Path directory = tempDir.resolve("solution");
         try (Git git = Git.init().setDirectory(directory.toFile()).setInitialBranch(BRANCH).call()) {
-            Files.createDirectories(directory.resolve("src"));
-            Files.writeString(directory.resolve("src/Small.java"), "class Small {}");
+            FileUtils.writeStringToFile(directory.resolve("src/Small.java").toFile(), "class Small {}", StandardCharsets.UTF_8);
             // Above the limit of a source, which is 1 MiB.
             String filler = "x".repeat(1024 * 1024);
-            Files.writeString(directory.resolve("src/Large.java"), "/*" + filler + "*/ class Large {}");
-            Files.writeString(directory.resolve("pom.xml"), "<!--" + filler + "--><project/>");
+            FileUtils.writeStringToFile(directory.resolve("src/Large.java").toFile(), "/*" + filler + "*/ class Large {}", StandardCharsets.UTF_8);
+            FileUtils.writeStringToFile(directory.resolve("pom.xml").toFile(), "<!--" + filler + "--><project/>", StandardCharsets.UTF_8);
             git.add().addFilepattern(".").call();
             GitService.commit(git).setMessage("Add the solution").setAuthor("Instructor", "instructor@example.org").call();
         }
