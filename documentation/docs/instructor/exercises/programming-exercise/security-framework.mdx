@@ -390,9 +390,13 @@ policy files, so that no test is allowed what only another one needs of the acce
 policy allowed before stays with every test of it. The exception are the test cases that can
 only use the policy of their class, which are the inherited and the overloaded ones: they share one policy, and it
 allows what any of them needs. Artemis refuses an answer that names a test the repository does not have, contains a
-wildcard, allows the whole project directory or the root of the file system, or that the pinned Ares version does
-not accept. It then asks the model once more with these problems, and the suggestion fails without changing
-anything if the second answer is refused as well.
+wildcard, allows the whole project directory or the root of the file system, allows the packages of Ares itself
+(`de.tum.cit.ase.ares`) or a package that contains them, allows more than 100 threads of one class, or that the
+pinned Ares version does not accept. It then asks the model once more with these problems, and the suggestion fails
+without changing anything if the second answer is refused as well. A suggestion that allows a shell, such as `bash`
+or `cmd`, or a package of the JDK internals or of reflection, such as `sun.misc` or `java.lang.reflect`, is not
+refused, because a test may need it, but the dialog lists these accesses as warnings above the tests: check that the
+tests need them before you save.
 
 Nothing is saved by a suggestion. **Review and Save** opens the review of the
 [policy editor](#edit-the-policies-in-the-policy-editor): the changes of every file side by side, the test case

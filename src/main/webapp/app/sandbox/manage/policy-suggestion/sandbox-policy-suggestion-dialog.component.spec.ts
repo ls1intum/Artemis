@@ -361,6 +361,25 @@ describe('SandboxPolicySuggestionDialogComponent', () => {
         expect(element('sandbox-suggestion-start')).toBeNull();
     });
 
+    it('lists the warnings of a suggestion above what each test needs', () => {
+        openWith(succeeded({ warnings: ['de.example.SortingTest: The command "bash" starts a shell.', 'de.example.SortingTest: The package "sun.misc" belongs to the JDK.'] }));
+
+        const warnings = element('sandbox-suggestion-warnings');
+        expect(warnings?.textContent).toContain(`${PREFIX}.warnings`);
+        expect(Array.from(warnings?.querySelectorAll('li') ?? []).map((item) => item.textContent?.trim())).toEqual([
+            'de.example.SortingTest: The command "bash" starts a shell.',
+            'de.example.SortingTest: The package "sun.misc" belongs to the JDK.',
+        ]);
+        expect(warnings?.compareDocumentPosition(element('sandbox-suggestion-tests')!)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    });
+
+    it('shows no warning for a suggestion without warnings', () => {
+        openWith(succeeded());
+
+        expect(element('sandbox-suggestion-tests')).not.toBeNull();
+        expect(element('sandbox-suggestion-warnings')).toBeNull();
+    });
+
     it('lists what each test needs with the reason, what stays blocked and the builds that were read', () => {
         openWith(succeeded({ inputTruncated: true }));
 
