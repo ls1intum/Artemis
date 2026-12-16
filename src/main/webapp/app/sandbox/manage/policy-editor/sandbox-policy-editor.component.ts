@@ -154,7 +154,8 @@ export class SandboxPolicyEditorComponent {
     /** Emits the configuration of the sandbox after a save, which the card shows. */
     readonly configurationChange = output<SandboxConfiguration>();
     /** A save changed the tests repository, but its answer did not tell the configuration, so the card reads it again. */
-    readonly configurationStale = output<void>();
+    /** Emits whether the save that changed the configuration was processed, i.e. its builds started, once the editor read the saved policies. */
+    readonly configurationStale = output<boolean>();
     /** Emits whether a save waits for its answer; the card must not change the tests repository meanwhile. */
     readonly savingChange = output<boolean>();
 
@@ -210,6 +211,8 @@ export class SandboxPolicyEditorComponent {
      * while reading them fails, until a read succeeds or a save brings the configuration.
      */
     private configurationRefreshPending = false;
+    /** Whether the save whose configuration is to be read again was processed; one whose processing failed still has to be resumed. */
+    private refreshedSaveProcessed = false;
 
     readonly exerciseId = computed(() => this.programmingExercise().id);
     /** Saving needs an instructor of the course, like the server requires; the card shows the editor only to them, and anyone else sees it read-only. */
@@ -526,11 +529,7 @@ export class SandboxPolicyEditorComponent {
                         this.apply(toLoadedPolicies(policies));
                         this.loading.set(false);
                         this.recovering.set(false);
-                        if (this.configurationRefreshPending) {
-                            // The save changed the configuration, too, e.g. the test classes a policy lists, but its answer did not bring it.
-                            this.configurationRefreshPending = false;
-                            this.configurationStale.emit();
-                        }
+                        this.notifyStaleConfiguration();
                     }
                 },
                 error: () => {
@@ -614,6 +613,7 @@ export class SandboxPolicyEditorComponent {
                         this.rebaseOnto(toLoadedPolicies(policies), announce);
                         this.loading.set(false);
                         this.loadFailed.set(false);
+                        this.notifyStaleConfiguration();
                     }
                 },
                 error: () => {
@@ -633,6 +633,15 @@ export class SandboxPolicyEditorComponent {
                     }
                 },
             });
+    }
+
+    /** Once the editor read the policies a save changed, asks the card to read the configuration the save changed as well, if its answer did not bring it. */
+    private notifyStaleConfiguration(): void {
+        if (this.configurationRefreshPending) {
+            // The save changed the configuration, too, e.g. the test classes a policy lists.
+            this.configurationRefreshPending = false;
+            this.configurationStale.emit(this.refreshedSaveProcessed);
+        }
     }
 
     /** Shows the loaded policies and rebases the unsaved changes made until now onto them, including those made while they were loading. */
@@ -675,7 +684,12 @@ export class SandboxPolicyEditorComponent {
             ...reloaded.map((policy) => policy.file?.policyPath),
             ...files.filter((file) => deleted.some((policy) => policy.file?.policyPath === file.policyPath)).map((file) => file.policyPath),
         ].filter((path): path is string => !!path);
-        const takenPaths = new Set([...existingPaths, ...added.map((policy) => policyPathFor(policy.name, undefined, siblingPaths))]);
+        // The paths the kept policies are saved to are taken as well, including where a pending rename moves one of them.
+        const takenPaths = new Set([
+            ...existingPaths,
+            ...reloaded.map((policy) => policyPathFor(policy.name, policy.file?.policyPath, siblingPaths)),
+            ...added.map((policy) => policyPathFor(policy.name, undefined, siblingPaths)),
+        ]);
         const orphaned = vanished.map((policy) => {
             const kept = this.asNewPolicy(policy, takenNames, (name) => takenPaths.has(policyPathFor(name, undefined, siblingPaths)));
             takenNames.push(kept.name);
@@ -933,11 +947,15 @@ export class SandboxPolicyEditorComponent {
                     this.setSaving(false);
                     this.reviewOpen.set(false);
                     const errorKey = errorKeyOf(error);
-                    if (error.status === 409) {
+                    if (error.status === 409 && change === this.unprocessed()) {
                         // A Retry of a pushed change that the server refuses can never succeed, because the policies changed since, so it is no longer offered.
-                        if (change === this.unprocessed()) {
-                            this.unprocessed.set(undefined);
-                        }
+                        // The change is committed already, so the editor replaces what it shows by the current policies instead of rebasing it onto them as
+                        // unsaved changes; the builds of the earlier save may still not have started, which the notice says.
+                        this.unprocessed.set(undefined);
+                        this.recovering.set(false);
+                        this.banner.set({ kind: 'info', text: this.translateService.instant(`${PREFIX}.banner.retryConflict`) });
+                        this.retryLoad();
+                    } else if (error.status === 409) {
                         this.showConflict(exerciseId);
                     } else if (errorKey === 'error.sandboxPolicySavedButNotRead') {
                         // The change is pushed and processed; only reading it back failed, so the editor reads the saved policies instead of offering to save again.
@@ -945,6 +963,7 @@ export class SandboxPolicyEditorComponent {
                         this.banner.set({ kind: 'info', text: this.translateService.instant(`${PREFIX}.banner.savedButNotRead`) });
                         this.recovering.set(true);
                         this.configurationRefreshPending = true;
+                        this.refreshedSaveProcessed = true;
                         this.retryLoad();
                     } else if (errorKey === 'error.sandboxProcessingFailed') {
                         // The push succeeded, so the saved policies are the pushed ones. Retry sends the same request again, whose processing the server resumes
@@ -953,6 +972,7 @@ export class SandboxPolicyEditorComponent {
                         this.banner.set({ kind: 'processingFailed' });
                         this.recovering.set(true);
                         this.configurationRefreshPending = true;
+                        this.refreshedSaveProcessed = false;
                         this.retryLoad();
                     } else if (this.unprocessed()) {
                         // A retry of a save whose processing failed: the change stays committed, so the banner keeps saying so and shows why the retry failed.

@@ -281,7 +281,7 @@
                     [configuration]="editorConfiguration()"
                     [locked]="((isBusy() || loadFailed()) && !policySaving()) || keepsPolicyDraft()"
                     (configurationChange)="onPoliciesSaved($event)"
-                    (configurationStale)="onPolicyConfigurationStale()"
+                    (configurationStale)="onPolicyConfigurationStale($event)"
                     (savingChange)="policySaving.set($event)"
                 />
             </div>

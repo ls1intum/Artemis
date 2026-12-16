@@ -230,6 +230,10 @@ export class SandboxResourceAccessComponent {
 
     /** Adds the rows of the dialog, or replaces the edited row with the one it returns. */
     protected onSaved(rows: ResourceRow[]): void {
+        // A dialog opened before the editor locked, e.g. for a reload, must not change the policy the reload replaces.
+        if (this.disabled()) {
+            return;
+        }
         const kind = this.activeTab();
         const current = rowsOf(this.document(), kind) as ResourceRow[];
         const edited = this.editingRow();
@@ -245,7 +249,7 @@ export class SandboxResourceAccessComponent {
 
     protected onDeleteConfirmed(): void {
         const row = this.deleting();
-        if (!row) {
+        if (!row || this.disabled()) {
             return;
         }
         const kind = this.activeTab();
