@@ -263,6 +263,7 @@ class SandboxActivationServiceTest {
         bareGitRepositoryService = mock(BareGitRepositoryService.class);
         when(bareGitRepositoryService.getBareRepository(any(LocalVCRepositoryUri.class), anyString(), anyBoolean()))
                 .thenAnswer(_ -> new Repository(new FileRepositoryBuilder().setGitDir(remote.toFile()).setBare().setup(), remote, mock(LocalVCRepositoryUri.class)));
+        when(bareGitRepositoryService.getMaxRepositorySizeBytes(any(Repository.class))).thenReturn(Long.MAX_VALUE);
 
         tempFileUtilService = mock(TempFileUtilService.class);
         when(tempFileUtilService.createTempDirectory(anyString())).thenAnswer(call -> newDirectory(call.getArgument(0, String.class)));
