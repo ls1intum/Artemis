@@ -360,7 +360,7 @@ class TestRepositoryFilesTest {
         }
         chain.append("@org.junit.jupiter.api.Test @interface C").append(length).append(" {}\n");
 
-        assertThat(AresTestSources.composedTestAnnotations(List.of(chain.toString()))).hasSize(length + 1).contains("C0");
+        assertThat(ComposedTestAnnotations.find(List.of(chain.toString()))).hasSize(length + 1).contains("C0");
     }
 
     @Test
