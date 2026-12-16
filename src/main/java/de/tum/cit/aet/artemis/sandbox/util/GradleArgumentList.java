@@ -114,7 +114,8 @@ final class GradleArgumentList {
     /**
      * Whether the string literal whose opening quote is at the offset is a whole argument, so that it starts the argument Gradle passes: it opens a literal,
      * also as the last of the three quotes of a triple-quoted one, rather than standing within one, e.g. not the inner quote of
-     * {@code '-Dexample="-javaagent:ares-agent.jar"'}; the code before it separates arguments (the name of the call, {@code (}, {@code [} or {@code ,}); and
+     * {@code '-Dexample="-javaagent:ares-agent.jar"'}; the code before it separates arguments (the name of the call, {@code (}, {@code [}, {@code ,} or the
+     * {@code +=} of a scalar addition); and
      * the code after it ends one, see {@link #endsArgument}, also after {@code .toString()}. A literal that is concatenated with another one, e.g.
      * {@code '-Dexample=' + '-javaagent:ares-agent.jar'}, or transformed is no argument Artemis can tell.
      */
@@ -130,7 +131,9 @@ final class GradleArgumentList {
         while (before >= arguments.from() && Character.isWhitespace(code.charAt(before))) {
             before--;
         }
-        if (before >= arguments.from() && "([,".indexOf(code.charAt(before)) < 0 || !inArgumentList(code, strings, opening, arguments)) {
+        // A scalar addition, e.g. jvmArgs += "-javaagent:ares-agent.jar", passes the literal as one argument like a list of it.
+        boolean scalarAddition = "+=".equals(code.substring(arguments.from(), opening).strip());
+        if (!scalarAddition && (before >= arguments.from() && "([,".indexOf(code.charAt(before)) < 0 || !inArgumentList(code, strings, opening, arguments))) {
             return false;
         }
         int after = quote + 1;
