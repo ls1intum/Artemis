@@ -105,20 +105,22 @@ public class SandboxPolicySuggestionService {
     /**
      * Starts a suggestion for the head commit of the tests repository. It replaces the previous suggestion of the exercise.
      *
-     * @param exercise the programming exercise, with its template and solution participation
-     * @param courseId the course of the exercise, for which the token usage of the model is recorded
-     * @param userId   the instructor who starts the suggestion, for whom the token usage of the model is recorded
+     * @param exercise  the programming exercise, with its template and solution participation
+     * @param courseId  the course of the exercise, for which the token usage of the model is recorded
+     * @param userId    the instructor who starts the suggestion, for whom the token usage of the model is recorded
+     * @param admission checks that the suggestion may start, e.g. that no automatic application runs for the exercise, and refuses it by throwing; it runs
+     *                      while the slot of the exercise is locked, so that nothing else takes the slot or replaces its suggestion between the check and the start
      * @return the state of the suggestion right after its start
      * @throws BadRequestAlertException         if the exercise is no Java exercise or its sandbox is not active and configured
      * @throws ConflictException                if a suggestion for the exercise is already running
      * @throws ServiceUnavailableAlertException if too many suggestions are running
      */
-    public SandboxPolicySuggestionDTO start(ProgrammingExercise exercise, long courseId, long userId) {
-        return start(exercise, courseId, userId, false);
+    public SandboxPolicySuggestionDTO start(ProgrammingExercise exercise, long courseId, long userId, Runnable admission) {
+        return start(exercise, courseId, userId, false, admission);
     }
 
     /**
-     * Starts a suggestion like {@link #start(ProgrammingExercise, long, long)}, but, if asked to, from the builds of the commit it is made for, e.g. for the
+     * Starts a suggestion like {@link #start(ProgrammingExercise, long, long, Runnable)}, but, if asked to, from the builds of the commit it is made for, e.g. for the
      * next round of an automatic application, which judges the commit it saved by the builds of that commit only, not by a later build of another one.
      *
      * @param exercise              the programming exercise, with its template and solution participation
@@ -128,13 +130,18 @@ public class SandboxPolicySuggestionService {
      * @return the state of the suggestion right after its start
      */
     public SandboxPolicySuggestionDTO start(ProgrammingExercise exercise, long courseId, long userId, boolean buildsOfTheBaseCommit) {
+        return start(exercise, courseId, userId, buildsOfTheBaseCommit, () -> {
+        });
+    }
+
+    private SandboxPolicySuggestionDTO start(ProgrammingExercise exercise, long courseId, long userId, boolean buildsOfTheBaseCommit, Runnable admission) {
         SandboxPolicyService.Snapshot snapshot = policyService.getSnapshot(exercise);
         if (snapshot.status() != SandboxStatus.CONFIGURED) {
             throw new BadRequestAlertException("A policy can only be suggested while the sandbox is active and configured.", ENTITY_NAME, "sandboxSuggestionNotConfigured");
         }
         String key = String.valueOf(exercise.getId());
         Progress progress = new Progress(ZonedDateTime.now(), snapshot.policies().baseCommitHash());
-        Claim claim = claim(key, progress.at(PolicySuggestionState.COLLECTING));
+        Claim claim = claim(key, progress.at(PolicySuggestionState.COLLECTING), admission);
         progress.stored = claim.stored();
         try {
             SandboxPolicySuggestionModelService.Caller caller = new SandboxPolicySuggestionModelService.Caller(courseId, exercise.getId(), userId);
@@ -232,14 +239,16 @@ public class SandboxPolicySuggestionService {
      * Takes the slot of the exercise for a new suggestion, on whichever node the request arrived. It holds the lock of the slot, so that it does not overlap
      * with another start or with a refused start that gives its slot back.
      *
+     * @param admission checks under the lock that the suggestion may start, and refuses it by throwing
      * @return the slot this suggestion took
      * @throws ConflictException if a suggestion of the exercise is running, or if another request took the slot at the same time
      */
-    private Claim claim(String key, SandboxPolicySuggestionDTO started) {
+    private Claim claim(String key, SandboxPolicySuggestionDTO started, Runnable admission) {
         DistributedMap<String, String> suggestions = suggestions();
         String claimed = write(started);
         suggestions.lock(key);
         try {
+            admission.run();
             String previous = suggestions.putIfAbsent(key, claimed);
             if (previous == null) {
                 return new Claim(claimed, null);
