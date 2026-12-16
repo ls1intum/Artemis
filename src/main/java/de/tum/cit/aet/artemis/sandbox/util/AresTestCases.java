@@ -52,21 +52,6 @@ final class AresTestCases {
      */
     private static final Pattern TEST_ANNOTATION = Pattern.compile("@\\s*((?:[\\w$]+\\s*\\.\\s*)*+)(" + TEST_ANNOTATION_NAMES + ")(?!\\p{javaJavaIdentifierPart})");
 
-    /** The name of a type variable, group 1, followed by its bound or by the separator, which stays unconsumed. */
-    private static final String TYPE_VARIABLE_NAME = "(\\p{javaJavaIdentifierStart}\\p{javaJavaIdentifierPart}*)\\s*(?=extends(?!\\p{javaJavaIdentifierPart})|[,>&])";
-
-    /**
-     * A name in angle brackets that may declare a type variable, e.g. {@code Date} in {@code <X, @Marker Date extends java.sql.Date>}, group 1 being the
-     * name. It is matched once the annotations are removed, and the separator after the name stays unconsumed, so the next name after a comma is found as
-     * well. It is only searched in the headers of types and methods, where it also matches a type argument such as {@code String} in a return type
-     * {@code List<String>}, which only makes the check more cautious.
-     */
-    private static final Pattern TYPE_VARIABLE = Pattern.compile("[<,]\\s*" + TYPE_VARIABLE_NAME);
-
-    /** A type parameter of a parameter list without annotations: its name, group 1, and its bounds after {@code extends}, group 2. */
-    private static final Pattern TYPE_PARAMETER = Pattern
-            .compile("\\s*+(\\p{javaJavaIdentifierStart}\\p{javaJavaIdentifierPart}*+)(?:\\s++extends(?!\\p{javaJavaIdentifierPart})(.*))?", Pattern.DOTALL);
-
     /** The modifiers of a method that may precede its type parameters. Masked comments and literals cannot contain them. */
     private static final Pattern METHOD_MODIFIERS = Pattern
             .compile("(?:\\s*+(?:public|protected|private|static|final|abstract|synchronized|native|strictfp|default)(?!\\p{javaJavaIdentifierPart}))*+\\s*+");
@@ -221,7 +206,7 @@ final class AresTestCases {
      * @param wildcardImports        the packages and types whose members the file imports on demand, sorted, e.g. {@code java.util} or
      *                                   {@code static example.Markers}; a simple name marked with {@code ?} may name a type of one of them
      * @param importMarkedText       the text with each parameter type that a single-type import resolves written as its simple name and the import, e.g.
-     *                                   {@code sorts(!Date=java.util.Date)}, so that a member type in scope that shadows the import can take its place, see
+     *                                   {@code sorts(!Date=java.util.Date!)}, so that a member type in scope that shadows the import can take its place, see
      *                                   {@link RestorationKeys}
      */
     record TestSignature(String name, String text, boolean visibleInOtherPackages, Set<String> importedNames, List<String> wildcardImports, String importMarkedText) {
@@ -265,7 +250,7 @@ final class AresTestCases {
         Map<Integer, TestSignature> signatures = new HashMap<>();
         Map<String, String> imported = importedTypes(masked);
         List<String> wildcardImports = AresPolicyAnnotations.allWildcardImports(masked);
-        TypeVariableScopes typeVariableScopes = typeVariableScopes(masked, index);
+        TypeVariableScopes typeVariableScopes = TypeVariableScopes.in(masked, index);
         MethodsAfterAnnotations methods = new MethodsAfterAnnotations(masked);
         for (MatchResult annotation : testAnnotations(masked, index, composedTests)) {
             MatchResult method = methods.after(annotation);
@@ -290,7 +275,7 @@ final class AresTestCases {
         Map<Integer, TestSignature> signatures = new HashMap<>();
         Map<String, String> imported = importedTypes(masked);
         List<String> wildcardImports = AresPolicyAnnotations.allWildcardImports(masked);
-        TypeVariableScopes typeVariableScopes = typeVariableScopes(masked, index);
+        TypeVariableScopes typeVariableScopes = TypeVariableScopes.in(masked, index);
         Matcher method = IDENTIFIER_BEFORE_PARENTHESIS.matcher(masked);
         while (method.find()) {
             if (isMethodDeclaration(masked, index, method)) {
@@ -336,7 +321,7 @@ final class AresTestCases {
         if (header.indexOf('=') >= 0 || endsWithTypeArgumentsOfACall(header)) {
             return false;
         }
-        return !(header.startsWith("<") ? header.substring(typeParameterList(header).length()) : header).isBlank();
+        return !(header.startsWith("<") ? header.substring(TypeVariableScopes.typeParameterList(header).length()) : header).isBlank();
     }
 
     /** Whether a header ends with type arguments after a dot, e.g. {@code this.<String>} of {@code this.<String>checks()}, also nested ones. */
@@ -429,27 +414,6 @@ final class AresTestCases {
     }
 
     /**
-     * The type variables of a type the file declares are in scope in its body only, e.g. not in the methods of the class that declares a generic member type;
-     * a type argument elsewhere, e.g. of a field, declares none.
-     */
-    private static TypeVariableScopes typeVariableScopes(String masked, JavaSourceIndex index) {
-        List<TypeVariableScopes.TypeVariableScope> typeVariableScopes = new ArrayList<>();
-        List<MatchResult> types = AresPolicyAnnotations.TYPE_DECLARATION.matcher(masked).results().toList();
-        for (int type = 0; type < types.size(); type++) {
-            // The body opens before the next declaration, which a header never contains, so the source is searched once for all bodies.
-            int next = type + 1 < types.size() ? types.get(type + 1).start() : masked.length();
-            int body = index.typeBodyBrace(masked, types.get(type).end(), next);
-            String typeParameters = body < 0 ? "" : typeParameterList(masked.substring(types.get(type).end(), body));
-            Set<String> names = typeVariables(typeParameters);
-            if (!names.isEmpty()) {
-                int bodyEnd = index.closingBracket(body);
-                typeVariableScopes.add(new TypeVariableScopes.TypeVariableScope(body, bodyEnd < 0 ? masked.length() : bodyEnd, names, typeParameterBounds(typeParameters)));
-            }
-        }
-        return TypeVariableScopes.of(typeVariableScopes);
-    }
-
-    /**
      * @param memberStart the offset where the declaration of the method starts, before its annotations and modifiers, see {@link #memberStart(String, int)}
      * @param method      the name of the method and its opening parenthesis, see {@link #methodAfter(String, int)}
      */
@@ -461,7 +425,7 @@ final class AresTestCases {
         int declaration = method.start(1);
         // The type parameters of the method itself precede its return type.
         String header = masked.substring(memberStart, declaration);
-        Set<String> typeVariables = typeVariables(header);
+        Set<String> typeVariables = TypeVariableScopes.typeVariables(header);
         Map<String, String> bounds = new HashMap<>();
         // The scopes are in the order of the file, so a type variable of a member type shadows one of the type around it, and one of the method both.
         typeVariableScopes.around(declaration).forEach(scope -> {
@@ -473,7 +437,7 @@ final class AresTestCases {
         UnaryOperator<String> resolve = simpleName -> {
             if (typeVariables.contains(simpleName)) {
                 // A type variable erases to its leftmost bound; a name that only may be a type variable stays unresolved.
-                return bounds.containsKey(simpleName) ? erasure(index, bounds.get(simpleName), declaration, imported, typeVariables, importedNames) : null;
+                return erasure(index, simpleName, bounds, declaration, imported, typeVariables, importedNames, false);
             }
             String resolved = importedType(index, simpleName, declaration, imported, typeVariables);
             if (resolved != null) {
@@ -484,8 +448,11 @@ final class AresTestCases {
         TypeNames names = new TypeNames(resolve, name -> isPackageName(index, name, declaration, typeVariables, importedNames));
         String text = method.group(1) + "(" + parameterTypes(parameters, names) + ")";
         UnaryOperator<String> markImports = simpleName -> {
+            if (typeVariables.contains(simpleName)) {
+                return erasure(index, simpleName, bounds, declaration, imported, typeVariables, importedNames, true);
+            }
             String resolved = resolve.apply(simpleName);
-            return resolved != null && !typeVariables.contains(simpleName) ? IMPORT_MARK + simpleName + "=" + resolved : resolved;
+            return resolved != null ? IMPORT_MARK + simpleName + "=" + resolved + IMPORT_MARK : null;
         };
         String importMarkedText = method.group(1) + "(" + parameterTypes(parameters, new TypeNames(markImports, names.isPackage())) + ")";
         return new TestSignature(method.group(1), text, visible, Set.copyOf(importedNames), wildcardImports, importMarkedText);
@@ -574,99 +541,49 @@ final class AresTestCases {
     }
 
     /**
-     * @param header the masked header of a type or a method, up to its body or its name
-     * @return the names it may declare as type variables, see {@link #TYPE_VARIABLE}
-     */
-    private static Set<String> typeVariables(String header) {
-        Set<String> names = new HashSet<>();
-        Matcher typeVariable = TYPE_VARIABLE.matcher(withoutAnnotations(header));
-        while (typeVariable.find()) {
-            names.add(typeVariable.group(1));
-        }
-        return names;
-    }
-
-    /**
-     * @param list a type parameter list without annotations, e.g. {@code <T extends java.util.Date & Comparable<T>, U>}, see {@link #typeParameterList(String)}
-     * @return the leftmost bound of each type variable the list declares, e.g. {@code java.util.Date} for {@code T}, without its type arguments; empty for
-     *         a type variable without a bound, e.g. {@code U}
-     */
-    private static Map<String, String> typeParameterBounds(String list) {
-        Map<String, String> bounds = new HashMap<>();
-        int nesting = 0;
-        int start = 1;
-        for (int index = 1; index < list.length(); index++) {
-            char character = list.charAt(index);
-            if (character == '<') {
-                nesting++;
-            }
-            else if (character == '>' && nesting > 0) {
-                nesting--;
-            }
-            else if (nesting == 0 && (character == ',' || character == '>')) {
-                // Whitespace may surround a parameter, e.g. <T >, also one without a bound.
-                Matcher parameter = TYPE_PARAMETER.matcher(list.substring(start, index).strip());
-                if (parameter.matches()) {
-                    bounds.put(parameter.group(1), parameter.group(2) == null ? "" : leftmostBound(parameter.group(2)));
-                }
-                start = index + 1;
-            }
-        }
-        return bounds;
-    }
-
-    /**
-     * @param bounds the bounds of a type variable, e.g. {@code java.util.Date & Comparable<T>}
-     * @return the first of them without its type arguments and whitespace, e.g. {@code java.util.Date}
-     */
-    private static String leftmostBound(String bounds) {
-        StringBuilder bound = new StringBuilder();
-        int nesting = 0;
-        for (char character : bounds.toCharArray()) {
-            if (character == '&' && nesting == 0) {
-                break;
-            }
-            nesting += character == '<' ? 1 : 0;
-            if (nesting == 0 && !Character.isWhitespace(character)) {
-                bound.append(character);
-            }
-            nesting -= character == '>' ? 1 : 0;
-        }
-        return bound.toString();
-    }
-
-    /**
      * @param header the masked header of a method up to its name, with its annotations, modifiers, type parameters and return type
-     * @return the bounds of the type variables the method declares, see {@link #typeParameterBounds(String)}
+     * @return the bounds of the type variables the method declares, see {@link TypeVariableScopes#typeParameterBounds(String)}
      */
     private static Map<String, String> methodTypeParameterBounds(String header) {
         String withoutModifiers = METHOD_MODIFIERS.matcher(withoutAnnotations(header)).replaceFirst("");
-        return withoutModifiers.startsWith("<") ? typeParameterBounds(typeParameterList(withoutModifiers)) : Map.of();
+        return withoutModifiers.startsWith("<") ? TypeVariableScopes.typeParameterBounds(TypeVariableScopes.typeParameterList(withoutModifiers)) : Map.of();
     }
 
     /**
      * The erasure of a type variable where the method at the offset is declared: its leftmost bound, qualified like a parameter type, or
-     * {@code java.lang.Object} without a bound.
+     * {@code java.lang.Object} without a bound. A bound that is another type variable is followed to its own bound, e.g. {@code Number} for {@code T} with
+     * {@code <U extends Number, T extends U>}.
      *
-     * @return the qualified erasure; a bound the file does not resolve, e.g. a type of the package, marked with {@link #UNRESOLVED_TYPE}; null if the bound
-     *         is another type variable
+     * @param bounds      the bounds of the type variables in scope by their names
+     * @param markImports whether a bound that a single-type import resolves is marked like in {@link TestSignature#importMarkedText()}
+     * @return the qualified erasure; a bound the file does not resolve, e.g. a type of the package, marked with {@link #UNRESOLVED_TYPE}; null for a name
+     *         that only may be a type variable, or for bounds that refer to each other
      */
-    private static @Nullable String erasure(JavaSourceIndex index, String bound, int offset, Map<String, String> imported, Set<String> typeVariables, Set<String> importedNames) {
-        if (bound.isEmpty()) {
-            return OBJECT;
+    private static @Nullable String erasure(JavaSourceIndex index, String typeVariable, Map<String, String> bounds, int offset, Map<String, String> imported,
+            Set<String> typeVariables, Set<String> importedNames, boolean markImports) {
+        Set<String> followed = new HashSet<>();
+        String variable = typeVariable;
+        while (followed.add(variable) && bounds.containsKey(variable)) {
+            String bound = bounds.get(variable);
+            if (bound.isEmpty()) {
+                return OBJECT;
+            }
+            int dot = bound.indexOf('.');
+            String firstName = dot < 0 ? bound : bound.substring(0, dot);
+            if (typeVariables.contains(firstName)) {
+                variable = firstName;
+                continue;
+            }
+            String resolved = importedType(index, firstName, offset, imported, typeVariables);
+            if (resolved != null) {
+                importedNames.add(firstName);
+                String rest = bound.substring(firstName.length());
+                return markImports ? IMPORT_MARK + firstName + "=" + resolved + IMPORT_MARK + rest : resolved + rest;
+            }
+            // A bound the file does not resolve, e.g. Number of java.lang or a type of the package, stays marked as such, so the erasure still names it.
+            return dot >= 0 && isPackageName(index, firstName, offset, typeVariables, importedNames) ? bound : UNRESOLVED_TYPE + bound;
         }
-        int dot = bound.indexOf('.');
-        String firstName = dot < 0 ? bound : bound.substring(0, dot);
-        if (typeVariables.contains(firstName)) {
-            return null;
-        }
-        String resolved = importedType(index, firstName, offset, imported, typeVariables);
-        if (resolved != null) {
-            importedNames.add(firstName);
-            return resolved + bound.substring(firstName.length());
-        }
-        // A bound the file does not resolve, e.g. Number of java.lang or a type of the package, stays marked as such, so the erasure still names it.
-        return dot >= 0 && isPackageName(index, firstName, offset, typeVariables, importedNames) ? bound : UNRESOLVED_TYPE + bound;
+        return null;
     }
 
     /**
@@ -796,29 +713,6 @@ final class AresTestCases {
             return baseType + arrayDimensions;
         }
         return (resolvedType != null ? resolvedType + baseType.substring(firstName.length()) : UNRESOLVED_TYPE + baseType) + arrayDimensions;
-    }
-
-    /**
-     * @param header the part of a type declaration between its name and its body
-     * @return the type parameters the type declares, e.g. {@code <T extends Comparable<T>>}, without the type arguments of the types it extends or implements,
-     *         such as {@code Date} in {@code implements Marker<Date>}; empty if it declares none
-     */
-    private static String typeParameterList(String header) {
-        // An annotation of a type parameter may have arguments with a >, e.g. @Flag(1 > 0), which is no end of the list.
-        String parameters = withoutAnnotations(header).stripLeading();
-        if (!parameters.startsWith("<")) {
-            return "";
-        }
-        int nesting = 0;
-        for (int index = 0; index < parameters.length(); index++) {
-            char character = parameters.charAt(index);
-            nesting += character == '<' ? 1 : 0;
-            nesting -= character == '>' ? 1 : 0;
-            if (nesting == 0) {
-                return parameters.substring(0, index + 1);
-            }
-        }
-        return parameters;
     }
 
     /**

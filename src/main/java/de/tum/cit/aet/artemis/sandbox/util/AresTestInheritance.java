@@ -216,6 +216,16 @@ final class AresTestInheritance {
             });
         }
 
+        /**
+         * @param qualifiedType a type, e.g. {@code de.example.First}
+         * @return the qualified name of its member type with the name, see {@link #qualifiedInScope}; empty if the type is no top-level type of the
+         *         repository or has no such member type
+         */
+        Optional<String> qualifiedMember(String qualifiedType, String simpleName) {
+            AresTestSources.TypeDeclaration type = types.get(qualifiedType);
+            return type == null ? Optional.empty() : qualifiedInScope(type).map(members -> members.get(simpleName));
+        }
+
         private Optional<Set<InheritedMemberType>> resolve(AresTestSources.TypeDeclaration start) {
             Deque<AresTestSources.TypeDeclaration> pending = new ArrayDeque<>();
             Set<String> onPath = new HashSet<>();
