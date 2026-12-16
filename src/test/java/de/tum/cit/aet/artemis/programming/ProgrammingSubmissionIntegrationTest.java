@@ -1010,18 +1010,18 @@ class ProgrammingSubmissionIntegrationTest extends AbstractProgrammingIntegratio
     @Test
     void testCourseOverviewRowsKeepTheGradingResultsBehindALaterAiFeedback() {
         // The overview grades a programming submission by its results other than AI feedback, so a newer AI feedback must not
-        // be the only row: the test result is the fallback until the manual result is released, the manual result after that.
+        // displace them: the test result is the fallback until the manual result is released, the manual result after that.
         String login = TEST_PREFIX + "student8";
         ZonedDateTime now = ZonedDateTime.now();
         var submission = saveProgrammingSubmission(participationUtilService.addStudentParticipationForProgrammingExercise(exercise, login));
         Result testResult = participationUtilService.addResultToSubmission(AssessmentType.AUTOMATIC, now.minusHours(3), submission, true, true, 60);
         Result manualResult = participationUtilService.addResultToSubmission(AssessmentType.SEMI_AUTOMATIC, now.minusHours(2), submission, true, true, 70);
-        Result aiFeedback = participationUtilService.addResultToSubmission(AssessmentType.AUTOMATIC_ATHENA, now.minusHours(1), submission, true, true, 60);
+        participationUtilService.addResultToSubmission(AssessmentType.AUTOMATIC_ATHENA, now.minusHours(1), submission, true, true, 60);
 
         long studentId = userUtilService.getUserByLogin(login).getId();
         var rows = studentParticipationRepository.findIndividualRowsForCourseOverview(studentId, Set.of(exercise.getId()), false);
 
-        assertThat(rows).extracting(ParticipationOverviewRowDTO::resultId).containsExactlyInAnyOrder(testResult.getId(), manualResult.getId(), aiFeedback.getId());
+        assertThat(rows).extracting(ParticipationOverviewRowDTO::resultId).containsExactlyInAnyOrder(testResult.getId(), manualResult.getId());
     }
 
     private ProgrammingSubmission saveProgrammingSubmission(Participation participation) {

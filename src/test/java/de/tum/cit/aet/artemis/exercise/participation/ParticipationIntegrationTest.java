@@ -1258,8 +1258,8 @@ class ParticipationIntegrationTest extends AbstractAthenaTest {
         assertThat(invokedResult.isAthenaBased()).isTrue();
         assertThat(invokedResult.isSuccessful()).isTrue();
         assertThat(invokedResult.getFeedbacks()).hasSize(1);
-        // the AI feedback keeps the score of the tests, so requesting it does not change the student's grade
-        assertThat(invokedResult.getScore()).isEqualTo(60.0);
+        // the AI feedback has a score of its own, not the one of the tests
+        assertThat(invokedResult.getScore()).isEqualTo(-20.0);
     }
 
     @Test
