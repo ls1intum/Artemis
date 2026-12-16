@@ -195,6 +195,26 @@ describe('SandboxAddTestCasesDialogComponent', () => {
 
         expect(stress.available).toEqual([]);
         expect(stress.capturedByOthers).toBe(false);
+        // A package whose test cases are partly free names no other policy either.
+        expect(comp.view().find((group) => group.packageName === 'de.a')!.capturedByOthers).toBe(false);
+    });
+
+    it('says that every test case of a package is captured only if no one of them is merely switched off', () => {
+        fixture.componentRef.setInput('ownTests', []);
+        fixture.componentRef.setInput(
+            'otherTests',
+            new Map([
+                ['de.a.SortingTest', 'Stress'],
+                ['de.a.MathTest#add', 'Stress'],
+                ['de.a.MathTest#divide', 'Stress'],
+            ]),
+        );
+        fixture.detectChanges();
+        // MathTest#unsafe runs without the sandbox, so it is no other policy's.
+        expect(comp.view().find((group) => group.packageName === 'de.a')!.capturedByOthers).toBe(false);
+
+        comp.search.set('SortingTest');
+        fixture.detectChanges();
         expect(comp.view().find((group) => group.packageName === 'de.a')!.capturedByOthers).toBe(true);
     });
 

@@ -226,7 +226,8 @@ export class SandboxAddTestCasesDialogComponent {
             cloneWith(this.selectionOf(group.available), {
                 packageName: group.packageName,
                 available: group.available,
-                capturedByOthers: group.classes.some((node) => node.cases.some((testCase) => !!testCase.coveredBy)),
+                // Only if every test case it shows is captured by another policy; one that runs without the sandbox is no other policy's.
+                capturedByOthers: group.classes.every((node) => node.cases.every((testCase) => !!testCase.coveredBy)),
                 open: this.isOpen(group.packageName, true),
                 classes: group.classes.map((node) =>
                     cloneWith(this.selectionOf(node.available), {
