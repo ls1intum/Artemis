@@ -604,9 +604,10 @@ export class SandboxPolicyEditorComponent {
                         this.configurationRefreshPending = true;
                         this.refreshedSaveProcessed = false;
                         this.retryLoad();
-                    } else if (this.unprocessed() && error.status === 409) {
+                    } else if (this.unprocessed() && errorKey === 'error.sandboxPolicyChanged') {
                         // The policies changed since the save, so its request can no longer be sent again. The editor reads the current policies, so editing
-                        // goes on from them; the builds of the earlier save may still not have started, which the banner says.
+                        // goes on from them; the builds of the earlier save may still not have started, which the banner says. Another conflict, e.g. a
+                        // save of the exercise that runs at the same time, only refuses the request for now, so the editor keeps it and offers Retry.
                         this.unprocessed.set(undefined);
                         this.recovering.set(false);
                         // A notice, not a failed save: there is nothing left to retry, so it offers no Retry.

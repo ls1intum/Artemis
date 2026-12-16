@@ -574,6 +574,32 @@ describe('SandboxPolicyEditorComponent', () => {
         expect(comp.editingDisabled()).toBe(false);
     });
 
+    it('keeps offering Retry for a save whose processing failed when a conflict only refuses the retry for now', () => {
+        create();
+        editFirstPolicy();
+        api.savePolicies.mockReturnValueOnce(throwError(() => new HttpErrorResponse({ status: 500, error: { message: 'error.sandboxProcessingFailed' } })));
+        api.getPolicies.mockReturnValue(of(loaded('c'.repeat(40))));
+        comp.sectionCollapsed.set(false);
+        handlers.save();
+        fixture.detectChanges();
+        const first = sent();
+
+        // A save of the exercise runs at the same time, so the server refuses the retry before it processes anything.
+        api.savePolicies.mockReturnValueOnce(throwError(() => new HttpErrorResponse({ status: 409, error: { message: 'error.exerciseSaveRunning' } })));
+        element('sandbox-banner-retry')!.click();
+        fixture.detectChanges();
+
+        expect(comp.banner()?.kind).toBe('processingFailed');
+        expect(element('sandbox-banner-retry-error')).not.toBeNull();
+        expect((element('sandbox-banner-retry') as HTMLButtonElement).disabled).toBe(false);
+        expect(comp.editingDisabled()).toBe(true);
+
+        answerSaves();
+        element('sandbox-banner-retry')!.click();
+        expect(sent()).toBe(first);
+        expect(comp.banner()).toEqual({ kind: 'saved', hash: 'bbbbbbb' });
+    });
+
     it('ignores the structure of the previous commit when it answers after the policies of a newer commit were shown', () => {
         create();
         const structure$ = new Subject<SandboxTestStructure>();
