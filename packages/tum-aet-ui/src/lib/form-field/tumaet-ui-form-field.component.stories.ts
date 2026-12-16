@@ -28,7 +28,7 @@ const meta = {
         props: args,
         template: `
             <tumaet-ui-form-field ${argsToTemplate(args)} style="width: min(24rem, 100%);">
-                <input tumAetUiInput placeholder="ab12cde" />
+                <input tumAetUiInput placeholder="ab12cde" [required]="required" />
             </tumaet-ui-form-field>
         `,
     }),
@@ -59,7 +59,7 @@ export const WrappingASelect: Story = {
         props: args,
         template: `
             <tumaet-ui-form-field ${argsToTemplate(args)} style="width: min(24rem, 100%);">
-                <tumaet-ui-select [options]="['English', 'German']" placeholder="Select a language" />
+                <tumaet-ui-select [options]="['English', 'German']" placeholder="Select a language" [required]="required" />
             </tumaet-ui-form-field>
         `,
     }),

@@ -14,8 +14,8 @@ const ACTIVE = 'tumaet:cursor-pointer tumaet:bg-highlight-background tumaet:font
  * Turns the interactive element of a {@link TumAetUiListItemDirective} into the row itself, so the whole row is
  * the click and focus target rather than just the text inside it.
  *
- * Apply it to an `<a>` for navigation — the element stays a real link, so `routerLink` and opening in a new
- * tab keep working — or to a `<button>` for an action:
+ * Apply it to an `<a>` for navigation or to a `<button>` for an action. A link stays a real link, so `routerLink`
+ * and opening in a new tab keep working:
  *
  * ```html
  * <li tumAetUiListItem>

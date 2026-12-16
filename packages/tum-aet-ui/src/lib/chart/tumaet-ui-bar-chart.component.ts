@@ -44,15 +44,16 @@ interface BarView {
     dataLabel?: { x: number; y: number; anchor: string; text: string };
 }
 
-/**
- * A bar chart rendered as inline SVG.
- *
- * Because every label is a real `<text>` node, chart text is selectable and copyable, is exposed to
- * assistive technology, and takes its colors from CSS custom properties — so theme switches need no
- * re-render and no color resolution step.
- */
 let nextBarChartId = 0;
 
+/**
+ * Bar chart rendered as inline SVG, for comparing values across categories. Several series are grouped side by side, or stacked
+ * with `config.stacked`; `config.horizontal` lays the bars sideways.
+ *
+ * The chart fills its parent, so give the parent or the chart a height. Every label is a real `<text>` node that can be selected
+ * and copied, colors may be CSS custom properties that follow theme switches without a re-render, and a visually hidden table lists
+ * every value for assistive technology.
+ */
 @Component({
     selector: 'tumaet-ui-bar-chart',
     templateUrl: './tumaet-ui-bar-chart.component.html',
@@ -77,17 +78,34 @@ export class TumAetUiBarChartComponent {
      */
     private readonly canvas = viewChild.required<ElementRef<SVGSVGElement>>('canvas');
 
+    /** Category labels, one per bar position. The `data` of every series is index-aligned with them. */
     readonly labels = input.required<readonly string[]>();
+    /**
+     * Series to draw, each with one value per label; `undefined` leaves the position empty. A single series can color each bar with
+     * `colors`. Only series with a `label` appear in the legend.
+     */
     readonly series = input.required<readonly TumAetUiChartSeries[]>();
+    /**
+     * Orientation, stacking, axes, legend, tooltip and data labels, all optional. By default the bars are vertical and grouped, the
+     * value axis includes zero, the legend is hidden and hovering a bar shows its value.
+     */
     readonly config = input<TumAetUiBarChartConfig>({});
+    /** Accessible name of the chart and caption of its hidden data table. Without it or `ariaLabelledBy`, the SVG is hidden from assistive technology. */
     readonly ariaLabel = input<string>();
 
     /** Names the chart from a visible heading instead of a literal label. */
     readonly ariaLabelledBy = input<string>();
 
-    /** Marks bars as clickable, which shows a pointer cursor. `dataSelect` is emitted regardless. */
+    /**
+     * Makes every bar a focusable button named by its category and value, which Enter or Space selects, and shows a pointer cursor.
+     * Name the chart as well: an unnamed chart hides its bars from assistive technology. Clicks emit `dataSelect` either way.
+     */
     readonly interactive = input(false, { transform: booleanAttribute });
 
+    /**
+     * Emits the selected bar on click, or on Enter or Space when `interactive` is set. `seriesIndex` and `index` point into `series`
+     * and `labels`, also while the legend hides series; the payload adds the labels, the value and the `meta` entry of the bar.
+     */
     readonly dataSelect = output<TumAetUiChartSelectEvent>();
 
     /** Names an interactive datum for assistive technology; see {@link datumAccessibleName}. */

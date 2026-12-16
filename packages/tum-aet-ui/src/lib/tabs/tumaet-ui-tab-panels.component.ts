@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, Component } from '@angular/core';
 
-/** Layout container for the panels in a tabs composition. */
+/** Container for the `tumaet-ui-tab-panel` elements of a `tumaet-ui-tabs`, with the inner spacing below the tab list. */
 @Component({
     selector: 'tumaet-ui-tab-panels',
     template: '<ng-content />',

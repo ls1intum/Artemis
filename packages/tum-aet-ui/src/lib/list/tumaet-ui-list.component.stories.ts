@@ -8,6 +8,7 @@ import { TumAetUiToggleSwitchComponent } from '../toggle-switch/tumaet-ui-toggle
 const meta = {
     title: 'Data Display/List',
     component: TumAetUiListComponent,
+    subcomponents: { ListItem: TumAetUiListItemDirective, ListItemAction: TumAetUiListItemActionDirective },
     decorators: [moduleMetadata({ imports: [TumAetUiListItemDirective, TumAetUiListItemActionDirective, TumAetUiToggleSwitchComponent] })],
     render: () => ({
         template: `

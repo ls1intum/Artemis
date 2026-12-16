@@ -43,10 +43,6 @@ export const TUM_AET_UI_MENU_TRIGGER = new InjectionToken<TumAetUiMenuTriggerDir
  * Aria opens the menu from Enter and Space on keydown and cancels the key, so a keyboard user produces no `click` on
  * the trigger. React to the menu with `menuOpened` and to a chosen entry with its `triggered` output, never with a
  * `(click)` handler on the trigger, which only mouse users would reach.
- *
- * The class extends the aria trigger, which reads its inputs lazily through `this`, for example `this.menu()` inside
- * its computed signals and effects. The `menu` and `softDisabled` overrides below only take effect because aria keeps
- * doing that; if an aria update captures them at construction instead, the menu no longer opens.
  */
 @Directive({
     selector: '[tumAetUiMenuTrigger]',
@@ -60,9 +56,13 @@ export class TumAetUiMenuTriggerDirective extends MenuTrigger<unknown> {
     private readonly viewContainerRef = inject(ViewContainerRef);
     private readonly directionality = inject(Directionality, { optional: true });
 
+    // The class extends the aria trigger, which reads its inputs lazily through `this`, for example `this.menu()` inside
+    // its computed signals and effects. The `menu` and `softDisabled` overrides below only take effect because aria keeps
+    // doing that; if an aria update captures them at construction instead, the menu no longer opens.
+
     /**
-     * Aria soft-disables a trigger by default, which keeps it focusable and drops the native `disabled` attribute. A
-     * menu button in Artemis is an ordinary button, so `disabled` keeps its native meaning.
+     * Keeps a disabled trigger focusable, announced as unavailable, instead of disabling it natively. Off by default,
+     * unlike in the Angular Aria trigger, so `disabled` behaves like the `disabled` attribute of a button.
      */
     override readonly softDisabled = input(false, { transform: booleanAttribute });
 
@@ -70,9 +70,9 @@ export class TumAetUiMenuTriggerDirective extends MenuTrigger<unknown> {
     readonly menuTemplate = input.required<TemplateRef<unknown>>({ alias: 'tumAetUiMenuTrigger' });
     /** Overlay positions to try, in order; defaults to below the trigger, aligned to its start edge. */
     readonly tumAetUiMenuPosition = input<ConnectedPosition[] | undefined>(undefined);
-    /** Emits when the menu opens. */
+    /** Emits when the menu has opened, whether by pointer or keyboard. */
     readonly menuOpened = output<void>();
-    /** Emits when the menu closes. */
+    /** Emits when the menu has closed, whatever closed it, including a chosen entry. */
     readonly menuClosed = output<void>();
 
     /**
@@ -83,10 +83,11 @@ export class TumAetUiMenuTriggerDirective extends MenuTrigger<unknown> {
      * registers itself instead (see `attachMenu`), and aria reads it from this signal, which it only ever calls.
      */
     private readonly renderedMenu = signal<Menu<unknown> | undefined>(undefined);
+    // The menu aria operates on. Narrowing the input so the template type check rejects `[menu]` would break the override
+    // of aria's type.
     /**
-     * The menu aria operates on. Do not bind `[menu]` on the trigger: the name stays an input inherited from aria, and
-     * the template type check accepts the binding, but it throws at runtime, because the trigger always takes its menu
-     * from the template it points at. Narrowing the input so the check rejects it would break the override of aria's type.
+     * Inherited from the Angular Aria trigger but not supported: the trigger always renders the menu of the template it
+     * points at. The template type check accepts `[menu]`, but the binding throws at runtime.
      */
     override readonly menu = this.renderedMenu.asReadonly() as InputSignal<Menu<unknown> | undefined>;
 

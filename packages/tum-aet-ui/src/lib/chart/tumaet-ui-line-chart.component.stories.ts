@@ -1,4 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/angular-vite';
+import { expect, fn } from 'storybook/test';
 
 import { TumAetUiLineChartComponent } from './tumaet-ui-line-chart.component';
 
@@ -29,6 +30,22 @@ export default meta;
 type Story = StoryObj<TumAetUiLineChartComponent>;
 
 export const Default: Story = {};
+
+/** Interactive points are buttons in the tab order, named by category and value; Enter or Space selects one through `dataSelect`. */
+export const Interactive: Story = {
+    args: {
+        dataSelect: fn(),
+        interactive: true,
+    },
+    play: async ({ args, canvas, userEvent }) => {
+        const firstPoint = await canvas.findByRole('button', { name: 'Week 1: 42' });
+        await userEvent.tab();
+        await expect(firstPoint).toHaveFocus();
+
+        await userEvent.keyboard(' ');
+        await expect(args.dataSelect).toHaveBeenCalledWith(expect.objectContaining({ seriesIndex: 0, index: 0, label: 'Week 1', value: 42 }));
+    },
+};
 
 export const MultipleSeriesWithReferenceLine: Story = {
     args: {

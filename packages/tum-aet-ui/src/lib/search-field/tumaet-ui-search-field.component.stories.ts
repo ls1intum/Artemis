@@ -14,6 +14,7 @@ const meta = {
             control: 'inline-radio',
             options: [undefined, 'small', 'large'],
         },
+        valueChange: { control: false },
     },
     parameters: {
         layout: 'padded',
