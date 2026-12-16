@@ -4,15 +4,18 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.TreeMap;
+import java.util.TreeSet;
 
-import org.eclipse.jgit.api.Git;
-import org.eclipse.jgit.api.errors.GitAPIException;
+import org.eclipse.jgit.lib.Constants;
 import org.eclipse.jgit.lib.FileMode;
 import org.eclipse.jgit.lib.ObjectId;
 import org.eclipse.jgit.lib.ObjectLoader;
 import org.eclipse.jgit.revwalk.RevCommit;
+import org.eclipse.jgit.revwalk.RevSort;
 import org.eclipse.jgit.revwalk.RevTree;
+import org.eclipse.jgit.revwalk.RevWalk;
 import org.eclipse.jgit.treewalk.TreeWalk;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -74,7 +77,17 @@ public final class TestRepositoryCommitFiles {
      * @throws IOException if a file of the commit cannot be read
      */
     public static SandboxState evaluate(Repository repository, RevTree tree) throws IOException {
-        return TestRepositoryFiles.evaluate(javaSources(repository, tree), path -> readPolicyFile(repository, tree, path), buildFiles(repository, tree));
+        JavaSources sources = readJavaSources(repository, tree);
+        return TestRepositoryFiles.evaluate(sources.read(), sources.oversized(), path -> readPolicyFile(repository, tree, path), buildFiles(repository, tree));
+    }
+
+    /**
+     * The Java sources of a commit.
+     *
+     * @param read      the content of each source within {@link TestRepositoryFiles#MAX_SOURCE_SIZE}, by its path in the repository
+     * @param oversized the paths of the sources above it, which were not loaded
+     */
+    private record JavaSources(Map<String, String> read, Set<String> oversized) {
     }
 
     /**
@@ -87,6 +100,10 @@ public final class TestRepositoryCommitFiles {
      * @throws IOException if a file of the commit cannot be read
      */
     public static Map<String, String> javaSources(Repository repository, RevTree tree) throws IOException {
+        return readJavaSources(repository, tree).read();
+    }
+
+    private static JavaSources readJavaSources(Repository repository, RevTree tree) throws IOException {
         Map<String, ObjectId> files = new TreeMap<>();
         try (TreeWalk treeWalk = new TreeWalk(repository)) {
             treeWalk.addTree(tree);
@@ -99,12 +116,19 @@ public final class TestRepositoryCommitFiles {
             }
         }
         Map<String, String> javaSources = new TreeMap<>();
+        Set<String> oversized = new TreeSet<>();
         for (Map.Entry<String, ObjectId> file : files.entrySet()) {
             if (TestRepositoryFiles.isJavaSourcePath(file.getKey(), files::containsKey)) {
-                readWithinLimit(repository, file.getValue()).ifPresent(content -> javaSources.put(file.getKey(), content));
+                Optional<String> content = readWithinLimit(repository, file.getValue());
+                if (content.isPresent()) {
+                    javaSources.put(file.getKey(), content.get());
+                }
+                else {
+                    oversized.add(file.getKey());
+                }
             }
         }
-        return javaSources;
+        return new JavaSources(javaSources, oversized);
     }
 
     /**
@@ -184,17 +208,25 @@ public final class TestRepositoryCommitFiles {
      *         read, e.g. because it is too large, in which case no older version is looked for
      */
     public static Optional<PolicyFileContent> findPreviousPolicy(Repository repository, String path) {
-        try (Git git = new Git(repository)) {
-            for (RevCommit commit : git.log().addPath(path).call()) {
+        // Every commit is looked at, newest first, without simplifying the history by the path: a merge that deletes the file is the same as the parent
+        // without it, so a walk filtered by the path would follow only that parent and miss the version on the other side of the merge.
+        try (RevWalk revWalk = new RevWalk(repository)) {
+            ObjectId head = repository.resolve(Constants.HEAD);
+            if (head == null) {
+                return Optional.empty();
+            }
+            revWalk.sort(RevSort.COMMIT_TIME_DESC);
+            revWalk.markStart(revWalk.parseCommit(head));
+            for (RevCommit commit : revWalk) {
                 PolicyFileContent policy = readPolicyFile(repository, commit.getTree(), path);
-                // A commit that deleted the file is skipped; any other version is the last one, also if it cannot be read.
+                // A commit without the file is skipped; any other version is the last one, also if it cannot be read.
                 if (policy.problem() != PolicyFileProblem.MISSING) {
                     return Optional.of(policy);
                 }
             }
             return Optional.empty();
         }
-        catch (GitAPIException e) {
+        catch (IOException e) {
             log.warn("Could not read the policy history of {}, generating a default policy instead", repository.getLocalPath(), e);
             return Optional.empty();
         }
