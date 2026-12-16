@@ -87,7 +87,7 @@ test('accepts empty Sonar measures when the complete PR diff is outside the anal
 test('rejects empty Sonar measures when an analyzed source file changed', async () => {
     const f = fixture();
     f.state.measures = [];
-    f.state.files[0].filename = 'packages/tum-aet-ui/src/lib/button.ts';
+    f.state.files[0].filename = 'src/main/webapp/app/shared-ui/button.ts';
     await assert.rejects(f.run(), /unavailable Sonar metric/);
 });
 

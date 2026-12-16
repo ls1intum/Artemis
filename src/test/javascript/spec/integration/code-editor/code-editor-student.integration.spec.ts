@@ -239,6 +239,8 @@ describe('CodeEditorStudentIntegration', () => {
         containerFixture.detectChanges();
 
         expect((containerFixture.nativeElement as HTMLElement).firstElementChild!.classList.contains('bg-(--module-bg)')).toBe(fullPage);
+        // Nothing around the full page has a height to fill, so a filling editor would collapse to nothing there
+        expect(containerDebugElement.query(By.directive(CodeEditorContainerComponent)).componentInstance.fillHeight()).toBe(!fullPage);
         expect(containerDebugElement.query(By.css('jhi-programming-exercise-instructions')).nativeElement.classList.contains('hidden')).toBe(!fullPage);
     });
 

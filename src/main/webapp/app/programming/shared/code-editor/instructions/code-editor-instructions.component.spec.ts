@@ -37,4 +37,13 @@ describe('CodeEditorInstructionsComponent keyboard controls', () => {
             expect(fixture.nativeElement.querySelector('[data-testid="collapsed-instructions"]')).toBeNull();
         }
     });
+
+    it('should not present a header with its own tabs as a disabled button around them', () => {
+        fixture.componentRef.setInput('customHeader', true);
+        fixture.detectChanges();
+
+        const header = fixture.nativeElement.querySelector('.code-editor-panel-header') as HTMLElement;
+        ['role', 'tabindex', 'aria-disabled', 'aria-expanded'].forEach((attribute) => expect(header.hasAttribute(attribute)).toBe(false));
+        expect(header.querySelector('[data-testid="code-editor-collapse-instructions"]')).not.toBeNull();
+    });
 });

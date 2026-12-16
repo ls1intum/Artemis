@@ -159,6 +159,7 @@ describe('CodeEditorStudentContainerComponent', () => {
             // The feedback is on the result the editor reads from the start, so inline feedback and file badges can be derived at once
             expect(comp.participation().submissions![0].results).toEqual([{ id: 55, feedbacks: [expect.objectContaining(aiFeedback)] }]);
             expect(comp.latestResult()?.feedbacks).toEqual([expect.objectContaining(aiFeedback)]);
+            expect(comp.displayedResult()?.id).toBe(55);
             expect(comp.canSubmitExercise()).toBe(false);
         });
 
@@ -170,6 +171,7 @@ describe('CodeEditorStudentContainerComponent', () => {
             expect(comp.viewedResultId()).toBeUndefined();
             expect(comp.viewedCommitHash()).toBeUndefined();
             expect(comp.latestResult()).toBe(testResult);
+            expect(comp.displayedResult()).toBeUndefined();
             expect(comp.canSubmitExercise()).toBe(true);
         });
 

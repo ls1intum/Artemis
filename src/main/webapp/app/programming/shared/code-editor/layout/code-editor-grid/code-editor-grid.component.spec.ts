@@ -269,6 +269,13 @@ describe('CodeEditorGridComponent', () => {
             expect(area('[data-testid="draggableIconForBuildOutput"]')).toBeNull();
         });
 
+        it('keeps that splitter on a narrow screen, where the editor still has a fixed height', () => {
+            fixture.componentRef.setInput('fillHeight', true);
+            fixture.detectChanges();
+
+            expect(fixture.debugElement.query(By.directive(FeedbackSplitComponent)).componentInstance.stackOnNarrowScreens()).toBe(false);
+        });
+
         it('keeps stacking the areas with the grips of the grid itself when it does not fill the page', () => {
             fixture.detectChanges();
 

@@ -203,6 +203,23 @@ describe('ExerciseSplitPanelComponent', () => {
         expect(component.showComplaintView()).toBe(false);
     });
 
+    it('should ask for the rating of the assessment on screen, not of a later one', () => {
+        const latest = { id: 3, assessmentType: AssessmentType.MANUAL } as Result;
+        const earlier = { id: 2, assessmentType: AssessmentType.MANUAL } as Result;
+        const displayedResult = signal<Result | undefined>(earlier);
+        fixture.componentRef.setInput('exercise', { id: 1, type: ExerciseType.TEXT } as Exercise);
+        fixture.componentRef.setInput('gradedStudentParticipation', { id: 5 } as StudentParticipation);
+        fixture.componentRef.setInput('latestTutorAssessment', latest);
+        expect(component.assessmentToRate()).toBe(latest);
+
+        component.onOutletActivate({ submitExercise: () => {}, displayedResult });
+        expect(component.assessmentToRate()).toBe(earlier);
+
+        // AI feedback is rated beside the feedback itself
+        displayedResult.set({ id: 4, assessmentType: AssessmentType.AUTOMATIC_ATHENA } as Result);
+        expect(component.assessmentToRate()).toBe(latest);
+    });
+
     it('should not offer the rating or the complaint for an automatic result unless complaints about it are allowed', () => {
         fixture.componentRef.setInput('exercise', { id: 1, type: ExerciseType.PROGRAMMING } as Exercise);
         fixture.componentRef.setInput('gradedStudentParticipation', { id: 5 } as StudentParticipation);

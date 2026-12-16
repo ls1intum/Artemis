@@ -93,6 +93,7 @@ export class CodeEditorStudentContainerComponent implements OnInit, OnDestroy, E
     readonly latestResult = signal<Result | undefined>(undefined);
     /** The result picked in the result history, when the editor shows an earlier submission instead of the working copy. */
     readonly viewedResultId = signal<number | undefined>(undefined);
+    readonly displayedResult = computed(() => (this.viewedResultId() === undefined ? undefined : this.latestResult()));
     /** The commit of the picked result's submission, which the editor shows read-only. */
     readonly viewedCommitHash = signal<string | undefined>(undefined);
     /** An earlier result is read-only, so the shell stops offering a Submit that would resubmit unchanged work; so does a locked repository. */

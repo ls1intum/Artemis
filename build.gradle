@@ -144,11 +144,6 @@ node {
     pnpmVersion = "${pnpm_version}"
 }
 
-ext.tumAetUiRuntimeSources = fileTree("packages/tum-aet-ui/src") {
-    include "**/*.html", "**/*.css", "**/*.ts"
-    exclude "**/*.spec.ts", "**/*.stories.ts"
-}
-
 apply from: "gradle/liquibase.gradle"
 apply from: "gradle/spotless.gradle"
 apply from: "gradle/sbom.gradle"
