@@ -672,6 +672,27 @@ class SandboxActivationServiceTest {
     }
 
     @Test
+    void aTestMethodWhoseParameterTypeAnotherWildcardImportProvidesDoesNotTakeOverTheStateOfTheReplacedOne() throws Exception {
+        String withSwitchedOffMethod = TEST_CLASS.replace("package de.example;\n", "package de.example;\n\nimport java.util.*;\n").replace("    @Test\n    void sorts()",
+                "    @de.tum.cit.ase.ares.api.Policy(value = \"SecurityPolicy.yaml\", activated = false)\n    @Test\n    void sorts(Date date)");
+        assertThat(withSwitchedOffMethod).contains("import java.util.*;");
+        pushCheckoutChange(checkout -> FileUtils.writeStringToFile(checkout.resolve("test/de/example/SortingTest.java").toFile(), withSwitchedOffMethod, StandardCharsets.UTF_8));
+        ProgrammingExercise exercise = exercise(ProgrammingLanguage.JAVA);
+        activationService.deactivate(exercise, user);
+        // While the sandbox is inactive, another wildcard import makes the same text name a type of another package, so another method replaces the
+        // switched-off one.
+        pushCheckoutChange(checkout -> {
+            Path testFile = checkout.resolve("test/de/example/SortingTest.java");
+            FileUtils.writeStringToFile(testFile.toFile(), Files.readString(testFile).replace("import java.util.*;", "import java.sql.*;"), StandardCharsets.UTF_8);
+        });
+
+        activationService.activate(exercise, "2.2.1", user);
+
+        assertThat(readPushed("test/de/example/SortingTest.java")).hasValueSatisfying(
+                content -> assertThat(content).contains("@de.tum.cit.ase.ares.api.Policy(value = \"SecurityPolicy.yaml\")\n    @Test\n    void sorts(Date date)"));
+    }
+
+    @Test
     void aSwitchedOffTestMethodStaysSwitchedOffIfItsParameterTypeIsWrittenDifferently() throws Exception {
         String withSwitchedOffMethod = TEST_CLASS.replace("    @Test\n    void sorts()",
                 "    @de.tum.cit.ase.ares.api.Policy(value = \"SecurityPolicy.yaml\", activated = false)\n    @org.junit.jupiter.params.ParameterizedTest\n"
