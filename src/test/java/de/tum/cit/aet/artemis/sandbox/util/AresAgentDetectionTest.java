@@ -162,6 +162,9 @@ class AresAgentDetectionTest {
         // With more assignments than the detection reads, the variable that holds the provider of the template cannot be told.
         assertThat(AresAgentDetection.attachesAresAgent(gradle(gradle + "\n" + "x =\n".repeat(size / 4)))).isFalse();
         assertThat(AresAgentDetection.attachesAresAgent(gradle(gradle + "\n" + "x =\n".repeat(1000)))).isTrue();
+        // Thousands of executions with the same id are refused before any of them is merged.
+        String sameId = "<execution><id>x</id><goals><goal>test</goal></goals></execution>";
+        assertThat(AresAgentDetection.attachesAresAgent(mavenBuild(inSurefirePlugin(maven, "<executions>" + sameId.repeat(size / sameId.length()) + "</executions>")))).isFalse();
         assertThat(AresAgentDetection.attachesAresAgent(gradle(dependency + "test {\n" + "{".repeat(size / 2) + "\n    jvmArgs '-javaagent:ares-agent.jar'\n}\n"))).isTrue();
         // Many closures or brackets around a call, and many registered test tasks.
         String everyTask = "tasks.withType(Test) {\n" + "{ task -> ".repeat(size / 10) + "\n    task.jvmArgs '-javaagent:ares-agent.jar'\n}\n";
@@ -469,6 +472,15 @@ class AresAgentDetectionTest {
         // A fork count that the declared execution sets itself replaces the managed one.
         assertThat(AresAgentDetection
                 .attachesAresAgent(mavenBuild(inAppliedSurefirePlugin(managedInProcess, execution.formatted("<skipTests>false</skipTests><forkCount>1</forkCount>"))))).isTrue();
+        // A managed configuration that overrides the one of the plugin keeps doing so after the merge, so the execution has no argLine with the agent.
+        String managedOverride = maven.replaceFirst("<build>",
+                Matcher.quoteReplacement("<build><pluginManagement><plugins><plugin><artifactId>maven-surefire-plugin</artifactId><executions><execution><id>default-test</id>"
+                        + "<configuration combine.self=\"override\"><includes/></configuration></execution></executions></plugin></plugins></pluginManagement>"));
+        assertThat(AresAgentDetection.attachesAresAgent(mavenBuild(inAppliedSurefirePlugin(managedOverride, execution.formatted("<skipTests>false</skipTests>"))))).isFalse();
+        // Maven refuses a POM that declares an execution twice in one section.
+        String twice = "<executions><execution><id>x</id><goals><goal>test</goal></goals></execution><execution><id>x</id><goals><goal>test</goal></goals></execution>"
+                + "</executions>";
+        assertThat(AresAgentDetection.attachesAresAgent(mavenBuild(inSurefirePlugin(maven, twice)))).isFalse();
     }
 
     @Test
