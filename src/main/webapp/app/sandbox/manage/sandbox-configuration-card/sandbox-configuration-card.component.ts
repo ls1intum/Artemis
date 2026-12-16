@@ -246,8 +246,10 @@ export class SandboxConfigurationCardComponent {
     /**
      * The version select is locked while a change is in flight, while the versions are unknown, in ERROR (Retry re-runs the failed change with its own
      * version, so a version picked now would not be what happens), while the sandbox is inactive (only an active sandbox pins a version), and while a
-     * policy file has a problem that no version resolves, because picking a version activates with it, which the server rejects for the same file. After a
-     * failed activation, it stays open: picking a version activates with that version instead, and pins it only if the activation succeeds.
+     * policy file has a problem that no version resolves, because picking a version activates with it, which the server rejects for the same file. It is
+     * also locked while the policy editor has unsaved changes: they are based on the policies of the pinned version, so after a change of the version the
+     * server would refuse to save them. After a failed activation, it stays open: picking a version activates with that version instead, and pins it only if
+     * the activation succeeds.
      */
     readonly isVersionSelectDisabled = computed(
         () =>
@@ -256,7 +258,8 @@ export class SandboxConfigurationCardComponent {
             (this.status() === SandboxCardStatus.ERROR && !this.failedActivation()) ||
             this.status() === SandboxCardStatus.INACTIVE ||
             this.frameworkVersions().length === 0 ||
-            this.hasVersionIndependentProblem(),
+            this.hasVersionIndependentProblem() ||
+            this.hasUnsavedPolicyChanges(),
     );
     /**
      * The version an activation or Repair pins. The pinned version is kept while it accepts the policy files and, once the versions are known, is
@@ -554,7 +557,7 @@ export class SandboxConfigurationCardComponent {
         const exerciseId = this.programmingExercise().id;
         // Only selectable versions can be pinned. A version that does not accept the policy files is listed so the instructor sees why, but the select does
         // not let it be chosen and the server would refuse it; this check only guards a programmatic call.
-        if (exerciseId === undefined || !this.selectableVersions().includes(newVersion) || this.isIncompatibleVersion(newVersion)) {
+        if (exerciseId === undefined || !this.selectableVersions().includes(newVersion) || this.isIncompatibleVersion(newVersion) || this.hasUnsavedPolicyChanges()) {
             return;
         }
         if (this.isMisconfigured()) {
