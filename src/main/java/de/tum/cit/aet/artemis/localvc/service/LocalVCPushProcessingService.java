@@ -187,6 +187,9 @@ public class LocalVCPushProcessingService {
      * exercise and admit the builds later, see {@link #processNewPushWithoutVersion}. A synchronous version needs a reservation of the exercise, which a
      * competing writer could hold once the caller released the boundary.
      *
+     * Unlike the version of {@link #processNewPush}, it is created on the calling thread and a failure reaches the caller, so that the caller can keep the push
+     * retryable instead of admitting builds of a push without a version. The version records the pushed commit, also if the branch moved on meanwhile.
+     *
      * @param commitHash the hash of the pushed commit
      * @param repository the remote repository which was pushed to
      * @param user       the user who pushed the commit
@@ -195,7 +198,12 @@ public class LocalVCPushProcessingService {
         LocalVCRepositoryUri localVCRepositoryUri = getLocalVCRepositoryUri(repository.getDirectory().toPath());
         String repositoryTypeOrUserName = localVCRepositoryUri.getRepositoryTypeOrUserName();
         ProgrammingExercise exercise = getProgrammingExercise(localVCRepositoryUri.getProjectKey());
-        createExerciseVersionIfVersionable(exercise, user, getRepositoryType(repositoryTypeOrUserName, exercise), repositoryTypeOrUserName, commitHash);
+        RepositoryType repositoryType = getRepositoryType(repositoryTypeOrUserName, exercise);
+        if (!exerciseVersionService.isRepositoryTypeVersionable(repositoryType)) {
+            return;
+        }
+        exerciseVersionService.createExerciseVersionOfCommitOrThrow(exercise, user, repositoryType, auxiliaryRepositoryIdOf(exercise, repositoryType, repositoryTypeOrUserName),
+                commitHash);
     }
 
     /**
@@ -303,15 +311,17 @@ public class LocalVCPushProcessingService {
         if (!exerciseVersionService.isRepositoryTypeVersionable(repositoryType)) {
             return;
         }
-        Long triggeringAuxiliaryRepositoryId = repositoryType == RepositoryType.AUXILIARY
-                ? auxiliaryRepositoryService.findAuxiliaryRepositoryIdOfExercise(repositoryTypeOrUserName, exercise).orElse(null)
-                : null;
+        Long triggeringAuxiliaryRepositoryId = auxiliaryRepositoryIdOf(exercise, repositoryType, repositoryTypeOrUserName);
         if (hyperionMutationApi.map(HyperionExerciseMutationApi::isCoordinationEnabled).orElse(false) && !exercise.isExamExercise()) {
             exerciseVersionService.createExerciseVersionSynchronously(exercise, user, repositoryType, triggeringAuxiliaryRepositoryId, triggeringCommitHash);
         }
         else {
             exerciseVersionService.createExerciseVersion(exercise, user, repositoryType, triggeringAuxiliaryRepositoryId, triggeringCommitHash);
         }
+    }
+
+    private @Nullable Long auxiliaryRepositoryIdOf(ProgrammingExercise exercise, RepositoryType repositoryType, String repositoryTypeOrUserName) {
+        return repositoryType == RepositoryType.AUXILIARY ? auxiliaryRepositoryService.findAuxiliaryRepositoryIdOfExercise(repositoryTypeOrUserName, exercise).orElse(null) : null;
     }
 
     /**
