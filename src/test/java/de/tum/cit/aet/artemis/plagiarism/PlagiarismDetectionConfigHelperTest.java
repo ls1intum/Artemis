@@ -5,6 +5,8 @@ import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 import de.tum.cit.aet.artemis.core.exception.BadRequestAlertException;
 import de.tum.cit.aet.artemis.modeling.domain.ModelingExercise;
@@ -174,5 +176,20 @@ class PlagiarismDetectionConfigHelperTest {
 
         assertThatThrownBy(() -> PlagiarismDetectionConfigHelper.validatePlagiarismDetectionConfigOrThrow(exercise, ENTITY_NAME)).isInstanceOf(BadRequestAlertException.class)
                 .hasMessageContaining("Response period must be between 7 and 31 days");
+    }
+
+    @ParameterizedTest
+    @CsvSource({ "-1, 0, 0, invalidSimilarityThreshold", "101, 0, 0, invalidSimilarityThreshold", "50, -1, 0, invalidMinimumScore", "50, 101, 0, invalidMinimumScore",
+            "50, 0, -1, invalidMinimumSize" })
+    void shouldRejectDetectionParametersOutOfRange(int similarityThreshold, int minimumScore, int minimumSize, String errorKey) {
+        assertThatThrownBy(() -> PlagiarismDetectionConfigHelper.validateDetectionParametersOrThrow(similarityThreshold, minimumScore, minimumSize, ENTITY_NAME))
+                .isInstanceOfSatisfying(BadRequestAlertException.class, exception -> assertThat(exception.getErrorKey()).isEqualTo(errorKey));
+    }
+
+    @ParameterizedTest
+    @CsvSource({ "0, 0, 0", "100, 100, 0", "50, 0, 2147483647" })
+    void shouldAcceptDetectionParametersAtTheLimits(int similarityThreshold, int minimumScore, int minimumSize) {
+        assertThatCode(() -> PlagiarismDetectionConfigHelper.validateDetectionParametersOrThrow(similarityThreshold, minimumScore, minimumSize, ENTITY_NAME))
+                .doesNotThrowAnyException();
     }
 }
