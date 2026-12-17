@@ -1034,6 +1034,43 @@ class SandboxPolicyServiceTest {
     }
 
     @Test
+    void refusesSplittingAClassWhereAMemberTypeNamedDeShadowsThePackageOfTheNewMethodAnnotation() throws Exception {
+        // Inside the class, de of @de.tum.cit.ase.ares.api.Policy would refer to the member type, so the split source would not compile.
+        String withMemberType = SORTING_TEST.replace("    @Test\n    void testMergeSort() {\n    }",
+                "    static class de {\n    }\n\n    @Test\n    void testMergeSort() {\n    }");
+        assertThat(withMemberType).isNotEqualTo(SORTING_TEST);
+        pushToTests(SORTING_TEST_PATH, withMemberType);
+        SandboxPoliciesDTO loaded = policyService.getPolicies(exercise());
+        String headBefore = pushedHead();
+
+        assertThatExceptionOfType(BadRequestAlertException.class).isThrownBy(
+                () -> policyService.save(exercise(), change(loaded, edited(loadedPolicy(loaded), List.of("de.example.SortingTest#testMergeSort", "de.example.StressTest"))), user))
+                .satisfies(exception -> assertThat(exception.getErrorKey()).isEqualTo("sandboxPolicyAresPackageShadowed"));
+        assertThat(pushedHead()).isEqualTo(headBefore);
+    }
+
+    @Test
+    void refusesAMethodWhoseTestAnnotationATypeOfItsPackageShadowsButAssignsAFullyQualifiedTestOfTheSameClass() throws Exception {
+        // de.example.Test shadows the Test of the wildcard import (JLS 6.4.1), so JUnit does not run helper; testMergeSort names JUnit fully qualified.
+        pushToTests("test/de/example/Test.java", "package de.example;\n\nclass Test {\n}\n");
+        pushToTests(SORTING_TEST_PATH,
+                SORTING_TEST.replace("import org.junit.jupiter.api.Test;", "import org.junit.jupiter.api.*;")
+                        .replace("    @Test\n    void testBubbleSort()", "    @Test\n    void helper()")
+                        .replace("    @Test\n    void testMergeSort()", "    @org.junit.jupiter.api.Test\n    void testMergeSort()"));
+        SandboxPoliciesDTO loaded = policyService.getPolicies(exercise());
+        String headBefore = pushedHead();
+
+        assertThatExceptionOfType(BadRequestAlertException.class)
+                .isThrownBy(
+                        () -> policyService.save(exercise(), change(loaded, edited(loadedPolicy(loaded), List.of("de.example.SortingTest#helper", "de.example.StressTest"))), user))
+                .satisfies(exception -> assertThat(exception.getErrorKey()).isEqualTo("sandboxPolicyUnknownTest"));
+        assertThat(pushedHead()).isEqualTo(headBefore);
+
+        policyService.save(exercise(), change(loaded, edited(loadedPolicy(loaded), List.of("de.example.SortingTest#testMergeSort", "de.example.StressTest"))), user);
+        assertThat(policyService.getPolicies(exercise()).policies().getFirst().assignedTests()).containsExactly("de.example.SortingTest#testMergeSort", "de.example.StressTest");
+    }
+
+    @Test
     void acceptsSplittingAClassAssignedAsAWholeIfOnlyTheBodyOfOneOfItsTestsChanged() throws Exception {
         SandboxPoliciesDTO loaded = policyService.getPolicies(exercise());
         pushToTests(SORTING_TEST_PATH,

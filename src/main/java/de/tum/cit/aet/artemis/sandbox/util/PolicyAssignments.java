@@ -171,7 +171,7 @@ public final class PolicyAssignments {
         List<AresTestSources.TypeDeclaration> testClassTypes = TestRepositoryFiles.testClasses(summaries);
         Map<String, TestClass> testClasses = read(javaSources, summaries, testClassTypes);
         Set<String> testClassNames = testClassTypes.stream().map(AresTestSources.TypeDeclaration::qualifiedName).collect(Collectors.toSet());
-        Set<String> composedTests = ComposedTestAnnotations.find(javaSources.values());
+        AresTestSources.RepositoryTypes repositoryTypes = AresTestSources.RepositoryTypes.of(javaSources.values());
         Map<String, SandboxTestStructureDTO.TestClassDTO> classes = new TreeMap<>();
         for (AresTestSources.Summary summary : summaries) {
             for (AresTestSources.TypeDeclaration type : summary.topLevelTypes()) {
@@ -190,7 +190,7 @@ public final class PolicyAssignments {
                 else {
                     // A test class whose annotations the Security Framework cannot assign, e.g. one without a @Policy yet, is listed with its tests all the same,
                     // as a class that cannot be assigned.
-                    List<String> testCases = AresTestCases.testCases(javaSources.get(summary.path()), type.simpleName(), composedTests);
+                    List<String> testCases = AresTestCases.testCases(javaSources.get(summary.path()), type.simpleName(), repositoryTypes);
                     classes.putIfAbsent(name, new SandboxTestStructureDTO.TestClassDTO(name, testCases, false, false, List.of(), List.of(), List.of()));
                 }
             }
@@ -226,7 +226,7 @@ public final class PolicyAssignments {
         });
         Map<String, String> testClassPaths = testClassPaths(summaries, testClassTypes);
         // A method that an annotation type of the repository makes a test is a test case, too, see ComposedTestAnnotations.
-        Set<String> composedTests = ComposedTestAnnotations.find(javaSources.values());
+        AresTestSources.RepositoryTypes repositoryTypes = AresTestSources.RepositoryTypes.of(javaSources.values());
         AresTestInheritance.Inheritance inheritance = AresTestInheritance.inheritance(testClassTypes, typesByName, new AresTestInheritance.MemberTypes(typesByName));
         Map<String, AresTestSources.TypeDeclaration> types = new TreeMap<>();
         for (Map.Entry<String, String> testClassPath : testClassPaths.entrySet()) {
@@ -254,8 +254,8 @@ public final class PolicyAssignments {
             // Like an annotation of a method, an empty path, e.g. @Policy(value = ""), names no policy file: the class uses the strict default policy.
             String classPolicyPath = annotation.policyPath().filter(path -> !path.isBlank()).orElse(null);
             // Only the test methods of the class itself: another top-level type of the file, e.g. a helper with jqwik examples, has its own.
-            List<String> testCases = AresTestCases.testCases(source, type.simpleName(), composedTests);
-            Set<String> overloaded = new LinkedHashSet<>(AresTestCases.overloadedTestCases(source, type.simpleName(), composedTests));
+            List<String> testCases = AresTestCases.testCases(source, type.simpleName(), repositoryTypes);
+            Set<String> overloaded = new LinkedHashSet<>(AresTestCases.overloadedTestCases(source, type.simpleName(), repositoryTypes));
             Set<String> inheritedTests = new LinkedHashSet<>(inheritance.runInherited().getOrDefault(qualifiedName, Set.of()));
             // A test method of the class that shares the name of an inherited one, e.g. with other parameters, cannot be told apart from it by name either. An
             // annotation of its own on it makes the repository unsupported, see TestRepositoryFiles.
@@ -368,7 +368,8 @@ public final class PolicyAssignments {
     /**
      * The source of a test class with the annotations it should have, see {@link AresPolicyAnnotations#assign}.
      *
-     * @throws de.tum.cit.aet.artemis.core.exception.BadRequestAlertException naming the test class, if its {@code withinPath} cannot be copied to a method, or
+     * @throws de.tum.cit.aet.artemis.core.exception.BadRequestAlertException naming the test class, if its {@code withinPath} cannot be copied to a method, if a
+     *                                                                            type named {@code de} shadows the package of a new method annotation, or
      *                                                                            if the rewritten source would be larger than the readers read
      */
     static String assigned(TestClass testClass, String content, AresTestSources.RepositoryTypes repositoryTypes) {
@@ -379,6 +380,9 @@ public final class PolicyAssignments {
         }
         catch (AresPolicyAnnotations.UncopyableWithinPathException e) {
             throw PolicyChangeRules.withinPathNotCopyable(testClass.qualifiedName());
+        }
+        catch (AresPolicyAnnotations.ShadowedAresPackageException e) {
+            throw PolicyChangeRules.aresPackageShadowed(testClass.qualifiedName());
         }
         // A source above the limit would be skipped by the readers, so the policy it uses would seem unused and the source could no longer be rewritten.
         if (!rewritten.equals(content) && rewritten.getBytes(StandardCharsets.UTF_8).length > TestRepositoryFiles.MAX_SOURCE_SIZE) {
