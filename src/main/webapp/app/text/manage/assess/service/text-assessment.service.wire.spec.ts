@@ -152,9 +152,6 @@ describe('TextAssessmentService wire contract', () => {
         severity: feedback.severity,
     });
 
-    /** The fields of a text block the server reads into TextBlockDTO. */
-    const serverReadBlock = (block: Record<string, unknown>) => ({ id: block.id, text: block.text, startIndex: block.startIndex, endIndex: block.endIndex, type: block.type });
-
     /** Writes dates as dayjs(...) and back references as [Circular], so the expectation shows what the client converted. */
     const show = (value: unknown, seen: object[] = []): unknown => {
         if (dayjs.isDayjs(value)) {
@@ -278,7 +275,7 @@ describe('TextAssessmentService wire contract', () => {
         ['submit', 'POST', '/api/text/participations/7/results/9/submit-text-assessment'],
     ] as const)('should send feedback and text blocks when it calls %s', (method, httpMethod, path) => {
         let saved: unknown;
-        service[method](7, 9, editorFeedbacks(), [selectedBlock()], 'Check again').subscribe((response) => (saved = response.body));
+        service[method](7, 9, editorFeedbacks(), [selectedBlock()], 'Check again').subscribe((result) => (saved = result));
 
         const req = httpMock.expectOne(() => true);
         expect(parse(req)).toEqual({ method: httpMethod, path, query: {} });
@@ -292,7 +289,7 @@ describe('TextAssessmentService wire contract', () => {
 
     it('should send empty lists as empty lists and leave out a missing note', () => {
         let saved: unknown;
-        service.save(7, 9, [], []).subscribe((response) => (saved = response.body));
+        service.save(7, 9, [], []).subscribe((result) => (saved = result));
 
         const req = httpMock.expectOne(() => true);
         expect(wireBody(req)).toEqual({ feedbacks: [], textBlocks: [] });
@@ -334,7 +331,7 @@ describe('TextAssessmentService wire contract', () => {
 
     it('should save an example assessment', () => {
         let saved: unknown;
-        service.saveExampleAssessment(5, 77, editorFeedbacks(), [selectedBlock()]).subscribe((response) => (saved = response.body));
+        service.saveExampleAssessment(5, 77, editorFeedbacks(), [selectedBlock()]).subscribe((result) => (saved = result));
 
         const req = httpMock.expectOne(() => true);
         expect(parse(req)).toEqual({ method: 'PUT', path: '/api/text/exercises/5/example-submissions/77/example-text-assessment', query: {} });
@@ -350,7 +347,7 @@ describe('TextAssessmentService wire contract', () => {
         const loadedBlocks: TextBlock[] = JSON.parse(JSON.stringify(serverBlocks));
         // The complaint service drops the back link to the result before it calls this method.
         const feedbacks = editorFeedbacks().map((feedback) => hydrate(new Feedback(), feedback, { result: undefined }));
-        service.updateAssessmentAfterComplaint(feedbacks, loadedBlocks, complaintResponseToSend(), 41, 7, 'Check again').subscribe((response) => (updated = response.body));
+        service.updateAssessmentAfterComplaint(feedbacks, loadedBlocks, complaintResponseToSend(), 41, 7, 'Check again').subscribe((result) => (updated = result));
 
         const req = httpMock.expectOne(() => true);
         expect(parse(req)).toEqual({ method: 'PUT', path: '/api/text/participations/7/submissions/41/text-assessment-after-complaint', query: {} });
@@ -372,10 +369,8 @@ describe('TextAssessmentService wire contract', () => {
         service.updateAssessmentAfterComplaint([], [selectedBlock()], complaintResponseToSend(), 41, 7).subscribe();
 
         const req = httpMock.expectOne(() => true);
-        // The hand-written client serializes the private fields of the block, so the server reads neither its text nor its indices.
-        expect(wireBody(req).textBlocks.map(serverReadBlock)).toEqual([
-            { id: EXPECTED_SELECTED_BLOCK.id, text: undefined, startIndex: undefined, endIndex: undefined, type: 'MANUAL' },
-        ]);
+        // The hand-written client sent the private fields of the block here, so the server read neither its text nor its indices.
+        expect(wireBody(req).textBlocks).toEqual([EXPECTED_SELECTED_BLOCK]);
         req.flush(copy(sparseResult));
     });
 
@@ -424,6 +419,15 @@ describe('TextAssessmentService wire contract', () => {
         req.flush(copy(serverExample));
 
         expect(show(loaded)).toEqual(serverExample);
+    });
+
+    it('should give undefined while an example has no assessment', () => {
+        let loaded: unknown = 'not loaded';
+        service.getExampleResult(5, 41).subscribe((result) => (loaded = result));
+
+        httpMock.expectOne(() => true).flush(null);
+
+        expect(loaded).toBeUndefined();
     });
 
     it.each([

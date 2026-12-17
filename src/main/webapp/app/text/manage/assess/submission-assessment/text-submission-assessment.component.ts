@@ -2,7 +2,7 @@ import { TumAetUiButtonDirective } from '@tumaet/ui-angular/button';
 import { TumAetUiMessageComponent } from '@tumaet/ui-angular/message';
 import { Component, OnDestroy, OnInit, inject, signal } from '@angular/core';
 import { Location } from '@angular/common';
-import { HttpErrorResponse, HttpResponse } from '@angular/common/http';
+import { HttpErrorResponse } from '@angular/common/http';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { UnreferencedFeedbackComponent } from 'app/exercise/unreferenced-feedback/unreferenced-feedback.component';
 import dayjs from 'dayjs/esm';
@@ -537,9 +537,9 @@ export class TextSubmissionAssessmentComponent extends TextAssessmentBaseCompone
         });
     }
 
-    protected override handleSaveOrSubmitSuccessWithAlert(response: HttpResponse<Result>, translationKey: string): void {
-        super.handleSaveOrSubmitSuccessWithAlert(response, translationKey);
-        this.result.set(response.body!);
+    protected override handleSaveOrSubmitSuccessWithAlert(result: Result, translationKey: string): void {
+        super.handleSaveOrSubmitSuccessWithAlert(result, translationKey);
+        this.result.set(result);
         setSubmissionResultByCorrectionRound(this.submission!, this.result()!, this.correctionRound());
         this.saveBusy.set(false);
         this.submitBusy.set(false);
