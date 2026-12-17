@@ -231,8 +231,17 @@ final class MavenAgentDetection {
         // A declaration that the build uses replaces the configuration of the managed ones if it overrides it, e.g. with combine.self="override".
         boolean managedReplaced = plugins.stream().anyMatch(
                 declaration -> !declaration.managed() && named(children(declaration.text()), CONFIGURATION).anyMatch(configuration -> replacesInherited(configuration.startTag())));
-        SurefireSettings plugin = property.under(plugins.stream().filter(declaration -> !(managedReplaced && declaration.managed()))
-                .map(declaration -> configuredSettings(children(declaration.text()))).reduce(new SurefireSettings(List.of(), List.of()), SurefireSettings::with));
+        // Maven merges the managed declaration into the one the build uses setting by setting, so a setting of the applied declaration replaces the managed
+        // one of the same name instead of adding to it, e.g. an argLine that attaches the agent a managed argLine that does not.
+        SurefireSettings declared = new SurefireSettings(List.of(), List.of());
+        for (boolean managed : new boolean[] { true, false }) {
+            for (Declaration declaration : plugins) {
+                if (declaration.managed() == managed && !(managedReplaced && managed)) {
+                    declared = declared.under(configuredSettings(children(declaration.text())));
+                }
+            }
+        }
+        SurefireSettings plugin = property.under(declared);
         // A skip setting of the plugin applies to each execution that does not set it itself, the default one included. A setting of the declaration the
         // build uses replaces the managed one of the same name, e.g. skipTests false a managed skipTests true.
         Map<String, Boolean> skipValues = new HashMap<>();
@@ -389,7 +398,7 @@ final class MavenAgentDetection {
     /**
      * The settings a Surefire execution runs with.
      *
-     * @param argLines   the {@code argLine} values; more than one if several declarations of Surefire set one, which all have to attach the agent then
+     * @param argLines   the {@code argLine} values; more than one if a property and a configuration both apply, which all have to attach the agent then
      * @param forkCounts the {@code forkCount} values, none for the default of 1
      */
     private record SurefireSettings(List<String> argLines, List<String> forkCounts) {
@@ -399,11 +408,6 @@ final class MavenAgentDetection {
             return new SurefireSettings(own.argLines().isEmpty() ? argLines : own.argLines(), own.forkCounts().isEmpty() ? forkCounts : own.forkCounts());
         }
 
-        /** @return these settings together with those of another declaration of Surefire */
-        SurefireSettings with(SurefireSettings other) {
-            return new SurefireSettings(Stream.concat(argLines.stream(), other.argLines().stream()).toList(),
-                    Stream.concat(forkCounts.stream(), other.forkCounts().stream()).toList());
-        }
     }
 
     /**
