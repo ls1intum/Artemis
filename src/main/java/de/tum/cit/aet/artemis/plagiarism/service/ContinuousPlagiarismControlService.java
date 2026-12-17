@@ -101,7 +101,15 @@ public class ContinuousPlagiarismControlService {
      */
     @Scheduled(cron = "${artemis.scheduling.continuous-plagiarism-control-trigger-time:0 0 5 * * *}")
     public void executeChecks() {
-        var exercises = exerciseRepository.findAllExercisesWithDueDateOnOrAfterYesterdayAndContinuousPlagiarismControlEnabledIsTrue();
+        executeChecks(exerciseRepository.findAllExercisesWithDueDateOnOrAfterYesterdayAndContinuousPlagiarismControlEnabledIsTrue());
+    }
+
+    /**
+     * Runs continuous plagiarism control for the given exercises, which the scheduled run selects by their due date.
+     *
+     * @param exercises the exercises with continuous plagiarism control enabled, with their participations and submissions
+     */
+    public void executeChecks(Set<Exercise> exercises) {
         // The query only filters on the plagiarism detection configuration, and an exercise does not carry it by itself, so
         // the configurations of all of them are read here in one query, before the checks below look at them.
         plagiarismDetectionConfigRepository.attachTo(exercises);
@@ -172,8 +180,8 @@ public class ContinuousPlagiarismControlService {
 
     /**
      * Performs plagiarism checks on the given exercise.
-     * In case any exception is thrown, the method catches and logs it. The previous plagiarism result is kept: a check fails
-     * before it stores a new result, and deleting the previous one would take the comparisons of all existing cases with it.
+     * In case any exception is thrown, the method catches and logs it. The previous plagiarism result is kept: deleting it
+     * would take the comparisons of all existing cases with it, and the clean-up would then delete the cases themselves.
      *
      * @param exercise the exercise to perform plagiarism checks on
      * @return the result of the checks and whether they failed. The absence of a result is deliberately not the same thing
@@ -275,8 +283,25 @@ public class ContinuousPlagiarismControlService {
         return post;
     }
 
+    /**
+     * Removes the cases whose similarity has disappeared, for example because the student submitted a new solution. A case
+     * with a verdict is kept: the verdict was determined by an instructor and counts towards the student's score, so it must
+     * not vanish with a later submission.
+     * <p>
+     * A case that cannot be deleted, for example because an instructor confirmed a comparison into it at the same moment and
+     * the database refuses to delete a case that has submissions, is logged and left for the next run, so that it does not
+     * keep the other stale cases of the exercise.
+     */
     private void removeStalePlagiarismCases(long exerciseId) {
         var currentPlagiarismCases = plagiarismCaseRepository.findAllCreatedByContinuousPlagiarismControlByExerciseIdWithPlagiarismSubmissions(exerciseId);
-        currentPlagiarismCases.stream().filter(plagiarismCase -> plagiarismCase.getPlagiarismSubmissions().isEmpty()).forEach(plagiarismCaseRepository::delete);
+        currentPlagiarismCases.stream().filter(plagiarismCase -> plagiarismCase.getPlagiarismSubmissions().isEmpty() && plagiarismCase.getVerdict() == null)
+                .forEach(plagiarismCase -> {
+                    try {
+                        plagiarismCaseRepository.deleteIfWithoutSubmissionsAndVerdict(plagiarismCase.getId());
+                    }
+                    catch (Exception e) {
+                        log.warn("Could not remove the stale plagiarism case {} of exercise {}, trying again in the next run", plagiarismCase.getId(), exerciseId, e);
+                    }
+                });
     }
 }

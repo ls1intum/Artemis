@@ -48,6 +48,7 @@ import de.tum.cit.aet.artemis.plagiarism.domain.PlagiarismDetectionConfig;
 import de.tum.cit.aet.artemis.plagiarism.domain.PlagiarismResult;
 import de.tum.cit.aet.artemis.plagiarism.domain.PlagiarismStatus;
 import de.tum.cit.aet.artemis.plagiarism.domain.PlagiarismSubmission;
+import de.tum.cit.aet.artemis.plagiarism.domain.PlagiarismVerdict;
 import de.tum.cit.aet.artemis.plagiarism.exception.ProgrammingLanguageNotSupportedForPlagiarismDetectionException;
 import de.tum.cit.aet.artemis.plagiarism.repository.PlagiarismCaseRepository;
 import de.tum.cit.aet.artemis.plagiarism.repository.PlagiarismComparisonRepository;
@@ -229,16 +230,24 @@ class ContinuousPlagiarismControlServiceTest {
         textPlagiarismResult.setComparisons(Set.of());
         when(plagiarismChecksService.checkTextExercise(exercise)).thenReturn(textPlagiarismResult);
 
-        // and: stale plagiarism case
+        // and: stale plagiarism cases, one of them with a verdict
         var plagiarismCase = createPlagiarismCase(exercise);
+        plagiarismCase.setId(1L);
         plagiarismCase.setPlagiarismSubmissions(Set.of());
-        when(plagiarismCaseRepository.findAllCreatedByContinuousPlagiarismControlByExerciseIdWithPlagiarismSubmissions(99L)).thenReturn(List.of(plagiarismCase));
+        var plagiarismCaseWithVerdict = createPlagiarismCase(exercise);
+        plagiarismCaseWithVerdict.setId(2L);
+        plagiarismCaseWithVerdict.setPlagiarismSubmissions(Set.of());
+        plagiarismCaseWithVerdict.setVerdict(PlagiarismVerdict.POINT_DEDUCTION);
+        when(plagiarismCaseRepository.findAllCreatedByContinuousPlagiarismControlByExerciseIdWithPlagiarismSubmissions(99L))
+                .thenReturn(List.of(plagiarismCase, plagiarismCaseWithVerdict));
 
         // when
         service.executeChecks();
 
-        // then
-        verify(plagiarismCaseRepository).delete(plagiarismCase);
+        // then: only the case without a verdict is deleted, and only after it is checked again under a lock
+        verify(plagiarismCaseRepository).deleteIfWithoutSubmissionsAndVerdict(1L);
+        verify(plagiarismCaseRepository, times(0)).deleteIfWithoutSubmissionsAndVerdict(2L);
+        verify(plagiarismCaseRepository, times(0)).delete(any());
         verifyNoMoreInteractions(plagiarismComparisonRepository, plagiarismCaseService, plagiarismPostService);
     }
 
@@ -411,6 +420,25 @@ class ContinuousPlagiarismControlServiceTest {
 
         verify(plagiarismComparisonRepository).updatePlagiarismComparisonStatus(51L, PlagiarismStatus.CONFIRMED);
         verify(plagiarismComparisonRepository).updatePlagiarismComparisonStatus(52L, PlagiarismStatus.CONFIRMED);
+    }
+
+    @Test
+    void shouldRemoveTheOtherStaleCasesWhenOneCannotBeRemoved() {
+        var exercise = createTextExerciseWithComparison(601L, 61);
+        when(exerciseRepository.findAllExercisesWithDueDateOnOrAfterYesterdayAndContinuousPlagiarismControlEnabledIsTrue()).thenReturn(Set.of(exercise));
+        when(plagiarismCaseService.createOrAddToPlagiarismCaseForStudent(any(), any(), anyBoolean())).thenReturn(createPlagiarismCase(exercise), createPlagiarismCase(exercise));
+        var refusedCase = createPlagiarismCase(exercise);
+        refusedCase.setId(11L);
+        refusedCase.setPlagiarismSubmissions(Set.of());
+        var staleCase = createPlagiarismCase(exercise);
+        staleCase.setId(12L);
+        staleCase.setPlagiarismSubmissions(Set.of());
+        when(plagiarismCaseRepository.findAllCreatedByContinuousPlagiarismControlByExerciseIdWithPlagiarismSubmissions(601L)).thenReturn(List.of(refusedCase, staleCase));
+        when(plagiarismCaseRepository.deleteIfWithoutSubmissionsAndVerdict(11L)).thenThrow(new IllegalStateException("foreign key violation"));
+
+        assertThatNoException().isThrownBy(service::executeChecks);
+
+        verify(plagiarismCaseRepository).deleteIfWithoutSubmissionsAndVerdict(12L);
     }
 
     private TextExercise createTextExerciseWithComparison(long exerciseId, long comparisonId) {

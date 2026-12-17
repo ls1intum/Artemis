@@ -6,8 +6,11 @@ import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 
+import jakarta.persistence.LockModeType;
+
 import org.springframework.context.annotation.Conditional;
 import org.springframework.context.annotation.Lazy;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -537,4 +540,49 @@ public interface PlagiarismCaseRepository extends ArtemisJpaRepository<Plagiaris
     int setVerdictIfAbsent(@Param("plagiarismCaseId") long plagiarismCaseId, @Param("verdict") PlagiarismVerdict verdict, @Param("verdictMessage") String verdictMessage,
             @Param("verdictPointDeduction") int verdictPointDeduction, @Param("verdictDate") ZonedDateTime verdictDate, @Param("verdictBy") User verdictBy,
             @Param("lastModifiedDate") Instant lastModifiedDate, @Param("lastModifiedBy") String lastModifiedBy);
+
+    /**
+     * Takes a write lock on a plagiarism case, so that deciding to delete it and setting its verdict happen one after the
+     * other. The lock is held until the surrounding transaction ends, see {@link #deleteIfWithoutSubmissionsAndVerdict}.
+     * Only the case row is locked, without joins, so that every database locks exactly this row.
+     *
+     * @param plagiarismCaseId the id of the plagiarism case
+     * @return the locked plagiarism case, if it still exists
+     */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("""
+            SELECT plagiarismCase
+            FROM PlagiarismCase plagiarismCase
+            WHERE plagiarismCase.id = :plagiarismCaseId
+            """)
+    Optional<PlagiarismCase> findByIdForUpdate(@Param("plagiarismCaseId") long plagiarismCaseId);
+
+    @Query("""
+            SELECT COUNT(plagiarismSubmission)
+            FROM PlagiarismSubmission plagiarismSubmission
+            WHERE plagiarismSubmission.plagiarismCase.id = :plagiarismCaseId
+            """)
+    long countPlagiarismSubmissionsByPlagiarismCaseId(@Param("plagiarismCaseId") long plagiarismCaseId);
+
+    /**
+     * Deletes a plagiarism case, together with its notification and the answers to it, if it no longer has any plagiarism
+     * submission and no verdict was determined for it.
+     * <p>
+     * The case is locked before it is checked, so a verdict that is set at the same time either lands first and keeps the
+     * case, or waits for the deletion and then finds no case to set it on. Without the lock, a verdict set between the
+     * check and the deletion would be deleted with the case. The lock does not hold back a submission that is added to the case
+     * at the same time; the database then refuses the deletion, because a case with submissions cannot be deleted.
+     *
+     * @param plagiarismCaseId the id of the plagiarism case
+     * @return whether the case was deleted
+     */
+    @Transactional // ok because the lock must be held from the check until the deletion
+    default boolean deleteIfWithoutSubmissionsAndVerdict(long plagiarismCaseId) {
+        var plagiarismCase = findByIdForUpdate(plagiarismCaseId);
+        if (plagiarismCase.isEmpty() || plagiarismCase.get().getVerdict() != null || countPlagiarismSubmissionsByPlagiarismCaseId(plagiarismCaseId) > 0) {
+            return false;
+        }
+        delete(plagiarismCase.get());
+        return true;
+    }
 }
