@@ -175,12 +175,8 @@ export class TextAssessmentService {
 
         if (result.submission) {
             result.submission.submissionDate = convertDateFromServer(result.submission.submissionDate);
-            if (result.submission.participation) {
-                result.submission.participation.initializationDate = convertDateFromServer(result.submission.participation.initializationDate);
-                result.submission.participation.individualDueDate = convertDateFromServer(result.submission.participation.individualDueDate);
-                if (result.submission.participation.exercise) {
-                    this.accountService.setAccessRightsForExercise(result.submission.participation.exercise);
-                }
+            if (result.submission.participation?.exercise) {
+                this.accountService.setAccessRightsForExercise(result.submission.participation.exercise);
             }
         }
 
