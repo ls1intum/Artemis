@@ -5,7 +5,6 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Deque;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -46,17 +45,6 @@ record TypeVariableScopes(List<TypeVariableScopes.TypeVariableScope> scopes, int
     public String toString() {
         return "TypeVariableScopes[scopes=" + scopes + ", parents=" + Arrays.toString(parents) + "]";
     }
-
-    /** The name of a type variable, group 1, followed by its bound or by the separator, which stays unconsumed. */
-    private static final String TYPE_VARIABLE_NAME = "(\\p{javaJavaIdentifierStart}\\p{javaJavaIdentifierPart}*)\\s*(?=extends(?!\\p{javaJavaIdentifierPart})|[,>&])";
-
-    /**
-     * A name in angle brackets that may declare a type variable, e.g. {@code Date} in {@code <X, @Marker Date extends java.sql.Date>}, group 1 being the
-     * name. It is matched once the annotations are removed, and the separator after the name stays unconsumed, so the next name after a comma is found as
-     * well. It is only searched in the headers of types and methods, where it also matches a type argument such as {@code String} in a return type
-     * {@code List<String>}, which only makes the check more cautious.
-     */
-    private static final Pattern TYPE_VARIABLE = Pattern.compile("[<,]\\s*" + TYPE_VARIABLE_NAME);
 
     /** A type parameter of a parameter list without annotations: its name, group 1, and its bounds after {@code extends}, group 2. */
     private static final Pattern TYPE_PARAMETER = Pattern
@@ -138,25 +126,13 @@ record TypeVariableScopes(List<TypeVariableScopes.TypeVariableScope> scopes, int
     private static Optional<TypeVariableScope> scopeOf(String masked, JavaSourceIndex index, MatchResult type, int next, boolean topLevel) {
         int body = index.typeBodyBrace(masked, type.end(), next);
         String typeParameters = body < 0 ? "" : typeParameterList(masked.substring(type.end(), body));
-        Set<String> names = typeVariables(typeParameters);
-        if (names.isEmpty()) {
+        // The names come from the declared type parameters only, so a type a bound refers to, e.g. Payload in <T extends Comparable<Payload>>, is none.
+        Map<String, String> bounds = typeParameterBounds(typeParameters);
+        if (bounds.isEmpty()) {
             return Optional.empty();
         }
         int bodyEnd = index.closingBracket(body);
-        return Optional.of(new TypeVariableScope(body, bodyEnd < 0 ? masked.length() : bodyEnd, names, typeParameterBounds(typeParameters), topLevel));
-    }
-
-    /**
-     * @param header the masked header of a type or a method, up to its body or its name
-     * @return the names it may declare as type variables, see {@link #TYPE_VARIABLE}
-     */
-    static Set<String> typeVariables(String header) {
-        Set<String> names = new HashSet<>();
-        Matcher typeVariable = TYPE_VARIABLE.matcher(AresTestCases.withoutAnnotations(header));
-        while (typeVariable.find()) {
-            names.add(typeVariable.group(1));
-        }
-        return names;
+        return Optional.of(new TypeVariableScope(body, bodyEnd < 0 ? masked.length() : bodyEnd, Set.copyOf(bounds.keySet()), bounds, topLevel));
     }
 
     /**

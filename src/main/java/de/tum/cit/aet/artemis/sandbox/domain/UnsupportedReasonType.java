@@ -59,5 +59,10 @@ public enum UnsupportedReasonType {
      * break that way in a literal, or its code holds a character that Java ignores in identifiers, e.g. a zero width non-joiner. Java translates the escapes
      * before it reads the code and leaves out the ignored characters, so the source may hold tests or annotations that do not show.
      */
-    UNICODE_ESCAPE
+    UNICODE_ESCAPE,
+    /**
+     * A class extends a nested class of the repository, e.g. {@code Bridge.Middle}. Artemis reads the supertypes of top-level types only, so it cannot tell
+     * which tests the class inherits through the nested class and with which annotations.
+     */
+    NESTED_SUPERCLASS
 }
