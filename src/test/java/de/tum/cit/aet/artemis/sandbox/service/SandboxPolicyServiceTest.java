@@ -65,6 +65,7 @@ import de.tum.cit.aet.artemis.core.service.distributed.api.lock.DistributedLock;
 import de.tum.cit.aet.artemis.core.service.distributed.local.LocalDataProviderService;
 import de.tum.cit.aet.artemis.hyperion.api.HyperionExerciseMutationApi;
 import de.tum.cit.aet.artemis.localci.repository.BuildJobRepository;
+import de.tum.cit.aet.artemis.localci.service.ProgrammingExerciseFeedbackCreationService;
 import de.tum.cit.aet.artemis.localvc.service.BareGitRepositoryService;
 import de.tum.cit.aet.artemis.localvc.service.GitService;
 import de.tum.cit.aet.artemis.localvc.service.LocalVCPushProcessingService;
@@ -199,6 +200,8 @@ class SandboxPolicyServiceTest {
     private final ProgrammingExerciseMutationGuardService mutationGuard = new ProgrammingExerciseMutationGuardService(Optional.of(mutationApi),
             mock(ProgrammingExerciseRepository.class));
 
+    private final ProgrammingExerciseFeedbackCreationService feedbackCreationService = mock(ProgrammingExerciseFeedbackCreationService.class);
+
     private SandboxActivationService activationService;
 
     private SandboxPolicyService policyService;
@@ -287,7 +290,7 @@ class SandboxPolicyServiceTest {
                 new String[] { "2.2.1" });
         SandboxTestRepositoryService testRepositoryService = new SandboxTestRepositoryService(gitService, bareGitRepositoryService, tempFileUtilService,
                 Optional.of(localVCPushProcessingService), solutionParticipationRepository, mock(ProgrammingSubmissionTestRepository.class), mock(BuildJobRepository.class),
-                Optional.empty(), distributedDataProvider, configurationService, mutationGuard);
+                Optional.empty(), distributedDataProvider, configurationService, mutationGuard, feedbackCreationService);
         activationService = new SandboxActivationService(configurationService, testRepositoryService, resourceLoaderService);
         policyService = new SandboxPolicyService(configurationService, testRepositoryService, bareGitRepositoryService, JsonMapper.builder().build());
     }
@@ -1366,6 +1369,41 @@ class SandboxPolicyServiceTest {
         assertThatExceptionOfType(ConflictException.class).isThrownBy(() -> policyService.saveAtUnchangedHead(exercise(), change, user))
                 .satisfies(exception -> assertThat(exception.getErrorKey()).isEqualTo("sandboxRepositoryChanged"));
         assertThat(readPushed(TestRepositoryFiles.POLICY_FILE_NAME)).contains(POLICY);
+    }
+
+    @Test
+    void aRejectedSaveReplaysTheTestCaseDiscoveryThatBuildResultsSkippedWhileItHeldTheBoundary() throws Exception {
+        when(mutationApi.isCoordinationEnabled()).thenReturn(true);
+        when(mutationApi.claimExternalMutationSlot(1L)).thenReturn("save");
+        SandboxPoliciesDTO loaded = policyService.getPolicies(exercise());
+        SandboxPolicyDocumentDTO changed = withFiles(loadedPolicy(loaded), List.of(LOGS));
+        // Another push lands after the checkout; its build result may arrive while the rejected save holds the boundary and skip its discovery.
+        afterNextCheckout = () -> pushToTests(STRESS_TEST_PATH,
+                STRESS_TEST.replace("Policy(value = \"SecurityPolicy.yaml\")", "Policy(value = \"SecurityPolicy.yaml\", activated = false)"));
+
+        assertThatExceptionOfType(ConflictException.class).isThrownBy(() -> policyService.save(exercise(), change(loaded, edited(changed, BOTH_CLASSES)), user))
+                .satisfies(exception -> assertThat(exception.getErrorKey()).isEqualTo("sandboxConcurrentChange"));
+
+        // Once the boundary is released, the skipped discovery is replayed; the rejected save starts no build.
+        InOrder order = inOrder(mutationApi, feedbackCreationService);
+        order.verify(mutationApi).claimExternalMutationSlot(1L);
+        order.verify(mutationApi).clearExternalMutationSlot(1L, "save");
+        order.verify(feedbackCreationService).replaySkippedTestCaseDiscovery(1L);
+        verify(localVCPushProcessingService, never()).processNewPushWithoutVersion(anyString(), any(), any());
+    }
+
+    @Test
+    void aSaveReplaysTheSkippedTestCaseDiscoveryBeforeItAdmitsItsBuilds() throws Exception {
+        when(mutationApi.isCoordinationEnabled()).thenReturn(true);
+        when(mutationApi.claimExternalMutationSlot(1L)).thenReturn("save");
+        SandboxPoliciesDTO loaded = policyService.getPolicies(exercise());
+
+        policyService.save(exercise(), change(loaded, edited(withFiles(loadedPolicy(loaded), List.of(LOGS)), BOTH_CLASSES)), user);
+
+        InOrder order = inOrder(mutationApi, feedbackCreationService, localVCPushProcessingService);
+        order.verify(mutationApi).clearExternalMutationSlot(1L, "save");
+        order.verify(feedbackCreationService).replaySkippedTestCaseDiscovery(1L);
+        order.verify(localVCPushProcessingService).processNewPushWithoutVersion(eq(pushedHead()), any(), any());
     }
 
     @Test
