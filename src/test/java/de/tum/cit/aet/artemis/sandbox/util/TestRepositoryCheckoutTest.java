@@ -17,6 +17,7 @@ import java.util.Optional;
 
 import org.apache.commons.io.FileUtils;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -96,6 +97,38 @@ class TestRepositoryCheckoutTest {
 
     private static SandboxState evaluate(Map<String, String> sources, BuildFiles buildFiles) {
         return TestRepositoryFiles.evaluate(sources, _ -> PolicyFileContent.of(POLICY), buildFiles);
+    }
+
+    @Test
+    @Timeout(value = 30, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
+    void restoresTheAnnotationsOfVeryManyTestMethods() throws IOException {
+        // The states of all annotations of a class this large are collected and written back, see TestRepositoryFilesTest for the steps it takes.
+        int count = 20_000;
+        StringBuilder test = new StringBuilder("""
+                package de.example;
+
+                import org.junit.jupiter.api.Test;
+
+                import de.tum.cit.ase.ares.api.Policy;
+
+                @de.tum.cit.ase.ares.api.jupiter.Public
+                @Policy(value = "SecurityPolicy.yaml")
+                class SortingTest {
+                """);
+        for (int i = 0; i < count; i++) {
+            test.append("@Policy(activated=false)@Test void m").append(i).append("(){}\n");
+        }
+        test.append("}\n");
+        assertThat((long) test.length()).isLessThan(TestRepositoryFiles.MAX_SOURCE_SIZE);
+        Map<String, Boolean> states = TestRepositoryFiles.annotationStates(Map.of("test/de/example/SortingTest.java", test.toString()));
+        assertThat(states).hasSize(count + 1).containsEntry("de.example.SortingTest#m19999()", false);
+        writeSource("test/de/example/SortingTest.java", test.toString().replace("@Policy(activated=false)", "@Policy"));
+
+        int changed = TestRepositoryCheckout.setPolicyAnnotationsActive(root,
+                (testClass, method) -> states.getOrDefault(TestRepositoryFiles.annotationKey(testClass, method), true));
+
+        assertThat(changed).isEqualTo(1);
+        assertThat(Files.readString(root.resolve("test/de/example/SortingTest.java"))).contains("void m0(){}").doesNotContain("@Policy@Test");
     }
 
     @Test
