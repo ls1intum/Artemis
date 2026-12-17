@@ -2,6 +2,7 @@ package de.tum.cit.aet.artemis.sandbox.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
+import static org.junit.jupiter.api.Assertions.assertTimeout;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
@@ -27,6 +28,7 @@ import java.nio.file.Path;
 import java.time.Duration;
 import java.time.ZonedDateTime;
 import java.util.Collection;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -941,6 +943,23 @@ class SandboxActivationServiceTest {
                     Path imports = checkout.resolve("test/de/example/Imports.java");
                     FileUtils.writeStringToFile(imports.toFile(), Files.readString(imports).replace("extends First", "extends Second"), StandardCharsets.UTF_8);
                 });
+    }
+
+    @Test
+    void restoresTheStateOfATestMethodWhoseQualifiedMemberTypeAHelperReachesThroughManySharedInterfacesInLinearTime() {
+        // Each layer has two interfaces that both extend the two below, so Imports reaches the bottom through 2^30 paths; the bottom one extends a type of
+        // the JDK, so the member types of Imports are unknown and the key describes its supertypes, each once.
+        Map<String, String> layers = new HashMap<>();
+        layers.put("Layer0A", "public interface Layer0A extends java.io.Serializable {\n\n    class Value {\n    }\n}\n");
+        layers.put("Layer0B", "public interface Layer0B {\n}\n");
+        for (int layer = 1; layer <= 30; layer++) {
+            for (String side : List.of("A", "B")) {
+                layers.put("Layer" + layer + side, "public interface Layer" + layer + side + " extends Layer" + (layer - 1) + "A, Layer" + (layer - 1) + "B {\n}\n");
+            }
+        }
+        layers.put("Imports", "public class Imports implements Layer30A, Layer30B {\n}\n");
+
+        assertTimeout(Duration.ofSeconds(60), () -> assertRestoration("class SortingTest {", "void sorts(Imports.Value value)", "SortingTest {", "SortingTest {", true, layers));
     }
 
     @Test
