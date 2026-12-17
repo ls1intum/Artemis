@@ -183,6 +183,8 @@ class ContinuousPlagiarismControlServiceTest {
         assertThat(posts.getAllValues()).hasSize(2).allSatisfy(post -> {
             assertThat(post.getAuthor()).as("the post has an author").isEqualTo(instructor);
             assertThat(post.getAuthorRole()).as("the author is shown as an instructor").isEqualTo(UserRole.INSTRUCTOR);
+            // the code of conduct is served from public/documents, a link to /content/documents answers 404
+            assertThat(post.getContent()).as("the post links the served code of conduct").contains("href=\"/public/documents/student-code-of-conduct.pdf\"");
         });
         verifyNoMoreInteractions(plagiarismComparisonRepository, plagiarismCaseService, plagiarismPostService, plagiarismResultRepository);
     }
