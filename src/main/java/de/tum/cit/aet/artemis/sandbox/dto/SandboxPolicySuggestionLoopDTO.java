@@ -53,10 +53,20 @@ public record SandboxPolicySuggestionLoopDTO(PolicySuggestionLoopState state, @N
      * @param changedPolicies  how many policy files the change writes; 0 if the suggestion changes nothing
      * @param savedCommitHash  the commit that holds the saved change; absent until it is saved
      * @param buildsFinishedAt when the template and solution builds of the saved commit had finished; absent until then
+     * @param saveUnconfirmed  whether the change may be in the tests repository although no commit of it could be named, because the save could not be
+     *                             confirmed and the tests repository could not be read
      */
     @JsonInclude(JsonInclude.Include.NON_EMPTY)
     @Schema(name = "SandboxSuggestionLoopRoundDTO")
     public record RoundDTO(int round, @Nullable String baseCommitHash, @Nullable Integer blockedAccesses, int testsWithAccess, int changedPolicies,
-            @Nullable String savedCommitHash, @Nullable ZonedDateTime buildsFinishedAt) {
+            @Nullable String savedCommitHash, @Nullable ZonedDateTime buildsFinishedAt, boolean saveUnconfirmed) {
+
+        /**
+         * A round whose change, if it has one, was saved or not saved for certain.
+         */
+        public RoundDTO(int round, @Nullable String baseCommitHash, @Nullable Integer blockedAccesses, int testsWithAccess, int changedPolicies, @Nullable String savedCommitHash,
+                @Nullable ZonedDateTime buildsFinishedAt) {
+            this(round, baseCommitHash, blockedAccesses, testsWithAccess, changedPolicies, savedCommitHash, buildsFinishedAt, false);
+        }
     }
 }

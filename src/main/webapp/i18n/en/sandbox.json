@@ -826,6 +826,7 @@
                     },
                     "suggesting": "Suggesting…",
                     "saved": "Saved as commit {{ hash }}.",
+                    "saveUnconfirmed": "The change may have been saved, but this could not be confirmed. Check the tests repository before you save it again.",
                     "buildsFinished": "Its builds finished.",
                     "notSaved": {
                         "one": "The change of {{ count }} policy file was not saved.",

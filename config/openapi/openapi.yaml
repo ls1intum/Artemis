@@ -10765,6 +10765,7 @@ components:
         changedPolicies: {type: integer, format: int32}
         savedCommitHash: {type: string}
         buildsFinishedAt: {type: string, format: date-time}
+        saveUnconfirmed: {type: boolean}
     SandboxSuggestionBuild:
       type: object
       properties:

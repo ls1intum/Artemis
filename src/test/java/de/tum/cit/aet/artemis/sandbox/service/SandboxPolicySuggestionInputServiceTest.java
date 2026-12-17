@@ -42,6 +42,7 @@ import de.tum.cit.aet.artemis.programming.domain.Repository;
 import de.tum.cit.aet.artemis.programming.domain.SolutionProgrammingExerciseParticipation;
 import de.tum.cit.aet.artemis.programming.domain.build.BuildLogEntry;
 import de.tum.cit.aet.artemis.programming.exception.GitException;
+import de.tum.cit.aet.artemis.programming.repository.ProgrammingExerciseRepository;
 import de.tum.cit.aet.artemis.programming.repository.ProgrammingSubmissionRepository;
 import de.tum.cit.aet.artemis.programming.service.BuildLogEntryService;
 import de.tum.cit.aet.artemis.sandbox.domain.BuildFiles;
@@ -93,7 +94,7 @@ class SandboxPolicySuggestionInputServiceTest {
         SandboxConfigurationService configurationService = mock(SandboxConfigurationService.class);
         when(configurationService.repositoryBranch(any())).thenReturn(BRANCH);
         service = new SandboxPolicySuggestionInputService(bareGitRepositoryService, configurationService, resultRepository, programmingSubmissionRepository,
-                testCaseFeedbackRepository, buildLogEntryService);
+                testCaseFeedbackRepository, buildLogEntryService, mock(ProgrammingExerciseRepository.class));
         exercise = mock(ProgrammingExercise.class);
         when(exercise.getProblemStatement()).thenReturn("Sort the numbers.");
     }

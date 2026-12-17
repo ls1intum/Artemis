@@ -88,6 +88,8 @@
                                 @if (round.buildsFinishedAt) {
                                     {{ prefix + 'buildsFinished' | artemisTranslate }}
                                 }
+                            } @else if (round.saveUnconfirmed) {
+                                <span data-testid="sandbox-loop-round-save-unconfirmed">{{ prefix + 'saveUnconfirmed' | artemisTranslate }}</span>
                             } @else if (!round.baseCommitHash) {
                                 {{ prefix + 'suggesting' | artemisTranslate }}
                             } @else if (round.changedPolicies) {

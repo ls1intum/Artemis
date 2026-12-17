@@ -17,4 +17,5 @@ export interface SandboxSuggestionLoopRound {
     changedPolicies?: number;
     savedCommitHash?: string;
     buildsFinishedAt?: string;
+    saveUnconfirmed?: boolean;
 }

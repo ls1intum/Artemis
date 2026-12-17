@@ -27,6 +27,7 @@ import de.tum.cit.aet.artemis.assessment.domain.Result;
 import de.tum.cit.aet.artemis.assessment.domain.TestCaseFeedback;
 import de.tum.cit.aet.artemis.assessment.repository.ResultRepository;
 import de.tum.cit.aet.artemis.assessment.repository.TestCaseFeedbackRepository;
+import de.tum.cit.aet.artemis.exercise.service.ExerciseDateService;
 import de.tum.cit.aet.artemis.localvc.service.BareGitRepositoryService;
 import de.tum.cit.aet.artemis.localvc.service.LocalVCRepositoryUri;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
@@ -34,7 +35,9 @@ import de.tum.cit.aet.artemis.programming.domain.ProgrammingExerciseParticipatio
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingSubmission;
 import de.tum.cit.aet.artemis.programming.domain.Repository;
 import de.tum.cit.aet.artemis.programming.domain.build.BuildLogEntry;
+import de.tum.cit.aet.artemis.programming.dto.GitRepositoryAccessDTO;
 import de.tum.cit.aet.artemis.programming.exception.GitException;
+import de.tum.cit.aet.artemis.programming.repository.ProgrammingExerciseRepository;
 import de.tum.cit.aet.artemis.programming.repository.ProgrammingSubmissionRepository;
 import de.tum.cit.aet.artemis.programming.service.BuildLogEntryService;
 import de.tum.cit.aet.artemis.sandbox.config.SandboxEnabled;
@@ -84,15 +87,30 @@ public class SandboxPolicySuggestionInputService {
 
     private final BuildLogEntryService buildLogEntryService;
 
+    private final ProgrammingExerciseRepository programmingExerciseRepository;
+
     public SandboxPolicySuggestionInputService(BareGitRepositoryService bareGitRepositoryService, SandboxConfigurationService configurationService,
             ResultRepository resultRepository, ProgrammingSubmissionRepository programmingSubmissionRepository, TestCaseFeedbackRepository testCaseFeedbackRepository,
-            BuildLogEntryService buildLogEntryService) {
+            BuildLogEntryService buildLogEntryService, ProgrammingExerciseRepository programmingExerciseRepository) {
         this.bareGitRepositoryService = bareGitRepositoryService;
         this.configurationService = configurationService;
         this.resultRepository = resultRepository;
         this.programmingSubmissionRepository = programmingSubmissionRepository;
         this.testCaseFeedbackRepository = testCaseFeedbackRepository;
         this.buildLogEntryService = buildLogEntryService;
+        this.programmingExerciseRepository = programmingExerciseRepository;
+    }
+
+    /**
+     * Reads the end date of the course of the exercise anew, as stored now, e.g. for an automatic save long after the exercise was read. The course of an exam
+     * exercise is the course of its exam.
+     *
+     * @param exercise the programming exercise
+     * @return whether its course has ended, so that its repositories take no more changes; also if the exercise no longer exists
+     */
+    public boolean courseEnded(ProgrammingExercise exercise) {
+        List<GitRepositoryAccessDTO> stored = programmingExerciseRepository.findAccessProjectionByProjectKey(exercise.getProjectKey());
+        return stored.size() != 1 || ExerciseDateService.isCourseEnded(stored.getFirst().courseEndDate());
     }
 
     /**

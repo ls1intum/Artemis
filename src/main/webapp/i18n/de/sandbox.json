@@ -826,6 +826,7 @@
                     },
                     "suggesting": "Wird vorgeschlagen…",
                     "saved": "Als Commit {{ hash }} gespeichert.",
+                    "saveUnconfirmed": "Die Änderung wurde vielleicht gespeichert, was sich aber nicht bestätigen ließ. Prüfe das Test-Repository, bevor du sie erneut speicherst.",
                     "buildsFinished": "Seine Builds sind fertig.",
                     "notSaved": {
                         "one": "Die Änderung von {{ count }} Richtliniendatei wurde nicht gespeichert.",

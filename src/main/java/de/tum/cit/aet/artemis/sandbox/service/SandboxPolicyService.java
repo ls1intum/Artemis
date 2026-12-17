@@ -474,17 +474,49 @@ public class SandboxPolicyService {
      * @return the hash of the commit; empty if the tests repository holds no commit of this change or could not be read
      */
     public Optional<String> commitOfChange(ProgrammingExercise exercise, SandboxPolicyChangeDTO change) {
+        return Optional.ofNullable(lookUpCommitOfChange(exercise, change).commit());
+    }
+
+    /**
+     * Looks for the commit of a change like {@link #commitOfChange}, but tells a commit that is not there from a tests repository that could not be read, after
+     * which the change may or may not be there.
+     *
+     * @param exercise the programming exercise
+     * @param change   the change as it was sent
+     * @return the commit, if it is there, and whether the tests repository could be read
+     */
+    public ChangeLookup lookUpCommitOfChange(ProgrammingExercise exercise, SandboxPolicyChangeDTO change) {
         if (change.baseCommitHash() == null || !ObjectId.isId(change.baseCommitHash())) {
-            return Optional.empty();
+            return new ChangeLookup(null, true);
         }
         String fingerprint = fingerprint(change);
         try {
-            return readTestRepository(exercise, (repository, head) -> appliedCommit(repository, head, fingerprint, String.valueOf(change.baseCommitHash())));
+            return new ChangeLookup(
+                    readTestRepository(exercise, (repository, head) -> appliedCommit(repository, head, fingerprint, String.valueOf(change.baseCommitHash()))).orElse(null), true);
         }
         catch (RuntimeException e) {
             log.warn("Could not look for the commit of a saved change in the tests repository of exercise {}: {}", exercise.getId(), e.getMessage());
-            return Optional.empty();
+            return new ChangeLookup(null, false);
         }
+    }
+
+    /**
+     * Replays the discovery of test cases that build results skipped while a caller held a lease of the exercise, e.g. an automatic application around its save,
+     * whose retry of a change that was processed already takes no boundary of its own.
+     *
+     * @param exercise the programming exercise
+     */
+    public void replaySkippedTestCaseDiscovery(ProgrammingExercise exercise) {
+        testRepositoryService.replaySkippedTestCaseDiscovery(exercise);
+    }
+
+    /**
+     * Whether a change is in the tests repository, as far as it could be read.
+     *
+     * @param commit   the commit that carries the change; null if none does or the tests repository could not be read
+     * @param readable whether the tests repository could be read, so that no commit means the change is not there
+     */
+    public record ChangeLookup(@Nullable String commit, boolean readable) {
     }
 
     /**

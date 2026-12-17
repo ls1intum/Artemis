@@ -150,6 +150,17 @@ describe('SandboxPolicySuggestionLoopComponent', () => {
         expect(element('sandbox-loop-not-now')).not.toBeNull();
     });
 
+    it('says that the change of a round may be saved when its save could not be confirmed', () => {
+        const { savedCommitHash: _, ...unconfirmed } = SAVED_ROUND;
+        suggestionApi.getPolicySuggestionLoop.mockReturnValue(
+            of(running({ state: 'FAILED', step: undefined, outcome: 'SAVE_FAILED', rounds: [{ ...unconfirmed, saveUnconfirmed: true }] })),
+        );
+        open();
+
+        expect(element('sandbox-loop-round-save-unconfirmed')?.textContent).toContain(`${PREFIX}.saveUnconfirmed`);
+        expect(element('sandbox-loop-round')?.textContent).not.toContain(`${PREFIX}.notSaved`);
+    });
+
     it('shows that the blocked accesses of a round were not counted when its solution build ran no tests', () => {
         const { blockedAccesses: _, ...uncounted } = SAVED_ROUND;
         suggestionApi.getPolicySuggestionLoop.mockReturnValue(of(running({ step: 'WAITING_FOR_BUILDS', rounds: [uncounted] })));

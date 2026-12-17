@@ -25,6 +25,7 @@ import tools.jackson.core.JacksonException;
 import tools.jackson.databind.json.JsonMapper;
 
 import de.tum.cit.aet.artemis.account.domain.User;
+import de.tum.cit.aet.artemis.core.exception.AccessForbiddenException;
 import de.tum.cit.aet.artemis.core.exception.BadRequestAlertException;
 import de.tum.cit.aet.artemis.core.exception.ConflictException;
 import de.tum.cit.aet.artemis.core.exception.HttpStatusException;
@@ -575,7 +576,24 @@ public class SandboxPolicySuggestionLoopService {
      * the instructor checks. A commit pushed after it belongs to another change and is not named; without a commit of this change, the round names none.
      */
     private void recordUnconfirmedSave(Run run) {
-        recordCommit(run, run.savedChange == null ? null : policyService.commitOfChange(run.exercise, run.savedChange).orElse(null));
+        SandboxPolicyService.ChangeLookup lookup = run.savedChange == null ? new SandboxPolicyService.ChangeLookup(null, true)
+                : policyService.lookUpCommitOfChange(run.exercise, run.savedChange);
+        recordCommit(run, lookup.commit());
+        if (!lookup.readable()) {
+            // Whether the change is in the tests repository is unknown, so the round says so rather than that it was not saved.
+            RoundDTO current = run.current;
+            run.current = new RoundDTO(current.round(), current.baseCommitHash(), current.blockedAccesses(), current.testsWithAccess(), current.changedPolicies(), null, null,
+                    true);
+        }
+    }
+
+    /**
+     * Whether a save whose push failed may still have pushed the change, e.g. if only the acknowledgement of the push got lost: a commit carries the change, or
+     * the tests repository could not be read, so that this is unknown. A retry of the same change saves nothing twice.
+     */
+    private boolean mayHavePushed(Run run, SandboxPolicyChangeDTO named) {
+        SandboxPolicyService.ChangeLookup lookup = policyService.lookUpCommitOfChange(run.exercise, named);
+        return lookup.commit() != null || !lookup.readable();
     }
 
     /** Records in the current round the commit that holds its change; null for none. */
@@ -589,11 +607,19 @@ public class SandboxPolicySuggestionLoopService {
         for (int attempt = 1;; attempt++) {
             // A request to stop that arrived while it waited, or another application that took the exercise, keeps it from saving.
             requireOwnership(run);
+            // Like a manual save, an automatic one is refused once the course has ended, also if its end date was moved while the application waited. The
+            // exercise was read when the application started, so the date is read anew.
+            if (inputService.courseEnded(run.exercise)) {
+                throw new AccessForbiddenException("The course has ended. Extend the course end date to change the sandbox of this exercise.");
+            }
             try {
                 // The application keeps reporting until the exercise is released, since the release runs the processing of the saved change, which may wait,
                 // see SandboxTestRepositoryService. The confirmed commit is recorded before, so that a failed release does not lose it.
                 return Optional.ofNullable(whileReporting(run, () -> {
                     try (var _ = mutationGuard.claimExternalMutation(run.exercise.getId())) {
+                        // A build result that arrives while this lease is held skips the discovery of its test cases, also during a retry of a change that was
+                        // processed already, which takes no boundary of its own; the discovery is replayed once the lease is released.
+                        mutationGuard.afterExternalMutation(run.exercise.getId(), () -> policyService.replaySkippedTestCaseDiscovery(run.exercise));
                         // Claiming the exercise may take a while, during which a request to stop may arrive.
                         requireOwnership(run);
                         String saved = policyService.saveAtUnchangedHead(run.exercise, named, run.user);
@@ -610,9 +636,7 @@ public class SandboxPolicySuggestionLoopService {
             catch (HttpStatusException e) {
                 // The change is pushed, but its builds did not start or its commit could not be read. The same request resumes that and saves nothing twice. A
                 // failed push may still have reached the repository, e.g. if only its acknowledgement got lost; a commit of this very change tells.
-                boolean pushed = SAVED_BUT_UNCONFIRMED.contains(e.getErrorKey())
-                        || (PUSH_FAILED.equals(e.getErrorKey()) && policyService.commitOfChange(run.exercise, named).isPresent());
-                if (!pushed) {
+                if (!SAVED_BUT_UNCONFIRMED.contains(e.getErrorKey()) && !(PUSH_FAILED.equals(e.getErrorKey()) && mayHavePushed(run, named))) {
                     throw e;
                 }
                 if (attempt == SAVE_ATTEMPTS) {

@@ -9,6 +9,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.atLeast;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockingDetails;
 import static org.mockito.Mockito.never;
@@ -36,6 +37,7 @@ import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import org.mockito.InOrder;
 import org.mockito.stubbing.Answer;
 import org.springframework.core.task.TaskRejectedException;
 
@@ -130,14 +132,19 @@ class SandboxPolicySuggestionLoopServiceTest {
         when(inputService.buildsRanFor(eq(exercise), any())).thenReturn(true);
         // The head of the tests repository is the commit of the latest saved change.
         when(inputService.testsHeadCommit(exercise)).thenAnswer(_ -> Optional.of(saved() ? SAVED : BASE_COMMIT));
+        // No commit carries a change unless a test says so.
+        when(policyService.lookUpCommitOfChange(eq(exercise), any())).thenReturn(new SandboxPolicyService.ChangeLookup(null, true));
     }
 
     /** What releasing the exercise after a save does, e.g. the deferred processing of the saved change. */
     private Runnable leaseRelease = () -> {
     };
 
+    /** The guard of the exercise of the service created last. */
+    private ProgrammingExerciseMutationGuardService mutationGuard;
+
     private SandboxPolicySuggestionLoopService service(Executor executor) {
-        ProgrammingExerciseMutationGuardService mutationGuard = mock(ProgrammingExerciseMutationGuardService.class);
+        mutationGuard = mock(ProgrammingExerciseMutationGuardService.class);
         when(mutationGuard.claimExternalMutation(EXERCISE_ID)).thenAnswer(_ -> new MutationLease(() -> leaseRelease.run(), true));
         SandboxPolicySuggestionLoopService service = new SandboxPolicySuggestionLoopService(suggestionService, policyService, inputService, mutationGuard, distributedDataProvider,
                 jsonMapper, executor);
@@ -310,7 +317,7 @@ class SandboxPolicySuggestionLoopServiceTest {
 
         // The change is in the tests repository, so the round names its commit rather than showing it as unsaved.
         assertThat(loop.rounds()).singleElement().satisfies(round -> assertThat(round.savedCommitHash()).isEqualTo(SAVED));
-        verify(policyService, never()).commitOfChange(eq(exercise), any());
+        verify(policyService, never()).lookUpCommitOfChange(eq(exercise), any());
     }
 
     @Test
@@ -623,13 +630,13 @@ class SandboxPolicySuggestionLoopServiceTest {
     void savesNothingWhenTheInstructorAsksItToStopWhileItClaimsTheExercise() {
         theSuggestionsAre(suggestion(PolicySuggestionState.SUCCEEDED, 1, change()));
         SandboxPolicySuggestionLoopService[] service = new SandboxPolicySuggestionLoopService[1];
-        ProgrammingExerciseMutationGuardService mutationGuard = mock(ProgrammingExerciseMutationGuardService.class);
-        when(mutationGuard.claimExternalMutation(EXERCISE_ID)).thenAnswer(_ -> {
+        ProgrammingExerciseMutationGuardService releasingGuard = mock(ProgrammingExerciseMutationGuardService.class);
+        when(releasingGuard.claimExternalMutation(EXERCISE_ID)).thenAnswer(_ -> {
             service[0].stop(exercise, null);
             return new MutationLease(() -> {
             }, false);
         });
-        service[0] = new SandboxPolicySuggestionLoopService(suggestionService, policyService, inputService, mutationGuard, distributedDataProvider, jsonMapper, Runnable::run);
+        service[0] = new SandboxPolicySuggestionLoopService(suggestionService, policyService, inputService, releasingGuard, distributedDataProvider, jsonMapper, Runnable::run);
         service[0].useClockAndPause(clock, clock::advance);
 
         SandboxPolicySuggestionLoopDTO loop = service[0].start(exercise, COURSE_ID, user, 3);
@@ -786,7 +793,7 @@ class SandboxPolicySuggestionLoopServiceTest {
                 new InternalServerErrorAlertException("The sandbox change was saved, but the builds could not be started.", "sandboxConfiguration", "sandboxProcessingFailed"));
         // Another push moved the head after the change was pushed; the commit of the change is found by its fingerprint.
         when(inputService.testsHeadCommit(exercise)).thenReturn(Optional.of("d".repeat(40)));
-        when(policyService.commitOfChange(eq(exercise), any())).thenReturn(Optional.of(SAVED));
+        when(policyService.lookUpCommitOfChange(eq(exercise), any())).thenReturn(new SandboxPolicyService.ChangeLookup(SAVED, true));
 
         SandboxPolicySuggestionLoopDTO loop = service(Runnable::run).start(exercise, COURSE_ID, user, 3);
 
@@ -796,7 +803,7 @@ class SandboxPolicySuggestionLoopServiceTest {
         verify(policyService, times(SandboxPolicySuggestionLoopService.SAVE_ATTEMPTS)).saveAtUnchangedHead(eq(exercise), any(), eq(user));
         // The commit is looked up for the change that was sent, with the message that names the round.
         ArgumentCaptor<SandboxPolicyChangeDTO> looked = ArgumentCaptor.forClass(SandboxPolicyChangeDTO.class);
-        verify(policyService).commitOfChange(eq(exercise), looked.capture());
+        verify(policyService).lookUpCommitOfChange(eq(exercise), looked.capture());
         assertThat(looked.getValue().commitMessage()).contains("automatic round 1 of 3");
     }
 
@@ -807,7 +814,7 @@ class SandboxPolicySuggestionLoopServiceTest {
         when(policyService.saveAtUnchangedHead(eq(exercise), any(), eq(user)))
                 .thenThrow(new InternalServerErrorAlertException("Could not push the sandbox change to the tests repository.", "sandboxConfiguration", "sandboxPushFailed"));
         when(inputService.testsHeadCommit(exercise)).thenReturn(Optional.of("d".repeat(40)));
-        when(policyService.commitOfChange(eq(exercise), any())).thenReturn(Optional.of(SAVED));
+        when(policyService.lookUpCommitOfChange(eq(exercise), any())).thenReturn(new SandboxPolicyService.ChangeLookup(SAVED, true));
 
         SandboxPolicySuggestionLoopDTO loop = service(Runnable::run).start(exercise, COURSE_ID, user, 3);
 
@@ -818,11 +825,70 @@ class SandboxPolicySuggestionLoopServiceTest {
     }
 
     @Test
+    void keepsTheSaveOfAFailedPushOpenWhileTheRepositoryCannotBeRead() {
+        theSuggestionsAre(suggestion(PolicySuggestionState.SUCCEEDED, 1, change()));
+        // The push may have reached the repository, but the repository can be read neither to confirm it nor to find its commit.
+        when(policyService.saveAtUnchangedHead(eq(exercise), any(), eq(user)))
+                .thenThrow(new InternalServerErrorAlertException("Could not push the sandbox change to the tests repository.", "sandboxConfiguration", "sandboxPushFailed"));
+        when(policyService.lookUpCommitOfChange(eq(exercise), any())).thenReturn(new SandboxPolicyService.ChangeLookup(null, false));
+
+        SandboxPolicySuggestionLoopDTO loop = service(Runnable::run).start(exercise, COURSE_ID, user, 3);
+
+        // The same change is sent again while its status is unknown, and the round says that it may be saved rather than that it was not.
+        assertThat(loop.outcome()).isEqualTo(PolicySuggestionLoopOutcome.SAVE_FAILED);
+        verify(policyService, times(SandboxPolicySuggestionLoopService.SAVE_ATTEMPTS)).saveAtUnchangedHead(eq(exercise), any(), eq(user));
+        assertThat(loop.rounds()).singleElement().satisfies(round -> {
+            assertThat(round.savedCommitHash()).isNull();
+            assertThat(round.saveUnconfirmed()).isTrue();
+        });
+    }
+
+    @Test
+    void replaysTheSkippedTestCaseDiscoveryAfterEachSaveAlsoAfterARetryOfAProcessedChange() {
+        theSuggestionsAre(suggestion(PolicySuggestionState.SUCCEEDED, 1, change()));
+        // The first attempt starts the builds but cannot read its commit; the retry finds the change processed and takes no boundary of its own.
+        when(policyService.saveAtUnchangedHead(eq(exercise), any(), eq(user)))
+                .thenThrow(new InternalServerErrorAlertException("The sandbox change was saved, but it could not be read.", "sandboxConfiguration", "sandboxPolicySavedButNotRead"))
+                .thenReturn(SAVED);
+        when(inputService.solutionBlocksNothingAt(exercise, SAVED)).thenReturn(true);
+        // A build result that arrives while the application holds the exercise skips its discovery, which runs once the lease is released.
+        List<Runnable> afterRelease = new ArrayList<>();
+        SandboxPolicySuggestionLoopService service = service(Runnable::run);
+        doAnswer(invocation -> afterRelease.add(invocation.getArgument(1))).when(mutationGuard).afterExternalMutation(eq(EXERCISE_ID), any());
+        leaseRelease = () -> {
+            List<Runnable> actions = List.copyOf(afterRelease);
+            afterRelease.clear();
+            actions.forEach(Runnable::run);
+        };
+
+        service.start(exercise, COURSE_ID, user, 3);
+
+        // Each lease, also the one of the retry, replays the skipped discovery once it is released.
+        InOrder order = inOrder(policyService);
+        order.verify(policyService).saveAtUnchangedHead(eq(exercise), any(), eq(user));
+        order.verify(policyService).replaySkippedTestCaseDiscovery(exercise);
+        order.verify(policyService).saveAtUnchangedHead(eq(exercise), any(), eq(user));
+        order.verify(policyService).replaySkippedTestCaseDiscovery(exercise);
+    }
+
+    @Test
+    void savesNothingOnceTheCourseEndedWhileItWaited() {
+        theSuggestionsAre(suggestion(PolicySuggestionState.SUCCEEDED, 1, change()));
+        // The exercise the application was started with still has an open course, but its end date was moved into the past since.
+        when(inputService.courseEnded(exercise)).thenReturn(true);
+
+        SandboxPolicySuggestionLoopDTO loop = service(Runnable::run).start(exercise, COURSE_ID, user, 3);
+
+        assertThat(loop.outcome()).isEqualTo(PolicySuggestionLoopOutcome.SAVE_FAILED);
+        verify(policyService, never()).saveAtUnchangedHead(any(), any(), any());
+    }
+
+    @Test
     void doesNotRetryAFailedPushThatNoCommitCarries() {
         theSuggestionsAre(suggestion(PolicySuggestionState.SUCCEEDED, 1, change()));
         when(policyService.saveAtUnchangedHead(eq(exercise), any(), eq(user)))
                 .thenThrow(new InternalServerErrorAlertException("Could not push the sandbox change to the tests repository.", "sandboxConfiguration", "sandboxPushFailed"));
-        when(policyService.commitOfChange(eq(exercise), any())).thenReturn(Optional.empty());
+        when(policyService.lookUpCommitOfChange(eq(exercise), any())).thenReturn(new SandboxPolicyService.ChangeLookup(null, true));
 
         SandboxPolicySuggestionLoopDTO loop = service(Runnable::run).start(exercise, COURSE_ID, user, 3);
 
@@ -838,7 +904,7 @@ class SandboxPolicySuggestionLoopServiceTest {
                 new InternalServerErrorAlertException("The sandbox change was saved, but the builds could not be started.", "sandboxConfiguration", "sandboxProcessingFailed"));
         // The head belongs to another push, and no commit carries the fingerprint of the change.
         when(inputService.testsHeadCommit(exercise)).thenReturn(Optional.of("d".repeat(40)));
-        when(policyService.commitOfChange(eq(exercise), any())).thenReturn(Optional.empty());
+        when(policyService.lookUpCommitOfChange(eq(exercise), any())).thenReturn(new SandboxPolicyService.ChangeLookup(null, true));
 
         SandboxPolicySuggestionLoopDTO loop = service(Runnable::run).start(exercise, COURSE_ID, user, 3);
 
@@ -854,7 +920,7 @@ class SandboxPolicySuggestionLoopServiceTest {
                 new InternalServerErrorAlertException("The sandbox change was saved, but the builds could not be started.", "sandboxConfiguration", "sandboxProcessingFailed"))
                 .thenThrow(new ConflictException("A policy changed", "sandbox", "sandboxPolicyChanged"));
         when(inputService.testsHeadCommit(exercise)).thenReturn(Optional.of("d".repeat(40)));
-        when(policyService.commitOfChange(eq(exercise), any())).thenReturn(Optional.of(SAVED));
+        when(policyService.lookUpCommitOfChange(eq(exercise), any())).thenReturn(new SandboxPolicyService.ChangeLookup(SAVED, true));
 
         SandboxPolicySuggestionLoopDTO loop = service(Runnable::run).start(exercise, COURSE_ID, user, 3);
 
@@ -872,7 +938,7 @@ class SandboxPolicySuggestionLoopServiceTest {
         when(policyService.saveAtUnchangedHead(eq(exercise), any(), eq(user))).thenThrow(
                 new InternalServerErrorAlertException("The sandbox change was saved, but the builds could not be started.", "sandboxConfiguration", "sandboxProcessingFailed"));
         when(inputService.testsHeadCommit(exercise)).thenReturn(Optional.of(SAVED));
-        when(policyService.commitOfChange(eq(exercise), any())).thenReturn(Optional.of(SAVED));
+        when(policyService.lookUpCommitOfChange(eq(exercise), any())).thenReturn(new SandboxPolicyService.ChangeLookup(SAVED, true));
         whileWaiting = () -> service.stop(exercise, null);
 
         SandboxPolicySuggestionLoopDTO loop = service.start(exercise, COURSE_ID, user, 3);
@@ -890,7 +956,7 @@ class SandboxPolicySuggestionLoopServiceTest {
         // The first attempt pushes the change, but its processing fails; the application is interrupted while it waits for the next attempt.
         when(policyService.saveAtUnchangedHead(eq(exercise), any(), eq(user))).thenThrow(
                 new InternalServerErrorAlertException("The sandbox change was saved, but the builds could not be started.", "sandboxConfiguration", "sandboxProcessingFailed"));
-        when(policyService.commitOfChange(eq(exercise), any())).thenReturn(Optional.of(SAVED));
+        when(policyService.lookUpCommitOfChange(eq(exercise), any())).thenReturn(new SandboxPolicyService.ChangeLookup(SAVED, true));
         service.useClockAndPause(clock, _ -> {
             throw new InterruptedException("The server shuts down");
         });
