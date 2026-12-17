@@ -323,6 +323,22 @@ class AresAgentDetectionTest {
     }
 
     @Test
+    @Timeout(value = 5, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
+    void expandsAForkCountThatManyRunsShareOnce() throws IOException {
+        // 5,000 runs with their own argLine share a forkCount that refers to a property of 64,000 spaces; the count is expanded once for all of them.
+        String maven = mavenTemplate().replaceFirst("<properties>", Matcher.quoteReplacement("<properties><padding>" + " ".repeat(64_000) + "</padding>"));
+        StringBuilder executions = new StringBuilder("<executions>");
+        for (int run = 0; run < 5_000; run++) {
+            executions.append("<execution><id>run").append(run).append("</id><goals><goal>test</goal></goals><configuration><forkCount>${padding}1</forkCount>")
+                    .append("<argLine>-javaagent:ares-agent.jar -Dcase=").append(run).append("</argLine></configuration></execution>");
+        }
+        String pom = inSurefirePlugin(maven, executions.append("</executions>").toString());
+        assertThat((long) pom.length()).isLessThan(TestRepositoryFiles.MAX_SOURCE_SIZE);
+
+        assertThat(AresAgentDetection.attachesAresAgent(mavenBuild(pom))).isTrue();
+    }
+
+    @Test
     @Timeout(value = 3, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
     void readsTheStatementsOfEachVariableOnceForAllConfigurations() {
         // 16 configurations of only the agent and 12 variables passed as agents, each of whose names occurs 4,000 times on one line of an unused string. The
