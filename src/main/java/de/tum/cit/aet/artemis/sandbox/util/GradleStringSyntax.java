@@ -87,36 +87,24 @@ final class GradleStringSyntax {
     static boolean[] nonCode(String content, boolean strings, StringMarks marks) {
         boolean[] comment = new boolean[content.length()];
         int index = 0;
-        // The last token of code before the current one, without whitespace and comments: a word, ++, -- or a single character; a string counts as an operand.
-        String previous = ";";
+        CodeTokens code = new CodeTokens();
         // Once a slashy string of a kind is not closed, later ones of that kind are read as code, see endOfInterpolatingString.
         boolean[] unclosedSlashy = new boolean[2];
-        // The parentheses and brackets of code that are open, within which a line break does not end the statement.
-        int hiddenNewlines = 0;
         while (index < content.length()) {
             int end = endOfComment(content, index);
-            boolean marked = true;
+            boolean marked = end >= 0;
             if (end < 0) {
                 // Where strings are code, the comments in their interpolations are marked as they are read.
-                end = endOfStringLiteral(content, index, previous, unclosedSlashy, marks, strings ? null : comment);
+                end = endOfStringLiteral(content, index, code.previous, unclosedSlashy, marks, strings ? null : comment);
+                marked = strings;
                 if (end >= 0) {
-                    previous = "\"";
-                    marked = strings;
+                    code.previous = "\"";
                     mark(marks, index);
                 }
             }
             if (end < 0) {
                 end = endOfCodeToken(content, index);
-                char first = content.charAt(index);
-                if (first == '(' || first == '[') {
-                    hiddenNewlines++;
-                }
-                else if ((first == ')' || first == ']') && hiddenNewlines > 0) {
-                    hiddenNewlines--;
-                }
-                // A line break outside parentheses and brackets ends the statement, so a / at the start of the next line opens a slashy string, as after a
-                // semicolon; within them, the expression goes on, so a / there may still divide.
-                previous = (first == '\n' || first == '\r') && hiddenNewlines == 0 ? ";" : tokenAfter(previous, content.substring(index, end));
+                code.read(content, index, end);
             }
             else if (marked) {
                 Arrays.fill(comment, index, end, true);
@@ -124,6 +112,30 @@ final class GradleStringSyntax {
             index = end;
         }
         return comment;
+    }
+
+    /** The tokens of code read so far, as far as they decide whether a {@code /} opens a slashy string. */
+    private static final class CodeTokens {
+
+        /** The last token of code, without whitespace and comments: a word, ++, -- or a single character; a string counts as an operand. */
+        private String previous = ";";
+
+        /** The parentheses and brackets of code that are open, within which a line break does not end the statement. */
+        private int hiddenNewlines;
+
+        /** Reads the token of code between the offsets. */
+        private void read(String content, int index, int end) {
+            char first = content.charAt(index);
+            if (first == '(' || first == '[') {
+                hiddenNewlines++;
+            }
+            else if ((first == ')' || first == ']') && hiddenNewlines > 0) {
+                hiddenNewlines--;
+            }
+            // A line break outside parentheses and brackets ends the statement, so a / at the start of the next line opens a slashy string, as after a
+            // semicolon; within them, the expression goes on, so a / there may still divide.
+            previous = (first == '\n' || first == '\r') && hiddenNewlines == 0 ? ";" : tokenAfter(previous, content.substring(index, end));
+        }
     }
 
     /**
