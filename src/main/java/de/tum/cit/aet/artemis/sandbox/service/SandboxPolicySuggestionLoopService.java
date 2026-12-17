@@ -5,8 +5,6 @@ import static de.tum.cit.aet.artemis.sandbox.service.SandboxConfigurationService
 import java.time.Clock;
 import java.time.Duration;
 import java.time.ZonedDateTime;
-import java.util.ArrayList;
-import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.Executor;

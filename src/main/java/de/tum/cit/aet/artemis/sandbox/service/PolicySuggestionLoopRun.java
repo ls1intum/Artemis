@@ -34,19 +34,23 @@ final class PolicySuggestionLoopRun {
     final List<RoundDTO> finished = new ArrayList<>();
 
     /** The commit the last saved change created, which the next round has to be made for; null before the first save. */
-    @Nullable String savedCommit;
+    @Nullable
+    String savedCommit;
 
     /** Whether the last save resumed the processing of a change it had pushed before, which then ran at the head commit the repository had by then. */
     boolean resumedSave;
 
     /** The commit the last save confirmed, also if the release of the exercise failed afterwards; null until it confirmed one. */
-    @Nullable String confirmedCommit;
+    @Nullable
+    String confirmedCommit;
 
     /** The change the last save sent, by whose fingerprint its commit is found if the save could not confirm it; null before the first save. */
-    @Nullable SandboxPolicyChangeDTO savedChange;
+    @Nullable
+    SandboxPolicyChangeDTO savedChange;
 
     /** The round that is under way; null between two rounds. */
-    @Nullable RoundDTO current;
+    @Nullable
+    RoundDTO current;
 
     int round = 1;
 
