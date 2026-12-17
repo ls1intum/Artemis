@@ -14,12 +14,14 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.Callable;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
+import java.util.function.Predicate;
 import java.util.stream.Collectors;
 import java.util.stream.LongStream;
 
@@ -40,6 +42,8 @@ import org.springframework.context.annotation.Lazy;
 import org.springframework.context.annotation.Profile;
 import org.springframework.stereotype.Service;
 
+import tools.jackson.databind.json.JsonMapper;
+
 import de.tum.cit.aet.artemis.core.dto.health.HealthGroupDTO;
 import de.tum.cit.aet.artemis.core.dto.health.HealthMetricDTO;
 import de.tum.cit.aet.artemis.core.dto.health.ServiceHealthDTO;
@@ -58,6 +62,11 @@ import de.tum.cit.aet.artemis.core.service.distributed.api.map.DistributedMap;
  * <b>History.</b> Every {@link #SAMPLE_INTERVAL} the {@link SystemHealthScheduleService} records the status of every service into a distributed map. The overview reads the last
  * {@link #HISTORY_SIZE} entries from it, so that every node shows the same history regardless of which node recorded it, and a restart of one node does not erase it.
  * The entries expire on their own, so nothing needs to be cleaned up.
+ * <p>
+ * <b>Snapshot.</b> Checking every service can take as long as {@link #CHECK_TIMEOUT} when an external system hangs. The sampler and every live check therefore also store the
+ * complete result of the services of the cluster (status, version, metrics, details, response time) as one entry of a distributed map, and the health page is answered from
+ * that entry. The services that describe only the node that answers are never taken from it, they are cheap and checked on every request. The age of the snapshot is part of
+ * the response, so that the client can decide whether it is worth a live check.
  */
 @Lazy
 @Service
@@ -86,6 +95,13 @@ public class SystemHealthService {
     static final String STATUS_UNKNOWN = "UNKNOWN";
 
     static final String HISTORY_MAP_NAME = "systemHealthHistory";
+
+    static final String SNAPSHOT_MAP_NAME = "systemHealthSnapshot";
+
+    static final String SNAPSHOT_KEY = "latest";
+
+    /** How long a snapshot is served. A snapshot is replaced every {@link #SAMPLE_INTERVAL}, so one that expires means that nothing has been checking for a while. */
+    static final Duration SNAPSHOT_TTL = Duration.ofMinutes(5);
 
     /** Entries outlive the shown history by a few intervals, so that a late sample or a clock that differs a little between the nodes does not leave a gap. */
     private static final Duration HISTORY_TTL = SAMPLE_INTERVAL.multipliedBy(HISTORY_SIZE + 5L);
@@ -119,9 +135,17 @@ public class SystemHealthService {
     /** The order in which the groups are shown. */
     private static final List<String> GROUP_ORDER = List.of("infrastructure", "build", "intelligence", "integrations", DEFAULT_GROUP);
 
+    /** The order in which the services are shown: by group, then by the position in the group, then by name. */
+    private static final Comparator<String> DISPLAY_ORDER = Comparator.comparingInt((String key) -> GROUP_ORDER.indexOf(groupOf(key)))
+            .thenComparingInt(SystemHealthService::positionInGroup).thenComparing(Comparator.naturalOrder());
+
     private final HealthContributorRegistry healthContributorRegistry;
 
     private final DistributedMap<Long, String> history;
+
+    private final DistributedMap<String, String> snapshots;
+
+    private final JsonMapper jsonMapper;
 
     private final Duration checkTimeout;
 
@@ -129,13 +153,15 @@ public class SystemHealthService {
     private final ExecutorService checkExecutor = Executors.newVirtualThreadPerTaskExecutor();
 
     @Autowired
-    public SystemHealthService(HealthContributorRegistry healthContributorRegistry, DistributedDataProvider distributedDataProvider) {
-        this(healthContributorRegistry, distributedDataProvider, CHECK_TIMEOUT);
+    public SystemHealthService(HealthContributorRegistry healthContributorRegistry, DistributedDataProvider distributedDataProvider, JsonMapper jsonMapper) {
+        this(healthContributorRegistry, distributedDataProvider, jsonMapper, CHECK_TIMEOUT);
     }
 
-    SystemHealthService(HealthContributorRegistry healthContributorRegistry, DistributedDataProvider distributedDataProvider, Duration checkTimeout) {
+    SystemHealthService(HealthContributorRegistry healthContributorRegistry, DistributedDataProvider distributedDataProvider, JsonMapper jsonMapper, Duration checkTimeout) {
         this.healthContributorRegistry = healthContributorRegistry;
         this.history = distributedDataProvider.getExpiringMap(HISTORY_MAP_NAME, HISTORY_TTL);
+        this.snapshots = distributedDataProvider.getExpiringMap(SNAPSHOT_MAP_NAME, SNAPSHOT_TTL);
+        this.jsonMapper = jsonMapper;
         this.checkTimeout = checkTimeout;
     }
 
@@ -145,29 +171,54 @@ public class SystemHealthService {
     }
 
     /**
-     * Checks every service now and returns the result together with the recorded history.
+     * Returns the overview of all services together with the recorded history.
      *
+     * @param live {@code true} to check every service now; {@code false} to answer from the latest stored check if there is one, which is checked live only for the services of
+     *                 this node, and to check every service now if there is none
      * @return the overview for the health page
      */
-    public SystemHealthOverviewDTO getOverview() {
-        return getOverview(Instant.now());
+    public SystemHealthOverviewDTO getOverview(boolean live) {
+        return getOverview(Instant.now(), live);
     }
 
-    SystemHealthOverviewDTO getOverview(Instant now) {
-        List<CheckedIndicator> checked = checkAll();
+    SystemHealthOverviewDTO getOverview(Instant now, boolean live) {
+        Optional<StoredSnapshot> snapshot = live ? Optional.empty() : readSnapshotWithinDeadline();
+        List<ServiceHealthDTO> clusterServices;
+        List<ServiceHealthDTO> nodeServices;
+        Instant checkedAt;
+        if (snapshot.isPresent()) {
+            // The snapshot may come from another node, whose own services are not the ones of this node
+            clusterServices = snapshot.get().services().stream().filter(service -> !NODE_LOCAL_SERVICES.contains(service.key())).toList();
+            nodeServices = checkAll(NODE_LOCAL_SERVICES::contains).stream().map(service -> toDto(service, List.of())).toList();
+            checkedAt = Instant.ofEpochMilli(snapshot.get().checkedAtEpochMs());
+        }
+        else {
+            List<CheckedIndicator> checked = checkAll();
+            storeSnapshot(checked, now);
+            clusterServices = checked.stream().filter(service -> !NODE_LOCAL_SERVICES.contains(service.key())).map(service -> toDto(service, List.of())).toList();
+            nodeServices = checked.stream().filter(service -> NODE_LOCAL_SERVICES.contains(service.key())).map(service -> toDto(service, List.of())).toList();
+            checkedAt = now;
+        }
+        // A snapshot written by a node whose clock is ahead is not from the future
+        int ageSeconds = (int) Math.max(0, Duration.between(checkedAt, now).toSeconds());
+
         long currentSlot = slotOf(now);
         Map<Long, Map<String, String>> recorded = readHistoryWithinDeadline(currentSlot);
         // The current minute may be recorded already, from a check that is up to a minute old. The newest bar shows the worse of that and of what was just measured, so
         // that it never shows a better status than the one above it. It may still show an earlier failure of the same minute after the service has recovered.
-        recorded.merge(currentSlot, statusByKey(checked), SystemHealthService::worseOfEach);
+        Map<String, String> measured = new LinkedHashMap<>();
+        clusterServices.forEach(service -> measured.put(service.key(), service.status()));
+        recorded.merge(currentSlot, measured, SystemHealthService::worseOfEach);
 
-        List<ServiceHealthDTO> services = checked.stream()
-                .map(service -> toDto(service, NODE_LOCAL_SERVICES.contains(service.key()) ? List.of() : historyOf(service.key(), currentSlot, recorded))).toList();
-        return buildOverview(services, now);
+        List<ServiceHealthDTO> services = new ArrayList<>();
+        clusterServices.forEach(service -> services.add(service.withHistory(historyOf(service.key(), currentSlot, recorded))));
+        services.addAll(nodeServices);
+        services.sort(Comparator.comparing(ServiceHealthDTO::key, DISPLAY_ORDER));
+        return buildOverview(services, checkedAt, ageSeconds);
     }
 
     /**
-     * Checks every service and stores the result as the entry of the current minute. Called by the {@link SystemHealthScheduleService}.
+     * Checks every service and stores the result as the entry of the current minute, and as the snapshot. Called by the {@link SystemHealthScheduleService}.
      */
     void recordSample() {
         recordSample(Instant.now());
@@ -176,11 +227,20 @@ public class SystemHealthService {
     void recordSample(Instant now) {
         List<CheckedIndicator> checked = checkAll();
         history.put(slotOf(now), encode(statusByKey(checked)));
+        storeSnapshot(checked, now);
     }
 
     private List<CheckedIndicator> checkAll() {
+        return checkAll(name -> true);
+    }
+
+    private List<CheckedIndicator> checkAll(Predicate<String> include) {
         List<HealthContributors.Entry> entries = new ArrayList<>();
-        healthContributorRegistry.forEach(entries::add);
+        healthContributorRegistry.forEach(entry -> {
+            if (include.test(entry.name())) {
+                entries.add(entry);
+            }
+        });
         Map<String, Future<CheckedIndicator>> running = new LinkedHashMap<>();
         for (HealthContributors.Entry entry : entries) {
             running.put(entry.name(), checkExecutor.submit(() -> check(entry.name(), entry.contributor())));
@@ -188,8 +248,7 @@ public class SystemHealthService {
         long deadline = System.nanoTime() + checkTimeout.toNanos();
         List<CheckedIndicator> result = new ArrayList<>();
         running.forEach((name, future) -> result.add(resultOf(name, future, deadline)));
-        result.sort(Comparator.comparingInt((CheckedIndicator service) -> GROUP_ORDER.indexOf(groupOf(service.key()))).thenComparingInt(service -> positionInGroup(service.key()))
-                .thenComparing(CheckedIndicator::key));
+        result.sort(Comparator.comparing(CheckedIndicator::key, DISPLAY_ORDER));
         return result;
     }
 
@@ -261,7 +320,7 @@ public class SystemHealthService {
         return result;
     }
 
-    private SystemHealthOverviewDTO buildOverview(List<ServiceHealthDTO> services, Instant checkedAt) {
+    private SystemHealthOverviewDTO buildOverview(List<ServiceHealthDTO> services, Instant checkedAt, int ageSeconds) {
         Map<String, List<ServiceHealthDTO>> byGroup = new LinkedHashMap<>();
         services.forEach(service -> byGroup.computeIfAbsent(service.group(), group -> new ArrayList<>()).add(service));
         List<HealthGroupDTO> groups = new ArrayList<>();
@@ -281,7 +340,7 @@ public class SystemHealthService {
         else if (degraded > 0) {
             overall = STATUS_DEGRADED;
         }
-        return new SystemHealthOverviewDTO(overall, services.size(), (int) degraded, (int) down, (int) unknown, checkedAt, (int) SAMPLE_INTERVAL.toSeconds(), groups);
+        return new SystemHealthOverviewDTO(overall, services.size(), (int) degraded, (int) down, (int) unknown, checkedAt, (int) SAMPLE_INTERVAL.toSeconds(), groups, ageSeconds);
     }
 
     private static String worstOf(List<ServiceHealthDTO> services) {
@@ -338,21 +397,52 @@ public class SystemHealthService {
      * the live status, which is what an administrator needs during an outage, must not wait for it.
      */
     private Map<Long, Map<String, String>> readHistoryWithinDeadline(long currentSlot) {
-        Future<Map<Long, Map<String, String>>> reading = checkExecutor.submit(() -> readHistory(currentSlot));
+        return readWithinDeadline(() -> readHistory(currentSlot), new LinkedHashMap<>(), "health history");
+    }
+
+    private Optional<StoredSnapshot> readSnapshotWithinDeadline() {
+        return readWithinDeadline(this::readSnapshot, Optional.empty(), "health snapshot");
+    }
+
+    private <T> T readWithinDeadline(Callable<T> reading, T unavailable, String what) {
+        Future<T> running = checkExecutor.submit(reading);
         try {
-            return reading.get(checkTimeout.toNanos(), TimeUnit.NANOSECONDS);
+            return running.get(checkTimeout.toNanos(), TimeUnit.NANOSECONDS);
         }
         catch (TimeoutException _) {
-            reading.cancel(true);
-            log.warn("The health history was not available within {}", checkTimeout);
+            running.cancel(true);
+            log.warn("The {} was not available within {}", what, checkTimeout);
         }
         catch (InterruptedException _) {
             Thread.currentThread().interrupt();
         }
         catch (ExecutionException e) {
-            log.warn("The health history could not be read: {}", e.getMessage());
+            log.warn("The {} could not be read: {}", what, e.getMessage());
         }
-        return new LinkedHashMap<>();
+        return unavailable;
+    }
+
+    private Optional<StoredSnapshot> readSnapshot() {
+        try {
+            String stored = snapshots.get(SNAPSHOT_KEY);
+            return stored == null ? Optional.empty() : Optional.of(jsonMapper.readValue(stored, StoredSnapshot.class));
+        }
+        catch (RuntimeException e) {
+            // The snapshot is a convenience. Without it the services are checked now.
+            log.warn("The health snapshot could not be read: {}", e.getMessage());
+            return Optional.empty();
+        }
+    }
+
+    private void storeSnapshot(List<CheckedIndicator> checked, Instant now) {
+        try {
+            List<ServiceHealthDTO> services = checked.stream().filter(service -> !NODE_LOCAL_SERVICES.contains(service.key())).map(service -> toDto(service, List.of())).toList();
+            snapshots.put(SNAPSHOT_KEY, jsonMapper.writeValueAsString(new StoredSnapshot(now.toEpochMilli(), services)));
+        }
+        catch (RuntimeException e) {
+            // Without a snapshot the next request checks the services itself
+            log.warn("The health snapshot could not be stored: {}", e.getMessage());
+        }
     }
 
     private Map<Long, Map<String, String>> readHistory(long currentSlot) {
@@ -469,5 +559,14 @@ public class SystemHealthService {
     }
 
     private record CheckedIndicator(String key, Health health, long responseTimeMs) {
+    }
+
+    /**
+     * The result of a check of the services of the cluster as it is stored for the health page, without the history, which is read fresh on every request.
+     *
+     * @param checkedAtEpochMs when the services were checked, in milliseconds since the epoch
+     * @param services         the services without the ones that describe only one node
+     */
+    record StoredSnapshot(long checkedAtEpochMs, List<ServiceHealthDTO> services) {
     }
 }

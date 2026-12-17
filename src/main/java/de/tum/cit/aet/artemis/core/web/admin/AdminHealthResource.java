@@ -42,6 +42,6 @@ public class AdminHealthResource {
      */
     @GetMapping("health")
     public ResponseEntity<SystemHealthOverviewDTO> getHealth() {
-        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(systemHealthService.getOverview());
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(systemHealthService.getOverview(true));
     }
 }
