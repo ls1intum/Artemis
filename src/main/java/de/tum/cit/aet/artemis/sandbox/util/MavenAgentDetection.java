@@ -188,8 +188,8 @@ final class MavenAgentDetection {
         List<SurefireSettings> runs = surefireRuns(code, properties, plugins);
         // A build whose executions all skip the tests runs none Artemis could tell the agent of. Executions that inherit the same settings, e.g. thousands
         // with the argLine of the plugin, are checked once.
-        Map<String, Boolean> checkedArgLines = new HashMap<>();
-        return !runs.isEmpty() && runs.stream().distinct().allMatch(run -> passesAgent(run, properties, checkedArgLines));
+        Checked checked = new Checked(new HashMap<>(), new HashMap<>());
+        return !runs.isEmpty() && runs.stream().distinct().allMatch(run -> passesAgent(run, properties, checked));
     }
 
     /**
@@ -405,11 +405,21 @@ final class MavenAgentDetection {
     /**
      * Whether a Surefire run forks the test JVM and passes it the Ares agent in each of its {@code argLine} values.
      *
-     * @param checkedArgLines whether each {@code argLine} checked for another run of the POM passes the agent, so a value that runs share is checked once
+     * @param checked the values checked for other runs of the POM, so a value that runs share is checked once
      */
-    private static boolean passesAgent(SurefireSettings run, MavenProperties properties, Map<String, Boolean> checkedArgLines) {
-        return run.forkCounts().stream().distinct().noneMatch(forkCount -> inProcess(forkCount, properties)) && !run.argLines().isEmpty()
-                && run.argLines().stream().distinct().allMatch(argLine -> checkedArgLines.computeIfAbsent(argLine, value -> passesAresAgent(value, properties)));
+    private static boolean passesAgent(SurefireSettings run, MavenProperties properties, Checked checked) {
+        return run.forkCounts().stream().distinct().noneMatch(forkCount -> checked.inProcess().computeIfAbsent(forkCount, value -> inProcess(value, properties)))
+                && !run.argLines().isEmpty()
+                && run.argLines().stream().distinct().allMatch(argLine -> checked.passesAgent().computeIfAbsent(argLine, value -> passesAresAgent(value, properties)));
+    }
+
+    /**
+     * What was checked for the runs of a POM so far, so that a value many runs share, e.g. a {@code forkCount} that refers to a long property, is expanded once.
+     *
+     * @param inProcess   whether each {@code forkCount} may be 0, see {@link #inProcess}
+     * @param passesAgent whether each {@code argLine} passes the Ares agent, see {@link #passesAresAgent}
+     */
+    private record Checked(Map<String, Boolean> inProcess, Map<String, Boolean> passesAgent) {
     }
 
     /**
