@@ -32,6 +32,14 @@ public class HyperionExerciseMutationApi implements AbstractApi {
         return mutationService.isCoordinationEnabled();
     }
 
+    /**
+     * @param exerciseId the exercise to inspect
+     * @return whether a save or another writer holds the live-save boundary of the exercise
+     */
+    public boolean isSaveInProgress(long exerciseId) {
+        return mutationService.getSlotInfo(exerciseId).isPresent();
+    }
+
     public String claimExternalMutationSlot(long exerciseId) {
         return mutationService.claim(exerciseId);
     }

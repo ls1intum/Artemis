@@ -2,6 +2,9 @@ package de.tum.cit.aet.artemis.localci.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.same;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
@@ -15,7 +18,9 @@ import java.time.ZonedDateTime;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.BooleanSupplier;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -180,6 +185,59 @@ class ProgrammingExerciseResultRevisionTest {
             writer.verify();
         }
         testsHead.set("newer-tests");
+
+        service.replaySkippedTestCaseDiscovery(1L);
+
+        assertThat(generated.isActive()).isTrue();
+        assertThat(old.isActive()).isFalse();
+        verify(cases, never()).saveAll(any());
+    }
+
+    @org.junit.jupiter.api.Test
+    void aDelayedOlderResultDoesNotReplaceTheKeptCurrentResult() {
+        when(exercises.findByIdElseThrow(1L)).thenReturn(stale);
+        try (var writer = saves.reserveWrite(1L)) {
+            // The result of the current heads arrives first, a delayed result of older revisions afterwards, both while the writer holds the boundary.
+            service.extractTestCasesFromResultAndBroadcastUpdates(result(solutionHead.get(), testsHead.get(), "oldTest"), stale);
+            service.extractTestCasesFromResultAndBroadcastUpdates(result("old-solution", "old-tests", "generatedTest"), stale);
+            writer.verify();
+        }
+
+        service.replaySkippedTestCaseDiscovery(1L);
+
+        assertThat(old.isActive()).isTrue();
+        assertThat(generated.isActive()).isFalse();
+        verify(cases, times(1)).saveAll(any());
+    }
+
+    @org.junit.jupiter.api.Test
+    void aResultKeptAfterTheWriterReplayedIsDiscoveredWithoutAnotherRelease() {
+        // The writer holds the boundary when the result asks to synchronize, but releases it and replays the empty map before the result is kept.
+        HyperionExerciseMutationApi api = mock(HyperionExerciseMutationApi.class);
+        when(api.isCoordinationEnabled()).thenReturn(true);
+        when(api.isSaveInProgress(1L)).thenReturn(false);
+        AtomicBoolean held = new AtomicBoolean(true);
+        when(api.synchronizeTestCases(eq(1L), anyString(), anyString(), anyBoolean(), any()))
+                .thenAnswer(call -> !held.getAndSet(false) && call.getArgument(4, BooleanSupplier.class).getAsBoolean());
+        when(exercises.findByIdElseThrow(1L)).thenReturn(stale);
+        var coordinated = new ProgrammingExerciseFeedbackCreationService(cases, mock(WebsocketMessagingService.class), tasks, exercises,
+                mock(StaticCodeAnalysisCategoryRepository.class), mock(FeedbackMessageService.class), Optional.of(api), git, configs, new LocalDataProviderService(), "main");
+
+        coordinated.extractTestCasesFromResultAndBroadcastUpdates(result(solutionHead.get(), testsHead.get(), "oldTest"), stale);
+
+        assertThat(old.isActive()).isTrue();
+        assertThat(generated.isActive()).isFalse();
+        verify(cases, times(1)).saveAll(any());
+    }
+
+    @org.junit.jupiter.api.Test
+    void replayComparesTheRevisionsAlsoIfTheExerciseWasReleasedMeanwhile() {
+        when(exercises.findByIdElseThrow(1L)).thenReturn(stale);
+        try (var writer = saves.reserveWrite(1L)) {
+            service.extractTestCasesFromResultAndBroadcastUpdates(result("old-solution", "old-tests", "oldTest"), stale);
+            writer.verify();
+        }
+        stale.setReleaseDate(ZonedDateTime.now().minusMinutes(1));
 
         service.replaySkippedTestCaseDiscovery(1L);
 
