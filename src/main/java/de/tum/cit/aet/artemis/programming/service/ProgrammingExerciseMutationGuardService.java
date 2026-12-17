@@ -89,7 +89,10 @@ public class ProgrammingExerciseMutationGuardService {
     public void afterExternalMutation(long exerciseId, Runnable action) {
         HeldLeases held = HELD.get().get(exerciseId);
         if (held == null) {
-            HELD.remove();
+            // The leases of other exercises stay tracked; only a map that holds none is removed.
+            if (HELD.get().isEmpty()) {
+                HELD.remove();
+            }
             action.run();
             return;
         }
