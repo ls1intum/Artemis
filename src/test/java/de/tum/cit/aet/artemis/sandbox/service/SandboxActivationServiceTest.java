@@ -2,7 +2,6 @@ package de.tum.cit.aet.artemis.sandbox.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
-import static org.junit.jupiter.api.Assertions.assertTimeout;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
@@ -61,6 +60,7 @@ import org.eclipse.jgit.treewalk.TreeWalk;
 import org.eclipse.jgit.util.FS;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
@@ -945,7 +945,8 @@ class SandboxActivationServiceTest {
     }
 
     @Test
-    void restoresTheStateOfATestMethodWhoseQualifiedMemberTypeAHelperReachesThroughManySharedInterfacesInLinearTime() {
+    @Timeout(60)
+    void restoresTheStateOfATestMethodWhoseQualifiedMemberTypeAHelperReachesThroughManySharedInterfacesInLinearTime() throws Exception {
         // Each layer has two interfaces that both extend the two below, so Imports reaches the bottom through 2^30 paths; the bottom one extends a type of
         // the JDK, so the member types of Imports are unknown and the key describes its supertypes, each once.
         Map<String, String> layers = new HashMap<>();
@@ -958,7 +959,7 @@ class SandboxActivationServiceTest {
         }
         layers.put("Imports", "public class Imports implements Layer30A, Layer30B {\n}\n");
 
-        assertTimeout(Duration.ofSeconds(60), () -> assertRestoration("class SortingTest {", "void sorts(Imports.Value value)", "SortingTest {", "SortingTest {", true, layers));
+        assertRestoration("class SortingTest {", "void sorts(Imports.Value value)", "SortingTest {", "SortingTest {", true, layers);
     }
 
     @Test
