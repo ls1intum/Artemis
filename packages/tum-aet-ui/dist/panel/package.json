@@ -1,8 +1,0 @@
-{
-  "name": "@tumaet/ui-angular/panel",
-  "main": "../fesm2022/tumaet-ui-angular-panel.mjs",
-  "module": "../fesm2022/tumaet-ui-angular-panel.mjs",
-  "types": "../types/tumaet-ui-angular-panel.d.ts",
-  "typings": "../types/tumaet-ui-angular-panel.d.ts",
-  "sideEffects": false
-}

@@ -1,8 +1,0 @@
-{
-  "name": "@tumaet/ui-angular/icon-field",
-  "main": "../fesm2022/tumaet-ui-angular-icon-field.mjs",
-  "module": "../fesm2022/tumaet-ui-angular-icon-field.mjs",
-  "types": "../types/tumaet-ui-angular-icon-field.d.ts",
-  "typings": "../types/tumaet-ui-angular-icon-field.d.ts",
-  "sideEffects": false
-}

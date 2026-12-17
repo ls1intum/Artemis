@@ -1,2 +1,0 @@
-import { n as TumAetUiMultiSelectSize, r as TumAetUiMultiSelectVariant, t as TumAetUiMultiSelectComponent } from "./index-BB2ECOPz.js";
-export { TumAetUiMultiSelectComponent, type TumAetUiMultiSelectSize, type TumAetUiMultiSelectVariant };

@@ -1,8 +1,0 @@
-{
-  "name": "@tumaet/ui-angular/input",
-  "main": "../fesm2022/tumaet-ui-angular-input.mjs",
-  "module": "../fesm2022/tumaet-ui-angular-input.mjs",
-  "types": "../types/tumaet-ui-angular-input.d.ts",
-  "typings": "../types/tumaet-ui-angular-input.d.ts",
-  "sideEffects": false
-}

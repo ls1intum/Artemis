@@ -1,8 +1,0 @@
-{
-  "name": "@tumaet/ui-angular/empty-state",
-  "main": "../fesm2022/tumaet-ui-angular-empty-state.mjs",
-  "module": "../fesm2022/tumaet-ui-angular-empty-state.mjs",
-  "types": "../types/tumaet-ui-angular-empty-state.d.ts",
-  "typings": "../types/tumaet-ui-angular-empty-state.d.ts",
-  "sideEffects": false
-}

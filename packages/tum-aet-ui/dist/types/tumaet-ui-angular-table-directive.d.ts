@@ -1,2 +1,0 @@
-import { a as TumAetUiTableSortableColumnComponent, i as TumAetUiTableSortEvent, n as TumAetUiTableDirective, r as TumAetUiTableSize, t as TumAetUiTableVirtualScrollComponent } from "./index-B-EnFjIY.js";
-export { TumAetUiTableDirective, type TumAetUiTableSize, type TumAetUiTableSortEvent, TumAetUiTableSortableColumnComponent, TumAetUiTableVirtualScrollComponent };

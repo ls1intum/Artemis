@@ -1,8 +1,0 @@
-{
-  "name": "@tumaet/ui-angular/paginator",
-  "main": "../fesm2022/tumaet-ui-angular-paginator.mjs",
-  "module": "../fesm2022/tumaet-ui-angular-paginator.mjs",
-  "types": "../types/tumaet-ui-angular-paginator.d.ts",
-  "typings": "../types/tumaet-ui-angular-paginator.d.ts",
-  "sideEffects": false
-}

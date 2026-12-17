@@ -1,8 +1,0 @@
-{
-  "name": "@tumaet/ui-angular/confirm-dialog",
-  "main": "../fesm2022/tumaet-ui-angular-confirm-dialog.mjs",
-  "module": "../fesm2022/tumaet-ui-angular-confirm-dialog.mjs",
-  "types": "../types/tumaet-ui-angular-confirm-dialog.d.ts",
-  "typings": "../types/tumaet-ui-angular-confirm-dialog.d.ts",
-  "sideEffects": false
-}

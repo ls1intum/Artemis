@@ -1,8 +1,0 @@
-{
-  "name": "@tumaet/ui-angular/progress-bar",
-  "main": "../fesm2022/tumaet-ui-angular-progress-bar.mjs",
-  "module": "../fesm2022/tumaet-ui-angular-progress-bar.mjs",
-  "types": "../types/tumaet-ui-angular-progress-bar.d.ts",
-  "typings": "../types/tumaet-ui-angular-progress-bar.d.ts",
-  "sideEffects": false
-}

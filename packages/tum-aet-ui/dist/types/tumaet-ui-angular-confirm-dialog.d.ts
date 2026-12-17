@@ -1,2 +1,0 @@
-import { n as TumAetUiConfirmationRequest, r as TumAetUiConfirmationService, t as TumAetUiConfirmDialogComponent } from "./index-DHImJHeI.js";
-export { TumAetUiConfirmDialogComponent, type TumAetUiConfirmationRequest, TumAetUiConfirmationService };

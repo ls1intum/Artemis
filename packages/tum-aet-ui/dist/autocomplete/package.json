@@ -1,8 +1,0 @@
-{
-  "name": "@tumaet/ui-angular/autocomplete",
-  "main": "../fesm2022/tumaet-ui-angular-autocomplete.mjs",
-  "module": "../fesm2022/tumaet-ui-angular-autocomplete.mjs",
-  "types": "../types/tumaet-ui-angular-autocomplete.d.ts",
-  "typings": "../types/tumaet-ui-angular-autocomplete.d.ts",
-  "sideEffects": false
-}

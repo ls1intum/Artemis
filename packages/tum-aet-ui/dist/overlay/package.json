@@ -1,8 +1,0 @@
-{
-  "name": "@tumaet/ui-angular/overlay",
-  "main": "../fesm2022/tumaet-ui-angular-overlay.mjs",
-  "module": "../fesm2022/tumaet-ui-angular-overlay.mjs",
-  "types": "../types/tumaet-ui-angular-overlay.d.ts",
-  "typings": "../types/tumaet-ui-angular-overlay.d.ts",
-  "sideEffects": false
-}

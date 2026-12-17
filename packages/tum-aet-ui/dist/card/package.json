@@ -1,8 +1,0 @@
-{
-  "name": "@tumaet/ui-angular/card",
-  "main": "../fesm2022/tumaet-ui-angular-card.mjs",
-  "module": "../fesm2022/tumaet-ui-angular-card.mjs",
-  "types": "../types/tumaet-ui-angular-card.d.ts",
-  "typings": "../types/tumaet-ui-angular-card.d.ts",
-  "sideEffects": false
-}

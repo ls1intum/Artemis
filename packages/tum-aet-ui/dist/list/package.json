@@ -1,8 +1,0 @@
-{
-  "name": "@tumaet/ui-angular/list",
-  "main": "../fesm2022/tumaet-ui-angular-list.mjs",
-  "module": "../fesm2022/tumaet-ui-angular-list.mjs",
-  "types": "../types/tumaet-ui-angular-list.d.ts",
-  "typings": "../types/tumaet-ui-angular-list.d.ts",
-  "sideEffects": false
-}

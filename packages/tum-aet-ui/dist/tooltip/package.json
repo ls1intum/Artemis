@@ -1,8 +1,0 @@
-{
-  "name": "@tumaet/ui-angular/tooltip",
-  "main": "../fesm2022/tumaet-ui-angular-tooltip.mjs",
-  "module": "../fesm2022/tumaet-ui-angular-tooltip.mjs",
-  "types": "../types/tumaet-ui-angular-tooltip.d.ts",
-  "typings": "../types/tumaet-ui-angular-tooltip.d.ts",
-  "sideEffects": false
-}

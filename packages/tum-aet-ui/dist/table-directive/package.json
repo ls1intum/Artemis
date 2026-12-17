@@ -1,8 +1,0 @@
-{
-  "name": "@tumaet/ui-angular/table-directive",
-  "main": "../fesm2022/tumaet-ui-angular-table-directive.mjs",
-  "module": "../fesm2022/tumaet-ui-angular-table-directive.mjs",
-  "types": "../types/tumaet-ui-angular-table-directive.d.ts",
-  "typings": "../types/tumaet-ui-angular-table-directive.d.ts",
-  "sideEffects": false
-}

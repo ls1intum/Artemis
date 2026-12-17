@@ -1,8 +1,0 @@
-{
-  "name": "@tumaet/ui-angular/splitter",
-  "main": "../fesm2022/tumaet-ui-angular-splitter.mjs",
-  "module": "../fesm2022/tumaet-ui-angular-splitter.mjs",
-  "types": "../types/tumaet-ui-angular-splitter.d.ts",
-  "typings": "../types/tumaet-ui-angular-splitter.d.ts",
-  "sideEffects": false
-}

@@ -1,8 +1,0 @@
-{
-  "name": "@tumaet/ui-angular/dialog",
-  "main": "../fesm2022/tumaet-ui-angular-dialog.mjs",
-  "module": "../fesm2022/tumaet-ui-angular-dialog.mjs",
-  "types": "../types/tumaet-ui-angular-dialog.d.ts",
-  "typings": "../types/tumaet-ui-angular-dialog.d.ts",
-  "sideEffects": false
-}
