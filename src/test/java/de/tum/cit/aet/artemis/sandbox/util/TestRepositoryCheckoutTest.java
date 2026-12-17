@@ -266,6 +266,43 @@ class TestRepositoryCheckoutTest {
     }
 
     @Test
+    void aNameReachedThroughAMemberTypeDependsOnTheSupertypesItsDeclarationNames() throws IOException {
+        // Holder.Outer extends Base, which inherits Value from First or from Second, so changing the superclass of Base makes the method another one.
+        writeSource("test/de/example/Holder.java", "package de.example;\n\nclass Holder {\n    static class Outer extends Base {\n    }\n}\n");
+        writeSource("test/de/example/First.java", "package de.example;\n\nclass First {\n    static class Value {\n    }\n}\n");
+        writeSource("test/de/example/Second.java", "package de.example;\n\nclass Second {\n    static class Value {\n    }\n}\n");
+        writeSource("test/de/example/Base.java", "package de.example;\n\nclass Base extends First {\n}\n");
+        String test = """
+                package de.example;
+
+                import org.junit.jupiter.api.Test;
+
+                import de.tum.cit.ase.ares.api.Policy;
+
+                @de.tum.cit.ase.ares.api.jupiter.Public
+                @Policy(value = "SecurityPolicy.yaml")
+                class SortingTest {
+                    %s
+                    @Test
+                    void sorts(Holder.Outer.Value value) {
+                    }
+                }
+                """;
+        writeSource("test/de/example/SortingTest.java", test.formatted("@Policy(activated = false)"));
+        Map<String, Boolean> states = TestRepositoryFiles.annotationStates(Map.of("test/de/example/SortingTest.java", test.formatted("@Policy(activated = false)"),
+                "test/de/example/Holder.java", Files.readString(root.resolve("test/de/example/Holder.java")), "test/de/example/First.java",
+                Files.readString(root.resolve("test/de/example/First.java")), "test/de/example/Second.java", Files.readString(root.resolve("test/de/example/Second.java")),
+                "test/de/example/Base.java", Files.readString(root.resolve("test/de/example/Base.java"))));
+        // The class is switched off and on again after Base changed, and the method, whose Value is now another type, gets the active annotation.
+        writeSource("test/de/example/Base.java", "package de.example;\n\nclass Base extends Second {\n}\n");
+        writeSource("test/de/example/SortingTest.java", test.formatted("@Policy"));
+
+        TestRepositoryCheckout.setPolicyAnnotationsActive(root, (testClass, method) -> states.getOrDefault(TestRepositoryFiles.annotationKey(testClass, method), true));
+
+        assertThat(Files.readString(root.resolve("test/de/example/SortingTest.java"))).contains("@Policy\n").doesNotContain("activated = false");
+    }
+
+    @Test
     void reportsThePartsOfAresTheTestsUseBesidesTheSandbox() throws IOException {
         writeBuildFile();
         writeSource(TestRepositoryFiles.POLICY_FILE_NAME, POLICY);
