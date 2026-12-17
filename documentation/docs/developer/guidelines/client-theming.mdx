@@ -207,8 +207,9 @@ foreground. Use the theme's paired contrast token instead of selecting a text co
 
 ### Change the global button palette
 
-Edit the **Button palette** blocks in `packages/tum-aet-ui/themes.css`. The light and dark blocks
-are the source of truth for button colors. Every severity has three paired properties:
+The **Button palette** blocks of the package theme are the source of truth for button colors. They live in the
+[TUM AET UI repository](https://github.com/ls1intum/tum-aet-ui-angular), so a change of the defaults is a change of
+the kit, which reaches Artemis with a [version update](/developer/guidelines/tum-aet-ui-kit#updating-the-version). Every severity has three paired properties:
 
 | Property                                   | Used by                                   |
 | ------------------------------------------ | ----------------------------------------- |
@@ -252,12 +253,11 @@ same size, spacing, radius, and typography. Do not attach `tumAetUiButton` to an
 by an Angular component: the directive also renders a component. Attribute-selector adapters use
 the package's `tumAetUiButtonClasses()` helper on their existing native host instead.
 
-The **Actions / Button / Palette** Storybook story compares all families and variants. Its browser
-tests verify text contrast in both themes and that button-only overrides leave status colors alone.
-Run `pnpm --dir packages/tum-aet-ui run storybook:build` followed by
-`pnpm --dir packages/tum-aet-ui exec playwright test --config .storybook/playwright.config.ts button-palette.spec.ts`
-after editing the palette. Check the real affected pages, including hover/focus, disabled/loading,
-colored selected rows, and narrow layouts, before merging.
+The story **Actions / Button / Palette** of the [component reference](/developer/tum-aet-ui-reference) compares all
+families and variants; the kit repository tests its text contrast in both themes. For the Artemis overrides,
+`config/eslint/rules/tum-aet-ui-integration.spec.mjs` checks the readability of the filled, alert and tinted state
+colors of both themes. Check the real affected pages, including hover/focus, disabled/loading, colored selected rows,
+and narrow layouts, before merging.
 
 ### Automated button checks
 
