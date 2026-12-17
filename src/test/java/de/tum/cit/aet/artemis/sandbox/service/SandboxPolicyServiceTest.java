@@ -1042,6 +1042,20 @@ class SandboxPolicyServiceTest {
     }
 
     @Test
+    void namesTheProblemOfAnAssignmentThatTheCommitWouldRefuseToRewriteButStillShowsThePolicy() throws Exception {
+        SandboxPoliciesDTO loaded = policyService.getPolicies(exercise());
+        SandboxPolicyChangeDTO change = change(loaded, edited(withFiles(loadedPolicy(loaded), List.of(LOGS)), List.of("de.example.SortingTest#missing", "de.example.StressTest")));
+
+        SandboxPolicyPreviewDTO preview = policyService.preview(exercise(), change);
+
+        // The policy still shows, e.g. in the preview of one policy while the change is being edited, but the review cannot save the change as it is.
+        assertThat(preview.files()).extracting(SandboxPolicyPreviewDTO.FileDTO::path).containsExactly(TestRepositoryFiles.POLICY_FILE_NAME);
+        assertThat(preview.assignmentProblem()).contains("de.example.SortingTest#missing");
+        assertThatExceptionOfType(BadRequestAlertException.class).isThrownBy(() -> policyService.save(exercise(), change, user));
+        assertThat(policyService.preview(exercise(), change(loaded, edited(withFiles(loadedPolicy(loaded), List.of(LOGS)), BOTH_CLASSES))).assignmentProblem()).isNull();
+    }
+
+    @Test
     void refusesSplittingAClassWhereAMemberTypeNamedDeShadowsThePackageOfTheNewMethodAnnotation() throws Exception {
         // Inside the class, de of @de.tum.cit.ase.ares.api.Policy would refer to the member type, so the split source would not compile.
         String withMemberType = SORTING_TEST.replace("    @Test\n    void testMergeSort() {\n    }",

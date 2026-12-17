@@ -10538,6 +10538,7 @@ components:
         problems:
           type: array
           items: {type: string}
+        assignmentProblem: {type: string}
     SandboxPolicyPreviewFile:
       type: object
       properties:
