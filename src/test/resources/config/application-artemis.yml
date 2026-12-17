@@ -118,6 +118,8 @@ artemis:
             llm-preset: testgeneration
     deimos:
         llm-preset: testchat
+    metis:
+        llm-preset: testchat
     apollon:
         enabled: true
         conversion-service-url: http://localhost:8080
