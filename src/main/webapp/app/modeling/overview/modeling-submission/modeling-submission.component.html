@@ -151,8 +151,8 @@
                                                                     <jhi-general-feedback [feedbacks]="unreferencedFeedback" [course]="course()" [separated]="true" />
                                                                 }
                                                             }
-                                                            <!-- In a course the exercise details panel asks for the rating; an exam summary has no such panel. -->
-                                                            @if (result() && isExamSummary()) {
+                                                            <!-- In a course the exercise details panel asks for the rating, but not for AI feedback; an exam summary has no such panel. -->
+                                                            @if (result() && (isExamSummary() || isAutomaticResult)) {
                                                                 <jhi-rating
                                                                     class="modeling-submission-feedback__rating"
                                                                     [result]="result()"

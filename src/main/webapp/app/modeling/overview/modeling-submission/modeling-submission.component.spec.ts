@@ -404,6 +404,31 @@ describe('ModelingSubmissionComponent', () => {
         expect(comp.submission()).toEqual(submission);
     });
 
+    it.each([
+        { assessmentType: AssessmentType.AUTOMATIC_ATHENA, offered: true },
+        { assessmentType: AssessmentType.MANUAL, offered: false },
+    ])('should offer the rating of a $assessmentType result in a course next to the feedback: $offered', ({ assessmentType, offered }) => {
+        createModelingSubmissionComponent({ params: of({ courseId: 5, exerciseId: 22, participationId: 1, submissionId: 20, resultId: 99 }) } as any as ActivatedRoute);
+        const modelingExercise = new ModelingExercise(UMLDiagramType.ClassDiagram, undefined, undefined);
+        const participation = new StudentParticipation();
+        participation.exercise = modelingExercise;
+        participation.id = 1;
+        const submission = new ModelingSubmission();
+        submission.id = 20;
+        submission.submitted = true;
+        submission.participation = participation;
+        const feedback = { id: 1, type: FeedbackType.MANUAL_UNREFERENCED, detailText: 'Add a multiplicity.', credits: 1 } as Feedback;
+        submission.results = [{ id: 99, completionDate: dayjs(), assessmentType, successful: true, feedbacks: [feedback] } as Result];
+        vi.spyOn(service, 'getSubmissionsWithResultsForParticipation').mockReturnValue(of([submission]));
+        vi.spyOn(service, 'getLatestSubmissionForModelingEditor').mockReturnValue(of(submission));
+
+        fixture.detectChanges();
+
+        expect(comp.result()?.id).toBe(99);
+        expect(fixture.nativeElement.querySelector('jhi-modeling-assessment')).not.toBeNull();
+        expect(fixture.nativeElement.querySelector('jhi-rating') !== null).toBe(offered);
+    });
+
     it('should initialize with submissionId and resultId (Feedback View with specific result)', () => {
         const route = {
             params: of({ courseId: 5, exerciseId: 22, participationId: 1, submissionId: 20, resultId: 99 }),
