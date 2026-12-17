@@ -168,6 +168,22 @@ final class JdkTypes {
      *         none, if it is not public and static, or if several supertypes provide one
      */
     static Optional<String> staticMember(String qualifiedType, String simpleName) {
+        return importedMember(qualifiedType, simpleName, true);
+    }
+
+    /**
+     * The member type of a type of the JDK that an import on demand of the type, e.g. {@code import java.util.Map.*;}, provides (JLS 7.5.2): its public member
+     * type of the name, also one it inherits, as for {@link #staticMember}, but also one that is not static.
+     *
+     * @param qualifiedType a public type of the JDK, see {@link #isType}
+     * @return the canonical name of the member type, named by the type that declares it, e.g. {@code java.util.Map.Entry}; empty if there is none, if it
+     *         is not public, or if several supertypes provide one
+     */
+    static Optional<String> publicMember(String qualifiedType, String simpleName) {
+        return importedMember(qualifiedType, simpleName, false);
+    }
+
+    private static Optional<String> importedMember(String qualifiedType, String simpleName, boolean staticImport) {
         try {
             Optional<Class<?>> loaded = load(qualifiedType);
             if (loaded.isEmpty()) {
@@ -178,7 +194,7 @@ final class JdkTypes {
                 return Optional.empty();
             }
             Class<?> member = members.iterator().next();
-            boolean imported = Modifier.isStatic(member.getModifiers()) && Modifier.isPublic(member.getModifiers());
+            boolean imported = (!staticImport || Modifier.isStatic(member.getModifiers())) && Modifier.isPublic(member.getModifiers());
             return imported ? Optional.ofNullable(member.getCanonicalName()) : Optional.empty();
         }
         catch (LinkageError | SecurityException _) {

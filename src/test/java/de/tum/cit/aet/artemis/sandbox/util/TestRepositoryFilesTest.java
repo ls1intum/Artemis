@@ -985,6 +985,18 @@ class TestRepositoryFilesTest {
     }
 
     @Test
+    void aClassThatExtendsANestedClassIsNotSupported() throws IOException {
+        writeBuildFile();
+        writeTestClass("test/de/example/SortingTest.java", "de.example", "SortingTest");
+        // Middle inherits the tests of SortingTest, and Leaf inherits them through Middle, whose supertypes Artemis does not read.
+        writeSource("test/de/example/Bridge.java", "package de.example;\n\nclass Bridge {\n    static class Middle extends SortingTest {\n    }\n}\n");
+        writeSource("test/de/example/Leaf.java", "package de.example;\n\nclass Leaf extends Bridge.Middle {\n}\n");
+        writeSource("SecurityPolicy.yaml", POLICY);
+
+        assertUnsupported(UnsupportedReasonType.NESTED_SUPERCLASS, "de.example.Leaf");
+    }
+
+    @Test
     @Timeout(value = 5, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
     void evaluatesALongChainOfTestClassesQuickly() throws IOException {
         // Each class is visited once from its superclass, and the classes a test class extends are followed only up to the limit, not again in full for every

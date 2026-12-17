@@ -44,6 +44,49 @@ final class AresTestInheritance {
     }
 
     /**
+     * A class whose superclass is a nested class of the repository, e.g. {@code Bridge.Middle}, may inherit tests through it, which Artemis cannot follow,
+     * as it reads the supertypes of top-level types only. Like Java, the first candidate of the superclass that exists wins.
+     *
+     * @param typesByName the top-level types of the repository by their qualified name
+     * @param memberTypes the member types of the types of the repository
+     * @return the qualified names of the top-level types that extend a nested class of the repository, sorted
+     */
+    static List<String> extendingNestedClasses(Map<String, AresTestSources.TypeDeclaration> typesByName, MemberTypes memberTypes) {
+        List<String> extending = new ArrayList<>();
+        for (AresTestSources.TypeDeclaration type : typesByName.values()) {
+            for (String candidate : type.superclass()) {
+                if (typesByName.containsKey(candidate)) {
+                    break;
+                }
+                // A qualified name stays as it is written, e.g. Bridge.Middle, whose first name may be a type of the own package.
+                String inPackage = type.packageName().isEmpty() ? candidate : type.packageName() + "." + candidate;
+                if (isNestedType(candidate, typesByName, memberTypes) || isNestedType(inPackage, typesByName, memberTypes)) {
+                    extending.add(type.qualifiedName());
+                    break;
+                }
+            }
+        }
+        extending.sort(null);
+        return extending;
+    }
+
+    /**
+     * @return whether the name names a member type of a top-level type of the repository, e.g. {@code de.example.Bridge.Middle}; also one whose member
+     *         types are unknown, which may have it
+     */
+    private static boolean isNestedType(String qualifiedName, Map<String, AresTestSources.TypeDeclaration> typesByName, MemberTypes memberTypes) {
+        for (int dot = qualifiedName.lastIndexOf('.'); dot > 0; dot = qualifiedName.lastIndexOf('.', dot - 1)) {
+            String enclosing = qualifiedName.substring(0, dot);
+            if (typesByName.containsKey(enclosing)) {
+                int end = qualifiedName.indexOf('.', dot + 1);
+                String member = qualifiedName.substring(dot + 1, end < 0 ? qualifiedName.length() : end);
+                return !memberTypes.knowsMember(enclosing, member) || memberTypes.qualifiedMember(enclosing, member).isPresent();
+            }
+        }
+        return false;
+    }
+
+    /**
      * A method annotation that Ares applies to a test the class runs.
      *
      * @param inherited whether the class inherits the test method from another test class instead of declaring it
@@ -181,6 +224,18 @@ final class AresTestInheritance {
         /** The length of the longest chain of supertypes of each type read so far, by its qualified name. */
         private final Map<String, Integer> heights = new HashMap<>();
 
+        /** The simple names of the member types in scope in each type asked for so far, by its qualified name, see {@link #inScope}. */
+        private final Map<String, Optional<Set<String>>> namesInScope = new HashMap<>();
+
+        /** The qualified names of the member types in scope in each type asked for so far, by its qualified name, see {@link #qualifiedInScope}. */
+        private final Map<String, Optional<Map<String, String>>> qualifiedNamesInScope = new HashMap<>();
+
+        /** The member types in scope in each type asked for so far by their simple names, by the qualified name of the type, see {@link #staticallyImported}. */
+        private final Map<String, Optional<Map<String, List<InheritedMemberType>>>> membersByName = new HashMap<>();
+
+        /** The simple names of the member types each type asked for so far declares itself, by its qualified name. */
+        private final Map<String, Set<String>> ownMemberNames = new HashMap<>();
+
         /**
          * @param types the top-level types of the repository, by their qualified names
          */
@@ -195,7 +250,11 @@ final class AresTestInheritance {
          *         {@link #MAX_HIERARCHY_DEPTH}
          */
         Optional<Set<String>> inScope(AresTestSources.TypeDeclaration type) {
-            return resolve(type).map(memberTypes -> memberTypes.stream().map(InheritedMemberType::simpleName).collect(Collectors.toSet()));
+            if (!namesInScope.containsKey(type.qualifiedName())) {
+                namesInScope.put(type.qualifiedName(),
+                        resolve(type).map(memberTypes -> memberTypes.stream().map(InheritedMemberType::simpleName).collect(Collectors.toUnmodifiableSet())));
+            }
+            return namesInScope.get(type.qualifiedName());
         }
 
         /**
@@ -205,6 +264,14 @@ final class AresTestInheritance {
          *         several supertypes provide; empty where the member types are unknown, see {@link #inScope}
          */
         Optional<Map<String, String>> qualifiedInScope(AresTestSources.TypeDeclaration type) {
+            // Restoring the keys of a class asks for its member types once for each of its annotated methods, so they are read once per type.
+            if (!qualifiedNamesInScope.containsKey(type.qualifiedName())) {
+                qualifiedNamesInScope.put(type.qualifiedName(), readQualifiedInScope(type));
+            }
+            return qualifiedNamesInScope.get(type.qualifiedName());
+        }
+
+        private Optional<Map<String, String>> readQualifiedInScope(AresTestSources.TypeDeclaration type) {
             return resolve(type).map(memberTypes -> {
                 Map<String, Set<String>> declaringTypes = new HashMap<>();
                 memberTypes.forEach(memberType -> declaringTypes.computeIfAbsent(memberType.simpleName(), _ -> new HashSet<>()).add(memberType.declaringType()));
@@ -217,7 +284,7 @@ final class AresTestInheritance {
                         qualified.put(simpleName, declaring.iterator().next() + "." + simpleName);
                     }
                 });
-                return qualified;
+                return Map.copyOf(qualified);
             });
         }
 
@@ -238,7 +305,20 @@ final class AresTestInheritance {
          */
         boolean knowsMember(String qualifiedType, String simpleName) {
             AresTestSources.TypeDeclaration type = types.get(qualifiedType);
-            return type != null && (type.memberTypes().stream().anyMatch(memberType -> memberType.simpleName().equals(simpleName)) || resolve(type).isPresent());
+            return type != null && (ownMemberNamesOf(type).contains(simpleName) || resolve(type).isPresent());
+        }
+
+        /**
+         * @param type a top-level type of the repository
+         * @return whether the type declares a member type of the name itself
+         */
+        boolean declaresMember(AresTestSources.TypeDeclaration type, String simpleName) {
+            return ownMemberNamesOf(type).contains(simpleName);
+        }
+
+        private Set<String> ownMemberNamesOf(AresTestSources.TypeDeclaration type) {
+            return ownMemberNames.computeIfAbsent(type.qualifiedName(),
+                    _ -> type.memberTypes().stream().map(AresTestSources.MemberType::simpleName).collect(Collectors.toUnmodifiableSet()));
         }
 
         /**
@@ -284,14 +364,39 @@ final class AresTestInheritance {
          *         is ambiguous; empty if the type is no top-level type of the repository or its member types are unknown
          */
         Optional<Set<String>> staticallyImported(String qualifiedType, String simpleName, String importingPackage) {
+            return importedOnDemand(qualifiedType, simpleName, importingPackage, true);
+        }
+
+        /**
+         * The member types of the name that an import on demand of the type, e.g. {@code import de.example.Imports.*;}, provides to a file of the package, as
+         * Java does (JLS 7.5.2): like {@link #staticallyImported}, but also those that are not static.
+         *
+         * @param qualifiedType    a top-level type of the repository
+         * @param importingPackage the package of the file with the import
+         * @return the qualified names of the member types, named by the types that declare them; several if the import is ambiguous; empty if the type is
+         *         no top-level type of the repository or its member types are unknown
+         */
+        Optional<Set<String>> importedOnDemand(String qualifiedType, String simpleName, String importingPackage) {
+            return importedOnDemand(qualifiedType, simpleName, importingPackage, false);
+        }
+
+        private Optional<Set<String>> importedOnDemand(String qualifiedType, String simpleName, String importingPackage, boolean staticImport) {
             AresTestSources.TypeDeclaration type = types.get(qualifiedType);
-            return Optional.ofNullable(type).flatMap(this::resolve).map(memberTypes -> {
-                List<InheritedMemberType> named = memberTypes.stream().filter(memberType -> memberType.simpleName().equals(simpleName)).toList();
+            return Optional.ofNullable(type).flatMap(this::membersByNameOf).map(byName -> {
+                List<InheritedMemberType> named = byName.getOrDefault(simpleName, List.of());
                 boolean ownType = named.stream().anyMatch(memberType -> memberType.declaringType().equals(qualifiedType));
                 return named.stream().filter(memberType -> !ownType || memberType.declaringType().equals(qualifiedType)).filter(
-                        memberType -> memberType.staticType() && memberType.inheritable() && (memberType.publicType() || memberType.declaringPackage().equals(importingPackage)))
+                        memberType -> (!staticImport || memberType.staticType()) && memberType.inheritable() && (memberType.publicType() || memberType.declaringPackage().equals(importingPackage)))
                         .map(memberType -> memberType.declaringType() + "." + simpleName).collect(Collectors.toUnmodifiableSet());
             });
+        }
+
+        private Optional<Map<String, List<InheritedMemberType>>> membersByNameOf(AresTestSources.TypeDeclaration type) {
+            if (!membersByName.containsKey(type.qualifiedName())) {
+                membersByName.put(type.qualifiedName(),
+                        resolve(type).map(memberTypes -> Map.copyOf(memberTypes.stream().collect(Collectors.groupingBy(InheritedMemberType::simpleName)))));
+            }
+            return membersByName.get(type.qualifiedName());
         }
 
         /**
