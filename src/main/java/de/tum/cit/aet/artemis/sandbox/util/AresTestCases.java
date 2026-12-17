@@ -91,6 +91,9 @@ final class AresTestCases {
     /** Marks a simple type name in a {@link TestSignature} that may refer to a type of the package, of {@code java.lang} or of a wildcard import. */
     static final char UNRESOLVED_TYPE = '?';
 
+    /** Marks an unresolved bound of the header of a top-level type, e.g. {@code ?^Payload}, whose name no member type shadows, see {@link RestorationKeys}. */
+    static final char HEADER_TYPE = '^';
+
     /** Marks a parameter type that a single-type import resolves in {@link TestSignature#importMarkedText()}. */
     static final char IMPORT_MARK = '!';
 
@@ -435,16 +438,21 @@ final class AresTestCases {
         // The bounds of each scope, outermost first, so a type variable of a member type shadows one of the type around it, and one of the method both. A
         // bound is resolved in the scope that declares its type variable, so a method type variable does not shadow the one a class bound refers to.
         List<Map<String, String>> bounds = new ArrayList<>();
+        Set<Integer> headers = new HashSet<>();
         typeVariableScopes.around(declaration).forEach(scope -> {
             typeVariables.addAll(scope.names());
+            if (scope.topLevel()) {
+                headers.add(bounds.size());
+            }
             bounds.add(scope.bounds());
         });
         bounds.add(methodTypeParameterBounds(header));
+        Erasures erasures = new Erasures(index, bounds, headers, declaration, imported, typeVariables);
         Set<String> importedNames = new HashSet<>();
         UnaryOperator<String> resolve = simpleName -> {
             if (typeVariables.contains(simpleName)) {
                 // A type variable erases to its leftmost bound; a name that only may be a type variable stays unresolved.
-                return erasure(index, simpleName, bounds, declaration, imported, typeVariables, importedNames, false);
+                return erasures.of(simpleName, importedNames, false);
             }
             String resolved = importedType(index, simpleName, declaration, imported, typeVariables);
             if (resolved != null) {
@@ -456,7 +464,7 @@ final class AresTestCases {
         String text = method.group(1) + "(" + parameterTypes(parameters, names) + ")";
         UnaryOperator<String> markImports = simpleName -> {
             if (typeVariables.contains(simpleName)) {
-                return erasure(index, simpleName, bounds, declaration, imported, typeVariables, importedNames, true);
+                return erasures.of(simpleName, importedNames, true);
             }
             String resolved = resolve.apply(simpleName);
             return resolved != null ? IMPORT_MARK + simpleName + "=" + resolved + IMPORT_MARK : null;
@@ -562,45 +570,66 @@ final class AresTestCases {
     }
 
     /**
-     * The erasure of a type variable where the method at the offset is declared: its leftmost bound, qualified like a parameter type, or
-     * {@code java.lang.Object} without a bound. A bound that is another type variable is followed to its own bound in the scope that declares the bound, e.g.
-     * {@code Number} for {@code T} with {@code <U extends Number, T extends U>}, also if a method declares another {@code U}.
+     * The scopes of the type variables where a method is declared.
      *
-     * @param bounds      the bounds of the type variables of each scope around the method, the outermost first and the method last
-     * @param markImports whether a bound that a single-type import resolves is marked like in {@link TestSignature#importMarkedText()}
-     * @return the qualified erasure; a bound the file does not resolve, e.g. a type of the package, marked with {@link #UNRESOLVED_TYPE}; null for a name
-     *         that only may be a type variable, or for bounds that refer to each other
+     * @param bounds        the bounds of the type variables of each scope around the method, the outermost first and the method last
+     * @param headers       the scopes that the header of a top-level type declares, see {@link TypeVariableScopes.TypeVariableScope#topLevel()}
+     * @param offset        where the method is declared
+     * @param typeVariables the type variables in scope at the method
      */
-    private static @Nullable String erasure(JavaSourceIndex index, String typeVariable, List<Map<String, String>> bounds, int offset, Map<String, String> imported,
-            Set<String> typeVariables, Set<String> importedNames, boolean markImports) {
-        Set<String> followed = new HashSet<>();
-        String variable = typeVariable;
-        int scope = declaringScope(bounds, variable, bounds.size() - 1);
-        while (scope >= 0 && followed.add(scope + ":" + variable)) {
-            String bound = bounds.get(scope).get(variable);
-            if (bound.isEmpty()) {
-                return OBJECT;
-            }
-            int dot = bound.indexOf('.');
-            String firstName = dot < 0 ? bound : bound.substring(0, dot);
-            int boundScope = declaringScope(bounds, firstName, scope);
-            if (boundScope >= 0) {
-                variable = firstName;
-                scope = boundScope;
-                continue;
-            }
-            // The bound is read where it is declared: a type variable of an inner scope, e.g. of the method, does not shadow an import there.
-            Set<String> inScope = scope == bounds.size() - 1 ? typeVariables : variablesUpTo(bounds, scope);
-            String resolved = importedType(index, firstName, offset, imported, inScope);
-            if (resolved != null) {
-                importedNames.add(firstName);
+    private record Erasures(JavaSourceIndex index, List<Map<String, String>> bounds, Set<Integer> headers, int offset, Map<String, String> imported, Set<String> typeVariables) {
+
+        /**
+         * The erasure of a type variable where the method is declared: its leftmost bound, qualified like a parameter type, or {@code java.lang.Object}
+         * without a bound. A bound that is another type variable is followed to its own bound in the scope that declares the bound, e.g. {@code Number} for
+         * {@code T} with {@code <U extends Number, T extends U>}, also if a method declares another {@code U}. A bound in the header of a top-level type is read
+         * without member types, which are not in scope there: it names the type of its import unmarked, or else is marked with {@link #HEADER_TYPE} in the marked text.
+         *
+         * @param markImports whether a bound that a single-type import resolves is marked like in {@link TestSignature#importMarkedText()}
+         * @return the qualified erasure; a bound the file does not resolve, e.g. a type of the package, marked with {@link #UNRESOLVED_TYPE}; null for a name
+         *         that only may be a type variable, or for bounds that refer to each other
+         */
+        @Nullable
+        String of(String typeVariable, Set<String> importedNames, boolean markImports) {
+            Set<String> followed = new HashSet<>();
+            String variable = typeVariable;
+            int scope = declaringScope(bounds, variable, bounds.size() - 1);
+            while (scope >= 0 && followed.add(scope + ":" + variable)) {
+                String bound = bounds.get(scope).get(variable);
+                if (bound.isEmpty()) {
+                    return OBJECT;
+                }
+                int dot = bound.indexOf('.');
+                String firstName = dot < 0 ? bound : bound.substring(0, dot);
+                int boundScope = declaringScope(bounds, firstName, scope);
+                if (boundScope >= 0) {
+                    variable = firstName;
+                    scope = boundScope;
+                    continue;
+                }
+                // The bound is read where it is declared: a type variable of an inner scope, e.g. of the method, does not shadow an import there.
+                Set<String> inScope = scope == bounds.size() - 1 ? typeVariables : variablesUpTo(bounds, scope);
+                boolean header = headers.contains(scope);
+                // No type the file declares is in scope in the header of a top-level type, so the import holds there and its name is no member type.
+                String resolved = header ? inScope.contains(firstName) ? null : imported.get(firstName) : importedType(index, firstName, offset, imported, inScope);
                 String rest = bound.substring(firstName.length());
-                return markImports ? IMPORT_MARK + firstName + "=" + resolved + IMPORT_MARK + rest : resolved + rest;
+                if (resolved != null && header) {
+                    return resolved + rest;
+                }
+                if (resolved != null) {
+                    importedNames.add(firstName);
+                    return markImports ? IMPORT_MARK + firstName + "=" + resolved + IMPORT_MARK + rest : resolved + rest;
+                }
+                if (header) {
+                    // A package name stays as it is written; another name, e.g. Number of java.lang or a type of the package, is resolved without member types.
+                    return dot >= 0 && Character.isLowerCase(firstName.charAt(0)) && !inScope.contains(firstName) ? bound
+                            : UNRESOLVED_TYPE + (markImports ? String.valueOf(HEADER_TYPE) : "") + bound;
+                }
+                // A bound the file does not resolve, e.g. Number of java.lang or a type of the package, stays marked as such, so the erasure still names it.
+                return dot >= 0 && isPackageName(index, firstName, offset, inScope, importedNames) ? bound : UNRESOLVED_TYPE + bound;
             }
-            // A bound the file does not resolve, e.g. Number of java.lang or a type of the package, stays marked as such, so the erasure still names it.
-            return dot >= 0 && isPackageName(index, firstName, offset, inScope, importedNames) ? bound : UNRESOLVED_TYPE + bound;
+            return null;
         }
-        return null;
     }
 
     /** @return the type variables that the scopes up to the given one declare */
