@@ -367,7 +367,8 @@ public final class PolicyAssignments {
     /**
      * The source of a test class with the annotations it should have, see {@link AresPolicyAnnotations#assign}.
      *
-     * @throws de.tum.cit.aet.artemis.core.exception.BadRequestAlertException naming the test class, if its {@code withinPath} cannot be copied to a method, or
+     * @throws de.tum.cit.aet.artemis.core.exception.BadRequestAlertException naming the test class, if its {@code withinPath} cannot be copied to a method, if a
+     *                                                                            type named {@code de} shadows the package of a new method annotation, or
      *                                                                            if the rewritten source would be larger than the readers read
      */
     static String assigned(TestClass testClass, String content, AresTestSources.RepositoryTypes repositoryTypes) {
@@ -378,6 +379,9 @@ public final class PolicyAssignments {
         }
         catch (AresPolicyAnnotations.UncopyableWithinPathException e) {
             throw PolicyChangeRules.withinPathNotCopyable(testClass.qualifiedName());
+        }
+        catch (AresPolicyAnnotations.ShadowedAresPackageException e) {
+            throw PolicyChangeRules.aresPackageShadowed(testClass.qualifiedName());
         }
         // A source above the limit would be skipped by the readers, so the policy it uses would seem unused and the source could no longer be rewritten.
         if (!rewritten.equals(content) && rewritten.getBytes(StandardCharsets.UTF_8).length > TestRepositoryFiles.MAX_SOURCE_SIZE) {
