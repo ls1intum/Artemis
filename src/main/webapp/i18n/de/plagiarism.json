@@ -73,7 +73,7 @@
                     "title": "Plagiatsvergleiche aufräumen",
                     "question": "Bist du sicher, dass du alle unbenutzten Plagiatsvergleiche löschen willst? Dies kann nicht rückgängig gemacht werden.",
                     "deleteAll": "Lösche alle Plagiatsvergleiche",
-                    "warning": "Es werden ALLE Plagiatsvergleiche gelöscht, einschließlich des Ergebnisses der Plagiatskontrolle und der Statistiken.",
+                    "warning": "Alle Plagiatsvergleiche und Prüfergebnisse dieser Aufgabe werden gelöscht, auch die Vergleiche in bestehenden Plagiatsfällen. Die Fälle selbst, ihre Nachrichten und Urteile bleiben erhalten.",
                     "submit": "Aufräumen"
                 }
             },

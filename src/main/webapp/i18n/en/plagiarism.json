@@ -73,7 +73,7 @@
                     "title": "Clean up plagiarism comparisons",
                     "question": "Are you sure that you want to delete all unused plagiarism comparisons? This cannot be undone.",
                     "deleteAll": "Delete all plagiarism comparisons",
-                    "warning": "ALL plagiarism cases will be deleted including the plagiarism result and run details.",
+                    "warning": "All plagiarism comparisons and check results of this exercise will be deleted, including the comparisons shown in existing plagiarism cases. The cases themselves, their messages and verdicts are kept.",
                     "submit": "Clean up"
                 }
             },
