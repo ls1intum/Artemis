@@ -12,6 +12,8 @@ import java.util.Set;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import de.tum.cit.aet.artemis.sandbox.domain.BuildFiles;
 import de.tum.cit.aet.artemis.sandbox.domain.PolicySuggestionAnswer.CommandAccess;
@@ -392,6 +394,28 @@ class PolicySuggestionChangesTest {
         Map<String, String> assignments = assignmentsAfter(built.change());
         assertThat(assignments).containsEntry(SORTING_TEST + "#sorts", POLICY_PATH).containsEntry(SORTING_TEST + "#sortsDates", "SecurityPolicy2.yaml")
                 .containsEntry(SORTING_TEST + "#reverses", "SecurityPolicy3.yaml");
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = { false, true })
+    void changesAClassWhoseTestCasesASubclassRunsOnlyAsAWhole(boolean ownTestCase) {
+        files.put("build.gradle", BUILD_FILE);
+        files.put(POLICY_PATH, policy(SORTING_TEST, "de.example.MoreSortingTest"));
+        // The subclass runs sorts and sortsManyElements with their annotations, so neither of them can get a policy of its own; it overrides reverses.
+        String reverses = ownTestCase ? testMethod("reverses") : "";
+        files.put(SORTING_SOURCE, testClass("SortingTest", POLICY_PATH, testMethod("sorts") + testMethod("sortsManyElements") + reverses));
+        files.put("test/de/example/MoreSortingTest.java",
+                testClass("MoreSortingTest extends SortingTest", POLICY_PATH, ownTestCase ? "\n    @Override\n    void reverses() {\n    }\n" : ""));
+
+        PolicySuggestionChanges.Built built = build(needs(SORTING_TEST + "#sorts", READ_INPUT));
+
+        assertThat(built.problems()).isEmpty();
+        // The change passes the checks of a save and keeps every test method with the class annotation, which the subclass runs.
+        Map<String, String> assignments = assignmentsAfter(built.change());
+        assertThat(assignments).containsKey(SORTING_TEST).doesNotContainKeys(SORTING_TEST + "#sorts", SORTING_TEST + "#sortsManyElements");
+        String path = assignments.get(SORTING_TEST);
+        assertThat(built.change().policies()).filteredOn(policy -> policy.document().policyPath().equals(path)).singleElement()
+                .satisfies(policy -> assertThat(policy.document().files()).containsExactly(READ_INPUT_PERMISSION));
     }
 
     @Test
