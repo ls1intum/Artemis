@@ -1024,10 +1024,13 @@ class SandboxPolicyServiceTest {
         String concurrentHead = pushedHead();
 
         // Releasing testBubbleSort would release testQuickSort as well, which the editor never showed.
-        assertThatExceptionOfType(ConflictException.class).isThrownBy(
-                () -> policyService.save(exercise(), change(loaded, edited(loadedPolicy(loaded), List.of("de.example.SortingTest#testMergeSort", "de.example.StressTest"))), user))
+        SandboxPolicyChangeDTO split = change(loaded, edited(loadedPolicy(loaded), List.of("de.example.SortingTest#testMergeSort", "de.example.StressTest")));
+        assertThatExceptionOfType(ConflictException.class).isThrownBy(() -> policyService.save(exercise(), split, user))
                 .satisfies(exception -> assertThat(exception.getErrorKey()).isEqualTo("sandboxPolicyChanged"));
         assertThat(pushedHead()).isEqualTo(concurrentHead);
+        // The review refuses it the same way, at the commit it previews, so it never offers to save it.
+        assertThatExceptionOfType(ConflictException.class).isThrownBy(() -> policyService.preview(exercise(), split))
+                .satisfies(exception -> assertThat(exception.getErrorKey()).isEqualTo("sandboxPolicyChanged"));
     }
 
     @Test
@@ -1534,24 +1537,28 @@ class SandboxPolicyServiceTest {
     }
 
     @Test
-    void admitsTheBuildsOfASaveOnlyOnceItReleasedTheLiveSaveBoundary() throws Exception {
+    void holdsTheLiveSaveBoundaryOnlyWhileItPushesAndCreatesTheVersionAndAdmitsTheBuildsAfterwards() throws Exception {
         when(mutationApi.isCoordinationEnabled()).thenReturn(true);
         when(mutationApi.claimExternalMutationSlot(1L)).thenReturn("save");
         SandboxPoliciesDTO loaded = policyService.getPolicies(exercise());
         SandboxPolicyChangeDTO change = change(loaded, edited(loadedPolicy(loaded), List.of("de.example.SortingTest")),
                 added(withTestClasses(loadedPolicy(loaded), "StressTests.yaml", List.of("de.example.StressTest")), List.of("de.example.StressTest")));
 
-        try (var _ = mutationGuard.claimExternalMutation(1L)) {
-            policyService.save(exercise(), change, user);
-            // The version is created while the save holds the boundary, which a competing writer could hold afterwards; a build result that arrived now would
-            // skip the discovery of its test cases.
-            verify(localVCPushProcessingService).createExerciseVersionOfPush(eq(pushedHead()), any(), eq(user));
-            verify(localVCPushProcessingService, never()).processNewPushWithoutVersion(anyString(), any(), any());
-        }
+        policyService.save(exercise(), change, user);
 
+        // The version is created while the save holds the boundary, which a competing writer could hold afterwards; a build result that arrived while it is
+        // held would skip the discovery of its test cases, so the builds are admitted only after its release.
+        String pushed = pushedHead();
         InOrder order = inOrder(mutationApi, localVCPushProcessingService);
+        order.verify(mutationApi).claimExternalMutationSlot(1L);
+        order.verify(localVCPushProcessingService).createExerciseVersionOfPush(eq(pushed), any(), eq(user));
         order.verify(mutationApi).clearExternalMutationSlot(1L, "save");
-        order.verify(localVCPushProcessingService).processNewPushWithoutVersion(eq(pushedHead()), any(), any());
+        order.verify(localVCPushProcessingService).processNewPushWithoutVersion(eq(pushed), any(), any());
+
+        // A retry of the processed change neither holds the boundary, during which a build result of the change would lose its test cases, nor builds again.
+        policyService.save(exercise(), change, user);
+        verify(mutationApi, times(1)).claimExternalMutationSlot(1L);
+        verify(localVCPushProcessingService, times(1)).processNewPushWithoutVersion(anyString(), any(), any());
     }
 
     @Test
@@ -1563,19 +1570,16 @@ class SandboxPolicyServiceTest {
                 added(withTestClasses(loadedPolicy(loaded), "StressTests.yaml", List.of("de.example.StressTest")), List.of("de.example.StressTest")));
         doThrow(new VersionControlException("Build trigger failed")).when(localVCPushProcessingService).processNewPushWithoutVersion(anyString(), any(), any());
 
-        // The release of the boundary reports the failed processing, like the save itself did before.
-        assertThatExceptionOfType(InternalServerErrorAlertException.class).isThrownBy(() -> {
-            try (var _ = mutationGuard.claimExternalMutation(1L)) {
-                policyService.save(exercise(), change, user);
-            }
-        }).satisfies(exception -> assertThat(exception.getErrorKey()).isEqualTo("sandboxProcessingFailed"));
+        // The release of the boundary runs the processing and reports its failure, like the save itself did before.
+        assertThatExceptionOfType(InternalServerErrorAlertException.class).isThrownBy(() -> policyService.save(exercise(), change, user))
+                .satisfies(exception -> assertThat(exception.getErrorKey()).isEqualTo("sandboxProcessingFailed"));
         String pushed = pushedHead();
 
         doNothing().when(localVCPushProcessingService).processNewPushWithoutVersion(anyString(), any(), any());
-        try (var _ = mutationGuard.claimExternalMutation(1L)) {
-            policyService.save(exercise(), change, user);
-        }
+        policyService.save(exercise(), change, user);
         verify(localVCPushProcessingService, times(2)).processNewPushWithoutVersion(eq(pushed), any(), any());
+        // The retry held the boundary again while it created the version of the unprocessed change.
+        verify(mutationApi, times(2)).clearExternalMutationSlot(1L, "save");
     }
 
     @Test

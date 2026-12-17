@@ -163,7 +163,7 @@ public class SandboxPolicyService {
             if (change.baseCommitHash() != null && ObjectId.isId(change.baseCommitHash())) {
                 PolicyConflicts.requireUnchangedSince(repository, commit, change.baseCommitHash());
             }
-            return previewAt(repository, commit.getTree(), change, false, exercise.getProjectType());
+            return previewAt(repository, commit, change, false, exercise.getProjectType());
         });
     }
 
@@ -185,7 +185,7 @@ public class SandboxPolicyService {
             if (!commit.name().equals(change.baseCommitHash())) {
                 throw PolicyConflicts.repositoryChanged();
             }
-            return previewAt(repository, commit.getTree(), change, true, exercise.getProjectType());
+            return previewAt(repository, commit, change, true, exercise.getProjectType());
         });
     }
 
@@ -202,7 +202,7 @@ public class SandboxPolicyService {
         validateJavaExercise(exercise);
         PolicyChangeRules.requireValidChange(change);
         return readTestRepository(exercise,
-                (repository, _) -> previewAt(repository, requireCommit(repository, String.valueOf(change.baseCommitHash())).getTree(), change, false, exercise.getProjectType()));
+                (repository, _) -> previewAt(repository, requireCommit(repository, String.valueOf(change.baseCommitHash())), change, false, exercise.getProjectType()));
     }
 
     /**
@@ -241,8 +241,9 @@ public class SandboxPolicyService {
      * @param strictAssignments whether invalid test case assignments refuse the preview, as they refuse the save; otherwise the preview shows no rewritten
      *                              test class for them
      */
-    private SandboxPolicyPreviewDTO previewAt(Repository repository, RevTree tree, SandboxPolicyChangeDTO change, boolean strictAssignments, @Nullable ProjectType projectType)
-            throws IOException {
+    private SandboxPolicyPreviewDTO previewAt(Repository repository, RevCommit commit, SandboxPolicyChangeDTO change, boolean strictAssignments,
+            @Nullable ProjectType projectType) throws IOException {
+        RevTree tree = commit.getTree();
         @Nullable
         String frameworkVersion = TestRepositoryCommitFiles.aresVersion(repository, tree).orElse(null);
         SandboxState state = TestRepositoryCommitFiles.evaluate(repository, tree);
@@ -271,14 +272,14 @@ public class SandboxPolicyService {
             // Every invalid assignment is refused, and, as by the ordinary preview and the commit, a policy that no test would use, also if no test class
             // needs a rewrite.
             Map<String, String> javaSources = TestRepositoryCommitFiles.javaSources(repository, tree);
-            List<SandboxPolicyPreviewDTO.FileDTO> rewritten = PolicyChanges.rewrittenTestClasses(javaSources, change);
+            List<SandboxPolicyPreviewDTO.FileDTO> rewritten = PolicyChanges.rewrittenTestClasses(javaSources, change, repository, commit);
             if (configured) {
                 PolicyChanges.requireUsedPolicies(javaSources, rewritten, change, existingPaths);
             }
             files.addAll(rewritten);
         }
         else {
-            RewrittenTestClasses rewritten = rewrittenTestClasses(repository, tree, change, configured, existingPaths);
+            RewrittenTestClasses rewritten = rewrittenTestClasses(repository, commit, change, configured, existingPaths);
             files.addAll(rewritten.files());
             assignmentProblem = rewritten.problem();
         }
@@ -356,12 +357,13 @@ public class SandboxPolicyService {
      * a policy no test would use; for any other invalid assignment, the commit reports why, so the preview shows no rewritten classes and names the problem,
      * which the review shows instead of saving the change.
      */
-    private static RewrittenTestClasses rewrittenTestClasses(Repository repository, RevTree tree, SandboxPolicyChangeDTO change, boolean configured, Set<String> existingPaths)
+    private static RewrittenTestClasses rewrittenTestClasses(Repository repository, RevCommit commit, SandboxPolicyChangeDTO change, boolean configured, Set<String> existingPaths)
             throws IOException {
-        Map<String, String> javaSources = TestRepositoryCommitFiles.javaSources(repository, tree);
+        Map<String, String> javaSources = TestRepositoryCommitFiles.javaSources(repository, commit.getTree());
         List<SandboxPolicyPreviewDTO.FileDTO> rewritten;
         try {
-            rewritten = PolicyChanges.rewrittenTestClasses(javaSources, change);
+            // Like the commit, a split of a class that got test cases since the policies were loaded is refused, with a conflict the editor reloads for.
+            rewritten = PolicyChanges.rewrittenTestClasses(javaSources, change, repository, commit);
         }
         catch (BadRequestAlertException e) {
             // A refusal that no other edit in the editor resolves, e.g. a withinPath a method annotation cannot copy, is the answer while the sandbox is
