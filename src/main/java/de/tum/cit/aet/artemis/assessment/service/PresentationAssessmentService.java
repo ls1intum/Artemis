@@ -3,6 +3,7 @@ package de.tum.cit.aet.artemis.assessment.service;
 import static de.tum.cit.aet.artemis.core.config.Constants.PROFILE_CORE;
 
 import java.time.LocalDate;
+import java.time.ZonedDateTime;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -121,7 +122,7 @@ public class PresentationAssessmentService {
      */
     public List<StudentPresentationAssessmentDTO> getPresentationsForStudent(long courseId) {
         checkPresentationAssessmentsEnabled(courseId);
-        return presentationAssessmentInstanceRepository.findAllOfStudentByCourseId(courseId, userRepository.getUserIdElseThrow());
+        return presentationAssessmentInstanceRepository.findAllOfStudentByCourseId(courseId, userRepository.getUserIdElseThrow(), ZonedDateTime.now());
     }
 
     /**
