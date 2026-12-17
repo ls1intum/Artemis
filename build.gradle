@@ -19,14 +19,14 @@ buildscript {
             // (GHSA-hjcp-jmpx-g3qm, GHSA-hf6x-8p5f-cgmf, GHSA-v3jc-474w-2wm6) even though the shipped WAR only ever
             // contains the patched versions pinned in the dependencies block below. Build-time only, not shipped.
             // Same reasoning as the jackson-bom enforcedPlatform further down. Note the two trains are versioned
-            // independently and must not be collapsed onto one number: client5 tracks 5.6.x and core5 tracks 5.4.x,
+            // independently and must not be collapsed onto one number: client5 tracks 5.7.x and core5 tracks 5.5.x,
             // because every httpclient5-parent POM declares the core5 version it expects. Before bumping either
             // train, read <httpcore.version> from httpclient5-parent-<version>.pom and pin core5 to exactly that.
             // Keep each force equal to that module's project-level pin in the dependencies block below.
-            force "org.apache.httpcomponents.client5:httpclient5:5.6.6"
-            force "org.apache.httpcomponents.client5:httpclient5-cache:5.6.6"
-            force "org.apache.httpcomponents.core5:httpcore5:5.4.4"
-            force "org.apache.httpcomponents.core5:httpcore5-h2:5.4.4"
+            force "org.apache.httpcomponents.client5:httpclient5:5.7"
+            force "org.apache.httpcomponents.client5:httpclient5-cache:5.7"
+            force "org.apache.httpcomponents.core5:httpcore5:5.5.1"
+            force "org.apache.httpcomponents.core5:httpcore5-h2:5.5.1"
             // Force the patched jsoup onto the build-script / plugin classpath as well. org.owasp.dependencycheck
             // (dependency-check-core 13.0.0) resolves jsoup 1.23.1 there, which is affected by CVE-2026-75140 and is
             // reported by the GitHub dependency graph even though the shipped WAR declares 1.24.1 directly. Build-time
@@ -38,7 +38,7 @@ buildscript {
             // resource exhaustion in JSONTokener (fixed in 20260719) and reported by the GitHub dependency graph via
             // settings.gradle. Build-time only, not shipped; the test classpath pins its own version below. Keep equal
             // to the minimum in gradle/dependency-families.gradle (verifyBuildscriptClasspathPins).
-            force "org.json:json:20260814"
+            force "org.json:json:20261213"
         }
     }
     // The custom OpenAPI generator (generatorName "angular22", https://github.com/ls1intum/openapi-generator-angular22)
@@ -72,8 +72,8 @@ buildscript {
         // shipped WAR only ever contains the patched versions. enforcedPlatform applies each jackson-bom's
         // authoritative per-module versions, so no version is invented. Build-time only, not shipped. Keep
         // both versions in sync with the project-level jackson-bom imports below.
-        classpath enforcedPlatform("tools.jackson:jackson-bom:3.3.0")
-        classpath enforcedPlatform("com.fasterxml.jackson:jackson-bom:2.23.0")
+        classpath enforcedPlatform("tools.jackson:jackson-bom:3.3.1")
+        classpath enforcedPlatform("com.fasterxml.jackson:jackson-bom:2.23.1")
         classpath "com.diffplug.spotless:spotless-plugin-gradle:${spotless_plugin_version}"
         // This is required so that the latest version of the liquibase gradle plugin works
         classpath("org.liquibase:liquibase-core:${liquibase_version}") {
@@ -97,7 +97,7 @@ plugins {
     id "io.spring.dependency-management" version "1.1.7"
     id "nebula.lint" version "21.4.3"
     id "org.liquibase.gradle" version "${liquibase_plugin_version}"
-    id "org.owasp.dependencycheck" version "13.0.0"
+    id "org.owasp.dependencycheck" version "13.1.0"
     id "org.sonarqube" version "${sonarqube_plugin_version}"
     id "org.springframework.boot" version "${spring_boot_version}"
     id "org.springdoc.openapi-gradle-plugin" version "2.1.0"
@@ -112,7 +112,7 @@ plugins {
     // difference is `{ [key: string]: any }` becoming `{ [key: string]: any | null }` for free-form maps, which is
     // the same type in TypeScript. 7.25.0 -> 7.27.0 was checked the same way and produced an identical client apart
     // from .openapi-generator/VERSION.
-    id "org.openapi.generator" version "7.27.0"
+    id "org.openapi.generator" version "7.28.0"
     id "com.google.osdetector" version "1.7.3"
     id "org.cyclonedx.bom" version "3.6.1"
 }
@@ -359,8 +359,8 @@ ext["gson.version"] = "2.15.0"
 dependencyManagement {
     imports {
         mavenBom "io.opentelemetry:opentelemetry-bom:${opentelemetry_version}"
-        mavenBom "tools.jackson:jackson-bom:3.3.0"
-        mavenBom "com.fasterxml.jackson:jackson-bom:2.23.0"
+        mavenBom "tools.jackson:jackson-bom:3.3.1"
+        mavenBom "com.fasterxml.jackson:jackson-bom:2.23.1"
     }
 }
 
@@ -458,12 +458,12 @@ configurations.configureEach {
 
 dependencies {
     // Keep the HTTP client and core on the versions expected by the client POM.
-    implementation "org.apache.httpcomponents.client5:httpclient5:5.6.6"
+    implementation "org.apache.httpcomponents.client5:httpclient5:5.7"
     // httpclient5-cache reaches the runtime classpath transitively (webauthn4j, helios-status-spring-starter) and
     // would otherwise sit at an older patch than httpclient5. Pinned so the whole family stays on one version.
-    implementation "org.apache.httpcomponents.client5:httpclient5-cache:5.6.6"
-    implementation "org.apache.httpcomponents.core5:httpcore5:5.4.4"
-    implementation "org.apache.httpcomponents.core5:httpcore5-h2:5.4.4"
+    implementation "org.apache.httpcomponents.client5:httpclient5-cache:5.7"
+    implementation "org.apache.httpcomponents.core5:httpcore5:5.5.1"
+    implementation "org.apache.httpcomponents.core5:httpcore5-h2:5.5.1"
 
     implementation "jakarta.ws.rs:jakarta.ws.rs-api:4.0.0"
     implementation "org.glassfish.jersey.core:jersey-common:4.0.3"
@@ -607,7 +607,7 @@ dependencies {
         because "JGit 8 asks for 1.23.0; the strict pin keeps the version that was tested with Shibboleth's Base64 decoding"
     }
 
-    implementation "org.semver4j:semver4j:6.1.0"
+    implementation "org.semver4j:semver4j:6.2.0"
 
     implementation "com.github.docker-java:docker-java-core:${docker_java_version}"
     // Note: we explicitly use docker-java-transport-zerodep, because docker-java-transport-httpclient5 uses an outdated http5 version which is not compatible with Spring Boot >= 3.4.0
@@ -838,7 +838,7 @@ dependencies {
 
     // use newest version of plexus to avoid security issues through outdated dependencies
     checkstyle "org.codehaus.plexus:plexus-container-default:2.1.1"
-    checkstyle "org.codehaus.plexus:plexus-classworlds:2.12.2"
+    checkstyle "org.codehaus.plexus:plexus-classworlds:2.12.3"
     // Override plexus-utils to fix Zip Slip vulnerability (GHSA-6fmv-xxpf-w3cw)
     checkstyle "org.codehaus.plexus:plexus-utils:4.3.0"
     checkstyle "com.puppycrawl.tools:checkstyle:${checkstyle_version}"
@@ -866,15 +866,15 @@ dependencies {
     testImplementation "org.awaitility:awaitility:4.4.0"
     testImplementation "org.apache.maven.shared:maven-invoker:3.3.0"
     testImplementation "org.gradle:gradle-tooling-api:9.9.4"
-    testImplementation "org.apache.maven.surefire:surefire-report-parser:3.6.1"
+    testImplementation "org.apache.maven.surefire:surefire-report-parser:3.7.0"
     testImplementation "io.zonky.test:embedded-database-spring-test:2.8.0"
     testImplementation "com.redis:testcontainers-redis:${testcontainers_redis_version}"
     testImplementation "org.testcontainers:testcontainers-weaviate:${testcontainers_version}"
-    testImplementation "com.icegreen:greenmail-junit5:2.1.17"
+    testImplementation "com.icegreen:greenmail-junit5:2.1.18"
     testImplementation "com.tngtech.archunit:archunit:1.5.1"
 
     // Lightweight JSON library needed for the internals of the MockRestServiceServer
-    testImplementation "org.json:json:20260814"
+    testImplementation "org.json:json:20261213"
     structuralOracleGrader("de.tum.cit.ase:ares:2.2.2") {
         transitive = false
     }
