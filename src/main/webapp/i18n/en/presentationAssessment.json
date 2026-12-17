@@ -39,7 +39,8 @@
                 "exerciseNotSelected": "Select an exercise from the list or clear the field.",
                 "meetingLinkInvalid": "Please enter a link that starts with http:// or https://.",
                 "assessorRequired": "Please select an assessor.",
-                "resultRequired": "A saved result can be changed but not removed."
+                "resultRequired": "A saved result can be changed but not removed.",
+                "assessedBeforePresentation": "A presentation can only be assessed once it has taken place. Change the date to when it took place, or save the result after the presentation."
             },
             "gradingMethod": {
                 "label": "Grading method",
@@ -185,6 +186,16 @@
                 "maxCriteriaReached": "A rubric can have at most {{ max }} criteria.",
                 "totalWeight": "Total weight",
                 "lockedHint": "Some presentations have already been assessed. Criteria can no longer be added or removed, and their scale is fixed.",
+                "template": {
+                    "import": "Import template",
+                    "export": "Export as template",
+                    "invalid": "The file is not a valid rubric template.",
+                    "replace": {
+                        "header": "Replace the criteria?",
+                        "message": "Importing the template replaces all current criteria and their scales.",
+                        "confirm": "Replace criteria"
+                    }
+                },
                 "scaleChange": {
                     "header": "Change scale",
                     "message": "Changing the scale discards the level descriptions of this criterion.",

@@ -39,7 +39,8 @@
                 "exerciseNotSelected": "Wähle eine Aufgabe aus der Liste aus oder leere das Feld.",
                 "meetingLinkInvalid": "Bitte gib einen Link ein, der mit http:// oder https:// beginnt.",
                 "assessorRequired": "Bitte wähle aus, wer bewertet.",
-                "resultRequired": "Ein gespeichertes Ergebnis kann geändert, aber nicht entfernt werden."
+                "resultRequired": "Ein gespeichertes Ergebnis kann geändert, aber nicht entfernt werden.",
+                "assessedBeforePresentation": "Eine Präsentation kann erst bewertet werden, wenn sie stattgefunden hat. Ändere das Datum auf den Termin, an dem sie stattfand, oder speichere das Ergebnis nach der Präsentation."
             },
             "gradingMethod": {
                 "label": "Bewertungsmethode",
@@ -185,6 +186,16 @@
                 "maxCriteriaReached": "Eine Rubrik kann höchstens {{ max }} Kriterien haben.",
                 "totalWeight": "Gesamtgewicht",
                 "lockedHint": "Einige Präsentationen wurden bereits bewertet. Kriterien können nicht mehr hinzugefügt oder entfernt werden, und ihre Skala ist festgelegt.",
+                "template": {
+                    "import": "Vorlage importieren",
+                    "export": "Als Vorlage exportieren",
+                    "invalid": "Die Datei ist keine gültige Rubrik-Vorlage.",
+                    "replace": {
+                        "header": "Kriterien ersetzen?",
+                        "message": "Der Import der Vorlage ersetzt alle aktuellen Kriterien und ihre Skalen.",
+                        "confirm": "Kriterien ersetzen"
+                    }
+                },
                 "scaleChange": {
                     "header": "Skala ändern",
                     "message": "Beim Ändern der Skala werden die Beschreibungen der Stufen dieses Kriteriums verworfen.",
