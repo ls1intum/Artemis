@@ -323,15 +323,11 @@ tasks.named('generateGitProperties') {
 //         (GHSA-pm4j-p7pm-fpvx) in the GitHub dependency graph. 3.0.0 imports spring-boot-dependencies 4.1.1, the minor
 //         before the BOM this build uses today; after a Spring Boot bump the graph walks 4.1.1's imports as well.
 ext["testcontainers-redis-module.version"] = testcontainers_redis_version
-// Logback and Tomcat: the Spring Boot 4.2.0 BOM manages logback 1.6.6 and Tomcat 11.0.27, these are newer patch releases.
+// Logback: the Spring Boot 4.2.1 BOM manages 1.6.8, this is a newer patch release.
 // An override replaces what the BOM manages, also when a later Boot patch release manages something newer. Compare both
 // with the BOM on every Spring Boot bump and delete an override that the BOM has caught up with.
 ext["logback.version"] = logback_version
-ext["tomcat.version"] = tomcat_version
-// Hibernate: the Spring Boot 4.2.0 BOM manages 7.4.15.Final, this is a newer patch release. The override applies to hibernate-core, hibernate-envers and the
-// annotation processors, which all read hibernate.version. Compare with the BOM on every Spring Boot bump.
-ext["hibernate.version"] = hibernate_version
-// Gson: the Spring Boot 4.2.0 BOM manages 2.14.0, JGit 8 asks for 2.15.0. Compare with the BOM on every Spring Boot bump.
+// Gson: the Spring Boot 4.2.1 BOM manages 2.14.0, JGit 8 asks for 2.15.0. Compare with the BOM on every Spring Boot bump.
 ext["gson.version"] = "2.15.0"
 
 // Pin the entire Jackson 2.x and 3.x families to releases outside every known jackson-databind vulnerable
@@ -352,7 +348,7 @@ ext["gson.version"] = "2.15.0"
 // com.fasterxml.jackson.core:jackson-annotations (that artifact never moved to the tools.jackson group) at a
 // version trailing the Jackson 2 line, and io.spring.dependency-management lets a later import override an
 // earlier one. Keeping the Jackson 2 BOM last is what stops it from dragging jackson-annotations backwards.
-// OpenTelemetry is pinned the same way. Spring Boot 4.2.0 manages 1.68.0, one minor below opentelemetry_version, and an
+// OpenTelemetry is pinned the same way. Spring Boot 4.2.1 manages 1.68.0, one minor below opentelemetry_version, and an
 // older line (1.62.0 in Boot 4.1) is reported by the GitHub dependency graph (GHSA-ccrj-gw8r-854m, fixed in 1.67.0),
 // so the import stays as a floor for the Boot patch releases that follow, and the resolutionStrategy force above
 // already puts every runtime configuration on ${opentelemetry_version}.
@@ -510,7 +506,7 @@ dependencies {
     // Align all Spring AI modules to the same version, pinned to a release addressing
     // GHSA-q62f-h9x2-gcqc (ChatMemory DEFAULT_CONVERSATION_ID cross-user leakage).
     // Artemis was not exposed (explicit per-(course,user) conversation ids), but the scanner flags the range.
-    implementation platform("org.springframework.ai:spring-ai-bom:2.1.0")
+    implementation platform("org.springframework.ai:spring-ai-bom:2.1.1")
     // Session memory of the Atlas chat agent, which replaces the chat memory that Spring AI 2.1 deprecated for removal in 3.0. Artemis declares
     // the beans itself (SpringAIConfiguration), so the modules are used without the starter and its auto-configuration.
     implementation "org.springframework.ai:spring-ai-session"
