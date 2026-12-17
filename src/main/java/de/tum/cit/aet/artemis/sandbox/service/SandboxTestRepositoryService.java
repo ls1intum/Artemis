@@ -588,7 +588,7 @@ public class SandboxTestRepositoryService {
         try {
             Thread.sleep(queueHandoffGrace);
         }
-        catch (InterruptedException e) {
+        catch (InterruptedException _) {
             Thread.currentThread().interrupt();
             // Counting the job as queued keeps a duplicate build out; the instructor can still retry.
             return true;
