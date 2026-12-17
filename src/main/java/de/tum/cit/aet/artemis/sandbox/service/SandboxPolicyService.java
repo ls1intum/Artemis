@@ -187,9 +187,10 @@ public class SandboxPolicyService {
             previewOfRemovedPolicy(repository, tree, PolicyChangeRules.requireValidPolicyPath(removedPath), existingPaths).ifPresent(files::add);
         }
         List<VersionCheck> checks = files.stream().filter(file -> file.after() != null).map(file -> checkAgainstVersion(file.path(), file.after(), frameworkVersion)).toList();
-        files.addAll(rewrittenTestClasses(repository, tree, change, configured, existingPaths));
+        RewrittenTestClasses rewritten = rewrittenTestClasses(repository, tree, change, configured, existingPaths);
+        files.addAll(rewritten.files());
         VersionCheck combined = combined(checks);
-        return new SandboxPolicyPreviewDTO(files, frameworkVersion, combined.verdict(), combined.problems());
+        return new SandboxPolicyPreviewDTO(files, frameworkVersion, combined.verdict(), combined.problems(), rewritten.problem());
     }
 
     /**
@@ -245,12 +246,22 @@ public class SandboxPolicyService {
     }
 
     /**
+     * The test classes a change rewrites, see {@link #rewrittenTestClasses}.
+     *
+     * @param files   the test classes before and after
+     * @param problem why the commit would refuse to rewrite them; null if it would not
+     */
+    private record RewrittenTestClasses(List<SandboxPolicyPreviewDTO.FileDTO> files, @Nullable String problem) {
+    }
+
+    /**
      * The test classes whose {@code @Policy} annotations a commit of the change rewrites, before and after, computed like the commit does, so the review shows
      * them. While the sandbox is configured, the preview refuses a rewrite the commit refuses for the source itself, see {@link #REFUSALS_OF_THE_REWRITE}, and
-     * a policy no test would use; for any other invalid assignment, the commit reports why, so the preview shows no rewritten classes.
+     * a policy no test would use; for any other invalid assignment, the commit reports why, so the preview shows no rewritten classes and names the problem,
+     * which the review shows instead of saving the change.
      */
-    private static List<SandboxPolicyPreviewDTO.FileDTO> rewrittenTestClasses(Repository repository, RevTree tree, SandboxPolicyChangeDTO change, boolean configured,
-            Set<String> existingPaths) throws IOException {
+    private static RewrittenTestClasses rewrittenTestClasses(Repository repository, RevTree tree, SandboxPolicyChangeDTO change, boolean configured, Set<String> existingPaths)
+            throws IOException {
         Map<String, String> javaSources = TestRepositoryCommitFiles.javaSources(repository, tree);
         List<SandboxPolicyPreviewDTO.FileDTO> rewritten;
         try {
@@ -262,12 +273,12 @@ public class SandboxPolicyService {
             if (configured && REFUSALS_OF_THE_REWRITE.contains(e.getErrorKey())) {
                 throw e;
             }
-            return List.of();
+            return new RewrittenTestClasses(List.of(), e.getMessage());
         }
         if (configured) {
             PolicyChanges.requireUsedPolicies(javaSources, rewritten, change, existingPaths);
         }
-        return rewritten;
+        return new RewrittenTestClasses(rewritten, null);
     }
 
     /**
