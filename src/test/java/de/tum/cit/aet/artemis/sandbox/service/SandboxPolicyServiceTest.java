@@ -23,11 +23,13 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 
 import org.apache.commons.io.FileUtils;
 import org.eclipse.jgit.api.Git;
@@ -58,6 +60,7 @@ import de.tum.cit.aet.artemis.core.exception.ConflictException;
 import de.tum.cit.aet.artemis.core.exception.InternalServerErrorAlertException;
 import de.tum.cit.aet.artemis.core.service.ResourceLoaderService;
 import de.tum.cit.aet.artemis.core.service.TempFileUtilService;
+import de.tum.cit.aet.artemis.core.service.distributed.api.lock.DistributedLock;
 import de.tum.cit.aet.artemis.core.service.distributed.local.LocalDataProviderService;
 import de.tum.cit.aet.artemis.hyperion.api.HyperionExerciseMutationApi;
 import de.tum.cit.aet.artemis.localci.repository.BuildJobRepository;
@@ -187,6 +190,8 @@ class SandboxPolicyServiceTest {
 
     private LocalVCPushProcessingService localVCPushProcessingService;
 
+    private final LocalDataProviderService distributedDataProvider = new LocalDataProviderService();
+
     private final HyperionExerciseMutationApi mutationApi = mock(HyperionExerciseMutationApi.class);
 
     /** Coordinates nothing unless a test enables the coordination of {@link #mutationApi}. */
@@ -281,7 +286,7 @@ class SandboxPolicyServiceTest {
                 new String[] { "2.2.1" });
         SandboxTestRepositoryService testRepositoryService = new SandboxTestRepositoryService(gitService, bareGitRepositoryService, tempFileUtilService,
                 Optional.of(localVCPushProcessingService), solutionParticipationRepository, mock(ProgrammingSubmissionTestRepository.class), mock(BuildJobRepository.class),
-                Optional.empty(), new LocalDataProviderService(), configurationService, mutationGuard);
+                Optional.empty(), distributedDataProvider, configurationService, mutationGuard);
         activationService = new SandboxActivationService(configurationService, testRepositoryService, resourceLoaderService);
         policyService = new SandboxPolicyService(configurationService, testRepositoryService, bareGitRepositoryService, JsonMapper.builder().build());
     }
@@ -1541,10 +1546,26 @@ class SandboxPolicyServiceTest {
         String pushed = pushedHead();
 
         doNothing().when(localVCPushProcessingService).processNewPushWithoutVersion(anyString(), any(), any());
+        // The retry creates the version while it holds the processing lease, so another request cannot complete the processing in between and admit builds
+        // whose results would arrive while the retry holds the boundary.
+        AtomicReference<Boolean> leaseFreeDuringVersion = new AtomicReference<>();
+        doAnswer(_ -> {
+            Thread other = Thread.ofVirtual().start(() -> {
+                DistributedLock lease = distributedDataProvider.getLock("sandboxProcessing:1");
+                boolean taken = lease.tryLock(Duration.ZERO);
+                if (taken) {
+                    lease.unlock();
+                }
+                leaseFreeDuringVersion.set(taken);
+            });
+            other.join();
+            return null;
+        }).when(localVCPushProcessingService).createExerciseVersionOfPush(anyString(), any(), any());
         policyService.save(exercise(), change, user);
         verify(localVCPushProcessingService, times(2)).processNewPushWithoutVersion(eq(pushed), any(), any());
         // The retry held the boundary again while it created the version of the unprocessed change.
         verify(mutationApi, times(2)).clearExternalMutationSlot(1L, "save");
+        assertThat(leaseFreeDuringVersion.get()).isFalse();
     }
 
     @Test
