@@ -905,6 +905,29 @@ class SandboxPolicySuggestionLoopServiceTest {
     }
 
     @Test
+    void keepsTheCommitThatTheRecoveryOfAFailedPushFoundWhenItIsStoppedBeforeTheRetry() {
+        theSuggestionsAre(suggestion(PolicySuggestionState.SUCCEEDED, 1, change()));
+        when(policyService.saveAtUnchangedHead(eq(exercise), any(), eq(user)))
+                .thenThrow(new InternalServerErrorAlertException("Could not push the sandbox change to the tests repository.", "sandboxConfiguration", "sandboxPushFailed"));
+        // The recovery finds the commit of the change; afterwards the repository cannot be read any more.
+        when(policyService.lookUpCommitOfChange(eq(exercise), any())).thenReturn(new SandboxPolicyService.ChangeLookup(SAVED, true),
+                new SandboxPolicyService.ChangeLookup(null, false));
+        SandboxPolicySuggestionLoopService service = service(Runnable::run);
+        // The instructor asks it to stop while it waits for the retry.
+        whileWaiting = () -> service.stop(exercise, null);
+
+        SandboxPolicySuggestionLoopDTO loop = service.start(exercise, COURSE_ID, user, 3);
+
+        assertThat(loop.outcome()).isEqualTo(PolicySuggestionLoopOutcome.STOPPED_BY_INSTRUCTOR);
+        // The commit the recovery found is named rather than lost to the lookup that failed.
+        assertThat(loop.rounds()).singleElement().satisfies(round -> {
+            assertThat(round.savedCommitHash()).isEqualTo(SAVED);
+            assertThat(round.saveUnconfirmed()).isFalse();
+        });
+        verify(policyService, times(1)).saveAtUnchangedHead(eq(exercise), any(), eq(user));
+    }
+
+    @Test
     void doesNotRetryAFailedPushThatNoCommitCarries() {
         theSuggestionsAre(suggestion(PolicySuggestionState.SUCCEEDED, 1, change()));
         when(policyService.saveAtUnchangedHead(eq(exercise), any(), eq(user)))

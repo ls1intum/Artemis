@@ -599,7 +599,12 @@ public class SandboxPolicySuggestionLoopService {
      */
     private boolean mayHavePushed(Run run, SandboxPolicyChangeDTO named) {
         SandboxPolicyService.ChangeLookup lookup = policyService.lookUpCommitOfChange(run.exercise, named);
-        return lookup.commit() != null || !lookup.readable();
+        if (lookup.commit() != null) {
+            // The commit of this very change is known, so it is kept, also if the save then ends before it confirms the commit and a later lookup fails.
+            run.confirmedCommit = lookup.commit();
+            return true;
+        }
+        return !lookup.readable();
     }
 
     /** Records in the current round the commit that holds its change; null for none. */
