@@ -106,8 +106,18 @@ public final class PolicyConflicts {
      */
     static void requireKnownTestCasesOfSplitClasses(Repository repository, String baseCommitHash, Map<String, PolicyAssignments.TestClass> testClasses,
             Map<String, String> requested, Collection<PolicyAssignments.TestClass> reassigned) throws IOException {
+        requireKnownTestCasesOfSplitClasses(repository, repository.resolve(Constants.HEAD), baseCommitHash, testClasses, requested, reassigned);
+    }
+
+    /**
+     * Like {@link #requireKnownTestCasesOfSplitClasses(Repository, String, Map, Map, Collection)}, for the classes of a given commit, e.g. the one a preview
+     * reads, so that the review refuses a split that the save would refuse.
+     *
+     * @param head the commit whose classes the change rewrites; null for none
+     */
+    static void requireKnownTestCasesOfSplitClasses(Repository repository, @Nullable ObjectId head, String baseCommitHash, Map<String, PolicyAssignments.TestClass> testClasses,
+            Map<String, String> requested, Collection<PolicyAssignments.TestClass> reassigned) throws IOException {
         List<PolicyAssignments.TestClass> split = splitClasses(testClasses, requested, reassigned);
-        ObjectId head = repository.resolve(Constants.HEAD);
         if (split.isEmpty() || (head != null && head.name().equals(baseCommitHash))) {
             return;
         }
