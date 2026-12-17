@@ -11,9 +11,11 @@ import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 
 import org.apache.commons.io.FileUtils;
 import org.junit.jupiter.api.Test;
@@ -224,6 +226,42 @@ class TestRepositoryCheckoutTest {
                 .annotationStates(Map.of("test/de/example/SortingTest.java", test.formatted(parts[0], parts[1], "de.other.Payload"), "test/de/other/Payload.java", payload));
 
         assertThat(simple).isEqualTo(qualified).containsValue(false);
+    }
+
+    @Test
+    void aNameReachedThroughAMemberTypeDependsOnItsDeclaration() {
+        // Holder.Outer.Value is the Value that Outer inherits, so the method is another one once Outer extends another class.
+        String test = """
+                package de.example;
+
+                import org.junit.jupiter.api.Test;
+
+                import de.tum.cit.ase.ares.api.Policy;
+
+                @de.tum.cit.ase.ares.api.jupiter.Public
+                @Policy(value = "SecurityPolicy.yaml")
+                class SortingTest {
+                    @Policy(activated = false)
+                    @Test
+                    void sorts(Holder.Outer.Value value) {
+                    }
+                }
+                """;
+        String holder = "package de.example;\n\nclass Holder {\n    static class Outer extends %s {\n    }\n}\n";
+        Map<String, String> others = Map.of("test/de/example/First.java", "package de.example;\n\nclass First {\n    static class Value {\n    }\n}\n",
+                "test/de/example/Second.java", "package de.example;\n\nclass Second {\n    static class Value {\n    }\n}\n");
+        Map<String, String> first = new HashMap<>(others);
+        first.putAll(Map.of("test/de/example/SortingTest.java", test, "test/de/example/Holder.java", holder.formatted("First")));
+        Map<String, String> second = new HashMap<>(others);
+        second.putAll(Map.of("test/de/example/SortingTest.java", test, "test/de/example/Holder.java", holder.formatted("Second")));
+        Map<String, String> reordered = new HashMap<>(first);
+        reordered.put("test/de/example/Holder.java", "package de.example;\n\nclass Holder {\n    static class Other {\n    }\n\n    static class Outer extends First {\n    }\n}\n");
+
+        Set<String> firstKeys = TestRepositoryFiles.annotationStates(first).keySet();
+
+        assertThat(TestRepositoryFiles.annotationStates(second).keySet()).isNotEqualTo(firstKeys);
+        // Another member type of Holder does not change what Holder.Outer.Value means.
+        assertThat(TestRepositoryFiles.annotationStates(reordered).keySet()).isEqualTo(firstKeys);
     }
 
     @Test
