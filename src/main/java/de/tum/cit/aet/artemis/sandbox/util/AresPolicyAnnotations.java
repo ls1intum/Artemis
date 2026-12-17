@@ -62,6 +62,10 @@ final class AresPolicyAnnotations {
     /** A type-import-on-demand such as {@code import java.util.*;}, whose first group is the package, see {@link #wildcardImports(String)}. */
     private static final Pattern WILDCARD_IMPORT = Pattern.compile("(?<![\\p{javaJavaIdentifierPart}.])import\\s++(" + QUALIFIED_NAME + ")\\s*+\\.\\s*+\\*\\s*+;");
 
+    /** A declaration of a type or a type variable named {@code de}, or such a name as a type argument, see {@link #namesTheAresPackage(String)}. */
+    private static final Pattern TYPE_NAMED_DE = Pattern.compile(
+            "(?<![\\p{javaJavaIdentifierPart}.])(?:class|interface|enum|record)\\s++de(?!\\p{javaJavaIdentifierPart})|[<,&]\\s*+de(?:\\s++extends(?!\\p{javaJavaIdentifierPart})|\\s*+[,>&])");
+
     /** A static-import-on-demand such as {@code import static example.Markers.*;}, whose first group is the type, see {@link #staticWildcardImports(String)}. */
     private static final Pattern STATIC_WILDCARD_IMPORT = Pattern
             .compile("(?<![\\p{javaJavaIdentifierPart}.])import\\s++static\\s++(" + QUALIFIED_NAME + ")\\s*+\\.\\s*+\\*\\s*+;");
@@ -358,6 +362,15 @@ final class AresPolicyAnnotations {
      * @param policyPath      the validated path of the policy file relative to the repository root, without quotes and backslashes
      * @return the annotation as it should be written
      */
+    /**
+     * @param source the content of a Java file
+     * @return whether the source declares a type or a type variable named {@code de}, which shadows the first package of the fully qualified Ares annotations
+     *         where it is in scope; a use as a type argument counts too, since the name then refers to such a type
+     */
+    static boolean namesTheAresPackage(String source) {
+        return source.contains("de") && TYPE_NAMED_DE.matcher(mask(source)).find();
+    }
+
     static String methodAnnotation(Annotation classAnnotation, String policyPath) {
         StringJoiner rendered = new StringJoiner(", ", "@" + ARES_POLICY + "(", ")");
         rendered.add(VALUE_ARGUMENT + " = " + quote(policyPath));
@@ -414,7 +427,7 @@ final class AresPolicyAnnotations {
             String target = methodPolicyPaths.getOrDefault(method, classPolicyPath != null && !kept && hasOwnArguments(annotation, classAnnotation) ? classPolicyPath : null);
             rewriteMethodAnnotation(edits, source, classAnnotation, annotation, target, kept);
         });
-        addMethodAnnotations(edits, path, source, type, classAnnotation, methodPolicyPaths, repositoryTypes.composedTests());
+        addMethodAnnotations(edits, path, source, type, classAnnotation, methodPolicyPaths, repositoryTypes);
         return edits.applyTo(source);
     }
 
@@ -486,12 +499,18 @@ final class AresPolicyAnnotations {
      * annotation, indented like it.
      */
     private static void addMethodAnnotations(Edits edits, String path, String source, AresTestSources.TypeDeclaration type, Annotation classAnnotation,
-            Map<String, String> methodPolicyPaths, Set<String> composedTests) {
-        Map<String, Integer> testAnnotations = AresTestCases.testAnnotationOffsets(source, type.simpleName(), composedTests);
+            Map<String, String> methodPolicyPaths, AresTestSources.RepositoryTypes repositoryTypes) {
+        Map<String, Integer> testAnnotations = AresTestCases.testAnnotationOffsets(source, type.simpleName(), repositoryTypes);
         String lineSeparator = lineSeparatorOf(source);
+        // The fully qualified name of a new annotation starts with de, which a type named de shadows where it is in scope (JLS 6.5.4.1), e.g. a member type of
+        // the class or of a superclass in another file. Such a name cannot refer to Ares there, so the rewrite is refused.
+        boolean aresShadowed = repositoryTypes.shadowsAres() || namesTheAresPackage(source);
         methodPolicyPaths.forEach((method, target) -> {
             if (type.methodPolicies().containsKey(method)) {
                 return;
+            }
+            if (aresShadowed) {
+                throw new ShadowedAresPackageException();
             }
             Integer offset = testAnnotations.get(method);
             if (offset == null) {
@@ -885,6 +904,17 @@ final class AresPolicyAnnotations {
 
     private static void appendLiteralCharacter(StringBuilder masked, char character, boolean maskContent) {
         masked.append(!maskContent || isLineTerminator(character) ? character : ' ');
+    }
+
+    /**
+     * A type named like the first package of Ares, which shadows that package in the fully qualified name of a method annotation, see
+     * {@link #methodAnnotation(Annotation, String)}.
+     */
+    static final class ShadowedAresPackageException extends RuntimeException {
+
+        private ShadowedAresPackageException() {
+            super("A type named de shadows the package of the Ares annotations");
+        }
     }
 
     /**
