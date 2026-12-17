@@ -648,11 +648,12 @@ export class SandboxPolicyEditorComponent {
                         this.undetermined.set(undefined);
                         this.banner.set({ kind: 'info', text: this.translateService.instant(`${PREFIX}.banner.unknownConflict`) });
                         this.retryLoad();
-                    } else if (undetermined && error.status === 409) {
-                        // Another conflict, e.g. a save of the exercise that runs at the same time, only refuses the request for now.
+                    } else if (undetermined && (error.status === 409 || error.status >= 500)) {
+                        // Another conflict, e.g. a save of the exercise that runs at the same time, or a server failure, e.g. a failed push, may happen before the
+                        // server compares the request with the saved one, so it settles nothing and the editor keeps the request.
                         this.banner.set({ kind: 'outcomeUnknown', retryError: this.errorMessage(error) });
                     } else if (undetermined) {
-                        // The server refused the repeated request as such, so the lost save was not committed either: the changes stay unsaved and editable.
+                        // The server refused the repeated request as invalid, so the lost save was not committed either: the changes stay unsaved and editable.
                         this.undetermined.set(undefined);
                         this.banner.set({ kind: 'failed', message: this.errorMessage(error) });
                     } else if (this.unprocessed()) {

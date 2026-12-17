@@ -637,6 +637,13 @@ describe('SandboxPolicyEditorComponent', () => {
         expect(comp.banner()?.kind).toBe('outcomeUnknown');
         expect(comp.editingDisabled()).toBe(true);
 
+        // A server failure with an error of Artemis, e.g. a push that failed before the server compared the request with the saved one, settles nothing either.
+        api.savePolicies.mockReturnValueOnce(throwError(() => new HttpErrorResponse({ status: 500, error: { message: 'error.sandboxPushFailed' } })));
+        element('sandbox-banner-retry')!.click();
+        expect(sent()).toBe(first);
+        expect(comp.banner()?.kind).toBe('outcomeUnknown');
+        expect(comp.editingDisabled()).toBe(true);
+
         // The server answers the repeat of a committed save with its commit.
         answerSaves();
         element('sandbox-banner-retry')!.click();
