@@ -12,7 +12,7 @@ import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 /**
- * The keys by which the annotation of a test method is restored when the sandbox is switched on again, see {@link TestRepositoryFiles#methodSignature}: a
+ * The keys by which the annotation of a test method is restored when the sandbox is switched on again, see {@link TestRepositoryFiles#methodSignatures}: a
  * test method keeps the state of its annotation across spellings of its parameter types, while a method with other parameter types is another method.
  */
 final class RestorationKeys {
