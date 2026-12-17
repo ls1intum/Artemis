@@ -200,7 +200,7 @@ final class BuildFileSyntax {
     private static final Pattern MAVEN_PROFILES_END = Pattern.compile("</profiles\\s*+>");
 
     /** A character written as a reference in the XML of a POM, e.g. {@code &quot;}, {@code &#32;} or {@code &#00032;}, which Maven reads as the character itself. */
-    private static final Pattern XML_REFERENCE = Pattern.compile("&(?:#0*+([0-9]{1,7})|#[xX]0*+([0-9A-Fa-f]{1,6})|(quot|apos|lt|gt|amp));");
+    private static final Pattern XML_REFERENCE = Pattern.compile("&(?:#0*+(\\d{1,7})|#[xX]0*+([0-9A-Fa-f]{1,6})|(quot|apos|lt|gt|amp));");
 
     /**
      * Which build files of a tests repository declare a dependency on the Ares 1 library.
@@ -259,28 +259,19 @@ final class BuildFileSyntax {
      * @return its arguments, in order
      */
     static List<String> argLineArguments(String argLine) {
-        String text = argLine;
         List<String> arguments = new ArrayList<>();
         StringBuilder argument = new StringBuilder();
         char quote = 0;
         boolean started = false;
-        for (int index = 0; index < text.length(); index++) {
-            char character = text.charAt(index);
+        for (char character : argLine.toCharArray()) {
             if (quote != 0) {
-                if (character == quote) {
-                    quote = 0;
-                }
-                else {
-                    argument.append(character);
-                }
+                quote = appendQuoted(argument, character, quote);
             }
             else if (character == '"' || character == '\'') {
                 quote = character;
                 started = true;
             }
-            // Like Surefire, which turns ASCII whitespace into spaces and then splits at spaces only: another space character, e.g. U+2003, stays in the
-            // argument.
-            else if (character == ' ' || character == '\t' || character == '\n' || character == '\r' || character == '\f' || character == '\u000B') {
+            else if (isSurefireSpace(character)) {
                 if (started) {
                     arguments.add(argument.toString());
                     argument.setLength(0);
@@ -300,6 +291,26 @@ final class BuildFileSyntax {
             arguments.add(argument.toString());
         }
         return arguments;
+    }
+
+    /**
+     * Like Surefire, which turns ASCII whitespace into spaces and then splits at spaces only: another space character, e.g. U+2003, stays in the argument.
+     */
+    private static boolean isSurefireSpace(char character) {
+        return character == ' ' || character == '\t' || character == '\n' || character == '\r' || character == '\f' || character == '\u000B';
+    }
+
+    /**
+     * Reads a character of a quoted part of an argument.
+     *
+     * @return the quote that is still open: none once the character closes it, otherwise the same
+     */
+    private static char appendQuoted(StringBuilder argument, char character, char quote) {
+        if (character == quote) {
+            return 0;
+        }
+        argument.append(character);
+        return quote;
     }
 
     /**
@@ -886,21 +897,30 @@ final class BuildFileSyntax {
         int index = 0;
         while (comment >= 0 || cdata >= 0) {
             boolean isComment = cdata < 0 || (comment >= 0 && comment < cdata);
-            String opening = isComment ? MAVEN_COMMENT_START : MAVEN_CDATA_START;
-            String closing = isComment ? MAVEN_COMMENT_END : MAVEN_CDATA_END;
-            int start = isComment ? comment : cdata;
-            int close = content.indexOf(closing, start + opening.length());
-            int end = close < 0 ? content.length() : close + closing.length();
-            result.append(content, index, start);
-            if (!isComment) {
-                String text = content.substring(start + opening.length(), close < 0 ? content.length() : close);
-                result.append(text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;"));
-            }
-            index = end;
+            result.append(content, index, isComment ? comment : cdata);
+            index = isComment ? skipComment(content, comment) : appendCdata(content, cdata, result);
             comment = nextOpening(content, MAVEN_COMMENT_START, comment, index);
             cdata = nextOpening(content, MAVEN_CDATA_START, cdata, index);
         }
         return result.append(content, index, content.length()).toString();
+    }
+
+    /** @return the offset after the comment that starts at the offset, which Maven drops; the end of the content if it is not closed */
+    private static int skipComment(String content, int start) {
+        int close = content.indexOf(MAVEN_COMMENT_END, start + MAVEN_COMMENT_START.length());
+        return close < 0 ? content.length() : close + MAVEN_COMMENT_END.length();
+    }
+
+    /**
+     * Appends the text of the CDATA section that starts at the offset as XML text.
+     *
+     * @return the offset after the section; the end of the content if it is not closed
+     */
+    private static int appendCdata(String content, int start, StringBuilder result) {
+        int close = content.indexOf(MAVEN_CDATA_END, start + MAVEN_CDATA_START.length());
+        String text = content.substring(start + MAVEN_CDATA_START.length(), close < 0 ? content.length() : close);
+        result.append(text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;"));
+        return close < 0 ? content.length() : close + MAVEN_CDATA_END.length();
     }
 
     /**

@@ -789,10 +789,7 @@ export class SandboxPolicyEditorComponent {
         // Without a committed policy left to follow, e.g. after someone deleted the last one, a new policy takes the template without scanning, so it does
         // not bring scanning back that the switch turned off.
         const template = loaded.newPolicyTemplate?.languageConfiguration;
-        const committed = followScanning
-            ? (files.find((file) => file.document)?.document?.languageConfiguration ??
-              (template?.endsWith(INSTRUMENTATION) ? template.replace(ANALYSIS_AND_WEAVING, NOT_SCANNING) : template))
-            : undefined;
+        const committed = followScanning ? (files.find((file) => file.document)?.document?.languageConfiguration ?? withoutScanning(template)) : undefined;
         const languageConfiguration = committed && !loaded.scanAvailable && committed.endsWith(INSTRUMENTATION) ? committed.replace(ANALYSIS_AND_WEAVING, NOT_SCANNING) : committed;
         const added = previous
             .filter((policy) => isNewPolicy(policy))
@@ -1283,7 +1280,8 @@ export class SandboxPolicyEditorComponent {
         // ARCHUNIT_AND_INSTRUMENTATION policy when scanning starts with every policy, or a WALA_AND_ASPECTJ one when it stops.
         const policies: SandboxPolicyChangeEntry[] = this.committedPolicies().flatMap((policy) => {
             const current = policy.base?.languageConfiguration ?? '';
-            const switched = current.endsWith(INSTRUMENTATION) === on ? current : current.replace(ANALYSIS_AND_WEAVING, on ? SCANNING : NOT_SCANNING);
+            const scanning = on ? SCANNING : NOT_SCANNING;
+            const switched = current.endsWith(INSTRUMENTATION) === on ? current : current.replace(ANALYSIS_AND_WEAVING, scanning);
             return policy.base && policy.file && switched !== current
                 ? [{ previousPolicyPath: policy.file.policyPath, document: cloneWith(policy.base, { languageConfiguration: switched }), assignedTests: [...policy.baseTests] }]
                 : [];
@@ -1422,6 +1420,11 @@ function removal(entry: string, file: string, tests: readonly string[], structur
  */
 function isOutcomeUnknown(error: HttpErrorResponse, errorKey: string | undefined): boolean {
     return error.status === 0 || (error.status >= 500 && !errorKey?.startsWith('error.'));
+}
+
+/** @returns the language configuration of a template that does not scan the libraries, e.g. the one a policy without scanning starts with */
+function withoutScanning(template: string | undefined): string | undefined {
+    return template?.endsWith(INSTRUMENTATION) ? template.replace(ANALYSIS_AND_WEAVING, NOT_SCANNING) : template;
 }
 
 /** The options of a request whose failure the editor shows itself, in its banner or next to what failed, so no error alert pops up for it as well. */
