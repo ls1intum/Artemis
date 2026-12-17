@@ -10,6 +10,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.stream.Collectors;
 
 import de.tum.cit.aet.artemis.sandbox.domain.UnsupportedReasonType;
@@ -237,39 +238,32 @@ final class AresTestInheritance {
         }
 
         /**
-         * Describes the supertypes of a type as far as the repository shows them, e.g. {@code de.example.Imports(de.example.First(),?java.util.RandomAccess)}:
-         * each supertype of the repository with its own supertypes, and each other one by the names it may have, marked as unknown. Where the member types of
-         * a type are unknown, the same description means the same known supertypes, so a member type reached through the type is the same as far as the
-         * repository shows.
+         * Describes the supertypes of a type as far as the repository shows them, e.g.
+         * {@code de.example.First(de.example.Root);de.example.Imports(de.example.First,?java.util.RandomAccess);de.example.Root()}: each type of the repository
+         * that the type reaches through its supertypes, once and sorted by name, with its supertypes, each other one by the names it may have, marked as
+         * unknown. Where the member types of a type are unknown, the same description means the same known supertypes, so a member type reached through the
+         * type is the same as far as the repository shows. Each type is described once, so a hierarchy whose supertypes share ancestors, e.g. through
+         * interfaces that extend the same interfaces, stays as small as the number of its types.
          *
          * @param qualifiedType a top-level type of the repository
          */
         String ancestry(String qualifiedType) {
-            StringBuilder description = new StringBuilder();
-            describe(qualifiedType, description, new HashSet<>(), 0);
-            return description.toString();
-        }
-
-        private void describe(String qualifiedType, StringBuilder description, Set<String> onPath, int depth) {
-            description.append(qualifiedType);
-            AresTestSources.TypeDeclaration type = types.get(qualifiedType);
-            if (type == null || depth > MAX_HIERARCHY_DEPTH || !onPath.add(qualifiedType)) {
-                return;
-            }
-            description.append('(');
-            for (int supertype = 0; supertype < type.supertypes().size(); supertype++) {
-                List<String> candidates = type.supertypes().get(supertype);
-                description.append(supertype == 0 ? "" : ",");
-                Optional<String> inRepository = candidates.stream().filter(types::containsKey).findFirst();
-                if (inRepository.isPresent()) {
-                    describe(inRepository.get(), description, onPath, depth + 1);
+            Map<String, String> described = new TreeMap<>();
+            Deque<String> pending = new ArrayDeque<>(List.of(qualifiedType));
+            while (!pending.isEmpty() && described.size() <= types.size()) {
+                AresTestSources.TypeDeclaration type = types.get(pending.pop());
+                if (type == null || described.containsKey(type.qualifiedName())) {
+                    continue;
                 }
-                else {
-                    description.append(AresTestCases.UNRESOLVED_TYPE).append(String.join("|", candidates));
+                List<String> supertypes = new ArrayList<>();
+                for (List<String> candidates : type.supertypes()) {
+                    Optional<String> inRepository = candidates.stream().filter(types::containsKey).findFirst();
+                    inRepository.ifPresent(pending::push);
+                    supertypes.add(inRepository.orElse(AresTestCases.UNRESOLVED_TYPE + String.join("|", candidates)));
                 }
+                described.put(type.qualifiedName(), "(" + String.join(",", supertypes) + ")");
             }
-            description.append(')');
-            onPath.remove(qualifiedType);
+            return described.entrySet().stream().map(entry -> entry.getKey() + entry.getValue()).collect(Collectors.joining(";"));
         }
 
         /**
