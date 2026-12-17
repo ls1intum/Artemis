@@ -48,5 +48,7 @@ export interface SystemHealthOverview {
     unknownCount?: number;
     checkedAt: string;
     historyIntervalSeconds: number;
+    /** How old the result for the services of the cluster is, in seconds. The server leaves out a zero, so an absent value is a check that was just made. */
+    ageSeconds?: number;
     groups: HealthGroup[];
 }

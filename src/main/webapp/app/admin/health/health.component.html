@@ -44,6 +44,12 @@
             </div>
             <div class="text-end text-sm text-muted-color">
                 <div>{{ 'health.checkedAt' | artemisTranslate: { time: (o.checkedAt | date: 'mediumTime') } }}</div>
+                @if ((o.ageSeconds ?? 0) > 0) {
+                    <div data-testid="health-age">{{ 'health.snapshotAge' | artemisTranslate: { seconds: o.ageSeconds } }}</div>
+                }
+                @if (isRefreshing()) {
+                    <div jhiTranslate="health.updating" data-testid="health-updating"></div>
+                }
                 <div jhiTranslate="health.autoRefresh"></div>
             </div>
         </section>
