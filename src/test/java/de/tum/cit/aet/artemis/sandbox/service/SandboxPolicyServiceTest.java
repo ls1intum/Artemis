@@ -1133,7 +1133,7 @@ class SandboxPolicyServiceTest {
                 update.update();
             }
             return null;
-        }).when(localVCPushProcessingService).processNewPush(anyString(), any(), any(), any(), any());
+        }).when(localVCPushProcessingService).processNewPushWithoutVersion(anyString(), any(), any());
 
         // The commit the change was made for never held it, so the save is reported as saved but not read rather than as that commit.
         assertThatExceptionOfType(InternalServerErrorAlertException.class).isThrownBy(() -> policyService.saveAtUnchangedHead(exercise(), change, user))
