@@ -868,6 +868,25 @@ class SandboxPolicySuggestionLoopServiceTest {
     }
 
     @Test
+    void endsWhenTheFirstSaveFindsThatTheRepositoryMovedOn() {
+        theSuggestionsAre(suggestion(PolicySuggestionState.SUCCEEDED, 1, change()));
+        // The save succeeds at once, but another push moved the head before its processing ran, which then skipped the saved commit.
+        when(policyService.saveAtUnchangedHead(eq(exercise), any(), eq(user))).thenReturn(SAVED);
+        when(inputService.testsHeadCommit(exercise)).thenReturn(Optional.of("d".repeat(40)));
+
+        SandboxPolicySuggestionLoopDTO loop = service(Runnable::run).start(exercise, COURSE_ID, user, 3);
+
+        assertThat(loop.state()).isEqualTo(PolicySuggestionLoopState.STOPPED);
+        assertThat(loop.outcome()).isEqualTo(PolicySuggestionLoopOutcome.REPOSITORY_CHANGED);
+        assertThat(loop.rounds()).singleElement().satisfies(round -> {
+            assertThat(round.savedCommitHash()).isEqualTo(SAVED);
+            assertThat(round.buildsFinishedAt()).isNull();
+        });
+        // It does not wait for builds that the processing did not start.
+        verify(inputService, never()).buildsRanFor(eq(exercise), any());
+    }
+
+    @Test
     void waitsForTheBuildsWhenAResumedSaveFindsItsCommitAtTheHead() {
         theSuggestionsAre(suggestion(PolicySuggestionState.SUCCEEDED, 1, change()));
         when(policyService.saveAtUnchangedHead(eq(exercise), any(), eq(user))).thenThrow(

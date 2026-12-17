@@ -424,8 +424,9 @@ public class SandboxPolicySuggestionLoopService {
                 return new Ending(PolicySuggestionLoopState.FAILED, PolicySuggestionLoopOutcome.SAVE_FAILED, null);
             }
             run.current = new RoundDTO(round, run.current.baseCommitHash(), blocked, run.current.testsWithAccess(), run.current.changedPolicies(), commit.get(), null);
-            // A resumed save processed the head commit of the repository, which a push in the meantime may have moved; no build of the saved commit follows then.
-            if (run.resumedSave && !inputService.testsHeadCommit(run.exercise).filter(commit.get()::equals).isPresent()) {
+            // The processing of a save, also a resumed one, runs at the head commit of the repository, which a push in the meantime may have moved; it skips the
+            // saved commit then, so no build of it follows.
+            if (!inputService.testsHeadCommit(run.exercise).filter(commit.get()::equals).isPresent()) {
                 return new Ending(PolicySuggestionLoopState.STOPPED, PolicySuggestionLoopOutcome.REPOSITORY_CHANGED, null);
             }
             store(run, PolicySuggestionLoopStep.WAITING_FOR_BUILDS);
