@@ -110,7 +110,7 @@ public class ProgrammingExerciseFeedbackCreationService {
     private static final String LONG_MESSAGE_TRUNCATION_MARKER = "\n\n[Feedback truncated: exceeded maximum length]";
 
     /**
-     * The latest build result per exercise whose canonical test discovery was skipped because a save held the live-save boundary, see
+     * The latest build result per exercise and pair of revisions whose canonical test discovery was skipped because a save held the live-save boundary, see
      * {@link #replaySkippedTestCaseDiscovery}.
      */
     private static final String SKIPPED_DISCOVERY_MAP = "skippedTestCaseDiscovery";
@@ -453,8 +453,13 @@ public class ProgrammingExerciseFeedbackCreationService {
                 log.info("Skipped canonical test discovery for exercise {}: the draft is being saved or the build revisions are superseded; the result is still graded",
                         exercise.getId());
                 if (!revisionsChecked.get()) {
-                    // A save held the boundary, so the revisions were not even compared. The writer that released it replays the discovery.
+                    // A save held the boundary, so the revisions were not even compared. The writer that releases it replays the discovery. A writer clears
+                    // the boundary before it replays, so if the boundary is free once the result is kept, the writer may have replayed before; then this
+                    // call replays it itself.
                     retainSkippedDiscovery(exercise.getId(), localResult);
+                    if (!mutationApi.get().isSaveInProgress(exercise.getId())) {
+                        replaySkippedTestCaseDiscovery(exercise.getId());
+                    }
                 }
             }
             return;
@@ -463,24 +468,38 @@ public class ProgrammingExerciseFeedbackCreationService {
     }
 
     /**
-     * Runs the canonical test discovery that a build result skipped while a save held the live-save boundary of the exercise, e.g. the result of a push that
-     * a rejected save did not replace, which no further build would discover. A writer calls it once it released the boundary. The discovery compares both
-     * revisions of the result with the current heads again, so a result that a newer push superseded meanwhile changes nothing; if a save holds the boundary
-     * again, the result is kept for the next release.
+     * Runs the canonical test discovery that build results skipped while a save held the live-save boundary of the exercise, e.g. the result of a push that
+     * a rejected save did not replace, which no further build would discover. A writer calls it once it released the boundary. The results are kept by their
+     * pair of revisions, so a delayed result of older revisions does not replace that of the current ones. The discovery compares both revisions of each
+     * result with the current heads again, so only a result of the current heads changes the test cases; if a save holds the boundary again, the result is
+     * kept for the next release.
      *
      * @param exerciseId the exercise whose skipped discovery to run
      */
     public void replaySkippedTestCaseDiscovery(long exerciseId) {
-        BuildResult skipped = skippedDiscoveries().remove(String.valueOf(exerciseId));
-        if (skipped == null) {
-            return;
+        String prefix = exerciseId + "/";
+        DistributedMap<String, BuildResult> skippedDiscoveries = skippedDiscoveries();
+        ProgrammingExercise exercise = null;
+        for (String key : skippedDiscoveries.keySet()) {
+            if (!key.startsWith(prefix)) {
+                continue;
+            }
+            BuildResult skipped = skippedDiscoveries.remove(key);
+            if (skipped == null) {
+                // Another node replays it.
+                continue;
+            }
+            if (exercise == null) {
+                exercise = programmingExerciseRepository.findByIdElseThrow(exerciseId);
+            }
+            extractTestCasesFromResultAndBroadcastUpdates(skipped, exercise);
         }
-        extractTestCasesFromResultAndBroadcastUpdates(skipped, programmingExerciseRepository.findByIdElseThrow(exerciseId));
     }
 
-    /** Keeps what the discovery of a skipped build result needs, without its logs and reports. */
+    /** Keeps what the discovery of a skipped build result needs, without its logs and reports, by its pair of revisions. */
     private void retainSkippedDiscovery(long exerciseId, BuildResult result) {
-        skippedDiscoveries().put(String.valueOf(exerciseId), new BuildResult(result.assignmentRepoBranchName(), result.assignmentRepoCommitHash(), result.testsRepoCommitHash(),
+        String key = exerciseId + "/" + result.assignmentRepoCommitHash() + "/" + result.testsRepoCommitHash();
+        skippedDiscoveries().put(key, new BuildResult(result.assignmentRepoBranchName(), result.assignmentRepoCommitHash(), result.testsRepoCommitHash(),
                 result.isBuildSuccessful(), result.buildRunDate(), result.jobs(), List.of(), List.of(), false, result.buildScriptExitCode()));
     }
 
