@@ -47,8 +47,11 @@ import de.tum.cit.aet.artemis.buildagent.dto.RepositoryInfo;
 import de.tum.cit.aet.artemis.buildagent.dto.ResultQueueItem;
 import de.tum.cit.aet.artemis.core.service.distributed.api.map.DistributedMap;
 import de.tum.cit.aet.artemis.course.dto.CourseExercisesForOverviewDTO;
+import de.tum.cit.aet.artemis.course.dto.CourseForDashboardDTO;
+import de.tum.cit.aet.artemis.course.dto.CoursesForDashboardDTO;
 import de.tum.cit.aet.artemis.exercise.domain.SubmissionType;
 import de.tum.cit.aet.artemis.exercise.dto.ExerciseOverviewDTO;
+import de.tum.cit.aet.artemis.exercise.dto.ParticipationResultDTO;
 import de.tum.cit.aet.artemis.exercise.dto.ResultOverviewDTO;
 import de.tum.cit.aet.artemis.exercise.participation.util.ParticipationUtilService;
 import de.tum.cit.aet.artemis.localci.domain.BuildJob;
@@ -264,6 +267,47 @@ class LocalCIResultServiceIntegrationTest extends AbstractProgrammingIntegration
         ExerciseOverviewDTO exercise = overview.exercises().stream().filter(candidate -> candidate.id().equals(programmingExercise.getId())).findFirst().orElseThrow();
         assertThat(exercise.studentParticipations()).singleElement().satisfies(studentParticipation -> assertThat(studentParticipation.submissions()).singleElement()
                 .satisfies(shownSubmission -> assertThat(shownSubmission.results()).extracting(ResultOverviewDTO::id).containsExactly(assessment.getId())));
+    }
+
+    /**
+     * While an assessed submission is rebuilt, the course dashboard keeps the assessment's score: the build's result stays without a completion date until its last
+     * container has finished, so it must neither replace the assessment nor count as a participation without a result.
+     */
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
+    void testTheCourseDashboardKeepsTheScoreOfTheAssessmentWhileARebuildIsRunning() throws Exception {
+        // without due dates the assessment is released and the build's result is rated
+        programmingExercise.setDueDate(null);
+        programmingExercise.setAssessmentDueDate(null);
+        programmingExercise = programmingExerciseRepository.save(programmingExercise);
+        ProgrammingExerciseStudentParticipation participation = localVCLocalCITestService.createParticipation(programmingExercise, student1Login);
+        participation.setProgrammingExercise(programmingExercise);
+        String commitHash = "00000000000000000000000000000000000000f6";
+        ProgrammingSubmission submission = submissionOf(participation, commitHash);
+        submission.setSubmissionDate(ZonedDateTime.now().minusHours(2));
+        submission = programmingSubmissionRepository.save(submission);
+        participationUtilService.addResultToSubmission(AssessmentType.SEMI_AUTOMATIC, ZonedDateTime.now().minusHours(1), submission);
+        CourseForDashboardDTO beforeRebuild = dashboardOfCourse();
+        assertThat(participationResultOf(beforeRebuild, participation.getId()).score()).isEqualTo(100.0);
+
+        // the instructor rebuilds the same commit: container_a has finished, container_b is still running
+        Result aggregatedResult = programmingExerciseGradingService.appendContainerResult(participation, passedResult(commitHash), true, "container_a", null, null).result();
+        assertThat(aggregatedResult.getCompletionDate()).isNull();
+
+        CourseForDashboardDTO duringRebuild = dashboardOfCourse();
+        assertThat(participationResultOf(duringRebuild, participation.getId())).as("the running build does not replace the assessment")
+                .isEqualTo(participationResultOf(beforeRebuild, participation.getId()));
+        assertThat(duringRebuild.programmingScores()).as("the running build does not change the programming score").isEqualTo(beforeRebuild.programmingScores());
+        assertThat(duringRebuild.totalScores()).as("the running build does not change the course score").isEqualTo(beforeRebuild.totalScores());
+    }
+
+    private CourseForDashboardDTO dashboardOfCourse() throws Exception {
+        CoursesForDashboardDTO dashboard = request.get("/api/course/courses/for-dashboard", HttpStatus.OK, CoursesForDashboardDTO.class);
+        return dashboard.courses().stream().filter(candidate -> candidate.course().id() == course.getId()).findFirst().orElseThrow();
+    }
+
+    private static ParticipationResultDTO participationResultOf(CourseForDashboardDTO dashboard, long participationId) {
+        return dashboard.participationResults().stream().filter(result -> result.participationId() == participationId).findFirst().orElseThrow();
     }
 
     /** Finalize itself persists the lock-repository policy's unrated flag; this test calls it outside a transaction. */

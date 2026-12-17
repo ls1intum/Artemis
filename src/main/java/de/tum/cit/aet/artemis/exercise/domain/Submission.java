@@ -167,7 +167,8 @@ public abstract class Submission extends DomainObject implements Comparable<Subm
     }
 
     /**
-     * Returns the highest-id result eligible for grading selection, excluding programming Athena feedback and pending or failed Athena requests.
+     * Returns the highest-id result eligible for grading selection, excluding programming Athena feedback, pending or failed Athena requests and the result of a
+     * running multi-container build (see {@link Result#isBuildInProgress()}), which holds only the feedback of the containers that have finished and no score yet.
      * Ordinary failed automatic results and manual drafts keep their existing ordering and publication checks in callers.
      * The complete result history remains available through {@link #getResults()} and {@link #getLatestResult()}.
      *
@@ -205,6 +206,9 @@ public abstract class Submission extends DomainObject implements Comparable<Subm
     }
 
     private boolean isGradeRelevantResult(Result result) {
+        if (result.isBuildInProgress()) {
+            return false;
+        }
         return !result.isAthenaBased() || (!(this instanceof ProgrammingSubmission) && Boolean.TRUE.equals(result.isSuccessful()));
     }
 
