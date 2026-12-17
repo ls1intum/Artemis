@@ -186,7 +186,8 @@ export class SandboxPendingSaveService {
             return;
         }
         this.signOutDealtWith = signOut;
-        for (const [exerciseId, save] of [...this.kept]) {
+        // A Map may lose entries while it is iterated: the entries that settle removes are not visited again.
+        for (const [exerciseId, save] of this.kept) {
             if (signOut.forceful) {
                 // The account did not ask for this: its save waits for it, also if the page is loaded again to sign in.
                 this.write(exerciseId, save);
@@ -208,7 +209,7 @@ export class SandboxPendingSaveService {
             return;
         }
         this.signOutRequestDealtWith = request;
-        for (const exerciseId of [...this.kept.keys()]) {
+        for (const exerciseId of this.kept.keys()) {
             this.settle(exerciseId);
         }
         for (const key of this.storedKeys()) {
@@ -227,7 +228,7 @@ export class SandboxPendingSaveService {
         if (!login) {
             return;
         }
-        for (const [exerciseId, save] of [...this.kept]) {
+        for (const [exerciseId, save] of this.kept) {
             if (save.login === login) {
                 // The account is back, or it was signed in all the time.
                 this.write(exerciseId, save);

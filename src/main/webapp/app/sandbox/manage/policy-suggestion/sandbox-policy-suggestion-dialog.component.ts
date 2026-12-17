@@ -441,7 +441,7 @@ export class SandboxPolicySuggestionDialogComponent {
                 error: (error: HttpErrorResponse) => {
                     if (request === this.reviewRequests && this.reviewOpen()) {
                         this.closeReview();
-                        this.showRefusal(error, `${PREFIX}.previewFailed`, true);
+                        this.showRefusalOfShownSuggestion(error, `${PREFIX}.previewFailed`);
                     }
                 },
             });
@@ -528,7 +528,11 @@ export class SandboxPolicySuggestionDialogComponent {
                         // The server refuses the change for good, e.g. because the tests repository changed since, so sending it again can never succeed.
                         this.settlePendingSave(exerciseId);
                         if (sameExercise()) {
-                            this.showRefusal(error, `${PREFIX}.saveFailed`, sameSuggestion());
+                            if (sameSuggestion()) {
+                                this.showRefusalOfShownSuggestion(error, `${PREFIX}.saveFailed`);
+                            } else {
+                                this.showRefusal(error, `${PREFIX}.saveFailed`);
+                            }
                         }
                     } else {
                         if (retry || errorKey !== EXERCISE_SAVE_RUNNING) {
@@ -638,18 +642,21 @@ export class SandboxPolicySuggestionDialogComponent {
     }
 
     /**
-     * Shows why the server refused a preview or a save. A conflict means that the tests repository has another commit than the one the change was made for.
-     * If the dialog shows the suggestion of that change, the suggestion is outdated, which the dialog explains itself.
-     *
-     * @param ofShownSuggestion whether the refused change is the one of the suggestion the dialog shows
+     * Shows why the server refused a preview or a save of the change of the suggestion the dialog shows. A conflict means that the tests repository has
+     * another commit than the one the change was made for, so the suggestion is outdated, which the dialog explains itself.
      */
-    private showRefusal(error: HttpErrorResponse, fallbackKey: string, ofShownSuggestion: boolean): void {
-        if (error.status === 409 && ofShownSuggestion) {
+    private showRefusalOfShownSuggestion(error: HttpErrorResponse, fallbackKey: string): void {
+        if (error.status === 409) {
             this.refused = this.suggestion();
             this.suggestion.update((suggestion) => (suggestion ? cloneWith(suggestion, { outdated: true }) : suggestion));
         } else {
-            this.failure.set(this.errorMessage(error, fallbackKey));
+            this.showRefusal(error, fallbackKey);
         }
+    }
+
+    /** Shows why the server refused a preview or a save, e.g. of a change of a suggestion the dialog no longer shows. */
+    private showRefusal(error: HttpErrorResponse, fallbackKey: string): void {
+        this.failure.set(this.errorMessage(error, fallbackKey));
     }
 
     /** The message of a refused request: the server's translated explanation, or a generic one. */
