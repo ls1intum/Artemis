@@ -659,8 +659,27 @@ describe('SandboxPolicyEditorComponent', () => {
         expect(comp.editingDisabled()).toBe(false);
     });
 
-    it('reads the current policies when the policies changed since a save whose answer was lost, and also when the server refuses its repeat as invalid', () => {
+    it('keeps the request of a save whose push failed in a way that leaves open whether it landed', () => {
         create();
+        editFirstPolicy();
+        // The remote may have accepted the push although its acknowledgment was lost.
+        api.savePolicies.mockReturnValueOnce(throwError(() => new HttpErrorResponse({ status: 500, error: { message: 'error.sandboxPushFailed' } })));
+        handlers.save();
+        const first = sent();
+        expect(comp.banner()).toEqual({ kind: 'outcomeUnknown', retryError: undefined });
+        expect(comp.editingDisabled()).toBe(true);
+
+        answerSaves();
+        handlers.retrySave();
+        expect(sent()).toBe(first);
+        expect(comp.banner()).toEqual({ kind: 'saved', hash: 'bbbbbbb' });
+        expect(comp.editingDisabled()).toBe(false);
+    });
+
+    it('reads the current policies and the configuration when the policies changed since a save whose answer was lost, and also when the server refuses its repeat as invalid', () => {
+        create();
+        const stale: boolean[] = [];
+        comp.configurationStale.subscribe((processed) => stale.push(processed));
         editFirstPolicy();
         api.savePolicies.mockReturnValueOnce(throwError(() => new HttpErrorResponse({ status: 0 })));
         handlers.save();
@@ -672,6 +691,8 @@ describe('SandboxPolicyEditorComponent', () => {
         expect(comp.banner()).toEqual({ kind: 'info', text: 'artemisApp.sandbox.editor.banner.unknownConflict' });
         expect(comp.loaded()?.baseCommitHash).toBe('d'.repeat(40));
         expect(comp.editingDisabled()).toBe(false);
+        // Someone else changed the repository, e.g. the Ares version, so the card reads its configuration again; the builds of the save are not known to have started.
+        expect(stale).toEqual([false]);
 
         // A repeat that the server refuses as invalid can never settle the save, so the editor reads the current policies, which contain it if it was committed.
         editFirstPolicy();

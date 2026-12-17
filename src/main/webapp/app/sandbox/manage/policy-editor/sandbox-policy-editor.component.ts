@@ -636,7 +636,7 @@ export class SandboxPolicyEditorComponent {
                         this.recovering.set(false);
                         // A notice, not a failed save: there is nothing left to retry, so it offers no Retry.
                         this.banner.set({ kind: 'info', text: this.translateService.instant(`${PREFIX}.banner.retryConflict`) });
-                        this.retryLoad();
+                        this.reloadAfterAbandonedRetry();
                     } else if (!this.unprocessed() && isOutcomeUnknown(error, errorKey)) {
                         // No answer of the server, so the save may be committed. Another change based on the same commit would conflict with it, so the editor
                         // keeps exactly this request and pauses editing until Retry settles it.
@@ -647,13 +647,13 @@ export class SandboxPolicyEditorComponent {
                         // editor reads the current policies, which contain the save if it was committed.
                         this.undetermined.set(undefined);
                         this.banner.set({ kind: 'info', text: this.translateService.instant(`${PREFIX}.banner.unknownConflict`) });
-                        this.retryLoad();
+                        this.reloadAfterAbandonedRetry();
                     } else if (undetermined && error.status === 400) {
                         // The server refused the repeated request as invalid, so it can never settle the lost save. The editor reads the current policies, which
                         // contain the save if it was committed, so further changes are based on the latest commit and cannot conflict with it.
                         this.undetermined.set(undefined);
                         this.banner.set({ kind: 'info', text: this.translateService.instant(`${PREFIX}.banner.unknownRefused`, { reason: this.errorMessage(error) }) });
-                        this.retryLoad();
+                        this.reloadAfterAbandonedRetry();
                     } else if (undetermined) {
                         // Any other failure, e.g. a conflict with a save of the exercise, a failed push or a course that ended, may happen before the server compares
                         // the request with the saved one, so it settles nothing: the editor keeps the request and the editing lock for the next Retry.
@@ -666,6 +666,16 @@ export class SandboxPolicyEditorComponent {
                     }
                 },
             });
+    }
+
+    /**
+     * Reads the current policies after the editor gave up a retained save, and then has the card read its configuration again: someone else changed the
+     * repository meanwhile, e.g. the Ares version or the activation of the sandbox. The builds of the given-up save are not known to have started.
+     */
+    private reloadAfterAbandonedRetry(): void {
+        this.configurationRefreshPending = true;
+        this.refreshedSaveProcessed = false;
+        this.retryLoad();
     }
 
     /** Repeats a failed save: the request whose processing failed or whose answer was lost, or the current unsaved changes. */
@@ -723,11 +733,12 @@ function errorKeyOf(error: HttpErrorResponse): string | undefined {
 }
 
 /**
- * Whether a failed request leaves open what the server did: no answer reached the client, or a gateway or server failure answered without an error of
- * Artemis. A refusal of Artemis names its error key, and a save it refuses changes nothing.
+ * Whether a failed request leaves open what the server did: no answer reached the client, a gateway or server failure answered without an error of
+ * Artemis, or the push failed in a way that may follow a push the remote accepted, e.g. when its acknowledgment was lost. Any other refusal of Artemis
+ * names its error key, and a save it refuses that way changes nothing.
  */
 function isOutcomeUnknown(error: HttpErrorResponse, errorKey: string | undefined): boolean {
-    return error.status === 0 || (error.status >= 500 && !errorKey?.startsWith('error.'));
+    return error.status === 0 || errorKey === 'error.sandboxPushFailed' || (error.status >= 500 && !errorKey?.startsWith('error.'));
 }
 
 /** The options of a request whose failure the editor shows itself, in its banner or next to what failed, so no error alert pops up for it as well. */
