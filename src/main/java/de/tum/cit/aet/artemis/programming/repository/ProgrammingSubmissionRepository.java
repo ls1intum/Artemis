@@ -318,18 +318,17 @@ public interface ProgrammingSubmissionRepository extends ArtemisJpaRepository<Pr
     Optional<ProgrammingSubmission> findByResultId(@Param("resultId") long resultId);
 
     /**
-     * Whether a submission has a result newer than the given one, e.g. because it was built again.
+     * The completed results of a submission, e.g. of the builds of a commit that was built again.
      *
      * @param submissionId the submission
-     * @param resultId     the result to compare with
-     * @return whether the submission has a result with a higher id
+     * @return its results that have a completion date, in no particular order
      */
     @Query("""
-            SELECT COUNT(r) > 0
+            SELECT r
             FROM Result r
-            WHERE r.submission.id = :submissionId AND r.id > :resultId
+            WHERE r.submission.id = :submissionId AND r.completionDate IS NOT NULL
             """)
-    boolean existsNewerResultForSubmission(@Param("submissionId") long submissionId, @Param("resultId") long resultId);
+    List<Result> findCompletedResultsOfSubmission(@Param("submissionId") long submissionId);
 
     /**
      * Get the programming submission with the given id from the database. The submission is loaded together with exercise it belongs to, its result, the feedback of the result and
