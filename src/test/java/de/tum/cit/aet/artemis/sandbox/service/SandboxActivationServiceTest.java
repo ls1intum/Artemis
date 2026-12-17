@@ -937,9 +937,9 @@ class SandboxActivationServiceTest {
 
     @Test
     void aTestMethodWhoseQualifiedMemberTypeAHelperOfUnknownMemberTypesInheritsFromAnotherTypeDoesNotTakeOverTheStateOfTheReplacedOne() throws Exception {
-        // Imports also implements a type of the JDK, so its member types are unknown; Imports.Value is First.Value, then Second.Value.
+        // Imports also implements a type of a library, so its member types are unknown; Imports.Value is First.Value, then Second.Value.
         assertRestoration("class SortingTest {", "void sorts(Imports.Value value)", "SortingTest {", "SortingTest {", false,
-                Map.of("Imports", "public class Imports extends First implements java.io.Serializable {\n}\n", "First",
+                Map.of("Imports", "public class Imports extends First implements example.library.Marker {\n}\n", "First",
                         "public class First {\n\n    public static class Value {\n    }\n}\n", "Second", "public class Second {\n\n    public static class Value {\n    }\n}\n"),
                 checkout -> {
                     Path imports = checkout.resolve("test/de/example/Imports.java");
@@ -951,9 +951,9 @@ class SandboxActivationServiceTest {
     @Timeout(60)
     void restoresTheStateOfATestMethodWhoseQualifiedMemberTypeAHelperReachesThroughManySharedInterfacesInLinearTime() throws Exception {
         // Each layer has two interfaces that both extend the two below, so Imports reaches the bottom through 2^30 paths; the bottom one extends a type of
-        // the JDK, so the member types of Imports are unknown and the key describes its supertypes, each once.
+        // a library, so the member types of Imports are unknown and the key describes its supertypes, each once.
         Map<String, String> layers = new HashMap<>();
-        layers.put("Layer0A", "public interface Layer0A extends java.io.Serializable {\n\n    class Value {\n    }\n}\n");
+        layers.put("Layer0A", "public interface Layer0A extends example.library.Marker {\n\n    class Value {\n    }\n}\n");
         layers.put("Layer0B", "public interface Layer0B {\n}\n");
         for (int layer = 1; layer <= 30; layer++) {
             for (String side : List.of("A", "B")) {
@@ -967,9 +967,43 @@ class SandboxActivationServiceTest {
 
     @Test
     void aTestMethodWhoseSimpleMemberTypeTheClassInheritsFromAnotherSuperclassOfUnknownMemberTypesDoesNotTakeOverTheStateOfTheReplacedOne() throws Exception {
-        // SortingTest also implements a type of the JDK, so its member types are unknown; Value is First.Value, then Second.Value.
-        assertRestoration("class SortingTest extends First implements java.io.Serializable {", "void sorts(Value value)", "extends First", "extends Second", false, Map.of("First",
-                "public class First {\n\n    public static class Value {\n    }\n}\n", "Second", "public class Second {\n\n    public static class Value {\n    }\n}\n"));
+        // SortingTest also implements a type of a library, so its member types are unknown; Value is First.Value, then Second.Value.
+        assertRestoration("class SortingTest extends First implements example.library.Marker {", "void sorts(Value value)", "extends First", "extends Second", false, Map.of(
+                "First", "public class First {\n\n    public static class Value {\n    }\n}\n", "Second", "public class Second {\n\n    public static class Value {\n    }\n}\n"));
+    }
+
+    @Test
+    void aTestMethodWhoseParameterTypeBecomesAMemberTypeOfItsClassOfUnknownSupertypesDoesNotTakeOverTheStateOfTheReplacedOne() throws Exception {
+        // Value is First.Value until SortingTest declares its own Value, which hides any other, also though a type of a library makes the others unknown.
+        assertRestoration("class SortingTest extends First implements example.library.Marker {", "void sorts(Value value)",
+                "SortingTest extends First implements example.library.Marker {",
+                "SortingTest extends First implements example.library.Marker {\n\n    public static class Value {\n    }\n", false,
+                Map.of("First", "public class First {\n\n    public static class Value {\n    }\n}\n"));
+    }
+
+    @Test
+    void aSwitchedOffTestMethodStaysSwitchedOffIfItsTypeOfJavaLangIsQualifiedThoughAStaticImportOfANestedTypeOfTheJdkProvidesOtherTypes() throws Exception {
+        // Map.Entry is a member type of the JDK, whose member types are known, so String still names java.lang.String.
+        assertRestoration("import static java.util.Map.Entry.*;\nclass SortingTest {", "void sorts(String value)", "String value", "java.lang.String value", true, Map.of());
+    }
+
+    @Test
+    void aSwitchedOffTestMethodStaysSwitchedOffIfItsTypeOfJavaLangIsQualifiedThoughAStaticImportProvidesTheTypesOfAHelperWithASupertypeOfTheJdk() throws Exception {
+        // Imports extends a type of the JDK, whose member types are known; none of them is called String.
+        assertRestoration("import static de.example.Imports.*;\nclass SortingTest {", "void sorts(String value)", "String value", "java.lang.String value", true,
+                Map.of("Imports", "public class Imports extends java.util.ArrayList<String> {\n}\n"));
+    }
+
+    @Test
+    void aTestMethodWhoseStaticallyImportedTypeAHelperOfUnknownMemberTypesInheritsFromAnotherTypeDoesNotTakeOverTheStateOfTheReplacedOne() throws Exception {
+        // Imports also implements a type of a library, so Value is unknown; its supertypes are part of the key, so another superclass gives another key.
+        assertRestoration("import static de.example.Imports.*;\nclass SortingTest {", "void sorts(Value value)", "SortingTest {", "SortingTest {", false,
+                Map.of("Imports", "public class Imports extends First implements example.library.Marker {\n}\n", "First",
+                        "public class First {\n\n    public static class Value {\n    }\n}\n", "Second", "public class Second {\n\n    public static class Value {\n    }\n}\n"),
+                checkout -> {
+                    Path imports = checkout.resolve("test/de/example/Imports.java");
+                    FileUtils.writeStringToFile(imports.toFile(), Files.readString(imports).replace("extends First", "extends Second"), StandardCharsets.UTF_8);
+                });
     }
 
     @Test

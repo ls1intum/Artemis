@@ -2119,7 +2119,7 @@ class TestRepositoryFilesTest {
     }
 
     @ParameterizedTest
-    @CsvSource(delimiter = '|', value = { "MoreSortingTest extends SortingTest implements java.io.Serializable",
+    @CsvSource(delimiter = '|', value = { "MoreSortingTest extends SortingTest implements example.library.Marker",
             "MoreSortingTest extends SortingTest implements java.util.RandomAccess, Cloneable" })
     void aSupertypeOutsideTheRepositoryMayShadowAnImportedParameterType(String declaration) throws IOException {
         writeBuildFile();
@@ -2128,8 +2128,22 @@ class TestRepositoryFilesTest {
         writeSource("test/de/example/MoreSortingTest.java", importingOverride(declaration, "public void runs(Date date)"));
         writeSource("SecurityPolicy.yaml", POLICY);
 
-        // A member type Date of a library interface would shadow the import, so runs(Date) may be an overload and the inherited test may still run with the sandbox.
+        // A member type Date of a library interface, or of a type of the package that Cloneable may name, would shadow the import, so runs(Date) may be an
+        // overload and the inherited test may still run with the sandbox.
         assertKeepsAnInheritedActivePolicy("de.example.MoreSortingTest", true);
+    }
+
+    @Test
+    void aSupertypeOfTheJdkWithoutAMemberTypeOfTheNameDoesNotShadowAnImportedParameterType() throws IOException {
+        writeBuildFile();
+        String annotated = "    " + SecurityPolicyTestAnnotations.ACTIVE_ANNOTATION + "\n    @Test\n    public void runs(java.util.Date date)";
+        writeSource("test/de/example/SortingTest.java", TEST_CLASS.formatted("de.example", "SortingTest").replace("    @Test\n    void runs()", annotated));
+        writeSource("test/de/example/MoreSortingTest.java",
+                importingOverride("MoreSortingTest extends SortingTest implements java.io.Serializable, java.util.RandomAccess", "public void runs(Date date)"));
+        writeSource("SecurityPolicy.yaml", POLICY);
+
+        // The member types of the JDK are known, and neither interface has one named Date, so runs(Date) overrides the inherited test.
+        assertKeepsAnInheritedActivePolicy("de.example.MoreSortingTest", false);
     }
 
     @ParameterizedTest
