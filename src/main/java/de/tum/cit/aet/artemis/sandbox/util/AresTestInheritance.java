@@ -335,15 +335,8 @@ final class AresTestInheritance {
          *                          declaration and the types nested in it, see {@link AresTestSources.MemberType#binding()}
          */
         String ancestry(String qualifiedType) {
-            int dot = qualifiedType.lastIndexOf('.');
-            AresTestSources.TypeDeclaration enclosing = types.containsKey(qualifiedType) || dot < 0 ? null : types.get(qualifiedType.substring(0, dot));
-            if (enclosing != null) {
-                // A member type, e.g. de.example.Root.Outer, which the name of the member already resolved: a name reached through it depends on its own
-                // declaration and the types nested in it, not on the other member types of the type around it.
-                String memberName = qualifiedType.substring(dot + 1);
-                String binding = enclosing.memberTypes().stream().filter(memberType -> memberType.simpleName().equals(memberName)).map(AresTestSources.MemberType::binding)
-                        .findFirst().orElse(String.valueOf(AresTestCases.UNRESOLVED_TYPE));
-                return qualifiedType + "{" + binding + "}";
+            if (!types.containsKey(qualifiedType) && memberTypeOf(qualifiedType).isPresent()) {
+                return memberAncestry(qualifiedType);
             }
             Map<String, String> described = new TreeMap<>();
             Deque<String> pending = new ArrayDeque<>(List.of(qualifiedType));
@@ -363,6 +356,43 @@ final class AresTestInheritance {
                 described.put(type.qualifiedName(), "(" + String.join(",", supertypes) + "){" + memberTypes + "}");
             }
             return described.entrySet().stream().map(entry -> entry.getKey() + entry.getValue()).collect(Collectors.joining(";"));
+        }
+
+        /**
+         * Describes a member type, e.g. {@code de.example.Root.Outer}, which the name of the member already resolved: a name reached through it depends on
+         * its own declaration and the types nested in it, see {@link AresTestSources.MemberType#binding()}, and on the supertypes they name, also the member
+         * types among them, each described once; not on the other member types of the type around it.
+         */
+        private String memberAncestry(String memberName) {
+            Map<String, String> described = new TreeMap<>();
+            Deque<String> pending = new ArrayDeque<>(List.of(memberName));
+            while (!pending.isEmpty()) {
+                String name = pending.pop();
+                if (described.containsKey(name)) {
+                    continue;
+                }
+                if (types.containsKey(name)) {
+                    described.put(name, ancestry(name));
+                    continue;
+                }
+                AresTestSources.MemberType memberType = memberTypeOf(name).orElseThrow();
+                described.put(name, name + "{" + memberType.binding() + "}");
+                for (List<String> candidates : memberType.supertypes()) {
+                    candidates.stream().filter(candidate -> types.containsKey(candidate) || memberTypeOf(candidate).isPresent()).findFirst().ifPresent(pending::push);
+                }
+            }
+            return String.join(";", described.values());
+        }
+
+        /** @return the member type of a top-level type of the repository with the name, e.g. {@code de.example.Root.Outer}; empty if there is none */
+        private Optional<AresTestSources.MemberType> memberTypeOf(String qualifiedName) {
+            int dot = qualifiedName.lastIndexOf('.');
+            AresTestSources.TypeDeclaration enclosing = dot < 0 ? null : types.get(qualifiedName.substring(0, dot));
+            if (enclosing == null) {
+                return Optional.empty();
+            }
+            String simpleName = qualifiedName.substring(dot + 1);
+            return enclosing.memberTypes().stream().filter(memberType -> memberType.simpleName().equals(simpleName)).findFirst();
         }
 
         /**
