@@ -2,6 +2,7 @@ package de.tum.cit.aet.artemis.assessment.repository;
 
 import static de.tum.cit.aet.artemis.core.config.Constants.PROFILE_CORE;
 
+import java.time.ZonedDateTime;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
@@ -23,6 +24,7 @@ import de.tum.cit.aet.artemis.assessment.domain.PresentationAssessmentInstance;
 import de.tum.cit.aet.artemis.assessment.dto.PresentationAssessmentExportDTO;
 import de.tum.cit.aet.artemis.assessment.dto.PresentationAssessmentStatisticsDTO;
 import de.tum.cit.aet.artemis.assessment.dto.PresentationAssessmentStudentRowDTO;
+import de.tum.cit.aet.artemis.assessment.dto.StudentPresentationAssessmentDTO;
 import de.tum.cit.aet.artemis.core.domain.DomainObject_;
 import de.tum.cit.aet.artemis.core.repository.base.ArtemisJpaRepository;
 
@@ -104,6 +106,29 @@ public interface PresentationAssessmentInstanceRepository
             WHERE instance.id IN :instanceIds
             """)
     List<PresentationAssessmentStudentRowDTO> findStudentRowsByInstanceIds(@Param("instanceIds") List<Long> instanceIds);
+
+    /**
+     * Loads the presentations of a student in a course, earliest first. A linked exercise is only included once it is released.
+     *
+     * @param courseId  the course id
+     * @param studentId the id of the student
+     * @param now       the current time, compared with the release date of a linked exercise
+     * @return the presentations of the student with their results
+     */
+    @Query("""
+            SELECT new de.tum.cit.aet.artemis.assessment.dto.StudentPresentationAssessmentDTO(
+                assessment.id, assessment.title, assessment.description, assessment.gradingMethod, assessment.maxPoints,
+                assessment.course.id, exercise.id, exercise.title,
+                instance.id, instance.presentationDate, instance.resultPoints, instance.passed, instance.rubricScore,
+                instance.language, instance.mode, instance.location, instance.meetingLink, instance.remark)
+            FROM PresentationAssessmentInstance instance
+                JOIN instance.presentationAssessment assessment
+                LEFT JOIN assessment.exercise exercise ON exercise.releaseDate IS NULL OR exercise.releaseDate <= :now
+            WHERE assessment.course.id = :courseId
+                AND instance.student.id = :studentId
+            ORDER BY instance.presentationDate, instance.id
+            """)
+    List<StudentPresentationAssessmentDTO> findAllOfStudentByCourseId(@Param("courseId") long courseId, @Param("studentId") long studentId, @Param("now") ZonedDateTime now);
 
     /**
      * Returns course-wide total and assessed instance counts.
