@@ -319,6 +319,10 @@
                         </div>
                     }
                 </div>
+                <!-- The links of an existing course to its earlier instances and to its main course; a new course gets them from its request or later -->
+                @if (course.id) {
+                    <jhi-course-links [courseId]="course.id" [testCourse]="course.testCourse ?? false" />
+                }
             </section>
 
             <!-- Section: Exercises & Grading -->

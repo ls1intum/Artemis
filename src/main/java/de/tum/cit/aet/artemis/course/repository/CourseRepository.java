@@ -19,6 +19,7 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
@@ -54,6 +55,22 @@ import de.tum.cit.aet.artemis.text.domain.TextExercise;
 @Lazy
 @Repository
 public interface CourseRepository extends ArtemisJpaRepository<Course, Long>, JpaSpecificationExecutor<Course>, CourseDefaultConfigurationsRepository {
+
+    /**
+     * Records a completed archive without merging the course snapshot loaded before the export.
+     *
+     * @param courseId    the ID of the archived course
+     * @param archivePath the file name of the completed archive
+     * @return the number of updated rows, zero if the course disappeared during export
+     */
+    @Transactional // ok because of update
+    @Modifying
+    @Query("""
+            UPDATE Course c
+            SET c.courseArchivePath = :archivePath
+            WHERE c.id = :courseId
+            """)
+    int updateCourseArchivePath(@Param("courseId") long courseId, @Param("archivePath") String archivePath);
 
     /**
      * Stores a course and initializes its permanent configuration rows on first creation, including rows of disabled
@@ -538,27 +555,6 @@ public interface CourseRepository extends ArtemisJpaRepository<Course, Long>, Jp
     Integer countCourseMembers(@Param("courseId") long courseId);
 
     /**
-     * Query which fetches all courses for which the user is editor or instructor and matching the search criteria.
-     *
-     * @param partialTitle title search term
-     * @param userId       the id of the user
-     * @param pageable     Pageable
-     * @return Page with course results
-     */
-    @Query("""
-            SELECT c
-            FROM Course c
-            WHERE (LOWER(c.title) LIKE CONCAT('%', LOWER(CAST(:partialTitle AS string)), '%'))
-                AND EXISTS (
-                    SELECT ucr FROM UserCourseRole ucr
-                    WHERE ucr.course.id = c.id AND ucr.user.id = :userId
-                    AND ucr.role IN (de.tum.cit.aet.artemis.core.domain.CourseRole.EDITOR,
-                                     de.tum.cit.aet.artemis.core.domain.CourseRole.INSTRUCTOR)
-                )
-            """)
-    Page<Course> findByTitleInCoursesWhereInstructorOrEditor(@Param("partialTitle") String partialTitle, @Param("userId") Long userId, Pageable pageable);
-
-    /**
      * Searches all courses by a part of their title or short name, ignoring case. A blank term finds nothing. The wildcards of the term are matched literally.
      * Courses whose short name equals the term come first, then those whose short name starts with it, then the others; within each group the most recently started
      * course comes first. Selects the minimal DTO directly, so no course entity is loaded.
@@ -869,7 +865,7 @@ public interface CourseRepository extends ArtemisJpaRepository<Course, Long>, Jp
      * @return one row per user and course where the user is an instructor
      */
     @Query("""
-            SELECT new de.tum.cit.aet.artemis.course.dto.CourseRequestInstructorCourseRowDTO(ucr.user.id, c.id, c.title, c.shortName, c.semester)
+            SELECT new de.tum.cit.aet.artemis.course.dto.CourseRequestInstructorCourseRowDTO(ucr.user.id, c.id, c.title, c.shortName, c.semester, c.testCourse)
             FROM UserCourseRole ucr
                 JOIN ucr.course c
             WHERE ucr.user.id IN :userIds

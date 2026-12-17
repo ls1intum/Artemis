@@ -251,7 +251,14 @@
 
 <tumaet-ui-dialog [(visible)]="editModalVisible" size="medium" header="{{ 'artemisApp.courseRequest.admin.editTitle' | artemisTranslate }}">
     <form [formGroup]="editForm" novalidate>
-        <jhi-course-request-form [form]="editForm" [semesters]="semesters" [dateRangeInvalid]="editDateRangeInvalid()" [showReasonPlaceholder]="false" idPrefix="edit" />
+        <jhi-course-request-form
+            [form]="editForm"
+            [semesters]="semesters"
+            [dateRangeInvalid]="editDateRangeInvalid()"
+            [showReasonPlaceholder]="false"
+            [previousCourseOptions]="previousCourseOptions()"
+            idPrefix="edit"
+        />
     </form>
     <ng-template #footer>
         <tumaet-ui-button severity="secondary" size="small" (clicked)="editModalVisible.set(false)" data-testid="cancel-edit-button">{{

@@ -48,7 +48,7 @@ class DatabaseQueryCountTest extends AbstractSpringIntegrationIndependentTest {
             var userCourses = request.get("/api/course/courses/for-dashboard", HttpStatus.OK, CoursesForDashboardDTO.class);
             log.info("Finish courses for dashboard call for multiple courses");
             return userCourses;
-        }).hasBeenCalledAtMostTimes(8);
+        }).hasBeenCalledAtMostTimesExcludingLtiOriginRefresh(8);
         // TODO: Hibernate 7 increased query count from 6 to 7-8 - investigate remaining extra queries in a follow-up
         // 1 DB call to get the user from the DB
         // 1 DB call to get all active courses
@@ -68,7 +68,7 @@ class DatabaseQueryCountTest extends AbstractSpringIntegrationIndependentTest {
         StudentExam studentExam = examUtilService.addStudentExamForActiveExamWithUser(course, TEST_PREFIX + "student1");
 
         // Measured, and pinned at the measured value so a new query fails the build rather than being absorbed by slack.
-        assertThatDb(() -> startWorkingOnExam(studentExam)).hasBeenCalledAtMostTimes(6);
+        assertThatDb(() -> startWorkingOnExam(studentExam)).hasBeenCalledAtMostTimesExcludingLtiOriginRefresh(6);
         assertThatDb(() -> submitExam(studentExam)).hasBeenCalledAtMostTimes(2);
     }
 

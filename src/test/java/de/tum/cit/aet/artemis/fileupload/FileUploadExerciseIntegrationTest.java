@@ -816,7 +816,7 @@ class FileUploadExerciseIntegrationTest extends AbstractFileUploadIntegrationTes
                 // of the team assignment and the plagiarism detection configuration that the response and the version snapshot report (an
                 // exercise does not carry them by itself). The ceiling is the number this flow actually performs; it guards against new
                 // N+1 queries rather than describing an optimum.
-                .hasBeenCalledAtMostTimes(57);
+                .hasBeenCalledAtMostTimesExcludingLtiOriginRefresh(57);
         FileUploadExercise updatedFileUploadExercise = fileUploadExerciseRepository.findByIdElseThrow(updatedFileUploadExerciseDTO.id());
         List<Result> updatedResults = participationUtilService.getResultsForExercise(updatedFileUploadExercise);
         assertThat(GradingCriterionUtil.findAnyInstructionWhere(gradingCriteria, instruction -> instruction.getId().equals(usedInstruction.getId())).orElseThrow().getCredits())

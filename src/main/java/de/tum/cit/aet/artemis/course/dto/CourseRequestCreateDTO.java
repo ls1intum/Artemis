@@ -17,9 +17,11 @@ import com.fasterxml.jackson.annotation.JsonInclude;
  *                                 {@code true} for a regular course and to {@code false} for a test course.
  * @param additionalTestCourse whether accepting the request also creates a test course next to the requested course. It is not available for a request that is a test course
  *                                 itself.
+ * @param previousCourseId     the earlier instance of the same recurring course, null if there is none. The requester must be at least an editor of it, and it is no test
+ *                                 course. Accepting the request puts the new course into the series of the previous course. A test course cannot have one.
  */
 @JsonInclude(JsonInclude.Include.NON_EMPTY)
 public record CourseRequestCreateDTO(@NotBlank @Size(max = 255) String title, @NotBlank @Size(max = 255) String shortName, @NotBlank @Size(max = 25) String semester,
         @NotNull ZonedDateTime startDate, @NotNull ZonedDateTime endDate, boolean testCourse, @Nullable Boolean gradeRelevant, @NotBlank String reason,
-        boolean additionalTestCourse) {
+        boolean additionalTestCourse, @Nullable Long previousCourseId) {
 }

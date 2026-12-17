@@ -5,6 +5,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -31,6 +32,7 @@ import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.account.test_repository.UserTestRepository;
 import de.tum.cit.aet.artemis.communication.service.conversation.ChannelService;
 import de.tum.cit.aet.artemis.core.domain.CourseRole;
+import de.tum.cit.aet.artemis.core.service.AuthorizationCheckService;
 import de.tum.cit.aet.artemis.core.service.ResourceLoaderService;
 import de.tum.cit.aet.artemis.core.test_repository.CourseTestRepository;
 import de.tum.cit.aet.artemis.course.domain.Course;
@@ -65,6 +67,12 @@ class CourseRequestServiceTest {
 
     @Mock
     private ResourceLoaderService resourceLoaderService;
+
+    @Mock
+    private AuthorizationCheckService authCheckService;
+
+    @Mock
+    private CourseLinkService courseLinkService;
 
     @InjectMocks
     private CourseRequestService courseRequestService;
@@ -200,6 +208,8 @@ class CourseRequestServiceTest {
         Course testCourse = (Course) model.get("testCourse");
         assertThat(testCourse.getId()).isEqualTo(23L);
         assertThat(testCourse.getShortName()).isEqualTo("testNEW123");
+        // The test course points at the requested course
+        verify(courseLinkService).setMainCourse(argThat(course -> course.getId() == 23L), argThat(course -> course.getId() == 22L));
     }
 
     /**
@@ -271,7 +281,7 @@ class CourseRequestServiceTest {
         });
 
         var createDTO = new CourseRequestCreateDTO("New Course", "NEW123", "WS25", ZonedDateTime.now().minusDays(1), ZonedDateTime.now().plusDays(10), false, null, "Need a course",
-                false);
+                false, null);
         courseRequestService.createCourseRequest(createDTO);
 
         // Verify received email was sent with the original requester, not from the saved entity
