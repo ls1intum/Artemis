@@ -9,6 +9,7 @@ import static org.mockito.ArgumentMatchers.same;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -228,6 +229,49 @@ class ProgrammingExerciseResultRevisionTest {
         assertThat(old.isActive()).isTrue();
         assertThat(generated.isActive()).isFalse();
         verify(cases, times(1)).saveAll(any());
+    }
+
+    @org.junit.jupiter.api.Test
+    void aResultKeptWhileOnlyASharedReaderHoldsTheBoundaryIsDiscoveredRightAway() {
+        // The writer holds the boundary when the result asks to synchronize. It then releases it and replays the empty map, and a repository copy claims a
+        // shared reader before the result is kept.
+        HyperionExerciseMutationApi api = spy(new HyperionExerciseMutationApi(saves));
+        AtomicReference<String> reader = new AtomicReference<>();
+        doAnswer(call -> {
+            reader.set(saves.claimReader(1L));
+            return false;
+        }).doCallRealMethod().when(api).synchronizeTestCases(eq(1L), anyString(), anyString(), anyBoolean(), any());
+        when(exercises.findByIdElseThrow(1L)).thenReturn(stale);
+        var coordinated = new ProgrammingExerciseFeedbackCreationService(cases, mock(WebsocketMessagingService.class), tasks, exercises,
+                mock(StaticCodeAnalysisCategoryRepository.class), mock(FeedbackMessageService.class), Optional.of(api), git, configs, new LocalDataProviderService(), "main");
+        try {
+            coordinated.extractTestCasesFromResultAndBroadcastUpdates(result(solutionHead.get(), testsHead.get(), "oldTest"), stale);
+        }
+        finally {
+            saves.releaseReader(1L, reader.get());
+        }
+
+        // The shared reader does not count as a save, so the call replays the kept result itself.
+        assertThat(old.isActive()).isTrue();
+        assertThat(generated.isActive()).isFalse();
+        verify(cases, times(1)).saveAll(any());
+    }
+
+    @org.junit.jupiter.api.Test
+    void onlyAWriterCountsAsASaveInProgress() {
+        HyperionExerciseMutationApi api = new HyperionExerciseMutationApi(saves);
+        try (var writer = saves.reserveWrite(1L)) {
+            assertThat(api.isSaveInProgress(1L)).isTrue();
+            writer.verify();
+        }
+        String reader = saves.claimReader(1L);
+        try {
+            assertThat(api.isSaveInProgress(1L)).isFalse();
+        }
+        finally {
+            saves.releaseReader(1L, reader);
+        }
+        assertThat(api.isSaveInProgress(1L)).isFalse();
     }
 
     @org.junit.jupiter.api.Test
