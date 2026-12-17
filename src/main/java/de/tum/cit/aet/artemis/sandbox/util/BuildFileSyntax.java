@@ -118,13 +118,11 @@ final class BuildFileSyntax {
     /** How far before a value Artemis looks for the name it is assigned to, or for the map or arguments a {@code name} entry is in. */
     private static final int MAX_VALUE_DISTANCE = 1_000;
 
-    /**
-     * The text of a Maven element as written: characters, CDATA sections, whose content is text, and comments, which are no text; see {@link #mavenText}.
-     */
-    private static final String MAVEN_ELEMENT_TEXT = "(?:[^<]++|<!\\[CDATA\\[(?:[^\\]]++|](?!]>))*+]]>|<!--(?:[^-]++|-(?!->))*+-->)*+";
+    /** The start tag of the artifact of a Maven dependency, whose text {@link #mavenElements} reads. */
+    private static final Pattern MAVEN_ARTIFACT_ID_START = Pattern.compile("<artifactId\\s*+>");
 
-    /** The artifact of a Maven dependency, with its text as written as group 1, see {@link #mavenText}. */
-    private static final Pattern MAVEN_ARTIFACT_ID = Pattern.compile("<artifactId\\s*+>(" + MAVEN_ELEMENT_TEXT + ")</artifactId\\s*+>", Pattern.DOTALL);
+    /** The end tag of the artifact of a Maven dependency; XML allows whitespace before its {@code >}. */
+    private static final Pattern MAVEN_ARTIFACT_ID_END = Pattern.compile("</artifactId\\s*+>");
 
     /** A CDATA section or a comment in the text of a Maven element. */
     private static final Pattern MAVEN_CDATA_OR_COMMENT = Pattern.compile("<!\\[CDATA\\[(.*?)]]>|<!--.*?-->", Pattern.DOTALL);
@@ -186,10 +184,13 @@ final class BuildFileSyntax {
     private static final Pattern GRADLE_ARES_VERSION_ASSIGNMENT = Pattern.compile("(?<!\\p{javaJavaIdentifierPart})aresVersion\\s*+=(?!=)");
 
     /**
-     * Any definition of the Ares version in a POM, whatever its value, e.g. also {@code <ares.version>${next.ares.version}</ares.version>}; XML allows
-     * whitespace before the {@code >} of both tags.
+     * The start tag of any definition of the Ares version in a POM, whatever its value, e.g. also {@code <ares.version>${next.ares.version}</ares.version>},
+     * whose text {@link #mavenElements} reads; XML allows whitespace before the {@code >} of both tags.
      */
-    private static final Pattern MAVEN_ARES_VERSION_DEFINITION = Pattern.compile("<ares\\.version\\s*+>" + MAVEN_ELEMENT_TEXT + "</ares\\.version\\s*+>", Pattern.DOTALL);
+    private static final Pattern MAVEN_ARES_VERSION_START = Pattern.compile("<ares\\.version\\s*+>");
+
+    /** The end tag of a definition of the Ares version in a POM. */
+    private static final Pattern MAVEN_ARES_VERSION_END = Pattern.compile("</ares\\.version\\s*+>");
 
     /** The start tag of the profiles of a POM; XML allows whitespace before its {@code >}. */
     private static final Pattern MAVEN_PROFILES_START = Pattern.compile("<profiles\\s*+>");
@@ -348,8 +349,68 @@ final class BuildFileSyntax {
         MAVEN_EXCLUSIONS.matcher(code).results().forEach(exclusions -> Arrays.fill(excluded, exclusions.start(), exclusions.end(), true));
         // The artifact is read from the POM as written, so that a CDATA section in it, e.g. <artifactId><![CDATA[artemis-java-test-sandbox]]></artifactId>, is
         // read as its text; only an element that starts outside a comment or a CDATA section counts.
-        return MAVEN_ARTIFACT_ID.matcher(mavenPom).results().anyMatch(
-                artifact -> !masked[artifact.start()] && declared[artifact.start()] && !excluded[artifact.start()] && ARES_1_ARTIFACT.equals(mavenText(artifact.group(1)).strip()));
+        return mavenElements(mavenPom, MAVEN_ARTIFACT_ID_START, MAVEN_ARTIFACT_ID_END).stream().anyMatch(
+                artifact -> !masked[artifact.start()] && declared[artifact.start()] && !excluded[artifact.start()] && ARES_1_ARTIFACT.equals(mavenText(artifact.text()).strip()));
+    }
+
+    /**
+     * An element of a POM.
+     *
+     * @param start the offset of its start tag
+     * @param text  its text as written, with its CDATA sections and comments, see {@link #mavenText}
+     */
+    private record MavenElement(int start, String text) {
+    }
+
+    /**
+     * The elements of a POM with the tags, whose text holds characters, CDATA sections and comments, but no other element. Each start tag is read once, and a
+     * CDATA section or a comment that is not closed is searched for its end once, so a POM of many such tags is read in linear time.
+     */
+    private static List<MavenElement> mavenElements(String pom, Pattern startTag, Pattern endTag) {
+        List<MavenElement> elements = new ArrayList<>();
+        Matcher start = startTag.matcher(pom);
+        Matcher end = endTag.matcher(pom);
+        // Where the search for the end of a CDATA section and of a comment found none; it finds none from any later offset either.
+        int[] unclosed = { Integer.MAX_VALUE, Integer.MAX_VALUE };
+        int from = 0;
+        while (start.find(from)) {
+            int textEnd = mavenTextEnd(pom, start.end(), unclosed);
+            if (textEnd >= 0 && end.region(textEnd, pom.length()).lookingAt()) {
+                elements.add(new MavenElement(start.start(), pom.substring(start.end(), textEnd)));
+                from = end.end();
+            }
+            else {
+                from = start.end();
+            }
+        }
+        return elements;
+    }
+
+    /**
+     * @param unclosed where the search for the end of a CDATA section, first, and of a comment, second, found none; updated here
+     * @return the offset of the first {@code <} after the offset that opens neither a CDATA section nor a comment; -1 if there is none or a section or a
+     *         comment before it is not closed
+     */
+    private static int mavenTextEnd(String pom, int from, int[] unclosed) {
+        int index = from;
+        while (true) {
+            int open = pom.indexOf('<', index);
+            if (open < 0) {
+                return -1;
+            }
+            boolean cdata = pom.startsWith(MAVEN_CDATA_START, open);
+            if (!cdata && !pom.startsWith(MAVEN_COMMENT_START, open)) {
+                return open;
+            }
+            int kind = cdata ? 0 : 1;
+            int contentStart = open + (cdata ? MAVEN_CDATA_START.length() : MAVEN_COMMENT_START.length());
+            int close = contentStart >= unclosed[kind] ? -1 : pom.indexOf(cdata ? "]]>" : MAVEN_COMMENT_END, contentStart);
+            if (close < 0) {
+                unclosed[kind] = Math.min(unclosed[kind], contentStart);
+                return -1;
+            }
+            index = close + 3;
+        }
     }
 
     /** @return the text of a Maven element as Maven reads it: with the content of its CDATA sections and without its comments */
@@ -760,7 +821,9 @@ final class BuildFileSyntax {
      * @return the offsets of the assignments of the Ares version that the build reads, whatever their value
      */
     private static IntStream assignments(String code, boolean gradle, IntPredicate counts) {
-        return (gradle ? GRADLE_ARES_VERSION_ASSIGNMENT : MAVEN_ARES_VERSION_DEFINITION).matcher(code).results().mapToInt(MatchResult::start).filter(counts);
+        IntStream starts = gradle ? GRADLE_ARES_VERSION_ASSIGNMENT.matcher(code).results().mapToInt(MatchResult::start)
+                : mavenElements(code, MAVEN_ARES_VERSION_START, MAVEN_ARES_VERSION_END).stream().mapToInt(MavenElement::start);
+        return starts.filter(counts);
     }
 
     /**
@@ -788,7 +851,7 @@ final class BuildFileSyntax {
         boolean[] comments = mavenCommentsAndCdata(pom);
         boolean[] profiles = mavenProfiles(pom, comments);
         // Whatever its value, also a reference to another property, the definition of the profile replaces the one of the POM itself.
-        return MAVEN_ARES_VERSION_DEFINITION.matcher(pom).results().anyMatch(definition -> !comments[definition.start()] && profiles[definition.start()]);
+        return mavenElements(pom, MAVEN_ARES_VERSION_START, MAVEN_ARES_VERSION_END).stream().anyMatch(definition -> !comments[definition.start()] && profiles[definition.start()]);
     }
 
     /**
