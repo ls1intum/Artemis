@@ -7,25 +7,19 @@ import { TextEditorService } from 'app/text/overview/service/text-editor.service
 
 import { provideHttpClient } from '@angular/common/http';
 import { Language } from 'app/course/shared/entities/course.model';
-import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
-import { StudentParticipation } from 'app/exercise/shared/entities/participation/student-participation.model';
 
 describe('TextEditorService', () => {
     let textEditorService: TextEditorService;
-    let httpMock: HttpTestingController;
 
     beforeEach(async () => {
         await TestBed.configureTestingModule({
             providers: [provideHttpClient(), provideHttpClientTesting()],
         });
         textEditorService = TestBed.inject(TextEditorService);
-        httpMock = TestBed.inject(HttpTestingController);
     });
 
-    afterEach(() => {
-        httpMock.verify();
-    });
     it('Can detect a short German string', () => {
         const testString = 'Das ist ein kurzer, deutscher Satz';
         expect(textEditorService.predictLanguage(testString)).toBe(Language.GERMAN);
@@ -68,44 +62,5 @@ describe('TextEditorService', () => {
             " in 1978, a master's degree in computer science from Carnegie Mellon University in 1982 " +
             'and a PhD degree in computer science from Carnegie Mellon University in 1985.';
         expect(textEditorService.predictLanguage(testString)).toBe(Language.ENGLISH);
-    });
-
-    it('should get participation without resultId parameter', () => {
-        const participationId = 123;
-        const mockParticipation = { id: participationId } as StudentParticipation;
-
-        textEditorService.get(participationId).subscribe((participation) => {
-            expect(participation.id).toBe(participationId);
-        });
-
-        const req = httpMock.expectOne('api/text/participations/123/text-editor');
-        expect(req.request.method).toBe('GET');
-        expect(req.request.params.keys()).toHaveLength(0);
-        req.flush(mockParticipation);
-    });
-
-    it('should get participation with resultId parameter', () => {
-        const participationId = 123;
-        const resultId = 456;
-        const mockParticipation = {
-            id: participationId,
-            submissions: [{ results: [{ id: resultId }] }],
-        } as StudentParticipation;
-
-        textEditorService.get(participationId, resultId).subscribe((participation) => {
-            expect(participation.id).toBe(participationId);
-        });
-
-        const req = httpMock.expectOne(`api/text/participations/123/text-editor?resultId=${resultId}`);
-        expect(req.request.method).toBe('GET');
-        expect(req.request.params.get('resultId')).toBe(resultId.toString());
-        req.flush(mockParticipation);
-    });
-    it.each(['owner', 'staff-preview'] as const)('selects text editor URL from explicit %s purpose', (purpose) => {
-        textEditorService.get(123, 456, purpose).subscribe((data) => expect(data.id).toBe(123));
-        const req = httpMock.expectOne({ method: 'GET' });
-        expect(req.request.url).toBe(`api/text/participations/123/text-editor${purpose === 'staff-preview' ? '/for-staff' : ''}`);
-        expect(req.request.params.get('resultId')).toBe('456');
-        req.flush({ id: 123 });
     });
 });

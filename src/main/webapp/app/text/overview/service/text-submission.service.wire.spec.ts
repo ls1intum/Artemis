@@ -183,7 +183,7 @@ describe('TextSubmissionService and TextEditorService wire contract', () => {
 
     it('should send the fields the server reads when it calls update', () => {
         let saved: unknown;
-        service.update(submissionToSave(), 5).subscribe((response) => (saved = response.body));
+        service.update(submissionToSave(), 5).subscribe((response) => (saved = response));
 
         const req = httpMock.expectOne(() => true);
         expect(parse(req)).toEqual({ method: 'PUT', path: '/api/text/exercises/5/text-submissions', query: {} });
@@ -264,8 +264,10 @@ describe('TextSubmissionService and TextEditorService wire contract', () => {
         req.flush(copy({ ...locked, participation: serverParticipation }));
 
         // The results and blocks come inside the participation and move to the submission; the dates stay as sent.
+        // The answer carries no type; the TextSubmission instance brings its own, which the hand-written client left out.
         expect(show(loaded)).toEqual({
             ...locked,
+            submissionExerciseType: 'text',
             participation: { ...serverParticipation, submissions: ['[Circular]'] },
             results: [linkedResult],
             blocks: serverBlocks,
