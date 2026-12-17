@@ -57,9 +57,7 @@
                         </small>
                     }
                 </h4>
-                <p class="mb-0 rounded-md bg-surface-raised p-3 whitespace-pre-wrap wrap-anywhere" data-testid="complaint-text">
-                    {{ complaint().complaintText }}
-                </p>
+                <p class="mb-0 rounded-md bg-surface-raised p-3 whitespace-pre-wrap wrap-anywhere" data-testid="complaint-text" [textContent]="complaint().complaintText"></p>
             </div>
             @if (handled() || isAllowedToRespond) {
                 <div>

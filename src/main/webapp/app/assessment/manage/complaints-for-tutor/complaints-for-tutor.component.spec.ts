@@ -90,7 +90,7 @@ describe('ComplaintsForTutorComponent', () => {
         const handledComplaint = new Complaint();
         handledComplaint.id = 1;
         handledComplaint.accepted = true;
-        handledComplaint.complaintText = 'please check again';
+        handledComplaint.complaintText = 'Please check the comparison on page two.\nI submitted it with my answer.';
         handledComplaint.complaintResponse = new ComplaintResponse();
         handledComplaint.complaintResponse.id = 1;
         handledComplaint.complaintResponse.responseText = 'gj';
@@ -107,7 +107,7 @@ describe('ComplaintsForTutorComponent', () => {
         expect(responseTextArea.value).toEqual(handledComplaint.complaintResponse.responseText);
         expect(responseTextArea.disabled).toBe(true);
         expect(responseTextArea.readOnly).toBe(true);
-        expect(complaintText.textContent.trim()).toBe(handledComplaint.complaintText);
+        expect(complaintText.textContent).toBe(handledComplaint.complaintText);
     });
 
     it('renders the complaint before its response in a single thread', async () => {
