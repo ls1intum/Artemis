@@ -25,6 +25,7 @@ import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 import org.apache.commons.lang3.StringUtils;
+import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
@@ -509,7 +510,7 @@ public class ProgrammingExerciseFeedbackCreationService {
             return true;
         }
         try {
-            Long accepted = acceptedDiscoveries.get(key);
+            Long accepted = acceptedRun(acceptedDiscoveries, key);
             if (accepted != null && ranAt < accepted) {
                 log.info("Skipped the test case discovery of exercise {}: a later result of the same revisions was discovered", current.getId());
                 return false;
@@ -520,6 +521,17 @@ public class ProgrammingExerciseFeedbackCreationService {
         }
         finally {
             unlockQuietly(acceptedDiscoveries, key);
+        }
+    }
+
+    /** @return when the result that the discovery accepted last for the pair of revisions ran; null if it accepted none or the mark cannot be read */
+    private static @Nullable Long acceptedRun(DistributedMap<String, Long> acceptedDiscoveries, String key) {
+        try {
+            return acceptedDiscoveries.get(key);
+        }
+        catch (RuntimeException e) {
+            log.warn("Could not read the accepted test case discovery {}; the result is discovered as if none was accepted", key, e);
+            return null;
         }
     }
 
@@ -604,8 +616,14 @@ public class ProgrammingExerciseFeedbackCreationService {
                 // The discovery already accepted a result of the same revisions that ran later, so this one is superseded.
                 return;
             }
-            skippedDiscoveries().put(key, new BuildResult(result.assignmentRepoBranchName(), result.assignmentRepoCommitHash(), result.testsRepoCommitHash(),
-                    result.isBuildSuccessful(), result.buildRunDate(), result.jobs(), List.of(), List.of(), false, result.buildScriptExitCode()));
+            BuildResult retained = new BuildResult(result.assignmentRepoBranchName(), result.assignmentRepoCommitHash(), result.testsRepoCommitHash(),
+                    result.isBuildSuccessful(), result.buildRunDate(), result.jobs(), List.of(), List.of(), false, result.buildScriptExitCode());
+            // A result kept before that ran later, e.g. a delayed older build of the same revisions that arrives after it, stays.
+            DistributedMap<String, BuildResult> skippedDiscoveries = skippedDiscoveries();
+            BuildResult kept = skippedDiscoveries.get(key);
+            if (kept == null || !kept.buildRunDate().isAfter(result.buildRunDate())) {
+                skippedDiscoveries.put(key, retained);
+            }
         }
         finally {
             unlockQuietly(acceptedDiscoveries, key);

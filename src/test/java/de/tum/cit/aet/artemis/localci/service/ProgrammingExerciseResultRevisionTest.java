@@ -221,6 +221,24 @@ class ProgrammingExerciseResultRevisionTest {
     }
 
     @org.junit.jupiter.api.Test
+    void aDelayedOlderResultOfTheSameRevisionsDoesNotReplaceTheKeptNewerOne() {
+        when(exercises.findByIdElseThrow(1L)).thenReturn(stale);
+        try (var writer = saves.reserveWrite(1L)) {
+            // The newer result of the revisions is kept first; an older failed build of the same revisions arrives afterwards.
+            service.extractTestCasesFromResultAndBroadcastUpdates(result(solutionHead.get(), testsHead.get(), "oldTest"), stale);
+            var older = new BuildResult("main", solutionHead.get(), testsHead.get(), false, ZonedDateTime.now().minusMinutes(1),
+                    result(solutionHead.get(), testsHead.get(), "generatedTest").jobs(), List.of(), List.of(), false, 1);
+            service.extractTestCasesFromResultAndBroadcastUpdates(older, stale);
+            writer.verify();
+        }
+
+        service.replaySkippedTestCaseDiscovery(1L);
+
+        assertThat(old.isActive()).isTrue();
+        assertThat(generated.isActive()).isFalse();
+    }
+
+    @org.junit.jupiter.api.Test
     void aFailedResultThatRanBeforeTheAcceptedOneIsNotKept() {
         when(exercises.findByIdElseThrow(1L)).thenReturn(stale);
         try (var writer = saves.reserveWrite(1L)) {
