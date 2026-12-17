@@ -468,6 +468,10 @@ public final class PolicyDocuments {
         if (isBlank(document.languageConfiguration()) || !isPlainToken(document.languageConfiguration())) {
             problems.add("The programming language configuration is missing.");
         }
+        else if (!readsAsText(document.languageConfiguration())) {
+            // The value is written without quotes, so YAML would read e.g. true as a boolean or 123 as a number, and the saved policy would be read-only.
+            problems.add("The programming language configuration " + document.languageConfiguration() + " is not a name, e.g. a boolean or a number in YAML.");
+        }
         validateTestClasses(document.testClasses(), problems);
         // An omitted list is empty, but a list may still contain an empty entry, e.g. files: [null], which has no fields to check.
         if (Stream.of(document.files(), document.network(), document.commands(), document.threads(), document.packages())
@@ -553,6 +557,16 @@ public final class PolicyDocuments {
 
     private static boolean isBlank(@Nullable String value) {
         return value == null || value.isBlank();
+    }
+
+    /** @return whether YAML reads the value, written without quotes, back as the same text */
+    private static boolean readsAsText(String value) {
+        try {
+            return value.equals(SecurityPolicyYaml.newYaml().load(value));
+        }
+        catch (YAMLException e) {
+            return false;
+        }
     }
 
     private static boolean isPlainToken(String value) {
