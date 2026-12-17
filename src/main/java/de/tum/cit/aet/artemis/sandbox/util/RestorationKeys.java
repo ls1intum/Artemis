@@ -91,8 +91,9 @@ final class RestorationKeys {
         boolean knowsMember(String qualifiedType, String simpleName);
 
         /**
-         * @param qualifiedType a top-level type of the repository
-         * @return its supertypes as far as the repository shows them, see {@link AresTestInheritance.MemberTypes#ancestry}
+         * @param qualifiedType a top-level type of the repository, or a member type of one
+         * @return its supertypes as far as the repository shows them, or the declaration of the member type, see
+         *         {@link AresTestInheritance.MemberTypes#ancestry}
          */
         String ancestry(String qualifiedType);
 
@@ -212,8 +213,14 @@ final class RestorationKeys {
             unknownMembers.add(qualifiedType);
             return AresTestCases.UNRESOLVED_TYPE + qualifiedType + rest;
         }
-        // A member type of a member type is not read, so the rest after it stays as it is written.
-        return names.memberOf(qualifiedType, member).map(qualifiedMember -> qualifiedMember + after).orElse(qualifiedType + rest);
+        // A member type of a member type is not read, so the rest after it stays as it is written; what it means depends on the declaration of the member type
+        // and the types nested in it, e.g. on the superclass of Outer for Holder.Outer.Value, so the name is the same only through the same declarations.
+        return names.memberOf(qualifiedType, member).map(qualifiedMember -> {
+            if (!after.isEmpty()) {
+                unknownMembers.add(qualifiedMember);
+            }
+            return qualifiedMember + after;
+        }).orElse(qualifiedType + rest);
     }
 
     /**

@@ -1009,6 +1009,18 @@ class TestRepositoryFilesTest {
     }
 
     @Test
+    void aClassThatExtendsANestedClassOfAnImportedTypeIsNotSupported() throws IOException {
+        writeBuildFile();
+        writeTestClass("test/de/example/SortingTest.java", "de.example", "SortingTest");
+        // Bridge is imported, so Bridge.Middle names its member type, through which Leaf inherits the tests of SortingTest.
+        writeSource("test/de/other/Bridge.java", "package de.other;\n\npublic class Bridge {\n    public static class Middle extends de.example.SortingTest {\n    }\n}\n");
+        writeSource("test/de/example/Leaf.java", "package de.example;\n\nimport de.other.Bridge;\n\nclass Leaf extends Bridge.Middle {\n}\n");
+        writeSource("SecurityPolicy.yaml", POLICY);
+
+        assertUnsupported(UnsupportedReasonType.NESTED_SUPERCLASS, "de.example.Leaf");
+    }
+
+    @Test
     @Timeout(value = 5, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
     void evaluatesALongChainOfTestClassesQuickly() throws IOException {
         // Each class is visited once from its superclass, and the classes a test class extends are followed only up to the limit, not again in full for every
