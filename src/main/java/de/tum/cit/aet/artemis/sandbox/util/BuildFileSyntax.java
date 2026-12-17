@@ -133,14 +133,6 @@ final class BuildFileSyntax {
     /** The start of a tag of a POM up to the end of its name, with a slash as its group for a closing tag; see {@link #mavenTagEnd} for the rest. */
     private static final Pattern MAVEN_TAG_START = Pattern.compile("<(/?)[A-Za-z_][\\w.:-]*+");
 
-    private static final String MAVEN_COMMENT_START = "<!--";
-
-    private static final String MAVEN_COMMENT_END = "-->";
-
-    private static final String MAVEN_CDATA_START = "<![CDATA[";
-
-    private static final String MAVEN_CDATA_END = "]]>";
-
     /** The element whose children are the properties of a POM. */
     private static final String MAVEN_PROPERTIES = "properties";
 
@@ -342,7 +334,7 @@ final class BuildFileSyntax {
      *         version of a dependency that is declared elsewhere
      */
     private static boolean mavenDeclaresAres1Dependency(String mavenPom) {
-        boolean[] masked = mavenCommentsAndCdata(mavenPom);
+        boolean[] masked = MavenMarkup.commentsAndCdata(mavenPom);
         String code = withoutMarked(mavenPom, masked);
         boolean[] declared = mavenElementContent(mavenPom, masked, MAVEN_DEPENDENCIES, MAVEN_BUILD_ELEMENTS);
         boolean[] excluded = new boolean[mavenPom.length()];
@@ -398,13 +390,13 @@ final class BuildFileSyntax {
             if (open < 0) {
                 return -1;
             }
-            boolean cdata = pom.startsWith(MAVEN_CDATA_START, open);
-            if (!cdata && !pom.startsWith(MAVEN_COMMENT_START, open)) {
+            boolean cdata = pom.startsWith(MavenMarkup.CDATA_START, open);
+            if (!cdata && !pom.startsWith(MavenMarkup.COMMENT_START, open)) {
                 return open;
             }
             int kind = cdata ? 0 : 1;
-            int contentStart = open + (cdata ? MAVEN_CDATA_START.length() : MAVEN_COMMENT_START.length());
-            int close = contentStart >= unclosed[kind] ? -1 : pom.indexOf(cdata ? "]]>" : MAVEN_COMMENT_END, contentStart);
+            int contentStart = open + (cdata ? MavenMarkup.CDATA_START.length() : MavenMarkup.COMMENT_START.length());
+            int close = contentStart >= unclosed[kind] ? -1 : pom.indexOf(cdata ? "]]>" : MavenMarkup.COMMENT_END, contentStart);
             if (close < 0) {
                 unclosed[kind] = Math.min(unclosed[kind], contentStart);
                 return -1;
@@ -831,7 +823,7 @@ final class BuildFileSyntax {
      *         as a local variable of a Gradle method or closure
      */
     private static IntPredicate readByTheBuild(String content, boolean gradle) {
-        boolean[] noCode = gradle ? GradleStringSyntax.commentsAndStrings(content) : mavenCommentsAndCdata(content);
+        boolean[] noCode = gradle ? GradleStringSyntax.commentsAndStrings(content) : MavenMarkup.commentsAndCdata(content);
         if (!gradle) {
             boolean[] profiles = mavenProfiles(content, noCode);
             boolean[] properties = mavenElementContent(content, noCode, MAVEN_PROPERTIES, MAVEN_BUILD_ELEMENTS);
@@ -848,7 +840,7 @@ final class BuildFileSyntax {
      *         instead of the one of the POM itself
      */
     static boolean pinsInMavenProfile(String pom) {
-        boolean[] comments = mavenCommentsAndCdata(pom);
+        boolean[] comments = MavenMarkup.commentsAndCdata(pom);
         boolean[] profiles = mavenProfiles(pom, comments);
         // Whatever its value, also a reference to another property, the definition of the profile replaces the one of the POM itself.
         return mavenElements(pom, MAVEN_ARES_VERSION_START, MAVEN_ARES_VERSION_END).stream().anyMatch(definition -> !comments[definition.start()] && profiles[definition.start()]);
@@ -973,82 +965,6 @@ final class BuildFileSyntax {
             }
         }
         return new String(characters);
-    }
-
-    /**
-     * @return for each character of a Maven POM whether it belongs to an XML comment
-     */
-    static boolean[] mavenCommentsAndCdata(String content) {
-        boolean[] masked = new boolean[content.length()];
-        // The next opening of each kind, searched again only once it lies behind, so that the content is read once however many sections it holds.
-        int comment = content.indexOf(MAVEN_COMMENT_START);
-        int cdata = content.indexOf(MAVEN_CDATA_START);
-        int index = 0;
-        while (comment >= 0 || cdata >= 0) {
-            // Whichever starts first: the delimiter of the other kind within a section is part of its text, e.g. the <![CDATA[ of a comment.
-            boolean isComment = cdata < 0 || (comment >= 0 && comment < cdata);
-            String opening = isComment ? MAVEN_COMMENT_START : MAVEN_CDATA_START;
-            String closing = isComment ? MAVEN_COMMENT_END : MAVEN_CDATA_END;
-            int start = isComment ? comment : cdata;
-            int close = content.indexOf(closing, start + opening.length());
-            index = close < 0 ? content.length() : close + closing.length();
-            Arrays.fill(masked, start, index, true);
-            comment = nextOpening(content, MAVEN_COMMENT_START, comment, index);
-            cdata = nextOpening(content, MAVEN_CDATA_START, cdata, index);
-        }
-        return masked;
-    }
-
-    /**
-     * The POM as Maven reads its elements: without comments, which Maven drops without a trace, e.g. within {@code -javaagent:<!-- -->ares-agent.jar}, and with the text of each
-     * CDATA section in place of the section, written
-     * as XML text, e.g. {@code <![CDATA[-Da=<b>]]>} as {@code -Da=&lt;b&gt;}, so that a value in CDATA reads like the same value without it and the
-     * markup in it is no element.
-     *
-     * @param content the content of a Maven POM
-     * @return the content to read the elements and their values from
-     */
-    static String mavenWithoutCommentsAndCdata(String content) {
-        StringBuilder result = new StringBuilder(content.length());
-        int comment = content.indexOf(MAVEN_COMMENT_START);
-        int cdata = content.indexOf(MAVEN_CDATA_START);
-        int index = 0;
-        while (comment >= 0 || cdata >= 0) {
-            boolean isComment = cdata < 0 || (comment >= 0 && comment < cdata);
-            result.append(content, index, isComment ? comment : cdata);
-            index = isComment ? skipComment(content, comment) : appendCdata(content, cdata, result);
-            comment = nextOpening(content, MAVEN_COMMENT_START, comment, index);
-            cdata = nextOpening(content, MAVEN_CDATA_START, cdata, index);
-        }
-        return result.append(content, index, content.length()).toString();
-    }
-
-    /** @return the offset after the comment that starts at the offset, which Maven drops; the end of the content if it is not closed */
-    private static int skipComment(String content, int start) {
-        int close = content.indexOf(MAVEN_COMMENT_END, start + MAVEN_COMMENT_START.length());
-        return close < 0 ? content.length() : close + MAVEN_COMMENT_END.length();
-    }
-
-    /**
-     * Appends the text of the CDATA section that starts at the offset as XML text.
-     *
-     * @return the offset after the section; the end of the content if it is not closed
-     */
-    private static int appendCdata(String content, int start, StringBuilder result) {
-        int close = content.indexOf(MAVEN_CDATA_END, start + MAVEN_CDATA_START.length());
-        String text = content.substring(start + MAVEN_CDATA_START.length(), close < 0 ? content.length() : close);
-        result.append(text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;"));
-        return close < 0 ? content.length() : close + MAVEN_CDATA_END.length();
-    }
-
-    /**
-     * @param opening the delimiter that opens a section, e.g. {@code <!--}
-     * @param current the offset of the next opening found so far, or -1 if there is none
-     * @param from    the offset after the last section read
-     * @return the offset of the next opening at or after {@code from}, searched again only if the one found so far lies behind it, or -1 if there is none
-     */
-    private static int nextOpening(String content, String opening, int current, int from) {
-        return current >= 0 && current < from ? content.indexOf(opening, from) : current;
     }
 
 }
