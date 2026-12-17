@@ -124,6 +124,9 @@ public class SandboxPolicySuggestionLoopService {
     /** The errors of a save whose change is pushed, but whose builds did not start or whose commit could not be read; sending it again completes it. */
     private static final Set<String> SAVED_BUT_UNCONFIRMED = Set.of("sandboxProcessingFailed", "sandboxPolicySavedButNotRead");
 
+    /** The error of a save whose push failed, which may still have pushed the change, see {@link #saveAttempts}. */
+    private static final String PUSH_FAILED = "sandboxPushFailed";
+
     private final SandboxPolicySuggestionService suggestionService;
 
     private final SandboxPolicyService policyService;
@@ -401,7 +404,9 @@ public class SandboxPolicySuggestionLoopService {
             }
             SandboxPolicySuggestionDTO suggestion = suggested.get();
             SandboxPolicyChangeDTO change = suggestion.change();
-            int blocked = blockedInSolution(suggestion);
+            // Without a solution build that ran the tests of the commit, e.g. after a compilation failure, nothing was counted, which a 0 would hide.
+            @Nullable
+            Integer blocked = solutionRanTests(suggestion) ? blockedInSolution(suggestion) : null;
             run.current = new RoundDTO(round, suggestion.baseCommitHash(), blocked, suggestion.tests().size(), change == null ? 0 : change.policies().size(), null, null);
             // A round after a save reads the builds of the saved commit; a suggestion of another commit, pushed meanwhile, says nothing about them.
             boolean madeForTheSavedCommit = run.savedCommit == null || run.savedCommit.equals(suggestion.baseCommitHash());
@@ -409,7 +414,7 @@ public class SandboxPolicySuggestionLoopService {
                 return new Ending(PolicySuggestionLoopState.STOPPED, PolicySuggestionLoopOutcome.REPOSITORY_CHANGED, null);
             }
             // The solution builds without a blocked access, so nothing is saved, whatever the suggestion would change.
-            if (solutionRanTests(suggestion) && blocked == 0) {
+            if (blocked != null && blocked == 0) {
                 return new Ending(PolicySuggestionLoopState.FINISHED, PolicySuggestionLoopOutcome.NO_BLOCKED_ACCESS, null);
             }
             if (change == null) {
@@ -603,8 +608,11 @@ public class SandboxPolicySuggestionLoopService {
                 }
             }
             catch (HttpStatusException e) {
-                // The change is pushed, but its builds did not start or its commit could not be read. The same request resumes that and saves nothing twice.
-                if (!SAVED_BUT_UNCONFIRMED.contains(e.getErrorKey())) {
+                // The change is pushed, but its builds did not start or its commit could not be read. The same request resumes that and saves nothing twice. A
+                // failed push may still have reached the repository, e.g. if only its acknowledgement got lost; a commit of this very change tells.
+                boolean pushed = SAVED_BUT_UNCONFIRMED.contains(e.getErrorKey())
+                        || (PUSH_FAILED.equals(e.getErrorKey()) && policyService.commitOfChange(run.exercise, named).isPresent());
+                if (!pushed) {
                     throw e;
                 }
                 if (attempt == SAVE_ATTEMPTS) {

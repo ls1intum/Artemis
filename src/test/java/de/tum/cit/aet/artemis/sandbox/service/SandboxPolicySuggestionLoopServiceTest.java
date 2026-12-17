@@ -157,9 +157,19 @@ class SandboxPolicySuggestionLoopServiceTest {
                 List.of());
     }
 
+    /**
+     * The suggestion as the service answers it for a start at the commit: its builds of {@link #BASE_COMMIT}, which every fixture builds, are those of that commit,
+     * like the builds a round after a save reads, see {@link SandboxPolicySuggestionLoopService}.
+     */
     private static SandboxPolicySuggestionDTO startedAt(SandboxPolicySuggestionDTO suggestion, ZonedDateTime startedAt, String baseCommitHash) {
-        return new SandboxPolicySuggestionDTO(suggestion.state(), startedAt, baseCommitHash, suggestion.outdated(), suggestion.builds(), suggestion.inputTruncated(),
-                suggestion.tests(), suggestion.findings(), suggestion.change(), suggestion.assignmentChanges(), suggestion.failure(), suggestion.problems(), suggestion.warnings());
+        List<SandboxPolicySuggestionDTO.BuildDTO> builds = suggestion.builds().stream()
+                .map(build -> BASE_COMMIT.equals(build.commitHash())
+                        ? new SandboxPolicySuggestionDTO.BuildDTO(build.build(), build.available(), build.buildFailed(), baseCommitHash, build.completedAt(), build.testCases(),
+                                build.failedTestCases(), build.blockedAccesses(), build.violations())
+                        : build)
+                .toList();
+        return new SandboxPolicySuggestionDTO(suggestion.state(), startedAt, baseCommitHash, suggestion.outdated(), builds, suggestion.inputTruncated(), suggestion.tests(),
+                suggestion.findings(), suggestion.change(), suggestion.assignmentChanges(), suggestion.failure(), suggestion.problems(), suggestion.warnings());
     }
 
     /** Whether the application saved a change, which every test lets create the commit {@link #SAVED}. */
@@ -207,6 +217,28 @@ class SandboxPolicySuggestionLoopServiceTest {
 
         // That build says nothing about the policies of the head, so the application does not report them as enough.
         assertThat(loop.outcome()).isEqualTo(PolicySuggestionLoopOutcome.NOTHING_TO_ALLOW);
+    }
+
+    @Test
+    void countsNoBlockedAccessesForARoundWhoseSolutionBuildRanNoTests() {
+        // The solution failed to compile, so its build counted no blocked access; the suggestion still changes a policy, which is saved.
+        SandboxPolicySuggestionDTO failed = suggestion(PolicySuggestionState.SUCCEEDED, 0, change());
+        List<SandboxPolicySuggestionDTO.BuildDTO> failedBuilds = failed.builds().stream()
+                .map(build -> build.build() == PolicySuggestionBuild.SOLUTION
+                        ? new SandboxPolicySuggestionDTO.BuildDTO(build.build(), true, true, BASE_COMMIT, build.completedAt(), 0, 0, 0, List.of())
+                        : build)
+                .toList();
+        theSuggestionsAre(new SandboxPolicySuggestionDTO(failed.state(), failed.startedAt(), BASE_COMMIT, false, failedBuilds, false, failed.tests(), failed.findings(),
+                failed.change(), failed.assignmentChanges(), failed.failure(), failed.problems(), failed.warnings()), suggestion(PolicySuggestionState.SUCCEEDED, 0, null));
+        when(policyService.saveAtUnchangedHead(eq(exercise), any(), eq(user))).thenReturn(SAVED);
+        when(inputService.testsHeadCommit(exercise)).thenReturn(Optional.of(SAVED));
+        when(inputService.buildsRanFor(eq(exercise), any())).thenReturn(true);
+
+        SandboxPolicySuggestionLoopDTO loop = service(Runnable::run).start(exercise, COURSE_ID, user, 3);
+
+        // The round shows that nothing was counted rather than no blocked access.
+        assertThat(loop.rounds().getFirst().blockedAccesses()).isNull();
+        assertThat(loop.rounds().getFirst().savedCommitHash()).isEqualTo(SAVED);
     }
 
     @Test
@@ -769,6 +801,37 @@ class SandboxPolicySuggestionLoopServiceTest {
     }
 
     @Test
+    void recordsTheCommitOfItsChangeWhenAFailedPushStillReachedTheRepository() {
+        theSuggestionsAre(suggestion(PolicySuggestionState.SUCCEEDED, 1, change()));
+        // The push reaches the repository, but its acknowledgement and the read that would confirm it fail, so the save reports a failed push.
+        when(policyService.saveAtUnchangedHead(eq(exercise), any(), eq(user)))
+                .thenThrow(new InternalServerErrorAlertException("Could not push the sandbox change to the tests repository.", "sandboxConfiguration", "sandboxPushFailed"));
+        when(inputService.testsHeadCommit(exercise)).thenReturn(Optional.of("d".repeat(40)));
+        when(policyService.commitOfChange(eq(exercise), any())).thenReturn(Optional.of(SAVED));
+
+        SandboxPolicySuggestionLoopDTO loop = service(Runnable::run).start(exercise, COURSE_ID, user, 3);
+
+        assertThat(loop.outcome()).isEqualTo(PolicySuggestionLoopOutcome.SAVE_FAILED);
+        // A commit carries the change, so the round names it, and the same request is sent again, which would resume it.
+        assertThat(loop.rounds()).singleElement().satisfies(round -> assertThat(round.savedCommitHash()).isEqualTo(SAVED));
+        verify(policyService, times(SandboxPolicySuggestionLoopService.SAVE_ATTEMPTS)).saveAtUnchangedHead(eq(exercise), any(), eq(user));
+    }
+
+    @Test
+    void doesNotRetryAFailedPushThatNoCommitCarries() {
+        theSuggestionsAre(suggestion(PolicySuggestionState.SUCCEEDED, 1, change()));
+        when(policyService.saveAtUnchangedHead(eq(exercise), any(), eq(user)))
+                .thenThrow(new InternalServerErrorAlertException("Could not push the sandbox change to the tests repository.", "sandboxConfiguration", "sandboxPushFailed"));
+        when(policyService.commitOfChange(eq(exercise), any())).thenReturn(Optional.empty());
+
+        SandboxPolicySuggestionLoopDTO loop = service(Runnable::run).start(exercise, COURSE_ID, user, 3);
+
+        assertThat(loop.outcome()).isEqualTo(PolicySuggestionLoopOutcome.SAVE_FAILED);
+        assertThat(loop.rounds()).singleElement().satisfies(round -> assertThat(round.savedCommitHash()).isNull());
+        verify(policyService, times(1)).saveAtUnchangedHead(eq(exercise), any(), eq(user));
+    }
+
+    @Test
     void namesNoCommitWhenTheCommitOfAPushedChangeCannotBeFound() {
         theSuggestionsAre(suggestion(PolicySuggestionState.SUCCEEDED, 1, change()));
         when(policyService.saveAtUnchangedHead(eq(exercise), any(), eq(user))).thenThrow(
@@ -980,7 +1043,8 @@ class SandboxPolicySuggestionLoopServiceTest {
         doAnswer(pauseFirst).when(loops).remove(eq(String.valueOf(EXERCISE_ID)), any());
         doAnswer(pauseFirst).when(loops).replace(eq(String.valueOf(EXERCISE_ID)), any(), any());
         AtomicReference<Throwable> firstFailure = new AtomicReference<>();
-        firstThread[0] = Thread.ofPlatform().start(() -> {
+        // The reference is set before the thread starts, so that its first step already finds it.
+        firstThread[0] = Thread.ofPlatform().unstarted(() -> {
             try {
                 first.start(exercise, COURSE_ID, user, 3);
             }
@@ -991,6 +1055,7 @@ class SandboxPolicySuggestionLoopServiceTest {
                 firstEnded.countDown();
             }
         });
+        firstThread[0].start();
         assertThat(firstChangesTheSlot.await(10, TimeUnit.SECONDS)).isTrue();
 
         assertThatExceptionOfType(RuntimeException.class).isThrownBy(() -> second.start(exercise, COURSE_ID, user, 3));
@@ -1038,7 +1103,8 @@ class SandboxPolicySuggestionLoopServiceTest {
         };
         doAnswer(pauseFirst).when(loops).remove(eq(String.valueOf(EXERCISE_ID)), any());
         doAnswer(pauseFirst).when(loops).replace(eq(String.valueOf(EXERCISE_ID)), any(), any());
-        firstThread[0] = Thread.ofPlatform().start(() -> {
+        // The reference is set before the thread starts, so that its first step already finds it.
+        firstThread[0] = Thread.ofPlatform().unstarted(() -> {
             try {
                 first.start(exercise, COURSE_ID, user, 3);
             }
@@ -1049,6 +1115,7 @@ class SandboxPolicySuggestionLoopServiceTest {
                 firstEnded.countDown();
             }
         });
+        firstThread[0].start();
         assertThat(firstGivesBack.await(10, TimeUnit.SECONDS)).isTrue();
         Thread secondThread = Thread.ofPlatform().start(() -> {
             try {
@@ -1112,7 +1179,8 @@ class SandboxPolicySuggestionLoopServiceTest {
             }
             return invocation.callRealMethod();
         }).when(loops).refreshTimeToLive(eq(String.valueOf(EXERCISE_ID)), any());
-        firstThread[0] = Thread.ofPlatform().start(() -> {
+        // The reference is set before the thread starts, so that its first step already finds it.
+        firstThread[0] = Thread.ofPlatform().unstarted(() -> {
             try {
                 first.start(exercise, COURSE_ID, user, 3);
             }
@@ -1120,6 +1188,7 @@ class SandboxPolicySuggestionLoopServiceTest {
                 // Refused, as expected.
             }
         });
+        firstThread[0].start();
         assertThat(firstRestored.await(10, TimeUnit.SECONDS)).isTrue();
         Thread secondThread = Thread.ofPlatform().start(() -> {
             try {

@@ -150,6 +150,16 @@ describe('SandboxPolicySuggestionLoopComponent', () => {
         expect(element('sandbox-loop-not-now')).not.toBeNull();
     });
 
+    it('shows that the blocked accesses of a round were not counted when its solution build ran no tests', () => {
+        const { blockedAccesses: _, ...uncounted } = SAVED_ROUND;
+        suggestionApi.getPolicySuggestionLoop.mockReturnValue(of(running({ step: 'WAITING_FOR_BUILDS', rounds: [uncounted] })));
+        open();
+
+        expect(element('sandbox-loop-round-blocked-unknown')?.textContent).toContain(`${PREFIX}.blockedUnknown`);
+        // No count is shown, so the round does not claim that no access was blocked.
+        expect(element('sandbox-loop-round')?.textContent).not.toMatch(/loop\.blocked\.(one|other)/);
+    });
+
     it('asks how far a running application is until it ends, and reports each saved change and the end', () => {
         suggestionApi.getPolicySuggestionLoop.mockReturnValue(of(running()));
         open();

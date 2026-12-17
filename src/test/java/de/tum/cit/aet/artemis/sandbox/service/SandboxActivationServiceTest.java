@@ -319,8 +319,7 @@ class SandboxActivationServiceTest {
                 configuredVersions);
         SandboxTestRepositoryService testRepository = new SandboxTestRepositoryService(gitService, bareGitRepositoryService, tempFileUtilService, pushProcessing,
                 solutionParticipationRepository, programmingSubmissionRepository, buildJobRepository, distributedDataAccess, distributedDataProvider, configuration,
-                new ProgrammingExerciseMutationGuardService(Optional.empty(), mock(ProgrammingExerciseRepository.class)),
-                mock(ProgrammingExerciseFeedbackCreationService.class));
+                new ProgrammingExerciseMutationGuardService(Optional.empty(), mock(ProgrammingExerciseRepository.class)), mock(ProgrammingExerciseFeedbackCreationService.class));
         testRepository.useQueueHandoffGrace(Duration.ofMillis(10));
         return new Services(configuration, new SandboxActivationService(configuration, testRepository, resourceLoaderService));
     }
@@ -1799,8 +1798,8 @@ class SandboxActivationServiceTest {
     @Test
     void aChangeWhoseVersionCouldNotBeCreatedStartsNoBuildsAndIsResumedByARetry() throws Exception {
         ProgrammingExercise exercise = exercise(ProgrammingLanguage.JAVA);
-        doThrow(new IllegalStateException("Could not save the exercise version")).when(localVCPushProcessingService).createExerciseVersionOfPush(anyString(),
-                any(Repository.class), any());
+        doThrow(new IllegalStateException("Could not save the exercise version")).when(localVCPushProcessingService).createExerciseVersionOfPush(anyString(), any(Repository.class),
+                any());
 
         assertThatExceptionOfType(InternalServerErrorAlertException.class).isThrownBy(() -> activationService.deactivate(exercise, user))
                 .matches(exception -> "sandboxProcessingFailed".equals(exception.getErrorKey()));

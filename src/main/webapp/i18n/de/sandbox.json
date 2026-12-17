@@ -819,6 +819,7 @@
                         "one": "{{ count }} blockierter Zugriff",
                         "other": "{{ count }} blockierte Zugriffe"
                     },
+                    "blockedUnknown": "Blockierte Zugriffe nicht gezählt",
                     "tests": {
                         "one": "{{ count }} Test mit Zugriff",
                         "other": "{{ count }} Tests mit Zugriff"

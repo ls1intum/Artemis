@@ -47,7 +47,8 @@ public record SandboxPolicySuggestionLoopDTO(PolicySuggestionLoopState state, @N
      *
      * @param round            the number of the round, from 1
      * @param baseCommitHash   the commit of the tests repository the suggestion was made for; absent while the suggestion runs
-     * @param blockedAccesses  how many accesses Ares blocked in the latest solution build that the suggestion read
+     * @param blockedAccesses  how many accesses Ares blocked in the latest solution build that the suggestion read; absent if that build ran no tests of the
+     *                             commit, e.g. because it failed to compile or there was none, so that nothing was counted
      * @param testsWithAccess  how many tests the suggestion allows an access
      * @param changedPolicies  how many policy files the change writes; 0 if the suggestion changes nothing
      * @param savedCommitHash  the commit that holds the saved change; absent until it is saved
@@ -55,7 +56,7 @@ public record SandboxPolicySuggestionLoopDTO(PolicySuggestionLoopState state, @N
      */
     @JsonInclude(JsonInclude.Include.NON_EMPTY)
     @Schema(name = "SandboxSuggestionLoopRoundDTO")
-    public record RoundDTO(int round, @Nullable String baseCommitHash, int blockedAccesses, int testsWithAccess, int changedPolicies, @Nullable String savedCommitHash,
-            @Nullable ZonedDateTime buildsFinishedAt) {
+    public record RoundDTO(int round, @Nullable String baseCommitHash, @Nullable Integer blockedAccesses, int testsWithAccess, int changedPolicies,
+            @Nullable String savedCommitHash, @Nullable ZonedDateTime buildsFinishedAt) {
     }
 }

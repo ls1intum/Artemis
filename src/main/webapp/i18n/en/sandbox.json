@@ -819,6 +819,7 @@
                         "one": "{{ count }} blocked access",
                         "other": "{{ count }} blocked accesses"
                     },
+                    "blockedUnknown": "Blocked accesses not counted",
                     "tests": {
                         "one": "{{ count }} test with an access",
                         "other": "{{ count }} tests with an access"

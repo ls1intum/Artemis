@@ -62,11 +62,20 @@
                             prefix + ((round.round ?? 1) > (current.maxRounds ?? 1) ? 'checkRound' : 'round') | artemisTranslate: { round: round.round ?? 1 }
                         }}</span>
                         @if (round.baseCommitHash) {
-                            <tumaet-ui-tag
-                                severity="secondary"
-                                size="sm"
-                                [value]="countKey(prefix + 'blocked', round.blockedAccesses ?? 0) | artemisTranslate: { count: round.blockedAccesses ?? 0 }"
-                            />
+                            @if (round.blockedAccesses === undefined || round.blockedAccesses === null) {
+                                <tumaet-ui-tag
+                                    severity="secondary"
+                                    size="sm"
+                                    data-testid="sandbox-loop-round-blocked-unknown"
+                                    [value]="prefix + 'blockedUnknown' | artemisTranslate"
+                                />
+                            } @else {
+                                <tumaet-ui-tag
+                                    severity="secondary"
+                                    size="sm"
+                                    [value]="countKey(prefix + 'blocked', round.blockedAccesses) | artemisTranslate: { count: round.blockedAccesses }"
+                                />
+                            }
                             <tumaet-ui-tag
                                 severity="info"
                                 size="sm"
