@@ -381,10 +381,10 @@ public final class PolicyAssignments {
             rewritten = AresPolicyAnnotations.assign(testClass.sourcePath(), content, testClass.classPolicyPath(), testClass.methodPolicyPaths(), testClass.keptMethods(),
                     repositoryTypes);
         }
-        catch (AresPolicyAnnotations.UncopyableWithinPathException e) {
+        catch (AresPolicyAnnotations.UncopyableWithinPathException _) {
             throw PolicyChangeRules.withinPathNotCopyable(testClass.qualifiedName());
         }
-        catch (AresPolicyAnnotations.ShadowedAresPackageException e) {
+        catch (AresPolicyAnnotations.ShadowedAresPackageException _) {
             throw PolicyChangeRules.aresPackageShadowed(testClass.qualifiedName());
         }
         // A source above the limit would be skipped by the readers, so the policy it uses would seem unused and the source could no longer be rewritten.

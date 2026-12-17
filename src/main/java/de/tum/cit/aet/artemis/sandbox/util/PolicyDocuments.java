@@ -564,7 +564,7 @@ public final class PolicyDocuments {
         try {
             return value.equals(SecurityPolicyYaml.newYaml().load(value));
         }
-        catch (YAMLException e) {
+        catch (YAMLException _) {
             return false;
         }
     }

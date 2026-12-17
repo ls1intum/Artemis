@@ -342,7 +342,12 @@ final class AresTestCases {
         int depth = 0;
         for (int index = end; index >= 0; index--) {
             char character = header.charAt(index);
-            depth += character == '>' ? 1 : character == '<' ? -1 : 0;
+            if (character == '>') {
+                depth++;
+            }
+            else if (character == '<') {
+                depth--;
+            }
             if (depth == 0) {
                 String before = header.substring(0, index).stripTrailing();
                 return before.endsWith(".");
@@ -511,33 +516,32 @@ final class AresTestCases {
         // A type of the package of the file shadows a test annotation that only a wildcard import provides, e.g. a de.example.Test (JLS 6.4.1).
         String packagePrefix = Objects.toString(AresTestSources.packageName(masked), "");
         Predicate<String> declaredInPackage = name -> repositoryTypes.shadowing().contains(packagePrefix.isEmpty() ? name : packagePrefix + "." + name);
-        List<MatchResult> annotations = new ArrayList<>();
-        Matcher annotation = TEST_ANNOTATION.matcher(masked);
-        while (annotation.find()) {
-            String name = annotation.group(2);
-            String qualifier = WHITESPACE.matcher(annotation.group(1)).replaceAll("");
-            String expected = TEST_ANNOTATION_PACKAGES.get(name) + "." + name;
-            boolean resolves;
-            if (qualifier.isEmpty()) {
-                resolves = !index.isShadowedAt(name, annotation.start()) && (imported.containsKey(name) ? imported.get(name).equals(expected) : !declaredInPackage.test(name));
-            }
-            else {
-                resolves = (qualifier + name).equals(expected);
-            }
-            if (resolves) {
-                annotations.add(annotation.toMatchResult());
-            }
-        }
+        List<MatchResult> annotations = new ArrayList<>(
+                TEST_ANNOTATION.matcher(masked).results().filter(annotation -> namesTestAnnotation(annotation, index, imported, declaredInPackage)).toList());
         if (!composedTests.isEmpty()) {
-            Matcher composed = ComposedTestAnnotations.ANNOTATION_USE.matcher(masked);
-            while (composed.find()) {
-                if (composedTests.contains(composed.group(2))) {
-                    annotations.add(composed.toMatchResult());
-                }
-            }
+            ComposedTestAnnotations.ANNOTATION_USE.matcher(masked).results().filter(composed -> composedTests.contains(composed.group(2))).forEach(annotations::add);
             annotations.sort(Comparator.comparingInt(MatchResult::start));
         }
         return annotations;
+    }
+
+    /**
+     * @param annotation        a match of {@link #TEST_ANNOTATION}
+     * @param imported          the types that the single-type imports of the file name, by simple name
+     * @param declaredInPackage whether the package of the file declares a type of a simple name
+     * @return whether the annotation names the test annotation of its name, see {@link #testAnnotations}
+     */
+    private static boolean namesTestAnnotation(MatchResult annotation, JavaSourceIndex index, Map<String, String> imported, Predicate<String> declaredInPackage) {
+        String name = annotation.group(2);
+        String qualifier = WHITESPACE.matcher(annotation.group(1)).replaceAll("");
+        String expected = TEST_ANNOTATION_PACKAGES.get(name) + "." + name;
+        if (!qualifier.isEmpty()) {
+            return (qualifier + name).equals(expected);
+        }
+        if (index.isShadowedAt(name, annotation.start())) {
+            return false;
+        }
+        return imported.containsKey(name) ? imported.get(name).equals(expected) : !declaredInPackage.test(name);
     }
 
     /**
@@ -599,54 +603,80 @@ final class AresTestCases {
                 if (bound.isEmpty()) {
                     return OBJECT;
                 }
-                int dot = bound.indexOf('.');
-                String firstName = dot < 0 ? bound : bound.substring(0, dot);
+                String firstName = firstNameOf(bound);
                 int boundScope = declaringScope(bounds, firstName, scope);
-                if (boundScope >= 0) {
-                    variable = firstName;
-                    scope = boundScope;
-                    continue;
+                if (boundScope < 0) {
+                    return erasureOf(bound, scope, importedNames, markImports);
                 }
-                // The bound is read where it is declared: a type variable of an inner scope, e.g. of the method, does not shadow an import there.
-                Set<String> inScope = scope == bounds.size() - 1 ? typeVariables : variablesUpTo(bounds, scope);
-                boolean header = headers.contains(scope);
-                // No type the file declares is in scope in the header of a top-level type, so the import holds there and its name is no member type.
-                String resolved = header ? inScope.contains(firstName) ? null : imported.get(firstName) : importedType(index, firstName, offset, imported, inScope);
-                String rest = bound.substring(firstName.length());
-                if (resolved != null && header) {
-                    return resolved + rest;
-                }
-                if (resolved != null) {
-                    importedNames.add(firstName);
-                    return markImports ? IMPORT_MARK + firstName + "=" + resolved + IMPORT_MARK + rest : resolved + rest;
-                }
-                if (header) {
-                    // A package name stays as it is written; another name, e.g. Number of java.lang or a type of the package, is resolved without member types.
-                    return dot >= 0 && Character.isLowerCase(firstName.charAt(0)) && !inScope.contains(firstName) ? bound
-                            : UNRESOLVED_TYPE + (markImports ? String.valueOf(HEADER_TYPE) : "") + bound;
-                }
-                // A bound the file does not resolve, e.g. Number of java.lang or a type of the package, stays marked as such, so the erasure still names it.
-                return dot >= 0 && isPackageName(index, firstName, offset, inScope, importedNames) ? bound : UNRESOLVED_TYPE + bound;
+                variable = firstName;
+                scope = boundScope;
             }
             return null;
         }
-    }
 
-    /** @return the type variables that the scopes up to the given one declare */
-    private static Set<String> variablesUpTo(List<Map<String, String>> bounds, int innermost) {
-        Set<String> variables = new HashSet<>();
-        bounds.subList(0, innermost + 1).forEach(scope -> variables.addAll(scope.keySet()));
-        return variables;
-    }
-
-    /** @return the innermost scope up to the given one that declares the type variable; -1 if none does */
-    private static int declaringScope(List<Map<String, String>> bounds, String variable, int innermost) {
-        for (int scope = innermost; scope >= 0; scope--) {
-            if (bounds.get(scope).containsKey(variable)) {
-                return scope;
+        /**
+         * @param bound a bound that is no type variable of the scopes up to the one that declares it
+         * @param scope the scope that declares the bound, where it is read: a type variable of an inner scope, e.g. of the method, does not shadow an import
+         *                  there
+         * @return the erasure of the bound, see {@link #of}
+         */
+        private String erasureOf(String bound, int scope, Set<String> importedNames, boolean markImports) {
+            String firstName = firstNameOf(bound);
+            String rest = bound.substring(firstName.length());
+            Set<String> inScope = scope == bounds.size() - 1 ? typeVariables : variablesUpTo(bounds, scope);
+            if (headers.contains(scope)) {
+                return headerErasureOf(bound, firstName, inScope, markImports);
             }
+            String resolved = importedType(index, firstName, offset, imported, inScope);
+            if (resolved != null) {
+                importedNames.add(firstName);
+                return markImports ? IMPORT_MARK + firstName + "=" + resolved + IMPORT_MARK + rest : resolved + rest;
+            }
+            // A bound the file does not resolve, e.g. Number of java.lang or a type of the package, stays marked as such, so the erasure still names it.
+            boolean qualified = bound.length() > firstName.length();
+            return qualified && isPackageName(index, firstName, offset, inScope, importedNames) ? bound : UNRESOLVED_TYPE + bound;
         }
-        return -1;
+
+        /**
+         * No type the file declares is in scope in the header of a top-level type, so an import holds there and its name is no member type.
+         *
+         * @return the erasure of a bound in the header of a top-level type, see {@link #of}
+         */
+        private String headerErasureOf(String bound, String firstName, Set<String> inScope, boolean markImports) {
+            String resolved = inScope.contains(firstName) ? null : imported.get(firstName);
+            if (resolved != null) {
+                return resolved + bound.substring(firstName.length());
+            }
+            // A package name stays as it is written; another name, e.g. Number of java.lang or a type of the package, is resolved without member types.
+            boolean qualified = bound.length() > firstName.length();
+            if (qualified && Character.isLowerCase(firstName.charAt(0)) && !inScope.contains(firstName)) {
+                return bound;
+            }
+            return UNRESOLVED_TYPE + (markImports ? String.valueOf(HEADER_TYPE) : "") + bound;
+        }
+
+        /** @return the first name of a type name, e.g. {@code java} of {@code java.util.Date} */
+        private static String firstNameOf(String bound) {
+            int dot = bound.indexOf('.');
+            return dot < 0 ? bound : bound.substring(0, dot);
+        }
+
+        /** @return the type variables that the scopes up to the given one declare */
+        private static Set<String> variablesUpTo(List<Map<String, String>> bounds, int innermost) {
+            Set<String> variables = new HashSet<>();
+            bounds.subList(0, innermost + 1).forEach(scope -> variables.addAll(scope.keySet()));
+            return variables;
+        }
+
+        /** @return the innermost scope up to the given one that declares the type variable; -1 if none does */
+        private static int declaringScope(List<Map<String, String>> bounds, String variable, int innermost) {
+            for (int scope = innermost; scope >= 0; scope--) {
+                if (bounds.get(scope).containsKey(variable)) {
+                    return scope;
+                }
+            }
+            return -1;
+        }
     }
 
     /**
