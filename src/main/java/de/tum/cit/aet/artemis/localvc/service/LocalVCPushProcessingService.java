@@ -179,6 +179,39 @@ public class LocalVCPushProcessingService {
      */
     public void processNewPush(String commitHash, Repository repository, User user, Optional<ProgrammingExercise> cachedExercise,
             Optional<ProgrammingExerciseParticipation> cachedParticipation, Optional<VcsAccessLog> vcsAccessLog, @Nullable String triggeringCommitHash) {
+        processNewPush(commitHash, repository, user, cachedExercise, cachedParticipation, vcsAccessLog, triggeringCommitHash, true);
+    }
+
+    /**
+     * Creates the exercise version of a push to a staff repository on its own, so that a caller can create it while it holds the live-save boundary of the
+     * exercise and admit the builds later, see {@link #processNewPushWithoutVersion}. A synchronous version needs a reservation of the exercise, which a
+     * competing writer could hold once the caller released the boundary.
+     *
+     * @param commitHash the hash of the pushed commit
+     * @param repository the remote repository which was pushed to
+     * @param user       the user who pushed the commit
+     */
+    public void createExerciseVersionOfPush(String commitHash, Repository repository, User user) {
+        LocalVCRepositoryUri localVCRepositoryUri = getLocalVCRepositoryUri(repository.getDirectory().toPath());
+        String repositoryTypeOrUserName = localVCRepositoryUri.getRepositoryTypeOrUserName();
+        ProgrammingExercise exercise = getProgrammingExercise(localVCRepositoryUri.getProjectKey());
+        createExerciseVersionIfVersionable(exercise, user, getRepositoryType(repositoryTypeOrUserName, exercise), repositoryTypeOrUserName, commitHash);
+    }
+
+    /**
+     * Like {@link #processNewPush(String, Repository, User, Optional, Optional)}, for a push whose exercise version the caller already created, see
+     * {@link #createExerciseVersionOfPush}.
+     *
+     * @param commitHash the hash of the pushed commit
+     * @param repository the remote repository which was pushed to
+     * @param user       the user who pushed the commit
+     */
+    public void processNewPushWithoutVersion(String commitHash, Repository repository, User user) {
+        processNewPush(commitHash, repository, user, Optional.empty(), Optional.empty(), Optional.empty(), commitHash, false);
+    }
+
+    private void processNewPush(String commitHash, Repository repository, User user, Optional<ProgrammingExercise> cachedExercise,
+            Optional<ProgrammingExerciseParticipation> cachedParticipation, Optional<VcsAccessLog> vcsAccessLog, @Nullable String triggeringCommitHash, boolean createVersion) {
         long timeNanoStart = System.nanoTime();
 
         Path repositoryFolderPath = repository.getDirectory().toPath();
@@ -206,7 +239,9 @@ public class LocalVCPushProcessingService {
         }
 
         try {
-            createExerciseVersionIfVersionable(exercise, user, repositoryType, repositoryTypeOrUserName, triggeringCommitHash);
+            if (createVersion) {
+                createExerciseVersionIfVersionable(exercise, user, repositoryType, repositoryTypeOrUserName, triggeringCommitHash);
+            }
 
             if (repositoryType.equals(RepositoryType.TESTS)) {
                 processNewPushToTestOrAuxRepository(exercise, commitHash, (SolutionProgrammingExerciseParticipation) participation, repositoryType);
