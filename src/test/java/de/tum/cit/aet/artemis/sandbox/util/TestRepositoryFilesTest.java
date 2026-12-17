@@ -1292,6 +1292,17 @@ class TestRepositoryFilesTest {
     }
 
     @Test
+    @Timeout(value = 5, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
+    void readsAPomOfVeryManyDefinitionsBeforeAnUnclosedCommentInTheSameStepsAsOneOfAFew() {
+        // Each definition reaches the comment that is not closed; its end is searched once, not again for each definition.
+        String pom = "<project><properties>" + "<ares.version>".repeat(70_000) + "<!--" + " ".repeat(10_000)
+                + "</properties><properties><ares.version>2.2.1</ares.version></properties></project>";
+
+        // The rest of the POM is the comment, so it defines no version.
+        assertThat(TestRepositoryFiles.parseAresVersion(null, pom)).isEmpty();
+    }
+
+    @Test
     @Timeout(30)
     void readsAPomOfVeryManyNestedElementsInTheSameStepsAsAShallowOne() {
         // The context of an element is kept while the elements are read, so no tag reads the ones above it again, which would be quadratic.
