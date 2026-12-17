@@ -509,8 +509,10 @@ export class SandboxPolicyEditorComponent {
         this.clearSettledBanner();
     }
 
+    /** The default name of a new policy, e.g. "Security Policy 2"; numbered also if the translations could not be loaded, so each number gives another name. */
     private policyName(number: number): string {
-        return this.translateService.instant(`${PREFIX}.policy.defaultName`, { number });
+        const name: string = this.translateService.instant(`${PREFIX}.policy.defaultName`, { number });
+        return name.startsWith(translationNotFoundMessage) ? `Security Policy ${number}` : name;
     }
 
     protected askDeletePolicy(policy: EditorPolicy): void {

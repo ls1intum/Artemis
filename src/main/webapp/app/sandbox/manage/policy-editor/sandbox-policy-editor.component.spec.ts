@@ -937,6 +937,17 @@ describe('SandboxPolicyEditorComponent', () => {
         expect(contexts.map((context) => context.get(SKIP_HTTP_ERROR_ALERT))).toEqual([true, true, true]);
     });
 
+    it('numbers new policies also when the translations could not be loaded', () => {
+        create();
+        // Without translations every key yields the same marker, whatever the number.
+        vi.spyOn(TestBed.inject(TranslateService), 'instant').mockImplementation((key: string | string[]) => `translation-not-found[${String(key)}]`);
+
+        handlers.addPolicy();
+        handlers.addPolicy();
+
+        expect(comp.policies().map((policy) => policy.name)).toEqual(['Security Policy', 'Security Policy 2', 'Security Policy 3']);
+    });
+
     it('declares the helper classes of the existing policy in a new one', () => {
         api.getPolicies.mockReturnValue(
             of({ ...loaded(), policies: [{ ...loaded().policies![0], document: { ...DOCUMENT, testClasses: ['de.example.SortingTest', 'de.example.Helper'] } }] }),
