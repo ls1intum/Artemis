@@ -15,6 +15,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import de.tum.cit.aet.artemis.account.domain.User;
+import de.tum.cit.aet.artemis.assessment.domain.Result;
 import de.tum.cit.aet.artemis.atlas.AbstractAtlasIntegrationTest;
 import de.tum.cit.aet.artemis.atlas.domain.competency.Competency;
 import de.tum.cit.aet.artemis.atlas.service.practice.selection.PracticeCompetencyState;
@@ -174,6 +175,30 @@ class PracticeCompetencyStateIntegrationTest extends AbstractAtlasIntegrationTes
         // 0.4, then 0.4 + 0.5 · (0.9 − 0.4) = 0.65
         assertThat(states.get(competency.getId()).signal()).isCloseTo(0.65, within(1e-9));
         assertThat(states.get(withoutScores.getId()).signal()).isZero();
+    }
+
+    @Test
+    void testRecentScoreOrdersByTheCompletionDateOfTheResults() {
+        Competency competency = competencyUtilService.createCompetency(course, "with results");
+        Exercise oldest = createLinkedExercise(competency);
+        Exercise middle = createLinkedExercise(competency);
+        Exercise newest = createLinkedExercise(competency);
+        // The scores are stored newest result first, so their modification dates run against the completion dates of their results
+        createScoreWithResult(newest, 0, NOW.minusDays(1));
+        createScoreWithResult(middle, 0, NOW.minusDays(5));
+        createScoreWithResult(oldest, 100, NOW.minusDays(10));
+
+        Map<Long, PracticeCompetencyState> states = loadStates(SignalSource.RECENT_SCORE, true);
+
+        // By completion date 1.0, 0.0, 0.0 gives 0.25; by modification date the 100 would be newest and give 0.5
+        assertThat(states.get(competency.getId()).signal()).isCloseTo(0.25, within(1e-9));
+    }
+
+    private void createScoreWithResult(Exercise exercise, long score, ZonedDateTime completionDate) {
+        Result result = participationUtilService.createParticipationSubmissionAndResult(exercise.getId(), student, exercise.getMaxPoints(), exercise.getBonusPoints(), score, true);
+        result.setCompletionDate(completionDate);
+        resultRepository.save(result);
+        studentScoreUtilService.createStudentScore(exercise, student, result);
     }
 
     @Test

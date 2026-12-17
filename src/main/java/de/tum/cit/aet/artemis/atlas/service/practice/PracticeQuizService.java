@@ -135,8 +135,8 @@ public class PracticeQuizService {
         List<QuizQuestionPoolCandidateDTO> allocatedCandidates = selectionStrategy.select(selectionInput);
         requireValidSelection(selectionInput, allocatedCandidates);
         if (log.isDebugEnabled()) {
-            log.debug("Practice quiz for user {} in course {}: {} with competency states {} selected per competency {}", user.getId(), course.getId(),
-                    selectionStrategy.getClass().getSimpleName(), competencyStates,
+            // The competency states are not logged, because next to the user they would expose the student's performance
+            log.debug("Practice quiz for user {} in course {}: {} selected per competency {}", user.getId(), course.getId(), selectionStrategy.getClass().getSimpleName(),
                     allocatedCandidates.stream().collect(Collectors.groupingBy(QuizQuestionPoolCandidateDTO::competencyId, TreeMap::new, Collectors.counting())));
         }
         if (allocatedCandidates.isEmpty()) {

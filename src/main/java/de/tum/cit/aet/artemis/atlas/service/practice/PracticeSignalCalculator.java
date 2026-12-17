@@ -62,7 +62,7 @@ final class PracticeSignalCalculator {
      */
     static double recentScore(List<PracticeExerciseScoreDTO> scores) {
         List<PracticeExerciseScoreDTO> ordered = scores.stream()
-                .sorted(Comparator.comparing(PracticeExerciseScoreDTO::lastModifiedDate).thenComparingLong(PracticeExerciseScoreDTO::exerciseId)).toList();
+                .sorted(Comparator.comparing(PracticeExerciseScoreDTO::scoreDate).thenComparingLong(PracticeExerciseScoreDTO::exerciseId)).toList();
         if (ordered.isEmpty()) {
             return 0;
         }

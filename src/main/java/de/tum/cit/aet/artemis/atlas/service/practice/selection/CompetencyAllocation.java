@@ -78,12 +78,7 @@ final class CompetencyAllocation {
         if (maxActive < 1) {
             throw new IllegalArgumentException("At least one competency must be active, but maxActive was " + maxActive);
         }
-        Deque<Long> waiting = new ArrayDeque<>();
-        for (Long competencyId : new LinkedHashSet<>(ranking)) {
-            if (capacities.getOrDefault(competencyId, 0) > 0) {
-                waiting.add(competencyId);
-            }
-        }
+        Deque<Long> waiting = buildWaitingQueue(ranking, capacities);
         Map<Long, Integer> counts = new LinkedHashMap<>();
         // Competencies join in ranking order, so the active list is always in ranking order
         List<Long> active = new ArrayList<>();
@@ -106,6 +101,23 @@ final class CompetencyAllocation {
             }
         }
         return counts;
+    }
+
+    /**
+     * The competencies that can receive questions, in ranking order: each competency once, skipping those without capacity.
+     *
+     * @param ranking    the competency IDs in ranking order, possibly with duplicates
+     * @param capacities the number of candidates of each competency; a competency without an entry has capacity 0
+     * @return the competencies waiting to become active
+     */
+    private static Deque<Long> buildWaitingQueue(List<Long> ranking, Map<Long, Integer> capacities) {
+        Deque<Long> waiting = new ArrayDeque<>();
+        for (Long competencyId : new LinkedHashSet<>(ranking)) {
+            if (capacities.getOrDefault(competencyId, 0) > 0) {
+                waiting.add(competencyId);
+            }
+        }
+        return waiting;
     }
 
     /**
