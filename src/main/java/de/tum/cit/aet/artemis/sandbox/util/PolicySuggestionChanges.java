@@ -435,7 +435,11 @@ public final class PolicySuggestionChanges {
                 }
             }
             Set<String> distinct = new HashSet<>(pathsAfter.values());
-            boolean wholeClass = assignments.pathsByEntry.containsKey(testClass) && distinct.size() == 1 && pathsAfter.size() == assignments.testCasesOf(testClass).size();
+            // A class whose test methods a subclass runs keeps their annotations only as a whole, also if it named no policy file before.
+            SandboxTestStructureDTO.TestClassDTO structure = assignments.classes.get(testClass);
+            boolean runBySubclasses = structure != null && !structure.subclassCases().isEmpty();
+            boolean wholeClass = (assignments.pathsByEntry.containsKey(testClass) || runBySubclasses) && distinct.size() == 1
+                    && pathsAfter.size() == assignments.testCasesOf(testClass).size();
             if (wholeClass) {
                 entries.computeIfAbsent(distinct.iterator().next(), _ -> new ArrayList<>()).add(testClass);
             }
