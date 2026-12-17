@@ -294,8 +294,11 @@ public final class PolicyChanges {
      * Like {@link #rewrittenTestClasses(Map, SandboxPolicyChangeDTO)}, also refusing a split of a class that got test cases since the commit the editor
      * loaded the policies from, like the commit of the change does, see {@link PolicyConflicts#requireKnownTestCasesOfSplitClasses}.
      *
-     * @param repository the tests repository
-     * @param commit     the commit whose sources are given
+     * @param javaSources the Java sources of the commit, by their path
+     * @param change      the change
+     * @param repository  the tests repository
+     * @param commit      the commit whose sources are given
+     * @return the rewritten test classes
      * @throws de.tum.cit.aet.artemis.core.exception.ConflictException if the change splits a class that got test cases since its base commit
      * @throws IOException                                             if the history of the repository cannot be read
      */
