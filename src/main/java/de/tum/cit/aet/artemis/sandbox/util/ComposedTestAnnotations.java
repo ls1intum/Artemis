@@ -20,11 +20,8 @@ import java.util.regex.Pattern;
  */
 final class ComposedTestAnnotations {
 
-    /**
-     * A Unicode escape: a backslash that an even number of backslashes precedes, one or more u and four hexadecimal digits (JLS 3.3); group 1 is its backslash,
-     * group 2 its digits.
-     */
-    private static final Pattern UNICODE_ESCAPE = Pattern.compile("(?<!\\\\)(?:\\\\\\\\)*+(\\\\)u++([0-9A-Fa-f]{4})");
+    /** The u of a Unicode escape after its backslash, one or more, and its four hexadecimal digits, group 1 (JLS 3.3). */
+    private static final Pattern UNICODE_ESCAPE_REST = Pattern.compile("u++([0-9A-Fa-f]{4})");
 
     /** The digits of the escapes of a quote, a backslash or a line break, which change where a literal ends. */
     private static final Set<String> LITERAL_ENDING_ESCAPES = Set.of("0022", "0027", "005c", "000a", "000d");
@@ -99,16 +96,31 @@ final class ComposedTestAnnotations {
             return false;
         }
         String commentsMasked = AresPolicyAnnotations.maskComments(source);
-        Matcher escape = UNICODE_ESCAPE.matcher(source);
-        while (escape.find()) {
-            int backslash = escape.start(1);
-            boolean inCode = masked.charAt(backslash) == '\\';
-            boolean inComment = commentsMasked.charAt(backslash) != '\\';
-            if (inCode || inComment || LITERAL_ENDING_ESCAPES.contains(escape.group(2).toLowerCase(Locale.ROOT))) {
+        Matcher rest = UNICODE_ESCAPE_REST.matcher(source);
+        // A backslash starts an escape only if an even number of backslashes precedes it, so each run of backslashes is counted once, from its start.
+        int run = 0;
+        for (int backslash = 0; backslash < source.length(); backslash++) {
+            if (source.charAt(backslash) != '\\') {
+                run = 0;
+                continue;
+            }
+            run++;
+            if (run % 2 == 1 && rest.region(backslash + 1, source.length()).lookingAt() && changesTheCode(masked, commentsMasked, backslash, rest.group(1))) {
                 return true;
             }
         }
         return false;
+    }
+
+    /**
+     * @param backslash the offset of the backslash of a Unicode escape
+     * @param digits    its hexadecimal digits
+     * @return whether the escape changes how Java reads the code: one in code or in a comment, or one in a literal that ends it
+     */
+    private static boolean changesTheCode(String masked, String commentsMasked, int backslash, String digits) {
+        boolean inCode = masked.charAt(backslash) == '\\';
+        boolean inComment = commentsMasked.charAt(backslash) != '\\';
+        return inCode || inComment || LITERAL_ENDING_ESCAPES.contains(digits.toLowerCase(Locale.ROOT));
     }
 
     /**
@@ -134,39 +146,43 @@ final class ComposedTestAnnotations {
             if (index >= masked.length()) {
                 return new AnnotatedType(Optional.empty(), masked.length());
             }
-            char next = masked.charAt(index);
-            if (next == '(') {
-                int end = endOfParentheses(masked, index);
-                if (end < 0) {
-                    return new AnnotatedType(Optional.empty(), masked.length());
-                }
-                index = end;
-            }
-            else if (next == '@') {
+            if (masked.charAt(index) == '@') {
                 Matcher declaration = ANNOTATION_TYPE_DECLARATION.matcher(masked).region(index, masked.length());
                 if (declaration.lookingAt()) {
                     return new AnnotatedType(Optional.of(declaration.group(1)), declaration.end());
                 }
-                Matcher annotation = ANNOTATION_USE.matcher(masked).region(index, masked.length());
-                if (!annotation.lookingAt()) {
-                    return new AnnotatedType(Optional.empty(), index);
-                }
-                index = annotation.end();
             }
-            else if (Character.isJavaIdentifierStart(next)) {
-                int end = index + 1;
-                while (end < masked.length() && Character.isJavaIdentifierPart(masked.charAt(end))) {
-                    end++;
-                }
-                if (!ANNOTATION_TYPE_MODIFIERS.contains(masked.substring(index, end))) {
-                    return new AnnotatedType(Optional.empty(), index);
-                }
-                index = end;
-            }
-            else {
+            int next = afterAnnotationOrModifier(masked, index);
+            if (next < 0) {
                 return new AnnotatedType(Optional.empty(), index);
             }
+            index = next;
         }
+    }
+
+    /**
+     * @param index the offset of something other than whitespace
+     * @return the offset after the arguments, the annotation or the modifier of an annotation type that starts there; the end of the source for arguments that
+     *         are not closed; -1 if something else starts there
+     */
+    private static int afterAnnotationOrModifier(String masked, int index) {
+        char next = masked.charAt(index);
+        if (next == '(') {
+            int end = endOfParentheses(masked, index);
+            return end < 0 ? masked.length() : end;
+        }
+        if (next == '@') {
+            Matcher annotation = ANNOTATION_USE.matcher(masked).region(index, masked.length());
+            return annotation.lookingAt() ? annotation.end() : -1;
+        }
+        if (Character.isJavaIdentifierStart(next)) {
+            int end = index + 1;
+            while (end < masked.length() && Character.isJavaIdentifierPart(masked.charAt(end))) {
+                end++;
+            }
+            return ANNOTATION_TYPE_MODIFIERS.contains(masked.substring(index, end)) ? end : -1;
+        }
+        return -1;
     }
 
     /**
