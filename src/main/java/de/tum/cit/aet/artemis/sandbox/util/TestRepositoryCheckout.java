@@ -262,8 +262,10 @@ public final class TestRepositoryCheckout {
             String path = repositoryRoot.relativize(javaFile).toString().replace('\\', '/');
             Optional<AresTestSources.TypeDeclaration> testClass = AresTestSources.relevantType(summaries.get(javaFile));
             Map<Integer, String> methodsByOffset = new HashMap<>();
-            testClass.ifPresent(type -> type.methodPolicies()
-                    .forEach((method, annotation) -> methodsByOffset.put(annotation.start(), TestRepositoryFiles.methodSignature(type, method, restorationTypes))));
+            testClass.ifPresent(type -> {
+                Map<String, String> signatures = TestRepositoryFiles.methodSignatures(type, restorationTypes);
+                type.methodPolicies().forEach((method, annotation) -> methodsByOffset.put(annotation.start(), signatures.get(method)));
+            });
             String qualifiedName = testClass.map(AresTestSources.TypeDeclaration::qualifiedName).orElse(null);
             String updated = AresPolicyAnnotations.setActive(content, annotation -> decision.isActive(qualifiedName, methodsByOffset.get(annotation.start())),
                     AresTestSources.packageDeclaresPolicy(content, repositoryTypes.shadowing()));
