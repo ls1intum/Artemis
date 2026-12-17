@@ -208,9 +208,9 @@ export class ModelingSubmissionComponent implements OnInit, OnDestroy, Component
         this.generalFeedbackExpanded.update((expanded) => !expanded);
     }
 
-    /** Whether the side panel next to the diagram has anything to show: general feedback alone has its own panel below it. */
+    /** Whether the side panel next to the diagram has anything to show: general feedback alone has its own panel below it, but the rating of AI feedback stays here. */
     protected sidePanelHasContent(): boolean {
-        return this.hasAssessmentToShow() && !(this.showsGeneralFeedbackPanel && !this.referencedFeedback?.length);
+        return this.hasAssessmentToShow() && (!this.showsGeneralFeedbackPanel || !!this.referencedFeedback?.length || this.isAutomaticResult);
     }
 
     readonly canSubmitExercise = computed(() => this.shouldShowLiveEditor());
