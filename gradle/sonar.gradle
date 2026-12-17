@@ -60,9 +60,13 @@ def headerComponentTemplates = [
     "src/main/webapp/app/localci/build-queue/tables/running-jobs-table/running-jobs-table.component.html",
     "src/main/webapp/app/localci/build-queue/tables/queued-jobs-table/queued-jobs-table.component.html",
 ]
+// typescript:S4624 asks to avoid nested template literals. The generated OpenAPI client appends the query string of a request with one, and
+// `src/main/webapp/app/openapi/` is regenerated rather than edited by hand, so the finding cannot be fixed there.
+def generatedClientFiles = "src/main/webapp/app/openapi/api/**/*.ts"
 def issueIgnores = []
 pointerOnlyWrapperTemplates.each { issueIgnores << ["Web:MouseEventWithoutKeyboardEquivalentCheck", it] }
 headerComponentTemplates.each { issueIgnores << ["Web:S5256", it] }
+issueIgnores << ["typescript:S4624", generatedClientFiles]
 
 sonar {
     properties {
