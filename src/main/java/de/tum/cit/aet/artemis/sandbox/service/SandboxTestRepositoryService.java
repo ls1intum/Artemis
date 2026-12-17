@@ -239,6 +239,10 @@ public class SandboxTestRepositoryService {
                 // Only a sandbox commit whose processing did not complete is resumed. Its retry creates the version of the head, too, in case the attempt that
                 // pushed the change failed before; an unchanged exercise gets none. The deferred processing checks again under the processing lease. A retry
                 // of a change that was processed holds no boundary, so a build result of that change that arrives meanwhile still has its test cases discovered.
+                // The decision, the version and the processing run under the processing lease, so that the processing of another request cannot complete
+                // in between and admit builds whose results would arrive while this retry holds the boundary, which would then skip their discovery.
+                DistributedLock lease = processingLease(exercise);
+                lease.lock();
                 try (Repository serverRepository = serverRepository(exercise, branch)) {
                     String head = serverHead(serverRepository, branch);
                     if (head != null && unprocessedSandboxCommit(exercise, serverRepository, head).isPresent()) {
@@ -248,6 +252,9 @@ public class SandboxTestRepositoryService {
                                     () -> withProcessingFailure(exercise, checkedOutHead, () -> resumeProcessing(exercise, user, branch)));
                         }
                     }
+                }
+                finally {
+                    lease.unlock();
                 }
             }
             return afterChange.apply(repository, commitHash);
