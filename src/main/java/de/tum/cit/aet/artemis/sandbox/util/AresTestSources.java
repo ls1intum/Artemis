@@ -53,6 +53,10 @@ final class AresTestSources {
     /** The modifier {@code private}, which keeps a member type from being inherited. Masked comments and literals cannot contain it. */
     private static final Pattern PRIVATE_MODIFIER = Pattern.compile("(?<!\\p{javaJavaIdentifierPart})private(?!\\p{javaJavaIdentifierPart})");
 
+    private static final Pattern PUBLIC_MODIFIER = Pattern.compile("(?<!\\p{javaJavaIdentifierPart})public(?!\\p{javaJavaIdentifierPart})");
+
+    private static final Pattern STATIC_MODIFIER = Pattern.compile("(?<!\\p{javaJavaIdentifierPart})static(?!\\p{javaJavaIdentifierPart})");
+
     /** An annotation up to the end of its name, e.g. {@code @A} of {@code @A({1})}. */
     private static final Pattern ANNOTATION_NAME = Pattern.compile(AresPolicyAnnotations.ANNOTATION_START + AresPolicyAnnotations.QUALIFIED_NAME);
 
@@ -200,8 +204,11 @@ final class AresTestSources {
      * @param simpleName             the name of the member type
      * @param visibleInOtherPackages whether it is public or protected, or declared in an interface, so a subclass in another package inherits it, too
      * @param privateType            whether it is private, so no subclass inherits it
+     * @param publicType             whether it is public, or declared in an interface, so a static import in another package provides it
+     * @param staticType             whether it is static, explicitly or as an interface, enum, record or annotation type or a member of an interface, so a
+     *                                   static import provides it
      */
-    record MemberType(String simpleName, boolean visibleInOtherPackages, boolean privateType) {
+    record MemberType(String simpleName, boolean visibleInOtherPackages, boolean privateType, boolean publicType, boolean staticType) {
     }
 
     /**
@@ -578,8 +585,12 @@ final class AresTestSources {
                 String modifiers = masked.substring(AresTestCases.memberStart(masked, memberType.start()), memberType.start());
                 // A member type of an interface is implicitly public.
                 boolean privateType = !declaration.interfaceType() && !declaration.annotationType() && PRIVATE_MODIFIER.matcher(modifiers).find();
-                boolean visible = declaration.interfaceType() || declaration.annotationType() || AresTestCases.VISIBLE_IN_OTHER_PACKAGES.matcher(modifiers).find();
-                memberTypes.add(new MemberType(memberType.group(2), visible, privateType));
+                boolean inInterface = declaration.interfaceType() || declaration.annotationType();
+                boolean visible = inInterface || AresTestCases.VISIBLE_IN_OTHER_PACKAGES.matcher(modifiers).find();
+                boolean publicType = inInterface || PUBLIC_MODIFIER.matcher(modifiers).find();
+                // Only a member class can be an inner class; every other kind of member type is implicitly static (JLS 8.5.1).
+                boolean staticType = inInterface || !"class".equals(memberType.group(1)) || STATIC_MODIFIER.matcher(modifiers).find();
+                memberTypes.add(new MemberType(memberType.group(2), visible, privateType, publicType, staticType));
             }
         }
         return memberTypes;
