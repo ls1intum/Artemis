@@ -2,6 +2,7 @@ package de.tum.cit.aet.artemis.atlas.service.practice.selection;
 
 import static de.tum.cit.aet.artemis.atlas.service.practice.selection.SelectionTestData.candidates;
 import static de.tum.cit.aet.artemis.atlas.service.practice.selection.SelectionTestData.countByCompetency;
+import static de.tum.cit.aet.artemis.atlas.service.practice.selection.SelectionTestData.input;
 import static de.tum.cit.aet.artemis.atlas.service.practice.selection.SelectionTestData.state;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException;
@@ -35,7 +36,7 @@ class WeakestFirstSelectionStrategyTest {
 
     private static List<QuizQuestionPoolCandidateDTO> select(PracticeQuestionSelectionStrategy strategy, List<QuizQuestionPoolCandidateDTO> pool,
             List<PracticeCompetencyState> states) {
-        return strategy.select(new PracticeQuestionSelectionInput(pool, 10, states, 11));
+        return strategy.select(input(pool, 10, states, 11));
     }
 
     @Test

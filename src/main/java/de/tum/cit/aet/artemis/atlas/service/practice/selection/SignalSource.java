@@ -1,9 +1,10 @@
-package de.tum.cit.aet.artemis.atlas.service.practice;
+package de.tum.cit.aet.artemis.atlas.service.practice.selection;
 
 /**
  * The data a competency signal is calculated from, chosen with {@code artemis.atlas.practice.signal-source}.
- *
- * @see PracticeSignalCalculator
+ * <p>
+ * The service calculates the signals; strategies only see the result in {@link PracticeCompetencyState#signal()}. The source matters to
+ * strategies with a threshold, because a mastery signal is already relative to the mastery threshold of each competency.
  */
 public enum SignalSource {
 
