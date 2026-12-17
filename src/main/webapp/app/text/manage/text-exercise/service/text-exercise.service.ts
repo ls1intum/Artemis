@@ -37,7 +37,6 @@ const CONSTRUCTOR_DEFAULTS = [
     'startDateError',
     'exampleSolutionPublicationDateError',
     'presentationScoreEnabled',
-    'allowComplaintsForAutomaticAssessments',
     'assessmentType',
 ] as const satisfies readonly (keyof TextExercise)[];
 
