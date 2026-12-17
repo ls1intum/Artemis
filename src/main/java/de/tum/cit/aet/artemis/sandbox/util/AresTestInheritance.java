@@ -227,6 +227,52 @@ final class AresTestInheritance {
         }
 
         /**
+         * @param qualifiedType a top-level type of the repository
+         * @return whether it is known which member type of the name the type has: one it declares itself hides any it inherits; otherwise its member types
+         *         must be known, see {@link #inScope}
+         */
+        boolean knowsMember(String qualifiedType, String simpleName) {
+            AresTestSources.TypeDeclaration type = types.get(qualifiedType);
+            return type != null && (type.memberTypes().stream().anyMatch(memberType -> memberType.simpleName().equals(simpleName)) || resolve(type).isPresent());
+        }
+
+        /**
+         * Describes the supertypes of a type as far as the repository shows them, e.g. {@code de.example.Imports(de.example.First(),?java.util.RandomAccess)}:
+         * each supertype of the repository with its own supertypes, and each other one by the names it may have, marked as unknown. Where the member types of
+         * a type are unknown, the same description means the same known supertypes, so a member type reached through the type is the same as far as the
+         * repository shows.
+         *
+         * @param qualifiedType a top-level type of the repository
+         */
+        String ancestry(String qualifiedType) {
+            StringBuilder description = new StringBuilder();
+            describe(qualifiedType, description, new HashSet<>(), 0);
+            return description.toString();
+        }
+
+        private void describe(String qualifiedType, StringBuilder description, Set<String> onPath, int depth) {
+            description.append(qualifiedType);
+            AresTestSources.TypeDeclaration type = types.get(qualifiedType);
+            if (type == null || depth > MAX_HIERARCHY_DEPTH || !onPath.add(qualifiedType)) {
+                return;
+            }
+            description.append('(');
+            for (int supertype = 0; supertype < type.supertypes().size(); supertype++) {
+                List<String> candidates = type.supertypes().get(supertype);
+                description.append(supertype == 0 ? "" : ",");
+                Optional<String> inRepository = candidates.stream().filter(types::containsKey).findFirst();
+                if (inRepository.isPresent()) {
+                    describe(inRepository.get(), description, onPath, depth + 1);
+                }
+                else {
+                    description.append(AresTestCases.UNRESOLVED_TYPE).append(String.join("|", candidates));
+                }
+            }
+            description.append(')');
+            onPath.remove(qualifiedType);
+        }
+
+        /**
          * The member types of the name that a static import of the type provides to a file of the package, as Java does (JLS 7.5.4): its own member type, which
          * hides an inherited one, or else those it inherits, if they are static and accessible there, i.e. public or of the same package and not private.
          *

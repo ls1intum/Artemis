@@ -1,10 +1,12 @@
 package de.tum.cit.aet.artemis.sandbox.util;
 
 import java.lang.reflect.Modifier;
-import java.util.Arrays;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.stream.Collectors;
 
@@ -49,10 +51,12 @@ final class JdkTypes {
 
     /**
      * The static member type of a type of the JDK that a static import of the type provides, also one it inherits, e.g. {@code SimpleEntry} of
-     * {@code java.util.HashMap}, which {@code java.util.AbstractMap} declares.
+     * {@code java.util.HashMap}, which {@code java.util.AbstractMap} declares. Like Java, a member type a type declares hides the member types of the same name
+     * of its supertypes, e.g. {@code java.text.DateFormat.Field} hides {@code java.text.Format.Field} (JLS 8.5).
      *
      * @param qualifiedType a public top-level type of the JDK, see {@link #isType}
-     * @return the canonical name of the member type, named by the type that declares it, e.g. {@code java.util.AbstractMap.SimpleEntry}; empty if there is none
+     * @return the canonical name of the member type, named by the type that declares it, e.g. {@code java.util.AbstractMap.SimpleEntry}; empty if there is
+     *         none, if it is not public and static, or if several supertypes provide one
      */
     static Optional<String> staticMember(String qualifiedType, String simpleName) {
         Module module = EXPORTED_PACKAGES.get(qualifiedType.substring(0, Math.max(0, qualifiedType.lastIndexOf('.'))));
@@ -61,13 +65,44 @@ final class JdkTypes {
             if (type == null) {
                 return Optional.empty();
             }
-            // The public member types, also inherited ones, without initializing any of them.
-            return Arrays.stream(type.getClasses()).filter(member -> member.getSimpleName().equals(simpleName) && Modifier.isStatic(member.getModifiers()))
-                    .map(Class::getCanonicalName).filter(Objects::nonNull).distinct().reduce((first, second) -> first.equals(second) ? first : "").filter(name -> !name.isEmpty());
+            Set<Class<?>> members = memberTypes(type, simpleName);
+            if (members.size() != 1) {
+                return Optional.empty();
+            }
+            Class<?> member = members.iterator().next();
+            boolean imported = Modifier.isStatic(member.getModifiers()) && Modifier.isPublic(member.getModifiers());
+            return imported ? Optional.ofNullable(member.getCanonicalName()) : Optional.empty();
         }
         catch (LinkageError | SecurityException e) {
             return Optional.empty();
         }
+    }
+
+    /**
+     * @return the member types of the name of the type, without initializing any: the one it declares itself, which hides those of its supertypes, or else
+     *         those it inherits, i.e. the member types of its supertypes that are not private and, if they are package-private, belong to its package
+     */
+    private static Set<Class<?>> memberTypes(Class<?> type, String simpleName) {
+        for (Class<?> declared : type.getDeclaredClasses()) {
+            if (declared.getSimpleName().equals(simpleName)) {
+                return Set.of(declared);
+            }
+        }
+        Set<Class<?>> inherited = new HashSet<>();
+        List<Class<?>> supertypes = new ArrayList<>(List.of(type.getInterfaces()));
+        if (type.getSuperclass() != null) {
+            supertypes.add(type.getSuperclass());
+        }
+        for (Class<?> supertype : supertypes) {
+            for (Class<?> member : memberTypes(supertype, simpleName)) {
+                int modifiers = member.getModifiers();
+                boolean samePackage = member.getPackageName().equals(type.getPackageName());
+                if (!Modifier.isPrivate(modifiers) && (Modifier.isPublic(modifiers) || Modifier.isProtected(modifiers) || samePackage)) {
+                    inherited.add(member);
+                }
+            }
+        }
+        return inherited;
     }
 
     private static boolean isPublicType(String qualifiedName) {
