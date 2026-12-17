@@ -118,12 +118,10 @@ public class SandboxPolicySuggestionModelService {
         String user = PolicySuggestionPrompt.fill(template(USER_PROMPT),
                 Map.of("sentinel", sentinel, "data", data, "problems", refusal(problems, sentinel), "format", converter.getFormat()));
         ChatResponse response = llmClientService.chatModel(preset).call(new Prompt(List.of(new SystemMessage(system), new UserMessage(user))));
-        if (response != null) {
-            // Recording never fails the request: a usage that cannot be stored is logged and the suggestion goes on.
-            tokenUsageService.trackModelCallTokenUsage(response, LLMServiceType.SANDBOX, PIPELINE_ID,
-                    builder -> builder.withCourse(caller.courseId()).withExercise(caller.exerciseId()).withUser(caller.userId()));
-        }
-        Generation generation = response == null ? null : response.getResult();
+        // Recording never fails the request: a usage that cannot be stored is logged and the suggestion goes on.
+        tokenUsageService.trackModelCallTokenUsage(response, LLMServiceType.SANDBOX, PIPELINE_ID,
+                builder -> builder.withCourse(caller.courseId()).withExercise(caller.exerciseId()).withUser(caller.userId()));
+        Generation generation = response.getResult();
         if (generation == null || generation.getOutput().getText() == null || generation.getOutput().getText().isBlank()) {
             return Optional.empty();
         }
