@@ -13,6 +13,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -67,6 +68,7 @@ import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.mockito.InOrder;
 import org.springframework.core.io.ByteArrayResource;
 import org.springframework.core.io.FileSystemResource;
 import org.springframework.core.io.Resource;
@@ -1790,6 +1792,37 @@ class SandboxActivationServiceTest {
 
         // The retry builds the head, which holds the change.
         verify(localVCPushProcessingService).processNewPushWithoutVersion(eq(pushedHead()), any(Repository.class), eq(user));
+    }
+
+    @Test
+    void aRetryDoesNotProcessASuccessorPushedAfterItCreatedTheVersionOfTheHead() throws Exception {
+        ProgrammingExercise exercise = exercise(ProgrammingLanguage.JAVA);
+        doThrow(new VersionControlException("Build trigger failed")).when(localVCPushProcessingService).processNewPushWithoutVersion(anyString(), any(Repository.class), any());
+        assertThatExceptionOfType(InternalServerErrorAlertException.class).isThrownBy(() -> activationService.deactivate(exercise, user))
+                .matches(exception -> "sandboxProcessingFailed".equals(exception.getErrorKey()));
+        String change = pushedHead();
+        // Once the retry created the version of the change, another save pushes a successor and stops before it creates the version of the successor.
+        AtomicBoolean pushSuccessor = new AtomicBoolean(true);
+        doAnswer(call -> {
+            if (pushSuccessor.getAndSet(false)) {
+                pushCheckoutChange(checkout -> FileUtils.writeStringToFile(checkout.resolve("README.md").toFile(), "Saved by another editor", StandardCharsets.UTF_8));
+            }
+            return null;
+        }).when(localVCPushProcessingService).createExerciseVersionOfPush(eq(change), any(Repository.class), any());
+        processingSchedulesTheBuilds();
+
+        // The retry does not process the successor, whose version it did not create, and asks for another retry.
+        assertThatExceptionOfType(InternalServerErrorAlertException.class).isThrownBy(() -> activationService.deactivate(exercise, user))
+                .matches(exception -> "sandboxProcessingFailed".equals(exception.getErrorKey()));
+        String successor = pushedHead();
+        assertThat(successor).isNotEqualTo(change);
+        verify(localVCPushProcessingService, never()).processNewPushWithoutVersion(eq(successor), any(Repository.class), any());
+
+        // The next retry creates the version of the successor before it processes it.
+        activationService.deactivate(exercise, user);
+        InOrder inOrder = inOrder(localVCPushProcessingService);
+        inOrder.verify(localVCPushProcessingService).createExerciseVersionOfPush(eq(successor), any(Repository.class), eq(user));
+        inOrder.verify(localVCPushProcessingService).processNewPushWithoutVersion(eq(successor), any(Repository.class), eq(user));
     }
 
     @Test
