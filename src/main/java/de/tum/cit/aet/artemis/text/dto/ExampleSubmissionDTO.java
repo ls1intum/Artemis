@@ -18,7 +18,8 @@ import io.swagger.v3.oas.annotations.media.Schema;
  */
 @Schema(name = "TextExampleSubmissionDTO")
 @JsonInclude(JsonInclude.Include.NON_EMPTY)
-public record ExampleSubmissionDTO(Long id, boolean usedForTutorial, TextSubmissionResponseDTO submission) implements Serializable {
+public record ExampleSubmissionDTO(@Schema(requiredMode = Schema.RequiredMode.REQUIRED) Long id, @Schema(requiredMode = Schema.RequiredMode.REQUIRED) boolean usedForTutorial,
+        TextSubmissionResponseDTO submission) implements Serializable {
 
     /**
      * Converts an {@link ExampleSubmission} into an {@link ExampleSubmissionDTO}.

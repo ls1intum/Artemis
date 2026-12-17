@@ -15,7 +15,7 @@ import type { TextExerciseExamGroup } from './text-exercise-exam-group';
 import type { ExerciseType } from './exercise-type';
 
 export interface TextExerciseListItem {
-    id?: number;
+    id: number;
     title?: string;
     shortName?: string;
     type?: string;

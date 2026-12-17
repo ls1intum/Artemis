@@ -11,6 +11,6 @@
 import type { TextExerciseExamReference } from './text-exercise-exam-reference';
 
 export interface TextExerciseExamGroup {
-    id?: number;
+    id: number;
     exam?: TextExerciseExamReference;
 }

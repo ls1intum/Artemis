@@ -13,9 +13,9 @@ import type { TextAssessmentEventType } from './text-assessment-event-type';
 import type { TextBlockType } from './text-block-type';
 
 export interface TextAssessmentEvent {
-    id?: number;
+    id: number;
     userId?: number;
-    timestamp?: string;
+    timestamp: string;
     eventType?: TextAssessmentEventType;
     feedbackType?: FeedbackType;
     segmentType?: TextBlockType;

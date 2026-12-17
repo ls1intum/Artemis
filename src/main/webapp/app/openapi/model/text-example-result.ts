@@ -14,5 +14,5 @@ import type { ExampleTextSubmission } from './example-text-submission';
 export interface TextExampleResult {
     id?: number;
     feedbacks?: Array<Feedback>;
-    submission?: ExampleTextSubmission;
+    submission: ExampleTextSubmission;
 }

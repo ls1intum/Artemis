@@ -15,9 +15,9 @@ import type { TextExerciseResponse } from './text-exercise-response';
 import type { Team } from './team';
 
 export interface TextParticipation {
-    id?: number;
+    id: number;
     type?: string;
-    testRun?: boolean;
+    testRun: boolean;
     initializationState?: InitializationState;
     initializationDate?: string;
     individualDueDate?: string;

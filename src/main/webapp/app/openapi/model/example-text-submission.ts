@@ -12,7 +12,7 @@ import type { Language } from './language';
 import type { TextBlock } from './text-block';
 
 export interface ExampleTextSubmission {
-    id?: number;
+    id: number;
     text?: string;
     language?: Language;
     blocks?: Array<TextBlock>;

@@ -1465,11 +1465,13 @@ components:
         id: {type: integer, format: int64}
         usedForTutorial: {type: boolean}
         submission: {$ref: '#/components/schemas/TextSubmissionResponseDTO'}
+      required: [id, usedForTutorial]
     TextExerciseExamGroupDTO:
       type: object
       properties:
         id: {type: integer, format: int64}
         exam: {$ref: '#/components/schemas/TextExerciseExamReferenceDTO'}
+      required: [id]
     TextExerciseExamReferenceDTO:
       type: object
       properties:
@@ -1480,6 +1482,7 @@ components:
         exampleSolutionPublicationDate: {type: string, format: date-time}
         numberOfCorrectionRoundsInExam: {type: integer, format: int32}
         course: {$ref: '#/components/schemas/CourseForQuizExerciseDTO'}
+      required: [id]
     TextExerciseResponseDTO:
       type: object
       properties:
@@ -1538,6 +1541,8 @@ components:
         teamMode: {type: boolean}
         exerciseGroup: {$ref: '#/components/schemas/TextExerciseExamGroupDTO'}
         exerciseVariantGroup: {$ref: '#/components/schemas/ExerciseVariantGroupReferenceDTO'}
+      required: [allowComplaintsForAutomaticAssessments, allowFeedbackRequests, gradingInstructionFeedbackUsed,
+        id, secondCorrectionEnabled]
     TextSubmissionResponseDTO:
       type: object
       properties:
@@ -1558,6 +1563,7 @@ components:
           type: array
           items: {$ref: '#/components/schemas/TextBlockDTO'}
           maxItems: 10000
+      required: [id, submissionExerciseType]
     UserNameDTO:
       type: object
       properties:
@@ -2547,6 +2553,7 @@ components:
         examId: {type: integer, format: int64}
         examTitle: {type: string}
         exerciseGroup: {$ref: '#/components/schemas/TextExerciseExamGroupDTO'}
+      required: [id]
     ProgrammingExerciseRepositoriesDTO:
       type: object
       properties:

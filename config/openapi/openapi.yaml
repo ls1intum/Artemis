@@ -6929,11 +6929,13 @@ components:
         id: {type: integer, format: int64}
         usedForTutorial: {type: boolean}
         submission: {$ref: '#/components/schemas/TextSubmissionResponse'}
+      required: [id, usedForTutorial]
     TextExerciseExamGroup:
       type: object
       properties:
         id: {type: integer, format: int64}
         exam: {$ref: '#/components/schemas/TextExerciseExamReference'}
+      required: [id]
     TextExerciseExamReference:
       type: object
       properties:
@@ -6944,6 +6946,7 @@ components:
         exampleSolutionPublicationDate: {type: string, format: date-time}
         numberOfCorrectionRoundsInExam: {type: integer, format: int32}
         course: {$ref: '#/components/schemas/CourseForQuizExercise'}
+      required: [id]
     TextExerciseResponse:
       type: object
       properties:
@@ -6998,6 +7001,8 @@ components:
         teamMode: {type: boolean}
         exerciseGroup: {$ref: '#/components/schemas/TextExerciseExamGroup'}
         exerciseVariantGroup: {$ref: '#/components/schemas/ExerciseVariantGroupReference'}
+      required: [allowComplaintsForAutomaticAssessments, allowFeedbackRequests, gradingInstructionFeedbackUsed,
+        id, secondCorrectionEnabled]
     TextSubmissionResponse:
       type: object
       properties:
@@ -7016,6 +7021,7 @@ components:
         blocks:
           type: array
           items: {$ref: '#/components/schemas/TextBlock'}
+      required: [id, submissionExerciseType]
     UserName:
       type: object
       properties:
@@ -10294,6 +10300,7 @@ components:
         submissions:
           type: array
           items: {$ref: '#/components/schemas/TextSubmissionAssessment'}
+      required: [id, testRun]
     TextSubmissionAssessment:
       type: object
       properties:
@@ -10353,6 +10360,7 @@ components:
         examId: {type: integer, format: int64}
         examTitle: {type: string}
         exerciseGroup: {$ref: '#/components/schemas/TextExerciseExamGroup'}
+      required: [id]
     PlagiarismComparison:
       type: object
       properties:
@@ -10425,6 +10433,7 @@ components:
         text: {type: string}
         language: {$ref: '#/components/schemas/Language'}
         participation: {$ref: '#/components/schemas/TextParticipation'}
+      required: [id, participation]
     ExampleTextSubmission:
       type: object
       properties:
@@ -10434,6 +10443,7 @@ components:
         blocks:
           type: array
           items: {$ref: '#/components/schemas/TextBlock'}
+      required: [id]
     TextExampleResult:
       type: object
       properties:
@@ -10442,6 +10452,7 @@ components:
           type: array
           items: {$ref: '#/components/schemas/Feedback'}
         submission: {$ref: '#/components/schemas/ExampleTextSubmission'}
+      required: [submission]
     TextAssessmentEvent:
       type: object
       properties:
@@ -10455,6 +10466,7 @@ components:
         textExerciseId: {type: integer, format: int64}
         participationId: {type: integer, format: int64}
         submissionId: {type: integer, format: int64}
+      required: [id, timestamp]
     GlobalSearchResult:
       type: object
       description: Unified search result representing an entity found via global search

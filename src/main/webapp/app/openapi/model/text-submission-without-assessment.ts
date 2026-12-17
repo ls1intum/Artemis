@@ -12,10 +12,10 @@ import type { Language } from './language';
 import type { TextParticipation } from './text-participation';
 
 export interface TextSubmissionWithoutAssessment {
-    id?: number;
+    id: number;
     submitted?: boolean;
     submissionDate?: string;
     text?: string;
     language?: Language;
-    participation?: TextParticipation;
+    participation: TextParticipation;
 }

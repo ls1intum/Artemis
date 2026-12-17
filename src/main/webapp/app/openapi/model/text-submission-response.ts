@@ -15,8 +15,8 @@ import type { StudentParticipation } from './student-participation';
 import type { Result } from './result';
 
 export interface TextSubmissionResponse {
-    id?: number;
-    submissionExerciseType?: string;
+    id: number;
+    submissionExerciseType: string;
     text?: string;
     language?: Language;
     submitted?: boolean;
