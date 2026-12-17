@@ -23,19 +23,29 @@ COPY src/main/resources/templates/hyperion/readiness/java/tests/structural/ /opt
 WORKDIR /opt/cache-fixture
 COPY src/main/resources/templates/hyperion/readiness/java/tests/SecurityPolicy.yaml /opt/cache-fixture/SecurityPolicy.yaml
 
-# Render the supported non-SCA, non-sequential, public-repository template, just as exercise creation does.
-# Keep Teamscale and all canonical dependency versions: an offline cache is not a different grading harness.
+# Warm Gradle's cache from the public repositories. Keep the same harness with a mirror for the offline check.
 RUN sed -i \
         -e '/\/\/ %static-code-analysis-start%/,/\/\/ %static-code-analysis-stop%/d' \
         -e '/\/\/ %sequential-start%/,/\/\/ %sequential-stop%/d' \
-        -e '/\/\/ %maven-central-mirror-start%/,/\/\/ %maven-central-mirror-stop%/d' \
         -e 's/${studentWorkingDirectoryNoSlash}/assignment\/src/g' \
         -e 's/${exerciseNamePomXml}/hyperion-readiness/g' build.gradle settings.gradle \
+    && sed -i.mirror '/\/\/ %maven-central-mirror-start%/,/\/\/ %maven-central-mirror-stop%/d' build.gradle settings.gradle \
     && chmod +x gradlew \
     && ./gradlew --no-daemon clean compileJava compileTestJava test \
-    && ./gradlew --no-daemon --offline clean compileJava compileTestJava test \
-    && rm -rf /opt/cache-fixture /root/.gradle/daemon /root/.gradle/notifications \
+    && mkdir -p /root/.gradle/init.d \
+    && echo 'gradle.startParameter.offline = true' > /root/.gradle/init.d/offline.init.gradle \
     && chmod o+x /root && chmod -R a+rX /root/.gradle
+
+# Run the same commands as the worker, without passing --offline. The image must put Gradle in offline mode itself
+# so an unreachable mirror cannot prevent resolution from the cached Plugin Portal and Maven Central repositories.
+RUN --network=none ./gradlew --no-daemon clean compileJava compileTestJava test \
+    && for file in build.gradle settings.gradle; do \
+        sed -e '/\/\/ %maven-central-mirror-\(start\|stop\)%/d' \
+            -e 's#${mavenCentralMirrorUrl}#https://maven-central-mirror.invalid/releases#g' "$file.mirror" > "$file" \
+        && grep -q maven-central-mirror.invalid "$file" || exit 1; \
+    done \
+    && ./gradlew --no-daemon clean compileJava compileTestJava test \
+    && rm -rf /opt/cache-fixture /root/.gradle/daemon /root/.gradle/notifications
 
 # Both Maven test harnesses resolve different dependency versions (MAVEN_MAVEN pins its own commons-lang3), so each is warmed.
 COPY src/main/resources/templates/java/test/maven/projectTemplate/pom.xml /opt/maven-cache-fixture/plain_maven.xml
@@ -70,7 +80,7 @@ RUN sed -i \
     && chmod -R a+rX /root/.m2
 
 # The supervisor overrides the entrypoint and places every writable path on bounded tmpfs.
-# Gradle verification copies the public offline cache into /tmp before running the captured, immutable harness;
+# Gradle verification copies the image's Gradle home, including the offline setting and cache, into private tmpfs;
 # Maven verification reads /root/.m2/repository as a read-only tail and writes only to a private /tmp repository.
 WORKDIR /workspace
 USER 1000:1000

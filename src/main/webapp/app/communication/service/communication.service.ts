@@ -809,7 +809,12 @@ export class CommunicationService implements OnDestroy {
             });
     }
 
+    /**
+     * Empties the cached messages. A request that is still pending belongs to the context that is left, so its response is not published anymore.
+     */
     public resetCachedPosts() {
+        this.filteredPostsRequestId++;
+        this.pendingPostUpdates = undefined;
         this.cachedPostCountContext = undefined;
         this.pendingPostCountHistory = undefined;
         this.cachedPosts = [];

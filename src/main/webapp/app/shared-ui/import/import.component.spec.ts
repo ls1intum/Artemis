@@ -126,6 +126,17 @@ describe('ImportComponent', () => {
         expect(comp.content()).toEqual(searchResult);
     });
 
+    it('should show an empty result when the server leaves out the fields of a search without a hit', () => {
+        searchStub.mockReturnValue(of({} as SearchResult<BaseEntity>));
+        comp.state = { ...state };
+
+        fixture.detectChanges();
+        vi.advanceTimersByTime(300);
+
+        expect(comp.content()).toEqual({ resultsOnPage: [], numberOfPages: 0 });
+        expect(comp.total()).toBe(0);
+    });
+
     it('should set content to paging result on sort', () => {
         expect(comp.listSorting).toBe(false);
         setStateAndCallOnInit(() => {

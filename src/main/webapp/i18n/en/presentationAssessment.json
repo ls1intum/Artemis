@@ -38,9 +38,9 @@
                 "pointsMax": "Points must not exceed {{ max }}.",
                 "exerciseNotSelected": "Select an exercise from the list or clear the field.",
                 "meetingLinkInvalid": "Please enter a link that starts with http:// or https://.",
+                "assessorRequired": "Please select an assessor.",
                 "resultRequired": "A saved result can be changed but not removed.",
-                "assessedBeforePresentation": "A presentation can only be assessed once it has taken place. Remove the result or change the date.",
-                "savedResultBeforePresentation": "A presentation can only be assessed once it has taken place. Its saved result cannot be removed, so change the date to when it took place."
+                "assessedBeforePresentation": "A presentation can only be assessed once it has taken place. Change the date to when it took place, or save the result after the presentation."
             },
             "gradingMethod": {
                 "label": "Grading method",
@@ -79,14 +79,18 @@
             "status": "Status",
             "assessment": "Assessment",
             "remark": "Remark",
+            "assessor": "Assessor",
+            "gradeEditedBy": "Grade edited by {{ name }}",
             "remarkTooLong": "The remark must not exceed {{ max }} characters.",
             "descriptionTooLong": "The description must not exceed {{ max }} characters.",
             "assessed": "Assessed",
             "pending": "Pending",
             "searchStudent": "Search for a student",
+            "searchAssessor": "Search for a tutor, editor or instructor",
             "searchOverview": "Search name, email, or presentation",
             "noMatchingStudents": "No students match your search.",
             "studentSearchFailed": "An error occurred while searching for students.",
+            "assessorSearchFailed": "An error occurred while searching for assessors.",
             "date": "Date",
             "type": "Type",
             "typeStandalone": "Standalone",
@@ -182,6 +186,16 @@
                 "maxCriteriaReached": "A rubric can have at most {{ max }} criteria.",
                 "totalWeight": "Total weight",
                 "lockedHint": "Some presentations have already been assessed. Criteria can no longer be added or removed, and their scale is fixed.",
+                "template": {
+                    "import": "Import template",
+                    "export": "Export as template",
+                    "invalid": "The file is not a valid rubric template.",
+                    "replace": {
+                        "header": "Replace the criteria?",
+                        "message": "Importing the template replaces all current criteria and their scales.",
+                        "confirm": "Replace criteria"
+                    }
+                },
                 "scaleChange": {
                     "header": "Change scale",
                     "message": "Changing the scale discards the level descriptions of this criterion.",

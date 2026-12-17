@@ -1,6 +1,6 @@
 ---
 name: client-conventions
-description: Apply Artemis conventions when changing Angular application or TUM AET UI code, migrating components, or fixing client lint violations.
+description: Apply Artemis conventions when changing Angular application code or its TUM AET UI integration, migrating components, or fixing client lint violations.
 ---
 
 # Artemis client conventions
@@ -21,7 +21,7 @@ component; there is no unmigrated-module exception.
 
 A `computed()`, `linkedSignal()`, `effect()` or `afterRenderEffect()` must read a signal, or it
 never re-runs; a value that reads none is a constant and belongs in a plain `readonly` field
-(`@angular-eslint/reactive-context-must-read-signal`).
+(`@angular-eslint/reactive-context-must-read-signal`, checked by `pnpm run type-check:client`).
 
 Read a signal with `()` when checking its value; `@angular-eslint/no-uncalled-signals` catches
 accidental checks of the signal function. Keep Angular lifecycle hooks synchronous. Delegate
@@ -56,7 +56,7 @@ caller.
 
 Use `computed()` or `effect()`. Enforced at error level by
 `localRules/prefer-signal-reactivity-over-ngonchanges` (`config/eslint/rules/prefer-signal-reactivity-over-ngonchanges.mjs`)
-across `src/main/webapp/app`, `packages/tum-aet-ui/src/lib`, and `src/test/javascript`, including specs
+across `src/main/webapp/app` and `src/test/javascript`, including specs
 and undecorated base classes.
 
 This is a consistency ban, not a correctness fix. Angular does call inherited `ngOnChanges` hooks
@@ -106,12 +106,11 @@ value must have the declared type of its input, so `undefined` needs an input th
 Inputs are named by class member, and an aliased input is set under its alias. When the component is chosen
 from data, `switch` on the discriminant and pass component and data to one generic method
 (`ExerciseDetailDirective.render`), because `InputSignal` is invariant and a lookup table cannot
-tie a component to its data. `@tumaet/ui-angular` owns and exports the helper; the application utility re-exports the same implementation.
-Package code imports it locally from `packages/tum-aet-ui/src/lib/internal/set-inputs.ts`.
+tie a component to its data. `@tumaet/ui-angular/set-inputs` owns and exports the helper; the application utility re-exports the same implementation.
 
 `localRules/no-component-ref-set-input` bans any use of the `setInput` member, also aliased or
-destructured, at error level in production code of the application and the UI kit; specs are
-exempt. The package helper is the only place that disables it. Pass `setInputs` a plain object and a ref to
+destructured, at error level in production code of the application; specs are
+exempt. The package helper, in the kit repository, is the only code that calls it. Pass `setInputs` a plain object and a ref to
 one component type; a union of components is rejected.
 `inputBinding`, `ngComponentOutlet` inputs and the `inputValues` of `TumAetUiDialogService` use
 string names too and are no substitute; the rule does not cover them.
@@ -183,15 +182,12 @@ In production `src/main/webapp/app/**/*.ts`, use the wrappers in
 - `hydrate(new Course(), dto)` gives a parsed DTO its prototype.
 
 `config/eslint/rules/prefer-deep-clone.mjs` bans object spread, `Object.assign` and `structuredClone` in that
-scope, even for plain objects; specs are exempt. `eslint.config.mjs` also restricts direct lodash
+scope, even for plain objects; specs are exempt. `oxlint.config.mts` also restricts direct lodash
 cloning imports. Array spread and object rest remain allowed.
 
 Shallow copies share nested state; `structuredClone` loses custom prototypes such as `dayjs`.
 Do not clone merely to notify a signal if nested identity must survive. For that case and the
 child-input identity boundary, read the cloning section of `reference/migration-recipes.md`.
-
-`packages/tum-aet-ui` is outside these application rules and must not import `app/` utilities.
-Choose copying behavior appropriate to the package's data and identity requirements.
 
 ## Exercise update forms
 
@@ -217,15 +213,14 @@ Details: the _Exercise update forms_ subsection of
 ## Styling
 
 Use TUM AET UI components and Tailwind v4 utilities. Import each component from its own entry point,
-`@tumaet/ui-angular/<component>` (named after the directory in `packages/tum-aet-ui/src/lib`), never from the
+`@tumaet/ui-angular/<component>` (one of the `exports` of the installed package), never from the
 package root `@tumaet/ui-angular`: the build splits code per file, so the root puts every component that any
-route uses into the first download. ESLint rejects the root. After a merge that brought in a root import, run
-`node supporting_scripts/client/migrate-tum-aet-ui-imports.mjs` to rewrite it. Bootstrap, ng-bootstrap
-and PrimeNG are removed from the client; do not add them again.
+route uses into the first download. The linter rejects the root and reads the entry points from the installed
+package. Bootstrap, ng-bootstrap and PrimeNG are removed from the client; do not add them again.
 
 Import each FontAwesome icon from its own module for the same reason,
 `import { faTrash } from '@fortawesome/free-solid-svg-icons/faTrash'` (and `free-regular-svg-icons`), never from
-the package root. ESLint rejects the root; after a merge, `node supporting_scripts/client/migrate-fontawesome-imports.mjs`
+the package root. The linter rejects the root; after a merge, `node supporting_scripts/client/migrate-fontawesome-imports.mjs`
 rewrites it. The build maps the import to an ES module that `pnpm run prebuild` generates.
 
 Choose button severity by the established action family and its context, following
@@ -242,17 +237,19 @@ enabled gray-toned utility style, independent of disabled state. Distinguish act
 status/validation feedback.
 Let TUM AET UI choose the contrasting foreground; do not override button text or icon colours.
 
-Button colors have one light/dark source: the Button palette blocks in
-`packages/tum-aet-ui/themes.css`, using `--tumaet-ui-button-<severity>-background`, `-contrast` and
-`-foreground`. Keep button-only adjustments separate from status colors. Prefer native
+Button colors have one light/dark source: the Button palette blocks of the TUM AET UI theme, using
+`--tumaet-ui-button-<severity>-background`, `-contrast` and `-foreground`; Artemis overrides a few of them in
+`src/main/webapp/tailwind.css`. Keep button-only adjustments separate from status colors. Prefer native
 `tumAetUiButton` and give adjacent action groups the same size, typography and spacing. Attribute-selector components that already own a native button
 host use `tumAetUiButtonClasses()` rather than attaching a second component to that element.
 Trace reset/cancel/retry handlers: saved-work deletion/overrides stay danger, ordinary view refresh
 is secondary, and persisted grading resets are danger. Conditional Create/Edit uses primary/warn;
 ordinary Save stays primary. Selected-state colors are separate; use a solid semantic variant on a
 colored selected row when text/outlined contrast would be insufficient. Remove local color
-hover/foreground overrides when migrating. Check the Button Palette Storybook browser tests after
-changing shared tokens and retain permission/feature/disabled/loading/submit behavior.
+hover/foreground overrides when migrating. Run `pnpm run test:rules` after changing an Artemis token
+override (`config/eslint/rules/tum-aet-ui-integration.spec.mjs` checks which tokens Artemis overrides and the
+contrast of its state colours) and retain
+permission/feature/disabled/loading/submit behavior.
 
 The client lint gate enforces `localRules/enforce-button-intent` in external and inline application
 templates. Common labels (resolved through the English catalog) must match their action family;
@@ -272,8 +269,8 @@ primitives, never `text-red-500`, never `text-danger`, never the superseded arbi
 `text-(--danger)` form.
 
 `localRules/no-raw-tailwind-color-palette` enforces the palette part across
-`src/main/webapp/app/**/*.html` and `packages/tum-aet-ui/src/lib/**/*.html`. Every module is in
-`migratedModules` of `eslint.config.mjs`, and lint keeps the removed libraries out of them: it rejects
+`src/main/webapp/app/**/*.html`. Every module is in
+`migratedModules` of `config/eslint/client-lint-settings.mjs`, and lint keeps the removed libraries out of them: it rejects
 Bootstrap classes in external and inline templates (`localRules/no-bootstrap-classes`), Bootstrap class
 names built in TypeScript (`localRules/no-bootstrap-classes-in-code`), PrimeNG root classes such as
 `class="p-button"` (`localRules/no-primeng-component-classes`),
@@ -301,12 +298,14 @@ to a global stylesheet, the tokens or many component stylesheets, compare the cl
 `supporting_scripts/client/style-comparison`
 (`documentation/docs/developer/client-style-comparison.mdx`).
 
-If TUM AET UI lacks a reusable capability, add or evolve a package component around native HTML,
-Angular Aria (`@angular/aria`, for composite widgets such as menus and tabs), or stable Angular CDK
-primitives, and keep Artemis-specific composition in the application. A new component directory needs an
-`index.ts` with explicit `export { ... }` statements, an `exports` entry `./<directory>` in
-`packages/tum-aet-ui/package.json` and a line in `packages/tum-aet-ui/src/public-api.ts`; the package contract test checks all three.
-See `documentation/docs/developer/guidelines/tum-aet-ui-kit.mdx`.
+If TUM AET UI lacks a reusable capability, add or evolve a package component in the kit repository,
+[ls1intum/tum-aet-ui-angular](https://github.com/ls1intum/tum-aet-ui-angular), around native HTML, Angular Aria
+(`@angular/aria`, for composite widgets such as menus and tabs), or stable Angular CDK primitives, and keep
+Artemis-specific composition in the application. Adopt the release with a version update of `@tumaet/ui-angular`:
+one exact stable version in `package.json` (`config/eslint/rules/tum-aet-ui-dependency.spec.mjs` rejects ranges,
+prereleases and `file:` or `workspace:` specifiers), and a translation for every new `tumAetUi.*` key in
+`artemis-tumaet-ui-translator.ts`. Never add the kit source to this repository. See
+`documentation/docs/developer/guidelines/tum-aet-ui-kit.mdx`.
 
 ## Data tables
 
@@ -333,18 +332,19 @@ script uses instead of adding a dependency. Details:
 
 ## Importing Apollon
 
-The root `@tumaet/apollon` is the whole modeling editor (about 1.3 MB raw). Import `importDiagram`, the Y.Doc helpers and the `UMLModel`
-type from `@tumaet/apollon/model`; `no-restricted-imports` fails the lint run on the values from the root. Only code that creates or
-renders an editor imports from the root. A component that uses `ModelingEditorComponent` in its template outside a `@defer` block loads
-the editor with every route that imports it. Inside `@defer` the import is lazy only if the editor component is standalone and the file
-references it nowhere else, such as in a query (`viewChild`) or in the class body. Details:
+The root `@tumaet/apollon` is the whole modeling editor (about 1.3 MB raw). Import `importDiagram`, `UMLDiagramType`,
+`getAssessmentNameForArtemis`, the Y.Doc helpers and the `UMLModel` type from `@tumaet/apollon/model`.
+`no-restricted-imports` rejects those values from the root. Only code that creates or renders an editor imports from the root.
+A component that uses `ModelingEditorComponent` outside a `@defer` block loads the editor with every route that imports it.
+Inside `@defer` the import is lazy only if the editor component is standalone and the file references it nowhere else, such as
+in a query (`viewChild`) or in the class body. Details:
 [Importing Apollon](../../documentation/docs/developer/guidelines/client-development.mdx#importing-apollon).
 
 ## Loading the diagram editor
 
 A page that does not show a diagram must not download the Apollon editor (about 330 KB compressed). Put
 `<jhi-modeling-editor>` and components that create it in `@defer (on idle)` (`on immediate` where it is needed at once), load
-`ApollonEditor` or `UMLDiagramType` with `import()` where code only sometimes needs it, and use `import type` for types. An exam
+`ApollonEditor` with `import()` where code only sometimes needs it, and use `import type` for types. An exam
 prefetches the deferred modeling submission when it starts (best effort: a failure is ignored and the block loads the chunk itself), and
 every deferred block of an exam page has an `@error` block. Code that continues after an `import()` checks that its component still
 exists. In a spec use `DeferBlockBehavior.Manual`. Details:
