@@ -67,6 +67,13 @@ final class RestorationKeys {
          */
         Optional<String> memberOf(String qualifiedType, String simpleName);
 
+        /**
+         * @param qualifiedType a top-level type of the repository, e.g. {@code helpers.Imports}
+         * @return the qualified names of the member types of the name that a static import of the type provides to the class, see
+         *         {@link AresTestInheritance.MemberTypes#staticallyImported}; empty if they are unknown
+         */
+        Optional<Set<String>> staticallyImported(String qualifiedType, String simpleName);
+
         /** @return whether the qualified name names a top-level type of the repository, e.g. {@code de.example.First} */
         boolean isTopLevelType(String qualifiedName);
     }
@@ -86,7 +93,11 @@ final class RestorationKeys {
             if (imported.startsWith(STATIC)) {
                 String type = imported.substring(STATIC.length());
                 if (names.isTopLevelType(type)) {
-                    names.memberOf(type, simpleName).ifPresent(candidates::add);
+                    Optional<Set<String>> provided = names.staticallyImported(type, simpleName);
+                    if (provided.isEmpty()) {
+                        return Optional.empty();
+                    }
+                    candidates.addAll(provided.get());
                 }
                 else if (JdkTypes.isType(type)) {
                     JdkTypes.staticMember(type, simpleName).ifPresent(candidates::add);

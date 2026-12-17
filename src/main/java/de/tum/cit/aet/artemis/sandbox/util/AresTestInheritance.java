@@ -226,6 +226,26 @@ final class AresTestInheritance {
             return type == null ? Optional.empty() : qualifiedInScope(type).map(members -> members.get(simpleName));
         }
 
+        /**
+         * The member types of the name that a static import of the type provides to a file of the package, as Java does (JLS 7.5.4): its own member type, which
+         * hides an inherited one, or else those it inherits, if they are static and accessible there, i.e. public or of the same package and not private.
+         *
+         * @param qualifiedType    a top-level type of the repository, e.g. {@code de.example.Imports}
+         * @param importingPackage the package of the file with the static import
+         * @return the qualified names of the member types, named by the types that declare them, e.g. {@code de.example.Root.Value}; several if the import
+         *         is ambiguous; empty if the type is no top-level type of the repository or its member types are unknown
+         */
+        Optional<Set<String>> staticallyImported(String qualifiedType, String simpleName, String importingPackage) {
+            AresTestSources.TypeDeclaration type = types.get(qualifiedType);
+            return Optional.ofNullable(type).flatMap(this::resolve).map(memberTypes -> {
+                List<InheritedMemberType> named = memberTypes.stream().filter(memberType -> memberType.simpleName().equals(simpleName)).toList();
+                boolean ownType = named.stream().anyMatch(memberType -> memberType.declaringType().equals(qualifiedType));
+                return named.stream().filter(memberType -> !ownType || memberType.declaringType().equals(qualifiedType)).filter(
+                        memberType -> memberType.staticType() && memberType.inheritable() && (memberType.publicType() || memberType.declaringPackage().equals(importingPackage)))
+                        .map(memberType -> memberType.declaringType() + "." + simpleName).collect(Collectors.toUnmodifiableSet());
+            });
+        }
+
         private Optional<Set<InheritedMemberType>> resolve(AresTestSources.TypeDeclaration start) {
             Deque<AresTestSources.TypeDeclaration> pending = new ArrayDeque<>();
             Set<String> onPath = new HashSet<>();
@@ -263,8 +283,8 @@ final class AresTestInheritance {
         private Optional<Set<InheritedMemberType>> combine(AresTestSources.TypeDeclaration type) {
             Set<InheritedMemberType> memberTypes = new HashSet<>();
             Set<String> ownNames = type.memberTypes().stream().map(AresTestSources.MemberType::simpleName).collect(Collectors.toSet());
-            type.memberTypes().forEach(memberType -> memberTypes.add(
-                    new InheritedMemberType(memberType.simpleName(), type.qualifiedName(), type.packageName(), memberType.visibleInOtherPackages(), !memberType.privateType())));
+            type.memberTypes().forEach(memberType -> memberTypes.add(new InheritedMemberType(memberType.simpleName(), type.qualifiedName(), type.packageName(),
+                    memberType.visibleInOtherPackages(), !memberType.privateType(), memberType.publicType(), memberType.staticType())));
             int height = 0;
             for (List<String> candidates : type.supertypes()) {
                 Optional<String> supertype = candidates.stream().filter(types::containsKey).findFirst();
@@ -291,8 +311,11 @@ final class AresTestInheritance {
      *
      * @param declaringType the qualified name of the top-level type that declares it
      * @param inheritable   whether a subclass inherits it, i.e. it is not private
+     * @param publicType    whether it is public, see {@link AresTestSources.MemberType#publicType()}
+     * @param staticType    whether it is static, see {@link AresTestSources.MemberType#staticType()}
      */
-    private record InheritedMemberType(String simpleName, String declaringType, String declaringPackage, boolean visibleInOtherPackages, boolean inheritable) {
+    private record InheritedMemberType(String simpleName, String declaringType, String declaringPackage, boolean visibleInOtherPackages, boolean inheritable, boolean publicType,
+            boolean staticType) {
     }
 
     /** @return the test methods of the type, grouped by their name, in the order of their first declaration */
