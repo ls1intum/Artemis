@@ -321,6 +321,27 @@ class SandboxPolicySuggestionLoopServiceTest {
     }
 
     @Test
+    void recordsTheConfirmedCommitAlsoIfEveryReleaseFailsToProcessItAndTheRepositoryCannotBeRead() {
+        theSuggestionsAre(suggestion(PolicySuggestionState.SUCCEEDED, 1, change()));
+        when(policyService.saveAtUnchangedHead(eq(exercise), any(), eq(user))).thenReturn(SAVED);
+        // Each save confirms its commit, but the processing that the release of the exercise runs fails every time, and the repository cannot be read.
+        leaseRelease = () -> {
+            throw new InternalServerErrorAlertException("The sandbox change was saved, but the builds could not be started.", "sandboxConfiguration", "sandboxProcessingFailed");
+        };
+        when(policyService.lookUpCommitOfChange(eq(exercise), any())).thenReturn(new SandboxPolicyService.ChangeLookup(null, false));
+
+        SandboxPolicySuggestionLoopDTO loop = service(Runnable::run).start(exercise, COURSE_ID, user, 3);
+
+        assertThat(loop.outcome()).isEqualTo(PolicySuggestionLoopOutcome.SAVE_FAILED);
+        verify(policyService, times(SandboxPolicySuggestionLoopService.SAVE_ATTEMPTS)).saveAtUnchangedHead(eq(exercise), any(), eq(user));
+        // The commit was confirmed, so the round names it, although the processing of the change never completed and nothing could be looked up.
+        assertThat(loop.rounds()).singleElement().satisfies(round -> {
+            assertThat(round.savedCommitHash()).isEqualTo(SAVED);
+            assertThat(round.saveUnconfirmed()).isFalse();
+        });
+    }
+
+    @Test
     void keepsItsSlotWhileALongSaveRunsAfterTheInstructorAskedItToStopAndRecordsTheSavedCommit() {
         theSuggestionsAre(suggestion(PolicySuggestionState.SUCCEEDED, 1, change()));
         SandboxPolicySuggestionLoopService service = service(Runnable::run);

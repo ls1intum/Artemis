@@ -545,7 +545,7 @@ public class SandboxPolicySuggestionLoopService {
      * suggestion was made for. Another save or a repository copy of the exercise that runs at the same time is waited for.
      *
      * @return the commit that holds the change
-     * @throws ConflictException            if the tests repository has another head commit, or if other saves of the exercise kept running
+     * @throws ConflictException                if the tests repository has another head commit, or if other saves of the exercise kept running
      * @throws LoopSavedButUnconfirmedException if the change was pushed, but its builds kept not starting or its commit kept not being readable
      */
     private Optional<String> save(Run run, SandboxPolicyChangeDTO change)
@@ -577,6 +577,11 @@ public class SandboxPolicySuggestionLoopService {
      * the instructor checks. A commit pushed after it belongs to another change and is not named; without a commit of this change, the round names none.
      */
     private void recordUnconfirmedSave(Run run) {
+        // A save that confirmed its commit, but whose processing kept failing when the exercise was released, already knows which commit holds the change.
+        if (run.confirmedCommit != null) {
+            recordCommit(run, run.confirmedCommit);
+            return;
+        }
         SandboxPolicyService.ChangeLookup lookup = run.savedChange == null ? new SandboxPolicyService.ChangeLookup(null, true)
                 : policyService.lookUpCommitOfChange(run.exercise, run.savedChange);
         recordCommit(run, lookup.commit());
