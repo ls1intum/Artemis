@@ -6,6 +6,7 @@ import static org.mockito.ArgumentMatchers.same;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -111,7 +112,7 @@ class ProgrammingExerciseResultRevisionTest {
             return List.of();
         }).when(cases).saveAll(any());
         service = new ProgrammingExerciseFeedbackCreationService(cases, mock(WebsocketMessagingService.class), tasks, exercises, mock(StaticCodeAnalysisCategoryRepository.class),
-                mock(FeedbackMessageService.class), Optional.of(new HyperionExerciseMutationApi(saves)), git, configs, "main");
+                mock(FeedbackMessageService.class), Optional.of(new HyperionExerciseMutationApi(saves)), git, configs, new LocalDataProviderService(), "main");
     }
 
     private BuildResult result(String solution, String tests, String test) {
@@ -149,6 +150,53 @@ class ProgrammingExerciseResultRevisionTest {
         assertThat(old.isActive()).isTrue();
         assertThat(generated.isActive()).isFalse();
         verify(exercises).save(same(current));
+    }
+
+    @org.junit.jupiter.api.Test
+    void discoverySkippedWhileAWriterHeldTheBoundaryIsReplayedAfterItsRelease() {
+        when(exercises.findByIdElseThrow(1L)).thenReturn(stale);
+        try (var writer = saves.reserveWrite(1L)) {
+            service.extractTestCasesFromResultAndBroadcastUpdates(result(solutionHead.get(), testsHead.get(), "oldTest"), stale);
+            assertThat(old.isActive()).isFalse();
+            writer.verify();
+        }
+
+        // No further build of the current heads follows, e.g. because the writer's push was rejected; its release replays the discovery.
+        service.replaySkippedTestCaseDiscovery(1L);
+        assertThat(old.isActive()).isTrue();
+        assertThat(generated.isActive()).isFalse();
+        verify(exercises).save(same(current));
+
+        // The result is replayed only once.
+        service.replaySkippedTestCaseDiscovery(1L);
+        verify(cases, times(1)).saveAll(any());
+    }
+
+    @org.junit.jupiter.api.Test
+    void replayedDiscoveryChangesNothingOnceANewerPushSupersededTheResult() {
+        when(exercises.findByIdElseThrow(1L)).thenReturn(stale);
+        try (var writer = saves.reserveWrite(1L)) {
+            service.extractTestCasesFromResultAndBroadcastUpdates(result(solutionHead.get(), testsHead.get(), "oldTest"), stale);
+            writer.verify();
+        }
+        testsHead.set("newer-tests");
+
+        service.replaySkippedTestCaseDiscovery(1L);
+
+        assertThat(generated.isActive()).isTrue();
+        assertThat(old.isActive()).isFalse();
+        verify(cases, never()).saveAll(any());
+    }
+
+    @org.junit.jupiter.api.Test
+    void aSupersededResultIsNotKeptForReplay() {
+        when(exercises.findByIdElseThrow(1L)).thenReturn(stale);
+        service.extractTestCasesFromResultAndBroadcastUpdates(result("old-solution", "old-tests", "oldTest"), stale);
+
+        service.replaySkippedTestCaseDiscovery(1L);
+
+        verify(exercises, never()).findByIdElseThrow(1L);
+        verify(cases, never()).saveAll(any());
     }
 
     @org.junit.jupiter.api.Test
