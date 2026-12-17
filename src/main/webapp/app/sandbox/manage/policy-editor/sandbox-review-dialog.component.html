@@ -146,13 +146,16 @@
                 }
                 @default {}
             }
-            @if (problems().length || verdict() === Verdict.Incompatible) {
+            @if (problems().length || verdict() === Verdict.Incompatible || assignmentProblem()) {
                 <tumaet-ui-message severity="error" [icon]="faCircleXmark" data-testid="sandbox-review-problems">
                     <span class="text-sm">
                         <strong [jhiTranslate]="prefix + 'fixFirst'"></strong>
                         <ul class="sp-key-map">
                             @for (problem of problems(); track problem) {
                                 <li>{{ problem }}</li>
+                            }
+                            @if (assignmentProblem(); as assignmentProblem) {
+                                <li data-testid="sandbox-review-assignment-problem">{{ assignmentProblem }}</li>
                             }
                             @if (verdict() === Verdict.Incompatible) {
                                 <li>{{ prefix + 'incompatible' | artemisTranslate: { version: preview()?.frameworkVersion ?? '' } }}</li>
