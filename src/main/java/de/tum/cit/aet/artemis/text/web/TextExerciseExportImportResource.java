@@ -40,8 +40,8 @@ import de.tum.cit.aet.artemis.exercise.service.ExerciseImportService;
 import de.tum.cit.aet.artemis.exercise.service.ExerciseVersionService;
 import de.tum.cit.aet.artemis.text.config.TextEnabled;
 import de.tum.cit.aet.artemis.text.domain.TextExercise;
-import de.tum.cit.aet.artemis.text.dto.ImportTextExerciseDTO;
 import de.tum.cit.aet.artemis.text.dto.TextExerciseResponseDTO;
+import de.tum.cit.aet.artemis.text.dto.UpdateTextExerciseDTO;
 import de.tum.cit.aet.artemis.text.repository.TextExerciseRepository;
 import de.tum.cit.aet.artemis.text.service.TextExerciseImportService;
 import de.tum.cit.aet.artemis.text.service.TextExerciseWithSubmissionsExportService;
@@ -109,7 +109,7 @@ public class TextExerciseExportImportResource {
     @PostMapping("text-exercises/import")
     @EnforceAtLeastStudent
     @ManualConfig
-    public ResponseEntity<TextExerciseResponseDTO> importTextExercise(@RequestParam long sourceExerciseId, @RequestBody ImportTextExerciseDTO importExerciseDTO)
+    public ResponseEntity<TextExerciseResponseDTO> importTextExercise(@RequestParam long sourceExerciseId, @RequestBody UpdateTextExerciseDTO importExerciseDTO)
             throws URISyntaxException {
         // Build a transient entity from the dumb DTO, attaching managed Course/ExerciseGroup loaded by id.
         final TextExercise importedExercise = toExercise(importExerciseDTO);
@@ -140,7 +140,7 @@ public class TextExerciseExportImportResource {
      * @param dto the import payload
      * @return a transient TextExercise carrying the values to overwrite in the imported exercise
      */
-    private TextExercise toExercise(ImportTextExerciseDTO dto) {
+    private TextExercise toExercise(UpdateTextExerciseDTO dto) {
         if (dto == null) {
             throw new BadRequestAlertException("No text exercise was provided.", ENTITY_NAME, "isNull");
         }
