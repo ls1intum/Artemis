@@ -1,11 +1,10 @@
 package de.tum.cit.aet.artemis.sandbox.util;
 
 import java.lang.reflect.Modifier;
-import java.util.LinkedHashSet;
-import java.util.List;
+import java.util.Arrays;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
-import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.stream.Collectors;
 
@@ -22,62 +21,61 @@ final class JdkTypes {
             .flatMap(module -> module.getPackages().stream().filter(module::isExported).map(packageName -> Map.entry(packageName, module)))
             .collect(Collectors.toMap(Map.Entry::getKey, Map.Entry::getValue, (first, _) -> first));
 
-    /** Marks a static wildcard import in the list of wildcard imports, see {@link AresPolicyAnnotations#allWildcardImports}. */
-    private static final String STATIC = "static ";
-
     /** Whether each looked-up type exists and is public, by its qualified name. */
     private static final Map<String, Boolean> PUBLIC_TYPES = new ConcurrentHashMap<>();
 
     private JdkTypes() {
     }
 
-    /**
-     * Resolves a simple type name through {@code java.lang} and type-imports-on-demand, as the compiler does if no single-type import, no type of the file
-     * and no type of its package has the name.
-     *
-     * @param simpleName      a simple type name, e.g. {@code Date}
-     * @param wildcardImports the packages and types whose members the file imports on demand, e.g. {@code java.util} or {@code static java.lang.Math}
-     * @return the qualified name of the only type of the name in {@code java.lang}, the imported packages and the static member types of the statically
-     *         imported types, e.g. {@code java.util.Date}; empty if an import is not a package or a type of the JDK, so its types are unknown, or if no type
-     *         or several have the name
-     */
-    static Optional<String> resolve(String simpleName, List<String> wildcardImports) {
-        Set<String> candidates = new LinkedHashSet<>();
-        if (isPublicType("java.lang." + simpleName)) {
-            candidates.add("java.lang." + simpleName);
-        }
-        for (String imported : wildcardImports) {
-            if (imported.startsWith(STATIC)) {
-                // A static import of a type of the JDK imports its static member types, e.g. Entry of import static java.util.Map.*.
-                String type = imported.substring(STATIC.length());
-                if (!isPublicType(type)) {
-                    return Optional.empty();
-                }
-                if (isPublicType(type + "$" + simpleName)) {
-                    candidates.add(type + "." + simpleName);
-                }
-            }
-            else if (!EXPORTED_PACKAGES.containsKey(imported)) {
-                return Optional.empty();
-            }
-            else if (isPublicType(imported + "." + simpleName)) {
-                candidates.add(imported + "." + simpleName);
-            }
-        }
-        return candidates.size() == 1 ? Optional.of(candidates.iterator().next()) : Optional.empty();
+    /** @return the type of {@code java.lang} with the simple name, e.g. {@code java.lang.String}; empty if there is none */
+    static Optional<String> inJavaLang(String simpleName) {
+        return isPublicType("java.lang." + simpleName) ? Optional.of("java.lang." + simpleName) : Optional.empty();
+    }
+
+    /** @return whether the name is a package that a module of the JDK exports, whose types are known */
+    static boolean isPackage(String packageName) {
+        return EXPORTED_PACKAGES.containsKey(packageName);
+    }
+
+    /** @return the public type of the package with the simple name, e.g. {@code java.util.Date}; empty if there is none */
+    static Optional<String> inPackage(String packageName, String simpleName) {
+        return isPublicType(packageName + "." + simpleName) ? Optional.of(packageName + "." + simpleName) : Optional.empty();
+    }
+
+    /** @return whether the qualified name is a public top-level type of the JDK, whose member types are known */
+    static boolean isType(String qualifiedName) {
+        return isPublicType(qualifiedName);
     }
 
     /**
-     * @param qualifiedName the binary name of a type of the JDK, e.g. {@code java.util.Map$Entry} for a member type, or its qualified name for a top-level type
+     * The static member type of a type of the JDK that a static import of the type provides, also one it inherits, e.g. {@code SimpleEntry} of
+     * {@code java.util.HashMap}, which {@code java.util.AbstractMap} declares.
+     *
+     * @param qualifiedType a public top-level type of the JDK, see {@link #isType}
+     * @return the canonical name of the member type, named by the type that declares it, e.g. {@code java.util.AbstractMap.SimpleEntry}; empty if there is none
      */
+    static Optional<String> staticMember(String qualifiedType, String simpleName) {
+        Module module = EXPORTED_PACKAGES.get(qualifiedType.substring(0, Math.max(0, qualifiedType.lastIndexOf('.'))));
+        try {
+            Class<?> type = module == null ? null : Class.forName(module, qualifiedType);
+            if (type == null) {
+                return Optional.empty();
+            }
+            // The public member types, also inherited ones, without initializing any of them.
+            return Arrays.stream(type.getClasses()).filter(member -> member.getSimpleName().equals(simpleName) && Modifier.isStatic(member.getModifiers()))
+                    .map(Class::getCanonicalName).filter(Objects::nonNull).distinct().reduce((first, second) -> first.equals(second) ? first : "").filter(name -> !name.isEmpty());
+        }
+        catch (LinkageError | SecurityException e) {
+            return Optional.empty();
+        }
+    }
+
     private static boolean isPublicType(String qualifiedName) {
         return PUBLIC_TYPES.computeIfAbsent(qualifiedName, name -> {
-            String topLevel = name.contains("$") ? name.substring(0, name.indexOf('$')) : name;
-            Module module = topLevel.lastIndexOf('.') < 0 ? null : EXPORTED_PACKAGES.get(topLevel.substring(0, topLevel.lastIndexOf('.')));
+            Module module = name.lastIndexOf('.') < 0 ? null : EXPORTED_PACKAGES.get(name.substring(0, name.lastIndexOf('.')));
             try {
                 Class<?> type = module == null ? null : Class.forName(module, name);
-                // A member type that a static import imports is a static one.
-                return type != null && Modifier.isPublic(type.getModifiers()) && (!name.contains("$") || Modifier.isStatic(type.getModifiers()));
+                return type != null && Modifier.isPublic(type.getModifiers());
             }
             catch (LinkageError | SecurityException e) {
                 return false;

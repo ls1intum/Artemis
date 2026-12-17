@@ -163,6 +163,11 @@ public final class PolicyChangeRules {
                 + " Write it as a literal first.", "sandboxPolicyWithinPathNotLiteral", Map.of("testClass", testClass));
     }
 
+    static BadRequestAlertException aresPackageShadowed(String testClass) {
+        return refused("The test cases of " + testClass + " cannot get policies of their own, because a type named de shadows the package of the Ares @Policy"
+                + " annotation that they would get. Rename that type first.", "sandboxPolicyAresPackageShadowed", Map.of("testClass", testClass));
+    }
+
     public static BadRequestAlertException fileExists(String path) {
         return refused("The file " + path + " already exists in the tests repository.", "sandboxPolicyFileExists", Map.of("path", path));
     }
