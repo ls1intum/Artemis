@@ -1449,6 +1449,31 @@ class SandboxPolicyServiceTest {
     }
 
     @Test
+    void aRetryResumesTheProcessingAtTheHeadThatAPushAfterItsCheckoutAdvanced() throws Exception {
+        SandboxPoliciesDTO loaded = policyService.getPolicies(exercise());
+        SandboxPolicyChangeDTO change = change(loaded, edited(loadedPolicy(loaded), List.of("de.example.SortingTest")),
+                added(withTestClasses(loadedPolicy(loaded), "StressTests.yaml", List.of("de.example.StressTest")), List.of("de.example.StressTest")));
+        doThrow(new VersionControlException("Build trigger failed")).when(localVCPushProcessingService).processNewPush(anyString(), any(), any(), any(), any());
+        assertThatExceptionOfType(InternalServerErrorAlertException.class).isThrownBy(() -> policyService.save(exercise(), change, user))
+                .satisfies(exception -> assertThat(exception.getErrorKey()).isEqualTo("sandboxProcessingFailed"));
+        String pushed = pushedHead();
+
+        // Another push, e.g. one that adds a test, lands after the retry checked out the change; the older head of the checkout would build without it.
+        doNothing().when(localVCPushProcessingService).processNewPush(anyString(), any(), any(), any(), any());
+        afterNextCheckout = () -> pushToTests("test/de/example/LaterTest.java", STRESS_TEST.replace("class StressTest", "class LaterTest"));
+        SandboxPolicySaveResultDTO saved = policyService.save(exercise(), change, user);
+
+        String later = pushedHead();
+        assertThat(later).isNotEqualTo(pushed);
+        verify(localVCPushProcessingService).processNewPush(eq(later), any(), any(), any(), any());
+        // Only the first, failed attempt processed the commit of the change.
+        verify(localVCPushProcessingService, times(1)).processNewPush(eq(pushed), any(), any(), any(), any());
+        // The answer names the commit of the change, not the later one.
+        assertThat(saved.policies().baseCommitHash()).isEqualTo(pushed);
+        assertThat(saved.policies().policies()).extracting(SandboxPoliciesDTO.PolicyDTO::policyPath).contains("StressTests.yaml");
+    }
+
+    @Test
     void aRetryResumesTheProcessingAlsoAfterAnUnrelatedCommitBeforeTheChange() throws Exception {
         SandboxPoliciesDTO loaded = policyService.getPolicies(exercise());
         pushToTests("README.md", "An unrelated change\n");
