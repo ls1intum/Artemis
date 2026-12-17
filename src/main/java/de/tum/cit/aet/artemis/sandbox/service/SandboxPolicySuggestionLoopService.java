@@ -30,6 +30,7 @@ import de.tum.cit.aet.artemis.core.exception.ConflictException;
 import de.tum.cit.aet.artemis.core.exception.HttpStatusException;
 import de.tum.cit.aet.artemis.core.exception.ServiceUnavailableAlertException;
 import de.tum.cit.aet.artemis.core.service.distributed.api.DistributedDataProvider;
+import de.tum.cit.aet.artemis.core.service.distributed.api.lock.DistributedLock;
 import de.tum.cit.aet.artemis.core.service.distributed.api.map.DistributedMap;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
 import de.tum.cit.aet.artemis.programming.service.ProgrammingExerciseMutationGuardService;
@@ -68,6 +69,9 @@ public class SandboxPolicySuggestionLoopService {
 
     /** The applications by exercise id, as JSON, like the suggestions. */
     private static final String LOOPS_MAP = "sandboxPolicySuggestionLoops";
+
+    /** The prefix of the lock under which the slot of an exercise is taken and given back, followed by the id of the exercise. */
+    private static final String SLOT_LOCK = "sandboxPolicySuggestionLoopSlot-";
 
     /** The number of changes an application saves at most, unless the instructor chooses another one. */
     public static final int DEFAULT_ROUNDS = 3;
@@ -280,24 +284,33 @@ public class SandboxPolicySuggestionLoopService {
      * @throws ConflictException if an application of the exercise is running, or if another request took the slot at the same time
      */
     private Claim claim(String key, SandboxPolicySuggestionLoopDTO started) {
-        DistributedMap<String, String> loops = loops();
-        String claimed = write(started);
-        String previous = loops.putIfAbsent(key, claimed);
-        if (previous == null) {
-            return new Claim(claimed, null);
+        // Taking the slot and setting its lifetime happen under the lock that a refused start also holds while it gives the slot back, so that neither sets the
+        // lifetime of the other's state.
+        DistributedLock slotLock = slotLock(key);
+        slotLock.lock();
+        try {
+            DistributedMap<String, String> loops = loops();
+            String claimed = write(started);
+            String previous = loops.putIfAbsent(key, claimed);
+            if (previous == null) {
+                return new Claim(claimed, null);
+            }
+            boolean running = read(previous).filter(loop -> loop.state().isRunning() && !isInterrupted(loop)).isPresent();
+            // The ended application is replaced in one step: a removal followed by a put let another start take the empty slot in between, which then gave it back
+            // without the ended application if its executor refused it.
+            if (running || !loops.replace(key, previous, claimed)) {
+                throw new ConflictException("An automatic application of policy suggestions is already running for this exercise.", ENTITY_NAME, "sandboxSuggestionLoopRunning");
+            }
+            // A replacement keeps the expiry of the ended application, which may come before the worker first stores its state, so the new one gets its own. If the
+            // entry expired in between, the slot is free and is taken anew.
+            if (!loops.refreshTimeToLive(key, TIME_TO_LIVE) && loops.putIfAbsent(key, claimed, TIME_TO_LIVE) != null) {
+                throw new ConflictException("An automatic application of policy suggestions is already running for this exercise.", ENTITY_NAME, "sandboxSuggestionLoopRunning");
+            }
+            return new Claim(claimed, previous);
         }
-        boolean running = read(previous).filter(loop -> loop.state().isRunning() && !isInterrupted(loop)).isPresent();
-        // The ended application is replaced in one step: a removal followed by a put let another start take the empty slot in between, which then gave it back
-        // without the ended application if its executor refused it.
-        if (running || !loops.replace(key, previous, claimed)) {
-            throw new ConflictException("An automatic application of policy suggestions is already running for this exercise.", ENTITY_NAME, "sandboxSuggestionLoopRunning");
+        finally {
+            slotLock.unlock();
         }
-        // A replacement keeps the expiry of the ended application, which may come before the worker first stores its state, so the new one gets its own. If the
-        // entry expired in between, the slot is free and is taken anew.
-        if (!loops.refreshTimeToLive(key, TIME_TO_LIVE) && loops.putIfAbsent(key, claimed, TIME_TO_LIVE) != null) {
-            throw new ConflictException("An automatic application of policy suggestions is already running for this exercise.", ENTITY_NAME, "sandboxSuggestionLoopRunning");
-        }
-        return new Claim(claimed, previous);
     }
 
     /**
@@ -321,17 +334,26 @@ public class SandboxPolicySuggestionLoopService {
         // The rest of the lifetime of the application this start replaced; none if there was none or if its time is up.
         Optional<Duration> rest = Optional.ofNullable(claim.replaced()).flatMap(this::read)
                 .map(previous -> Duration.between(ZonedDateTime.now(clock), previous.updatedAt().plus(TIME_TO_LIVE))).filter(Duration::isPositive);
-        for (int attempt = 0; attempt < 10; attempt++) {
-            String current = loops.get(key);
-            if (current == null || read(current).filter(loop -> loop.startedAt().isEqual(startedAt)).isEmpty()) {
-                return;
+        // The lock keeps another start from taking the slot between putting the application before back and setting its lifetime, which would then shorten
+        // the lifetime of the new application instead.
+        DistributedLock slotLock = slotLock(key);
+        slotLock.lock();
+        try {
+            for (int attempt = 0; attempt < 10; attempt++) {
+                String current = loops.get(key);
+                if (current == null || read(current).filter(loop -> loop.startedAt().isEqual(startedAt)).isEmpty()) {
+                    return;
+                }
+                // The application before is put back in the same step that removes this one, so that another start never finds the slot empty in between and
+                // takes it without that application.
+                if (rest.isPresent() ? loops.replace(key, current, claim.replaced()) : loops.remove(key, current)) {
+                    rest.ifPresent(lifetime -> loops.refreshTimeToLive(key, lifetime));
+                    return;
+                }
             }
-            // The application before is put back in the same step that removes this one, so that another start never finds the slot empty in between and
-            // takes it without that application.
-            if (rest.isPresent() ? loops.replace(key, current, claim.replaced()) : loops.remove(key, current)) {
-                rest.ifPresent(lifetime -> loops.refreshTimeToLive(key, lifetime));
-                return;
-            }
+        }
+        finally {
+            slotLock.unlock();
         }
     }
 
@@ -849,6 +871,11 @@ public class SandboxPolicySuggestionLoopService {
     /**
      * The map is requested on each use rather than in the constructor, so creating the service never contacts the distributed data provider.
      */
+    /** @return the lock under which starts take the slot of the exercise and refused starts give it back */
+    private DistributedLock slotLock(String key) {
+        return distributedDataProvider.getLock(SLOT_LOCK + key);
+    }
+
     private DistributedMap<String, String> loops() {
         return distributedDataProvider.getExpiringMap(LOOPS_MAP, TIME_TO_LIVE);
     }

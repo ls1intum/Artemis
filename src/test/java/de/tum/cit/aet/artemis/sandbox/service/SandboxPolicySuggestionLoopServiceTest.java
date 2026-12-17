@@ -965,7 +965,8 @@ class SandboxPolicySuggestionLoopServiceTest {
             throw new TaskRejectedException("The queue is full");
         });
         Thread[] firstThread = new Thread[1];
-        // The first start pauses where it changes the slot of the ended application, until the second start has taken the slot.
+        // The first start pauses where it changes the slot of the ended application, until the second start has taken the slot, or for a while if the second
+        // start waits for the lock under which slots are taken.
         Answer<Object> pauseFirst = invocation -> {
             if (Thread.currentThread() != firstThread[0] || firstChangesTheSlot.getCount() == 0) {
                 return invocation.callRealMethod();
@@ -973,7 +974,7 @@ class SandboxPolicySuggestionLoopServiceTest {
             boolean removal = "remove".equals(invocation.getMethod().getName());
             Object changed = removal ? invocation.callRealMethod() : null;
             firstChangesTheSlot.countDown();
-            awaitLatch(secondClaimed);
+            secondClaimed.await(1, TimeUnit.SECONDS);
             return removal ? changed : invocation.callRealMethod();
         };
         doAnswer(pauseFirst).when(loops).remove(eq(String.valueOf(EXERCISE_ID)), any());
@@ -1022,7 +1023,8 @@ class SandboxPolicySuggestionLoopServiceTest {
         });
         Thread[] firstThread = new Thread[1];
         int[] firstReplacements = { 0 };
-        // The first start pauses while it gives the slot back, after it took the slot by its first replacement, until the second start has tried to take it.
+        // The first start pauses while it gives the slot back, after it took the slot by its first replacement, until the second start has tried to take it, or
+        // for a while if the second start waits for the lock under which slots are taken.
         Answer<Object> pauseFirst = invocation -> {
             boolean removal = "remove".equals(invocation.getMethod().getName());
             boolean givingBack = Thread.currentThread() == firstThread[0] && firstGivesBack.getCount() > 0 && (removal || ++firstReplacements[0] > 1);
@@ -1031,7 +1033,7 @@ class SandboxPolicySuggestionLoopServiceTest {
             }
             Object changed = removal ? invocation.callRealMethod() : null;
             firstGivesBack.countDown();
-            awaitLatch(secondReady);
+            secondReady.await(1, TimeUnit.SECONDS);
             return removal ? changed : invocation.callRealMethod();
         };
         doAnswer(pauseFirst).when(loops).remove(eq(String.valueOf(EXERCISE_ID)), any());
@@ -1081,6 +1083,58 @@ class SandboxPolicySuggestionLoopServiceTest {
 
         // The queued application still has its slot when its worker starts.
         assertThat(service.find(exercise)).hasValueSatisfying(loop -> assertThat(loop.state()).isEqualTo(PolicySuggestionLoopState.RUNNING));
+    }
+
+    @Test
+    void aStartThatTakesTheSlotWhileARefusedStartGivesItBackKeepsItsOwnLifetime() throws Exception {
+        theSuggestionsAre(suggestion(PolicySuggestionState.SUCCEEDED, 0, null));
+        service(Runnable::run).start(exercise, COURSE_ID, user, 3);
+        // The ended application has almost no time left, which the refused start puts back for it.
+        clock.advance(SandboxPolicySuggestionLoopService.TIME_TO_LIVE.minusMillis(300));
+        DistributedMap<String, String> loops = spy(
+                distributedDataProvider.<String, String>getExpiringMap("sandboxPolicySuggestionLoops", SandboxPolicySuggestionLoopService.TIME_TO_LIVE));
+        distributedDataProvider = spy(distributedDataProvider);
+        doReturn(loops).when(distributedDataProvider).getExpiringMap(eq("sandboxPolicySuggestionLoops"), any());
+        CountDownLatch firstRestored = new CountDownLatch(1);
+        CountDownLatch secondStarted = new CountDownLatch(1);
+        SandboxPolicySuggestionLoopService first = service(_ -> {
+            throw new TaskRejectedException("The queue is full");
+        });
+        SandboxPolicySuggestionLoopService second = service(queued::add);
+        Thread[] firstThread = new Thread[1];
+        int[] firstRefreshes = { 0 };
+        // The first start pauses after it put the ended application back, before it sets that application's lifetime, until the second start is done or has
+        // waited a while for the slot.
+        doAnswer(invocation -> {
+            if (Thread.currentThread() == firstThread[0] && ++firstRefreshes[0] == 2) {
+                firstRestored.countDown();
+                secondStarted.await(1, TimeUnit.SECONDS);
+            }
+            return invocation.callRealMethod();
+        }).when(loops).refreshTimeToLive(eq(String.valueOf(EXERCISE_ID)), any());
+        firstThread[0] = Thread.ofPlatform().start(() -> {
+            try {
+                first.start(exercise, COURSE_ID, user, 3);
+            }
+            catch (RuntimeException e) {
+                // Refused, as expected.
+            }
+        });
+        assertThat(firstRestored.await(10, TimeUnit.SECONDS)).isTrue();
+        Thread secondThread = Thread.ofPlatform().start(() -> {
+            try {
+                second.start(exercise, COURSE_ID, user, 3);
+            }
+            finally {
+                secondStarted.countDown();
+            }
+        });
+        firstThread[0].join(Duration.ofSeconds(10));
+        secondThread.join(Duration.ofSeconds(10));
+        Thread.sleep(700);
+
+        // The queued application still has its slot when its worker starts.
+        assertThat(second.find(exercise)).hasValueSatisfying(loop -> assertThat(loop.state()).isEqualTo(PolicySuggestionLoopState.RUNNING));
     }
 
     private static void awaitLatch(CountDownLatch latch) {
