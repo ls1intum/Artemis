@@ -348,6 +348,24 @@ class AresAgentDetectionTest {
     }
 
     @Test
+    @Timeout(value = 6, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
+    void readsTheConditionOfEachStatementThatGivesAVariableItsValueOnce() {
+        // Thousands of statements that give the variable its file, on one line after a long run of spaces: each condition is read from its own statement,
+        // not from the start of the line, and once the file is certain, the conditions of the others need no reading.
+        String header = "dependencies {\n    agent \"de.tum.cit.ase:ares:${aresVersion}:agent\"\n}\ndef agentJar = files()\n" + " ".repeat(800_000);
+        String call = "\ntest {\n    jvmArgs \"-javaagent:${agentJar.singleFile}\"\n}\n";
+        String build = header + "agentJar.from(configurations.agent);".repeat(4_090) + call;
+        assertThat((long) build.length()).isLessThan(TestRepositoryFiles.MAX_SOURCE_SIZE);
+
+        assertThat(AresAgentDetection.attachesAresAgent(gradle(build))).isTrue();
+        // An empty collection before each of them empties the variable again, so each condition is read, still each from its own statement. A statement
+        // longer than the detection reads counts as one with a condition, which would leave the emptying open, so the spaces end with a semicolon here.
+        String emptied = header + ";" + "agentJar = files();agentJar.from(configurations.agent);".repeat(2_000) + call;
+        assertThat(AresAgentDetection.attachesAresAgent(gradle(emptied))).isTrue();
+        assertThat(AresAgentDetection.attachesAresAgent(gradle(emptied.replaceFirst(";agentJar = files\\(\\);", "agentJar = files();")))).isFalse();
+    }
+
+    @Test
     void recognizesAnAgentTakenFromTheConfigurationOfTheAresAgent() {
         String direct = "dependencies {\n    agent \"de.tum.cit.ase:ares:${aresVersion}:agent\"\n}\ntest {\n    jvmArgs \"-javaagent:${configurations.agent.singleFile}\"\n}\n";
         String variable = "dependencies {\n    agent \"de.tum.cit.ase:ares:${aresVersion}:agent\"\n}\ndef agentJar = configurations.agent\ntest {\n    jvmArgs \"-javaagent:${agentJar.singleFile}\"\n}\n";
