@@ -465,11 +465,9 @@ public class ProgrammingExerciseFeedbackCreationService {
                             || !buildResult.testsRepoCommitHash().equals(gitService.getLastCommitHash(current.getRepositoryURI(RepositoryType.TESTS), branch))) {
                         return false;
                     }
-                    extractCurrentTestCases(buildResult, current);
-                    return true;
+                    return discoverUnlessSuperseded(buildResult, current);
                 });
         if (synchronizedCases) {
-            acceptDiscovery(exercise.getId(), buildResult);
             return;
         }
         log.info("Skipped canonical test discovery for exercise {}: the draft is being saved or the build revisions are superseded; the result is still graded", exercise.getId());
@@ -490,21 +488,64 @@ public class ProgrammingExerciseFeedbackCreationService {
     }
 
     /**
-     * Records that the discovery accepted a result and drops a kept result of the same revisions that ran before it, e.g. a failed build kept while a save
-     * held the boundary, whose replay would otherwise deactivate tests of the suite the save accepted.
+     * Discovers the test cases of a result of the current heads, unless the discovery already accepted a result of the same revisions that ran later, e.g. the
+     * successful build a save waited for, whose suite a failed build that ran before it would otherwise deactivate. Accepting a result, keeping a skipped one
+     * and this check hold the lock of their pair of revisions, so a result kept meanwhile cannot slip past an acceptance. The marks are bookkeeping, so a
+     * failure of them is logged and the result is discovered as without them.
+     *
+     * @return whether the result was discovered
      */
-    private void acceptDiscovery(long exerciseId, BuildResult accepted) {
-        String key = discoveryKey(exerciseId, accepted);
-        long ranAt = accepted.buildRunDate().toInstant().toEpochMilli();
-        DistributedMap<String, Long> acceptedDiscoveries = acceptedDiscoveries();
-        // Keeps the latest run, also if another node accepts a result of the same revisions at the same time.
-        Long previous = acceptedDiscoveries.putIfAbsent(key, ranAt);
-        while (previous != null && previous < ranAt && !acceptedDiscoveries.replace(key, previous, ranAt)) {
-            previous = acceptedDiscoveries.putIfAbsent(key, ranAt);
+    private boolean discoverUnlessSuperseded(BuildResult result, ProgrammingExercise current) {
+        String key = discoveryKey(current.getId(), result);
+        long ranAt = result.buildRunDate().toInstant().toEpochMilli();
+        DistributedMap<String, Long> acceptedDiscoveries;
+        try {
+            acceptedDiscoveries = acceptedDiscoveries();
+            acceptedDiscoveries.lock(key);
         }
-        BuildResult kept = skippedDiscoveries().get(key);
-        if (kept != null && kept.buildRunDate().toInstant().toEpochMilli() <= ranAt) {
-            skippedDiscoveries().remove(key, kept);
+        catch (RuntimeException e) {
+            log.warn("Could not lock the test case discovery of exercise {}; the result is discovered without it", current.getId(), e);
+            extractCurrentTestCases(result, current);
+            return true;
+        }
+        try {
+            Long accepted = acceptedDiscoveries.get(key);
+            if (accepted != null && ranAt < accepted) {
+                log.info("Skipped the test case discovery of exercise {}: a later result of the same revisions was discovered", current.getId());
+                return false;
+            }
+            extractCurrentTestCases(result, current);
+            recordAcceptance(acceptedDiscoveries, key, ranAt);
+            return true;
+        }
+        finally {
+            unlockQuietly(acceptedDiscoveries, key);
+        }
+    }
+
+    /** Records that the discovery accepted a result that ran at the time, and drops a kept result of the same revisions that ran before it. */
+    private void recordAcceptance(DistributedMap<String, Long> acceptedDiscoveries, String key, long ranAt) {
+        try {
+            Long previous = acceptedDiscoveries.get(key);
+            if (previous == null || previous < ranAt) {
+                acceptedDiscoveries.put(key, ranAt);
+            }
+            BuildResult kept = skippedDiscoveries().get(key);
+            if (kept != null && kept.buildRunDate().toInstant().toEpochMilli() <= ranAt) {
+                skippedDiscoveries().remove(key, kept);
+            }
+        }
+        catch (RuntimeException e) {
+            log.warn("Could not record the accepted test case discovery {}", key, e);
+        }
+    }
+
+    private static void unlockQuietly(DistributedMap<String, Long> map, String key) {
+        try {
+            map.unlock(key);
+        }
+        catch (RuntimeException e) {
+            log.warn("Could not unlock the test case discovery {}", key, e);
         }
     }
 
@@ -554,13 +595,21 @@ public class ProgrammingExerciseFeedbackCreationService {
     /** Keeps what the discovery of a skipped build result needs, without its logs and reports, by its pair of revisions. */
     private void retainSkippedDiscovery(long exerciseId, BuildResult result) {
         String key = discoveryKey(exerciseId, result);
-        Long accepted = acceptedDiscoveries().get(key);
-        if (accepted != null && result.buildRunDate().toInstant().toEpochMilli() <= accepted) {
-            // The discovery already accepted a result of the same revisions that ran later, so this one is superseded.
-            return;
+        DistributedMap<String, Long> acceptedDiscoveries = acceptedDiscoveries();
+        // Under the lock of the pair of revisions, so that an acceptance cannot happen between the check and the keeping, see discoverUnlessSuperseded.
+        acceptedDiscoveries.lock(key);
+        try {
+            Long accepted = acceptedDiscoveries.get(key);
+            if (accepted != null && result.buildRunDate().toInstant().toEpochMilli() <= accepted) {
+                // The discovery already accepted a result of the same revisions that ran later, so this one is superseded.
+                return;
+            }
+            skippedDiscoveries().put(key, new BuildResult(result.assignmentRepoBranchName(), result.assignmentRepoCommitHash(), result.testsRepoCommitHash(),
+                    result.isBuildSuccessful(), result.buildRunDate(), result.jobs(), List.of(), List.of(), false, result.buildScriptExitCode()));
         }
-        skippedDiscoveries().put(key, new BuildResult(result.assignmentRepoBranchName(), result.assignmentRepoCommitHash(), result.testsRepoCommitHash(),
-                result.isBuildSuccessful(), result.buildRunDate(), result.jobs(), List.of(), List.of(), false, result.buildScriptExitCode()));
+        finally {
+            unlockQuietly(acceptedDiscoveries, key);
+        }
     }
 
     private DistributedMap<String, BuildResult> skippedDiscoveries() {
