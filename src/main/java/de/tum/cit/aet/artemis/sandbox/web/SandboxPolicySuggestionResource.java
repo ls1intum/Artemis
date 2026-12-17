@@ -24,7 +24,6 @@ import de.tum.cit.aet.artemis.core.service.featureusage.UsageInteraction;
 import de.tum.cit.aet.artemis.core.service.featureusage.UserFeature;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
 import de.tum.cit.aet.artemis.programming.repository.ProgrammingExerciseRepository;
-import de.tum.cit.aet.artemis.programming.service.ProgrammingExerciseMutationGuardService;
 import de.tum.cit.aet.artemis.sandbox.config.SandboxEnabled;
 import de.tum.cit.aet.artemis.sandbox.config.SandboxPolicySuggestionEnabled;
 import de.tum.cit.aet.artemis.sandbox.dto.SandboxPolicyChangeDTO;
@@ -58,15 +57,12 @@ public class SandboxPolicySuggestionResource {
 
     private final UserRepository userRepository;
 
-    private final ProgrammingExerciseMutationGuardService mutationGuard;
-
     public SandboxPolicySuggestionResource(ProgrammingExerciseRepository programmingExerciseRepository, SandboxPolicySuggestionService suggestionService,
-            SandboxPolicyService policyService, UserRepository userRepository, ProgrammingExerciseMutationGuardService mutationGuard) {
+            SandboxPolicyService policyService, UserRepository userRepository) {
         this.programmingExerciseRepository = programmingExerciseRepository;
         this.suggestionService = suggestionService;
         this.policyService = policyService;
         this.userRepository = userRepository;
-        this.mutationGuard = mutationGuard;
     }
 
     /**
@@ -146,9 +142,7 @@ public class SandboxPolicySuggestionResource {
             throw new AccessForbiddenAlertException("The change was reviewed by another user, so it is not saved under this one.", SandboxConfigurationService.ENTITY_NAME,
                     "sandboxReviewedByAnotherUser");
         }
-        // Coordinates with live saves and generation runs that change the same repositories.
-        try (var _ = mutationGuard.claimExternalMutation(exerciseId)) {
-            return ResponseEntity.ok(new SandboxSuggestionSaveResultDTO(policyService.saveAtUnchangedHead(exercise, change, user)));
-        }
+        // The change holds the live-save boundary of the exercise while it is pushed, see SandboxTestRepositoryService.
+        return ResponseEntity.ok(new SandboxSuggestionSaveResultDTO(policyService.saveAtUnchangedHead(exercise, change, user)));
     }
 }

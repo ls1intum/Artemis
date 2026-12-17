@@ -229,17 +229,24 @@ public class SandboxTestRepositoryService {
                 requireWithinRepositoryLimits(testRepositoryUri, branch, repository);
                 String allTrailers = "\n\n" + trailers + ACTION_TRAILER + action + "\n" + COMMIT_TRAILER;
                 commitHash = gitService.commitStagedChanges(repository, commitMessage + allTrailers, user);
-                pushAndProcess(exercise, user, repository, branch, commitHash, checkedOutHead);
+                // The live-save boundary of the exercise is held only while the change is pushed and its version is created, so that no build result arrives
+                // while it is held, whose test cases would then not be discovered. Releasing it admits the builds, see pushAndProcess.
+                try (var _ = mutationGuard.claimExternalMutation(exercise.getId())) {
+                    pushAndProcess(exercise, user, repository, branch, commitHash, checkedOutHead);
+                }
             }
             else if (checkedOutHead != null) {
                 // Only a sandbox commit whose processing did not complete is resumed. Its retry creates the version of the head, too, in case the attempt that
-                // pushed the change failed before; an unchanged exercise gets none. The deferred processing checks again under the processing lease.
+                // pushed the change failed before; an unchanged exercise gets none. The deferred processing checks again under the processing lease. A retry
+                // of a change that was processed holds no boundary, so a build result of that change that arrives meanwhile still has its test cases discovered.
                 try (Repository serverRepository = serverRepository(exercise, branch)) {
                     String head = serverHead(serverRepository, branch);
                     if (head != null && unprocessedSandboxCommit(exercise, serverRepository, head).isPresent()) {
-                        createExerciseVersion(exercise, user, branch, head);
-                        mutationGuard.afterExternalMutation(exercise.getId(),
-                                () -> withProcessingFailure(exercise, checkedOutHead, () -> resumeProcessing(exercise, user, branch)));
+                        try (var _ = mutationGuard.claimExternalMutation(exercise.getId())) {
+                            createExerciseVersion(exercise, user, branch, head);
+                            mutationGuard.afterExternalMutation(exercise.getId(),
+                                    () -> withProcessingFailure(exercise, checkedOutHead, () -> resumeProcessing(exercise, user, branch)));
+                        }
                     }
                 }
             }

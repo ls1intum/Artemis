@@ -1185,6 +1185,12 @@ class AresAgentDetectionTest {
 
         // Even a second copy of the declaration that passes the agent leaves open which one Maven applies.
         assertThat(AresAgentDetection.attachesAresAgent(mavenBuild(beforeSurefirePlugin(maven, agentDeclaration)))).isFalse();
+        // The argLine of the applied declaration, which attaches the agent, replaces a managed argLine that does not, like Maven merges them.
+        assertThat(AresAgentDetection.attachesAresAgent(mavenBuild(maven.replaceFirst("<build>",
+                Matcher.quoteReplacement(
+                        "<build><pluginManagement><plugins><plugin><artifactId>maven-surefire-plugin</artifactId><configuration><argLine>-Dfile.encoding=UTF-8</argLine>"
+                                + "</configuration></plugin></plugins></pluginManagement>")))))
+                .isTrue();
         // A managed declaration besides the applied one is no duplicate.
         assertThat(AresAgentDetection.attachesAresAgent(mavenBuild(maven.replaceFirst("<build>",
                 Matcher.quoteReplacement("<build><pluginManagement><plugins><plugin><artifactId>maven-surefire-plugin</artifactId></plugin></plugins></pluginManagement>")))))
