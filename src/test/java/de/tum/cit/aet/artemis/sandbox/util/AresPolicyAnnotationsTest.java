@@ -548,6 +548,7 @@ class AresPolicyAnnotationsTest {
     void refusesANewMethodAnnotationWhereATypeVariableOrAnInheritedTypeNamedDeShadowsThePackageOfAres() {
         String withTypeVariable = TEST_CLASS.replace("class SortingTest {", "class SortingTest<de extends Number> {");
         assertThat(withTypeVariable).isNotEqualTo(TEST_CLASS);
+        assertThat(AresPolicyAnnotations.namesTheAresPackage(TEST_CLASS.replace("class SortingTest {", "class SortingTest<T, @Marker(level = (1)) de> {"))).isTrue();
         assertThatExceptionOfType(AresPolicyAnnotations.ShadowedAresPackageException.class)
                 .isThrownBy(() -> AresPolicyAnnotations.assign("test/de/example/SortingTest.java", withTypeVariable, null, Map.of("testBubbleSort", "Stress.yaml"), Set.of()));
         // A superclass in another file can declare the member type, which the source does not show.

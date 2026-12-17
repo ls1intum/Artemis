@@ -1395,6 +1395,21 @@ class SandboxPolicyServiceTest {
     }
 
     @Test
+    void rewritesATestClassWhoseFileNameContainsABackslash() throws Exception {
+        // On this file system, a backslash is part of the file name, not a separator, so the annotation of the class is found and rewritten.
+        String path = "test/de/example/Slash\\Test.java";
+        pushToTests(path, STRESS_TEST.replace("class StressTest", "class SlashTest"));
+        SandboxPoliciesDTO loaded = policyService.getPolicies(exercise());
+        assertThat(loaded.policies().getFirst().assignedTests()).contains("de.example.SlashTest");
+
+        policyService.save(exercise(), change(loaded, edited(loadedPolicy(loaded), BOTH_CLASSES),
+                added(withTestClasses(loadedPolicy(loaded), "Slash.yaml", List.of("de.example.SlashTest")), List.of("de.example.SlashTest"))), user);
+
+        assertThat(readPushed(path)).hasValueSatisfying(content -> assertThat(content).contains("@de.tum.cit.ase.ares.api.Policy(value = \"Slash.yaml\")"));
+        assertThat(policyService.getPolicies(exercise()).policies()).extracting(SandboxPoliciesDTO.PolicyDTO::policyPath).contains("Slash.yaml");
+    }
+
+    @Test
     void reportsAChangeThatWasSavedButCouldNotBeReadBackApartFromAFailedSave() throws Exception {
         SandboxPoliciesDTO loaded = policyService.getPolicies(exercise());
         SandboxPolicyChangeDTO change = change(loaded, edited(loadedPolicy(loaded), List.of("de.example.SortingTest")),

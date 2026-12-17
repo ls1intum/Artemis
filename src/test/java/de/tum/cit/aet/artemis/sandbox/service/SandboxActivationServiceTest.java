@@ -911,6 +911,39 @@ class SandboxActivationServiceTest {
     }
 
     @Test
+    void aSwitchedOffTestMethodStaysSwitchedOffIfTheImportedBoundOfAClassTypeVariableIsQualifiedThoughTheClassInheritsAMemberTypeOfItsName() throws Exception {
+        // The header of the class has no member type in scope (JLS 6.3), so T erases to java.util.Date, not to the Date that Base declares.
+        assertRestoration("import java.util.Date;\nclass SortingTest<T extends Date> extends Base {", "void sorts(T value)", "sorts(T value)", "sorts(java.util.Date value)", true,
+                Map.of("Base", "public class Base {\n\n    public static class Date {\n    }\n}\n"));
+    }
+
+    @Test
+    void aSwitchedOffTestMethodStaysSwitchedOffIfTheBoundOfAClassTypeVariableOfItsPackageIsQualifiedThoughTheClassInheritsAMemberTypeOfItsName() throws Exception {
+        // Payload of the header is the type of the package, also though the body has the member type Payload of Base in scope.
+        assertRestoration("class SortingTest<T extends Payload> extends Base {", "void sorts(T value)", "sorts(T value)", "sorts(de.example.Payload value)", true,
+                Map.of("Base", "public class Base {\n\n    public static class Payload {\n    }\n}\n", "Payload", "public class Payload {\n}\n"));
+    }
+
+    @Test
+    void aSwitchedOffTestMethodStaysSwitchedOffIfItsStaticallyImportedMemberTypeOfTheJdkThatHidesAnInheritedOneIsQualified() throws Exception {
+        // DateFormat.Field hides Format.Field, which DateFormat would otherwise inherit (JLS 8.5).
+        assertRestoration("import static java.text.DateFormat.*;\nclass SortingTest {", "void sorts(Field value)", "Field value", "java.text.DateFormat.Field value", true,
+                Map.of());
+    }
+
+    @Test
+    void aTestMethodWhoseQualifiedMemberTypeAHelperOfUnknownMemberTypesInheritsFromAnotherTypeDoesNotTakeOverTheStateOfTheReplacedOne() throws Exception {
+        // Imports also implements a type of the JDK, so its member types are unknown; Imports.Value is First.Value, then Second.Value.
+        assertRestoration("class SortingTest {", "void sorts(Imports.Value value)", "SortingTest {", "SortingTest {", false,
+                Map.of("Imports", "public class Imports extends First implements java.io.Serializable {\n}\n", "First",
+                        "public class First {\n\n    public static class Value {\n    }\n}\n", "Second", "public class Second {\n\n    public static class Value {\n    }\n}\n"),
+                checkout -> {
+                    Path imports = checkout.resolve("test/de/example/Imports.java");
+                    FileUtils.writeStringToFile(imports.toFile(), Files.readString(imports).replace("extends First", "extends Second"), StandardCharsets.UTF_8);
+                });
+    }
+
+    @Test
     void aSwitchedOffTestMethodStaysSwitchedOffIfItsParameterTypeThatAStaticImportDoesNotProvideIsQualified() throws Exception {
         // A static import provides no inner class (JLS 7.5.4), so String still names java.lang.String, also after Imports declares an inner class String.
         assertRestoration("import static de.example.Imports.*;\nclass SortingTest {", "void sorts(String value)", "String value", "java.lang.String value", true,
