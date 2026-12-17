@@ -55,6 +55,13 @@ class AresAgentDetectionTest {
         return pom.substring(0, end) + xml + pom.substring(end);
     }
 
+    /** Inserts the XML before the first declaration of Surefire, in the same section. */
+    private static String beforeSurefirePlugin(String pom, String xml) {
+        int plugin = pom.lastIndexOf("<plugin>", pom.indexOf("<artifactId>maven-surefire-plugin</artifactId>"));
+        assertThat(plugin).isNotNegative();
+        return pom.substring(0, plugin) + xml + pom.substring(plugin);
+    }
+
     private static String mavenTemplate() throws IOException {
         return Files.readString(TEMPLATES.resolve(MAVEN_TEMPLATE), StandardCharsets.UTF_8);
     }
@@ -197,6 +204,9 @@ class AresAgentDetectionTest {
         assertThat(AresAgentDetection.attachesAresAgent(
                 mavenBuild(inAppliedSurefirePlugin(managedMany, "<executions><execution><id>default-test</id>" + manySettings.replace("x", "y") + "</execution></executions>"))))
                 .isTrue();
+        // Thousands of declarations of Surefire in the plugins of the build are refused before their settings are merged.
+        String declaration = "<plugin><artifactId>maven-surefire-plugin</artifactId><configuration><argLine/></configuration></plugin>";
+        assertThat(AresAgentDetection.attachesAresAgent(mavenBuild(beforeSurefirePlugin(maven, declaration.repeat(9_000))))).isFalse();
         // Thousands of executions with the same id are refused before any of them is merged.
         String sameId = "<execution><id>x</id><goals><goal>test</goal></goals></execution>";
         assertThat(AresAgentDetection.attachesAresAgent(mavenBuild(inSurefirePlugin(maven, "<executions>" + sameId.repeat(size / sameId.length()) + "</executions>")))).isFalse();
@@ -1164,5 +1174,20 @@ class AresAgentDetectionTest {
         String failsafeInProcess = maven.replace("<artifactId>maven-surefire-plugin</artifactId>", failsafe + "<artifactId>maven-surefire-plugin</artifactId>");
         assertThat(failsafeInProcess).isNotEqualTo(maven);
         assertThat(AresAgentDetection.attachesAresAgent(mavenBuild(failsafeInProcess))).isTrue();
+    }
+
+    @Test
+    void doesNotTellTheAgentOfSurefireDeclaredTwiceInTheSameSection() throws IOException {
+        String maven = mavenTemplate();
+        String agentDeclaration = maven.substring(maven.lastIndexOf("<plugin>", maven.indexOf("<artifactId>maven-surefire-plugin</artifactId>")),
+                maven.indexOf("</plugin>", maven.indexOf("<artifactId>maven-surefire-plugin</artifactId>")) + "</plugin>".length());
+        assertThat(AresAgentDetection.attachesAresAgent(mavenBuild(maven))).isTrue();
+
+        // Even a second copy of the declaration that passes the agent leaves open which one Maven applies.
+        assertThat(AresAgentDetection.attachesAresAgent(mavenBuild(beforeSurefirePlugin(maven, agentDeclaration)))).isFalse();
+        // A managed declaration besides the applied one is no duplicate.
+        assertThat(AresAgentDetection.attachesAresAgent(mavenBuild(maven.replaceFirst("<build>",
+                Matcher.quoteReplacement("<build><pluginManagement><plugins><plugin><artifactId>maven-surefire-plugin</artifactId></plugin></plugins></pluginManagement>")))))
+                .isTrue();
     }
 }

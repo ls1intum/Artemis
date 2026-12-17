@@ -173,6 +173,11 @@ final class MavenAgentDetection {
         boolean[] activated = activatedProfiles(code);
         MavenProperties properties = mavenProperties(code, profiles, activated);
         List<Declaration> plugins = surefirePlugins(code, profiles, activated, false);
+        // Maven reports Surefire declared twice in the plugins or in the plugin management of the build as a duplicate, and which settings of such
+        // declarations apply is not what Artemis reads, so the agent cannot be told. Refusing them first also keeps thousands of them from being merged.
+        if (plugins.stream().filter(Declaration::managed).count() > 1 || plugins.stream().filter(declaration -> !declaration.managed()).count() > 1) {
+            return false;
+        }
         // A declaration whose group a property names may be another plugin, whose agent Surefire then does not receive.
         if (plugins.stream().anyMatch(MavenAgentDetection::namesGroupByProperty)) {
             return false;

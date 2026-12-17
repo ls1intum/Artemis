@@ -228,7 +228,7 @@ public class SandboxTestRepositoryService {
                 pushAndProcess(exercise, user, repository, branch, commitHash, checkedOutHead);
             }
             else if (checkedOutHead != null) {
-                resumeProcessing(exercise, user, repository, branch, checkedOutHead);
+                resumeProcessing(exercise, user, branch);
             }
             return afterChange.apply(repository, commitHash);
         }
@@ -276,11 +276,16 @@ public class SandboxTestRepositoryService {
         }
         DistributedLock lease = processingLease(exercise);
         lease.lock();
-        try {
+        try (Repository serverRepository = serverRepository(exercise, branch)) {
             if (processingCompleted(exercise, commitHash)) {
                 // An earlier send of the same request created the very same commit, e.g. within the same second, or a retry resumed it while this call
                 // waited for the lease, and its processing completed already.
                 pendingProcessing().remove(pendingProcessingKey(exercise, commitHash));
+                return;
+            }
+            // Someone may have pushed on top of the change while this call waited for the lease. That push is processed on its own, at the newer head, like
+            // after a push whose answer showed a newer head; the pending entry stays for a retry.
+            if (!commitHash.equals(serverHead(serverRepository, branch))) {
                 return;
             }
             processPushToTestRepository(exercise, configurationService.testRepositoryUri(exercise), branch, commitHash, user);
@@ -291,13 +296,16 @@ public class SandboxTestRepositoryService {
     }
 
     /**
-     * A retry after the processing of an earlier change failed: the change is already pushed, so the processing is resumed at the head, which contains it.
+     * A retry after the processing of an earlier change failed: the change is already pushed, so the processing is resumed at the head of the server, which
+     * contains it. The head is read while the lease is held, since another push may have advanced the branch after the checkout of the retry: processing the
+     * older head of the checkout would build an older state of the tests, e.g. without test cases the newer push added.
      */
-    private void resumeProcessing(ProgrammingExercise exercise, User user, Repository repository, String branch, String head) throws IOException {
+    private void resumeProcessing(ProgrammingExercise exercise, User user, String branch) throws IOException {
         DistributedLock lease = processingLease(exercise);
         lease.lock();
-        try {
-            Optional<String> unprocessed = unprocessedSandboxCommit(exercise, repository, head);
+        try (Repository serverRepository = serverRepository(exercise, branch)) {
+            String head = serverHead(serverRepository, branch);
+            Optional<String> unprocessed = head == null ? Optional.empty() : unprocessedSandboxCommit(exercise, serverRepository, head);
             if (unprocessed.isPresent()) {
                 processPushToTestRepository(exercise, configurationService.testRepositoryUri(exercise), branch, head, user);
                 // The processing of the head built the unprocessed sandbox commit, too.
@@ -307,6 +315,16 @@ public class SandboxTestRepositoryService {
         finally {
             lease.unlock();
         }
+    }
+
+    private Repository serverRepository(ProgrammingExercise exercise, String branch) {
+        return bareGitRepositoryService.getBareRepository(configurationService.testRepositoryUri(exercise), branch, false);
+    }
+
+    /** @return the commit the branch points to in the repository of the server; null if the branch does not exist */
+    private static @Nullable String serverHead(Repository serverRepository, String branch) throws IOException {
+        ObjectId head = serverRepository.resolve(Constants.R_HEADS + branch);
+        return head == null ? null : head.name();
     }
 
     /**
