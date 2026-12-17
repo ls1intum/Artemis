@@ -146,9 +146,9 @@ final class RestorationKeys {
         while (qualified.find()) {
             String name = qualified.group();
             String replacement = name;
-            // The longest start of the name that is a top-level type of the repository; what follows it are member types.
+            // The longest start of the name that is a top-level type of the repository or a type of the JDK; what follows it are member types.
             for (int dot = name.lastIndexOf('.'); dot > 0; dot = name.lastIndexOf('.', dot - 1)) {
-                if (names.isTopLevelType(name.substring(0, dot))) {
+                if (names.isTopLevelType(name.substring(0, dot)) || JdkTypes.isType(name.substring(0, dot))) {
                     replacement = membersThrough(name.substring(0, dot), name.substring(dot), names, unknownMembers);
                     break;
                 }
@@ -174,6 +174,12 @@ final class RestorationKeys {
         int next = rest.indexOf('.', 1);
         String member = next < 0 ? rest.substring(1) : rest.substring(1, next);
         String after = next < 0 ? "" : rest.substring(next);
+        if (!names.isTopLevelType(qualifiedType)) {
+            // A member type of the JDK is named by the type that declares it, e.g. java.util.Map.Entry also through java.util.HashMap; one of a library stays as
+            // written, like its fully qualified name.
+            return JdkTypes.isType(qualifiedType) ? JdkTypes.memberType(qualifiedType, member).map(qualifiedMember -> qualifiedMember + after).orElse(qualifiedType + rest)
+                    : qualifiedType + rest;
+        }
         // A type whose member types are unknown, e.g. one that extends a type of a library, may reach another member type than the same name did before, so
         // the name is marked as unresolved, which keeps it apart from the name of a known member type.
         if (!names.knowsMember(qualifiedType, member)) {

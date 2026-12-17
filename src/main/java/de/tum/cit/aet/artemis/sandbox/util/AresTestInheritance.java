@@ -240,9 +240,10 @@ final class AresTestInheritance {
 
         /**
          * Describes the supertypes of a type as far as the repository shows them, e.g.
-         * {@code de.example.First(de.example.Root){Value};de.example.Imports(de.example.First,?example.Library){};de.example.Root(){}}: each type of the
+         * {@code de.example.First(de.example.Root){Value public static};de.example.Imports(de.example.First,?example.Library){};de.example.Root(){}}: each type of the
          * repository that the type reaches through its supertypes, once and sorted by name, with its supertypes, each other one by the names it may have, marked
-         * as unknown, and with the simple names of the member types it declares. Where the member types of a type are unknown, the same description means the same known
+         * as unknown, and with the member types it declares, each with its access and whether it is static. Where the member types of a type are unknown, the same description
+         * means the same known
          * supertypes, so a member type reached through the
          * type is the same as far as the repository shows. Each type is described once, so a hierarchy whose supertypes share ancestors, e.g. through
          * interfaces that extend the same interfaces, stays as small as the number of its types.
@@ -264,7 +265,7 @@ final class AresTestInheritance {
                     supertypes.add(inRepository.orElse(AresTestCases.UNRESOLVED_TYPE + String.join("|", candidates)));
                 }
                 // The member types the type declares decide which one a name means, also where those of a supertype are unknown.
-                String memberTypes = type.memberTypes().stream().map(AresTestSources.MemberType::simpleName).sorted().collect(Collectors.joining(","));
+                String memberTypes = type.memberTypes().stream().map(AresTestInheritance::describe).sorted().collect(Collectors.joining(","));
                 described.put(type.qualifiedName(), "(" + String.join(",", supertypes) + "){" + memberTypes + "}");
             }
             return described.entrySet().stream().map(entry -> entry.getKey() + entry.getValue()).collect(Collectors.joining(";"));
@@ -348,6 +349,14 @@ final class AresTestInheritance {
             heights.put(type.qualifiedName(), height);
             return Optional.of(memberTypes);
         }
+    }
+
+    /**
+     * @return the name of a member type with what decides where it is in scope, e.g. {@code Value public static}: its access and whether it is static
+     */
+    private static String describe(AresTestSources.MemberType memberType) {
+        String access = memberType.privateType() ? "private" : memberType.publicType() ? "public" : memberType.visibleInOtherPackages() ? "protected" : "package";
+        return memberType.simpleName() + " " + access + (memberType.staticType() ? " static" : "");
     }
 
     /**
