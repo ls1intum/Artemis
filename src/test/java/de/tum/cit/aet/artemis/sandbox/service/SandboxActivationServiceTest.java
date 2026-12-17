@@ -1007,6 +1007,22 @@ class SandboxActivationServiceTest {
     }
 
     @Test
+    void aTestMethodWhoseInheritedMemberTypeBecomesPrivateInASupertypeOfUnknownSiblingsDoesNotTakeOverTheStateOfTheReplacedOne() throws Exception {
+        // Date is First.Date while it is public, and java.util.Date once it is private; a type of a library keeps the member types of SortingTest unknown.
+        assertRestoration("import java.util.Date;\nclass SortingTest extends First implements example.library.Marker {", "void sorts(Date value)", "SortingTest", "SortingTest",
+                false, Map.of("First", "public class First {\n\n    public static class Date {\n    }\n}\n"), checkout -> {
+                    Path first = checkout.resolve("test/de/example/First.java");
+                    FileUtils.writeStringToFile(first.toFile(), Files.readString(first).replace("public static class Date", "private static class Date"), StandardCharsets.UTF_8);
+                });
+    }
+
+    @Test
+    void aSwitchedOffTestMethodStaysSwitchedOffIfAMemberTypeOfTheJdkThatItsImportReachesIsQualified() throws Exception {
+        assertRestoration("import java.util.Map;\nclass SortingTest {", "void sorts(Map.Entry<?, ?> value)", "Map.Entry<?, ?> value", "java.util.Map.Entry<?, ?> value", true,
+                Map.of());
+    }
+
+    @Test
     void aSwitchedOffTestMethodStaysSwitchedOffIfItsParameterTypeThatAStaticImportDoesNotProvideIsQualified() throws Exception {
         // A static import provides no inner class (JLS 7.5.4), so String still names java.lang.String, also after Imports declares an inner class String.
         assertRestoration("import static de.example.Imports.*;\nclass SortingTest {", "void sorts(String value)", "String value", "java.lang.String value", true,

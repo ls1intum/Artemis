@@ -64,6 +64,17 @@ final class JdkTypes {
     record MemberType(String simpleName, String declaringType, String packageName, int modifiers) {
     }
 
+    /**
+     * @param qualifiedType the canonical name of a public type of the JDK, see {@link #isType}
+     * @return the canonical name of its member type of the name, also one it inherits, named by the type that declares it, e.g.
+     *         {@code java.util.AbstractMap.SimpleEntry} for {@code SimpleEntry} of {@code java.util.HashMap}; empty if it has none or several
+     */
+    static Optional<String> memberType(String qualifiedType, String simpleName) {
+        List<String> declared = memberTypes(qualifiedType).orElse(List.of()).stream().filter(member -> member.simpleName().equals(simpleName))
+                .map(member -> member.declaringType() + "." + simpleName).distinct().toList();
+        return declared.size() == 1 ? Optional.of(declared.getFirst()) : Optional.empty();
+    }
+
     /** The member types of each type of the JDK looked up so far, by its canonical name. */
     private static final Map<String, List<MemberType>> MEMBER_TYPES = new ConcurrentHashMap<>();
 
