@@ -3,6 +3,7 @@ package de.tum.cit.aet.artemis.assessment.service;
 import static de.tum.cit.aet.artemis.core.config.Constants.PROFILE_CORE;
 
 import java.time.LocalDate;
+import java.time.ZonedDateTime;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -35,6 +36,7 @@ import de.tum.cit.aet.artemis.assessment.dto.PresentationAssessmentRequestDTO;
 import de.tum.cit.aet.artemis.assessment.dto.PresentationAssessmentStatisticsDTO;
 import de.tum.cit.aet.artemis.assessment.dto.PresentationAssessmentStudentRowDTO;
 import de.tum.cit.aet.artemis.assessment.dto.PresentationRubricRatingDTO;
+import de.tum.cit.aet.artemis.assessment.dto.StudentPresentationAssessmentDTO;
 import de.tum.cit.aet.artemis.assessment.dto.UserNameAndLoginDTO;
 import de.tum.cit.aet.artemis.assessment.repository.PresentationAssessmentInstanceRepository;
 import de.tum.cit.aet.artemis.assessment.repository.PresentationAssessmentRepository;
@@ -110,6 +112,17 @@ public class PresentationAssessmentService {
         if (courseConfigurationRepository.findPresentationAssessmentsEnabledByCourseId(courseId).filter(Boolean::booleanValue).isEmpty()) {
             throw new AccessForbiddenException("Presentation assessments are disabled for this course.");
         }
+    }
+
+    /**
+     * Loads the presentations of the requesting user in the course.
+     *
+     * @param courseId the course id
+     * @return the presentations of the user, earliest first
+     */
+    public List<StudentPresentationAssessmentDTO> getPresentationsForStudent(long courseId) {
+        checkPresentationAssessmentsEnabled(courseId);
+        return presentationAssessmentInstanceRepository.findAllOfStudentByCourseId(courseId, userRepository.getUserIdElseThrow(), ZonedDateTime.now());
     }
 
     /**
