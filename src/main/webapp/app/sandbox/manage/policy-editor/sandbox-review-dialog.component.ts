@@ -135,7 +135,9 @@ export class SandboxReviewDialogComponent {
     );
 
     readonly verdict = computed(() => this.preview()?.verdict);
-    readonly blocked = computed(() => this.verdict() === SandboxPolicyPreviewVerdictEnum.Incompatible || this.problems().length > 0);
+    /** Why the commit would refuse to rewrite the annotations of the test classes, e.g. for an assignment that a reload made invalid. */
+    readonly assignmentProblem = computed(() => this.preview()?.assignmentProblem);
+    readonly blocked = computed(() => this.verdict() === SandboxPolicyPreviewVerdictEnum.Incompatible || this.problems().length > 0 || !!this.assignmentProblem());
     readonly canSave = computed(
         () =>
             !!this.preview() &&

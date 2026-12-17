@@ -121,6 +121,24 @@ describe('SandboxReviewDialogComponent', () => {
         expect(problems?.textContent).toContain('regardingTheSupervisedCode');
     });
 
+    it('does not save assignments whose annotations the commit would refuse to rewrite, and names why', () => {
+        // E.g. a reload onto a commit that added an overload of a test case the change keeps: the preview shows the policy, but no rewritten class.
+        fixture.componentRef.setInput('assignments', [{ sign: '+', entry: 'de.a.SortingTest#sorts', file: 'SecurityPolicy.yaml' }]);
+        fixture.componentRef.setInput('preview', { ...PREVIEW, assignmentProblem: 'The overloads of de.a.SortingTest#merges would lose their policy.' });
+        fixture.detectChanges();
+        save();
+
+        expect(saves).toEqual([]);
+        expect(comp.blocked()).toBe(true);
+        expect(root().querySelector('[data-testid="sandbox-review-assignment-problem"]')?.textContent).toContain('would lose their policy');
+
+        fixture.componentRef.setInput('preview', PREVIEW);
+        fixture.detectChanges();
+        save();
+        expect(saves).toEqual(['Update the security policies']);
+        expect(root().querySelector('[data-testid="sandbox-review-assignment-problem"]')).toBeNull();
+    });
+
     it('does not save a change without a changed file or assignment', () => {
         fixture.componentRef.setInput('preview', { verdict: 'COMPATIBLE', files: [{ path: 'Unchanged.yaml', before: 'x\n', after: 'x\n' }] });
         fixture.componentRef.setInput('assignments', []);
