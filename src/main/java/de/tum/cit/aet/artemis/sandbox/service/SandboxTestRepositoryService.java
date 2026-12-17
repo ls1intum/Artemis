@@ -252,7 +252,7 @@ public class SandboxTestRepositoryService {
                         try (var _ = mutationGuard.claimExternalMutation(exercise.getId())) {
                             createExerciseVersion(exercise, user, branch, head);
                             mutationGuard.afterExternalMutation(exercise.getId(),
-                                    () -> withProcessingFailure(exercise, checkedOutHead, () -> resumeProcessing(exercise, user, branch)));
+                                    () -> withProcessingFailure(exercise, checkedOutHead, () -> resumeProcessing(exercise, user, branch, head)));
                         }
                     }
                 }
@@ -338,13 +338,25 @@ public class SandboxTestRepositoryService {
      * A retry after the processing of an earlier change failed: the change is already pushed, so the processing is resumed at the head of the server, which
      * contains it. The head is read while the lease is held, since another push may have advanced the branch after the checkout of the retry: processing the
      * older head of the checkout would build an older state of the tests, e.g. without test cases the newer push added.
+     *
+     * Only the head whose version this retry created is processed, since the processing does not create a version. If another save pushed a successor after
+     * that version was created, e.g. once this retry released the live-save boundary, the successor is left to its own processing or to a later retry, which
+     * creates its version first. If it still needs processing then, the retry fails like a failed processing, so that it is retried.
+     *
+     * @param versionedHead the head whose version this retry created
      */
-    private void resumeProcessing(ProgrammingExercise exercise, User user, String branch) throws IOException {
+    private void resumeProcessing(ProgrammingExercise exercise, User user, String branch, String versionedHead) throws IOException {
         DistributedLock lease = processingLease(exercise);
         lease.lock();
         try (Repository serverRepository = serverRepository(exercise, branch)) {
             String head = serverHead(serverRepository, branch);
             Optional<String> unprocessed = head == null ? Optional.empty() : unprocessedSandboxCommit(exercise, serverRepository, head);
+            if (unprocessed.isPresent() && !versionedHead.equals(head)) {
+                log.warn("The tests repository of exercise {} advanced from {} to {} before the processing was resumed, so the processing is left to a later retry",
+                        exercise.getId(), versionedHead, head);
+                throw new InternalServerErrorAlertException("The sandbox change was saved, but the builds could not be started. Please retry.", ENTITY_NAME,
+                        "sandboxProcessingFailed");
+            }
             if (unprocessed.isPresent()) {
                 processPushToTestRepository(exercise, configurationService.testRepositoryUri(exercise), branch, head, user);
                 // The processing of the head built the unprocessed sandbox commit, too.
