@@ -24,7 +24,6 @@ import de.tum.cit.aet.artemis.core.service.featureusage.UsageInteraction;
 import de.tum.cit.aet.artemis.core.service.featureusage.UserFeature;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
 import de.tum.cit.aet.artemis.programming.repository.ProgrammingExerciseRepository;
-import de.tum.cit.aet.artemis.programming.service.ProgrammingExerciseMutationGuardService;
 import de.tum.cit.aet.artemis.sandbox.config.SandboxEnabled;
 import de.tum.cit.aet.artemis.sandbox.dto.SandboxPoliciesDTO;
 import de.tum.cit.aet.artemis.sandbox.dto.SandboxPolicyChangeDTO;
@@ -53,14 +52,10 @@ public class SandboxPolicyResource {
 
     private final UserRepository userRepository;
 
-    private final ProgrammingExerciseMutationGuardService mutationGuard;
-
-    public SandboxPolicyResource(ProgrammingExerciseRepository programmingExerciseRepository, SandboxPolicyService policyService, UserRepository userRepository,
-            ProgrammingExerciseMutationGuardService mutationGuard) {
+    public SandboxPolicyResource(ProgrammingExerciseRepository programmingExerciseRepository, SandboxPolicyService policyService, UserRepository userRepository) {
         this.programmingExerciseRepository = programmingExerciseRepository;
         this.policyService = policyService;
         this.userRepository = userRepository;
-        this.mutationGuard = mutationGuard;
     }
 
     /**
@@ -124,9 +119,7 @@ public class SandboxPolicyResource {
         log.debug("REST request to save a change of the sandbox policies of programming exercise {}", exerciseId);
         ProgrammingExercise exercise = programmingExerciseRepository.findByIdElseThrow(exerciseId);
         User user = userRepository.getUserWithAuthorities();
-        // Coordinates with live saves and generation runs that change the same repositories.
-        try (var _ = mutationGuard.claimExternalMutation(exerciseId)) {
-            return ResponseEntity.ok(policyService.save(exercise, change, user));
-        }
+        // The change holds the live-save boundary of the exercise while it is pushed, see SandboxTestRepositoryService.
+        return ResponseEntity.ok(policyService.save(exercise, change, user));
     }
 }
