@@ -48,7 +48,7 @@ import {
 } from 'app/shared-ui/export/export-constants';
 import { PlagiarismCasesService } from 'app/plagiarism/shared/services/plagiarism-cases.service';
 import { GradeStep } from 'app/assessment/shared/entities/grade-step.model';
-import { PlagiarismCaseDTO } from 'app/plagiarism/shared/entities/PlagiarismCase';
+import { PlagiarismCaseScoreDTO } from 'app/plagiarism/shared/entities/PlagiarismCase';
 import { PlagiarismVerdict } from 'app/plagiarism/shared/entities/PlagiarismVerdict';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
@@ -292,7 +292,7 @@ export class CourseScoresComponent implements OnInit {
 
         const plagiarismCasesObservable = this.plagiarismEnabled()
             ? this.plagiarismCasesService.getCoursePlagiarismCasesForScores(courseId)
-            : of(new HttpResponse<PlagiarismCaseDTO[]>());
+            : of(new HttpResponse<PlagiarismCaseScoreDTO[]>());
 
         forkJoin([findGradeScoresObservable, gradingScaleObservable, plagiarismCasesObservable]).subscribe(([courseGradeInformation, gradingScaleResponse, plagiarismCases]) => {
             this.gradeScores.set(courseGradeInformation.gradeScores ?? []);
@@ -304,7 +304,7 @@ export class CourseScoresComponent implements OnInit {
             this.calculateExerciseLevelStatistics();
             this.exerciseTypesWithExercises = this.filterExercisesTypesWithExercises();
 
-            this.calculateStudentLevelStatistics();
+            this.calculateStudentLevelStatistics(plagiarismCases.body ?? []);
 
             // if grading scale exists set properties
             if (this.gradingScaleExists()) {
@@ -389,9 +389,12 @@ export class CourseScoresComponent implements OnInit {
 
     /**
      * Creates students and calculates the points for each exercise and exercise type.
+     * Applies the plagiarism verdicts like the server does for the course scores of a student.
+     * @param plagiarismCases the score-relevant information of the plagiarism cases of the course
      */
-    private calculateStudentLevelStatistics() {
+    private calculateStudentLevelStatistics(plagiarismCases: PlagiarismCaseScoreDTO[]) {
         const studentsMap = this.mapStudentIdToStudentStatistics();
+        const plagiarismCasesPerStudent = this.mapPlagiarismCasesToStudentAndExercise(plagiarismCases);
         const includedExercises = this.includedExercises();
         const course = this.course()!;
 
@@ -406,9 +409,10 @@ export class CourseScoresComponent implements OnInit {
 
         studentsMap.forEach((student) => {
             statistics.push(student);
+            const plagiarismCasesOfStudent = plagiarismCasesPerStudent.get(student.student.id);
             // We need the information of not included exercises as well in order to compute the total average and median
             for (const exercise of this.determineReleasedExercises(course)) {
-                this.updateStudentStatisticsWithExerciseResults(student, exercise);
+                this.updateStudentStatisticsWithExerciseResults(student, exercise, plagiarismCasesOfStudent?.get(exercise.id!));
             }
 
             this.applyVariantGroupCaps(student, includedExercises);
@@ -420,6 +424,10 @@ export class CourseScoresComponent implements OnInit {
             }
 
             this.addPresentationPointsForStudent(student);
+
+            if (plagiarismCasesOfStudent && CourseScoresComponent.hasPlagiarismVerdict(plagiarismCasesOfStudent)) {
+                this.resetPointsForPlagiarism(student);
+            }
         });
 
         this.studentStatistics.set(statistics);
@@ -448,6 +456,57 @@ export class CourseScoresComponent implements OnInit {
         }
 
         this.exportReady.set(true);
+    }
+
+    /**
+     * Maps the plagiarism cases to the id of the student and the id of the exercise. Like on the server, a later case of the same student and exercise replaces an earlier one.
+     * @param plagiarismCases the score-relevant information of the plagiarism cases of the course
+     * @return the plagiarism case per exercise id per student id
+     */
+    private mapPlagiarismCasesToStudentAndExercise(plagiarismCases: PlagiarismCaseScoreDTO[]): Map<number, Map<number, PlagiarismCaseScoreDTO>> {
+        const plagiarismCasesPerStudent = new Map<number, Map<number, PlagiarismCaseScoreDTO>>();
+        for (const plagiarismCase of plagiarismCases) {
+            let plagiarismCasesOfStudent = plagiarismCasesPerStudent.get(plagiarismCase.studentId);
+            if (!plagiarismCasesOfStudent) {
+                plagiarismCasesOfStudent = new Map<number, PlagiarismCaseScoreDTO>();
+                plagiarismCasesPerStudent.set(plagiarismCase.studentId, plagiarismCasesOfStudent);
+            }
+            plagiarismCasesOfStudent.set(plagiarismCase.exerciseId, plagiarismCase);
+        }
+        return plagiarismCasesPerStudent;
+    }
+
+    /**
+     * Whether one of the plagiarism cases of a student, as mapped by {@link mapPlagiarismCasesToStudentAndExercise}, has a PLAGIARISM verdict.
+     * @param plagiarismCasesOfStudent the plagiarism case per exercise id of the student
+     */
+    private static hasPlagiarismVerdict(plagiarismCasesOfStudent: Map<number, PlagiarismCaseScoreDTO>): boolean {
+        return [...plagiarismCasesOfStudent.values()].some((plagiarismCase) => plagiarismCase.verdict === PlagiarismVerdict.PLAGIARISM);
+    }
+
+    /**
+     * A plagiarism verdict sets all points and scores of the student in the course to zero, as on the server. An exercise without participation keeps NaN.
+     * @param student the student with a plagiarism verdict
+     */
+    private resetPointsForPlagiarism(student: CourseScoresStudentStatistics) {
+        for (const exerciseId of student.pointsPerExercise.keys()) {
+            student.pointsPerExercise.set(exerciseId, 0);
+        }
+        for (const exerciseType of this.exerciseTypes) {
+            const pointsPerExercise = student.pointsPerExerciseType.get(exerciseType);
+            pointsPerExercise?.forEach((points, exerciseId) => {
+                if (!Number.isNaN(points)) {
+                    pointsPerExercise.set(exerciseId, 0);
+                }
+            });
+            student.sumPointsPerExerciseType.set(exerciseType, 0);
+            student.scorePerExerciseType.set(exerciseType, 0);
+        }
+        student.overallPoints = 0;
+        student.overallPointsUncapped = 0;
+        student.excessVariantPoints = 0;
+        student.presentationPoints = 0;
+        student.presentationScore = 0;
     }
 
     /**
@@ -500,8 +559,9 @@ export class CourseScoresComponent implements OnInit {
      * Updates the student statistics with their result in the given exercise.
      * @param student The student that should be updated.
      * @param exercise The exercise that should be included in the statistics.
+     * @param plagiarismCase The plagiarism case of the student in the exercise, whose point deduction is applied like on the server.
      */
-    private updateStudentStatisticsWithExerciseResults(student: CourseScoresStudentStatistics, exercise: Exercise) {
+    private updateStudentStatisticsWithExerciseResults(student: CourseScoresStudentStatistics, exercise: Exercise, plagiarismCase?: PlagiarismCaseScoreDTO) {
         const relevantMaxPoints = exercise.maxPoints!;
         const course = this.course()!;
         const includedExercises = this.includedExercises();
@@ -514,7 +574,11 @@ export class CourseScoresComponent implements OnInit {
             // In the client, these are now displayed rounded as 1.1 points.
             // If the student adds up the displayed points, they get a total of 5.5 points.
             // In order to get the same total result as the student, we have to round before summing.
-            const pointsAchievedByStudentInExercise = roundValueSpecifiedByCourseSettings((gradeScore.score * relevantMaxPoints) / 100, course);
+            let pointsAchievedByStudentInExercise = roundValueSpecifiedByCourseSettings((gradeScore.score * relevantMaxPoints) / 100, course);
+            const pointDeduction = plagiarismCase?.pointDeduction ?? 0;
+            if (pointDeduction > 0) {
+                pointsAchievedByStudentInExercise = roundValueSpecifiedByCourseSettings((pointsAchievedByStudentInExercise * (100 - pointDeduction)) / 100, course);
+            }
             student.pointsPerExercise.set(exercise.id!, pointsAchievedByStudentInExercise);
             const includedIDs = includedExercises.map((includedExercise) => includedExercise.id);
             // We only include this exercise if it is included in the exercise score.
@@ -615,7 +679,7 @@ export class CourseScoresComponent implements OnInit {
      * Sets grading scale related properties
      * @param plagiarismCases the list of plagiarism cases involving the students of the course
      */
-    calculateGradingScaleInformation(plagiarismCases?: PlagiarismCaseDTO[]) {
+    calculateGradingScaleInformation(plagiarismCases?: PlagiarismCaseScoreDTO[]) {
         const maxOverall = this.maxNumberOfOverallPoints();
         const avgOverall = this.averageNumberOfOverallPoints();
         const scale = this.gradingScale();
@@ -664,11 +728,12 @@ export class CourseScoresComponent implements OnInit {
         }
     }
 
-    private createStudentPlagiarismMap(plagiarismCases?: PlagiarismCaseDTO[]): { [id: number]: boolean } {
+    private createStudentPlagiarismMap(plagiarismCases?: PlagiarismCaseScoreDTO[]): { [id: number]: boolean } {
         const plagiarismMap: { [id: number]: boolean } = {};
-        plagiarismCases?.forEach((plagiarismCase) => {
-            if (plagiarismCase.verdict === PlagiarismVerdict.PLAGIARISM && plagiarismCase.studentId) {
-                plagiarismMap[plagiarismCase.studentId] = true;
+        // the same cases as for the points, so that the plagiarism grade and the zeroed points always go together
+        this.mapPlagiarismCasesToStudentAndExercise(plagiarismCases ?? []).forEach((plagiarismCasesOfStudent, studentId) => {
+            if (CourseScoresComponent.hasPlagiarismVerdict(plagiarismCasesOfStudent)) {
+                plagiarismMap[studentId] = true;
             }
         });
         return plagiarismMap;

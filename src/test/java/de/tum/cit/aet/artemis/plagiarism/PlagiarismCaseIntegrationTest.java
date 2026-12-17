@@ -34,7 +34,9 @@ import de.tum.cit.aet.artemis.exam.domain.Exam;
 import de.tum.cit.aet.artemis.exam.util.ExamUtilService;
 import de.tum.cit.aet.artemis.exercise.domain.Exercise;
 import de.tum.cit.aet.artemis.exercise.domain.Team;
+import de.tum.cit.aet.artemis.exercise.team.TeamUtilService;
 import de.tum.cit.aet.artemis.exercise.util.ExerciseUtilService;
+import de.tum.cit.aet.artemis.plagiarism.api.dtos.PlagiarismCaseScoreDTO;
 import de.tum.cit.aet.artemis.plagiarism.domain.PlagiarismCase;
 import de.tum.cit.aet.artemis.plagiarism.domain.PlagiarismComparison;
 import de.tum.cit.aet.artemis.plagiarism.domain.PlagiarismResult;
@@ -72,6 +74,9 @@ class PlagiarismCaseIntegrationTest extends AbstractSpringIntegrationIndependent
 
     @Autowired
     private ExamUtilService examUtilService;
+
+    @Autowired
+    private TeamUtilService teamUtilService;
 
     private Course course;
 
@@ -163,6 +168,41 @@ class PlagiarismCaseIntegrationTest extends AbstractSpringIntegrationIndependent
     @WithMockUser(username = TEST_PREFIX + "editor1", roles = "USER")
     void testGetPlagiarismCasesForCourseForInstructor_forbidden_editor() throws Exception {
         request.getList("/api/plagiarism/courses/" + course.getId() + "/plagiarism-cases/for-instructor", HttpStatus.FORBIDDEN, PlagiarismCase.class);
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void testGetPlagiarismCasesForCourseScores() throws Exception {
+        plagiarismCase1.setVerdict(POINT_DEDUCTION);
+        plagiarismCase1.setVerdictPointDeduction(25);
+        plagiarismCaseRepository.save(plagiarismCase1);
+        User student1 = userUtilService.getUserByLogin(TEST_PREFIX + "student1");
+        User student6 = userUtilService.getUserByLogin(TEST_PREFIX + "student6");
+        User student7 = userUtilService.getUserByLogin(TEST_PREFIX + "student7");
+        User tutor = userUtilService.getUserByLogin(TEST_PREFIX + "tutor1");
+        var teamPlagiarismCase = new PlagiarismCase();
+        teamPlagiarismCase.setExercise(textExercise);
+        teamPlagiarismCase.setTeam(teamUtilService.createTeam(Set.of(student6, student7), tutor, textExercise, "pteam"));
+        teamPlagiarismCase.setVerdict(PlagiarismVerdict.PLAGIARISM);
+        plagiarismCaseRepository.save(teamPlagiarismCase);
+        var emptyTeamPlagiarismCase = new PlagiarismCase();
+        emptyTeamPlagiarismCase.setExercise(textExercise);
+        emptyTeamPlagiarismCase.setTeam(teamUtilService.createTeam(Set.of(), tutor, textExercise, "eteam"));
+        plagiarismCaseRepository.save(emptyTeamPlagiarismCase);
+
+        var plagiarismCases = request.getList("/api/plagiarism/courses/" + course.getId() + "/plagiarism-cases/for-scores", HttpStatus.OK, PlagiarismCaseScoreDTO.class);
+
+        // the five individual cases of the course and one entry per member of the team, without the team that has no members and without the exam cases
+        assertThat(plagiarismCases).as("should resolve team cases to their members").hasSize(7);
+        assertThat(plagiarismCases).contains(new PlagiarismCaseScoreDTO(student1.getId(), textExercise.getId(), POINT_DEDUCTION, 25),
+                new PlagiarismCaseScoreDTO(student6.getId(), textExercise.getId(), PlagiarismVerdict.PLAGIARISM, 0),
+                new PlagiarismCaseScoreDTO(student7.getId(), textExercise.getId(), PlagiarismVerdict.PLAGIARISM, 0));
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "tutor1", roles = "USER")
+    void testGetPlagiarismCasesForCourseScores_forbidden_tutor() throws Exception {
+        request.getList("/api/plagiarism/courses/" + course.getId() + "/plagiarism-cases/for-scores", HttpStatus.FORBIDDEN, PlagiarismCaseScoreDTO.class);
     }
 
     @Test

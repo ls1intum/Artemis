@@ -39,9 +39,9 @@ import de.tum.cit.aet.artemis.exam.api.ExamAccessApi;
 import de.tum.cit.aet.artemis.exam.config.ExamApiNotPresentException;
 import de.tum.cit.aet.artemis.exercise.domain.Exercise;
 import de.tum.cit.aet.artemis.exercise.repository.ExerciseRepository;
+import de.tum.cit.aet.artemis.plagiarism.api.dtos.PlagiarismCaseScoreDTO;
 import de.tum.cit.aet.artemis.plagiarism.config.PlagiarismEnabled;
 import de.tum.cit.aet.artemis.plagiarism.domain.PlagiarismCase;
-import de.tum.cit.aet.artemis.plagiarism.dto.PlagiarismCaseDTO;
 import de.tum.cit.aet.artemis.plagiarism.dto.PlagiarismCaseDetailDTO;
 import de.tum.cit.aet.artemis.plagiarism.dto.PlagiarismCaseInfoDTO;
 import de.tum.cit.aet.artemis.plagiarism.dto.PlagiarismCaseOverviewDTO;
@@ -91,18 +91,18 @@ public class PlagiarismCaseResource {
     }
 
     /**
-     * Retrieves all plagiarism cases related to a course for the course scores view.
-     * Only include the plagiarism case with student/team and exercise
+     * Retrieves the score-relevant information of all plagiarism cases of the course exercises for the course scores view.
+     * Team cases are resolved to one entry per team member, as in the course score calculation of the server.
      *
      * @param courseId the id of the course
-     * @return all plagiarism cases of the course
+     * @return the student, exercise, verdict and point deduction of the plagiarism cases of the course
      */
     @FeatureUsage(UserFeature.COURSE_SCORES)
     @GetMapping("courses/{courseId}/plagiarism-cases/for-scores")
     @EnforceAtLeastInstructorInCourse
-    public ResponseEntity<List<PlagiarismCaseDTO>> getPlagiarismCasesForCourseScores(@PathVariable long courseId) {
+    public ResponseEntity<List<PlagiarismCaseScoreDTO>> getPlagiarismCasesForCourseScores(@PathVariable long courseId) {
         log.debug("REST request to get all plagiarism cases for instructor in course with id: {}", courseId);
-        var plagiarismCases = plagiarismCaseRepository.findPlagiarismCaseDtoByCourseId(courseId);
+        var plagiarismCases = plagiarismCaseRepository.findScoreInformationByCourseId(courseId);
         return ResponseEntity.ok(plagiarismCases);
     }
 
