@@ -1017,6 +1017,28 @@ class TestRepositoryFilesTest {
     }
 
     @Test
+    @Timeout(value = 10, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
+    void aTestClassWithVeryManyDirectSupertypesReadsEachOfThemOnce() {
+        // Each pending type keeps how far it has read its supertypes, so resolving one of them does not start the others again, which would be quadratic.
+        int count = 20_000;
+        StringBuilder interfaces = new StringBuilder("package de.example;\n\n");
+        StringBuilder header = new StringBuilder("SortingTest implements ");
+        for (int i = 0; i < count; i++) {
+            interfaces.append("interface Wide").append(i).append(" {\n}\n");
+            header.append(i == 0 ? "" : ", ").append("Wide").append(i);
+        }
+        String test = TEST_CLASS.formatted("de.example", "SortingTest").replace("class SortingTest", "class " + header).replace("    void runs()",
+                "    void runs(java.util.Date date)");
+        assertThat((long) interfaces.length()).isLessThan(TestRepositoryFiles.MAX_SOURCE_SIZE);
+        assertThat((long) test.length()).isLessThan(TestRepositoryFiles.MAX_SOURCE_SIZE);
+
+        SandboxState state = evaluate(Map.of("test/de/example/Wide.java", interfaces.toString(), "test/de/example/SortingTest.java", test),
+                new BuildFiles("ext { aresVersion = '2.2.1' }\n", null));
+
+        assertThat(state.status()).isEqualTo(SandboxStatus.CONFIGURED);
+    }
+
+    @Test
     @Timeout(value = 5, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
     void readsAStringFullOfEscapedOrUnclosedInterpolationsQuickly() {
         // Each start of an interpolation is read once, also an escaped one or one that is not closed.
