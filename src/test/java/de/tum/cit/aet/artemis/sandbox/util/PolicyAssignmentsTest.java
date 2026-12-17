@@ -1,13 +1,18 @@
 package de.tum.cit.aet.artemis.sandbox.util;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
 
+import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.TreeMap;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
+import de.tum.cit.aet.artemis.core.exception.BadRequestAlertException;
 import de.tum.cit.aet.artemis.sandbox.dto.SandboxTestStructureDTO;
 
 /**
@@ -235,5 +240,15 @@ class PolicyAssignmentsTest {
 
         // An annotation gives its policy path in normalized form, so the annotation of sorts() names the policy of its class and overrides nothing.
         assertThat(PolicyAssignments.assignedTestsByPolicy(sources)).containsExactly(Map.entry("SecurityPolicy.yaml", List.of("de.example.SortingTest")));
+    }
+
+    @Test
+    void refusesToAssignTheTestCasesOfAClassWhoseSourceIsNoFileOfTheRepository(@TempDir Path repository) {
+        // A plan for a source that is gone would otherwise commit the policy files while the class keeps naming its old policy.
+        PolicyAssignments.TestClass missing = new PolicyAssignments.TestClass("de.example.SortingTest", "test/de/example/SortingTest.java", true, "Stress.yaml", Map.of(), Set.of(),
+                Set.of(), Set.of(), List.of("sorts"), Set.of(), Set.of());
+
+        assertThatExceptionOfType(BadRequestAlertException.class).isThrownBy(() -> PolicyAssignments.assignTestCases(repository, List.of(missing)))
+                .satisfies(exception -> assertThat(exception.getErrorKey()).isEqualTo("sandboxPolicyTestSourceNotRewritable"));
     }
 }
