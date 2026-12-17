@@ -132,6 +132,101 @@ class TestRepositoryCheckoutTest {
     }
 
     @Test
+    @Timeout(value = 10, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
+    void restoresTheAnnotationsOfManyMethodsThatTakeManyMemberTypesQuickly() {
+        // Each method names a member type of its class through the class, so the member types of the class are looked up once for every method; they are read
+        // once for the class, not again for each method.
+        int count = 6_000;
+        StringBuilder test = new StringBuilder("""
+                package de.example;
+
+                import org.junit.jupiter.api.Test;
+
+                import de.tum.cit.ase.ares.api.Policy;
+
+                @de.tum.cit.ase.ares.api.jupiter.Public
+                @Policy(value = "SecurityPolicy.yaml")
+                class SortingTest {
+                """);
+        for (int i = 0; i < count; i++) {
+            test.append("static class V").append(i).append("{}\n");
+            test.append("@Policy(activated=false)@Test void m").append(i).append("(SortingTest.V").append(i).append(" v){}\n");
+        }
+        test.append("}\n");
+        assertThat((long) test.length()).isLessThan(TestRepositoryFiles.MAX_SOURCE_SIZE);
+
+        Map<String, Boolean> states = TestRepositoryFiles.annotationStates(Map.of("test/de/example/SortingTest.java", test.toString()));
+
+        assertThat(states).hasSize(count + 1).containsValue(false).allSatisfy((key, active) -> assertThat(key).doesNotContain(String.valueOf(AresTestCases.UNRESOLVED_TYPE)));
+        assertThat(states.keySet()).anyMatch(key -> key.contains("m5999(") && key.contains("de.example.SortingTest.V5999"));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = { "import java.util.Map.*;|Entry|java.util.Map.Entry", "import java.util.HashMap.*;|Entry|java.util.Map.Entry",
+            "import de.example.Holder.*;|Value|Holder.Value" })
+    void anImportOnDemandOfATypeNamesItsMemberTypesLikeTheirQualifiedName(String spellings) {
+        // A spelling of a parameter type that is only written differently keeps the state of the annotation of its method.
+        String[] parts = spellings.split("\\|");
+        String holder = "package de.example;\n\nclass Holder {\n    static class Value {\n    }\n}\n";
+        String test = """
+                package de.example;
+
+                %s
+                import org.junit.jupiter.api.Test;
+
+                import de.tum.cit.ase.ares.api.Policy;
+
+                @de.tum.cit.ase.ares.api.jupiter.Public
+                @Policy(value = "SecurityPolicy.yaml")
+                class SortingTest {
+                    @Policy(activated = false)
+                    @Test
+                    void sorts(%s value) {
+                    }
+                }
+                """;
+
+        Map<String, Boolean> imported = TestRepositoryFiles.annotationStates(
+                Map.of("test/de/example/SortingTest.java", test.formatted(parts[0], parts[1]), "test/de/example/Holder.java", holder));
+        Map<String, Boolean> qualified = TestRepositoryFiles.annotationStates(
+                Map.of("test/de/example/SortingTest.java", test.formatted("", parts[2]), "test/de/example/Holder.java", holder));
+
+        assertThat(imported).isEqualTo(qualified).containsValue(false);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = { "class SortingTest<T extends Comparable<Payload>> {|void", "class SortingTest {|<T extends Comparable<Payload>> void" })
+    void aTypeThatABoundRefersToIsNoTypeVariable(String headers) {
+        // Payload is the imported type, so the method keeps the state of its annotation however its parameter type is spelt.
+        String[] parts = headers.split("\\|");
+        String payload = "package de.other;\n\npublic class Payload {\n}\n";
+        String test = """
+                package de.example;
+
+                import org.junit.jupiter.api.Test;
+
+                import de.other.Payload;
+                import de.tum.cit.ase.ares.api.Policy;
+
+                @de.tum.cit.ase.ares.api.jupiter.Public
+                @Policy(value = "SecurityPolicy.yaml")
+                %s
+                    @Policy(activated = false)
+                    @Test
+                    %s sorts(%s value) {
+                    }
+                }
+                """;
+
+        Map<String, Boolean> simple = TestRepositoryFiles.annotationStates(
+                Map.of("test/de/example/SortingTest.java", test.formatted(parts[0], parts[1], "Payload"), "test/de/other/Payload.java", payload));
+        Map<String, Boolean> qualified = TestRepositoryFiles.annotationStates(
+                Map.of("test/de/example/SortingTest.java", test.formatted(parts[0], parts[1], "de.other.Payload"), "test/de/other/Payload.java", payload));
+
+        assertThat(simple).isEqualTo(qualified).containsValue(false);
+    }
+
+    @Test
     void reportsThePartsOfAresTheTestsUseBesidesTheSandbox() throws IOException {
         writeBuildFile();
         writeSource(TestRepositoryFiles.POLICY_FILE_NAME, POLICY);
