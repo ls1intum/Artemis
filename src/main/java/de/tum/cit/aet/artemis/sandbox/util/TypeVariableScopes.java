@@ -2,11 +2,13 @@ package de.tum.cit.aet.artemis.sandbox.util;
 
 import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Deque;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.regex.MatchResult;
 import java.util.regex.Matcher;
@@ -27,6 +29,22 @@ record TypeVariableScopes(List<TypeVariableScopes.TypeVariableScope> scopes, int
      *                     in scope (JLS 6.3)
      */
     record TypeVariableScope(int bodyStart, int bodyEnd, Set<String> names, Map<String, String> bounds, boolean topLevel) {
+    }
+
+    // The parents are compared and shown by their content, like the scopes.
+    @Override
+    public boolean equals(Object other) {
+        return other instanceof TypeVariableScopes that && scopes.equals(that.scopes) && Arrays.equals(parents, that.parents);
+    }
+
+    @Override
+    public int hashCode() {
+        return 31 * scopes.hashCode() + Arrays.hashCode(parents);
+    }
+
+    @Override
+    public String toString() {
+        return "TypeVariableScopes[scopes=" + scopes + ", parents=" + Arrays.toString(parents) + "]";
     }
 
     /** The name of a type variable, group 1, followed by its bound or by the separator, which stays unconsumed. */
@@ -93,19 +111,39 @@ record TypeVariableScopes(List<TypeVariableScopes.TypeVariableScope> scopes, int
         int counted = 0;
         for (int type = 0; type < types.size(); type++) {
             for (; counted < types.get(type).start(); counted++) {
-                depth += masked.charAt(counted) == '{' ? 1 : masked.charAt(counted) == '}' ? -1 : 0;
+                depth += depthChange(masked.charAt(counted));
             }
             // The body opens before the next declaration, which a header never contains, so the source is searched once for all bodies.
             int next = type + 1 < types.size() ? types.get(type + 1).start() : masked.length();
-            int body = index.typeBodyBrace(masked, types.get(type).end(), next);
-            String typeParameters = body < 0 ? "" : typeParameterList(masked.substring(types.get(type).end(), body));
-            Set<String> names = typeVariables(typeParameters);
-            if (!names.isEmpty()) {
-                int bodyEnd = index.closingBracket(body);
-                typeVariableScopes.add(new TypeVariableScope(body, bodyEnd < 0 ? masked.length() : bodyEnd, names, typeParameterBounds(typeParameters), depth == 0));
-            }
+            scopeOf(masked, index, types.get(type), next, depth == 0).ifPresent(typeVariableScopes::add);
         }
         return of(typeVariableScopes);
+    }
+
+    /** @return how a character of the masked source changes the brace depth */
+    private static int depthChange(char character) {
+        return switch (character) {
+            case '{' -> 1;
+            case '}' -> -1;
+            default -> 0;
+        };
+    }
+
+    /**
+     * @param type     the match of a type declaration
+     * @param next     where the next type declaration starts, before which the body of this one opens
+     * @param topLevel whether the type is declared on the top level of the file
+     * @return the scope of the type variables the type declares; empty if it declares none
+     */
+    private static Optional<TypeVariableScope> scopeOf(String masked, JavaSourceIndex index, MatchResult type, int next, boolean topLevel) {
+        int body = index.typeBodyBrace(masked, type.end(), next);
+        String typeParameters = body < 0 ? "" : typeParameterList(masked.substring(type.end(), body));
+        Set<String> names = typeVariables(typeParameters);
+        if (names.isEmpty()) {
+            return Optional.empty();
+        }
+        int bodyEnd = index.closingBracket(body);
+        return Optional.of(new TypeVariableScope(body, bodyEnd < 0 ? masked.length() : bodyEnd, names, typeParameterBounds(typeParameters), topLevel));
     }
 
     /**
