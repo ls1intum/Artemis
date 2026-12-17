@@ -36,6 +36,18 @@ image:
 # Optional image pull secrets (list of {name: ...}).
 imagePullSecrets: []
 
+# Stateless diagram rendering for Artemis cores and Hyperion workers. The tag follows image.tag.
+plantuml:
+  replicas: 1
+  repository: ghcr.io/ls1intum/artemis-plantuml
+  resources:
+    requests:
+      cpu: 100m
+      memory: 64Mi
+    limits:
+      cpu: "2"
+      memory: 512Mi
+
 # -----------------------------------------------------------------------------
 # Artemis application nodes ("core" pool)
 # -----------------------------------------------------------------------------
