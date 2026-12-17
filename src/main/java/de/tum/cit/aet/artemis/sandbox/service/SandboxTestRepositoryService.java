@@ -591,13 +591,10 @@ public class SandboxTestRepositoryService {
     }
 
     /**
-     * The map is requested on each use rather than in the constructor, so creating the service never contacts the distributed data provider. Every provider
-     * returns a cheap view of the named map, so there is nothing worth keeping in a field.
-     */
-    /**
      * Records that a change was accepted without a commit, because it wrote only what the files held already, so that a retry of the same request, e.g. after
      * its answer was lost, is answered alike although nothing carries its fingerprint and the branch may have moved on.
      *
+     * @param exercise    the exercise whose tests repository the change was meant for
      * @param fingerprint the fingerprint of the change
      * @param commit      the commit the change was checked against, which holds it
      */
@@ -606,6 +603,7 @@ public class SandboxTestRepositoryService {
     }
 
     /**
+     * @param exercise    the exercise whose tests repository the change was meant for
      * @param fingerprint the fingerprint of a change
      * @return the commit an earlier request of the change was accepted at without a commit, see {@link #recordAcceptedWithoutCommit}; empty if there was none
      */
@@ -613,6 +611,10 @@ public class SandboxTestRepositoryService {
         return Optional.ofNullable(acceptedWithoutCommit().get(exercise.getId() + ":" + fingerprint));
     }
 
+    /**
+     * The map is requested on each use rather than in the constructor, so creating the service never contacts the distributed data provider. Every provider
+     * returns a cheap view of the named map, so there is nothing worth keeping in a field.
+     */
     private DistributedMap<String, String> acceptedWithoutCommit() {
         return distributedDataProvider.getExpiringMap(ACCEPTED_WITHOUT_COMMIT_MAP, PENDING_PROCESSING_TIME_TO_LIVE);
     }
