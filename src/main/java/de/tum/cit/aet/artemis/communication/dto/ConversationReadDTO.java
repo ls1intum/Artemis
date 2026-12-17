@@ -13,6 +13,6 @@ import com.fasterxml.jackson.annotation.JsonInclude;
 public record ConversationReadDTO(List<Long> conversationIds) {
 
     public ConversationReadDTO {
-        conversationIds = conversationIds == null ? List.of() : List.copyOf(conversationIds);
+        conversationIds = List.copyOf(conversationIds);
     }
 }

@@ -4,6 +4,7 @@ import static de.tum.cit.aet.artemis.communication.web.CommunicationWebsocketTop
 import static de.tum.cit.aet.artemis.communication.web.CommunicationWebsocketTopics.CONVERSATION_READ;
 import static de.tum.cit.aet.artemis.core.config.Constants.PROFILE_CORE;
 
+import java.time.ZoneId;
 import java.time.ZonedDateTime;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -257,7 +258,7 @@ public class ConversationService {
      * @param requestingUser the user that read the conversation
      */
     public void markAsRead(long courseId, Long conversationId, User requestingUser) {
-        conversationParticipantRepository.updateLastRead(requestingUser.getId(), conversationId, ZonedDateTime.now());
+        conversationParticipantRepository.updateLastRead(requestingUser.getId(), conversationId, ZonedDateTime.now(ZoneId.systemDefault()));
         sendConversationsRead(courseId, requestingUser, List.of(conversationId));
     }
 
