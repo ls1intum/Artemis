@@ -205,7 +205,9 @@ Instead, it **notifies students of significant similarities** detected between t
 The CPC initiates plagiarism checks every night for all onboarded exercises, processing all the latest submissions for each exercise.
 If a significant similarity is detected, the CPC creates or updates a significant similarity plagiarism case for that submission.
 It is a special form of plagiarism case, which is marked as a warning and presents a gentle message about detected similarity.
-If a submission does not include significant similarity, the CPC removes any associated existing significant similarity plagiarism case.
+If a submission does not include significant similarity, the CPC removes any associated existing significant similarity plagiarism case, together with its notification.
+A case with a verdict is kept, even when the student submits a different solution afterwards, because the verdict counts towards the student's score.
+If the check of an exercise fails, for example because too few submissions are long enough, the CPC keeps the cases of that exercise as the last successful check left them.
 Subsequently, the student analyzes the feedback received and, if the submission period is still open, can submit a new solution.
 If the submission period has ended, the student can either dispute the plagiarism case or choose to take no action.
 Eventually, the instructor makes a decision about accusing the student of plagiarism and about any further steps.
@@ -243,6 +245,7 @@ Responding to a significant similarity plagiarism case that persisted after the 
 Instructors can configure various aspects of the CPC for each exercise. The following list describes all configuration options:
 
 * **Instructors can enable the CPC.** - Instructor can turn the CPC on and off for a particular exercise. Default: `OFF`.
+  The CPC is not available for team exercises, because its plagiarism cases concern individual students. For a team exercise, the form shows a hint instead of these options, and the CPC skips it. A manual plagiarism check shows similar team submissions, but they cannot be confirmed as plagiarism cases.
 * **Instructors can enable the post-due date checks.** - Instructor can configure the CPC to test the exercise one more time the night after the exercise due date. This allows to test submissions posted shortly before the due date. Default: `OFF`.
 * **Instructors can set the response period for the significant similarity plagiarism case.** - Instructor can specify for how long after the exercise due date a student will be able to submit a complaint. Default: `7 days`. Min: `7 days`.
 * **Instructors can set the similarity threshold.** - Instructor can specify the similarity threshold for the plagiarism check performed by the CPC. Optimal value for this parameter depends on an individual exercise. Similarity above the threshold does not implicate plagiarism. Default: `90%`.
