@@ -981,6 +981,89 @@ class SandboxPolicySuggestionLoopServiceTest {
         assertThat(first.find(exercise)).contains(ended);
     }
 
+    @Test
+    void aStartThatTakesTheSlotWhileARefusedStartGivesItBackKeepsTheEndedApplication() throws Exception {
+        theSuggestionsAre(suggestion(PolicySuggestionState.SUCCEEDED, 0, null));
+        SandboxPolicySuggestionLoopDTO ended = service(Runnable::run).start(exercise, COURSE_ID, user, 3);
+        DistributedMap<String, String> loops = spy(
+                distributedDataProvider.<String, String>getExpiringMap("sandboxPolicySuggestionLoops", SandboxPolicySuggestionLoopService.TIME_TO_LIVE));
+        distributedDataProvider = spy(distributedDataProvider);
+        doReturn(loops).when(distributedDataProvider).getExpiringMap(eq("sandboxPolicySuggestionLoops"), any());
+        CountDownLatch firstGivesBack = new CountDownLatch(1);
+        CountDownLatch secondReady = new CountDownLatch(1);
+        CountDownLatch firstEnded = new CountDownLatch(1);
+        SandboxPolicySuggestionLoopService first = service(_ -> {
+            throw new TaskRejectedException("The queue is full");
+        });
+        // The second start, if it takes the slot, waits for a worker until the first start has ended, which the executor then refuses.
+        SandboxPolicySuggestionLoopService second = service(_ -> {
+            secondReady.countDown();
+            awaitLatch(firstEnded);
+            throw new TaskRejectedException("The queue is full");
+        });
+        Thread[] firstThread = new Thread[1];
+        int[] firstReplacements = { 0 };
+        // The first start pauses while it gives the slot back, after it took the slot by its first replacement, until the second start has tried to take it.
+        Answer<Object> pauseFirst = invocation -> {
+            boolean removal = "remove".equals(invocation.getMethod().getName());
+            boolean givingBack = Thread.currentThread() == firstThread[0] && firstGivesBack.getCount() > 0 && (removal || ++firstReplacements[0] > 1);
+            if (!givingBack) {
+                return invocation.callRealMethod();
+            }
+            Object changed = removal ? invocation.callRealMethod() : null;
+            firstGivesBack.countDown();
+            awaitLatch(secondReady);
+            return removal ? changed : invocation.callRealMethod();
+        };
+        doAnswer(pauseFirst).when(loops).remove(eq(String.valueOf(EXERCISE_ID)), any());
+        doAnswer(pauseFirst).when(loops).replace(eq(String.valueOf(EXERCISE_ID)), any(), any());
+        firstThread[0] = Thread.ofVirtual().start(() -> {
+            try {
+                first.start(exercise, COURSE_ID, user, 3);
+            }
+            catch (RuntimeException e) {
+                // Refused, as expected.
+            }
+            finally {
+                firstEnded.countDown();
+            }
+        });
+        assertThat(firstGivesBack.await(10, TimeUnit.SECONDS)).isTrue();
+        Thread secondThread = Thread.ofVirtual().start(() -> {
+            try {
+                second.start(exercise, COURSE_ID, user, 3);
+            }
+            catch (RuntimeException e) {
+                // Refused, either because the slot was taken or because no worker was free.
+            }
+            finally {
+                secondReady.countDown();
+            }
+        });
+        firstThread[0].join(Duration.ofSeconds(10));
+        secondThread.join(Duration.ofSeconds(10));
+
+        // Neither start got a worker, so the rounds and saved commits of the ended application stay.
+        assertThat(first.find(exercise)).contains(ended);
+    }
+
+    @Test
+    void anAdmittedStartDoesNotKeepTheExpiryOfTheEndedApplicationItReplaces() throws Exception {
+        theSuggestionsAre(suggestion(PolicySuggestionState.SUCCEEDED, 0, null));
+        service(Runnable::run).start(exercise, COURSE_ID, user, 3);
+        // The ended application has almost no time left, less than the worker of the next start needs to store its state for the first time.
+        DistributedMap<String, String> loops = distributedDataProvider.getExpiringMap("sandboxPolicySuggestionLoops", SandboxPolicySuggestionLoopService.TIME_TO_LIVE);
+        String key = String.valueOf(EXERCISE_ID);
+        loops.put(key, loops.get(key), Duration.ofMillis(300));
+        SandboxPolicySuggestionLoopService service = service(queued::add);
+
+        service.start(exercise, COURSE_ID, user, 3);
+        Thread.sleep(700);
+
+        // The queued application still has its slot when its worker starts.
+        assertThat(service.find(exercise)).hasValueSatisfying(loop -> assertThat(loop.state()).isEqualTo(PolicySuggestionLoopState.RUNNING));
+    }
+
     private static void awaitLatch(CountDownLatch latch) {
         try {
             assertThat(latch.await(10, TimeUnit.SECONDS)).isTrue();

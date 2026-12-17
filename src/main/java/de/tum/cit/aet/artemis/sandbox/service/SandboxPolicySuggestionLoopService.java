@@ -292,6 +292,11 @@ public class SandboxPolicySuggestionLoopService {
         if (running || !loops.replace(key, previous, claimed)) {
             throw new ConflictException("An automatic application of policy suggestions is already running for this exercise.", ENTITY_NAME, "sandboxSuggestionLoopRunning");
         }
+        // A replacement keeps the expiry of the ended application, which may come before the worker first stores its state, so the new one gets its own. If the
+        // entry expired in between, the slot is free and is taken anew.
+        if (!loops.refreshTimeToLive(key, TIME_TO_LIVE) && loops.putIfAbsent(key, claimed, TIME_TO_LIVE) != null) {
+            throw new ConflictException("An automatic application of policy suggestions is already running for this exercise.", ENTITY_NAME, "sandboxSuggestionLoopRunning");
+        }
         return new Claim(claimed, previous);
     }
 
@@ -313,19 +318,21 @@ public class SandboxPolicySuggestionLoopService {
      */
     private void giveBack(String key, Claim claim, ZonedDateTime startedAt) {
         DistributedMap<String, String> loops = loops();
-        boolean givenBack = false;
-        for (int attempt = 0; attempt < 10 && !givenBack; attempt++) {
+        // The rest of the lifetime of the application this start replaced; none if there was none or if its time is up.
+        Optional<Duration> rest = Optional.ofNullable(claim.replaced()).flatMap(this::read)
+                .map(previous -> Duration.between(ZonedDateTime.now(clock), previous.updatedAt().plus(TIME_TO_LIVE))).filter(Duration::isPositive);
+        for (int attempt = 0; attempt < 10; attempt++) {
             String current = loops.get(key);
             if (current == null || read(current).filter(loop -> loop.startedAt().isEqual(startedAt)).isEmpty()) {
                 return;
             }
-            givenBack = loops.remove(key, current);
+            // The application before is put back in the same step that removes this one, so that another start never finds the slot empty in between and
+            // takes it without that application.
+            if (rest.isPresent() ? loops.replace(key, current, claim.replaced()) : loops.remove(key, current)) {
+                rest.ifPresent(lifetime -> loops.refreshTimeToLive(key, lifetime));
+                return;
+            }
         }
-        if (!givenBack || claim.replaced() == null) {
-            return;
-        }
-        read(claim.replaced()).map(previous -> Duration.between(ZonedDateTime.now(clock), previous.updatedAt().plus(TIME_TO_LIVE))).filter(Duration::isPositive)
-                .ifPresent(rest -> loops.putIfAbsent(key, claim.replaced(), rest));
     }
 
     /**
