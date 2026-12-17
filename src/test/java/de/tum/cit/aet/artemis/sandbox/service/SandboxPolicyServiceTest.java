@@ -363,7 +363,8 @@ class SandboxPolicyServiceTest {
     }
 
     private FileMode pushedMode(String path) throws IOException {
-        try (var repository = new FileRepositoryBuilder().setGitDir(testsRemote.toFile()).setBare().build(); RevWalk revWalk = new RevWalk(repository);
+        try (var repository = new FileRepositoryBuilder().setGitDir(testsRemote.toFile()).setBare().build();
+                RevWalk revWalk = new RevWalk(repository);
                 TreeWalk treeWalk = TreeWalk.forPath(repository, path, revWalk.parseCommit(repository.resolve("refs/heads/main")).getTree())) {
             return treeWalk.getFileMode(0);
         }
