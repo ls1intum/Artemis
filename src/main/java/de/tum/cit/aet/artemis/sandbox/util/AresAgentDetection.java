@@ -538,28 +538,40 @@ public final class AresAgentDetection {
      * @param strings for each character of the build file whether it belongs to a string
      */
     private static boolean runsConditionally(String code, boolean[] strings, GradleBraces braces, int offset) {
+        return runsConditionally(code, strings, braces, offset, new HashMap<>());
+    }
+
+    /**
+     * Like {@link #runsConditionally(String, boolean[], GradleBraces, int)}, for many calls on the same lines.
+     *
+     * @param conditionStarts for each start of a line read so far, where its statement starts together with a condition on the lines before, see
+     *                            {@link #conditionStart}
+     */
+    private static boolean runsConditionally(String code, boolean[] strings, GradleBraces braces, int offset, Map<Integer, Integer> conditionStarts) {
         if (braces.around(offset).stream().anyMatch(brace -> isConditionalBlock(GradleBraces.blockOpener(code, strings, brace)))) {
             return true;
         }
-        return hasConditionInStatement(code, strings, conditionStart(code, strings, code.lastIndexOf('\n', offset - 1) + 1), offset);
+        int lineStart = code.lastIndexOf('\n', offset - 1) + 1;
+        return hasConditionInStatement(code, strings, conditionStarts.computeIfAbsent(lineStart, start -> conditionStart(code, strings, start)), offset);
     }
 
     /**
      * Whether the statement before the offset, read from the start, has a condition: the code outside strings after the last semicolon or brace up to the
-     * offset, e.g. {@code useAres ? } or {@code if (ares) }.
+     * offset, e.g. {@code useAres ? } or {@code if (ares) }. Only that part is read, backwards from the offset, so many statements on one line are each read
+     * once. A statement longer than {@link #MAX_STATEMENT_LENGTH} counts as one with a condition, which can only make the detection miss an agent.
      */
     private static boolean hasConditionInStatement(String code, boolean[] strings, int start, int offset) {
+        int from = offset;
+        while (from > start && (strings[from - 1] || ";{}".indexOf(code.charAt(from - 1)) < 0)) {
+            if (offset - from >= MAX_STATEMENT_LENGTH) {
+                return true;
+            }
+            from--;
+        }
         StringBuilder statement = new StringBuilder();
-        for (int index = start; index < offset; index++) {
-            char character = code.charAt(index);
-            if (strings[index]) {
-                continue;
-            }
-            if (character == ';' || character == '{' || character == '}') {
-                statement.setLength(0);
-            }
-            else {
-                statement.append(character);
+        for (int index = from; index < offset; index++) {
+            if (!strings[index]) {
+                statement.append(code.charAt(index));
             }
         }
         return GRADLE_CONDITION.matcher(statement).find();
@@ -889,6 +901,7 @@ public final class AresAgentDetection {
         Set<String> values = new HashSet<>();
         boolean certain = false;
         int occurrences = 0;
+        Map<Integer, Integer> conditionStarts = new HashMap<>();
         while (identifier.find()) {
             if (!identifier.group().equals(name)) {
                 continue;
@@ -910,7 +923,7 @@ public final class AresAgentDetection {
             if (!strings[identifier.start()] && EMPTY_COLLECTION.matcher(statement).matches()) {
                 // An empty file collection, e.g. "def agentJar = files()", only gets its content from the next statements, and one assigned after the setup
                 // empties the alias again. Under a condition or in a closure, it may or may not empty it, which leaves the file open.
-                if (braces.innermostAt(identifier.start()) >= 0 || runsConditionally(code, strings, braces, identifier.start())) {
+                if (braces.innermostAt(identifier.start()) >= 0 || runsConditionally(code, strings, braces, identifier.start(), conditionStarts)) {
                     return Optional.empty();
                 }
                 certain = false;
@@ -921,7 +934,9 @@ public final class AresAgentDetection {
                 // Only a value given on the top level of the build file certainly sets the file: one under a condition, e.g. in if (false) { ... }, or in a
                 // closure or method, which may never be called, may leave it empty, and text in a string, e.g. in '''...''', sets nothing. A string still
                 // counts above, since an interpolation in it runs code that may give another value.
-                certain |= !strings[identifier.start()] && braces.innermostAt(identifier.start()) < 0 && !runsConditionally(code, strings, braces, identifier.start());
+                // Once a value is certain, the conditions of further ones need no reading until the variable is emptied again.
+                certain = certain || (!strings[identifier.start()] && braces.innermostAt(identifier.start()) < 0
+                        && !runsConditionally(code, strings, braces, identifier.start(), conditionStarts));
             }
         }
         return Optional.of(new AliasValues(values, certain));
