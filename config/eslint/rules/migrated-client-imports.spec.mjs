@@ -8,6 +8,8 @@ const otherMigratedFiles = [
     'src/main/webapp/app/exam/overview/exam-navigation-sidebar/exam-navigation-sidebar.component.ts',
 ];
 const bannedImports = [
+    'import { UMLDiagramType } from "@tumaet/apollon";',
+    'import { getAssessmentNameForArtemis } from "@tumaet/apollon";',
     'import * as dependency from "primeng";',
     'import * as dependency from "primeng/button";',
     'import * as dependency from "primeng/select/internal";',
@@ -49,6 +51,9 @@ const allowedIconImports = [
     'import { FaIconComponent } from "@fortawesome/angular-fontawesome";',
 ];
 const publicImports = [
+    'import { UMLDiagramType, getAssessmentNameForArtemis } from "@tumaet/apollon/model";',
+    'import type { UMLDiagramType } from "@tumaet/apollon";',
+    'import { ApollonEditor } from "@tumaet/apollon";',
     'import { TumAetUiChipComponent } from "@tumaet/ui-angular/chip";',
     'import { Component } from "@angular/core";',
     'import dayjs from "dayjs/esm";',
