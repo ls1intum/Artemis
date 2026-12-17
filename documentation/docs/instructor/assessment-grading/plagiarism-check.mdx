@@ -81,7 +81,7 @@ The user can use different actions to run a plagiarism check, inspect the result
 
 2. Rerun plagiarism detection: The user can rerun the plagiarism check by executing this action. It can be helpful to check for plagiarism using the different settings as described in section Settings.
 
-3. Clean up: The user can clean up the latest plagiarism check results for the selected exercise. It helps to keep the database slim and safe storage capacity. Moreover, it should improve the overall system performance. To execute the clean-up action, the user must approve it by clicking ok on the dialog, as this action deletes all potentially approved or denied plagiarism cases.
+3. Clean up: The user can clean up the latest plagiarism check results for the selected exercise. It helps to keep the database slim and safe storage capacity. Moreover, it should improve the overall system performance. To execute the clean-up action, the user must approve it by clicking ok on the dialog, as this action deletes all plagiarism comparisons and check results of the exercise, including the comparisons shown in existing plagiarism cases. The cases themselves, their messages and verdicts are kept.
 
 <Image src={cleanUpImg} alt={"clean-up-dialog"} size={ImageSize.medium} />
 
@@ -178,7 +178,7 @@ We visualized the process in the following diagram.
 
     Notified students see the programming submissions of the case in the state that was compared by the check, even if a repository changed afterwards. For checks that did not store the compared commit, the last commit submitted before the check was created is shown. Tutors and instructors see the current state of the repository.
 
-6. Make a final verdict by selecting one of 4 available options. The final verdict must be approved by clicking 'Confirm' in the dialog.
+6. Make a final verdict by selecting one of 4 available options. The final verdict must be approved by clicking 'Confirm' in the dialog. A verdict is only possible after the student was notified, and it cannot be changed afterwards. Once a verdict exists, the notification can no longer be deleted.
 
     a. No plagiarism. The instructor can deem the accusation invalid and resolve the plagiarism case.
 
