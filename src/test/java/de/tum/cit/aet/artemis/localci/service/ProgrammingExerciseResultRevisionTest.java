@@ -231,6 +231,22 @@ class ProgrammingExerciseResultRevisionTest {
     }
 
     @org.junit.jupiter.api.Test
+    void replayComparesTheRevisionsAlsoIfTheExerciseWasReleasedMeanwhile() {
+        when(exercises.findByIdElseThrow(1L)).thenReturn(stale);
+        try (var writer = saves.reserveWrite(1L)) {
+            service.extractTestCasesFromResultAndBroadcastUpdates(result("old-solution", "old-tests", "oldTest"), stale);
+            writer.verify();
+        }
+        stale.setReleaseDate(ZonedDateTime.now().minusMinutes(1));
+
+        service.replaySkippedTestCaseDiscovery(1L);
+
+        assertThat(generated.isActive()).isTrue();
+        assertThat(old.isActive()).isFalse();
+        verify(cases, never()).saveAll(any());
+    }
+
+    @org.junit.jupiter.api.Test
     void aSupersededResultIsNotKeptForReplay() {
         when(exercises.findByIdElseThrow(1L)).thenReturn(stale);
         service.extractTestCasesFromResultAndBroadcastUpdates(result("old-solution", "old-tests", "oldTest"), stale);

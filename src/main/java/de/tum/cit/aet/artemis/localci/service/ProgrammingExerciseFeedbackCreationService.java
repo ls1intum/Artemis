@@ -430,41 +430,49 @@ public class ProgrammingExerciseFeedbackCreationService {
         if (mutationApi.filter(HyperionExerciseMutationApi::isCoordinationEnabled).isPresent() && buildResult instanceof BuildResult localResult
                 && (exercise.getReleaseDate() == null || exercise.getReleaseDate().isAfter(ZonedDateTime.now()))
                 && !programmingExerciseRepository.existsByIdAndExerciseGroupIsNotNull(exercise.getId())) {
-            if (StringUtils.isBlank(buildResult.assignmentRepoCommitHash()) || StringUtils.isBlank(buildResult.testsRepoCommitHash())) {
-                return;
-            }
-            boolean synchronizationBuildSuccessful = Integer.valueOf(0).equals(localResult.buildScriptExitCode())
-                    && localResult.jobs().stream().anyMatch(job -> !job.successfulTests().isEmpty()) && localResult.jobs().stream().allMatch(job -> job.failedTests().isEmpty());
-            AtomicBoolean revisionsChecked = new AtomicBoolean();
-            boolean synchronizedCases = mutationApi.get().synchronizeTestCases(exercise.getId(), buildResult.assignmentRepoCommitHash(), buildResult.testsRepoCommitHash(),
-                    synchronizationBuildSuccessful, () -> {
-                        revisionsChecked.set(true);
-                        ProgrammingExercise current = programmingExerciseRepository.findByIdWithTemplateAndSolutionParticipationElseThrow(exercise.getId());
-                        String configuredBranch = buildConfigs.getProgrammingExerciseBuildConfigElseThrow(exercise.getId()).getBranch();
-                        String branch = StringUtils.isBlank(configuredBranch) ? defaultBranch : configuredBranch;
-                        if (!buildResult.assignmentRepoCommitHash().equals(gitService.getLastCommitHash(current.getRepositoryURI(RepositoryType.SOLUTION), branch))
-                                || !buildResult.testsRepoCommitHash().equals(gitService.getLastCommitHash(current.getRepositoryURI(RepositoryType.TESTS), branch))) {
-                            return false;
-                        }
-                        extractCurrentTestCases(buildResult, current);
-                        return true;
-                    });
-            if (!synchronizedCases) {
-                log.info("Skipped canonical test discovery for exercise {}: the draft is being saved or the build revisions are superseded; the result is still graded",
-                        exercise.getId());
-                if (!revisionsChecked.get()) {
-                    // A save held the boundary, so the revisions were not even compared. The writer that releases it replays the discovery. A writer clears
-                    // the boundary before it replays, so if the boundary is free once the result is kept, the writer may have replayed before; then this
-                    // call replays it itself.
-                    retainSkippedDiscovery(exercise.getId(), localResult);
-                    if (!mutationApi.get().isSaveInProgress(exercise.getId())) {
-                        replaySkippedTestCaseDiscovery(exercise.getId());
-                    }
-                }
-            }
+            synchronizeCurrentTestCases(localResult, exercise);
             return;
         }
         extractCurrentTestCases(buildResult, exercise);
+    }
+
+    /**
+     * Discovers the test cases of a build result under the coordination of the live-save boundary, and only if both of its revisions are the current heads.
+     * A result whose discovery a held boundary skipped is kept for a replay, see {@link #replaySkippedTestCaseDiscovery}.
+     */
+    private void synchronizeCurrentTestCases(BuildResult buildResult, ProgrammingExercise exercise) {
+        if (StringUtils.isBlank(buildResult.assignmentRepoCommitHash()) || StringUtils.isBlank(buildResult.testsRepoCommitHash())) {
+            return;
+        }
+        boolean synchronizationBuildSuccessful = Integer.valueOf(0).equals(buildResult.buildScriptExitCode())
+                && buildResult.jobs().stream().anyMatch(job -> !job.successfulTests().isEmpty()) && buildResult.jobs().stream().allMatch(job -> job.failedTests().isEmpty());
+        AtomicBoolean revisionsChecked = new AtomicBoolean();
+        boolean synchronizedCases = mutationApi.get().synchronizeTestCases(exercise.getId(), buildResult.assignmentRepoCommitHash(), buildResult.testsRepoCommitHash(),
+                synchronizationBuildSuccessful, () -> {
+                    revisionsChecked.set(true);
+                    ProgrammingExercise current = programmingExerciseRepository.findByIdWithTemplateAndSolutionParticipationElseThrow(exercise.getId());
+                    String configuredBranch = buildConfigs.getProgrammingExerciseBuildConfigElseThrow(exercise.getId()).getBranch();
+                    String branch = StringUtils.isBlank(configuredBranch) ? defaultBranch : configuredBranch;
+                    if (!buildResult.assignmentRepoCommitHash().equals(gitService.getLastCommitHash(current.getRepositoryURI(RepositoryType.SOLUTION), branch))
+                            || !buildResult.testsRepoCommitHash().equals(gitService.getLastCommitHash(current.getRepositoryURI(RepositoryType.TESTS), branch))) {
+                        return false;
+                    }
+                    extractCurrentTestCases(buildResult, current);
+                    return true;
+                });
+        if (!synchronizedCases) {
+            log.info("Skipped canonical test discovery for exercise {}: the draft is being saved or the build revisions are superseded; the result is still graded",
+                    exercise.getId());
+            if (!revisionsChecked.get()) {
+                // A save held the boundary, so the revisions were not even compared. The writer that releases it replays the discovery. A writer clears
+                // the boundary before it replays, so if the boundary is free once the result is kept, the writer may have replayed before; then this
+                // call replays it itself.
+                retainSkippedDiscovery(exercise.getId(), buildResult);
+                if (!mutationApi.get().isSaveInProgress(exercise.getId())) {
+                    replaySkippedTestCaseDiscovery(exercise.getId());
+                }
+            }
+        }
     }
 
     /**
@@ -492,7 +500,8 @@ public class ProgrammingExerciseFeedbackCreationService {
             if (exercise == null) {
                 exercise = programmingExerciseRepository.findByIdElseThrow(exerciseId);
             }
-            extractTestCasesFromResultAndBroadcastUpdates(skipped, exercise);
+            // Always compare the revisions, also if the exercise was released meanwhile, since the result was kept before.
+            synchronizeCurrentTestCases(skipped, exercise);
         }
     }
 

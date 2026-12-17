@@ -10,6 +10,7 @@ import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.doThrow;
@@ -1806,6 +1807,7 @@ class SandboxActivationServiceTest {
         verify(localVCPushProcessingService, never()).processNewPushWithoutVersion(anyString(), any(Repository.class), any());
 
         // Once the version can be created, the retry creates it and then starts the builds.
+        clearInvocations(localVCPushProcessingService);
         doNothing().when(localVCPushProcessingService).createExerciseVersionOfPush(anyString(), any(Repository.class), any());
         processingSchedulesTheBuilds();
         activationService.deactivate(exercise, user);
