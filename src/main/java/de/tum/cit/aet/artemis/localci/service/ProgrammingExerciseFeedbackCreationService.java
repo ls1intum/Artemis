@@ -30,6 +30,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.context.annotation.Profile;
+import org.springframework.context.event.EventListener;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 
@@ -48,6 +49,7 @@ import de.tum.cit.aet.artemis.core.config.StaticCodeAnalysisConfigurer;
 import de.tum.cit.aet.artemis.core.service.distributed.api.DistributedDataProvider;
 import de.tum.cit.aet.artemis.core.service.distributed.api.map.DistributedMap;
 import de.tum.cit.aet.artemis.hyperion.api.HyperionExerciseMutationApi;
+import de.tum.cit.aet.artemis.hyperion.api.dtos.ExerciseSaveReleasedEvent;
 import de.tum.cit.aet.artemis.localvc.service.GitService;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExerciseTestCase;
@@ -488,20 +490,33 @@ public class ProgrammingExerciseFeedbackCreationService {
         String prefix = exerciseId + "/";
         DistributedMap<String, BuildResult> skippedDiscoveries = skippedDiscoveries();
         ProgrammingExercise exercise = null;
-        for (String key : skippedDiscoveries.keySet()) {
-            if (!key.startsWith(prefix)) {
-                continue;
-            }
+        List<String> keys = skippedDiscoveries.keySet().stream().filter(key -> key.startsWith(prefix)).toList();
+        for (String key : keys) {
             BuildResult skipped = skippedDiscoveries.remove(key);
-            if (skipped == null) {
-                // Another node replays it.
-                continue;
+            // Without a result, another node replays it.
+            if (skipped != null) {
+                if (exercise == null) {
+                    exercise = programmingExerciseRepository.findByIdElseThrow(exerciseId);
+                }
+                // Always compare the revisions, also if the exercise was released meanwhile, since the result was kept before.
+                synchronizeCurrentTestCases(skipped, exercise);
             }
-            if (exercise == null) {
-                exercise = programmingExerciseRepository.findByIdElseThrow(exerciseId);
-            }
-            // Always compare the revisions, also if the exercise was released meanwhile, since the result was kept before.
-            synchronizeCurrentTestCases(skipped, exercise);
+        }
+    }
+
+    /**
+     * Replays the skipped discovery once any writer released the live-save boundary, also one that registered no replay itself, e.g. a timeline update that
+     * claimed the boundary after a rejected sandbox save released it. A failure is logged, so that it does not fail the release.
+     *
+     * @param event the release of the boundary
+     */
+    @EventListener
+    public void replaySkippedTestCaseDiscoveryAfterRelease(ExerciseSaveReleasedEvent event) {
+        try {
+            replaySkippedTestCaseDiscovery(event.exerciseId());
+        }
+        catch (RuntimeException e) {
+            log.warn("Could not replay the skipped test case discovery of exercise {}", event.exerciseId(), e);
         }
     }
 
