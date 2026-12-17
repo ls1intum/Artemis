@@ -394,7 +394,7 @@ describe('BonusComponent', () => {
 
     it('should load without source grading scales when the search finds none and the server omits resultsOnPage', () => {
         findBonusForExamSpy.mockReturnValue(throwError(() => ({ status: 404 })));
-        findWithBonusSpy.mockReturnValue(of({ body: {} } as HttpResponse<SearchResult<GradingScaleDTO>>));
+        findWithBonusSpy.mockReturnValue(of({} as SearchResultPageDTOGradingScale));
         const sortGradeStepsSpy = vi.spyOn(gradingService, 'sortGradeSteps');
 
         component.ngOnInit();
