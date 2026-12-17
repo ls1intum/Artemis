@@ -374,7 +374,8 @@ final class AresPolicyAnnotations {
         String masked = mask(source);
         // A single-type import of a type named de, e.g. import example.de;, shadows the package in the whole file (JLS 6.4.1), like a single-static import of
         // such a member type. Annotations are read as whitespace, so an annotated type variable, e.g. <@Marker de>, counts too.
-        return singleTypeImports(masked).stream().anyMatch(imported -> imported.equals("de") || imported.endsWith(".de"))
+        // The source is also read with its annotations, since removing them as uses would remove an annotation type declared as @interface de, too.
+        return singleTypeImports(masked).stream().anyMatch(imported -> imported.equals("de") || imported.endsWith(".de")) || TYPE_NAMED_DE.matcher(masked).find()
                 || TYPE_NAMED_DE.matcher(AresTestCases.withoutAnnotations(masked)).find();
     }
 
