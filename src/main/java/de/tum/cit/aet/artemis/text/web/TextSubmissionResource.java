@@ -392,7 +392,7 @@ public class TextSubmissionResource extends AbstractSubmissionResource {
 
         var afterDueDate = exerciseDateService.isAfterDueDate(participation);
         if (!afterDueDate) {
-            throw new AccessForbiddenException("The submission period for this exercise is over.");
+            throw new AccessForbiddenException("The submission period for this exercise is not over yet.");
         }
     }
 
