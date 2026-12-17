@@ -12,7 +12,7 @@ import { ExerciseCategory } from 'app/exercise/shared/entities/exercise/exercise
 import dayjs from 'dayjs/esm';
 import { Router } from '@angular/router';
 import { MockRouter } from 'test/helpers/mocks/mock-router';
-import { UMLDiagramType } from '@tumaet/apollon';
+import { UMLDiagramType } from '@tumaet/apollon/model';
 import { provideHttpClient } from '@angular/common/http';
 
 describe('ModelingExercise Service', () => {

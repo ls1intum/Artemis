@@ -23,7 +23,7 @@ import { faCheckDouble } from '@fortawesome/free-solid-svg-icons/faCheckDouble';
 import { faFileUpload } from '@fortawesome/free-solid-svg-icons/faFileUpload';
 import { faKeyboard } from '@fortawesome/free-solid-svg-icons/faKeyboard';
 import { faProjectDiagram } from '@fortawesome/free-solid-svg-icons/faProjectDiagram';
-import { UMLDiagramType } from '@tumaet/apollon';
+import { UMLDiagramType } from '@tumaet/apollon/model';
 import { provideRouter } from '@angular/router';
 import { StudentExam } from 'app/exam/shared/entities/student-exam.model';
 import { TextSubmission } from 'app/text/shared/entities/text-submission.model';
