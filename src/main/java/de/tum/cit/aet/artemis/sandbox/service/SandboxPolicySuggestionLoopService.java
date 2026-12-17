@@ -678,7 +678,7 @@ public class SandboxPolicySuggestionLoopService {
             try {
                 thread.join();
             }
-            catch (InterruptedException e) {
+            catch (InterruptedException e) { // NOSONAR java:S2142 - reviewed, the interruption is restored below once the thread has ended
                 interrupted = true;
             }
         }
