@@ -15,6 +15,8 @@ import java.util.Set;
 import java.util.TreeMap;
 import java.util.stream.Collectors;
 
+import org.jspecify.annotations.Nullable;
+
 import de.tum.cit.aet.artemis.sandbox.domain.UnsupportedReasonType;
 
 /**
@@ -306,26 +308,34 @@ final class AresTestInheritance {
             onPath.add(start.qualifiedName());
             while (!pending.isEmpty()) {
                 PendingType current = pending.peek();
-                Optional<AresTestSources.TypeDeclaration> unresolved = Optional.empty();
-                boolean cycle = false;
-                while (unresolved.isEmpty() && !cycle && current.supertypes().hasNext()) {
-                    Optional<String> supertype = current.supertypes().next().stream().filter(types::containsKey).findFirst();
-                    if (supertype.isEmpty() || resolved.containsKey(supertype.get())) {
-                        continue;
-                    }
-                    cycle = onPath.contains(supertype.get());
-                    unresolved = cycle ? Optional.empty() : Optional.of(types.get(supertype.get()));
-                }
-                if (unresolved.isPresent()) {
-                    pending.push(new PendingType(unresolved.get(), unresolved.get().supertypes().iterator()));
-                    onPath.add(unresolved.get().qualifiedName());
+                String next = nextUnresolvedSupertype(current);
+                if (next != null && !onPath.contains(next)) {
+                    AresTestSources.TypeDeclaration supertype = types.get(next);
+                    pending.push(new PendingType(supertype, supertype.supertypes().iterator()));
+                    onPath.add(next);
                     continue;
                 }
-                resolved.put(current.type().qualifiedName(), cycle ? Optional.empty() : combine(current.type()));
+                // A supertype on the path is a cycle, whose member types are unknown.
+                resolved.put(current.type().qualifiedName(), next != null ? Optional.empty() : combine(current.type()));
                 pending.pop();
                 onPath.remove(current.type().qualifiedName());
             }
             return resolved.get(start.qualifiedName());
+        }
+
+        /**
+         * Reads the supertypes of a pending type on to the next one of the repository that is not resolved yet.
+         *
+         * @return its qualified name; null if every supertype is read
+         */
+        private @Nullable String nextUnresolvedSupertype(PendingType current) {
+            while (current.supertypes().hasNext()) {
+                Optional<String> supertype = current.supertypes().next().stream().filter(types::containsKey).findFirst();
+                if (supertype.isPresent() && !resolved.containsKey(supertype.get())) {
+                    return supertype.get();
+                }
+            }
+            return null;
         }
 
         /**
@@ -356,42 +366,52 @@ final class AresTestInheritance {
             heights.put(type.qualifiedName(), height);
             return Optional.of(memberTypes);
         }
+
+        /**
+         * The member types of a supertype of the JDK, which reflection reads, e.g. none for {@code java.io.Serializable}. The supertype counts as one of the JDK
+         * only if each name it may have is either that type or a type of a package of the JDK that does not exist; a name in the own package or in a package of
+         * a library may be another type, whose member types are unknown.
+         *
+         * @param candidates the qualified names the supertype may have, see {@link AresTestSources.TypeDeclaration#supertypes()}
+         * @return its member types; empty if the supertype is no known type of the JDK
+         */
+        private static Optional<Set<InheritedMemberType>> jdkMemberTypes(List<String> candidates) {
+            Optional<String> jdkType = Optional.empty();
+            for (String candidate : candidates) {
+                if (JdkTypes.isType(candidate)) {
+                    if (jdkType.isPresent() && !jdkType.get().equals(candidate)) {
+                        return Optional.empty();
+                    }
+                    jdkType = Optional.of(candidate);
+                }
+                else if (!JdkTypes.isPackage(candidate.substring(0, Math.max(0, candidate.lastIndexOf('.'))))) {
+                    return Optional.empty();
+                }
+            }
+            return jdkType.flatMap(JdkTypes::memberTypes).map(members -> members.stream()
+                    .map(member -> new InheritedMemberType(member.simpleName(), member.declaringType(), member.packageName(),
+                            Modifier.isPublic(member.modifiers()) || Modifier.isProtected(member.modifiers()), !Modifier.isPrivate(member.modifiers()),
+                            Modifier.isPublic(member.modifiers()), Modifier.isStatic(member.modifiers()) || Modifier.isInterface(member.modifiers())))
+                    .collect(Collectors.toSet()));
+        }
     }
 
     /**
      * @return the name of a member type with what decides where it is in scope, e.g. {@code Value public static}: its access and whether it is static
      */
     private static String describe(AresTestSources.MemberType memberType) {
-        String access = memberType.privateType() ? "private" : memberType.publicType() ? "public" : memberType.visibleInOtherPackages() ? "protected" : "package";
-        return memberType.simpleName() + " " + access + (memberType.staticType() ? " static" : "");
+        return memberType.simpleName() + " " + accessOf(memberType) + (memberType.staticType() ? " static" : "");
     }
 
-    /**
-     * The member types of a supertype of the JDK, which reflection reads, e.g. none for {@code java.io.Serializable}. The supertype counts as one of the JDK
-     * only if each name it may have is either that type or a type of a package of the JDK that does not exist; a name in the own package or in a package of
-     * a library may be another type, whose member types are unknown.
-     *
-     * @param candidates the qualified names the supertype may have, see {@link AresTestSources.TypeDeclaration#supertypes()}
-     * @return its member types; empty if the supertype is no known type of the JDK
-     */
-    private static Optional<Set<InheritedMemberType>> jdkMemberTypes(List<String> candidates) {
-        Optional<String> jdkType = Optional.empty();
-        for (String candidate : candidates) {
-            if (JdkTypes.isType(candidate)) {
-                if (jdkType.isPresent() && !jdkType.get().equals(candidate)) {
-                    return Optional.empty();
-                }
-                jdkType = Optional.of(candidate);
-            }
-            else if (!JdkTypes.isPackage(candidate.substring(0, Math.max(0, candidate.lastIndexOf('.'))))) {
-                return Optional.empty();
-            }
+    /** @return the access of a member type as the keyword that declares it, or {@code package} for none */
+    private static String accessOf(AresTestSources.MemberType memberType) {
+        if (memberType.privateType()) {
+            return "private";
         }
-        return jdkType.flatMap(JdkTypes::memberTypes).map(members -> members.stream()
-                .map(member -> new InheritedMemberType(member.simpleName(), member.declaringType(), member.packageName(),
-                        Modifier.isPublic(member.modifiers()) || Modifier.isProtected(member.modifiers()), !Modifier.isPrivate(member.modifiers()),
-                        Modifier.isPublic(member.modifiers()), Modifier.isStatic(member.modifiers()) || Modifier.isInterface(member.modifiers())))
-                .collect(Collectors.toSet()));
+        if (memberType.publicType()) {
+            return "public";
+        }
+        return memberType.visibleInOtherPackages() ? "protected" : "package";
     }
 
     /**
