@@ -545,7 +545,7 @@ public class SandboxPolicySuggestionLoopService {
      * suggestion was made for. Another save or a repository copy of the exercise that runs at the same time is waited for.
      *
      * @return the commit that holds the change
-     * @throws ConflictException            if the tests repository has another head commit, or if other saves of the exercise kept running
+     * @throws ConflictException                if the tests repository has another head commit, or if other saves of the exercise kept running
      * @throws LoopSavedButUnconfirmedException if the change was pushed, but its builds kept not starting or its commit kept not being readable
      */
     private Optional<String> save(Run run, SandboxPolicyChangeDTO change)
