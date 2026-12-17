@@ -49,7 +49,8 @@ export class SandboxPolicyApi {
         const queryParams = new URLSearchParams();
         appendQueryParam(queryParams, 'commit', commit);
         const queryString = queryParams.toString();
-        const url = `${this.basePath}/api/sandbox/programming-exercises/${exerciseId}/test-structure${queryString ? `?${queryString}` : ''}`;
+        const query = queryString ? '?' + queryString : '';
+        const url = `${this.basePath}/api/sandbox/programming-exercises/${exerciseId}/test-structure${query}`;
         return this.http.get<SandboxTestStructure>(url, options && { ...(options.context !== undefined && { context: options.context }), ...(options.headers !== undefined && { headers: options.headers }) });
     }
 
