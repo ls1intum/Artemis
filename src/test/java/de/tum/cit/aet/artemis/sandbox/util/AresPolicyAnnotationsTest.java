@@ -560,6 +560,19 @@ class AresPolicyAnnotationsTest {
     }
 
     @Test
+    void refusesANewMethodAnnotationWhereAnImportedTypeNamedDeShadowsThePackageOfAres() {
+        for (String imported : List.of("import example.de;", "import static example.Names.de;")) {
+            String source = TEST_CLASS.replace("package de.example;\n", "package de.example;\n\n" + imported + "\n");
+            assertThat(source).as(imported).isNotEqualTo(TEST_CLASS);
+            assertThatExceptionOfType(AresPolicyAnnotations.ShadowedAresPackageException.class).as(imported)
+                    .isThrownBy(() -> AresPolicyAnnotations.assign("test/de/example/SortingTest.java", source, null, Map.of("testBubbleSort", "Stress.yaml"), Set.of()));
+        }
+        // An import of a type whose name only ends with de, or of the types of a package named de, binds no type named de.
+        assertThat(AresPolicyAnnotations.namesTheAresPackage(TEST_CLASS.replace("package de.example;\n", "package de.example;\n\nimport example.Code;\nimport example.de.*;\n")))
+                .isFalse();
+    }
+
+    @Test
     void addsAMethodAnnotationIfOnlyNamesThatStartWithDeAreDeclared() {
         String source = TEST_CLASS.replace("class SortingTest {",
                 "class SortingTest<deck extends Number> {\n\n    static class decimal {\n    }\n\n    java.util.Map<String, deque> map;\n");

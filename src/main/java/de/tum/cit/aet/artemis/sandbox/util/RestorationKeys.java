@@ -88,6 +88,9 @@ final class RestorationKeys {
          */
         String ancestry(String qualifiedType);
 
+        /** @return the qualified name of the class whose body the names are resolved in */
+        String enclosingType();
+
         /** @return whether the qualified name names a top-level type of the repository, e.g. {@code de.example.First} */
         boolean isTopLevelType(String qualifiedName);
     }
@@ -209,7 +212,12 @@ final class RestorationKeys {
                 String simpleName = type.group("simple");
                 markedImports.add(simpleName);
                 Optional<String> memberType = names.memberType(simpleName);
-                unknown |= names.isMemberType(simpleName) && memberType.isEmpty();
+                boolean unknownMember = names.isMemberType(simpleName) && memberType.isEmpty();
+                unknown |= unknownMember;
+                if (unknownMember) {
+                    // A member type that the class may inherit from a supertype outside the repository is the same only through the same supertypes.
+                    unknownMembers.add(names.enclosingType());
+                }
                 String rest = type.group("importRest");
                 replacement = names.isMemberType(simpleName) ? memberType.orElse(AresTestCases.UNRESOLVED_TYPE + simpleName) + rest
                         : membersThrough(type.group("imported"), rest, names, unknownMembers);
@@ -224,13 +232,16 @@ final class RestorationKeys {
                 Optional<String> resolved = memberType ? names.memberType(firstName)
                         : names.packageType(firstName).or(() -> throughImports(firstName, signature.wildcardImports(), names));
                 unknown |= resolved.isEmpty();
+                if (memberType && resolved.isEmpty()) {
+                    unknownMembers.add(names.enclosingType());
+                }
                 replacement = resolved.map(qualified -> membersThrough(qualified, rest, names, unknownMembers)).orElse(AresTestCases.UNRESOLVED_TYPE + firstName + rest);
             }
             type.appendReplacement(canonical, Matcher.quoteReplacement(replacement));
         }
         type.appendTail(canonical);
         String simpleText = JAVA_LANG_QUALIFIER.matcher(throughDeclaringTypes(canonical.toString(), names, unknownMembers)).replaceAll("");
-        // A member type reached through a type whose member types are unknown is the same only through the same supertypes.
+        // A member type reached through a type whose member types are unknown, also the class itself, is the same only through the same supertypes.
         if (!unknownMembers.isEmpty()) {
             simpleText += " through " + unknownMembers.stream().map(names::ancestry).collect(Collectors.joining(", "));
         }
