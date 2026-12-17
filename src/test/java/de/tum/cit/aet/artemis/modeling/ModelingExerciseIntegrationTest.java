@@ -1202,6 +1202,28 @@ class ModelingExerciseIntegrationTest extends AbstractSpringIntegrationLocalCILo
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void testReEvaluateAndUpdateModelingExercise_removeInstructionUsedByExampleSubmission() throws Exception {
+        GradingCriterion criterion = addCriterionWithInstructions(2);
+        GradingInstruction usedInstruction = criterion.getStructuredGradingInstructions().iterator().next();
+        String validModel = TestResourceUtils.loadFileFromResources("test-data/model-submission/model.54727.json");
+        ExampleSubmission exampleSubmission = participationUtilService.addExampleSubmission(participationUtilService.generateExampleSubmission(validModel, classExercise, true));
+        participationUtilService.addResultToSubmission(exampleSubmission.getSubmission(), AssessmentType.MANUAL, classExercise.getId());
+        Result exampleResult = participationUtilService.getResultsForExercise(classExercise).getFirst();
+        exampleResult.setExampleResult(true);
+        Feedback feedbackOfInstruction = new Feedback().credits(1D);
+        feedbackOfInstruction.setGradingInstruction(usedInstruction);
+        participationUtilService.addFeedbackToResult(feedbackOfInstruction, exampleResult);
+        criterion.getStructuredGradingInstructions().remove(usedInstruction);
+
+        request.putWithResponseBody("/api/modeling/modeling-exercises/" + classExercise.getId() + "/re-evaluate?deleteFeedback=true", UpdateModelingExerciseDTO.of(classExercise),
+                ModelingExerciseResponseDTO.class, HttpStatus.OK);
+
+        assertThat(storedInstructionIds()).doesNotContain(usedInstruction.getId()).hasSize(1);
+        assertThat(participationUtilService.getResultsForExercise(classExercise)).singleElement().satisfies(result -> assertThat(result.getFeedbacks()).isEmpty());
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void testReEvaluateAndUpdateModelingExercise_addInstructionStoresItOnce() throws Exception {
         GradingCriterion criterion = addCriterionWithInstructions(1);
         criterion.getStructuredGradingInstructions().addAll(ExerciseFactory.generateGradingInstructions(criterion, 1, 0));

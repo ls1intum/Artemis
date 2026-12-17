@@ -608,9 +608,10 @@ public class ExerciseService {
 
         List<Result> results = resultRepository.findWithEagerSubmissionAndFeedbackByExerciseId(exercise.getId());
 
-        // add example submission results that belong exercise
+        // Add the example submission results that the query above missed: an imported example result keeps the exercise id of its source.
+        // A second copy of a loaded result would still list the feedback that saving the first copy deletes, and its own save would fail.
         if (!exercise.getExampleSubmissions().isEmpty()) {
-            results.addAll(resultRepository.getResultForExampleSubmissions(exercise.getExampleSubmissions()));
+            resultRepository.getResultForExampleSubmissions(exercise.getExampleSubmissions()).stream().filter(result -> !results.contains(result)).forEach(results::add);
         }
 
         // programming results need their (lazy) typed automatic feedback for the score re-calculation below
