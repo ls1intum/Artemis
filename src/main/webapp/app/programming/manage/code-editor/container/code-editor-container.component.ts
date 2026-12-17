@@ -23,6 +23,7 @@ import { CodeEditorBuildOutputComponent } from 'app/programming/manage/code-edit
 import { Participation } from 'app/exercise/shared/entities/participation/participation.model';
 import { CodeEditorInstructionsComponent } from 'app/programming/shared/code-editor/instructions/code-editor-instructions.component';
 import { Feedback } from 'app/assessment/shared/entities/feedback.model';
+import { GradingCriterion } from 'app/exercise/structured-grading-criterion/grading-criterion.model';
 import { Course } from 'app/course/shared/entities/course.model';
 import { ConnectionError } from 'app/programming/shared/code-editor/services/code-editor-repository.service';
 import { Annotation, CodeEditorMonacoComponent } from 'app/programming/shared/code-editor/monaco/code-editor-monaco.component';
@@ -36,6 +37,8 @@ import { CodeEditorFileSyncService } from 'app/exercise/synchronization/services
 import { Subscription } from 'rxjs';
 import { ExerciseEditorSyncEventType, FileCreatedEvent, FileDeletedEvent, FileRenamedEvent } from 'app/exercise/synchronization/services/exercise-editor-sync.service';
 import { cloneWith } from 'app/foundation/util/deep-clone.util';
+import { isAthenaAIResult } from 'app/exercise/result/result.utils';
+import { getNewestResult } from 'app/exercise/shared/entities/submission/submission.model';
 
 export enum CollapsableCodeEditorElement {
     FileBrowser,
@@ -117,6 +120,7 @@ export class CodeEditorContainerComponent implements ComponentCanDeactivate, OnD
     isProblemStatementVisible = input<boolean>(true);
     showNavbar = input<boolean>(true);
     course = input<Course | undefined>();
+    gradingCriteria = input<GradingCriterion[]>([]);
     selectedRepository = input<RepositoryType>();
     fileSyncService = input<CodeEditorFileSyncService | undefined>();
     enableExerciseReviewComments = input<boolean>(false);
@@ -160,6 +164,14 @@ export class CodeEditorContainerComponent implements ComponentCanDeactivate, OnD
 
     set selectedFile(file: string | undefined) {
         this.selectedFileValue.set(file);
+    }
+
+    /**
+     * Reports the inline feedback edits that are still waiting for their debounce, for example before the assessment is saved.
+     * @returns whether any edit was reported
+     */
+    flushInlineFeedback(): boolean {
+        return this.monacoEditor()?.flushInlineFeedback() ?? false;
     }
 
     get problemStatementIdentifier(): string {
@@ -480,12 +492,17 @@ export class CodeEditorContainerComponent implements ComponentCanDeactivate, OnD
     }
 
     /**
-     * Returns the feedbacks for the current submission or an empty array if no feedbacks are available.
+     * Returns inline feedback from the latest official and Athena results of the current submission.
      */
     feedbackForSubmission(): Feedback[] {
-        const submission = this.participation()?.submissions?.[0];
-        const result = submission?.results?.[0];
-        return this.showInlineFeedback() && result?.feedbacks ? result.feedbacks : [];
+        const results = this.participation()?.submissions?.[0]?.results;
+        if (!this.showInlineFeedback() || !results) {
+            return [];
+        }
+
+        const officialResult = results.find((result) => !isAthenaAIResult(result));
+        const athenaResult = getNewestResult(results.filter(isAthenaAIResult));
+        return [...(officialResult?.feedbacks ?? []), ...(athenaResult?.feedbacks ?? [])];
     }
 
     /**
