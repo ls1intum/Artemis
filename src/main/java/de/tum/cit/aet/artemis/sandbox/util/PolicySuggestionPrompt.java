@@ -231,44 +231,54 @@ public final class PolicySuggestionPrompt {
             section("TESTS", MAX_TESTS_LENGTH);
             text.append("Name a test exactly as it is written here: a test class for all of its test cases, or Class#method for one test case.\n");
             // The list ends at the first line the section cannot take, so that no test case is listed without its class.
-            boolean full = false;
-            int omittedClasses = 0;
-            int omittedCases = 0;
+            int[] omitted = { 0, 0 };
             for (SandboxTestStructureDTO.TestClassDTO testClass : structure.testClasses()) {
-                if (!testClass.testClass()) {
-                    continue;
-                }
-                String name = testClass.qualifiedName();
-                List<String> cases = new ArrayList<>();
-                if (!testClass.switchedOff()) {
-                    cases.addAll(testClass.testCases());
-                    testClass.inheritedCases().stream().filter(inherited -> !cases.contains(inherited)).forEach(cases::add);
-                }
-                full = full || !appendIfItFits(name + "  [" + (testClass.switchedOff() ? "runs without the sandbox; cannot be named" : policyOf(pathsByEntry.get(name))) + "]\n");
-                if (full) {
-                    omittedClasses++;
-                }
-                for (String testCase : cases) {
-                    String entry = name + PolicyAssignments.METHOD_SEPARATOR + testCase;
-                    StringBuilder line = new StringBuilder("  ").append(entry);
-                    if (testClass.fixedCases().contains(testCase)) {
-                        line.append("  [runs without the sandbox; cannot be named]");
-                    }
-                    else if (testClass.overloadedCases().contains(testCase) || testClass.inheritedCases().contains(testCase)) {
-                        line.append("  [uses the policy of its class together with the other test cases marked like this]");
-                    }
-                    else if (pathsByEntry.containsKey(entry)) {
-                        line.append("  [").append(policyOf(pathsByEntry.get(entry))).append(']');
-                    }
-                    full = full || !appendIfItFits(line.append('\n'));
-                    if (full) {
-                        omittedCases++;
+                if (testClass.testClass()) {
+                    String name = testClass.qualifiedName();
+                    String policy = testClass.switchedOff() ? "runs without the sandbox; cannot be named" : policyOf(pathsByEntry.get(name));
+                    omitted[0] += listed(omitted, name + "  [" + policy + "]\n") ? 0 : 1;
+                    for (String testCase : casesOf(testClass)) {
+                        omitted[1] += listed(omitted, testCaseLine(testClass, testCase, pathsByEntry)) ? 0 : 1;
                     }
                 }
             }
-            if (full) {
-                text.append("[not listed: ").append(omittedClasses).append(" more test classes and ").append(omittedCases).append(" more test cases]\n");
+            if (omitted[0] + omitted[1] > 0) {
+                text.append("[not listed: ").append(omitted[0]).append(" more test classes and ").append(omitted[1]).append(" more test cases]\n");
             }
+        }
+
+        /**
+         * @param omitted how many test classes and test cases were left out so far; once one was, every further line is left out as well
+         * @return whether the line is listed
+         */
+        private boolean listed(int[] omitted, String line) {
+            return omitted[0] + omitted[1] == 0 && appendIfItFits(line);
+        }
+
+        /** @return the test cases of a test class that run with the sandbox: its own and those it inherits; none if the class switches the sandbox off */
+        private static List<String> casesOf(SandboxTestStructureDTO.TestClassDTO testClass) {
+            List<String> cases = new ArrayList<>();
+            if (!testClass.switchedOff()) {
+                cases.addAll(testClass.testCases());
+                testClass.inheritedCases().stream().filter(inherited -> !cases.contains(inherited)).forEach(cases::add);
+            }
+            return cases;
+        }
+
+        /** @return the line of a test case, with what decides which policy it may use */
+        private static String testCaseLine(SandboxTestStructureDTO.TestClassDTO testClass, String testCase, Map<String, String> pathsByEntry) {
+            String entry = testClass.qualifiedName() + PolicyAssignments.METHOD_SEPARATOR + testCase;
+            StringBuilder line = new StringBuilder("  ").append(entry);
+            if (testClass.fixedCases().contains(testCase)) {
+                line.append("  [runs without the sandbox; cannot be named]");
+            }
+            else if (testClass.overloadedCases().contains(testCase) || testClass.inheritedCases().contains(testCase)) {
+                line.append("  [uses the policy of its class together with the other test cases marked like this]");
+            }
+            else if (pathsByEntry.containsKey(entry)) {
+                line.append("  [").append(policyOf(pathsByEntry.get(entry))).append(']');
+            }
+            return line.append('\n').toString();
         }
 
         private static String policyOf(@Nullable String path) {
@@ -303,7 +313,12 @@ public final class PolicySuggestionPrompt {
             else {
                 text.append(build.tests().size() - failed.size()).append(" of ").append(build.tests().size()).append(" test cases passed.\n");
             }
-            // The test cases with a blocked access come first, so that they are not the ones left out.
+            failedTests(failed, structure);
+            logTail(build.logTail());
+        }
+
+        /** Lists the failed test cases; those with a blocked access come first, so that they are not the ones left out. */
+        private void failedTests(List<TestOutcome> failed, SandboxTestStructureDTO structure) {
             List<TestOutcome> ordered = new ArrayList<>(failed.stream().filter(test -> !test.violations().isEmpty()).toList());
             failed.stream().filter(test -> test.violations().isEmpty()).forEach(ordered::add);
             int listed = 0;
@@ -316,16 +331,21 @@ public final class PolicySuggestionPrompt {
                 truncated = true;
                 text.append("[not listed: ").append(failed.size() - listed).append(" more failed test cases]\n");
             }
-            String log = build.logTail();
-            if (log != null && !log.isBlank()) {
-                // Of a build log only the end is read, where the error stands, and the text says so. That is no part of the exercise the model misses, so
-                // it does not count as cut: nearly every log of a failed build is longer.
-                boolean whole = log.length() <= MAX_LOG_LENGTH;
-                text.append(whole ? "End of the build log:\n" : "End of the build log, its last " + MAX_LOG_LENGTH + " characters:\n");
-                text.append(whole ? log : log.substring(log.length() - MAX_LOG_LENGTH));
-                if (!log.endsWith("\n")) {
-                    text.append('\n');
-                }
+        }
+
+        /**
+         * Of a build log only the end is read, where the error stands, and the text says so. That is no part of the exercise the model misses, so it does not
+         * count as cut: nearly every log of a failed build is longer.
+         */
+        private void logTail(@Nullable String log) {
+            if (log == null || log.isBlank()) {
+                return;
+            }
+            boolean whole = log.length() <= MAX_LOG_LENGTH;
+            text.append(whole ? "End of the build log:\n" : "End of the build log, its last " + MAX_LOG_LENGTH + " characters:\n");
+            text.append(whole ? log : log.substring(log.length() - MAX_LOG_LENGTH));
+            if (!log.endsWith("\n")) {
+                text.append('\n');
             }
         }
 

@@ -34,10 +34,11 @@ public class HyperionExerciseMutationApi implements AbstractApi {
 
     /**
      * @param exerciseId the exercise to inspect
-     * @return whether a save or another writer holds the live-save boundary of the exercise
+     * @return whether a save or another writer holds the live-save boundary of the exercise; shared readers, e.g. a repository copy, do not count, since they
+     *         do not make a build result skip the discovery of its test cases
      */
     public boolean isSaveInProgress(long exerciseId) {
-        return mutationService.getSlotInfo(exerciseId).isPresent();
+        return mutationService.getSlotInfo(exerciseId).filter(slot -> slot.readers().isEmpty()).isPresent();
     }
 
     public String claimExternalMutationSlot(long exerciseId) {

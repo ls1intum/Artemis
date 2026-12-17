@@ -179,7 +179,7 @@ public class LocalVCPushProcessingService {
      */
     public void processNewPush(String commitHash, Repository repository, User user, Optional<ProgrammingExercise> cachedExercise,
             Optional<ProgrammingExerciseParticipation> cachedParticipation, Optional<VcsAccessLog> vcsAccessLog, @Nullable String triggeringCommitHash) {
-        processNewPush(commitHash, repository, user, cachedExercise, cachedParticipation, vcsAccessLog, triggeringCommitHash, true);
+        processPush(commitHash, repository, user, cachedExercise, cachedParticipation, vcsAccessLog, new VersionOfPush(triggeringCommitHash));
     }
 
     /**
@@ -215,11 +215,19 @@ public class LocalVCPushProcessingService {
      * @param user       the user who pushed the commit
      */
     public void processNewPushWithoutVersion(String commitHash, Repository repository, User user) {
-        processNewPush(commitHash, repository, user, Optional.empty(), Optional.empty(), Optional.empty(), commitHash, false);
+        processPush(commitHash, repository, user, Optional.empty(), Optional.empty(), Optional.empty(), null);
     }
 
-    private void processNewPush(String commitHash, Repository repository, User user, Optional<ProgrammingExercise> cachedExercise,
-            Optional<ProgrammingExerciseParticipation> cachedParticipation, Optional<VcsAccessLog> vcsAccessLog, @Nullable String triggeringCommitHash, boolean createVersion) {
+    /**
+     * The exercise version that {@link #processPush} creates for a push; the method gets none if the caller already created it.
+     *
+     * @param triggeringCommitHash the id of the commit this request created, or null when the caller does not know it
+     */
+    private record VersionOfPush(@Nullable String triggeringCommitHash) {
+    }
+
+    private void processPush(String commitHash, Repository repository, User user, Optional<ProgrammingExercise> cachedExercise,
+            Optional<ProgrammingExerciseParticipation> cachedParticipation, Optional<VcsAccessLog> vcsAccessLog, @Nullable VersionOfPush versionOfPush) {
         long timeNanoStart = System.nanoTime();
 
         Path repositoryFolderPath = repository.getDirectory().toPath();
@@ -247,8 +255,8 @@ public class LocalVCPushProcessingService {
         }
 
         try {
-            if (createVersion) {
-                createExerciseVersionIfVersionable(exercise, user, repositoryType, repositoryTypeOrUserName, triggeringCommitHash);
+            if (versionOfPush != null) {
+                createExerciseVersionIfVersionable(exercise, user, repositoryType, repositoryTypeOrUserName, versionOfPush.triggeringCommitHash());
             }
 
             if (repositoryType.equals(RepositoryType.TESTS)) {

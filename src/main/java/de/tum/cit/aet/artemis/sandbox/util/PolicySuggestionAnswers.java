@@ -55,6 +55,9 @@ public final class PolicySuggestionAnswers {
     static final int MAX_THREADS = 100;
 
     /** The package of Ares itself: permitting it, or a package that contains it, lets the student code reach the API of the sandbox. */
+    /** How a problem with a path starts, e.g. {@code The path "/tmp/" must not ...}. */
+    private static final String THE_PATH = "The path ";
+
     private static final String ARES_PACKAGE = "de.tum.cit.ase.ares";
 
     /** Packages of the internals of the JDK and of reflection, through which the student code can get around the checks of the sandbox. */
@@ -248,15 +251,15 @@ public final class PolicySuggestionAnswers {
         boolean absolute = path.startsWith("/");
         List<String> segments = Arrays.stream(path.split("/")).filter(segment -> !segment.isEmpty() && !segment.equals(".")).toList();
         if (segments.contains("..")) {
-            problems.add("The path " + quoted(path) + " must not contain \"..\".");
+            problems.add(THE_PATH + quoted(path) + " must not contain \"..\".");
             return Optional.empty();
         }
         if (segments.isEmpty()) {
-            problems.add("The path " + quoted(path) + " names the whole " + (absolute ? "file system" : "project directory") + ". Name the files or a directory below it.");
+            problems.add(THE_PATH + quoted(path) + " names the whole " + (absolute ? "file system" : "project directory") + ". Name the files or a directory below it.");
             return Optional.empty();
         }
         if (segments.stream().allMatch(segment -> DIRECTORY_PLACEHOLDER.matcher(segment).matches())) {
-            problems.add("The path " + quoted(path) + " names a whole directory, e.g. the project directory. Name the files or a directory below it.");
+            problems.add(THE_PATH + quoted(path) + " names a whole directory, e.g. the project directory. Name the files or a directory below it.");
             return Optional.empty();
         }
         return Optional.of((absolute ? "/" : "") + String.join("/", segments));

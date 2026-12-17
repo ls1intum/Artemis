@@ -62,9 +62,12 @@ final class AresPolicyAnnotations {
     /** A type-import-on-demand such as {@code import java.util.*;}, whose first group is the package, see {@link #wildcardImports(String)}. */
     private static final Pattern WILDCARD_IMPORT = Pattern.compile("(?<![\\p{javaJavaIdentifierPart}.])import\\s++(" + QUALIFIED_NAME + ")\\s*+\\.\\s*+\\*\\s*+;");
 
-    /** A declaration of a type or a type variable named {@code de}, or such a name as a type argument, see {@link #namesTheAresPackage(String)}. */
-    private static final Pattern TYPE_NAMED_DE = Pattern.compile(
-            "(?<![\\p{javaJavaIdentifierPart}.])(?:class|interface|enum|record)\\s++de(?!\\p{javaJavaIdentifierPart})|[<,&]\\s*+de(?:\\s++extends(?!\\p{javaJavaIdentifierPart})|\\s*+[,>&])");
+    /** A declaration of a type named {@code de}, see {@link #namesTheAresPackage(String)}. */
+    private static final Pattern TYPE_DECLARATION_NAMED_DE = Pattern
+            .compile("(?<![\\p{javaJavaIdentifierPart}.])(?:class|interface|enum|record)\\s++de(?!\\p{javaJavaIdentifierPart})");
+
+    /** A declaration of a type variable named {@code de}, or such a name as a type argument, see {@link #namesTheAresPackage(String)}. */
+    private static final Pattern TYPE_VARIABLE_NAMED_DE = Pattern.compile("[<,&]\\s*+de(?:\\s++extends(?!\\p{javaJavaIdentifierPart})|\\s*+[,>&])");
 
     /** A static-import-on-demand such as {@code import static example.Markers.*;}, whose first group is the type, see {@link #staticWildcardImports(String)}. */
     private static final Pattern STATIC_WILDCARD_IMPORT = Pattern
@@ -354,15 +357,6 @@ final class AresPolicyAnnotations {
     }
 
     /**
-     * Renders the annotation for a test method, with the same {@code withinPath} argument as the annotation of its class, so Ares resolves the policy file the
-     * same way. It is always written with the fully qualified name: a simple name could refer to another type at the method, e.g. an annotation type that the
-     * class declares or inherits from a superclass in another file, which the analysis of one file cannot see.
-     *
-     * @param classAnnotation the evaluable annotation of the test class
-     * @param policyPath      the validated path of the policy file relative to the repository root, without quotes and backslashes
-     * @return the annotation as it should be written
-     */
-    /**
      * @param source the content of a Java file
      * @return whether the source declares or imports a type or declares a type variable named {@code de}, which shadows the first package of the fully
      *         qualified Ares annotations where it is in scope; a use as a type argument counts too, since the name then refers to such a type
@@ -375,10 +369,24 @@ final class AresPolicyAnnotations {
         // A single-type import of a type named de, e.g. import example.de;, shadows the package in the whole file (JLS 6.4.1), like a single-static import of
         // such a member type. Annotations are read as whitespace, so an annotated type variable, e.g. <@Marker de>, counts too.
         // The source is also read with its annotations, since removing them as uses would remove an annotation type declared as @interface de, too.
-        return singleTypeImports(masked).stream().anyMatch(imported -> imported.equals("de") || imported.endsWith(".de")) || TYPE_NAMED_DE.matcher(masked).find()
-                || TYPE_NAMED_DE.matcher(AresTestCases.withoutAnnotations(masked)).find();
+        return singleTypeImports(masked).stream().anyMatch(imported -> imported.equals("de") || imported.endsWith(".de")) || namesATypeDe(masked)
+                || namesATypeDe(AresTestCases.withoutAnnotations(masked));
     }
 
+    /** @return whether the masked source declares a type or a type variable named {@code de}, or uses such a name as a type argument */
+    private static boolean namesATypeDe(String masked) {
+        return TYPE_DECLARATION_NAMED_DE.matcher(masked).find() || TYPE_VARIABLE_NAMED_DE.matcher(masked).find();
+    }
+
+    /**
+     * Renders the annotation for a test method, with the same {@code withinPath} argument as the annotation of its class, so Ares resolves the policy file the
+     * same way. It is always written with the fully qualified name: a simple name could refer to another type at the method, e.g. an annotation type that the
+     * class declares or inherits from a superclass in another file, which the analysis of one file cannot see.
+     *
+     * @param classAnnotation the evaluable annotation of the test class
+     * @param policyPath      the validated path of the policy file relative to the repository root, without quotes and backslashes
+     * @return the annotation as it should be written
+     */
     static String methodAnnotation(Annotation classAnnotation, String policyPath) {
         StringJoiner rendered = new StringJoiner(", ", "@" + ARES_POLICY + "(", ")");
         rendered.add(VALUE_ARGUMENT + " = " + quote(policyPath));

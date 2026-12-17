@@ -48,14 +48,20 @@ public final class AresAgentDetection {
     /** Anything after a name that may change its value, see {@link #TAKES_VALUE} and {@link #REMOVES_VALUE}. */
     private static final Pattern CHANGES_VALUE = Pattern.compile("(?:" + TAKES_VALUE.pattern() + ")|(?:" + REMOVES_VALUE.pattern() + ")");
 
-    /** The accesses that take the file of a file collection, e.g. {@code .singleFile.absolutePath}, and nothing else. */
-    private static final String FILE_ACCESSES = "(?:\\s*+\\.\\s*+(?:singleFile|asPath|absolutePath|path|asFile|get(?:SingleFile|AsPath|AbsolutePath|Path|AsFile)?\\s*+\\(\\s*+\\)))*+";
+    /**
+     * One access after a dot, e.g. {@code .singleFile} or {@code .getAsPath()}: group 1 is {@code get} if it starts a getter, group 2 the name after it,
+     * group 3 the parentheses of a call. Which names take the file of a file collection is checked in {@link #isFileAccessChain}.
+     */
+    private static final Pattern FILE_ACCESS = Pattern.compile("\\s*+\\.\\s*+(get)?([A-Za-z]*+)(\\s*+\\(\\s*+\\))?");
 
-    /** Exactly a file of a Gradle configuration, e.g. {@code configurations.aresAgent.singleFile}; group 1 is the configuration. */
-    private static final Pattern CONFIGURATION_FILE = Pattern.compile("configurations\\s*+\\.\\s*+([A-Za-z_$][\\w$]*+)" + FILE_ACCESSES);
+    /** The properties that take the file of a file collection; their getters are named alike, e.g. {@code getSingleFile()}, and so is {@code get()}. */
+    private static final Set<String> FILE_PROPERTIES = Set.of("singleFile", "asPath", "absolutePath", "path", "asFile");
+
+    /** A Gradle configuration, e.g. {@code configurations.aresAgent}, before the accesses that take its file; group 1 is the configuration. */
+    private static final Pattern CONFIGURATION_FILE = Pattern.compile("configurations\\s*+\\.\\s*+([A-Za-z_$][\\w$]*+)");
 
     /** Exactly a file of a variable or property, e.g. {@code agentJar.singleFile.absolutePath}; group 1 is the variable. */
-    private static final Pattern VARIABLE_FILE = Pattern.compile("([A-Za-z_]\\w*+)" + FILE_ACCESSES);
+    private static final Pattern VARIABLE_FILE = Pattern.compile("([A-Za-z_]\\w*+)");
 
     /** A dependency written after the name of its configuration, e.g. {@code aresAgent "..."} or {@code agent("...")}; group 1 is the configuration. */
     private static final String NAMED_DEPENDENCY = "(?!add\\s*+\\()([A-Za-z_$][\\w$]*+)[ \\t]*+(?:\\(\\s*+)?(?:['\"]|\\w++[ \\t]*+[(:])";
@@ -163,22 +169,6 @@ public final class AresAgentDetection {
      * is no registration may remove the providers registered so far.
      */
     private static final Pattern GRADLE_PROVIDERS = Pattern.compile("(?<![\\w$])(?:jvmArgumentProviders|[gs]etJvmArgumentProviders)(?![\\w$])");
-
-    /** The first word of the code before the brace of a block, e.g. {@code if} of {@code if (...)}. */
-    private static final Pattern GRADLE_FIRST_WORD = Pattern.compile("^[A-Za-z_$][\\w$]*+");
-
-    /** The words that start a block that runs only under a condition, e.g. {@code if (...)}. */
-    private static final Set<String> CONDITIONAL_WORDS = Set.of("if", "else", "for", "while", "switch", "catch", "do");
-
-    /** The method called last before the brace of a block, e.g. {@code each} of {@code .each}; group 1 is the method. */
-    private static final Pattern GRADLE_LAST_CALL = Pattern.compile("\\.\\s*+([A-Za-z_$][\\w$]*+)\\s*+(?:\\([^()]*+\\))?$");
-
-    /** The methods that run a block for each element of something, or only under a condition, e.g. {@code each} or {@code onlyIf}. */
-    private static final Set<String> ITERATING_METHODS = Set.of("each", "eachWithIndex", "forEach", "times", "upto", "downto", "step", "collect", "collectMany", "findAll", "find",
-            "any", "every", "grep", "inject", "onlyIf");
-
-    /** The header of a statement that runs only under a condition, e.g. {@code if (...)} before a call without braces, or a ternary or short-circuit operator. */
-    private static final Pattern GRADLE_CONDITION = Pattern.compile("(?<![\\w$])(?:if|else|for|while)(?![\\w$])|\\?|&&|\\|\\|");
 
     /** An assignment to a variable or property, e.g. {@code def aresJvmArguments = objects.newInstance(AresJvmArguments)}; group 1 is its name. */
     private static final Pattern GRADLE_ASSIGNMENT = Pattern.compile("(?<![\\w$])([A-Za-z_$][\\w$]*+)\\s*+=(?![=~])");
@@ -328,7 +318,7 @@ public final class AresAgentDetection {
         }
         int argumentsEnd = endOfArguments(code, build.strings(), call.end());
         // A call that may not run, or whose arguments are not read to their end, proves nothing, but one that may remove the agent counts as removing it.
-        boolean certain = argumentsEnd >= 0 && !runsConditionally(code, build.strings(), build.braces(), call.start())
+        boolean certain = argumentsEnd >= 0 && !GradleConditions.runsConditionally(code, build.strings(), build.braces(), call.start())
                 && !hasCondition(code, build.strings(), call.end(), argumentsEnd);
         if (name.contains("argumentproviders")) {
             return providerEffect(build, call, scope, certain);
@@ -396,8 +386,9 @@ public final class AresAgentDetection {
         if (!interpolation.find()) {
             return true;
         }
-        Matcher variable = VARIABLE_FILE.matcher(interpolatedExpression(interpolation.group()));
-        if (!variable.matches()) {
+        String interpolated = interpolatedExpression(interpolation.group());
+        Matcher variable = VARIABLE_FILE.matcher(interpolated);
+        if (!takesFile(variable, interpolated)) {
             return true;
         }
         String property = variable.group(1);
@@ -405,29 +396,35 @@ public final class AresAgentDetection {
         int classEnd = GradleBraces.endOfBlock(code, strings, classStart);
         Matcher identifier = IDENTIFIER.matcher(code);
         int occurrences = 0;
-        while (identifier.find()) {
-            if (strings[identifier.start()] || !identifier.group().equals(property)) {
-                continue;
-            }
-            if (++occurrences > MAX_GRADLE_STATEMENTS) {
-                return false;
-            }
-            Matcher assignment = TAKES_VALUE.matcher(GradleStatements.after(code, identifier.end()));
-            if (!assignment.lookingAt() || EMPTY_COLLECTION.matcher(GradleStatements.after(code, identifier.end())).matches()) {
-                continue;
-            }
-            // Only a setup that certainly runs counts: in the body of the class itself, e.g. a field initializer, or on the top level of the build file for
-            // the holder; one under a condition, e.g. in if (false) { ... }, or in a method or closure, which may never run, leaves the file empty.
-            int block = braces.innermostAt(identifier.start());
-            if (runsConditionally(code, strings, braces, identifier.start())) {
-                continue;
-            }
-            boolean inClass = identifier.start() >= classStart && identifier.start() < classEnd && block == classStart - 1;
-            if (inClass || (block < 0 && instance.holder().filter(holder -> qualifiedBy(code, identifier.start(), holder)).isPresent())) {
-                return true;
+        while (identifier.find() && occurrences <= MAX_GRADLE_STATEMENTS) {
+            if (!strings[identifier.start()] && identifier.group().equals(property)) {
+                occurrences++;
+                if (occurrences <= MAX_GRADLE_STATEMENTS && setsFileCertainly(code, strings, braces, identifier.start(), identifier.end(), instance, classEnd)) {
+                    return true;
+                }
             }
         }
         return false;
+    }
+
+    /**
+     * Whether the occurrence of the property gives it a value in a setup that certainly runs: in the body of the class itself, e.g. a field initializer, or on
+     * the top level of the build file for the holder. A setup under a condition, e.g. in the block of an {@code if}, or in a method or closure, which may
+     * never run, leaves the file empty, and so does an empty file collection.
+     *
+     * @param start    where the name of the property starts
+     * @param end      where it ends
+     * @param classEnd where the body of the class of the instance ends
+     */
+    private static boolean setsFileCertainly(String code, boolean[] strings, GradleBraces braces, int start, int end, ProviderInstance instance, int classEnd) {
+        String statement = GradleStatements.after(code, end);
+        if (!TAKES_VALUE.matcher(statement).lookingAt() || EMPTY_COLLECTION.matcher(statement).matches() || GradleConditions.runsConditionally(code, strings, braces, start)) {
+            return false;
+        }
+        int classStart = instance.provider().end();
+        int block = braces.innermostAt(start);
+        boolean inClass = start >= classStart && start < classEnd && block == classStart - 1;
+        return inClass || (block < 0 && instance.holder().filter(holder -> qualifiedBy(code, start, holder)).isPresent());
     }
 
     /** Whether the name at the offset is a property of the holder, e.g. {@code agentJar} in {@code aresJvmArguments.agentJar}. */
@@ -528,87 +525,6 @@ public final class AresAgentDetection {
             }
         }
         return List.copyOf(providers.values());
-    }
-
-    /**
-     * Whether the call at the offset runs only under a condition: in a block that runs only under a condition or for each element of something, e.g.
-     * {@code if (...) { ... }} or {@code .each { ... }}, see {@link #isConditionalBlock}, or in a statement with a condition without braces, e.g.
-     * {@code if (ares) jvmArgs '...'}, also with the condition on the line before, or as an operand of a ternary or short-circuit operator.
-     *
-     * @param strings for each character of the build file whether it belongs to a string
-     */
-    private static boolean runsConditionally(String code, boolean[] strings, GradleBraces braces, int offset) {
-        return runsConditionally(code, strings, braces, offset, new HashMap<>());
-    }
-
-    /**
-     * Like {@link #runsConditionally(String, boolean[], GradleBraces, int)}, for many calls on the same lines.
-     *
-     * @param conditionStarts for each start of a line read so far, where its statement starts together with a condition on the lines before, see
-     *                            {@link #conditionStart}
-     */
-    private static boolean runsConditionally(String code, boolean[] strings, GradleBraces braces, int offset, Map<Integer, Integer> conditionStarts) {
-        if (braces.around(offset).stream().anyMatch(brace -> isConditionalBlock(GradleBraces.blockOpener(code, strings, brace)))) {
-            return true;
-        }
-        int lineStart = code.lastIndexOf('\n', offset - 1) + 1;
-        return hasConditionInStatement(code, strings, conditionStarts.computeIfAbsent(lineStart, start -> conditionStart(code, strings, start)), offset);
-    }
-
-    /**
-     * Whether the statement before the offset, read from the start, has a condition: the code outside strings after the last semicolon or brace up to the
-     * offset, e.g. {@code useAres ? } or {@code if (ares) }. Only that part is read, backwards from the offset, so many statements on one line are each read
-     * once. A statement longer than {@link #MAX_STATEMENT_LENGTH} counts as one with a condition, which can only make the detection miss an agent.
-     */
-    private static boolean hasConditionInStatement(String code, boolean[] strings, int start, int offset) {
-        int from = offset;
-        while (from > start && (strings[from - 1] || ";{}".indexOf(code.charAt(from - 1)) < 0)) {
-            if (offset - from >= MAX_STATEMENT_LENGTH) {
-                return true;
-            }
-            from--;
-        }
-        StringBuilder statement = new StringBuilder();
-        for (int index = from; index < offset; index++) {
-            if (!strings[index]) {
-                statement.append(code.charAt(index));
-            }
-        }
-        return GRADLE_CONDITION.matcher(statement).find();
-    }
-
-    /**
-     * Where the statement on the line that starts at the offset begins, together with a condition without braces on the lines before it, which applies to
-     * the first statement after it: an else, or a header whose parentheses close at the end of the line before, also one that opens them on an earlier line.
-     */
-    private static int conditionStart(String code, boolean[] strings, int lineStart) {
-        int previousEnd = lineStart - 1;
-        while (previousEnd > 0 && Character.isWhitespace(code.charAt(previousEnd - 1))) {
-            previousEnd--;
-        }
-        if (previousEnd <= 0) {
-            return lineStart;
-        }
-        int previousStart = code.lastIndexOf('\n', previousEnd - 1) + 1;
-        String previous = code.substring(previousStart, previousEnd).strip();
-        if (previous.endsWith("else")) {
-            return previousStart;
-        }
-        if (!previous.endsWith(")")) {
-            return lineStart;
-        }
-        int opening = GradleTestTasks.openingParenthesis(code, strings, previousEnd - 1, Math.max(0, lineStart - MAX_STATEMENT_LENGTH));
-        return opening < 0 ? previousStart : code.lastIndexOf('\n', opening) + 1;
-    }
-
-    /**
-     * Whether the code before the brace of a block starts a block that runs only under a condition or for each element of something, e.g. {@code if (...)},
-     * {@code else}, {@code for (...)} or {@code .each}: a call in it may never run.
-     */
-    private static boolean isConditionalBlock(String opener) {
-        Matcher firstWord = GRADLE_FIRST_WORD.matcher(opener);
-        Matcher lastCall = GRADLE_LAST_CALL.matcher(opener);
-        return (firstWord.find() && CONDITIONAL_WORDS.contains(firstWord.group())) || (lastCall.find() && ITERATING_METHODS.contains(lastCall.group(1)));
     }
 
     /** Whether the code between the offsets uses a ternary or short-circuit operator outside strings, so that a value in it may not be passed. */
@@ -823,7 +739,7 @@ public final class AresAgentDetection {
      *
      * @param strings         for each character of the build file whether it belongs to a string
      * @param conditionStarts for each start of a line read so far, where its statement starts together with a condition on the lines before, see
-     *                            {@link #conditionStart}
+     *                            {@link GradleConditions#conditionStart}
      */
     private static boolean declaredCertainly(String code, boolean[] strings, GradleBraces braces, Map<Integer, Integer> conditionStarts, int offset) {
         if (strings[offset]) {
@@ -843,9 +759,9 @@ public final class AresAgentDetection {
             start--;
         }
         if (start == 0 || code.charAt(start - 1) == '\n') {
-            start = conditionStarts.computeIfAbsent(start, lineStart -> conditionStart(code, strings, lineStart));
+            start = conditionStarts.computeIfAbsent(start, lineStart -> GradleConditions.conditionStart(code, strings, lineStart));
         }
-        return offset - start <= MAX_STATEMENT_LENGTH && !hasConditionInStatement(code, strings, start, offset);
+        return offset - start <= MAX_STATEMENT_LENGTH && !GradleConditions.hasConditionInStatement(code, strings, start, offset);
     }
 
     /**
@@ -871,7 +787,7 @@ public final class AresAgentDetection {
             return true;
         }
         Matcher variable = VARIABLE_FILE.matcher(expression);
-        if (!variable.matches()) {
+        if (!takesFile(variable, expression)) {
             return false;
         }
         // Every statement that gives the variable a value has to take it from the configuration, so a later reassignment to another file does not count.
@@ -896,50 +812,77 @@ public final class AresAgentDetection {
      *         than {@code +=} may remove a value, or it may or may not be emptied under a condition or in a closure
      */
     private static Optional<AliasValues> aliasValues(String code, boolean[] strings, GradleBraces braces, String name) {
+        AliasReading reading = new AliasReading(code, strings, braces);
         Matcher identifier = IDENTIFIER.matcher(code);
         Matcher changes = CHANGES_VALUE.matcher(code);
-        Set<String> values = new HashSet<>();
-        boolean certain = false;
         int occurrences = 0;
-        Map<Integer, Integer> conditionStarts = new HashMap<>();
-        while (identifier.find()) {
-            if (!identifier.group().equals(name)) {
-                continue;
-            }
-            // Too many occurrences to read each statement; the value cannot be told then.
-            if (++occurrences > MAX_GRADLE_STATEMENTS) {
-                return Optional.empty();
-            }
-            // The statement is cut where the detection stops reading it, so the change has to start within that part, too.
-            if (!changes.region(identifier.end(), Math.min(code.length(), identifier.end() + MAX_STATEMENT_LENGTH)).lookingAt()) {
-                continue;
-            }
-            String statement = GradleStatements.after(code, identifier.end());
-            // A compound assignment other than +=, e.g. agentJar -= configurations.aresAgent, may remove the file again.
-            if (REMOVES_VALUE.matcher(statement).lookingAt()) {
-                return Optional.empty();
-            }
-            Matcher assignment = TAKES_VALUE.matcher(statement);
-            if (!strings[identifier.start()] && EMPTY_COLLECTION.matcher(statement).matches()) {
-                // An empty file collection, e.g. "def agentJar = files()", only gets its content from the next statements, and one assigned after the setup
-                // empties the alias again. Under a condition or in a closure, it may or may not empty it, which leaves the file open.
-                if (braces.innermostAt(identifier.start()) >= 0 || runsConditionally(code, strings, braces, identifier.start(), conditionStarts)) {
-                    return Optional.empty();
-                }
-                certain = false;
-                continue;
-            }
-            if (assignment.lookingAt() && !EMPTY_COLLECTION.matcher(statement).matches()) {
-                values.add(assignedValue(statement, assignment));
-                // Only a value given on the top level of the build file certainly sets the file: one under a condition, e.g. in if (false) { ... }, or in a
-                // closure or method, which may never be called, may leave it empty, and text in a string, e.g. in '''...''', sets nothing. A string still
-                // counts above, since an interpolation in it runs code that may give another value.
-                // Once a value is certain, the conditions of further ones need no reading until the variable is emptied again.
-                certain = certain || (!strings[identifier.start()] && braces.innermostAt(identifier.start()) < 0
-                        && !runsConditionally(code, strings, braces, identifier.start(), conditionStarts));
+        boolean known = true;
+        while (known && identifier.find()) {
+            if (identifier.group().equals(name)) {
+                occurrences++;
+                // Too many occurrences to read each statement; the value cannot be told then. The statement is cut where the detection stops reading it, so a
+                // change has to start within that part, too.
+                known = occurrences <= MAX_GRADLE_STATEMENTS && (!changes.region(identifier.end(), Math.min(code.length(), identifier.end() + MAX_STATEMENT_LENGTH)).lookingAt()
+                        || reading.read(identifier.start(), identifier.end()));
             }
         }
-        return Optional.of(new AliasValues(values, certain));
+        return known ? Optional.of(new AliasValues(reading.values, reading.certain)) : Optional.empty();
+    }
+
+    /** The values that the statements of a variable give it, read in the order of the build file, see {@link #aliasValues}. */
+    private static final class AliasReading {
+
+        private final String code;
+
+        private final boolean[] strings;
+
+        private final GradleBraces braces;
+
+        /** For each start of a line read so far, where its statement starts together with a condition on the lines before. */
+        private final Map<Integer, Integer> conditionStarts = new HashMap<>();
+
+        private final Set<String> values = new HashSet<>();
+
+        private boolean certain;
+
+        private AliasReading(String code, boolean[] strings, GradleBraces braces) {
+            this.code = code;
+            this.strings = strings;
+            this.braces = braces;
+        }
+
+        /**
+         * Reads the statement after an occurrence of the variable that may change its value.
+         *
+         * @return whether the values can still be told: false after a compound assignment other than {@code +=}, e.g. {@code agentJar -= ...}, which may
+         *         remove the file again, or after an empty file collection that may or may not empty the variable
+         */
+        private boolean read(int start, int end) {
+            String statement = GradleStatements.after(code, end);
+            if (REMOVES_VALUE.matcher(statement).lookingAt()) {
+                return false;
+            }
+            boolean empty = EMPTY_COLLECTION.matcher(statement).matches();
+            if (empty && !strings[start]) {
+                // An empty file collection, e.g. the files() of a def, only gets its content from the next statements, and one assigned after the setup
+                // empties the variable again. Under a condition or in a closure, it may or may not empty it, which leaves the file open.
+                certain = false;
+                return braces.innermostAt(start) < 0 && !GradleConditions.runsConditionally(code, strings, braces, start, conditionStarts);
+            }
+            Matcher assignment = TAKES_VALUE.matcher(statement);
+            if (assignment.lookingAt() && !empty) {
+                values.add(assignedValue(statement, assignment));
+                // Only a value given on the top level of the build file certainly sets the file: one under a condition or in a closure or method, which may
+                // never be called, may leave it empty, and text in a string sets nothing. A string still counts as a value, since an interpolation in it runs
+                // code that may give another one. Once a value is certain, the conditions of further ones need no reading until the variable is emptied.
+                certain = certain || isCertainSetup(start);
+            }
+            return true;
+        }
+
+        private boolean isCertainSetup(int start) {
+            return !strings[start] && braces.innermostAt(start) < 0 && !GradleConditions.runsConditionally(code, strings, braces, start, conditionStarts);
+        }
     }
 
     /** @return the expression of an interpolation, e.g. {@code agentJar.singleFile} for {@code ${agentJar.singleFile}} or {@code agentJar} for {@code $agentJar} */
@@ -959,7 +902,40 @@ public final class AresAgentDetection {
 
     private static boolean isFileOf(String expression, String configuration) {
         Matcher file = CONFIGURATION_FILE.matcher(expression);
-        return file.matches() && file.group(1).equals(configuration);
+        return takesFile(file, expression) && file.group(1).equals(configuration);
+    }
+
+    /**
+     * @param head a matcher of the start of the expression, e.g. a variable or a configuration
+     * @return whether the expression is exactly that start, followed by accesses that take the file of a file collection only, e.g.
+     *         {@code .singleFile.absolutePath}; then the groups of the matcher are those of the start
+     */
+    private static boolean takesFile(Matcher head, String expression) {
+        if (!head.lookingAt()) {
+            return false;
+        }
+        Matcher access = FILE_ACCESS.matcher(expression);
+        int position = head.end();
+        while (position < expression.length() && access.region(position, expression.length()).lookingAt() && isFileAccess(access)) {
+            position = access.end();
+        }
+        return position == expression.length();
+    }
+
+    /**
+     * @param access a match of {@link #FILE_ACCESS}
+     * @return whether it takes the file of a file collection: one of {@link #FILE_PROPERTIES}, or a call of its getter or of {@code get()}
+     */
+    private static boolean isFileAccess(MatchResult access) {
+        String name = access.group(2);
+        boolean call = access.group(3) != null;
+        if (access.group(1) == null) {
+            return !call && FILE_PROPERTIES.contains(name);
+        }
+        if (!call) {
+            return false;
+        }
+        return name.isEmpty() || (Character.isUpperCase(name.charAt(0)) && FILE_PROPERTIES.contains(Character.toLowerCase(name.charAt(0)) + name.substring(1)));
     }
 
     /**

@@ -166,7 +166,7 @@ public class SandboxPolicySuggestionModelService {
             ListKeys keys = jsonMapper.readValue(text.substring(start, end + 1), ListKeys.class);
             return keys.tests() != null && keys.findings() != null;
         }
-        catch (RuntimeException e) {
+        catch (RuntimeException _) {
             // The converter reports what cannot be read.
             return true;
         }

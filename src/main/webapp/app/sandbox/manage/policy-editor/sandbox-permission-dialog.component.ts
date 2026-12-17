@@ -90,7 +90,7 @@ const JAVA_RESTRICTED_TYPE_NAMES = new Set(['var', 'yield', 'record', 'sealed', 
  */
 function isQualifiedName(text: string, typeName = false): boolean {
     const parts = text.split('.');
-    const last = parts[parts.length - 1];
+    const last = parts.at(-1) ?? '';
     return parts.every((part) => IDENTIFIER.test(part) && !JAVA_RESERVED_WORDS.has(part)) && !(typeName && JAVA_RESTRICTED_TYPE_NAMES.has(last));
 }
 
@@ -122,8 +122,8 @@ function usesOnlyKnownPlaceholders(path: string): boolean {
 /** A {@code ..} part of a path, which the server refuses: at its start or after a separator, and followed by a separator or the end. */
 const PARENT_DIRECTORY = /(?:^|[\\/])\.\.(?:[\\/]|$)/;
 
-const IPV4_COMPONENT = '(?:25[0-5]|2[0-4]\\d|1\\d{2}|[1-9]?\\d)';
-const IPV4_ADDRESS = `(?:${IPV4_COMPONENT}\\.){3}${IPV4_COMPONENT}`;
+const IPV4_COMPONENT = String.raw`(?:25[0-5]|2[0-4]\d|1\d{2}|[1-9]?\d)`;
+const IPV4_ADDRESS = String.raw`(?:${IPV4_COMPONENT}\.){3}${IPV4_COMPONENT}`;
 const IPV6_COMPONENT = '[0-9A-Fa-f]{1,4}';
 const IPV6_ADDRESS = [
     `(?:${IPV6_COMPONENT}:){7}${IPV6_COMPONENT}`,
@@ -140,9 +140,9 @@ const IPV6_ADDRESS = [
     `(?:${IPV6_COMPONENT}:){1,4}:${IPV4_ADDRESS}`,
 ].join('|');
 const DNS_LABEL = '[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?';
-const DNS_NAME = `(?!\\d+\\.\\d+\\.\\d+\\.\\d+\\.?$)(?=.{1,253}\\.?$)${DNS_LABEL}(?:\\.${DNS_LABEL})*\\.?`;
+const DNS_NAME = String.raw`(?!\d+\.\d+\.\d+\.\d+\.?$)(?=.{1,253}\.?$)${DNS_LABEL}(?:\.${DNS_LABEL})*\.?`;
 /** The hosts the server accepts, like its schema: any host, localhost, an IPv4 or IPv6 address or a DNS name. */
-const HOST = new RegExp(`^(?:\\*|localhost|${IPV4_ADDRESS}|${IPV6_ADDRESS}|${DNS_NAME})$`);
+const HOST = new RegExp(String.raw`^(?:\*|localhost|${IPV4_ADDRESS}|${IPV6_ADDRESS}|${DNS_NAME})$`);
 
 /** The characters other than the Unicode space separators that Java's {@code Character.isWhitespace} counts: tab, line and form feeds, carriage return and U+001C to U+001F. */
 const JAVA_CONTROL_WHITESPACE = new Set([0x09, 0x0a, 0x0b, 0x0c, 0x0d, 0x1c, 0x1d, 0x1e, 0x1f]);

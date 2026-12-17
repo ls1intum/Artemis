@@ -323,16 +323,16 @@ public final class SecurityPolicyYaml {
      * @param open the collections whose content is being read, by identity
      */
     private static boolean containsItself(@Nullable Object value, Map<Object, Boolean> open) {
-        Iterable<?> children;
-        if (value instanceof Map<?, ?> map) {
-            List<Object> entries = new ArrayList<>(map.keySet());
-            entries.addAll(map.values());
-            children = entries;
-        }
-        else if (value instanceof Iterable<?> collection) {
-            children = collection;
-        }
-        else {
+        Iterable<?> children = switch (value) {
+            case Map<?, ?> map -> {
+                List<Object> entries = new ArrayList<>(map.keySet());
+                entries.addAll(map.values());
+                yield entries;
+            }
+            case Iterable<?> collection -> collection;
+            case null, default -> null;
+        };
+        if (children == null) {
             return false;
         }
         if (open.put(value, Boolean.TRUE) != null) {

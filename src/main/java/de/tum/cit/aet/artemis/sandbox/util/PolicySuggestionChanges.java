@@ -191,32 +191,50 @@ public final class PolicySuggestionChanges {
         for (SandboxPoliciesDTO.PolicyDTO policy : policies.policies()) {
             Group inPlace = groups.keySet().stream().filter(group -> policy.policyPath().equals(group.basePath()) && policy.policyPath().equals(paths.get(group))).findFirst()
                     .orElse(null);
-            Optional<List<String>> reassigned = reassignedTests(policy, entries);
-            if (policy.document() != null && (inPlace != null || reassigned.isPresent())) {
-                List<String> assigned = reassigned.orElse(policy.assignedTests());
-                Access access = inPlace != null ? inPlace.target() : Access.of(policy.document());
-                List<String> testClasses = declaredTestClasses(policy.document().testClasses(), assigned, extraClasses(policy));
-                changed.add(new SandboxPolicyChangeDTO.PolicyChangeDTO(policy.policyPath(), access.in(policy.document(), policy.policyPath(), testClasses), assigned));
-                policy.assignedTests().stream().filter(entry -> !assigned.contains(entry))
-                        .forEach(entry -> assignmentChanges.add(new AssignmentChange(entry, policy.policyPath(), false)));
-                assigned.stream().filter(entry -> !policy.assignedTests().contains(entry))
-                        .forEach(entry -> assignmentChanges.add(new AssignmentChange(entry, policy.policyPath(), true)));
-            }
+            changeExisting(policy, inPlace, entries, changed, assignmentChanges);
         }
-        for (Map.Entry<Group, String> path : paths.entrySet()) {
-            Group group = path.getKey();
-            if (path.getValue().equals(group.basePath())) {
-                continue;
+        paths.forEach((group, path) -> {
+            if (!path.equals(group.basePath())) {
+                addNew(assignments, policies, group, path, entries.getOrDefault(path, List.of()), changed, assignmentChanges);
             }
-            SandboxPoliciesDTO.PolicyDTO base = group.basePath() == null ? null : assignments.policy(group.basePath());
-            SandboxPolicyDocumentDTO template = base != null ? base.document() : policies.newPolicyTemplate();
-            List<String> assigned = entries.getOrDefault(path.getValue(), List.of());
-            List<String> testClasses = declaredTestClasses(template.testClasses(), assigned, base == null ? List.of() : extraClasses(base));
-            changed.add(new SandboxPolicyChangeDTO.PolicyChangeDTO(null, group.target().in(template, path.getValue(), testClasses), assigned));
-            assigned.forEach(entry -> assignmentChanges.add(new AssignmentChange(entry, path.getValue(), true)));
-        }
+        });
         SandboxPolicyChangeDTO change = changed.isEmpty() ? null : new SandboxPolicyChangeDTO(policies.baseCommitHash(), null, List.copyOf(changed), List.of());
         return new Built(change, policyPathsByTest(assignments, tests, moved), List.copyOf(assignmentChanges), List.of());
+    }
+
+    /**
+     * Changes an existing policy: its access if its group stays in it, and its entries if the change reassigns them.
+     *
+     * @param inPlace the group that stays in the policy and changes its access; null if none does
+     * @param entries the entries of each policy after the change
+     */
+    private static void changeExisting(SandboxPoliciesDTO.PolicyDTO policy, @Nullable Group inPlace, Map<String, List<String>> entries,
+            List<SandboxPolicyChangeDTO.PolicyChangeDTO> changed, List<AssignmentChange> assignmentChanges) {
+        Optional<List<String>> reassigned = reassignedTests(policy, entries);
+        if (policy.document() == null || (inPlace == null && reassigned.isEmpty())) {
+            return;
+        }
+        List<String> assigned = reassigned.orElse(policy.assignedTests());
+        Access access = inPlace != null ? inPlace.target() : Access.of(policy.document());
+        List<String> testClasses = declaredTestClasses(policy.document().testClasses(), assigned, extraClasses(policy));
+        changed.add(new SandboxPolicyChangeDTO.PolicyChangeDTO(policy.policyPath(), access.in(policy.document(), policy.policyPath(), testClasses), assigned));
+        policy.assignedTests().stream().filter(entry -> !assigned.contains(entry)).forEach(entry -> assignmentChanges.add(new AssignmentChange(entry, policy.policyPath(), false)));
+        assigned.stream().filter(entry -> !policy.assignedTests().contains(entry)).forEach(entry -> assignmentChanges.add(new AssignmentChange(entry, policy.policyPath(), true)));
+    }
+
+    /**
+     * Adds a new policy for a group that moves out of its policy, based on that policy, or on the template for new policies if the group used none.
+     *
+     * @param path     the path of the new policy
+     * @param assigned the entries the new policy assigns
+     */
+    private static void addNew(Assignments assignments, SandboxPoliciesDTO policies, Group group, String path, List<String> assigned,
+            List<SandboxPolicyChangeDTO.PolicyChangeDTO> changed, List<AssignmentChange> assignmentChanges) {
+        SandboxPoliciesDTO.PolicyDTO base = group.basePath() == null ? null : assignments.policy(group.basePath());
+        SandboxPolicyDocumentDTO template = base != null ? base.document() : policies.newPolicyTemplate();
+        List<String> testClasses = declaredTestClasses(template.testClasses(), assigned, base == null ? List.of() : extraClasses(base));
+        changed.add(new SandboxPolicyChangeDTO.PolicyChangeDTO(null, group.target().in(template, path, testClasses), assigned));
+        assigned.forEach(entry -> assignmentChanges.add(new AssignmentChange(entry, path, true)));
     }
 
     /**
