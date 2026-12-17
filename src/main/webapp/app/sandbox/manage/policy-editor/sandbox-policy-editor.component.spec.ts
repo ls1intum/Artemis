@@ -600,6 +600,76 @@ describe('SandboxPolicyEditorComponent', () => {
         expect(comp.banner()).toEqual({ kind: 'saved', hash: 'bbbbbbb' });
     });
 
+    it('keeps the exact request of a save whose answer was lost and pauses editing until Retry settles it', () => {
+        create();
+        editFirstPolicy();
+        comp.sectionCollapsed.set(false);
+        // The server may have committed the save, but its answer never arrived.
+        api.savePolicies.mockReturnValueOnce(throwError(() => new HttpErrorResponse({ status: 0 })));
+        handlers.save();
+        fixture.detectChanges();
+        const first = sent();
+
+        expect(comp.banner()).toEqual({ kind: 'outcomeUnknown', retryError: undefined });
+        expect(element('sandbox-banner-outcome-unknown')).not.toBeNull();
+        expect(element('sandbox-banner-failed')).toBeNull();
+        expect(comp.totalChanges()).toBeGreaterThan(0);
+        // Another change based on the same commit would conflict with the save if it was committed, so editing and saving pause.
+        expect(comp.editingDisabled()).toBe(true);
+        expect(comp.retryDisabled()).toBe(false);
+        handlers.save();
+        expect(api.savePolicies).toHaveBeenCalledOnce();
+        handlers.dismissBanner();
+        expect(comp.banner()).toEqual({ kind: 'outcomeUnknown' });
+
+        // A gateway failure without an error of Artemis leaves the outcome open again; Retry sends the same request.
+        api.savePolicies.mockReturnValueOnce(throwError(() => new HttpErrorResponse({ status: 503 })));
+        element('sandbox-banner-retry')!.click();
+        fixture.detectChanges();
+        expect(sent()).toBe(first);
+        expect(comp.banner()?.kind).toBe('outcomeUnknown');
+        expect(element('sandbox-banner-retry-error')).not.toBeNull();
+
+        // A conflict that only refuses the request for now keeps it as well.
+        api.savePolicies.mockReturnValueOnce(throwError(() => new HttpErrorResponse({ status: 409, error: { message: 'error.exerciseSaveRunning' } })));
+        element('sandbox-banner-retry')!.click();
+        expect(sent()).toBe(first);
+        expect(comp.banner()?.kind).toBe('outcomeUnknown');
+        expect(comp.editingDisabled()).toBe(true);
+
+        // The server answers the repeat of a committed save with its commit.
+        answerSaves();
+        element('sandbox-banner-retry')!.click();
+        expect(sent()).toBe(first);
+        expect(comp.banner()).toEqual({ kind: 'saved', hash: 'bbbbbbb' });
+        expect(comp.editingDisabled()).toBe(false);
+    });
+
+    it('reads the current policies when the policies changed since a save whose answer was lost, and unlocks the changes when the server refuses its repeat', () => {
+        create();
+        editFirstPolicy();
+        api.savePolicies.mockReturnValueOnce(throwError(() => new HttpErrorResponse({ status: 0 })));
+        handlers.save();
+
+        // Someone pushed since, so the server can neither repeat nor confirm the save; the current policies contain it if it was committed.
+        api.getPolicies.mockReturnValue(of(loaded('d'.repeat(40))));
+        api.savePolicies.mockReturnValueOnce(throwError(() => new HttpErrorResponse({ status: 409, error: { message: 'error.sandboxPolicyChanged' } })));
+        handlers.retrySave();
+        expect(comp.banner()).toEqual({ kind: 'info', text: 'artemisApp.sandbox.editor.banner.unknownConflict' });
+        expect(comp.loaded()?.baseCommitHash).toBe('d'.repeat(40));
+        expect(comp.editingDisabled()).toBe(false);
+
+        // A repeat that the server refuses as such was not committed the first time either, so the changes stay unsaved and editable.
+        editFirstPolicy();
+        api.savePolicies.mockReturnValueOnce(throwError(() => new HttpErrorResponse({ status: 0 })));
+        handlers.save();
+        api.savePolicies.mockReturnValueOnce(throwError(() => new HttpErrorResponse({ status: 400, error: { message: 'error.sandboxPolicyStale' } })));
+        handlers.retrySave();
+        expect(comp.banner()).toEqual({ kind: 'failed', message: 'error.sandboxPolicyStale' });
+        expect(comp.totalChanges()).toBeGreaterThan(0);
+        expect(comp.editingDisabled()).toBe(false);
+    });
+
     it('ignores the structure of the previous commit when it answers after the policies of a newer commit were shown', () => {
         create();
         const structure$ = new Subject<SandboxTestStructure>();
