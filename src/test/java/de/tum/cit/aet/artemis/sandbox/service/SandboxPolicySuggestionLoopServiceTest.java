@@ -960,7 +960,7 @@ class SandboxPolicySuggestionLoopServiceTest {
         doAnswer(pauseFirst).when(loops).remove(eq(String.valueOf(EXERCISE_ID)), any());
         doAnswer(pauseFirst).when(loops).replace(eq(String.valueOf(EXERCISE_ID)), any(), any());
         AtomicReference<Throwable> firstFailure = new AtomicReference<>();
-        firstThread[0] = Thread.ofVirtual().start(() -> {
+        firstThread[0] = Thread.ofPlatform().start(() -> {
             try {
                 first.start(exercise, COURSE_ID, user, 3);
             }
@@ -1017,7 +1017,7 @@ class SandboxPolicySuggestionLoopServiceTest {
         };
         doAnswer(pauseFirst).when(loops).remove(eq(String.valueOf(EXERCISE_ID)), any());
         doAnswer(pauseFirst).when(loops).replace(eq(String.valueOf(EXERCISE_ID)), any(), any());
-        firstThread[0] = Thread.ofVirtual().start(() -> {
+        firstThread[0] = Thread.ofPlatform().start(() -> {
             try {
                 first.start(exercise, COURSE_ID, user, 3);
             }
@@ -1029,7 +1029,7 @@ class SandboxPolicySuggestionLoopServiceTest {
             }
         });
         assertThat(firstGivesBack.await(10, TimeUnit.SECONDS)).isTrue();
-        Thread secondThread = Thread.ofVirtual().start(() -> {
+        Thread secondThread = Thread.ofPlatform().start(() -> {
             try {
                 second.start(exercise, COURSE_ID, user, 3);
             }
