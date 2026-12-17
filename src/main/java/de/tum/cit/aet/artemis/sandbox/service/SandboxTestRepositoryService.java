@@ -103,6 +103,9 @@ public class SandboxTestRepositoryService {
      */
     private static final String PROCESSED_MAP = "sandboxProcessedCommits";
 
+    /** The changes accepted without a commit, see {@link #recordAcceptedWithoutCommit}. */
+    private static final String ACCEPTED_WITHOUT_COMMIT_MAP = "sandboxAcceptedWithoutCommit";
+
     /** The prefix of the name of the lease that the processing of the sandbox commits of an exercise holds, see {@link #processingLease}. */
     private static final String PROCESSING_LEASE = "sandboxProcessing:";
 
@@ -591,6 +594,29 @@ public class SandboxTestRepositoryService {
      * The map is requested on each use rather than in the constructor, so creating the service never contacts the distributed data provider. Every provider
      * returns a cheap view of the named map, so there is nothing worth keeping in a field.
      */
+    /**
+     * Records that a change was accepted without a commit, because it wrote only what the files held already, so that a retry of the same request, e.g. after
+     * its answer was lost, is answered alike although nothing carries its fingerprint and the branch may have moved on.
+     *
+     * @param fingerprint the fingerprint of the change
+     * @param commit      the commit the change was checked against, which holds it
+     */
+    public void recordAcceptedWithoutCommit(ProgrammingExercise exercise, String fingerprint, String commit) {
+        acceptedWithoutCommit().put(exercise.getId() + ":" + fingerprint, commit);
+    }
+
+    /**
+     * @param fingerprint the fingerprint of a change
+     * @return the commit an earlier request of the change was accepted at without a commit, see {@link #recordAcceptedWithoutCommit}; empty if there was none
+     */
+    public Optional<String> acceptedWithoutCommit(ProgrammingExercise exercise, String fingerprint) {
+        return Optional.ofNullable(acceptedWithoutCommit().get(exercise.getId() + ":" + fingerprint));
+    }
+
+    private DistributedMap<String, String> acceptedWithoutCommit() {
+        return distributedDataProvider.getExpiringMap(ACCEPTED_WITHOUT_COMMIT_MAP, PENDING_PROCESSING_TIME_TO_LIVE);
+    }
+
     private DistributedMap<String, String> pendingProcessing() {
         return distributedDataProvider.getExpiringMap(PENDING_PROCESSING_MAP, PENDING_PROCESSING_TIME_TO_LIVE);
     }

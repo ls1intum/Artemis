@@ -1129,6 +1129,21 @@ class SandboxPolicyServiceTest {
     }
 
     @Test
+    void aRetryOfASuggestedChangeThatWroteNothingNewIsAcceptedAlsoAfterTheBranchMovedOn() throws Exception {
+        SandboxPoliciesDTO loaded = policyService.getPolicies(exercise());
+        SandboxPolicyChangeDTO unchanged = change(loaded, edited(loadedPolicy(loaded), loaded.policies().getFirst().assignedTests()));
+        assertThat(policyService.saveAtUnchangedHead(exercise(), unchanged, user)).isEqualTo(loaded.baseCommitHash());
+
+        // The answer was lost, and someone pushed an unrelated commit before the same request was sent again; no commit carries the fingerprint of the change.
+        pushToTests("README.md", "Edited in the online editor");
+
+        assertThat(policyService.saveAtUnchangedHead(exercise(), unchanged, user)).isEqualTo(loaded.baseCommitHash());
+        // Another change still needs the head it was made for.
+        SandboxPolicyChangeDTO other = change(loaded, edited(withFiles(loadedPolicy(loaded), List.of(LOGS)), BOTH_CLASSES));
+        assertThatExceptionOfType(ConflictException.class).isThrownBy(() -> policyService.saveAtUnchangedHead(exercise(), other, user));
+    }
+
+    @Test
     void aSuggestedChangeWhoseCommitIsGoneAfterItsPushDoesNotNameTheCommitItWasMadeFor() throws Exception {
         SandboxPoliciesDTO loaded = policyService.getPolicies(exercise());
         SandboxPolicyChangeDTO change = change(loaded, edited(withFiles(loadedPolicy(loaded), List.of(LOGS)), BOTH_CLASSES));
