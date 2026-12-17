@@ -16,7 +16,7 @@ import { ExerciseService } from 'app/exercise/services/exercise.service';
 import { EventManager } from 'app/foundation/service/event-manager.service';
 import { AlertService } from 'app/foundation/service/alert.service';
 import { ExerciseGenerationCapabilities } from 'app/openapi/model/exercise-generation-capabilities';
-import { TextExerciseService } from 'app/text/manage/text-exercise/service/text-exercise.service';
+import { TextExerciseApi } from 'app/openapi/api/text-exercise-api';
 import { FileUploadExerciseService } from 'app/fileupload/manage/services/file-upload-exercise.service';
 import { QuizExerciseService } from 'app/quiz/manage/service/quiz-exercise.service';
 import { ProgrammingExerciseService } from 'app/programming/manage/services/programming-exercise.service';
@@ -59,7 +59,7 @@ describe('ExerciseActionsComponent', () => {
     let component: ExerciseActionsComponent;
     let exerciseService: ExerciseService;
     let eventManager: EventManager;
-    let textExerciseService: TextExerciseService;
+    let textExerciseApi: TextExerciseApi;
     let fileUploadExerciseService: FileUploadExerciseService;
     let quizExerciseService: QuizExerciseService;
     let programmingExerciseService: ProgrammingExerciseService;
@@ -79,7 +79,7 @@ describe('ExerciseActionsComponent', () => {
                 MockProvider(ExerciseService),
                 MockProvider(AlertService),
                 EventManager,
-                MockProvider(TextExerciseService),
+                MockProvider(TextExerciseApi),
                 MockProvider(FileUploadExerciseService),
                 MockProvider(QuizExerciseService),
                 MockProvider(QuizExerciseLifecycleService),
@@ -100,7 +100,7 @@ describe('ExerciseActionsComponent', () => {
         component = fixture.componentInstance;
         exerciseService = TestBed.inject(ExerciseService);
         eventManager = TestBed.inject(EventManager);
-        textExerciseService = TestBed.inject(TextExerciseService);
+        textExerciseApi = TestBed.inject(TextExerciseApi);
         fileUploadExerciseService = TestBed.inject(FileUploadExerciseService);
         quizExerciseService = TestBed.inject(QuizExerciseService);
         programmingExerciseService = TestBed.inject(ProgrammingExerciseService);
@@ -545,7 +545,7 @@ describe('ExerciseActionsComponent', () => {
     describe('onDelete', () => {
         it('does nothing when the exercise has no id', () => {
             fixture.componentRef.setInput('exercise', textExercise({ id: undefined }));
-            const deleteSpy = vi.spyOn(textExerciseService, 'delete');
+            const deleteSpy = vi.spyOn(textExerciseApi, 'deleteTextExercise');
             component['onDelete']({});
             expect(deleteSpy).not.toHaveBeenCalled();
         });
@@ -558,7 +558,7 @@ describe('ExerciseActionsComponent', () => {
         ])('deletes a %s exercise and broadcasts %s', (type, eventName) => {
             // Quiz and modeling delete through the generated client, whose methods carry the operation name instead of `delete`.
             const deleters: Record<string, [Record<string, (id: number) => unknown>, string]> = {
-                [ExerciseType.TEXT]: [textExerciseService as never, 'delete'],
+                [ExerciseType.TEXT]: [textExerciseApi as never, 'deleteTextExercise'],
                 [ExerciseType.FILE_UPLOAD]: [fileUploadExerciseService as never, 'delete'],
                 [ExerciseType.QUIZ]: [TestBed.inject(QuizExerciseDeletionApi) as never, 'deleteQuizExercise'],
                 [ExerciseType.MODELING]: [modelingExerciseApi as never, 'deleteModelingExercise'],
@@ -579,7 +579,7 @@ describe('ExerciseActionsComponent', () => {
         });
 
         it('hands the exercise to the background deletion with the target of that exercise', () => {
-            vi.spyOn(textExerciseService, 'delete').mockReturnValue(of(new HttpResponse<void>()));
+            vi.spyOn(textExerciseApi, 'deleteTextExercise').mockReturnValue(of(undefined));
             fixture.componentRef.setInput('exercise', textExercise({ id: 3, type: ExerciseType.TEXT, title: 'Sorting' }));
 
             component['onDelete']({});
@@ -593,7 +593,7 @@ describe('ExerciseActionsComponent', () => {
 
         it('keeps the exercise in the list when the background deletion failed', () => {
             (TestBed.inject(EntityDeletionService) as unknown as MockEntityDeletionService).status = EntityDeletionStatus.FAILED;
-            vi.spyOn(textExerciseService, 'delete').mockReturnValue(of(new HttpResponse<void>()));
+            vi.spyOn(textExerciseApi, 'deleteTextExercise').mockReturnValue(of(undefined));
             const broadcastSpy = vi.spyOn(eventManager, 'broadcast');
             fixture.componentRef.setInput('exercise', textExercise({ id: 3, type: ExerciseType.TEXT }));
             const deleted: Exercise[] = [];
@@ -607,7 +607,7 @@ describe('ExerciseActionsComponent', () => {
 
         it('asks the list to reload instead of removing the exercise when it is not known how the background deletion ended', () => {
             (TestBed.inject(EntityDeletionService) as unknown as MockEntityDeletionService).status = EntityDeletionStatus.UNKNOWN;
-            vi.spyOn(textExerciseService, 'delete').mockReturnValue(of(new HttpResponse<void>()));
+            vi.spyOn(textExerciseApi, 'deleteTextExercise').mockReturnValue(of(undefined));
             fixture.componentRef.setInput('exercise', textExercise({ id: 3, type: ExerciseType.TEXT }));
             const deleted: Exercise[] = [];
             let reloads = 0;
@@ -622,7 +622,7 @@ describe('ExerciseActionsComponent', () => {
         });
 
         it('reports a refused deletion, e.g. one that is already running, to the confirmation dialog', () => {
-            vi.spyOn(textExerciseService, 'delete').mockReturnValue(throwError(() => new HttpErrorResponse({ status: 409, statusText: 'Conflict' })));
+            vi.spyOn(textExerciseApi, 'deleteTextExercise').mockReturnValue(throwError(() => new HttpErrorResponse({ status: 409, statusText: 'Conflict' })));
             const errors: string[] = [];
             component.dialogError$.subscribe((message) => errors.push(message));
             fixture.componentRef.setInput('exercise', textExercise({ id: 3, type: ExerciseType.TEXT }));
@@ -669,7 +669,7 @@ describe('ExerciseActionsComponent', () => {
         });
 
         it('surfaces an error via dialogError$ when deletion fails', () => {
-            vi.spyOn(textExerciseService, 'delete').mockReturnValue(throwError(() => new HttpErrorResponse({ error: 'boom' })));
+            vi.spyOn(textExerciseApi, 'deleteTextExercise').mockReturnValue(throwError(() => new HttpErrorResponse({ error: 'boom' })));
             fixture.componentRef.setInput('exercise', textExercise({ id: 3, type: ExerciseType.TEXT }));
             const errors: string[] = [];
             component.dialogError$.subscribe((e) => errors.push(e));

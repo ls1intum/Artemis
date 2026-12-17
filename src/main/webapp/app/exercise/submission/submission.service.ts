@@ -16,7 +16,6 @@ import { convertDateFromServer } from 'app/foundation/util/date.utils';
 import { ExerciseService } from 'app/exercise/services/exercise.service';
 import { deepClone } from 'app/foundation/util/deep-clone.util';
 
-export type EntityResponseType = HttpResponse<Submission>;
 export type EntityArrayResponseType = HttpResponse<Submission[]>;
 
 export interface SubmissionWithComplaintDTO {
@@ -183,11 +182,6 @@ export class SubmissionService {
                 observe: 'response',
             })
             .pipe(map((res: HttpResponse<TextSubmission[]>) => this.convertArrayResponse(res)));
-    }
-
-    public convertResponse(res: EntityResponseType): EntityResponseType {
-        const body: Submission = this.convertSubmissionFromServer(res.body!);
-        return res.clone({ body });
     }
 
     public convertArrayResponse<T extends Submission>(res: HttpResponse<T[]>): HttpResponse<T[]> {

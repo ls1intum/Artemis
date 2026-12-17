@@ -18,6 +18,7 @@ import de.tum.cit.aet.artemis.exercise.domain.ExerciseMode;
 import de.tum.cit.aet.artemis.exercise.domain.ExerciseType;
 import de.tum.cit.aet.artemis.exercise.domain.IncludedInOverallScore;
 import de.tum.cit.aet.artemis.text.domain.TextExercise;
+import io.swagger.v3.oas.annotations.media.Schema;
 
 /**
  * Thin read DTO for listing {@link TextExercise} instances (course/exercise list and the cross-course import search).
@@ -26,10 +27,10 @@ import de.tum.cit.aet.artemis.text.domain.TextExercise;
  * so the import search table can show the exam-question marker (it checks {@code exercise.exerciseGroup}).
  */
 @JsonInclude(JsonInclude.Include.NON_EMPTY)
-public record TextExerciseListItemDTO(Long id, String title, String shortName, String type, ExerciseType exerciseType, ZonedDateTime releaseDate, ZonedDateTime dueDate,
-        ZonedDateTime assessmentDueDate, Double maxPoints, Double bonusPoints, IncludedInOverallScore includedInOverallScore, Boolean presentationScoreEnabled, Boolean teamMode,
-        Set<String> categories, List<GradingCriterionDTO> gradingCriteria, Long courseId, CourseRefDTO course, Long examId, String examTitle,
-        TextExerciseExamGroupDTO exerciseGroup) implements Serializable {
+public record TextExerciseListItemDTO(@Schema(requiredMode = Schema.RequiredMode.REQUIRED) Long id, String title, String shortName, String type, ExerciseType exerciseType,
+        ZonedDateTime releaseDate, ZonedDateTime dueDate, ZonedDateTime assessmentDueDate, Double maxPoints, Double bonusPoints, IncludedInOverallScore includedInOverallScore,
+        Boolean presentationScoreEnabled, Boolean teamMode, Set<String> categories, List<GradingCriterionDTO> gradingCriteria, Long courseId, CourseRefDTO course, Long examId,
+        String examTitle, TextExerciseExamGroupDTO exerciseGroup) implements Serializable {
 
     /**
      * Creates a {@link TextExerciseListItemDTO} from the given {@link TextExercise}.

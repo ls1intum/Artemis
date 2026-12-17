@@ -112,7 +112,6 @@ import de.tum.cit.aet.artemis.shared.base.AbstractSpringIntegrationIndependentTe
 import de.tum.cit.aet.artemis.text.domain.TextBlock;
 import de.tum.cit.aet.artemis.text.domain.TextExercise;
 import de.tum.cit.aet.artemis.text.domain.TextSubmission;
-import de.tum.cit.aet.artemis.text.dto.ImportTextExerciseDTO;
 import de.tum.cit.aet.artemis.text.dto.TextExerciseListItemDTO;
 import de.tum.cit.aet.artemis.text.dto.TextExerciseResponseDTO;
 import de.tum.cit.aet.artemis.text.dto.TextParticipationDTO;
@@ -1190,7 +1189,7 @@ class TextExerciseIntegrationTest extends AbstractSpringIntegrationIndependentTe
 
         TextExercise source = textExerciseRepository.findByIdWithExampleSubmissionsAndResultsAndGradingCriteriaElseThrow(created.id());
         source.setCourse(courseUtilService.addEnrolledEmptyCourse(TEST_PREFIX));
-        TextExerciseResponseDTO imported = request.postWithResponseBody("/api/text/text-exercises/import?sourceExerciseId=" + created.id(), ImportTextExerciseDTO.of(source),
+        TextExerciseResponseDTO imported = request.postWithResponseBody("/api/text/text-exercises/import?sourceExerciseId=" + created.id(), UpdateTextExerciseDTO.of(source),
                 TextExerciseResponseDTO.class, HttpStatus.CREATED);
         assertThat(imported.title()).isEqualTo(title);
 
@@ -1216,7 +1215,7 @@ class TextExerciseIntegrationTest extends AbstractSpringIntegrationIndependentTe
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void importTextExerciseWithInvalidTitleIsRejected(String title) throws Exception {
         textExercise.setTitle(title);
-        request.postWithResponseBody("/api/text/text-exercises/import?sourceExerciseId=" + textExercise.getId(), ImportTextExerciseDTO.of(textExercise),
+        request.postWithResponseBody("/api/text/text-exercises/import?sourceExerciseId=" + textExercise.getId(), UpdateTextExerciseDTO.of(textExercise),
                 TextExerciseResponseDTO.class, HttpStatus.BAD_REQUEST);
     }
 
@@ -1235,7 +1234,7 @@ class TextExerciseIntegrationTest extends AbstractSpringIntegrationIndependentTe
         textExercise.setCompetencyLinks(Set.of(new CompetencyExerciseLink(competency, textExercise, 1)));
         textExercise.getCompetencyLinks().forEach(link -> link.getCompetency().setCourse(null));
 
-        var newTextExerciseDto = request.postWithResponseBody("/api/text/text-exercises/import?sourceExerciseId=" + textExercise.getId(), ImportTextExerciseDTO.of(textExercise),
+        var newTextExerciseDto = request.postWithResponseBody("/api/text/text-exercises/import?sourceExerciseId=" + textExercise.getId(), UpdateTextExerciseDTO.of(textExercise),
                 TextExerciseResponseDTO.class, HttpStatus.CREATED);
         TextExercise newTextExercise = textExerciseRepository.findById(newTextExerciseDto.id()).orElseThrow();
         // The import DTO does not carry assessmentType; without setting it explicitly the new exercise would be
@@ -1265,11 +1264,11 @@ class TextExerciseIntegrationTest extends AbstractSpringIntegrationIndependentTe
         // Simulate an older/API client that omits mode and includedInOverallScore in the import payload. The old entity
         // request body kept the entity defaults (INDIVIDUAL, INCLUDED_COMPLETELY) for omitted fields; the DTO mapper must
         // not overwrite them with null (null mode breaks the non-null column, null score fails validateGeneralSettings).
-        var src = ImportTextExerciseDTO.of(textExercise);
-        var dto = new ImportTextExerciseDTO(src.id(), src.title(), src.channelName(), src.shortName(), src.problemStatement(), src.categories(), src.difficulty(), null,
-                src.maxPoints(), src.bonusPoints(), null, src.allowComplaintsForAutomaticAssessments(), src.presentationScoreEnabled(), src.secondCorrectionEnabled(),
-                src.gradingInstructions(), src.releaseDate(), src.startDate(), src.dueDate(), src.assessmentDueDate(), src.exampleSolutionPublicationDate(), src.exampleSolution(),
-                src.courseId(), src.exerciseGroupId(), src.teamAssignmentConfig(), src.plagiarismDetectionConfig(), src.gradingCriteria(), src.competencyLinks());
+        var src = UpdateTextExerciseDTO.of(textExercise);
+        var dto = new UpdateTextExerciseDTO(src.id(), src.title(), src.channelName(), src.shortName(), src.problemStatement(), src.categories(), src.difficulty(), src.maxPoints(),
+                src.bonusPoints(), null, src.allowComplaintsForAutomaticAssessments(), src.presentationScoreEnabled(), src.secondCorrectionEnabled(), src.gradingInstructions(),
+                src.releaseDate(), src.startDate(), src.dueDate(), src.assessmentDueDate(), src.exampleSolutionPublicationDate(), src.exampleSolution(), src.courseId(),
+                src.exerciseGroupId(), null, src.teamAssignmentConfig(), src.gradingCriteria(), src.competencyLinks(), src.plagiarismDetectionConfig());
 
         var newTextExerciseDto = request.postWithResponseBody("/api/text/text-exercises/import?sourceExerciseId=" + textExercise.getId(), dto, TextExerciseResponseDTO.class,
                 HttpStatus.CREATED);
@@ -1303,7 +1302,7 @@ class TextExerciseIntegrationTest extends AbstractSpringIntegrationIndependentTe
         // TextExerciseResponseDTO does not carry example submissions, so reload the imported exercise (with eager example
         // submissions, results and text blocks) to assert the copied submission content.
         TextExerciseResponseDTO newTextExerciseDto = request.postWithResponseBody("/api/text/text-exercises/import?sourceExerciseId=" + textExercise.getId(),
-                ImportTextExerciseDTO.of(textExercise), TextExerciseResponseDTO.class, HttpStatus.CREATED);
+                UpdateTextExerciseDTO.of(textExercise), TextExerciseResponseDTO.class, HttpStatus.CREATED);
         TextExercise newTextExercise = textExerciseRepository.findByIdWithExampleSubmissionsAndResultsAndGradingCriteriaElseThrow(newTextExerciseDto.id());
         assertThat(newTextExercise.getExampleSubmissions()).hasSize(1);
         ExampleSubmission newExampleSubmission = newTextExercise.getExampleSubmissions().iterator().next();
@@ -1338,7 +1337,7 @@ class TextExerciseIntegrationTest extends AbstractSpringIntegrationIndependentTe
         participationUtilService.addExampleSubmission(exampleSubmission);
 
         TextExerciseResponseDTO newTextExerciseDto = request.postWithResponseBody("/api/text/text-exercises/import?sourceExerciseId=" + textExercise.getId(),
-                ImportTextExerciseDTO.of(textExercise), TextExerciseResponseDTO.class, HttpStatus.CREATED);
+                UpdateTextExerciseDTO.of(textExercise), TextExerciseResponseDTO.class, HttpStatus.CREATED);
 
         TextExercise newTextExercise = textExerciseRepository.findByIdWithExampleSubmissionsAndResultsAndGradingCriteriaElseThrow(newTextExerciseDto.id());
         assertThat(newTextExercise.getExampleSubmissions()).as("the example submission is imported even without a result").hasSize(1);
@@ -1367,7 +1366,7 @@ class TextExerciseIntegrationTest extends AbstractSpringIntegrationIndependentTe
         textExercise.setReleaseDate(null);
         textExercise.setExerciseGroup(exerciseGroup1);
 
-        var newTextExercise = request.postWithResponseBody("/api/text/text-exercises/import?sourceExerciseId=" + textExercise.getId(), ImportTextExerciseDTO.of(textExercise),
+        var newTextExercise = request.postWithResponseBody("/api/text/text-exercises/import?sourceExerciseId=" + textExercise.getId(), UpdateTextExerciseDTO.of(textExercise),
                 TextExerciseResponseDTO.class, HttpStatus.CREATED);
 
         // There should not be created a channel for the imported exam exercise
@@ -1386,7 +1385,7 @@ class TextExerciseIntegrationTest extends AbstractSpringIntegrationIndependentTe
         textExercise.setCourse(null);
         textExercise.setExerciseGroup(exerciseGroup1);
 
-        request.postWithResponseBody("/api/text/text-exercises/import?sourceExerciseId=" + textExercise.getId(), ImportTextExerciseDTO.of(textExercise),
+        request.postWithResponseBody("/api/text/text-exercises/import?sourceExerciseId=" + textExercise.getId(), UpdateTextExerciseDTO.of(textExercise),
                 TextExerciseResponseDTO.class, HttpStatus.FORBIDDEN);
     }
 
@@ -1400,7 +1399,7 @@ class TextExerciseIntegrationTest extends AbstractSpringIntegrationIndependentTe
         textExercise.setCourse(course1);
         textExercise.setExerciseGroup(null);
         textExercise.setChannelName("test" + textExercise.getId());
-        request.postWithResponseBody("/api/text/text-exercises/import?sourceExerciseId=" + textExercise.getId(), ImportTextExerciseDTO.of(textExercise),
+        request.postWithResponseBody("/api/text/text-exercises/import?sourceExerciseId=" + textExercise.getId(), UpdateTextExerciseDTO.of(textExercise),
                 TextExerciseResponseDTO.class, HttpStatus.CREATED);
     }
 
@@ -1414,7 +1413,7 @@ class TextExerciseIntegrationTest extends AbstractSpringIntegrationIndependentTe
         textExercise.setCourse(course1);
         textExercise.setExerciseGroup(null);
 
-        request.postWithResponseBody("/api/text/text-exercises/import?sourceExerciseId=" + textExercise.getId(), ImportTextExerciseDTO.of(textExercise),
+        request.postWithResponseBody("/api/text/text-exercises/import?sourceExerciseId=" + textExercise.getId(), UpdateTextExerciseDTO.of(textExercise),
                 TextExerciseResponseDTO.class, HttpStatus.FORBIDDEN);
     }
 
@@ -1427,7 +1426,7 @@ class TextExerciseIntegrationTest extends AbstractSpringIntegrationIndependentTe
         textExerciseRepository.save(textExercise);
         textExercise.setExerciseGroup(exerciseGroup2);
 
-        request.postWithResponseBody("/api/text/text-exercises/import?sourceExerciseId=" + textExercise.getId(), ImportTextExerciseDTO.of(textExercise),
+        request.postWithResponseBody("/api/text/text-exercises/import?sourceExerciseId=" + textExercise.getId(), UpdateTextExerciseDTO.of(textExercise),
                 TextExerciseResponseDTO.class, HttpStatus.CREATED);
     }
 
@@ -1440,7 +1439,7 @@ class TextExerciseIntegrationTest extends AbstractSpringIntegrationIndependentTe
         textExerciseRepository.save(textExercise);
         textExercise.setCourse(null);
 
-        request.postWithResponseBody("/api/text/text-exercises/import?sourceExerciseId=" + textExercise.getId(), ImportTextExerciseDTO.of(textExercise),
+        request.postWithResponseBody("/api/text/text-exercises/import?sourceExerciseId=" + textExercise.getId(), UpdateTextExerciseDTO.of(textExercise),
                 TextExerciseResponseDTO.class, HttpStatus.BAD_REQUEST);
     }
 
@@ -1458,7 +1457,7 @@ class TextExerciseIntegrationTest extends AbstractSpringIntegrationIndependentTe
         textExercise.setCourse(course2);
         textExercise.setChannelName("test-" + textExercise.getId());
         TextExerciseResponseDTO newTextExercise = request.postWithResponseBody("/api/text/text-exercises/import?sourceExerciseId=" + textExercise.getId(),
-                ImportTextExerciseDTO.of(textExercise), TextExerciseResponseDTO.class, HttpStatus.CREATED);
+                UpdateTextExerciseDTO.of(textExercise), TextExerciseResponseDTO.class, HttpStatus.CREATED);
         assertThat(newTextExercise.exampleSolutionPublicationDate()).as("text example solution publication date was correctly set to null in the response").isNull();
 
         TextExercise newTextExerciseFromDatabase = textExerciseRepository.findById(newTextExercise.id()).orElseThrow();
@@ -1946,7 +1945,7 @@ class TextExerciseIntegrationTest extends AbstractSpringIntegrationIndependentTe
         exerciseToBeImported.setChannelName("test-" + UUID.randomUUID().toString().substring(0, 3));
 
         TextExerciseResponseDTO importedDto = request.postWithResponseBody("/api/text/text-exercises/import?sourceExerciseId=" + sourceExercise.getId(),
-                ImportTextExerciseDTO.of(exerciseToBeImported), TextExerciseResponseDTO.class, HttpStatus.CREATED);
+                UpdateTextExerciseDTO.of(exerciseToBeImported), TextExerciseResponseDTO.class, HttpStatus.CREATED);
         // Reload the imported exercise (with eager team assignment config) to assert team-mode wiring not on the response DTO.
         TextExercise importedExercise = exerciseUtilService.attachTeamAssignmentConfig(textExerciseRepository.findForVersioningById(importedDto.id()).orElseThrow());
 
@@ -1990,7 +1989,7 @@ class TextExerciseIntegrationTest extends AbstractSpringIntegrationIndependentTe
         exerciseToBeImported.setChannelName("test-" + UUID.randomUUID().toString().substring(0, 3));
 
         TextExerciseResponseDTO importedDto = request.postWithResponseBody("/api/text/text-exercises/import?sourceExerciseId=" + sourceExercise.getId(),
-                ImportTextExerciseDTO.of(exerciseToBeImported), TextExerciseResponseDTO.class, HttpStatus.CREATED);
+                UpdateTextExerciseDTO.of(exerciseToBeImported), TextExerciseResponseDTO.class, HttpStatus.CREATED);
         // Reload the imported exercise (with eager team assignment config) to assert individual-mode wiring not on the response DTO.
         TextExercise importedExercise = textExerciseRepository.findForVersioningById(importedDto.id()).orElseThrow();
 
@@ -2369,7 +2368,7 @@ class TextExerciseIntegrationTest extends AbstractSpringIntegrationIndependentTe
 
         textExercise.setCourse(course2);
         textExercise.setChannelName("test" + UUID.randomUUID().toString().substring(0, 8));
-        var importedTextExercise = request.postWithResponseBody("/api/text/text-exercises/import?sourceExerciseId=" + textExercise.getId(), ImportTextExerciseDTO.of(textExercise),
+        var importedTextExercise = request.postWithResponseBody("/api/text/text-exercises/import?sourceExerciseId=" + textExercise.getId(), UpdateTextExerciseDTO.of(textExercise),
                 TextExerciseResponseDTO.class, HttpStatus.CREATED);
 
         assertThat(textExerciseRepository.findById(importedTextExercise.id())).isPresent();

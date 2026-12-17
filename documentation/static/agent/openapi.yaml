@@ -51,8 +51,8 @@ paths:
       tags: [text-exercise-creation-update-resource]
       summary: Create a text exercise
       description: Creates a text exercise in a course (set courseId; exercise groups
-        of exams are not available to tokens). A request with a agent token must set
-        releaseDate to a time in the future. The exercise becomes visible automatically
+        of exams are not available to tokens). A request with an agent token must
+        set releaseDate to a time in the future. The exercise becomes visible automatically
         at releaseDate, so the instructor must review it before that date and can
         move the date in the Artemis web interface. title, maxPoints, includedInOverallScore
         and courseId are required.
@@ -1266,22 +1266,6 @@ components:
     ExamMode:
       type: string
       enum: [REAL, PRACTICE, PRACTICE_WITH_SUPERVISED_SESSION]
-    ExamReferenceDTO:
-      type: object
-      properties:
-        id: {type: integer, format: int64}
-        title: {type: string}
-        examMode: {$ref: '#/components/schemas/ExamMode'}
-        publishResultsDate: {type: string, format: date-time}
-        exampleSolutionPublicationDate: {type: string, format: date-time}
-        numberOfCorrectionRoundsInExam: {type: integer, format: int32}
-        course: {$ref: '#/components/schemas/CourseForQuizExerciseDTO'}
-    ExampleSubmissionDTO:
-      type: object
-      properties:
-        id: {type: integer, format: int64}
-        usedForTutorial: {type: boolean}
-        submission: {$ref: '#/components/schemas/TextSubmissionResponseDTO'}
     ExerciseType:
       type: string
       enum: [text, programming, modeling, file-upload, quiz]
@@ -1475,11 +1459,30 @@ components:
     TextBlockType:
       type: string
       enum: [AUTOMATIC, MANUAL]
+    TextExampleSubmissionDTO:
+      type: object
+      properties:
+        id: {type: integer, format: int64}
+        usedForTutorial: {type: boolean}
+        submission: {$ref: '#/components/schemas/TextSubmissionResponseDTO'}
+      required: [id, usedForTutorial]
     TextExerciseExamGroupDTO:
       type: object
       properties:
         id: {type: integer, format: int64}
-        exam: {$ref: '#/components/schemas/ExamReferenceDTO'}
+        exam: {$ref: '#/components/schemas/TextExerciseExamReferenceDTO'}
+      required: [id]
+    TextExerciseExamReferenceDTO:
+      type: object
+      properties:
+        id: {type: integer, format: int64}
+        title: {type: string}
+        examMode: {$ref: '#/components/schemas/ExamMode'}
+        publishResultsDate: {type: string, format: date-time}
+        exampleSolutionPublicationDate: {type: string, format: date-time}
+        numberOfCorrectionRoundsInExam: {type: integer, format: int32}
+        course: {$ref: '#/components/schemas/CourseForQuizExerciseDTO'}
+      required: [id]
     TextExerciseResponseDTO:
       type: object
       properties:
@@ -1532,12 +1535,14 @@ components:
         gradingInstructionFeedbackUsed: {type: boolean}
         exampleSubmissions:
           type: array
-          items: {$ref: '#/components/schemas/ExampleSubmissionDTO'}
+          items: {$ref: '#/components/schemas/TextExampleSubmissionDTO'}
           uniqueItems: true
           maxItems: 10000
         teamMode: {type: boolean}
         exerciseGroup: {$ref: '#/components/schemas/TextExerciseExamGroupDTO'}
         exerciseVariantGroup: {$ref: '#/components/schemas/ExerciseVariantGroupReferenceDTO'}
+      required: [allowComplaintsForAutomaticAssessments, allowFeedbackRequests, gradingInstructionFeedbackUsed,
+        id, secondCorrectionEnabled]
     TextSubmissionResponseDTO:
       type: object
       properties:
@@ -1558,6 +1563,7 @@ components:
           type: array
           items: {$ref: '#/components/schemas/TextBlockDTO'}
           maxItems: 10000
+      required: [id, submissionExerciseType]
     UserNameDTO:
       type: object
       properties:
@@ -2547,6 +2553,7 @@ components:
         examId: {type: integer, format: int64}
         examTitle: {type: string}
         exerciseGroup: {$ref: '#/components/schemas/TextExerciseExamGroupDTO'}
+      required: [id]
     ProgrammingExerciseRepositoriesDTO:
       type: object
       properties:

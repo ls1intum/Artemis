@@ -50,7 +50,7 @@ import { AssessmentInstructionsComponent } from 'app/assessment/manage/assessmen
 import { ResizeableContainerComponent } from 'app/shared-ui/resizeable-container/resizeable-container.component';
 import { UnreferencedFeedbackComponent } from 'app/exercise/unreferenced-feedback/unreferenced-feedback.component';
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
-import { HttpErrorResponse, HttpResponse, provideHttpClient } from '@angular/common/http';
+import { HttpErrorResponse, provideHttpClient } from '@angular/common/http';
 import { TranslateService } from '@ngx-translate/core';
 import { MockTranslateService } from 'test/helpers/mocks/service/mock-translate.service';
 import { AssessmentAfterComplaint } from 'app/assessment/manage/complaints-for-tutor/complaints-for-tutor.component';
@@ -485,7 +485,7 @@ describe('TextSubmissionAssessmentComponent', () => {
         textBlockRef.feedback!.credits = 42;
 
         const saveStub = vi.spyOn(textAssessmentService, 'save');
-        saveStub.mockReturnValue(of(new HttpResponse({ body: result })));
+        saveStub.mockReturnValue(of(result!));
 
         component.validateFeedback();
         component.save();
@@ -543,7 +543,7 @@ describe('TextSubmissionAssessmentComponent', () => {
         component.unreferencedFeedback.set([unreferencedFeedback]);
 
         const updateAssessmentAfterComplaintStub = vi.spyOn(textAssessmentService, 'updateAssessmentAfterComplaint');
-        const serverResponse = serverReturnsError ? throwError(() => new HttpErrorResponse({ status: 400 })) : of(new HttpResponse({ body: new Result() }));
+        const serverResponse = serverReturnsError ? throwError(() => new HttpErrorResponse({ status: 400 })) : of(new Result());
         updateAssessmentAfterComplaintStub.mockReturnValue(serverResponse);
 
         // would be called on receive of event
@@ -627,7 +627,7 @@ describe('TextSubmissionAssessmentComponent', () => {
         textBlockRef.feedback!.credits = 42;
 
         const submitStub = vi.spyOn(textAssessmentService, 'submit');
-        submitStub.mockReturnValue(of(new HttpResponse({ body: result })));
+        submitStub.mockReturnValue(of(result!));
 
         component.validateFeedback();
         component.submit();
@@ -848,7 +848,7 @@ describe('TextSubmissionAssessmentComponent', () => {
         ]);
         // Loading the editor must not rewrite the original result (also used for complaint comparisons).
         expect(feedbacks[0].reference).toBe('missing-strategy-block');
-        const saveSpy = vi.spyOn(textAssessmentService, 'save').mockReturnValue(of(new HttpResponse({ body: component.result()! })));
+        const saveSpy = vi.spyOn(textAssessmentService, 'save').mockReturnValue(of(component.result()!));
 
         component.validateFeedback();
         expect(component.assessmentsAreValid()).toBe(true);
@@ -916,7 +916,7 @@ describe('TextSubmissionAssessmentComponent', () => {
         component.save();
         const request = TestBed.inject(HttpTestingController).expectOne({
             method: 'PUT',
-            url: `api/text/participations/${participation.id}/results/${component.result()!.id}/text-assessment`,
+            url: `/api/text/participations/${participation.id}/results/${component.result()!.id}/text-assessment`,
         });
         const body = request.request.body as { textBlocks: TextBlock[]; feedbacks: Feedback[] };
         expect(body.feedbacks).toHaveLength(suggestions.length);

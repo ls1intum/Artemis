@@ -2,7 +2,7 @@ import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { TutorEffort } from 'app/openapi/model/tutor-effort';
 import { TutorEffortApi } from 'app/openapi/api/tutor-effort-api';
 import { ActivatedRoute, Router } from '@angular/router';
-import { TextAssessmentService } from 'app/text/manage/assess/service/text-assessment.service';
+import { TextAssessmentEventApi } from 'app/openapi/api/text-assessment-event-api';
 import { faSync } from '@fortawesome/free-solid-svg-icons/faSync';
 import { TranslateService } from '@ngx-translate/core';
 import { median } from 'app/foundation/util/statistics.util';
@@ -33,7 +33,7 @@ export class TutorEffortStatisticsComponent extends PlagiarismAndTutorEffortDire
     private route = inject(ActivatedRoute);
     private router = inject(Router);
     private tutorEffortApi = inject(TutorEffortApi);
-    private textAssessmentService = inject(TextAssessmentService);
+    private textAssessmentEventApi = inject(TextAssessmentEventApi);
     private translateService = inject(TranslateService);
 
     readonly tutorEfforts = signal<TutorEffort[]>([]);
@@ -137,7 +137,7 @@ export class TutorEffortStatisticsComponent extends PlagiarismAndTutorEffortDire
     }
 
     loadNumberOfTutorsInvolved() {
-        this.textAssessmentService.getNumberOfTutorsInvolvedInAssessment(this.currentCourseId, this.currentExerciseId).subscribe((response: number) => {
+        this.textAssessmentEventApi.getNumberOfTutorsInvolved(this.currentCourseId, this.currentExerciseId).subscribe((response: number) => {
             this.numberOfTutorsInvolvedInCourse.set(response);
         });
     }

@@ -7,6 +7,7 @@ import com.fasterxml.jackson.annotation.JsonInclude;
 
 import de.tum.cit.aet.artemis.core.domain.Language;
 import de.tum.cit.aet.artemis.text.domain.TextSubmission;
+import io.swagger.v3.oas.annotations.media.Schema;
 
 /**
  * Read DTO for the "text submission without assessment" endpoint. It mirrors the previous entity payload shape where the
@@ -15,8 +16,8 @@ import de.tum.cit.aet.artemis.text.domain.TextSubmission;
  * including the assessor) needed by the tutor assessment editor.
  */
 @JsonInclude(JsonInclude.Include.NON_EMPTY)
-public record TextSubmissionWithoutAssessmentDTO(Long id, Boolean submitted, ZonedDateTime submissionDate, String text, Language language, TextParticipationDTO participation)
-        implements Serializable {
+public record TextSubmissionWithoutAssessmentDTO(@Schema(requiredMode = Schema.RequiredMode.REQUIRED) Long id, Boolean submitted, ZonedDateTime submissionDate, String text,
+        Language language, @Schema(requiredMode = Schema.RequiredMode.REQUIRED) TextParticipationDTO participation) implements Serializable {
 
     /**
      * Builds the DTO from the locked submission and the already-prepared participation DTO.

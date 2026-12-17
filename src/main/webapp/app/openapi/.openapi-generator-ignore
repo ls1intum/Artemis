@@ -40,12 +40,14 @@ api/quiz-exercise-evaluation-resources.ts
 api/lecture-resources.ts
 api/hyperion-programming-variant-resources.ts
 api/hyperion-exercise-generation-resources.ts
+api/admin-text-assessment-event-resources.ts
 api/quiz-exercise-deletion-resources.ts
 api/quiz-training-resources.ts
 api/modeling-exercise-resources.ts
 api/lecture-transcription-resources.ts
 api/example-submission-resources.ts
 api/hyperion-code-generation-resources.ts
+api/text-submission-resources.ts
 api/quiz-participation-resources.ts
 api/hyperion-assessment-criteria-generation-resources.ts
 api/athena-resources.ts
@@ -60,6 +62,8 @@ api/quiz-exercise-creation-update-resources.ts
 api/result-resources.ts
 api/rating-resources.ts
 api/grade-step-resources.ts
+api/text-exercise-plagiarism-resources.ts
+api/text-assessment-event-resources.ts
 api/assessment-upload-resources.ts
 api/quiz-submission-resources.ts
 api/ingestion-browser-resources.ts
@@ -68,6 +72,7 @@ api/tutor-participation-resources.ts
 api/quiz-statistics-resources.ts
 api/hyperion-exercise-variant-resources.ts
 api/hyperion-problem-statement-resources.ts
+api/text-exercise-resources.ts
 api/apollon-diagram-resources.ts
 api/long-feedback-text-resources.ts
 api/admin-hyperion-generation-resources.ts
@@ -77,6 +82,7 @@ api/quiz-exercise-batch-resources.ts
 api/text-unit-resources.ts
 api/tutorial-group-resources.ts
 api/exercise-unit-resources.ts
+api/text-assessment-resources.ts
 api/admin-ai-worker-resources.ts
 api/bonus-resources.ts
 api/quiz-exercise-retrieval-resources.ts
@@ -88,6 +94,8 @@ api/hyperion-quiz-question-pool-resources.ts
 api/tutorial-group-free-period-resources.ts
 api/attachment-video-unit-resources.ts
 api/hyperion-faq-resources.ts
+api/text-exercise-export-import-resources.ts
 api/tutor-effort-resources.ts
 api/complaint-response-resources.ts
 api/attachment-video-unit-playlist-resources.ts
+api/text-exercise-creation-update-resources.ts
