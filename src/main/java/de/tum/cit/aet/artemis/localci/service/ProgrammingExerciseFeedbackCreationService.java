@@ -472,8 +472,7 @@ public class ProgrammingExerciseFeedbackCreationService {
             acceptDiscovery(exercise.getId(), buildResult);
             return;
         }
-        log.info("Skipped canonical test discovery for exercise {}: the draft is being saved or the build revisions are superseded; the result is still graded",
-                exercise.getId());
+        log.info("Skipped canonical test discovery for exercise {}: the draft is being saved or the build revisions are superseded; the result is still graded", exercise.getId());
         if (!revisionsChecked.get()) {
             // A save held the boundary, so the revisions were not even compared. The writer that releases it replays the discovery. A writer clears the
             // boundary before it replays, so if the boundary is free once the result is kept, the writer may have replayed before; then this call replays it
