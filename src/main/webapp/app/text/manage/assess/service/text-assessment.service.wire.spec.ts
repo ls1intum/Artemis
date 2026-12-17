@@ -13,7 +13,6 @@ import { TextBlock, TextBlockType } from 'app/text/shared/entities/text-block.mo
 import { TextSubmission } from 'app/text/shared/entities/text-submission.model';
 import { StudentParticipation } from 'app/exercise/shared/entities/participation/student-participation.model';
 import { hydrate } from 'app/foundation/util/deep-clone.util';
-import { TextAssessmentEvent, TextAssessmentEventType } from 'app/text/shared/entities/text-assesment-event.model';
 import { TextAssessmentService } from 'app/text/manage/assess/service/text-assessment.service';
 
 /**
@@ -457,39 +456,6 @@ describe('TextAssessmentService wire contract', () => {
         req.flush(null);
 
         expect(done).toBe(true);
-    });
-
-    // All five ids are numbers, so a swap compiles.
-    it('should send an assessment event', () => {
-        const event = new TextAssessmentEvent(4, 2, 5, 7, 41).setEventType(TextAssessmentEventType.EDIT_AUTOMATIC_FEEDBACK);
-        event.setFeedbackType(FeedbackType.AUTOMATIC);
-        event.setSegmentType(TextBlockType.MANUAL);
-        service.addTextAssessmentEvent(event).subscribe();
-
-        const req = httpMock.expectOne(() => true);
-        expect(parse(req)).toEqual({ method: 'POST', path: '/api/text/event-insights/text-assessment/events', query: {} });
-        expect(wireBody(req)).toEqual({
-            userId: 4,
-            courseId: 2,
-            textExerciseId: 5,
-            participationId: 7,
-            submissionId: 41,
-            eventType: 'EDIT_AUTOMATIC_FEEDBACK',
-            feedbackType: 'AUTOMATIC',
-            segmentType: 'MANUAL',
-        });
-        req.flush(null);
-    });
-
-    it('should ask for the number of tutors of one exercise of a course', () => {
-        let count: number | undefined;
-        service.getNumberOfTutorsInvolvedInAssessment(2, 5).subscribe((tutors) => (count = tutors));
-
-        const req = httpMock.expectOne(() => true);
-        expect(parse(req)).toEqual({ method: 'GET', path: '/api/text/event-insights/text-assessment/courses/2/text-exercises/5/tutors-involved', query: {} });
-        req.flush(0);
-
-        expect(count).toBe(0);
     });
 
     it('should propagate the error of a failed submit', () => {

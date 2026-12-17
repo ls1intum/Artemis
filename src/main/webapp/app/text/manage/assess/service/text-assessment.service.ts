@@ -1,5 +1,4 @@
 import { Service, inject } from '@angular/core';
-import { HttpClient, HttpResponse } from '@angular/common/http';
 import { Observable } from 'rxjs';
 import { map } from 'rxjs/operators';
 import { Result } from 'app/exercise/shared/entities/result/result.model';
@@ -16,10 +15,9 @@ import {
     setLatestSubmissionResult,
 } from 'app/exercise/shared/entities/submission/submission.model';
 import { Participation } from 'app/exercise/shared/entities/participation/participation.model';
-import { TextAssessmentEvent } from 'app/text/shared/entities/text-assesment-event.model';
 import { AccountService } from 'app/core/auth/account.service';
 import { convertDateFromServer } from 'app/foundation/util/date.utils';
-import { deepClone, hydrate } from 'app/foundation/util/deep-clone.util';
+import { hydrate } from 'app/foundation/util/deep-clone.util';
 import { toFeedbackRequest } from 'app/assessment/shared/util/example-submission-request.util';
 import { TextAssessmentApi } from 'app/openapi/api/text-assessment-api';
 import type { Feedback as FeedbackRequest } from 'app/openapi/model/feedback';
@@ -31,19 +29,14 @@ import type { TextExampleResult } from 'app/openapi/model/text-example-result';
 import type { TextParticipation } from 'app/openapi/model/text-participation';
 import { VisibilityValues } from 'app/openapi/model/visibility';
 
-type EntityResponseEventType = HttpResponse<TextAssessmentEvent>;
-
 /**
  * Saves and loads text assessments through the generated client. It stays because the editors read class instances whose
  * submission, result and participation link to each other, and whose dates and access rights are set.
  */
 @Service()
 export class TextAssessmentService {
-    private http = inject(HttpClient);
     private textAssessmentApi = inject(TextAssessmentApi);
     private accountService = inject(AccountService);
-
-    private readonly RESOURCE_URL = 'api/text';
 
     /**
      * Saves the passed feedback items of the assessment.
@@ -71,26 +64,6 @@ export class TextAssessmentService {
         return this.textAssessmentApi
             .submitTextAssessment(participationId, resultId, toTextAssessment(feedbacks, textBlocks, assessmentNote))
             .pipe(map((response) => this.convertSavedResult(response)));
-    }
-
-    /**
-     * Submits an assessment event to the artemis analytics for text exercises.
-     * @param assessmentEvent an event of type {TextAssessmentEvent}
-     */
-    public addTextAssessmentEvent(assessmentEvent: TextAssessmentEvent): Observable<EntityResponseEventType> {
-        const body = deepClone(assessmentEvent);
-        return this.http
-            .post<TextAssessmentEvent>(this.RESOURCE_URL + '/event-insights/text-assessment/events', body, { observe: 'response' })
-            .pipe(map((res: EntityResponseEventType) => deepClone(res)));
-    }
-
-    /**
-     * Submits an assessment event to the artemis analytics for text exercises.
-     * @param courseId the id of the respective assessment event course id
-     * @param exerciseId the id of the respective assessment event exercise id
-     */
-    public getNumberOfTutorsInvolvedInAssessment(courseId: number, exerciseId: number): Observable<number> {
-        return this.http.get<number>(`${this.RESOURCE_URL}/event-insights/text-assessment/courses/${courseId}/text-exercises/${exerciseId}/tutors-involved`);
     }
 
     /**
