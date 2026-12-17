@@ -962,6 +962,13 @@ class SandboxActivationServiceTest {
     }
 
     @Test
+    void aTestMethodWhoseSimpleMemberTypeTheClassInheritsFromAnotherSuperclassOfUnknownMemberTypesDoesNotTakeOverTheStateOfTheReplacedOne() throws Exception {
+        // SortingTest also implements a type of the JDK, so its member types are unknown; Value is First.Value, then Second.Value.
+        assertRestoration("class SortingTest extends First implements java.io.Serializable {", "void sorts(Value value)", "extends First", "extends Second", false, Map.of("First",
+                "public class First {\n\n    public static class Value {\n    }\n}\n", "Second", "public class Second {\n\n    public static class Value {\n    }\n}\n"));
+    }
+
+    @Test
     void aSwitchedOffTestMethodStaysSwitchedOffIfItsParameterTypeThatAStaticImportDoesNotProvideIsQualified() throws Exception {
         // A static import provides no inner class (JLS 7.5.4), so String still names java.lang.String, also after Imports declares an inner class String.
         assertRestoration("import static de.example.Imports.*;\nclass SortingTest {", "void sorts(String value)", "String value", "java.lang.String value", true,

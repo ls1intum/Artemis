@@ -407,6 +407,11 @@ public final class TestRepositoryFiles {
                 }
 
                 @Override
+                public String enclosingType() {
+                    return type.qualifiedName();
+                }
+
+                @Override
                 public String ancestry(String qualifiedType) {
                     return memberTypes.ancestry(qualifiedType);
                 }
