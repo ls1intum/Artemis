@@ -77,6 +77,13 @@ final class RestorationKeys {
         Optional<Set<String>> staticallyImported(String qualifiedType, String simpleName);
 
         /**
+         * @param qualifiedType a top-level type of the repository, e.g. {@code helpers.Imports}
+         * @return the qualified names of the member types of the name that an import on demand of the type provides to the class, see
+         *         {@link AresTestInheritance.MemberTypes#importedOnDemand}; empty if they are unknown
+         */
+        Optional<Set<String>> importedOnDemand(String qualifiedType, String simpleName);
+
+        /**
          * @param qualifiedType a top-level type of the repository
          * @return whether it is known which member type of the name it has: it declares one itself, or its member types are known, see
          *         {@link AresTestInheritance.MemberTypes#knowsMember}
@@ -108,9 +115,9 @@ final class RestorationKeys {
     private static Optional<String> throughImports(String simpleName, List<String> wildcardImports, RepositoryNames names, Set<String> unknownMembers) {
         Optional<String> resolved = throughImportsOnce(simpleName, wildcardImports, names, unknownMembers);
         if (resolved.isEmpty()) {
-            // The name stays unresolved, so it is the same only through the same supertypes of every type of the repository whose members a static import
+            // The name stays unresolved, so it is the same only through the same supertypes of every type of the repository whose members a wildcard import
             // provides, also of one that provided a candidate before another import left the name open.
-            wildcardImports.stream().filter(imported -> imported.startsWith(STATIC)).map(imported -> imported.substring(STATIC.length())).filter(names::isTopLevelType)
+            wildcardImports.stream().map(imported -> imported.startsWith(STATIC) ? imported.substring(STATIC.length()) : imported).filter(names::isTopLevelType)
                     .forEach(unknownMembers::add);
         }
         return resolved;
@@ -120,32 +127,39 @@ final class RestorationKeys {
         Set<String> candidates = new LinkedHashSet<>();
         JdkTypes.inJavaLang(simpleName).ifPresent(candidates::add);
         for (String imported : wildcardImports) {
-            if (imported.startsWith(STATIC)) {
-                String type = imported.substring(STATIC.length());
-                if (names.isTopLevelType(type)) {
-                    Optional<Set<String>> provided = names.staticallyImported(type, simpleName);
-                    if (provided.isEmpty()) {
-                        // The member types of the type are unknown, so the name is the same only through the same supertypes of that type.
-                        unknownMembers.add(type);
-                        return Optional.empty();
-                    }
-                    candidates.addAll(provided.get());
-                }
-                else if (JdkTypes.isType(type)) {
-                    JdkTypes.staticMember(type, simpleName).ifPresent(candidates::add);
-                }
-                else {
-                    return Optional.empty();
-                }
-            }
-            else if (JdkTypes.isPackage(imported)) {
-                JdkTypes.inPackage(imported, simpleName).ifPresent(candidates::add);
-            }
-            else {
+            Optional<Set<String>> provided = providedBy(imported, simpleName, names, unknownMembers);
+            if (provided.isEmpty()) {
                 return Optional.empty();
             }
+            candidates.addAll(provided.get());
         }
         return candidates.size() == 1 ? Optional.of(candidates.iterator().next()) : Optional.empty();
+    }
+
+    /**
+     * @param imported a wildcard import, e.g. {@code java.util}, {@code java.util.Map} or {@code static de.example.Imports}
+     * @return the types of the name that the import provides; empty if they are unknown, e.g. for a package of a library
+     */
+    private static Optional<Set<String>> providedBy(String imported, String simpleName, RepositoryNames names, Set<String> unknownMembers) {
+        boolean staticImport = imported.startsWith(STATIC);
+        String name = staticImport ? imported.substring(STATIC.length()) : imported;
+        if (!staticImport && JdkTypes.isPackage(name)) {
+            return Optional.of(JdkTypes.inPackage(name, simpleName).map(Set::of).orElse(Set.of()));
+        }
+        // An import on demand of a type provides its member types, a static one only its static member types, e.g. import java.util.Map.*; provides Entry.
+        if (names.isTopLevelType(name)) {
+            Optional<Set<String>> provided = staticImport ? names.staticallyImported(name, simpleName) : names.importedOnDemand(name, simpleName);
+            if (provided.isEmpty()) {
+                // The member types of the type are unknown, so the name is the same only through the same supertypes of that type.
+                unknownMembers.add(name);
+            }
+            return provided;
+        }
+        if (JdkTypes.isType(name)) {
+            Optional<String> member = staticImport ? JdkTypes.staticMember(name, simpleName) : JdkTypes.publicMember(name, simpleName);
+            return Optional.of(member.map(Set::of).orElse(Set.of()));
+        }
+        return Optional.empty();
     }
 
     /**

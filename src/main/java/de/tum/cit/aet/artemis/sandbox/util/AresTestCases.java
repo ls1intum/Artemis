@@ -439,7 +439,9 @@ final class AresTestCases {
         int declaration = method.start(1);
         // The type parameters of the method itself precede its return type.
         String header = masked.substring(memberStart, declaration);
-        Set<String> typeVariables = TypeVariableScopes.typeVariables(header);
+        // Only the declared type parameters are type variables, not a type their bounds or the return type refer to, e.g. Payload in List<Payload>.
+        Map<String, String> methodBounds = methodTypeParameterBounds(header);
+        Set<String> typeVariables = new HashSet<>(methodBounds.keySet());
         // The bounds of each scope, outermost first, so a type variable of a member type shadows one of the type around it, and one of the method both. A
         // bound is resolved in the scope that declares its type variable, so a method type variable does not shadow the one a class bound refers to.
         List<Map<String, String>> bounds = new ArrayList<>();
@@ -451,7 +453,7 @@ final class AresTestCases {
             }
             bounds.add(scope.bounds());
         });
-        bounds.add(methodTypeParameterBounds(header));
+        bounds.add(methodBounds);
         Erasures erasures = new Erasures(index, bounds, headers, declaration, imported, typeVariables);
         Set<String> importedNames = new HashSet<>();
         UnaryOperator<String> resolve = simpleName -> {

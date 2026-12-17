@@ -180,6 +180,48 @@ class ProgrammingExerciseResultRevisionTest {
     }
 
     @org.junit.jupiter.api.Test
+    void aFailedResultKeptWhileTheSaveWaitedIsNotReplayedOverTheSuiteTheSaveAccepted() {
+        when(exercises.findByIdElseThrow(1L)).thenReturn(stale);
+        try (var writer = saves.reserveWrite(1L)) {
+            saves.expectTestCaseSynchronization(1L, solutionHead.get(), testsHead.get());
+            // A failed build of the saved revisions is kept, as the save waits for a successful one, which then synchronizes the suite.
+            var failed = new BuildResult("main", solutionHead.get(), testsHead.get(), false, ZonedDateTime.now().minusMinutes(1),
+                    result(solutionHead.get(), testsHead.get(), "generatedTest").jobs(), List.of(), List.of(), false, 1);
+            service.extractTestCasesFromResultAndBroadcastUpdates(failed, stale);
+            service.extractTestCasesFromResultAndBroadcastUpdates(result(solutionHead.get(), testsHead.get(), "oldTest"), stale);
+            assertThat(saves.testCaseSynchronizationCompleted(1L, solutionHead.get(), testsHead.get())).isTrue();
+            writer.verify();
+        }
+
+        // The release replays nothing, so the suite of the successful build stays.
+        service.replaySkippedTestCaseDiscovery(1L);
+
+        assertThat(old.isActive()).isTrue();
+        assertThat(generated.isActive()).isFalse();
+        verify(cases, times(1)).saveAll(any());
+    }
+
+    @org.junit.jupiter.api.Test
+    void aFailedResultThatRanBeforeTheAcceptedOneIsNotKept() {
+        when(exercises.findByIdElseThrow(1L)).thenReturn(stale);
+        try (var writer = saves.reserveWrite(1L)) {
+            saves.expectTestCaseSynchronization(1L, solutionHead.get(), testsHead.get());
+            service.extractTestCasesFromResultAndBroadcastUpdates(result(solutionHead.get(), testsHead.get(), "oldTest"), stale);
+            // A delayed failed build of the same revisions that ran before the accepted one arrives afterwards.
+            var failed = new BuildResult("main", solutionHead.get(), testsHead.get(), false, ZonedDateTime.now().minusMinutes(1),
+                    result(solutionHead.get(), testsHead.get(), "generatedTest").jobs(), List.of(), List.of(), false, 1);
+            service.extractTestCasesFromResultAndBroadcastUpdates(failed, stale);
+            writer.verify();
+        }
+
+        service.replaySkippedTestCaseDiscovery(1L);
+
+        assertThat(old.isActive()).isTrue();
+        assertThat(generated.isActive()).isFalse();
+        verify(cases, times(1)).saveAll(any());
+    }
+
+    @org.junit.jupiter.api.Test
     void replayedDiscoveryChangesNothingOnceANewerPushSupersededTheResult() {
         when(exercises.findByIdElseThrow(1L)).thenReturn(stale);
         try (var writer = saves.reserveWrite(1L)) {
