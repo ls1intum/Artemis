@@ -232,6 +232,31 @@
                         </span>
                     </tumaet-ui-message>
                 }
+                @case ('outcomeUnknown') {
+                    <tumaet-ui-message class="sp-message-fill" severity="warn" role="alert" data-testid="sandbox-banner-outcome-unknown">
+                        <span class="sp-message-row">
+                            <span class="sp-grow">
+                                <span class="sp-strong block" [jhiTranslate]="prefix + 'banner.outcomeUnknown'"></span>
+                                <span class="text-sm" [jhiTranslate]="prefix + 'banner.outcomeUnknownText'"></span>
+                                @if (current.retryError) {
+                                    <span class="block text-sm" data-testid="sandbox-banner-retry-error">{{ current.retryError }}</span>
+                                }
+                            </span>
+                            <button
+                                type="button"
+                                tumAetUiButton
+                                severity="secondary"
+                                variant="outlined"
+                                size="small"
+                                [disabled]="retryDisabled()"
+                                (click)="retrySave()"
+                                data-testid="sandbox-banner-retry"
+                            >
+                                {{ prefix + 'banner.retry' | artemisTranslate }}
+                            </button>
+                        </span>
+                    </tumaet-ui-message>
+                }
                 @case ('info') {
                     <tumaet-ui-message severity="info" [icon]="faCircleInfo" role="status" dismissible (dismissed)="dismissBanner()" data-testid="sandbox-banner-info">
                         <span class="text-sm">{{ current.text }}</span>

@@ -51,28 +51,30 @@ record Supertypes(@Nullable String superclass, List<String> all) {
         int index = 0;
         while (index < header.length()) {
             char character = header.charAt(index);
-            if (!Character.isWhitespace(character)) {
+            int runEnd = endOfWhitespace(header, index);
+            if (runEnd == index) {
                 joined.append(character);
-                index++;
                 // Whitespace after a dot belongs to the qualified name.
-                if (character == '.') {
-                    while (index < header.length() && Character.isWhitespace(header.charAt(index))) {
-                        index++;
-                    }
+                index = character == '.' ? endOfWhitespace(header, index + 1) : index + 1;
+            }
+            else {
+                // Whitespace before a dot belongs to the qualified name, other whitespace separates names.
+                if (runEnd >= header.length() || header.charAt(runEnd) != '.') {
+                    joined.append(header, index, runEnd);
                 }
-                continue;
+                index = runEnd;
             }
-            int runEnd = index;
-            while (runEnd < header.length() && Character.isWhitespace(header.charAt(runEnd))) {
-                runEnd++;
-            }
-            // Whitespace before a dot belongs to the qualified name, other whitespace separates names.
-            if (runEnd >= header.length() || header.charAt(runEnd) != '.') {
-                joined.append(header, index, runEnd);
-            }
-            index = runEnd;
         }
         return joined.toString();
+    }
+
+    /** @return the index after the run of whitespace that starts at the index; the index itself if there is none */
+    private static int endOfWhitespace(String text, int index) {
+        int end = index;
+        while (end < text.length() && Character.isWhitespace(text.charAt(end))) {
+            end++;
+        }
+        return end;
     }
 
     /**

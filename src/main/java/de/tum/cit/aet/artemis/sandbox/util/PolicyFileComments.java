@@ -119,16 +119,13 @@ final class PolicyFileComments {
     private static String entryLabel(List<String> lines, int start, int indent) {
         StringBuilder entry = new StringBuilder(lines.get(start).strip());
         StringBuilder yaml = new StringBuilder(lines.get(start).substring(indent)).append('\n');
-        for (int index = start + 1; index < lines.size(); index++) {
+        // The entry ends at the first line that is no comment and not more indented than its start.
+        for (int index = start + 1; index < lines.size() && (isCommentOrBlank(lines.get(index)) || indentOf(lines.get(index)) > indent); index++) {
             String line = lines.get(index);
-            if (isCommentOrBlank(line)) {
-                continue;
+            if (!isCommentOrBlank(line)) {
+                entry.append(' ').append(line.strip());
+                yaml.append(line.substring(indent)).append('\n');
             }
-            if (indentOf(line) <= indent) {
-                break;
-            }
-            entry.append(' ').append(line.strip());
-            yaml.append(line.substring(indent)).append('\n');
         }
         try {
             Object parsed = SecurityPolicyYaml.newYaml().load(yaml.toString());

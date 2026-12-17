@@ -11,7 +11,9 @@ import java.util.Optional;
 import java.util.UUID;
 import java.util.function.BooleanSupplier;
 
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.context.annotation.Profile;
 import org.springframework.stereotype.Service;
@@ -20,6 +22,7 @@ import de.tum.cit.aet.artemis.core.exception.ConflictException;
 import de.tum.cit.aet.artemis.core.service.distributed.api.DistributedDataProvider;
 import de.tum.cit.aet.artemis.core.service.distributed.api.map.CanonicalMaps;
 import de.tum.cit.aet.artemis.core.service.distributed.api.map.DistributedMap;
+import de.tum.cit.aet.artemis.hyperion.api.dtos.ExerciseSaveReleasedEvent;
 
 /** Coordinates durable authoring operations, not the preceding generation work. */
 @Lazy
@@ -35,6 +38,8 @@ public class GenerationLiveSaveService {
 
     private final boolean enabled;
 
+    private final ApplicationEventPublisher eventPublisher;
+
     private final String ownerNodeId = UUID.randomUUID().toString();
 
     private final ThreadLocal<Map<Long, HeldReservation>> held = ThreadLocal.withInitial(HashMap::new);
@@ -43,9 +48,22 @@ public class GenerationLiveSaveService {
      * @param provider shared-store provider
      * @param enabled  deployment-wide generation setting, identical on every writer
      */
-    public GenerationLiveSaveService(DistributedDataProvider provider, @Value("${artemis.hyperion.exercise-generation.enabled:false}") boolean enabled) {
+    public GenerationLiveSaveService(DistributedDataProvider provider, boolean enabled) {
+        this(provider, enabled, _ -> {
+        });
+    }
+
+    /**
+     * @param provider       shared-store provider
+     * @param enabled        deployment-wide generation setting, identical on every writer
+     * @param eventPublisher publishes an {@link ExerciseSaveReleasedEvent} once a writer released the boundary of an exercise
+     */
+    @Autowired
+    public GenerationLiveSaveService(DistributedDataProvider provider, @Value("${artemis.hyperion.exercise-generation.enabled:false}") boolean enabled,
+            ApplicationEventPublisher eventPublisher) {
         this.reservations = provider.getMap(MAP_NAME);
         this.enabled = enabled;
+        this.eventPublisher = eventPublisher;
         if (enabled) {
             log.info("Live-save coordination owner identity: {}", ownerNodeId);
         }
@@ -232,6 +250,8 @@ public class GenerationLiveSaveService {
                     break;
                 }
             }
+            // Results that arrived meanwhile skipped the discovery of their test cases, e.g. while a timeline update held the boundary, which starts no build.
+            eventPublisher.publishEvent(new ExerciseSaveReleasedEvent(exerciseId));
         }
     }
 
