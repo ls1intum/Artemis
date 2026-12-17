@@ -429,6 +429,42 @@ class PresentationGradingMethodIntegrationTest extends AbstractSpringIntegration
 
             expectError(MockMvcRequestBuilders.post(instancesUrl(presentationId)), dto, "resultDoesNotMatchGradingMethod");
         }
+
+        @ParameterizedTest
+        @EnumSource(PresentationGradingMethod.class)
+        @WithMockUser(username = TEST_PREFIX + "tutor1", roles = "USER")
+        void inTheFuture_withResult_shouldBeRejected(PresentationGradingMethod gradingMethod) throws Exception {
+            long presentationId = createPresentationAsInstructor(gradingMethod);
+            var dto = batchAt(ZonedDateTime.now().plusDays(1), List.of(student(1)), resultPointsOf(gradingMethod), passedOf(gradingMethod),
+                    ratingsOf(gradingMethod, presentationId));
+
+            expectError(MockMvcRequestBuilders.post(instancesUrl(presentationId)), dto, "assessedBeforePresentation");
+        }
+
+        @ParameterizedTest
+        @EnumSource(PresentationGradingMethod.class)
+        @WithMockUser(username = TEST_PREFIX + "tutor1", roles = "USER")
+        void inTheFuture_withoutResult_shouldBeCreatedButNotGraded(PresentationGradingMethod gradingMethod) throws Exception {
+            long presentationId = createPresentationAsInstructor(gradingMethod);
+            ZonedDateTime tomorrow = ZonedDateTime.now().plusDays(1);
+            PresentationAssessmentInstanceDTO instance = request.postListWithResponseBody(instancesUrl(presentationId), batchAt(tomorrow, List.of(student(1)), null, null, null),
+                    PresentationAssessmentInstanceDTO.class, HttpStatus.OK).getFirst();
+
+            expectError(MockMvcRequestBuilders.put(instanceUrl(presentationId, instance.id())), instanceUpdateAt(tomorrow, instance, student(1), resultPointsOf(gradingMethod),
+                    passedOf(gradingMethod), ratingsOf(gradingMethod, presentationId), currentUserLogin()), "assessedBeforePresentation");
+        }
+
+        @ParameterizedTest
+        @EnumSource(PresentationGradingMethod.class)
+        @WithMockUser(username = TEST_PREFIX + "tutor1", roles = "USER")
+        void movingAnAssessedPresentationIntoTheFuture_shouldBeRejected(PresentationGradingMethod gradingMethod) throws Exception {
+            long presentationId = createPresentationAsInstructor(gradingMethod);
+            PresentationAssessmentInstanceDTO instance = createInstances(presentationId, List.of(student(1)), resultPointsOf(gradingMethod), passedOf(gradingMethod),
+                    ratingsOf(gradingMethod, presentationId)).getFirst();
+
+            expectError(MockMvcRequestBuilders.put(instanceUrl(presentationId, instance.id())), instanceUpdateAt(ZonedDateTime.now().plusDays(1), instance, student(1),
+                    resultPointsOf(gradingMethod), passedOf(gradingMethod), ratingsOf(gradingMethod, presentationId), currentUserLogin()), "assessedBeforePresentation");
+        }
     }
 
     @Nested
@@ -892,8 +928,13 @@ class PresentationGradingMethodIntegrationTest extends AbstractSpringIntegration
     }
 
     private static PresentationAssessmentInstancesBatchCreateDTO batch(List<String> studentLogins, Double resultPoints, Boolean passed, List<PresentationRubricRatingDTO> ratings) {
-        return new PresentationAssessmentInstancesBatchCreateDTO(FIXED_DATE, resultPoints, passed, studentLogins, "en", PresentationAssessmentMode.IN_PERSON, null, null, null,
-                ratings, currentUserLogin());
+        return batchAt(FIXED_DATE, studentLogins, resultPoints, passed, ratings);
+    }
+
+    private static PresentationAssessmentInstancesBatchCreateDTO batchAt(ZonedDateTime presentationDate, List<String> studentLogins, Double resultPoints, Boolean passed,
+            List<PresentationRubricRatingDTO> ratings) {
+        return new PresentationAssessmentInstancesBatchCreateDTO(presentationDate, resultPoints, passed, studentLogins, "en", PresentationAssessmentMode.IN_PERSON, null, null,
+                null, ratings, currentUserLogin());
     }
 
     private static PresentationAssessmentInstanceRequestDTO instanceUpdate(PresentationAssessmentInstanceDTO instance, String studentLogin, Double resultPoints, Boolean passed,
@@ -903,13 +944,31 @@ class PresentationGradingMethodIntegrationTest extends AbstractSpringIntegration
 
     private static PresentationAssessmentInstanceRequestDTO instanceUpdate(PresentationAssessmentInstanceDTO instance, String studentLogin, Double resultPoints, Boolean passed,
             List<PresentationRubricRatingDTO> ratings, String assessorLogin) {
-        return new PresentationAssessmentInstanceRequestDTO(instance.id(), FIXED_DATE, resultPoints, passed, studentLogin, "en", PresentationAssessmentMode.IN_PERSON, null, null,
-                null, ratings, assessorLogin);
+        return instanceUpdateAt(FIXED_DATE, instance, studentLogin, resultPoints, passed, ratings, assessorLogin);
+    }
+
+    private static PresentationAssessmentInstanceRequestDTO instanceUpdateAt(ZonedDateTime presentationDate, PresentationAssessmentInstanceDTO instance, String studentLogin,
+            Double resultPoints, Boolean passed, List<PresentationRubricRatingDTO> ratings, String assessorLogin) {
+        return new PresentationAssessmentInstanceRequestDTO(instance.id(), presentationDate, resultPoints, passed, studentLogin, "en", PresentationAssessmentMode.IN_PERSON, null,
+                null, null, ratings, assessorLogin);
     }
 
     /** The client fills in the signed-in user as the assessor, so the requests of these tests do the same. */
     private static String currentUserLogin() {
         return SecurityUtils.getCurrentUserLogin().orElseThrow();
+    }
+
+    /** The points the tests give a presentation graded by score, out of its 20 maximum points. */
+    private static Double resultPointsOf(PresentationGradingMethod gradingMethod) {
+        return gradingMethod == PresentationGradingMethod.SCORE ? 12.0 : null;
+    }
+
+    private static Boolean passedOf(PresentationGradingMethod gradingMethod) {
+        return gradingMethod == PresentationGradingMethod.PASS_FAIL ? true : null;
+    }
+
+    private List<PresentationRubricRatingDTO> ratingsOf(PresentationGradingMethod gradingMethod, long presentationId) throws Exception {
+        return gradingMethod == PresentationGradingMethod.RUBRIC ? rubricRatings(presentationId) : null;
     }
 
     /** Ratings that refer to no rubric, for requests that must be rejected before the ratings are resolved. */

@@ -15,7 +15,8 @@ import {
     untracked,
     viewChild,
 } from '@angular/core';
-import { ApollonEditor, ApollonMode, Assessment, UMLDiagramType, UMLModel } from '@tumaet/apollon';
+import { ApollonEditor, ApollonMode, Assessment, UMLModel } from '@tumaet/apollon';
+import { UMLDiagramType } from '@tumaet/apollon/model';
 import { captureException } from 'app/core/error-reporting/capture-exception';
 import {
     FEEDBACK_SUGGESTION_ACCEPTED_IDENTIFIER,

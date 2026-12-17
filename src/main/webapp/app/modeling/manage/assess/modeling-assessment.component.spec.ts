@@ -103,7 +103,8 @@ import { Component, signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { FormsModule } from '@angular/forms';
 import { By } from '@angular/platform-browser';
-import { ApollonEditor, UMLDiagramType, UMLModel } from '@tumaet/apollon';
+import { ApollonEditor, UMLModel } from '@tumaet/apollon';
+import { UMLDiagramType } from '@tumaet/apollon/model';
 import {
     FEEDBACK_SUGGESTION_ACCEPTED_IDENTIFIER,
     FEEDBACK_SUGGESTION_ADAPTED_IDENTIFIER,
