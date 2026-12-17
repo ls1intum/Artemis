@@ -426,7 +426,11 @@ describe('ModelingSubmissionComponent', () => {
 
         expect(comp.result()?.id).toBe(99);
         expect(fixture.nativeElement.querySelector('jhi-modeling-assessment')).not.toBeNull();
-        expect(fixture.nativeElement.querySelector('jhi-rating') !== null).toBe(offered);
+        // Through the component tree, since Apollon moves the visible side panel into its own rail
+        const rating = fixture.debugElement.query(By.css('jhi-rating'))?.nativeElement as HTMLElement | undefined;
+        expect(!!rating).toBe(offered);
+        // The general feedback has its own panel, so the rating alone has to keep the side panel visible
+        expect(rating?.closest('[hidden]') ?? null).toBeNull();
     });
 
     it('should initialize with submissionId and resultId (Feedback View with specific result)', () => {
