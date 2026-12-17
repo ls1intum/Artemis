@@ -237,7 +237,16 @@ public class SandboxTestRepositoryService {
                 pushAndProcess(exercise, user, repository, branch, commitHash, checkedOutHead);
             }
             else if (checkedOutHead != null) {
-                mutationGuard.afterExternalMutation(exercise.getId(), () -> withProcessingFailure(exercise, checkedOutHead, () -> resumeProcessing(exercise, user, branch)));
+                // Only a sandbox commit whose processing did not complete is resumed. Its retry creates the version of the head, too, in case the attempt that
+                // pushed the change failed before; an unchanged exercise gets none. The deferred processing checks again under the processing lease.
+                try (Repository serverRepository = serverRepository(exercise, branch)) {
+                    String head = serverHead(serverRepository, branch);
+                    if (head != null && unprocessedSandboxCommit(exercise, serverRepository, head).isPresent()) {
+                        createExerciseVersion(exercise, user, branch, head);
+                        mutationGuard.afterExternalMutation(exercise.getId(),
+                                () -> withProcessingFailure(exercise, checkedOutHead, () -> resumeProcessing(exercise, user, branch)));
+                    }
+                }
             }
             return afterChange.apply(repository);
         }
@@ -283,8 +292,10 @@ public class SandboxTestRepositoryService {
             // processing at the head if the processing of that push fails as well.
             return;
         }
-        // The builds are admitted only once the request released the live-save boundary of the exercise, since a build result that arrives while it is held
-        // skips the discovery of its test cases. The pending entry lets a retry resume the processing if it fails then.
+        // The version of the exercise is created while the request holds the live-save boundary, which a competing writer could hold afterwards. The builds
+        // are admitted only once the request released it, since a build result that arrives while it is held skips the discovery of its test cases. The
+        // pending entry lets a retry resume the processing if it fails then.
+        createExerciseVersion(exercise, user, branch, commitHash);
         mutationGuard.afterExternalMutation(exercise.getId(), () -> withProcessingFailure(exercise, commitHash, () -> process(exercise, user, branch, commitHash)));
     }
 
@@ -331,6 +342,23 @@ public class SandboxTestRepositoryService {
         finally {
             lease.unlock();
         }
+    }
+
+    /**
+     * Creates the version of the exercise for a pushed commit of the tests repository, see {@link LocalVCPushProcessingService#createExerciseVersionOfPush}. A
+     * failure is reported like a failed processing, which a retry resumes.
+     */
+    private void createExerciseVersion(ProgrammingExercise exercise, User user, String branch, String commitHash) {
+        localVCPushProcessingService.ifPresent(pushProcessingService -> {
+            try (Repository serverRepository = serverRepository(exercise, branch)) {
+                pushProcessingService.createExerciseVersionOfPush(commitHash, serverRepository, user);
+            }
+            catch (RuntimeException e) {
+                log.error("Could not create the exercise version for the sandbox commit {} of exercise {}", commitHash, exercise.getId(), e);
+                throw new InternalServerErrorAlertException("The sandbox change was saved, but the builds could not be started. Please retry.", ENTITY_NAME,
+                        "sandboxProcessingFailed");
+            }
+        });
     }
 
     /** A processing step that reads the repository of the server. */
@@ -425,7 +453,7 @@ public class SandboxTestRepositoryService {
     private void processPushToTestRepository(ProgrammingExercise exercise, LocalVCRepositoryUri testRepositoryUri, String branch, String commitHash, User user) {
         localVCPushProcessingService.ifPresent(pushProcessingService -> {
             try (Repository serverRepository = bareGitRepositoryService.getBareRepository(testRepositoryUri, branch, false)) {
-                pushProcessingService.processNewPush(commitHash, serverRepository, user, Optional.empty(), Optional.empty());
+                pushProcessingService.processNewPushWithoutVersion(commitHash, serverRepository, user);
                 if (distributedDataAccessService.isPresent() && !buildsAdmitted(exercise, commitHash)) {
                     // LocalCI skips a build whose commits are not available yet, e.g. the head of the solution repository, without an error. The builds
                     // were not started then, so the change must not count as processed; a retry starts them.

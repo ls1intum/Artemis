@@ -889,7 +889,7 @@ class SandboxPolicyServiceTest {
             // The save is exactly one commit on top of the one the editor loaded.
             assertThat(commit.getParents()).extracting(RevCommit::name).containsExactly(loaded.baseCommitHash());
         }
-        verify(localVCPushProcessingService).processNewPush(eq(pushedHead()), any(), any(), any(), any());
+        verify(localVCPushProcessingService).processNewPushWithoutVersion(eq(pushedHead()), any(), any());
     }
 
     @Test
@@ -965,7 +965,7 @@ class SandboxPolicyServiceTest {
         assertThatExceptionOfType(ConflictException.class).isThrownBy(() -> policyService.save(exercise(), change(loaded, edited(changed, BOTH_CLASSES)), user))
                 .satisfies(exception -> assertThat(exception.getErrorKey()).isEqualTo("sandboxPolicyChanged"));
         assertThat(pushedHead()).isEqualTo(concurrentHead);
-        verify(localVCPushProcessingService, never()).processNewPush(any(), any(), any(), any(), any());
+        verify(localVCPushProcessingService, never()).processNewPushWithoutVersion(any(), any(), any());
     }
 
     @Test
@@ -1409,7 +1409,7 @@ class SandboxPolicyServiceTest {
                 update.update();
             }
             return null;
-        }).when(localVCPushProcessingService).processNewPush(anyString(), any(), any(), any(), any());
+        }).when(localVCPushProcessingService).processNewPushWithoutVersion(anyString(), any(), any());
 
         SandboxPolicySaveResultDTO result = policyService.save(exercise(), change(loaded, edited(withLogs, loaded.policies().getFirst().assignedTests())), user);
 
@@ -1442,14 +1442,14 @@ class SandboxPolicyServiceTest {
         doAnswer(_ -> {
             testsReadFails = true;
             return null;
-        }).when(localVCPushProcessingService).processNewPush(anyString(), any(), any(), any(), any());
+        }).when(localVCPushProcessingService).processNewPushWithoutVersion(anyString(), any(), any());
 
         // The change is pushed and processed, so the editor must not report that nothing was saved.
         assertThatExceptionOfType(InternalServerErrorAlertException.class).isThrownBy(() -> policyService.save(exercise(), change, user))
                 .satisfies(exception -> assertThat(exception.getErrorKey()).isEqualTo("sandboxPolicySavedButNotRead"));
         testsReadFails = false;
         assertThat(readPushed("StressTests.yaml")).isPresent();
-        verify(localVCPushProcessingService).processNewPush(eq(pushedHead()), any(), any(), any(), any());
+        verify(localVCPushProcessingService).processNewPushWithoutVersion(eq(pushedHead()), any(), any());
     }
 
     @Test
@@ -1457,16 +1457,16 @@ class SandboxPolicyServiceTest {
         SandboxPoliciesDTO loaded = policyService.getPolicies(exercise());
         SandboxPolicyChangeDTO change = change(loaded, edited(loadedPolicy(loaded), List.of("de.example.SortingTest")),
                 added(withTestClasses(loadedPolicy(loaded), "StressTests.yaml", List.of("de.example.StressTest")), List.of("de.example.StressTest")));
-        doThrow(new VersionControlException("Build trigger failed")).when(localVCPushProcessingService).processNewPush(anyString(), any(), any(), any(), any());
+        doThrow(new VersionControlException("Build trigger failed")).when(localVCPushProcessingService).processNewPushWithoutVersion(anyString(), any(), any());
 
         assertThatExceptionOfType(InternalServerErrorAlertException.class).isThrownBy(() -> policyService.save(exercise(), change, user));
         String pushed = pushedHead();
 
-        doNothing().when(localVCPushProcessingService).processNewPush(anyString(), any(), any(), any(), any());
+        doNothing().when(localVCPushProcessingService).processNewPushWithoutVersion(anyString(), any(), any());
         policyService.save(exercise(), change, user);
 
         assertThat(pushedHead()).isEqualTo(pushed);
-        verify(localVCPushProcessingService, times(2)).processNewPush(eq(pushed), any(), any(), any(), any());
+        verify(localVCPushProcessingService, times(2)).processNewPushWithoutVersion(eq(pushed), any(), any());
 
         // Another change from the same base commit is still a conflict.
         SandboxPolicyChangeDTO other = change(loaded, edited(loadedPolicy(loaded), BOTH_CLASSES));
@@ -1478,21 +1478,21 @@ class SandboxPolicyServiceTest {
         SandboxPoliciesDTO loaded = policyService.getPolicies(exercise());
         SandboxPolicyChangeDTO change = change(loaded, edited(loadedPolicy(loaded), List.of("de.example.SortingTest")),
                 added(withTestClasses(loadedPolicy(loaded), "StressTests.yaml", List.of("de.example.StressTest")), List.of("de.example.StressTest")));
-        doThrow(new VersionControlException("Build trigger failed")).when(localVCPushProcessingService).processNewPush(anyString(), any(), any(), any(), any());
+        doThrow(new VersionControlException("Build trigger failed")).when(localVCPushProcessingService).processNewPushWithoutVersion(anyString(), any(), any());
         assertThatExceptionOfType(InternalServerErrorAlertException.class).isThrownBy(() -> policyService.save(exercise(), change, user))
                 .satisfies(exception -> assertThat(exception.getErrorKey()).isEqualTo("sandboxProcessingFailed"));
         String pushed = pushedHead();
 
         // Another push, e.g. one that adds a test, lands after the retry checked out the change; the older head of the checkout would build without it.
-        doNothing().when(localVCPushProcessingService).processNewPush(anyString(), any(), any(), any(), any());
+        doNothing().when(localVCPushProcessingService).processNewPushWithoutVersion(anyString(), any(), any());
         afterNextCheckout = () -> pushToTests("test/de/example/LaterTest.java", STRESS_TEST.replace("class StressTest", "class LaterTest"));
         SandboxPolicySaveResultDTO saved = policyService.save(exercise(), change, user);
 
         String later = pushedHead();
         assertThat(later).isNotEqualTo(pushed);
-        verify(localVCPushProcessingService).processNewPush(eq(later), any(), any(), any(), any());
+        verify(localVCPushProcessingService).processNewPushWithoutVersion(eq(later), any(), any());
         // Only the first, failed attempt processed the commit of the change.
-        verify(localVCPushProcessingService, times(1)).processNewPush(eq(pushed), any(), any(), any(), any());
+        verify(localVCPushProcessingService, times(1)).processNewPushWithoutVersion(eq(pushed), any(), any());
         // The answer names the commit of the change, not the later one.
         assertThat(saved.policies().baseCommitHash()).isEqualTo(pushed);
         assertThat(saved.policies().policies()).extracting(SandboxPoliciesDTO.PolicyDTO::policyPath).contains("StressTests.yaml");
@@ -1508,13 +1508,15 @@ class SandboxPolicyServiceTest {
 
         try (var _ = mutationGuard.claimExternalMutation(1L)) {
             policyService.save(exercise(), change, user);
-            // A build result that arrived while the save holds the boundary would skip the discovery of its test cases.
-            verifyNoInteractions(localVCPushProcessingService);
+            // The version is created while the save holds the boundary, which a competing writer could hold afterwards; a build result that arrived now would
+            // skip the discovery of its test cases.
+            verify(localVCPushProcessingService).createExerciseVersionOfPush(eq(pushedHead()), any(), eq(user));
+            verify(localVCPushProcessingService, never()).processNewPushWithoutVersion(anyString(), any(), any());
         }
 
         InOrder order = inOrder(mutationApi, localVCPushProcessingService);
         order.verify(mutationApi).clearExternalMutationSlot(1L, "save");
-        order.verify(localVCPushProcessingService).processNewPush(eq(pushedHead()), any(), any(), any(), any());
+        order.verify(localVCPushProcessingService).processNewPushWithoutVersion(eq(pushedHead()), any(), any());
     }
 
     @Test
@@ -1524,7 +1526,7 @@ class SandboxPolicyServiceTest {
         SandboxPoliciesDTO loaded = policyService.getPolicies(exercise());
         SandboxPolicyChangeDTO change = change(loaded, edited(loadedPolicy(loaded), List.of("de.example.SortingTest")),
                 added(withTestClasses(loadedPolicy(loaded), "StressTests.yaml", List.of("de.example.StressTest")), List.of("de.example.StressTest")));
-        doThrow(new VersionControlException("Build trigger failed")).when(localVCPushProcessingService).processNewPush(anyString(), any(), any(), any(), any());
+        doThrow(new VersionControlException("Build trigger failed")).when(localVCPushProcessingService).processNewPushWithoutVersion(anyString(), any(), any());
 
         // The release of the boundary reports the failed processing, like the save itself did before.
         assertThatExceptionOfType(InternalServerErrorAlertException.class).isThrownBy(() -> {
@@ -1534,11 +1536,11 @@ class SandboxPolicyServiceTest {
         }).satisfies(exception -> assertThat(exception.getErrorKey()).isEqualTo("sandboxProcessingFailed"));
         String pushed = pushedHead();
 
-        doNothing().when(localVCPushProcessingService).processNewPush(anyString(), any(), any(), any(), any());
+        doNothing().when(localVCPushProcessingService).processNewPushWithoutVersion(anyString(), any(), any());
         try (var _ = mutationGuard.claimExternalMutation(1L)) {
             policyService.save(exercise(), change, user);
         }
-        verify(localVCPushProcessingService, times(2)).processNewPush(eq(pushed), any(), any(), any(), any());
+        verify(localVCPushProcessingService, times(2)).processNewPushWithoutVersion(eq(pushed), any(), any());
     }
 
     @Test
@@ -1549,30 +1551,30 @@ class SandboxPolicyServiceTest {
         assertThat(unrelated).isNotEqualTo(loaded.baseCommitHash());
         SandboxPolicyChangeDTO change = change(loaded, edited(loadedPolicy(loaded), List.of("de.example.SortingTest")),
                 added(withTestClasses(loadedPolicy(loaded), "StressTests.yaml", List.of("de.example.StressTest")), List.of("de.example.StressTest")));
-        doThrow(new VersionControlException("Build trigger failed")).when(localVCPushProcessingService).processNewPush(anyString(), any(), any(), any(), any());
+        doThrow(new VersionControlException("Build trigger failed")).when(localVCPushProcessingService).processNewPushWithoutVersion(anyString(), any(), any());
 
         assertThatExceptionOfType(InternalServerErrorAlertException.class).isThrownBy(() -> policyService.save(exercise(), change, user));
         String pushed = pushedHead();
         // The change was saved on top of the unrelated commit, not on the commit the editor loaded.
         assertThat(parentOf(pushed)).isEqualTo(unrelated);
-        doNothing().when(localVCPushProcessingService).processNewPush(anyString(), any(), any(), any(), any());
+        doNothing().when(localVCPushProcessingService).processNewPushWithoutVersion(anyString(), any(), any());
         policyService.save(exercise(), change, user);
 
         assertThat(pushedHead()).isEqualTo(pushed);
-        verify(localVCPushProcessingService, times(2)).processNewPush(eq(pushed), any(), any(), any(), any());
+        verify(localVCPushProcessingService, times(2)).processNewPushWithoutVersion(eq(pushed), any(), any());
     }
 
     @Test
     void aRetryAfterAFailedProcessingDoesNotApplyTheChangeAgainAfterALaterCommit() throws Exception {
         SandboxPoliciesDTO loaded = policyService.getPolicies(exercise());
         SandboxPolicyChangeDTO change = change(loaded, edited(withFiles(loadedPolicy(loaded), List.of(LOGS)), BOTH_CLASSES));
-        doThrow(new VersionControlException("Build trigger failed")).when(localVCPushProcessingService).processNewPush(anyString(), any(), any(), any(), any());
+        doThrow(new VersionControlException("Build trigger failed")).when(localVCPushProcessingService).processNewPushWithoutVersion(anyString(), any(), any());
         assertThatExceptionOfType(InternalServerErrorAlertException.class).isThrownBy(() -> policyService.save(exercise(), change, user));
         String saved = pushedHead();
         // Someone pushes on top of the change, and the processing of that commit fails, too.
         pushToTests("README.md", "Edited in the online editor");
         String later = pushedHead();
-        doNothing().when(localVCPushProcessingService).processNewPush(anyString(), any(), any(), any(), any());
+        doNothing().when(localVCPushProcessingService).processNewPushWithoutVersion(anyString(), any(), any());
 
         SandboxPolicySaveResultDTO result = policyService.save(exercise(), change, user);
 
@@ -1581,19 +1583,19 @@ class SandboxPolicyServiceTest {
         assertThat(result.policies().baseCommitHash()).isEqualTo(saved);
         assertThat(loadedPolicy(result.policies()).files()).containsExactly(LOGS);
         // The retry resumes the processing at the head, which builds the change as well.
-        verify(localVCPushProcessingService).processNewPush(eq(later), any(), any(), any(), any());
+        verify(localVCPushProcessingService).processNewPushWithoutVersion(eq(later), any(), any());
     }
 
     @Test
     void aRetryConflictsIfALaterCommitRevertedTheChange() throws Exception {
         SandboxPoliciesDTO loaded = policyService.getPolicies(exercise());
         SandboxPolicyChangeDTO change = change(loaded, edited(withFiles(loadedPolicy(loaded), List.of(LOGS)), BOTH_CLASSES));
-        doThrow(new VersionControlException("Build trigger failed")).when(localVCPushProcessingService).processNewPush(anyString(), any(), any(), any(), any());
+        doThrow(new VersionControlException("Build trigger failed")).when(localVCPushProcessingService).processNewPushWithoutVersion(anyString(), any(), any());
         assertThatExceptionOfType(InternalServerErrorAlertException.class).isThrownBy(() -> policyService.save(exercise(), change, user));
         // Another instructor reverts the policy before the retry.
         pushToTests(TestRepositoryFiles.POLICY_FILE_NAME, POLICY);
         String revert = pushedHead();
-        doNothing().when(localVCPushProcessingService).processNewPush(anyString(), any(), any(), any(), any());
+        doNothing().when(localVCPushProcessingService).processNewPushWithoutVersion(anyString(), any(), any());
 
         assertThatExceptionOfType(ConflictException.class).isThrownBy(() -> policyService.save(exercise(), change, user))
                 .satisfies(exception -> assertThat(exception.getErrorKey()).isEqualTo("sandboxPolicyChanged"));
@@ -1757,7 +1759,7 @@ class SandboxPolicyServiceTest {
             pushToTests(TestRepositoryFiles.POLICY_FILE_NAME, POLICY);
             pushToTests("build.gradle", "ext {\n    aresVersion = '2.3.0'\n}\n");
             return null;
-        }).when(localVCPushProcessingService).processNewPush(anyString(), any(), any(), any(), any());
+        }).when(localVCPushProcessingService).processNewPushWithoutVersion(anyString(), any(), any());
 
         SandboxPolicySaveResultDTO result = policyService.save(exercise(), change, user);
 
@@ -1774,7 +1776,7 @@ class SandboxPolicyServiceTest {
         doAnswer(_ -> {
             testsOpenFails = true;
             return null;
-        }).when(localVCPushProcessingService).processNewPush(anyString(), any(), any(), any(), any());
+        }).when(localVCPushProcessingService).processNewPushWithoutVersion(anyString(), any(), any());
 
         try {
             assertThatExceptionOfType(InternalServerErrorAlertException.class).isThrownBy(() -> policyService.save(exercise(), change, user))
