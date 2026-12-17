@@ -29,7 +29,7 @@ describe('UserSettingsSidebarComponent', () => {
         fixture = TestBed.createComponent(UserSettingsSidebarComponent);
     });
 
-    it('shows only the three navigation entries that always have content by default', () => {
+    it('shows the navigation entries that always have content by default', () => {
         fixture.detectChanges();
 
         const links = fixture.nativeElement.querySelectorAll('nav a');

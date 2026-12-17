@@ -88,23 +88,32 @@
             "notificationSettingsFilterInfo": "These settings also filter the notification sidebar",
             "scienceSettings": "Science",
             "scienceSettingsPage": {
-                "title": "Science data collection",
-                "description": "Science data collection is voluntary and configured per course. You can change your decision or delete interaction data for a course at any time.",
-                "disabled": " | science collection currently disabled",
-                "contribute": "Contribute",
+                "title": "Science Data Collection",
+                "description": "Artemis can collect data to help researchers study learning behavior and improve the platform. Participation is entirely voluntary. You can enable data collection separately for each course and delete collected data if you should change your mind.",
+                "disabled": "Collection currently disabled by administrator",
+                "enableDataCollection": "Enable data collection",
+                "disableDataCollection": "Disable data collection",
+                "deleteDataLabel": "Delete Data",
+                "noDataCollected": "No data collected",
                 "deleteData": "Delete science data for {{ courseTitle }}",
                 "deleteDataQuestion": "Delete your science interaction data for {{ courseTitle }}? Consent audit events will be retained.",
                 "deleteDataSuccess": "Your science interaction data for {{ courseTitle }} has been deleted.",
                 "thisCourse": "this course",
                 "loadFailed": "Your science data collection decisions could not be loaded. Try again to see their current status.",
                 "empty": "No courses are configured for science data collection.",
-                "featureDisabled": "Science data collection is currently disabled for the whole platform. Your existing decisions are kept and take effect again as soon as it is re-enabled."
+                "featureDisabled": "Science data collection is currently disabled. Your previous decisions will take effect again if it is re-enabled. For any course where you haven’t opted in to data collection, data collection will remain off by default."
             },
             "idePreferencesPage": {
-                "description": "Choose the IDEs you want to use for opening programming exercises.",
+                "description": "When you clone the repository for a programming exercise, the cloning dialog offers an option to open it directly in an IDE. Choose your preferred IDE below to make it the default for all programming exercises. If you use different IDEs for different programming languages, you can add language-specific preferences that take precedence over the default.",
                 "default": "Default",
-                "jetbrainsHelp": "To use JetBrains IDEs, please install the JetBrains Toolbox.",
-                "addNewLanguage": "Add new language specific preferences"
+                "jetbrainsHelp": "If opening a repository in your IDE fails, check that your system supports jetbrains:// links. Installing JetBrains Toolbox can enable this.",
+                "addNewLanguage": "Add Preference",
+                "languageSpecific": "Language Specific",
+                "language": "Language",
+                "ide": "IDE",
+                "chooseLanguage": "Choose language",
+                "chooseIde": "Choose IDE",
+                "jetbrainsHelpTitle": "JetBrains IDEs:"
             },
             "LLMUsageSettingsPage": {
                 "cloudAccepted": "You have selected Cloud AI on {{acceptedDate}}.",
@@ -377,7 +386,6 @@
                 "conversationScope": "Across all courses. Deletion is permanent.",
                 "chatCountLabel": "Chats",
                 "messageCountLabel": "Messages",
-                "noData": "You have no saved Iris chats.",
                 "deleteQuestion": "Are you sure you want to delete all your AI interactions? This action cannot be undone.",
                 "deleteSuccess": "All AI interactions have been successfully deleted.",
                 "deleteFailure": "Failed to delete AI data. Please try again.",
@@ -386,11 +394,10 @@
             },
             "quizTrainingSettings": {
                 "quizTraining": "Quiz Training",
-                "leaderboardSettings": "Leaderboard Settings",
+                "description": "Choose whether your name and quiz training results appear on the leaderboard across all courses.",
                 "leaderboardVisibilityTooltip": "Determines if your name and results are shown in the Quiz Training leaderboard",
                 "leaderboardVisibilityInfo": "When enabled, your name will appear in the Quiz Training leaderboard across all courses. Disable this option if you don't want to appear in the leaderboard.",
-                "visitQuizTrainingFirst": "Please visit the Quiz Training mode first to enable leaderboard settings.",
-                "updateSuccess": "Leaderboard settings updated successfully."
+                "visitQuizTrainingFirst": "Leaderboard settings aren’t available yet. Open a course’s Quiz Training tab to set up your leaderboard preference. You can then change it here."
             },
             "credentialRevocation": {
                 "title": "Revoke Credentials",

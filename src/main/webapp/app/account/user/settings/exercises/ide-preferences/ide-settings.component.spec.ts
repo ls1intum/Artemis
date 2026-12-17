@@ -66,13 +66,15 @@ describe('IdeSettingsComponent', () => {
         expect(component.isLoading()).toBe(false);
     });
 
-    it('should add a programming language and update the lists', () => {
+    it('should save a new language preference and update the lists', () => {
         const programmingLanguage = ProgrammingLanguage.JAVA;
         const ide = { name: 'VS Code', deepLink: 'vscode://vscode.git/clone?url={cloneUrl}' };
-
+        component.PREDEFINED_IDE.set([ide]);
         mockIdeSettingsService.saveIdePreference.mockReturnValue(of(ide));
-
-        component.addProgrammingLanguage(programmingLanguage);
+        component.startCreating();
+        component.draftLanguage.set(programmingLanguage);
+        component.draftIdeDeepLink.set(ide.deepLink);
+        component.saveDraft();
 
         expect(mockIdeSettingsService.saveIdePreference).toHaveBeenCalledExactlyOnceWith(programmingLanguage, ide);
         expect(component.programmingLanguageToIde().get(programmingLanguage)).toEqual(ide);
@@ -114,39 +116,31 @@ describe('IdeSettingsComponent', () => {
         expect(component.remainingProgrammingLanguages()).toContain(programmingLanguage);
     });
 
-    it('should resolve a selection made by deep link, because option objects are separate instances', () => {
-        const programmingLanguage = ProgrammingLanguage.JAVA;
-        const saved = { name: 'IntelliJ', deepLink: 'jetbrains://idea/checkout/git?checkout.repo={cloneUrl}' };
-        component.PREDEFINED_IDE.set([{ name: 'VS Code', deepLink: 'vscode://vscode.git/clone?url={cloneUrl}' }, saved]);
-        mockIdeSettingsService.saveIdePreference.mockClear();
-        mockIdeSettingsService.saveIdePreference.mockReturnValue(of(saved));
+    it('shows JetBrains guidance for a saved or draft JetBrains IDE', () => {
+        const jetBrainsIde = { name: 'IntelliJ', deepLink: 'jetbrains://idea/checkout/git?checkout.repo={cloneUrl}' };
+        const vsCode = { name: 'VS Code', deepLink: 'vscode://vscode.git/clone?url={cloneUrl}' };
+        component.programmingLanguageToIde.set(new Map([[ProgrammingLanguage.EMPTY, vsCode]]));
+        expect(component.showJetBrainsHelp()).toBe(false);
 
-        component.changeIdeByDeepLink(programmingLanguage, saved.deepLink);
+        component.startCreating();
+        component.draftIdeDeepLink.set(jetBrainsIde.deepLink);
+        expect(component.showJetBrainsHelp()).toBe(true);
 
-        expect(mockIdeSettingsService.saveIdePreference).toHaveBeenCalledExactlyOnceWith(programmingLanguage, saved);
-        expect(component.programmingLanguageToIde().get(programmingLanguage)).toBe(saved);
+        component.cancelEditing();
+        expect(component.showJetBrainsHelp()).toBe(false);
+        component.programmingLanguageToIde.set(new Map([[ProgrammingLanguage.JAVA, jetBrainsIde]]));
+        expect(component.showJetBrainsHelp()).toBe(true);
     });
 
-    it('should ignore a deep link that matches no known IDE', () => {
-        mockIdeSettingsService.saveIdePreference.mockClear();
-
-        component.changeIdeByDeepLink(ProgrammingLanguage.JAVA, 'unknown://nothing');
-
-        expect(mockIdeSettingsService.saveIdePreference).not.toHaveBeenCalled();
-    });
-
-    it('should restore the saved selection when the save fails', () => {
+    it('should keep the saved selection when the save fails', () => {
         const programmingLanguage = ProgrammingLanguage.JAVA;
         const saved = { name: 'VS Code', deepLink: 'vscode://vscode.git/clone?url={cloneUrl}' };
         component.programmingLanguageToIde.set(new Map([[programmingLanguage, saved]]));
-        const before = component.programmingLanguageToIde();
         mockIdeSettingsService.saveIdePreference.mockClear();
         mockIdeSettingsService.saveIdePreference.mockReturnValue(throwError(() => new Error('save failed')));
 
         component.changeIde(programmingLanguage, { name: 'CLion', deepLink: 'jetbrains://clion/checkout/git?checkout.repo={cloneUrl}' });
 
-        // The control is fed a one-way value, so the map must change for the selection to snap back.
-        expect(component.programmingLanguageToIde()).not.toBe(before);
         expect(component.programmingLanguageToIde().get(programmingLanguage)).toBe(saved);
     });
 });

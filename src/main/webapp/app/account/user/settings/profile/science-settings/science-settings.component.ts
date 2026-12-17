@@ -2,13 +2,11 @@ import { Component, DestroyRef, OnInit, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { EMPTY, Subject, catchError, finalize, switchMap } from 'rxjs';
-import { faInfoCircle } from '@fortawesome/free-solid-svg-icons/faInfoCircle';
-import { faTrash } from '@fortawesome/free-solid-svg-icons/faTrash';
 import { faTriangleExclamation } from '@fortawesome/free-solid-svg-icons/faTriangleExclamation';
-import { FaIconComponent } from '@fortawesome/angular-fontawesome';
+import { faCircleInfo } from '@fortawesome/free-solid-svg-icons/faCircleInfo';
 import { TranslateService } from '@ngx-translate/core';
 import { AlertService } from 'app/foundation/service/alert.service';
-import { ScienceCourseConsent, ScienceSettingsService } from 'app/account/user/settings/profile/science-settings/science-settings.service';
+import { ScienceCourseConsentSettings, ScienceSettingsService } from 'app/account/user/settings/profile/science-settings/science-settings.service';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
 import { FeatureToggle, FeatureToggleService } from 'app/foundation/feature-toggle/feature-toggle.service';
@@ -19,6 +17,7 @@ import { TumAetUiListComponent, TumAetUiListItemDirective } from '@tumaet/ui-ang
 import { TumAetUiMessageComponent } from '@tumaet/ui-angular/message';
 import { TumAetUiProgressSpinnerComponent } from '@tumaet/ui-angular/progress-spinner';
 import { TumAetUiToggleSwitchComponent } from '@tumaet/ui-angular/toggle-switch';
+import { TumAetUiTooltipDirective } from '@tumaet/ui-angular/tooltip';
 
 @Component({
     selector: 'jhi-science-settings',
@@ -27,7 +26,6 @@ import { TumAetUiToggleSwitchComponent } from '@tumaet/ui-angular/toggle-switch'
     providers: [TumAetUiConfirmationService],
     imports: [
         FormsModule,
-        FaIconComponent,
         TranslateDirective,
         ArtemisTranslatePipe,
         TumAetUiButtonDirective,
@@ -37,6 +35,7 @@ import { TumAetUiToggleSwitchComponent } from '@tumaet/ui-angular/toggle-switch'
         TumAetUiMessageComponent,
         TumAetUiProgressSpinnerComponent,
         TumAetUiToggleSwitchComponent,
+        TumAetUiTooltipDirective,
     ],
 })
 export class ScienceSettingsComponent implements OnInit {
@@ -47,7 +46,9 @@ export class ScienceSettingsComponent implements OnInit {
     private readonly featureToggleService = inject(FeatureToggleService);
     private readonly confirmationService = inject(TumAetUiConfirmationService);
 
-    readonly consents = signal<ScienceCourseConsent[]>([]);
+    protected readonly faCircleInfo = faCircleInfo;
+
+    readonly consents = signal<ScienceCourseConsentSettings[]>([]);
     /** True until this page's own response arrived, so nothing but the spinner shows before it. */
     readonly loading = signal(true);
     readonly loadFailed = signal(false);
@@ -57,9 +58,6 @@ export class ScienceSettingsComponent implements OnInit {
 
     /** Every load goes through here, so only the latest one answers and none answers after the page is gone. */
     private readonly loads = new Subject<boolean>();
-
-    protected readonly faInfoCircle = faInfoCircle;
-    protected readonly faTrash = faTrash;
 
     ngOnInit(): void {
         this.loads
@@ -112,7 +110,7 @@ export class ScienceSettingsComponent implements OnInit {
      * @param consent the row that was toggled
      * @param active  the state the switch moved to
      */
-    toggleConsent(consent: ScienceCourseConsent, active: boolean): void {
+    toggleConsent(consent: ScienceCourseConsentSettings, active: boolean): void {
         const courseId = consent.courseId;
         if (this.savingCourseIds().has(courseId)) {
             return;
@@ -132,8 +130,7 @@ export class ScienceSettingsComponent implements OnInit {
                 takeUntilDestroyed(this.destroyRef),
             )
             .subscribe({
-                next: (stored) => {
-                    this.applyConsentLocally(courseId, stored.active);
+                next: () => {
                     // A list load still running may have read the decision before this save committed, and would then
                     // overwrite it. Starting it again cancels that read, and the new one sees the stored decision.
                     if (this.loading()) {
@@ -155,7 +152,7 @@ export class ScienceSettingsComponent implements OnInit {
         this.consents.update((consents) => consents.map((consent) => (consent.courseId === courseId ? cloneWith(consent, { active }) : consent)));
     }
 
-    deleteData(consent: ScienceCourseConsent): void {
+    deleteData(consent: ScienceCourseConsentSettings): void {
         const courseTitle = consent.courseTitle ?? this.translateService.instant('artemisApp.userSettings.scienceSettingsPage.thisCourse');
         this.confirmationService.confirm({
             header: this.translateService.instant('artemisApp.userSettings.scienceSettingsPage.deleteData', { courseTitle }),
@@ -168,7 +165,7 @@ export class ScienceSettingsComponent implements OnInit {
         });
     }
 
-    private confirmDeleteData(consent: ScienceCourseConsent, courseTitle: string): void {
+    private confirmDeleteData(consent: ScienceCourseConsentSettings, courseTitle: string): void {
         this.scienceSettingsService
             .deleteScienceDataForCourse(consent.courseId)
             .pipe(takeUntilDestroyed(this.destroyRef))
