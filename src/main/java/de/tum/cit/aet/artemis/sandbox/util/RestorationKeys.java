@@ -214,7 +214,7 @@ final class RestorationKeys {
      *         types are
      *         unknown, the text ends with the wildcard imports, e.g. {@code sorts(?Date) with example.*}, so the same text with {@code import other.*;}
      *         is another method. The first name of a qualified name that names a package, but that a member type in scope may have, makes the text end
-     *         with that name, e.g. {@code sorts(java.util.Date) shadowing java by ?java}.
+     *         with that name, e.g. {@code sorts(java.util.Date) shadowing java by ?java}, after the supertypes of the class if that member type is unknown.
      *
      * @param signature the signature of a test method
      * @param names     how the repository resolves simple names where the method is declared
@@ -265,6 +265,13 @@ final class RestorationKeys {
         }
         type.appendTail(canonical);
         String simpleText = JAVA_LANG_QUALIFIER.matcher(throughDeclaringTypes(canonical.toString(), names, unknownMembers)).replaceAll("");
+        // The first name of a qualified name that names a package, e.g. java in java.util.Date, means a member type of that name if one is in scope. Where
+        // that member type is unknown, the class may inherit it from a supertype outside the repository, so it is the same only through the same supertypes.
+        List<String> shadowedPackages = signature.importedNames().stream().filter(name -> !markedImports.contains(name) && names.isMemberType(name))
+                .map(name -> name + " by " + names.memberType(name).orElse(AresTestCases.UNRESOLVED_TYPE + name)).sorted().toList();
+        if (signature.importedNames().stream().anyMatch(name -> !markedImports.contains(name) && names.isMemberType(name) && names.memberType(name).isEmpty())) {
+            unknownMembers.add(names.enclosingType());
+        }
         // A member type reached through a type whose member types are unknown, also the class itself, is the same only through the same supertypes.
         if (!unknownMembers.isEmpty()) {
             simpleText += " through " + unknownMembers.stream().map(names::ancestry).collect(Collectors.joining(", "));
@@ -272,9 +279,6 @@ final class RestorationKeys {
         if (unknown && !signature.wildcardImports().isEmpty()) {
             simpleText += " with " + signature.wildcardImports().stream().map(imported -> imported + ".*").collect(Collectors.joining(", "));
         }
-        // The first name of a qualified name that names a package, e.g. java in java.util.Date, means a member type of that name if one is in scope.
-        List<String> shadowedPackages = signature.importedNames().stream().filter(name -> !markedImports.contains(name) && names.isMemberType(name))
-                .map(name -> name + " by " + names.memberType(name).orElse(AresTestCases.UNRESOLVED_TYPE + name)).sorted().toList();
         return shadowedPackages.isEmpty() ? simpleText : simpleText + " shadowing " + String.join(", ", shadowedPackages);
     }
 }

@@ -973,6 +973,15 @@ class SandboxActivationServiceTest {
     }
 
     @Test
+    void aTestMethodWhosePackageLikeFirstNameIsAMemberTypeOfAnotherSuperclassOfUnknownMemberTypesDoesNotTakeOverTheStateOfTheReplacedOne() throws Exception {
+        // a in a.Inner names a member type in scope rather than a package; SortingTest also implements a type of a library, so which one is unknown: First.a,
+        // then Second.a.
+        String memberTypes = "{\n\n    public static class a {\n\n        public static class Inner {\n        }\n    }\n}\n";
+        assertRestoration("class SortingTest extends First implements example.library.Marker {", "void sorts(a.Inner value)", "extends First", "extends Second", false,
+                Map.of("First", "public class First " + memberTypes, "Second", "public class Second " + memberTypes));
+    }
+
+    @Test
     void aTestMethodWhoseParameterTypeBecomesAMemberTypeOfItsClassOfUnknownSupertypesDoesNotTakeOverTheStateOfTheReplacedOne() throws Exception {
         // Value is First.Value until SortingTest declares its own Value, which hides any other, also though a type of a library makes the others unknown.
         assertRestoration("class SortingTest extends First implements example.library.Marker {", "void sorts(Value value)",
