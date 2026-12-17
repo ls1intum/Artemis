@@ -103,6 +103,9 @@ public class SandboxTestRepositoryService {
      */
     private static final String PROCESSED_MAP = "sandboxProcessedCommits";
 
+    /** The changes accepted without a commit, see {@link #recordAcceptedWithoutCommit}. */
+    private static final String ACCEPTED_WITHOUT_COMMIT_MAP = "sandboxAcceptedWithoutCommit";
+
     /** The prefix of the name of the lease that the processing of the sandbox commits of an exercise holds, see {@link #processingLease}. */
     private static final String PROCESSING_LEASE = "sandboxProcessing:";
 
@@ -239,6 +242,10 @@ public class SandboxTestRepositoryService {
                 // Only a sandbox commit whose processing did not complete is resumed. Its retry creates the version of the head, too, in case the attempt that
                 // pushed the change failed before; an unchanged exercise gets none. The deferred processing checks again under the processing lease. A retry
                 // of a change that was processed holds no boundary, so a build result of that change that arrives meanwhile still has its test cases discovered.
+                // The decision, the version and the processing run under the processing lease, so that the processing of another request cannot complete
+                // in between and admit builds whose results would arrive while this retry holds the boundary, which would then skip their discovery.
+                DistributedLock lease = processingLease(exercise);
+                lease.lock();
                 try (Repository serverRepository = serverRepository(exercise, branch)) {
                     String head = serverHead(serverRepository, branch);
                     if (head != null && unprocessedSandboxCommit(exercise, serverRepository, head).isPresent()) {
@@ -248,6 +255,9 @@ public class SandboxTestRepositoryService {
                                     () -> withProcessingFailure(exercise, checkedOutHead, () -> resumeProcessing(exercise, user, branch)));
                         }
                     }
+                }
+                finally {
+                    lease.unlock();
                 }
             }
             return afterChange.apply(repository, commitHash);
@@ -584,6 +594,29 @@ public class SandboxTestRepositoryService {
      * The map is requested on each use rather than in the constructor, so creating the service never contacts the distributed data provider. Every provider
      * returns a cheap view of the named map, so there is nothing worth keeping in a field.
      */
+    /**
+     * Records that a change was accepted without a commit, because it wrote only what the files held already, so that a retry of the same request, e.g. after
+     * its answer was lost, is answered alike although nothing carries its fingerprint and the branch may have moved on.
+     *
+     * @param fingerprint the fingerprint of the change
+     * @param commit      the commit the change was checked against, which holds it
+     */
+    public void recordAcceptedWithoutCommit(ProgrammingExercise exercise, String fingerprint, String commit) {
+        acceptedWithoutCommit().put(exercise.getId() + ":" + fingerprint, commit);
+    }
+
+    /**
+     * @param fingerprint the fingerprint of a change
+     * @return the commit an earlier request of the change was accepted at without a commit, see {@link #recordAcceptedWithoutCommit}; empty if there was none
+     */
+    public Optional<String> acceptedWithoutCommit(ProgrammingExercise exercise, String fingerprint) {
+        return Optional.ofNullable(acceptedWithoutCommit().get(exercise.getId() + ":" + fingerprint));
+    }
+
+    private DistributedMap<String, String> acceptedWithoutCommit() {
+        return distributedDataProvider.getExpiringMap(ACCEPTED_WITHOUT_COMMIT_MAP, PENDING_PROCESSING_TIME_TO_LIVE);
+    }
+
     private DistributedMap<String, String> pendingProcessing() {
         return distributedDataProvider.getExpiringMap(PENDING_PROCESSING_MAP, PENDING_PROCESSING_TIME_TO_LIVE);
     }

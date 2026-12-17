@@ -15,6 +15,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.TreeMap;
+import java.util.function.Predicate;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
@@ -704,6 +705,31 @@ class TestRepositoryFilesTest {
                 new LocalVCRepositoryUri(URI.create("https://artemis.example.com"), "ABC", "abc-tests"));
         repository.create(true);
         return repository;
+    }
+
+    @Test
+    void readsWhichNewPathsTheGitignoreFilesOfACommitIgnore() throws IOException {
+        try (Repository repository = createBareRepository(); ObjectInserter objects = repository.newObjectInserter(); RevWalk revWalk = new RevWalk(repository)) {
+            TreeFormatter policies = new TreeFormatter();
+            // The nearest .gitignore with a matching rule decides, also against a rule of the root.
+            policies.append(".gitignore", FileMode.REGULAR_FILE, objects.insert(Constants.OBJ_BLOB, "*.yaml\n!SecurityPolicy4.yaml\n".getBytes(StandardCharsets.UTF_8)));
+            TreeFormatter tree = new TreeFormatter();
+            tree.append(".gitignore", FileMode.REGULAR_FILE,
+                    objects.insert(Constants.OBJ_BLOB, "SecurityPolicy2.yaml\ngenerated/\n!policies/SecurityPolicy5.yaml\n".getBytes(StandardCharsets.UTF_8)));
+            tree.append("policies", FileMode.TREE, objects.insert(policies));
+            ObjectId treeId = objects.insert(tree);
+            objects.flush();
+            Predicate<String> ignored = TestRepositoryCommitFiles.ignoredPaths(repository, revWalk.parseTree(treeId));
+
+            assertThat(ignored.test("SecurityPolicy2.yaml")).isTrue();
+            assertThat(ignored.test("SecurityPolicy3.yaml")).isFalse();
+            // A rule for the name matches in every directory below, and a file in an ignored directory is ignored, too.
+            assertThat(ignored.test("tests/SecurityPolicy2.yaml")).isTrue();
+            assertThat(ignored.test("generated/SecurityPolicy3.yaml")).isTrue();
+            assertThat(ignored.test("policies/SecurityPolicy3.yaml")).isTrue();
+            assertThat(ignored.test("policies/SecurityPolicy4.yaml")).isFalse();
+            assertThat(ignored.test("policies/SecurityPolicy5.yaml")).isTrue();
+        }
     }
 
     @Test

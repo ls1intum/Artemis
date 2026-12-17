@@ -19,6 +19,7 @@ import java.util.Set;
 import java.util.TreeSet;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Function;
+import java.util.function.Predicate;
 import java.util.stream.Collectors;
 
 import org.eclipse.jgit.errors.IncorrectObjectTypeException;
@@ -215,9 +216,11 @@ public class SandboxPolicyService {
      * @param buildFiles         the build files at the root of the repository
      * @param tooLargeBuildFiles the build files that are not read because they are too large
      * @param takenPaths         the paths of all files and directories of the commit
+     * @param ignoredPaths       whether Git would ignore a new file of a path, e.g. through an entry in a {@code .gitignore} file of the commit, so that it would not
+     *                               be committed
      */
     public record Snapshot(SandboxStatus status, SandboxPoliciesDTO policies, SandboxTestStructureDTO structure, Map<String, String> javaSources, BuildFiles buildFiles,
-            Set<String> tooLargeBuildFiles, Set<String> takenPaths) {
+            Set<String> tooLargeBuildFiles, Set<String> takenPaths, Predicate<String> ignoredPaths) {
     }
 
     /**
@@ -233,7 +236,8 @@ public class SandboxPolicyService {
             Map<String, String> javaSources = TestRepositoryCommitFiles.javaSources(repository, tree);
             return new Snapshot(TestRepositoryCommitFiles.evaluate(repository, tree).status(), policiesAt(repository, commit, exercise.getPackageName(), exercise.getProjectType()),
                     PolicyAssignments.testStructure(javaSources), javaSources, TestRepositoryCommitFiles.buildFiles(repository, tree),
-                    TestRepositoryCommitFiles.tooLargeBuildFiles(repository, tree), TestRepositoryCommitFiles.takenPaths(repository, tree));
+                    TestRepositoryCommitFiles.tooLargeBuildFiles(repository, tree), TestRepositoryCommitFiles.takenPaths(repository, tree),
+                    TestRepositoryCommitFiles.ignoredPaths(repository, tree));
         });
     }
 
@@ -419,8 +423,18 @@ public class SandboxPolicyService {
      * @throws ConflictException if the tests repository has another head commit than the one the change was made for, unless the change is saved already
      */
     public String saveAtUnchangedHead(ProgrammingExercise exercise, SandboxPolicyChangeDTO change, User user) {
+        // A change that an earlier request of it was accepted without, since it wrote nothing new, carries no commit that a retry could recognize it by.
+        PolicyChangeRules.requireValidChange(change);
+        Optional<String> accepted = testRepositoryService.acceptedWithoutCommit(exercise, fingerprint(change));
+        if (accepted.isPresent()) {
+            return accepted.get();
+        }
         Committed committed = commit(exercise, change, user, true);
-        return readTestRepository(exercise, (repository, head) -> savedCommit(repository, head, committed, change, true), "sandboxPolicySavedButNotRead");
+        String saved = readTestRepository(exercise, (repository, head) -> savedCommit(repository, head, committed, change, true), "sandboxPolicySavedButNotRead");
+        if (committed.wroteNothing()) {
+            testRepositoryService.recordAcceptedWithoutCommit(exercise, committed.fingerprint(), saved);
+        }
+        return saved;
     }
 
     /**
