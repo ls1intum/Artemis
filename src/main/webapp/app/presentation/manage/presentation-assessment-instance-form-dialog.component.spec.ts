@@ -633,6 +633,82 @@ describe('PresentationAssessmentInstanceFormDialogComponent', () => {
         });
     });
 
+    describe('before the presentation took place', () => {
+        const tomorrow = dayjs().add(1, 'day').startOf('day');
+
+        function notYetHeldMessage(): HTMLElement | null {
+            return query('[data-testid="presentation-instance-not-yet-held"]');
+        }
+
+        function saveButton(): HTMLButtonElement {
+            return query('[data-testid="save-instance-button"] button') as HTMLButtonElement;
+        }
+
+        it('should not save a result and say why', () => {
+            component.editForm.controls.presentationDate.setValue(tomorrow);
+            component.editForm.controls.resultPoints.setValue(15);
+            fixture.detectChanges();
+
+            expect(notYetHeldMessage()!.textContent).toContain('artemisApp.presentationAssessment.validation.assessedBeforePresentation');
+            expect(saveButton().disabled).toBe(true);
+            submit();
+            expect(saved).not.toHaveBeenCalled();
+        });
+
+        it('should save the result once the date is corrected', () => {
+            component.editForm.controls.presentationDate.setValue(tomorrow);
+            component.editForm.controls.resultPoints.setValue(15);
+            fixture.detectChanges();
+
+            component.editForm.controls.presentationDate.setValue(presentationDate.startOf('day'));
+            fixture.detectChanges();
+
+            expect(notYetHeldMessage()).toBeNull();
+            submit();
+            expect(saved).toHaveBeenCalledWith({ kind: 'update', instance: expect.objectContaining({ resultPoints: 15 }) });
+        });
+
+        it('should save a future presentation without a result', () => {
+            component.editForm.controls.presentationDate.setValue(tomorrow);
+            fixture.detectChanges();
+
+            expect(notYetHeldMessage()).toBeNull();
+            submit();
+            expect(saved).toHaveBeenCalledWith({ kind: 'update', instance: expect.objectContaining({ resultPoints: undefined }) });
+        });
+
+        it('should count a presentation today without a time as taken place', () => {
+            component.editForm.controls.presentationDate.setValue(dayjs().startOf('day'));
+            component.editForm.controls.presentationTime.setValue(undefined);
+            component.editForm.controls.resultPoints.setValue(15);
+            fixture.detectChanges();
+
+            expect(notYetHeldMessage()).toBeNull();
+            submit();
+            expect(saved).toHaveBeenCalled();
+        });
+
+        it('should not let an assessed presentation be moved into the future', () => {
+            fixture.componentRef.setInput('instance', { id: 11, presentationDate, resultPoints: 12, student: { login: 'student1' } });
+            fixture.detectChanges();
+
+            component.editForm.controls.presentationDate.setValue(tomorrow);
+            fixture.detectChanges();
+
+            expect(notYetHeldMessage()!.textContent).toContain('artemisApp.presentationAssessment.validation.assessedBeforePresentation');
+            expect(saveButton().disabled).toBe(true);
+        });
+
+        it('should also hold back a failed pass/fail result', () => {
+            setPresentation(PresentationGradingMethod.PASS_FAIL);
+            component.editForm.controls.presentationDate.setValue(tomorrow);
+            component.editForm.controls.passed.setValue(false);
+            fixture.detectChanges();
+
+            expect(notYetHeldMessage()).not.toBeNull();
+        });
+    });
+
     describe('graded by rubric', () => {
         const RUBRIC_URL = 'api/assessment/courses/1/presentation-assessments/42/rubric';
         const RATINGS_URL = 'api/assessment/courses/1/presentation-assessments/42/instances/11/ratings';
@@ -807,6 +883,18 @@ describe('PresentationAssessmentInstanceFormDialogComponent', () => {
             fixture.detectChanges();
 
             expect((query('[data-testid="rubric-grading-level-0-3"] input') as HTMLInputElement).disabled).toBe(true);
+        });
+
+        it('should not save the ratings of a presentation that has not taken place', async () => {
+            await openInstance([]);
+            component.editForm.controls.presentationDate.setValue(dayjs().add(1, 'day').startOf('day'));
+
+            rate(0, 3);
+            rate(1, 2);
+            rate(2, 1);
+
+            expect(query('[data-testid="presentation-instance-not-yet-held"]')).not.toBeNull();
+            expect(saveButton().disabled).toBe(true);
         });
     });
 });
