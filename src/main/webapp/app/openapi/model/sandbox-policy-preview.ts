@@ -15,6 +15,7 @@ export interface SandboxPolicyPreview {
     frameworkVersion?: string;
     verdict?: SandboxPolicyPreviewVerdictEnum;
     problems?: Array<string>;
+    assignmentProblem?: string;
 }
 
 export type SandboxPolicyPreviewVerdictEnum = 'COMPATIBLE' | 'INCOMPATIBLE' | 'UNVERIFIED';
