@@ -55,6 +55,7 @@ import de.tum.cit.aet.artemis.programming.domain.Repository;
 import de.tum.cit.aet.artemis.programming.domain.build.BuildStatus;
 import de.tum.cit.aet.artemis.programming.repository.ProgrammingSubmissionRepository;
 import de.tum.cit.aet.artemis.programming.repository.SolutionProgrammingExerciseParticipationRepository;
+import de.tum.cit.aet.artemis.programming.service.ProgrammingExerciseMutationGuardService;
 import de.tum.cit.aet.artemis.sandbox.config.SandboxEnabled;
 import de.tum.cit.aet.artemis.sandbox.domain.PolicyFile;
 import de.tum.cit.aet.artemis.sandbox.dto.SandboxConfigurationDTO;
@@ -139,11 +140,14 @@ public class SandboxTestRepositoryService {
 
     private final SandboxConfigurationService configurationService;
 
+    private final ProgrammingExerciseMutationGuardService mutationGuard;
+
     public SandboxTestRepositoryService(GitService gitService, BareGitRepositoryService bareGitRepositoryService, TempFileUtilService tempFileUtilService,
             Optional<LocalVCPushProcessingService> localVCPushProcessingService, SolutionProgrammingExerciseParticipationRepository solutionParticipationRepository,
             ProgrammingSubmissionRepository programmingSubmissionRepository, BuildJobRepository buildJobRepository,
-            Optional<DistributedDataAccessService> distributedDataAccessService, DistributedDataProvider distributedDataProvider,
-            SandboxConfigurationService configurationService) {
+            Optional<DistributedDataAccessService> distributedDataAccessService, DistributedDataProvider distributedDataProvider, SandboxConfigurationService configurationService,
+            ProgrammingExerciseMutationGuardService mutationGuard) {
+        this.mutationGuard = mutationGuard;
         this.gitService = gitService;
         this.bareGitRepositoryService = bareGitRepositoryService;
         this.tempFileUtilService = tempFileUtilService;
@@ -233,7 +237,7 @@ public class SandboxTestRepositoryService {
                 pushAndProcess(exercise, user, repository, branch, commitHash, checkedOutHead);
             }
             else if (checkedOutHead != null) {
-                resumeProcessing(exercise, user, branch);
+                mutationGuard.afterExternalMutation(exercise.getId(), () -> withProcessingFailure(exercise, checkedOutHead, () -> resumeProcessing(exercise, user, branch)));
             }
             return afterChange.apply(repository);
         }
@@ -279,6 +283,13 @@ public class SandboxTestRepositoryService {
             // processing at the head if the processing of that push fails as well.
             return;
         }
+        // The builds are admitted only once the request released the live-save boundary of the exercise, since a build result that arrives while it is held
+        // skips the discovery of its test cases. The pending entry lets a retry resume the processing if it fails then.
+        mutationGuard.afterExternalMutation(exercise.getId(), () -> withProcessingFailure(exercise, commitHash, () -> process(exercise, user, branch, commitHash)));
+    }
+
+    /** Processes a pushed sandbox commit unless its processing completed already or someone pushed on top of it. */
+    private void process(ProgrammingExercise exercise, User user, String branch, String commitHash) throws IOException {
         DistributedLock lease = processingLease(exercise);
         lease.lock();
         try (Repository serverRepository = serverRepository(exercise, branch)) {
@@ -319,6 +330,24 @@ public class SandboxTestRepositoryService {
         }
         finally {
             lease.unlock();
+        }
+    }
+
+    /** A processing step that reads the repository of the server. */
+    @FunctionalInterface
+    private interface ProcessingStep {
+
+        void run() throws IOException;
+    }
+
+    /** Runs a processing step and reports a failure to read the repository of the server like a failed processing, which a retry resumes. */
+    private void withProcessingFailure(ProgrammingExercise exercise, String commitHash, ProcessingStep step) {
+        try {
+            step.run();
+        }
+        catch (IOException e) {
+            log.error("Could not read the tests repository of exercise {} to process the sandbox commit {}", exercise.getId(), commitHash, e);
+            throw new InternalServerErrorAlertException("The sandbox change was saved, but the builds could not be started. Please retry.", ENTITY_NAME, "sandboxProcessingFailed");
         }
     }
 
