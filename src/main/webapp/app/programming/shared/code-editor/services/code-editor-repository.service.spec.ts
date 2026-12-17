@@ -1,12 +1,19 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { TestBed } from '@angular/core/testing';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
-import { provideHttpClient } from '@angular/common/http';
-import { firstValueFrom } from 'rxjs';
-import { CodeEditorRepositoryFileService, CodeEditorRepositoryService } from 'app/programming/shared/code-editor/services/code-editor-repository.service';
+import { HttpErrorResponse, provideHttpClient } from '@angular/common/http';
+import { Subject, firstValueFrom, of } from 'rxjs';
+import {
+    CodeEditorRepositoryFileService,
+    CodeEditorRepositoryService,
+    ConnectionError,
+    FileCommitError,
+    checkIfSubmissionIsError,
+} from 'app/programming/shared/code-editor/services/code-editor-repository.service';
 import { DomainService } from 'app/programming/shared/code-editor/services/code-editor-domain.service';
 import { WebsocketService } from 'app/foundation/service/websocket.service';
-import { DomainType, FileType } from 'app/programming/shared/code-editor/model/code-editor.model';
+import { DomainChange, DomainType, FileType, RepositoryError } from 'app/programming/shared/code-editor/model/code-editor.model';
+import { ProgrammingExercise } from 'app/programming/shared/entities/programming-exercise.model';
 
 describe('CodeEditorRepositoryFileService', () => {
     const commitId = '0123456789abcdef0123456789abcdef01234567';
@@ -25,6 +32,137 @@ describe('CodeEditorRepositoryFileService', () => {
     });
 
     afterEach(() => httpTestingController.verify());
+
+    it.each([
+        [DomainType.TEST_REPOSITORY, 'api/programming/programming-exercises/43/test-repository'],
+        [DomainType.AUXILIARY_REPOSITORY, 'api/programming/auxiliary-repositories/43'],
+    ] as const)('saves files in the selected repository domain %s', async (domainType, url) => {
+        const exercise = new ProgrammingExercise(undefined, undefined);
+        exercise.id = 43;
+        const domain: DomainChange = domainType === DomainType.TEST_REPOSITORY ? [DomainType.TEST_REPOSITORY, exercise] : [DomainType.AUXILIARY_REPOSITORY, { id: 43 }];
+        TestBed.inject(DomainService).setDomain(domain);
+        const result = firstValueFrom(service.updateFiles([{ fileName: 'file.txt', fileContent: 'content' }]));
+        const upload = httpTestingController.expectOne(`${url}/files?commit=no`);
+        expect(upload.request.body).toEqual([{ fileName: 'file.txt', fileContent: 'content' }]);
+        upload.flush({ 'file.txt': null });
+        expect(await result).toEqual({ 'file.txt': null });
+    });
+
+    it.each(['notes__problem_statement__.txt', 'docs/__problem_statement__/readme.md', '__problem_statement__', 'docs/problem_statement.md.backup', '__proto__', 'error'])(
+        'should save a real repository file named %s without filtering its contents',
+        async (fileName) => {
+            const updates = [{ fileName, fileContent: 'real file content' }];
+            const result = firstValueFrom(service.updateFiles(updates));
+            const upload = httpTestingController.expectOne(`${participationUrl}/files?commit=no`);
+            expect(upload.request.body).toEqual(updates);
+            upload.flush({ [fileName]: null });
+            expect(await result).toEqual({ [fileName]: null });
+        },
+    );
+
+    it.each([false, true])('should report missing acknowledgements without committing or losing successful results (partial save: %s)', async (partialSave) => {
+        const updates = [{ fileName: 'not-acknowledged.txt', fileContent: 'unsaved text' }];
+        if (partialSave) updates.push({ fileName: 'saved.txt', fileContent: 'saved text' });
+        const result = firstValueFrom(service.updateFiles(updates, true));
+        httpTestingController.expectOne(`${participationUrl}/files?commit=no`).flush(partialSave ? { 'saved.txt': null } : {});
+        httpTestingController.expectNone(`${participationUrl}/commit`);
+        const submission = await result;
+        if (checkIfSubmissionIsError(submission)) throw new Error('Expected per-file save results');
+        expect(submission['not-acknowledged.txt']).toBeTruthy();
+        if (partialSave) expect(submission['saved.txt']).toBeNull();
+    });
+
+    it('should preserve a checkout-conflict response instead of converting it to missing file results', async () => {
+        const conflict = { error: RepositoryError.CHECKOUT_CONFLICT, participationId: 42 };
+        const result = firstValueFrom(service.updateFiles([{ fileName: 'file.txt', fileContent: 'text' }], true));
+        httpTestingController.expectOne(`${participationUrl}/files?commit=no`).flush(conflict);
+        httpTestingController.expectNone(`${participationUrl}/commit`);
+        expect(await result).toEqual(conflict);
+    });
+
+    it.each([false, true])('should commit JSON updates only after every file was saved (file error: %s)', async (fileError) => {
+        const submission = { 'saved.txt': null, 'other.txt': fileError ? 'save failed' : null };
+        const result = firstValueFrom(
+            service.updateFiles(
+                [
+                    { fileName: 'saved.txt', fileContent: 'content' },
+                    { fileName: 'other.txt', fileContent: 'other' },
+                ],
+                true,
+            ),
+        );
+        const upload = httpTestingController.expectOne(`${participationUrl}/files?commit=no`);
+        expect(upload.request.method).toBe('PUT');
+        httpTestingController.expectNone(`${participationUrl}/commit`);
+        upload.flush(submission);
+        if (fileError) {
+            httpTestingController.expectNone(`${participationUrl}/commit`);
+        } else {
+            httpTestingController.expectOne({ method: 'POST', url: `${participationUrl}/commit` }).flush(null);
+        }
+        expect(await result).toEqual(submission);
+    });
+
+    it('should upload escaped single-file content raw and commit only after the upload succeeds', async () => {
+        const content = '\u0001'.repeat(4 * 1024 * 1024);
+        expect(new TextEncoder().encode(JSON.stringify([{ fileName: 'escaped.txt', fileContent: content }])).length).toBeGreaterThan(20 * 1024 * 1024);
+        const result = firstValueFrom(service.runExclusive(() => service.updateFiles([{ fileName: 'escaped.txt', fileContent: content }], true)));
+        const upload = httpTestingController.expectOne(`${participationUrl}/file?file=escaped.txt`);
+        expect(upload.request.method).toBe('PUT');
+        expect(upload.request.body).toBe(content);
+        httpTestingController.expectNone(`${participationUrl}/commit`);
+        upload.flush(null);
+        httpTestingController.expectOne({ method: 'POST', url: `${participationUrl}/commit` }).flush(null);
+        expect(await result).toEqual({ 'escaped.txt': undefined });
+    });
+
+    it.each([false, true])('should retain uploaded files and the original error when committing fails (raw: %s)', (raw) => {
+        const content = raw ? '\u0001'.repeat(4 * 1024 * 1024) : 'content';
+        const submission = { 'file.txt': null };
+        const next = vi.fn();
+        const error = vi.fn();
+        service.updateFiles([{ fileName: 'file.txt', fileContent: content }], true).subscribe({ next, error });
+        httpTestingController.expectOne(raw ? `${participationUrl}/file?file=file.txt` : `${participationUrl}/files?commit=no`).flush(raw ? null : submission);
+        expect(next).not.toHaveBeenCalled();
+        const commit = httpTestingController.expectOne(`${participationUrl}/commit`);
+        if (raw) {
+            commit.error(new ProgressEvent('error'));
+        } else {
+            commit.flush({ detail: 'commit failed' }, { status: 500, statusText: 'Internal Server Error' });
+        }
+        expect(next).not.toHaveBeenCalled();
+        expect(error).toHaveBeenCalledExactlyOnceWith(expect.any(FileCommitError));
+        const failure: FileCommitError = error.mock.calls[0][0];
+        expect(failure.submission).toEqual(raw ? { 'file.txt': undefined } : submission);
+        expect(failure.cause).toBeInstanceOf(raw ? ConnectionError : HttpErrorResponse);
+    });
+
+    it('should preserve ordering when a queued operation is cancelled', () => {
+        const first = new Subject<void>();
+        const later = vi.fn(() => of(undefined));
+        service.runExclusive(() => first).subscribe();
+        service
+            .runExclusive(() => of(undefined))
+            .subscribe()
+            .unsubscribe();
+        service.runExclusive(later).subscribe();
+        expect(later).not.toHaveBeenCalled();
+        first.complete();
+        expect(later).toHaveBeenCalledOnce();
+    });
+
+    it('should release the next write after a failed operation', () => {
+        const first = new Subject<void>();
+        const later = vi.fn(() => of(undefined));
+        const failed = vi.fn();
+        service.runExclusive(() => first).subscribe({ error: failed });
+        service.runExclusive(later).subscribe();
+        expect(later).not.toHaveBeenCalled();
+        const error = new Error('save failed');
+        first.error(error);
+        expect(failed).toHaveBeenCalledExactlyOnceWith(error);
+        expect(later).toHaveBeenCalledOnce();
+    });
 
     it('should read the files of the working copy if no commit is given', async () => {
         const result = firstValueFrom(service.getRepositoryContent());

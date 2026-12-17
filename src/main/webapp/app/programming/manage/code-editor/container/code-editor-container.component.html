@@ -15,6 +15,7 @@
                     [buildable]="buildable()"
                     [disableActions]="!editable() && (!isTutorAssessment() || commitState !== CommitState.CONFLICT)"
                     [unsavedFiles]="unsavedFiles"
+                    [getFilesOnDestroy]="getFilesOnDestroy"
                     [(editorState)]="editorState"
                     [(commitState)]="commitState"
                     [disableAutoSave]="disableAutoSave()"

@@ -1,4 +1,18 @@
-import { ChangeDetectionStrategy, Component, ElementRef, HostListener, OnDestroy, computed, effect, inject, input, output, signal, viewChild } from '@angular/core';
+import {
+    ChangeDetectionStrategy,
+    ChangeDetectorRef,
+    Component,
+    ElementRef,
+    HostListener,
+    OnDestroy,
+    computed,
+    effect,
+    inject,
+    input,
+    output,
+    signal,
+    viewChild,
+} from '@angular/core';
 import { TranslateService } from '@ngx-translate/core';
 import { isEmpty as _isEmpty, fromPairs, toPairs, uniq } from 'lodash-es';
 import { CodeEditorFileService } from 'app/programming/shared/code-editor/services/code-editor-file.service';
@@ -11,6 +25,7 @@ import {
     FileBadge,
     FileBadgeType,
     FileChange,
+    FileSubmission,
     FileType,
     PROBLEM_STATEMENT_IDENTIFIER,
     RenameFileChange,
@@ -66,6 +81,7 @@ export class CodeEditorContainerComponent implements ComponentCanDeactivate, OnD
     private alertService = inject(AlertService);
     private fileService = inject(CodeEditorFileService);
     private exerciseReviewCommentService = inject(ExerciseReviewCommentService);
+    private readonly changeDetectorRef = inject(ChangeDetectorRef);
 
     readonly CommitState = CommitState;
     readonly EditorState = EditorState;
@@ -195,6 +211,7 @@ export class CodeEditorContainerComponent implements ComponentCanDeactivate, OnD
     readonly errorFiles = signal<string[]>([]);
     readonly annotations = signal<Array<Annotation>>([]);
     private fileTreeChangeSubscription?: Subscription;
+    private destroyed = false;
     constructor() {
         this.initializeProperties();
 
@@ -208,6 +225,7 @@ export class CodeEditorContainerComponent implements ComponentCanDeactivate, OnD
     }
 
     ngOnDestroy(): void {
+        this.destroyed = true;
         this.fileTreeChangeSubscription?.unsubscribe();
     }
 
@@ -372,12 +390,12 @@ export class CodeEditorContainerComponent implements ComponentCanDeactivate, OnD
      * Files that could not be saved will show an error in the header.
      * @param files
      */
-    onSavedFiles(files: { [fileName: string]: string | undefined }) {
+    onSavedFiles(files: FileSubmission) {
         const savedFiles = Object.entries(files)
-            .filter(([, error]: [string, string | undefined]) => !error)
+            .filter(([, error]) => !error)
             .map(([fileName]) => fileName);
         const errorFiles = Object.entries(files)
-            .filter(([, error]: [string, string | undefined]) => error)
+            .filter(([, error]) => error)
             .map(([fileName]) => fileName);
 
         this.unsavedFiles = fromPairs(toPairs(this.unsavedFiles).filter(([fileName]) => !savedFiles.includes(fileName)));
@@ -477,6 +495,26 @@ export class CodeEditorContainerComponent implements ComponentCanDeactivate, OnD
      */
     canDeactivate() {
         return _isEmpty(this.unsavedFiles);
+    }
+
+    /** Publish buffered text and update the save inputs before imperative navigation. */
+    flushPendingEditorChanges(): void {
+        this.monacoEditor()?.editor().flushPendingTextChange(true);
+        this.changeDetectorRef.detectChanges();
+    }
+
+    /** Read the final text directly; bindings must not be refreshed while the view is being destroyed. */
+    readonly getFilesOnDestroy = () => {
+        this.monacoEditor()?.editor().flushPendingTextChange(true);
+        return this.unsavedFiles;
+    };
+
+    /** Discard only after navigation is committed; drain buffered events before resetting the existing editor state. */
+    discardPendingChanges(): void {
+        if (this.destroyed) return;
+        this.flushPendingEditorChanges();
+        this.initializeProperties();
+        this.changeDetectorRef.detectChanges();
     }
 
     allowNextUnloadWithoutConfirmation(): void {
