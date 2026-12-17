@@ -9,12 +9,14 @@ import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.AbstractList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.TreeMap;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
@@ -1014,6 +1016,40 @@ class TestRepositoryFilesTest {
 
         assertThat(BuildFileSyntax.ares1Dependencies(new BuildFiles(gradleBuild, null)).any()).isFalse();
         assertThat(BuildFileSyntax.ares1Dependencies(new BuildFiles(gradleBuild + "dependencies { testImplementation hint }\n", null)).any()).isTrue();
+    }
+
+    @Test
+    void theSignaturesOfAClassOfVeryManyAnnotatedMethodsAreReadOnce() {
+        // The signatures are indexed by name once, so finding the one of each annotated method does not read all of them again, which would be quadratic.
+        int count = 2_000;
+        StringBuilder test = new StringBuilder("package de.example;\n\nimport org.junit.jupiter.api.Test;\n\nimport de.tum.cit.ase.ares.api.Policy;\n\n"
+                + "@de.tum.cit.ase.ares.api.jupiter.Public\n@Policy(value = \"SecurityPolicy.yaml\")\nclass SortingTest {\n");
+        for (int i = 0; i < count; i++) {
+            test.append("@Policy(activated=false)@Test void m").append(i).append("(int value){}\n");
+        }
+        List<AresTestSources.Summary> summaries = TestRepositoryFiles.summaries(Map.of("test/de/example/SortingTest.java", test.append("}\n").toString()));
+        AresTestSources.TypeDeclaration type = AresTestSources.relevantType(summaries.getFirst()).orElseThrow();
+        AtomicInteger reads = new AtomicInteger();
+        List<AresTestCases.TestSignature> counted = new AbstractList<>() {
+
+            @Override
+            public AresTestCases.TestSignature get(int index) {
+                reads.incrementAndGet();
+                return type.testSignatures().get(index);
+            }
+
+            @Override
+            public int size() {
+                return type.testSignatures().size();
+            }
+        };
+        AresTestSources.TypeDeclaration countingType = new AresTestSources.TypeDeclaration(type.simpleName(), type.qualifiedName(), type.superclass(), type.supertypes(),
+                type.policies(), type.methodPolicies(), type.registersSandbox(), type.containsTests(), counted, type.methodSignatures(), type.memberTypes(), type.interfaceType());
+
+        Map<String, String> signatures = TestRepositoryFiles.methodSignatures(countingType, TestRepositoryFiles.RestorationTypes.of(summaries));
+
+        assertThat(signatures).hasSize(count).containsEntry("m1999", "m1999(int)");
+        assertThat(reads.get()).isLessThanOrEqualTo(2 * count);
     }
 
     @Test
