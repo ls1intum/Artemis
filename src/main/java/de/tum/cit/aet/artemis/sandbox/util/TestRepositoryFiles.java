@@ -415,6 +415,16 @@ public final class TestRepositoryFiles {
                 }
 
                 @Override
+                public String ancestry(String qualifiedType) {
+                    return memberTypes.ancestry(qualifiedType);
+                }
+
+                @Override
+                public boolean knowsMember(String qualifiedType, String simpleName) {
+                    return memberTypes.knowsMember(qualifiedType, simpleName);
+                }
+
+                @Override
                 public boolean isTopLevelType(String qualifiedName) {
                     return topLevelTypes.contains(qualifiedName);
                 }

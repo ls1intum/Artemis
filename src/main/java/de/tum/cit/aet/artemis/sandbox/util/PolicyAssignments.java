@@ -346,6 +346,7 @@ public final class PolicyAssignments {
      * @param repositoryRoot root of the checked-out exercise-tests repository
      * @param testClasses    the test classes with the annotations they should have
      * @return the number of files that changed
+     * @throws de.tum.cit.aet.artemis.core.exception.BadRequestAlertException if the source of a test class is no regular file of the repository
      */
     static int assignTestCases(Path repositoryRoot, Collection<TestClass> testClasses) {
         Path root = repositoryRoot.toAbsolutePath().normalize();
@@ -353,8 +354,10 @@ public final class PolicyAssignments {
         int changedFiles = 0;
         for (TestClass testClass : testClasses) {
             Path javaFile = root.resolve(testClass.sourcePath()).normalize();
+            // A source that cannot be rewritten would keep the policy it names, so the change is refused instead of committed without it.
             if (!javaFile.startsWith(root) || !Files.isRegularFile(javaFile, LinkOption.NOFOLLOW_LINKS)) {
-                continue;
+                throw PolicyChangeRules.refused("The test source " + testClass.sourcePath() + " of " + testClass.qualifiedName() + " cannot be rewritten.",
+                        "sandboxPolicyTestSourceNotRewritable", Map.of("path", testClass.sourcePath()));
             }
             String content = TestRepositoryCheckout.readFile(javaFile);
             if (TestRepositoryCheckout.writeIfChanged(javaFile, content, assigned(testClass, content, repositoryTypes))) {

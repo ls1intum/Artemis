@@ -22,8 +22,11 @@ record TypeVariableScopes(List<TypeVariableScopes.TypeVariableScope> scopes, int
 
     /**
      * The type variables a generic type declares, which are in scope between the braces of its body.
+     *
+     * @param topLevel whether a top-level type declares them, so its header, where their bounds are, has neither its member types nor those of another type
+     *                     in scope (JLS 6.3)
      */
-    record TypeVariableScope(int bodyStart, int bodyEnd, Set<String> names, Map<String, String> bounds) {
+    record TypeVariableScope(int bodyStart, int bodyEnd, Set<String> names, Map<String, String> bounds, boolean topLevel) {
     }
 
     /** The name of a type variable, group 1, followed by its bound or by the separator, which stays unconsumed. */
@@ -85,7 +88,13 @@ record TypeVariableScopes(List<TypeVariableScopes.TypeVariableScope> scopes, int
     static TypeVariableScopes in(String masked, JavaSourceIndex index) {
         List<TypeVariableScope> typeVariableScopes = new ArrayList<>();
         List<MatchResult> types = AresPolicyAnnotations.TYPE_DECLARATION.matcher(masked).results().toList();
+        // The braces before each declaration, counted once for all, show whether it is top-level; the masked source has no braces in literals or comments.
+        int depth = 0;
+        int counted = 0;
         for (int type = 0; type < types.size(); type++) {
+            for (; counted < types.get(type).start(); counted++) {
+                depth += masked.charAt(counted) == '{' ? 1 : masked.charAt(counted) == '}' ? -1 : 0;
+            }
             // The body opens before the next declaration, which a header never contains, so the source is searched once for all bodies.
             int next = type + 1 < types.size() ? types.get(type + 1).start() : masked.length();
             int body = index.typeBodyBrace(masked, types.get(type).end(), next);
@@ -93,7 +102,7 @@ record TypeVariableScopes(List<TypeVariableScopes.TypeVariableScope> scopes, int
             Set<String> names = typeVariables(typeParameters);
             if (!names.isEmpty()) {
                 int bodyEnd = index.closingBracket(body);
-                typeVariableScopes.add(new TypeVariableScope(body, bodyEnd < 0 ? masked.length() : bodyEnd, names, typeParameterBounds(typeParameters)));
+                typeVariableScopes.add(new TypeVariableScope(body, bodyEnd < 0 ? masked.length() : bodyEnd, names, typeParameterBounds(typeParameters), depth == 0));
             }
         }
         return of(typeVariableScopes);

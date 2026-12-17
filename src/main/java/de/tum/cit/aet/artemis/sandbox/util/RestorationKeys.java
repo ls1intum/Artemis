@@ -6,6 +6,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.TreeSet;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
@@ -29,10 +30,10 @@ final class RestorationKeys {
      * the rest of a qualified name, e.g. {@code .Inner} in {@code ?a.Inner}, as the groups {@code first} and {@code rest}.
      */
     private static final Pattern TYPE_NAME = Pattern.compile("!(?<simple>" + IDENTIFIER + ")=(?<imported>" + IDENTIFIER + "(?:\\." + IDENTIFIER + ")*+)!(?<importRest>(?:\\."
-            + IDENTIFIER + ")*+)|\\?(?<first>" + IDENTIFIER + ")(?<rest>(?:\\." + IDENTIFIER + ")++)?");
+            + IDENTIFIER + ")*+)|\\?(?<header>\\" + AresTestCases.HEADER_TYPE + ")?(?<first>" + IDENTIFIER + ")(?<rest>(?:\\." + IDENTIFIER + ")++)?");
 
     /** A qualified name in the canonical text of a signature, e.g. {@code de.example.First.Value}. */
-    private static final Pattern QUALIFIED_NAME = Pattern.compile("(?<![\\p{javaJavaIdentifierPart}.])" + IDENTIFIER + "(?:\\." + IDENTIFIER + ")++");
+    private static final Pattern QUALIFIED_NAME = Pattern.compile("(?<![\\p{javaJavaIdentifierPart}.?])" + IDENTIFIER + "(?:\\." + IDENTIFIER + ")++");
 
     /** The package {@code java.lang} before a type name in the text of a signature, which every file imports implicitly. */
     private static final Pattern JAVA_LANG_QUALIFIER = Pattern.compile("(?<![\\p{javaJavaIdentifierPart}.])java\\.lang\\.(?=\\p{javaJavaIdentifierStart})");
@@ -73,6 +74,19 @@ final class RestorationKeys {
          *         {@link AresTestInheritance.MemberTypes#staticallyImported}; empty if they are unknown
          */
         Optional<Set<String>> staticallyImported(String qualifiedType, String simpleName);
+
+        /**
+         * @param qualifiedType a top-level type of the repository
+         * @return whether it is known which member type of the name it has: it declares one itself, or its member types are known, see
+         *         {@link AresTestInheritance.MemberTypes#knowsMember}
+         */
+        boolean knowsMember(String qualifiedType, String simpleName);
+
+        /**
+         * @param qualifiedType a top-level type of the repository
+         * @return its supertypes as far as the repository shows them, see {@link AresTestInheritance.MemberTypes#ancestry}
+         */
+        String ancestry(String qualifiedType);
 
         /** @return whether the qualified name names a top-level type of the repository, e.g. {@code de.example.First} */
         boolean isTopLevelType(String qualifiedName);
@@ -120,7 +134,7 @@ final class RestorationKeys {
      * Names each member type of a type of the repository that a qualified name in the text reaches, also one written with its package, e.g.
      * {@code de.example.First.Value}, by the type that declares it, e.g. {@code de.example.Root.Value}, see {@link #membersThrough}.
      */
-    private static String throughDeclaringTypes(String text, RepositoryNames names) {
+    private static String throughDeclaringTypes(String text, RepositoryNames names, Set<String> unknownMembers) {
         StringBuilder canonical = new StringBuilder();
         Matcher qualified = QUALIFIED_NAME.matcher(text);
         while (qualified.find()) {
@@ -129,7 +143,7 @@ final class RestorationKeys {
             // The longest start of the name that is a top-level type of the repository; what follows it are member types.
             for (int dot = name.lastIndexOf('.'); dot > 0; dot = name.lastIndexOf('.', dot - 1)) {
                 if (names.isTopLevelType(name.substring(0, dot))) {
-                    replacement = membersThrough(name.substring(0, dot), name.substring(dot), names);
+                    replacement = membersThrough(name.substring(0, dot), name.substring(dot), names, unknownMembers);
                     break;
                 }
             }
@@ -143,16 +157,23 @@ final class RestorationKeys {
      * Resolves the member types that a qualified name names through a type of the repository, e.g. {@code de.example.Root.Value} for {@code Value} through
      * {@code de.example.First}, which inherits it from {@code Root}, so that the name is the same however the member type is reached.
      *
-     * @param qualifiedType the type the name starts with
-     * @param rest          the rest of the name, e.g. {@code .Value}; empty for none
+     * @param qualifiedType  the type the name starts with
+     * @param rest           the rest of the name, e.g. {@code .Value}; empty for none
+     * @param unknownMembers collects the types whose member type of the name is unknown, which the name is then marked for
      */
-    private static String membersThrough(String qualifiedType, String rest, RepositoryNames names) {
+    private static String membersThrough(String qualifiedType, String rest, RepositoryNames names, Set<String> unknownMembers) {
         if (rest.isEmpty()) {
             return qualifiedType;
         }
         int next = rest.indexOf('.', 1);
         String member = next < 0 ? rest.substring(1) : rest.substring(1, next);
         String after = next < 0 ? "" : rest.substring(next);
+        // A type whose member types are unknown, e.g. one that extends a type of a library, may reach another member type than the same name did before, so
+        // the name is marked as unresolved, which keeps it apart from the name of a known member type.
+        if (!names.knowsMember(qualifiedType, member)) {
+            unknownMembers.add(qualifiedType);
+            return AresTestCases.UNRESOLVED_TYPE + qualifiedType + rest;
+        }
         // A member type of a member type is not read, so the rest after it stays as it is written.
         return names.memberOf(qualifiedType, member).map(qualifiedMember -> qualifiedMember + after).orElse(qualifiedType + rest);
     }
@@ -178,6 +199,7 @@ final class RestorationKeys {
     static String of(AresTestCases.TestSignature signature, RepositoryNames names) {
         boolean unknown = false;
         Set<String> markedImports = new HashSet<>();
+        Set<String> unknownMembers = new TreeSet<>();
         StringBuilder canonical = new StringBuilder();
         Matcher type = TYPE_NAME.matcher(signature.importMarkedText());
         while (type.find()) {
@@ -190,22 +212,28 @@ final class RestorationKeys {
                 unknown |= names.isMemberType(simpleName) && memberType.isEmpty();
                 String rest = type.group("importRest");
                 replacement = names.isMemberType(simpleName) ? memberType.orElse(AresTestCases.UNRESOLVED_TYPE + simpleName) + rest
-                        : membersThrough(type.group("imported"), rest, names);
+                        : membersThrough(type.group("imported"), rest, names, unknownMembers);
             }
             else {
                 // A member type in scope shadows a type of the package, which shadows java.lang and the wildcard imports; the first name of a qualified name
                 // names a type the same way, e.g. SortingTest in SortingTest.Payload.
                 String firstName = type.group("first");
                 String rest = Objects.toString(type.group("rest"), "");
-                Optional<String> resolved = names.isMemberType(firstName) ? names.memberType(firstName)
+                // A bound in the header of a top-level type has no member type in scope.
+                boolean memberType = type.group("header") == null && names.isMemberType(firstName);
+                Optional<String> resolved = memberType ? names.memberType(firstName)
                         : names.packageType(firstName).or(() -> throughImports(firstName, signature.wildcardImports(), names));
                 unknown |= resolved.isEmpty();
-                replacement = resolved.map(qualified -> membersThrough(qualified, rest, names)).orElse(AresTestCases.UNRESOLVED_TYPE + firstName + rest);
+                replacement = resolved.map(qualified -> membersThrough(qualified, rest, names, unknownMembers)).orElse(AresTestCases.UNRESOLVED_TYPE + firstName + rest);
             }
             type.appendReplacement(canonical, Matcher.quoteReplacement(replacement));
         }
         type.appendTail(canonical);
-        String simpleText = JAVA_LANG_QUALIFIER.matcher(throughDeclaringTypes(canonical.toString(), names)).replaceAll("");
+        String simpleText = JAVA_LANG_QUALIFIER.matcher(throughDeclaringTypes(canonical.toString(), names, unknownMembers)).replaceAll("");
+        // A member type reached through a type whose member types are unknown is the same only through the same supertypes.
+        if (!unknownMembers.isEmpty()) {
+            simpleText += " through " + unknownMembers.stream().map(names::ancestry).collect(Collectors.joining(", "));
+        }
         if (unknown && !signature.wildcardImports().isEmpty()) {
             simpleText += " with " + signature.wildcardImports().stream().map(imported -> imported + ".*").collect(Collectors.joining(", "));
         }
