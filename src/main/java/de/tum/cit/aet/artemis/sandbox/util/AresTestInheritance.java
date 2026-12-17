@@ -385,8 +385,9 @@ final class AresTestInheritance {
             return Optional.ofNullable(type).flatMap(this::membersByNameOf).map(byName -> {
                 List<InheritedMemberType> named = byName.getOrDefault(simpleName, List.of());
                 boolean ownType = named.stream().anyMatch(memberType -> memberType.declaringType().equals(qualifiedType));
-                return named.stream().filter(memberType -> !ownType || memberType.declaringType().equals(qualifiedType)).filter(
-                        memberType -> (!staticImport || memberType.staticType()) && memberType.inheritable() && (memberType.publicType() || memberType.declaringPackage().equals(importingPackage)))
+                return named.stream().filter(memberType -> !ownType || memberType.declaringType().equals(qualifiedType))
+                        .filter(memberType -> (!staticImport || memberType.staticType()) && memberType.inheritable()
+                                && (memberType.publicType() || memberType.declaringPackage().equals(importingPackage)))
                         .map(memberType -> memberType.declaringType() + "." + simpleName).collect(Collectors.toUnmodifiableSet());
             });
         }
