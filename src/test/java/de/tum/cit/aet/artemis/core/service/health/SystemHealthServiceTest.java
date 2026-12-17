@@ -3,6 +3,7 @@ package de.tum.cit.aet.artemis.core.service.health;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -15,6 +16,8 @@ import java.util.concurrent.atomic.AtomicInteger;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.boot.health.contributor.CompositeHealthContributor;
 import org.springframework.boot.health.contributor.Health;
 import org.springframework.boot.health.contributor.HealthIndicator;
@@ -603,5 +606,99 @@ class SystemHealthServiceTest {
 
         assertThat(athenaChecks).hasValue(1);
         assertThat(overview.ageSeconds()).isEqualTo(3);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = { "{}", "{\"services\":null}", "{\"services\":[null]}", "{\"services\":[{\"status\":\"UP\"}]}",
+            "{\"services\":[{\"key\":\"athena\",\"group\":\"intelligence\"}]}", "{\"checkedAtEpochMs\":1,\"services\":[{\"key\":\"athena\",\"group\":\"intelligence\"}]}" })
+    void aSnapshotThatIsValidJsonButIncompleteFallsBackToTheLiveCheck(String stored) {
+        var athenaChecks = registerCounting("athena", Health.up().build());
+        snapshotMap().put(SystemHealthService.SNAPSHOT_KEY, stored);
+
+        var overview = service.getOverview(NOW, false);
+
+        assertThat(athenaChecks).hasValue(1);
+        assertThat(find(overview, "athena").status()).isEqualTo("UP");
+    }
+
+    @ParameterizedTest
+    @ValueSource(longs = { Long.MIN_VALUE, -1, 0, Long.MAX_VALUE })
+    void aSnapshotWithAnImplausibleTimeFallsBackToTheLiveCheck(long checkedAtEpochMs) throws Exception {
+        var athenaChecks = registerCounting("athena", Health.up().build());
+        storeSnapshot(Instant.ofEpochMilli(checkedAtEpochMs), dto("athena", "DOWN"));
+
+        var overview = service.getOverview(NOW, false);
+
+        assertThat(athenaChecks).hasValue(1);
+        assertThat(find(overview, "athena").status()).isEqualTo("UP");
+        assertThat(overview.ageSeconds()).isZero();
+    }
+
+    @Test
+    void aSnapshotThatHasOutlivedItsExpiryIsNotServed() throws Exception {
+        var athenaChecks = registerCounting("athena", Health.up().build());
+        storeSnapshot(NOW.minus(SystemHealthService.SNAPSHOT_TTL).minusSeconds(1), dto("athena", "DOWN"));
+
+        var overview = service.getOverview(NOW, false);
+
+        assertThat(athenaChecks).hasValue(1);
+        assertThat(find(overview, "athena").status()).isEqualTo("UP");
+    }
+
+    @Test
+    void anOldSnapshotDoesNotPaintItsStatusIntoTheCurrentMinuteOfTheHistory() {
+        registerCounting("athena", Health.status(ConnectorHealth.DEGRADED).build());
+        service.recordSample(NOW.minusSeconds(240));
+
+        var history = find(service.getOverview(NOW, false), "athena").history();
+
+        // the failure stays in the minute in which it was recorded, and the current minute has no data yet
+        assertThat(history.get(SystemHealthService.HISTORY_SIZE - 1 - 4)).isEqualTo("DEGRADED");
+        assertThat(history.getLast()).isEqualTo("NO_DATA");
+    }
+
+    @Test
+    void aLiveCheckDoesNotWaitForADistributedWriteThatHangs() {
+        DistributedDataProvider provider = mock(DistributedDataProvider.class);
+        DistributedMap<Long, String> hangingMap = mock();
+        when(provider.<Long, String>getExpiringMap(anyString(), any())).thenReturn(hangingMap);
+        when(hangingMap.getAll(any())).thenReturn(Map.of());
+        doAnswer(invocation -> {
+            Thread.sleep(Duration.ofSeconds(20));
+            return null;
+        }).when(hangingMap).put(any(), any());
+        var withHangingWrite = new SystemHealthService(registry, provider, JsonObjectMapper.get(), Duration.ofMillis(300));
+        register("athena", Health.up().build());
+
+        long start = System.nanoTime();
+        var athena = find(withHangingWrite.getOverview(NOW, true), "athena");
+
+        assertThat(Duration.ofNanos(System.nanoTime() - start)).isLessThan(Duration.ofSeconds(3));
+        assertThat(athena.status()).isEqualTo("UP");
+        withHangingWrite.shutdown();
+    }
+
+    @Test
+    void aRequestWhoseSnapshotReadHangsFallsBackToTheLiveCheckWithinOneDeadline() {
+        DistributedDataProvider provider = mock(DistributedDataProvider.class);
+        DistributedMap<Long, String> hangingMap = mock();
+        when(provider.<Long, String>getExpiringMap(anyString(), any())).thenReturn(hangingMap);
+        when(hangingMap.get(any())).thenAnswer(invocation -> {
+            Thread.sleep(Duration.ofSeconds(20));
+            return null;
+        });
+        when(hangingMap.getAll(any())).thenAnswer(invocation -> {
+            Thread.sleep(Duration.ofSeconds(20));
+            return Map.of();
+        });
+        var withHangingReads = new SystemHealthService(registry, provider, JsonObjectMapper.get(), Duration.ofMillis(300));
+        register("athena", Health.up().build());
+
+        long start = System.nanoTime();
+        var athena = find(withHangingReads.getOverview(NOW, false), "athena");
+
+        assertThat(Duration.ofNanos(System.nanoTime() - start)).isLessThan(Duration.ofSeconds(3));
+        assertThat(athena.status()).isEqualTo("UP");
+        withHangingReads.shutdown();
     }
 }

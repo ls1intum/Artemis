@@ -172,7 +172,7 @@ export class HealthComponent implements OnInit {
                 next: (overview) => {
                     this.overview.set(overview);
                     this.loadFailed.set(false);
-                    // The server leaves out an age of zero
+                    // An absent age counts as a check that was just made
                     if ((overview.ageSeconds ?? 0) > SNAPSHOT_STALE_AFTER_SECONDS) {
                         this.runLiveCheck();
                     } else {

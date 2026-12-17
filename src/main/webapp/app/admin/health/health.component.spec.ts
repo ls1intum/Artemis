@@ -338,7 +338,7 @@ describe('HealthComponent', () => {
             expect(comp.isRefreshing()).toBe(false);
         });
 
-        it('should treat a missing age as fresh, because the server leaves out a zero', () => {
+        it('should treat a missing age as fresh', () => {
             create(withAge(undefined));
 
             expect(healthService.checkHealth).not.toHaveBeenCalled();
