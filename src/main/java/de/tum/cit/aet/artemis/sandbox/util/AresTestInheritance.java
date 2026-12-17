@@ -331,9 +331,20 @@ final class AresTestInheritance {
          * type is the same as far as the repository shows. Each type is described once, so a hierarchy whose supertypes share ancestors, e.g. through
          * interfaces that extend the same interfaces, stays as small as the number of its types.
          *
-         * @param qualifiedType a top-level type of the repository
+         * @param qualifiedType a top-level type of the repository, or a member type of one, e.g. {@code de.example.Root.Outer}, which is described by its
+         *                          declaration and the types nested in it, see {@link AresTestSources.MemberType#binding()}
          */
         String ancestry(String qualifiedType) {
+            int dot = qualifiedType.lastIndexOf('.');
+            AresTestSources.TypeDeclaration enclosing = types.containsKey(qualifiedType) || dot < 0 ? null : types.get(qualifiedType.substring(0, dot));
+            if (enclosing != null) {
+                // A member type, e.g. de.example.Root.Outer, which the name of the member already resolved: a name reached through it depends on its own
+                // declaration and the types nested in it, not on the other member types of the type around it.
+                String memberName = qualifiedType.substring(dot + 1);
+                String binding = enclosing.memberTypes().stream().filter(memberType -> memberType.simpleName().equals(memberName)).map(AresTestSources.MemberType::binding)
+                        .findFirst().orElse(String.valueOf(AresTestCases.UNRESOLVED_TYPE));
+                return qualifiedType + "{" + binding + "}";
+            }
             Map<String, String> described = new TreeMap<>();
             Deque<String> pending = new ArrayDeque<>(List.of(qualifiedType));
             while (!pending.isEmpty() && described.size() <= types.size()) {
