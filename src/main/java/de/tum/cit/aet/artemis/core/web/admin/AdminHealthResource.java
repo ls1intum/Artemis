@@ -8,6 +8,7 @@ import org.springframework.http.CacheControl;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import de.tum.cit.aet.artemis.core.dto.health.SystemHealthOverviewDTO;
@@ -34,14 +35,17 @@ public class AdminHealthResource {
     }
 
     /**
-     * {@code GET /health} : checks every service now and returns the result with the history of the last 30 minutes.
+     * {@code GET /health} : returns the status of every service with the history of the last 30 minutes.
      * <p>
-     * The services are checked on every call, so the response must not be cached by the browser or by a proxy.
+     * Without {@code live}, the result of the latest check is returned at once together with its age, and the services are checked now only if there is no such result.
+     * With {@code live=true}, every service is checked now, which takes as long as the slowest service needs to answer. The response must not be cached by the browser or by a
+     * proxy in either case.
      *
+     * @param live whether to check every service now instead of returning the latest check
      * @return the overview of all services, grouped
      */
     @GetMapping("health")
-    public ResponseEntity<SystemHealthOverviewDTO> getHealth() {
-        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(systemHealthService.getOverview(true));
+    public ResponseEntity<SystemHealthOverviewDTO> getHealth(@RequestParam(defaultValue = "false") boolean live) {
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(systemHealthService.getOverview(live));
     }
 }
