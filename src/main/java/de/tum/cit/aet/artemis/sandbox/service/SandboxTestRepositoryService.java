@@ -45,6 +45,7 @@ import de.tum.cit.aet.artemis.course.domain.Course;
 import de.tum.cit.aet.artemis.exercise.service.ExerciseDateService;
 import de.tum.cit.aet.artemis.localci.repository.BuildJobRepository;
 import de.tum.cit.aet.artemis.localci.service.DistributedDataAccessService;
+import de.tum.cit.aet.artemis.localci.service.ProgrammingExerciseFeedbackCreationService;
 import de.tum.cit.aet.artemis.localvc.service.BareGitRepositoryService;
 import de.tum.cit.aet.artemis.localvc.service.GitService;
 import de.tum.cit.aet.artemis.localvc.service.LocalVCPushProcessingService;
@@ -145,12 +146,15 @@ public class SandboxTestRepositoryService {
 
     private final ProgrammingExerciseMutationGuardService mutationGuard;
 
+    private final ProgrammingExerciseFeedbackCreationService feedbackCreationService;
+
     public SandboxTestRepositoryService(GitService gitService, BareGitRepositoryService bareGitRepositoryService, TempFileUtilService tempFileUtilService,
             Optional<LocalVCPushProcessingService> localVCPushProcessingService, SolutionProgrammingExerciseParticipationRepository solutionParticipationRepository,
             ProgrammingSubmissionRepository programmingSubmissionRepository, BuildJobRepository buildJobRepository,
             Optional<DistributedDataAccessService> distributedDataAccessService, DistributedDataProvider distributedDataProvider, SandboxConfigurationService configurationService,
-            ProgrammingExerciseMutationGuardService mutationGuard) {
+            ProgrammingExerciseMutationGuardService mutationGuard, ProgrammingExerciseFeedbackCreationService feedbackCreationService) {
         this.mutationGuard = mutationGuard;
+        this.feedbackCreationService = feedbackCreationService;
         this.gitService = gitService;
         this.bareGitRepositoryService = bareGitRepositoryService;
         this.tempFileUtilService = tempFileUtilService;
@@ -234,7 +238,7 @@ public class SandboxTestRepositoryService {
                 commitHash = gitService.commitStagedChanges(repository, commitMessage + allTrailers, user);
                 // The live-save boundary of the exercise is held only while the change is pushed and its version is created, so that no build result arrives
                 // while it is held, whose test cases would then not be discovered. Releasing it admits the builds, see pushAndProcess.
-                try (var _ = mutationGuard.claimExternalMutation(exercise.getId())) {
+                try (var _ = claimBoundary(exercise)) {
                     pushAndProcess(exercise, user, repository, branch, commitHash, checkedOutHead);
                 }
             }
@@ -249,7 +253,7 @@ public class SandboxTestRepositoryService {
                 try (Repository serverRepository = serverRepository(exercise, branch)) {
                     String head = serverHead(serverRepository, branch);
                     if (head != null && unprocessedSandboxCommit(exercise, serverRepository, head).isPresent()) {
-                        try (var _ = mutationGuard.claimExternalMutation(exercise.getId())) {
+                        try (var _ = claimBoundary(exercise)) {
                             createExerciseVersion(exercise, user, branch, head);
                             mutationGuard.afterExternalMutation(exercise.getId(),
                                     () -> withProcessingFailure(exercise, checkedOutHead, () -> resumeProcessing(exercise, user, branch, head)));
@@ -274,6 +278,27 @@ public class SandboxTestRepositoryService {
             if (temporaryCheckout != null && !FileUtils.deleteQuietly(temporaryCheckout.toFile())) {
                 log.warn("Could not delete the temporary sandbox checkout {}", temporaryCheckout);
             }
+        }
+    }
+
+    /**
+     * Claims the live-save boundary of the exercise. A build result that arrives while it is held skips the discovery of its test cases, e.g. the result of a
+     * push after the checkout, which also rejects the push of this change, so that no further build would discover them. Such a discovery is replayed once
+     * the boundary is released, whether the change was pushed or not; it checks again that the result belongs to the current heads.
+     */
+    private ProgrammingExerciseMutationGuardService.MutationLease claimBoundary(ProgrammingExercise exercise) {
+        ProgrammingExerciseMutationGuardService.MutationLease lease = mutationGuard.claimExternalMutation(exercise.getId());
+        mutationGuard.afterExternalMutation(exercise.getId(), () -> replaySkippedTestCaseDiscovery(exercise));
+        return lease;
+    }
+
+    private void replaySkippedTestCaseDiscovery(ProgrammingExercise exercise) {
+        try {
+            feedbackCreationService.replaySkippedTestCaseDiscovery(exercise.getId());
+        }
+        catch (RuntimeException e) {
+            // The change itself is not affected; the next build of the current heads discovers the test cases.
+            log.warn("Could not replay the skipped test case discovery of exercise {}", exercise.getId(), e);
         }
     }
 
