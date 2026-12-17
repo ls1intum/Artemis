@@ -906,10 +906,13 @@ class SandboxPolicyServiceTest {
         String concurrentHead = pushedHead();
 
         // Releasing testBubbleSort would release testQuickSort as well, which the editor never showed.
-        assertThatExceptionOfType(ConflictException.class).isThrownBy(
-                () -> policyService.save(exercise(), change(loaded, edited(loadedPolicy(loaded), List.of("de.example.SortingTest#testMergeSort", "de.example.StressTest"))), user))
+        SandboxPolicyChangeDTO split = change(loaded, edited(loadedPolicy(loaded), List.of("de.example.SortingTest#testMergeSort", "de.example.StressTest")));
+        assertThatExceptionOfType(ConflictException.class).isThrownBy(() -> policyService.save(exercise(), split, user))
                 .satisfies(exception -> assertThat(exception.getErrorKey()).isEqualTo("sandboxPolicyChanged"));
         assertThat(pushedHead()).isEqualTo(concurrentHead);
+        // The review refuses it the same way, at the commit it previews, so it never offers to save it.
+        assertThatExceptionOfType(ConflictException.class).isThrownBy(() -> policyService.preview(exercise(), split))
+                .satisfies(exception -> assertThat(exception.getErrorKey()).isEqualTo("sandboxPolicyChanged"));
     }
 
     @Test

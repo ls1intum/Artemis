@@ -1,6 +1,7 @@
 package de.tum.cit.aet.artemis.sandbox.util;
 
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
@@ -16,6 +17,7 @@ import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
+import org.eclipse.jgit.lib.ObjectId;
 import org.jspecify.annotations.Nullable;
 
 import de.tum.cit.aet.artemis.programming.domain.Repository;
@@ -259,6 +261,31 @@ public final class PolicyChanges {
      * @throws de.tum.cit.aet.artemis.core.exception.BadRequestAlertException if the change assigns the tests in a way a commit refuses
      */
     public static List<SandboxPolicyPreviewDTO.FileDTO> rewrittenTestClasses(Map<String, String> javaSources, SandboxPolicyChangeDTO change) {
+        try {
+            return rewrite(javaSources, change, null, null);
+        }
+        catch (IOException e) {
+            // Without a repository, nothing is read from the history.
+            throw new UncheckedIOException(e);
+        }
+    }
+
+    /**
+     * Like {@link #rewrittenTestClasses(Map, SandboxPolicyChangeDTO)}, also refusing a split of a class that got test cases since the commit the editor
+     * loaded the policies from, like the commit of the change does, see {@link PolicyConflicts#requireKnownTestCasesOfSplitClasses}.
+     *
+     * @param repository the tests repository
+     * @param commit     the commit whose sources are given
+     * @throws de.tum.cit.aet.artemis.core.exception.ConflictException if the change splits a class that got test cases since its base commit
+     * @throws IOException                                             if the history of the repository cannot be read
+     */
+    public static List<SandboxPolicyPreviewDTO.FileDTO> rewrittenTestClasses(Map<String, String> javaSources, SandboxPolicyChangeDTO change, Repository repository, ObjectId commit)
+            throws IOException {
+        return rewrite(javaSources, change, repository, commit);
+    }
+
+    private static List<SandboxPolicyPreviewDTO.FileDTO> rewrite(Map<String, String> javaSources, SandboxPolicyChangeDTO change, @Nullable Repository repository,
+            @Nullable ObjectId commit) throws IOException {
         Map<String, PolicyAssignments.TestClass> testClasses = PolicyAssignments.read(javaSources);
         Set<String> touched = new HashSet<>();
         Set<String> vacated = new HashSet<>();
@@ -276,8 +303,11 @@ public final class PolicyChanges {
                 }
             }
         }
-        List<PolicyAssignments.TestClass> reassigned = PolicyChangeRules.reassignedTestClasses(testClasses, PolicyChangeRules.requestedEntries(change, testClasses, touched),
-                vacated);
+        Map<String, String> requested = PolicyChangeRules.requestedEntries(change, testClasses, touched);
+        List<PolicyAssignments.TestClass> reassigned = PolicyChangeRules.reassignedTestClasses(testClasses, requested, vacated);
+        if (repository != null && commit != null) {
+            PolicyConflicts.requireKnownTestCasesOfSplitClasses(repository, commit, change.baseCommitHash(), testClasses, requested, reassigned);
+        }
         List<SandboxPolicyPreviewDTO.FileDTO> files = new ArrayList<>();
         AresTestSources.RepositoryTypes repositoryTypes = TestRepositoryFiles.repositoryTypes(javaSources);
         for (PolicyAssignments.TestClass testClass : reassigned) {
