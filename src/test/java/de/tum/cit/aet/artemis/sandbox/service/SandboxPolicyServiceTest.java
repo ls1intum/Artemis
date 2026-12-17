@@ -1307,7 +1307,7 @@ class SandboxPolicyServiceTest {
 
         assertThat(saved).isEqualTo(pushedHead());
         // The earlier send processed the change; the retry neither commits nor processes it again.
-        verify(localVCPushProcessingService, times(1)).processNewPush(anyString(), any(), any(), any(), any());
+        verify(localVCPushProcessingService, times(1)).processNewPushWithoutVersion(anyString(), any(), any());
     }
 
     @Test
@@ -1320,7 +1320,7 @@ class SandboxPolicyServiceTest {
         String saved = policyService.saveAtUnchangedHead(exercise(), change, user);
 
         assertThat(saved).isEqualTo(pushedHead());
-        verify(localVCPushProcessingService, times(1)).processNewPush(anyString(), any(), any(), any(), any());
+        verify(localVCPushProcessingService, times(1)).processNewPushWithoutVersion(anyString(), any(), any());
     }
 
     /** Waits until the second changes, because a commit records its time in seconds. */
