@@ -419,6 +419,24 @@ class PolicySuggestionChangesTest {
     }
 
     @Test
+    void assignsAParentWithoutAPolicyFileWhoseTestCasesASubclassRunsAsAWhole() {
+        files.put("build.gradle", BUILD_FILE);
+        // Neither class names a policy file, and the subclass runs both test methods of the parent with their annotations.
+        files.put(SORTING_SOURCE, testClass("SortingTest", null, testMethod("sorts") + testMethod("sortsManyElements")));
+        files.put("test/de/example/MoreSortingTest.java", testClass("MoreSortingTest extends SortingTest", null, ""));
+
+        PolicySuggestionChanges.Built built = build(needs(SORTING_TEST + "#sorts", READ_INPUT));
+
+        assertThat(built.problems()).isEmpty();
+        // The new policy takes the whole class, so the test methods keep their annotations, which the subclass runs.
+        Map<String, String> assignments = assignmentsAfter(built.change());
+        assertThat(assignments).containsKey(SORTING_TEST).doesNotContainKeys(SORTING_TEST + "#sorts", SORTING_TEST + "#sortsManyElements");
+        String path = assignments.get(SORTING_TEST);
+        assertThat(built.change().policies()).filteredOn(policy -> policy.document().policyPath().equals(path)).singleElement()
+                .satisfies(policy -> assertThat(policy.document().files()).containsExactly(READ_INPUT_PERMISSION));
+    }
+
+    @Test
     void namesThePoliciesOfATestClassWhoseTestCasesEndUpInSeveral() {
         files.put("build.gradle", BUILD_FILE);
         files.put(POLICY_PATH, policy(SORTING_TEST));
