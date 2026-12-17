@@ -129,10 +129,10 @@
                     data-testid="sandbox-loop-rounds-choice"
                 />
             </div>
-            <label class="sp-row text-sm" for="sandboxLoopConfirm">
+            <div class="sp-row text-sm">
                 <tumaet-ui-checkbox inputId="sandboxLoopConfirm" [(checked)]="confirmed" data-testid="sandbox-loop-confirm" />
-                <span [jhiTranslate]="prefix + 'offer.confirm'"></span>
-            </label>
+                <label class="cursor-pointer" for="sandboxLoopConfirm">{{ prefix + 'offer.confirm' | artemisTranslate }}</label>
+            </div>
             @if (!startAllowed()) {
                 <div class="sp-info-line" data-testid="sandbox-loop-not-now">
                     <fa-icon [icon]="faCircleInfo" />

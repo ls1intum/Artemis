@@ -64,6 +64,18 @@ export const SAVE_REQUEST_TIMEOUT = 60000;
 type View = 'loading' | 'loadFailed' | 'intro' | 'running' | 'succeeded' | 'failed';
 
 /** A test that needs an access, as the dialog lists it. */
+/** A save that was sent, with what its answer is checked against. */
+interface SentSave {
+    exerciseId: number;
+    save: PendingSave;
+    kept: KeptSave;
+    retry: boolean;
+    /** Whether the dialog still shows the exercise of the save. */
+    sameExercise: () => boolean;
+    /** Whether the dialog still shows the suggestion of the save. */
+    sameSuggestion: () => boolean;
+}
+
 interface ShownTest {
     test: SandboxSuggestionTest;
     /** Each access with the translation key of its number of threads; undefined for an access that is no thread. */
@@ -562,62 +574,85 @@ export class SandboxPolicySuggestionDialogComponent {
                         this.closeReview();
                     }
                 },
-                error: (error: HttpErrorResponse) => {
-                    this.saving.set(false);
-                    if (sameExercise()) {
-                        this.closeReview();
-                    }
-                    const errorKey = errorKeyOf(error);
-                    if (errorKey === SAVED_BUT_NOT_READ) {
-                        // The change is pushed and its builds started; only reading the new commit failed.
-                        this.settlePendingSave(exerciseId);
-                        if (sameExercise()) {
-                            this.confirmedSave.set({ save, hash: '' });
-                        }
-                    } else if (errorKey === PROCESSING_FAILED) {
-                        // The server saved the change and only its builds failed, which the dialog says whether or not the browser can keep that state. It
-                        // keeps the request as it was sent; a retry is only sent once the browser holds it, see sendSave.
-                        // The client may be reading the identity of the account again meanwhile, so the save that is kept is marked, not kept anew.
-                        const unprocessed: KeptSave = this.pendingSaves.markSaved(exerciseId, kept) ?? cloneWith(kept, { saved: true });
-                        this.offerKeptSave(exerciseId, unprocessed);
-                    } else if (errorKey === LOOP_RUNNING) {
-                        // Another instructor started an automatic application meanwhile. This request saved nothing, but one sent before may have, so a save
-                        // that was sent before stays open to be sent again; a first one is settled.
-                        if (retry) {
-                            this.offerKeptSave(exerciseId, kept);
-                        } else {
-                            this.settlePendingSave(exerciseId);
-                        }
-                        if (sameExercise()) {
-                            this.failure.set(this.errorMessage(error, `${PREFIX}.saveFailed`));
-                            this.loop()?.reload();
-                        }
-                    } else if (isFinalRefusal(error, errorKey, retry)) {
-                        // The server refuses the change for good, e.g. because the tests repository changed since, so sending it again can never succeed.
-                        this.settlePendingSave(exerciseId);
-                        if (sameExercise()) {
-                            if (sameSuggestion()) {
-                                this.showRefusalOfShownSuggestion(error, `${PREFIX}.saveFailed`);
-                            } else {
-                                this.showRefusal(error, `${PREFIX}.saveFailed`);
-                            }
-                        }
-                    } else {
-                        if (retry || errorKey !== EXERCISE_SAVE_RUNNING) {
-                            // Without a verdict of the server the change may be saved, so the request stays kept as it is, to be sent again. Nothing is
-                            // written here: the answer may be that the session ended, and the dialog writes nothing for an account that is signed out.
-                            this.offerKeptSave(exerciseId, kept);
-                        } else {
-                            // A first save that the server refused because another save of the exercise was running has saved nothing: it is reviewed
-                            // and saved again.
-                            this.settlePendingSave(exerciseId);
-                        }
-                        if (sameExercise()) {
-                            this.failure.set(this.errorMessage(error, `${PREFIX}.saveFailed`));
-                        }
-                    }
-                },
+                error: (error: HttpErrorResponse) => this.onSaveFailed(error, { exerciseId, save, kept, retry, sameExercise, sameSuggestion }),
             });
+    }
+
+    /**
+     * Tells what a failed save means for its request and shows it, as far as the dialog still shows the exercise of the save.
+     *
+     * @param error the answer of the server
+     * @param sent  the save that was sent
+     */
+    private onSaveFailed(error: HttpErrorResponse, sent: SentSave): void {
+        this.saving.set(false);
+        if (sent.sameExercise()) {
+            this.closeReview();
+        }
+        const errorKey = errorKeyOf(error);
+        if (errorKey === SAVED_BUT_NOT_READ) {
+            // The change is pushed and its builds started; only reading the new commit failed.
+            this.settlePendingSave(sent.exerciseId);
+            if (sent.sameExercise()) {
+                this.confirmedSave.set({ save: sent.save, hash: '' });
+            }
+        } else if (errorKey === PROCESSING_FAILED) {
+            // The server saved the change and only its builds failed, which the dialog says whether or not the browser can keep that state. It keeps the
+            // request as it was sent; a retry is only sent once the browser holds it, see sendSave.
+            // The client may be reading the identity of the account again meanwhile, so the save that is kept is marked, not kept anew.
+            const unprocessed: KeptSave = this.pendingSaves.markSaved(sent.exerciseId, sent.kept) ?? cloneWith(sent.kept, { saved: true });
+            this.offerKeptSave(sent.exerciseId, unprocessed);
+        } else if (errorKey === LOOP_RUNNING) {
+            this.onLoopRunning(error, sent);
+        } else if (isFinalRefusal(error, errorKey, sent.retry)) {
+            this.onFinalRefusal(error, sent);
+        } else {
+            this.onSaveUnsettled(error, errorKey, sent);
+        }
+    }
+
+    /**
+     * Another instructor started an automatic application meanwhile. This request saved nothing, but one sent before may have, so a save that was sent
+     * before stays open to be sent again; a first one is settled.
+     */
+    private onLoopRunning(error: HttpErrorResponse, sent: SentSave): void {
+        if (sent.retry) {
+            this.offerKeptSave(sent.exerciseId, sent.kept);
+        } else {
+            this.settlePendingSave(sent.exerciseId);
+        }
+        if (sent.sameExercise()) {
+            this.failure.set(this.errorMessage(error, `${PREFIX}.saveFailed`));
+            this.loop()?.reload();
+        }
+    }
+
+    /** The server refuses the change for good, e.g. because the tests repository changed since, so sending it again can never succeed. */
+    private onFinalRefusal(error: HttpErrorResponse, sent: SentSave): void {
+        this.settlePendingSave(sent.exerciseId);
+        if (!sent.sameExercise()) {
+            return;
+        }
+        if (sent.sameSuggestion()) {
+            this.showRefusalOfShownSuggestion(error, `${PREFIX}.saveFailed`);
+        } else {
+            this.showRefusal(error, `${PREFIX}.saveFailed`);
+        }
+    }
+
+    /** The server gave no verdict about the change, or refused a first save because another save of the exercise was running. */
+    private onSaveUnsettled(error: HttpErrorResponse, errorKey: string | undefined, sent: SentSave): void {
+        if (sent.retry || errorKey !== EXERCISE_SAVE_RUNNING) {
+            // Without a verdict of the server the change may be saved, so the request stays kept as it is, to be sent again. Nothing is written here: the
+            // answer may be that the session ended, and the dialog writes nothing for an account that is signed out.
+            this.offerKeptSave(sent.exerciseId, sent.kept);
+        } else {
+            // A first save that the server refused because another save of the exercise was running has saved nothing: it is reviewed and saved again.
+            this.settlePendingSave(sent.exerciseId);
+        }
+        if (sent.sameExercise()) {
+            this.failure.set(this.errorMessage(error, `${PREFIX}.saveFailed`));
+        }
     }
 
     /** Forgets the open save of an exercise, because the server gave its verdict, and no longer offers it. */
