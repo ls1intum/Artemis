@@ -114,6 +114,16 @@ public class SandboxPolicySuggestionInputService {
     }
 
     /**
+     * Reads the exercise again, e.g. before a save of an application that waited, during which the end date of its course may have been moved.
+     *
+     * @param exercise the programming exercise as it was read before
+     * @return the exercise as it is stored now, with its template and solution participation
+     */
+    public ProgrammingExercise current(ProgrammingExercise exercise) {
+        return programmingExerciseRepository.findByIdWithTemplateAndSolutionParticipationElseThrow(exercise.getId());
+    }
+
+    /**
      * Reads the exercise for a suggestion.
      *
      * @param exercise              the programming exercise, with its template and solution participation

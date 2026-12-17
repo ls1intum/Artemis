@@ -134,6 +134,8 @@ class SandboxPolicySuggestionLoopServiceTest {
         when(inputService.testsHeadCommit(exercise)).thenAnswer(_ -> Optional.of(saved() ? SAVED : BASE_COMMIT));
         // No commit carries a change unless a test says so.
         when(policyService.lookUpCommitOfChange(eq(exercise), any())).thenReturn(new SandboxPolicyService.ChangeLookup(null, true));
+        // The exercise is read again before each save; it is the same unless a test says otherwise.
+        when(inputService.current(exercise)).thenReturn(exercise);
     }
 
     /** What releasing the exercise after a save does, e.g. the deferred processing of the saved change. */
@@ -902,6 +904,43 @@ class SandboxPolicySuggestionLoopServiceTest {
 
         assertThat(loop.outcome()).isEqualTo(PolicySuggestionLoopOutcome.SAVE_FAILED);
         verify(policyService, never()).saveAtUnchangedHead(any(), any(), any());
+    }
+
+    @Test
+    void savesTheExerciseAsItIsStoredNowOnceTheCourseWasExtendedWhileItWaited() {
+        theSuggestionsAre(suggestion(PolicySuggestionState.SUCCEEDED, 1, change()));
+        // The course of the exercise the application was started with has ended since, but its end date was moved into the future meanwhile.
+        ProgrammingExercise extended = mock(ProgrammingExercise.class);
+        when(extended.getId()).thenReturn(EXERCISE_ID);
+        when(inputService.current(exercise)).thenReturn(extended);
+        when(inputService.courseEnded(exercise)).thenReturn(true);
+        when(policyService.saveAtUnchangedHead(eq(extended), any(), eq(user))).thenReturn(SAVED);
+        when(inputService.solutionBlocksNothingAt(exercise, SAVED)).thenReturn(true);
+
+        SandboxPolicySuggestionLoopDTO loop = service(Runnable::run).start(exercise, COURSE_ID, user, 3);
+
+        // The save checks the date of the course it is given, so it is given the exercise with the extended course.
+        verify(policyService).saveAtUnchangedHead(eq(extended), any(), eq(user));
+        verify(policyService, never()).saveAtUnchangedHead(eq(exercise), any(), any());
+        assertThat(loop.outcome()).isEqualTo(PolicySuggestionLoopOutcome.NO_BLOCKED_ACCESS);
+    }
+
+    @Test
+    void endsAsStoppedWhenTheInstructorStopsItWhileItReadsTheBuildsOfItsLastSave() {
+        theSuggestionsAre(suggestion(PolicySuggestionState.SUCCEEDED, 1, change()));
+        SandboxPolicySuggestionLoopService service = service(Runnable::run);
+        when(policyService.saveAtUnchangedHead(eq(exercise), any(), eq(user))).thenReturn(SAVED);
+        // The instructor stops the application while it reads whether the builds of the saved commit still block an access, which they no longer do.
+        when(inputService.solutionBlocksNothingAt(exercise, SAVED)).thenAnswer(_ -> {
+            assertThat(service.stop(exercise, null)).hasValueSatisfying(running -> assertThat(running.stopRequested()).isTrue());
+            return true;
+        });
+
+        SandboxPolicySuggestionLoopDTO loop = service.start(exercise, COURSE_ID, user, 3);
+
+        assertThat(loop.state()).isEqualTo(PolicySuggestionLoopState.STOPPED);
+        assertThat(loop.outcome()).isEqualTo(PolicySuggestionLoopOutcome.STOPPED_BY_INSTRUCTOR);
+        assertThat(loop.rounds()).singleElement().satisfies(round -> assertThat(round.savedCommitHash()).isEqualTo(SAVED));
     }
 
     @Test
