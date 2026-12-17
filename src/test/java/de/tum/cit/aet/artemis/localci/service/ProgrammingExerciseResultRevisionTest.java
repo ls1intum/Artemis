@@ -15,6 +15,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import java.time.Duration;
 import java.time.ZonedDateTime;
 import java.util.List;
 import java.util.Optional;
@@ -75,6 +76,8 @@ class ProgrammingExerciseResultRevisionTest {
 
     private ProgrammingExerciseFeedbackCreationService service;
 
+    private final LocalDataProviderService dataProvider = new LocalDataProviderService();
+
     private ProgrammingExercise current;
 
     private ProgrammingExercise stale;
@@ -119,7 +122,7 @@ class ProgrammingExerciseResultRevisionTest {
             return List.of();
         }).when(cases).saveAll(any());
         service = new ProgrammingExerciseFeedbackCreationService(cases, mock(WebsocketMessagingService.class), tasks, exercises, mock(StaticCodeAnalysisCategoryRepository.class),
-                mock(FeedbackMessageService.class), Optional.of(new HyperionExerciseMutationApi(saves)), git, configs, new LocalDataProviderService(), "main");
+                mock(FeedbackMessageService.class), Optional.of(new HyperionExerciseMutationApi(saves)), git, configs, dataProvider, "main");
     }
 
     private BuildResult result(String solution, String tests, String test) {
@@ -194,6 +197,22 @@ class ProgrammingExerciseResultRevisionTest {
         }
 
         // The release replays nothing, so the suite of the successful build stays.
+        service.replaySkippedTestCaseDiscovery(1L);
+
+        assertThat(old.isActive()).isTrue();
+        assertThat(generated.isActive()).isFalse();
+        verify(cases, times(1)).saveAll(any());
+    }
+
+    @org.junit.jupiter.api.Test
+    void aReplayedResultThatRanBeforeTheAcceptedOneDiscoversNothing() {
+        when(exercises.findByIdElseThrow(1L)).thenReturn(stale);
+        service.extractTestCasesFromResultAndBroadcastUpdates(result(solutionHead.get(), testsHead.get(), "oldTest"), stale);
+        // A failed result that ran before was kept anyway, e.g. by a node that read the acceptance before it was recorded and kept the result afterwards.
+        var failed = new BuildResult("main", solutionHead.get(), testsHead.get(), false, ZonedDateTime.now().minusMinutes(1),
+                result(solutionHead.get(), testsHead.get(), "generatedTest").jobs(), List.of(), List.of(), false, 1);
+        dataProvider.<String, BuildResult>getExpiringMap("skippedTestCaseDiscovery", Duration.ofHours(1)).put("1/" + solutionHead.get() + "/" + testsHead.get(), failed);
+
         service.replaySkippedTestCaseDiscovery(1L);
 
         assertThat(old.isActive()).isTrue();
