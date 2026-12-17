@@ -263,8 +263,12 @@ public class ConversationService {
 
     /**
      * Sends the ids of conversations the user has just read to all sessions of the user, so that other devices can clear their unread state without reloading.
+     *
+     * @param courseId        the id of the course of the conversations
+     * @param user            the user who read the conversations
+     * @param conversationIds the ids of the conversations that were marked as read; nothing is sent if empty
      */
-    private void sendConversationsRead(long courseId, User user, List<Long> conversationIds) {
+    public void sendConversationsRead(long courseId, User user, List<Long> conversationIds) {
         if (conversationIds.isEmpty()) {
             return;
         }
