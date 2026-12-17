@@ -124,7 +124,8 @@ public final class TestRepositoryCheckout {
     public static Map<String, String> javaSources(Path repositoryRoot) {
         Map<String, String> javaSources = new TreeMap<>();
         for (Path javaFile : javaFiles(repositoryRoot)) {
-            javaSources.put(repositoryRoot.relativize(javaFile).toString().replace('\\', '/'), readFile(javaFile));
+            // The path as the repository stores it: only the separator of the file system becomes a slash, so a backslash in a file name stays.
+            javaSources.put(repositoryRoot.relativize(javaFile).toString().replace(repositoryRoot.getFileSystem().getSeparator(), "/"), readFile(javaFile));
         }
         return javaSources;
     }
