@@ -402,6 +402,11 @@ public final class TestRepositoryFiles {
                 }
 
                 @Override
+                public Optional<Set<String>> staticallyImported(String qualifiedType, String simpleName) {
+                    return memberTypes.staticallyImported(qualifiedType, simpleName, type.packageName());
+                }
+
+                @Override
                 public boolean isTopLevelType(String qualifiedName) {
                     return topLevelTypes.contains(qualifiedName);
                 }

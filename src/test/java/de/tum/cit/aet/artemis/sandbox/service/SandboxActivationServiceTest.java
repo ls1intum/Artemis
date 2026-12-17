@@ -909,6 +909,13 @@ class SandboxActivationServiceTest {
     }
 
     @Test
+    void aSwitchedOffTestMethodStaysSwitchedOffIfItsParameterTypeThatAStaticImportDoesNotProvideIsQualified() throws Exception {
+        // A static import provides no inner class (JLS 7.5.4), so String still names java.lang.String, also after Imports declares an inner class String.
+        assertRestoration("import static de.example.Imports.*;\nclass SortingTest {", "void sorts(String value)", "String value", "java.lang.String value", true,
+                Map.of("Imports", "public class Imports {\n\n    public class String {\n    }\n}\n"));
+    }
+
+    @Test
     void aSwitchedOffTestMethodStaysSwitchedOffIfItsStaticallyImportedInheritedMemberTypeOfTheJdkIsQualified() throws Exception {
         // HashMap inherits SimpleEntry of AbstractMap, which the static import provides.
         assertRestoration("import static java.util.HashMap.*;\nclass SortingTest {", "void sorts(SimpleEntry<String, String> value)", "SimpleEntry<String, String> value",
