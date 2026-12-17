@@ -325,8 +325,9 @@ public class SandboxPolicySuggestionService {
             if (!problems.isEmpty()) {
                 continue;
             }
+            // A new policy gets a path that neither exists nor is ignored by Git, which would leave the policy out of the commit, so the save would refuse it.
             PolicySuggestionChanges.Built built = PolicySuggestionChanges.build(snapshot.policies(), snapshot.structure(), checked.answer().tests(),
-                    snapshot.takenPaths()::contains);
+                    path -> snapshot.takenPaths().contains(path) || snapshot.ignoredPaths().test(path));
             SandboxPolicyChangeDTO change = built.change();
             problems = change == null ? built.problems() : problemsOf(exercise, snapshot, change);
             if (problems.isEmpty()) {

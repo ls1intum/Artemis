@@ -45,6 +45,9 @@ public final class PolicySuggestionChanges {
 
     private static final String NEW_POLICY_EXTENSION = ".yaml";
 
+    /** The highest number of a new policy file, so that a repository that ignores every name ends the search, see {@link #newPath}. */
+    private static final int MAX_NEW_POLICY_NUMBER = 1000;
+
     private PolicySuggestionChanges() {
         throw new UnsupportedOperationException("Utility class");
     }
@@ -168,7 +171,13 @@ public final class PolicySuggestionChanges {
         if (!problems.isEmpty()) {
             return new Built(null, Map.of(), List.of(), List.copyOf(problems));
         }
-        Map<Group, String> paths = paths(assignments, groups, pathTaken);
+        Map<Group, String> paths;
+        try {
+            paths = paths(assignments, groups, pathTaken);
+        }
+        catch (NoFreePathException e) {
+            return new Built(null, Map.of(), List.of(), List.of(e.getMessage()));
+        }
         // The test cases that move to another policy than the one they use.
         Map<String, String> moved = new LinkedHashMap<>();
         groups.forEach((group, testCases) -> {
@@ -373,13 +382,25 @@ public final class PolicySuggestionChanges {
     /**
      * @param directory the directory of the new policy with its trailing separator; empty for the root of the repository
      * @return the first free path of {@code SecurityPolicy2.yaml}, {@code SecurityPolicy3.yaml}, ..., the file names the policy editor gives its new policies
+     * @throws NoFreePathException if none up to {@link #MAX_NEW_POLICY_NUMBER} is free
      */
     private static String newPath(String directory, Set<String> taken, Predicate<String> pathTaken) {
-        for (int number = 2;; number++) {
+        for (int number = 2; number <= MAX_NEW_POLICY_NUMBER; number++) {
             String path = directory + NEW_POLICY_NAME + number + NEW_POLICY_EXTENSION;
             if (!taken.contains(path) && !pathTaken.test(path)) {
                 return path;
             }
+        }
+        throw new NoFreePathException(directory);
+    }
+
+    /** No new policy file can be added next to the policy whose tests are split, e.g. because Git ignores every candidate name there. */
+    private static final class NoFreePathException extends RuntimeException {
+
+        private NoFreePathException(String directory) {
+            super("No new policy file can be added in " + (directory.isEmpty() ? "the root of the tests repository" : directory) + ": " + NEW_POLICY_NAME + "2"
+                    + NEW_POLICY_EXTENSION + " to " + NEW_POLICY_NAME + MAX_NEW_POLICY_NUMBER + NEW_POLICY_EXTENSION
+                    + " exist or are ignored by Git, e.g. by an entry in .gitignore. Allow one of them and suggest again.");
         }
     }
 

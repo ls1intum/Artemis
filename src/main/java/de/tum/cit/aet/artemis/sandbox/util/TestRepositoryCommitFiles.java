@@ -2,13 +2,16 @@ package de.tum.cit.aet.artemis.sandbox.util;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
+import java.util.function.Predicate;
 
+import org.eclipse.jgit.ignore.IgnoreNode;
 import org.eclipse.jgit.lib.Constants;
 import org.eclipse.jgit.lib.FileMode;
 import org.eclipse.jgit.lib.ObjectId;
@@ -18,6 +21,7 @@ import org.eclipse.jgit.revwalk.RevSort;
 import org.eclipse.jgit.revwalk.RevTree;
 import org.eclipse.jgit.revwalk.RevWalk;
 import org.eclipse.jgit.treewalk.TreeWalk;
+import org.eclipse.jgit.treewalk.filter.PathSuffixFilter;
 
 import de.tum.cit.aet.artemis.programming.domain.Repository;
 import de.tum.cit.aet.artemis.sandbox.domain.BuildFiles;
@@ -180,6 +184,90 @@ public final class TestRepositoryCommitFiles {
             }
         }
         return new JavaSources(javaSources, oversized);
+    }
+
+    /** The largest {@code .gitignore} file that is read; a larger one makes every new path count as ignored. */
+    private static final long MAX_GITIGNORE_SIZE = 1024 * 1024;
+
+    /**
+     * Reads which paths the {@code .gitignore} files of a commit ignore, as Git does when it stages a new file: a path is ignored if it or one of its
+     * directories matches a rule, each judged by the nearest {@code .gitignore} with a rule that matches it.
+     *
+     * @param repository the exercise-tests repository
+     * @param tree       the tree of the commit
+     * @return whether a path of a new file would be ignored; every path if a {@code .gitignore} file cannot be read
+     * @throws IOException if the tree cannot be read
+     */
+    public static Predicate<String> ignoredPaths(Repository repository, RevTree tree) throws IOException {
+        Map<String, IgnoreNode> ignoreFiles = new HashMap<>();
+        try (TreeWalk treeWalk = new TreeWalk(repository)) {
+            treeWalk.addTree(tree);
+            treeWalk.setRecursive(true);
+            treeWalk.setFilter(PathSuffixFilter.create("/" + Constants.DOT_GIT_IGNORE));
+            while (treeWalk.next()) {
+                String path = treeWalk.getPathString();
+                if (!Constants.DOT_GIT_IGNORE.equals(treeWalk.getNameString()) || !FileMode.REGULAR_FILE.equals(treeWalk.getFileMode(0))) {
+                    continue;
+                }
+                ObjectLoader loader = repository.open(treeWalk.getObjectId(0));
+                if (loader.getSize() > MAX_GITIGNORE_SIZE) {
+                    return _ -> true;
+                }
+                IgnoreNode node = new IgnoreNode();
+                node.parse(path, loader.openStream());
+                ignoreFiles.put(parentOf(path), node);
+            }
+        }
+        // The filter needs a separator before the name, so the file at the root is read on its own.
+        TreeWalk root = TreeWalk.forPath(repository, Constants.DOT_GIT_IGNORE, tree);
+        if (root != null) {
+            try (root) {
+                if (FileMode.REGULAR_FILE.equals(root.getFileMode(0))) {
+                    ObjectLoader loader = repository.open(root.getObjectId(0));
+                    if (loader.getSize() > MAX_GITIGNORE_SIZE) {
+                        return _ -> true;
+                    }
+                    IgnoreNode node = new IgnoreNode();
+                    node.parse(Constants.DOT_GIT_IGNORE, loader.openStream());
+                    ignoreFiles.put("", node);
+                }
+            }
+        }
+        return path -> isIgnored(ignoreFiles, path);
+    }
+
+    private static boolean isIgnored(Map<String, IgnoreNode> ignoreFiles, String path) {
+        String[] names = path.split("/");
+        StringBuilder prefix = new StringBuilder();
+        for (int depth = 0; depth < names.length; depth++) {
+            prefix.append(depth == 0 ? "" : "/").append(names[depth]);
+            if (matches(ignoreFiles, prefix.toString(), depth < names.length - 1)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** @return whether the nearest {@code .gitignore} with a rule for the path ignores it */
+    private static boolean matches(Map<String, IgnoreNode> ignoreFiles, String path, boolean directory) {
+        String directoryOfRules = parentOf(path);
+        while (true) {
+            IgnoreNode node = ignoreFiles.get(directoryOfRules);
+            if (node != null) {
+                Boolean ignored = node.checkIgnored(directoryOfRules.isEmpty() ? path : path.substring(directoryOfRules.length() + 1), directory);
+                if (ignored != null) {
+                    return ignored;
+                }
+            }
+            if (directoryOfRules.isEmpty()) {
+                return false;
+            }
+            directoryOfRules = parentOf(directoryOfRules);
+        }
+    }
+
+    private static String parentOf(String path) {
+        return path.lastIndexOf('/') < 0 ? "" : path.substring(0, path.lastIndexOf('/'));
     }
 
     /**
