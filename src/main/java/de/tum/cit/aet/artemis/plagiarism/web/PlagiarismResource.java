@@ -18,9 +18,9 @@ import org.springframework.web.bind.annotation.RestController;
 
 import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.account.repository.UserRepository;
-import de.tum.cit.aet.artemis.core.exception.AccessForbiddenException;
 import de.tum.cit.aet.artemis.core.exception.BadRequestAlertException;
 import de.tum.cit.aet.artemis.core.exception.ConflictException;
+import de.tum.cit.aet.artemis.core.exception.EntityNotFoundException;
 import de.tum.cit.aet.artemis.core.security.Role;
 import de.tum.cit.aet.artemis.core.security.annotations.EnforceAtLeastStudent;
 import de.tum.cit.aet.artemis.core.security.annotations.enforceRoleInCourse.EnforceAtLeastEditorInCourse;
@@ -51,6 +51,8 @@ import de.tum.cit.aet.artemis.plagiarism.service.PlagiarismService;
 @RestController
 @RequestMapping("api/plagiarism/")
 public class PlagiarismResource {
+
+    private static final String PLAGIARISM_COMPARISON_ENTITY_NAME = "PlagiarismComparison";
 
     private final CourseRepository courseRepository;
 
@@ -125,7 +127,7 @@ public class PlagiarismResource {
      * @param courseId     the id of the course
      * @param comparisonId the id of the PlagiarismComparison
      * @return the PlagiarismComparison
-     * @throws AccessForbiddenException if the requesting user is not affected by the plagiarism case.
+     * @throws EntityNotFoundException if a student is not affected by the comparison or was not notified about it yet, like for a nonexistent comparison
      */
     @GetMapping("courses/{courseId}/plagiarism-comparisons/{comparisonId}/for-split-view")
     @EnforceAtLeastStudent
@@ -139,18 +141,20 @@ public class PlagiarismResource {
         var submissionA = plagiarismSubmissionRepository.findWithElementsByComparisonIdAndSide(comparisonId, PlagiarismComparisonSide.FIRST).orElse(null);
         var submissionB = plagiarismSubmissionRepository.findWithElementsByComparisonIdAndSide(comparisonId, PlagiarismComparisonSide.SECOND).orElse(null);
 
-        var comparisonCourseId = plagiarismComparisonRepository.findCourseIdByIdElseThrow(comparisonId);
-        if (!Objects.equals(comparisonCourseId, courseId)) {
-            throw new BadRequestAlertException("The courseId does not belong to the given comparisonId", "PlagiarismComparison", "idMismatch");
-        }
-
+        // Students get the same answer as for a nonexistent comparison, so they cannot find out about comparisons of others or comparisons they were not notified about yet.
+        // These checks come before the course check for the same reason.
         if (authCheckService.isOnlyStudentInCourse(course, user)) {
             // Note: this calls also checks that the student is allowed to see the complaint, and throws otherwise
-            checkStudentAccess(submissionA, submissionB, user.getLogin());
+            checkStudentAccess(submissionA, submissionB, user.getLogin(), comparisonId);
             // the comparison is only shown once the instructors have communicated the case to the student
             if (!plagiarismCaseRepository.existsCommunicatedCaseForComparisonAndUser(comparisonId, user.getLogin())) {
-                throw new AccessForbiddenException("This plagiarism comparison has not been communicated to the requesting user.");
+                throw new EntityNotFoundException(PLAGIARISM_COMPARISON_ENTITY_NAME, comparisonId);
             }
+        }
+
+        var comparisonCourseId = plagiarismComparisonRepository.findCourseIdByIdElseThrow(comparisonId);
+        if (!Objects.equals(comparisonCourseId, courseId)) {
+            throw new BadRequestAlertException("The courseId does not belong to the given comparisonId", PLAGIARISM_COMPARISON_ENTITY_NAME, "idMismatch");
         }
 
         return ResponseEntity.ok(PlagiarismComparisonDTO.fromComparison(comparison, submissionA, submissionB));
@@ -161,11 +165,12 @@ public class PlagiarismResource {
      * Also anonymizes the comparison for the student view.
      * A student should not have sensitive information (e.g. the userLogin of the other student)
      *
-     * @param submissionA the first submission in the comparison
-     * @param submissionB the second submission in the comparison
-     * @param userLogin   of the student asking to see their plagiarism comparison.
+     * @param submissionA  the first submission in the comparison
+     * @param submissionB  the second submission in the comparison
+     * @param userLogin    of the student asking to see their plagiarism comparison.
+     * @param comparisonId the id of the comparison, for the answer if the student is not related to it
      */
-    private void checkStudentAccess(PlagiarismSubmission submissionA, PlagiarismSubmission submissionB, String userLogin) {
+    private void checkStudentAccess(PlagiarismSubmission submissionA, PlagiarismSubmission submissionB, String userLogin, long comparisonId) {
         if (Objects.equals(submissionA.getStudentLogin(), userLogin)) {
             submissionA.setStudentLogin(YOUR_SUBMISSION);
             submissionB.setStudentLogin(OTHER_SUBMISSION);
@@ -175,7 +180,7 @@ public class PlagiarismResource {
             submissionB.setStudentLogin(YOUR_SUBMISSION);
         }
         else {
-            throw new AccessForbiddenException("This plagiarism comparison is not related to the requesting user.");
+            throw new EntityNotFoundException(PLAGIARISM_COMPARISON_ENTITY_NAME, comparisonId);
         }
     }
 

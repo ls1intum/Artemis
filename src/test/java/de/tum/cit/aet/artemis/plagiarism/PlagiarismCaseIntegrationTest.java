@@ -23,9 +23,11 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.test.context.support.WithMockUser;
+import org.springframework.util.LinkedMultiValueMap;
 
 import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.communication.domain.Post;
+import de.tum.cit.aet.artemis.communication.dto.PostResponseDTO;
 import de.tum.cit.aet.artemis.communication.test_repository.PostTestRepository;
 import de.tum.cit.aet.artemis.course.domain.Course;
 import de.tum.cit.aet.artemis.exam.domain.Exam;
@@ -550,14 +552,65 @@ class PlagiarismCaseIntegrationTest extends AbstractSpringIntegrationIndependent
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "student2", roles = "USER")
-    void testGetPlagiarismCaseForStudent_forbidden() throws Exception {
+    void testGetPlagiarismCaseForStudent_notFound() throws Exception {
+        request.get("/api/plagiarism/courses/" + course.getId() + "/plagiarism-cases/" + plagiarismCase1.getId() + "/for-student", HttpStatus.NOT_FOUND, PlagiarismCase.class);
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "student2", roles = "USER")
+    void testGetPlagiarismCaseForStudent_nonexistentCase_notFound() throws Exception {
+        // the same answer as for the case of another student, so the existence of a case is not revealed
+        request.get("/api/plagiarism/courses/" + course.getId() + "/plagiarism-cases/" + Long.MAX_VALUE + "/for-student", HttpStatus.NOT_FOUND, PlagiarismCase.class);
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "student2", roles = "USER")
+    void testGetPlagiarismCaseForStudent_sameAnswerForOtherAndNonexistentCase() throws Exception {
+        addPost();
+        String casePath = "/api/plagiarism/courses/" + course.getId() + "/plagiarism-cases/";
+        String otherStudentsCase = request.performMvcRequest(get(casePath + plagiarismCase1.getId() + "/for-student")).andExpect(status().isNotFound()).andReturn().getResponse()
+                .getContentAsString();
+        String nonexistentCase = request.performMvcRequest(get(casePath + Long.MAX_VALUE + "/for-student")).andExpect(status().isNotFound()).andReturn().getResponse()
+                .getContentAsString();
+
+        // apart from the requested path, the answers must not differ
+        assertThat(otherStudentsCase.replace(String.valueOf(plagiarismCase1.getId()), "ID")).isEqualTo(nonexistentCase.replace(String.valueOf(Long.MAX_VALUE), "ID"));
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "student3", roles = "USER")
+    void testGetPlagiarismCaseForStudent_caseOfOtherCourse_notFound() throws Exception {
+        var otherCoursePlagiarismCase = examPlagiarismCases.getFirst();
+        assertThat(examTextExercise.getCourseViaExerciseGroupOrCourseMember().getId()).isNotEqualTo(course.getId());
+
+        request.get("/api/plagiarism/courses/" + course.getId() + "/plagiarism-cases/" + otherCoursePlagiarismCase.getId() + "/for-student", HttpStatus.NOT_FOUND,
+                PlagiarismCase.class);
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "tutor1", roles = "USER")
+    void testGetPlagiarismCaseForStudent_tutor_forbidden() throws Exception {
+        addPost();
         request.get("/api/plagiarism/courses/" + course.getId() + "/plagiarism-cases/" + plagiarismCase1.getId() + "/for-student", HttpStatus.FORBIDDEN, PlagiarismCase.class);
     }
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
-    void testGetPlagiarismCaseForStudent_notYetCommunicated_forbidden() throws Exception {
-        request.get("/api/plagiarism/courses/" + course.getId() + "/plagiarism-cases/" + plagiarismCase1.getId() + "/for-student", HttpStatus.FORBIDDEN, PlagiarismCase.class);
+    void testGetPlagiarismCasePosts_notYetCommunicated_notFound() throws Exception {
+        var params = new LinkedMultiValueMap<String, String>();
+        params.add("plagiarismCaseId", plagiarismCase1.getId().toString());
+
+        request.getList("/api/plagiarism/courses/" + course.getId() + "/posts", HttpStatus.NOT_FOUND, PostResponseDTO.class, params);
+
+        addPost();
+        var posts = request.getList("/api/plagiarism/courses/" + course.getId() + "/posts", HttpStatus.OK, PostResponseDTO.class, params);
+        assertThat(posts).as("the affected student sees the notification once it is sent").hasSize(1);
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
+    void testGetPlagiarismCaseForStudent_notYetCommunicated_notFound() throws Exception {
+        request.get("/api/plagiarism/courses/" + course.getId() + "/plagiarism-cases/" + plagiarismCase1.getId() + "/for-student", HttpStatus.NOT_FOUND, PlagiarismCase.class);
     }
 
     @Test

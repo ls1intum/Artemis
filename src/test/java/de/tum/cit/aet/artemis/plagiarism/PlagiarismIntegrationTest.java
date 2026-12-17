@@ -209,9 +209,9 @@ class PlagiarismIntegrationTest extends AbstractSpringIntegrationIndependentTest
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
-    void testGetPlagiarismComparisonsForSplitView_studentNotYetCommunicated_forbidden() throws Exception {
+    void testGetPlagiarismComparisonsForSplitView_studentNotYetCommunicated_notFound() throws Exception {
         createCaseForFirstSubmission(false);
-        request.get("/api/plagiarism/courses/" + course.getId() + "/plagiarism-comparisons/" + plagiarismComparison1.getId() + "/for-split-view", HttpStatus.FORBIDDEN,
+        request.get("/api/plagiarism/courses/" + course.getId() + "/plagiarism-comparisons/" + plagiarismComparison1.getId() + "/for-split-view", HttpStatus.NOT_FOUND,
                 PlagiarismComparisonDTO.class);
     }
 
@@ -227,19 +227,47 @@ class PlagiarismIntegrationTest extends AbstractSpringIntegrationIndependentTest
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
-    void testGetPlagiarismComparisonsForSplitView_studentWithNullSubmissionLogin_forbidden() throws Exception {
+    void testGetPlagiarismComparisonsForSplitView_studentWithNullSubmissionLogin_notFound() throws Exception {
         createCaseForFirstSubmission(true);
         plagiarismComparison1.getSubmissionA().setStudentLogin(null);
         plagiarismComparison1 = plagiarismComparisonRepository.save(plagiarismComparison1);
 
-        request.get("/api/plagiarism/courses/" + course.getId() + "/plagiarism-comparisons/" + plagiarismComparison1.getId() + "/for-split-view", HttpStatus.FORBIDDEN,
+        request.get("/api/plagiarism/courses/" + course.getId() + "/plagiarism-comparisons/" + plagiarismComparison1.getId() + "/for-split-view", HttpStatus.NOT_FOUND,
                 plagiarismComparison1.getClass());
     }
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "student3", roles = "USER")
-    void testGetPlagiarismComparisonsForSplitView_student_forbidden() throws Exception {
-        request.get("/api/plagiarism/courses/" + course.getId() + "/plagiarism-comparisons/" + plagiarismComparison1.getId() + "/for-split-view", HttpStatus.FORBIDDEN,
+    void testGetPlagiarismComparisonsForSplitView_studentNonexistentComparison_notFound() throws Exception {
+        // the same answer as for a comparison of other students, so the existence of a comparison is not revealed
+        request.get("/api/plagiarism/courses/" + course.getId() + "/plagiarism-comparisons/" + Long.MAX_VALUE + "/for-split-view", HttpStatus.NOT_FOUND,
+                PlagiarismComparisonDTO.class);
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "student3", roles = "USER")
+    void testGetPlagiarismComparisonsForSplitView_studentComparisonOfOtherCourse_notFound() throws Exception {
+        var otherCourse = textExerciseUtilService.addEnrolledCourseWithOneFinishedTextExercise(TEST_PREFIX);
+        var otherTextExercise = textExerciseRepository.findByCourseIdWithCategories(otherCourse.getId()).getFirst();
+        var otherComparison = new PlagiarismComparison();
+        otherComparison.setPlagiarismResult(textExerciseUtilService.createPlagiarismResultForExercise(otherTextExercise));
+        otherComparison.setStatus(CONFIRMED);
+        var submissionA = new PlagiarismSubmission();
+        submissionA.setStudentLogin(TEST_PREFIX + "student1");
+        var submissionB = new PlagiarismSubmission();
+        submissionB.setStudentLogin(TEST_PREFIX + "student2");
+        otherComparison.setSubmissionA(submissionA);
+        otherComparison.setSubmissionB(submissionB);
+        otherComparison = plagiarismComparisonRepository.save(otherComparison);
+
+        request.get("/api/plagiarism/courses/" + course.getId() + "/plagiarism-comparisons/" + otherComparison.getId() + "/for-split-view", HttpStatus.NOT_FOUND,
+                PlagiarismComparisonDTO.class);
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "student3", roles = "USER")
+    void testGetPlagiarismComparisonsForSplitView_student_notFound() throws Exception {
+        request.get("/api/plagiarism/courses/" + course.getId() + "/plagiarism-comparisons/" + plagiarismComparison1.getId() + "/for-split-view", HttpStatus.NOT_FOUND,
                 plagiarismComparison1.getClass());
 
     }

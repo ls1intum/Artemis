@@ -26,6 +26,7 @@ import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.account.repository.UserRepository;
 import de.tum.cit.aet.artemis.core.exception.AccessForbiddenException;
 import de.tum.cit.aet.artemis.core.exception.ConflictException;
+import de.tum.cit.aet.artemis.core.exception.EntityNotFoundException;
 import de.tum.cit.aet.artemis.core.security.Role;
 import de.tum.cit.aet.artemis.core.security.annotations.EnforceAtLeastStudent;
 import de.tum.cit.aet.artemis.core.security.annotations.enforceRoleInCourse.EnforceAtLeastInstructorInCourse;
@@ -275,13 +276,22 @@ public class PlagiarismCaseResource {
         authenticationCheckService.checkHasAtLeastRoleInCourseElseThrow(Role.STUDENT, course, user);
 
         var plagiarismCase = plagiarismCaseRepository.findDetailDtoByIdElseThrow(plagiarismCaseId);
-        validatePlagiarismCaseCourse(plagiarismCaseId, courseId);
+        // Students get the same answer as for a nonexistent case, so they cannot find out about cases of others or cases they were not notified about yet.
+        // These checks come before the course check for the same reason.
+        boolean isOnlyStudent = authenticationCheckService.isOnlyStudentInCourse(course, user);
         if (plagiarismCase.student() == null || !Objects.equals(plagiarismCase.student().login(), user.getLogin())) {
+            if (isOnlyStudent) {
+                throw new EntityNotFoundException(ENTITY_NAME, plagiarismCaseId);
+            }
             throw new AccessForbiddenException("Students only have access to plagiarism cases by which they are affected");
         }
         if (plagiarismCase.post() == null) {
+            if (isOnlyStudent) {
+                throw new EntityNotFoundException(ENTITY_NAME, plagiarismCaseId);
+            }
             throw new AccessForbiddenException("The plagiarism case has not been communicated to the student yet");
         }
+        validatePlagiarismCaseCourse(plagiarismCaseId, courseId);
 
         return ResponseEntity.ok(getPlagiarismCaseDetailResponse(plagiarismCase));
     }

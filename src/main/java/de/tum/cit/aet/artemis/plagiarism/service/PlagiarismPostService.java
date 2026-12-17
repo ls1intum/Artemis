@@ -22,6 +22,7 @@ import de.tum.cit.aet.artemis.communication.service.WebsocketMessagingService;
 import de.tum.cit.aet.artemis.core.exception.AccessForbiddenException;
 import de.tum.cit.aet.artemis.core.exception.BadRequestAlertException;
 import de.tum.cit.aet.artemis.core.exception.ConflictException;
+import de.tum.cit.aet.artemis.core.exception.EntityNotFoundException;
 import de.tum.cit.aet.artemis.core.security.Role;
 import de.tum.cit.aet.artemis.core.service.AuthorizationCheckService;
 import de.tum.cit.aet.artemis.course.domain.Course;
@@ -159,18 +160,21 @@ public class PlagiarismPostService extends PostingService {
 
         // checks
         final Course exerciseCourse = plagiarismCase.getExercise().getCourseViaExerciseGroupOrCourseMemberElseThrow();
-        if (authorizationCheckService.isAtLeastInstructorInCourse(exerciseCourse, user) || plagiarismCase.getStudent().getLogin().equals(user.getLogin())) {
-            // retrieve posts
-            List<Post> plagiarismCasePosts = postRepository.findPostsByPlagiarismCaseId(postContextFilter.plagiarismCaseId());
-
-            // protect sample solution, grading instructions, etc.
-            setAuthorRoleOfPostings(plagiarismCasePosts, course.getId());
-
-            return plagiarismCasePosts;
+        final boolean isInstructor = authorizationCheckService.isAtLeastInstructorInCourse(exerciseCourse, user);
+        if (!isInstructor && !isAffectedStudent(plagiarismCase, user)) {
+            throw notAccessibleForUser(course, user, plagiarismCase.getId(),
+                    "Only instructors in the course or the students affected by the plagiarism case are allowed to view its post");
         }
-        else {
-            throw new AccessForbiddenException("Only instructors in the course or the students affected by the plagiarism case are allowed to view its post");
+        // retrieve posts
+        List<Post> plagiarismCasePosts = postRepository.findPostsByPlagiarismCaseId(postContextFilter.plagiarismCaseId());
+        if (!isInstructor && plagiarismCasePosts.isEmpty()) {
+            throw notAccessibleForUser(course, user, plagiarismCase.getId(), "The plagiarism case has not been communicated to the student yet");
         }
+
+        // protect sample solution, grading instructions, etc.
+        setAuthorRoleOfPostings(plagiarismCasePosts, course.getId());
+
+        return plagiarismCasePosts;
     }
 
     /**
@@ -220,13 +224,35 @@ public class PlagiarismPostService extends PostingService {
         }
         PlagiarismCase plagiarismCase = plagiarismCaseRepository.findByIdElseThrow(post.getPlagiarismCase().getId());
         Course caseCourse = plagiarismCase.getExercise().getCourseViaExerciseGroupOrCourseMemberElseThrow();
+        // checked before the course, so that students cannot find out about the posts of other courses either
+        if (!isAffectedStudent(plagiarismCase, user) && !authorizationCheckService.isAtLeastInstructorInCourse(caseCourse, user)) {
+            throw notAccessibleForUser(course, user, plagiarismCase.getId(),
+                    "Only instructors in the course or the students affected by the plagiarism case are allowed to use its posts");
+        }
         if (!Objects.equals(caseCourse.getId(), course.getId())) {
             throw new ConflictException("The plagiarism case does not belong to the given course", PlagiarismPostCreationDTO.PLAGIARISM_POST_ENTITY_NAME, "courseMismatch");
         }
-        boolean isAffectedStudent = plagiarismCase.getStudent() != null && Objects.equals(plagiarismCase.getStudent().getId(), user.getId());
-        if (!isAffectedStudent && !authorizationCheckService.isAtLeastInstructorInCourse(caseCourse, user)) {
-            throw new AccessForbiddenException("Only instructors in the course or the students affected by the plagiarism case are allowed to use its posts");
+    }
+
+    private static boolean isAffectedStudent(PlagiarismCase plagiarismCase, User user) {
+        return plagiarismCase.getStudent() != null && Objects.equals(plagiarismCase.getStudent().getId(), user.getId());
+    }
+
+    /**
+     * Students get the same answer as for a nonexistent plagiarism case, so they cannot find out about the cases of others or about cases they were not notified about yet.
+     * Other users keep the more detailed answer.
+     *
+     * @param course           the course from the request path
+     * @param user             the requesting user
+     * @param plagiarismCaseId the id of the plagiarism case
+     * @param forbiddenMessage the message for users who are not only students in the course
+     * @return the exception to throw
+     */
+    private RuntimeException notAccessibleForUser(Course course, User user, long plagiarismCaseId, String forbiddenMessage) {
+        if (authorizationCheckService.isOnlyStudentInCourse(course, user)) {
+            return new EntityNotFoundException("PlagiarismCase", plagiarismCaseId);
         }
+        return new AccessForbiddenException(forbiddenMessage);
     }
 
     /**
