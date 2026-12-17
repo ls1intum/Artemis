@@ -168,6 +168,27 @@ describe('ComplaintsForTutorComponent', () => {
         expect(navigateBackSpy).toHaveBeenCalledOnce();
     });
 
+    it('keeps the complaint open when releasing its lock fails', () => {
+        const complaint = new Complaint();
+        complaint.id = 1;
+        complaint.complaintType = ComplaintType.COMPLAINT;
+        fixture.componentRef.setInput('complaint', complaint);
+        fixture.detectChanges();
+        httpMock.expectOne({ method: 'POST', url: '/api/assessment/complaints/1/response' }).flush(lockedResponse({ reviewer: { id: 2, login: 'tutor' } }));
+        fixture.detectChanges();
+
+        const alertError = vi.spyOn(injectedAlertService, 'error');
+        const navigateBack = vi.spyOn(complaintsForTutorComponent, 'navigateBack');
+        const lockButton: HTMLButtonElement = fixture.nativeElement.querySelector('#lockButton');
+        lockButton.click();
+        const error = { errorKey: 'complaintLock', message: 'The complaint lock has expired.', params: { complaintId: 1 } };
+        httpMock.expectOne({ method: 'DELETE', url: '/api/assessment/complaints/1/response' }).flush(error, { status: 409, statusText: 'Conflict' });
+
+        expect(alertError).toHaveBeenCalledExactlyOnceWith(error.message, error.params);
+        expect(navigateBack).not.toHaveBeenCalled();
+        expect(complaintsForTutorComponent.handled()).toBe(false);
+    });
+
     it('should handle error when creating a new complaint response for an unhandled complaint', () => {
         const unhandledComplaint = new Complaint();
         unhandledComplaint.id = 1;
