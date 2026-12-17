@@ -3,6 +3,7 @@ package de.tum.cit.aet.artemis.sandbox.util;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -186,54 +187,61 @@ public final class TestRepositoryCommitFiles {
         return new JavaSources(javaSources, oversized);
     }
 
-    /** The largest {@code .gitignore} file that is read; a larger one makes every new path count as ignored. */
+    /** The largest {@code .gitignore} file that is read; a larger one makes every new path below its directory count as ignored. */
     private static final long MAX_GITIGNORE_SIZE = 1024L * 1024;
 
     /**
      * Reads which paths the {@code .gitignore} files of a commit ignore, as Git does when it stages a new file: a path is ignored if it or one of its
-     * directories matches a rule, each judged by the nearest {@code .gitignore} with a rule that matches it.
+     * directories matches a rule, each judged by the nearest {@code .gitignore} with a rule that matches it. Git reads an executable {@code .gitignore} file
+     * like any other.
      *
      * @param repository the exercise-tests repository
      * @param tree       the tree of the commit
-     * @return whether a path of a new file would be ignored; every path if a {@code .gitignore} file cannot be read
+     * @return whether a path of a new file would be ignored; every path below the directory of a {@code .gitignore} file that is too large to read, whose
+     *         rules may ignore any of them
      * @throws IOException if the tree cannot be read
      */
     public static Predicate<String> ignoredPaths(Repository repository, RevTree tree) throws IOException {
         Map<String, IgnoreNode> ignoreFiles = new HashMap<>();
+        Set<String> unreadDirectories = new HashSet<>();
         try (TreeWalk treeWalk = new TreeWalk(repository)) {
             treeWalk.addTree(tree);
             treeWalk.setRecursive(true);
             treeWalk.setFilter(PathSuffixFilter.create("/" + Constants.DOT_GIT_IGNORE));
             while (treeWalk.next()) {
-                String path = treeWalk.getPathString();
-                if (!Constants.DOT_GIT_IGNORE.equals(treeWalk.getNameString()) || !FileMode.REGULAR_FILE.equals(treeWalk.getFileMode(0))) {
-                    continue;
+                if (Constants.DOT_GIT_IGNORE.equals(treeWalk.getNameString())) {
+                    readIgnoreFile(repository, treeWalk, treeWalk.getPathString(), ignoreFiles, unreadDirectories);
                 }
-                ObjectLoader loader = repository.open(treeWalk.getObjectId(0));
-                if (loader.getSize() > MAX_GITIGNORE_SIZE) {
-                    return _ -> true;
-                }
-                IgnoreNode node = new IgnoreNode();
-                node.parse(path, loader.openStream());
-                ignoreFiles.put(parentOf(path), node);
             }
         }
         // The filter needs a separator before the name, so the file at the root is read on its own.
         TreeWalk root = TreeWalk.forPath(repository, Constants.DOT_GIT_IGNORE, tree);
         if (root != null) {
             try (root) {
-                if (FileMode.REGULAR_FILE.equals(root.getFileMode(0))) {
-                    ObjectLoader loader = repository.open(root.getObjectId(0));
-                    if (loader.getSize() > MAX_GITIGNORE_SIZE) {
-                        return _ -> true;
-                    }
-                    IgnoreNode node = new IgnoreNode();
-                    node.parse(Constants.DOT_GIT_IGNORE, loader.openStream());
-                    ignoreFiles.put("", node);
-                }
+                readIgnoreFile(repository, root, Constants.DOT_GIT_IGNORE, ignoreFiles, unreadDirectories);
             }
         }
-        return path -> isIgnored(ignoreFiles, path);
+        return path -> unreadDirectories.stream().anyMatch(directory -> directory.isEmpty() || path.startsWith(directory + "/")) || isIgnored(ignoreFiles, path);
+    }
+
+    /**
+     * Reads a {@code .gitignore} file, regular or executable, which Git both reads; a link or a submodule of that name holds no rules.
+     *
+     * @param unreadDirectories takes the directory of a file too large to read
+     */
+    private static void readIgnoreFile(Repository repository, TreeWalk treeWalk, String path, Map<String, IgnoreNode> ignoreFiles, Set<String> unreadDirectories)
+            throws IOException {
+        if ((treeWalk.getRawMode(0) & FileMode.TYPE_MASK) != FileMode.TYPE_FILE) {
+            return;
+        }
+        ObjectLoader loader = repository.open(treeWalk.getObjectId(0));
+        if (loader.getSize() > MAX_GITIGNORE_SIZE) {
+            unreadDirectories.add(parentOf(path));
+            return;
+        }
+        IgnoreNode node = new IgnoreNode();
+        node.parse(path, loader.openStream());
+        ignoreFiles.put(parentOf(path), node);
     }
 
     private static boolean isIgnored(Map<String, IgnoreNode> ignoreFiles, String path) {
