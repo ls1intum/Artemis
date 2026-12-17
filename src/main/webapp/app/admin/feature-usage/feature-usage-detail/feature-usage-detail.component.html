@@ -59,6 +59,10 @@
                             <tumaet-ui-tag severity="secondary">{{ verb }}</tumaet-ui-tag>
                         }
                         <span class="font-mono text-xs wrap-anywhere">{{ pathOf(endpoint) }}</span>
+                        <!-- The controller that serves it, so a feature can be traced to the code that implements it. -->
+                        @if (endpoint.resource) {
+                            <span class="text-xs text-muted-color" data-testid="endpoint-resource">{{ endpoint.resource }}</span>
+                        }
                         @if (endpoint.retired) {
                             <tumaet-ui-tag severity="secondary"><span jhiTranslate="artemisApp.featureUsage.retiredTag"></span></tumaet-ui-tag>
                         }

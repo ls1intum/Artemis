@@ -175,6 +175,8 @@ describe('FeatureUsageTableComponent', () => {
         expect(detail).not.toBeNull();
         expect(detail.textContent).toContain('api/programming/commit');
         expect(detail.textContent).toContain('programming/online-editor');
+        // the controller that serves the endpoint, so the feature can be traced to its code
+        expect(detail.textContent).toContain('RepositoryResource');
 
         click('toggle-feature-PROGRAMMING_ONLINE_EDITOR');
         expect((fixture.nativeElement as HTMLElement).querySelector('[data-testid="detail-row-PROGRAMMING_ONLINE_EDITOR"]')).toBeNull();
