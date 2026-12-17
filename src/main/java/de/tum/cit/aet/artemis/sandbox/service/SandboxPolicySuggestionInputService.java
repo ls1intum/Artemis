@@ -6,6 +6,7 @@ import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.TreeSet;
@@ -144,7 +145,7 @@ public class SandboxPolicySuggestionInputService {
      */
     public boolean solutionBlocksNothingAt(ProgrammingExercise exercise, String commitHash) {
         BuildOutcome solution = latestBuild(PolicySuggestionBuild.SOLUTION, exercise.getSolutionParticipation(), commitHash);
-        return solution.available() && !solution.buildFailed() && commitHash.equals(solution.commitHash()) && !solution.tests().isEmpty()
+        return solution.available() && !solution.buildFailed() && Objects.equals(commitHash, solution.commitHash()) && !solution.tests().isEmpty()
                 && solution.tests().stream().allMatch(test -> test.violations().isEmpty());
     }
 
