@@ -890,6 +890,32 @@ class SandboxActivationServiceTest {
                 Map.of("Base", "class Base {\n\n    public static class Outer {\n\n        public static class Inner {\n        }\n    }\n}\n"));
     }
 
+    @Test
+    void aTestMethodWhoseImportedBoundOfAClassTypeVariableChangedDoesNotTakeOverTheStateOfTheReplacedOne() throws Exception {
+        // The method declares a type variable Date, which does not shadow the import that the bound of the class type variable T names.
+        assertRestoration("import java.util.Date;\nclass SortingTest<T extends Date> {", "<Date> void sorts(T value)", "import java.util.Date;", "import java.sql.Date;", false,
+                Map.of());
+    }
+
+    @Test
+    void aTestMethodWhoseStaticallyImportedMemberTypeIsInheritedFromAnotherTypeDoesNotTakeOverTheStateOfTheReplacedOne() throws Exception {
+        // The static import of Imports provides the member type Value it inherits, first from First, then from Second.
+        assertRestoration("import static de.example.Imports.*;\nclass SortingTest {", "void sorts(Value value)", "SortingTest {", "SortingTest {", false,
+                Map.of("Imports", "public class Imports extends First {\n}\n", "First", "public class First {\n\n    public static class Value {\n    }\n}\n", "Second",
+                        "public class Second {\n\n    public static class Value {\n    }\n}\n"),
+                checkout -> {
+                    Path imports = checkout.resolve("test/de/example/Imports.java");
+                    FileUtils.writeStringToFile(imports.toFile(), Files.readString(imports).replace("extends First", "extends Second"), StandardCharsets.UTF_8);
+                });
+    }
+
+    @Test
+    void aSwitchedOffTestMethodStaysSwitchedOffIfItsStaticallyImportedInheritedMemberTypeOfTheJdkIsQualified() throws Exception {
+        // HashMap inherits SimpleEntry of AbstractMap, which the static import provides.
+        assertRestoration("import static java.util.HashMap.*;\nclass SortingTest {", "void sorts(SimpleEntry<String, String> value)", "SimpleEntry<String, String> value",
+                "java.util.AbstractMap.SimpleEntry<String, String> value", true, Map.of());
+    }
+
     /**
      * Switches off the policy of a test method, deactivates the sandbox, changes the test class and activates it again.
      *
@@ -899,6 +925,15 @@ class SandboxActivationServiceTest {
      * @param otherClasses further classes of the package by their names, without the package declaration
      */
     private void assertRestoration(String classHeader, String method, String text, String replacement, boolean keepsState, Map<String, String> otherClasses) throws Exception {
+        assertRestoration(classHeader, method, text, replacement, keepsState, otherClasses, _ -> {
+        });
+    }
+
+    /**
+     * Like {@link #assertRestoration(String, String, String, String, boolean, Map)}, with a further change of the repository while the sandbox is inactive.
+     */
+    private void assertRestoration(String classHeader, String method, String text, String replacement, boolean keepsState, Map<String, String> otherClasses,
+            CheckoutChange furtherChange) throws Exception {
         int header = classHeader.lastIndexOf('\n') + 1;
         String withSwitchedOffMethod = TEST_CLASS.replace("package de.example;\n", "package de.example;\n\n" + classHeader.substring(0, header))
                 .replace("class SortingTest {", classHeader.substring(header))
@@ -913,6 +948,7 @@ class SandboxActivationServiceTest {
         ProgrammingExercise exercise = exercise(ProgrammingLanguage.JAVA);
         activationService.deactivate(exercise, user);
         replaceInSortingTest(text, replacement);
+        pushCheckoutChange(furtherChange);
 
         activationService.activate(exercise, "2.2.1", user);
 
