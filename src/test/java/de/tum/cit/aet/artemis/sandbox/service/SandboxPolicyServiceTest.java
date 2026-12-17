@@ -35,6 +35,7 @@ import org.apache.commons.io.FileUtils;
 import org.eclipse.jgit.api.Git;
 import org.eclipse.jgit.api.Status;
 import org.eclipse.jgit.api.errors.TransportException;
+import org.eclipse.jgit.lib.FileMode;
 import org.eclipse.jgit.lib.ObjectId;
 import org.eclipse.jgit.lib.RefUpdate;
 import org.eclipse.jgit.revwalk.RevCommit;
@@ -344,6 +345,30 @@ class SandboxPolicyServiceTest {
         }
     }
 
+    /** Pushes an executable file to the tests repository, which Git records with the mode 100755. */
+    private void pushExecutableToTests(String path, String content) {
+        try {
+            Path checkout = newDirectory("other-");
+            try (Git git = Git.cloneRepository().setURI(testsRemote.toUri().toString()).setDirectory(checkout.toFile()).call()) {
+                FileUtils.writeStringToFile(checkout.resolve(path).toFile(), content, StandardCharsets.UTF_8);
+                assertThat(checkout.resolve(path).toFile().setExecutable(true)).isTrue();
+                git.add().addFilepattern(path).call();
+                GitService.commit(git).setMessage("Add " + path).setAuthor("Other Instructor", "other@example.org").call();
+                git.push().call();
+            }
+        }
+        catch (Exception e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    private FileMode pushedMode(String path) throws IOException {
+        try (var repository = new FileRepositoryBuilder().setGitDir(testsRemote.toFile()).setBare().build(); RevWalk revWalk = new RevWalk(repository);
+                TreeWalk treeWalk = TreeWalk.forPath(repository, path, revWalk.parseCommit(repository.resolve("refs/heads/main")).getTree())) {
+            return treeWalk.getFileMode(0);
+        }
+    }
+
     private static ProgrammingExercise exercise() {
         return exercise(ProgrammingLanguage.JAVA);
     }
@@ -509,6 +534,29 @@ class SandboxPolicyServiceTest {
         assertThatExceptionOfType(BadRequestAlertException.class).isThrownBy(() -> policyService.save(mavenExercise, change, user))
                 .satisfies(exception -> assertThat(exception.getErrorKey()).isEqualTo("sandboxPolicyBuildToolMismatch"));
         assertThat(policyService.preview(exercise(), change).files()).extracting(SandboxPolicyPreviewDTO.FileDTO::path).contains("StressTests.yaml");
+    }
+
+    @Test
+    void allocatesNoNewPolicyPathThatAnExecutableGitignoreIgnores() throws Exception {
+        // Git reads an executable .gitignore like any other, so its entry keeps the new policy from being committed.
+        pushExecutableToTests(".gitignore", "SecurityPolicy2.yaml\n");
+        assertThat(pushedMode(".gitignore")).isEqualTo(FileMode.EXECUTABLE_FILE);
+
+        SandboxPolicyService.Snapshot snapshot = policyService.getSnapshot(exercise());
+        assertThat(snapshot.ignoredPaths().test("SecurityPolicy2.yaml")).isTrue();
+        assertThat(snapshot.ignoredPaths().test("SecurityPolicy3.yaml")).isFalse();
+
+        // The save agrees: it refuses the ignored path and commits the next one, which a suggestion takes instead.
+        SandboxPoliciesDTO loaded = policyService.getPolicies(exercise());
+        SandboxPolicyDocumentDTO existing = withTestClasses(loadedPolicy(loaded), "SecurityPolicy.yaml", List.of("de.example.SortingTest"));
+        SandboxPolicyChangeDTO ignored = change(loaded, edited(existing, List.of("de.example.SortingTest")),
+                added(withTestClasses(loadedPolicy(loaded), "SecurityPolicy2.yaml", List.of("de.example.StressTest")), List.of("de.example.StressTest")));
+        assertThatExceptionOfType(BadRequestAlertException.class).isThrownBy(() -> policyService.save(exercise(), ignored, user))
+                .satisfies(exception -> assertThat(exception.getErrorKey()).isEqualTo("sandboxPolicyFileIgnored"));
+        SandboxPolicyChangeDTO allocated = change(loaded, edited(existing, List.of("de.example.SortingTest")),
+                added(withTestClasses(loadedPolicy(loaded), "SecurityPolicy3.yaml", List.of("de.example.StressTest")), List.of("de.example.StressTest")));
+        policyService.save(exercise(), allocated, user);
+        assertThat(readPushed("SecurityPolicy3.yaml")).isPresent();
     }
 
     @Test

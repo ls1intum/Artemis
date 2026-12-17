@@ -294,8 +294,8 @@ public final class PolicySuggestionChanges {
     }
 
     /**
-     * What each test case needs. A test class of the answer stands for all of its test cases, and the test cases that follow the class annotation get what
-     * any of them needs.
+     * What each test case needs. A test class of the answer stands for all of its test cases, and the test cases that follow the class annotation, also those
+     * a subclass runs, get what any of them needs.
      *
      * @return the accesses by test case, as {@code Class#method}, in the order of the answer
      */
@@ -308,6 +308,11 @@ public final class PolicySuggestionChanges {
         for (SandboxTestStructureDTO.TestClassDTO testClass : assignments.classes.values()) {
             Set<String> classBound = new LinkedHashSet<>(testClass.overloadedCases());
             classBound.addAll(testClass.inheritedCases());
+            // A subclass runs some test methods with their annotations, which therefore must not change, so the class can only change as a whole, see
+            // PolicyChangeRules.
+            if (!testClass.subclassCases().isEmpty()) {
+                classBound.addAll(testClass.testCases());
+            }
             classBound.removeAll(testClass.fixedCases());
             List<String> bound = classBound.stream().map(testCase -> testClass.qualifiedName() + PolicyAssignments.METHOD_SEPARATOR + testCase).toList();
             bound.stream().map(needs::get).filter(Objects::nonNull).reduce(Access::plus).ifPresent(shared -> bound.forEach(testCase -> needs.put(testCase, shared)));

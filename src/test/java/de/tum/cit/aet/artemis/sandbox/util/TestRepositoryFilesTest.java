@@ -735,6 +735,28 @@ class TestRepositoryFilesTest {
     }
 
     @Test
+    void anUnreadableGitignoreFileLeavesOpenOnlyThePathsOfItsDirectory() throws IOException {
+        try (Repository repository = createBareRepository(); ObjectInserter objects = repository.newObjectInserter(); RevWalk revWalk = new RevWalk(repository)) {
+            // A nested .gitignore above the size that is read may ignore anything below its directory, but none of the paths above it.
+            TreeFormatter fixtures = new TreeFormatter();
+            fixtures.append(".gitignore", FileMode.REGULAR_FILE, objects.insert(Constants.OBJ_BLOB, "#".repeat(1024 * 1024 + 1).getBytes(StandardCharsets.UTF_8)));
+            // An executable .gitignore holds rules as well.
+            TreeFormatter tree = new TreeFormatter();
+            tree.append(".gitignore", FileMode.EXECUTABLE_FILE, objects.insert(Constants.OBJ_BLOB, "SecurityPolicy2.yaml\n".getBytes(StandardCharsets.UTF_8)));
+            tree.append("fixtures", FileMode.TREE, objects.insert(fixtures));
+            ObjectId treeId = objects.insert(tree);
+            objects.flush();
+
+            Predicate<String> ignored = TestRepositoryCommitFiles.ignoredPaths(repository, revWalk.parseTree(treeId));
+
+            assertThat(ignored.test("SecurityPolicy2.yaml")).isTrue();
+            assertThat(ignored.test("SecurityPolicy3.yaml")).isFalse();
+            assertThat(ignored.test("fixtures/SecurityPolicy3.yaml")).isTrue();
+            assertThat(ignored.test("fixturesX/SecurityPolicy3.yaml")).isFalse();
+        }
+    }
+
+    @Test
     void readsAPolicyFileOfACommitOnlyBelowDirectories() throws IOException {
         try (Repository repository = createBareRepository(); ObjectInserter objects = repository.newObjectInserter(); RevWalk revWalk = new RevWalk(repository)) {
             ObjectId policy = objects.insert(Constants.OBJ_BLOB, POLICY.getBytes(StandardCharsets.UTF_8));
