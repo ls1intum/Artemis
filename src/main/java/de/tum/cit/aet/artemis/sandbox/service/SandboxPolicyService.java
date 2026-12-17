@@ -168,8 +168,7 @@ public class SandboxPolicyService {
         });
     }
 
-    private SandboxPolicyPreviewDTO previewAt(Repository repository, RevCommit commit, SandboxPolicyChangeDTO change, @Nullable ProjectType projectType)
-            throws IOException {
+    private SandboxPolicyPreviewDTO previewAt(Repository repository, RevCommit commit, SandboxPolicyChangeDTO change, @Nullable ProjectType projectType) throws IOException {
         RevTree tree = commit.getTree();
         @Nullable
         String frameworkVersion = TestRepositoryCommitFiles.aresVersion(repository, tree).orElse(null);
