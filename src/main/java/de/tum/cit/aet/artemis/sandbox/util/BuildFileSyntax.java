@@ -121,7 +121,7 @@ final class BuildFileSyntax {
     /**
      * The text of a Maven element as written: characters, CDATA sections, whose content is text, and comments, which are no text; see {@link #mavenText}.
      */
-    private static final String MAVEN_ELEMENT_TEXT = "(?:[^<]++|<!\\[CDATA\\[.*?]]>|<!--.*?-->)*+";
+    private static final String MAVEN_ELEMENT_TEXT = "(?:[^<]++|<!\\[CDATA\\[(?:[^\\]]++|](?!]>))*+]]>|<!--(?:[^-]++|-(?!->))*+-->)*+";
 
     /** The artifact of a Maven dependency, with its text as written as group 1, see {@link #mavenText}. */
     private static final Pattern MAVEN_ARTIFACT_ID = Pattern.compile("<artifactId\\s*+>(" + MAVEN_ELEMENT_TEXT + ")</artifactId\\s*+>", Pattern.DOTALL);
@@ -132,11 +132,8 @@ final class BuildFileSyntax {
     /** The {@code exclusions} of a Maven dependency, whose artifacts are not dependencies of their own but libraries kept out of one. */
     private static final Pattern MAVEN_EXCLUSIONS = Pattern.compile("<exclusions\\s*+>.*?</exclusions\\s*+>", Pattern.DOTALL);
 
-    /**
-     * A tag of a POM, with a slash as its first group for a closing tag and as its second for one that closes itself. A quoted attribute value is read as a
-     * whole, so a {@code >} in it, e.g. in {@code <echo message=">"/>}, does not end the tag.
-     */
-    private static final Pattern MAVEN_TAG = Pattern.compile("<(/?)[A-Za-z_][\\w.:-]*+(?:\\s(?:\"[^\"]*+\"|'[^']*+'|[^>\"'/]++|/(?!>))*+)?(/?)>", Pattern.DOTALL);
+    /** The start of a tag of a POM up to the end of its name, with a slash as its group for a closing tag; see {@link #mavenTagEnd} for the rest. */
+    private static final Pattern MAVEN_TAG_START = Pattern.compile("<(/?)[A-Za-z_][\\w.:-]*+");
 
     private static final String MAVEN_COMMENT_START = "<!--";
 
@@ -532,18 +529,26 @@ final class BuildFileSyntax {
         Deque<String> elements = new ArrayDeque<>();
         Deque<Boolean> opens = new ArrayDeque<>();
         int open = 0;
-        Matcher tags = MAVEN_TAG.matcher(code);
+        Matcher tags = MAVEN_TAG_START.matcher(code);
         int from = 0;
-        while (tags.find()) {
+        int search = 0;
+        while (tags.find(search)) {
+            int end = mavenTagEnd(code, tags.end());
+            if (end < 0) {
+                // No tag starts here, e.g. at a < in a quoted value that is not closed; one may start right after it.
+                search = tags.start() + 1;
+                continue;
+            }
+            search = end;
             // The state before the tag also covers the tag's own first character, so that an element right after its parent is within it.
             Arrays.fill(within, from, tags.start() + 1, open > 0);
-            from = tags.end();
+            from = end;
             if (!tags.group(1).isEmpty()) {
                 elements.pollFirst();
                 open -= Boolean.TRUE.equals(opens.pollFirst()) ? 1 : 0;
             }
-            else if (tags.group(2).isEmpty()) {
-                String name = code.substring(tags.start() + 1, tags.end() - 1).split("[\\s/]", 2)[0];
+            else if (code.charAt(end - 2) != '/') {
+                String name = code.substring(tags.start() + 1, tags.end());
                 String parent = elements.peekFirst();
                 boolean opener = element.equals(name) && parent != null && parents.contains(parent);
                 elements.addFirst(name);
@@ -553,6 +558,46 @@ final class BuildFileSyntax {
         }
         Arrays.fill(within, from, within.length, open > 0);
         return within;
+    }
+
+    /**
+     * Reads the rest of a tag of a POM after its name: whitespace with its attributes, if any, and its end, {@code >} or {@code />}. A quoted attribute value
+     * is read as a whole, so a {@code >} in it, e.g. in {@code <echo message=">"/>}, does not end the tag.
+     *
+     * @param nameEnd the offset after the name of the tag
+     * @return the offset after the end of the tag; -1 if none follows, e.g. after a quoted value that is not closed
+     */
+    private static int mavenTagEnd(String code, int nameEnd) {
+        int index = nameEnd;
+        if (index < code.length() && isRegexWhitespace(code.charAt(index))) {
+            index = afterMavenAttributes(code, index + 1);
+        }
+        if (code.startsWith("/>", index)) {
+            return index + 2;
+        }
+        return code.startsWith(">", index) ? index + 1 : -1;
+    }
+
+    /** @return the offset of the first {@code >} or {@code />} after the attributes of a tag that start at the offset, outside their quoted values */
+    private static int afterMavenAttributes(String code, int from) {
+        int index = from;
+        while (index < code.length() && code.charAt(index) != '>' && !code.startsWith("/>", index)) {
+            char character = code.charAt(index);
+            if (character == '"' || character == '\'') {
+                int close = code.indexOf(character, index + 1);
+                if (close < 0) {
+                    return index;
+                }
+                index = close;
+            }
+            index++;
+        }
+        return index;
+    }
+
+    /** @return whether the character is whitespace as {@code \\s} of a regular expression reads it */
+    private static boolean isRegexWhitespace(char character) {
+        return character == ' ' || character == '\t' || character == '\n' || character == '\u000B' || character == '\f' || character == '\r';
     }
 
     /**
@@ -666,28 +711,38 @@ final class BuildFileSyntax {
         // ends at its offset would try every start in it.
         List<String> names = new ArrayList<>();
         List<String> receiver = List.of();
-        int position = offset;
-        while (true) {
-            int dot = startOfWhitespace(code, position);
-            if (dot == 0 || code.charAt(dot - 1) != '.') {
-                break;
-            }
-            int nameEnd = startOfWhitespace(code, dot - 1);
-            int nameStart = nameEnd;
-            while (nameStart > 0 && isWordCharacter(code.charAt(nameStart - 1))) {
-                nameStart--;
-            }
-            if (nameStart == nameEnd || Character.isDigit(code.charAt(nameStart)) || nameStart < offset - MAX_VALUE_DISTANCE) {
-                break;
+        for (int nameStart = nameBefore(code, offset, offset); nameStart >= 0; nameStart = nameBefore(code, nameStart, offset)) {
+            int nameEnd = nameStart;
+            while (nameEnd < code.length() && isWordCharacter(code.charAt(nameEnd))) {
+                nameEnd++;
             }
             names.add(code.substring(nameStart, nameEnd));
             // A chain that follows a dot is part of a longer expression, e.g. the b. of f().b.aresVersion, so it names no receiver of its own.
             if (nameStart == 0 || code.charAt(nameStart - 1) != '.') {
                 receiver = List.copyOf(names);
             }
-            position = nameStart;
         }
         return !receiver.isEmpty() && !GRADLE_PROPERTY_ALIASES.containsAll(receiver);
+    }
+
+    /**
+     * @param position where the name of a receiver or the assignment starts
+     * @param offset   the offset of the assignment, beyond {@link #MAX_VALUE_DISTANCE} before which no name is read
+     * @return the start of the name before the dot that precedes the position, e.g. of {@code ext} for {@code aresVersion} in {@code ext.aresVersion}; -1 if no
+     *         dot precedes it, or no name precedes the dot
+     */
+    private static int nameBefore(String code, int position, int offset) {
+        int dot = startOfWhitespace(code, position);
+        if (dot == 0 || code.charAt(dot - 1) != '.') {
+            return -1;
+        }
+        int nameEnd = startOfWhitespace(code, dot - 1);
+        int nameStart = nameEnd;
+        while (nameStart > 0 && isWordCharacter(code.charAt(nameStart - 1))) {
+            nameStart--;
+        }
+        boolean noName = nameStart == nameEnd || Character.isDigit(code.charAt(nameStart)) || nameStart < offset - MAX_VALUE_DISTANCE;
+        return noName ? -1 : nameStart;
     }
 
     /**

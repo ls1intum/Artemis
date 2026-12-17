@@ -359,6 +359,18 @@ class TestRepositoryFilesTest {
 
     @Test
     @Timeout(value = 5, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
+    void readsALongRunOfBackslashesInALiteralQuickly() {
+        // Each run of backslashes is counted once, so whether one of them starts an escape is not decided by reading the run again from each of them.
+        String backslashes = "\\".repeat(400_000);
+        String source = "package de.example;\n\nclass Names {\n    static final String PATH = \"" + backslashes + "\\u0041\";\n}\n";
+        assertThat((long) source.length()).isLessThan(TestRepositoryFiles.MAX_SOURCE_SIZE);
+
+        // The escape is in the text of a literal and ends nothing, so Java reads the source as it is written.
+        assertThat(ComposedTestAnnotations.hasUnreadableUnicodeEscape(source, AresPolicyAnnotations.mask(source))).isFalse();
+    }
+
+    @Test
+    @Timeout(value = 5, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
     void readsALongChainOfComposedTestAnnotationsQuickly() {
         // Each annotation type carries the next one, and only the last carries the test annotation, so the chain is found from its end.
         int length = 20_000;
