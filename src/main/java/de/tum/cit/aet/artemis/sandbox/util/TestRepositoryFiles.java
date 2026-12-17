@@ -393,6 +393,10 @@ public final class TestRepositoryFiles {
 
                 @Override
                 public Optional<String> memberType(String simpleName) {
+                    // A member type the class declares itself hides any of its supertypes, also of one whose member types are unknown.
+                    if (type.memberTypes().stream().anyMatch(memberType -> memberType.simpleName().equals(simpleName))) {
+                        return Optional.of(type.qualifiedName() + "." + simpleName);
+                    }
                     return qualifiedInScope.map(names -> names.get(simpleName));
                 }
 

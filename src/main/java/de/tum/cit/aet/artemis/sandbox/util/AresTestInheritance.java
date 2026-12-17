@@ -1,5 +1,6 @@
 package de.tum.cit.aet.artemis.sandbox.util;
 
+import java.lang.reflect.Modifier;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Deque;
@@ -239,9 +240,10 @@ final class AresTestInheritance {
 
         /**
          * Describes the supertypes of a type as far as the repository shows them, e.g.
-         * {@code de.example.First(de.example.Root);de.example.Imports(de.example.First,?java.util.RandomAccess);de.example.Root()}: each type of the repository
-         * that the type reaches through its supertypes, once and sorted by name, with its supertypes, each other one by the names it may have, marked as
-         * unknown. Where the member types of a type are unknown, the same description means the same known supertypes, so a member type reached through the
+         * {@code de.example.First(de.example.Root){Value};de.example.Imports(de.example.First,?example.Library){};de.example.Root(){}}: each type of the
+         * repository that the type reaches through its supertypes, once and sorted by name, with its supertypes, each other one by the names it may have, marked
+         * as unknown, and with the simple names of the member types it declares. Where the member types of a type are unknown, the same description means the same known
+         * supertypes, so a member type reached through the
          * type is the same as far as the repository shows. Each type is described once, so a hierarchy whose supertypes share ancestors, e.g. through
          * interfaces that extend the same interfaces, stays as small as the number of its types.
          *
@@ -261,7 +263,9 @@ final class AresTestInheritance {
                     inRepository.ifPresent(pending::push);
                     supertypes.add(inRepository.orElse(AresTestCases.UNRESOLVED_TYPE + String.join("|", candidates)));
                 }
-                described.put(type.qualifiedName(), "(" + String.join(",", supertypes) + ")");
+                // The member types the type declares decide which one a name means, also where those of a supertype are unknown.
+                String memberTypes = type.memberTypes().stream().map(AresTestSources.MemberType::simpleName).sorted().collect(Collectors.joining(","));
+                described.put(type.qualifiedName(), "(" + String.join(",", supertypes) + "){" + memberTypes + "}");
             }
             return described.entrySet().stream().map(entry -> entry.getKey() + entry.getValue()).collect(Collectors.joining(";"));
         }
@@ -328,11 +332,11 @@ final class AresTestInheritance {
             int height = 0;
             for (List<String> candidates : type.supertypes()) {
                 Optional<String> supertype = candidates.stream().filter(types::containsKey).findFirst();
-                Optional<Set<InheritedMemberType>> inherited = supertype.flatMap(resolved::get);
+                Optional<Set<InheritedMemberType>> inherited = supertype.isPresent() ? resolved.get(supertype.get()) : jdkMemberTypes(candidates);
                 if (inherited.isEmpty()) {
                     return Optional.empty();
                 }
-                height = Math.max(height, heights.get(supertype.get()) + 1);
+                height = Math.max(height, supertype.map(heights::get).orElse(0) + 1);
                 // A private member type is in scope only in the type that declares it, and a member type of the type hides an inherited one of the same name.
                 inherited.get().stream()
                         .filter(memberType -> memberType.inheritable() && (memberType.visibleInOtherPackages() || memberType.declaringPackage().equals(type.packageName())))
@@ -344,6 +348,34 @@ final class AresTestInheritance {
             heights.put(type.qualifiedName(), height);
             return Optional.of(memberTypes);
         }
+    }
+
+    /**
+     * The member types of a supertype of the JDK, which reflection reads, e.g. none for {@code java.io.Serializable}. The supertype counts as one of the JDK
+     * only if each name it may have is either that type or a type of a package of the JDK that does not exist; a name in the own package or in a package of
+     * a library may be another type, whose member types are unknown.
+     *
+     * @param candidates the qualified names the supertype may have, see {@link AresTestSources.TypeDeclaration#supertypes()}
+     * @return its member types; empty if the supertype is no known type of the JDK
+     */
+    private static Optional<Set<InheritedMemberType>> jdkMemberTypes(List<String> candidates) {
+        Optional<String> jdkType = Optional.empty();
+        for (String candidate : candidates) {
+            if (JdkTypes.isType(candidate)) {
+                if (jdkType.isPresent() && !jdkType.get().equals(candidate)) {
+                    return Optional.empty();
+                }
+                jdkType = Optional.of(candidate);
+            }
+            else if (!JdkTypes.isPackage(candidate.substring(0, Math.max(0, candidate.lastIndexOf('.'))))) {
+                return Optional.empty();
+            }
+        }
+        return jdkType.flatMap(JdkTypes::memberTypes).map(members -> members.stream()
+                .map(member -> new InheritedMemberType(member.simpleName(), member.declaringType(), member.packageName(),
+                        Modifier.isPublic(member.modifiers()) || Modifier.isProtected(member.modifiers()), !Modifier.isPrivate(member.modifiers()),
+                        Modifier.isPublic(member.modifiers()), Modifier.isStatic(member.modifiers()) || Modifier.isInterface(member.modifiers())))
+                .collect(Collectors.toSet()));
     }
 
     /**
