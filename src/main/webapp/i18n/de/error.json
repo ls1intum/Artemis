@@ -143,6 +143,7 @@
         "levelsDoNotMatchScale": "Die Anzahl der Stufen eines Kriteriums muss zu seiner Bewertungsskala passen.",
         "resultDoesNotMatchGradingMethod": "Das Ergebnis passt nicht zur Bewertungsmethode der Präsentation. Bitte lade die Seite neu und versuche es erneut.",
         "resultCannotBeRemoved": "Ein gespeichertes Ergebnis kann geändert, aber nicht entfernt werden.",
+        "assessedBeforePresentation": "Eine Präsentation kann erst bewertet werden, wenn sie stattgefunden hat.",
         "rubricRatingsIncomplete": "Bewerte entweder alle Kriterien der Rubrik oder keines.",
         "rubricLevelInvalid": "Eine gewählte Stufe gehört nicht zu ihrem Kriterium. Die Rubrik wurde vielleicht geändert, bitte lade die Seite neu und versuche es erneut.",
         "invalidOrganizationReference": "Eine oder mehrere ausgewählte Organisationen sind ungültig oder nicht mehr vorhanden.",
