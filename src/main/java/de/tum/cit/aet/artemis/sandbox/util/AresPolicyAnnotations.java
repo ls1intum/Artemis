@@ -368,7 +368,8 @@ final class AresPolicyAnnotations {
      *         where it is in scope; a use as a type argument counts too, since the name then refers to such a type
      */
     static boolean namesTheAresPackage(String source) {
-        return source.contains("de") && TYPE_NAMED_DE.matcher(mask(source)).find();
+        // Annotations are read as whitespace, so an annotated type variable, e.g. <@Marker de>, counts too.
+        return source.contains("de") && TYPE_NAMED_DE.matcher(AresTestCases.withoutAnnotations(mask(source))).find();
     }
 
     static String methodAnnotation(Annotation classAnnotation, String policyPath) {
