@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
 import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException;
 
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
@@ -529,6 +530,43 @@ class AresPolicyAnnotationsTest {
                 .isThrownBy(() -> AresPolicyAnnotations.assign("test/de/example/SortingTest.java", source, null, Map.of("testBubbleSort", "Stress.yaml"), Set.of()));
         // Assigning the class as a whole adds no method annotation.
         assertThat(AresPolicyAnnotations.assign("test/de/example/SortingTest.java", source, "Stress.yaml", Map.of(), Set.of())).contains("withinPath = ROOT");
+    }
+
+    @Test
+    void refusesANewMethodAnnotationWhereAMemberTypeNamedDeShadowsThePackageOfAres() {
+        // Inside the class, de of @de.tum.cit.ase.ares.api.Policy refers to the member type, so the annotation would not compile (JLS 6.5.4.1).
+        String source = TEST_CLASS.replace("class SortingTest {", "class SortingTest {\n\n    static class de {\n    }\n");
+        assertThat(source).isNotEqualTo(TEST_CLASS);
+
+        assertThatExceptionOfType(AresPolicyAnnotations.ShadowedAresPackageException.class)
+                .isThrownBy(() -> AresPolicyAnnotations.assign("test/de/example/SortingTest.java", source, null, Map.of("testBubbleSort", "Stress.yaml"), Set.of()));
+        // Rewriting only the class annotation adds no fully qualified name.
+        assertThat(AresPolicyAnnotations.assign("test/de/example/SortingTest.java", source, "Stress.yaml", Map.of(), Set.of())).contains("static class de {");
+    }
+
+    @Test
+    void refusesANewMethodAnnotationWhereATypeVariableOrAnInheritedTypeNamedDeShadowsThePackageOfAres() {
+        String withTypeVariable = TEST_CLASS.replace("class SortingTest {", "class SortingTest<de extends Number> {");
+        assertThat(withTypeVariable).isNotEqualTo(TEST_CLASS);
+        assertThatExceptionOfType(AresPolicyAnnotations.ShadowedAresPackageException.class)
+                .isThrownBy(() -> AresPolicyAnnotations.assign("test/de/example/SortingTest.java", withTypeVariable, null, Map.of("testBubbleSort", "Stress.yaml"), Set.of()));
+        // A superclass in another file can declare the member type, which the source does not show.
+        AresTestSources.RepositoryTypes inherited = AresTestSources.RepositoryTypes
+                .of(List.of(TEST_CLASS, "package de.example;\n\nclass Base {\n\n    interface de {\n    }\n}\n"));
+        assertThat(inherited.shadowsAres()).isTrue();
+        assertThatExceptionOfType(AresPolicyAnnotations.ShadowedAresPackageException.class)
+                .isThrownBy(() -> AresPolicyAnnotations.assign("test/de/example/SortingTest.java", TEST_CLASS, null, Map.of("testBubbleSort", "Stress.yaml"), Set.of(), inherited));
+    }
+
+    @Test
+    void addsAMethodAnnotationIfOnlyNamesThatStartWithDeAreDeclared() {
+        String source = TEST_CLASS.replace("class SortingTest {",
+                "class SortingTest<deck extends Number> {\n\n    static class decimal {\n    }\n\n    java.util.Map<String, deque> map;\n");
+        assertThat(source).isNotEqualTo(TEST_CLASS);
+        assertThat(AresPolicyAnnotations.namesTheAresPackage(source)).isFalse();
+
+        assertThat(AresPolicyAnnotations.assign("test/de/example/SortingTest.java", source, null, Map.of("testBubbleSort", "Stress.yaml"), Set.of()))
+                .contains("@de.tum.cit.ase.ares.api.Policy(value = \"Stress.yaml\"");
     }
 
     @Test
