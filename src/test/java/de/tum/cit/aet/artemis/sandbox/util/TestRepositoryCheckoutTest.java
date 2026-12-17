@@ -186,10 +186,10 @@ class TestRepositoryCheckoutTest {
                 }
                 """;
 
-        Map<String, Boolean> imported = TestRepositoryFiles.annotationStates(
-                Map.of("test/de/example/SortingTest.java", test.formatted(parts[0], parts[1]), "test/de/example/Holder.java", holder));
-        Map<String, Boolean> qualified = TestRepositoryFiles.annotationStates(
-                Map.of("test/de/example/SortingTest.java", test.formatted("", parts[2]), "test/de/example/Holder.java", holder));
+        Map<String, Boolean> imported = TestRepositoryFiles
+                .annotationStates(Map.of("test/de/example/SortingTest.java", test.formatted(parts[0], parts[1]), "test/de/example/Holder.java", holder));
+        Map<String, Boolean> qualified = TestRepositoryFiles
+                .annotationStates(Map.of("test/de/example/SortingTest.java", test.formatted("", parts[2]), "test/de/example/Holder.java", holder));
 
         assertThat(imported).isEqualTo(qualified).containsValue(false);
     }
@@ -218,10 +218,10 @@ class TestRepositoryCheckoutTest {
                 }
                 """;
 
-        Map<String, Boolean> simple = TestRepositoryFiles.annotationStates(
-                Map.of("test/de/example/SortingTest.java", test.formatted(parts[0], parts[1], "Payload"), "test/de/other/Payload.java", payload));
-        Map<String, Boolean> qualified = TestRepositoryFiles.annotationStates(
-                Map.of("test/de/example/SortingTest.java", test.formatted(parts[0], parts[1], "de.other.Payload"), "test/de/other/Payload.java", payload));
+        Map<String, Boolean> simple = TestRepositoryFiles
+                .annotationStates(Map.of("test/de/example/SortingTest.java", test.formatted(parts[0], parts[1], "Payload"), "test/de/other/Payload.java", payload));
+        Map<String, Boolean> qualified = TestRepositoryFiles
+                .annotationStates(Map.of("test/de/example/SortingTest.java", test.formatted(parts[0], parts[1], "de.other.Payload"), "test/de/other/Payload.java", payload));
 
         assertThat(simple).isEqualTo(qualified).containsValue(false);
     }
