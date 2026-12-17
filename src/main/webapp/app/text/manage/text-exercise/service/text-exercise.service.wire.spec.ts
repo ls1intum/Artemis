@@ -118,6 +118,12 @@ describe('TextExerciseService wire contract', () => {
         competencyLinks: [],
     };
 
+    /**
+     * The generated client hands the answer to a TextExercise instance. Its two client-only fields whose types declare
+     * them always present keep their defaults; the hand-written client left them out.
+     */
+    const CLIENT_ONLY_DEFAULTS = { numberOfAssessmentsOfCorrectionRounds: [{ inTime: 0, late: 0 }], studentAssignedTeamIdComputed: false };
+
     /** Dates become dayjs, categories become objects, and the client adds an empty participation list. */
     const EXPECTED_EXERCISE = {
         id: 5,
@@ -203,6 +209,7 @@ describe('TextExerciseService wire contract', () => {
         ],
         teamMode: false,
         studentParticipations: [],
+        ...CLIENT_ONLY_DEFAULTS,
     };
 
     const EXPECTED_SPARSE_EXERCISE = {
@@ -231,6 +238,7 @@ describe('TextExerciseService wire contract', () => {
             },
         },
         studentParticipations: [],
+        ...CLIENT_ONLY_DEFAULTS,
     };
 
     const parse = (req: TestRequest) => {
@@ -340,7 +348,7 @@ describe('TextExerciseService wire contract', () => {
         expect(show(saved)).toEqual(EXPECTED_EXERCISE);
     });
 
-    it('should send the rubric, the competencies and the team sizes of an exam exercise with ids instead of entities', () => {
+    it('should send the rubric, the competencies, the team sizes and the plagiarism settings of an exam exercise with ids instead of entities', () => {
         const exercise = exerciseToSave();
         const exerciseGroup = new ExerciseGroup();
         exerciseGroup.id = 40;
@@ -349,6 +357,14 @@ describe('TextExerciseService wire contract', () => {
         exercise.includedInOverallScore = IncludedInOverallScore.INCLUDED_AS_BONUS;
         exercise.mode = ExerciseMode.TEAM;
         exercise.teamAssignmentConfig = hydrate(new TeamAssignmentConfig(), { id: 50, minTeamSize: 1, maxTeamSize: 3 });
+        exercise.plagiarismDetectionConfig = {
+            continuousPlagiarismControlEnabled: true,
+            continuousPlagiarismControlPostDueDateChecksEnabled: false,
+            continuousPlagiarismControlPlagiarismCaseStudentResponsePeriod: 14,
+            similarityThreshold: 42,
+            minimumScore: 7,
+            minimumSize: 13,
+        };
         exercise.gradingCriteria = [
             {
                 id: 8,
@@ -369,6 +385,7 @@ describe('TextExerciseService wire contract', () => {
             bonusPoints: 0,
             mode: 'TEAM',
             teamAssignmentConfig: { minTeamSize: 1, maxTeamSize: 3 },
+            plagiarismDetectionConfig: exercise.plagiarismDetectionConfig,
             gradingCriteria: exercise.gradingCriteria,
             competencyLinks: [{ competency: { id: 11 }, weight: 0.5 }],
         });
@@ -470,7 +487,7 @@ describe('TextExerciseService wire contract', () => {
 
         httpMock.expectOne(() => true).flush(null);
 
-        expect(loaded).toEqual([null]);
+        expect(loaded).toEqual([undefined]);
     });
 
     it('should propagate the error of a failed save', () => {

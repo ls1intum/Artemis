@@ -136,13 +136,13 @@ describe('ExerciseImportButtonComponent', () => {
         {
             exerciseType: ExerciseType.TEXT,
             sourceIsExam: true,
-            expectedUrl: 'api/text/text-exercises/42/for-exam',
+            expectedUrl: '/api/text/text-exercises/42/for-exam',
             expectedPath: '/course-management/123/text-exercises/42/import',
         },
         {
             exerciseType: ExerciseType.TEXT,
             sourceIsExam: false,
-            expectedUrl: 'api/text/text-exercises/42',
+            expectedUrl: '/api/text/text-exercises/42',
             expectedPath: '/course-management/123/text-exercises/42/import',
         },
     ])('loads the selected $exerciseType source (exam: $sourceIsExam) when importing into a course', async ({ exerciseType, sourceIsExam, expectedUrl, expectedPath }) => {
@@ -162,14 +162,15 @@ describe('ExerciseImportButtonComponent', () => {
         dialogRef.close(source);
 
         // Run the actual navigation, route-context helper, resolver and detail service.
-        const request = await vi.waitFor(() => httpMock.expectOne((req) => req.method === 'GET' && req.url === expectedUrl));
+        const request = await vi.waitFor(() => httpMock.expectOne((req) => req.method === 'GET' && req.urlWithParams.split('?')[0] === expectedUrl));
         request.flush(source);
         if (exerciseType === ExerciseType.TEXT) {
             httpMock.expectOne('api/course/courses/123/for-tutor').flush({ id: 123 });
         }
         expect(await navigateSpy.mock.results[0].value).toBe(true);
-        expect(request.request.url).toBe(expectedUrl);
-        expect(request.request.params.get('withPlagiarismDetectionConfig')).toBe('true');
+        // The generated text client puts the query into the URL, the programming service passes it as HttpParams.
+        const query = new URLSearchParams(request.request.urlWithParams.split('?')[1]);
+        expect(query.get('withPlagiarismDetectionConfig')).toBe('true');
         expect(router.url.split('?')[0]).toBe(expectedPath);
         const resolvedExercise = router.routerState.snapshot.root.firstChild?.data['exercise'];
         expect(resolvedExercise.id).toBe(42);

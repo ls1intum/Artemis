@@ -6,7 +6,7 @@ import { Exercise, ExerciseType } from 'app/exercise/shared/entities/exercise/ex
 import { Exam } from 'app/exam/shared/entities/exam.model';
 import dayjs from 'dayjs/esm';
 import { ModelingExerciseApi } from 'app/openapi/api/modeling-exercise-api';
-import { TextExerciseService } from 'app/text/manage/text-exercise/service/text-exercise.service';
+import { TextExerciseApi } from 'app/openapi/api/text-exercise-api';
 import { ModelingExercise } from 'app/modeling/shared/entities/modeling-exercise.model';
 import { QuizExerciseService } from 'app/quiz/manage/service/quiz-exercise.service';
 import { FileUploadExerciseService } from 'app/fileupload/manage/services/file-upload-exercise.service';
@@ -41,7 +41,7 @@ describe('ExamExerciseRowButtonsComponent', () => {
     let exam: Exam;
 
     let modelingExerciseApi: ModelingExerciseApi;
-    let textExerciseService: TextExerciseService;
+    let textExerciseApi: TextExerciseApi;
     let quizExerciseService: QuizExerciseService;
     let fileUploadExerciseService: FileUploadExerciseService;
     let programmingExerciseService: ProgrammingExerciseService;
@@ -76,7 +76,7 @@ describe('ExamExerciseRowButtonsComponent', () => {
             imports: [ExamExerciseRowButtonsComponent],
             providers: [
                 { provide: EntityDeletionService, useClass: MockEntityDeletionService },
-                MockProvider(TextExerciseService),
+                MockProvider(TextExerciseApi),
                 MockProvider(FileUploadExerciseService),
                 MockProvider(ProgrammingExerciseService),
                 MockProvider(ModelingExerciseApi),
@@ -93,7 +93,7 @@ describe('ExamExerciseRowButtonsComponent', () => {
 
         fixture = TestBed.createComponent(ExamExerciseRowButtonsComponent);
         component = fixture.componentInstance;
-        textExerciseService = TestBed.inject(TextExerciseService);
+        textExerciseApi = TestBed.inject(TextExerciseApi);
         modelingExerciseApi = TestBed.inject(ModelingExerciseApi);
         fileUploadExerciseService = TestBed.inject(FileUploadExerciseService);
         quizExerciseService = TestBed.inject(QuizExerciseService);
@@ -103,7 +103,7 @@ describe('ExamExerciseRowButtonsComponent', () => {
         fixture.componentRef.setInput('exam', exam);
         fixture.componentRef.setInput('exerciseGroupId', 5);
 
-        deleteTextExerciseStub = vi.spyOn(textExerciseService, 'delete');
+        deleteTextExerciseStub = vi.spyOn(textExerciseApi, 'deleteTextExercise');
         deleteModelingExerciseStub = vi.spyOn(modelingExerciseApi, 'deleteModelingExercise');
         deleteQuizExerciseStub = vi.spyOn(TestBed.inject(QuizExerciseDeletionApi), 'deleteQuizExercise');
         deleteFileUploadExerciseStub = vi.spyOn(fileUploadExerciseService, 'delete');
