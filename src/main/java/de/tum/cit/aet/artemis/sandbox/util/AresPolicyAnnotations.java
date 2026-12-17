@@ -364,12 +364,18 @@ final class AresPolicyAnnotations {
      */
     /**
      * @param source the content of a Java file
-     * @return whether the source declares a type or a type variable named {@code de}, which shadows the first package of the fully qualified Ares annotations
-     *         where it is in scope; a use as a type argument counts too, since the name then refers to such a type
+     * @return whether the source declares or imports a type or declares a type variable named {@code de}, which shadows the first package of the fully
+     *         qualified Ares annotations where it is in scope; a use as a type argument counts too, since the name then refers to such a type
      */
     static boolean namesTheAresPackage(String source) {
-        // Annotations are read as whitespace, so an annotated type variable, e.g. <@Marker de>, counts too.
-        return source.contains("de") && TYPE_NAMED_DE.matcher(AresTestCases.withoutAnnotations(mask(source))).find();
+        if (!source.contains("de")) {
+            return false;
+        }
+        String masked = mask(source);
+        // A single-type import of a type named de, e.g. import example.de;, shadows the package in the whole file (JLS 6.4.1), like a single-static import of
+        // such a member type. Annotations are read as whitespace, so an annotated type variable, e.g. <@Marker de>, counts too.
+        return singleTypeImports(masked).stream().anyMatch(imported -> imported.equals("de") || imported.endsWith(".de"))
+                || TYPE_NAMED_DE.matcher(AresTestCases.withoutAnnotations(masked)).find();
     }
 
     static String methodAnnotation(Annotation classAnnotation, String policyPath) {
