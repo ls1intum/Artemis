@@ -580,6 +580,7 @@ model/student-exam-with-id-and-exam-and-user.ts
 model/student-exam.ts
 model/student-export.ts
 model/student-participation-for-conduction.ts
+model/student-presentation-assessment.ts
 model/student-quiz-participation-with-questions.ts
 model/student-quiz-participation-with-solutions.ts
 model/student-quiz-participation-without-questions.ts
