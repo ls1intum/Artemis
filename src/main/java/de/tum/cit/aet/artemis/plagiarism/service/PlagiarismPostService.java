@@ -191,6 +191,10 @@ public class PlagiarismPostService extends PostingService {
         // Clear the bidirectional PlagiarismCase reference to avoid TransientObjectException in Hibernate 6.6
         PlagiarismCase plagiarismCase = post.getPlagiarismCase();
         if (plagiarismCase != null) {
+            if (plagiarismCase.getVerdict() != null) {
+                throw new ConflictException("The notification of a plagiarism case with a verdict cannot be deleted", PlagiarismPostCreationDTO.PLAGIARISM_POST_ENTITY_NAME,
+                        "verdictAlreadyDetermined");
+            }
             plagiarismCase.setPost(null);
             plagiarismCaseRepository.save(plagiarismCase);
         }

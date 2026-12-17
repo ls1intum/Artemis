@@ -1,5 +1,6 @@
 package de.tum.cit.aet.artemis.plagiarism.service;
 
+import java.time.Instant;
 import java.time.ZonedDateTime;
 import java.util.List;
 import java.util.Optional;
@@ -10,8 +11,11 @@ import org.springframework.context.annotation.Conditional;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Service;
 
+import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.account.repository.UserRepository;
 import de.tum.cit.aet.artemis.communication.domain.Post;
+import de.tum.cit.aet.artemis.core.exception.BadRequestAlertException;
+import de.tum.cit.aet.artemis.core.exception.ConflictException;
 import de.tum.cit.aet.artemis.notification.service.notifications.SingleUserNotificationService;
 import de.tum.cit.aet.artemis.plagiarism.config.PlagiarismEnabled;
 import de.tum.cit.aet.artemis.plagiarism.domain.PlagiarismCase;
@@ -30,6 +34,8 @@ import de.tum.cit.aet.artemis.plagiarism.repository.PlagiarismSubmissionReposito
 public class PlagiarismCaseService {
 
     private static final Logger log = LoggerFactory.getLogger(PlagiarismCaseService.class);
+
+    private static final String ENTITY_NAME = "plagiarismCase";
 
     private final PlagiarismCaseRepository plagiarismCaseRepository;
 
@@ -56,24 +62,37 @@ public class PlagiarismCaseService {
      * <li>If the verdict is a point deduction additionally save the point deduction.</li>
      * <li>If the verdict is a warning additionally save the warning message.</li>
      * </ul>
+     * A verdict can only be determined once and only after the student was notified about the case.
      *
      * @param plagiarismCaseId     the ID of the plagiarism case for which to save the verdict
      * @param plagiarismVerdictDTO the verdict to be saved
      * @return the plagiarism case with the verdict
+     * @throws BadRequestAlertException if the student was not notified about the case
+     * @throws ConflictException        if the case already has a verdict
      */
     public PlagiarismCase updatePlagiarismCaseVerdict(long plagiarismCaseId, PlagiarismVerdictDTO plagiarismVerdictDTO) {
         PlagiarismCase plagiarismCase = plagiarismCaseRepository.findByIdElseThrow(plagiarismCaseId);
-        plagiarismCase.setVerdict(plagiarismVerdictDTO.verdict());
-        if (plagiarismVerdictDTO.verdict().equals(PlagiarismVerdict.POINT_DEDUCTION)) {
-            plagiarismCase.setVerdictPointDeduction(plagiarismVerdictDTO.verdictPointDeduction());
+        PlagiarismVerdict verdict = plagiarismVerdictDTO.verdict();
+        String verdictMessage = verdict == PlagiarismVerdict.WARNING ? plagiarismVerdictDTO.verdictMessage() : null;
+        int verdictPointDeduction = verdict == PlagiarismVerdict.POINT_DEDUCTION ? plagiarismVerdictDTO.verdictPointDeduction() : 0;
+        ZonedDateTime verdictDate = ZonedDateTime.now();
+        User user = userRepository.getUserWithAuthorities();
+
+        int updatedCases = plagiarismCaseRepository.setVerdictIfAbsent(plagiarismCaseId, verdict, verdictMessage, verdictPointDeduction, verdictDate, user, Instant.now(),
+                user.getLogin());
+        if (updatedCases == 0) {
+            PlagiarismCase currentPlagiarismCase = plagiarismCaseRepository.findByIdElseThrow(plagiarismCaseId);
+            if (currentPlagiarismCase.getVerdict() != null) {
+                throw new ConflictException("The verdict of this plagiarism case has already been determined", ENTITY_NAME, "verdictAlreadyDetermined");
+            }
+            throw new BadRequestAlertException("The student has to be notified before a verdict can be determined", ENTITY_NAME, "studentNotNotified");
         }
-        else if (plagiarismVerdictDTO.verdict().equals(PlagiarismVerdict.WARNING)) {
-            plagiarismCase.setVerdictMessage(plagiarismVerdictDTO.verdictMessage());
-        }
-        plagiarismCase.setVerdictDate(ZonedDateTime.now());
-        var user = userRepository.getUserWithAuthorities();
+
+        plagiarismCase.setVerdict(verdict);
+        plagiarismCase.setVerdictMessage(verdictMessage);
+        plagiarismCase.setVerdictPointDeduction(verdictPointDeduction);
+        plagiarismCase.setVerdictDate(verdictDate);
         plagiarismCase.setVerdictBy(user);
-        plagiarismCase = plagiarismCaseRepository.save(plagiarismCase);
         // Notify the student about the verdict
         singleUserNotificationService.notifyUserAboutPlagiarismCaseVerdict(plagiarismCase, plagiarismCase.getStudent());
         return plagiarismCase;

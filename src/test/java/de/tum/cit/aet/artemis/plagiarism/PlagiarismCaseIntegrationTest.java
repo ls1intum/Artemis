@@ -4,6 +4,10 @@ import static de.tum.cit.aet.artemis.plagiarism.domain.PlagiarismVerdict.NO_PLAG
 import static de.tum.cit.aet.artemis.plagiarism.domain.PlagiarismVerdict.POINT_DEDUCTION;
 import static de.tum.cit.aet.artemis.plagiarism.domain.PlagiarismVerdict.WARNING;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -307,6 +311,7 @@ class PlagiarismCaseIntegrationTest extends AbstractSpringIntegrationIndependent
     @Test
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void testSavePlagiarismCaseVerdict_warning() throws Exception {
+        addPost();
         var plagiarismVerdictDTO = new PlagiarismVerdictDTO(WARNING, "This is a warning!", 0);
         var response = request.putWithResponseBody("/api/plagiarism/courses/" + course.getId() + "/plagiarism-cases/" + plagiarismCase1.getId() + "/verdict", plagiarismVerdictDTO,
                 PlagiarismCaseVerdictResponseDTO.class, HttpStatus.OK);
@@ -323,6 +328,7 @@ class PlagiarismCaseIntegrationTest extends AbstractSpringIntegrationIndependent
     @Test
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void testSavePlagiarismCaseVerdict_messageAtMaxLength_ok() throws Exception {
+        addPost();
         var plagiarismVerdictDTO = new PlagiarismVerdictDTO(WARNING, "a".repeat(1000), 0);
         var response = request.putWithResponseBody("/api/plagiarism/courses/" + course.getId() + "/plagiarism-cases/" + plagiarismCase1.getId() + "/verdict", plagiarismVerdictDTO,
                 PlagiarismCaseVerdictResponseDTO.class, HttpStatus.OK);
@@ -339,6 +345,7 @@ class PlagiarismCaseIntegrationTest extends AbstractSpringIntegrationIndependent
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void testSavePlagiarismCaseVerdict_messageTooLong_badRequest() throws Exception {
         // Establish a valid existing verdict and message first.
+        addPost();
         request.putWithResponseBody("/api/plagiarism/courses/" + course.getId() + "/plagiarism-cases/" + plagiarismCase1.getId() + "/verdict",
                 new PlagiarismVerdictDTO(WARNING, "existing message", 0), PlagiarismCaseVerdictResponseDTO.class, HttpStatus.OK);
 
@@ -368,7 +375,87 @@ class PlagiarismCaseIntegrationTest extends AbstractSpringIntegrationIndependent
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void testSavePlagiarismCaseVerdict_studentNotNotified_badRequest() throws Exception {
+        request.put("/api/plagiarism/courses/" + course.getId() + "/plagiarism-cases/" + plagiarismCase1.getId() + "/verdict", new PlagiarismVerdictDTO(WARNING, "warning", 0),
+                HttpStatus.BAD_REQUEST);
+
+        var unchangedPlagiarismCase = plagiarismCaseRepository.findByIdElseThrow(plagiarismCase1.getId());
+        assertThat(unchangedPlagiarismCase.getVerdict()).as("a verdict must not be saved before the student was notified").isNull();
+        verify(singleUserNotificationService, never()).notifyUserAboutPlagiarismCaseVerdict(any(), any());
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void testSavePlagiarismCaseVerdict_secondVerdict_conflict() throws Exception {
+        addPost();
+        request.putWithResponseBody("/api/plagiarism/courses/" + course.getId() + "/plagiarism-cases/" + plagiarismCase1.getId() + "/verdict",
+                new PlagiarismVerdictDTO(POINT_DEDUCTION, "", 30), PlagiarismCaseVerdictResponseDTO.class, HttpStatus.OK);
+
+        request.put("/api/plagiarism/courses/" + course.getId() + "/plagiarism-cases/" + plagiarismCase1.getId() + "/verdict", new PlagiarismVerdictDTO(WARNING, "warning", 0),
+                HttpStatus.CONFLICT);
+
+        var unchangedPlagiarismCase = plagiarismCaseRepository.findByIdElseThrow(plagiarismCase1.getId());
+        assertThat(unchangedPlagiarismCase.getVerdict()).as("the first verdict must be kept").isEqualTo(POINT_DEDUCTION);
+        assertThat(unchangedPlagiarismCase.getVerdictPointDeduction()).as("the first point deduction must be kept").isEqualTo(30);
+        assertThat(unchangedPlagiarismCase.getVerdictMessage()).as("the message of the rejected verdict must not be stored").isNull();
+        verify(singleUserNotificationService, times(1)).notifyUserAboutPlagiarismCaseVerdict(any(), any());
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = { -1, 101 })
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void testSavePlagiarismCaseVerdict_pointDeductionOutOfRange_badRequest(int pointDeduction) throws Exception {
+        addPost();
+        request.put("/api/plagiarism/courses/" + course.getId() + "/plagiarism-cases/" + plagiarismCase1.getId() + "/verdict",
+                new PlagiarismVerdictDTO(POINT_DEDUCTION, "", pointDeduction), HttpStatus.BAD_REQUEST);
+
+        assertThat(plagiarismCaseRepository.findByIdElseThrow(plagiarismCase1.getId()).getVerdict()).as("an invalid point deduction must not be saved").isNull();
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void testSavePlagiarismCaseVerdict_storesOnlyTheFieldsOfTheVerdict() throws Exception {
+        addPost();
+        var response = request.putWithResponseBody("/api/plagiarism/courses/" + course.getId() + "/plagiarism-cases/" + plagiarismCase1.getId() + "/verdict",
+                new PlagiarismVerdictDTO(POINT_DEDUCTION, "ignored message", 40), PlagiarismCaseVerdictResponseDTO.class, HttpStatus.OK);
+
+        assertThat(response.verdictMessage()).as("a point deduction has no message").isNull();
+        var updatedPlagiarismCase = plagiarismCaseRepository.findByIdElseThrow(plagiarismCase1.getId());
+        assertThat(updatedPlagiarismCase.getVerdictMessage()).as("a point deduction has no message").isNull();
+        assertThat(updatedPlagiarismCase.getVerdictPointDeduction()).isEqualTo(40);
+        assertThat(updatedPlagiarismCase.getVerdictBy().getLogin()).isEqualTo(TEST_PREFIX + "instructor1");
+        assertThat(updatedPlagiarismCase.getVerdictDate()).isNotNull();
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void testDeleteNotificationPostWithoutVerdict() throws Exception {
+        addPost();
+        var postId = plagiarismCase1.getPost().getId();
+
+        request.delete("/api/plagiarism/courses/" + course.getId() + "/posts/" + postId, HttpStatus.OK);
+
+        assertThat(postRepository.findById(postId)).isEmpty();
+        assertThat(plagiarismCaseRepository.findById(plagiarismCase1.getId())).as("deleting the notification keeps the case").isPresent();
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void testDeleteNotificationPostAfterVerdict_conflict() throws Exception {
+        addPost();
+        request.putWithResponseBody("/api/plagiarism/courses/" + course.getId() + "/plagiarism-cases/" + plagiarismCase1.getId() + "/verdict",
+                new PlagiarismVerdictDTO(NO_PLAGIARISM, "", 0), PlagiarismCaseVerdictResponseDTO.class, HttpStatus.OK);
+        var postId = plagiarismCase1.getPost().getId();
+
+        request.delete("/api/plagiarism/courses/" + course.getId() + "/posts/" + postId, HttpStatus.CONFLICT);
+
+        assertThat(postRepository.findById(postId)).as("the notification of a case with a verdict must be kept").isPresent();
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void testSavePlagiarismCaseVerdict_pointDeduction() throws Exception {
+        addPost();
         var plagiarismVerdictDTO = new PlagiarismVerdictDTO(POINT_DEDUCTION, "", 90);
         var response = request.putWithResponseBody("/api/plagiarism/courses/" + course.getId() + "/plagiarism-cases/" + plagiarismCase1.getId() + "/verdict", plagiarismVerdictDTO,
                 PlagiarismCaseVerdictResponseDTO.class, HttpStatus.OK);

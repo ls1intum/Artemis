@@ -1,5 +1,6 @@
 package de.tum.cit.aet.artemis.plagiarism.repository;
 
+import java.time.Instant;
 import java.time.ZonedDateTime;
 import java.util.List;
 import java.util.Optional;
@@ -7,14 +8,18 @@ import java.util.Set;
 
 import org.springframework.context.annotation.Conditional;
 import org.springframework.context.annotation.Lazy;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
+import org.springframework.transaction.annotation.Transactional;
 
+import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.core.repository.base.ArtemisJpaRepository;
 import de.tum.cit.aet.artemis.plagiarism.api.dtos.PlagiarismCaseScoreDTO;
 import de.tum.cit.aet.artemis.plagiarism.config.PlagiarismEnabled;
 import de.tum.cit.aet.artemis.plagiarism.domain.PlagiarismCase;
+import de.tum.cit.aet.artemis.plagiarism.domain.PlagiarismVerdict;
 import de.tum.cit.aet.artemis.plagiarism.dto.PlagiarismCaseDTO;
 import de.tum.cit.aet.artemis.plagiarism.dto.PlagiarismCaseDetailDTO;
 import de.tum.cit.aet.artemis.plagiarism.dto.PlagiarismCaseOverviewDTO;
@@ -483,4 +488,42 @@ public interface PlagiarismCaseRepository extends ArtemisJpaRepository<Plagiaris
                 AND plagiarismCase.exercise.id = :exerciseId
             """)
     long countByExerciseId(@Param("exerciseId") long exerciseId);
+
+    /**
+     * Sets the verdict of a plagiarism case, but only if the case has no verdict yet and the student was notified with a post.
+     * Both conditions are part of the update itself, so two concurrent verdicts cannot both succeed, and a case whose post was already deleted gets no verdict.
+     * The bulk update bypasses the auditing listener, so the last modification is set explicitly.
+     *
+     * @param plagiarismCaseId      the id of the plagiarism case
+     * @param verdict               the verdict
+     * @param verdictMessage        the message of a warning, otherwise null
+     * @param verdictPointDeduction the point deduction in percent of a point deduction verdict, otherwise 0
+     * @param verdictDate           the date of the verdict
+     * @param verdictBy             the instructor who determined the verdict
+     * @param lastModifiedDate      the date of the modification
+     * @param lastModifiedBy        the login of the instructor who determined the verdict
+     * @return 1 if the verdict was set, 0 if the case already has a verdict or no post
+     */
+    @Modifying
+    @Transactional // ok because of modifying query
+    @Query("""
+            UPDATE PlagiarismCase plagiarismCase
+            SET plagiarismCase.verdict = :verdict,
+                plagiarismCase.verdictMessage = :verdictMessage,
+                plagiarismCase.verdictPointDeduction = :verdictPointDeduction,
+                plagiarismCase.verdictDate = :verdictDate,
+                plagiarismCase.verdictBy = :verdictBy,
+                plagiarismCase.lastModifiedDate = :lastModifiedDate,
+                plagiarismCase.lastModifiedBy = :lastModifiedBy
+            WHERE plagiarismCase.id = :plagiarismCaseId
+                AND plagiarismCase.verdict IS NULL
+                AND EXISTS (
+                    SELECT post.id
+                    FROM Post post
+                    WHERE post.plagiarismCase.id = plagiarismCase.id
+                )
+            """)
+    int setVerdictIfAbsent(@Param("plagiarismCaseId") long plagiarismCaseId, @Param("verdict") PlagiarismVerdict verdict, @Param("verdictMessage") String verdictMessage,
+            @Param("verdictPointDeduction") int verdictPointDeduction, @Param("verdictDate") ZonedDateTime verdictDate, @Param("verdictBy") User verdictBy,
+            @Param("lastModifiedDate") Instant lastModifiedDate, @Param("lastModifiedBy") String lastModifiedBy);
 }
