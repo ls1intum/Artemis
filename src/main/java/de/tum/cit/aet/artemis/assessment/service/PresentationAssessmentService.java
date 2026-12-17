@@ -450,7 +450,10 @@ public class PresentationAssessmentService {
                 () -> new BadRequestAlertException("The assessor must be at least a tutor in the course", PresentationAssessmentInstance.ENTITY_NAME, "assessorNotInCourse"));
     }
 
-    /** Whether the request grades the presentation with the result of its grading method; results of another method are rejected when the data is applied. */
+    /**
+     * Whether the request grades the presentation with the result of its grading method; results of another method are rejected when the data is applied.
+     * The instance dialog counts the same in hasResultOf.
+     */
     private static boolean hasResult(PresentationGradingMethod gradingMethod, @Nullable Boolean passed, @Nullable Double resultPoints, @Nullable RubricGrade grade) {
         return switch (gradingMethod) {
             case PASS_FAIL -> passed != null;
@@ -505,6 +508,10 @@ public class PresentationAssessmentService {
             @Nullable RubricGrade grade) {
         if (dto.presentationDate().toLocalDate().isBefore(EARLIEST_PRESENTATION_DATE)) {
             throw new BadRequestAlertException("The presentation date cannot be before 1970-01-01", PresentationAssessmentInstance.ENTITY_NAME, "presentationDateBeforeUnixEpoch");
+        }
+        if (dto.presentationDate().isAfter(ZonedDateTime.now()) && hasResult(assessment.getGradingMethod(), dto.passed(), dto.resultPoints(), grade)) {
+            throw new BadRequestAlertException("A presentation can only be assessed once it has taken place", PresentationAssessmentInstance.ENTITY_NAME,
+                    "assessedBeforePresentation");
         }
         applyResult(assessment, instance, dto, grade);
         instance.setPresentationDate(dto.presentationDate());
