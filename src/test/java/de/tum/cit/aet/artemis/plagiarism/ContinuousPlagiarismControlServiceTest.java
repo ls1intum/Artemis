@@ -6,6 +6,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -15,6 +16,7 @@ import static org.mockito.Mockito.when;
 
 import java.io.IOException;
 import java.time.ZonedDateTime;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -34,6 +36,7 @@ import de.tum.cit.aet.artemis.core.service.featureusage.FeatureUsageCollector;
 import de.tum.cit.aet.artemis.core.service.featureusage.UserFeature;
 import de.tum.cit.aet.artemis.course.domain.Course;
 import de.tum.cit.aet.artemis.exercise.domain.Exercise;
+import de.tum.cit.aet.artemis.exercise.domain.ExerciseMode;
 import de.tum.cit.aet.artemis.exercise.domain.participation.StudentParticipation;
 import de.tum.cit.aet.artemis.exercise.repository.ExerciseTestRepository;
 import de.tum.cit.aet.artemis.exercise.repository.PlagiarismDetectionConfigRepository;
@@ -48,7 +51,6 @@ import de.tum.cit.aet.artemis.plagiarism.domain.PlagiarismSubmission;
 import de.tum.cit.aet.artemis.plagiarism.exception.ProgrammingLanguageNotSupportedForPlagiarismDetectionException;
 import de.tum.cit.aet.artemis.plagiarism.repository.PlagiarismCaseRepository;
 import de.tum.cit.aet.artemis.plagiarism.repository.PlagiarismComparisonRepository;
-import de.tum.cit.aet.artemis.plagiarism.repository.PlagiarismResultRepository;
 import de.tum.cit.aet.artemis.plagiarism.service.ContinuousPlagiarismControlService;
 import de.tum.cit.aet.artemis.plagiarism.service.PlagiarismCaseService;
 import de.tum.cit.aet.artemis.plagiarism.service.PlagiarismDetectionService;
@@ -72,8 +74,6 @@ class ContinuousPlagiarismControlServiceTest {
 
     private final PlagiarismPostService plagiarismPostService = mock();
 
-    private final PlagiarismResultRepository plagiarismResultRepository = mock();
-
     private final UserTestRepository userRepository = mock();
 
     private final PlagiarismDetectionConfigRepository plagiarismDetectionConfigRepository = mock();
@@ -81,8 +81,8 @@ class ContinuousPlagiarismControlServiceTest {
     private final FeatureUsageCollector featureUsageCollector = mock();
 
     private final ContinuousPlagiarismControlService service = new ContinuousPlagiarismControlService(exerciseRepository, plagiarismDetectionConfigRepository,
-            plagiarismChecksService, plagiarismComparisonRepository, plagiarismCaseService, plagiarismCaseRepository, plagiarismPostService, plagiarismResultRepository,
-            userRepository, Optional.of(featureUsageCollector));
+            plagiarismChecksService, plagiarismComparisonRepository, plagiarismCaseService, plagiarismCaseRepository, plagiarismPostService, userRepository,
+            Optional.of(featureUsageCollector));
 
     /**
      * The control only runs for a course that has an instructor to act on the findings, so every test that expects a
@@ -135,7 +135,6 @@ class ContinuousPlagiarismControlServiceTest {
         // then
         verify(plagiarismChecksService).checkTextExercise(textExercise);
         verify(plagiarismChecksService).checkProgrammingExercise(programmingExercise);
-        verifyNoInteractions(plagiarismResultRepository);
     }
 
     @Test
@@ -186,7 +185,7 @@ class ContinuousPlagiarismControlServiceTest {
             // the code of conduct is served from public/documents, a link to /content/documents answers 404
             assertThat(post.getContent()).as("the post links the served code of conduct").contains("href=\"/public/documents/student-code-of-conduct.pdf\"");
         });
-        verifyNoMoreInteractions(plagiarismComparisonRepository, plagiarismCaseService, plagiarismPostService, plagiarismResultRepository);
+        verifyNoMoreInteractions(plagiarismComparisonRepository, plagiarismCaseService, plagiarismPostService);
     }
 
     @Test
@@ -240,7 +239,7 @@ class ContinuousPlagiarismControlServiceTest {
 
         // then
         verify(plagiarismCaseRepository).delete(plagiarismCase);
-        verifyNoMoreInteractions(plagiarismComparisonRepository, plagiarismCaseService, plagiarismPostService, plagiarismResultRepository);
+        verifyNoMoreInteractions(plagiarismComparisonRepository, plagiarismCaseService, plagiarismPostService);
     }
 
     @Test
@@ -257,7 +256,7 @@ class ContinuousPlagiarismControlServiceTest {
         service.executeChecks();
 
         // then
-        verifyNoInteractions(plagiarismChecksService, plagiarismComparisonRepository, plagiarismCaseService, plagiarismResultRepository);
+        verifyNoInteractions(plagiarismChecksService, plagiarismComparisonRepository, plagiarismCaseService);
     }
 
     @Test
@@ -274,7 +273,7 @@ class ContinuousPlagiarismControlServiceTest {
         service.executeChecks();
 
         // then
-        verifyNoInteractions(plagiarismChecksService, plagiarismComparisonRepository, plagiarismCaseService, plagiarismResultRepository);
+        verifyNoInteractions(plagiarismChecksService, plagiarismComparisonRepository, plagiarismCaseService);
     }
 
     @Test
@@ -286,9 +285,9 @@ class ContinuousPlagiarismControlServiceTest {
         when(exerciseRepository.findAllExercisesWithDueDateOnOrAfterYesterdayAndContinuousPlagiarismControlEnabledIsTrue()).thenReturn(Set.of(textExercise));
         when(plagiarismChecksService.checkTextExercise(textExercise)).thenThrow(new NullPointerException("null"));
 
-        // then
+        // then: the failed check leaves the cases as the last successful check left them
         assertThatNoException().isThrownBy(service::executeChecks);
-        verify(plagiarismResultRepository).deletePlagiarismResultsByExerciseId(123L);
+        verifyNoInteractions(plagiarismCaseRepository, plagiarismCaseService, plagiarismComparisonRepository, plagiarismPostService);
     }
 
     @Test
@@ -302,7 +301,7 @@ class ContinuousPlagiarismControlServiceTest {
 
         // then
         assertThatNoException().isThrownBy(service::executeChecks);
-        verify(plagiarismResultRepository).deletePlagiarismResultsByExerciseId(101L);
+        verifyNoInteractions(plagiarismCaseRepository, plagiarismCaseService, plagiarismComparisonRepository, plagiarismPostService);
     }
 
     /**
@@ -339,6 +338,91 @@ class ContinuousPlagiarismControlServiceTest {
 
         verify(featureUsageCollector).recordUsage(eq(FeatureKind.BACKGROUND), eq("plagiarism"), eq("continuous-plagiarism-control/modeling"),
                 eq(UserFeature.CONTINUOUS_PLAGIARISM_CONTROL), eq(FeatureInteraction.ACTION), eq(Role.ANONYMOUS), eq(false), anyLong());
+    }
+
+    /**
+     * A team submission names its team, not a student, so no plagiarism case could be created for it. Before, the lookup
+     * of a user with the team's short name threw outside the silenced check and ended the whole run.
+     */
+    @Test
+    void shouldSkipTeamExercises() {
+        var teamExercise = new TextExercise();
+        teamExercise.setCourse(new Course());
+        teamExercise.setId(201L);
+        teamExercise.setMode(ExerciseMode.TEAM);
+        when(exerciseRepository.findAllExercisesWithDueDateOnOrAfterYesterdayAndContinuousPlagiarismControlEnabledIsTrue()).thenReturn(Set.of(teamExercise));
+
+        service.executeChecks();
+
+        verifyNoInteractions(plagiarismChecksService, plagiarismComparisonRepository, plagiarismCaseService, plagiarismCaseRepository, plagiarismPostService,
+                featureUsageCollector);
+    }
+
+    @Test
+    void shouldContinueWithTheNextExerciseWhenUpdatingTheCasesOfOneFails() {
+        var failingExercise = createTextExerciseWithComparison(301L, 31);
+        var nextExercise = createTextExerciseWithComparison(302L, 32);
+        // ordered, so that the failing exercise is handled first
+        var exercises = new LinkedHashSet<Exercise>(List.of(failingExercise, nextExercise));
+        when(exerciseRepository.findAllExercisesWithDueDateOnOrAfterYesterdayAndContinuousPlagiarismControlEnabledIsTrue()).thenReturn(exercises);
+        when(plagiarismCaseService.createOrAddToPlagiarismCaseForStudent(any(), any(), anyBoolean())).thenThrow(new IllegalStateException("no such user"))
+                .thenReturn(createPlagiarismCase(nextExercise), createPlagiarismCase(nextExercise));
+
+        assertThatNoException().isThrownBy(service::executeChecks);
+
+        verify(plagiarismChecksService).checkTextExercise(failingExercise);
+        verify(plagiarismChecksService).checkTextExercise(nextExercise);
+        verify(plagiarismComparisonRepository).updatePlagiarismComparisonStatus(32L, PlagiarismStatus.CONFIRMED);
+        // the failed case update is reported as a failed run, the next exercise as a successful one
+        verify(featureUsageCollector).recordUsage(eq(FeatureKind.BACKGROUND), eq("plagiarism"), eq("continuous-plagiarism-control/text"),
+                eq(UserFeature.CONTINUOUS_PLAGIARISM_CONTROL), eq(FeatureInteraction.ACTION), eq(Role.ANONYMOUS), eq(true), anyLong());
+        verify(featureUsageCollector).recordUsage(eq(FeatureKind.BACKGROUND), eq("plagiarism"), eq("continuous-plagiarism-control/text"),
+                eq(UserFeature.CONTINUOUS_PLAGIARISM_CONTROL), eq(FeatureInteraction.ACTION), eq(Role.ANONYMOUS), eq(false), anyLong());
+    }
+
+    @Test
+    void shouldContinueWithTheNextExerciseWhenResolvingTheAuthorFails() {
+        var failingExercise = createTextExerciseWithComparison(401L, 41);
+        var nextExercise = createTextExerciseWithComparison(402L, 42);
+        var exercises = new LinkedHashSet<Exercise>(List.of(failingExercise, nextExercise));
+        when(exerciseRepository.findAllExercisesWithDueDateOnOrAfterYesterdayAndContinuousPlagiarismControlEnabledIsTrue()).thenReturn(exercises);
+        when(userRepository.getInstructors(any())).thenThrow(new IllegalStateException("database unavailable")).thenReturn(Set.of(createUser(7L)));
+        when(plagiarismCaseService.createOrAddToPlagiarismCaseForStudent(any(), any(), anyBoolean())).thenReturn(createPlagiarismCase(nextExercise),
+                createPlagiarismCase(nextExercise));
+
+        assertThatNoException().isThrownBy(service::executeChecks);
+
+        verify(plagiarismChecksService, times(0)).checkTextExercise(failingExercise);
+        verify(plagiarismChecksService).checkTextExercise(nextExercise);
+    }
+
+    @Test
+    void shouldContinueWithTheNextExerciseWhenRecordingTheUsageFails() {
+        var firstExercise = createTextExerciseWithComparison(501L, 51);
+        var nextExercise = createTextExerciseWithComparison(502L, 52);
+        var exercises = new LinkedHashSet<Exercise>(List.of(firstExercise, nextExercise));
+        when(exerciseRepository.findAllExercisesWithDueDateOnOrAfterYesterdayAndContinuousPlagiarismControlEnabledIsTrue()).thenReturn(exercises);
+        when(plagiarismCaseService.createOrAddToPlagiarismCaseForStudent(any(), any(), anyBoolean())).thenReturn(createPlagiarismCase(firstExercise),
+                createPlagiarismCase(firstExercise), createPlagiarismCase(nextExercise), createPlagiarismCase(nextExercise));
+        doThrow(new IllegalStateException("telemetry unavailable")).doNothing().when(featureUsageCollector).recordUsage(any(), any(), any(), any(), any(), any(), anyBoolean(),
+                anyLong());
+
+        assertThatNoException().isThrownBy(service::executeChecks);
+
+        verify(plagiarismComparisonRepository).updatePlagiarismComparisonStatus(51L, PlagiarismStatus.CONFIRMED);
+        verify(plagiarismComparisonRepository).updatePlagiarismComparisonStatus(52L, PlagiarismStatus.CONFIRMED);
+    }
+
+    private TextExercise createTextExerciseWithComparison(long exerciseId, long comparisonId) {
+        var exercise = new TextExercise();
+        exercise.setId(exerciseId);
+        var course = new Course();
+        course.setId(42L);
+        exercise.setCourse(course);
+        var result = new PlagiarismResult();
+        result.setComparisons(Set.of(createPlagiarismComparison(comparisonId, 1, 2)));
+        when(plagiarismChecksService.checkTextExercise(exercise)).thenReturn(result);
+        return exercise;
     }
 
     private static User createUser(long id) {

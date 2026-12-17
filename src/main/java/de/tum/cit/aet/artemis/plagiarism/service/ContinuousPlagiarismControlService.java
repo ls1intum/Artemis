@@ -41,7 +41,6 @@ import de.tum.cit.aet.artemis.plagiarism.domain.PlagiarismStatus;
 import de.tum.cit.aet.artemis.plagiarism.domain.PlagiarismSubmissionElement;
 import de.tum.cit.aet.artemis.plagiarism.repository.PlagiarismCaseRepository;
 import de.tum.cit.aet.artemis.plagiarism.repository.PlagiarismComparisonRepository;
-import de.tum.cit.aet.artemis.plagiarism.repository.PlagiarismResultRepository;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
 import de.tum.cit.aet.artemis.text.domain.TextExercise;
 
@@ -75,8 +74,6 @@ public class ContinuousPlagiarismControlService {
 
     private final PlagiarismPostService plagiarismPostService;
 
-    private final PlagiarismResultRepository plagiarismResultRepository;
-
     private final UserRepository userRepository;
 
     /**
@@ -86,8 +83,8 @@ public class ContinuousPlagiarismControlService {
 
     public ContinuousPlagiarismControlService(ExerciseRepository exerciseRepository, PlagiarismDetectionConfigRepository plagiarismDetectionConfigRepository,
             PlagiarismDetectionService plagiarismDetectionService, PlagiarismComparisonRepository plagiarismComparisonRepository, PlagiarismCaseService plagiarismCaseService,
-            PlagiarismCaseRepository plagiarismCaseRepository, PlagiarismPostService plagiarismPostService, PlagiarismResultRepository plagiarismResultRepository,
-            UserRepository userRepository, Optional<FeatureUsageCollector> featureUsageCollector) {
+            PlagiarismCaseRepository plagiarismCaseRepository, PlagiarismPostService plagiarismPostService, UserRepository userRepository,
+            Optional<FeatureUsageCollector> featureUsageCollector) {
         this.exerciseRepository = exerciseRepository;
         this.plagiarismDetectionConfigRepository = plagiarismDetectionConfigRepository;
         this.plagiarismDetectionService = plagiarismDetectionService;
@@ -95,7 +92,6 @@ public class ContinuousPlagiarismControlService {
         this.plagiarismCaseService = plagiarismCaseService;
         this.plagiarismCaseRepository = plagiarismCaseRepository;
         this.plagiarismPostService = plagiarismPostService;
-        this.plagiarismResultRepository = plagiarismResultRepository;
         this.userRepository = userRepository;
         this.featureUsageCollector = featureUsageCollector;
     }
@@ -111,32 +107,61 @@ public class ContinuousPlagiarismControlService {
         plagiarismDetectionConfigRepository.attachTo(exercises);
         log.info("Starting scheduled continuous plagiarism control for {} exercises: {}", exercises.size(), exercises.stream().map(Exercise::getId).toList());
         exercises.stream().filter(isBeforeDueDateOrAfterWithPostDueDateChecksEnabled).forEach(exercise -> {
-            // A check whose findings nobody can act on and whose plagiarism case nobody can be named as the sender of
-            // is not worth running, so a course without an instructor is skipped before the expensive part starts.
-            var author = findPostAuthor(exercise);
-            if (author.isEmpty()) {
-                log.warn("Skipping continuous plagiarism control, no course instructor could be resolved to act on the findings: exerciseId={}, type={}.", exercise.getId(),
-                        exercise.getExerciseType());
-                return;
+            // One exercise that cannot be handled must not cost the other exercises of the run their check
+            try {
+                executeChecksAndUpdatePlagiarismCases(exercise);
             }
-
-            log.info("Started continuous plagiarism control for exercise: exerciseId={}, type={}.", exercise.getId(), exercise.getExerciseType());
-            final long startTime = System.nanoTime();
-
-            var outcome = executeChecksForExerciseSilencingExceptions(exercise);
-            updatePlagiarismCases(outcome.result(), exercise, author.get());
-
-            log.info("Finished continuous plagiarism control for exercise: exerciseId={}, elapsed={}.", exercise.getId(), TimeLogUtil.formatDurationFrom(startTime));
-
-            // Nothing else makes this job visible: it is purely scheduled, so without this the admin page cannot tell a
-            // deployment that relies on continuous plagiarism control from one where nobody ever switched it on. A check
-            // that threw is reported as a failure even though the exception was silenced to keep the run going, because
-            // otherwise the error rate of this feature would be zero by construction and a broken JPlag setup would show
-            // up as healthy usage.
-            recordUsage(exercise, (System.nanoTime() - startTime) / 1_000_000, outcome.failed());
+            catch (Exception e) {
+                log.error("Continuous plagiarism control failed for exercise, continuing with the next one: exerciseId={}, type={}.", exercise.getId(), exercise.getExerciseType(),
+                        e);
+            }
         });
 
         log.debug("Continuous plagiarism control done.");
+    }
+
+    private void executeChecksAndUpdatePlagiarismCases(Exercise exercise) {
+        // Plagiarism cases belong to a single student, and a team submission names its team instead, so neither a case nor
+        // a notification could be created for its findings. Manual checks refuse confirming team comparisons for the same reason.
+        if (exercise.isTeamMode()) {
+            log.info("Skipping continuous plagiarism control for a team exercise, plagiarism cases exist only for individual exercises: exerciseId={}, type={}.", exercise.getId(),
+                    exercise.getExerciseType());
+            return;
+        }
+
+        // A check whose findings nobody can act on and whose plagiarism case nobody can be named as the sender of
+        // is not worth running, so a course without an instructor is skipped before the expensive part starts.
+        var author = findPostAuthor(exercise);
+        if (author.isEmpty()) {
+            log.warn("Skipping continuous plagiarism control, no course instructor could be resolved to act on the findings: exerciseId={}, type={}.", exercise.getId(),
+                    exercise.getExerciseType());
+            return;
+        }
+
+        log.info("Started continuous plagiarism control for exercise: exerciseId={}, type={}.", exercise.getId(), exercise.getExerciseType());
+        final long startTime = System.nanoTime();
+
+        var outcome = executeChecksForExerciseSilencingExceptions(exercise);
+        var failed = outcome.failed();
+        // A failed check says nothing about the current similarity, so the cases stay as the last successful check left them
+        if (!failed) {
+            try {
+                updatePlagiarismCases(outcome.result(), exercise, author.get());
+            }
+            catch (Exception e) {
+                log.error("Cannot update the plagiarism cases of continuous plagiarism control: exerciseId={}, type={}.", exercise.getId(), exercise.getExerciseType(), e);
+                failed = true;
+            }
+        }
+
+        log.info("Finished continuous plagiarism control for exercise: exerciseId={}, elapsed={}.", exercise.getId(), TimeLogUtil.formatDurationFrom(startTime));
+
+        // Nothing else makes this job visible: it is purely scheduled, so without this the admin page cannot tell a
+        // deployment that relies on continuous plagiarism control from one where nobody ever switched it on. A check
+        // that threw is reported as a failure even though the exception was silenced to keep the run going, because
+        // otherwise the error rate of this feature would be zero by construction and a broken JPlag setup would show
+        // up as healthy usage.
+        recordUsage(exercise, (System.nanoTime() - startTime) / 1_000_000, failed);
     }
 
     private void recordUsage(Exercise exercise, long durationMs, boolean failed) {
@@ -147,7 +172,8 @@ public class ContinuousPlagiarismControlService {
 
     /**
      * Performs plagiarism checks on the given exercise.
-     * In case any exception is thrown, the method catches it, logs it and removes any plagiarism results associated with the exercise.
+     * In case any exception is thrown, the method catches and logs it. The previous plagiarism result is kept: a check fails
+     * before it stores a new result, and deleting the previous one would take the comparisons of all existing cases with it.
      *
      * @param exercise the exercise to perform plagiarism checks on
      * @return the result of the checks and whether they failed. The absence of a result is deliberately not the same thing
@@ -167,9 +193,6 @@ public class ContinuousPlagiarismControlService {
             else {
                 log.error("Cannot check plagiarism due to an unknown error: exerciseId={}, type={}, error={}.", exercise.getId(), exercise.getExerciseType(), e.getMessage(), e);
             }
-
-            // Clean up partial or stale plagiarism results
-            plagiarismResultRepository.deletePlagiarismResultsByExerciseId(exercise.getId());
 
             return new CheckOutcome(null, true);
         }
