@@ -288,6 +288,19 @@ class PolicyDocumentsTest {
         assertThat(PolicyDocuments.validate(fullDocument())).isEmpty();
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = { "true", "False", "yes", "off", "null", "123", "0x1F", "1e3" })
+    void refusesALanguageConfigurationThatYamlDoesNotReadAsAName(String language) {
+        SandboxPolicyDocumentDTO base = fullDocument();
+        SandboxPolicyDocumentDTO document = new SandboxPolicyDocumentDTO(base.policyPath(), language, base.supervisedPackage(), base.mainClass(), base.testClasses(), base.files(),
+                base.network(), base.commands(), base.threads(), base.packages(), base.timeouts());
+
+        // Written without quotes, the value would be read back as a boolean, a number or nothing, and the saved policy would be read-only.
+        assertThat(PolicyDocuments.validate(document)).anySatisfy(problem -> assertThat(problem).contains("programming language configuration " + language));
+        assertThat(PolicyDocuments.validate(new SandboxPolicyDocumentDTO(base.policyPath(), "FUTURE_LANGUAGE_2", base.supervisedPackage(), base.mainClass(), base.testClasses(),
+                base.files(), base.network(), base.commands(), base.threads(), base.packages(), base.timeouts()))).isEmpty();
+    }
+
     @Test
     void acceptsAThreadCountOfZeroLikeTheSchemaOfAres() {
         SandboxPolicyDocumentDTO base = fullDocument();

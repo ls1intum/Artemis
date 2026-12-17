@@ -100,10 +100,11 @@ final class RestorationKeys {
      * and no type of the package has the name: a package of the JDK provides its public types, and a static import of a type of the JDK or of the repository
      * its static member types, also inherited ones, named by the type that declares them.
      *
+     * @param unknownMembers collects a type of the repository whose member types a static import provides but are unknown
      * @return the only type of the name; empty if an import provides types that are unknown, e.g. a package of a library, or if no type or several have the
      *         name
      */
-    private static Optional<String> throughImports(String simpleName, List<String> wildcardImports, RepositoryNames names) {
+    private static Optional<String> throughImports(String simpleName, List<String> wildcardImports, RepositoryNames names, Set<String> unknownMembers) {
         Set<String> candidates = new LinkedHashSet<>();
         JdkTypes.inJavaLang(simpleName).ifPresent(candidates::add);
         for (String imported : wildcardImports) {
@@ -112,6 +113,8 @@ final class RestorationKeys {
                 if (names.isTopLevelType(type)) {
                     Optional<Set<String>> provided = names.staticallyImported(type, simpleName);
                     if (provided.isEmpty()) {
+                        // The member types of the type are unknown, so the name is the same only through the same supertypes of that type.
+                        unknownMembers.add(type);
                         return Optional.empty();
                     }
                     candidates.addAll(provided.get());
@@ -230,7 +233,7 @@ final class RestorationKeys {
                 // A bound in the header of a top-level type has no member type in scope.
                 boolean memberType = type.group("header") == null && names.isMemberType(firstName);
                 Optional<String> resolved = memberType ? names.memberType(firstName)
-                        : names.packageType(firstName).or(() -> throughImports(firstName, signature.wildcardImports(), names));
+                        : names.packageType(firstName).or(() -> throughImports(firstName, signature.wildcardImports(), names, unknownMembers));
                 unknown |= resolved.isEmpty();
                 if (memberType && resolved.isEmpty()) {
                     unknownMembers.add(names.enclosingType());

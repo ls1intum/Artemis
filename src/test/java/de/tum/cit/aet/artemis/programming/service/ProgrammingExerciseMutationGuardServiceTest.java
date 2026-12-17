@@ -46,13 +46,14 @@ class ProgrammingExerciseMutationGuardServiceTest {
         try (var _ = guard.claimExternalMutation(1L)) {
             try (var _ = guard.claimExternalMutation(1L)) {
                 guard.afterExternalMutation(1L, () -> events.add("action"));
-                // A lease of another exercise does not hold the action back.
+                // A lease of another exercise does not hold the action back, and running it keeps the leases of this exercise tracked.
                 guard.afterExternalMutation(2L, () -> events.add("other action"));
+                guard.afterExternalMutation(1L, () -> events.add("second action"));
             }
             assertThat(events).containsExactly("other action", "released second");
         }
 
-        assertThat(events).containsExactly("other action", "released second", "released first", "action");
+        assertThat(events).containsExactly("other action", "released second", "released first", "action", "second action");
         // Once released, an action runs right away.
         guard.afterExternalMutation(1L, () -> events.add("later action"));
         assertThat(events).last().isEqualTo("later action");
