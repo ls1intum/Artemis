@@ -644,6 +644,13 @@ describe('SandboxPolicyEditorComponent', () => {
         expect(comp.banner()?.kind).toBe('outcomeUnknown');
         expect(comp.editingDisabled()).toBe(true);
 
+        // Neither does a refusal before that comparison, e.g. because the course ended.
+        api.savePolicies.mockReturnValueOnce(throwError(() => new HttpErrorResponse({ status: 403, error: { message: 'error.courseEnded' } })));
+        element('sandbox-banner-retry')!.click();
+        expect(sent()).toBe(first);
+        expect(comp.banner()?.kind).toBe('outcomeUnknown');
+        expect(comp.editingDisabled()).toBe(true);
+
         // The server answers the repeat of a committed save with its commit.
         answerSaves();
         element('sandbox-banner-retry')!.click();
@@ -652,7 +659,7 @@ describe('SandboxPolicyEditorComponent', () => {
         expect(comp.editingDisabled()).toBe(false);
     });
 
-    it('reads the current policies when the policies changed since a save whose answer was lost, and unlocks the changes when the server refuses its repeat', () => {
+    it('reads the current policies when the policies changed since a save whose answer was lost, and also when the server refuses its repeat as invalid', () => {
         create();
         editFirstPolicy();
         api.savePolicies.mockReturnValueOnce(throwError(() => new HttpErrorResponse({ status: 0 })));
@@ -666,14 +673,15 @@ describe('SandboxPolicyEditorComponent', () => {
         expect(comp.loaded()?.baseCommitHash).toBe('d'.repeat(40));
         expect(comp.editingDisabled()).toBe(false);
 
-        // A repeat that the server refuses as such was not committed the first time either, so the changes stay unsaved and editable.
+        // A repeat that the server refuses as invalid can never settle the save, so the editor reads the current policies, which contain it if it was committed.
         editFirstPolicy();
         api.savePolicies.mockReturnValueOnce(throwError(() => new HttpErrorResponse({ status: 0 })));
         handlers.save();
+        api.getPolicies.mockReturnValue(of(loaded('e'.repeat(40))));
         api.savePolicies.mockReturnValueOnce(throwError(() => new HttpErrorResponse({ status: 400, error: { message: 'error.sandboxPolicyStale' } })));
         handlers.retrySave();
-        expect(comp.banner()).toEqual({ kind: 'failed', message: 'error.sandboxPolicyStale' });
-        expect(comp.totalChanges()).toBeGreaterThan(0);
+        expect(comp.banner()).toEqual({ kind: 'info', text: 'artemisApp.sandbox.editor.banner.unknownRefused' });
+        expect(comp.loaded()?.baseCommitHash).toBe('e'.repeat(40));
         expect(comp.editingDisabled()).toBe(false);
     });
 

@@ -648,14 +648,16 @@ export class SandboxPolicyEditorComponent {
                         this.undetermined.set(undefined);
                         this.banner.set({ kind: 'info', text: this.translateService.instant(`${PREFIX}.banner.unknownConflict`) });
                         this.retryLoad();
-                    } else if (undetermined && (error.status === 409 || error.status >= 500)) {
-                        // Another conflict, e.g. a save of the exercise that runs at the same time, or a server failure, e.g. a failed push, may happen before the
-                        // server compares the request with the saved one, so it settles nothing and the editor keeps the request.
-                        this.banner.set({ kind: 'outcomeUnknown', retryError: this.errorMessage(error) });
-                    } else if (undetermined) {
-                        // The server refused the repeated request as invalid, so the lost save was not committed either: the changes stay unsaved and editable.
+                    } else if (undetermined && error.status === 400) {
+                        // The server refused the repeated request as invalid, so it can never settle the lost save. The editor reads the current policies, which
+                        // contain the save if it was committed, so further changes are based on the latest commit and cannot conflict with it.
                         this.undetermined.set(undefined);
-                        this.banner.set({ kind: 'failed', message: this.errorMessage(error) });
+                        this.banner.set({ kind: 'info', text: this.translateService.instant(`${PREFIX}.banner.unknownRefused`, { reason: this.errorMessage(error) }) });
+                        this.retryLoad();
+                    } else if (undetermined) {
+                        // Any other failure, e.g. a conflict with a save of the exercise, a failed push or a course that ended, may happen before the server compares
+                        // the request with the saved one, so it settles nothing: the editor keeps the request and the editing lock for the next Retry.
+                        this.banner.set({ kind: 'outcomeUnknown', retryError: this.errorMessage(error) });
                     } else if (this.unprocessed()) {
                         // A retry of a save whose processing failed: the change stays committed, so the banner keeps saying so and shows why the retry failed.
                         this.banner.set({ kind: 'processingFailed', retryError: this.errorMessage(error) });
