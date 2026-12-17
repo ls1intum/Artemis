@@ -537,8 +537,8 @@ class SandboxPolicySuggestionLoopServiceTest {
         theSuggestionsAre(suggestion(PolicySuggestionState.SUCCEEDED, 1, change()));
         when(policyService.saveAtUnchangedHead(eq(exercise), any(), eq(user))).thenReturn(SAVED);
         when(inputService.solutionBlocksNothingAt(exercise, SAVED)).thenReturn(true);
-        // Another instructor pushed after the saved change, so its clean builds say nothing about the head.
-        when(inputService.testsHeadCommit(exercise)).thenReturn(Optional.of("d".repeat(40)));
+        // Another instructor pushed after the saved change was processed, while its builds ran, so its clean builds say nothing about the head.
+        when(inputService.testsHeadCommit(exercise)).thenReturn(Optional.of(SAVED), Optional.of("d".repeat(40)));
 
         SandboxPolicySuggestionLoopDTO loop = service(Runnable::run).start(exercise, COURSE_ID, user, 3);
 
