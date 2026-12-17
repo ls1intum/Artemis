@@ -255,7 +255,8 @@ class TestRepositoryCheckoutTest {
         Map<String, String> second = new HashMap<>(others);
         second.putAll(Map.of("test/de/example/SortingTest.java", test, "test/de/example/Holder.java", holder.formatted("Second")));
         Map<String, String> reordered = new HashMap<>(first);
-        reordered.put("test/de/example/Holder.java", "package de.example;\n\nclass Holder {\n    static class Other {\n    }\n\n    static class Outer extends First {\n    }\n}\n");
+        reordered.put("test/de/example/Holder.java",
+                "package de.example;\n\nclass Holder {\n    static class Other {\n    }\n\n    static class Outer extends First {\n    }\n}\n");
 
         Set<String> firstKeys = TestRepositoryFiles.annotationStates(first).keySet();
 
