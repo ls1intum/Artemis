@@ -484,6 +484,7 @@ model/sorting-order.ts
 model/status.ts
 model/step-output.ts
 model/student-export.ts
+model/student-presentation-assessment.ts
 model/student-quiz-participation-with-questions.ts
 model/student-quiz-participation-with-solutions.ts
 model/student-quiz-participation-without-questions.ts
