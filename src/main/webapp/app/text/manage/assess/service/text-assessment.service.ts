@@ -27,7 +27,6 @@ import type { TextBlock as TextBlockRequest } from 'app/openapi/model/text-block
 import type { TextComplaintResponseRequest } from 'app/openapi/model/text-complaint-response-request';
 import type { TextExampleResult } from 'app/openapi/model/text-example-result';
 import type { TextParticipation } from 'app/openapi/model/text-participation';
-import { VisibilityValues } from 'app/openapi/model/visibility';
 
 /**
  * Saves and loads text assessments through the generated client. It stays because the editors read class instances whose
@@ -241,14 +240,10 @@ function toTextAssessment(feedbacks: Feedback[], textBlocks: TextBlock[], assess
     return { feedbacks: feedbacks.map(toTextFeedbackRequest), textBlocks: textBlocks.map(toTextBlockRequest), assessmentNote };
 }
 
-/**
- * Picks the feedback fields the server reads. The shared mapper leaves out the severity and the visibility, but the server
- * writes both back. The client model does not declare the visibility; feedback loaded from the server carries it.
- */
+/** Picks the feedback fields the server reads. The shared mapper leaves out the severity, but the server writes it back. */
 function toTextFeedbackRequest(feedback: Feedback): FeedbackRequest {
     const request = toFeedbackRequest(feedback);
     request.severity = feedback.severity;
-    request.visibility = 'visibility' in feedback ? VisibilityValues.find((visibility) => visibility === feedback.visibility) : undefined;
     return request;
 }
 
