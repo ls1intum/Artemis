@@ -45,6 +45,9 @@ public final class AresAgentDetection {
     /** A compound assignment other than {@code +=} right after a name, e.g. {@code -=} or {@code ?=}, which may remove or replace what the name holds. */
     private static final Pattern REMOVES_VALUE = Pattern.compile("\\s*+(?:[-*/%&|^?]|\\*\\*|<<|>>>?)=(?!=)");
 
+    /** Anything after a name that may change its value, see {@link #TAKES_VALUE} and {@link #REMOVES_VALUE}. */
+    private static final Pattern CHANGES_VALUE = Pattern.compile("(?:" + TAKES_VALUE.pattern() + ")|(?:" + REMOVES_VALUE.pattern() + ")");
+
     /** The accesses that take the file of a file collection, e.g. {@code .singleFile.absolutePath}, and nothing else. */
     private static final String FILE_ACCESSES = "(?:\\s*+\\.\\s*+(?:singleFile|asPath|absolutePath|path|asFile|get(?:SingleFile|AsPath|AbsolutePath|Path|AsFile)?\\s*+\\(\\s*+\\)))*+";
 
@@ -72,9 +75,6 @@ public final class AresAgentDetection {
 
     /** An interpolation in a Gradle or Maven string, e.g. {@code ${agentJar.singleFile}} or {@code $agentJar}, also one that is not closed. */
     private static final Pattern INTERPOLATION = Pattern.compile("\\$\\{[^}'\"\\n]*+}?|\\$[A-Za-z_]\\w*+");
-
-    /** The last characters of a line after which a Gradle statement continues on the next line. */
-    private static final String CONTINUING_ENDS = "=(,.+:";
 
     /** Ares at the start of a word of a file name, e.g. in {@code ares-agent.jar}, but not in {@code shares.jar}. */
     private static final Pattern ARES_IN_FILE_NAME = Pattern.compile("(?<![a-z])ares");
@@ -412,8 +412,8 @@ public final class AresAgentDetection {
             if (++occurrences > MAX_GRADLE_STATEMENTS) {
                 return false;
             }
-            Matcher assignment = TAKES_VALUE.matcher(statementAfter(code, identifier.end()));
-            if (!assignment.lookingAt() || EMPTY_COLLECTION.matcher(statementAfter(code, identifier.end())).matches()) {
+            Matcher assignment = TAKES_VALUE.matcher(GradleStatements.after(code, identifier.end()));
+            if (!assignment.lookingAt() || EMPTY_COLLECTION.matcher(GradleStatements.after(code, identifier.end())).matches()) {
                 continue;
             }
             // Only a setup that certainly runs counts: in the body of the class itself, e.g. a field initializer, or on the top level of the build file for
@@ -730,7 +730,7 @@ public final class AresAgentDetection {
         // The provider class that the only assignment to a name gives a new instance of, by the name; empty if the name is assigned more than once.
         Map<String, Optional<String>> instantiatedByTheOnlyAssignment = new HashMap<>();
         for (MatchResult assignment : assignments) {
-            Optional<String> instantiated = providerOf(statementAfter(code, assignment.end()).strip(), providers, Map.of());
+            Optional<String> instantiated = providerOf(GradleStatements.after(code, assignment.end()).strip(), providers, Map.of());
             instantiatedByTheOnlyAssignment.merge(assignment.group(1), instantiated, (previous, current) -> Optional.empty());
         }
         instantiatedByTheOnlyAssignment.forEach((name, provider) -> provider.ifPresent(type -> holders.get(type).add(name)));
@@ -745,7 +745,7 @@ public final class AresAgentDetection {
      *         arguments, e.g. a {@code .replace('ares', 'jacoco')} after many spaces, is unknown
      */
     private static int endOfArguments(String code, boolean[] strings, int offset) {
-        String statement = statementAfter(code, offset);
+        String statement = GradleStatements.after(code, offset);
         if (statement.length() >= MAX_STATEMENT_LENGTH && offset + statement.length() < code.length()) {
             return -1;
         }
@@ -796,10 +796,11 @@ public final class AresAgentDetection {
         // name Ares itself.
         Map<String, Long> dependencies = DEPENDENCY_DECLARATION.matcher(code).results().collect(Collectors.groupingBy(AresAgentDetection::configurationOf, Collectors.counting()));
         List<String> aresOnly = configurations.stream().filter(configuration -> dependencies.getOrDefault(configuration, 0L) == 1).toList();
-        // Each agent is checked once, though several test tasks receive it.
+        // Each agent is checked once, though several test tasks receive it, and the statements of each variable are read once for all configurations.
         Map<String, Boolean> aresAgents = new HashMap<>();
+        Map<String, Optional<AliasValues>> aliases = new HashMap<>();
         return passed.stream().allMatch(agents -> agents.stream().anyMatch(agent -> aresAgents.computeIfAbsent(agent,
-                candidate -> namesAres(candidate) || aresOnly.stream().anyMatch(configuration -> takesFileFrom(code, strings, braces, candidate, configuration)))));
+                candidate -> namesAres(candidate) || aresOnly.stream().anyMatch(configuration -> takesFileFrom(code, strings, braces, aliases, candidate, configuration)))));
     }
 
     /**
@@ -842,7 +843,7 @@ public final class AresAgentDetection {
      * file; a value that merely mentions the configuration, e.g. in a condition such as {@code useAres ? configurations.aresAgent : files('jacoco.jar')},
      * leaves open which file the agent takes.
      */
-    private static boolean takesFileFrom(String code, boolean[] strings, GradleBraces braces, String agent, String configuration) {
+    private static boolean takesFileFrom(String code, boolean[] strings, GradleBraces braces, Map<String, Optional<AliasValues>> aliases, String agent, String configuration) {
         Matcher interpolation = INTERPOLATION.matcher(agent);
         if (!interpolation.find()) {
             return false;
@@ -862,9 +863,31 @@ public final class AresAgentDetection {
             return false;
         }
         // Every statement that gives the variable a value has to take it from the configuration, so a later reassignment to another file does not count.
-        String name = variable.group(1);
+        Optional<AliasValues> values = aliases.computeIfAbsent(variable.group(1), name -> aliasValues(code, strings, braces, name));
+        return values.filter(found -> found.certain() && found.values().stream().allMatch(value -> isFileOf(value, configuration))).isPresent();
+    }
+
+    /**
+     * The values a variable takes, which do not depend on the configuration, so they are read once for every configuration an agent may take its file from.
+     *
+     * @param values  every value a statement gives the variable, also one in a string, since an interpolation in it runs code that may give another value
+     * @param certain whether a value is certainly given after the variable was last emptied, see {@link #aliasValues}
+     */
+    private record AliasValues(Set<String> values, boolean certain) {
+    }
+
+    /**
+     * Reads the statements that give the variable a value. Only an occurrence followed by an assignment or a compound assignment can, so the statement of
+     * any other occurrence, e.g. of its name in a string, is not read.
+     *
+     * @return the values; empty if they cannot be told: the variable occurs more than {@link #MAX_GRADLE_STATEMENTS} times, a compound assignment other
+     *         than {@code +=} may remove a value, or it may or may not be emptied under a condition or in a closure
+     */
+    private static Optional<AliasValues> aliasValues(String code, boolean[] strings, GradleBraces braces, String name) {
         Matcher identifier = IDENTIFIER.matcher(code);
-        boolean takesValue = false;
+        Matcher changes = CHANGES_VALUE.matcher(code);
+        Set<String> values = new HashSet<>();
+        boolean certain = false;
         int occurrences = 0;
         while (identifier.find()) {
             if (!identifier.group().equals(name)) {
@@ -872,34 +895,36 @@ public final class AresAgentDetection {
             }
             // Too many occurrences to read each statement; the value cannot be told then.
             if (++occurrences > MAX_GRADLE_STATEMENTS) {
-                return false;
+                return Optional.empty();
             }
-            String statement = statementAfter(code, identifier.end());
+            // The statement is cut where the detection stops reading it, so the change has to start within that part, too.
+            if (!changes.region(identifier.end(), Math.min(code.length(), identifier.end() + MAX_STATEMENT_LENGTH)).lookingAt()) {
+                continue;
+            }
+            String statement = GradleStatements.after(code, identifier.end());
             // A compound assignment other than +=, e.g. agentJar -= configurations.aresAgent, may remove the file again.
             if (REMOVES_VALUE.matcher(statement).lookingAt()) {
-                return false;
+                return Optional.empty();
             }
             Matcher assignment = TAKES_VALUE.matcher(statement);
             if (!strings[identifier.start()] && EMPTY_COLLECTION.matcher(statement).matches()) {
                 // An empty file collection, e.g. "def agentJar = files()", only gets its content from the next statements, and one assigned after the setup
                 // empties the alias again. Under a condition or in a closure, it may or may not empty it, which leaves the file open.
                 if (braces.innermostAt(identifier.start()) >= 0 || runsConditionally(code, strings, braces, identifier.start())) {
-                    return false;
+                    return Optional.empty();
                 }
-                takesValue = false;
+                certain = false;
                 continue;
             }
             if (assignment.lookingAt() && !EMPTY_COLLECTION.matcher(statement).matches()) {
-                if (!isFileOf(assignedValue(statement, assignment), configuration)) {
-                    return false;
-                }
+                values.add(assignedValue(statement, assignment));
                 // Only a value given on the top level of the build file certainly sets the file: one under a condition, e.g. in if (false) { ... }, or in a
                 // closure or method, which may never be called, may leave it empty, and text in a string, e.g. in '''...''', sets nothing. A string still
                 // counts above, since an interpolation in it runs code that may give another value.
-                takesValue |= !strings[identifier.start()] && braces.innermostAt(identifier.start()) < 0 && !runsConditionally(code, strings, braces, identifier.start());
+                certain |= !strings[identifier.start()] && braces.innermostAt(identifier.start()) < 0 && !runsConditionally(code, strings, braces, identifier.start());
             }
         }
-        return takesValue;
+        return Optional.of(new AliasValues(values, certain));
     }
 
     /** @return the expression of an interpolation, e.g. {@code agentJar.singleFile} for {@code ${agentJar.singleFile}} or {@code agentJar} for {@code $agentJar} */
@@ -920,65 +945,6 @@ public final class AresAgentDetection {
     private static boolean isFileOf(String expression, String configuration) {
         Matcher file = CONFIGURATION_FILE.matcher(expression);
         return file.matches() && file.group(1).equals(configuration);
-    }
-
-    /**
-     * @return the rest of the statement after the offset, up to a semicolon: the rest of its line and every following line while the statement continues,
-     *         because a line ends with an operator such as {@code =} or the next one starts with a method call, as in {@code def agentJar =} followed by
-     *         {@code configurations.aresAgent} on the next line
-     */
-    private static String statementAfter(String code, int offset) {
-        String statement = continuedLinesAfter(code, offset);
-        return statement.substring(0, endOfStatement(statement));
-    }
-
-    /** The offset of the first semicolon outside a quoted string, e.g. not the one of {@code jvmArgs '-Dseparator=;', ...}; the length if there is none. */
-    private static int endOfStatement(String statement) {
-        char quote = 0;
-        boolean escaped = false;
-        for (int index = 0; index < statement.length(); index++) {
-            char character = statement.charAt(index);
-            if (escaped) {
-                escaped = false;
-            }
-            else if (quote != 0) {
-                if (character == '\\') {
-                    escaped = true;
-                }
-                else if (character == quote) {
-                    quote = 0;
-                }
-            }
-            else if (character == '\'' || character == '"') {
-                quote = character;
-            }
-            else if (character == ';') {
-                return index;
-            }
-        }
-        return statement.length();
-    }
-
-    /** The lines of the statement after the offset, up to {@link #MAX_STATEMENT_LENGTH} characters. */
-    private static String continuedLinesAfter(String code, int offset) {
-        int limit = Math.min(code.length(), offset + MAX_STATEMENT_LENGTH);
-        int end = code.indexOf('\n', offset);
-        while (end >= 0 && end < limit) {
-            int last = end - 1;
-            while (last >= offset && Character.isWhitespace(code.charAt(last))) {
-                last--;
-            }
-            int next = end + 1;
-            while (next < code.length() && Character.isWhitespace(code.charAt(next))) {
-                next++;
-            }
-            boolean continues = (last >= offset && CONTINUING_ENDS.indexOf(code.charAt(last)) >= 0) || (next < code.length() && code.charAt(next) == '.');
-            if (!continues) {
-                return code.substring(offset, end);
-            }
-            end = code.indexOf('\n', next);
-        }
-        return code.substring(offset, limit);
     }
 
     /**

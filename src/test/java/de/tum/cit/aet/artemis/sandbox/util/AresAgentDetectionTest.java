@@ -6,6 +6,7 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.regex.Matcher;
 
@@ -319,6 +320,31 @@ class AresAgentDetectionTest {
         // add of the dependency handler adds the same dependency to the same configuration, which the test JVM takes its agent from.
         assertThat(AresAgentDetection.attachesAresAgent(gradle(added))).isTrue();
         assertThat(AresAgentDetection.attachesAresAgent(gradle(added.replace("configurations.aresAgent", "configurations.otherAgent")))).isFalse();
+    }
+
+    @Test
+    @Timeout(value = 3, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
+    void readsTheStatementsOfEachVariableOnceForAllConfigurations() {
+        // 16 configurations of only the agent and 12 variables passed as agents, each of whose names occurs 4,000 times on one line of an unused string. The
+        // statements of a variable are read once for all configurations, and an occurrence that gives no value is not read at all.
+        StringBuilder gradle = new StringBuilder("dependencies {\n");
+        for (int configuration = 0; configuration < AresAgentDetection.MAX_GRADLE_DECLARATIONS; configuration++) {
+            gradle.append("    agent").append(configuration).append(" \"de.tum.cit.ase:ares:${aresVersion}:agent\"\n");
+        }
+        gradle.append("}\n");
+        List<String> agents = new ArrayList<>();
+        StringBuilder unused = new StringBuilder("def unused = \'\'\'\n");
+        for (int alias = 0; alias < 12; alias++) {
+            gradle.append("def ghost").append(alias).append(" = files()\n");
+            agents.add("\"-javaagent:${ghost" + alias + ".singleFile}\"");
+            unused.append(("ghost" + alias + " ").repeat(4_000)).append('\n');
+        }
+        String build = gradle + unused.toString() + "\'\'\'\ntest {\n    jvmArgs " + String.join(", ", agents) + "\n}\n";
+        assertThat(build.length()).isLessThan(400_000);
+
+        // No variable gets a file of a configuration, unless one is given it on the top level.
+        assertThat(AresAgentDetection.attachesAresAgent(gradle(build))).isFalse();
+        assertThat(AresAgentDetection.attachesAresAgent(gradle(build.replace("test {", "ghost11.from(configurations.agent15)\ntest {")))).isTrue();
     }
 
     @Test
