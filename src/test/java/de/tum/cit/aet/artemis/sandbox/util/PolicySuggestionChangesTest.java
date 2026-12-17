@@ -11,6 +11,7 @@ import java.util.Set;
 
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 
 import de.tum.cit.aet.artemis.sandbox.domain.BuildFiles;
 import de.tum.cit.aet.artemis.sandbox.domain.PolicySuggestionAnswer.CommandAccess;
@@ -266,6 +267,19 @@ class PolicySuggestionChangesTest {
         assertThat(added.assignedTests()).containsExactly(SORTING_TEST + "#first");
         assertThat(assignmentsAfter(built.change())).containsOnly(Map.entry(SORTING_TEST + "#first", "SecurityPolicy2.yaml"), Map.entry(SORTING_TEST + "#second", POLICY_PATH),
                 Map.entry(SORTING_TEST + "#third", POLICY_PATH));
+    }
+
+    @Test
+    @Timeout(10)
+    void namesTheProblemInsteadOfAPathIfNoNewPolicyFileCanBeAdded() {
+        oneClassWithTwoTestCases();
+
+        // E.g. a .gitignore entry *.yaml leaves no name for a new policy that would be committed.
+        PolicySuggestionChanges.Built built = PolicySuggestionChanges.build(policies(), PolicyAssignments.testStructure(javaSources()),
+                List.of(needs(SORTING_TEST + "#sorts", READ_INPUT)), _ -> true);
+
+        assertThat(built.change()).isNull();
+        assertThat(built.problems()).singleElement().asString().contains("No new policy file can be added", "ignored by Git");
     }
 
     @Test

@@ -94,8 +94,8 @@ class SandboxPolicySuggestionServiceTest {
         when(exercise.getId()).thenReturn(EXERCISE_ID);
         SandboxPoliciesDTO policies = new SandboxPoliciesDTO(BASE_COMMIT, new SandboxPoliciesDTO.CommitDTO(BASE_COMMIT, "Ada", ZonedDateTime.parse("2026-12-01T09:00:00Z")),
                 "2.2.1", false, List.of(), null);
-        when(policyService.getSnapshot(exercise))
-                .thenReturn(new SandboxPolicyService.Snapshot(SandboxStatus.CONFIGURED, policies, new SandboxTestStructureDTO(List.of()), Map.of(), null, Set.of(), Set.of()));
+        when(policyService.getSnapshot(exercise)).thenReturn(
+                new SandboxPolicyService.Snapshot(SandboxStatus.CONFIGURED, policies, new SandboxTestStructureDTO(List.of()), Map.of(), null, Set.of(), Set.of(), _ -> false));
         when(inputService.collect(any(), any())).thenReturn(new PolicySuggestionInput("Sort the numbers.", Map.of(), Map.of(), Map.of(), NO_TOO_LARGE_FILES, List.of()));
         when(inputService.testsHeadCommit(exercise)).thenReturn(Optional.of(BASE_COMMIT));
     }
