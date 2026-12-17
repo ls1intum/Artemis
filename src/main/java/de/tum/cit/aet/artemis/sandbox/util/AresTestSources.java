@@ -325,7 +325,7 @@ final class AresTestSources {
         markJUnitTests(file, depth, tests, problems);
         markComposedTests(file, depth, tests, problems, repositoryTypes.composedTests());
 
-        List<TypeDeclaration> types = typeDeclarations(masked, sourceIndex, packageName, declarations, policiesByType, methodPoliciesByType, registers, tests, repositoryTypes);
+        List<TypeDeclaration> types = typeDeclarations(file, packageName, policiesByType, methodPoliciesByType, registers, tests, repositoryTypes);
         if (types.stream().filter(TypeDeclaration::isRelevant).count() > 1) {
             addOnce(problems, UnsupportedReasonType.MULTIPLE_TOP_LEVEL_TYPES);
         }
@@ -526,9 +526,11 @@ final class AresTestSources {
     /**
      * @return the top-level types of the file, in the order of their declarations
      */
-    private static List<TypeDeclaration> typeDeclarations(String masked, JavaSourceIndex sourceIndex, @Nullable String packageName, List<Declaration> declarations,
-            List<List<AresPolicyAnnotations.Annotation>> policiesByType, List<Map<String, AresPolicyAnnotations.Annotation>> methodPoliciesByType, boolean[] registers,
-            boolean[] tests, RepositoryTypes repositoryTypes) {
+    private static List<TypeDeclaration> typeDeclarations(Source file, @Nullable String packageName, List<List<AresPolicyAnnotations.Annotation>> policiesByType,
+            List<Map<String, AresPolicyAnnotations.Annotation>> methodPoliciesByType, boolean[] registers, boolean[] tests, RepositoryTypes repositoryTypes) {
+        String masked = file.masked();
+        JavaSourceIndex sourceIndex = file.index();
+        List<Declaration> declarations = file.declarations();
         List<TypeDeclaration> types = new ArrayList<>();
         NavigableMap<Integer, AresTestCases.TestSignature> signatures = new TreeMap<>(AresTestCases.testSignatures(masked, sourceIndex, repositoryTypes));
         NavigableMap<Integer, AresTestCases.TestSignature> allSignatures = new TreeMap<>(AresTestCases.methodSignatures(masked, sourceIndex));

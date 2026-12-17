@@ -97,7 +97,7 @@ final class JdkTypes {
                             .map(member -> new MemberType(member.getSimpleName(), member.getDeclaringClass().getCanonicalName(), member.getPackageName(), member.getModifiers()))
                             .toList()));
         }
-        catch (LinkageError | SecurityException e) {
+        catch (LinkageError | SecurityException _) {
             return Optional.empty();
         }
     }
@@ -151,7 +151,7 @@ final class JdkTypes {
                 }
                 return Optional.ofNullable(type);
             }
-            catch (LinkageError | SecurityException e) {
+            catch (LinkageError | SecurityException _) {
                 return Optional.empty();
             }
         }
@@ -181,7 +181,7 @@ final class JdkTypes {
             boolean imported = Modifier.isStatic(member.getModifiers()) && Modifier.isPublic(member.getModifiers());
             return imported ? Optional.ofNullable(member.getCanonicalName()) : Optional.empty();
         }
-        catch (LinkageError | SecurityException e) {
+        catch (LinkageError | SecurityException _) {
             return Optional.empty();
         }
     }
@@ -193,7 +193,7 @@ final class JdkTypes {
                 Class<?> type = module == null ? null : Class.forName(module, name);
                 return type != null && Modifier.isPublic(type.getModifiers());
             }
-            catch (LinkageError | SecurityException e) {
+            catch (LinkageError | SecurityException _) {
                 return false;
             }
         });
