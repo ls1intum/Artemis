@@ -208,7 +208,7 @@ public final class AresAgentDetection {
     }
 
     private static boolean mavenAttachesAresAgent(String mavenPom) {
-        return MavenAgentDetection.attachesAresAgent(BuildFileSyntax.mavenWithoutCommentsAndCdata(mavenPom));
+        return MavenAgentDetection.attachesAresAgent(MavenMarkup.withoutCommentsAndCdata(mavenPom));
     }
 
     private static boolean gradleFileAttachesAresAgent(String gradleBuild) {
