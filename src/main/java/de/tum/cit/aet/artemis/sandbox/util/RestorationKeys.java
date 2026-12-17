@@ -7,6 +7,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.TreeSet;
+import java.util.regex.MatchResult;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
@@ -220,65 +221,108 @@ final class RestorationKeys {
      * @param names     how the repository resolves simple names where the method is declared
      */
     static String of(AresTestCases.TestSignature signature, RepositoryNames names) {
-        boolean unknown = false;
-        Set<String> markedImports = new HashSet<>();
-        Set<String> unknownMembers = new TreeSet<>();
+        Canonicalization canonicalization = new Canonicalization(signature, names);
         StringBuilder canonical = new StringBuilder();
         Matcher type = TYPE_NAME.matcher(signature.importMarkedText());
         while (type.find()) {
-            String replacement;
-            if (type.group("simple") != null) {
-                // A member type in scope shadows a single-type import.
-                String simpleName = type.group("simple");
-                markedImports.add(simpleName);
-                Optional<String> memberType = names.memberType(simpleName);
-                boolean unknownMember = names.isMemberType(simpleName) && memberType.isEmpty();
-                unknown |= unknownMember;
-                if (unknownMember) {
-                    // A member type that the class may inherit from a supertype outside the repository is the same only through the same supertypes.
-                    unknownMembers.add(names.enclosingType());
-                }
-                String rest = type.group("importRest");
-                replacement = names.isMemberType(simpleName) ? memberType.orElse(AresTestCases.UNRESOLVED_TYPE + simpleName) + rest
-                        : membersThrough(type.group("imported"), rest, names, unknownMembers);
-            }
-            else {
-                // A member type in scope shadows a type of the package, which shadows java.lang and the wildcard imports; the first name of a qualified name
-                // names a type the same way, e.g. SortingTest in SortingTest.Payload.
-                String firstName = type.group("first");
-                String rest = Objects.toString(type.group("rest"), "");
-                // A bound in the header of a top-level type has no member type in scope. The simple name of the class itself names the class, which no member
-                // type it declares may be named like, also where its supertypes are unknown.
-                String enclosingType = names.enclosingType();
-                boolean enclosing = firstName.equals(enclosingType.substring(enclosingType.lastIndexOf('.') + 1));
-                boolean memberType = !enclosing && type.group("header") == null && names.isMemberType(firstName);
-                Optional<String> resolved = enclosing ? Optional.of(enclosingType)
-                        : memberType ? names.memberType(firstName)
-                                : names.packageType(firstName).or(() -> throughImports(firstName, signature.wildcardImports(), names, unknownMembers));
-                unknown |= resolved.isEmpty();
-                if (memberType && resolved.isEmpty()) {
-                    unknownMembers.add(names.enclosingType());
-                }
-                replacement = resolved.map(qualified -> membersThrough(qualified, rest, names, unknownMembers)).orElse(AresTestCases.UNRESOLVED_TYPE + firstName + rest);
-            }
+            String replacement = type.group("simple") != null ? canonicalization.importedType(type) : canonicalization.firstNameType(type);
             type.appendReplacement(canonical, Matcher.quoteReplacement(replacement));
         }
         type.appendTail(canonical);
-        String simpleText = JAVA_LANG_QUALIFIER.matcher(throughDeclaringTypes(canonical.toString(), names, unknownMembers)).replaceAll("");
-        // The first name of a qualified name that names a package, e.g. java in java.util.Date, means a member type of that name if one is in scope. Where
-        // that member type is unknown, the class may inherit it from a supertype outside the repository, so it is the same only through the same supertypes.
-        List<String> shadowedPackages = signature.importedNames().stream().filter(name -> !markedImports.contains(name) && names.isMemberType(name))
-                .map(name -> name + " by " + names.memberType(name).orElse(AresTestCases.UNRESOLVED_TYPE + name)).sorted().toList();
-        if (signature.importedNames().stream().anyMatch(name -> !markedImports.contains(name) && names.isMemberType(name) && names.memberType(name).isEmpty())) {
-            unknownMembers.add(names.enclosingType());
+        return canonicalization.withSuffixes(JAVA_LANG_QUALIFIER.matcher(throughDeclaringTypes(canonical.toString(), names, canonicalization.unknownMembers)).replaceAll(""));
+    }
+
+    /**
+     * What the canonical form of one signature collects while its type names are replaced: whether a name stays unknown, the simple names that a single-type
+     * import marks, and the types whose member types are unknown.
+     */
+    private static final class Canonicalization {
+
+        private final AresTestCases.TestSignature signature;
+
+        private final RepositoryNames names;
+
+        private boolean unknown;
+
+        private final Set<String> markedImports = new HashSet<>();
+
+        private final Set<String> unknownMembers = new TreeSet<>();
+
+        private Canonicalization(AresTestCases.TestSignature signature, RepositoryNames names) {
+            this.signature = signature;
+            this.names = names;
         }
-        // A member type reached through a type whose member types are unknown, also the class itself, is the same only through the same supertypes.
-        if (!unknownMembers.isEmpty()) {
-            simpleText += " through " + unknownMembers.stream().map(names::ancestry).collect(Collectors.joining(", "));
+
+        /** @return the canonical form of a simple name that a single-type import marks, which a member type in scope shadows */
+        private String importedType(MatchResult type) {
+            String simpleName = type.group("simple");
+            markedImports.add(simpleName);
+            String rest = type.group("importRest");
+            if (!names.isMemberType(simpleName)) {
+                return membersThrough(type.group("imported"), rest, names, unknownMembers);
+            }
+            Optional<String> memberType = names.memberType(simpleName);
+            if (memberType.isEmpty()) {
+                // A member type that the class may inherit from a supertype outside the repository is the same only through the same supertypes.
+                unknown = true;
+                unknownMembers.add(names.enclosingType());
+            }
+            return memberType.orElse(AresTestCases.UNRESOLVED_TYPE + simpleName) + rest;
         }
-        if (unknown && !signature.wildcardImports().isEmpty()) {
-            simpleText += " with " + signature.wildcardImports().stream().map(imported -> imported + ".*").collect(Collectors.joining(", "));
+
+        /**
+         * A member type in scope shadows a type of the package, which shadows java.lang and the wildcard imports; the first name of a qualified name names a
+         * type the same way, e.g. SortingTest in SortingTest.Payload.
+         *
+         * @return the canonical form of a type name that no import marks
+         */
+        private String firstNameType(MatchResult type) {
+            String firstName = type.group("first");
+            String rest = Objects.toString(type.group("rest"), "");
+            // A bound in the header of a top-level type has no member type in scope. The simple name of the class itself names the class, which no member
+            // type it declares may be named like, also where its supertypes are unknown.
+            String enclosingType = names.enclosingType();
+            boolean enclosing = firstName.equals(enclosingType.substring(enclosingType.lastIndexOf('.') + 1));
+            boolean memberType = !enclosing && type.group("header") == null && names.isMemberType(firstName);
+            Optional<String> resolved;
+            if (enclosing) {
+                resolved = Optional.of(enclosingType);
+            }
+            else if (memberType) {
+                resolved = names.memberType(firstName);
+            }
+            else {
+                resolved = names.packageType(firstName).or(() -> throughImports(firstName, signature.wildcardImports(), names, unknownMembers));
+            }
+            unknown |= resolved.isEmpty();
+            if (memberType && resolved.isEmpty()) {
+                unknownMembers.add(names.enclosingType());
+            }
+            return resolved.map(qualified -> membersThrough(qualified, rest, names, unknownMembers)).orElse(AresTestCases.UNRESOLVED_TYPE + firstName + rest);
         }
-        return shadowedPackages.isEmpty() ? simpleText : simpleText + " shadowing " + String.join(", ", shadowedPackages);
+
+        /** @return the text with what tells it apart from the same text of another method: supertypes, wildcard imports and shadowed packages */
+        private String withSuffixes(String simpleText) {
+            // The first name of a qualified name that names a package, e.g. java in java.util.Date, means a member type of that name if one is in scope.
+            // Where that member type is unknown, the class may inherit it from a supertype outside the repository, so it is the same only through the same
+            // supertypes.
+            List<String> shadowing = signature.importedNames().stream().filter(name -> !markedImports.contains(name) && names.isMemberType(name)).sorted().toList();
+            if (shadowing.stream().anyMatch(name -> names.memberType(name).isEmpty())) {
+                unknownMembers.add(names.enclosingType());
+            }
+            StringBuilder text = new StringBuilder(simpleText);
+            // A member type reached through a type whose member types are unknown, also the class itself, is the same only through the same supertypes.
+            if (!unknownMembers.isEmpty()) {
+                text.append(" through ").append(unknownMembers.stream().map(names::ancestry).collect(Collectors.joining(", ")));
+            }
+            if (unknown && !signature.wildcardImports().isEmpty()) {
+                text.append(" with ").append(signature.wildcardImports().stream().map(imported -> imported + ".*").collect(Collectors.joining(", ")));
+            }
+            if (!shadowing.isEmpty()) {
+                text.append(" shadowing ").append(
+                        shadowing.stream().map(name -> name + " by " + names.memberType(name).orElse(AresTestCases.UNRESOLVED_TYPE + name)).collect(Collectors.joining(", ")));
+            }
+            return text.toString();
+        }
     }
 }

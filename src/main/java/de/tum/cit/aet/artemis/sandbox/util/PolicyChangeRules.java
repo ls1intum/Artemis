@@ -39,6 +39,8 @@ public final class PolicyChangeRules {
 
     private static final String THE_TEST_CLASS = "The test class ";
 
+    private static final String THE_TEST = "The test ";
+
     /** The parameter of an error message that names a test class. */
     private static final String TEST_CLASS = "testClass";
 
@@ -148,7 +150,7 @@ public final class PolicyChangeRules {
      */
     public static String requireReadableSize(String path, String content) {
         if (content.getBytes(StandardCharsets.UTF_8).length > SecurityPolicyYaml.MAX_POLICY_SIZE) {
-            throw refused("The policy " + path + " would be larger than " + SecurityPolicyYaml.MAX_POLICY_SIZE / 1024 + " KiB, which is not read. Split it into several policies.",
+            throw refused(THE_POLICY + path + " would be larger than " + SecurityPolicyYaml.MAX_POLICY_SIZE / 1024 + " KiB, which is not read. Split it into several policies.",
                     "sandboxPolicyTooLarge", Map.of("path", path));
         }
         return content;
@@ -160,12 +162,12 @@ public final class PolicyChangeRules {
      */
     static BadRequestAlertException withinPathNotCopyable(String testClass) {
         return refused("The test cases of " + testClass + " cannot get policies of their own, because the withinPath of its @Policy annotation is no string literal."
-                + " Write it as a literal first.", "sandboxPolicyWithinPathNotLiteral", Map.of("testClass", testClass));
+                + " Write it as a literal first.", "sandboxPolicyWithinPathNotLiteral", Map.of(TEST_CLASS, testClass));
     }
 
     static BadRequestAlertException aresPackageShadowed(String testClass) {
         return refused("The test cases of " + testClass + " cannot get policies of their own, because a type named de shadows the package of the Ares @Policy"
-                + " annotation that they would get. Rename that type first.", "sandboxPolicyAresPackageShadowed", Map.of("testClass", testClass));
+                + " annotation that they would get. Rename that type first.", "sandboxPolicyAresPackageShadowed", Map.of(TEST_CLASS, testClass));
     }
 
     public static BadRequestAlertException fileExists(String path) {
@@ -221,7 +223,7 @@ public final class PolicyChangeRules {
                     Map.of(TEST_CLASS, testClass.qualifiedName()));
         }
         if (PolicyAssignments.isSwitchedOffEntry(testClass, entry)) {
-            throw refused("The test " + entry + " runs without the sandbox, so it cannot use a policy.", "sandboxPolicyTestCaseSwitchedOff", Map.of("test", entry));
+            throw refused(THE_TEST + entry + " runs without the sandbox, so it cannot use a policy.", "sandboxPolicyTestCaseSwitchedOff", Map.of("test", entry));
         }
         if (!declared.contains(testClass.qualifiedName())) {
             throw refused(THE_POLICY + path + " does not declare the test class " + testClass.qualifiedName() + " of its test " + entry + ".", "sandboxPolicyTestClassNotDeclared",
@@ -320,7 +322,7 @@ public final class PolicyChangeRules {
             String entry = testClass.qualifiedName() + PolicyAssignments.METHOD_SEPARATOR + testCase;
             if (!testClass.isClassBound(testCase) && !testClass.switchedOff().contains(testCase) && !assigned.defaultMethods().contains(testCase) && !entries.containsKey(entry)) {
                 throw refused(
-                        "The test " + entry + " would keep the policy " + classPolicyPath + " of its class annotation, which its inherited test methods or test"
+                        THE_TEST + entry + " would keep the policy " + classPolicyPath + " of its class annotation, which its inherited test methods or test"
                                 + " methods that share a name use. Assign it to a policy, or change the annotations in the repository.",
                         "sandboxPolicyTestKeepsClassPolicy", Map.of("test", entry, "path", classPolicyPath, TEST_CLASS, testClass.qualifiedName()));
             }
@@ -383,7 +385,7 @@ public final class PolicyChangeRules {
     }
 
     private static BadRequestAlertException assignedTwice(String test, String first, String second) {
-        return refused("The test " + test + " is assigned to the policies " + first + " and " + second + ".", "sandboxPolicyTestAssignedTwice",
+        return refused(THE_TEST + test + " is assigned to the policies " + first + " and " + second + ".", "sandboxPolicyTestAssignedTwice",
                 Map.of("test", test, "first", first, "second", second));
     }
 

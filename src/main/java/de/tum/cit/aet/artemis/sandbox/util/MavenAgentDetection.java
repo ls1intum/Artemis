@@ -231,36 +231,16 @@ final class MavenAgentDetection {
         // A declaration that the build uses replaces the configuration of the managed ones if it overrides it, e.g. with combine.self="override".
         boolean managedReplaced = plugins.stream().anyMatch(
                 declaration -> !declaration.managed() && named(children(declaration.text()), CONFIGURATION).anyMatch(configuration -> replacesInherited(configuration.startTag())));
-        // Maven merges the managed declaration into the one the build uses setting by setting, so a setting of the applied declaration replaces the managed
-        // one of the same name instead of adding to it, e.g. an argLine that attaches the agent a managed argLine that does not.
-        SurefireSettings declared = new SurefireSettings(List.of(), List.of());
-        for (boolean managed : new boolean[] { true, false }) {
-            for (Declaration declaration : plugins) {
-                if (declaration.managed() == managed && !(managedReplaced && managed)) {
-                    declared = declared.under(configuredSettings(children(declaration.text())));
-                }
-            }
-        }
-        SurefireSettings plugin = property.under(declared);
-        // A skip setting of the plugin applies to each execution that does not set it itself, the default one included. A setting of the declaration the
-        // build uses replaces the managed one of the same name, e.g. skipTests false a managed skipTests true.
-        Map<String, Boolean> skipValues = new HashMap<>();
-        plugins.stream().filter(declaration -> declaration.managed() && !managedReplaced).map(Declaration::text).map(MavenAgentDetection::skipSettings).forEach(skipValues::putAll);
-        plugins.stream().filter(declaration -> !declaration.managed()).map(Declaration::text).map(MavenAgentDetection::skipSettings).forEach(skipValues::putAll);
-        Set<String> pluginSkips = new HashSet<>();
-        skipValues.forEach((name, skips) -> {
-            if (skips) {
-                pluginSkips.add(name);
-            }
-        });
-        List<SurefireSettings> runs = new ArrayList<>();
-        boolean declaresDefaultExecution = false;
+        SurefireSettings plugin = property.under(declaredSettings(plugins, managedReplaced));
+        Set<String> pluginSkips = pluginSkips(plugins, managedReplaced);
         Optional<List<List<Element>>> executions = mergedExecutions(plugins);
         if (executions.isEmpty()) {
             // Maven refuses a POM that declares an execution twice in one section, and an id that refers to a property leaves open which execution it is,
             // so either way Artemis cannot tell the agent of the tests that run.
             return List.of();
         }
+        List<SurefireSettings> runs = new ArrayList<>();
+        boolean declaresDefaultExecution = false;
         for (List<Element> parts : executions.get()) {
             declaresDefaultExecution |= named(parts, "id").anyMatch(id -> DEFAULT_TEST_EXECUTION.equals(decodeXml(id.content()).strip()));
             // An execution that overrides the configuration, e.g. with combine.self="override", inherits none of the plugin, its skip settings included.
@@ -273,6 +253,42 @@ final class MavenAgentDetection {
             runs.add(plugin);
         }
         return runs;
+    }
+
+    /**
+     * Maven merges the managed declaration into the one the build uses setting by setting, so a setting of the applied declaration replaces the managed one
+     * of the same name instead of adding to it, e.g. an argLine that attaches the agent a managed argLine that does not.
+     *
+     * @param managedReplaced whether a declaration the build uses overrides the configuration of the managed ones
+     * @return the settings of the plugin that the declarations configure
+     */
+    private static SurefireSettings declaredSettings(List<Declaration> plugins, boolean managedReplaced) {
+        SurefireSettings declared = new SurefireSettings(List.of(), List.of());
+        for (Declaration declaration : plugins) {
+            if (declaration.managed() && !managedReplaced) {
+                declared = declared.under(configuredSettings(children(declaration.text())));
+            }
+        }
+        for (Declaration declaration : plugins) {
+            if (!declaration.managed()) {
+                declared = declared.under(configuredSettings(children(declaration.text())));
+            }
+        }
+        return declared;
+    }
+
+    /**
+     * A skip setting of the plugin applies to each execution that does not set it itself, the default one included. A setting of the declaration the build
+     * uses replaces the managed one of the same name, e.g. skipTests false a managed skipTests true.
+     *
+     * @param managedReplaced whether a declaration the build uses overrides the configuration of the managed ones
+     * @return the names of the skip settings of the plugin that skip the tests
+     */
+    private static Set<String> pluginSkips(List<Declaration> plugins, boolean managedReplaced) {
+        Map<String, Boolean> skipValues = new HashMap<>();
+        plugins.stream().filter(declaration -> declaration.managed() && !managedReplaced).map(Declaration::text).map(MavenAgentDetection::skipSettings).forEach(skipValues::putAll);
+        plugins.stream().filter(declaration -> !declaration.managed()).map(Declaration::text).map(MavenAgentDetection::skipSettings).forEach(skipValues::putAll);
+        return skipValues.entrySet().stream().filter(entry -> Boolean.TRUE.equals(entry.getValue())).map(Map.Entry::getKey).collect(Collectors.toSet());
     }
 
     /**
@@ -305,15 +321,8 @@ final class MavenAgentDetection {
         Map<String, List<Element>> managed = new LinkedHashMap<>();
         Map<String, List<Element>> applied = new LinkedHashMap<>();
         for (Declaration declaration : plugins) {
-            for (List<Element> execution : executions(List.of(declaration.text()))) {
-                String id = named(execution, "id").map(element -> decodeXml(element.content()).strip()).findFirst().orElse(DEFAULT_EXECUTION_ID);
-                // Maven expands a property in an id, e.g. ${run.id}, which may name default-test or another execution, so it is not known which one runs.
-                if (id.contains("${")) {
-                    return Optional.empty();
-                }
-                if ((declaration.managed() ? managed : applied).putIfAbsent(id, execution) != null) {
-                    return Optional.empty();
-                }
+            if (!addExecutions(declaration, declaration.managed() ? managed : applied)) {
+                return Optional.empty();
             }
         }
         List<List<Element>> merged = new ArrayList<>();
@@ -324,6 +333,23 @@ final class MavenAgentDetection {
             }
         });
         return Optional.of(merged);
+    }
+
+    /**
+     * Adds the executions of a declaration by their ids.
+     *
+     * @param section the executions of the section of the declaration read so far, by id
+     * @return whether each id is known and new in the section: Maven expands a property in an id, e.g. {@code ${run.id}}, which may name
+     *         {@code default-test} or another execution, so it is not known which one runs, and it refuses an id declared twice
+     */
+    private static boolean addExecutions(Declaration declaration, Map<String, List<Element>> section) {
+        for (List<Element> execution : executions(List.of(declaration.text()))) {
+            String id = named(execution, "id").map(element -> decodeXml(element.content()).strip()).findFirst().orElse(DEFAULT_EXECUTION_ID);
+            if (id.contains("${") || section.putIfAbsent(id, execution) != null) {
+                return false;
+            }
+        }
+        return true;
     }
 
     /** @return the execution that the inherited one and the own one make up, see {@link #mergedExecutions} */
@@ -536,7 +562,7 @@ final class MavenAgentDetection {
             }
             return Integer.parseInt(value) > 0;
         }
-        catch (NumberFormatException e) {
+        catch (NumberFormatException _) {
             return false;
         }
     }

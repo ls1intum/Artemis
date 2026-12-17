@@ -19,26 +19,73 @@ final class GradleStatements {
      *         copies only each statement.
      */
     static String after(String code, int offset) {
-        int limit = Math.min(code.length(), offset + AresAgentDetection.MAX_STATEMENT_LENGTH);
-        int lastText = offset - 1;
-        char quote = 0;
-        boolean escaped = false;
-        for (int index = offset; index < limit; index++) {
-            char character = code.charAt(index);
-            if (character == '\n') {
-                int next = index + 1;
-                while (next < code.length() && Character.isWhitespace(code.charAt(next))) {
-                    next++;
+        return code.substring(offset, new Reading(code, offset).end());
+    }
+
+    /** Reads a statement character by character, tracking the quoted strings in it and the last character of text before a line break. */
+    private static final class Reading {
+
+        private final String code;
+
+        private final int offset;
+
+        private int lastText;
+
+        private char quote;
+
+        private boolean escaped;
+
+        private Reading(String code, int offset) {
+            this.code = code;
+            this.offset = offset;
+            this.lastText = offset - 1;
+        }
+
+        /** @return where the statement ends, see {@link GradleStatements#after} */
+        private int end() {
+            int limit = Math.min(code.length(), offset + AresAgentDetection.MAX_STATEMENT_LENGTH);
+            int index = offset;
+            while (index < limit) {
+                char character = code.charAt(index);
+                if (character == '\n') {
+                    int next = nextText(index + 1);
+                    if (!continuesAt(next)) {
+                        return index;
+                    }
+                    // The white space up to the next line holds neither a quote nor a semicolon, and it ends an escape.
+                    escaped = false;
+                    index = next;
                 }
-                boolean continues = (lastText >= offset && CONTINUING_ENDS.indexOf(code.charAt(lastText)) >= 0) || (next < code.length() && code.charAt(next) == '.');
-                if (!continues) {
-                    return code.substring(offset, index);
+                else if (endsWith(character, index)) {
+                    return index;
                 }
-                // The white space up to the next line holds neither a quote nor a semicolon, and it ends an escape.
-                escaped = false;
-                index = next - 1;
-                continue;
+                else {
+                    index++;
+                }
             }
+            return limit;
+        }
+
+        /** @return the index of the first character after the white space that starts at the index */
+        private int nextText(int index) {
+            int next = index;
+            while (next < code.length() && Character.isWhitespace(code.charAt(next))) {
+                next++;
+            }
+            return next;
+        }
+
+        /** @return whether the statement goes on after a line break: its line ends with an operator, or the next line starts with a method call */
+        private boolean continuesAt(int next) {
+            return (lastText >= offset && CONTINUING_ENDS.indexOf(code.charAt(lastText)) >= 0) || (next < code.length() && code.charAt(next) == '.');
+        }
+
+        /**
+         * Reads a character other than a line break.
+         *
+         * @return whether it is a semicolon outside a quoted string, which ends the statement
+         */
+        private boolean endsWith(char character, int index) {
             if (!Character.isWhitespace(character)) {
                 lastText = index;
             }
@@ -46,20 +93,16 @@ final class GradleStatements {
                 escaped = false;
             }
             else if (quote != 0) {
-                if (character == '\\') {
-                    escaped = true;
-                }
-                else if (character == quote) {
-                    quote = 0;
-                }
+                escaped = character == '\\';
+                quote = character == quote ? 0 : quote;
             }
             else if (character == '\'' || character == '"') {
                 quote = character;
             }
-            else if (character == ';') {
-                return code.substring(offset, index);
+            else {
+                return character == ';';
             }
+            return false;
         }
-        return code.substring(offset, limit);
     }
 }
