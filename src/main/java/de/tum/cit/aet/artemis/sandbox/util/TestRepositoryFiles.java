@@ -249,6 +249,8 @@ public final class TestRepositoryFiles {
         // Read once for the whole repository, so a type that many test classes extend is not read again for each of them.
         AresTestInheritance.MemberTypes memberTypes = new AresTestInheritance.MemberTypes(typesByName);
         Map<String, Set<String>> runInherited = AresTestInheritance.inheritance(testClasses, typesByName, memberTypes).runInherited();
+        AresTestInheritance.extendingNestedClasses(typesByName, memberTypes)
+                .forEach(type -> reasons.add(new UnsupportedReason(type, UnsupportedReasonType.NESTED_SUPERCLASS)));
         for (AresTestSources.TypeDeclaration testClass : testClasses) {
             if (testClass.interfaceType()) {
                 // Its file already names it as an interface with tests or Ares annotations; the reasons of a test class would only repeat that.
@@ -408,7 +410,7 @@ public final class TestRepositoryFiles {
                 @Override
                 public Optional<String> memberType(String simpleName) {
                     // A member type the class declares itself hides any of its supertypes, also of one whose member types are unknown.
-                    if (type.memberTypes().stream().anyMatch(memberType -> memberType.simpleName().equals(simpleName))) {
+                    if (memberTypes.declaresMember(type, simpleName)) {
                         return Optional.of(type.qualifiedName() + "." + simpleName);
                     }
                     return qualifiedInScope.map(names -> names.get(simpleName));
@@ -422,6 +424,11 @@ public final class TestRepositoryFiles {
                 @Override
                 public Optional<Set<String>> staticallyImported(String qualifiedType, String simpleName) {
                     return memberTypes.staticallyImported(qualifiedType, simpleName, type.packageName());
+                }
+
+                @Override
+                public Optional<Set<String>> importedOnDemand(String qualifiedType, String simpleName) {
+                    return memberTypes.importedOnDemand(qualifiedType, simpleName, type.packageName());
                 }
 
                 @Override

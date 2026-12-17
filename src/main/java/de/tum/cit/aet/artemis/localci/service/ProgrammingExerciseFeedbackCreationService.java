@@ -119,6 +119,12 @@ public class ProgrammingExerciseFeedbackCreationService {
 
     private static final Duration SKIPPED_DISCOVERY_TIME_TO_LIVE = Duration.ofHours(1);
 
+    /**
+     * When the build result that the canonical test discovery last accepted per exercise and pair of revisions ran, in milliseconds since the epoch, so that a
+     * result of the same revisions that ran before it, e.g. a failed build kept while a save waited for its successful one, is not replayed over its suite.
+     */
+    private static final String ACCEPTED_DISCOVERY_MAP = "acceptedTestCaseDiscovery";
+
     private final ProgrammingExerciseTestCaseRepository testCaseRepository;
 
     private final WebsocketMessagingService websocketMessagingService;
@@ -462,18 +468,44 @@ public class ProgrammingExerciseFeedbackCreationService {
                     extractCurrentTestCases(buildResult, current);
                     return true;
                 });
-        if (!synchronizedCases) {
-            log.info("Skipped canonical test discovery for exercise {}: the draft is being saved or the build revisions are superseded; the result is still graded",
-                    exercise.getId());
-            if (!revisionsChecked.get()) {
-                // A save held the boundary, so the revisions were not even compared. The writer that releases it replays the discovery. A writer clears
-                // the boundary before it replays, so if the boundary is free once the result is kept, the writer may have replayed before; then this
-                // call replays it itself.
+        if (synchronizedCases) {
+            acceptDiscovery(exercise.getId(), buildResult);
+            return;
+        }
+        log.info("Skipped canonical test discovery for exercise {}: the draft is being saved or the build revisions are superseded; the result is still graded",
+                exercise.getId());
+        if (!revisionsChecked.get()) {
+            // A save held the boundary, so the revisions were not even compared. The writer that releases it replays the discovery. A writer clears the
+            // boundary before it replays, so if the boundary is free once the result is kept, the writer may have replayed before; then this call replays it
+            // itself. Keeping and replaying the result is bookkeeping, so a failure of it does not keep the result from being graded.
+            try {
                 retainSkippedDiscovery(exercise.getId(), buildResult);
                 if (!mutationApi.get().isSaveInProgress(exercise.getId())) {
                     replaySkippedTestCaseDiscovery(exercise.getId());
                 }
             }
+            catch (RuntimeException e) {
+                log.warn("Could not keep the skipped test case discovery of exercise {} for a replay", exercise.getId(), e);
+            }
+        }
+    }
+
+    /**
+     * Records that the discovery accepted a result and drops a kept result of the same revisions that ran before it, e.g. a failed build kept while a save
+     * held the boundary, whose replay would otherwise deactivate tests of the suite the save accepted.
+     */
+    private void acceptDiscovery(long exerciseId, BuildResult accepted) {
+        String key = discoveryKey(exerciseId, accepted);
+        long ranAt = accepted.buildRunDate().toInstant().toEpochMilli();
+        DistributedMap<String, Long> acceptedDiscoveries = acceptedDiscoveries();
+        // Keeps the latest run, also if another node accepts a result of the same revisions at the same time.
+        Long previous = acceptedDiscoveries.putIfAbsent(key, ranAt);
+        while (previous != null && previous < ranAt && !acceptedDiscoveries.replace(key, previous, ranAt)) {
+            previous = acceptedDiscoveries.putIfAbsent(key, ranAt);
+        }
+        BuildResult kept = skippedDiscoveries().get(key);
+        if (kept != null && kept.buildRunDate().toInstant().toEpochMilli() <= ranAt) {
+            skippedDiscoveries().remove(key, kept);
         }
     }
 
@@ -522,13 +554,26 @@ public class ProgrammingExerciseFeedbackCreationService {
 
     /** Keeps what the discovery of a skipped build result needs, without its logs and reports, by its pair of revisions. */
     private void retainSkippedDiscovery(long exerciseId, BuildResult result) {
-        String key = exerciseId + "/" + result.assignmentRepoCommitHash() + "/" + result.testsRepoCommitHash();
+        String key = discoveryKey(exerciseId, result);
+        Long accepted = acceptedDiscoveries().get(key);
+        if (accepted != null && result.buildRunDate().toInstant().toEpochMilli() <= accepted) {
+            // The discovery already accepted a result of the same revisions that ran later, so this one is superseded.
+            return;
+        }
         skippedDiscoveries().put(key, new BuildResult(result.assignmentRepoBranchName(), result.assignmentRepoCommitHash(), result.testsRepoCommitHash(),
                 result.isBuildSuccessful(), result.buildRunDate(), result.jobs(), List.of(), List.of(), false, result.buildScriptExitCode()));
     }
 
     private DistributedMap<String, BuildResult> skippedDiscoveries() {
         return distributedDataProvider.getExpiringMap(SKIPPED_DISCOVERY_MAP, SKIPPED_DISCOVERY_TIME_TO_LIVE);
+    }
+
+    private DistributedMap<String, Long> acceptedDiscoveries() {
+        return distributedDataProvider.getExpiringMap(ACCEPTED_DISCOVERY_MAP, SKIPPED_DISCOVERY_TIME_TO_LIVE);
+    }
+
+    private static String discoveryKey(long exerciseId, BuildResult result) {
+        return exerciseId + "/" + result.assignmentRepoCommitHash() + "/" + result.testsRepoCommitHash();
     }
 
     private void extractCurrentTestCases(BuildResultNotification buildResult, ProgrammingExercise exercise) {
