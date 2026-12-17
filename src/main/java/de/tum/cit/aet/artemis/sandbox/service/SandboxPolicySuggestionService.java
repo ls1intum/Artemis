@@ -3,6 +3,7 @@ package de.tum.cit.aet.artemis.sandbox.service;
 import static de.tum.cit.aet.artemis.sandbox.service.SandboxConfigurationService.ENTITY_NAME;
 
 import java.time.Duration;
+import java.time.ZoneId;
 import java.time.ZonedDateTime;
 import java.util.List;
 import java.util.Optional;
@@ -119,14 +120,14 @@ public class SandboxPolicySuggestionService {
             throw new BadRequestAlertException("A policy can only be suggested while the sandbox is active and configured.", ENTITY_NAME, "sandboxSuggestionNotConfigured");
         }
         String key = String.valueOf(exercise.getId());
-        Progress progress = new Progress(ZonedDateTime.now(), snapshot.policies().baseCommitHash());
+        Progress progress = new Progress(ZonedDateTime.now(ZoneId.systemDefault()), snapshot.policies().baseCommitHash());
         Claim claim = claim(key, progress.at(PolicySuggestionState.COLLECTING));
         progress.stored = claim.stored();
         try {
             SandboxPolicySuggestionModelService.Caller caller = new SandboxPolicySuggestionModelService.Caller(courseId, exercise.getId(), userId);
             executor.execute(() -> run(key, exercise, snapshot, progress, caller));
         }
-        catch (TaskRejectedException e) {
+        catch (TaskRejectedException _) {
             giveBack(key, claim);
             throw new ServiceUnavailableAlertException("Too many policy suggestions are running. Try again in a few minutes.", ENTITY_NAME, "sandboxSuggestionBusy");
         }
@@ -199,7 +200,7 @@ public class SandboxPolicySuggestionService {
     private void giveBack(String key, Claim claim) {
         DistributedMap<String, String> suggestions = suggestions();
         Optional<Duration> rest = Optional.ofNullable(claim.replaced()).flatMap(this::read)
-                .map(previous -> Duration.between(ZonedDateTime.now(), previous.startedAt().plus(TIME_TO_LIVE))).filter(Duration::isPositive);
+                .map(previous -> Duration.between(ZonedDateTime.now(ZoneId.systemDefault()), previous.startedAt().plus(TIME_TO_LIVE))).filter(Duration::isPositive);
         suggestions.lock(key);
         try {
             if (rest.isEmpty()) {
@@ -250,24 +251,33 @@ public class SandboxPolicySuggestionService {
      */
     private void run(String key, ProgrammingExercise exercise, SandboxPolicyService.Snapshot snapshot, Progress progress, SandboxPolicySuggestionModelService.Caller caller) {
         try {
-            SandboxPolicySuggestionDTO ended;
-            try {
-                // A suggestion that waited in the queue until another one took its slot stops here, before it reads the repositories.
-                store(key, progress, progress.at(PolicySuggestionState.COLLECTING));
-                PolicySuggestionInput input = inputService.collect(exercise, snapshot);
-                PolicySuggestionPrompt.Data data = PolicySuggestionPrompt.data(input, snapshot.policies(), snapshot.structure());
-                progress.builds = PolicySuggestionResults.builds(input.builds(), snapshot.structure());
-                progress.inputTruncated = data.truncated();
-                ended = suggest(key, exercise, snapshot, progress, data.text(), caller);
-            }
-            catch (RuntimeException e) {
-                log.error("The policy suggestion for programming exercise {} failed", exercise.getId(), e);
-                ended = progress.failed(PolicySuggestionFailure.ERROR, List.of());
-            }
-            store(key, progress, ended);
+            store(key, progress, collectAndSuggest(key, exercise, snapshot, progress, caller));
         }
-        catch (SupersededException e) {
+        catch (SupersededException _) {
             log.info("A policy suggestion for programming exercise {} stopped, because it no longer has the slot of the exercise", exercise.getId());
+        }
+    }
+
+    /**
+     * Reads the input of the suggestion and asks the model.
+     *
+     * @return the suggestion as it ended, also a failed one
+     * @throws SupersededException if the suggestion has lost the slot of its exercise
+     */
+    private SandboxPolicySuggestionDTO collectAndSuggest(String key, ProgrammingExercise exercise, SandboxPolicyService.Snapshot snapshot, Progress progress,
+            SandboxPolicySuggestionModelService.Caller caller) throws SupersededException {
+        try {
+            // A suggestion that waited in the queue until another one took its slot stops here, before it reads the repositories.
+            store(key, progress, progress.at(PolicySuggestionState.COLLECTING));
+            PolicySuggestionInput input = inputService.collect(exercise, snapshot);
+            PolicySuggestionPrompt.Data data = PolicySuggestionPrompt.data(input, snapshot.policies(), snapshot.structure());
+            progress.builds = PolicySuggestionResults.builds(input.builds(), snapshot.structure());
+            progress.inputTruncated = data.truncated();
+            return suggest(key, exercise, snapshot, progress, data.text(), caller);
+        }
+        catch (RuntimeException e) {
+            log.error("The policy suggestion for programming exercise {} failed", exercise.getId(), e);
+            return progress.failed(PolicySuggestionFailure.ERROR, List.of());
         }
     }
 
@@ -292,28 +302,44 @@ public class SandboxPolicySuggestionService {
                 return progress.failed(PolicySuggestionFailure.MODEL_FAILED, List.of());
             }
             store(key, progress, progress.at(PolicySuggestionState.CHECKING));
-            if (answer.isEmpty()) {
-                problems = List.of(UNREADABLE_ANSWER);
-                continue;
+            Attempt checked = answer.map(read -> check(exercise, snapshot, progress, read)).orElseGet(() -> new Attempt(null, List.of(UNREADABLE_ANSWER)));
+            if (checked.suggestion() != null) {
+                return checked.suggestion();
             }
-            PolicySuggestionAnswers.Checked checked = PolicySuggestionAnswers.check(answer.get(), snapshot.structure());
             problems = checked.problems();
-            if (!problems.isEmpty()) {
-                continue;
-            }
-            // A new policy gets a path that neither exists nor is ignored by Git, which would leave the policy out of the commit, so the save would refuse it.
-            PolicySuggestionChanges.Built built = PolicySuggestionChanges.build(snapshot.policies(), snapshot.structure(), checked.answer().tests(),
-                    path -> snapshot.takenPaths().contains(path) || snapshot.ignoredPaths().test(path));
-            SandboxPolicyChangeDTO change = built.change();
-            problems = change == null ? built.problems() : problemsOf(exercise, snapshot, change);
-            if (problems.isEmpty()) {
-                log.info("Suggested the security policies of programming exercise {}: {} tests need accesses, {} findings, {} policies change", exercise.getId(),
-                        checked.answer().tests().size(), checked.answer().findings().size(), change == null ? 0 : change.policies().size());
-                return progress.succeeded(checked.answer(), built, checked.warnings());
-            }
         }
         log.info("The policy suggestion for programming exercise {} was refused: {}", exercise.getId(), problems);
         return progress.failed(PolicySuggestionFailure.INVALID_ANSWER, problems);
+    }
+
+    /**
+     * The outcome of one answer of the model.
+     *
+     * @param suggestion the suggestion it makes, if the checks accept it
+     * @param problems   what the checks refused, which the next request names
+     */
+    private record Attempt(@Nullable SandboxPolicySuggestionDTO suggestion, List<String> problems) {
+    }
+
+    /**
+     * Checks an answer of the model and builds the change it asks for. A new policy gets a path that neither exists nor is ignored by Git, which would leave
+     * the policy out of the commit, so the save would refuse it.
+     */
+    private Attempt check(ProgrammingExercise exercise, SandboxPolicyService.Snapshot snapshot, Progress progress, PolicySuggestionAnswer answer) {
+        PolicySuggestionAnswers.Checked checked = PolicySuggestionAnswers.check(answer, snapshot.structure());
+        if (!checked.problems().isEmpty()) {
+            return new Attempt(null, checked.problems());
+        }
+        PolicySuggestionChanges.Built built = PolicySuggestionChanges.build(snapshot.policies(), snapshot.structure(), checked.answer().tests(),
+                path -> snapshot.takenPaths().contains(path) || snapshot.ignoredPaths().test(path));
+        SandboxPolicyChangeDTO change = built.change();
+        List<String> problems = change == null ? built.problems() : problemsOf(exercise, snapshot, change);
+        if (!problems.isEmpty()) {
+            return new Attempt(null, problems);
+        }
+        log.info("Suggested the security policies of programming exercise {}: {} tests need accesses, {} findings, {} policies change", exercise.getId(),
+                checked.answer().tests().size(), checked.answer().findings().size(), change == null ? 0 : change.policies().size());
+        return new Attempt(progress.succeeded(checked.answer(), built, checked.warnings()), List.of());
     }
 
     /**
@@ -370,7 +396,7 @@ public class SandboxPolicySuggestionService {
     }
 
     private static boolean isInterrupted(SandboxPolicySuggestionDTO suggestion) {
-        return suggestion.state().isRunning() && suggestion.startedAt().plus(RUNNING_TIMEOUT).isBefore(ZonedDateTime.now());
+        return suggestion.state().isRunning() && suggestion.startedAt().plus(RUNNING_TIMEOUT).isBefore(ZonedDateTime.now(ZoneId.systemDefault()));
     }
 
     private static SandboxPolicySuggestionDTO interrupted(SandboxPolicySuggestionDTO suggestion) {
