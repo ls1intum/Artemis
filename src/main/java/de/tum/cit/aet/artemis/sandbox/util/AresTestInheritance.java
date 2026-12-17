@@ -6,6 +6,7 @@ import java.util.ArrayList;
 import java.util.Deque;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -291,32 +292,38 @@ final class AresTestInheritance {
             });
         }
 
+        /**
+         * Resolves the type and the supertypes it reaches depth first. Each pending type keeps how far it has read its supertypes, so each edge of the hierarchy
+         * is read once, also where a type has very many direct supertypes.
+         */
         private Optional<Set<InheritedMemberType>> resolve(AresTestSources.TypeDeclaration start) {
-            Deque<AresTestSources.TypeDeclaration> pending = new ArrayDeque<>();
+            if (resolved.containsKey(start.qualifiedName())) {
+                return resolved.get(start.qualifiedName());
+            }
+            Deque<PendingType> pending = new ArrayDeque<>();
             Set<String> onPath = new HashSet<>();
-            pending.push(start);
+            pending.push(new PendingType(start, start.supertypes().iterator()));
             onPath.add(start.qualifiedName());
-            while (!pending.isEmpty() && !resolved.containsKey(start.qualifiedName())) {
-                AresTestSources.TypeDeclaration type = pending.peek();
+            while (!pending.isEmpty()) {
+                PendingType current = pending.peek();
                 Optional<AresTestSources.TypeDeclaration> unresolved = Optional.empty();
                 boolean cycle = false;
-                for (List<String> candidates : type.supertypes()) {
-                    Optional<String> supertype = candidates.stream().filter(types::containsKey).findFirst();
+                while (unresolved.isEmpty() && !cycle && current.supertypes().hasNext()) {
+                    Optional<String> supertype = current.supertypes().next().stream().filter(types::containsKey).findFirst();
                     if (supertype.isEmpty() || resolved.containsKey(supertype.get())) {
                         continue;
                     }
                     cycle = onPath.contains(supertype.get());
                     unresolved = cycle ? Optional.empty() : Optional.of(types.get(supertype.get()));
-                    break;
                 }
                 if (unresolved.isPresent()) {
-                    pending.push(unresolved.get());
+                    pending.push(new PendingType(unresolved.get(), unresolved.get().supertypes().iterator()));
                     onPath.add(unresolved.get().qualifiedName());
                     continue;
                 }
-                resolved.put(type.qualifiedName(), cycle ? Optional.empty() : combine(type));
+                resolved.put(current.type().qualifiedName(), cycle ? Optional.empty() : combine(current.type()));
                 pending.pop();
-                onPath.remove(type.qualifiedName());
+                onPath.remove(current.type().qualifiedName());
             }
             return resolved.get(start.qualifiedName());
         }
@@ -385,6 +392,12 @@ final class AresTestInheritance {
                         Modifier.isPublic(member.modifiers()) || Modifier.isProtected(member.modifiers()), !Modifier.isPrivate(member.modifiers()),
                         Modifier.isPublic(member.modifiers()), Modifier.isStatic(member.modifiers()) || Modifier.isInterface(member.modifiers())))
                 .collect(Collectors.toSet()));
+    }
+
+    /**
+     * A type whose member types are being resolved, with the supertypes it has not read yet.
+     */
+    private record PendingType(AresTestSources.TypeDeclaration type, Iterator<List<String>> supertypes) {
     }
 
     /**
