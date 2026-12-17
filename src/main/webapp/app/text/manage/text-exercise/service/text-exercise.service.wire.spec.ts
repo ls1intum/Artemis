@@ -17,6 +17,8 @@ import { hydrate } from 'app/foundation/util/deep-clone.util';
 import { PlagiarismOptions } from 'app/plagiarism/shared/entities/PlagiarismOptions';
 import { TextExercise } from 'app/text/shared/entities/text-exercise.model';
 import { TextExerciseService } from 'app/text/manage/text-exercise/service/text-exercise.service';
+import type { PlagiarismResult as PlagiarismResultResponse } from 'app/openapi/model/plagiarism-result';
+import type { TextExerciseResponse } from 'app/openapi/model/text-exercise-response';
 
 /**
  * Wire contract of the text exercise editor client (the ExerciseServicable of Text): the same call must send the
@@ -32,7 +34,7 @@ describe('TextExerciseService wire contract', () => {
         title: 'Essay',
         shortName: 'es',
         type: 'text',
-        exerciseType: 'TEXT',
+        exerciseType: 'text',
         difficulty: 'MEDIUM',
         mode: 'INDIVIDUAL',
         maxPoints: 10,
@@ -52,6 +54,7 @@ describe('TextExerciseService wire contract', () => {
         categories: ['{"category":"writing","color":"#6ae8ac"}'],
         channelName: 'exercise-es',
         allowComplaintsForAutomaticAssessments: false,
+        allowFeedbackRequests: false,
         courseId: 2,
         course: { id: 2, title: 'Software Engineering' },
         teamAssignmentConfig: { minTeamSize: 1, maxTeamSize: 3 },
@@ -65,24 +68,25 @@ describe('TextExerciseService wire contract', () => {
         competencyLinks: [{ competency: { id: 11, title: 'Writing' }, weight: 1 }],
         plagiarismDetectionConfig: { continuousPlagiarismControlEnabled: false, similarityThreshold: 90, minimumScore: 0, minimumSize: 50 },
         gradingInstructionFeedbackUsed: false,
-        exampleSubmissions: [{ id: 30, usedForTutorial: false, submission: { id: 31, text: 'Example', submitted: true } }],
+        exampleSubmissions: [{ id: 30, usedForTutorial: false, submission: { id: 31, submissionExerciseType: 'text', text: 'Example', submitted: true } }],
         teamMode: false,
-    };
+    } satisfies TextExerciseResponse;
 
     /** An exam exercise without the optional flags and points: the client must not fill in values the server left out. */
     const sparseServerExercise = {
         id: 6,
         title: 'Exam essay',
         type: 'text',
-        exerciseType: 'TEXT',
+        exerciseType: 'text',
         maxPoints: 5,
         secondCorrectionEnabled: false,
         allowComplaintsForAutomaticAssessments: false,
+        allowFeedbackRequests: false,
         gradingInstructionFeedbackUsed: false,
         exerciseGroupId: 40,
         examId: 41,
-        exerciseGroup: { id: 40, title: 'Group', isMandatory: true, exam: { id: 41, title: 'Final', examMode: 'REAL', course: { id: 2, title: 'Software Engineering' } } },
-    };
+        exerciseGroup: { id: 40, exam: { id: 41, title: 'Final', examMode: 'REAL', course: { id: 2, title: 'Software Engineering' } } },
+    } satisfies TextExerciseResponse;
 
     /** The body the editor sends: dates as ISO strings, categories as JSON strings, the course as its id. */
     const EXPECTED_SENT_EXERCISE = {
@@ -130,7 +134,7 @@ describe('TextExerciseService wire contract', () => {
         title: 'Essay',
         shortName: 'es',
         type: 'text',
-        exerciseType: 'TEXT',
+        exerciseType: 'text',
         difficulty: 'MEDIUM',
         mode: 'INDIVIDUAL',
         maxPoints: 10,
@@ -155,6 +159,7 @@ describe('TextExerciseService wire contract', () => {
         ],
         channelName: 'exercise-es',
         allowComplaintsForAutomaticAssessments: false,
+        allowFeedbackRequests: false,
         courseId: 2,
         course: {
             id: 2,
@@ -202,6 +207,7 @@ describe('TextExerciseService wire contract', () => {
                 usedForTutorial: false,
                 submission: {
                     id: 31,
+                    submissionExerciseType: 'text',
                     text: 'Example',
                     submitted: true,
                 },
@@ -216,17 +222,16 @@ describe('TextExerciseService wire contract', () => {
         id: 6,
         title: 'Exam essay',
         type: 'text',
-        exerciseType: 'TEXT',
+        exerciseType: 'text',
         maxPoints: 5,
         secondCorrectionEnabled: false,
         allowComplaintsForAutomaticAssessments: false,
+        allowFeedbackRequests: false,
         gradingInstructionFeedbackUsed: false,
         exerciseGroupId: 40,
         examId: 41,
         exerciseGroup: {
             id: 40,
-            title: 'Group',
-            isMandatory: true,
             exam: {
                 id: 41,
                 title: 'Final',
@@ -349,7 +354,12 @@ describe('TextExerciseService wire contract', () => {
     });
 
     it('should send the rubric, the competencies, the team sizes and the plagiarism settings of an exam exercise with ids instead of entities', () => {
+        // The server rejects a new exercise with an id and an exam exercise with dates.
         const exercise = exerciseToSave();
+        exercise.id = undefined;
+        exercise.releaseDate = undefined;
+        exercise.dueDate = undefined;
+        exercise.assessmentDueDate = undefined;
         const exerciseGroup = new ExerciseGroup();
         exerciseGroup.id = 40;
         exercise.course = undefined;
@@ -377,7 +387,7 @@ describe('TextExerciseService wire contract', () => {
         service.create(exercise).subscribe();
 
         const req = httpMock.expectOne(() => true);
-        const { courseId: _courseId, ...sentInCourse } = EXPECTED_SENT_EXERCISE;
+        const { id: _id, courseId: _courseId, releaseDate: _releaseDate, dueDate: _dueDate, assessmentDueDate: _assessmentDueDate, ...sentInCourse } = EXPECTED_SENT_EXERCISE;
         expect(wireBody(req)).toEqual({
             ...sentInCourse,
             exerciseGroupId: 40,
@@ -389,7 +399,7 @@ describe('TextExerciseService wire contract', () => {
             gradingCriteria: exercise.gradingCriteria,
             competencyLinks: [{ competency: { id: 11 }, weight: 0.5 }],
         });
-        req.flush(copy(serverExercise));
+        req.flush(copy(sparseServerExercise));
     });
 
     it('should send the notification text of an update', () => {
@@ -470,7 +480,7 @@ describe('TextExerciseService wire contract', () => {
                 createdDate: '2026-12-02T08:00:00Z',
             },
             plagiarismResultStats: { numberOfDetectedSubmissions: 2, averageSimilarity: 95.5, maximalSimilarity: 95.5, createdBy: 'instructor1' },
-        };
+        } satisfies PlagiarismResultResponse;
         let loaded: unknown;
         service.getLatestPlagiarismResult(5).subscribe((result) => (loaded = result));
 

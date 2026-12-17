@@ -6,8 +6,9 @@ import { TextAssessmentService } from 'app/text/manage/assess/service/text-asses
 import { Result } from 'app/exercise/shared/entities/result/result.model';
 import { AccountService } from 'app/core/auth/account.service';
 import { MockAccountService } from 'test/helpers/mocks/service/mock-account.service';
-import { ExerciseType } from 'app/exercise/shared/entities/exercise/exercise.model';
+import { Complaint } from 'app/assessment/shared/entities/complaint.model';
 import { ComplaintResponse } from 'app/assessment/shared/entities/complaint-response.model';
+import type { Result as ResultResponse } from 'app/openapi/model/result';
 import { TextBlockRef } from 'app/text/shared/entities/text-block-ref.model';
 import { TextSubmissionService } from 'app/text/overview/service/text-submission.service';
 import { firstValueFrom, of, throwError } from 'rxjs';
@@ -159,29 +160,34 @@ describe('TextAssessment Service', () => {
     afterEach(() => {
         httpMock.verify();
     });
-    it('converts nested dates and applies exercise access rights after resolving a complaint', () => {
+
+    it.each([true, false])('should convert the dates and set the access rights after a complaint with the decision %s', (accepted) => {
         const access = vi.spyOn(TestBed.inject(AccountService), 'setAccessRightsForExercise');
-        service.updateAssessmentAfterComplaint([], [], new ComplaintResponse(), 8, 9).subscribe((result) => {
-            expect(result.completionDate?.toISOString()).toBe('2026-10-25T08:00:00.000Z');
-            const participation = result.submission?.participation;
-            expect(result.submission?.submissionDate?.toISOString()).toBe('2026-10-25T08:00:00.000Z');
-            expect(participation?.initializationDate?.toISOString()).toBe('2026-10-25T08:00:00.000Z');
-            expect(participation?.individualDueDate?.toISOString()).toBe('2026-10-25T08:00:00.000Z');
-            expect(access).toHaveBeenCalledWith(participation?.exercise);
-        });
-        httpMock.expectOne({ method: 'PUT', url: '/api/text/participations/9/submissions/8/text-assessment-after-complaint' }).flush({
+        const complaint = new Complaint();
+        complaint.id = 12;
+        complaint.accepted = accepted;
+        const complaintResponse = new ComplaintResponse();
+        complaintResponse.id = 13;
+        complaintResponse.responseText = 'Checked again';
+        complaintResponse.complaint = complaint;
+        let updated: Result | undefined;
+        service.updateAssessmentAfterComplaint([], [], complaintResponse, 8, 9).subscribe((response) => (updated = response));
+
+        const req = httpMock.expectOne({ method: 'PUT', url: '/api/text/participations/9/submissions/8/text-assessment-after-complaint' });
+        expect(req.request.body.complaintResponse).toEqual({ id: 13, responseText: 'Checked again', complaint: { id: 12, accepted } });
+        req.flush({
             id: 7,
             completionDate: '2026-10-25T08:00:00Z',
             submission: {
                 id: 8,
                 submissionDate: '2026-10-25T08:00:00Z',
-                participation: {
-                    id: 9,
-                    initializationDate: '2026-10-25T08:00:00Z',
-                    individualDueDate: '2026-10-25T08:00:00Z',
-                    exercise: { id: 20, type: ExerciseType.TEXT },
-                },
+                participation: { id: 9, testRun: false, type: 'student', exercise: { id: 20, type: 'text', exerciseType: 'text' } },
             },
-        });
+        } satisfies ResultResponse);
+
+        expect(updated?.completionDate?.toISOString()).toBe('2026-10-25T08:00:00.000Z');
+        expect(updated?.submission?.submissionDate?.toISOString()).toBe('2026-10-25T08:00:00.000Z');
+        expect(access).toHaveBeenCalledExactlyOnceWith(updated?.submission?.participation?.exercise);
+        expect(updated?.submission?.participation?.exercise?.id).toBe(20);
     });
 });

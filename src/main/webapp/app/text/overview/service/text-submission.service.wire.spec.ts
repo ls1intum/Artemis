@@ -10,6 +10,12 @@ import { Result } from 'app/exercise/shared/entities/result/result.model';
 import { TextSubmission } from 'app/text/shared/entities/text-submission.model';
 import { TextEditorService } from 'app/text/overview/service/text-editor.service';
 import { TextSubmissionService } from 'app/text/overview/service/text-submission.service';
+import type { Result as ResultResponse } from 'app/openapi/model/result';
+import type { TextBlock as TextBlockResponse } from 'app/openapi/model/text-block';
+import type { TextExerciseResponse } from 'app/openapi/model/text-exercise-response';
+import type { TextParticipation } from 'app/openapi/model/text-participation';
+import type { TextSubmissionResponse } from 'app/openapi/model/text-submission-response';
+import type { TextSubmissionWithoutAssessment } from 'app/openapi/model/text-submission-without-assessment';
 
 /**
  * Wire contract of the text submission and text editor clients: the same call must send the same request, and the server
@@ -24,13 +30,13 @@ describe('TextSubmissionService and TextEditorService wire contract', () => {
     const serverBlocks = [
         { id: 'a'.repeat(40), text: 'First part.', startIndex: 0, endIndex: 11, type: 'AUTOMATIC' },
         { id: 'b'.repeat(40), text: 'Second part.', startIndex: 12, endIndex: 24, type: 'MANUAL' },
-    ];
+    ] satisfies TextBlockResponse[];
 
     const serverExercise = {
         id: 5,
         title: 'Essay',
         type: 'text',
-        exerciseType: 'TEXT',
+        exerciseType: 'text',
         releaseDate: '2026-11-29T08:00:00Z',
         dueDate: '2026-12-04T23:59:00Z',
         assessmentDueDate: '2026-12-10T23:59:00Z',
@@ -41,7 +47,7 @@ describe('TextSubmissionService and TextEditorService wire contract', () => {
         gradingInstructionFeedbackUsed: false,
         courseId: 2,
         course: { id: 2, title: 'Writing' },
-    };
+    } satisfies TextExerciseResponse;
 
     const serverResult = {
         id: 9,
@@ -54,7 +60,7 @@ describe('TextSubmissionService and TextEditorService wire contract', () => {
         correctionRound: 0,
         hasComplaint: false,
         assessor: { id: 4, login: 'tutor1', name: 'Tutor One' },
-    };
+    } satisfies ResultResponse;
 
     /** TextSubmissionResponseDTO: the participation comes without the exercise. */
     const fullSubmission = {
@@ -77,10 +83,10 @@ describe('TextSubmissionService and TextEditorService wire contract', () => {
         },
         results: [serverResult],
         blocks: serverBlocks,
-    };
+    } satisfies TextSubmissionResponse;
 
     /** The anonymized plagiarism view: no participation, no submission date, no results and no submitted flag. */
-    const sparseSubmission = { id: 42, submissionExerciseType: 'text', text: 'Short', type: 'MANUAL' };
+    const sparseSubmission = { id: 42, submissionExerciseType: 'text', text: 'Short', type: 'MANUAL' } satisfies TextSubmissionResponse;
 
     const linkedResult = { ...serverResult, submission: '[Circular]' };
 
@@ -111,7 +117,7 @@ describe('TextSubmissionService and TextEditorService wire contract', () => {
                 results: [serverResult],
             },
         ],
-    };
+    } satisfies TextParticipation;
 
     const parse = (req: TestRequest) => {
         const url = new URL(req.request.urlWithParams, 'http://localhost/');
@@ -261,7 +267,7 @@ describe('TextSubmissionService and TextEditorService wire contract', () => {
 
         const req = httpMock.expectOne(() => true);
         expect(parse(req)).toEqual({ method: 'GET', path: '/api/text/exercises/5/text-submission-without-assessment', query });
-        req.flush(copy({ ...locked, participation: serverParticipation }));
+        req.flush(copy({ ...locked, participation: serverParticipation } satisfies TextSubmissionWithoutAssessment));
 
         // The results and blocks come inside the participation and move to the submission; the dates stay as sent.
         // The answer carries no type; the TextSubmission instance brings its own, which the hand-written client left out.

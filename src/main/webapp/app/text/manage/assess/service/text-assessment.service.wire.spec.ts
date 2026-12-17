@@ -14,6 +14,11 @@ import { TextSubmission } from 'app/text/shared/entities/text-submission.model';
 import { StudentParticipation } from 'app/exercise/shared/entities/participation/student-participation.model';
 import { hydrate } from 'app/foundation/util/deep-clone.util';
 import { TextAssessmentService } from 'app/text/manage/assess/service/text-assessment.service';
+import type { Feedback as FeedbackResponse } from 'app/openapi/model/feedback';
+import type { Result as ResultResponse } from 'app/openapi/model/result';
+import type { TextBlock as TextBlockResponse } from 'app/openapi/model/text-block';
+import type { TextExampleResult } from 'app/openapi/model/text-example-result';
+import type { TextParticipation } from 'app/openapi/model/text-participation';
 
 /**
  * Wire contract of the text assessment client: the same call must send the same request, and the server JSON must give the
@@ -41,7 +46,7 @@ describe('TextAssessmentService wire contract', () => {
             severity: 'low',
         },
         { id: 2, detailText: 'General', hasLongFeedbackText: false, credits: -1, type: 'MANUAL_UNREFERENCED' },
-    ];
+    ] satisfies FeedbackResponse[];
 
     const serverResult = {
         id: 9,
@@ -54,7 +59,7 @@ describe('TextAssessmentService wire contract', () => {
             submitted: true,
             type: 'MANUAL',
             submissionDate: '2026-12-01T10:00:00Z',
-            participation: { id: 7, testRun: false, type: 'student', initializationDate: '2026-11-30T09:00:00Z', individualDueDate: '2026-12-05T23:59:00Z' },
+            participation: { id: 7, testRun: false, type: 'student', initializationState: 'FINISHED' },
         },
         participation: { id: 7, testRun: false, type: 'student', initializationState: 'FINISHED' },
         feedbacks: serverFeedbacks,
@@ -64,9 +69,9 @@ describe('TextAssessmentService wire contract', () => {
         assessor: { id: 4, login: 'tutor1', name: 'Tutor One' },
         assessmentNote: { id: 3, note: 'Check again' },
         exerciseId: 5,
-    };
+    } satisfies ResultResponse;
 
-    /** Every save answers with the dates of the result, its submission and its participation converted. */
+    /** Every save answers with the dates of the result and its submission converted. */
     const EXPECTED_RESULT = {
         id: 9,
         completionDate: 'dayjs(2026-12-02T08:00:00.000Z)',
@@ -78,13 +83,7 @@ describe('TextAssessmentService wire contract', () => {
             submitted: true,
             type: 'MANUAL',
             submissionDate: 'dayjs(2026-12-01T10:00:00.000Z)',
-            participation: {
-                id: 7,
-                testRun: false,
-                type: 'student',
-                initializationDate: 'dayjs(2026-11-30T09:00:00.000Z)',
-                individualDueDate: 'dayjs(2026-12-05T23:59:00.000Z)',
-            },
+            participation: { id: 7, testRun: false, type: 'student', initializationState: 'FINISHED' },
         },
         participation: { id: 7, testRun: false, type: 'student', initializationState: 'FINISHED' },
         feedbacks: serverFeedbacks,
@@ -97,12 +96,12 @@ describe('TextAssessmentService wire contract', () => {
     };
 
     /** A draft result: no completion date, no successful flag, no feedback. */
-    const sparseResult = { id: 10, score: 0, hasComplaint: false };
+    const sparseResult = { id: 10, score: 0, hasComplaint: false } satisfies ResultResponse;
 
     const serverBlocks = [
         { id: FIRST_BLOCK_ID, text: 'First part.', startIndex: 0, endIndex: 11, type: 'AUTOMATIC' },
         { id: SECOND_BLOCK_ID, text: 'Second part.', startIndex: 12, endIndex: 24, type: 'MANUAL' },
-    ];
+    ] satisfies TextBlockResponse[];
 
     const serverParticipation = {
         id: 7,
@@ -110,7 +109,19 @@ describe('TextAssessmentService wire contract', () => {
         testRun: false,
         initializationState: 'FINISHED',
         initializationDate: '2026-11-30T09:00:00Z',
-        exercise: { id: 5, title: 'Essay', type: 'text', exerciseType: 'TEXT', dueDate: '2026-12-04T23:59:00Z', maxPoints: 10, course: { id: 2, title: 'Writing' } },
+        exercise: {
+            id: 5,
+            title: 'Essay',
+            type: 'text',
+            exerciseType: 'text',
+            dueDate: '2026-12-04T23:59:00Z',
+            maxPoints: 10,
+            secondCorrectionEnabled: true,
+            allowComplaintsForAutomaticAssessments: false,
+            allowFeedbackRequests: false,
+            gradingInstructionFeedbackUsed: false,
+            course: { id: 2, title: 'Writing' },
+        },
         submissions: [
             {
                 id: 41,
@@ -122,7 +133,16 @@ describe('TextAssessmentService wire contract', () => {
                 results: [{ id: 9, correctionRound: 0, assessmentType: 'MANUAL', hasComplaint: false, feedbacks: serverFeedbacks }],
             },
         ],
-    };
+    } satisfies TextParticipation;
+
+    const [firstRoundResult] = serverParticipation.submissions[0].results;
+
+    /** The draft of the second correction round. It is the latest result, and the server leaves out its empty feedback list. */
+    const secondRoundDraft = { id: 10, correctionRound: 1, assessmentType: 'MANUAL', hasComplaint: false } satisfies ResultResponse;
+
+    /** The server answers like this for round 1. For round 0 or a result id it drops the other result, but the client must not rely on that. */
+    const participationWithResults = (...results: ResultResponse[]) =>
+        ({ ...serverParticipation, submissions: [{ ...serverParticipation.submissions[0], results }] }) satisfies TextParticipation;
 
     const parse = (req: TestRequest) => {
         const url = new URL(req.request.urlWithParams, 'http://localhost/');
@@ -374,42 +394,84 @@ describe('TextAssessmentService wire contract', () => {
     });
 
     it.each([
-        [0, undefined, { 'correction-round': '0' }],
-        [1, undefined, { 'correction-round': '1' }],
-        [1, 9, { resultId: '9' }],
-        [0, 0, { 'correction-round': '0' }],
-    ])('should load the assessment of round %s with result %s', (correctionRound, resultId, query) => {
+        {
+            correctionRound: 0,
+            resultId: undefined,
+            query: { 'correction-round': '0' },
+            askedId: 9,
+            askedFeedbacks: serverFeedbacks,
+            results: [
+                { ...firstRoundResult, submission: '[Circular]' },
+                { ...secondRoundDraft, submission: '[Circular]' },
+            ],
+        },
+        {
+            correctionRound: 1,
+            resultId: undefined,
+            query: { 'correction-round': '1' },
+            askedId: 10,
+            askedFeedbacks: [],
+            results: [firstRoundResult, { ...secondRoundDraft, feedbacks: [], submission: '[Circular]' }],
+        },
+        {
+            correctionRound: 0,
+            resultId: 0,
+            query: { 'correction-round': '0' },
+            askedId: 9,
+            askedFeedbacks: serverFeedbacks,
+            results: [
+                { ...firstRoundResult, submission: '[Circular]' },
+                { ...secondRoundDraft, submission: '[Circular]' },
+            ],
+        },
+    ])('should load the assessment of round $correctionRound with result $resultId', ({ correctionRound, resultId, query, askedId, askedFeedbacks, results }) => {
         let loaded: StudentParticipation | undefined;
         service.getFeedbackDataForExerciseSubmission(41, correctionRound, resultId).subscribe((participation) => (loaded = participation));
 
         const req = httpMock.expectOne(() => true);
         expect(parse(req)).toEqual({ method: 'GET', path: '/api/text/text-submissions/41/for-assessment', query });
-        req.flush(copy(serverParticipation));
+        req.flush(copy(participationWithResults(firstRoundResult, secondRoundDraft)));
 
         const submission: TextSubmission = loaded!.submissions![0];
         expect(submission.participation).toBe(loaded);
-        expect(submission.latestResult).toBe(submission.results![0]);
-        expect(submission.results![0].submission).toBe(submission);
-        const { exercise, submissions: _submissions, ...participation } = serverParticipation;
+        const asked = submission.results!.find((result) => result.id === askedId)!;
+        expect(asked.feedbacks).toEqual(askedFeedbacks);
+        expect(asked.submission).toBe(submission);
+        // The latest result is always linked to the submission; another one only when the caller asked for it.
+        expect(submission.latestResult).toBe(submission.results![1]);
         expect(show(loaded)).toEqual({
-            ...participation,
-            exercise,
-            submissions: [
-                {
-                    ...serverParticipation.submissions[0],
-                    participation: '[Circular]',
-                    results: [{ ...serverParticipation.submissions[0].results[0], submission: '[Circular]' }],
-                    latestResult: { ...serverParticipation.submissions[0].results[0], submission: '[Circular]' },
-                },
-            ],
+            ...serverParticipation,
+            submissions: [{ ...serverParticipation.submissions[0], participation: '[Circular]', results, latestResult: results[1] }],
         });
+    });
+
+    it('should load the assessment with the asked result id when another result is the latest', () => {
+        const { feedbacks: _feedbacks, ...firstRoundWithoutFeedback } = firstRoundResult;
+        let loaded: StudentParticipation | undefined;
+        // The round belongs to the other result, so a lookup by round finds the wrong one.
+        service.getFeedbackDataForExerciseSubmission(41, 1, 9).subscribe((participation) => (loaded = participation));
+
+        const req = httpMock.expectOne(() => true);
+        expect(parse(req)).toEqual({ method: 'GET', path: '/api/text/text-submissions/41/for-assessment', query: { resultId: '9' } });
+        req.flush(copy(participationWithResults(firstRoundWithoutFeedback, secondRoundDraft)));
+
+        const submission: TextSubmission = loaded!.submissions![0];
+        const [asked, latest] = submission.results!;
+        expect(asked.feedbacks).toEqual([]);
+        expect(asked.submission).toBe(submission);
+        expect(latest.feedbacks).toBeUndefined();
+        expect(submission.latestResult).toBe(latest);
     });
 
     it.each([
         ['training', '/api/text/exercises/5/submissions/41/example-result'],
         ['instructor', '/api/text/exercises/5/submissions/41/example-result/for-instructor'],
     ] as const)('should load the example result for %s', (purpose, path) => {
-        const serverExample = { id: 9, feedbacks: serverFeedbacks, submission: { id: 41, text: 'First part. Second part.', language: 'ENGLISH', blocks: serverBlocks } };
+        const serverExample = {
+            id: 9,
+            feedbacks: serverFeedbacks,
+            submission: { id: 41, text: 'First part. Second part.', language: 'ENGLISH', blocks: serverBlocks },
+        } satisfies TextExampleResult;
         let loaded: unknown;
         service.getExampleResult(5, 41, purpose).subscribe((response) => (loaded = response));
 
