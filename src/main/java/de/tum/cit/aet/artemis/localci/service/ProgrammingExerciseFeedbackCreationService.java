@@ -4,6 +4,7 @@ import static de.tum.cit.aet.artemis.core.config.Constants.FEEDBACK_DETAIL_TEXT_
 import static de.tum.cit.aet.artemis.core.config.Constants.PROFILE_CORE;
 import static de.tum.cit.aet.artemis.programming.web.ProgrammingWebsocketTopics.TEST_CASES;
 
+import java.time.Duration;
 import java.time.ZonedDateTime;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -16,6 +17,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Predicate;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -43,6 +45,8 @@ import de.tum.cit.aet.artemis.buildagent.dto.BuildResult;
 import de.tum.cit.aet.artemis.communication.service.WebsocketMessagingService;
 import de.tum.cit.aet.artemis.core.config.Constants;
 import de.tum.cit.aet.artemis.core.config.StaticCodeAnalysisConfigurer;
+import de.tum.cit.aet.artemis.core.service.distributed.api.DistributedDataProvider;
+import de.tum.cit.aet.artemis.core.service.distributed.api.map.DistributedMap;
 import de.tum.cit.aet.artemis.hyperion.api.HyperionExerciseMutationApi;
 import de.tum.cit.aet.artemis.localvc.service.GitService;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
@@ -105,6 +109,14 @@ public class ProgrammingExerciseFeedbackCreationService {
 
     private static final String LONG_MESSAGE_TRUNCATION_MARKER = "\n\n[Feedback truncated: exceeded maximum length]";
 
+    /**
+     * The latest build result per exercise whose canonical test discovery was skipped because a save held the live-save boundary, see
+     * {@link #replaySkippedTestCaseDiscovery}.
+     */
+    private static final String SKIPPED_DISCOVERY_MAP = "skippedTestCaseDiscovery";
+
+    private static final Duration SKIPPED_DISCOVERY_TIME_TO_LIVE = Duration.ofHours(1);
+
     private final ProgrammingExerciseTestCaseRepository testCaseRepository;
 
     private final WebsocketMessagingService websocketMessagingService;
@@ -125,12 +137,15 @@ public class ProgrammingExerciseFeedbackCreationService {
 
     private final ProgrammingExerciseBuildConfigRepository buildConfigs;
 
+    private final DistributedDataProvider distributedDataProvider;
+
     public ProgrammingExerciseFeedbackCreationService(ProgrammingExerciseTestCaseRepository testCaseRepository, WebsocketMessagingService websocketMessagingService,
             ProgrammingExerciseTaskService programmingExerciseTaskService, ProgrammingExerciseRepository programmingExerciseRepository,
             StaticCodeAnalysisCategoryRepository staticCodeAnalysisCategoryRepository, FeedbackMessageService feedbackMessageService,
             Optional<HyperionExerciseMutationApi> mutationApi, GitService gitService, ProgrammingExerciseBuildConfigRepository buildConfigs,
-            @Value("${artemis.version-control.default-branch:main}") String defaultBranch) {
+            DistributedDataProvider distributedDataProvider, @Value("${artemis.version-control.default-branch:main}") String defaultBranch) {
         this.defaultBranch = defaultBranch;
+        this.distributedDataProvider = distributedDataProvider;
         this.mutationApi = mutationApi;
         this.gitService = gitService;
         this.buildConfigs = buildConfigs;
@@ -420,8 +435,10 @@ public class ProgrammingExerciseFeedbackCreationService {
             }
             boolean synchronizationBuildSuccessful = Integer.valueOf(0).equals(localResult.buildScriptExitCode())
                     && localResult.jobs().stream().anyMatch(job -> !job.successfulTests().isEmpty()) && localResult.jobs().stream().allMatch(job -> job.failedTests().isEmpty());
+            AtomicBoolean revisionsChecked = new AtomicBoolean();
             boolean synchronizedCases = mutationApi.get().synchronizeTestCases(exercise.getId(), buildResult.assignmentRepoCommitHash(), buildResult.testsRepoCommitHash(),
                     synchronizationBuildSuccessful, () -> {
+                        revisionsChecked.set(true);
                         ProgrammingExercise current = programmingExerciseRepository.findByIdWithTemplateAndSolutionParticipationElseThrow(exercise.getId());
                         String configuredBranch = buildConfigs.getProgrammingExerciseBuildConfigElseThrow(exercise.getId()).getBranch();
                         String branch = StringUtils.isBlank(configuredBranch) ? defaultBranch : configuredBranch;
@@ -435,10 +452,40 @@ public class ProgrammingExerciseFeedbackCreationService {
             if (!synchronizedCases) {
                 log.info("Skipped canonical test discovery for exercise {}: the draft is being saved or the build revisions are superseded; the result is still graded",
                         exercise.getId());
+                if (!revisionsChecked.get()) {
+                    // A save held the boundary, so the revisions were not even compared. The writer that released it replays the discovery.
+                    retainSkippedDiscovery(exercise.getId(), localResult);
+                }
             }
             return;
         }
         extractCurrentTestCases(buildResult, exercise);
+    }
+
+    /**
+     * Runs the canonical test discovery that a build result skipped while a save held the live-save boundary of the exercise, e.g. the result of a push that
+     * a rejected save did not replace, which no further build would discover. A writer calls it once it released the boundary. The discovery compares both
+     * revisions of the result with the current heads again, so a result that a newer push superseded meanwhile changes nothing; if a save holds the boundary
+     * again, the result is kept for the next release.
+     *
+     * @param exerciseId the exercise whose skipped discovery to run
+     */
+    public void replaySkippedTestCaseDiscovery(long exerciseId) {
+        BuildResult skipped = skippedDiscoveries().remove(String.valueOf(exerciseId));
+        if (skipped == null) {
+            return;
+        }
+        extractTestCasesFromResultAndBroadcastUpdates(skipped, programmingExerciseRepository.findByIdElseThrow(exerciseId));
+    }
+
+    /** Keeps what the discovery of a skipped build result needs, without its logs and reports. */
+    private void retainSkippedDiscovery(long exerciseId, BuildResult result) {
+        skippedDiscoveries().put(String.valueOf(exerciseId), new BuildResult(result.assignmentRepoBranchName(), result.assignmentRepoCommitHash(), result.testsRepoCommitHash(),
+                result.isBuildSuccessful(), result.buildRunDate(), result.jobs(), List.of(), List.of(), false, result.buildScriptExitCode()));
+    }
+
+    private DistributedMap<String, BuildResult> skippedDiscoveries() {
+        return distributedDataProvider.getExpiringMap(SKIPPED_DISCOVERY_MAP, SKIPPED_DISCOVERY_TIME_TO_LIVE);
     }
 
     private void extractCurrentTestCases(BuildResultNotification buildResult, ProgrammingExercise exercise) {

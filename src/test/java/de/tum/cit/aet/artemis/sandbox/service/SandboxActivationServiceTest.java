@@ -87,6 +87,7 @@ import de.tum.cit.aet.artemis.core.service.distributed.local.LocalDataProviderSe
 import de.tum.cit.aet.artemis.course.domain.Course;
 import de.tum.cit.aet.artemis.localci.repository.BuildJobRepository;
 import de.tum.cit.aet.artemis.localci.service.DistributedDataAccessService;
+import de.tum.cit.aet.artemis.localci.service.ProgrammingExerciseFeedbackCreationService;
 import de.tum.cit.aet.artemis.localvc.service.BareGitRepositoryService;
 import de.tum.cit.aet.artemis.localvc.service.GitService;
 import de.tum.cit.aet.artemis.localvc.service.LocalVCPushProcessingService;
@@ -318,7 +319,8 @@ class SandboxActivationServiceTest {
                 configuredVersions);
         SandboxTestRepositoryService testRepository = new SandboxTestRepositoryService(gitService, bareGitRepositoryService, tempFileUtilService, pushProcessing,
                 solutionParticipationRepository, programmingSubmissionRepository, buildJobRepository, distributedDataAccess, distributedDataProvider, configuration,
-                new ProgrammingExerciseMutationGuardService(Optional.empty(), mock(ProgrammingExerciseRepository.class)));
+                new ProgrammingExerciseMutationGuardService(Optional.empty(), mock(ProgrammingExerciseRepository.class)),
+                mock(ProgrammingExerciseFeedbackCreationService.class));
         testRepository.useQueueHandoffGrace(Duration.ofMillis(10));
         return new Services(configuration, new SandboxActivationService(configuration, testRepository, resourceLoaderService));
     }
