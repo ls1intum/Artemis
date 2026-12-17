@@ -65,6 +65,7 @@
             "continuousPlagiarismControlTooltip": "Die kontinuierliche Plagiatskontrolle löst jede Nacht automatisch eine Plagiatskontrolle aus. Aufgedeckte Fälle werden als Plagiat gekennzeichnet und die Studierenden werden darüber behutsam informiert.",
             "continuousPlagiarismControlEnabled": "Aktiviere Kontinuierliche Plagiatskontrolle",
             "continuousPlagiarismControlPostDueDateChecksEnabled": "Führe die Überprüfung der Abgaben nach der Einreichungsfrist ein weiteres Mal durch.",
+            "continuousPlagiarismControlTeamExercise": "Die kontinuierliche Plagiatskontrolle ist für Teamaufgaben nicht verfügbar, weil ihre Plagiatsfälle einzelne Studierende betreffen. Eine manuelle Plagiatsprüfung zeigt ähnliche Teamabgaben, sie lassen sich aber nicht als Plagiatsfälle bestätigen.",
             "validation": {
                 "mustBeInteger": "Der Wert muss eine ganze Zahl sein (keine Dezimalzahlen)."
             },
