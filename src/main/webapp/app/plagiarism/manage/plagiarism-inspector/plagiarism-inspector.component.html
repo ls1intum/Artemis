@@ -34,7 +34,7 @@
                     [jhiFeatureToggle]="FeatureToggle.PlagiarismChecks"
                     class="check-plagiarism"
                     (click)="checkPlagiarism()"
-                    [forceDisabled]="detectionInProgress()"
+                    [forceDisabled]="detectionInProgress() || !areOptionsValid()"
                 >
                     <span jhiTranslate="{{ plagiarismResult() ? 'artemisApp.plagiarism.rerun' : 'artemisApp.plagiarism.detect' }}"></span>
                 </button>

@@ -157,6 +157,34 @@ describe('Plagiarism Inspector Component', () => {
         expect(textExerciseService.checkPlagiarism).toHaveBeenCalledOnce();
     });
 
+    it.each([
+        { similarityThreshold: 150, enableMinimumScore: false, minimumScore: 0, enableMinimumSize: false, minimumSize: 0 },
+        { similarityThreshold: -10, enableMinimumScore: false, minimumScore: 0, enableMinimumSize: false, minimumSize: 0 },
+        { similarityThreshold: 12.5, enableMinimumScore: false, minimumScore: 0, enableMinimumSize: false, minimumSize: 0 },
+        { similarityThreshold: null as unknown as number, enableMinimumScore: false, minimumScore: 0, enableMinimumSize: false, minimumSize: 0 },
+        { similarityThreshold: 50, enableMinimumScore: true, minimumScore: 101, enableMinimumSize: false, minimumSize: 0 },
+        { similarityThreshold: 50, enableMinimumScore: false, minimumScore: 0, enableMinimumSize: true, minimumSize: -1 },
+    ])('should not start the detection with invalid options %o', (options) => {
+        comp.exercise.set(textExercise);
+        Object.assign(comp, options);
+        const checkSpy = vi.spyOn(textExerciseService, 'checkPlagiarism');
+
+        comp.checkPlagiarism();
+
+        expect(comp.areOptionsValid()).toBe(false);
+        expect(checkSpy).not.toHaveBeenCalled();
+    });
+
+    it('should ignore invalid values of disabled options', () => {
+        comp.similarityThreshold = 50;
+        comp.enableMinimumScore = false;
+        comp.minimumScore = 500;
+        comp.enableMinimumSize = false;
+        comp.minimumSize = -5;
+
+        expect(comp.areOptionsValid()).toBe(true);
+    });
+
     it('should select a comparison at the given index', () => {
         comp.selectedComparisonId.set(0);
         comp.selectComparisonWithID(1);

@@ -259,7 +259,23 @@ export class PlagiarismInspectorComponent implements OnInit, OnDestroy {
         }
     }
 
+    /**
+     * Whether the detection options are integers in the ranges the server accepts.
+     * An empty number input yields null, which is not an integer.
+     */
+    areOptionsValid(): boolean {
+        const isPercentage = (value: number) => Number.isInteger(value) && value >= 0 && value <= 100;
+        return (
+            isPercentage(this.similarityThreshold) &&
+            (!this.enableMinimumScore || isPercentage(this.minimumScore)) &&
+            (!this.enableMinimumSize || (Number.isInteger(this.minimumSize) && this.minimumSize >= 0))
+        );
+    }
+
     checkPlagiarism() {
+        if (!this.areOptionsValid()) {
+            return;
+        }
         const minimumScore = this.enableMinimumScore ? this.minimumScore : 0;
         const minimumSize = this.enableMinimumSize ? this.minimumSize : 0;
 
