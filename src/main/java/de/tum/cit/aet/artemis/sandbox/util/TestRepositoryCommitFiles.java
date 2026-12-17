@@ -187,7 +187,7 @@ public final class TestRepositoryCommitFiles {
     }
 
     /** The largest {@code .gitignore} file that is read; a larger one makes every new path count as ignored. */
-    private static final long MAX_GITIGNORE_SIZE = 1024 * 1024;
+    private static final long MAX_GITIGNORE_SIZE = 1024L * 1024;
 
     /**
      * Reads which paths the {@code .gitignore} files of a commit ignore, as Git does when it stages a new file: a path is ignored if it or one of its
