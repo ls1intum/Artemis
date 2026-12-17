@@ -249,8 +249,7 @@ public final class TestRepositoryFiles {
         // Read once for the whole repository, so a type that many test classes extend is not read again for each of them.
         AresTestInheritance.MemberTypes memberTypes = new AresTestInheritance.MemberTypes(typesByName);
         Map<String, Set<String>> runInherited = AresTestInheritance.inheritance(testClasses, typesByName, memberTypes).runInherited();
-        AresTestInheritance.extendingNestedClasses(typesByName, memberTypes)
-                .forEach(type -> reasons.add(new UnsupportedReason(type, UnsupportedReasonType.NESTED_SUPERCLASS)));
+        AresTestInheritance.extendingNestedClasses(typesByName, memberTypes).forEach(type -> reasons.add(new UnsupportedReason(type, UnsupportedReasonType.NESTED_SUPERCLASS)));
         for (AresTestSources.TypeDeclaration testClass : testClasses) {
             if (testClass.interfaceType()) {
                 // Its file already names it as an interface with tests or Ares annotations; the reasons of a test class would only repeat that.
