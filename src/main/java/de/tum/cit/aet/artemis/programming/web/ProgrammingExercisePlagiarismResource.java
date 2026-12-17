@@ -103,6 +103,7 @@ public class ProgrammingExercisePlagiarismResource {
     @FeatureToggle(Feature.PlagiarismChecks)
     public ResponseEntity<PlagiarismResultDTO> checkPlagiarism(@PathVariable long exerciseId, @RequestParam int similarityThreshold, @RequestParam int minimumScore,
             @RequestParam int minimumSize) throws ExitException, IOException {
+        PlagiarismDetectionConfigHelper.validateDetectionParametersOrThrow(similarityThreshold, minimumScore, minimumSize, ENTITY_NAME);
         PlagiarismDetectionApi api = plagiarismDetectionApi.orElseThrow(() -> new PlagiarismApiNotPresentException(PlagiarismDetectionApi.class));
 
         ProgrammingExercise programmingExercise = programmingExerciseRepository.findByIdElseThrow(exerciseId);
@@ -137,6 +138,7 @@ public class ProgrammingExercisePlagiarismResource {
     @EnforceAtLeastEditorInExercise
     public ResponseEntity<Resource> checkPlagiarismWithJPlagReport(@PathVariable long exerciseId, @RequestParam int similarityThreshold, @RequestParam int minimumScore,
             @RequestParam int minimumSize) throws IOException {
+        PlagiarismDetectionConfigHelper.validateDetectionParametersOrThrow(similarityThreshold, minimumScore, minimumSize, ENTITY_NAME);
         PlagiarismDetectionApi api = plagiarismDetectionApi.orElseThrow(() -> new PlagiarismApiNotPresentException(PlagiarismDetectionApi.class));
 
         log.debug("REST request to check plagiarism for ProgrammingExercise with id: {}", exerciseId);
