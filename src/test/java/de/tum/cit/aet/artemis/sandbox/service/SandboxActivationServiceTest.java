@@ -1794,6 +1794,26 @@ class SandboxActivationServiceTest {
     }
 
     @Test
+    void aChangeWhoseVersionCouldNotBeCreatedStartsNoBuildsAndIsResumedByARetry() throws Exception {
+        ProgrammingExercise exercise = exercise(ProgrammingLanguage.JAVA);
+        doThrow(new IllegalStateException("Could not save the exercise version")).when(localVCPushProcessingService).createExerciseVersionOfPush(anyString(),
+                any(Repository.class), any());
+
+        assertThatExceptionOfType(InternalServerErrorAlertException.class).isThrownBy(() -> activationService.deactivate(exercise, user))
+                .matches(exception -> "sandboxProcessingFailed".equals(exception.getErrorKey()));
+        String pushedHead = pushedHead();
+        verify(localVCPushProcessingService, never()).processNewPushWithoutVersion(anyString(), any(Repository.class), any());
+
+        // Once the version can be created, the retry creates it and then starts the builds.
+        doNothing().when(localVCPushProcessingService).createExerciseVersionOfPush(anyString(), any(Repository.class), any());
+        processingSchedulesTheBuilds();
+        activationService.deactivate(exercise, user);
+        InOrder inOrder = inOrder(localVCPushProcessingService);
+        inOrder.verify(localVCPushProcessingService).createExerciseVersionOfPush(eq(pushedHead), any(Repository.class), eq(user));
+        inOrder.verify(localVCPushProcessingService).processNewPushWithoutVersion(eq(pushedHead), any(Repository.class), eq(user));
+    }
+
+    @Test
     void aRetryDoesNotProcessASuccessorPushedAfterItCreatedTheVersionOfTheHead() throws Exception {
         ProgrammingExercise exercise = exercise(ProgrammingLanguage.JAVA);
         doThrow(new VersionControlException("Build trigger failed")).when(localVCPushProcessingService).processNewPushWithoutVersion(anyString(), any(Repository.class), any());
