@@ -4,7 +4,7 @@ import { ProfileService } from 'app/core/layouts/profiles/shared/profile.service
 import { PlagiarismCaseInstructorDetailViewComponent } from 'app/plagiarism/manage/instructor-view/detail-view/plagiarism-case-instructor-detail-view.component';
 import { PlagiarismCasesService } from 'app/plagiarism/shared/services/plagiarism-cases.service';
 import { ActivatedRoute, convertToParamMap } from '@angular/router';
-import { TranslateService } from '@ngx-translate/core';
+import { TranslateDefaultParser, TranslateService } from '@ngx-translate/core';
 import { PlagiarismCase, PlagiarismCaseExercise, PlagiarismCaseVerdictResponse } from 'app/plagiarism/shared/entities/PlagiarismCase';
 import { HttpResponse, provideHttpClient } from '@angular/common/http';
 import { SessionStorageService } from 'app/foundation/service/session-storage.service';
@@ -23,6 +23,10 @@ import { MockAccountService } from 'test/helpers/mocks/service/mock-account.serv
 import { MockTranslateService } from 'test/helpers/mocks/service/mock-translate.service';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { MockWebsocketService } from 'test/helpers/mocks/service/mock-websocket.service';
+import { canEditMessageVisually, escapeMessageText } from 'app/communication/message-editor/message-editor-conversion';
+import { MAX_CONTENT_LENGTH } from 'app/communication/directive/posting-create-edit.directive';
+import enPlagiarism from '../../../../../i18n/en/plagiarism.json';
+import dePlagiarism from '../../../../../i18n/de/plagiarism.json';
 
 describe('Plagiarism Cases Instructor View Component', () => {
     let component: PlagiarismCaseInstructorDetailViewComponent;
@@ -203,6 +207,47 @@ describe('Plagiarism Cases Instructor View Component', () => {
                 courseOrExam: exercise.courseTitle,
             }),
         );
+    });
+
+    it('should escape names and titles in the body of the notification, but not in its title', () => {
+        const translateService = TestBed.inject(TranslateService);
+        const translateServiceSpy = vi.spyOn(translateService, 'instant');
+
+        component.plagiarismCase.set({ ...plagiarismCase, exercise: { ...plagiarismCase.exercise, title: 'Costs in $' }, student: { name: 'Max_Muster' } });
+        component.currentAccount = { id: 99, name: 'Dr. <b>' } as User;
+        component.createEmptyPost();
+
+        expect(translateServiceSpy).toHaveBeenCalledWith('artemisApp.plagiarism.plagiarismCases.notification.title', { exercise: 'Costs in $' });
+        expect(translateServiceSpy).toHaveBeenCalledWith(
+            'artemisApp.plagiarism.plagiarismCases.notification.body',
+            expect.objectContaining({
+                student: String.raw`Max\_Muster`,
+                instructor: String.raw`Dr. \<b>`,
+                exercise: String.raw`Costs in \$`,
+            }),
+        );
+    });
+
+    it.each([
+        ['en', enPlagiarism],
+        ['de', dePlagiarism],
+    ])('should produce a %s notification that the message editor can edit and send', (_language, translations) => {
+        const notification = translations.artemisApp.plagiarism.plagiarismCases.notification;
+        // the longest values createEmptyPost passes: 70 characters after abbreviation, with characters that need escaping
+        const worstCaseValue = escapeMessageText('$x$ <b> #3 *a* _b_ & ~c~ '.repeat(3).slice(0, 69) + '…');
+        const body = new TranslateDefaultParser().interpolate(notification.body, {
+            student: worstCaseValue,
+            instructor: worstCaseValue,
+            exercise: worstCaseValue,
+            inCourseOrExam: notification.inExam,
+            courseOrExam: worstCaseValue,
+            cocLink: '/public/documents/student-code-of-conduct.pdf',
+            apsoLink: '/public/documents/apso.pdf',
+            dueDate: '31.12.2026',
+        })!;
+
+        expect(canEditMessageVisually(body)).toBe(true);
+        expect(body.length).toBeLessThanOrEqual(MAX_CONTENT_LENGTH);
     });
 
     it('should create student notification for exam exercise', () => {

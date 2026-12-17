@@ -20,6 +20,7 @@ import { faInfo } from '@fortawesome/free-solid-svg-icons/faInfo';
 import { faPrint } from '@fortawesome/free-solid-svg-icons/faPrint';
 import { ThemeService } from 'app/core/theme/shared/theme.service';
 import { abbreviateString } from 'app/foundation/util/text.utils';
+import { escapeMessageText } from 'app/communication/message-editor/message-editor-conversion';
 import { AccountService } from 'app/core/auth/account.service';
 import { User } from 'app/account/user/user.model';
 import dayjs from 'dayjs/esm';
@@ -252,6 +253,7 @@ export class PlagiarismCaseInstructorDetailViewComponent implements OnInit, OnDe
      * Creates a post for the student notification.
      * This method invokes the communication service to create an empty default post (without course-wide context) that is needed for initialization of the modal.
      * The plagiarism case is set as context, and an example title and body for the instructor is generated.
+     * The body is Markdown, so the names and titles in it are escaped; the title of the post is plain text and keeps them unchanged.
      **/
     createEmptyPost(): void {
         const plagiarismCase = this.plagiarismCase();
@@ -261,16 +263,17 @@ export class PlagiarismCaseInstructorDetailViewComponent implements OnInit, OnDe
         const belongsToExam = !!plagiarismCase.exercise?.examId;
         const courseOrExamTitle = abbreviateString((belongsToExam ? plagiarismCase.exercise?.examTitle : plagiarismCase.exercise?.courseTitle) ?? '', 70);
 
-        const createdPost = this.communicationService.createEmptyPostForContext(undefined, plagiarismCase); // Note the limit of 1.000 characters for the post's content
+        // Note the limit of MAX_CONTENT_LENGTH (5000) characters for the post's content
+        const createdPost = this.communicationService.createEmptyPostForContext(undefined, plagiarismCase);
         createdPost.title = this.translateService.instant('artemisApp.plagiarism.plagiarismCases.notification.title', {
             exercise: exerciseTitle,
         });
         createdPost.content = this.translateService.instant('artemisApp.plagiarism.plagiarismCases.notification.body', {
-            student: studentName,
-            instructor: instructorName,
-            exercise: exerciseTitle,
+            student: escapeMessageText(studentName),
+            instructor: escapeMessageText(instructorName),
+            exercise: escapeMessageText(exerciseTitle),
             inCourseOrExam: this.translateService.instant('artemisApp.plagiarism.plagiarismCases.notification.' + (belongsToExam ? 'inExam' : 'inCourse')),
-            courseOrExam: courseOrExamTitle,
+            courseOrExam: escapeMessageText(courseOrExamTitle),
             cocLink: '/public/documents/student-code-of-conduct.pdf',
             apsoLink: '/public/documents/apso.pdf',
             dueDate: dayjs().add(7, 'day').format('DD.MM.YYYY'),
