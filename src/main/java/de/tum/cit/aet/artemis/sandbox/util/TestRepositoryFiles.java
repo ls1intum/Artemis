@@ -340,7 +340,7 @@ public final class TestRepositoryFiles {
 
         /**
          * @param testClass the fully qualified name of the test class of the Java file; null if the file has none
-         * @param method    the signature of the test method the annotation is on, see {@link TestRepositoryFiles#methodSignature}, e.g.
+         * @param method    the signature of the test method the annotation is on, see {@link TestRepositoryFiles#methodSignatures}, e.g.
          *                      {@code sorts(int)}; null for the annotation of the class
          * @return whether the annotation should enforce its policy
          */
@@ -354,19 +354,25 @@ public final class TestRepositoryFiles {
      * {@code java.lang.String} for {@code String}, keeps the state, while a type of another package, e.g. {@code java.sql.Date} for {@code java.util.Date},
      * makes another method.
      *
-     * @param type   the test class
-     * @param method the name of a test method of it with a {@code @Policy} annotation, which no other test method of the class has
-     * @param types  the types of the repository that shadow the types of {@code java.lang} and of wildcard imports
-     * @return the signature of the method; its name if the class declares no test method of that name
+     * @param type  the test class
+     * @param types the types of the repository that shadow the types of {@code java.lang} and of wildcard imports
+     * @return for the name of each test method of the class with a {@code @Policy} annotation, which no other test method of the class has, its signature;
+     *         its name if the class declares no test method of that name. The signatures are indexed by name once, so a class of very many annotated methods
+     *         is read in as many steps.
      */
-    static String methodSignature(AresTestSources.TypeDeclaration type, String method, RestorationTypes types) {
-        return type.testSignatures().stream().filter(signature -> signature.name().equals(method)).findFirst().map(signature -> RestorationKeys.of(signature, types.names(type)))
-                .orElse(method);
+    static Map<String, String> methodSignatures(AresTestSources.TypeDeclaration type, RestorationTypes types) {
+        Map<String, AresTestCases.TestSignature> firstByName = new HashMap<>();
+        type.testSignatures().forEach(signature -> firstByName.putIfAbsent(signature.name(), signature));
+        RestorationKeys.RepositoryNames names = types.names(type);
+        Map<String, String> signatures = new HashMap<>();
+        type.methodPolicies().keySet()
+                .forEach(method -> signatures.put(method, Optional.ofNullable(firstByName.get(method)).map(signature -> RestorationKeys.of(signature, names)).orElse(method)));
+        return signatures;
     }
 
     /**
      * The types of a repository that shadow a type of {@code java.lang} or of a wildcard import in a test class, so that a simple name there does not name
-     * the type of the JDK, see {@link #methodSignature}: the top-level types of its package and the member types in scope of the class, its own and those it
+     * the type of the JDK, see {@link #methodSignatures}: the top-level types of its package and the member types in scope of the class, its own and those it
      * inherits.
      *
      * @param topLevelTypes the qualified names of the top-level types of the repository
@@ -448,7 +454,7 @@ public final class TestRepositoryFiles {
 
     /**
      * @param testClass the fully qualified name of a test class
-     * @param method    the signature of the test method of an annotation, see {@link #methodSignature}; null for the annotation of the class
+     * @param method    the signature of the test method of an annotation, see {@link #methodSignatures}; null for the annotation of the class
      * @return the key of the annotation in {@link #annotationStates(Map)}
      */
     public static String annotationKey(String testClass, @Nullable String method) {
@@ -468,9 +474,10 @@ public final class TestRepositoryFiles {
         summaries.forEach(
                 summary -> AresTestSources.relevantType(summary).filter(type -> type.policies().size() == 1 && type.policies().getFirst().isEvaluable()).ifPresent(type -> {
                     states.put(annotationKey(type.qualifiedName(), null), type.policies().getFirst().isActivated());
+                    Map<String, String> signatures = methodSignatures(type, restorationTypes);
                     type.methodPolicies().forEach((method, annotation) -> {
                         if (annotation.isEvaluable()) {
-                            states.put(annotationKey(type.qualifiedName(), methodSignature(type, method, restorationTypes)), annotation.isActivated());
+                            states.put(annotationKey(type.qualifiedName(), signatures.get(method)), annotation.isActivated());
                         }
                     });
                 }));
