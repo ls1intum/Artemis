@@ -10,6 +10,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.spy;
@@ -46,6 +47,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.mockito.InOrder;
 import org.springframework.core.io.FileSystemResource;
 
 import tools.jackson.databind.json.JsonMapper;
@@ -57,6 +59,7 @@ import de.tum.cit.aet.artemis.core.exception.InternalServerErrorAlertException;
 import de.tum.cit.aet.artemis.core.service.ResourceLoaderService;
 import de.tum.cit.aet.artemis.core.service.TempFileUtilService;
 import de.tum.cit.aet.artemis.core.service.distributed.local.LocalDataProviderService;
+import de.tum.cit.aet.artemis.hyperion.api.HyperionExerciseMutationApi;
 import de.tum.cit.aet.artemis.localci.repository.BuildJobRepository;
 import de.tum.cit.aet.artemis.localvc.service.BareGitRepositoryService;
 import de.tum.cit.aet.artemis.localvc.service.GitService;
@@ -71,7 +74,9 @@ import de.tum.cit.aet.artemis.programming.domain.SolutionProgrammingExercisePart
 import de.tum.cit.aet.artemis.programming.exception.GitException;
 import de.tum.cit.aet.artemis.programming.exception.VersionControlException;
 import de.tum.cit.aet.artemis.programming.repository.ProgrammingExerciseBuildConfigRepository;
+import de.tum.cit.aet.artemis.programming.repository.ProgrammingExerciseRepository;
 import de.tum.cit.aet.artemis.programming.repository.SolutionProgrammingExerciseParticipationRepository;
+import de.tum.cit.aet.artemis.programming.service.ProgrammingExerciseMutationGuardService;
 import de.tum.cit.aet.artemis.programming.test_repository.ProgrammingSubmissionTestRepository;
 import de.tum.cit.aet.artemis.sandbox.domain.CompatibilityVerdict;
 import de.tum.cit.aet.artemis.sandbox.domain.PolicyReadOnlyReason;
@@ -181,6 +186,12 @@ class SandboxPolicyServiceTest {
 
     private LocalVCPushProcessingService localVCPushProcessingService;
 
+    private final HyperionExerciseMutationApi mutationApi = mock(HyperionExerciseMutationApi.class);
+
+    /** Coordinates nothing unless a test enables the coordination of {@link #mutationApi}. */
+    private final ProgrammingExerciseMutationGuardService mutationGuard = new ProgrammingExerciseMutationGuardService(Optional.of(mutationApi),
+            mock(ProgrammingExerciseRepository.class));
+
     private SandboxActivationService activationService;
 
     private SandboxPolicyService policyService;
@@ -269,7 +280,7 @@ class SandboxPolicyServiceTest {
                 new String[] { "2.2.1" });
         SandboxTestRepositoryService testRepositoryService = new SandboxTestRepositoryService(gitService, bareGitRepositoryService, tempFileUtilService,
                 Optional.of(localVCPushProcessingService), solutionParticipationRepository, mock(ProgrammingSubmissionTestRepository.class), mock(BuildJobRepository.class),
-                Optional.empty(), new LocalDataProviderService(), configurationService);
+                Optional.empty(), new LocalDataProviderService(), configurationService, mutationGuard);
         activationService = new SandboxActivationService(configurationService, testRepositoryService, resourceLoaderService);
         policyService = new SandboxPolicyService(configurationService, testRepositoryService, bareGitRepositoryService, JsonMapper.builder().build());
     }
@@ -1356,6 +1367,49 @@ class SandboxPolicyServiceTest {
         // The answer names the commit of the change, not the later one.
         assertThat(saved.policies().baseCommitHash()).isEqualTo(pushed);
         assertThat(saved.policies().policies()).extracting(SandboxPoliciesDTO.PolicyDTO::policyPath).contains("StressTests.yaml");
+    }
+
+    @Test
+    void admitsTheBuildsOfASaveOnlyOnceItReleasedTheLiveSaveBoundary() throws Exception {
+        when(mutationApi.isCoordinationEnabled()).thenReturn(true);
+        when(mutationApi.claimExternalMutationSlot(1L)).thenReturn("save");
+        SandboxPoliciesDTO loaded = policyService.getPolicies(exercise());
+        SandboxPolicyChangeDTO change = change(loaded, edited(loadedPolicy(loaded), List.of("de.example.SortingTest")),
+                added(withTestClasses(loadedPolicy(loaded), "StressTests.yaml", List.of("de.example.StressTest")), List.of("de.example.StressTest")));
+
+        try (var _ = mutationGuard.claimExternalMutation(1L)) {
+            policyService.save(exercise(), change, user);
+            // A build result that arrived while the save holds the boundary would skip the discovery of its test cases.
+            verifyNoInteractions(localVCPushProcessingService);
+        }
+
+        InOrder order = inOrder(mutationApi, localVCPushProcessingService);
+        order.verify(mutationApi).clearExternalMutationSlot(1L, "save");
+        order.verify(localVCPushProcessingService).processNewPush(eq(pushedHead()), any(), any(), any(), any());
+    }
+
+    @Test
+    void aSaveWhoseDeferredProcessingFailsIsResumedByARetry() throws Exception {
+        when(mutationApi.isCoordinationEnabled()).thenReturn(true);
+        when(mutationApi.claimExternalMutationSlot(1L)).thenReturn("save");
+        SandboxPoliciesDTO loaded = policyService.getPolicies(exercise());
+        SandboxPolicyChangeDTO change = change(loaded, edited(loadedPolicy(loaded), List.of("de.example.SortingTest")),
+                added(withTestClasses(loadedPolicy(loaded), "StressTests.yaml", List.of("de.example.StressTest")), List.of("de.example.StressTest")));
+        doThrow(new VersionControlException("Build trigger failed")).when(localVCPushProcessingService).processNewPush(anyString(), any(), any(), any(), any());
+
+        // The release of the boundary reports the failed processing, like the save itself did before.
+        assertThatExceptionOfType(InternalServerErrorAlertException.class).isThrownBy(() -> {
+            try (var _ = mutationGuard.claimExternalMutation(1L)) {
+                policyService.save(exercise(), change, user);
+            }
+        }).satisfies(exception -> assertThat(exception.getErrorKey()).isEqualTo("sandboxProcessingFailed"));
+        String pushed = pushedHead();
+
+        doNothing().when(localVCPushProcessingService).processNewPush(anyString(), any(), any(), any(), any());
+        try (var _ = mutationGuard.claimExternalMutation(1L)) {
+            policyService.save(exercise(), change, user);
+        }
+        verify(localVCPushProcessingService, times(2)).processNewPush(eq(pushed), any(), any(), any(), any());
     }
 
     @Test
