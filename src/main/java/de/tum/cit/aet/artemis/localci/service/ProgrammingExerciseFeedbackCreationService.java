@@ -616,8 +616,8 @@ public class ProgrammingExerciseFeedbackCreationService {
                 // The discovery already accepted a result of the same revisions that ran later, so this one is superseded.
                 return;
             }
-            BuildResult retained = new BuildResult(result.assignmentRepoBranchName(), result.assignmentRepoCommitHash(), result.testsRepoCommitHash(),
-                    result.isBuildSuccessful(), result.buildRunDate(), result.jobs(), List.of(), List.of(), false, result.buildScriptExitCode());
+            BuildResult retained = new BuildResult(result.assignmentRepoBranchName(), result.assignmentRepoCommitHash(), result.testsRepoCommitHash(), result.isBuildSuccessful(),
+                    result.buildRunDate(), result.jobs(), List.of(), List.of(), false, result.buildScriptExitCode());
             // A result kept before that ran later, e.g. a delayed older build of the same revisions that arrives after it, stays.
             DistributedMap<String, BuildResult> skippedDiscoveries = skippedDiscoveries();
             BuildResult kept = skippedDiscoveries.get(key);
