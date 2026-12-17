@@ -488,20 +488,17 @@ public class ProgrammingExerciseFeedbackCreationService {
         String prefix = exerciseId + "/";
         DistributedMap<String, BuildResult> skippedDiscoveries = skippedDiscoveries();
         ProgrammingExercise exercise = null;
-        for (String key : skippedDiscoveries.keySet()) {
-            if (!key.startsWith(prefix)) {
-                continue;
-            }
+        List<String> keys = skippedDiscoveries.keySet().stream().filter(key -> key.startsWith(prefix)).toList();
+        for (String key : keys) {
             BuildResult skipped = skippedDiscoveries.remove(key);
-            if (skipped == null) {
-                // Another node replays it.
-                continue;
+            // Without a result, another node replays it.
+            if (skipped != null) {
+                if (exercise == null) {
+                    exercise = programmingExerciseRepository.findByIdElseThrow(exerciseId);
+                }
+                // Always compare the revisions, also if the exercise was released meanwhile, since the result was kept before.
+                synchronizeCurrentTestCases(skipped, exercise);
             }
-            if (exercise == null) {
-                exercise = programmingExerciseRepository.findByIdElseThrow(exerciseId);
-            }
-            // Always compare the revisions, also if the exercise was released meanwhile, since the result was kept before.
-            synchronizeCurrentTestCases(skipped, exercise);
         }
     }
 
