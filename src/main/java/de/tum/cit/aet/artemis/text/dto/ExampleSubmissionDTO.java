@@ -6,6 +6,7 @@ import com.fasterxml.jackson.annotation.JsonInclude;
 
 import de.tum.cit.aet.artemis.assessment.domain.ExampleSubmission;
 import de.tum.cit.aet.artemis.text.domain.TextSubmission;
+import io.swagger.v3.oas.annotations.media.Schema;
 
 /**
  * Read DTO for an {@link ExampleSubmission} of a text exercise, as exposed on the single text-exercise detail endpoint.
@@ -15,6 +16,7 @@ import de.tum.cit.aet.artemis.text.domain.TextSubmission;
  * @param usedForTutorial whether this example submission is used for the tutorial
  * @param submission      the example text submission (with its results)
  */
+@Schema(name = "TextExampleSubmissionDTO")
 @JsonInclude(JsonInclude.Include.NON_EMPTY)
 public record ExampleSubmissionDTO(Long id, boolean usedForTutorial, TextSubmissionResponseDTO submission) implements Serializable {
 

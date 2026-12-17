@@ -3,6 +3,7 @@ package de.tum.cit.aet.artemis.text.dto;
 import com.fasterxml.jackson.annotation.JsonInclude;
 
 import de.tum.cit.aet.artemis.assessment.dto.ComplaintResponseInputDTO;
+import io.swagger.v3.oas.annotations.media.Schema;
 
 /**
  * Input DTO mirroring the {@code ComplaintResponse} wire shape the client sends when updating a text assessment after a
@@ -14,6 +15,7 @@ import de.tum.cit.aet.artemis.assessment.dto.ComplaintResponseInputDTO;
  * @param responseText the tutor's response text
  * @param complaint    the complaint carrying the accept/reject decision
  */
+@Schema(name = "TextComplaintResponseRequestDTO")
 @JsonInclude(JsonInclude.Include.NON_EMPTY)
 public record ComplaintResponseRequestDTO(Long id, String responseText, ComplaintRequestDTO complaint) implements ComplaintResponseInputDTO {
 
@@ -23,6 +25,7 @@ public record ComplaintResponseRequestDTO(Long id, String responseText, Complain
      * @param id       the complaint id
      * @param accepted whether the complaint was accepted
      */
+    @Schema(name = "TextComplaintResponseItemDTO")
     @JsonInclude(JsonInclude.Include.NON_EMPTY)
     public record ComplaintRequestDTO(Long id, Boolean accepted) implements ComplaintInputDTO {
     }
