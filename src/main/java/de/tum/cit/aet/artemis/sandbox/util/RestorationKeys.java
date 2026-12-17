@@ -105,6 +105,17 @@ final class RestorationKeys {
      *         name
      */
     private static Optional<String> throughImports(String simpleName, List<String> wildcardImports, RepositoryNames names, Set<String> unknownMembers) {
+        Optional<String> resolved = throughImportsOnce(simpleName, wildcardImports, names, unknownMembers);
+        if (resolved.isEmpty()) {
+            // The name stays unresolved, so it is the same only through the same supertypes of every type of the repository whose members a static import
+            // provides, also of one that provided a candidate before another import left the name open.
+            wildcardImports.stream().filter(imported -> imported.startsWith(STATIC)).map(imported -> imported.substring(STATIC.length())).filter(names::isTopLevelType)
+                    .forEach(unknownMembers::add);
+        }
+        return resolved;
+    }
+
+    private static Optional<String> throughImportsOnce(String simpleName, List<String> wildcardImports, RepositoryNames names, Set<String> unknownMembers) {
         Set<String> candidates = new LinkedHashSet<>();
         JdkTypes.inJavaLang(simpleName).ifPresent(candidates::add);
         for (String imported : wildcardImports) {
@@ -236,10 +247,14 @@ final class RestorationKeys {
                 // names a type the same way, e.g. SortingTest in SortingTest.Payload.
                 String firstName = type.group("first");
                 String rest = Objects.toString(type.group("rest"), "");
-                // A bound in the header of a top-level type has no member type in scope.
-                boolean memberType = type.group("header") == null && names.isMemberType(firstName);
-                Optional<String> resolved = memberType ? names.memberType(firstName)
-                        : names.packageType(firstName).or(() -> throughImports(firstName, signature.wildcardImports(), names, unknownMembers));
+                // A bound in the header of a top-level type has no member type in scope. The simple name of the class itself names the class, which no member
+                // type it declares may be named like, also where its supertypes are unknown.
+                String enclosingType = names.enclosingType();
+                boolean enclosing = firstName.equals(enclosingType.substring(enclosingType.lastIndexOf('.') + 1));
+                boolean memberType = !enclosing && type.group("header") == null && names.isMemberType(firstName);
+                Optional<String> resolved = enclosing ? Optional.of(enclosingType)
+                        : memberType ? names.memberType(firstName)
+                                : names.packageType(firstName).or(() -> throughImports(firstName, signature.wildcardImports(), names, unknownMembers));
                 unknown |= resolved.isEmpty();
                 if (memberType && resolved.isEmpty()) {
                     unknownMembers.add(names.enclosingType());

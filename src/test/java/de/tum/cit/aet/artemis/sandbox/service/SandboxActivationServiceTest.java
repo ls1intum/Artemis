@@ -1019,6 +1019,25 @@ class SandboxActivationServiceTest {
     }
 
     @Test
+    void aTestMethodWhoseStaticallyImportedTypeAKnownProviderInheritsFromAnotherTypeDoesNotTakeOverTheStateOfTheReplacedOneBesideAnUnknownProvider() throws Exception {
+        // Imports provides First.Value, then Second.Value; the static import of a library leaves Value open, but the key still depends on the supertypes of Imports.
+        assertRestoration("import static de.example.Imports.*;\nimport static example.library.Tools.*;\nclass SortingTest {", "void sorts(Value value)", "SortingTest {",
+                "SortingTest {", false, Map.of("Imports", "public class Imports extends First {\n}\n", "First",
+                        "public class First {\n\n    public static class Value {\n    }\n}\n", "Second", "public class Second {\n\n    public static class Value {\n    }\n}\n"),
+                checkout -> {
+                    Path imports = checkout.resolve("test/de/example/Imports.java");
+                    FileUtils.writeStringToFile(imports.toFile(), Files.readString(imports).replace("extends First", "extends Second"), StandardCharsets.UTF_8);
+                });
+    }
+
+    @Test
+    void aSwitchedOffTestMethodStaysSwitchedOffIfItsOwnMemberTypeIsQualifiedWithTheClassOfUnknownSupertypes() throws Exception {
+        // Value is the member type of SortingTest, also where a type of a library makes the member types of its supertypes unknown.
+        assertRestoration("class SortingTest implements example.library.Marker { public static class Value { }", "void sorts(Value value)", "sorts(Value value)",
+                "sorts(SortingTest.Value value)", true, Map.of());
+    }
+
+    @Test
     void aSwitchedOffTestMethodStaysSwitchedOffIfItsParameterTypeThatAStaticImportDoesNotProvideIsQualified() throws Exception {
         // A static import provides no inner class (JLS 7.5.4), so String still names java.lang.String, also after Imports declares an inner class String.
         assertRestoration("import static de.example.Imports.*;\nclass SortingTest {", "void sorts(String value)", "String value", "java.lang.String value", true,
