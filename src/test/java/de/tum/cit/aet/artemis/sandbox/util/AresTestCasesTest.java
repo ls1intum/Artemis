@@ -458,9 +458,9 @@ class AresTestCasesTest {
         assertThat((long) source.length()).isLessThan(TestRepositoryFiles.MAX_SOURCE_SIZE);
         String masked = AresPolicyAnnotations.mask(source);
 
-        assertThat(AresTestCases.testCases(source, "SortingTest", Set.of("SortingCase"))).containsExactly("sorts");
-        assertThat(AresTestCases.testSignatures(masked, JavaSourceIndex.of(masked), Set.of("SortingCase")).values()).extracting(AresTestCases.TestSignature::text)
-                .containsExactly("sorts()");
+        assertThat(AresTestCases.testCases(source, "SortingTest", new AresTestSources.RepositoryTypes(Set.of(), Set.of("SortingCase")))).containsExactly("sorts");
+        assertThat(AresTestCases.testSignatures(masked, JavaSourceIndex.of(masked), new AresTestSources.RepositoryTypes(Set.of(), Set.of("SortingCase"))).values())
+                .extracting(AresTestCases.TestSignature::text).containsExactly("sorts()");
     }
 
     @Test
@@ -471,5 +471,16 @@ class AresTestCasesTest {
         String masked = AresPolicyAnnotations.mask(source);
 
         assertThat(AresTestCases.testSignatures(masked, JavaSourceIndex.of(masked)).values()).extracting(AresTestCases.TestSignature::text).containsExactly("runs(?Number)");
+    }
+
+    @Test
+    void aTypeOfThePackageShadowsATestAnnotationOfAWildcardImport() {
+        // de.example.Test of another file shadows the Test of the wildcard import, so helper is no test; the fully qualified annotation still is one.
+        String source = "package de.example;\n\nimport org.junit.jupiter.api.*;\n\nclass SortingTest {\n\n    @Test\n    void helper() {\n    }\n\n"
+                + "    @org.junit.jupiter.api.Test\n    void sorts() {\n    }\n}\n";
+        AresTestSources.RepositoryTypes shadowing = new AresTestSources.RepositoryTypes(Set.of("de.example.Test"), Set.of());
+
+        assertThat(AresTestCases.testCases(source, "SortingTest", shadowing)).containsExactly("sorts");
+        assertThat(AresTestCases.testCases(source, "SortingTest")).containsExactly("helper", "sorts");
     }
 }

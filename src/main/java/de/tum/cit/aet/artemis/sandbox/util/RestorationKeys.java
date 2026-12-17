@@ -1,6 +1,7 @@
 package de.tum.cit.aet.artemis.sandbox.util;
 
 import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -14,6 +15,9 @@ import java.util.stream.Collectors;
  * test method keeps the state of its annotation across spellings of its parameter types, while a method with other parameter types is another method.
  */
 final class RestorationKeys {
+
+    /** Marks a static wildcard import in the list of wildcard imports, see {@link AresPolicyAnnotations#allWildcardImports}. */
+    private static final String STATIC = "static ";
 
     /** An identifier of Java. */
     private static final String IDENTIFIER = "\\p{javaJavaIdentifierStart}\\p{javaJavaIdentifierPart}*+";
@@ -65,6 +69,40 @@ final class RestorationKeys {
 
         /** @return whether the qualified name names a top-level type of the repository, e.g. {@code de.example.First} */
         boolean isTopLevelType(String qualifiedName);
+    }
+
+    /**
+     * Resolves a simple type name through {@code java.lang} and the wildcard imports, as the compiler does if no single-type import, no member type in scope
+     * and no type of the package has the name: a package of the JDK provides its public types, and a static import of a type of the JDK or of the repository
+     * its static member types, also inherited ones, named by the type that declares them.
+     *
+     * @return the only type of the name; empty if an import provides types that are unknown, e.g. a package of a library, or if no type or several have the
+     *         name
+     */
+    private static Optional<String> throughImports(String simpleName, List<String> wildcardImports, RepositoryNames names) {
+        Set<String> candidates = new LinkedHashSet<>();
+        JdkTypes.inJavaLang(simpleName).ifPresent(candidates::add);
+        for (String imported : wildcardImports) {
+            if (imported.startsWith(STATIC)) {
+                String type = imported.substring(STATIC.length());
+                if (names.isTopLevelType(type)) {
+                    names.memberOf(type, simpleName).ifPresent(candidates::add);
+                }
+                else if (JdkTypes.isType(type)) {
+                    JdkTypes.staticMember(type, simpleName).ifPresent(candidates::add);
+                }
+                else {
+                    return Optional.empty();
+                }
+            }
+            else if (JdkTypes.isPackage(imported)) {
+                JdkTypes.inPackage(imported, simpleName).ifPresent(candidates::add);
+            }
+            else {
+                return Optional.empty();
+            }
+        }
+        return candidates.size() == 1 ? Optional.of(candidates.iterator().next()) : Optional.empty();
     }
 
     /**
@@ -149,7 +187,7 @@ final class RestorationKeys {
                 String firstName = type.group("first");
                 String rest = Objects.toString(type.group("rest"), "");
                 Optional<String> resolved = names.isMemberType(firstName) ? names.memberType(firstName)
-                        : names.packageType(firstName).or(() -> JdkTypes.resolve(firstName, signature.wildcardImports()));
+                        : names.packageType(firstName).or(() -> throughImports(firstName, signature.wildcardImports(), names));
                 unknown |= resolved.isEmpty();
                 replacement = resolved.map(qualified -> membersThrough(qualified, rest, names)).orElse(AresTestCases.UNRESOLVED_TYPE + firstName + rest);
             }
