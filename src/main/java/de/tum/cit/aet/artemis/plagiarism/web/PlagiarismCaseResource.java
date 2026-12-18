@@ -26,6 +26,7 @@ import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.account.repository.UserRepository;
 import de.tum.cit.aet.artemis.core.exception.AccessForbiddenException;
 import de.tum.cit.aet.artemis.core.exception.ConflictException;
+import de.tum.cit.aet.artemis.core.exception.EntityNotFoundException;
 import de.tum.cit.aet.artemis.core.security.Role;
 import de.tum.cit.aet.artemis.core.security.annotations.EnforceAtLeastStudent;
 import de.tum.cit.aet.artemis.core.security.annotations.enforceRoleInCourse.EnforceAtLeastInstructorInCourse;
@@ -38,9 +39,9 @@ import de.tum.cit.aet.artemis.exam.api.ExamAccessApi;
 import de.tum.cit.aet.artemis.exam.config.ExamApiNotPresentException;
 import de.tum.cit.aet.artemis.exercise.domain.Exercise;
 import de.tum.cit.aet.artemis.exercise.repository.ExerciseRepository;
+import de.tum.cit.aet.artemis.plagiarism.api.dtos.PlagiarismCaseScoreDTO;
 import de.tum.cit.aet.artemis.plagiarism.config.PlagiarismEnabled;
 import de.tum.cit.aet.artemis.plagiarism.domain.PlagiarismCase;
-import de.tum.cit.aet.artemis.plagiarism.dto.PlagiarismCaseDTO;
 import de.tum.cit.aet.artemis.plagiarism.dto.PlagiarismCaseDetailDTO;
 import de.tum.cit.aet.artemis.plagiarism.dto.PlagiarismCaseInfoDTO;
 import de.tum.cit.aet.artemis.plagiarism.dto.PlagiarismCaseOverviewDTO;
@@ -90,18 +91,18 @@ public class PlagiarismCaseResource {
     }
 
     /**
-     * Retrieves all plagiarism cases related to a course for the course scores view.
-     * Only include the plagiarism case with student/team and exercise
+     * Retrieves the score-relevant information of all plagiarism cases of the course exercises for the course scores view.
+     * Team cases are resolved to one entry per team member, as in the course score calculation of the server.
      *
      * @param courseId the id of the course
-     * @return all plagiarism cases of the course
+     * @return the student, exercise, verdict and point deduction of the plagiarism cases of the course
      */
     @FeatureUsage(UserFeature.COURSE_SCORES)
     @GetMapping("courses/{courseId}/plagiarism-cases/for-scores")
     @EnforceAtLeastInstructorInCourse
-    public ResponseEntity<List<PlagiarismCaseDTO>> getPlagiarismCasesForCourseScores(@PathVariable long courseId) {
+    public ResponseEntity<List<PlagiarismCaseScoreDTO>> getPlagiarismCasesForCourseScores(@PathVariable long courseId) {
         log.debug("REST request to get all plagiarism cases for instructor in course with id: {}", courseId);
-        var plagiarismCases = plagiarismCaseRepository.findPlagiarismCaseDtoByCourseId(courseId);
+        var plagiarismCases = plagiarismCaseRepository.findScoreInformationByCourseId(courseId);
         return ResponseEntity.ok(plagiarismCases);
     }
 
@@ -275,13 +276,22 @@ public class PlagiarismCaseResource {
         authenticationCheckService.checkHasAtLeastRoleInCourseElseThrow(Role.STUDENT, course, user);
 
         var plagiarismCase = plagiarismCaseRepository.findDetailDtoByIdElseThrow(plagiarismCaseId);
-        validatePlagiarismCaseCourse(plagiarismCaseId, courseId);
+        // Students get the same answer as for a nonexistent case, so they cannot find out about cases of others or cases they were not notified about yet.
+        // These checks come before the course check for the same reason.
+        boolean isOnlyStudent = authenticationCheckService.isOnlyStudentInCourse(course, user);
         if (plagiarismCase.student() == null || !Objects.equals(plagiarismCase.student().login(), user.getLogin())) {
+            if (isOnlyStudent) {
+                throw new EntityNotFoundException(ENTITY_NAME, plagiarismCaseId);
+            }
             throw new AccessForbiddenException("Students only have access to plagiarism cases by which they are affected");
         }
         if (plagiarismCase.post() == null) {
+            if (isOnlyStudent) {
+                throw new EntityNotFoundException(ENTITY_NAME, plagiarismCaseId);
+            }
             throw new AccessForbiddenException("The plagiarism case has not been communicated to the student yet");
         }
+        validatePlagiarismCaseCourse(plagiarismCaseId, courseId);
 
         return ResponseEntity.ok(getPlagiarismCaseDetailResponse(plagiarismCase));
     }

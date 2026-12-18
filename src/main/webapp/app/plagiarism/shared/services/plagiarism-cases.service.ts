@@ -1,7 +1,7 @@
 import { Service, inject } from '@angular/core';
 import { HttpClient, HttpParams, HttpResponse } from '@angular/common/http';
 import { Observable } from 'rxjs';
-import { PlagiarismCase, PlagiarismCaseDTO, PlagiarismCaseVerdictResponse } from 'app/plagiarism/shared/entities/PlagiarismCase';
+import { PlagiarismCase, PlagiarismCaseScoreDTO, PlagiarismCaseVerdictResponse } from 'app/plagiarism/shared/entities/PlagiarismCase';
 import { PlagiarismStatus } from 'app/plagiarism/shared/entities/PlagiarismStatus';
 import { PlagiarismComparison } from 'app/plagiarism/shared/entities/PlagiarismComparison';
 import { PlagiarismVerdict } from 'app/plagiarism/shared/entities/PlagiarismVerdict';
@@ -22,11 +22,11 @@ export class PlagiarismCasesService {
     /* Instructor */
 
     /**
-     * Get all plagiarism cases for the instructor of the course with the given id
+     * Get the score-relevant information of all plagiarism cases of the course with the given id, for the instructor
      * @param courseId id of the course
      */
-    public getCoursePlagiarismCasesForScores(courseId: number): Observable<HttpResponse<PlagiarismCaseDTO[]>> {
-        return this.http.get<PlagiarismCaseDTO[]>(`${this.resourceUrl}/${courseId}/plagiarism-cases/for-scores`, { observe: 'response' });
+    public getCoursePlagiarismCasesForScores(courseId: number): Observable<HttpResponse<PlagiarismCaseScoreDTO[]>> {
+        return this.http.get<PlagiarismCaseScoreDTO[]>(`${this.resourceUrl}/${courseId}/plagiarism-cases/for-scores`, { observe: 'response' });
     }
 
     /**

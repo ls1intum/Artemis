@@ -4,11 +4,15 @@ import static de.tum.cit.aet.artemis.core.config.Constants.PROFILE_CORE;
 
 import java.util.Collection;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
+
+import jakarta.persistence.LockModeType;
 
 import org.springframework.context.annotation.Lazy;
 import org.springframework.context.annotation.Profile;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -19,6 +23,7 @@ import de.tum.cit.aet.artemis.communication.domain.Post;
 import de.tum.cit.aet.artemis.core.exception.AccessForbiddenException;
 import de.tum.cit.aet.artemis.core.exception.EntityNotFoundException;
 import de.tum.cit.aet.artemis.core.repository.base.ArtemisJpaRepository;
+import de.tum.cit.aet.artemis.plagiarism.domain.PlagiarismCase;
 
 /**
  * Spring Data repository for the Post entity.
@@ -219,5 +224,50 @@ public interface PostRepository extends ArtemisJpaRepository<Post, Long>, JpaSpe
             }
             throw new AccessForbiddenException("Post", postIds);
         }
+    }
+
+    /**
+     * Takes a write lock on a plagiarism case, so that adding its notification post, deleting that post and setting its verdict
+     * happen one after the other. Only the case row is locked, like {@code PlagiarismCaseRepository#findByIdForUpdate} does, which must stay the same query.
+     *
+     * @param plagiarismCaseId the id of the plagiarism case
+     * @return the locked plagiarism case, if it exists
+     */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("""
+            SELECT plagiarismCase
+            FROM PlagiarismCase plagiarismCase
+            WHERE plagiarismCase.id = :plagiarismCaseId
+            """)
+    Optional<PlagiarismCase> findPlagiarismCaseByIdForUpdate(@Param("plagiarismCaseId") long plagiarismCaseId);
+
+    @Query("""
+            SELECT COUNT(post)
+            FROM Post post
+            WHERE post.plagiarismCase.id = :plagiarismCaseId
+            """)
+    long countByPlagiarismCaseId(@Param("plagiarismCaseId") long plagiarismCaseId);
+
+    /**
+     * Saves the notification post of a plagiarism case, unless the case already has one.
+     * <p>
+     * The case is locked before the check, so two posts that are created at the same time, for example by two instructors or by an
+     * instructor and the continuous plagiarism control, cannot both be saved. A case has at most one post, because a second one would
+     * make the case impossible to load.
+     *
+     * @param post the post to save, with its plagiarism case set
+     * @return the saved post, or empty if the case already has a post
+     * @throws EntityNotFoundException if the plagiarism case does not exist
+     */
+    @Transactional // ok because the lock must be held from the check until the post is saved
+    default Optional<Post> savePlagiarismCasePostIfAbsent(Post post) {
+        long plagiarismCaseId = post.getPlagiarismCase().getId();
+        if (findPlagiarismCaseByIdForUpdate(plagiarismCaseId).isEmpty()) {
+            throw new EntityNotFoundException("PlagiarismCase", plagiarismCaseId);
+        }
+        if (countByPlagiarismCaseId(plagiarismCaseId) > 0) {
+            return Optional.empty();
+        }
+        return Optional.of(save(post));
     }
 }

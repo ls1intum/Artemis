@@ -120,11 +120,13 @@ public class RepositoryParticipationService {
     /**
      * Checks the access to the plagiarism view of the given participation and determines which state of the repository is shown.
      *
-     * @param participationId the id of the participation to retrieve the repository for
+     * @param participationId        the id of the participation to retrieve the repository for
+     * @param plagiarismSubmissionId the id of the compared submission the student looks at, so that the state of that comparison is shown; null considers all
+     *                                   comparisons of the case of the student
      * @return the participation and the compared commit, the commit is null if the live repository is shown
      * @throws AccessForbiddenException if the user does not have access to the repository
      */
-    public PlagiarismViewTarget resolvePlagiarismViewTarget(Long participationId) throws AccessForbiddenException {
+    public PlagiarismViewTarget resolvePlagiarismViewTarget(Long participationId, @Nullable Long plagiarismSubmissionId) throws AccessForbiddenException {
         Participation participation = participationRepository.findByIdElseThrow(participationId);
 
         if (!(participation instanceof ProgrammingExerciseParticipation programmingParticipation)) {
@@ -136,21 +138,21 @@ public class RepositoryParticipationService {
         if (liveAccess) {
             return new PlagiarismViewTarget(programmingParticipation, null);
         }
-        String comparedCommitHash = findComparedCommitHash(programmingParticipation)
+        String comparedCommitHash = findComparedCommitHash(programmingParticipation, user.getLogin(), plagiarismSubmissionId)
                 .orElseThrow(() -> new AccessForbiddenException("The compared state of this repository is not available."));
         return new PlagiarismViewTarget(programmingParticipation, comparedCommitHash);
     }
 
     /**
      * Finds the commit that was compared for the participation. Results created before the commit was stored fall back to the latest commit that was submitted
-     * not later than the creation of the result, both dates are recorded by the server.
+     * not later than the creation of the result, both dates are recorded by the server. Only the comparisons of the plagiarism case of the student are considered.
      */
-    private Optional<String> findComparedCommitHash(ProgrammingExerciseParticipation programmingParticipation) {
-        Optional<String> stored = repositoryAccessService.findStoredComparedCommitHash(programmingParticipation);
+    private Optional<String> findComparedCommitHash(ProgrammingExerciseParticipation programmingParticipation, String studentLogin, @Nullable Long plagiarismSubmissionId) {
+        Optional<String> stored = repositoryAccessService.findStoredComparedCommitHash(programmingParticipation, studentLogin, plagiarismSubmissionId);
         if (stored.isPresent()) {
             return stored;
         }
-        return repositoryAccessService.findComparisonCreatedDate(programmingParticipation)
+        return repositoryAccessService.findComparisonCreatedDate(programmingParticipation, studentLogin, plagiarismSubmissionId)
                 .flatMap(createdDate -> programmingSubmissionRepository
                         .findCommitHashesSubmittedUntil(programmingParticipation.getId(), ZonedDateTime.ofInstant(createdDate, ZoneId.systemDefault()), Pageable.ofSize(1)).stream()
                         .findFirst());
