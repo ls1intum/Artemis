@@ -224,18 +224,33 @@ class BuildDownloadWarningServiceTest {
     }
 
     @Test
-    void warnsAgainWhenTheNotificationFailed() {
+    void warnsAgainWhenTheExerciseCouldNotBeLoaded() {
         var first = buildJob("first", RepositoryType.TEMPLATE, IMAGE);
         var second = buildJob("second", RepositoryType.SOLUTION, IMAGE);
         measured(first, 178_000_000L, List.of());
         measured(second, 178_000_000L, List.of());
-        doThrow(new IllegalStateException("database unavailable")).doNothing().when(groupNotificationService).notifyEditorAndInstructorGroupsAboutBuildDownloads(any(), anyString(),
-                anyLong(), anyString(), anyString());
+        when(programmingExerciseRepository.findWithEagerCourseAndExamById(anyLong())).thenThrow(new IllegalStateException("database unavailable"))
+                .thenReturn(Optional.of(exercise));
 
         assertThatThrownBy(() -> service.warnAboutBuildDownloads(first)).isInstanceOf(IllegalStateException.class);
         service.warnAboutBuildDownloads(second);
 
-        verify(groupNotificationService, times(2)).notifyEditorAndInstructorGroupsAboutBuildDownloads(exercise, IMAGE, 178L, "", "178 MB");
+        verify(groupNotificationService).notifyEditorAndInstructorGroupsAboutBuildDownloads(exercise, IMAGE, 178L, "", "178 MB");
+    }
+
+    @Test
+    void doesNotWarnTwiceWhenTheNotificationFailedAfterItWasSaved() {
+        var first = buildJob("first", RepositoryType.TEMPLATE, IMAGE);
+        var second = buildJob("second", RepositoryType.SOLUTION, IMAGE);
+        measured(first, 178_000_000L, List.of());
+        measured(second, 178_000_000L, List.of());
+        doThrow(new IllegalStateException("settings unavailable")).when(groupNotificationService).notifyEditorAndInstructorGroupsAboutBuildDownloads(any(), anyString(), anyLong(),
+                anyString(), anyString());
+
+        assertThatThrownBy(() -> service.warnAboutBuildDownloads(first)).isInstanceOf(IllegalStateException.class);
+        service.warnAboutBuildDownloads(second);
+
+        verify(groupNotificationService, times(1)).notifyEditorAndInstructorGroupsAboutBuildDownloads(exercise, IMAGE, 178L, "", "178 MB");
     }
 
     @Test

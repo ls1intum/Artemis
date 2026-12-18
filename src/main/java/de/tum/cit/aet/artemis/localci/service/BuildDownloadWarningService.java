@@ -22,6 +22,7 @@ import de.tum.cit.aet.artemis.core.service.distributed.api.DistributedDataProvid
 import de.tum.cit.aet.artemis.core.service.distributed.api.map.DistributedMap;
 import de.tum.cit.aet.artemis.notification.service.notifications.GroupNotificationService;
 import de.tum.cit.aet.artemis.programming.domain.BuildDownloadsWarning;
+import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
 import de.tum.cit.aet.artemis.programming.domain.RepositoryType;
 import de.tum.cit.aet.artemis.programming.repository.ProgrammingExerciseRepository;
 import de.tum.cit.aet.artemis.programming.repository.SolutionProgrammingExerciseParticipationRepository;
@@ -117,14 +118,21 @@ public class BuildDownloadWarningService {
         if (warnedBuilds.putIfAbsent(key, System.currentTimeMillis()) != null) {
             return;
         }
+        ProgrammingExercise exercise;
         try {
-            notifyAboutDownloads(buildJob, dockerImage, downloads);
+            exercise = programmingExerciseRepository.findWithEagerCourseAndExamById(buildJob.exerciseId()).orElse(null);
         }
         catch (RuntimeException e) {
-            // The warning did not reach anyone, so the next build may try again instead of waiting for the interval to pass.
+            // Nothing was sent yet, so the next build may try again instead of waiting for the interval to pass.
             warnedBuilds.remove(key);
             throw e;
         }
+        if (exercise == null) {
+            warnedBuilds.remove(key);
+            return;
+        }
+        // From here on the notification may already be saved, and a retry would then notify twice. The warning stays with the participation either way.
+        notifyAboutDownloads(buildJob, exercise, dockerImage, downloads);
     }
 
     private void storeWarning(BuildJobQueueItem buildJob, BuildDownloadsWarning warning) {
@@ -154,16 +162,14 @@ public class BuildDownloadWarningService {
         return downloads.groups().stream().map(DownloadGroupDTO::kind).filter(kind -> DownloadKind.fromCode(kind).isPresent()).toList();
     }
 
-    private void notifyAboutDownloads(BuildJobQueueItem buildJob, String dockerImage, BuildDownloadsDTO downloads) {
+    private void notifyAboutDownloads(BuildJobQueueItem buildJob, ProgrammingExercise exercise, String dockerImage, BuildDownloadsDTO downloads) {
         long downloadedMegabytes = Math.round(downloads.receivedBytes() / (double) BYTES_PER_MEGABYTE);
         String downloadKinds = String.join(",", knownKinds(downloads));
         // Without a classification the size is all that is known, and it reads as well as the names do in the text of the notification.
         String downloadDetails = toWarning(dockerImage, downloads).details();
-        programmingExerciseRepository.findWithEagerCourseAndExamById(buildJob.exerciseId()).ifPresent(exercise -> {
-            log.warn("The {} build of exercise {} downloaded {} MB in the image {}: {}", buildJob.repositoryInfo().repositoryType(), exercise.getId(), downloadedMegabytes,
-                    dockerImage, downloadDetails);
-            groupNotificationService.notifyEditorAndInstructorGroupsAboutBuildDownloads(exercise, dockerImage, downloadedMegabytes, downloadKinds, downloadDetails);
-        });
+        log.warn("The {} build of exercise {} downloaded {} MB in the image {}: {}", buildJob.repositoryInfo().repositoryType(), exercise.getId(), downloadedMegabytes, dockerImage,
+                downloadDetails);
+        groupNotificationService.notifyEditorAndInstructorGroupsAboutBuildDownloads(exercise, dockerImage, downloadedMegabytes, downloadKinds, downloadDetails);
     }
 
     private static String shorten(String details) {
