@@ -502,45 +502,65 @@ public final class PolicySuggestionChanges {
             }
         });
         for (String testClass : affected) {
-            Map<String, String> pathsAfter = new LinkedHashMap<>();
-            for (String testCase : assignments.testCasesOf(testClass)) {
-                String path = moved.getOrDefault(testCase, assignments.pathOf(testCase));
-                if (path != null) {
-                    pathsAfter.put(testCase, path);
-                }
-            }
-            Set<String> distinct = new HashSet<>(pathsAfter.values());
-            // A class whose test methods a subclass runs keeps their annotations only as a whole, also if it named no policy file before, and so does one with
-            // tests in nested classes, which use the policy of the class annotation.
-            SandboxTestStructureDTO.TestClassDTO structure = assignments.classes.get(testClass);
-            boolean runBySubclasses = structure != null && !structure.subclassCases().isEmpty();
-            boolean nestedTests = structure != null && structure.nestedTests();
-            boolean classEntry = assignments.pathsByEntry.containsKey(testClass);
-            boolean wholeClass = (classEntry || runBySubclasses || nestedTests) && distinct.size() == 1 && pathsAfter.size() == assignments.testCasesOf(testClass).size();
-            // The class annotation gives its policy to the tests in nested classes, which moves with the class as a whole. That keeps what they may do only if
-            // each test method of the class used that policy before, so that the moved policy is based on it, e.g. not where a test method has an annotation
-            // of its own, also one without a policy file.
-            String nestedPolicy = structure == null ? null : structure.nestedPolicyPath();
-            boolean nestedPolicyLost = nestedTests && assignments.testCasesOf(testClass).stream().anyMatch(testCase -> !Objects.equals(assignments.pathOf(testCase), nestedPolicy));
-            if (nestedPolicyLost) {
-                problems.add("The test class " + testClass + " has tests in nested classes, e.g. jqwik groups, which use the policy of its class annotation, and its test "
-                        + "methods use other policies, so that policy would not be kept for the nested tests. Change the class in the policy editor.");
-                continue;
-            }
-            if (nestedTests && !wholeClass) {
-                problems.add("The test class " + testClass + " has tests in nested classes, e.g. jqwik groups, which use the policy of its class annotation, and its test "
-                        + "methods would end up with different policies, so it cannot be changed without taking that policy from the nested tests. Name the test class "
-                        + "as a whole, with what all of its tests need.");
-                continue;
-            }
-            if (wholeClass) {
-                entries.computeIfAbsent(distinct.iterator().next(), _ -> new ArrayList<>()).add(testClass);
-            }
-            else {
-                pathsAfter.forEach((testCase, path) -> entries.computeIfAbsent(path, _ -> new ArrayList<>()).add(testCase));
-            }
+            addEntriesOf(assignments, moved, testClass, entries, problems);
         }
         return entries;
+    }
+
+    /**
+     * Lists the tests of one class with a moved test case: as one entry of the class if all of its tests end up with one policy and it is to be kept whole,
+     * otherwise by its test cases.
+     */
+    private static void addEntriesOf(Assignments assignments, Map<String, String> moved, String testClass, Map<String, List<String>> entries, List<String> problems) {
+        List<String> testCases = assignments.testCasesOf(testClass);
+        Map<String, String> pathsAfter = new LinkedHashMap<>();
+        for (String testCase : testCases) {
+            String path = moved.getOrDefault(testCase, assignments.pathOf(testCase));
+            if (path != null) {
+                pathsAfter.put(testCase, path);
+            }
+        }
+        Set<String> distinct = new HashSet<>(pathsAfter.values());
+        // A class whose test methods a subclass runs keeps their annotations only as a whole, also if it named no policy file before, and so does one with
+        // tests in nested classes, which use the policy of the class annotation.
+        SandboxTestStructureDTO.TestClassDTO structure = assignments.classes.get(testClass);
+        boolean runBySubclasses = structure != null && !structure.subclassCases().isEmpty();
+        boolean nestedTests = structure != null && structure.nestedTests();
+        boolean classEntry = assignments.pathsByEntry.containsKey(testClass);
+        boolean wholeClass = (classEntry || runBySubclasses || nestedTests) && distinct.size() == 1 && pathsAfter.size() == testCases.size();
+        if (nestedTests) {
+            Optional<String> problem = nestedTestsProblem(assignments, testClass, structure.nestedPolicyPath(), wholeClass);
+            if (problem.isPresent()) {
+                problems.add(problem.get());
+                return;
+            }
+        }
+        if (wholeClass) {
+            entries.computeIfAbsent(distinct.iterator().next(), _ -> new ArrayList<>()).add(testClass);
+        }
+        else {
+            pathsAfter.forEach((testCase, path) -> entries.computeIfAbsent(path, _ -> new ArrayList<>()).add(testCase));
+        }
+    }
+
+    /**
+     * The class annotation gives its policy to the tests in nested classes, which moves with the class as a whole. That keeps what they may do only if each
+     * test method of the class used that policy before, so that the moved policy is based on it, e.g. not where a test method has an annotation of its own,
+     * also one without a policy file.
+     *
+     * @return why the class cannot be listed anew without taking the policy from its nested tests; empty if it can
+     */
+    private static Optional<String> nestedTestsProblem(Assignments assignments, String testClass, @Nullable String nestedPolicy, boolean wholeClass) {
+        if (assignments.testCasesOf(testClass).stream().anyMatch(testCase -> !Objects.equals(assignments.pathOf(testCase), nestedPolicy))) {
+            return Optional.of("The test class " + testClass + " has tests in nested classes, e.g. jqwik groups, which use the policy of its class annotation, and its "
+                    + "test methods use other policies, so that policy would not be kept for the nested tests. Change the class in the policy editor.");
+        }
+        if (!wholeClass) {
+            return Optional.of("The test class " + testClass + " has tests in nested classes, e.g. jqwik groups, which use the policy of its class annotation, and its "
+                    + "test methods would end up with different policies, so it cannot be changed without taking that policy from the nested tests. Name the test "
+                    + "class as a whole, with what all of its tests need.");
+        }
+        return Optional.empty();
     }
 
     /**
