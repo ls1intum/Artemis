@@ -19,6 +19,7 @@ import { type ConnectionState, WebsocketService } from 'app/foundation/service/w
 import { ExamSupervisionApi } from 'app/openapi/api/exam-supervision-api';
 import type { ExamSupervisionContext } from 'app/openapi/model/exam-supervision-context';
 import type { ExamSupervisionRoom } from 'app/openapi/model/exam-supervision-room';
+import type { Subscription } from 'rxjs';
 
 /** The failures the Projector Views page can show instead of the room selection. */
 type ProjectorViewsError = 'forbidden' | 'notFound' | 'conflict' | 'generic';
@@ -39,9 +40,9 @@ const LOAD_ERROR_TITLE_KEYS: Record<ProjectorViewsError, string> = {
  * and the projector window fetches the plan when it is opened.
  *
  * A room that is no longer offered falls back to the first offered room, and a lost connection only disables the
- * open button: the room list stays readable and a reconnect refetches it. While the page is visible and online, the
- * context is also refreshed in the background, so the student counts follow a changed seating; the refresh shows
- * nothing unless a room changed.
+ * open button: the room list stays readable and a reconnect refetches it. While the page is visible, the context is
+ * also refreshed in the background, so the student counts follow a changed seating; the refresh shows nothing unless
+ * a room changed. Only one context request runs at a time, and a new one cancels the one before.
  */
 @Component({
     selector: 'jhi-projector-views',
@@ -100,13 +101,17 @@ export class ProjectorViewsComponent {
     protected readonly courseId = signal<number | undefined>(undefined);
     protected readonly examId = signal<number | undefined>(undefined);
 
-    private refreshing = false;
+    /** The running context request, cancelled when the next one starts. */
+    private request?: Subscription;
 
     constructor() {
         this.readParameters();
         this.websocketService.connectionState.pipe(takeUntilDestroyed(this.destroyRef)).subscribe((state) => this.onConnectionState(state));
         const timer = setInterval(() => this.refreshContext(), REFRESH_MS);
-        this.destroyRef.onDestroy(() => clearInterval(timer));
+        this.destroyRef.onDestroy(() => {
+            clearInterval(timer);
+            this.request?.unsubscribe();
+        });
     }
 
     /**
@@ -148,7 +153,12 @@ export class ProjectorViewsComponent {
         this.load();
     }
 
-    /** Fetches the context silently, so only the inline page state reports a failure. */
+    /**
+     * Fetches the context silently, so only the inline page state reports a failure.
+     *
+     * After a reconnect the rooms are already on screen, and a failure that may pass keeps them there together with
+     * the card and its settings. Only a refused access, an unknown exam or a conflict replaces them.
+     */
     private load(): void {
         const courseId = this.courseId();
         const examId = this.examId();
@@ -158,7 +168,8 @@ export class ProjectorViewsComponent {
         }
         this.loading.set(true);
         this.loadError.set(undefined);
-        this.examSupervisionApi.getSupervisionContext(courseId, examId, { context: new HttpContext().set(SKIP_HTTP_ERROR_ALERT, true) }).subscribe({
+        this.request?.unsubscribe();
+        this.request = this.examSupervisionApi.getSupervisionContext(courseId, examId, { context: new HttpContext().set(SKIP_HTTP_ERROR_ALERT, true) }).subscribe({
             next: (context) => {
                 this.context.set(context);
                 this.selectedRoomId.set(restoreRoom(this.localStorage, examId, context.rooms ?? []));
@@ -170,10 +181,10 @@ export class ProjectorViewsComponent {
                 if (error.status === 401) {
                     return;
                 }
-                this.context.set(undefined);
-                this.selectedRoomId.set(undefined);
                 this.loading.set(false);
-                this.loadError.set(this.mapError(error.status));
+                if (this.context() === undefined || isTerminal(error.status)) {
+                    this.showError(error.status);
+                }
             },
         });
     }
@@ -182,8 +193,9 @@ export class ProjectorViewsComponent {
      * Fetches the context in the background and shows it only if a room changed.
      *
      * The loading and error states stay untouched and the remembered room is only replaced when the exam no longer
-     * offers it, so the card keeps the identifier and the seconds the user chose. A failed refresh keeps the shown
-     * rooms until the next one.
+     * offers it, so the card keeps the identifier and the seconds the user chose. A failure that may pass keeps the
+     * shown rooms until the next refresh; a refused access, an unknown exam or a conflict replaces them, since the
+     * rooms must not stay usable once the server refused them.
      */
     private refreshContext(): void {
         const courseId = this.courseId();
@@ -192,13 +204,12 @@ export class ProjectorViewsComponent {
         if (courseId === undefined || examId === undefined || current === undefined) {
             return;
         }
-        if (this.loading() || this.refreshing || this.disconnected() || document.visibilityState !== 'visible') {
+        const requestRunning = this.request !== undefined && !this.request.closed;
+        if (requestRunning || document.visibilityState !== 'visible') {
             return;
         }
-        this.refreshing = true;
-        this.examSupervisionApi.getSupervisionContext(courseId, examId, { context: new HttpContext().set(SKIP_HTTP_ERROR_ALERT, true) }).subscribe({
+        this.request = this.examSupervisionApi.getSupervisionContext(courseId, examId, { context: new HttpContext().set(SKIP_HTTP_ERROR_ALERT, true) }).subscribe({
             next: (context) => {
-                this.refreshing = false;
                 if (sameContext(current, context)) {
                     return;
                 }
@@ -208,10 +219,19 @@ export class ProjectorViewsComponent {
                     this.selectedRoomId.set(restoreRoom(this.localStorage, examId, rooms));
                 }
             },
-            error: () => {
-                this.refreshing = false;
+            error: (error: HttpErrorResponse) => {
+                if (isTerminal(error.status)) {
+                    this.showError(error.status);
+                }
             },
         });
+    }
+
+    /** Replaces the rooms and the card with the page state of a failed context request. */
+    private showError(status: number): void {
+        this.context.set(undefined);
+        this.selectedRoomId.set(undefined);
+        this.loadError.set(this.mapError(status));
     }
 
     /** Maps the status of a rejected context request to the page state that explains it. */
@@ -242,6 +262,11 @@ export class ProjectorViewsComponent {
             this.load();
         }
     }
+}
+
+/** Whether a failed context request means the rooms no longer apply, rather than a failure that may pass. */
+function isTerminal(status: number): boolean {
+    return status === 403 || status === 404 || status === 409;
 }
 
 /** Whether two context responses carry the same exam data and the same rooms with the same student counts, in order. */

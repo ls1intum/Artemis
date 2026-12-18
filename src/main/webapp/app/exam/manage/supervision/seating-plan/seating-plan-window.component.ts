@@ -14,6 +14,7 @@ import { type ConnectionState, WebsocketService } from 'app/foundation/service/w
 import { ExamSupervisionApi } from 'app/openapi/api/exam-supervision-api';
 import type { ExamSupervisionSeatingPlan, ExamSupervisionSeatingPlanIdentifierEnum } from 'app/openapi/model/exam-supervision-seating-plan';
 import type { ExamSupervisionSeatingPlanEntry } from 'app/openapi/model/exam-supervision-seating-plan-entry';
+import type { Subscription } from 'rxjs';
 
 /** How often the progress and the countdown are re-evaluated; the page only turns every few seconds. */
 const TICK_MS = 250;
@@ -37,8 +38,12 @@ type SeatingPlanWindowError = 'invalidLink' | 'loadError' | 'forbidden' | 'roomN
  * The index is only moved by {@link nextPage}, which both the timer and the manual controls use; it wraps at both
  * ends and resets the countdown, so an automatic turn, a previous click and a next click all share one rule. A hidden
  * tab contributes no time because every tick stores a fresh baseline, and a refetch after a reconnect keeps the plan
- * paused instead of flipping a page while nobody is watching. While the tab is visible and online, the plan is also
- * refreshed in the background. The refresh shows nothing unless an entry changed, and never moves the countdown.
+ * paused instead of flipping a page while nobody is watching. While the tab is visible, the plan is also refreshed in
+ * the background, offline included, because a lost websocket says nothing about whether access to the plan still
+ * holds. The refresh shows nothing unless an entry changed, and never moves the countdown.
+ *
+ * Only one plan request runs at a time: a new one cancels the one before, so an older answer can never replace a
+ * newer one.
  */
 @Component({
     selector: 'jhi-seating-plan-window',
@@ -119,7 +124,8 @@ export class SeatingPlanWindowComponent {
     private intervalMs = SECONDS_DEFAULT * 1000;
     private elapsed = 0;
     private lastRefresh = Date.now();
-    private refreshing = false;
+    /** The running plan request, cancelled when the next one starts. */
+    private request?: Subscription;
     private lastTick = Date.now();
     private timer?: ReturnType<typeof setInterval>;
 
@@ -130,6 +136,7 @@ export class SeatingPlanWindowComponent {
         this.websocketService.connectionState.pipe(takeUntilDestroyed(this.destroyRef)).subscribe((state) => this.onConnectionState(state));
         this.destroyRef.onDestroy(() => {
             clearInterval(this.timer);
+            this.request?.unsubscribe();
             document.removeEventListener('visibilitychange', this.onVisibilityChange);
         });
     }
@@ -205,7 +212,12 @@ export class SeatingPlanWindowComponent {
             .subscribe({ next: (context) => this.examTitle.set(context.title), error: () => undefined });
     }
 
-    /** Fetches the plan silently, so only the inline projector state reports a failure. */
+    /**
+     * Fetches the plan silently, so only the inline projector state reports a failure.
+     *
+     * After a reconnect the plan is already on screen, and a failure that may pass keeps it there, as a background
+     * refresh does. Only a refused access, a removed room or a conflict replaces it.
+     */
     private load(): void {
         if (this.courseId === undefined || this.examId === undefined || this.roomId === undefined) {
             return;
@@ -213,7 +225,8 @@ export class SeatingPlanWindowComponent {
         this.lastRefresh = Date.now();
         this.loading.set(true);
         this.error.set(undefined);
-        this.examSupervisionApi
+        this.request?.unsubscribe();
+        this.request = this.examSupervisionApi
             .getSeatingPlan(this.courseId, this.examId, this.roomId, this.identifier(), {
                 context: new HttpContext().set(SKIP_HTTP_ERROR_ALERT, true),
             })
@@ -230,7 +243,9 @@ export class SeatingPlanWindowComponent {
                         return;
                     }
                     this.loading.set(false);
-                    this.handleError(error.status);
+                    if (this.plan() === undefined || isTerminal(error.status)) {
+                        this.handleError(error.status);
+                    }
                 },
             });
     }
@@ -260,14 +275,13 @@ export class SeatingPlanWindowComponent {
             return;
         }
         this.lastRefresh = Date.now();
-        this.refreshing = true;
-        this.examSupervisionApi
+        this.request?.unsubscribe();
+        this.request = this.examSupervisionApi
             .getSeatingPlan(this.courseId, this.examId, this.roomId, this.identifier(), {
                 context: new HttpContext().set(SKIP_HTTP_ERROR_ALERT, true),
             })
             .subscribe({
                 next: (plan) => {
-                    this.refreshing = false;
                     const current = this.plan();
                     if (current === undefined || plansEqual(current, plan)) {
                         return;
@@ -277,8 +291,7 @@ export class SeatingPlanWindowComponent {
                     this.clampPage();
                 },
                 error: (error: HttpErrorResponse) => {
-                    this.refreshing = false;
-                    if (error.status === 403 || error.status === 404 || error.status === 409) {
+                    if (isTerminal(error.status)) {
                         this.handleError(error.status);
                     }
                 },
@@ -319,8 +332,8 @@ export class SeatingPlanWindowComponent {
      * Advances the countdown from timestamps, never from a counter, so a delayed tick cannot drift.
      *
      * At most one page turns per tick. The elapsed time is discarded when a page turns, and a hidden tab adds no
-     * time because its ticks are ignored. A visible, online window with a plan refreshes it every {@link REFRESH_MS};
-     * hidden tabs, offline windows and already running requests do not start another request.
+     * time because its ticks are ignored. A visible window with a plan refreshes it every {@link REFRESH_MS}; hidden
+     * tabs and already running requests do not start another request.
      */
     private tick(): void {
         const now = Date.now();
@@ -333,7 +346,8 @@ export class SeatingPlanWindowComponent {
                     this.progress.set(this.elapsed / this.intervalMs);
                 }
             }
-            if (!this.offline() && !this.loading() && !this.refreshing && this.plan() !== undefined && now - this.lastRefresh >= REFRESH_MS) {
+            const requestRunning = this.request !== undefined && !this.request.closed;
+            if (!requestRunning && this.plan() !== undefined && now - this.lastRefresh >= REFRESH_MS) {
                 this.refresh();
             }
         }
@@ -370,6 +384,11 @@ export class SeatingPlanWindowComponent {
     private readonly onVisibilityChange = (): void => {
         this.lastTick = Date.now();
     };
+}
+
+/** Whether a failed plan request means the plan no longer applies, rather than a failure that may pass. */
+function isTerminal(status: number): boolean {
+    return status === 403 || status === 404 || status === 409;
 }
 
 /** Whether two plan responses show the same room title and entries in the same order. */

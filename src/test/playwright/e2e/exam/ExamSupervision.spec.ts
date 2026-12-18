@@ -111,7 +111,8 @@ async function expectProjectorLayout(page: Page, viewport: { width: number; heig
  */
 test.describe('Exam supervision projector views', { tag: '@slow' }, () => {
     // Every test uploads the same rooms and changes the deployment-wide feature toggle, so one test at a time keeps the
-    // upload from replacing a room under another test and the toggle from leaking into it.
+    // upload from replacing a room under another test and the toggle from leaking into it. The toggle is left on after
+    // a test, because the toilet-sign suite can run at the same time in another project and needs it on.
     test.describe.configure({ mode: 'serial' });
 
     let exam: Exam;
@@ -150,9 +151,8 @@ test.describe('Exam supervision projector views', { tag: '@slow' }, () => {
         expect(distributed.status()).toBe(200);
     });
 
-    test.afterEach('Switch exam supervision off and delete the exam', async ({ login, page, examAPIRequests }) => {
+    test.afterEach('Delete the exam', async ({ login, examAPIRequests }) => {
         await login(admin);
-        await setExamSupervision(page, false);
         await examAPIRequests.deleteExam(exam);
     });
 
@@ -275,15 +275,21 @@ test.describe('Exam supervision projector views', { tag: '@slow' }, () => {
         await test.step('Switching the toggle off hides the entry and rejects the direct url', async () => {
             await login(admin);
             await setExamSupervision(page, false);
-            await login(instructor);
-            await page.goto(`/course-management/${course.id}/exams/${exam.id}/exercise-groups`);
-            await expect(page.locator(`#exam-${exam.id}`)).toBeVisible();
-            await expect(page.getByTestId('sidebar-subpage-supervision')).toBeHidden();
-            await expect(page.getByTestId('sidebar-subpage-exercise-groups')).toBeVisible();
+            try {
+                await login(instructor);
+                await page.goto(`/course-management/${course.id}/exams/${exam.id}/exercise-groups`);
+                await expect(page.locator(`#exam-${exam.id}`)).toBeVisible();
+                await expect(page.getByTestId('sidebar-subpage-supervision')).toBeHidden();
+                await expect(page.getByTestId('sidebar-subpage-exercise-groups')).toBeVisible();
 
-            await page.goto(`/course-management/${course.id}/exams/${exam.id}/supervision`);
-            await expect(page).toHaveURL(/\/courses$/);
-            await expect(page.getByTestId('seating-plan-card')).toHaveCount(0);
+                await page.goto(`/course-management/${course.id}/exams/${exam.id}/supervision`);
+                await expect(page).toHaveURL(/\/courses$/);
+                await expect(page.getByTestId('seating-plan-card')).toHaveCount(0);
+            } finally {
+                // The toggle is off only for this step, so a suite running at the same time finds it on again.
+                await login(admin);
+                await setExamSupervision(page, true);
+            }
         });
     });
 

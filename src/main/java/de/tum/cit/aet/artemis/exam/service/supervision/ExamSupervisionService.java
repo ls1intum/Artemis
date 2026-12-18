@@ -92,7 +92,9 @@ public class ExamSupervisionService {
         Collator collator = Collator.getInstance(Locale.GERMAN);
         Comparator<ExamSupervisionSeatingPlanEntryDTO> byLabelThenSeat = Comparator.comparing(ExamSupervisionSeatingPlanEntryDTO::label, Comparator.nullsLast(collator::compare))
                 .thenComparing(ExamSupervisionSeatingPlanEntryDTO::seat, Comparator.nullsLast(Comparator.naturalOrder()));
-        List<ExamSupervisionSeatingPlanEntryDTO> entries = examUserRepository.findSupervisionLocationsByExamIdAndRoomKey(examId, roomKey).stream()
+        // the query narrows by containment only, so the effective room is decided here with the rule the room counts use
+        List<ExamSupervisionSeatingPlanEntryDTO> entries = examUserRepository.findSupervisionLocationCandidatesByExamIdAndRoomPattern(examId, containing(roomKey)).stream()
+                .filter(student -> roomKey.equals(effectiveRoomKey(student)))
                 .map(student -> new ExamSupervisionSeatingPlanEntryDTO(labelOf(student, identifier), effectiveSeat(student))).sorted(byLabelThenSeat).toList();
         return new ExamSupervisionSeatingPlanDTO(room.id(), room.roomNumber(), room.name(), identifier, entries);
     }
@@ -121,6 +123,13 @@ public class ExamSupervisionService {
     private static String effectiveSeat(ExamSupervisionStudentLocationDTO student) {
         String seat = hasActualSeat(student) ? student.actualSeat() : student.plannedSeat();
         return StringUtils.hasText(seat) ? seat.strip() : null;
+    }
+
+    /**
+     * A LIKE pattern for values that contain the key, with the wildcards and the escape character of the key escaped.
+     */
+    private static String containing(String key) {
+        return "%" + key.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%";
     }
 
     private static String roomKey(String roomNumber) {

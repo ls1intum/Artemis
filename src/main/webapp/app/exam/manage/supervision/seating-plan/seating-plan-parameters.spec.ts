@@ -122,6 +122,8 @@ describe('toPositiveInteger', () => {
         ['-3', undefined],
         ['abc', undefined],
         ['12abc', undefined],
+        ['9007199254740991', 9007199254740991],
+        ['9007199254740993', undefined],
         ['', undefined],
         [undefined, undefined],
         [null, undefined],
@@ -131,5 +133,9 @@ describe('toPositiveInteger', () => {
 
     it('should tolerate whitespace around an otherwise valid value', () => {
         expect(toPositiveInteger(' 12 ')).toBe(12);
+    });
+
+    it('should reject a value with more digits than a number can hold', () => {
+        expect(toPositiveInteger('1'.repeat(400))).toBeUndefined();
     });
 });

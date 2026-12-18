@@ -317,6 +317,30 @@ class ExamSupervisionIntegrationTest extends AbstractSpringIntegrationIndependen
     }
 
     @Test
+    @WithMockUser(username = INSTRUCTOR_LOGIN, roles = "USER")
+    void shouldSeatStudentInSameRoomForCountAndSeatingPlanWhenValuesArePaddedWithTabs() throws Exception {
+        distributeStudentsToFirstRoom();
+        nameStudents();
+        ExamUser withTabAsActualSeat = examUserOf(TEST_PREFIX + "student1");
+        withTabAsActualSeat.setActualRoom(SECOND_ROOM);
+        withTabAsActualSeat.setActualSeat("\t");
+        examUserRepository.save(withTabAsActualSeat);
+        ExamUser withTabPaddedActualRoom = examUserOf(TEST_PREFIX + "student2");
+        withTabPaddedActualRoom.setActualRoom("\t" + SECOND_ROOM + "\t");
+        withTabPaddedActualRoom.setActualSeat("C3");
+        examUserRepository.save(withTabPaddedActualRoom);
+
+        var context = request.get(contextUrl(course.getId(), exam.getId()), HttpStatus.OK, ExamSupervisionContextDTO.class);
+        var firstRoom = request.get(seatingPlanUrl(newestRoomId(FIRST_ROOM), "NAME"), HttpStatus.OK, ExamSupervisionSeatingPlanDTO.class);
+        var secondRoom = request.get(seatingPlanUrl(newestRoomId(SECOND_ROOM), "NAME"), HttpStatus.OK, ExamSupervisionSeatingPlanDTO.class);
+
+        assertThat(context.rooms()).extracting(ExamSupervisionRoomDTO::roomNumber, ExamSupervisionRoomDTO::studentCount).containsExactly(tuple(FIRST_ROOM, NUMBER_OF_STUDENTS - 1),
+                tuple(SECOND_ROOM, 1));
+        assertThat(firstRoom.entries()).hasSize(NUMBER_OF_STUDENTS - 1).extracting(ExamSupervisionSeatingPlanEntryDTO::label).contains("Zander, Lea").doesNotContain("Ärger, Mia");
+        assertThat(secondRoom.entries()).containsExactly(new ExamSupervisionSeatingPlanEntryDTO("Ärger, Mia", "C3"));
+    }
+
+    @Test
     @WithMockUser(username = TUTOR_LOGIN, roles = "USER")
     void shouldReturnForbiddenWhenTutorRequestsSeatingPlan() throws Exception {
         distributeStudentsToFirstRoom();
