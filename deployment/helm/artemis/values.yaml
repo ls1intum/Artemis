@@ -357,6 +357,22 @@ broker:
       memory: "1Gi"
 
 # -----------------------------------------------------------------------------
+# JPlag workers for programming and text plagiarism checks.
+# Deployed with the Redis provider only: workers take their jobs from the same
+# store as the cores. With the Local provider the single core starts the engine
+# that its own image contains.
+# -----------------------------------------------------------------------------
+jplag:
+  repository: ghcr.io/ls1intum/artemis-jplag
+  # Each replica runs one check at a time.
+  replicas: 1
+  timeoutSeconds: 3600
+  workSize: 6Gi
+  resources:
+    requests: {cpu: "250m", memory: "512Mi"}
+    limits: {cpu: "2", memory: "4Gi"}
+
+# -----------------------------------------------------------------------------
 # Networking - Kubernetes Gateway API (HTTP + git-over-SSH).
 # -----------------------------------------------------------------------------
 gateway:

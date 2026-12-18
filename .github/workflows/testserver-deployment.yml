@@ -48,6 +48,7 @@ jobs:
       pr_number: ${{ steps.resolve.outputs.pr_number }}
       head_sha: ${{ steps.resolve.outputs.head_sha }}
       tag: ${{ steps.resolve.outputs.tag }}
+      has_jplag: ${{ steps.resolve.outputs.has_jplag }}
       needs_build: ${{ steps.resolve.outputs.needs_build }}
       docker_file: ${{ steps.images.outputs.docker_file }}
       build_matrix: ${{ steps.images.outputs.build_matrix }}
@@ -119,12 +120,33 @@ jobs:
             exit 1
           fi
 
+          # The remote helper uses the named branch's Compose model and pins its images to head_sha.
+          # An older branch can still deploy its matching standalone Artemis image.
+          worker_path=services/jplag/Dockerfile
+          # The GraphQL variables are expanded by GitHub.
+          # shellcheck disable=SC2016
+          worker_requirements=$(gh api graphql \
+            -f query='query($owner:String!, $name:String!, $target:String!, $branch:String!) {
+              repository(owner:$owner, name:$name) {
+                target:object(expression:$target) { oid }
+                branch:object(expression:$branch) { oid }
+              }
+            }' -f owner="$OWNER" -f name="${REPO#*/}" \
+            -f target="${head_sha}:$worker_path" -f branch="refs/heads/${BRANCH_NAME}:$worker_path" \
+            --jq '.data.repository | [(.target != null), (.branch != null)] | @tsv')
+          read -r has_jplag branch_has_jplag <<< "$worker_requirements"
+          if [[ "$has_jplag" != "$branch_has_jplag" ]]; then
+            echo "::error::The deployment branch and requested commit use different plagiarism worker configurations. Deploy from a branch pointing to the requested commit."
+            exit 1
+          fi
+
           {
             echo "pr_number=$pr_number"
             echo "head_sha=$head_sha"
             echo "branch_tip=$branch_tip"
             echo "tag=sha-$head_sha"
             echo "needs_build=$needs_build"
+            echo "has_jplag=$has_jplag"
           } >> "$GITHUB_OUTPUT"
           echo "Resolved commit $head_sha (pr='$pr_number', needs_build=$needs_build) -> deploy tag sha-$head_sha"
 
@@ -165,14 +187,27 @@ jobs:
       docker-file: ${{ needs.determine-build-context.outputs.docker_file }}
       tags: ${{ needs.determine-build-context.outputs.tag }}
 
+  conditional-jplag:
+    name: Build JPlag Worker On-The-Fly
+    if: ${{ needs.determine-build-context.outputs.needs_build == 'true' && needs.determine-build-context.outputs.has_jplag == 'true' }}
+    needs: determine-build-context
+    permissions:
+      contents: read
+      packages: write
+    uses: ./.github/workflows/ci-jplag.yml
+    with:
+      commit_sha: ${{ needs.determine-build-context.outputs.head_sha }}
+      publish: true
   deploy:
     name: Deploy to Test-Server
     needs:
       - determine-build-context
       - conditional-build
+      - conditional-jplag
     if: >-
       !cancelled() && needs.determine-build-context.result == 'success'
       && (needs.conditional-build.result == 'success' || needs.conditional-build.result == 'skipped')
+      && (needs.conditional-jplag.result == 'success' || needs.conditional-jplag.result == 'skipped')
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
@@ -221,6 +256,7 @@ jobs:
           DEPLOYMENT_FOLDER: ${{ vars.DEPLOYMENT_FOLDER }}
           SHA: ${{ needs.determine-build-context.outputs.head_sha }}
           SERVER_IMAGE: ${{ needs.determine-build-context.outputs.server_image }}
+          HAS_JPLAG: ${{ needs.determine-build-context.outputs.has_jplag }}
           ROLE_TOPOLOGY: ${{ needs.determine-build-context.outputs.role_topology }}
           REGISTRY_USER: ${{ github.actor }}
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -228,6 +264,9 @@ jobs:
           set -Eeuo pipefail
           verify="${WORKFLOW_CHECKOUT_ROOT}/deploy-cli/.github/actions/verify-image-build/verify-image-build.sh"
           IMAGE="ghcr.io/ls1intum/$SERVER_IMAGE" bash "$verify"
+          if [[ "$HAS_JPLAG" == true ]]; then
+            IMAGE=ghcr.io/ls1intum/artemis-jplag bash "$verify"
+          fi
           if [[ "$ROLE_TOPOLOGY" == true ]]; then
             [[ "$DEPLOYMENT_FOLDER" =~ ^/[A-Za-z0-9_./-]+$ ]]
             topology=$(ssh -J "$GATEWAY_USER@$GATEWAY_HOST" -o StrictHostKeyChecking=no "$DEPLOYMENT_USER@$DEPLOYMENT_HOSTS" \

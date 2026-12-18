@@ -54,6 +54,18 @@ services:
             file: ./test-server-redis.yml
             service: redis
 
+    # The core and its build agent share Valkey, so plagiarism checks run in a worker on the same store.
+    artemis-app-jplag:
+        extends:
+            file: ./jplag.yml
+            service: artemis-app-jplag
+        depends_on:
+            redis:
+                condition: service_healthy
+        environment:
+            JPLAG_REDIS_USERNAME: artemis
+            JPLAG_REDIS_PASSWORD: ${REDIS_PASSWORD:-artemis}
+
     nginx:
         extends:
             file: ./nginx.yml

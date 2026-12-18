@@ -3,12 +3,10 @@ package de.tum.cit.aet.artemis.plagiarism.service;
 import static de.tum.cit.aet.artemis.plagiarism.service.PlagiarismService.hasMinimumScore;
 
 import java.io.IOException;
+import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
-import java.util.Set;
-import java.util.concurrent.atomic.AtomicInteger;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -17,13 +15,9 @@ import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Service;
 import org.springframework.util.FileSystemUtils;
 
-import de.jplag.JPlag;
-import de.jplag.JPlagResult;
-import de.jplag.Language;
-import de.jplag.clustering.ClusteringOptions;
-import de.jplag.options.JPlagOptions;
-import de.jplag.text.NaturalLanguage;
 import de.tum.cit.aet.artemis.core.exception.BadRequestAlertException;
+import de.tum.cit.aet.artemis.core.exception.InternalServerErrorException;
+import de.tum.cit.aet.artemis.core.service.TempFileUtilService;
 import de.tum.cit.aet.artemis.core.util.TimeLogUtil;
 import de.tum.cit.aet.artemis.exercise.domain.participation.Participation;
 import de.tum.cit.aet.artemis.exercise.domain.participation.StudentParticipation;
@@ -51,12 +45,18 @@ public class TextPlagiarismDetectionService {
 
     private final PlagiarismService plagiarismService;
 
+    private final TempFileUtilService tempFileUtilService;
+
+    private final JPlagService jplagService;
+
     public TextPlagiarismDetectionService(Optional<TextSubmissionExportApi> textSubmissionExportApi, PlagiarismWebsocketService plagiarismWebsocketService,
-            PlagiarismCacheService plagiarismCacheService, PlagiarismService plagiarismService) {
+            PlagiarismCacheService plagiarismCacheService, PlagiarismService plagiarismService, TempFileUtilService tempFileUtilService, JPlagService jplagService) {
         this.textSubmissionExportApi = textSubmissionExportApi;
         this.plagiarismWebsocketService = plagiarismWebsocketService;
         this.plagiarismCacheService = plagiarismCacheService;
         this.plagiarismService = plagiarismService;
+        this.tempFileUtilService = tempFileUtilService;
+        this.jplagService = jplagService;
     }
 
     /**
@@ -85,7 +85,7 @@ public class TextPlagiarismDetectionService {
      * @param similarityThreshold ignore comparisons whose similarity is below this threshold (in % between 0 and 100)
      * @param minimumScore        consider only submissions whose score is greater or equal to this value
      * @param minimumSize         consider only submissions whose size is greater or equal to this value
-     * @return a zip file that can be returned to the client
+     * @return the similarities and matching text for the selected submissions
      */
     public PlagiarismResult checkPlagiarism(TextExercise textExercise, float similarityThreshold, int minimumScore, int minimumSize) {
         // Decide whether there is anything to compare before claiming the course: a request that cannot run must not
@@ -103,74 +103,34 @@ public class TextPlagiarismDetectionService {
             throw new BadRequestAlertException("Only one active plagiarism check per course allowed", "PlagiarismCheck", "oneActivePlagiarismCheck");
         }
 
+        Path workspace = null;
         try {
             long start = System.nanoTime();
             var topic = plagiarismWebsocketService.getTextExercisePlagiarismCheckTopic(textExercise.getId());
-
-            // TODO: why do we have such a strange folder name?
-            final var submissionsFolderName = "./tmp/submissions";
-            final var submissionFolderFile = Path.of(submissionsFolderName).toFile();
-            submissionFolderFile.mkdirs();
-
-            final var submissionsSize = textSubmissions.size();
-            log.info("Save text submissions for JPlag text comparison with {} submissions", submissionsSize);
-
-            AtomicInteger processedSubmissionCount = new AtomicInteger(1);
-            textSubmissions.forEach(submission -> {
-                var progressMessage = "Getting submission: " + processedSubmissionCount + "/" + textSubmissions.size();
+            workspace = tempFileUtilService.createTempDirectory("jplag-text-");
+            Path sources = Files.createDirectory(workspace.resolve("submissions"));
+            var exporter = textSubmissionExportApi.orElseThrow(() -> new TextApiNotPresentException(TextSubmissionExportApi.class));
+            int processed = 0;
+            for (var submission : textSubmissions) {
+                var progressMessage = "Getting submission: " + (++processed) + "/" + textSubmissions.size();
                 plagiarismWebsocketService.notifyInstructorAboutPlagiarismState(topic, PlagiarismCheckState.RUNNING, List.of(progressMessage));
-                submission.setResults(new HashSet<>());
-
-                StudentParticipation participation = (StudentParticipation) submission.getParticipation();
-                participation.setExercise(null);
-                participation.setSubmissions(null);
-
-                String participantIdentifier = participation.getParticipantIdentifier();
-                if (participantIdentifier == null) {
-                    participantIdentifier = "unknown";
-                }
-
-                try {
-                    textSubmissionExportApi.orElseThrow(() -> new TextApiNotPresentException(TextSubmissionExportApi.class)).saveSubmissionToFile(submission, participantIdentifier,
-                            submissionsFolderName);
-                }
-                catch (IOException e) {
-                    log.error(e.getMessage());
-                }
-
-                processedSubmissionCount.getAndIncrement();
-            });
-
-            log.info("Saving text submissions done");
-
-            // Important: for large courses with more than 1000 students, we might get more than one million results and 10 million files in the file system due to many 0% results,
-            // therefore we limit the results to at least 50% or 0.5 similarity, the passed threshold is between 0 and 100%
-            Language language = new NaturalLanguage();
-            JPlagOptions options = new JPlagOptions(language, Set.of(submissionFolderFile), Set.of())
-                    // JPlag expects a value between 0.0 and 1.0
-                    .withSimilarityThreshold(similarityThreshold / 100.0).withClusteringOptions(new ClusteringOptions().withEnabled(false));
-
-            log.info("Start JPlag Text comparison");
-            JPlagResult jPlagResult = JPlag.run(options);
-            log.info("JPlag Text comparison finished with {} comparisons. Will limit the number of comparisons to 500", jPlagResult.getAllComparisons().size());
-
-            log.info("Delete submission folder");
-            if (submissionFolderFile.exists()) {
-                FileSystemUtils.deleteRecursively(submissionFolderFile);
+                var participation = (StudentParticipation) submission.getParticipation();
+                var identifier = participation.getParticipantIdentifier();
+                exporter.saveSubmissionToFile(submission, identifier == null ? "unknown" : identifier, sources.toString());
             }
 
-            PlagiarismResult textPlagiarismResult = new PlagiarismResult();
-            textPlagiarismResult.convertJPlagResult(jPlagResult, textExercise);
-
-            log.info("JPlag text comparison for {} submissions done in {}", submissionsSize, TimeLogUtil.formatDurationFrom(start));
+            var result = jplagService.compare(textExercise, sources, "TEXT", similarityThreshold, null);
+            log.info("JPlag text comparison for {} submissions done in {}", textSubmissions.size(), TimeLogUtil.formatDurationFrom(start));
             plagiarismWebsocketService.notifyInstructorAboutPlagiarismState(topic, PlagiarismCheckState.COMPLETED, List.of());
-            return textPlagiarismResult;
+            return result;
         }
-        catch (Exception ex) {
-            log.warn("Text plagiarism detection NOT successful", ex);
-            throw new BadRequestAlertException(ex.getMessage(), "Plagiarism Check", "jplagException");
+        catch (IOException ex) {
+            throw new InternalServerErrorException("Could not prepare text submissions for the plagiarism check", ex);
         }
         finally {
+            if (workspace != null && !FileSystemUtils.deleteRecursively(workspace.toFile())) {
+                log.warn("Could not delete JPlag working directory {}", workspace);
+            }
             plagiarismCacheService.finishPlagiarismCheck(courseId);
         }
     }
