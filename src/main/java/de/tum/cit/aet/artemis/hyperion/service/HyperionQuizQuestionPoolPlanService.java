@@ -425,8 +425,8 @@ public class HyperionQuizQuestionPoolPlanService {
             storedSlides = storedCount(counted, fingerprint);
         }
         slidesByUnit.put(unitId, slides);
-        // Material that returns after it was removed replaces what is left of the earlier one as well, such as a question whose edit was
-        // reverted meanwhile; a unit that was only excluded has nothing left.
+        // Material that returns after it was removed replaces what is left of the earlier one as well; a unit that was only excluded has nothing
+        // left.
         if (reconciliation == Reconciliation.CHANGED || reconciliation == Reconciliation.NEW) {
             replaceQuestions(course.getId(), unitId, now, reconciliation == Reconciliation.CHANGED ? "changed" : "got material again");
             lectureUnitRepository.replaceMaterial(course.getId(), unitId, fingerprint, storedSlides, now);
@@ -440,8 +440,8 @@ public class HyperionQuizQuestionPoolPlanService {
 
     /**
      * Applies the removal of a lecture unit's material: a unit that was built before but no longer yields readable material, or is no longer
-     * linked to any competency, loses the items no instructor edited or reviewed and its slide count, and gets no cells until it has material
-     * again.
+     * linked to any competency, loses the items no instructor edited or reviewed, as {@link #replaceQuestions} describes, and its slide count, and
+     * gets no cells until it has material again.
      */
     private Reconciliation reconcileRemovedMaterial(Course course, long unitId, ZonedDateTime now) {
         replaceQuestions(course.getId(), unitId, now, "lost its material");
@@ -453,12 +453,13 @@ public class HyperionQuizQuestionPoolPlanService {
     /**
      * Deletes the unit's items, which were generated from its earlier material, so the next build generates its questions anew. A question an
      * instructor edited or marked as reviewed is kept, since that work must not be lost when the slides are uploaded again; it is marked as
-     * written for the earlier material and loses its review mark, which a new review gives back. The questions left are marked after the others
+     * written for the earlier material and loses its review mark, which a new review gives back. The mark keeps it from later replacements as
+     * well, so only an instructor deletes it. The questions left are marked after the others
      * are deleted, so that a question whose first edit or review mark is stored in between is either deleted before it, which then fails, or
      * marked after it, and a question whose edit is reverted or whose review mark is removed in between is marked as well. The caller records the new material afterwards with
      * {@link QuizQuestionPoolLectureUnitRepository#replaceMaterial}, which also clears what was read from the earlier material: each write
      * commits on its own, and a failure in between leaves the earlier fingerprint, so the next build finds the change again and repeats the
-     * replacement, which deletes and marks only what is left.
+     * replacement, which deletes and marks only what is left: a reviewed question whose review the first attempt removed keeps its mark and stays.
      */
     private void replaceQuestions(long courseId, long unitId, ZonedDateTime now, String reason) {
         int deleted = itemRepository.deleteUneditedUnreviewedByLectureUnit(courseId, unitId);

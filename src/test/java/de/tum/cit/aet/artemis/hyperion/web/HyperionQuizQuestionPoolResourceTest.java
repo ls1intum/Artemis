@@ -844,6 +844,56 @@ class HyperionQuizQuestionPoolResourceTest extends AbstractSpringIntegrationLoca
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void shouldKeepAReviewedQuestionWhenAReplacementThatStoppedBeforeTheNewMaterialWasRecordedIsRepeated() throws Exception {
+        userUtilService.changeUser(TEST_PREFIX + "instructor1");
+        build();
+        QuizQuestionPoolItemDTO reviewed = questionsOfUnit(firstTextUnit.getId()).getFirst();
+        markReviewed(reviewed.id(), true);
+        String earlierFingerprint = fingerprintOf(firstTextUnit);
+        changeTextOfFirstTextUnit("Loops repeat a block of statements while a condition holds.");
+
+        // a build deleted the unit's other questions and marked the reviewed one, which removed its review, but stopped before it recorded
+        // the new material
+        itemRepository.deleteUneditedUnreviewedByLectureUnit(courseId, firstTextUnit.getId());
+        itemRepository.markMaterialChangedOfRemainingItems(courseId, firstTextUnit.getId(), ZonedDateTime.now());
+        assertThat(fingerprintOf(firstTextUnit)).isEqualTo(earlierFingerprint);
+
+        // the next build finds the change again and repeats the replacement, which keeps the question and generates the others anew
+        build(TEXT_UNIT_ITEMS - 1);
+
+        assertThat(fingerprintOf(firstTextUnit)).isNotEqualTo(earlierFingerprint);
+        assertThat(questionsOfUnit(firstTextUnit.getId())).filteredOn(item -> item.id().equals(reviewed.id())).singleElement().satisfies(item -> {
+            assertThat(item.question()).isEqualTo(reviewed.question());
+            assertThat(item.reviewedAt()).isNull();
+            assertThat(item.materialChanged()).isTrue();
+        });
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void shouldKeepAQuestionWrittenForEarlierMaterialWhenTheMaterialChangesAgainUntilAnInstructorDeletesIt() throws Exception {
+        userUtilService.changeUser(TEST_PREFIX + "instructor1");
+        build();
+        QuizQuestionPoolItemDTO reviewed = questionsOfUnit(firstTextUnit.getId()).getFirst();
+        markReviewed(reviewed.id(), true);
+        changeTextOfFirstTextUnit("Loops repeat a block of statements while a condition holds.");
+        build(TEXT_UNIT_ITEMS - 1);
+        assertThat(itemRepository.findByIdElseThrow(reviewed.id()).isMaterialChanged()).isTrue();
+
+        // nobody reviews the question again before the next upload, which replaces only the questions generated from the material before
+        changeTextOfFirstTextUnit("A for loop runs its body once for every element of a collection.");
+        build(TEXT_UNIT_ITEMS - 1);
+
+        assertThat(questionsOfUnit(firstTextUnit.getId())).filteredOn(item -> item.id().equals(reviewed.id())).singleElement().satisfies(item -> {
+            assertThat(item.question()).isEqualTo(reviewed.question());
+            assertThat(item.materialChanged()).isTrue();
+        });
+        request.delete(questionPath(reviewed.id()), HttpStatus.NO_CONTENT);
+        assertThat(itemRepository.findById(reviewed.id())).isEmpty();
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void shouldExcludeAndIncludeALectureUnitForInstructor() throws Exception {
         userUtilService.changeUser(TEST_PREFIX + "instructor1");
         request.performMvcRequest(post("/api/hyperion/courses/{courseId}/quiz-question-pool/build", courseId)).andExpect(status().isAccepted());
@@ -2567,6 +2617,13 @@ class HyperionQuizQuestionPoolResourceTest extends AbstractSpringIntegrationLoca
 
     private String pool() {
         return "/api/hyperion/courses/" + courseId + "/quiz-question-pool";
+    }
+
+    /** Replaces the text of the first text unit, as an instructor who changes the unit's material does. */
+    private void changeTextOfFirstTextUnit(String content) {
+        TextUnit changed = textUnitRepository.findByIdElseThrow(firstTextUnit.getId());
+        changed.setContent(content);
+        textUnitRepository.save(changed);
     }
 
     /** The fingerprint of the material the pool's record of the unit names. */
