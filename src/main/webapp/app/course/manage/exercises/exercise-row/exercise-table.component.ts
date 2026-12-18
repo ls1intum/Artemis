@@ -27,6 +27,7 @@ import { ExerciseActionsComponent } from 'app/course/manage/exercises/exercise-r
 import { ProgrammingExercise } from 'app/programming/shared/entities/programming-exercise.model';
 import { ProgrammingExerciseParticipationType } from 'app/programming/shared/entities/programming-exercise-participation.model';
 import { programmingExerciseResultWarning } from 'app/programming/manage/status/programming-exercise-result-warning.util';
+import { programmingExerciseBuildDownloadsWarning } from 'app/programming/manage/status/programming-exercise-build-downloads-warning.util';
 import { findLatestResult } from 'app/foundation/util/utils';
 import { getAllResultsOfAllSubmissions } from 'app/exercise/shared/entities/submission/submission.model';
 import { ActionsColumnWidth } from 'app/exercise/exercise-action-bar/actions-column-width';
@@ -320,8 +321,20 @@ export class ExerciseTableComponent {
                 findLatestResult(getAllResultsOfAllSubmissions(programming.solutionParticipation?.submissions)),
                 ProgrammingExerciseParticipationType.SOLUTION,
             ),
-        ].filter((warning): warning is string => warning !== undefined);
-        return warnings.length ? warnings.map((warning) => this.translateService.instant(warning)).join(' ') : undefined;
+        ]
+            .filter((warning): warning is string => warning !== undefined)
+            .map((warning) => this.translateService.instant(warning));
+        for (const participation of [programming.templateParticipation, programming.solutionParticipation]) {
+            const downloads = programmingExerciseBuildDownloadsWarning(participation?.buildDownloads);
+            if (downloads) {
+                warnings.push(
+                    this.translateService.instant(downloads.messageKey, downloads.messageParams),
+                    ...downloads.remedyKeys.map((key) => this.translateService.instant(key)),
+                );
+            }
+        }
+        // The template and the solution build usually download the same, which is only said once
+        return warnings.length ? [...new Set(warnings)].join(' ') : undefined;
     }
 
     /** Detail-page link for the exercise, or `undefined` for unsaved drafts (RouterLink disables navigation for null/undefined). */

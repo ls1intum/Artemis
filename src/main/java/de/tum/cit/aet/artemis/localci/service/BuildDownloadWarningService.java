@@ -3,6 +3,7 @@ package de.tum.cit.aet.artemis.localci.service;
 import static de.tum.cit.aet.artemis.core.config.Constants.PROFILE_LOCALCI;
 
 import java.time.Duration;
+import java.util.List;
 import java.util.Locale;
 import java.util.stream.Collectors;
 
@@ -20,8 +21,11 @@ import de.tum.cit.aet.artemis.buildagent.dto.DownloadKind;
 import de.tum.cit.aet.artemis.core.service.distributed.api.DistributedDataProvider;
 import de.tum.cit.aet.artemis.core.service.distributed.api.map.DistributedMap;
 import de.tum.cit.aet.artemis.notification.service.notifications.GroupNotificationService;
+import de.tum.cit.aet.artemis.programming.domain.BuildDownloadsWarning;
 import de.tum.cit.aet.artemis.programming.domain.RepositoryType;
 import de.tum.cit.aet.artemis.programming.repository.ProgrammingExerciseRepository;
+import de.tum.cit.aet.artemis.programming.repository.SolutionProgrammingExerciseParticipationRepository;
+import de.tum.cit.aet.artemis.programming.repository.TemplateProgrammingExerciseParticipationRepository;
 
 /**
  * Warns editors and instructors when the template or solution build of a programming exercise downloads data that the Docker image does not contain.
@@ -29,7 +33,8 @@ import de.tum.cit.aet.artemis.programming.repository.ProgrammingExerciseReposito
  * The build container only reaches the network for what the build script fetches itself, for example a Gradle distribution that differs from the one in the image,
  * or packages that the image lacks. Every student build then repeats that download, which slows the builds down and can fill the build queue, for example during an exam.
  * The build agent measures the received bytes and names the kinds of dependencies that were downloaded, and hands that over through a distributed map. This service decides if that
- * warrants a notification.
+ * warrants a warning. The warning is stored with the participation of the repository, so that the instructor sees it next to the build result until a later build of the
+ * repository downloads nothing anymore, and it is sent as a notification, once per exercise and image and day.
  */
 @Lazy
 @Service
@@ -51,6 +56,10 @@ public class BuildDownloadWarningService {
 
     private final ProgrammingExerciseRepository programmingExerciseRepository;
 
+    private final TemplateProgrammingExerciseParticipationRepository templateParticipationRepository;
+
+    private final SolutionProgrammingExerciseParticipationRepository solutionParticipationRepository;
+
     private final DistributedMap<String, Long> warnedBuilds;
 
     private final DistributedMap<String, BuildDownloadsDTO> buildDownloads;
@@ -58,10 +67,13 @@ public class BuildDownloadWarningService {
     private final long thresholdBytes;
 
     public BuildDownloadWarningService(GroupNotificationService groupNotificationService, ProgrammingExerciseRepository programmingExerciseRepository,
+            TemplateProgrammingExerciseParticipationRepository templateParticipationRepository, SolutionProgrammingExerciseParticipationRepository solutionParticipationRepository,
             DistributedDataProvider distributedDataProvider, DistributedDataAccessService distributedDataAccessService,
             @Value("${artemis.continuous-integration.build-download-warning-threshold-mb:20}") long thresholdMegabytes) {
         this.groupNotificationService = groupNotificationService;
         this.programmingExerciseRepository = programmingExerciseRepository;
+        this.templateParticipationRepository = templateParticipationRepository;
+        this.solutionParticipationRepository = solutionParticipationRepository;
         this.warnedBuilds = distributedDataProvider.getExpiringMap(WARNED_BUILDS_MAP, WARNING_INTERVAL);
         this.buildDownloads = distributedDataAccessService.getDistributedBuildDownloads();
         this.thresholdBytes = thresholdMegabytes * BYTES_PER_MEGABYTE;
@@ -80,19 +92,27 @@ public class BuildDownloadWarningService {
     }
 
     /**
-     * Notifies the editors and instructors of the exercise if the build, which {@link #isMeasuredBuild} accepts, downloaded at least the configured amount.
+     * Records what the build, which {@link #isMeasuredBuild} accepts, downloaded, and notifies the editors and instructors of the exercise if it was at least the configured
+     * amount.
      * <p>
-     * The same exercise and image are only reported once per day, even if several template and solution builds finish, or several nodes process results.
+     * The warning with the participation is replaced by every measured build, so that it disappears once a build downloads nothing anymore, and it stays as it is for a
+     * build that was not measured. The same exercise and image are only reported by notification once per day, even if several template and solution builds finish, or
+     * several nodes process results.
      *
      * @param buildJob the finished build job
      */
     public void warnAboutBuildDownloads(BuildJobQueueItem buildJob) {
         // Taking the entry also removes it, so that it does not wait for its expiry when the build agent measured something.
         BuildDownloadsDTO downloads = buildDownloads.remove(DistributedDataAccessService.buildDownloadsKey(buildJob));
-        if (downloads == null || downloads.receivedBytes() < thresholdBytes) {
+        if (downloads == null) {
             return;
         }
         String dockerImage = buildJob.buildConfig().dockerImage();
+        boolean aboveThreshold = downloads.receivedBytes() >= thresholdBytes;
+        storeWarning(buildJob, aboveThreshold ? toWarning(dockerImage, downloads) : null);
+        if (!aboveThreshold) {
+            return;
+        }
         String key = buildJob.exerciseId() + ":" + dockerImage;
         if (warnedBuilds.putIfAbsent(key, System.currentTimeMillis()) != null) {
             return;
@@ -107,13 +127,38 @@ public class BuildDownloadWarningService {
         }
     }
 
+    private void storeWarning(BuildJobQueueItem buildJob, BuildDownloadsWarning warning) {
+        try {
+            if (buildJob.repositoryInfo().repositoryType() == RepositoryType.TEMPLATE) {
+                templateParticipationRepository.updateBuildDownloads(buildJob.participationId(), warning);
+            }
+            else {
+                solutionParticipationRepository.updateBuildDownloads(buildJob.participationId(), warning);
+            }
+        }
+        catch (RuntimeException e) {
+            // The notification does not depend on it, and the next build of the repository stores it again.
+            log.warn("Could not store the build downloads of participation {}", buildJob.participationId(), e);
+        }
+    }
+
+    private static BuildDownloadsWarning toWarning(String dockerImage, BuildDownloadsDTO downloads) {
+        long megabytes = Math.round(downloads.receivedBytes() / (double) BYTES_PER_MEGABYTE);
+        List<String> kinds = knownKinds(downloads);
+        String described = describe(downloads);
+        return new BuildDownloadsWarning(dockerImage, megabytes, kinds, described.isEmpty() ? megabytes + " MB" : shorten(described));
+    }
+
+    /** The agent names the kinds, an older or newer one may name kinds this node does not know, which cannot be given a recommendation. */
+    private static List<String> knownKinds(BuildDownloadsDTO downloads) {
+        return downloads.groups().stream().map(DownloadGroupDTO::kind).filter(kind -> DownloadKind.fromCode(kind).isPresent()).toList();
+    }
+
     private void notifyAboutDownloads(BuildJobQueueItem buildJob, String dockerImage, BuildDownloadsDTO downloads) {
         long downloadedMegabytes = Math.round(downloads.receivedBytes() / (double) BYTES_PER_MEGABYTE);
-        // The agent names the kinds, an older or newer one may name kinds this node does not know, which cannot be given a recommendation.
-        String downloadKinds = downloads.groups().stream().map(DownloadGroupDTO::kind).filter(kind -> DownloadKind.fromCode(kind).isPresent()).collect(Collectors.joining(","));
+        String downloadKinds = String.join(",", knownKinds(downloads));
         // Without a classification the size is all that is known, and it reads as well as the names do in the text of the notification.
-        String described = describe(downloads);
-        String downloadDetails = described.isEmpty() ? downloadedMegabytes + " MB" : shorten(described);
+        String downloadDetails = toWarning(dockerImage, downloads).details();
         programmingExerciseRepository.findWithEagerCourseAndExamById(buildJob.exerciseId()).ifPresent(exercise -> {
             log.warn("The {} build of exercise {} downloaded {} MB in the image {}: {}", buildJob.repositoryInfo().repositoryType(), exercise.getId(), downloadedMegabytes,
                     dockerImage, downloadDetails);

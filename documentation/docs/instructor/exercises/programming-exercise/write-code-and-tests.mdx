@@ -370,6 +370,9 @@ Both name the exercise and the Docker image, say **what** was downloaded, for ex
 Artemis sends it at most once per day for each exercise and image. Template and solution builds run after every change of the test repository, so the warning appears soon after a change that introduces a download.
 You can switch it off or choose its channels in the notification settings of the course ("Build download warning").
 
+The notification is easy to miss, so the same warning also stays where you look at the build results. A warning triangle appears beside the title of the exercise in the exercise list of the course management, and in the template and solution panel of the exercise details page, where the text and what to change are shown below the build result.
+It stays until a later template or solution build of that repository no longer downloads anything. Reload the page to see the current state, because the warning is not updated live like the result.
+
 ### What to Change
 
 | What was downloaded | Where it comes from | What to do |

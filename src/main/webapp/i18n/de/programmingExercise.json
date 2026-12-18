@@ -382,7 +382,17 @@
             },
             "status": {
                 "solutionFailsTest": "Die Musterlösung sollte 100% erreichen und alle Tests bestehen. Prüfe das Solution-Repository und die Testfälle.",
-                "templateFulfillsTest": "Die Vorlage sollte 0% erreichen. Prüfe bei einer abweichenden Bewertung das Template-Repository und die Testfälle."
+                "templateFulfillsTest": "Die Vorlage sollte 0% erreichen. Prüfe bei einer abweichenden Bewertung das Template-Repository und die Testfälle.",
+                "buildDownloads": "Der letzte Build dieses Repositories hat {{ details }} heruntergeladen, was das Docker-Image {{ dockerImage }} nicht enthält. Jeder Studierenden-Build wiederholt diesen Download, was die Builds verlangsamt und die Build-Warteschlange füllen kann.",
+                "buildDownloadsRemedy": {
+                    "GRADLE_DISTRIBUTION": "Setze die Gradle-Version in gradle/wrapper/gradle-wrapper.properties des Test-Repositories auf die des Images oder wähle ein Docker-Image, das die benötigte Version enthält.",
+                    "GRADLE_DEPENDENCY": "Verwende in build.gradle des Test-Repositories die Bibliotheks- und Plugin-Versionen des Artemis-Templates. Bibliotheken, die du selbst hinzufügst, lädt jeder Build herunter, solange sie nicht im Docker-Image enthalten sind.",
+                    "MAVEN_DEPENDENCY": "Verwende in pom.xml des Test-Repositories die Bibliotheks- und Plugin-Versionen des Artemis-Templates. Bibliotheken, die du selbst hinzufügst, lädt jeder Build herunter, solange sie nicht im Docker-Image enthalten sind.",
+                    "PIP_PACKAGE": "Wähle ein Docker-Image, das die Python-Pakete, die der Build installiert, bereits enthält.",
+                    "NPM_PACKAGE": "Verwende die Pakete des Artemis-Templates (package-lock.json) oder wähle ein Docker-Image, das deine bereits enthält.",
+                    "APT_PACKAGE": "Wähle ein Docker-Image, das die Betriebssystempakete, die der Build installiert, bereits enthält.",
+                    "UNKNOWN": "Suche im Build-Skript nach Befehlen wie curl, wget, pip install oder npm install und lege, was diese laden, in das Docker-Image."
+                }
             },
             "testCaseAnalysis": {
                 "invalidTestCases": "{{number}} Testfälle sind Teil der Aufgabenstellung aber können nicht im Test-Repository gefunden werden:",

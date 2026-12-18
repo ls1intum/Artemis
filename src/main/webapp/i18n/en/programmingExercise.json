@@ -382,7 +382,17 @@
             },
             "status": {
                 "solutionFailsTest": "The solution should score 100% and pass all tests. Check the solution repository and test cases.",
-                "templateFulfillsTest": "The template should score 0%. Check the template repository and test cases if its score differs."
+                "templateFulfillsTest": "The template should score 0%. Check the template repository and test cases if its score differs.",
+                "buildDownloads": "The last build of this repository downloaded {{ details }}, which the Docker image {{ dockerImage }} does not contain. Every student build repeats this download, which makes the builds slower and can fill the build queue.",
+                "buildDownloadsRemedy": {
+                    "GRADLE_DISTRIBUTION": "Set the Gradle version in gradle/wrapper/gradle-wrapper.properties of the test repository to the one of the image, or choose a Docker image that contains the version you need.",
+                    "GRADLE_DEPENDENCY": "Use the library and plugin versions of the Artemis template in build.gradle of the test repository. Libraries that you add yourself are downloaded by every build, unless the Docker image contains them.",
+                    "MAVEN_DEPENDENCY": "Use the library and plugin versions of the Artemis template in pom.xml of the test repository. Libraries that you add yourself are downloaded by every build, unless the Docker image contains them.",
+                    "PIP_PACKAGE": "Choose a Docker image that already contains the Python packages that the build installs.",
+                    "NPM_PACKAGE": "Use the packages of the Artemis template (package-lock.json), or choose a Docker image that already contains yours.",
+                    "APT_PACKAGE": "Choose a Docker image that already contains the operating system packages that the build installs.",
+                    "UNKNOWN": "Look for commands such as curl, wget, pip install or npm install in the build script and move what they fetch into the Docker image."
+                }
             },
             "testCaseAnalysis": {
                 "invalidTestCases": "There are {{number}} test cases that were found in the problem statement markdown, but are not valid test cases in the test repository of this exercise:",

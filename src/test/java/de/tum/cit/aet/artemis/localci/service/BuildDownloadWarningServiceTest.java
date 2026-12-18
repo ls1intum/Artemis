@@ -34,10 +34,13 @@ import de.tum.cit.aet.artemis.buildagent.dto.JobTimingInfo;
 import de.tum.cit.aet.artemis.buildagent.dto.RepositoryInfo;
 import de.tum.cit.aet.artemis.core.service.distributed.local.LocalDataProviderService;
 import de.tum.cit.aet.artemis.notification.service.notifications.GroupNotificationService;
+import de.tum.cit.aet.artemis.programming.domain.BuildDownloadsWarning;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingLanguage;
 import de.tum.cit.aet.artemis.programming.domain.RepositoryType;
+import de.tum.cit.aet.artemis.programming.repository.SolutionProgrammingExerciseParticipationRepository;
 import de.tum.cit.aet.artemis.programming.test_repository.ProgrammingExerciseTestRepository;
+import de.tum.cit.aet.artemis.programming.test_repository.TemplateProgrammingExerciseParticipationTestRepository;
 
 class BuildDownloadWarningServiceTest {
 
@@ -48,6 +51,10 @@ class BuildDownloadWarningServiceTest {
     private final GroupNotificationService groupNotificationService = mock(GroupNotificationService.class);
 
     private final ProgrammingExerciseTestRepository programmingExerciseRepository = mock(ProgrammingExerciseTestRepository.class);
+
+    private final TemplateProgrammingExerciseParticipationTestRepository templateParticipationRepository = mock(TemplateProgrammingExerciseParticipationTestRepository.class);
+
+    private final SolutionProgrammingExerciseParticipationRepository solutionParticipationRepository = mock(SolutionProgrammingExerciseParticipationRepository.class);
 
     private final LocalDataProviderService dataProvider = new LocalDataProviderService();
 
@@ -75,6 +82,60 @@ class BuildDownloadWarningServiceTest {
 
         verify(groupNotificationService).notifyEditorAndInstructorGroupsAboutBuildDownloads(exercise, IMAGE, 178L, "GRADLE_DISTRIBUTION,GRADLE_DEPENDENCY",
                 "Gradle 9.8.1; de.tum.cit.ase:ares:2.2.2, com.google.guava:guava:33.4.0 (+26)");
+    }
+
+    @Test
+    void storesWhatTheTemplateBuildDownloadedWithItsParticipation() {
+        var job = buildJob("job", RepositoryType.TEMPLATE, IMAGE);
+        measured(job, 178_000_000L, gradleGroups());
+
+        service.warnAboutBuildDownloads(job);
+
+        verify(templateParticipationRepository).updateBuildDownloads(1L, new BuildDownloadsWarning(IMAGE, 178L, List.of("GRADLE_DISTRIBUTION", "GRADLE_DEPENDENCY"),
+                "Gradle 9.8.1; de.tum.cit.ase:ares:2.2.2, com.google.guava:guava:33.4.0 (+26)"));
+        verify(solutionParticipationRepository, never()).updateBuildDownloads(anyLong(), any());
+    }
+
+    @Test
+    void storesWhatTheSolutionBuildDownloadedEvenWhenTheNotificationWasSentAlready() {
+        var template = buildJob("template", RepositoryType.TEMPLATE, IMAGE);
+        var solution = buildJob("solution", RepositoryType.SOLUTION, IMAGE);
+        measured(template, 178_000_000L, List.of());
+        measured(solution, 178_000_000L, List.of());
+
+        service.warnAboutBuildDownloads(template);
+        service.warnAboutBuildDownloads(solution);
+
+        verify(groupNotificationService, times(1)).notifyEditorAndInstructorGroupsAboutBuildDownloads(any(), anyString(), anyLong(), anyString(), anyString());
+        verify(solutionParticipationRepository).updateBuildDownloads(1L, new BuildDownloadsWarning(IMAGE, 178L, List.of(), "178 MB"));
+    }
+
+    @Test
+    void removesTheWarningWhenTheBuildDownloadedNothingAnymore() {
+        var job = buildJob("job", RepositoryType.TEMPLATE, IMAGE);
+        measured(job, 19_999_999L, List.of());
+
+        service.warnAboutBuildDownloads(job);
+
+        verify(templateParticipationRepository).updateBuildDownloads(1L, null);
+    }
+
+    @Test
+    void keepsTheWarningWhenTheBuildWasNotMeasured() {
+        service.warnAboutBuildDownloads(buildJob("unmeasured", RepositoryType.TEMPLATE, IMAGE));
+
+        verify(templateParticipationRepository, never()).updateBuildDownloads(anyLong(), any());
+    }
+
+    @Test
+    void stillNotifiesWhenTheWarningCannotBeStored() {
+        var job = buildJob("job", RepositoryType.TEMPLATE, IMAGE);
+        measured(job, 178_000_000L, List.of());
+        doThrow(new IllegalStateException("database unavailable")).when(templateParticipationRepository).updateBuildDownloads(anyLong(), any());
+
+        service.warnAboutBuildDownloads(job);
+
+        verify(groupNotificationService).notifyEditorAndInstructorGroupsAboutBuildDownloads(exercise, IMAGE, 178L, "", "178 MB");
     }
 
     @Test
@@ -214,7 +275,8 @@ class BuildDownloadWarningServiceTest {
     }
 
     private BuildDownloadWarningService serviceWithThreshold(long thresholdMegabytes) {
-        return new BuildDownloadWarningService(groupNotificationService, programmingExerciseRepository, dataProvider, distributedDataAccessService, thresholdMegabytes);
+        return new BuildDownloadWarningService(groupNotificationService, programmingExerciseRepository, templateParticipationRepository, solutionParticipationRepository,
+                dataProvider, distributedDataAccessService, thresholdMegabytes);
     }
 
     private void measured(BuildJobQueueItem job, long receivedBytes, List<DownloadGroupDTO> groups) {

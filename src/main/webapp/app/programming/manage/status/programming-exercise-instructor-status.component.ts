@@ -12,14 +12,16 @@ import { TemplateProgrammingExerciseParticipation } from 'app/exercise/shared/en
 import { faExclamationTriangle } from '@fortawesome/free-solid-svg-icons/faExclamationTriangle';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
 import { TumAetUiTooltipDirective } from '@tumaet/ui-angular/tooltip';
+import { TranslateDirective } from 'app/foundation/language/translate.directive';
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
 import { getAllResultsOfAllSubmissions } from 'app/exercise/shared/entities/submission/submission.model';
 import { programmingExerciseResultWarning } from './programming-exercise-result-warning.util';
+import { programmingExerciseBuildDownloadsWarning } from './programming-exercise-build-downloads-warning.util';
 
 @Component({
     selector: 'jhi-programming-exercise-instructor-status',
     templateUrl: './programming-exercise-instructor-status.component.html',
-    imports: [FaIconComponent, TumAetUiTooltipDirective, ArtemisTranslatePipe],
+    imports: [FaIconComponent, TumAetUiTooltipDirective, ArtemisTranslatePipe, TranslateDirective],
 })
 export class ProgrammingExerciseInstructorStatusComponent implements OnDestroy {
     private participationWebsocketService = inject(ParticipationWebsocketService);
@@ -32,6 +34,10 @@ export class ProgrammingExerciseInstructorStatusComponent implements OnDestroy {
 
     protected readonly latestResult = signal<Result | undefined>(undefined);
     protected readonly warning = computed(() => programmingExerciseResultWarning(this.latestResult(), this.participationType()));
+    protected readonly buildDownloads = computed(() => {
+        const participation = this.participation();
+        return programmingExerciseBuildDownloadsWarning(participation && 'buildDownloads' in participation ? participation.buildDownloads : undefined);
+    });
     resultSubscription?: Subscription;
 
     // Tracks the id of the participation the current subscription belongs to, so that the
