@@ -54,10 +54,10 @@ public final class PolicySuggestionAnswers {
     /** The most threads of one class a suggestion may permit; more are hardly needed by a test and let the student code exhaust the machine. */
     static final int MAX_THREADS = 100;
 
-    /** The package of Ares itself: permitting it, or a package that contains it, lets the student code reach the API of the sandbox. */
     /** How a problem with a path starts, e.g. {@code The path "/tmp/" must not ...}. */
     private static final String THE_PATH = "The path ";
 
+    /** The package of Ares itself: permitting it, or a package that contains it, lets the student code reach the API of the sandbox. */
     private static final String ARES_PACKAGE = "de.tum.cit.ase.ares";
 
     /** Packages of the internals of the JDK and of reflection, through which the student code can get around the checks of the sandbox. */

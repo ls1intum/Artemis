@@ -822,11 +822,23 @@ public final class AresAgentDetection {
                 occurrences++;
                 // Too many occurrences to read each statement; the value cannot be told then. The statement is cut where the detection stops reading it, so a
                 // change has to start within that part, too.
-                known = occurrences <= MAX_GRADLE_STATEMENTS && (!changes.region(identifier.end(), Math.min(code.length(), identifier.end() + MAX_STATEMENT_LENGTH)).lookingAt()
-                        || reading.read(identifier.start(), identifier.end()));
+                int windowEnd = Math.min(code.length(), identifier.end() + MAX_STATEMENT_LENGTH);
+                // Only whitespace up to where the detection stops reading may hide a change after it, e.g. a -= after many spaces, so the value is unknown then.
+                boolean clipped = windowEnd < code.length() && onlyWhitespace(code, identifier.end(), windowEnd);
+                known = occurrences <= MAX_GRADLE_STATEMENTS && !clipped
+                        && (!changes.region(identifier.end(), windowEnd).lookingAt() || reading.read(identifier.start(), identifier.end()));
             }
         }
         return known ? Optional.of(new AliasValues(reading.values, reading.certain)) : Optional.empty();
+    }
+
+    /** @return whether the code between the offsets is whitespace only */
+    private static boolean onlyWhitespace(String code, int from, int to) {
+        int index = from;
+        while (index < to && Character.isWhitespace(code.charAt(index))) {
+            index++;
+        }
+        return index == to;
     }
 
     /** The values that the statements of a variable give it, read in the order of the build file, see {@link #aliasValues}. */
@@ -859,7 +871,9 @@ public final class AresAgentDetection {
          */
         private boolean read(int start, int end) {
             String statement = GradleStatements.after(code, end);
-            if (REMOVES_VALUE.matcher(statement).lookingAt()) {
+            // A statement cut where the detection stops reading may go on, e.g. with a .filter { false } after many spaces, so its value is unknown.
+            boolean cut = statement.length() >= MAX_STATEMENT_LENGTH && end + statement.length() < code.length();
+            if (cut || REMOVES_VALUE.matcher(statement).lookingAt()) {
                 return false;
             }
             boolean empty = EMPTY_COLLECTION.matcher(statement).matches();
@@ -880,6 +894,15 @@ public final class AresAgentDetection {
             return true;
         }
 
+        /** @return the value a statement gives, after its assignment or within the parentheses of its call such as {@code .from(...)}; empty if it has none */
+        private static String assignedValue(String statement, Matcher assignment) {
+            String value = statement.substring(assignment.end()).strip();
+            if (!assignment.group().endsWith("(")) {
+                return value;
+            }
+            return value.endsWith(")") ? value.substring(0, value.length() - 1).strip() : "";
+        }
+
         private boolean isCertainSetup(int start) {
             return !strings[start] && braces.innermostAt(start) < 0 && !GradleConditions.runsConditionally(code, strings, braces, start, conditionStarts);
         }
@@ -887,17 +910,8 @@ public final class AresAgentDetection {
 
     /** @return the expression of an interpolation, e.g. {@code agentJar.singleFile} for {@code ${agentJar.singleFile}} or {@code agentJar} for {@code $agentJar} */
     private static String interpolatedExpression(String interpolation) {
-        String expression = interpolation.startsWith("${") ? interpolation.substring(2) : interpolation.substring(1);
+        String expression = interpolation.substring(interpolation.startsWith("${") ? 2 : 1);
         return (expression.endsWith("}") ? expression.substring(0, expression.length() - 1) : expression).strip();
-    }
-
-    /** @return the value a statement gives, after its assignment or within the parentheses of its call such as {@code .from(...)}; empty if it has none */
-    private static String assignedValue(String statement, Matcher assignment) {
-        String value = statement.substring(assignment.end()).strip();
-        if (!assignment.group().endsWith("(")) {
-            return value;
-        }
-        return value.endsWith(")") ? value.substring(0, value.length() - 1).strip() : "";
     }
 
     private static boolean isFileOf(String expression, String configuration) {
