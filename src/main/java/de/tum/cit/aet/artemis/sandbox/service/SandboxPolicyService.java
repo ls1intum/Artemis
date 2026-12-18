@@ -307,7 +307,7 @@ public class SandboxPolicyService {
                     catch (IOException e) {
                         throw new UncheckedIOException(e);
                     }
-                    Optional<String> appliedCommit = checkedOutHead == null ? Optional.empty() : appliedCommit(repository, checkedOutHead, fingerprint, baseCommitHash);
+                    Optional<String> appliedCommit = checkedOutHead == null ? Optional.empty() : appliedCommit(repository, checkedOutHead, fingerprint, baseCommitHash, change);
                     if (appliedCommit.isEmpty()) {
                         applyChange(repository, change, baseCommitHash);
                     }
@@ -356,9 +356,10 @@ public class SandboxPolicyService {
      * The commit since the one the editor loaded that is the commit of this very change, if there is one. That is the case when a retry follows a request
      * whose push succeeded but whose processing failed: the change must not be applied again, which would fail as a conflict with itself. The fingerprint
      * covers the whole request, including the commit the editor loaded, so a different change, even of the same base commit, has another fingerprint and still
-     * fails as a conflict.
+     * fails as a conflict. Anyone who can push to the repository can write the trailer, so a commit counts only if it holds what the change requests, see
+     * {@link #holdsRequestedOutcome}; otherwise the change is applied, which then conflicts with that commit.
      */
-    private static Optional<String> appliedCommit(Repository repository, ObjectId head, String fingerprint, String baseCommitHash) {
+    private static Optional<String> appliedCommit(Repository repository, ObjectId head, String fingerprint, String baseCommitHash, SandboxPolicyChangeDTO change) {
         try (RevWalk revWalk = new RevWalk(repository)) {
             revWalk.markStart(revWalk.parseCommit(head));
             ObjectId base = repository.resolve(baseCommitHash);
@@ -366,7 +367,7 @@ public class SandboxPolicyService {
                 revWalk.markUninteresting(PolicyConflicts.parseCommit(revWalk, base));
             }
             for (RevCommit commit : revWalk) {
-                if (commit.getFooterLines(CHANGE_TRAILER_KEY).contains(fingerprint)) {
+                if (commit.getFooterLines(CHANGE_TRAILER_KEY).contains(fingerprint) && holdsRequestedOutcome(repository, commit, change)) {
                     return Optional.of(commit.name());
                 }
             }
@@ -375,6 +376,36 @@ public class SandboxPolicyService {
         catch (IOException e) {
             throw new UncheckedIOException(e);
         }
+    }
+
+    /**
+     * Whether a commit holds what a change requests: each policy of the change with the requested content, as far as the editor reads it, and assigned to the
+     * requested tests, the class of an entry standing for its test cases, and none of the removed policies.
+     */
+    private static boolean holdsRequestedOutcome(Repository repository, RevCommit commit, SandboxPolicyChangeDTO change) throws IOException {
+        RevTree tree = commit.getTree();
+        for (String removed : change.removedPolicyPaths()) {
+            if (TestRepositoryCommitFiles.readPolicyFile(repository, tree, PolicyChangeRules.requireValidPolicyPath(removed)).problem() != PolicyFileProblem.MISSING) {
+                return false;
+            }
+        }
+        Map<String, String> javaSources = TestRepositoryCommitFiles.javaSources(repository, tree);
+        Map<String, List<String>> assigned = PolicyAssignments.assignedTestsByPolicy(javaSources);
+        SandboxTestStructureDTO structure = PolicyAssignments.testStructure(javaSources);
+        for (SandboxPolicyChangeDTO.PolicyChangeDTO policy : change.policies()) {
+            String path = PolicyChangeRules.requireValidPolicyPath(policy.document().policyPath());
+            String content = TestRepositoryCommitFiles.readPolicyFile(repository, tree, path).content();
+            if (content == null) {
+                return false;
+            }
+            var saved = PolicyDocuments.parse(path, content, null).document();
+            var requested = PolicyDocuments.parse(path, PolicyDocuments.render(policy.document(), null), null).document();
+            if (saved == null || !saved.equals(requested)
+                    || !PolicyAssignments.testCasesOf(assigned.getOrDefault(path, List.of()), structure).equals(PolicyAssignments.testCasesOf(policy.assignedTests(), structure))) {
+                return false;
+            }
+        }
+        return true;
     }
 
     /**

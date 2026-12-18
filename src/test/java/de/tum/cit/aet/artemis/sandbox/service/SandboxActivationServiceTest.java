@@ -1851,6 +1851,10 @@ class SandboxActivationServiceTest {
                 .matches(exception -> "sandboxProcessingFailed".equals(exception.getErrorKey()));
         String pushedHead = pushedHead();
         verify(localVCPushProcessingService, never()).processNewPushWithoutVersion(anyString(), any(Repository.class), any());
+        // The results are marked as outdated all the same, since the tests changed.
+        InOrder marked = inOrder(localVCPushProcessingService);
+        marked.verify(localVCPushProcessingService).markResultsOutdatedByTestsPush(any(Repository.class));
+        marked.verify(localVCPushProcessingService).createExerciseVersionOfPush(eq(pushedHead), any(Repository.class), eq(user));
 
         // Once the version can be created, the retry creates it and then starts the builds.
         clearInvocations(localVCPushProcessingService);

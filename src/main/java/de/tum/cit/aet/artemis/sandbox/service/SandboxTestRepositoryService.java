@@ -334,6 +334,9 @@ public class SandboxTestRepositoryService {
         // The version of the exercise is created while the request holds the live-save boundary, which a competing writer could hold afterwards. The builds
         // are admitted only once the request released it, since a build result that arrives while it is held skips the discovery of its test cases. The
         // pending entry lets a retry resume the processing if it fails then.
+        // The results are marked as outdated right after the push, before the version, whose failure starts no build, so that they do not look current
+        // meanwhile; the processing marks them again.
+        markResultsOutdated(exercise, branch, commitHash);
         createExerciseVersion(exercise, user, branch, commitHash);
         mutationGuard.afterExternalMutation(exercise.getId(), () -> withProcessingFailure(exercise, commitHash, () -> process(exercise, user, branch, commitHash)));
     }
@@ -399,6 +402,19 @@ public class SandboxTestRepositoryService {
      * Creates the version of the exercise for a pushed commit of the tests repository, see {@link LocalVCPushProcessingService#createExerciseVersionOfPush}. A
      * failure is reported like a failed processing, which a retry resumes.
      */
+    private void markResultsOutdated(ProgrammingExercise exercise, String branch, String commitHash) {
+        localVCPushProcessingService.ifPresent(pushProcessingService -> {
+            try (Repository serverRepository = serverRepository(exercise, branch)) {
+                pushProcessingService.markResultsOutdatedByTestsPush(serverRepository);
+            }
+            catch (RuntimeException e) {
+                log.error("Could not mark the results of exercise {} as outdated for the sandbox commit {}", exercise.getId(), commitHash, e);
+                throw new InternalServerErrorAlertException("The sandbox change was saved, but the builds could not be started. Please retry.", ENTITY_NAME,
+                        "sandboxProcessingFailed");
+            }
+        });
+    }
+
     private void createExerciseVersion(ProgrammingExercise exercise, User user, String branch, String commitHash) {
         localVCPushProcessingService.ifPresent(pushProcessingService -> {
             try (Repository serverRepository = serverRepository(exercise, branch)) {
