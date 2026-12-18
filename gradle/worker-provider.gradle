@@ -4,7 +4,6 @@ ext.configureWorkerProviderSources = { java ->
     def base = 'de/tum/cit/aet/artemis/'
     [
         'config/DisableRedisAutoConfig.java',
-        'core/config/BeanNamesByTypeCacheWorkaround.java',
         'core/config/Constants.java',
         'core/config/CrlfEscapingMessageConverter.java',
         'core/config/DistributedDataProviderResolver.java',

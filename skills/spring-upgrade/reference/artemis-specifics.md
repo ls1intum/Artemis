@@ -40,12 +40,11 @@ comments next to them, which give the reason for each pin.
 
 Check each condition on every upgrade.
 
-| Workaround                                                                                                      | Remove when                                                                                                                                                                                     |
-| --------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `src/main/java/de/tum/cit/aet/artemis/core/config/BeanNamesByTypeCacheWorkaround.java`, a bean factory deadlock | The Framework release contains the fix. The class comment lists everything to delete. A test fails as soon as it does not deadlock any more. A newer JDK than 25 may refuse its reflection      |
-| Two replacement resolvers in `src/main/java/de/tum/cit/aet/artemis/lti/config/CustomLti13Configurer.java`       | `spring-security-lti13` releases a version for the new Framework, its version in `build.gradle` is raised to that release, and `Lti13InitiationIntegrationTest` passes without the replacements |
-| Pins in `src/main/java/de/tum/cit/aet/artemis/core/config/ArtemisJacksonDefaults.java`                          | The comment on the pin is satisfied, `JacksonSerializationContractTest` has a case for the pin (add a missing one, for example for UTC dates) and passes without it, and the client is migrated |
-| `commons-codec` held back in `build.gradle`                                                                     | The condition next to it is met and `SAML2MetadataCompatibilityTest` passes                                                                                                                     |
+| Workaround                                                                                                | Remove when                                                                                                                                                                                     |
+| --------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Two replacement resolvers in `src/main/java/de/tum/cit/aet/artemis/lti/config/CustomLti13Configurer.java` | `spring-security-lti13` releases a version for the new Framework, its version in `build.gradle` is raised to that release, and `Lti13InitiationIntegrationTest` passes without the replacements |
+| Pins in `src/main/java/de/tum/cit/aet/artemis/core/config/ArtemisJacksonDefaults.java`                    | The comment on the pin is satisfied, `JacksonSerializationContractTest` has a case for the pin (add a missing one, for example for UTC dates) and passes without it, and the client is migrated |
+| `commons-codec` held back in `build.gradle`                                                               | The condition next to it is met and `SAML2MetadataCompatibilityTest` passes                                                                                                                     |
 
 `src/main/resources/META-INF/spring.factories` registers further extension points. Check that each
 interface named there still exists and is still called.
@@ -69,21 +68,19 @@ interface named there still exists and is still called.
 Run these tests first. They cover problems that compiling does not show. Run them with
 `./gradlew test --tests <name> -x webapp`.
 
-| Test                                        | Catches                                                |
-| ------------------------------------------- | ------------------------------------------------------ |
-| `MainConfigurationPropertiesMigrationTest`  | A production setting that no longer binds              |
-| `SpringAiModelTypesConfigurationTest`       | A new Spring AI model type that is not switched off    |
-| `SpringAIAutoConfigurationFilterTest`       | The auto-configuration filter                          |
-| `BeanNamesByTypeCacheWorkaroundTest`        | Whether the deadlock workaround is still needed        |
-| `BeanNamesByTypeCacheWorkaroundContextTest` | The workaround is active in the application            |
-| `TomcatConfigurationTest`                   | Changed Tomcat behaviour                               |
-| `JacksonSerializationContractTest`          | Changed JSON payloads                                  |
-| `Lti13InitiationIntegrationTest`            | Moodle and other LTI logins                            |
-| `PasskeyIntegrationTest`                    | Passkey registration and login                         |
-| `LocalVCIntegrationTest`                    | Git access                                             |
-| `RedissonDistributedDataTest`               | Distributed data on Redis and Valkey                   |
-| `SpringFactoriesRegistrationTest`           | A `spring.factories` entry that Spring stopped reading |
-| `SAML2MetadataCompatibilityTest`            | SAML2 identity provider metadata                       |
+| Test                                       | Catches                                                |
+| ------------------------------------------ | ------------------------------------------------------ |
+| `MainConfigurationPropertiesMigrationTest` | A production setting that no longer binds              |
+| `SpringAiModelTypesConfigurationTest`      | A new Spring AI model type that is not switched off    |
+| `SpringAIAutoConfigurationFilterTest`      | The auto-configuration filter                          |
+| `TomcatConfigurationTest`                  | Changed Tomcat behaviour                               |
+| `JacksonSerializationContractTest`         | Changed JSON payloads                                  |
+| `Lti13InitiationIntegrationTest`           | Moodle and other LTI logins                            |
+| `PasskeyIntegrationTest`                   | Passkey registration and login                         |
+| `LocalVCIntegrationTest`                   | Git access                                             |
+| `RedissonDistributedDataTest`              | Distributed data on Redis and Valkey                   |
+| `SpringFactoriesRegistrationTest`          | A `spring.factories` entry that Spring stopped reading |
+| `SAML2MetadataCompatibilityTest`           | SAML2 identity provider metadata                       |
 
 ## Earlier upgrade failures
 

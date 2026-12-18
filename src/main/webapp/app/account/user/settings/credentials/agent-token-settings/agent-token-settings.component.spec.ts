@@ -9,6 +9,7 @@ import { AgentTokenSettingsComponent } from 'app/account/user/settings/credentia
 import { AgentTokenApiService } from 'app/account/user/settings/credentials/agent-token-settings/services/agent-token-api.service';
 import { AgentTokenDTO } from 'app/account/user/settings/credentials/agent-token-settings/dto/agent-token.dto';
 import { AlertService } from 'app/foundation/service/alert.service';
+import { CopyToClipboardButtonComponent } from 'app/shared-ui/components/buttons/copy-to-clipboard-button/copy-to-clipboard-button.component';
 import { MockAlertService } from 'test/helpers/mocks/service/mock-alert.service';
 import { MockTranslateService } from 'test/helpers/mocks/service/mock-translate.service';
 
@@ -163,6 +164,46 @@ describe('AgentTokenSettingsComponent', () => {
         await component.revokeToken(1);
 
         expect(alertService.error).toHaveBeenCalledWith('artemisApp.userSettings.agentTokens.revokeFailure');
+    });
+
+    describe('MCP information', () => {
+        const element = () => fixture.nativeElement as HTMLElement;
+
+        it('shows the MCP address of this instance', () => {
+            expect(component.mcpUrl).toBe(`${window.location.origin}/api/core/agent/mcp`);
+            expect(element().querySelector('[data-testid="agent-mcp-url"]')?.textContent).toBe(component.mcpUrl);
+        });
+
+        it('resolves the address against the base href, so a sub-path is kept', () => {
+            const base = document.createElement('base');
+            base.href = '/artemis/';
+            document.head.prepend(base);
+            try {
+                expect(TestBed.createComponent(AgentTokenSettingsComponent).componentInstance.mcpUrl).toBe(`${window.location.origin}/artemis/api/core/agent/mcp`);
+            } finally {
+                base.remove();
+            }
+        });
+
+        it('offers a ready-to-copy command that uses the address and an environment variable for the token', () => {
+            expect(component.mcpCommand).toBe(`claude mcp add --transport http artemis "${component.mcpUrl}" --header "Authorization: Bearer $ARTEMIS_TOKEN"`);
+            expect(element().querySelector('[data-testid="agent-mcp-command"]')?.textContent).toBe(component.mcpCommand);
+        });
+
+        it('copies the address and the command with distinct labels', () => {
+            const buttons = fixture.debugElement.queryAll(By.directive(CopyToClipboardButtonComponent)).map((button) => button.componentInstance as CopyToClipboardButtonComponent);
+
+            expect(buttons.map((button) => button.copyText())).toEqual([component.mcpUrl, component.mcpCommand]);
+            expect(buttons.map((button) => button.labelKey())).toEqual(['artemisApp.userSettings.agentTokens.mcp.copyUrl', 'artemisApp.userSettings.agentTokens.mcp.copyCommand']);
+        });
+
+        it('links to the documentation section on connecting through MCP', () => {
+            const link = element().querySelector<HTMLAnchorElement>('[data-testid="agent-mcp-documentation-link"]');
+
+            expect(link?.href).toBe('https://docs.artemis.tum.de/instructor/integrations/coding-agents#connect-through-mcp');
+            expect(link?.target).toBe('_blank');
+            expect(link?.rel).toContain('noopener');
+        });
     });
 
     it('shows the translated label for a scope', () => {
