@@ -137,7 +137,7 @@ public class SandboxActivationService {
                 throw new BadRequestAlertException("The framework version cannot be changed because the sandbox is not active for this exercise.", ENTITY_NAME, "sandboxNotActive");
             }
             requireCompatiblePolicyFiles(root, state, frameworkVersion);
-            TestRepositoryCheckout.writeAresVersion(root, frameworkVersion);
+            writeAresVersion(root, frameworkVersion);
             requireUsablePolicyFiles(root);
         });
     }
@@ -208,7 +208,7 @@ public class SandboxActivationService {
         BuildTool buildTool = TestRepositoryCheckout.detectBuildTool(root).orElseThrow(
                 () -> new BadRequestAlertException("The sandbox requires a Gradle or Maven test repository that uses Ares.", ENTITY_NAME, "sandboxUnsupportedProject"));
         // The pinned version decides which rules a policy file has to satisfy, so it is written before the files are evaluated.
-        TestRepositoryCheckout.writeAresVersion(root, frameworkVersion);
+        writeAresVersion(root, frameworkVersion);
         SandboxState state = TestRepositoryCheckout.evaluate(root);
         if (state.status() == SandboxStatus.INACTIVE) {
             rewriteAnnotations(() -> TestRepositoryCheckout.setPolicyAnnotationsActive(root, annotationStatesBeforeLastDeactivation(repository)));
@@ -334,6 +334,21 @@ public class SandboxActivationService {
                     + "), so it is not restored. Fix or remove it in the tests repository first.", ENTITY_NAME, "sandboxPreviousPolicyUnreadable");
         }
         return previous.map(PolicyFileContent::content);
+    }
+
+    /**
+     * Pins the version in the build file.
+     *
+     * @throws BadRequestAlertException if the build file would become too large to be read, so nothing is committed
+     */
+    private static void writeAresVersion(Path root, String frameworkVersion) {
+        try {
+            TestRepositoryCheckout.writeAresVersion(root, frameworkVersion);
+        }
+        catch (TestRepositoryCheckout.SourceTooLargeException e) {
+            throw new BadRequestAlertException("The framework version cannot be changed automatically, because the build file " + e.path()
+                    + " would become larger than 1 MiB, which is not read.", ENTITY_NAME, "sandboxSourceTooLarge");
+        }
     }
 
     /**
