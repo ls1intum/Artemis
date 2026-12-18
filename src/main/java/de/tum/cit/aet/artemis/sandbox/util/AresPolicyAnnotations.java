@@ -277,38 +277,47 @@ final class AresPolicyAnnotations {
             arguments.remove(ACTIVATED_ARGUMENT);
         }
         else {
-            // A comment before an activated argument that is replaced stays, e.g. one that explains it on the line above.
-            Argument previous = arguments.get(ACTIVATED_ARGUMENT);
-            String commentBefore = previous == null ? "" : commentBeforeName(previous.text());
-            Argument flag = new Argument(true, commentBefore + ACTIVATED_ARGUMENT + " = " + FALSE_LITERAL, FALSE_LITERAL, previous == null ? null : previous.lineComment());
-            // A line comment at the end of the last argument stays at the end, so a new flag comes first instead of behind it, where the comment would hide it.
-            // A replaced activated argument keeps its position, and its own line comment stays behind it.
-            boolean endsWithComment = !arguments.isEmpty() && List.copyOf(arguments.values()).getLast().lineComment() != null;
-            if (previous == null && endsWithComment) {
-                Map<String, Argument> flagFirst = new LinkedHashMap<>();
-                flagFirst.put(ACTIVATED_ARGUMENT, flag);
-                flagFirst.putAll(arguments);
-                arguments = flagFirst;
-            }
-            else {
-                arguments.put(ACTIVATED_ARGUMENT, flag);
-            }
+            arguments = withDeactivationFlag(arguments);
         }
         if (arguments.isEmpty()) {
             // A comment before the argument list stays, and so do its parentheses, because a line comment would otherwise swallow the code after them.
             return annotation.beforeArguments().isBlank() ? annotation.name() : annotation.name() + annotation.beforeArguments() + "()";
         }
-        StringBuilder rendered = new StringBuilder(annotation.name()).append(annotation.beforeArguments()).append('(');
-        List<Argument> values = List.copyOf(arguments.values());
+        return annotation.name() + annotation.beforeArguments() + "(" + renderArguments(List.copyOf(arguments.values())) + ")";
+    }
+
+    /**
+     * @return the arguments with {@code activated = false}: a replaced activated argument keeps its position, its line comment and a comment before it, e.g.
+     *         one that explains it on the line above; a new flag comes first if the last argument ends with a line comment, which would hide it behind
+     */
+    private static Map<String, Argument> withDeactivationFlag(Map<String, Argument> arguments) {
+        Argument previous = arguments.get(ACTIVATED_ARGUMENT);
+        String commentBefore = previous == null ? "" : commentBeforeName(previous.text());
+        Argument flag = new Argument(true, commentBefore + ACTIVATED_ARGUMENT + " = " + FALSE_LITERAL, FALSE_LITERAL, previous == null ? null : previous.lineComment());
+        boolean endsWithComment = !arguments.isEmpty() && List.copyOf(arguments.values()).getLast().lineComment() != null;
+        if (previous == null && endsWithComment) {
+            Map<String, Argument> flagFirst = new LinkedHashMap<>();
+            flagFirst.put(ACTIVATED_ARGUMENT, flag);
+            flagFirst.putAll(arguments);
+            return flagFirst;
+        }
+        Map<String, Argument> withFlag = new LinkedHashMap<>(arguments);
+        withFlag.put(ACTIVATED_ARGUMENT, flag);
+        return withFlag;
+    }
+
+    /** @return the arguments separated by commas; a line comment of an argument follows its separator and ends its line, so the code after it stays code */
+    private static String renderArguments(List<Argument> values) {
+        StringBuilder rendered = new StringBuilder();
         for (int index = 0; index < values.size(); index++) {
             Argument argument = values.get(index);
-            rendered.append(argument.render()).append(index < values.size() - 1 ? ", " : "");
+            boolean last = index == values.size() - 1;
+            rendered.append(argument.render()).append(last ? "" : ", ");
             if (argument.lineComment() != null) {
-                // The separator stands before the comment, which ends its line, so the code after it stays code.
-                rendered.append(index < values.size() - 1 ? "" : " ").append(argument.lineComment()).append('\n');
+                rendered.append(last ? " " : "").append(argument.lineComment()).append('\n');
             }
         }
-        return rendered.append(')').toString();
+        return rendered.toString();
     }
 
     /** @return the comments and whitespace before the name of a named argument as written, e.g. {@code // why\n} of {@code // why\nactivated = true} */
