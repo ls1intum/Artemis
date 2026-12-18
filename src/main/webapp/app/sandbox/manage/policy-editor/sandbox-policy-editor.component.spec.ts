@@ -326,6 +326,21 @@ describe('SandboxPolicyEditorComponent', () => {
         expect(comp.banner()).toBeUndefined();
     });
 
+    it('sends a timeout it does not edit back digit for digit with an unrelated change, also beyond the exact numbers of JavaScript', () => {
+        // The server sends timeouts as text: as a JSON number, 9223372036854775807 would be read as 9223372036854776000, which no long can hold.
+        const timeouts = ['9007199254740993', '9223372036854775807'];
+        api.getPolicies.mockReturnValue(of({ ...loaded(), policies: [{ ...loaded().policies![0], document: { ...DOCUMENT, timeouts } }] }));
+        create();
+        answerSaves();
+
+        editFirstPolicy();
+        handlers.save();
+
+        expect(sent().policies![0].document?.packages).toEqual([{ packageName: 'org.apache.commons' }]);
+        expect(sent().policies![0].document?.timeouts).toEqual(timeouts);
+        expect(JSON.parse(JSON.stringify(sent())).policies[0].document.timeouts).toEqual(timeouts);
+    });
+
     it('names what keeps the changes from being saved and does not save them', () => {
         create();
         handlers.addPolicy();
