@@ -10682,6 +10682,7 @@ components:
           type: array
           items: {type: string}
         nestedTests: {type: boolean}
+        nestedPolicyPath: {type: string}
     SandboxPolicySuggestion:
       type: object
       properties:
