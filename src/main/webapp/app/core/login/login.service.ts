@@ -83,16 +83,24 @@ export class LoginService {
      * that started before could expire the cookie of the new session, which then looks signed in to the client while the server refuses its requests.
      */
     async logoutsSettled(): Promise<boolean> {
-        if (!this.serverLogoutsUnderWay.size) {
-            return true;
+        const deadline = Date.now() + LOGOUT_ANSWER_WAIT_MS;
+        // A sign-out that starts while this waits would expire the cookie of the sign-in as well, so the sign-outs are read again until none is left.
+        while (this.serverLogoutsUnderWay.size) {
+            const remaining = deadline - Date.now();
+            if (remaining <= 0) {
+                return false;
+            }
+            let timeout: ReturnType<typeof setTimeout> | undefined;
+            const settled = await Promise.race([
+                Promise.all([...this.serverLogoutsUnderWay]).then(() => true),
+                new Promise<boolean>((resolve) => (timeout = setTimeout(() => resolve(false), remaining))),
+            ]);
+            clearTimeout(timeout);
+            if (!settled) {
+                return false;
+            }
         }
-        let timeout: ReturnType<typeof setTimeout> | undefined;
-        const settled = await Promise.race([
-            Promise.all(this.serverLogoutsUnderWay).then(() => true),
-            new Promise<boolean>((resolve) => (timeout = setTimeout(() => resolve(false), LOGOUT_ANSWER_WAIT_MS))),
-        ]);
-        clearTimeout(timeout);
-        return settled;
+        return true;
     }
 
     /**

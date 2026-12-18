@@ -331,6 +331,58 @@ describe('LoginService', () => {
             expect(samlStub).not.toHaveBeenCalled();
         });
 
+        it('should wait also for a sign-out that starts while a sign-in waits, and give up after the wait of the first one', async () => {
+            vi.useFakeTimers();
+            try {
+                navigateByUrlStub.mockReturnValue(Promise.resolve(true));
+                const first = new Subject<object>();
+                const second = new Subject<object>();
+                authServerProviderLogoutStub.mockReturnValueOnce(first).mockReturnValueOnce(second);
+                const loginStub = vi.spyOn(authServerProvider, 'login').mockReturnValue(of({}));
+                vi.spyOn(accountService, 'identity').mockResolvedValue(undefined);
+                signInAgain();
+
+                loginService.logout(true);
+                const signIn = loginService.login(new Credentials('testuser', 'password', true));
+                const refused = expect(signIn).rejects.toBeInstanceOf(SignOutPendingError);
+                await vi.advanceTimersByTimeAsync(LOGOUT_ANSWER_WAIT_MS / 2);
+                // Another sign-out starts while the sign-in waits; its answer would expire the cookie of the sign-in as well.
+                loginService.logoutWithServerSession('/courses');
+                first.complete();
+                await vi.advanceTimersByTimeAsync(0);
+                expect(loginStub).not.toHaveBeenCalled();
+
+                // The sign-in waits no longer than it would have for the first sign-out alone.
+                await vi.advanceTimersByTimeAsync(LOGOUT_ANSWER_WAIT_MS / 2);
+                await refused;
+                expect(loginStub).not.toHaveBeenCalled();
+            } finally {
+                vi.useRealTimers();
+            }
+        });
+
+        it('should sign in once a sign-out that started while it waited has its answer as well', async () => {
+            navigateByUrlStub.mockReturnValue(Promise.resolve(true));
+            const first = new Subject<object>();
+            const second = new Subject<object>();
+            authServerProviderLogoutStub.mockReturnValueOnce(first).mockReturnValueOnce(second);
+            const loginStub = vi.spyOn(authServerProvider, 'login').mockReturnValue(of({}));
+            vi.spyOn(accountService, 'identity').mockResolvedValue(undefined);
+            signInAgain();
+
+            loginService.logout(true);
+            const signIn = loginService.login(new Credentials('testuser', 'password', true));
+            await Promise.resolve();
+            loginService.logoutWithServerSession('/courses');
+            first.complete();
+            await new Promise<void>((resolve) => setTimeout(resolve, 0));
+            expect(loginStub).not.toHaveBeenCalled();
+
+            second.complete();
+            await signIn;
+            expect(loginStub).toHaveBeenCalledOnce();
+        });
+
         it('should not send a waiting sign-in once a passkey sign-in takes its place', async () => {
             navigateByUrlStub.mockReturnValue(Promise.resolve(true));
             const answer = new Subject<object>();
