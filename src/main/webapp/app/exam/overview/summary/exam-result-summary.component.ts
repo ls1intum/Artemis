@@ -271,7 +271,7 @@ export class ExamResultSummaryComponent implements OnInit {
             const grades = this.instructorView()
                 ? suppliedGrades
                     ? of(suppliedGrades)
-                    : this.studentExamService.find(this.courseId(), studentExam.exam.id, studentExam.id).pipe(map((response) => response.body!))
+                    : this.studentExamService.find(this.courseId(), studentExam.exam.id, studentExam.id)
                 : defer(() => (this.studentExam().id === studentExam.id ? this.loadGradeInfo(studentExam.exam!.id!, studentExam.id!) : EMPTY)).pipe(
                       retry({
                           delay: (error: unknown, retryCount) => {
@@ -300,7 +300,7 @@ export class ExamResultSummaryComponent implements OnInit {
                                     return EMPTY;
                                 }
                                 return this.instructorView()
-                                    ? this.studentExamService.find(this.courseId(), studentExam.exam!.id!, studentExam.id!).pipe(map((response) => response.body!))
+                                    ? this.studentExamService.find(this.courseId(), studentExam.exam!.id!, studentExam.id!)
                                     : this.loadGradeInfo(studentExam.exam!.id!, studentExam.id!);
                             }),
                             // A transient refresh failure leaves the pending state visible and retries on the next interval.
