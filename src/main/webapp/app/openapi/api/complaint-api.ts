@@ -17,7 +17,7 @@ import { inject, Injectable } from '@angular/core';
 import { Observable } from 'rxjs';
 import { ComplaintRequest } from '../model/complaint-request';
 import { Complaint } from '../model/complaint';
-import { GetComplaintBySubmissionId200Response } from '../model/get-complaint-by-submission-id200response';
+import { ComplaintGetComplaintBySubmissionId200Response } from '../model/complaint-get-complaint-by-submission-id200response';
 import { appendQueryParam } from './query-params';
 
 @Injectable({ providedIn: 'root' })
@@ -46,7 +46,7 @@ export class ComplaintApi {
      * @param tutorId
      * @param allComplaintsForTutor
      */
-    getComplaintBySubmissionId(submissionId: number, exerciseId: number, complaintType: 'COMPLAINT' | 'MORE_FEEDBACK', courseId: number, examId: number, tutorId?: number, allComplaintsForTutor?: boolean): Observable<GetComplaintBySubmissionId200Response> {
+    getComplaintBySubmissionId(submissionId: number, exerciseId: number, complaintType: 'COMPLAINT' | 'MORE_FEEDBACK', courseId: number, examId: number, tutorId?: number, allComplaintsForTutor?: boolean): Observable<ComplaintGetComplaintBySubmissionId200Response> {
         const queryParams = new URLSearchParams();
         appendQueryParam(queryParams, 'submissionId', submissionId);
         appendQueryParam(queryParams, 'exerciseId', exerciseId);
@@ -57,7 +57,7 @@ export class ComplaintApi {
         appendQueryParam(queryParams, 'examId', examId);
         const queryString = queryParams.toString();
         const url = `${this.basePath}/api/assessment/complaints${queryString ? `?${queryString}` : ''}`;
-        return this.http.get<GetComplaintBySubmissionId200Response>(url);
+        return this.http.get<ComplaintGetComplaintBySubmissionId200Response>(url);
     }
 
     /**
