@@ -107,6 +107,17 @@ class BuildDownloadWarningServiceTest {
         verify(groupNotificationService).notifyEditorAndInstructorGroupsAboutBuildDownloads(exercise, IMAGE, 178L, "PIP_PACKAGE", "requests 2.34.2");
     }
 
+    @Test
+    void countsDependenciesThatTheBuildAgentCouldNotName() {
+        var job = buildJob("job", RepositoryType.TEMPLATE, IMAGE);
+        measured(job, 40_000_000L, List.of(new DownloadGroupDTO("GRADLE_DISTRIBUTION", 1, List.of("Gradle 9.8.1")), new DownloadGroupDTO("NPM_PACKAGE", 12, List.of())));
+
+        service.warnAboutBuildDownloads(job);
+
+        verify(groupNotificationService).notifyEditorAndInstructorGroupsAboutBuildDownloads(exercise, IMAGE, 40L, "GRADLE_DISTRIBUTION,NPM_PACKAGE",
+                "Gradle 9.8.1; 12 npm packages");
+    }
+
     @ParameterizedTest
     @EnumSource(value = RepositoryType.class, names = { "TESTS", "AUXILIARY", "USER" })
     void doesNotMeasureOtherBuilds(RepositoryType repositoryType) {
