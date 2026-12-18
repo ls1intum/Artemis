@@ -5,6 +5,7 @@ import static de.tum.cit.aet.artemis.core.config.Constants.PROFILE_CORE;
 import static de.tum.cit.aet.artemis.programming.web.ProgrammingWebsocketTopics.TEST_CASES;
 
 import java.time.Duration;
+import java.time.ZoneOffset;
 import java.time.ZonedDateTime;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -443,7 +444,7 @@ public class ProgrammingExerciseFeedbackCreationService {
      */
     public void extractTestCasesFromResultAndBroadcastUpdates(BuildResultNotification buildResult, ProgrammingExercise exercise) {
         if (mutationApi.filter(HyperionExerciseMutationApi::isCoordinationEnabled).isPresent() && buildResult instanceof BuildResult localResult) {
-            if ((exercise.getReleaseDate() == null || exercise.getReleaseDate().isAfter(ZonedDateTime.now()))
+            if ((exercise.getReleaseDate() == null || exercise.getReleaseDate().isAfter(ZonedDateTime.now(ZoneOffset.UTC)))
                     && !programmingExerciseRepository.existsByIdAndExerciseGroupIsNotNull(exercise.getId())) {
                 synchronizeCurrentTestCases(localResult, exercise);
                 return;

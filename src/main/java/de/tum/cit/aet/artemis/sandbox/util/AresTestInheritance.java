@@ -359,10 +359,7 @@ final class AresTestInheritance {
             Map<String, String> described = new TreeMap<>();
             Deque<String> pending = new ArrayDeque<>(qualifiedTypes);
             while (!pending.isEmpty()) {
-                String name = pending.pop();
-                if (!described.containsKey(name)) {
-                    described.put(name, describeDeclaration(name, pending));
-                }
+                described.computeIfAbsent(pending.pop(), name -> describeDeclaration(name, pending));
             }
             return described.entrySet().stream().map(entry -> entry.getKey() + entry.getValue()).collect(Collectors.joining(";"));
         }
@@ -427,11 +424,9 @@ final class AresTestInheritance {
                 }
                 // The innermost top-level type around the name, also several levels out, e.g. de.example.Base for de.example.Base.Middle.Inner, whose member
                 // type on the way, Middle, declares the types nested in it.
-                for (int dot = candidate.lastIndexOf('.'); dot > 0; dot = candidate.lastIndexOf('.', dot - 1)) {
+                int dot = innermostTopLevelTypeEnd(candidate);
+                if (dot > 0) {
                     String enclosing = candidate.substring(0, dot);
-                    if (!types.containsKey(enclosing)) {
-                        continue;
-                    }
                     String rest = candidate.substring(dot + 1);
                     String member = rest.indexOf('.') < 0 ? rest : rest.substring(0, rest.indexOf('.'));
                     if (!knowsMember(enclosing, member)) {
@@ -441,10 +436,18 @@ final class AresTestInheritance {
                     if (declared.isPresent()) {
                         return declared;
                     }
-                    break;
                 }
             }
             return Optional.empty();
+        }
+
+        /** @return the offset of the dot after the innermost top-level type of the repository that the qualified name starts with; -1 if there is none */
+        private int innermostTopLevelTypeEnd(String qualifiedName) {
+            int dot = qualifiedName.lastIndexOf('.');
+            while (dot > 0 && !types.containsKey(qualifiedName.substring(0, dot))) {
+                dot = qualifiedName.lastIndexOf('.', dot - 1);
+            }
+            return dot;
         }
 
         /** @return the member type of a top-level type of the repository with the name, e.g. {@code de.example.Root.Outer}; empty if there is none */

@@ -613,8 +613,8 @@ final class AresTestSources {
      * The declarations of a member type and the types nested in it.
      *
      * @param binding    what decides which type a name reached through the member type means, e.g. {@code Value} in {@code Holder.Outer.Value}: the header
-     *                       of the member type and of each type nested in it, with its supertypes, by its path, sorted, so that the order of the declarations
-     *                       does not matter, e.g. {@code Outer extends First;Outer.Value implements Marker}
+     *                       of the member type and of each type nested in it, with its modifiers and supertypes, by its path, sorted, so that the order of the
+     *                       declarations does not matter, e.g. {@code Outer static extends First;Outer.Value public static implements Marker}
      * @param supertypes the qualified names each of their supertypes may have, a member type of the top-level type around them first
      */
     private record NestedDeclarations(String binding, List<List<String>> supertypes) {
@@ -649,7 +649,9 @@ final class AresTestSources {
             int end = body < 0 ? -1 : index.closingBracket(body);
             String header = body < 0 ? "" : masked.substring(type.end(), body);
             path.addFirst(type.group(2));
-            entries.add(String.join(".", path.reversed()) + " " + WHITESPACE_RUN.matcher(header).replaceAll(" ").strip());
+            // The modifiers decide whether a nested type can be inherited at all, e.g. a private one cannot, so another type of the name is meant then.
+            String entry = String.join(".", path.reversed()) + " " + TypeModifiers.before(masked, type.start()) + WHITESPACE_RUN.matcher(header).replaceAll(" ").strip();
+            entries.add(entry);
             supertypes.addAll(nestedSupertypes(index, header, enclosingType, packageName));
             ends.addFirst(end < 0 ? masked.length() : end);
         }
