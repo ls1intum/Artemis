@@ -334,8 +334,8 @@ class AresAgentDetectionTest {
                 .isFalse();
         assertThat(AresAgentDetection.attachesAresAgent(gradle(dependency + "def agentJar = configurations.agent" + spaces + ".filter { false }" + call))).isFalse();
         // A call after the dot whose name lies beyond what the detection reads, e.g. a setFrom that empties the collection.
-        assertThat(AresAgentDetection.attachesAresAgent(
-                gradle(dependency + "def agentJar = files()\nagentJar.from(configurations.agent)\nagentJar." + spaces + "setFrom(files())" + call))).isFalse();
+        assertThat(AresAgentDetection
+                .attachesAresAgent(gradle(dependency + "def agentJar = files()\nagentJar.from(configurations.agent)\nagentJar." + spaces + "setFrom(files())" + call))).isFalse();
     }
 
     @Test
