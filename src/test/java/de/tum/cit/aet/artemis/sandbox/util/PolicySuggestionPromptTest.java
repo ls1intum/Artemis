@@ -150,6 +150,19 @@ class PolicySuggestionPromptTest {
     }
 
     @Test
+    void namesATestCaseOfATopLevelClassWhoseNameContainsADollarSign() {
+        SandboxTestStructureDTO structure = new SandboxTestStructureDTO(
+                List.of(new TestClassDTO("de.example.Sorting", List.of("sorts"), true, false, List.of(), List.of(), List.of()),
+                        new TestClassDTO("de.example.Sorting$Test", List.of("sorts"), true, false, List.of(), List.of(), List.of())));
+
+        assertThat(PolicySuggestionPrompt.entryOf(structure, "de.example.Sorting$Test", "sorts()")).contains("de.example.Sorting$Test#sorts");
+        // A class nested in it belongs to it, not to the class whose name is a shorter part of the name.
+        assertThat(PolicySuggestionPrompt.entryOf(structure, "de.example.Sorting$Test$Nested", "sorts()")).contains("de.example.Sorting$Test");
+        assertThat(PolicySuggestionPrompt.entryOf(structure, "de.example.Sorting$Nested", "sorts()")).contains("de.example.Sorting");
+        assertThat(PolicySuggestionPrompt.entryOf(structure, "de.example.Other$Test", "sorts()")).isEmpty();
+    }
+
+    @Test
     void cutsEveryPartToItsUpperBoundAndSaysSo() {
         Map<String, String> testFiles = new LinkedHashMap<>();
         testFiles.put("build.gradle", "g".repeat(PolicySuggestionPrompt.MAX_FILE_LENGTH + 100));
