@@ -221,22 +221,7 @@ export class ToiletSignWindowComponent {
         this.boardRequest?.unsubscribe();
         this.boardRequest = this.examToiletSignApi.getToiletSigns(courseId, examId, { context: new HttpContext().set(SKIP_HTTP_ERROR_ALERT, true) }).subscribe({
             next: (board) => this.applyLoadedBoard(board),
-            error: (error: HttpErrorResponse) => {
-                // A session expiry is handled by AuthExpiredInterceptor, which signs the tab out.
-                if (error.status === 401) {
-                    return;
-                }
-                this.loading.set(false);
-                // A shown sign stays through a failure that may pass, such as a busy or restarting server, but it may
-                // miss changes, so it is marked stale until a board arrives. A refused access, an unknown exam or a
-                // conflict replaces it.
-                if (this.group() !== undefined && !isTerminal(error.status)) {
-                    this.stale.set(true);
-                    return;
-                }
-                this.board.set(undefined);
-                this.error.set(this.mapLoadError(error.status));
-            },
+            error: (error: HttpErrorResponse) => this.handleBoardFailure(error.status),
         });
     }
 
@@ -335,13 +320,28 @@ export class ToiletSignWindowComponent {
         this.boardRequest?.unsubscribe();
         this.boardRequest = this.examToiletSignApi.getToiletSigns(courseId, examId, { context: new HttpContext().set(SKIP_HTTP_ERROR_ALERT, true) }).subscribe({
             next: (board) => this.applyBoardWithLabels(board),
-            error: (error: HttpErrorResponse) => {
-                // A failed refetch leaves the inline action message as the only visible symptom; a 401 is global.
-                if (error.status === 401) {
-                    return;
-                }
-            },
+            error: (error: HttpErrorResponse) => this.handleBoardFailure(error.status),
         });
+    }
+
+    /**
+     * Handles a failed board request, from a load or from the refetch after a rejected action.
+     *
+     * A shown sign stays through a failure that may pass, such as a busy or restarting server, but it may miss changes,
+     * so it is marked stale until a board arrives. A refused access, an unknown exam or a conflict replaces it. A session
+     * expiry is handled by AuthExpiredInterceptor, which signs the tab out.
+     */
+    private handleBoardFailure(status: number): void {
+        if (status === 401) {
+            return;
+        }
+        this.loading.set(false);
+        if (this.group() !== undefined && !isTerminal(status)) {
+            this.stale.set(true);
+            return;
+        }
+        this.board.set(undefined);
+        this.error.set(this.mapLoadError(status));
     }
 
     /** Maps the status of a rejected load request to the state that explains it. */

@@ -454,6 +454,18 @@ class ExamToiletSignIntegrationTest extends AbstractSpringIntegrationIndependent
 
     @Test
     @WithMockUser(username = EDITOR_LOGIN, roles = "USER")
+    void shouldFreeGroupWhenLockHolderLeavesExam() throws Exception {
+        sync(roomA, roomB, roomC);
+        setStatus(roomC, ToiletSignStatus.OCCUPIED);
+
+        examRoomDistributionService.distributeRegisteredStudents(exam.getId(), List.of(roomA, roomB), true, 0.0);
+
+        assertThat(groupOf(getBoard(), roomA)).isEqualTo(new ExamToiletSignGroupDTO(List.of(roomA, roomB), ToiletSignStatus.FREE, null));
+        assertThat(groupOf(setStatus(roomA, ToiletSignStatus.OCCUPIED), roomB).lockHolderRoomId()).isEqualTo(roomA);
+    }
+
+    @Test
+    @WithMockUser(username = EDITOR_LOGIN, roles = "USER")
     void shouldGiveLockToExactlyOneRoomWhenTwoRoomsSetOccupiedAtOnce() throws Exception {
         sync(roomA, roomB);
         try (ExecutorService executor = Executors.newFixedThreadPool(2)) {
