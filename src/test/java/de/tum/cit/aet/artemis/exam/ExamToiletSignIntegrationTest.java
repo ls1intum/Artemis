@@ -47,6 +47,7 @@ import de.tum.cit.aet.artemis.exam.dto.supervision.ExamToiletSignBoardDTO;
 import de.tum.cit.aet.artemis.exam.dto.supervision.ExamToiletSignGroupDTO;
 import de.tum.cit.aet.artemis.exam.dto.supervision.ExamToiletSignStatusUpdateDTO;
 import de.tum.cit.aet.artemis.exam.dto.supervision.ExamToiletSignSyncedRoomsDTO;
+import de.tum.cit.aet.artemis.exam.repository.ExamRoomExamAssignmentRepository;
 import de.tum.cit.aet.artemis.exam.service.ExamRoomDistributionService;
 import de.tum.cit.aet.artemis.exam.service.ExamRoomService;
 import de.tum.cit.aet.artemis.exam.service.supervision.ExamToiletSignService;
@@ -85,6 +86,9 @@ class ExamToiletSignIntegrationTest extends AbstractSpringIntegrationIndependent
 
     @Autowired
     private ExamToiletSignService examToiletSignService;
+
+    @Autowired
+    private ExamRoomExamAssignmentRepository examRoomExamAssignmentRepository;
 
     @Autowired
     private DistributedDataProvider distributedDataProvider;
@@ -462,6 +466,22 @@ class ExamToiletSignIntegrationTest extends AbstractSpringIntegrationIndependent
 
         assertThat(groupOf(getBoard(), roomA)).isEqualTo(new ExamToiletSignGroupDTO(List.of(roomA, roomB), ToiletSignStatus.FREE, null));
         assertThat(groupOf(setStatus(roomA, ToiletSignStatus.OCCUPIED), roomB).lockHolderRoomId()).isEqualTo(roomA);
+    }
+
+    @Test
+    @WithMockUser(username = EDITOR_LOGIN, roles = "USER")
+    void shouldKeepGroupsWhenBoardIsReadWhileDistributionReplacesAssignments() throws Exception {
+        sync(roomA, roomB);
+        ExamToiletSignBoardDTO occupied = setStatus(roomA, ToiletSignStatus.OCCUPIED);
+        examRoomExamAssignmentRepository.deleteAllByExamId(exam.getId());
+
+        ExamToiletSignBoardDTO duringDistribution = getBoard();
+        examRoomDistributionService.distributeRegisteredStudents(exam.getId(), rooms, true, 0.0);
+        ExamToiletSignBoardDTO afterDistribution = getBoard();
+
+        assertThat(duringDistribution.revision()).isEqualTo(occupied.revision());
+        assertThat(afterDistribution.revision()).isEqualTo(occupied.revision());
+        assertThat(groupOf(afterDistribution, roomB)).isEqualTo(new ExamToiletSignGroupDTO(List.of(roomA, roomB), ToiletSignStatus.OCCUPIED, roomA));
     }
 
     @Test

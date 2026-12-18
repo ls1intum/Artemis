@@ -87,7 +87,7 @@ public class ExamToiletSignService {
     public ExamToiletSignBoardDTO getBoard(long examId) {
         List<Long> roomIds = roomIdsOf(examId);
         ToiletSignBoard board = boards.get(examId);
-        if (board == null || !board.roomIds().equals(roomIds)) {
+        if (board == null || !isCurrent(board, roomIds)) {
             board = storeCurrentBoard(examId);
         }
         return toDTO(board, groupsOf(board, board.roomIds()));
@@ -212,7 +212,7 @@ public class ExamToiletSignService {
     private ToiletSignBoard currentBoard(long examId) {
         List<Long> roomIds = roomIdsOf(examId);
         ToiletSignBoard stored = boards.get(examId);
-        if (stored != null && stored.roomIds().equals(roomIds)) {
+        if (stored != null && isCurrent(stored, roomIds)) {
             return stored;
         }
         ToiletSignBoard current = stored == null ? new ToiletSignBoard(examId, System.currentTimeMillis(), 0, roomIds, List.of())
@@ -220,6 +220,14 @@ public class ExamToiletSignService {
         boards.put(examId, current, BOARD_TIME_TO_LIVE);
         websocketMessagingService.sendMessage(EXAM_SUPERVISION_TOILET_SIGNS.at(examId), toDTO(current, groupsOf(current, roomIds)));
         return current;
+    }
+
+    /**
+     * Whether a stored board fits the rooms assigned to the exam now. A new distribution deletes all room assignments before it saves the new ones, so
+     * an exam without rooms says nothing about the rooms it will have; storing that moment would erase every group and its state.
+     */
+    private static boolean isCurrent(ToiletSignBoard board, List<Long> roomIds) {
+        return roomIds.isEmpty() || board.roomIds().equals(roomIds);
     }
 
     private List<Long> roomIdsOf(long examId) {
