@@ -10,6 +10,7 @@ import com.fasterxml.jackson.annotation.JsonInclude;
 import de.tum.cit.aet.artemis.exercise.domain.InitializationState;
 import de.tum.cit.aet.artemis.exercise.domain.participation.Participation;
 import de.tum.cit.aet.artemis.programming.domain.AbstractBaseProgrammingExerciseParticipation;
+import de.tum.cit.aet.artemis.programming.domain.BuildDownloadsWarning;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingSubmission;
 import de.tum.cit.aet.artemis.programming.domain.SolutionProgrammingExerciseParticipation;
 import de.tum.cit.aet.artemis.programming.domain.TemplateProgrammingExerciseParticipation;
@@ -30,10 +31,12 @@ import de.tum.cit.aet.artemis.programming.domain.TemplateProgrammingExercisePart
  * @param initializationState the participation's lifecycle state; the client only offers manual build triggers on
  *                                INITIALIZED, INACTIVE or FINISHED participations
  * @param submissions         the participation's submissions with their results; {@code null} when not loaded
+ * @param buildDownloads      what the latest build of the repository downloaded although the Docker image does not contain it, {@code null} if it downloaded nothing; the
+ *                                client shows it as a warning beside the build result
  */
 @JsonInclude(JsonInclude.Include.NON_EMPTY)
 public record TemplateSolutionParticipationDTO(Long id, String type, String repositoryUri, String buildPlanId, InitializationState initializationState,
-        List<ProgrammingSubmissionWithResultsDTO> submissions) implements Serializable {
+        List<ProgrammingSubmissionWithResultsDTO> submissions, BuildDownloadsWarning buildDownloads) implements Serializable {
 
     /**
      * The constant Jackson subtype id of {@link TemplateProgrammingExerciseParticipation}.
@@ -74,7 +77,7 @@ public record TemplateSolutionParticipationDTO(Long id, String type, String repo
      * @return a copy of this DTO without the id and without the submissions
      */
     public TemplateSolutionParticipationDTO forExport() {
-        return new TemplateSolutionParticipationDTO(null, type, repositoryUri, buildPlanId, initializationState, null);
+        return new TemplateSolutionParticipationDTO(null, type, repositoryUri, buildPlanId, initializationState, null, null);
     }
 
     /**
@@ -83,7 +86,7 @@ public record TemplateSolutionParticipationDTO(Long id, String type, String repo
      * @return a copy without the repository, the build plan and the submissions
      */
     public TemplateSolutionParticipationDTO withoutRepository() {
-        return new TemplateSolutionParticipationDTO(id, type, null, null, initializationState, null);
+        return new TemplateSolutionParticipationDTO(id, type, null, null, initializationState, null, null);
     }
 
     private static TemplateSolutionParticipationDTO of(AbstractBaseProgrammingExerciseParticipation participation, String type) {
@@ -91,7 +94,7 @@ public record TemplateSolutionParticipationDTO(Long id, String type, String repo
             return null;
         }
         return new TemplateSolutionParticipationDTO(participation.getId(), type, participation.getRepositoryUri(), participation.getBuildPlanId(),
-                participation.getInitializationState(), mapSubmissions(participation));
+                participation.getInitializationState(), mapSubmissions(participation), participation.getBuildDownloads());
     }
 
     /**

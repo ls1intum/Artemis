@@ -1,11 +1,10 @@
 package de.tum.cit.aet.artemis.programming.domain;
 
 import jakarta.persistence.Column;
+import jakarta.persistence.Convert;
 import jakarta.persistence.MappedSuperclass;
 import jakarta.validation.constraints.Size;
 
-import org.hibernate.annotations.JdbcTypeCode;
-import org.hibernate.type.SqlTypes;
 import org.jspecify.annotations.Nullable;
 
 import com.fasterxml.jackson.annotation.JsonIgnore;
@@ -30,8 +29,8 @@ public abstract class AbstractBaseProgrammingExerciseParticipation extends Parti
      * It is only written by {@code BuildDownloadWarningService}, with a query that does not touch the rest of the participation.
      */
     @Nullable
-    @JdbcTypeCode(SqlTypes.JSON)
-    @Column(name = "build_downloads", columnDefinition = "json")
+    @Convert(converter = BuildDownloadsWarningConverter.class)
+    @Column(name = "build_downloads", length = 2000)
     private BuildDownloadsWarning buildDownloads;
 
     @Override
