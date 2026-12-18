@@ -210,4 +210,4 @@ allowBuilds:
 # Published by the release workflow of ls1intum/tum-aet-ui-angular, after a maintainer's 2FA approval, shortly before
 # Artemis adopted it. Remove the entry once the version is older than the minimum release age.
 minimumReleaseAgeExclude:
-  - '@tumaet/ui-angular@0.4.0'
+  - '@tumaet/ui-angular@0.4.1'
