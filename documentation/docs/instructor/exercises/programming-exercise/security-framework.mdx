@@ -2,11 +2,11 @@
 id: security-framework
 title: Security Framework (Ares 2 Sandbox)
 sidebar_label: Security Framework
-last_reviewed: 2026-12-01
+last_reviewed: 2026-12-13
 ---
 
-import Callout from "../../../../src/components/Callout/Callout";
-import {CalloutVariant} from "../../../../src/components/Callout/Callout.types";
+import Callout from '../../../../src/components/Callout/Callout';
+import { CalloutVariant } from '../../../../src/components/Callout/Callout.types';
 
 The Java test templates run the student code inside the [Ares 2](https://ls1intum.github.io/Ares2/) sandbox. This
 page explains what the sandbox restricts, how to read its state on the **Security** card of the exercise settings, and
@@ -27,15 +27,15 @@ Two things in the tests repository control the sandbox:
   describes every key.
 - **The `@Policy` annotation** on each test class, which names the policy file the class enforces:
 
-  ```java
-  @de.tum.cit.ase.ares.api.Policy(value = "SecurityPolicy.yaml")
-  ```
+    ```java
+    @de.tum.cit.ase.ares.api.Policy(value = "SecurityPolicy.yaml")
+    ```
 
-  With `activated = false` as an additional argument, the test cases of the class run without the sandbox, unless
-  a test method has an active `@Policy` annotation of its own. A test method can carry its own `@Policy` annotation,
-  which Ares applies to that test case instead of the annotation of its class, for example to give a single test its
-  own policy file or to run it without the sandbox. Artemis does not manage a class whose annotation switches the
-  sandbox off while one of its test methods has an active annotation, see [Not Supported](#not-supported).
+    With `activated = false` as an additional argument, the test cases of the class run without the sandbox, unless
+    a test method has an active `@Policy` annotation of its own. A test method can carry its own `@Policy` annotation,
+    which Ares applies to that test case instead of the annotation of its class, for example to give a single test its
+    own policy file or to run it without the sandbox. Artemis does not manage a class whose annotation switches the
+    sandbox off while one of its test methods has an active annotation, see [Not Supported](#not-supported).
 
 Keep the sandbox on for graded exercises. Switch it off for an exercise whose solution legitimately needs resources
 the sandbox blocks, when you do not want to maintain a policy that permits them. Switching it on or off changes the
@@ -108,8 +108,8 @@ lists the reasons, which can be:
 - No test class uses Ares 2.
 - The build file does not pin an Ares version through `aresVersion` (Gradle) or `ares.version` (Maven).
 - A Maven profile sets `ares.version`, so the version the build uses depends on which profiles are active.
-- A `@Policy` annotation is on a method that is not a test, on one of several test methods with the same name, on a
-  field or a nested class, or on an annotation type.
+- A `@Policy` annotation is on a method that is not a test, on one of several test methods with the same name
+  (including a test method the class inherits), on a field or a nested class, or on an annotation type.
 - Tests or Ares annotations are inside a nested class or an interface.
 - A test method has an active `@Policy` annotation of its own, although the annotation of its test class switches
   the sandbox off.
@@ -265,11 +265,64 @@ export such an exercise and activate it after importing the file, Artemis genera
 [Activate the Sandbox](#activate-the-sandbox). Permissions you added yourself are lost, and test classes you had
 switched off are switched on again. Add them back in the tests repository.
 
+## Edit the Policies in the Policy Editor
+
+While the sandbox is **Configured**, the section **Manage Security Policies** below the card lists every policy file
+that an active `@Policy` annotation of the tests refers to; a policy file that no test refers to is not shown. In it,
+you decide which resources the student code may access and which test cases run
+under which policy, without editing YAML or annotations. Like the card, the section is shown to editors and
+instructors of the course, and both can save it.
+
+Each policy shows its file, its name, the supervised code it applies to and two boxes:
+
+- **Allow Resource Access** has a tab for each kind of resource: **File System**, **Network System**,
+  **Command System**, **Thread System** and **Import System**. Each row permits exactly one path, endpoint, command,
+  thread class or package, with the actions listed in its **Granted** column. A path also covers every path below it.
+  A command may only be started with as many arguments as listed, in this order. Each argument must be the listed
+  one, or a path that ends with the listed path, so `data/input.txt` also permits `build/data/input.txt`; an
+  argument `*` permits any argument at its position, and a single argument `*` permits any arguments.
+- **Assign Test Cases** lists the test cases that run under the policy and the test classes the policy declares as
+  test code. **Add Test Cases** opens the test classes of the repository: a fully selected class is assigned as a
+  whole, so test cases added to it later use the policy too; otherwise only the selected test cases are. Test cases
+  of another policy are locked. Test methods that share a name, and test methods a class inherits, always use the
+  policy of their class, so you select them together.
+
+The name of a policy determines its file name, for example `StressTests.yaml` for **Stress Tests**.
+**Add Security Policy** creates a new policy next to the existing ones. It starts with the allowed resource accesses and
+the helper classes of the first saved policy in the list, with your unsaved changes to it, not with those of the policy
+a test case leaves. Add what the test cases you move to it need, and remove what they do not need.
+**Delete policy**, the trash icon of a policy, deletes it.
+
+Every change stays an unsaved change, marked in the editor, until you save. Ares keeps enforcing the saved policies
+until then. **Review and Save** opens a review that shows the changes of every file side by side: the policy files,
+and the test classes whose `@Policy` annotations change because a test case moves to another policy. It also lists
+the test case assignments that change, with the test cases that lose their policy when a class is no longer assigned as
+a whole, and checks the policies against the pinned Ares version; a version that does not accept them blocks the save.
+**Save Changes** then creates one commit with the description you enter, and the template and solution builds run
+again. **Discard** drops every unsaved change instead. Saving writes the policy files in a fixed format; a comment stays
+above the setting or entry it describes, unless your change removes or edits that entry.
+
+**View YAML** shows the file of a policy read-only, as saved and with your unsaved changes, whose lines are
+highlighted. The keys are the names the [Ares 2 policy reference](https://ls1intum.github.io/Ares2/instructor/policy-reference)
+uses, so you can relate the editor to it. To change the file, use the editor or edit it in the repository.
+
+If someone changes the policies in the tests repository after you opened the editor, saving is refused, so nobody's
+change is overwritten. **Reload** reads the newer version and keeps your unsaved changes on top of it. Where your
+changes remove a test case whose whole class the newer version assigns to the policy, the policy shows a conflict:
+choose **Keep all test cases** or **Keep removal** before you save. If a policy you changed was deleted, renamed or
+broken meanwhile, your changes to it are kept as a new policy. If that policy assigns test cases that another policy
+now assigns, remove them from one of the two before you save.
+
+The editor shows a policy read-only, with the reason, if it cannot keep the whole file, for example because the
+YAML is not valid or the file contains settings the editor does not support. **Open Repository** opens the tests
+repository, where you can fix the file.
+
 ## Edit the Policy by Hand
 
 You can still edit `SecurityPolicy.yaml`, the `@Policy` annotations and the build file yourself, in the online
-editor or through Git. This is how you permit additional resources for an exercise. The card always shows the state
-of the repository, so it picks up your changes.
+editor or through Git, for example for settings the policy editor does not offer. The card and the policy editor read
+the repository when the exercise form opens and do not notice a change made elsewhere while it is open, for example in
+another tab. Reload the page or open the form again after editing the files by hand, so they show your changes.
 
 A custom policy path such as `@Policy("custom.yaml")` is kept and respected by every operation. The path must stay
 inside the repository; a path that leaves it, points into `.git` or to a directory makes the exercise
@@ -277,8 +330,8 @@ inside the repository; a path that leaves it, points into `.git` or to a directo
 
 <Callout variant={CalloutVariant.warning}>
 
-  Every change you make to the policy affects the next build of every participation. Check the template and
-  solution results after editing it, before students start working.
+Every change you make to the policy affects the next build of every participation. Check the template and
+solution results after editing it, before students start working.
 
 </Callout>
 
