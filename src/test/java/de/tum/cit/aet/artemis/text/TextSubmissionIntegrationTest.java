@@ -278,6 +278,20 @@ class TextSubmissionIntegrationTest extends AbstractSpringIntegrationIndependent
     }
 
     @Test
+    @WithMockUser(username = TEST_PREFIX + "student2", roles = "USER")
+    void getTextSubmissionWithResult_comparedSubmissionWhileOwnIndividualDueDateIsOpen_notAllowed() throws Exception {
+        textSubmission = textExerciseUtilService.saveTextSubmission(finishedTextExercise, textSubmission, TEST_PREFIX + "student1");
+        compareWithSubmissionOf(finishedTextExercise, TEST_PREFIX + "student2", true);
+        // the due date of student 1 is over, but student 2 still may submit because of an individual due date
+        long student2Id = userTestRepository.getUserByLoginElseThrow(TEST_PREFIX + "student2").getId();
+        var ownParticipation = participationRepository.findByExerciseIdAndStudentId(finishedTextExercise.getId(), student2Id).getFirst();
+        ownParticipation.setIndividualDueDate(ZonedDateTime.now().plusDays(1));
+        participationRepository.save(ownParticipation);
+
+        request.get("/api/text/text-submissions/" + textSubmission.getId(), HttpStatus.FORBIDDEN, TextSubmissionResponseDTO.class);
+    }
+
+    @Test
     @WithMockUser(username = OTHER_PREFIX + "student42", roles = "USER")
     void getTextSubmissionWithResult_comparedSubmissionOfOtherCourse_notAllowed() throws Exception {
         textSubmission = textExerciseUtilService.saveTextSubmission(finishedTextExercise, textSubmission, TEST_PREFIX + "student1");
@@ -290,6 +304,8 @@ class TextSubmissionIntegrationTest extends AbstractSpringIntegrationIndependent
      * Compares the text submission of student 1 with a submission of another student, whose plagiarism case is optionally communicated to that student.
      */
     private void compareWithSubmissionOf(TextExercise exercise, String otherStudentLogin, boolean notified) {
+        TextSubmission otherSubmission = textExerciseUtilService.saveTextSubmission(exercise, ParticipationFactory.generateTextSubmission("other text", Language.ENGLISH, true),
+                otherStudentLogin);
         PlagiarismComparison plagiarismComparison = new PlagiarismComparison();
         plagiarismComparison.setPlagiarismResult(textExerciseUtilService.createPlagiarismResultForExercise(exercise));
         PlagiarismSubmission submissionA = new PlagiarismSubmission();
@@ -298,7 +314,7 @@ class TextSubmissionIntegrationTest extends AbstractSpringIntegrationIndependent
         plagiarismComparison.setSubmissionA(submissionA);
         PlagiarismSubmission submissionB = new PlagiarismSubmission();
         submissionB.setStudentLogin(otherStudentLogin);
-        submissionB.setSubmissionId(textSubmission.getId() + 1000);
+        submissionB.setSubmissionId(otherSubmission.getId());
         plagiarismComparison.setSubmissionB(submissionB);
         PlagiarismCase plagiarismCase = new PlagiarismCase();
         plagiarismCase.setExercise(exercise);

@@ -401,7 +401,22 @@ public class TextSubmissionResource extends AbstractSubmissionResource {
     private boolean hasAccessToComparedSubmission(TextSubmission textSubmission, Participation participation, User student) {
         var exercise = participation.getExercise();
         return authCheckService.isAtLeastStudentInCourse(exercise.getCourseViaExerciseGroupOrCourseMember(), student)
-                && plagiarismAccessApi.map(api -> api.hasAccessToSubmission(exercise.getId(), textSubmission.getId(), student.getLogin(), participation)).orElse(false);
+                && plagiarismAccessApi.map(api -> api.hasAccessToSubmission(exercise.getId(), textSubmission.getId(), student.getLogin(), participation)).orElse(false)
+                && isOwnSubmissionPeriodOver(exercise, student);
+    }
+
+    /**
+     * Whether the submission period of the student is over, too. The checks above only look at the due date of the compared submission, but a student with an individual
+     * due date may still be allowed to submit and must not see the text of another student before.
+     *
+     * @param exercise the exercise of the compared submission
+     * @param student  the student who requests the compared submission
+     * @return true if the student has a graded participation in the exercise and its due date has passed
+     */
+    private boolean isOwnSubmissionPeriodOver(Exercise exercise, User student) {
+        var ownParticipations = studentParticipationRepository.findByExerciseIdAndStudentId(exercise.getId(), student.getId()).stream()
+                .filter(ownParticipation -> !ownParticipation.isTestRun()).toList();
+        return !ownParticipations.isEmpty() && ownParticipations.stream().allMatch(ownParticipation -> exerciseDateService.isAfterDueDate(ownParticipation, exercise));
     }
 
     /**
