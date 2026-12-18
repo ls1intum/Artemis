@@ -4,6 +4,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 
+import org.jspecify.annotations.Nullable;
 import org.springframework.context.annotation.Conditional;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.data.domain.Pageable;
@@ -39,10 +40,15 @@ public interface PlagiarismSubmissionRepository extends ArtemisJpaRepository<Pla
     /**
      * The commit hashes that were compared for a participation of the exercise, newest comparison first.
      * Only programming comparisons carry a hash, and their compared ids are participation ids.
+     * Only comparisons whose submission of the given student belongs to a plagiarism case are considered: the student may only see the
+     * state that was compared in their own case, not a state of another comparison, e.g. of a later check that kept the earlier one as evidence.
      *
-     * @param exerciseId      the exercise the comparison belongs to
-     * @param participationId the id of the participation, which is the compared id of a programming comparison
-     * @param limit           the maximum number of rows, one row is enough for the newest hash
+     * @param exerciseId             the exercise the comparison belongs to
+     * @param participationId        the id of the participation, which is the compared id of a programming comparison
+     * @param studentLogin           the login of the student who asks for the compared state
+     * @param plagiarismSubmissionId the id of the compared submission the student looks at, so that its own state is shown rather than the one of another comparison
+     *                                   in the same case; null considers all comparisons of the case
+     * @param limit                  the maximum number of rows, one row is enough for the newest hash
      * @return the stored commit hashes, newest first
      */
     @Query("""
@@ -53,16 +59,28 @@ public interface PlagiarismSubmissionRepository extends ArtemisJpaRepository<Pla
             WHERE result.exercise.id = :exerciseId
                 AND submission.submissionId = :participationId
                 AND submission.commitHash IS NOT NULL
+                AND (:plagiarismSubmissionId IS NULL OR submission.id = :plagiarismSubmissionId)
+                AND EXISTS (
+                    SELECT ownSubmission.id
+                    FROM PlagiarismSubmission ownSubmission
+                    WHERE ownSubmission.plagiarismComparison = comparison
+                        AND ownSubmission.studentLogin = :studentLogin
+                        AND ownSubmission.plagiarismCase IS NOT NULL
+                )
             ORDER BY submission.id DESC
             """)
-    List<String> findComparedCommitHashes(@Param("exerciseId") long exerciseId, @Param("participationId") long participationId, Pageable limit);
+    List<String> findComparedCommitHashes(@Param("exerciseId") long exerciseId, @Param("participationId") long participationId, @Param("studentLogin") String studentLogin,
+            @Param("plagiarismSubmissionId") @Nullable Long plagiarismSubmissionId, Pageable limit);
 
     /**
      * The creation dates of the plagiarism results that compared a participation of the exercise, newest first.
      *
-     * @param exerciseId      the exercise the comparison belongs to
-     * @param participationId the id of the participation, which is the compared id of a programming comparison
-     * @param limit           the maximum number of rows
+     * @param exerciseId             the exercise the comparison belongs to
+     * @param participationId        the id of the participation, which is the compared id of a programming comparison
+     * @param studentLogin           the login of the student who asks for the compared state, only comparisons of their plagiarism case are considered,
+     *                                   see {@link #findComparedCommitHashes}
+     * @param plagiarismSubmissionId the id of the compared submission the student looks at, null considers all comparisons of the case
+     * @param limit                  the maximum number of rows
      * @return the creation dates of the results, newest first
      */
     @Query("""
@@ -72,9 +90,18 @@ public interface PlagiarismSubmissionRepository extends ArtemisJpaRepository<Pla
                 JOIN comparison.plagiarismResult result
             WHERE result.exercise.id = :exerciseId
                 AND submission.submissionId = :participationId
+                AND (:plagiarismSubmissionId IS NULL OR submission.id = :plagiarismSubmissionId)
+                AND EXISTS (
+                    SELECT ownSubmission.id
+                    FROM PlagiarismSubmission ownSubmission
+                    WHERE ownSubmission.plagiarismComparison = comparison
+                        AND ownSubmission.studentLogin = :studentLogin
+                        AND ownSubmission.plagiarismCase IS NOT NULL
+                )
             ORDER BY result.createdDate DESC, submission.id DESC
             """)
-    List<Instant> findComparisonCreatedDates(@Param("exerciseId") long exerciseId, @Param("participationId") long participationId, Pageable limit);
+    List<Instant> findComparisonCreatedDates(@Param("exerciseId") long exerciseId, @Param("participationId") long participationId, @Param("studentLogin") String studentLogin,
+            @Param("plagiarismSubmissionId") @Nullable Long plagiarismSubmissionId, Pageable limit);
 
     /**
      * One side of a comparison with its elements loaded. The two sides are read one at a time because their element

@@ -187,7 +187,7 @@ public class PlagiarismResource {
     /**
      * Cleans up plagiarism results and comparisons
      * If deleteAll is set to true, all plagiarism results belonging to the exercise are deleted, otherwise only plagiarism comparisons or with status DENIED or CONFIRMED are
-     * deleted and old results are deleted as well.
+     * deleted and old results are deleted as well, except their comparisons that are the evidence for a plagiarism case with a verdict.
      *
      * @param exerciseId         the id of the exercise
      * @param plagiarismResultId the id of plagiarism result
@@ -209,8 +209,8 @@ public class PlagiarismResource {
             }
             // delete all plagiarism comparisons which are not approved or denied
             plagiarismComparisonRepository.deletePlagiarismComparisonsByPlagiarismResultIdAndStatus(plagiarismResultId, PlagiarismStatus.NONE);
-            // also clean up any old and unused plagiarism results
-            plagiarismResultRepository.deletePlagiarismResultsByIdNotAndExerciseId(plagiarismResultId, exerciseId);
+            // also clean up the older plagiarism results, but keep the comparisons that are the evidence for verdicts
+            plagiarismResultRepository.findIdsByExerciseIdAndIdLessThan(exerciseId, plagiarismResultId).forEach(plagiarismService::deletePlagiarismResultKeepingEvidenceOfVerdicts);
         }
         return ResponseEntity.ok().build();
     }

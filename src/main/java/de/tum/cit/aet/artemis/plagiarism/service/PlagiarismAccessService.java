@@ -8,6 +8,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 
+import org.jspecify.annotations.Nullable;
 import org.springframework.context.annotation.Conditional;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.data.domain.Pageable;
@@ -44,23 +45,28 @@ public class PlagiarismAccessService {
     /**
      * Finds the commit that was compared for a participation of a programming exercise.
      *
-     * @param exerciseId      the id of the programming exercise
-     * @param participationId the id of the participation, which is the compared id of a programming comparison
+     * @param exerciseId             the id of the programming exercise
+     * @param participationId        the id of the participation, which is the compared id of a programming comparison
+     * @param studentLogin           the login of the student who asks for the compared state, only the comparisons of their plagiarism case are considered
+     * @param plagiarismSubmissionId the id of the compared submission the student looks at, null considers all comparisons of the case
      * @return the hash of the most recently compared commit, empty if no hash was stored (e.g. for results created before hashes were stored)
      */
-    public Optional<String> findComparedCommitHash(long exerciseId, long participationId) {
-        return plagiarismSubmissionRepository.findComparedCommitHashes(exerciseId, participationId, Pageable.ofSize(1)).stream().findFirst();
+    public Optional<String> findComparedCommitHash(long exerciseId, long participationId, String studentLogin, @Nullable Long plagiarismSubmissionId) {
+        return plagiarismSubmissionRepository.findComparedCommitHashes(exerciseId, participationId, studentLogin, plagiarismSubmissionId, Pageable.ofSize(1)).stream().findFirst();
     }
 
     /**
      * Finds when the most recent plagiarism check that compared a participation of a programming exercise was created.
      *
-     * @param exerciseId      the id of the programming exercise
-     * @param participationId the id of the participation, which is the compared id of a programming comparison
+     * @param exerciseId             the id of the programming exercise
+     * @param participationId        the id of the participation, which is the compared id of a programming comparison
+     * @param studentLogin           the login of the student who asks for the compared state, only the comparisons of their plagiarism case are considered
+     * @param plagiarismSubmissionId the id of the compared submission the student looks at, null considers all comparisons of the case
      * @return the creation date of the most recent result, empty if the participation was not compared
      */
-    public Optional<Instant> findComparisonCreatedDate(long exerciseId, long participationId) {
-        return plagiarismSubmissionRepository.findComparisonCreatedDates(exerciseId, participationId, Pageable.ofSize(1)).stream().findFirst();
+    public Optional<Instant> findComparisonCreatedDate(long exerciseId, long participationId, String studentLogin, @Nullable Long plagiarismSubmissionId) {
+        return plagiarismSubmissionRepository.findComparisonCreatedDates(exerciseId, participationId, studentLogin, plagiarismSubmissionId, Pageable.ofSize(1)).stream()
+                .findFirst();
     }
 
     /**
