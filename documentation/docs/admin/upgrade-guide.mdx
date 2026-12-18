@@ -2,7 +2,7 @@
 id: upgrade-guide
 title: Upgrade Guide
 sidebar_label: Upgrade Guide
-last_reviewed: 2026-12-07
+last_reviewed: 2026-12-18
 ---
 
 import Callout from "../../src/components/Callout/Callout";
@@ -199,6 +199,17 @@ Restore the backup taken in step 4 of the upgrade procedure if the cause cannot 
 ## Version-Specific Migration Steps
 
 Some releases change behavior in a way that requires a one-time action on existing data. These steps are additional to the upgrade scenarios above.
+
+### 10.10: Git Passwords Are Not Accepted Any More
+
+Artemis no longer authenticates a Git client over HTTPS with the account password, whether the password belongs to Artemis or to an external directory such as LDAP.
+A client that sends one gets the answer 401 with a message that points to repository access tokens and to the
+[student documentation](/student/tools-reference/integrated-code-lifecycle#token-recommended). SSH keys and repository access tokens are not affected.
+
+- Remove `password` from `artemis.version-control.repository-authentication-mechanisms`. It is ignored, and the Code button never offers it.
+- Remove `artemis.version-control.password-authentication-end-date`. The setting is ignored, and Artemis no longer sends the email that asked users to stop using their password.
+- Rejected passwords are still recorded in the VCS access log, as failed attempts with the mechanism `PASSWORD`. A client that retries with a stale saved password shows up there, unless the rate limit of its address answers with 429 first, because such a request is not recorded. A client that still sends a password also spends the git authentication limit of its address, see [Rate Limiting](/admin/production-setup/security#rate-limiting).
+- Where many students share one address, for example behind a campus NAT, consider raising `artemis.rate-limiting.git-authentication-requests-per-minute` for the weeks after the upgrade. A password that a Git client or an IDE has saved is refused once per attempt, and every refusal costs the address one token, while a correct password used to give its token back. Git removes a saved credential after the first refusal, so most clients cost one token. Clients with a credential store of their own may keep trying.
 
 ### 10.9: Replace Hazelcast before starting the new version {/* #select-the-distributed-data-provider */}
 
