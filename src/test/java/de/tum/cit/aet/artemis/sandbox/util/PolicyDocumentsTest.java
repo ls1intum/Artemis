@@ -56,7 +56,7 @@ class PolicyDocumentsTest {
                 List.of("de.example.SortingTest", "de.example.NewBehaviorTest"),
                 List.of(new FilePermissionDTO("data/input.txt", true, false, false, false, false), new FilePermissionDTO("logs/", false, true, true, false, false)),
                 List.of(new NetworkPermissionDTO("localhost", 8080, true, true, true)), List.of(new CommandPermissionDTO("python3", List.of("scripts/check.py"))),
-                List.of(new ThreadPermissionDTO("java.lang.Thread", 2)), List.of(new PackagePermissionDTO("org.apache.commons.lang3")), List.of(3000L));
+                List.of(new ThreadPermissionDTO("java.lang.Thread", 2)), List.of(new PackagePermissionDTO("org.apache.commons.lang3")), List.of("3000"));
     }
 
     @Test
@@ -172,6 +172,17 @@ class PolicyDocumentsTest {
                 List.of(new FilePermissionDTO("data/\"quoted\" #not a comment: yes", true, false, false, false, false)), List.of(), List.of(), List.of(), List.of(), List.of());
 
         assertThat(PolicyDocuments.parse("SecurityPolicy.yaml", PolicyDocuments.render(document, null), null).document()).isEqualTo(document);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = { "9007199254740993", "9223372036854775807" })
+    void keepsATimeoutAboveTheExactJavaScriptNumbersDigitForDigit(String timeout) {
+        String policy = TEMPLATE_POLICY.replace("regardingTimeouts: [ ]", "regardingTimeouts:\n      - timeout: " + timeout);
+        SandboxPolicyDocumentDTO document = PolicyDocuments.parse("SecurityPolicy.yaml", policy, null).document();
+
+        assertThat(document).isNotNull();
+        assertThat(document.timeouts()).containsExactly(timeout);
+        assertThat(PolicyDocuments.render(document, policy)).contains("- timeout: " + timeout + "\n");
     }
 
     @Test

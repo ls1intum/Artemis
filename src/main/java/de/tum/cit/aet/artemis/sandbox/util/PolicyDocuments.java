@@ -247,7 +247,7 @@ public final class PolicyDocuments {
                     entries(resources.get(NETWORK_KEY), PolicyDocuments::networkPermission), entries(resources.get(COMMANDS_KEY), PolicyDocuments::commandPermission),
                     entries(resources.get(THREADS_KEY), PolicyDocuments::threadPermission),
                     entries(resources.get(PACKAGES_KEY), entry -> new PackagePermissionDTO(text(mapping(entry, Set.of(PACKAGE_IMPORT_KEY)).get(PACKAGE_IMPORT_KEY)))),
-                    entries(resources.get(TIMEOUTS_KEY), entry -> integer(mapping(entry, Set.of(TIMEOUT_KEY)).get(TIMEOUT_KEY), MAX_LONG).longValue())));
+                    entries(resources.get(TIMEOUTS_KEY), entry -> integer(mapping(entry, Set.of(TIMEOUT_KEY)).get(TIMEOUT_KEY), MAX_LONG).toString())));
         }
         catch (UnsupportedContentException _) {
             return Optional.empty();
