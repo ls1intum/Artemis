@@ -241,7 +241,7 @@ public class ContinuousPlagiarismControlService {
      * @param result   the plagiarism result of the exercise, null when the check produced none
      * @param exercise the checked exercise
      * @param author   the instructor the notifications are written by
-     * @return whether all comparisons were added
+     * @return whether all comparisons were added and all stale cases could be removed
      */
     private boolean updatePlagiarismCases(@Nullable PlagiarismResult result, Exercise exercise, User author) {
         var added = result == null ? new AddedComparisons(true, Set.of()) : addCurrentComparisonsToPlagiarismCases(result, author);
@@ -249,8 +249,8 @@ public class ContinuousPlagiarismControlService {
             log.warn("Keeping the plagiarism cases of {} students, because not all comparisons could be added: exerciseId={}.", added.studentsOfFailedComparisons().size(),
                     exercise.getId());
         }
-        removeStalePlagiarismCases(exercise.getId(), added.studentsOfFailedComparisons());
-        return added.all();
+        boolean allStaleCasesRemoved = removeStalePlagiarismCases(exercise.getId(), added.studentsOfFailedComparisons());
+        return added.all() && allStaleCasesRemoved;
     }
 
     /**
@@ -337,17 +337,22 @@ public class ContinuousPlagiarismControlService {
      *
      * @param exerciseId     the checked exercise
      * @param studentsToKeep the logins of the students whose cases are kept, because their comparisons could not be added
+     * @return false if removing a stale case failed, true otherwise, also if the deletion was refused because the case got a submission or a verdict in the meantime
      */
-    private void removeStalePlagiarismCases(long exerciseId, Set<String> studentsToKeep) {
+    private boolean removeStalePlagiarismCases(long exerciseId, Set<String> studentsToKeep) {
+        boolean allRemoved = true;
         var currentPlagiarismCases = plagiarismCaseRepository.findAllCreatedByContinuousPlagiarismControlByExerciseIdWithPlagiarismSubmissions(exerciseId);
-        currentPlagiarismCases.stream().filter(plagiarismCase -> plagiarismCase.getPlagiarismSubmissions().isEmpty() && plagiarismCase.getVerdict() == null
-                && (plagiarismCase.getStudent() == null || !studentsToKeep.contains(plagiarismCase.getStudent().getLogin()))).forEach(plagiarismCase -> {
-                    try {
-                        plagiarismCaseRepository.deleteIfWithoutSubmissionsAndVerdict(plagiarismCase.getId());
-                    }
-                    catch (Exception e) {
-                        log.warn("Could not remove the stale plagiarism case {} of exercise {}, trying again in the next run", plagiarismCase.getId(), exerciseId, e);
-                    }
-                });
+        var staleCases = currentPlagiarismCases.stream().filter(plagiarismCase -> plagiarismCase.getPlagiarismSubmissions().isEmpty() && plagiarismCase.getVerdict() == null
+                && (plagiarismCase.getStudent() == null || !studentsToKeep.contains(plagiarismCase.getStudent().getLogin()))).toList();
+        for (var plagiarismCase : staleCases) {
+            try {
+                plagiarismCaseRepository.deleteIfWithoutSubmissionsAndVerdict(plagiarismCase.getId());
+            }
+            catch (Exception e) {
+                log.warn("Could not remove the stale plagiarism case {} of exercise {}, trying again in the next run", plagiarismCase.getId(), exerciseId, e);
+                allRemoved = false;
+            }
+        }
+        return allRemoved;
     }
 }

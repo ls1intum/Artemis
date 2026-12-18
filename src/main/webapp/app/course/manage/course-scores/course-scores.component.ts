@@ -50,7 +50,7 @@ import { PlagiarismCasesService } from 'app/plagiarism/shared/services/plagiaris
 import { GradeStep } from 'app/assessment/shared/entities/grade-step.model';
 import { PlagiarismCaseScoreDTO } from 'app/plagiarism/shared/entities/PlagiarismCase';
 import { PlagiarismVerdict } from 'app/plagiarism/shared/entities/PlagiarismVerdict';
-import { AlertService } from 'app/foundation/service/alert.service';
+import { TumAetUiMessageComponent } from '@tumaet/ui-angular/message';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
 import { ParticipantScoresDistributionComponent } from 'app/course/participant-scores/participant-scores-distribution/participant-scores-distribution.component';
@@ -94,6 +94,7 @@ const VERDICTS_FROM_LEAST_SEVERE = [PlagiarismVerdict.NO_PLAGIARISM, PlagiarismV
         TumAetUiTableDirective,
         TumAetUiTableLayoutComponent,
         TumAetUiTableSortableColumnComponent,
+        TumAetUiMessageComponent,
         ArtemisTranslatePipe,
         CourseTitleBarActionsDirective,
         HelpIconComponent,
@@ -108,7 +109,6 @@ export class CourseScoresComponent implements OnInit {
     private readonly plagiarismCasesService = inject(PlagiarismCasesService);
     private readonly profileService = inject(ProfileService);
     private readonly destroyRef = inject(DestroyRef);
-    private readonly alertService = inject(AlertService);
 
     // State signals
     readonly plagiarismEnabled = signal(false);
@@ -309,7 +309,6 @@ export class CourseScoresComponent implements OnInit {
                 this.scoresToDisplay.set([]);
                 this.exportReady.set(false);
                 this.scoresUnavailable.set(true);
-                this.alertService.error('artemisApp.instructorDashboard.plagiarismCasesIncompatible');
                 return;
             }
             this.scoresUnavailable.set(false);

@@ -513,6 +513,9 @@ class ContinuousPlagiarismControlServiceTest {
         assertThatNoException().isThrownBy(service::executeChecks);
 
         verify(plagiarismCaseRepository).deleteIfWithoutSubmissionsAndVerdict(12L);
+        // the incomplete clean-up is reported as a failed run
+        verify(featureUsageCollector).recordUsage(eq(FeatureKind.BACKGROUND), eq("plagiarism"), eq("continuous-plagiarism-control/text"),
+                eq(UserFeature.CONTINUOUS_PLAGIARISM_CONTROL), eq(FeatureInteraction.ACTION), eq(Role.ANONYMOUS), eq(true), anyLong());
     }
 
     private TextExercise createTextExerciseWithComparison(long exerciseId, long comparisonId) {

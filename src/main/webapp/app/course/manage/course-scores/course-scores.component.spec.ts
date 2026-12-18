@@ -52,7 +52,6 @@ import { ProfileInfo } from 'app/core/layouts/profiles/profile-info.model';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
 import { HelpIconComponent } from 'app/shared-ui/components/help-icon/help-icon.component';
 import { GradingScaleDTO, toGradingScaleDTO } from 'app/assessment/shared/entities/grading-scale-dto.model';
-import { AlertService } from 'app/foundation/service/alert.service';
 
 describe('CourseScoresComponent', () => {
     let fixture: ComponentFixture<CourseScoresComponent>;
@@ -711,8 +710,6 @@ describe('CourseScoresComponent', () => {
     });
 
     it('should show no scores and an error if the plagiarism cases lack the fields the scores are calculated by', () => {
-        const alertService = TestBed.inject(AlertService);
-        const errorSpy = vi.spyOn(alertService, 'error');
         // first the scores of a course are shown
         setupMocksWithPlagiarismCases([]);
         expect(component.studentStatistics()).not.toHaveLength(0);
@@ -730,7 +727,6 @@ describe('CourseScoresComponent', () => {
         );
         component.ngOnInit();
 
-        expect(errorSpy).toHaveBeenCalledExactlyOnceWith('artemisApp.instructorDashboard.plagiarismCasesIncompatible');
         expect(component.studentStatistics()).toHaveLength(0);
         expect(component.scoresToDisplay()).toHaveLength(0);
         expect(component.exportReady()).toBe(false);
@@ -738,6 +734,8 @@ describe('CourseScoresComponent', () => {
         fixture.detectChanges();
         expect(fixture.nativeElement.querySelector('#average_points')).toBeNull();
         expect(fixture.nativeElement.querySelector('[jhiTranslate="artemisApp.instructorDashboard.loadingStudents"]')).toBeNull();
+        // the explanation stays on the page instead of disappearing with a temporary alert
+        expect(fixture.nativeElement.querySelector('[data-testid="course-scores-unavailable"]')).not.toBeNull();
     });
 
     it('should set all points of a student with a PLAGIARISM verdict to zero, like the server', () => {

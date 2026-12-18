@@ -23,7 +23,11 @@
                 <span jhiTranslate="artemisApp.instructorDashboard.loadingStudents"> Loading the results of all students... </span>
             </span>
         }
-        @if (!scoresUnavailable()) {
+        @if (scoresUnavailable()) {
+            <tumaet-ui-message severity="error" class="my-2" data-testid="course-scores-unavailable">
+                <span jhiTranslate="artemisApp.instructorDashboard.plagiarismCasesIncompatible"></span>
+            </tumaet-ui-message>
+        } @else {
             <div class="-mx-2 flex flex-wrap items-center">
                 <div class="w-full shrink-0 px-2 min-[992px]:w-3/4">
                     <div class="text-center">
