@@ -317,6 +317,20 @@ public interface ProgrammingSubmissionRepository extends ArtemisJpaRepository<Pr
     Optional<ProgrammingSubmission> findByResultId(@Param("resultId") long resultId);
 
     /**
+     * Whether a submission has a result newer than the given one, e.g. because it was built again.
+     *
+     * @param submissionId the submission
+     * @param resultId     the result to compare with
+     * @return whether the submission has a result with a higher id
+     */
+    @Query("""
+            SELECT COUNT(r) > 0
+            FROM Result r
+            WHERE r.submission.id = :submissionId AND r.id > :resultId
+            """)
+    boolean existsNewerResultForSubmission(@Param("submissionId") long submissionId, @Param("resultId") long resultId);
+
+    /**
      * Get the programming submission with the given id from the database. The submission is loaded together with exercise it belongs to, its result, the feedback of the result and
      * the assessor of the result. Throws an EntityNotFoundException if no submission could be found for the given id.
      *

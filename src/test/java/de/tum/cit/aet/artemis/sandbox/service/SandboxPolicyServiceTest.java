@@ -35,7 +35,9 @@ import org.apache.commons.io.FileUtils;
 import org.eclipse.jgit.api.Git;
 import org.eclipse.jgit.api.Status;
 import org.eclipse.jgit.api.errors.TransportException;
+import org.eclipse.jgit.lib.FileMode;
 import org.eclipse.jgit.lib.ObjectId;
+import org.eclipse.jgit.lib.RefUpdate;
 import org.eclipse.jgit.revwalk.RevCommit;
 import org.eclipse.jgit.revwalk.RevWalk;
 import org.eclipse.jgit.storage.file.FileRepositoryBuilder;
@@ -347,6 +349,31 @@ class SandboxPolicyServiceTest {
         }
     }
 
+    /** Pushes an executable file to the tests repository, which Git records with the mode 100755. */
+    private void pushExecutableToTests(String path, String content) {
+        try {
+            Path checkout = newDirectory("other-");
+            try (Git git = Git.cloneRepository().setURI(testsRemote.toUri().toString()).setDirectory(checkout.toFile()).call()) {
+                FileUtils.writeStringToFile(checkout.resolve(path).toFile(), content, StandardCharsets.UTF_8);
+                assertThat(checkout.resolve(path).toFile().setExecutable(true)).isTrue();
+                git.add().addFilepattern(path).call();
+                GitService.commit(git).setMessage("Add " + path).setAuthor("Other Instructor", "other@example.org").call();
+                git.push().call();
+            }
+        }
+        catch (Exception e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    private FileMode pushedMode(String path) throws IOException {
+        try (var repository = new FileRepositoryBuilder().setGitDir(testsRemote.toFile()).setBare().build();
+                RevWalk revWalk = new RevWalk(repository);
+                TreeWalk treeWalk = TreeWalk.forPath(repository, path, revWalk.parseCommit(repository.resolve("refs/heads/main")).getTree())) {
+            return treeWalk.getFileMode(0);
+        }
+    }
+
     private static ProgrammingExercise exercise() {
         return exercise(ProgrammingLanguage.JAVA);
     }
@@ -512,6 +539,29 @@ class SandboxPolicyServiceTest {
         assertThatExceptionOfType(BadRequestAlertException.class).isThrownBy(() -> policyService.save(mavenExercise, change, user))
                 .satisfies(exception -> assertThat(exception.getErrorKey()).isEqualTo("sandboxPolicyBuildToolMismatch"));
         assertThat(policyService.preview(exercise(), change).files()).extracting(SandboxPolicyPreviewDTO.FileDTO::path).contains("StressTests.yaml");
+    }
+
+    @Test
+    void allocatesNoNewPolicyPathThatAnExecutableGitignoreIgnores() throws Exception {
+        // Git reads an executable .gitignore like any other, so its entry keeps the new policy from being committed.
+        pushExecutableToTests(".gitignore", "SecurityPolicy2.yaml\n");
+        assertThat(pushedMode(".gitignore")).isEqualTo(FileMode.EXECUTABLE_FILE);
+
+        SandboxPolicyService.Snapshot snapshot = policyService.getSnapshot(exercise());
+        assertThat(snapshot.ignoredPaths().test("SecurityPolicy2.yaml")).isTrue();
+        assertThat(snapshot.ignoredPaths().test("SecurityPolicy3.yaml")).isFalse();
+
+        // The save agrees: it refuses the ignored path and commits the next one, which a suggestion takes instead.
+        SandboxPoliciesDTO loaded = policyService.getPolicies(exercise());
+        SandboxPolicyDocumentDTO existing = withTestClasses(loadedPolicy(loaded), "SecurityPolicy.yaml", List.of("de.example.SortingTest"));
+        SandboxPolicyChangeDTO ignored = change(loaded, edited(existing, List.of("de.example.SortingTest")),
+                added(withTestClasses(loadedPolicy(loaded), "SecurityPolicy2.yaml", List.of("de.example.StressTest")), List.of("de.example.StressTest")));
+        assertThatExceptionOfType(BadRequestAlertException.class).isThrownBy(() -> policyService.save(exercise(), ignored, user))
+                .satisfies(exception -> assertThat(exception.getErrorKey()).isEqualTo("sandboxPolicyFileIgnored"));
+        SandboxPolicyChangeDTO allocated = change(loaded, edited(existing, List.of("de.example.SortingTest")),
+                added(withTestClasses(loadedPolicy(loaded), "SecurityPolicy3.yaml", List.of("de.example.StressTest")), List.of("de.example.StressTest")));
+        policyService.save(exercise(), allocated, user);
+        assertThat(readPushed("SecurityPolicy3.yaml")).isPresent();
     }
 
     @Test
@@ -953,8 +1003,10 @@ class SandboxPolicyServiceTest {
                 .satisfies(exception -> assertThat(exception.getErrorKey()).isEqualTo("sandboxPolicyUnused"));
         assertThat(pushedHead()).isEqualTo(loaded.baseCommitHash());
         assertThat(readPushed("StressTests.yaml")).isEmpty();
-        // The review refuses it alike, before the instructor confirms the save.
+        // The review refuses it alike, before the instructor confirms the save, also the strict one of a suggestion, although no test class needs a rewrite.
         assertThatExceptionOfType(BadRequestAlertException.class).isThrownBy(() -> policyService.preview(exercise(), change(loaded, added(unused, List.of()))))
+                .satisfies(exception -> assertThat(exception.getErrorKey()).isEqualTo("sandboxPolicyUnused"));
+        assertThatExceptionOfType(BadRequestAlertException.class).isThrownBy(() -> policyService.previewAtUnchangedHead(exercise(), change(loaded, added(unused, List.of()))))
                 .satisfies(exception -> assertThat(exception.getErrorKey()).isEqualTo("sandboxPolicyUnused"));
     }
 
@@ -1119,6 +1171,53 @@ class SandboxPolicyServiceTest {
         // The split rewrites only the annotations of the pushed source, so the edit of the body stays.
         String editedBody = "    void testMergeSort() {\n        int[] values = { 3, 1, 2 };\n    }";
         assertThat(readPushed(SORTING_TEST_PATH)).hasValueSatisfying(content -> assertThat(content).contains(editedBody));
+    }
+
+    @Test
+    void aSuggestedChangeThatWritesNothingNewAnswersWithTheCommitItWasMadeForAlthoughSomeonePushedSince() throws Exception {
+        SandboxPoliciesDTO loaded = policyService.getPolicies(exercise());
+        SandboxPolicyChangeDTO unchanged = change(loaded, edited(loadedPolicy(loaded), loaded.policies().getFirst().assignedTests()));
+        // Someone pushes after the change was checked against the commit it was made for, but before the save reads its commit back.
+        afterNextCheckout = () -> pushToTests("README.md", "Edited in the online editor");
+
+        assertThat(policyService.saveAtUnchangedHead(exercise(), unchanged, user)).isEqualTo(loaded.baseCommitHash());
+        assertThat(pushedHead()).isNotEqualTo(loaded.baseCommitHash());
+    }
+
+    @Test
+    void aRetryOfASuggestedChangeThatWroteNothingNewIsAcceptedAlsoAfterTheBranchMovedOn() throws Exception {
+        SandboxPoliciesDTO loaded = policyService.getPolicies(exercise());
+        SandboxPolicyChangeDTO unchanged = change(loaded, edited(loadedPolicy(loaded), loaded.policies().getFirst().assignedTests()));
+        assertThat(policyService.saveAtUnchangedHead(exercise(), unchanged, user)).isEqualTo(loaded.baseCommitHash());
+
+        // The answer was lost, and someone pushed an unrelated commit before the same request was sent again; no commit carries the fingerprint of the change.
+        pushToTests("README.md", "Edited in the online editor");
+
+        assertThat(policyService.saveAtUnchangedHead(exercise(), unchanged, user)).isEqualTo(loaded.baseCommitHash());
+        // Another change still needs the head it was made for.
+        SandboxPolicyChangeDTO other = change(loaded, edited(withFiles(loadedPolicy(loaded), List.of(LOGS)), BOTH_CLASSES));
+        assertThatExceptionOfType(ConflictException.class).isThrownBy(() -> policyService.saveAtUnchangedHead(exercise(), other, user));
+    }
+
+    @Test
+    void aSuggestedChangeWhoseCommitIsGoneAfterItsPushDoesNotNameTheCommitItWasMadeFor() throws Exception {
+        SandboxPoliciesDTO loaded = policyService.getPolicies(exercise());
+        SandboxPolicyChangeDTO change = change(loaded, edited(withFiles(loadedPolicy(loaded), List.of(LOGS)), BOTH_CLASSES));
+        // Someone replaces the history with the commit the change was made for after the push, but before the save reads its commit back.
+        doAnswer(_ -> {
+            try (var repository = new FileRepositoryBuilder().setGitDir(testsRemote.toFile()).setBare().build()) {
+                RefUpdate update = repository.updateRef("refs/heads/main");
+                update.setNewObjectId(ObjectId.fromString(loaded.baseCommitHash()));
+                update.setForceUpdate(true);
+                update.update();
+            }
+            return null;
+        }).when(localVCPushProcessingService).processNewPushWithoutVersion(anyString(), any(), any());
+
+        // The commit the change was made for never held it, so the save is reported as saved but not read rather than as that commit.
+        assertThatExceptionOfType(InternalServerErrorAlertException.class).isThrownBy(() -> policyService.saveAtUnchangedHead(exercise(), change, user))
+                .satisfies(exception -> assertThat(exception.getErrorKey()).isEqualTo("sandboxPolicySavedButNotRead"));
+        assertThat(pushedHead()).isEqualTo(loaded.baseCommitHash());
     }
 
     @Test

@@ -196,6 +196,11 @@ artemis:
         # Ares versions instructors can pin, comma-separated, in addition to the version the Java templates use, which is always selectable.
         # Versions older than 2.2.1 are ignored, and the versions are shown newest first. Only list published versions, otherwise the builds fail.
         # supported-versions: 2.2.1
+        # "Update security policy" asks a language model which resource accesses the tests of a Java exercise need. It sends the problem statement,
+        # the template, solution and tests repository and the latest build results of the exercise to the LLM preset assigned under
+        # artemis.sandbox.policy-suggestion.llm-preset (see artemis.llm), so it stays off until an instance opts in and assigns a preset.
+        policy-suggestion:
+            enabled: false
 
     weaviate:
         enabled: false

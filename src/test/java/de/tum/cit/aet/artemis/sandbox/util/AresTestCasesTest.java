@@ -253,6 +253,10 @@ class AresTestCasesTest {
         // A @Policy on the method of the group would not be accepted, so it is no test case to assign.
         assertThat(AresTestCases.testCases(source, "SortingTest")).containsExactly("runs");
         assertThat(AresTestCases.testAnnotationOffsets(source, "SortingTest")).containsOnlyKeys("runs");
+        // Its tests follow the class annotation all the same.
+        assertThat(AresTestCases.hasNestedTests(source, "SortingTest", AresTestSources.RepositoryTypes.NONE)).isTrue();
+        assertThat(AresTestCases.hasNestedTests(source.replace("@net.jqwik.api.Example\n        void sorts", "void sorts"), "SortingTest", AresTestSources.RepositoryTypes.NONE))
+                .isFalse();
     }
 
     @Test

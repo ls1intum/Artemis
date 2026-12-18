@@ -58,6 +58,7 @@ class ModuleFeatureInfoContributorTest {
         Constants.MODULE_FEATURE_AIWORKER,
         Constants.MODULE_FEATURE_DEIMOS,
         Constants.MODULE_FEATURE_SANDBOX,
+        Constants.MODULE_FEATURE_SANDBOX_POLICY_SUGGESTION,
         Constants.MODULE_FEATURE_EXAM,
         Constants.MODULE_FEATURE_PLAGIARISM,
         Constants.MODULE_FEATURE_TEXT,
@@ -96,6 +97,7 @@ class ModuleFeatureInfoContributorTest {
         }
         mockProperty(Constants.PASSKEY_REQUIRE_FOR_ADMINISTRATOR_FEATURES_PROPERTY_NAME, true);
         mockProperty(Constants.HYPERION_EXERCISE_GENERATION_ENABLED_PROPERTY_NAME, true);
+        mockProperty(Constants.SANDBOX_POLICY_SUGGESTION_ENABLED_PROPERTY_NAME, true);
         when(mockEnv.acceptsProfiles(any(Profiles.class))).thenReturn(true);
 
         ModuleFeatureInfoContributor contributor = new ModuleFeatureInfoContributor(mockEnv);
@@ -132,6 +134,31 @@ class ModuleFeatureInfoContributorTest {
     }
 
     @Test
+    void testThePolicySuggestionIsReportedOnlyWithTheSandboxAndItsOwnOptIn() {
+        for (String key : modulePropertyNames) {
+            mockProperty(key, false);
+        }
+        mockProperty(Constants.HYPERION_EXERCISE_GENERATION_ENABLED_PROPERTY_NAME, false);
+        mockProperty(Constants.SANDBOX_POLICY_SUGGESTION_ENABLED_PROPERTY_NAME, true);
+        when(mockEnv.acceptsProfiles(any(Profiles.class))).thenReturn(true);
+
+        Info.Builder withoutSandbox = new Info.Builder();
+        new ModuleFeatureInfoContributor(mockEnv).contribute(withoutSandbox);
+        assertThat((List<?>) withoutSandbox.build().get(ACTIVE_MODULE_FEATURES)).isEmpty();
+
+        mockProperty(Constants.SANDBOX_ENABLED_PROPERTY_NAME, true);
+        Info.Builder withSandbox = new Info.Builder();
+        new ModuleFeatureInfoContributor(mockEnv).contribute(withSandbox);
+        assertThat(((List<?>) withSandbox.build().get(ACTIVE_MODULE_FEATURES)).stream().map(Object::toString)).containsExactlyInAnyOrder(Constants.MODULE_FEATURE_SANDBOX,
+                Constants.MODULE_FEATURE_SANDBOX_POLICY_SUGGESTION);
+
+        mockProperty(Constants.SANDBOX_POLICY_SUGGESTION_ENABLED_PROPERTY_NAME, false);
+        Info.Builder withoutOptIn = new Info.Builder();
+        new ModuleFeatureInfoContributor(mockEnv).contribute(withoutOptIn);
+        assertThat(((List<?>) withoutOptIn.build().get(ACTIVE_MODULE_FEATURES)).stream().map(Object::toString)).containsExactly(Constants.MODULE_FEATURE_SANDBOX);
+    }
+
+    @Test
     void testGenerationReportsAiWorkerWithoutSeparateOptIn() {
         for (String key : modulePropertyNames) {
             mockProperty(key, false);
@@ -153,6 +180,7 @@ class ModuleFeatureInfoContributorTest {
         }
         mockProperty(Constants.PASSKEY_REQUIRE_FOR_ADMINISTRATOR_FEATURES_PROPERTY_NAME, passkeyAdminRequired);
         mockProperty(Constants.HYPERION_EXERCISE_GENERATION_ENABLED_PROPERTY_NAME, propertyEnabled);
+        mockProperty(Constants.SANDBOX_POLICY_SUGGESTION_ENABLED_PROPERTY_NAME, propertyEnabled);
         when(mockEnv.acceptsProfiles(any(Profiles.class))).thenReturn(propertyEnabled);
 
         ModuleFeatureInfoContributor contributor = new ModuleFeatureInfoContributor(mockEnv);
