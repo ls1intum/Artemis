@@ -155,6 +155,12 @@ public final class PolicySuggestionAnswers {
         if (separator < 0) {
             // A test class whose tests all lie in nested classes, e.g. jqwik groups, lists no test case of its own but is assigned as a whole.
             boolean noneAssignable = !testClass.testCases().isEmpty() && assignableCases(testClass).isEmpty();
+            if (noneAssignable && testClass.nestedTests()) {
+                // The policy of the class annotation, which the nested tests use, is no entry of a policy, since the own test methods all run without the
+                // sandbox, so it cannot be changed with what the nested tests have.
+                return Optional.of("The test class " + entry + " runs its own test methods without the sandbox, and its tests in nested classes, e.g. jqwik groups, "
+                        + "use the policy of its class annotation, which cannot be changed here. Change that policy in the policy editor.");
+            }
             return noneAssignable ? Optional.of("The test class " + entry + " has no test case that can use a policy.") : Optional.empty();
         }
         String testCase = entry.substring(separator + 1);

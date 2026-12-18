@@ -185,7 +185,11 @@ public final class PolicySuggestionChanges {
                 testCases.forEach(testCase -> moved.put(testCase, paths.get(group)));
             }
         });
-        Map<String, List<String>> entries = entriesAfter(assignments, moved);
+        List<String> splitProblems = new ArrayList<>();
+        Map<String, List<String>> entries = entriesAfter(assignments, moved, splitProblems);
+        if (!splitProblems.isEmpty()) {
+            return new Built(null, Map.of(), List.of(), List.copyOf(splitProblems));
+        }
         List<SandboxPolicyChangeDTO.PolicyChangeDTO> changed = new ArrayList<>();
         List<AssignmentChange> assignmentChanges = new ArrayList<>();
         for (SandboxPoliciesDTO.PolicyDTO policy : policies.policies()) {
@@ -435,10 +439,11 @@ public final class PolicySuggestionChanges {
      * The tests each policy lists after the test cases moved. Only the classes with a moved test case are listed anew: a class that was assigned as a whole
      * and moves as a whole stays one entry, so that test cases added to it later use its policy, and every other class is listed by its test cases.
      *
-     * @param moved the new policy of each moved test case
+     * @param moved    the new policy of each moved test case
+     * @param problems takes the classes that cannot be listed anew without a loss, e.g. one with tests in nested classes whose test methods split
      * @return the entries by the path of their policy, for every policy whose entries change and for the new ones
      */
-    private static Map<String, List<String>> entriesAfter(Assignments assignments, Map<String, String> moved) {
+    private static Map<String, List<String>> entriesAfter(Assignments assignments, Map<String, String> moved, List<String> problems) {
         Set<String> affected = new LinkedHashSet<>();
         moved.keySet().forEach(testCase -> affected.add(PolicyAssignments.testClassOf(testCase)));
         Map<String, List<String>> entries = new LinkedHashMap<>();
@@ -457,11 +462,20 @@ public final class PolicySuggestionChanges {
                 }
             }
             Set<String> distinct = new HashSet<>(pathsAfter.values());
-            // A class whose test methods a subclass runs keeps their annotations only as a whole, also if it named no policy file before.
+            // A class whose test methods a subclass runs keeps their annotations only as a whole, also if it named no policy file before, and so does one with
+            // tests in nested classes, which use the policy of the class annotation.
             SandboxTestStructureDTO.TestClassDTO structure = assignments.classes.get(testClass);
             boolean runBySubclasses = structure != null && !structure.subclassCases().isEmpty();
-            boolean wholeClass = (assignments.pathsByEntry.containsKey(testClass) || runBySubclasses) && distinct.size() == 1
+            boolean nestedTests = structure != null && structure.nestedTests();
+            boolean wholeClass = (assignments.pathsByEntry.containsKey(testClass) || runBySubclasses || nestedTests) && distinct.size() == 1
                     && pathsAfter.size() == assignments.testCasesOf(testClass).size();
+            if (!wholeClass && nestedTests) {
+                // Test methods with policies of their own leave the class annotation without a policy, which the tests in nested classes would lose.
+                problems.add("The test class " + testClass + " has tests in nested classes, e.g. jqwik groups, which use the policy of its class annotation, and its test "
+                        + "methods would end up with different policies, so it cannot be changed without taking that policy from the nested tests. Name the test class "
+                        + "as a whole, with what all of its tests need.");
+                continue;
+            }
             if (wholeClass) {
                 entries.computeIfAbsent(distinct.iterator().next(), _ -> new ArrayList<>()).add(testClass);
             }

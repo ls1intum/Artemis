@@ -286,6 +286,87 @@ class PolicySuggestionChangesTest {
         assertThat(after).contains("@de.tum.cit.ase.ares.api.Policy(value = \"SecurityPolicy.yaml\")\nclass GroupedTest {").doesNotContain("SecurityPolicy2.yaml");
     }
 
+    /**
+     * @param classPolicy the value of the class annotation; null for an annotation without a policy file
+     * @param methods     the test methods of the class itself, before its jqwik group
+     * @return the source of de.example.GroupedTest, whose group Merging has a test as well
+     */
+    private static String groupedTestClass(@Nullable String classPolicy, String methods) {
+        return """
+                package de.example;
+
+                import net.jqwik.api.Group;
+                import net.jqwik.api.Property;
+
+                @de.tum.cit.ase.ares.api.jupiter.Public
+                @de.tum.cit.ase.ares.api.Policy%s
+                class GroupedTest {
+                %s
+                    @Group
+                    class Merging {
+
+                        @Property
+                        void merges() {
+                        }
+                    }
+                }
+                """.formatted(classPolicy == null ? "" : "(value = \"" + classPolicy + "\")", methods);
+    }
+
+    private static String property(String name, @Nullable String policyPath) {
+        String annotation = policyPath == null ? "" : "\n    @de.tum.cit.ase.ares.api.Policy(value = \"" + policyPath + "\")";
+        return annotation + "\n    @Property\n    void " + name + "() {\n    }\n";
+    }
+
+    @Test
+    void refusesToSplitTheTestMethodsOfAClassWithTestsInNestedGroups() {
+        String groupedTest = "de.example.GroupedTest";
+        files.put("build.gradle", BUILD_FILE);
+        // The class annotation gives SecurityPolicy.yaml, which SortingTest uses as well, to first and the group; second has a policy of its own.
+        files.put(POLICY_PATH, policy(SORTING_TEST, groupedTest));
+        files.put("Other.yaml", policy(groupedTest));
+        files.put(SORTING_SOURCE, testClass("SortingTest", POLICY_PATH, testMethod("sorts")));
+        files.put("test/de/example/GroupedTest.java", groupedTestClass(POLICY_PATH, property("first", null) + property("second", "Other.yaml")));
+
+        PolicySuggestionChanges.Built built = build(needs(groupedTest + "#first", READ_INPUT));
+
+        // first and second would get policies of their own, which would leave the class annotation, and with it the group, without a policy.
+        assertThat(built.change()).isNull();
+        assertThat(built.problems()).singleElement().asString().contains(groupedTest, "nested classes");
+    }
+
+    @Test
+    void assignsAClassWithTestsInNestedGroupsWhoseAnnotationNamesNoPolicyAsAWhole() {
+        String groupedTest = "de.example.GroupedTest";
+        String groupedSource = "test/de/example/GroupedTest.java";
+        files.put("build.gradle", BUILD_FILE);
+        files.put(POLICY_PATH, policy(SORTING_TEST));
+        files.put(SORTING_SOURCE, testClass("SortingTest", POLICY_PATH, testMethod("sorts")));
+        files.put(groupedSource, groupedTestClass(null, property("first", null) + property("second", null)));
+
+        PolicySuggestionChanges.Built built = build(needs(groupedTest, READ_INPUT));
+
+        assertThat(built.problems()).isEmpty();
+        assertThat(assignmentsAfter(built.change())).containsEntry(groupedTest, "SecurityPolicy2.yaml").doesNotContainKeys(groupedTest + "#first", groupedTest + "#second");
+        // The class annotation gives the new policy to the group as well.
+        String after = PolicyChanges.rewrittenTestClasses(javaSources(), built.change()).stream().filter(file -> file.path().equals(groupedSource)).findFirst().orElseThrow()
+                .after();
+        assertThat(after).contains("@de.tum.cit.ase.ares.api.Policy(value = \"SecurityPolicy2.yaml\")\nclass GroupedTest {");
+    }
+
+    @Test
+    void namesWhyAClassWhoseOwnTestMethodsRunWithoutTheSandboxCannotChangeThePolicyOfItsNestedGroups() {
+        String groupedTest = "de.example.GroupedTest";
+        files.put("build.gradle", BUILD_FILE);
+        files.put(POLICY_PATH, policy(groupedTest));
+        files.put("test/de/example/GroupedTest.java", groupedTestClass(POLICY_PATH,
+                "\n    @de.tum.cit.ase.ares.api.Policy(value = \"SecurityPolicy.yaml\", activated = false)\n    @Property\n    void first() {\n    }\n"));
+        TestPermissions grouped = needs(groupedTest, READ_INPUT);
+
+        assertThat(PolicySuggestionAnswers.check(new PolicySuggestionAnswer(List.of(grouped), List.of()), PolicyAssignments.testStructure(javaSources())).problems())
+                .singleElement().asString().contains("runs its own test methods without the sandbox", "nested classes");
+    }
+
     @Test
     void changesThePolicyItselfIfAllOfItsTestsNeedTheSame() {
         oneClassWithTwoTestCases();
