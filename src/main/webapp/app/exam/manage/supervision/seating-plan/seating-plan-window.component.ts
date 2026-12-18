@@ -215,8 +215,9 @@ export class SeatingPlanWindowComponent {
     /**
      * Fetches the plan silently, so only the inline projector state reports a failure.
      *
-     * After a reconnect the plan is already on screen, and a failure that may pass keeps it there, as a background
-     * refresh does. Only a refused access, a removed room or a conflict replaces it.
+     * After a reconnect the plan is already on screen. An answer then goes through the same in-place update as a
+     * background refresh, so an unchanged plan keeps the countdown, and a failure that may pass keeps the plan. Only a
+     * refused access, a removed room or a conflict replaces it.
      */
     private load(): void {
         if (this.courseId === undefined || this.examId === undefined || this.roomId === undefined) {
@@ -232,7 +233,11 @@ export class SeatingPlanWindowComponent {
             })
             .subscribe({
                 next: (plan) => {
-                    this.applyPlan(plan);
+                    if (this.plan() === undefined) {
+                        this.applyPlan(plan);
+                    } else {
+                        this.updatePlan(plan);
+                    }
                     this.loading.set(false);
                 },
                 error: (error: HttpErrorResponse) => {
@@ -251,10 +256,8 @@ export class SeatingPlanWindowComponent {
     }
 
     /**
-     * Replaces the plan and keeps the current page inside the new page count.
-     *
-     * The page index only moves through {@link nextPage}; a delta of zero keeps a still-valid page and wraps an
-     * invalid one back into range. This is what clamps the page after a reconnect has changed the plan.
+     * Shows a plan while none is on screen and starts its countdown from zero, through {@link nextPage} with a delta
+     * of zero. A plan that replaces a shown one goes through {@link updatePlan} instead.
      */
     private applyPlan(plan: ExamSupervisionSeatingPlan): void {
         this.plan.set(plan);
@@ -282,13 +285,12 @@ export class SeatingPlanWindowComponent {
             })
             .subscribe({
                 next: (plan) => {
-                    const current = this.plan();
-                    if (current === undefined || plansEqual(current, plan)) {
-                        return;
+                    if (this.plan() !== undefined) {
+                        this.updatePlan(plan);
+                    } else if (this.error() === 'roomNotFound') {
+                        this.error.set(undefined);
+                        this.applyPlan(plan);
                     }
-                    this.plan.set(plan);
-                    this.pages.set(paginate(plan.entries ?? []));
-                    this.clampPage();
                 },
                 error: (error: HttpErrorResponse) => {
                     if (isTerminal(error.status)) {
@@ -296,6 +298,17 @@ export class SeatingPlanWindowComponent {
                     }
                 },
             });
+    }
+
+    /** Shows a plan only if an entry changed, keeping the page where possible and the countdown running. */
+    private updatePlan(plan: ExamSupervisionSeatingPlan): void {
+        const current = this.plan();
+        if (current !== undefined && plansEqual(current, plan)) {
+            return;
+        }
+        this.plan.set(plan);
+        this.pages.set(paginate(plan.entries ?? []));
+        this.clampPage();
     }
 
     /** Moves the page index back into range after the plan shrank, without touching the countdown. */
@@ -333,7 +346,9 @@ export class SeatingPlanWindowComponent {
      *
      * At most one page turns per tick. The elapsed time is discarded when a page turns, and a hidden tab adds no
      * time because its ticks are ignored. A visible window with a plan refreshes it every {@link REFRESH_MS}; hidden
-     * tabs and already running requests do not start another request.
+     * tabs and already running requests do not start another request. A window that found its room missing keeps
+     * checking too, because a new distribution removes the room assignments before it saves the new ones, so the room
+     * can come back under the same id.
      */
     private tick(): void {
         const now = Date.now();
@@ -347,7 +362,8 @@ export class SeatingPlanWindowComponent {
                 }
             }
             const requestRunning = this.request !== undefined && !this.request.closed;
-            if (!requestRunning && this.plan() !== undefined && now - this.lastRefresh >= REFRESH_MS) {
+            const checking = this.plan() !== undefined || this.error() === 'roomNotFound';
+            if (!requestRunning && checking && now - this.lastRefresh >= REFRESH_MS) {
                 this.refresh();
             }
         }

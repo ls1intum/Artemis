@@ -571,6 +571,37 @@ describe('SeatingPlanWindowComponent', () => {
         expect(api.getSeatingPlan).toHaveBeenCalledTimes(1);
     });
 
+    it('should keep the countdown when the refetch after a reconnect returns the same plan', async () => {
+        api.getSeatingPlan.mockReturnValue(of(planOf(230)));
+        await createComponent();
+        await vi.advanceTimersByTimeAsync(10_000);
+        connectionState.next(new ConnectionState(false, true));
+        fixture!.detectChanges();
+        expect(progressValue()).toBe(50);
+
+        connectionState.next(new ConnectionState(true, true));
+        fixture!.detectChanges();
+
+        expect(api.getSeatingPlan).toHaveBeenCalledTimes(2);
+        expect(progressValue()).toBe(50);
+    });
+
+    it('should keep checking a room that was missing and show its plan once the room is back', async () => {
+        await createComponent();
+        api.getSeatingPlan.mockReturnValue(throwError(() => new HttpErrorResponse({ status: 404 })));
+        await vi.advanceTimersByTimeAsync(15_250);
+        fixture!.detectChanges();
+        expect(text('seating-plan-error')).toContain('This room is not part of the exam.');
+
+        api.getSeatingPlan.mockReturnValue(of(planOf(1)));
+        await vi.advanceTimersByTimeAsync(15_000);
+        fixture!.detectChanges();
+
+        expect(api.getSeatingPlan).toHaveBeenCalledTimes(3);
+        expect(query('seating-plan-error')).toBeNull();
+        expect(fixture!.debugElement.queryAll(By.css('[data-testid="seating-plan-row"]'))).toHaveLength(1);
+    });
+
     it('should clamp the page to the last page when a refetch returns fewer pages', async () => {
         api.getSeatingPlan.mockReturnValue(of(planOf(576)));
         await createComponent();
