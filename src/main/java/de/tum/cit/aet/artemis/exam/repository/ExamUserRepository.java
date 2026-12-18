@@ -28,6 +28,7 @@ import de.tum.cit.aet.artemis.course.domain.Course;
 import de.tum.cit.aet.artemis.exam.config.ExamEnabled;
 import de.tum.cit.aet.artemis.exam.domain.ExamUser;
 import de.tum.cit.aet.artemis.exam.dto.ExamUserAttendanceCheckDTO;
+import de.tum.cit.aet.artemis.exam.dto.supervision.ExamSupervisionStudentLocationDTO;
 
 @Conditional(ExamEnabled.class)
 @Lazy
@@ -103,6 +104,67 @@ public interface ExamUserRepository extends ArtemisJpaRepository<ExamUser, Long>
             WHERE eu.exam.id = :examId
             """)
     Set<Long> findUserIdsByExamId(@Param("examId") long examId);
+
+    /**
+     * Gets the identifiers and the planned and actual room and seat of every student registered for an exam, without loading the entities.
+     *
+     * @param examId the exam to query for
+     * @return one location per registered student
+     */
+    @Query("""
+            SELECT new de.tum.cit.aet.artemis.exam.dto.supervision.ExamSupervisionStudentLocationDTO(
+                u.login,
+                u.firstName,
+                u.lastName,
+                u.registrationNumber,
+                eu.plannedRoom,
+                eu.plannedSeat,
+                eu.actualRoom,
+                eu.actualSeat
+            )
+            FROM ExamUser eu
+                JOIN eu.user u
+            WHERE eu.exam.id = :examId
+            """)
+    List<ExamSupervisionStudentLocationDTO> findSupervisionLocationsByExamId(@Param("examId") long examId);
+
+    /**
+     * Gets the identifiers and the planned and actual room and seat of the students whose effective room of an exam has the given key, without loading the entities.
+     * A student sits in the actual room once both the actual room and the actual seat are set, and in the planned room otherwise. Room numbers are compared trimmed and
+     * lowercase, matching {@code ExamSupervisionService}.
+     *
+     * @param examId  the exam to query for
+     * @param roomKey the trimmed, lowercased room number
+     * @return one location per student whose effective room has that key
+     */
+    @Query("""
+            SELECT new de.tum.cit.aet.artemis.exam.dto.supervision.ExamSupervisionStudentLocationDTO(
+                u.login,
+                u.firstName,
+                u.lastName,
+                u.registrationNumber,
+                eu.plannedRoom,
+                eu.plannedSeat,
+                eu.actualRoom,
+                eu.actualSeat
+            )
+            FROM ExamUser eu
+                JOIN eu.user u
+            WHERE eu.exam.id = :examId
+                AND (
+                    (
+                        eu.actualRoom IS NOT NULL AND TRIM(eu.actualRoom) <> ''
+                        AND eu.actualSeat IS NOT NULL AND TRIM(eu.actualSeat) <> ''
+                        AND LOWER(TRIM(eu.actualRoom)) = :roomKey
+                    )
+                    OR (
+                        (eu.actualRoom IS NULL OR TRIM(eu.actualRoom) = ''
+                            OR eu.actualSeat IS NULL OR TRIM(eu.actualSeat) = '')
+                        AND LOWER(TRIM(eu.plannedRoom)) = :roomKey
+                    )
+                )
+            """)
+    List<ExamSupervisionStudentLocationDTO> findSupervisionLocationsByExamIdAndRoomKey(@Param("examId") long examId, @Param("roomKey") String roomKey);
 
     List<ExamUser> findAllByUserId(long userId);
 
