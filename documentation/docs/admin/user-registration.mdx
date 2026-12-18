@@ -93,8 +93,8 @@ directory cannot be resolved, since Artemis has nothing else to look the person 
 An account is created unactivated **only when its own owner is expected to activate it**, which means the
 account must be **internal**. The activation key is redeemable only through `GET /activate`, so an
 externally managed account — which authenticates with its identity provider — is never sent an
-activation mail and cannot redeem a key. Creating one unactivated therefore yields an account that
-*nothing* can ever activate, so an account in this state cannot authenticate at all.
+activation mail and cannot redeem a key. Creating one unactivated therefore yields an account that its
+owner can never activate: it cannot authenticate until an administrator activates it.
 
 :::note
 `GET /activate` and the mail carrying the key are both gated behind
