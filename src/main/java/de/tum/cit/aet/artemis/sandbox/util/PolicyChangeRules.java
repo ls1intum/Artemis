@@ -106,6 +106,7 @@ public final class PolicyChangeRules {
      * Refuses a permission entry that grants nothing and that the policy did not have before, see {@link PolicyDocuments#newEntriesWithoutPermission}.
      *
      * @param path            the validated path of the policy
+     * @param document        the policy as the change writes it
      * @param previousContent the content of the policy before the change; null for a new one or one that cannot be read
      */
     public static void requireNoNewEntriesWithoutPermission(String path, SandboxPolicyDocumentDTO document, @Nullable String previousContent) {
