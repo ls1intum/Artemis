@@ -8,6 +8,7 @@ import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;
+import java.lang.management.ManagementFactory;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -131,6 +132,40 @@ class TestRepositoryCheckoutTest {
 
         assertThat(changed).isEqualTo(1);
         assertThat(Files.readString(root.resolve("test/de/example/SortingTest.java"))).contains("void m0(){}").doesNotContain("@Policy@Test");
+    }
+
+    @Test
+    @Timeout(value = 20, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
+    void looksUpManyDistinctMemberTypesByTheirSimpleNamesInLittleMemory() {
+        // Each method names another member type by its simple name, so whether a declared type shadows the name is looked up for 6,000 names; each lookup
+        // keeps the scopes of its name, not a mark for every offset of the source.
+        int count = 6_000;
+        StringBuilder test = new StringBuilder("""
+                package de.example;
+
+                import org.junit.jupiter.api.Test;
+
+                import de.tum.cit.ase.ares.api.Policy;
+
+                @de.tum.cit.ase.ares.api.jupiter.Public
+                @Policy(value = "SecurityPolicy.yaml")
+                class SortingTest {
+                """);
+        for (int i = 0; i < count; i++) {
+            test.append("static class V").append(i).append("{}\n");
+            test.append("@Policy(activated=false)@Test void m").append(i).append("(V").append(i).append(" v){}\n");
+        }
+        test.append("}\n");
+        assertThat((long) test.length()).isLessThan(TestRepositoryFiles.MAX_SOURCE_SIZE);
+        var threads = (com.sun.management.ThreadMXBean) ManagementFactory.getThreadMXBean();
+        long allocatedBefore = threads.getCurrentThreadAllocatedBytes();
+
+        Map<String, Boolean> states = TestRepositoryFiles.annotationStates(Map.of("test/de/example/SortingTest.java", test.toString()));
+
+        assertThat(states).hasSize(count + 1).containsValue(false);
+        assertThat(states.keySet()).anyMatch(key -> key.contains("m5999(") && key.contains("de.example.SortingTest.V5999"));
+        // A mark for every offset of the source for each name would take more than a gigabyte.
+        assertThat(threads.getCurrentThreadAllocatedBytes() - allocatedBefore).isLessThan(1024L * 1024 * 1024);
     }
 
     @Test
@@ -368,6 +403,49 @@ class TestRepositoryCheckoutTest {
 
         // Value is another type after the change, so the method is another one, which keeps the active annotation it has.
         assertThat(switchOffAndOnAround("Holder.Outer.Value", () -> writeSource("test/de/example/Holder.java", holder.formatted("Right")))).isFalse();
+    }
+
+    @Test
+    void aNameAWildcardImportOfAMemberTypeProvidesDependsOnTheSupertypesOfThatMemberType() throws IOException {
+        // The static import provides Value of Holder.Outer, which Outer inherits from First or from Second.
+        String parent = "package de.example;\n\nclass %s {\n    public static class Value {\n    }\n}\n";
+        writeSource("test/de/example/First.java", parent.formatted("First"));
+        writeSource("test/de/example/Second.java", parent.formatted("Second"));
+        String holder = "package de.example;\n\nclass Holder {\n    static class Outer extends %s {\n    }\n}\n";
+        writeSource("test/de/example/Holder.java", holder.formatted("First"));
+        String test = """
+                package de.example;
+
+                import static de.example.Holder.Outer.*;
+
+                import org.junit.jupiter.api.Test;
+
+                import de.tum.cit.ase.ares.api.Policy;
+
+                @de.tum.cit.ase.ares.api.jupiter.Public
+                @Policy(value = "SecurityPolicy.yaml")
+                class SortingTest {
+                    %s
+                    @Test
+                    void sorts(Value value) {
+                    }
+                }
+                """;
+        writeSource("test/de/example/SortingTest.java", test.formatted("@Policy(activated = false)"));
+        Map<String, String> sources = new HashMap<>();
+        try (var files = Files.walk(root.resolve("test"))) {
+            for (Path file : files.filter(path -> path.toString().endsWith(".java")).toList()) {
+                sources.put(root.relativize(file).toString().replace('\\', '/'), Files.readString(file));
+            }
+        }
+        Map<String, Boolean> states = TestRepositoryFiles.annotationStates(sources);
+        writeSource("test/de/example/Holder.java", holder.formatted("Second"));
+        writeSource("test/de/example/SortingTest.java", test.formatted("@Policy"));
+
+        TestRepositoryCheckout.setPolicyAnnotationsActive(root, (testClass, method) -> states.getOrDefault(TestRepositoryFiles.annotationKey(testClass, method), true));
+
+        // Value is another type after the change, so the method is another one, which keeps the active annotation it has.
+        assertThat(Files.readString(root.resolve("test/de/example/SortingTest.java"))).doesNotContain("activated = false");
     }
 
     @Test
