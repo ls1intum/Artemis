@@ -116,6 +116,9 @@ class AdminFeatureUsageResourceTest extends AbstractSpringIntegrationIndependent
         bucket(variantJobsProbe, today, Role.EDITOR, 400, 0, 400, 5);
         bucket(variantJobsProbe, today.minusDays(1), Role.EDITOR, 300, 1, 300, 5);
         bucket(faqList, today, Role.STUDENT, 20, 0, 200, 15);
+        // the window right before the 7 day one: 7 days back from the day before its first day, so these two fall into it
+        bucket(faqList, today.minusDays(8), Role.STUDENT, 7, 0, 70, 12);
+        bucket(faqList, today.minusDays(9), Role.INSTRUCTOR, 5, 0, 50, 12);
     }
 
     private TrackedFeature save(FeatureKind kind, String module, String identifier, UserFeature feature, FeatureInteraction interaction, Instant registeredAt) {
@@ -165,6 +168,49 @@ class AdminFeatureUsageResourceTest extends AbstractSpringIntegrationIndependent
         assertThat(editor.noActions()).isFalse();
         assertThat(editor.lastUsedDay()).isEqualTo(LocalDate.now(ZoneOffset.UTC));
         assertThat(editor.lastActionDay()).isEqualTo(LocalDate.now(ZoneOffset.UTC));
+    }
+
+    @Test
+    @WithMockUser(username = "admin", roles = "ADMIN")
+    void shouldCompareEveryFeatureWithTheEquallyLongWindowBefore() throws Exception {
+        var overview = getOverview(7);
+        var faq = featureOf(overview, UserFeature.FAQ);
+
+        assertThat(faq.useCount()).isEqualTo(20);
+        assertThat(faq.previousUseCount()).isEqualTo(12);
+        // a feature without use in the earlier window has nothing to compare against, and the old bucket of the editor lies two windows back
+        assertThat(featureOf(overview, UserFeature.PROGRAMMING_ONLINE_EDITOR).previousUseCount()).isZero();
+        assertThat(overview.previousUseCount()).isEqualTo(12);
+        assertThat(overview.previousUsedFeatures()).isEqualTo(1);
+        // the 30 day window reaches back to day 59, so the same buckets are now part of the window itself
+        assertThat(featureOf(getOverview(30), UserFeature.FAQ).previousUseCount()).isZero();
+    }
+
+    @Test
+    @WithMockUser(username = "admin", roles = "ADMIN")
+    void shouldCompareOnlyTheCallsOfTheRequestedRole() throws Exception {
+        var overview = getOverview(7, Role.STUDENT);
+
+        assertThat(featureOf(overview, UserFeature.FAQ).previousUseCount()).isEqualTo(7);
+        assertThat(overview.previousUseCount()).isEqualTo(7);
+    }
+
+    @Test
+    @WithMockUser(username = "admin", roles = "ADMIN")
+    void shouldCondenseTheUseOfAFeatureIntoOneSlicePerDayOfAShortWindow() throws Exception {
+        var overview = getOverview(7);
+
+        // clone three days before the commits of two days ago and today; oldest slice first
+        assertThat(featureOf(overview, UserFeature.PROGRAMMING_ONLINE_EDITOR).trend()).containsExactly(0L, 0L, 3L, 0L, 5L, 0L, 10L);
+        assertThat(featureOf(overview, UserFeature.FAQ).trend()).containsExactly(0L, 0L, 0L, 0L, 0L, 0L, 20L);
+        // the probe is automatic, so it draws no line, and neither does a feature nobody used
+        assertThat(featureOf(overview, UserFeature.HYPERION_VARIANT_GENERATION).trend()).isNullOrEmpty();
+        assertThat(featureOf(overview, UserFeature.DEIMOS).trend()).isNullOrEmpty();
+        // the headline chart adds up to the headline, in the window and in the one before, slice for slice
+        assertThat(overview.useTrend()).hasSize(7).endsWith(30L);
+        assertThat(overview.useTrend().stream().mapToLong(Long::longValue).sum()).isEqualTo(overview.actionCount() + overview.viewCount());
+        assertThat(overview.previousUseTrend()).containsExactly(0L, 0L, 0L, 0L, 5L, 7L, 0L);
+        assertThat(overview.previousUseTrend().stream().mapToLong(Long::longValue).sum()).isEqualTo(overview.previousUseCount());
     }
 
     /**

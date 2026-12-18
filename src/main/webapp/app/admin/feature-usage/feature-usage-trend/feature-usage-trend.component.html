@@ -1,0 +1,19 @@
+@if (chartData(); as chart) {
+    <div style="height: 220px" data-testid="feature-trend-chart">
+        <tumaet-ui-line-chart
+            [labels]="chart.labels"
+            [series]="chart.series"
+            [config]="chartConfig"
+            [ariaLabel]="'artemisApp.featureUsage.trendTitle' | artemisTranslate"
+            style="height: 100%"
+        />
+    </div>
+} @else if (trend.error()) {
+    <tumaet-ui-message severity="error" data-testid="feature-trend-error">
+        <span jhiTranslate="artemisApp.featureUsage.trendFailed"></span>
+    </tumaet-ui-message>
+} @else {
+    <div class="flex justify-center py-4" data-testid="feature-trend-loading">
+        <fa-icon [icon]="faSpinner" animation="spin" size="2x" />
+    </div>
+}
