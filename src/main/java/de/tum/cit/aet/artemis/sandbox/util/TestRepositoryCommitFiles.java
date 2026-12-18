@@ -76,19 +76,6 @@ public final class TestRepositoryCommitFiles {
     }
 
     /**
-     * Like {@link TestRepositoryCheckout#detectBuildTool(java.nio.file.Path)}, for a commit.
-     *
-     * @param repository the exercise-tests repository
-     * @param tree       the tree of the commit
-     * @return the build tool of the commit, if it has a Gradle or Maven build file that pins an Ares version
-     * @throws IOException if the build files cannot be read
-     */
-    public static Optional<BuildTool> detectBuildTool(Repository repository, RevTree tree) throws IOException {
-        BuildFiles buildFiles = buildFiles(repository, tree);
-        return TestRepositoryFiles.detectBuildTool(buildFiles.gradleBuild(), buildFiles.mavenPom());
-    }
-
-    /**
      * @return the places that pin the Ares version in the build file of the commit that pins it; empty if no build file pins one
      */
     static Optional<AresPins> aresPins(Repository repository, RevTree tree) throws IOException {
