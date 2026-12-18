@@ -273,17 +273,51 @@ final class AresPolicyAnnotations {
 
     private static String render(Annotation annotation, boolean active) {
         Map<String, Argument> arguments = new LinkedHashMap<>(annotation.arguments());
-        if (active) {
-            arguments.remove(ACTIVATED_ARGUMENT);
-        }
-        else {
-            arguments = withDeactivationFlag(arguments);
-        }
+        Argument removed = active ? arguments.get(ACTIVATED_ARGUMENT) : null;
+        String keptComment = removed == null ? "" : commentBeforeName(removed.text()).strip();
+        arguments = active ? withoutActivationFlag(arguments, keptComment) : withDeactivationFlag(arguments);
         if (arguments.isEmpty()) {
             // A comment before the argument list stays, and so do its parentheses, because a line comment would otherwise swallow the code after them.
+            if (!keptComment.isEmpty()) {
+                // Inside the empty argument list, the comment would be lost on the next change, so it stands before the list.
+                String before = annotation.beforeArguments().isBlank() ? "" : annotation.beforeArguments();
+                return annotation.name() + before + " " + keptComment + "\n()";
+            }
             return annotation.beforeArguments().isBlank() ? annotation.name() : annotation.name() + annotation.beforeArguments() + "()";
         }
         return annotation.name() + annotation.beforeArguments() + "(" + renderArguments(List.copyOf(arguments.values())) + ")";
+    }
+
+    /**
+     * @param keptComment the comments before the name of the removed activated argument, e.g. {@code // keep value comment} of
+     *                        {@code value = "SecurityPolicy.yaml", // keep value comment\n activated = true}; they belong to the argument before it, which
+     *                        an instructor wrote them behind, so they stay there; empty if there are none
+     * @return the arguments without the activated argument, with its comments at the end of the argument before it or, if it came first, at the start of
+     *         the argument after it
+     */
+    private static Map<String, Argument> withoutActivationFlag(Map<String, Argument> arguments, String keptComment) {
+        List<String> names = List.copyOf(arguments.keySet());
+        int position = names.indexOf(ACTIVATED_ARGUMENT);
+        if (position < 0) {
+            return arguments;
+        }
+        Map<String, Argument> without = new LinkedHashMap<>(arguments);
+        without.remove(ACTIVATED_ARGUMENT);
+        if (keptComment.isEmpty() || without.isEmpty()) {
+            return without;
+        }
+        if (position > 0) {
+            String before = names.get(position - 1);
+            Argument previous = without.get(before);
+            String lineComment = previous.lineComment() == null ? keptComment : previous.lineComment() + "\n" + keptComment;
+            without.put(before, new Argument(previous.named(), previous.text(), previous.expression(), lineComment));
+        }
+        else {
+            String after = names.get(1);
+            Argument next = without.get(after);
+            without.put(after, new Argument(next.named(), keptComment + "\n" + next.text(), next.expression(), next.lineComment()));
+        }
+        return without;
     }
 
     /**
@@ -466,18 +500,18 @@ final class AresPolicyAnnotations {
         String withoutComments = sources.withoutComments();
         int codeEnd = lastNonWhitespace(withoutComments, from, to);
         if (codeEnd == from) {
-            // Only whitespace and comments, e.g. after a trailing comma.
+            // Only whitespace and comments, e.g. after a trailing comma; the comments stay behind the argument before them.
+            keepBehindLastArgument(arguments, original.substring(from, to).strip());
             return;
         }
         int textEnd = lastNonWhitespace(original, from, to);
         int lineComment = lineCommentStart(original.substring(codeEnd, textEnd));
         String trailingComment = null;
         if (lineComment >= 0) {
-            // Only the line comment itself is kept, without anything after it on later lines.
+            // The line comment and every comment after it on later lines, which only a line break may follow.
             int commentStart = codeEnd + lineComment;
-            int lineEnd = original.indexOf('\n', commentStart);
-            trailingComment = original.substring(commentStart, lineEnd < 0 || lineEnd > textEnd ? textEnd : lineEnd).stripTrailing();
-            textEnd = lastNonWhitespace(original, from, codeEnd + lineComment);
+            trailingComment = original.substring(commentStart, textEnd).stripTrailing();
+            textEnd = lastNonWhitespace(original, from, commentStart);
         }
         String text = original.substring(skipWhitespace(original, from), textEnd);
         Matcher named = NAMED_ARGUMENT.matcher(sources.masked().substring(from, to));
@@ -488,6 +522,17 @@ final class AresPolicyAnnotations {
         else {
             arguments.put(VALUE_ARGUMENT, new Argument(false, text, withoutComments.substring(from, to).strip(), trailingComment));
         }
+    }
+
+    /** Adds the comments to the end of the last argument, which a line break follows; nothing if there are no comments or no argument before them. */
+    private static void keepBehindLastArgument(Map<String, Argument> arguments, String comments) {
+        if (comments.isEmpty() || arguments.isEmpty()) {
+            return;
+        }
+        Map.Entry<String, Argument> last = List.copyOf(arguments.entrySet()).getLast();
+        Argument argument = last.getValue();
+        String lineComment = argument.lineComment() == null ? comments : argument.lineComment() + "\n" + comments;
+        arguments.put(last.getKey(), new Argument(argument.named(), argument.text(), argument.expression(), lineComment));
     }
 
     /**
