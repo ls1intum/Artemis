@@ -4,7 +4,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.catchThrowable;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
-import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.doThrow;
@@ -44,6 +43,8 @@ class PermanentUserDeletionOrderTest {
 
     private static final long USER_ID = 42L;
 
+    private static final String LOGIN = "doomed";
+
     private static final String FINGERPRINT = "fingerprint";
 
     private UserRepository userRepository;
@@ -70,7 +71,7 @@ class PermanentUserDeletionOrderTest {
 
         user = new User();
         user.setId(USER_ID);
-        user.setLogin("doomed");
+        user.setLogin(LOGIN);
         user.setActivated(true);
         user.setAuthorities(Set.of());
 
@@ -85,7 +86,7 @@ class PermanentUserDeletionOrderTest {
     }
 
     private static UserDeletionImpactDTO impact() {
-        return new UserDeletionImpactDTO(USER_ID, "doomed", false, false, true, 0, FINGERPRINT, List.of());
+        return new UserDeletionImpactDTO(USER_ID, LOGIN, false, false, true, 0, FINGERPRINT, List.of());
     }
 
     @Test
@@ -98,6 +99,7 @@ class PermanentUserDeletionOrderTest {
         // Only then does the deletion start removing what the account owns.
         order.verify(userOwnedContentDeletionService).deleteDataExports(USER_ID);
         order.verify(userOwnedContentDeletionService).deleteTeams(USER_ID);
+        order.verify(userOwnedContentDeletionService).deleteScienceData(LOGIN, USER_ID);
         order.verify(userRepository).deleteUserRow(USER_ID);
     }
 
@@ -139,6 +141,6 @@ class PermanentUserDeletionOrderTest {
         for (UserDeletionReferencePolicy policy : UserDeletionReferencePolicy.values()) {
             verify(userReferenceCleanupService, atLeastOnce()).resolve(eq(policy), eq(USER_ID));
         }
-        verify(userOwnedContentDeletionService).anonymiseScienceEvents(anyString(), eq(USER_ID));
+        verify(userOwnedContentDeletionService).deleteScienceData(LOGIN, USER_ID);
     }
 }
