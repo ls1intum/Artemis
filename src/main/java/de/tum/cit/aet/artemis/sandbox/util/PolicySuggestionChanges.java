@@ -169,6 +169,7 @@ public final class PolicySuggestionChanges {
     public static Built build(SandboxPoliciesDTO policies, SandboxTestStructureDTO structure, List<TestPermissions> tests, Predicate<String> pathTaken) {
         Assignments assignments = new Assignments(policies, structure);
         List<String> problems = new ArrayList<>();
+        addNestedTestsProblems(assignments, tests, problems);
         Map<Group, List<String>> groups = groups(assignments, needsByTestCase(assignments, tests), problems);
         if (!problems.isEmpty()) {
             return new Built(null, Map.of(), List.of(), List.copyOf(problems));
@@ -374,6 +375,34 @@ public final class PolicySuggestionChanges {
             bound.stream().map(needs::get).filter(Objects::nonNull).reduce(Access::plus).ifPresent(shared -> bound.forEach(testCase -> needs.put(testCase, shared)));
         }
         return needs;
+    }
+
+    /**
+     * A request for a test class as a whole is also one for its tests in nested classes, e.g. jqwik groups, which use the policy of its class annotation. That
+     * policy changes with the test methods of the class only where they all use it as well; where they use other policies, a request that the nested
+     * policy does not permit cannot be met here, also if the policies of the test methods permit it already.
+     *
+     * @param problems takes the classes whose nested tests would stay without what the request asks for
+     */
+    private static void addNestedTestsProblems(Assignments assignments, List<TestPermissions> tests, List<String> problems) {
+        Map<String, Access> wholeClassNeeds = new LinkedHashMap<>();
+        tests.stream().filter(test -> test.test().indexOf(PolicyAssignments.METHOD_SEPARATOR) < 0)
+                .forEach(test -> wholeClassNeeds.merge(test.test(), Access.of(documentOf("", test)), Access::plus));
+        wholeClassNeeds.forEach((testClass, need) -> {
+            SandboxTestStructureDTO.TestClassDTO structure = assignments.classes.get(testClass);
+            if (structure == null || !structure.nestedTests()) {
+                return;
+            }
+            String nestedPolicy = structure.nestedPolicyPath();
+            SandboxPoliciesDTO.PolicyDTO policy = nestedPolicy == null ? null : assignments.policy(nestedPolicy);
+            Access base = policy == null || policy.document() == null ? Access.NONE : Access.of(policy.document());
+            boolean followedByTestMethods = assignments.testCasesOf(testClass).stream().allMatch(testCase -> Objects.equals(assignments.pathOf(testCase), nestedPolicy));
+            if (!followedByTestMethods && !base.plus(need).equals(base)) {
+                problems.add("The test class " + testClass + " has tests in nested classes, e.g. jqwik groups, which use the policy "
+                        + (nestedPolicy == null ? "of its class annotation" : nestedPolicy + " of its class annotation")
+                        + ", and its test methods use other policies, so that policy cannot be changed here for what its tests need. Change it in the policy editor.");
+            }
+        });
     }
 
     /**

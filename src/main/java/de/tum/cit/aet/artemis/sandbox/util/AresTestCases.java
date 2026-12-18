@@ -858,7 +858,8 @@ final class AresTestCases {
             // Only a method the type declares itself is a test case of its own: not one of a nested type such as a jqwik group, where no @Policy may go, and
             // not one of another top-level type of the file, e.g. a helper with jqwik examples.
             if (method != null && !AresTestSources.isDeclaredInBody(type.get(), method.start(1), depth)) {
-                nested |= type.get().bodyStart() < method.start(1) && method.start(1) < type.get().bodyEnd();
+                // A local or anonymous type in a method or an initializer, e.g. a fixture of a helper, is no group whose tests run with the class.
+                nested |= type.get().bodyStart() < method.start(1) && method.start(1) < type.get().bodyEnd() && EnclosingTypes.inMemberTypes(masked, depth, method.start(1));
             }
             else if (method != null) {
                 String name = method.group(1);
