@@ -191,10 +191,60 @@ class AresPolicyAnnotationsTest {
     }
 
     @Test
-    void neverAppendsTheFlagBehindALineComment() {
-        String deactivated = AresPolicyAnnotations.setActive(source("", "@de.tum.cit.ase.ares.api.Policy(value = \"SecurityPolicy.yaml\" // policy file\n)"), false);
+    void neverAppendsTheFlagBehindALineCommentButKeepsTheComment() {
+        String original = source("", "@de.tum.cit.ase.ares.api.Policy(value = \"SecurityPolicy.yaml\" // course-specific policy\n)");
+        String deactivated = AresPolicyAnnotations.setActive(original, false);
 
-        assertThat(deactivated).contains("@de.tum.cit.ase.ares.api.Policy(value = \"SecurityPolicy.yaml\", activated = false)");
+        // The flag comes before the argument whose line comment ends the list, so the comment neither hides the flag nor gets lost.
+        assertThat(deactivated).contains("@de.tum.cit.ase.ares.api.Policy(activated = false, value = \"SecurityPolicy.yaml\" // course-specific policy\n)");
+        assertThat(AresPolicyAnnotations.find(deactivated)).singleElement().satisfies(annotation -> assertThat(annotation.isActivated()).isFalse());
+        assertThat(AresPolicyAnnotations.setActive(deactivated, true)).isEqualTo(original);
+    }
+
+    @Test
+    void replacesAnActivatedArgumentWhoseLineCommentEndsTheListInPlace() {
+        String original = source("", "@de.tum.cit.ase.ares.api.Policy(value = \"SecurityPolicy.yaml\", activated = true // checked by the course\n)");
+
+        String deactivated = AresPolicyAnnotations.setActive(original, false);
+
+        // The flag takes the place of the argument it replaces, with its comment behind it, and is the only activated argument.
+        assertThat(deactivated).contains("@de.tum.cit.ase.ares.api.Policy(value = \"SecurityPolicy.yaml\", activated = false // checked by the course\n)");
+        assertThat(AresPolicyAnnotations.find(deactivated)).singleElement().satisfies(annotation -> assertThat(annotation.isActivated()).isFalse());
+    }
+
+    @Test
+    void keepsALineCommentOfAnArgumentBeforeAnother() {
+        String original = source("", "@de.tum.cit.ase.ares.api.Policy(value = \"SecurityPolicy.yaml\", // course-specific policy\n        activated = true)");
+
+        // The comment after the separator belongs to the next argument; the separator stays before it.
+        assertThat(AresPolicyAnnotations.setActive(original, false)).contains("// course-specific policy").contains("activated = false");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = { "@de.tum.cit.ase.ares.api.Policy(value = \"SecurityPolicy.yaml\", // keep value comment\n        activated = true)",
+            "@de.tum.cit.ase.ares.api.Policy(value = \"SecurityPolicy.yaml\", /* keep value comment */ activated = true)",
+            "@de.tum.cit.ase.ares.api.Policy(value = \"SecurityPolicy.yaml\" // first comment\n, // keep value comment\n activated = true)",
+            "@de.tum.cit.ase.ares.api.Policy(// keep value comment\n activated = true, value = \"SecurityPolicy.yaml\")",
+            "@de.tum.cit.ase.ares.api.Policy(// keep value comment\n activated = true)" })
+    void keepsACommentBeforeTheActivatedArgumentWhenTheFlagIsRemoved(String annotation) {
+        String original = source("", annotation);
+
+        String deactivated = AresPolicyAnnotations.setActive(original, false);
+        String reactivated = AresPolicyAnnotations.setActive(deactivated, true);
+        String deactivatedAgain = AresPolicyAnnotations.setActive(reactivated, false);
+
+        // The comment an instructor wrote before the flag survives every toggle, and the annotation stays valid and active, then inactive again.
+        String comment = annotation.contains("/*") ? "/* keep value comment */" : "// keep value comment";
+        assertThat(List.of(deactivated, reactivated, deactivatedAgain)).allSatisfy(text -> assertThat(text).contains(comment));
+        assertThat(AresPolicyAnnotations.find(reactivated)).singleElement().satisfies(found -> {
+            assertThat(found.isActivated()).isTrue();
+            assertThat(found.arguments()).doesNotContainKey("activated");
+            if (annotation.contains("value = ")) {
+                assertThat(found.policyPath()).contains("SecurityPolicy.yaml");
+            }
+        });
+        assertThat(AresPolicyAnnotations.find(deactivatedAgain)).singleElement().satisfies(found -> assertThat(found.isActivated()).isFalse());
+        assertThat(AresPolicyAnnotations.setActive(AresPolicyAnnotations.setActive(deactivatedAgain, true), false)).isEqualTo(deactivatedAgain);
     }
 
     @Test
@@ -205,7 +255,7 @@ class AresPolicyAnnotationsTest {
         assertThat(AresPolicyAnnotations.setActive(source("", annotation), false))
                 .contains("@de.tum.cit.ase.ares.api.Policy(value = \"SecurityPolicy.yaml\" /* https://example.org/course */, activated = false)");
         assertThat(AresPolicyAnnotations.setActive(source("", annotation.replace("*/)", "*/ // policy file\n)")), false))
-                .contains("@de.tum.cit.ase.ares.api.Policy(value = \"SecurityPolicy.yaml\" /* https://example.org/course */, activated = false)");
+                .contains("@de.tum.cit.ase.ares.api.Policy(activated = false, value = \"SecurityPolicy.yaml\" /* https://example.org/course */ // policy file\n)");
     }
 
     @ParameterizedTest
@@ -518,6 +568,27 @@ class AresPolicyAnnotationsTest {
         String assigned = AresPolicyAnnotations.assign("test/de/example/SortingTest.java", source, null, Map.of(), Set.of());
 
         assertThat(assigned).contains("@de.tum.cit.ase.ares.api.Policy class SortingTest {").contains("@org.junit.jupiter.api.Test void runs() {");
+    }
+
+    @Test
+    void keepsTheTokensApartAlsoWhereTheNameBeforeTheRemovedAnnotationEndsWithACharacterOfTwoUnits() {
+        // The last letter of the marker lies outside the Basic Multilingual Plane, so it takes two UTF-16 units.
+        String marker = "Mark\uD835\uDD2F";
+        String source = """
+                package de.example;
+
+                @de.tum.cit.ase.ares.api.jupiter.Public
+                @de.tum.cit.ase.ares.api.Policy("P.yaml")
+                class SortingTest {
+
+                    @org.junit.jupiter.api.Test @%s@de.tum.cit.ase.ares.api.Policy("P.yaml")void runs() {
+                    }
+                }
+                """.formatted(marker);
+
+        String assigned = AresPolicyAnnotations.assign("test/de/example/SortingTest.java", source, "P.yaml", Map.of(), Set.of());
+
+        assertThat(assigned).contains("@" + marker + " void runs() {");
     }
 
     @Test

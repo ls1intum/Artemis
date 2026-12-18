@@ -1,12 +1,14 @@
 package de.tum.cit.aet.artemis.localci.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.same;
 import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.spy;
@@ -221,6 +223,24 @@ class ProgrammingExerciseResultRevisionTest {
     }
 
     @org.junit.jupiter.api.Test
+    void aDelayedOlderResultOfTheSameRevisionsDoesNotReplaceTheKeptNewerOne() {
+        when(exercises.findByIdElseThrow(1L)).thenReturn(stale);
+        try (var writer = saves.reserveWrite(1L)) {
+            // The newer result of the revisions is kept first; an older failed build of the same revisions arrives afterwards.
+            service.extractTestCasesFromResultAndBroadcastUpdates(result(solutionHead.get(), testsHead.get(), "oldTest"), stale);
+            var older = new BuildResult("main", solutionHead.get(), testsHead.get(), false, ZonedDateTime.now().minusMinutes(1),
+                    result(solutionHead.get(), testsHead.get(), "generatedTest").jobs(), List.of(), List.of(), false, 1);
+            service.extractTestCasesFromResultAndBroadcastUpdates(older, stale);
+            writer.verify();
+        }
+
+        service.replaySkippedTestCaseDiscovery(1L);
+
+        assertThat(old.isActive()).isTrue();
+        assertThat(generated.isActive()).isFalse();
+    }
+
+    @org.junit.jupiter.api.Test
     void aFailedResultThatRanBeforeTheAcceptedOneIsNotKept() {
         when(exercises.findByIdElseThrow(1L)).thenReturn(stale);
         try (var writer = saves.reserveWrite(1L)) {
@@ -378,6 +398,99 @@ class ProgrammingExerciseResultRevisionTest {
         assertThat(generated.isActive()).isTrue();
         assertThat(old.isActive()).isFalse();
         verify(cases, never()).saveAll(any());
+    }
+
+    @org.junit.jupiter.api.Test
+    void aResultKeptBeforeTheReleaseDoesNotReplaceTheSuiteOfALaterResultDiscoveredAfterIt() {
+        when(exercises.findByIdElseThrow(1L)).thenReturn(stale);
+        var earlier = new BuildResult("main", solutionHead.get(), testsHead.get(), false, ZonedDateTime.now().minusMinutes(1),
+                result(solutionHead.get(), testsHead.get(), "oldTest").jobs(), List.of(), List.of(), false, 0);
+        try (var writer = saves.reserveWrite(1L)) {
+            service.extractTestCasesFromResultAndBroadcastUpdates(earlier, stale);
+            writer.verify();
+            // The exercise is released while the writer holds the boundary, and a later result of the same revisions is discovered without it.
+            stale.setReleaseDate(ZonedDateTime.now().minusSeconds(1));
+            service.extractTestCasesFromResultAndBroadcastUpdates(result(solutionHead.get(), testsHead.get(), "generatedTest"), stale);
+        }
+        assertThat(generated.isActive()).isTrue();
+        assertThat(old.isActive()).isFalse();
+
+        service.replaySkippedTestCaseDiscovery(1L);
+
+        assertThat(generated.isActive()).isTrue();
+        assertThat(old.isActive()).isFalse();
+    }
+
+    @org.junit.jupiter.api.Test
+    void aKeptResultWhoseReplayFailsIsReplayedByTheNextRelease() {
+        when(exercises.findByIdElseThrow(1L)).thenThrow(new IllegalStateException("The database is not reachable")).thenReturn(stale);
+        try (var writer = saves.reserveWrite(1L)) {
+            service.extractTestCasesFromResultAndBroadcastUpdates(result(solutionHead.get(), testsHead.get(), "oldTest"), stale);
+            writer.verify();
+        }
+
+        assertThatThrownBy(() -> service.replaySkippedTestCaseDiscovery(1L)).isInstanceOf(IllegalStateException.class);
+        assertThat(old.isActive()).isFalse();
+
+        service.replaySkippedTestCaseDiscovery(1L);
+        assertThat(old.isActive()).isTrue();
+        assertThat(generated.isActive()).isFalse();
+    }
+
+    @org.junit.jupiter.api.Test
+    void aKeptResultStaysKeptWhileASaveHoldsTheBoundaryAgainDuringItsReplay() {
+        when(exercises.findByIdElseThrow(1L)).thenReturn(stale);
+        try (var writer = saves.reserveWrite(1L)) {
+            service.extractTestCasesFromResultAndBroadcastUpdates(result(solutionHead.get(), testsHead.get(), "oldTest"), stale);
+            writer.verify();
+        }
+        try (var writer = saves.reserveWrite(1L)) {
+            service.replaySkippedTestCaseDiscovery(1L);
+            assertThat(old.isActive()).isFalse();
+            writer.verify();
+        }
+
+        service.replaySkippedTestCaseDiscovery(1L);
+        assertThat(old.isActive()).isTrue();
+        assertThat(generated.isActive()).isFalse();
+    }
+
+    @org.junit.jupiter.api.Test
+    void aLaterFailedResultOfTheSameRevisionsDoesNotReplaceTheSuiteOfASuccessfulOne() {
+        var successful = new BuildResult("main", solutionHead.get(), testsHead.get(), true, ZonedDateTime.now().minusMinutes(2),
+                result(solutionHead.get(), testsHead.get(), "oldTest").jobs(), List.of(), List.of(), false, 0);
+        service.extractTestCasesFromResultAndBroadcastUpdates(successful, stale);
+        assertThat(old.isActive()).isTrue();
+        assertThat(generated.isActive()).isFalse();
+
+        // A flaky test fails a later build of the same revisions, whose report lacks oldTest.
+        var failed = new BuildResult("main", solutionHead.get(), testsHead.get(), false, ZonedDateTime.now().minusMinutes(1),
+                result(solutionHead.get(), testsHead.get(), "generatedTest").jobs(), List.of(), List.of(), false, 1);
+        service.extractTestCasesFromResultAndBroadcastUpdates(failed, stale);
+
+        assertThat(old.isActive()).isTrue();
+        assertThat(generated.isActive()).isFalse();
+    }
+
+    @org.junit.jupiter.api.Test
+    void aDiscoveryWhoseTaskUpdateFailedUpdatesTheTasksWhenItIsReplayed() {
+        when(exercises.findByIdElseThrow(1L)).thenReturn(stale);
+        try (var writer = saves.reserveWrite(1L)) {
+            service.extractTestCasesFromResultAndBroadcastUpdates(result(solutionHead.get(), testsHead.get(), "oldTest"), stale);
+            writer.verify();
+        }
+        doThrow(new IllegalStateException("The problem statement could not be read")).doNothing().when(tasks).updateTasksFromProblemStatement(any());
+
+        // The test cases are saved, but the tasks are not updated to them.
+        assertThatThrownBy(() -> service.replaySkippedTestCaseDiscovery(1L)).isInstanceOf(IllegalStateException.class);
+        assertThat(old.isActive()).isTrue();
+
+        // The kept result is replayed again; its test cases are saved already, and the tasks are updated now, once.
+        service.replaySkippedTestCaseDiscovery(1L);
+        verify(tasks, times(2)).updateTasksFromProblemStatement(any());
+        verify(cases, times(1)).saveAll(any());
+        service.replaySkippedTestCaseDiscovery(1L);
+        verify(tasks, times(2)).updateTasksFromProblemStatement(any());
     }
 
     @org.junit.jupiter.api.Test

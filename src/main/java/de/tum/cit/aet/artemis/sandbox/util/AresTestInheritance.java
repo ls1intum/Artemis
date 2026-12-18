@@ -1,11 +1,16 @@
 package de.tum.cit.aet.artemis.sandbox.util;
 
 import java.lang.reflect.Modifier;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Deque;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.HexFormat;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -54,17 +59,8 @@ final class AresTestInheritance {
     static List<String> extendingNestedClasses(Map<String, AresTestSources.TypeDeclaration> typesByName, MemberTypes memberTypes) {
         List<String> extending = new ArrayList<>();
         for (AresTestSources.TypeDeclaration type : typesByName.values()) {
-            for (String candidate : type.superclass()) {
-                if (typesByName.containsKey(candidate)) {
-                    break;
-                }
-                // A qualified name stays as it is written, e.g. Bridge.Middle, whose first name may be a type of the own package.
-                String inPackage = type.packageName().isEmpty() ? candidate : type.packageName() + "." + candidate;
-                if (isNestedType(candidate, typesByName, memberTypes) || isNestedType(inPackage, typesByName, memberTypes)) {
-                    extending.add(type.qualifiedName());
-                    break;
-                }
-            }
+            type.superclass().stream().filter(candidate -> typesByName.containsKey(candidate) || isNestedType(candidate, typesByName, memberTypes)).findFirst()
+                    .filter(superclass -> !typesByName.containsKey(superclass)).ifPresent(_ -> extending.add(type.qualifiedName()));
         }
         extending.sort(null);
         return extending;
@@ -236,6 +232,12 @@ final class AresTestInheritance {
         /** The simple names of the member types each type asked for so far declares itself, by its qualified name. */
         private final Map<String, Set<String>> ownMemberNames = new HashMap<>();
 
+        /** The member types each top-level type declares, by their simple names, see {@link #memberTypeOf}. */
+        private final Map<String, Map<String, AresTestSources.MemberType>> memberTypesByName = new HashMap<>();
+
+        /** The fingerprints of the ancestries asked for, by the sorted names they describe, see {@link #ancestry}. */
+        private final Map<String, String> ancestries = new HashMap<>();
+
         /**
          * @param types the top-level types of the repository, by their qualified names
          */
@@ -290,12 +292,19 @@ final class AresTestInheritance {
 
         /**
          * @param qualifiedType a type, e.g. {@code de.example.First}
-         * @return the qualified name of its member type with the name, see {@link #qualifiedInScope}; empty if the type is no top-level type of the
-         *         repository or has no such member type
+         * @return the qualified name of its member type with the name: the one it declares itself, also where the member types of a supertype are unknown,
+         *         or else the one in scope, see {@link #qualifiedInScope}; empty if the type is no top-level type of the repository or has no such member type
          */
         Optional<String> qualifiedMember(String qualifiedType, String simpleName) {
             AresTestSources.TypeDeclaration type = types.get(qualifiedType);
-            return type == null ? Optional.empty() : qualifiedInScope(type).map(members -> members.get(simpleName));
+            if (type == null) {
+                return Optional.empty();
+            }
+            // A member type the type declares itself hides any it inherits, so it is known also where the member types of a supertype are not.
+            if (declaresMember(type, simpleName)) {
+                return Optional.of(qualifiedType + "." + simpleName);
+            }
+            return qualifiedInScope(type).map(members -> members.get(simpleName));
         }
 
         /**
@@ -330,39 +339,131 @@ final class AresTestInheritance {
          * supertypes, so a member type reached through the
          * type is the same as far as the repository shows. Each type is described once, so a hierarchy whose supertypes share ancestors, e.g. through
          * interfaces that extend the same interfaces, stays as small as the number of its types.
+         * <p>
+         * The description of several types is one, in which each declaration they reach is described once, also where they share it, and only its
+         * fingerprint is kept and returned, which is computed once for the same types. So a key that reaches a large hierarchy, also many keys of the same
+         * class that reach the same one, stays small.
          *
-         * @param qualifiedType a top-level type of the repository, or a member type of one, e.g. {@code de.example.Root.Outer}, which is described by its
-         *                          declaration and the types nested in it, see {@link AresTestSources.MemberType#binding()}
+         * @param qualifiedTypes top-level types of the repository, or member types of them, e.g. {@code de.example.Root.Outer}, each of which is described by
+         *                           its declaration and the types nested in it, see {@link AresTestSources.MemberType#binding()}
+         * @return the SHA-256 fingerprint of the description, in hexadecimal
          */
-        String ancestry(String qualifiedType) {
-            int dot = qualifiedType.lastIndexOf('.');
-            AresTestSources.TypeDeclaration enclosing = types.containsKey(qualifiedType) || dot < 0 ? null : types.get(qualifiedType.substring(0, dot));
-            if (enclosing != null) {
-                // A member type, e.g. de.example.Root.Outer, which the name of the member already resolved: a name reached through it depends on its own
-                // declaration and the types nested in it, not on the other member types of the type around it.
-                String memberName = qualifiedType.substring(dot + 1);
-                String binding = enclosing.memberTypes().stream().filter(memberType -> memberType.simpleName().equals(memberName)).map(AresTestSources.MemberType::binding)
-                        .findFirst().orElse(String.valueOf(AresTestCases.UNRESOLVED_TYPE));
-                return qualifiedType + "{" + binding + "}";
-            }
+        String ancestry(Collection<String> qualifiedTypes) {
+            List<String> roots = qualifiedTypes.stream().distinct().sorted().toList();
+            return ancestries.computeIfAbsent(String.join(",", roots), _ -> fingerprint(roots + "=" + describe(roots)));
+        }
+
+        /** @return the description of the types, see {@link #ancestry} */
+        private String describe(Collection<String> qualifiedTypes) {
+            // Each type and member type is described once, also where many of the others depend on it, e.g. a shared supertype.
             Map<String, String> described = new TreeMap<>();
-            Deque<String> pending = new ArrayDeque<>(List.of(qualifiedType));
-            while (!pending.isEmpty() && described.size() <= types.size()) {
-                AresTestSources.TypeDeclaration type = types.get(pending.pop());
-                if (type == null || described.containsKey(type.qualifiedName())) {
-                    continue;
-                }
-                List<String> supertypes = new ArrayList<>();
-                for (List<String> candidates : type.supertypes()) {
-                    Optional<String> inRepository = candidates.stream().filter(types::containsKey).findFirst();
-                    inRepository.ifPresent(pending::push);
-                    supertypes.add(inRepository.orElse(AresTestCases.UNRESOLVED_TYPE + String.join("|", candidates)));
-                }
-                // The member types the type declares decide which one a name means, also where those of a supertype are unknown.
-                String memberTypes = type.memberTypes().stream().map(AresTestInheritance::describe).sorted().collect(Collectors.joining(","));
-                described.put(type.qualifiedName(), "(" + String.join(",", supertypes) + "){" + memberTypes + "}");
+            Deque<String> pending = new ArrayDeque<>(qualifiedTypes);
+            while (!pending.isEmpty()) {
+                described.computeIfAbsent(pending.pop(), name -> describeDeclaration(name, pending));
             }
             return described.entrySet().stream().map(entry -> entry.getKey() + entry.getValue()).collect(Collectors.joining(";"));
+        }
+
+        private static String fingerprint(String description) {
+            try {
+                return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(description.getBytes(StandardCharsets.UTF_8)));
+            }
+            catch (NoSuchAlgorithmException e) {
+                // Every Java platform has SHA-256 (Java SE MessageDigest).
+                throw new IllegalStateException(e);
+            }
+        }
+
+        /**
+         * Describes a top-level type of the repository by its supertypes and the member types it declares, or a member type by its declaration and the types
+         * nested in it, see {@link AresTestSources.MemberType#binding()}, and adds the declarations of the repository the description depends on.
+         *
+         * @param pending the declarations still to describe; the ones this one depends on are added
+         */
+        private String describeDeclaration(String name, Deque<String> pending) {
+            AresTestSources.TypeDeclaration type = types.get(name);
+            if (type == null) {
+                Optional<AresTestSources.MemberType> memberType = memberTypeOf(name);
+                if (memberType.isEmpty()) {
+                    return String.valueOf(AresTestCases.UNRESOLVED_TYPE);
+                }
+                // Each supertype is described by the names it may have, so that another import of it changes the description, e.g. b.Base instead of a.Base
+                // outside the repository, or p.Types.Group.Right.Base instead of p.Types.Group.Left.Base, which both depend on the same declaration p.Types.Group.
+                List<String> supertypes = new ArrayList<>();
+                for (List<String> candidates : memberType.get().supertypes()) {
+                    Optional<String> dependency = dependency(candidates);
+                    dependency.ifPresent(pending::push);
+                    supertypes.add((dependency.isPresent() ? "" : String.valueOf(AresTestCases.UNRESOLVED_TYPE)) + String.join("|", candidates));
+                }
+                return "{" + memberType.get().binding() + "}" + (supertypes.isEmpty() ? "" : "(" + String.join(",", supertypes) + ")");
+            }
+            List<String> supertypes = new ArrayList<>();
+            for (List<String> candidates : type.supertypes()) {
+                Optional<String> inRepository = candidates.stream().filter(types::containsKey).findFirst();
+                inRepository.ifPresent(pending::push);
+                supertypes.add(inRepository.orElse(AresTestCases.UNRESOLVED_TYPE + String.join("|", candidates)));
+            }
+            // The member types the type declares decide which one a name means, also where those of a supertype are unknown, and so do their declarations,
+            // e.g. the supertypes of a member type through which a name reaches another member type, which are described as declarations of their own.
+            type.memberTypes().forEach(memberType -> pending.push(name + "." + memberType.simpleName()));
+            String memberTypes = type.memberTypes().stream().map(AresTestInheritance::describe).sorted().collect(Collectors.joining(","));
+            return "(" + String.join(",", supertypes) + "){" + memberTypes + "}";
+        }
+
+        /**
+         * @param candidates the qualified names a supertype named in the declaration of a member type may have
+         * @return the declaration of the repository it depends on: the first candidate that is a top-level type, or the member type of the innermost
+         *         top-level type around it that the name passes through, named by the type that declares it, also an inherited one, e.g.
+         *         {@code de.example.FirstParent.Base} for {@code de.example.Holder.Base} or {@code de.example.Holder.Base.Inner}, or else that top-level type,
+         *         whose supertypes decide which member type the name means; empty for a type outside the repository
+         */
+        private Optional<String> dependency(List<String> candidates) {
+            for (String candidate : candidates) {
+                if (types.containsKey(candidate)) {
+                    return Optional.of(candidate);
+                }
+                // The innermost top-level type around the name, also several levels out, e.g. de.example.Base for de.example.Base.Middle.Inner, whose member
+                // type on the way, Middle, declares the types nested in it.
+                int dot = innermostTopLevelTypeEnd(candidate);
+                if (dot > 0) {
+                    String enclosing = candidate.substring(0, dot);
+                    String rest = candidate.substring(dot + 1);
+                    String member = rest.indexOf('.') < 0 ? rest : rest.substring(0, rest.indexOf('.'));
+                    if (!knowsMember(enclosing, member)) {
+                        return Optional.of(enclosing);
+                    }
+                    Optional<String> declared = qualifiedMember(enclosing, member);
+                    if (declared.isPresent()) {
+                        return declared;
+                    }
+                }
+            }
+            return Optional.empty();
+        }
+
+        /** @return the offset of the dot after the innermost top-level type of the repository that the qualified name starts with; -1 if there is none */
+        private int innermostTopLevelTypeEnd(String qualifiedName) {
+            int dot = qualifiedName.lastIndexOf('.');
+            while (dot > 0 && !types.containsKey(qualifiedName.substring(0, dot))) {
+                dot = qualifiedName.lastIndexOf('.', dot - 1);
+            }
+            return dot;
+        }
+
+        /** @return the member type of a top-level type of the repository with the name, e.g. {@code de.example.Root.Outer}; empty if there is none */
+        private Optional<AresTestSources.MemberType> memberTypeOf(String qualifiedName) {
+            int dot = qualifiedName.lastIndexOf('.');
+            AresTestSources.TypeDeclaration enclosing = dot < 0 ? null : types.get(qualifiedName.substring(0, dot));
+            if (enclosing == null) {
+                return Optional.empty();
+            }
+            // The member types of a type are indexed by name once, since a description may ask for each of very many of them.
+            Map<String, AresTestSources.MemberType> byName = memberTypesByName.computeIfAbsent(enclosing.qualifiedName(), _ -> {
+                Map<String, AresTestSources.MemberType> indexed = new HashMap<>();
+                enclosing.memberTypes().forEach(memberType -> indexed.putIfAbsent(memberType.simpleName(), memberType));
+                return indexed;
+            });
+            return Optional.ofNullable(byName.get(qualifiedName.substring(dot + 1)));
         }
 
         /**

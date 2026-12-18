@@ -356,6 +356,21 @@ describe('SandboxPolicyEditorComponent', () => {
         expect(comp.banner()).toBeUndefined();
     });
 
+    it('sends a timeout it does not edit back digit for digit with an unrelated change, also beyond the exact numbers of JavaScript', () => {
+        // The server sends timeouts as text: as a JSON number, 9223372036854775807 would be read as 9223372036854776000, which no long can hold.
+        const timeouts = ['9007199254740993', '9223372036854775807'];
+        api.getPolicies.mockReturnValue(of({ ...loaded(), policies: [{ ...loaded().policies![0], document: { ...DOCUMENT, timeouts } }] }));
+        create();
+        answerSaves();
+
+        editFirstPolicy();
+        save();
+
+        expect(sent().policies![0].document?.packages).toEqual([{ packageName: 'org.apache.commons' }]);
+        expect(sent().policies![0].document?.timeouts).toEqual(timeouts);
+        expect(JSON.parse(JSON.stringify(sent())).policies[0].document.timeouts).toEqual(timeouts);
+    });
+
     it('names what keeps the changes from being saved and does not save them', () => {
         create();
         handlers.addPolicy();
@@ -752,30 +767,66 @@ describe('SandboxPolicyEditorComponent', () => {
         expect(comp.editingDisabled()).toBe(false);
     });
 
-    it('reads the current policies when the policies changed since a save whose answer was lost, and also when the server refuses its repeat as invalid', () => {
+    it('keeps the request of a save whose push failed in a way that leaves open whether it landed', () => {
         create();
         editFirstPolicy();
+        // The remote may have accepted the push although its acknowledgment was lost.
+        api.savePolicies.mockReturnValueOnce(throwError(() => new HttpErrorResponse({ status: 500, error: { message: 'error.sandboxPushFailed' } })));
+        save();
+        const first = sent();
+        expect(comp.banner()).toEqual({ kind: 'outcomeUnknown', retryError: undefined });
+        expect(comp.editingDisabled()).toBe(true);
+
+        answerSaves();
+        handlers.retrySave();
+        expect(sent()).toBe(first);
+        expect(comp.banner()).toEqual({ kind: 'saved', hash: 'bbbbbbb' });
+        expect(comp.editingDisabled()).toBe(false);
+    });
+
+    it('rebases the changes of a save whose answer was lost onto the current policies when the policies changed since or the server refuses its repeat', () => {
+        api.getPolicies.mockReturnValue(
+            of(loaded(HASH, [{ policyPath: 'test/Second.yaml', document: { ...DOCUMENT, policyPath: 'test/Second.yaml' }, assignedTests: ['de.example.OtherTest'] }])),
+        );
+        create();
+        const stale: boolean[] = [];
+        comp.configurationStale.subscribe((processed) => stale.push(processed));
+        editFirstPolicy();
+        handlers.askDeletePolicy(comp.policies()[1]);
+        handlers.deletePolicy();
+        // The save never reaches the server, and then someone else pushes, so the server can neither repeat nor confirm it.
         api.savePolicies.mockReturnValueOnce(throwError(() => new HttpErrorResponse({ status: 0 })));
         save();
-
-        // Someone pushed since, so the server can neither repeat nor confirm the save; the current policies contain it if it was committed.
         api.getPolicies.mockReturnValue(of(loaded('d'.repeat(40))));
         api.savePolicies.mockReturnValueOnce(throwError(() => new HttpErrorResponse({ status: 409, error: { message: 'error.sandboxPolicyChanged' } })));
         handlers.retrySave();
-        expect(comp.banner()).toEqual({ kind: 'info', text: 'artemisApp.sandbox.editor.banner.unknownConflict' });
-        expect(comp.loaded()?.baseCommitHash).toBe('d'.repeat(40));
-        expect(comp.editingDisabled()).toBe(false);
+        fixture.detectChanges();
 
-        // A repeat that the server refuses as invalid can never settle the save, so the editor reads the current policies, which contain it if it was committed.
-        editFirstPolicy();
+        expect(comp.banner()).toEqual({ kind: 'info', text: 'artemisApp.sandbox.editor.banner.unknownConflict' });
+        // The changes may never have been committed, so the editor keeps them, rebased onto the current policies, which contain the save if it was committed.
+        expect(api.getPolicies).toHaveBeenCalledTimes(2);
+        expect(comp.loaded()?.baseCommitHash).toBe('d'.repeat(40));
+        expect(comp.policies()[0].working?.packages).toEqual([{ packageName: 'org.apache.commons' }]);
+        // The deleted policy is gone from the current policies, so there is nothing left to delete.
+        expect(comp.deletedPolicies()).toEqual([]);
+        expect(comp.editingDisabled()).toBe(false);
+        // Someone else changed the repository, e.g. the Ares version, so the card reads its configuration again; the builds of the save are not known to have started.
+        expect(stale).toEqual([false]);
+
+        // A repeat that the server refuses as invalid can never settle the save either, so the editor keeps the changes the same way.
         api.savePolicies.mockReturnValueOnce(throwError(() => new HttpErrorResponse({ status: 0 })));
         save();
         api.getPolicies.mockReturnValue(of(loaded('e'.repeat(40))));
         api.savePolicies.mockReturnValueOnce(throwError(() => new HttpErrorResponse({ status: 400, error: { message: 'error.sandboxPolicyStale' } })));
         handlers.retrySave();
+        fixture.detectChanges();
+
         expect(comp.banner()).toEqual({ kind: 'info', text: 'artemisApp.sandbox.editor.banner.unknownRefused' });
+        expect(api.getPolicies).toHaveBeenCalledTimes(3);
         expect(comp.loaded()?.baseCommitHash).toBe('e'.repeat(40));
+        expect(comp.policies()[0].working?.packages).toEqual([{ packageName: 'org.apache.commons' }]);
         expect(comp.editingDisabled()).toBe(false);
+        expect(stale).toEqual([false, false]);
     });
 
     it('ignores the structure of the previous commit when it answers after the policies of a newer commit were shown', () => {
@@ -1501,6 +1552,17 @@ describe('SandboxPolicyEditorComponent', () => {
 
         const contexts = [api.getPolicies, api.getTestStructure, api.previewPolicies, api.savePolicies].map((method) => method.mock.calls[0].at(-1).context as HttpContext);
         expect(contexts.map((context) => context.get(SKIP_HTTP_ERROR_ALERT))).toEqual([true, true, true, true]);
+    });
+
+    it('numbers new policies also when the translations could not be loaded', () => {
+        create();
+        // Without translations every key yields the same marker, whatever the number.
+        vi.spyOn(TestBed.inject(TranslateService), 'instant').mockImplementation((key: string | string[]) => `translation-not-found[${String(key)}]`);
+
+        handlers.addPolicy();
+        handlers.addPolicy();
+
+        expect(comp.policies().map((policy) => policy.name)).toEqual(['Security Policy', 'Security Policy 2', 'Security Policy 3']);
     });
 
     it('declares the helper classes of the existing policy in a new one', () => {

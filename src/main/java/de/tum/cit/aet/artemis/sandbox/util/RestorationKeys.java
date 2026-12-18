@@ -1,5 +1,6 @@
 package de.tum.cit.aet.artemis.sandbox.util;
 
+import java.util.Collection;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -35,9 +36,6 @@ final class RestorationKeys {
 
     /** A qualified name in the canonical text of a signature, e.g. {@code de.example.First.Value}. */
     private static final Pattern QUALIFIED_NAME = Pattern.compile("(?<![\\p{javaJavaIdentifierPart}.?])" + IDENTIFIER + "(?:\\." + IDENTIFIER + ")++");
-
-    /** The package {@code java.lang} before a type name in the text of a signature, which every file imports implicitly. */
-    private static final Pattern JAVA_LANG_QUALIFIER = Pattern.compile("(?<![\\p{javaJavaIdentifierPart}.])java\\.lang\\.(?=\\p{javaJavaIdentifierStart})");
 
     private RestorationKeys() {
     }
@@ -91,76 +89,17 @@ final class RestorationKeys {
         boolean knowsMember(String qualifiedType, String simpleName);
 
         /**
-         * @param qualifiedType a top-level type of the repository, or a member type of one
-         * @return its supertypes as far as the repository shows them, or the declaration of the member type, see
+         * @param qualifiedTypes top-level types of the repository, or member types of them
+         * @return a fingerprint of their supertypes as far as the repository shows them, or of the declarations of the member types, see
          *         {@link AresTestInheritance.MemberTypes#ancestry}
          */
-        String ancestry(String qualifiedType);
+        String ancestry(Collection<String> qualifiedTypes);
 
         /** @return the qualified name of the class whose body the names are resolved in */
         String enclosingType();
 
         /** @return whether the qualified name names a top-level type of the repository, e.g. {@code de.example.First} */
         boolean isTopLevelType(String qualifiedName);
-    }
-
-    /**
-     * Resolves a simple type name through {@code java.lang} and the wildcard imports, as the compiler does if no single-type import, no member type in scope
-     * and no type of the package has the name: a package of the JDK provides its public types, and a static import of a type of the JDK or of the repository
-     * its static member types, also inherited ones, named by the type that declares them.
-     *
-     * @param unknownMembers collects a type of the repository whose member types a static import provides but are unknown
-     * @return the only type of the name; empty if an import provides types that are unknown, e.g. a package of a library, or if no type or several have the
-     *         name
-     */
-    private static Optional<String> throughImports(String simpleName, List<String> wildcardImports, RepositoryNames names, Set<String> unknownMembers) {
-        Optional<String> resolved = throughImportsOnce(simpleName, wildcardImports, names, unknownMembers);
-        if (resolved.isEmpty()) {
-            // The name stays unresolved, so it is the same only through the same supertypes of every type of the repository whose members a wildcard import
-            // provides, also of one that provided a candidate before another import left the name open.
-            wildcardImports.stream().map(imported -> imported.startsWith(STATIC) ? imported.substring(STATIC.length()) : imported).filter(names::isTopLevelType)
-                    .forEach(unknownMembers::add);
-        }
-        return resolved;
-    }
-
-    private static Optional<String> throughImportsOnce(String simpleName, List<String> wildcardImports, RepositoryNames names, Set<String> unknownMembers) {
-        Set<String> candidates = new LinkedHashSet<>();
-        JdkTypes.inJavaLang(simpleName).ifPresent(candidates::add);
-        for (String imported : wildcardImports) {
-            Optional<Set<String>> provided = providedBy(imported, simpleName, names, unknownMembers);
-            if (provided.isEmpty()) {
-                return Optional.empty();
-            }
-            candidates.addAll(provided.get());
-        }
-        return candidates.size() == 1 ? Optional.of(candidates.iterator().next()) : Optional.empty();
-    }
-
-    /**
-     * @param imported a wildcard import, e.g. {@code java.util}, {@code java.util.Map} or {@code static de.example.Imports}
-     * @return the types of the name that the import provides; empty if they are unknown, e.g. for a package of a library
-     */
-    private static Optional<Set<String>> providedBy(String imported, String simpleName, RepositoryNames names, Set<String> unknownMembers) {
-        boolean staticImport = imported.startsWith(STATIC);
-        String name = staticImport ? imported.substring(STATIC.length()) : imported;
-        if (!staticImport && JdkTypes.isPackage(name)) {
-            return Optional.of(JdkTypes.inPackage(name, simpleName).map(Set::of).orElse(Set.of()));
-        }
-        // An import on demand of a type provides its member types, a static one only its static member types, e.g. import java.util.Map.*; provides Entry.
-        if (names.isTopLevelType(name)) {
-            Optional<Set<String>> provided = staticImport ? names.staticallyImported(name, simpleName) : names.importedOnDemand(name, simpleName);
-            if (provided.isEmpty()) {
-                // The member types of the type are unknown, so the name is the same only through the same supertypes of that type.
-                unknownMembers.add(name);
-            }
-            return provided;
-        }
-        if (JdkTypes.isType(name)) {
-            Optional<String> member = staticImport ? JdkTypes.staticMember(name, simpleName) : JdkTypes.publicMember(name, simpleName);
-            return Optional.of(member.map(Set::of).orElse(Set.of()));
-        }
-        return Optional.empty();
     }
 
     /**
@@ -224,10 +163,10 @@ final class RestorationKeys {
     }
 
     /**
-     * @return the text of the signature in a canonical form, by which a method is identified across spellings of its parameter types, without the package
-     *         {@code java.lang}: a simple name the file does not resolve itself is qualified where a top-level type of the package of the file, or else
-     *         {@code java.lang} or a wildcard import of a JDK package, provides it, e.g. {@code check(String)} for {@code check(?String)} and
-     *         {@code check(java.lang.String)}, {@code sorts(java.util.Date)} for {@code sorts(?Date)} with {@code import java.util.*;} and
+     * @return the text of the signature in a canonical form, by which a method is identified across spellings of its parameter types: a simple name the file
+     *         does not resolve itself is qualified where a top-level type of the package of the file, or else {@code java.lang} or a wildcard import of a JDK
+     *         package, provides it, e.g. {@code check(java.lang.String)} for {@code check(?String)} and {@code check(java.lang.String)}, which stays apart from
+     *         a type {@code String} of the default package, {@code sorts(java.util.Date)} for {@code sorts(?Date)} with {@code import java.util.*;} and
      *         {@code sorts(java.util.Date)}, and {@code sorts(de.example.Payload)} for {@code sorts(?Payload)} with a type {@code de.example.Payload}.
      *         Types of other packages keep their package, e.g. {@code java.sql.Date}. A simple name of a member type in scope, also one that shadows a
      *         single-type import, and the first name of a qualified name such as {@code SortingTest.Payload}, are qualified with the type that declares the
@@ -250,7 +189,7 @@ final class RestorationKeys {
             type.appendReplacement(canonical, Matcher.quoteReplacement(replacement));
         }
         type.appendTail(canonical);
-        return canonicalization.withSuffixes(JAVA_LANG_QUALIFIER.matcher(throughDeclaringTypes(canonical.toString(), names, canonicalization.unknownMembers)).replaceAll(""));
+        return canonicalization.withSuffixes(throughDeclaringTypes(canonical.toString(), names, canonicalization.unknownMembers));
     }
 
     /**
@@ -258,6 +197,85 @@ final class RestorationKeys {
      * import marks, and the types whose member types are unknown.
      */
     private static final class Canonicalization {
+
+        /**
+         * Resolves a simple type name through {@code java.lang} and the wildcard imports, as the compiler does if no single-type import, no member type in scope
+         * and no type of the package has the name: a package of the JDK provides its public types, and a static import of a type of the JDK or of the repository
+         * its static member types, also inherited ones, named by the type that declares them.
+         *
+         * @param unknownMembers collects a type of the repository whose member types a static import provides but are unknown
+         * @return the only type of the name; empty if an import provides types that are unknown, e.g. a package of a library, or if no type or several have the
+         *         name
+         */
+        private static Optional<String> throughImports(String simpleName, List<String> wildcardImports, RepositoryNames names, Set<String> unknownMembers) {
+            Optional<String> resolved = throughImportsOnce(simpleName, wildcardImports, names, unknownMembers);
+            if (resolved.isEmpty()) {
+                // The name stays unresolved, so it is the same only through the same supertypes of every type of the repository whose members a wildcard import
+                // provides, also of one that provided a candidate before another import left the name open.
+                wildcardImports.stream().map(imported -> imported.startsWith(STATIC) ? imported.substring(STATIC.length()) : imported)
+                        .map(imported -> declarationOf(imported, names)).flatMap(Optional::stream).forEach(unknownMembers::add);
+            }
+            return resolved;
+        }
+
+        private static Optional<String> throughImportsOnce(String simpleName, List<String> wildcardImports, RepositoryNames names, Set<String> unknownMembers) {
+            Set<String> candidates = new LinkedHashSet<>();
+            JdkTypes.inJavaLang(simpleName).ifPresent(candidates::add);
+            for (String imported : wildcardImports) {
+                Optional<Set<String>> provided = providedBy(imported, simpleName, names, unknownMembers);
+                if (provided.isEmpty()) {
+                    return Optional.empty();
+                }
+                candidates.addAll(provided.get());
+            }
+            return candidates.size() == 1 ? Optional.of(candidates.iterator().next()) : Optional.empty();
+        }
+
+        /**
+         * @param imported a wildcard import, e.g. {@code java.util}, {@code java.util.Map} or {@code static de.example.Imports}
+         * @return the types of the name that the import provides; empty if they are unknown, e.g. for a package of a library
+         */
+        private static Optional<Set<String>> providedBy(String imported, String simpleName, RepositoryNames names, Set<String> unknownMembers) {
+            boolean staticImport = imported.startsWith(STATIC);
+            String name = staticImport ? imported.substring(STATIC.length()) : imported;
+            if (!staticImport && JdkTypes.isPackage(name)) {
+                return Optional.of(JdkTypes.inPackage(name, simpleName).map(Set::of).orElse(Set.of()));
+            }
+            // An import on demand of a type provides its member types, a static one only its static member types, e.g. import java.util.Map.*; provides Entry.
+            if (names.isTopLevelType(name)) {
+                Optional<Set<String>> provided = staticImport ? names.staticallyImported(name, simpleName) : names.importedOnDemand(name, simpleName);
+                if (provided.isEmpty()) {
+                    // The member types of the type are unknown, so the name is the same only through the same supertypes of that type.
+                    unknownMembers.add(name);
+                }
+                return provided;
+            }
+            if (JdkTypes.isType(name)) {
+                Optional<String> member = staticImport ? JdkTypes.staticMember(name, simpleName) : JdkTypes.publicMember(name, simpleName);
+                return Optional.of(member.map(Set::of).orElse(Set.of()));
+            }
+            return Optional.empty();
+        }
+
+        /**
+         * @param imported the type a wildcard import names, e.g. {@code helpers.Holder} or {@code helpers.Holder.Outer}
+         * @return the declaration of the repository that decides which types the import provides: the top-level type, or for a type nested in one, the member
+         *         type of the top-level type around it that the name passes through, whose description covers the types nested in it, e.g.
+         *         {@code helpers.Holder.Outer}; empty for a type outside the repository
+         */
+        private static Optional<String> declarationOf(String imported, RepositoryNames names) {
+            if (names.isTopLevelType(imported)) {
+                return Optional.of(imported);
+            }
+            for (int dot = imported.lastIndexOf('.'); dot > 0; dot = imported.lastIndexOf('.', dot - 1)) {
+                String enclosing = imported.substring(0, dot);
+                if (names.isTopLevelType(enclosing)) {
+                    String rest = imported.substring(dot + 1);
+                    return Optional.of(enclosing + "." + (rest.indexOf('.') < 0 ? rest : rest.substring(0, rest.indexOf('.'))));
+                }
+            }
+            return Optional.empty();
+        }
 
         private final AresTestCases.TestSignature signature;
 
@@ -334,7 +352,7 @@ final class RestorationKeys {
             StringBuilder text = new StringBuilder(simpleText);
             // A member type reached through a type whose member types are unknown, also the class itself, is the same only through the same supertypes.
             if (!unknownMembers.isEmpty()) {
-                text.append(" through ").append(unknownMembers.stream().map(names::ancestry).collect(Collectors.joining(", ")));
+                text.append(" through ").append(names.ancestry(unknownMembers));
             }
             if (unknown && !signature.wildcardImports().isEmpty()) {
                 text.append(" with ").append(signature.wildcardImports().stream().map(imported -> imported + ".*").collect(Collectors.joining(", ")));
