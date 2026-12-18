@@ -424,7 +424,7 @@ public class SandboxActivationService {
      *
      * @return the state, if it is supported
      */
-    private static SandboxState requireSupported(SandboxState state) {
+    static SandboxState requireSupported(SandboxState state) {
         if (state.status() == SandboxStatus.UNSUPPORTED) {
             String reasons = state.unsupportedReasons().stream().map(reason -> reason.type() + " (" + reason.location() + ")").distinct().reduce((a, b) -> a + ", " + b).orElse("");
             throw new BadRequestAlertException("The sandbox cannot be managed automatically for this tests repository: " + reasons, ENTITY_NAME, "sandboxUnsupportedRepository");
@@ -488,7 +488,7 @@ public class SandboxActivationService {
      * @return how the annotations were set before the commit, if it is a deactivation by the service that switched at least one annotation off
      */
     private static Optional<Map<String, Boolean>> restorePoint(Repository repository, RevCommit commit) throws IOException {
-        if (commit.getParentCount() == 0 || !commit.getFullMessage().contains(SandboxTestRepositoryService.ACTION_TRAILER + DEACTIVATE_ACTION)) {
+        if (commit.getParentCount() == 0 || !commit.getFooterLines(SandboxTestRepositoryService.ACTION_TRAILER_KEY).contains(DEACTIVATE_ACTION)) {
             return Optional.empty();
         }
         Map<String, Boolean> states = annotationStatesBefore(repository, commit);

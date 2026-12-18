@@ -262,11 +262,17 @@ final class AresTestSources {
      * @param shadowing     the qualified names of the top-level types that are named like an Ares or JUnit annotation, see {@link #shadowingTopLevelTypes(String)}
      * @param composedTests the simple names of the annotation types that make a method a test, because they carry a JUnit or Ares test annotation, directly or
      *                          through another such type, e.g. {@code SortingCase} for {@code @Test @interface SortingCase}, see {@link ComposedTestAnnotations#find}
+     * @param shadowsAres   whether a type of the repository is named like the first package of the fully qualified Ares annotations, which it shadows where it is in
+     *                          scope, also as an inherited member type, see {@link AresPolicyAnnotations#namesTheAresPackage}
      */
-    record RepositoryTypes(Set<String> shadowing, Set<String> composedTests) {
+    record RepositoryTypes(Set<String> shadowing, Set<String> composedTests, boolean shadowsAres) {
 
         /** The types of a repository that declares none of them. */
         static final RepositoryTypes NONE = new RepositoryTypes(Set.of(), Set.of());
+
+        RepositoryTypes(Set<String> shadowing, Set<String> composedTests) {
+            this(shadowing, composedTests, false);
+        }
 
         /**
          * @param sources the contents of all Java files of the repository
@@ -274,7 +280,8 @@ final class AresTestSources {
          */
         static RepositoryTypes of(Collection<String> sources) {
             Set<String> shadowing = sources.stream().flatMap(source -> shadowingTopLevelTypes(source).stream()).collect(Collectors.toUnmodifiableSet());
-            return new RepositoryTypes(shadowing, ComposedTestAnnotations.find(sources));
+            boolean shadowsAres = sources.stream().anyMatch(AresPolicyAnnotations::namesTheAresPackage);
+            return new RepositoryTypes(shadowing, ComposedTestAnnotations.find(sources), shadowsAres);
         }
     }
 

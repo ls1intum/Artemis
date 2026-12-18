@@ -33,6 +33,9 @@ final class AresPolicyAnnotations {
 
     private static final String ARES_POLICY = "de.tum.cit.ase.ares.api.Policy";
 
+    /** A single string literal, e.g. {@code "test"}, whose value is the same wherever it is written. */
+    private static final Pattern STRING_LITERAL = Pattern.compile("\"(?:[^\"\\\\\\r\\n]|\\\\.)*+\"");
+
     /**
      * The end of a Java identifier: unlike {@code \b}, it also rejects {@code $} and non-ASCII letters, so {@code @Policy$Tag} or {@code @PolicyÜ} is no
      * {@code @Policy}.
@@ -59,6 +62,13 @@ final class AresPolicyAnnotations {
     /** A type-import-on-demand such as {@code import java.util.*;}, whose first group is the package, see {@link #wildcardImports(String)}. */
     private static final Pattern WILDCARD_IMPORT = Pattern.compile("(?<![\\p{javaJavaIdentifierPart}.])import\\s++(" + QUALIFIED_NAME + ")\\s*+\\.\\s*+\\*\\s*+;");
 
+    /** A declaration of a type named {@code de}, see {@link #namesTheAresPackage(String)}. */
+    private static final Pattern TYPE_DECLARATION_NAMED_DE = Pattern
+            .compile("(?<![\\p{javaJavaIdentifierPart}.])(?:class|interface|enum|record)\\s++de(?!\\p{javaJavaIdentifierPart})");
+
+    /** A declaration of a type variable named {@code de}, or such a name as a type argument, see {@link #namesTheAresPackage(String)}. */
+    private static final Pattern TYPE_VARIABLE_NAMED_DE = Pattern.compile("[<,&]\\s*+de(?:\\s++extends(?!\\p{javaJavaIdentifierPart})|\\s*+[,>&])");
+
     /** A static-import-on-demand such as {@code import static example.Markers.*;}, whose first group is the type, see {@link #staticWildcardImports(String)}. */
     private static final Pattern STATIC_WILDCARD_IMPORT = Pattern
             .compile("(?<![\\p{javaJavaIdentifierPart}.])import\\s++static\\s++(" + QUALIFIED_NAME + ")\\s*+\\.\\s*+\\*\\s*+;");
@@ -74,14 +84,16 @@ final class AresPolicyAnnotations {
      */
     private static final Pattern NAMED_ARGUMENT = Pattern.compile("\\s*+([A-Za-z_]\\w*+)\\s*+=(?!=)(.*)", Pattern.DOTALL);
 
-    private static final String ACTIVATED_ARGUMENT = "activated";
+    static final String ACTIVATED_ARGUMENT = "activated";
 
     /** The name of a named argument after the comments and whitespace before it, group 1, on the masked text of the argument. */
     private static final Pattern NAMED_ARGUMENT_START = Pattern.compile("\\s*+(\\p{javaJavaIdentifierStart}\\p{javaJavaIdentifierPart}*+)\\s*+=");
 
     private static final String VALUE_ARGUMENT = "value";
 
-    private static final String FALSE_LITERAL = "false";
+    private static final String WITHIN_PATH_ARGUMENT = "withinPath";
+
+    static final String FALSE_LITERAL = "false";
 
     private static final String TEXT_BLOCK_DELIMITER = "\"\"\"";
 
@@ -291,11 +303,303 @@ final class AresPolicyAnnotations {
         return result.toString();
     }
 
+    /**
+     * Renders an annotation that points to another policy file, or to none. Only the {@code value} argument changes; an unnamed value stays unnamed if it
+     * remains the only argument, and the {@code activated} argument and every other argument are kept. Without a policy file the annotation makes Ares apply
+     * its strict default policy.
+     *
+     * @param annotation an evaluable annotation, see {@link Annotation#isEvaluable()}
+     * @param policyPath the validated path of the policy file relative to the repository root, without quotes and backslashes; null for none
+     * @return the annotation as it should be written
+     */
+    static String withPolicyPath(Annotation annotation, @Nullable String policyPath) {
+        Map<String, Argument> arguments = new LinkedHashMap<>();
+        if (policyPath != null) {
+            String literal = quote(policyPath);
+            Argument previous = annotation.arguments().get(VALUE_ARGUMENT);
+            // A value that was written without its name stays so while it is the only argument; a new one is written with its name, like the templates do.
+            boolean named = previous == null || previous.named() || annotation.arguments().keySet().stream().anyMatch(name -> !VALUE_ARGUMENT.equals(name));
+            // A line comment after the previous value stays after the new one.
+            arguments.put(VALUE_ARGUMENT, new Argument(named, named ? VALUE_ARGUMENT + " = " + literal : literal, literal, previous == null ? null : previous.lineComment()));
+        }
+        annotation.arguments().forEach((name, argument) -> {
+            if (!VALUE_ARGUMENT.equals(name)) {
+                arguments.put(name, argument);
+            }
+        });
+        // A comment between the name and the argument list stays; without arguments the empty list stays as well, so a line comment cannot swallow the code after it.
+        if (arguments.isEmpty()) {
+            return annotation.beforeArguments().isBlank() ? annotation.name() : annotation.name() + annotation.beforeArguments() + "()";
+        }
+        return renderArguments(annotation, List.copyOf(arguments.values()), true);
+    }
+
+    /**
+     * @return whether the arguments of the method annotation other than {@code value} and {@code activated} differ from those of the class annotation, also
+     *         when the method annotation leaves out one the class annotation sets, e.g. {@code withinPath}, so Ares applies its default for the method
+     */
+    private static boolean hasOwnArguments(Annotation methodAnnotation, Annotation classAnnotation) {
+        Map<String, String> own = otherArguments(methodAnnotation);
+        // The same expression can name another constant in the method than in the class, e.g. a field the class declares instead of a static import, so only
+        // equal literals make the method annotation redundant.
+        return !own.equals(otherArguments(classAnnotation)) || own.values().stream().anyMatch(expression -> !STRING_LITERAL.matcher(expression.strip()).matches());
+    }
+
+    /**
+     * @param annotation an annotation
+     * @return the expressions of its arguments other than {@code value} and {@code activated}, e.g. {@code withinPath}, by their name
+     */
+    static Map<String, String> otherArguments(Annotation annotation) {
+        Map<String, String> arguments = new LinkedHashMap<>();
+        annotation.arguments().forEach((name, argument) -> {
+            if (!VALUE_ARGUMENT.equals(name) && !ACTIVATED_ARGUMENT.equals(name)) {
+                arguments.put(name, argument.expression());
+            }
+        });
+        return arguments;
+    }
+
+    /**
+     * @param source the content of a Java file
+     * @return whether the source declares or imports a type or declares a type variable named {@code de}, which shadows the first package of the fully
+     *         qualified Ares annotations where it is in scope; a use as a type argument counts too, since the name then refers to such a type
+     */
+    static boolean namesTheAresPackage(String source) {
+        if (!source.contains("de")) {
+            return false;
+        }
+        String masked = mask(source);
+        // A single-type import of a type named de, e.g. import example.de;, shadows the package in the whole file (JLS 6.4.1), like a single-static import of
+        // such a member type. Annotations are read as whitespace, so an annotated type variable, e.g. <@Marker de>, counts too.
+        // The source is also read with its annotations, since removing them as uses would remove an annotation type declared as @interface de, too.
+        return singleTypeImports(masked).stream().anyMatch(imported -> imported.equals("de") || imported.endsWith(".de")) || namesATypeDe(masked)
+                || namesATypeDe(AresTestCases.withoutAnnotations(masked));
+    }
+
+    /** @return whether the masked source declares a type or a type variable named {@code de}, or uses such a name as a type argument */
+    private static boolean namesATypeDe(String masked) {
+        return TYPE_DECLARATION_NAMED_DE.matcher(masked).find() || TYPE_VARIABLE_NAMED_DE.matcher(masked).find();
+    }
+
+    /**
+     * Renders the annotation for a test method, with the same {@code withinPath} argument as the annotation of its class, so Ares resolves the policy file the
+     * same way. It is always written with the fully qualified name: a simple name could refer to another type at the method, e.g. an annotation type that the
+     * class declares or inherits from a superclass in another file, which the analysis of one file cannot see.
+     *
+     * @param classAnnotation the evaluable annotation of the test class
+     * @param policyPath      the validated path of the policy file relative to the repository root, without quotes and backslashes
+     * @return the annotation as it should be written
+     */
+    static String methodAnnotation(Annotation classAnnotation, String policyPath) {
+        StringJoiner rendered = new StringJoiner(", ", "@" + ARES_POLICY + "(", ")");
+        rendered.add(VALUE_ARGUMENT + " = " + quote(policyPath));
+        Argument withinPath = classAnnotation.arguments().get(WITHIN_PATH_ARGUMENT);
+        // Another expression, e.g. a constant, could mean something else inside the class than at the class annotation, e.g. a field of the class instead of
+        // a static import, so only a literal is copied.
+        if (withinPath != null && !STRING_LITERAL.matcher(withinPath.expression().strip()).matches()) {
+            throw new UncopyableWithinPathException();
+        }
+        if (withinPath != null) {
+            rendered.add(withinPath.render());
+        }
+        return rendered.toString();
+    }
+
+    /**
+     * Rewrites the {@code @Policy} annotations of a test class so that its test cases use the given policy files: the annotation of the class points to
+     * {@code classPolicyPath}, every test method in {@code methodPolicyPaths} gets an annotation that points to its file, the annotations of the methods in
+     * {@code keptMethods} stay as they are, and the annotations of the other methods are removed, except one whose other arguments differ from those of the
+     * class annotation, e.g. another or no {@code withinPath}, which keeps them and points to {@code classPolicyPath}, or to no policy file if the class has none.
+     * Annotations that already point to the right file are not touched, and new method annotations go on their own line above the method's first test annotation,
+     * indented like it.
+     *
+     * @param path              the path of the file relative to the repository root
+     * @param source            the content of a Java file with exactly one test class, whose annotation is evaluable
+     * @param classPolicyPath   the validated policy path for the class annotation; null for the strict default policy
+     * @param methodPolicyPaths the validated policy path for each test method that uses another policy than the class
+     * @param keptMethods       the test methods whose annotation overrides the class without a policy file and stays, such as a switched-off one
+     * @return the rewritten source
+     */
+    static String assign(String path, String source, @Nullable String classPolicyPath, Map<String, String> methodPolicyPaths, Set<String> keptMethods) {
+        return assign(path, source, classPolicyPath, methodPolicyPaths, keptMethods, AresTestSources.RepositoryTypes.NONE);
+    }
+
+    /**
+     * Like {@link #assign(String, String, String, Map, Set)}, resolving the simple names of annotations across the repository like the evaluation does.
+     *
+     * @param repositoryTypes the types of the repository that change how the annotations of the file are read, see {@link AresTestSources.RepositoryTypes}
+     */
+    static String assign(String path, String source, @Nullable String classPolicyPath, Map<String, String> methodPolicyPaths, Set<String> keptMethods,
+            AresTestSources.RepositoryTypes repositoryTypes) {
+        AresTestSources.TypeDeclaration type = AresTestSources.relevantType(AresTestSources.analyze(path, source, repositoryTypes))
+                .filter(declaration -> declaration.policies().size() == 1)
+                .orElseThrow(() -> new IllegalArgumentException("The file " + path + " has no test class with one @Policy annotation"));
+        Annotation classAnnotation = type.policies().getFirst();
+        Edits edits = new Edits();
+        if (!classAnnotation.policyPath().equals(Optional.ofNullable(classPolicyPath))) {
+            edits.replace(classAnnotation.start(), classAnnotation.end(), withPolicyPath(classAnnotation, classPolicyPath));
+        }
+        type.methodPolicies().forEach((method, annotation) -> {
+            boolean kept = keptMethods.contains(method);
+            // A method annotation with arguments of its own, e.g. another withinPath, is not redundant under a class annotation with a policy file: it points
+            // to that policy instead of being removed, so its arguments stay.
+            String target = methodPolicyPaths.getOrDefault(method, classPolicyPath != null && !kept && hasOwnArguments(annotation, classAnnotation) ? classPolicyPath : null);
+            rewriteMethodAnnotation(edits, source, classAnnotation, annotation, target, kept);
+        });
+        addMethodAnnotations(edits, path, source, type, classAnnotation, methodPolicyPaths, repositoryTypes);
+        return edits.applyTo(source);
+    }
+
+    /**
+     * Edits of a source, each replacing the range [start, end) of the original source. They are applied from the end, so the offsets of the others stay
+     * valid.
+     */
+    private static final class Edits {
+
+        private final List<int[]> ranges = new ArrayList<>();
+
+        private final List<String> replacements = new ArrayList<>();
+
+        void replace(int start, int end, String replacement) {
+            ranges.add(new int[] { start, end });
+            replacements.add(replacement);
+        }
+
+        String applyTo(String source) {
+            List<Integer> order = new ArrayList<>();
+            for (int index = 0; index < ranges.size(); index++) {
+                order.add(index);
+            }
+            order.sort((first, second) -> Integer.compare(ranges.get(second)[0], ranges.get(first)[0]));
+            StringBuilder result = new StringBuilder(source);
+            for (int index : order) {
+                int start = ranges.get(index)[0];
+                int end = ranges.get(index)[1];
+                String replacement = replacements.get(index);
+                // A shorter annotation, or none, must not join the tokens around it, e.g. @Policy("P.yaml")class to @Policyclass, or
+                // @Test@Policy("P.yaml")void to @Testvoid.
+                // By code points, since a character outside the Basic Multilingual Plane, e.g. of an identifier, takes two UTF-16 units.
+                boolean identifierBefore = replacement.isEmpty() ? start > 0 && Character.isJavaIdentifierPart(source.codePointBefore(start))
+                        : Character.isJavaIdentifierPart(replacement.codePointBefore(replacement.length()));
+                boolean identifierAfter = end < source.length() && Character.isJavaIdentifierPart(source.codePointAt(end));
+                result.replace(start, end, identifierBefore && identifierAfter ? replacement + " " : replacement);
+            }
+            return result.toString();
+        }
+    }
+
+    /**
+     * Points an existing method annotation to its target, keeps it, or removes it.
+     *
+     * @param target the policy path the annotation points to after the change; null if it uses no policy file of its own
+     * @param kept   whether the annotation overrides the class without a policy file and stays, such as a switched-off one
+     */
+    private static void rewriteMethodAnnotation(Edits edits, String source, Annotation classAnnotation, Annotation annotation, @Nullable String target, boolean kept) {
+        if (target == null && kept) {
+            return;
+        }
+        if (target == null && hasOwnArguments(annotation, classAnnotation)) {
+            // Released to the strict default policy, the annotation keeps its own arguments, e.g. another withinPath, but no longer names a policy file.
+            if (annotation.policyPath().isPresent()) {
+                edits.replace(annotation.start(), annotation.end(), withPolicyPath(annotation, null));
+            }
+            return;
+        }
+        if (target == null) {
+            int[] line = lineRange(source, annotation.start(), annotation.end());
+            edits.replace(line[0], line[1], "");
+        }
+        else if (!annotation.policyPath().equals(Optional.of(target))) {
+            edits.replace(annotation.start(), annotation.end(), withPolicyPath(annotation, target));
+        }
+    }
+
+    /**
+     * Adds an annotation to every test method that uses another policy than the class and has none yet, on its own line above the method's first test
+     * annotation, indented like it.
+     */
+    private static void addMethodAnnotations(Edits edits, String path, String source, AresTestSources.TypeDeclaration type, Annotation classAnnotation,
+            Map<String, String> methodPolicyPaths, AresTestSources.RepositoryTypes repositoryTypes) {
+        Map<String, Integer> testAnnotations = AresTestCases.testAnnotationOffsets(source, type.simpleName(), repositoryTypes);
+        String lineSeparator = lineSeparatorOf(source);
+        // The fully qualified name of a new annotation starts with de, which a type named de shadows where it is in scope (JLS 6.5.4.1), e.g. a member type of
+        // the class or of a superclass in another file. Such a name cannot refer to Ares there, so the rewrite is refused.
+        boolean aresShadowed = repositoryTypes.shadowsAres() || namesTheAresPackage(source);
+        methodPolicyPaths.forEach((method, target) -> {
+            if (type.methodPolicies().containsKey(method)) {
+                return;
+            }
+            if (aresShadowed) {
+                throw new ShadowedAresPackageException();
+            }
+            Integer offset = testAnnotations.get(method);
+            if (offset == null) {
+                throw new IllegalArgumentException("The test class in " + path + " has no test case " + method);
+            }
+            int lineStart = lineStart(source, offset);
+            String indentation = source.substring(lineStart, offset);
+            String annotation = methodAnnotation(classAnnotation, target);
+            if (indentation.isBlank()) {
+                edits.replace(lineStart, lineStart, indentation + annotation + lineSeparator);
+            }
+            else {
+                edits.replace(offset, offset, annotation + " ");
+            }
+        });
+    }
+
+    /**
+     * @return the offset where the line of the offset starts; a line ends at a carriage return, a line feed or both (JLS 3.4)
+     */
+    private static int lineStart(String source, int offset) {
+        return Math.max(source.lastIndexOf('\n', offset - 1), source.lastIndexOf('\r', offset - 1)) + 1;
+    }
+
+    /**
+     * @return the line terminator the source uses, so that a new line matches the lines around it
+     */
+    private static String lineSeparatorOf(String source) {
+        if (source.contains("\r\n")) {
+            return "\r\n";
+        }
+        return source.indexOf('\r') >= 0 && source.indexOf('\n') < 0 ? "\r" : "\n";
+    }
+
+    /**
+     * @return the range to remove for an annotation: its whole line if nothing else is on it, otherwise the annotation and the whitespace after it
+     */
+    private static int[] lineRange(String source, int start, int end) {
+        int lineStart = lineStart(source, start);
+        int after = end;
+        while (after < source.length() && (source.charAt(after) == ' ' || source.charAt(after) == '\t')) {
+            after++;
+        }
+        boolean aloneOnLine = source.substring(lineStart, start).isBlank() && (after == source.length() || source.charAt(after) == '\n' || source.charAt(after) == '\r');
+        if (!aloneOnLine) {
+            return new int[] { start, after };
+        }
+        int lineEnd = after;
+        if (lineEnd < source.length() && source.charAt(lineEnd) == '\r') {
+            lineEnd++;
+        }
+        if (lineEnd < source.length() && source.charAt(lineEnd) == '\n') {
+            lineEnd++;
+        }
+        return new int[] { lineStart, lineEnd };
+    }
+
+    private static String quote(String policyPath) {
+        if (policyPath.indexOf('"') >= 0 || policyPath.indexOf('\\') >= 0) {
+            throw new IllegalArgumentException("A policy path must not contain quotes or backslashes: " + policyPath);
+        }
+        return "\"" + policyPath + "\"";
+    }
+
     private static String render(Annotation annotation, boolean active) {
         Map<String, Argument> arguments = new LinkedHashMap<>(annotation.arguments());
         Argument removed = active ? arguments.get(ACTIVATED_ARGUMENT) : null;
         String keptComment = removed == null ? "" : commentBeforeName(removed.text()).strip();
-        arguments = active ? withoutActivationFlag(arguments, keptComment) : withDeactivationFlag(arguments);
+        arguments = active ? ActivationFlag.removed(arguments, keptComment) : ActivationFlag.deactivated(arguments);
         if (arguments.isEmpty()) {
             // A comment before the argument list stays, and so do its parentheses, because a line comment would otherwise swallow the code after them.
             if (!keptComment.isEmpty()) {
@@ -305,77 +609,30 @@ final class AresPolicyAnnotations {
             }
             return annotation.beforeArguments().isBlank() ? annotation.name() : annotation.name() + annotation.beforeArguments() + "()";
         }
-        return annotation.name() + annotation.beforeArguments() + "(" + renderArguments(List.copyOf(arguments.values())) + ")";
+        return renderArguments(annotation, List.copyOf(arguments.values()), false);
     }
 
     /**
-     * @param keptComment the comments before the name of the removed activated argument, e.g. {@code // keep value comment} of
-     *                        {@code value = "SecurityPolicy.yaml", // keep value comment\n activated = true}; they belong to the argument before it, which
-     *                        an instructor wrote them behind, so they stay there; empty if there are none
-     * @return the arguments without the activated argument, with its comments at the end of the argument before it or, if it came first, at the start of
-     *         the argument after it
+     * Renders an annotation with the arguments. The separator of an argument with a line comment at its end stands before the comment, which ends its line,
+     * so the code after it stays code.
+     *
+     * @param unnamedSingle whether a single argument keeps the form it is written in, e.g. an unnamed value
      */
-    private static Map<String, Argument> withoutActivationFlag(Map<String, Argument> arguments, String keptComment) {
-        List<String> names = List.copyOf(arguments.keySet());
-        int position = names.indexOf(ACTIVATED_ARGUMENT);
-        if (position < 0) {
-            return arguments;
-        }
-        Map<String, Argument> without = new LinkedHashMap<>(arguments);
-        without.remove(ACTIVATED_ARGUMENT);
-        if (keptComment.isEmpty() || without.isEmpty()) {
-            return without;
-        }
-        if (position > 0) {
-            String before = names.get(position - 1);
-            Argument previous = without.get(before);
-            String lineComment = previous.lineComment() == null ? keptComment : previous.lineComment() + "\n" + keptComment;
-            without.put(before, new Argument(previous.named(), previous.text(), previous.expression(), lineComment));
-        }
-        else {
-            String after = names.get(1);
-            Argument next = without.get(after);
-            without.put(after, new Argument(next.named(), keptComment + "\n" + next.text(), next.expression(), next.lineComment()));
-        }
-        return without;
-    }
-
-    /**
-     * @return the arguments with {@code activated = false}: a replaced activated argument keeps its position, its line comment and a comment before it, e.g.
-     *         one that explains it on the line above; a new flag comes first if the last argument ends with a line comment, which would hide it behind
-     */
-    private static Map<String, Argument> withDeactivationFlag(Map<String, Argument> arguments) {
-        Argument previous = arguments.get(ACTIVATED_ARGUMENT);
-        String commentBefore = previous == null ? "" : commentBeforeName(previous.text());
-        Argument flag = new Argument(true, commentBefore + ACTIVATED_ARGUMENT + " = " + FALSE_LITERAL, FALSE_LITERAL, previous == null ? null : previous.lineComment());
-        boolean endsWithComment = !arguments.isEmpty() && List.copyOf(arguments.values()).getLast().lineComment() != null;
-        if (previous == null && endsWithComment) {
-            Map<String, Argument> flagFirst = new LinkedHashMap<>();
-            flagFirst.put(ACTIVATED_ARGUMENT, flag);
-            flagFirst.putAll(arguments);
-            return flagFirst;
-        }
-        Map<String, Argument> withFlag = new LinkedHashMap<>(arguments);
-        withFlag.put(ACTIVATED_ARGUMENT, flag);
-        return withFlag;
-    }
-
-    /** @return the arguments separated by commas; a line comment of an argument follows its separator and ends its line, so the code after it stays code */
-    private static String renderArguments(List<Argument> values) {
-        StringBuilder rendered = new StringBuilder();
+    private static String renderArguments(Annotation annotation, List<Argument> values, boolean unnamedSingle) {
+        StringBuilder rendered = new StringBuilder(annotation.name()).append(annotation.beforeArguments()).append('(');
         for (int index = 0; index < values.size(); index++) {
             Argument argument = values.get(index);
             boolean last = index == values.size() - 1;
-            rendered.append(argument.render()).append(last ? "" : ", ");
+            rendered.append(unnamedSingle && values.size() == 1 ? argument.text() : argument.render()).append(last ? "" : ", ");
             if (argument.lineComment() != null) {
                 rendered.append(last ? " " : "").append(argument.lineComment()).append('\n');
             }
         }
-        return rendered.toString();
+        return rendered.append(')').toString();
     }
 
     /** @return the comments and whitespace before the name of a named argument as written, e.g. {@code // why\n} of {@code // why\nactivated = true} */
-    private static String commentBeforeName(String argumentText) {
+    static String commentBeforeName(String argumentText) {
         Matcher name = NAMED_ARGUMENT_START.matcher(mask(argumentText));
         return name.lookingAt() ? argumentText.substring(0, name.start(1)) : "";
     }
@@ -538,7 +795,7 @@ final class AresPolicyAnnotations {
         int codeEnd = lastNonWhitespace(withoutComments, from, to);
         if (codeEnd == from) {
             // Only whitespace and comments, e.g. after a trailing comma; the comments stay behind the argument before them.
-            keepBehindLastArgument(arguments, original.substring(from, to).strip());
+            ActivationFlag.keepBehindLastArgument(arguments, original.substring(from, to).strip());
             return;
         }
         int textEnd = lastNonWhitespace(original, from, to);
@@ -559,17 +816,6 @@ final class AresPolicyAnnotations {
         else {
             arguments.put(VALUE_ARGUMENT, new Argument(false, text, withoutComments.substring(from, to).strip(), trailingComment));
         }
-    }
-
-    /** Adds the comments to the end of the last argument, which a line break follows; nothing if there are no comments or no argument before them. */
-    private static void keepBehindLastArgument(Map<String, Argument> arguments, String comments) {
-        if (comments.isEmpty() || arguments.isEmpty()) {
-            return;
-        }
-        Map.Entry<String, Argument> last = List.copyOf(arguments.entrySet()).getLast();
-        Argument argument = last.getValue();
-        String lineComment = argument.lineComment() == null ? comments : argument.lineComment() + "\n" + comments;
-        arguments.put(last.getKey(), new Argument(argument.named(), argument.text(), argument.expression(), lineComment));
     }
 
     /**
@@ -709,4 +955,27 @@ final class AresPolicyAnnotations {
     private static void appendLiteralCharacter(StringBuilder masked, char character, boolean maskContent) {
         masked.append(!maskContent || isLineTerminator(character) ? character : ' ');
     }
+
+    /**
+     * A type named like the first package of Ares, which shadows that package in the fully qualified name of a method annotation, see
+     * {@link #methodAnnotation(Annotation, String)}.
+     */
+    static final class ShadowedAresPackageException extends RuntimeException {
+
+        private ShadowedAresPackageException() {
+            super("A type named de shadows the package of the Ares annotations");
+        }
+    }
+
+    /**
+     * The {@code withinPath} of a class annotation that is no string literal, which a method annotation cannot copy, see
+     * {@link #methodAnnotation(Annotation, String)}.
+     */
+    static final class UncopyableWithinPathException extends RuntimeException {
+
+        private UncopyableWithinPathException() {
+            super("The withinPath of the class annotation is no string literal");
+        }
+    }
+
 }

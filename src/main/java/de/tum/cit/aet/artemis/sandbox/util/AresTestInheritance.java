@@ -672,6 +672,22 @@ final class AresTestInheritance {
     }
 
     /**
+     * Whether a subclass overrides the test method, decided as for the tests a class runs: also a member type that the class hierarchy declares or inherits
+     * can make a method of the same signature text an overload, e.g. {@code runs(Date)} with an import of {@code java.util.Date} in a subclass of a class
+     * that declares a member type {@code Date}.
+     *
+     * @param subclasses  the classes between the class that runs the tests and the type, including the former
+     * @param memberTypes the member types of the types of the repository, read once for the whole analysis
+     */
+    static boolean isOverridden(AresTestSources.TypeDeclaration type, AresTestCases.TestSignature signature, List<AresTestSources.TypeDeclaration> subclasses,
+            MemberTypes memberTypes) {
+        Map<String, Optional<Set<String>>> inScope = new HashMap<>();
+        inScope.put(type.qualifiedName(), memberTypes.inScope(type));
+        subclasses.forEach(subclass -> inScope.put(subclass.qualifiedName(), memberTypes.inScope(subclass)));
+        return isOverridden(type, signature, subclasses, inScope, new SignatureIndex());
+    }
+
+    /**
      * Whether the subclasses override every test method of the type with a name, so that none of them runs as an inherited test. A name that several test
      * methods of the type share counts as inherited as long as one of them is not overridden.
      *

@@ -1,5 +1,9 @@
 package de.tum.cit.aet.artemis.sandbox.util;
 
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.LinkOption;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
@@ -7,9 +11,12 @@ import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
+import java.util.TreeSet;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 
 import org.jspecify.annotations.Nullable;
@@ -95,6 +102,72 @@ public final class PolicyAssignments {
             }
             return entries;
         }
+
+        /**
+         * @param testCase the name of a test case of the class or of a test method it inherits
+         * @return whether the test case cannot have an annotation of its own and uses the policy of the class annotation: an inherited test method or one that
+         *         shares its name with another
+         */
+        boolean isClassBound(String testCase) {
+            return overloaded.contains(testCase) || inheritedTests.contains(testCase);
+        }
+
+        /**
+         * The annotations that give the class the requested entries: an entry of the whole class points the class annotation to its policy and removes the
+         * overrides without a policy file of its test cases. Otherwise the class annotation points to the policy of the requested class-bound test cases, see
+         * {@link #isClassBound(String)}, or to no policy if none is requested, and each other assigned test case with another policy gets an annotation of its
+         * own. The explicit overrides of test cases that are not assigned stay, so that no test case gets more permissions than before, and so do switched-off
+         * ones.
+         *
+         * @param requested the policy file of each requested entry of this class; the class-bound test cases share one, see
+         *                      {@link PolicyChangeRules#reassignedTestClasses}
+         * @return the class with the requested annotations
+         */
+        TestClass with(Map<String, String> requested) {
+            Map<String, String> methods = new LinkedHashMap<>();
+            String classBoundPath = null;
+            for (Map.Entry<String, String> entry : requested.entrySet()) {
+                int separator = entry.getKey().indexOf(METHOD_SEPARATOR);
+                if (separator < 0) {
+                    continue;
+                }
+                String testCase = entry.getKey().substring(separator + 1);
+                if (isClassBound(testCase)) {
+                    classBoundPath = entry.getValue();
+                }
+                else {
+                    methods.put(testCase, entry.getValue());
+                }
+            }
+            String requestedClassPolicyPath = requested.containsKey(qualifiedName) ? requested.get(qualifiedName) : classBoundPath;
+            if (classBoundPath != null) {
+                // The class annotation gives its policy to the test cases assigned to it, which need no annotation of their own.
+                String classPath = classBoundPath;
+                methods.values().removeIf(classPath::equals);
+            }
+            // An assigned test case loses its override without a policy file; assigning the whole class assigns every test case, while a switched-off one stays.
+            Set<String> defaults = requested.containsKey(qualifiedName) ? new LinkedHashSet<>() : new LinkedHashSet<>(defaultMethods);
+            defaults.removeAll(methods.keySet());
+            requested.keySet().stream().filter(entry -> entry.indexOf(METHOD_SEPARATOR) >= 0).map(entry -> entry.substring(entry.indexOf(METHOD_SEPARATOR) + 1))
+                    .forEach(defaults::remove);
+            return new TestClass(qualifiedName, sourcePath, active, requestedClassPolicyPath, methods, defaults, switchedOff, overloaded, testCases, inheritedTests,
+                    runBySubclasses);
+        }
+    }
+
+    /**
+     * @param javaSources the Java sources of the repository by their path relative to its root
+     * @return the policy files that an active annotation names, also the one of a class annotation that every test method overrides, which no entry shows
+     */
+    public static Set<String> namedPolicyPaths(Map<String, String> javaSources) {
+        Set<String> paths = new TreeSet<>();
+        read(javaSources).values().stream().filter(TestClass::active).forEach(testClass -> {
+            if (testClass.classPolicyPath() != null) {
+                paths.add(testClass.classPolicyPath());
+            }
+            paths.addAll(testClass.methodPolicyPaths().values());
+        });
+        return paths;
     }
 
     /**
@@ -224,12 +297,65 @@ public final class PolicyAssignments {
     }
 
     /**
+     * @param entries   entries of a policy, see {@link PolicyAssignments}
+     * @param structure the test classes of the repository
+     * @return the test cases the entries name, each as {@code Class#method}, a class standing for its test cases and the test methods it inherits, or for
+     *         itself if it lists none, e.g. one whose tests all lie in nested classes
+     */
+    public static Set<String> testCasesOf(List<String> entries, SandboxTestStructureDTO structure) {
+        Map<String, SandboxTestStructureDTO.TestClassDTO> classes = structure.testClasses().stream()
+                .collect(Collectors.toMap(SandboxTestStructureDTO.TestClassDTO::qualifiedName, Function.identity()));
+        Set<String> testCases = new TreeSet<>();
+        for (String entry : entries) {
+            SandboxTestStructureDTO.TestClassDTO testClass = entry.indexOf(METHOD_SEPARATOR) < 0 ? classes.get(entry) : null;
+            // A class whose test cases are known stands for them only, so that it equals the same test cases listed one by one, as the save may write them.
+            if (testClass == null || testClass.testCases().isEmpty() && testClass.inheritedCases().isEmpty()) {
+                testCases.add(entry);
+            }
+            if (testClass != null) {
+                testClass.testCases().stream().filter(testCase -> !testClass.fixedCases().contains(testCase))
+                        .forEach(testCase -> testCases.add(entry + METHOD_SEPARATOR + testCase));
+                testClass.inheritedCases().forEach(testCase -> testCases.add(entry + METHOD_SEPARATOR + testCase));
+            }
+        }
+        return testCases;
+    }
+
+    /**
      * @param entry an entry, see {@link PolicyAssignments}
      * @return the fully qualified name of its test class
      */
     static String testClassOf(String entry) {
         int separator = entry.indexOf(METHOD_SEPARATOR);
         return separator < 0 ? entry : entry.substring(0, separator);
+    }
+
+    /**
+     * @param testClass a test class
+     * @param entry     an entry of the class
+     * @return whether the entry names one of its test cases whose annotation switches the sandbox off
+     */
+    static boolean isSwitchedOffEntry(TestClass testClass, String entry) {
+        return isMethodEntryIn(testClass.switchedOff(), entry);
+    }
+
+    private static boolean isMethodEntryIn(Set<String> testCases, String entry) {
+        int separator = entry.indexOf(METHOD_SEPARATOR);
+        return separator >= 0 && testCases.contains(entry.substring(separator + 1));
+    }
+
+    /**
+     * @param testClass a test class
+     * @param entry     an entry of the class
+     * @return whether the entry names the class, one of its test cases or a test method it inherits
+     */
+    static boolean isValidEntry(TestClass testClass, String entry) {
+        int separator = entry.indexOf(METHOD_SEPARATOR);
+        if (separator < 0) {
+            return Objects.equals(entry, testClass.qualifiedName());
+        }
+        String testCase = entry.substring(separator + 1);
+        return testClass.testCases().contains(testCase) || testClass.inheritedTests().contains(testCase);
     }
 
     /**
@@ -253,5 +379,60 @@ public final class PolicyAssignments {
             summary.topLevelTypes().stream().filter(type -> testClassNames.contains(type.qualifiedName())).forEach(type -> paths.put(type.qualifiedName(), summary.path()));
         }
         return paths;
+    }
+
+    /**
+     * Rewrites the {@code @Policy} annotations of test classes so that their test cases use the given policy files, see
+     * {@link AresPolicyAnnotations#assign(String, String, String, Map, Set)}.
+     *
+     * @param repositoryRoot root of the checked-out exercise-tests repository
+     * @param testClasses    the test classes with the annotations they should have
+     * @return the number of files that changed
+     * @throws de.tum.cit.aet.artemis.core.exception.BadRequestAlertException if the source of a test class is no regular file of the repository
+     */
+    static int assignTestCases(Path repositoryRoot, Collection<TestClass> testClasses) {
+        Path root = repositoryRoot.toAbsolutePath().normalize();
+        AresTestSources.RepositoryTypes repositoryTypes = TestRepositoryFiles.repositoryTypes(TestRepositoryCheckout.javaSources(root));
+        int changedFiles = 0;
+        for (TestClass testClass : testClasses) {
+            Path javaFile = root.resolve(testClass.sourcePath()).normalize();
+            // A source that cannot be rewritten would keep the policy it names, so the change is refused instead of committed without it.
+            if (!javaFile.startsWith(root) || !Files.isRegularFile(javaFile, LinkOption.NOFOLLOW_LINKS)) {
+                throw PolicyChangeRules.refused("The test source " + testClass.sourcePath() + " of " + testClass.qualifiedName() + " cannot be rewritten.",
+                        "sandboxPolicyTestSourceNotRewritable", Map.of("path", testClass.sourcePath()));
+            }
+            String content = TestRepositoryCheckout.readFile(javaFile);
+            if (TestRepositoryCheckout.writeIfChanged(javaFile, content, assigned(testClass, content, repositoryTypes))) {
+                changedFiles++;
+            }
+        }
+        return changedFiles;
+    }
+
+    /**
+     * The source of a test class with the annotations it should have, see {@link AresPolicyAnnotations#assign}.
+     *
+     * @throws de.tum.cit.aet.artemis.core.exception.BadRequestAlertException naming the test class, if its {@code withinPath} cannot be copied to a method, if a
+     *                                                                            type named {@code de} shadows the package of a new method annotation, or
+     *                                                                            if the rewritten source would be larger than the readers read
+     */
+    static String assigned(TestClass testClass, String content, AresTestSources.RepositoryTypes repositoryTypes) {
+        String rewritten;
+        try {
+            rewritten = AresPolicyAnnotations.assign(testClass.sourcePath(), content, testClass.classPolicyPath(), testClass.methodPolicyPaths(), testClass.keptMethods(),
+                    repositoryTypes);
+        }
+        catch (AresPolicyAnnotations.UncopyableWithinPathException _) {
+            throw PolicyChangeRules.withinPathNotCopyable(testClass.qualifiedName());
+        }
+        catch (AresPolicyAnnotations.ShadowedAresPackageException _) {
+            throw PolicyChangeRules.aresPackageShadowed(testClass.qualifiedName());
+        }
+        // A source above the limit would be skipped by the readers, so the policy it uses would seem unused and the source could no longer be rewritten.
+        if (!rewritten.equals(content) && rewritten.getBytes(StandardCharsets.UTF_8).length > TestRepositoryFiles.MAX_SOURCE_SIZE) {
+            throw PolicyChangeRules.refused("The rewritten test source " + testClass.sourcePath() + " would be larger than 1 MiB, which the sandbox does not read.",
+                    "sandboxSourceTooLarge", Map.of("path", testClass.sourcePath()));
+        }
+        return rewritten;
     }
 }
