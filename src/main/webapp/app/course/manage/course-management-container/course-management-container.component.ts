@@ -1,4 +1,4 @@
-import { AfterViewInit, Component, DestroyRef, ElementRef, OnDestroy, OnInit, inject, signal, viewChild } from '@angular/core';
+import { AfterViewInit, Component, DestroyRef, OnDestroy, OnInit, inject, signal } from '@angular/core';
 import { CdkScrollable } from '@angular/cdk/scrolling';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { NavigationEnd, RouterOutlet } from '@angular/router';
@@ -121,7 +121,6 @@ export class CourseManagementContainerComponent extends BaseCourseContainerCompo
     gocastEnabled = false;
     private presentationAssessmentsActive = signal(false);
     private smartQuizzesActive = signal(false);
-    courseBody = viewChild<ElementRef<HTMLElement>>('courseBodyContainer');
     isSettingsPage = signal(false);
 
     // Stream of finalized URLs (after redirects), seeded with the current URL for reloads
