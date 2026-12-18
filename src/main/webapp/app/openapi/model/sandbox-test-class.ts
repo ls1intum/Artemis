@@ -18,4 +18,5 @@ export interface SandboxTestClass {
     overloadedCases?: Array<string>;
     inheritedCases?: Array<string>;
     subclassCases?: Array<string>;
+    nestedTests?: boolean;
 }

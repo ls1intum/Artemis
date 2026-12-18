@@ -182,7 +182,8 @@ public final class PolicyAssignments {
                             new SandboxTestStructureDTO.TestClassDTO(name, testClass.testCases(), true, !testClass.active(),
                                     testClass.testCases().stream().filter(testClass.switchedOff()::contains).toList(),
                                     testClass.testCases().stream().filter(testClass.overloaded()::contains).toList(), testClass.inheritedTests().stream().sorted().toList(),
-                                    testClass.testCases().stream().filter(testClass.runBySubclasses()::contains).toList()));
+                                    testClass.testCases().stream().filter(testClass.runBySubclasses()::contains).toList(),
+                                    AresTestCases.hasNestedTests(javaSources.get(summary.path()), type.simpleName(), repositoryTypes)));
                 }
                 else if (!testClassNames.contains(name)) {
                     classes.putIfAbsent(name, new SandboxTestStructureDTO.TestClassDTO(name, List.of(), false, false, List.of(), List.of(), List.of()));

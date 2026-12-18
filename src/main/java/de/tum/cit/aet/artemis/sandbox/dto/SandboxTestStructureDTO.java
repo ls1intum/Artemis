@@ -36,11 +36,13 @@ public record SandboxTestStructureDTO(List<TestClassDTO> testClasses) {
      * @param subclassCases   the test cases that another test class runs with their annotations, because it extends this class without overriding them, in
      *                            their order in the source; their annotations, and so how the class is assigned, cannot change without changing the policy of
      *                            that class
+     * @param nestedTests     whether a class nested in it declares tests, e.g. a jqwik group or a JUnit {@code @Nested} class; they are none of its test
+     *                            cases, have no annotation of their own and use the policy of the class annotation
      */
     @JsonInclude(JsonInclude.Include.NON_EMPTY)
     @Schema(name = "SandboxTestClassDTO")
     public record TestClassDTO(String qualifiedName, List<String> testCases, boolean testClass, boolean switchedOff, List<String> fixedCases, List<String> overloadedCases,
-            List<String> inheritedCases, List<String> subclassCases) {
+            List<String> inheritedCases, List<String> subclassCases, boolean nestedTests) {
 
         /**
          * Replaces lists that were omitted, because they are empty, by empty lists.
@@ -54,7 +56,15 @@ public record SandboxTestStructureDTO(List<TestClassDTO> testClasses) {
         }
 
         /**
-         * A class whose test cases no other test class runs.
+         * A class without tests in nested classes.
+         */
+        public TestClassDTO(String qualifiedName, List<String> testCases, boolean testClass, boolean switchedOff, List<String> fixedCases, List<String> overloadedCases,
+                List<String> inheritedCases, List<String> subclassCases) {
+            this(qualifiedName, testCases, testClass, switchedOff, fixedCases, overloadedCases, inheritedCases, subclassCases, false);
+        }
+
+        /**
+         * A class without tests in nested classes whose test cases no other test class runs.
          */
         public TestClassDTO(String qualifiedName, List<String> testCases, boolean testClass, boolean switchedOff, List<String> fixedCases, List<String> overloadedCases,
                 List<String> inheritedCases) {

@@ -132,11 +132,18 @@ public final class PolicySuggestionPrompt {
         int parameters = testName.indexOf('(');
         String method = (parameters < 0 ? testName : testName.substring(0, parameters)).strip();
         if (testClass != null) {
-            int nested = testClass.indexOf('$');
-            String topLevel = nested < 0 ? testClass : testClass.substring(0, nested);
-            // A test case of a nested class is assigned with the class around it, even if that class declares a test case of the same name.
-            return structure.testClasses().stream().filter(candidate -> candidate.testClass() && candidate.qualifiedName().equals(topLevel)).findFirst()
-                    .map(found -> nested < 0 && hasTestCase(found, method) ? topLevel + PolicyAssignments.METHOD_SEPARATOR + method : topLevel);
+            // $ may be part of the name of a top-level class, so the longest name that is a test class is the class the test case ran in or a class around it.
+            for (int end = testClass.length(); end > 0; end = testClass.lastIndexOf('$', end - 1)) {
+                String name = testClass.substring(0, end);
+                boolean nested = end < testClass.length();
+                Optional<SandboxTestStructureDTO.TestClassDTO> found = structure.testClasses().stream()
+                        .filter(candidate -> candidate.testClass() && candidate.qualifiedName().equals(name)).findFirst();
+                if (found.isPresent()) {
+                    // A test case of a nested class is assigned with the class around it, even if that class declares a test case of the same name.
+                    return Optional.of(!nested && hasTestCase(found.get(), method) ? name + PolicyAssignments.METHOD_SEPARATOR + method : name);
+                }
+            }
+            return Optional.empty();
         }
         List<SandboxTestStructureDTO.TestClassDTO> candidates = structure.testClasses().stream().filter(candidate -> candidate.testClass() && hasTestCase(candidate, method))
                 .toList();
