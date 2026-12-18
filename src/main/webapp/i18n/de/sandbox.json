@@ -714,6 +714,7 @@
                 "failed": {
                     "title": "Es konnte kein Vorschlag erstellt werden — nichts wurde geändert",
                     "MODEL_FAILED": "Das Sprachmodell hat nicht geantwortet oder seine Antwort konnte nicht gelesen werden. Versuche es erneut; schlägt es weiterhin fehl, bitte deine Administration, das für diese Funktion eingerichtete Sprachmodell zu prüfen.",
+                    "modelFailedWhileLoopRuns": "Das Sprachmodell hat nicht geantwortet. Die automatische Anwendung fragt es in ihrer aktuellen Runde erneut.",
                     "INVALID_ANSWER": "Das Sprachmodell hat Zugriffe vorgeschlagen, die Artemis nicht akzeptiert, auch nachdem ihm mitgeteilt wurde, was falsch war:",
                     "INTERRUPTED": "Der Vorschlag wurde unterbrochen, zum Beispiel durch einen Neustart des Servers.",
                     "ERROR": "Beim Erstellen des Vorschlags ist ein unerwarteter Fehler aufgetreten.",
@@ -721,6 +722,7 @@
                 },
                 "outdated": "Das Test-Repository wurde geändert, nachdem dieser Vorschlag erstellt wurde, daher kann seine Änderung nicht mehr gespeichert werden. Lass erneut vorschlagen, um einen Vorschlag für den aktuellen Stand zu erhalten.",
                 "warnings": "Dieser Vorschlag erlaubt Zugriffe, die selten gewollt sind. Prüfe vor dem Speichern, ob die Tests sie brauchen:",
+                "outdatedWhileLoopRuns": "Das Test-Repository wurde geändert, nachdem dieser Vorschlag erstellt wurde, daher kann seine Änderung nicht mehr gespeichert werden. Solange die automatische Anwendung läuft, erstellt jede ihrer Runden einen neuen Vorschlag für den aktuellen Stand.",
                 "inputTruncated": "Die Aufgabe ist größer als das, was Artemis an das Sprachmodell sendet, daher hat das Modell nur einen Teil davon gesehen. Prüfe diesen Vorschlag besonders sorgfältig.",
                 "tests": {
                     "title": "Zugriffe, die die Tests brauchen",
@@ -784,6 +786,70 @@
                     "summary": {
                         "one": "1 Richtliniendatei ändert sich",
                         "other": "{{ count }} Richtliniendateien ändern sich"
+                    }
+                },
+                "loop": {
+                    "loadFailed": "Die automatische Anwendung konnte nicht geladen werden.",
+                    "startFailed": "Die automatische Anwendung konnte nicht gestartet werden.",
+                    "stopFailed": "Die automatische Anwendung konnte nicht angehalten werden. Sie läuft weiter.",
+                    "stopUnconfirmed": "Die Anfrage zum Anhalten konnte nicht bestätigt werden. Der Status unten zeigt, ob die Anwendung anhält.",
+                    "stop": "Anhalten",
+                    "stopping": "Wird nach dem aktuellen Schritt angehalten…",
+                    "runningHint": "Gestartet von {{ login }}. Du kannst diesen Dialog schließen: Die Anwendung läuft auf dem Server weiter. Solange kann niemand einen Richtlinienvorschlag für diese Aufgabe starten oder speichern.",
+                    "step": {
+                        "SUGGESTING": "Runde {{ round }} von {{ maxRounds }}: Die Richtlinien werden vorgeschlagen…",
+                        "SAVING": "Runde {{ round }} von {{ maxRounds }}: Die vorgeschlagene Änderung wird gespeichert…",
+                        "WAITING_FOR_BUILDS": "Runde {{ round }} von {{ maxRounds }}: Warten auf die Builds von Vorlage und Lösung für die gespeicherte Änderung…"
+                    },
+                    "finalCheck": "Die gespeicherten Richtlinien werden mit einem weiteren Vorschlag geprüft, der nicht gespeichert wird…",
+                    "ended": {
+                        "FINISHED": "Automatische Anwendung abgeschlossen",
+                        "STOPPED": "Automatische Anwendung angehalten",
+                        "FAILED": "Automatische Anwendung fehlgeschlagen"
+                    },
+                    "outcome": {
+                        "NO_BLOCKED_ACCESS": "Der letzte Build der Lösung zeigt keinen blockierten Zugriff.",
+                        "NOTHING_TO_ALLOW": "Der letzte Vorschlag erlaubt nichts, was die Richtlinien nicht schon erlauben. Prüfe die Zugriffe, die laut Vorschlag blockiert bleiben.",
+                        "ROUND_LIMIT": "Sie hat {{ maxRounds }} Änderungen gespeichert, so viele wie gewählt. Prüfe den letzten Vorschlag und die letzten Builds.",
+                        "REVIEW_NEEDED": "Der letzte Vorschlag erlaubt einen Zugriff, der selten gewollt ist, daher wurde er nicht gespeichert. Prüfe seine Warnungen und speichere ihn selbst, wenn die Tests diese Zugriffe brauchen.",
+                        "STOPPED_BY_INSTRUCTOR": "Sie wurde vor ihrem nächsten Schritt angehalten. Die gespeicherten Änderungen bleiben im Test-Repository.",
+                        "REPOSITORY_CHANGED": "Das Test-Repository hat sich währenddessen geändert, daher hat sie nichts mehr gespeichert.",
+                        "BUILDS_TIMED_OUT": "Die Builds der gespeicherten Änderung wurden nicht rechtzeitig fertig, daher hat sie angehalten.",
+                        "SUGGESTION_FAILED": "Ein Vorschlag ist fehlgeschlagen:",
+                        "SAVE_FAILED": "Eine vorgeschlagene Änderung konnte nicht gespeichert werden.",
+                        "INTERRUPTED": "Sie meldet sich nicht mehr, zum Beispiel weil der Server neu gestartet wurde. Die gespeicherten Änderungen bleiben im Test-Repository.",
+                        "ERROR": "Ein unerwarteter Fehler ist aufgetreten."
+                    },
+                    "round": "Runde {{ round }}",
+                    "checkRound": "Abschließende Prüfung",
+                    "blocked": {
+                        "one": "{{ count }} blockierter Zugriff",
+                        "other": "{{ count }} blockierte Zugriffe"
+                    },
+                    "blockedUnknown": "Blockierte Zugriffe nicht gezählt",
+                    "tests": {
+                        "one": "{{ count }} Test mit Zugriff",
+                        "other": "{{ count }} Tests mit Zugriff"
+                    },
+                    "suggesting": "Wird vorgeschlagen…",
+                    "saved": "Als Commit {{ hash }} gespeichert.",
+                    "saveUnconfirmed": "Die Änderung wurde vielleicht gespeichert, was sich aber nicht bestätigen ließ. Prüfe das Test-Repository, bevor du sie erneut speicherst.",
+                    "buildsFinished": "Seine Builds sind fertig.",
+                    "notSaved": {
+                        "one": "Die Änderung von {{ count }} Richtliniendatei wurde nicht gespeichert.",
+                        "other": "Die Änderung von {{ count }} Richtliniendateien wurde nicht gespeichert."
+                    },
+                    "noChange": "Keine Änderung.",
+                    "offer": {
+                        "title": "Vorschläge automatisch anwenden",
+                        "where": "in Runden vorschlagen, speichern und neu bauen",
+                        "description": "Artemis schlägt die Richtlinien vor, speichert die vorgeschlagene Änderung, wartet auf die Builds von Vorlage und Lösung für den neuen Commit und schlägt anhand ihrer Ergebnisse erneut vor. Es hält an, wenn der Build der Lösung keinen blockierten Zugriff zeigt, wenn ein Vorschlag nichts Neues erlaubt oder nach der gewählten Zahl gespeicherter Änderungen.",
+                        "warningTitle": "Jede Änderung wird ohne deine Prüfung gespeichert.",
+                        "warning": "Jede Runde sendet die Lösung und die anderen oben genannten Teile erneut an das Sprachmodell und speichert ihre Änderung als einen Commit im Test-Repository, mit dir als Autor. Prüfe die Commits danach wie die Änderung einer Kollegin oder eines Kollegen.",
+                        "rounds": "Höchstens zu speichernde Änderungen",
+                        "confirm": "Mir ist bewusst, dass jede Runde die Lösung an das Sprachmodell sendet und ihre Änderung ohne Prüfung speichert.",
+                        "notNow": "Warte, bis der laufende Vorschlag oder die offene Speicherung abgeschlossen ist.",
+                        "start": "Starten (höchstens {{ maxRounds }} Runden)"
                     }
                 }
             },

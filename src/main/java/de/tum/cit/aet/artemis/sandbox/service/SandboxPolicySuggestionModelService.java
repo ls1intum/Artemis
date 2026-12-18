@@ -99,6 +99,14 @@ public class SandboxPolicySuggestionModelService {
     public record Caller(long courseId, long exerciseId, long userId) {
     }
 
+    /** The model replied without any text, e.g. because its provider returned an empty response; the request is counted as one the model did not answer. */
+    public static final class NoAnswerException extends RuntimeException {
+
+        NoAnswerException() {
+            super("The language model replied without any text");
+        }
+    }
+
     /**
      * Asks the model once and records the token usage of its answer, also of an answer that cannot be read: the model was used either way. A request that
      * ends without an answer reports no usage, so nothing is recorded for it, as for the other features that call a model.
@@ -106,8 +114,9 @@ public class SandboxPolicySuggestionModelService {
      * @param data     the data of the exercise, see {@link PolicySuggestionPrompt#data}
      * @param problems what the checks refused in the previous answer to the same data; empty for the first request
      * @param caller   for whom the request is made
-     * @return the answer; empty if the model gave none that can be read, e.g. no JSON object or one that was cut off at the output limit
-     * @throws RuntimeException if the model cannot be reached, takes too long or answers with an error
+     * @return the answer; empty if the model gave one that cannot be read, e.g. no JSON object or one that was cut off at the output limit
+     * @throws NoAnswerException if the model replied without any text, which is no answer to refuse, like a request that failed
+     * @throws RuntimeException  if the model cannot be reached, takes too long or answers with an error
      */
     public Optional<PolicySuggestionAnswer> ask(String data, List<String> problems, Caller caller) {
         BeanOutputConverter<PolicySuggestionAnswer> converter = new BeanOutputConverter<>(PolicySuggestionAnswer.class, jsonMapper);
@@ -123,7 +132,7 @@ public class SandboxPolicySuggestionModelService {
                 builder -> builder.withCourse(caller.courseId()).withExercise(caller.exerciseId()).withUser(caller.userId()));
         Generation generation = response.getResult();
         if (generation == null || generation.getOutput().getText() == null || generation.getOutput().getText().isBlank()) {
-            return Optional.empty();
+            throw new NoAnswerException();
         }
         // An object can be complete although the model stopped at its output limit, with tests or findings missing behind it.
         if (generation.getMetadata().getFinishReasonCategory() == FinishReasonCategory.TRUNCATED) {

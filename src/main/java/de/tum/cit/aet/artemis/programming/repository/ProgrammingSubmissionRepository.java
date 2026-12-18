@@ -21,6 +21,7 @@ import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
 
+import de.tum.cit.aet.artemis.assessment.domain.Result;
 import de.tum.cit.aet.artemis.core.repository.base.ArtemisJpaRepository;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingSubmission;
 import de.tum.cit.aet.artemis.programming.dto.BuildResultSubmissionDTO;
@@ -317,18 +318,17 @@ public interface ProgrammingSubmissionRepository extends ArtemisJpaRepository<Pr
     Optional<ProgrammingSubmission> findByResultId(@Param("resultId") long resultId);
 
     /**
-     * Whether a submission has a result newer than the given one, e.g. because it was built again.
+     * The completed results of a submission, e.g. of the builds of a commit that was built again.
      *
      * @param submissionId the submission
-     * @param resultId     the result to compare with
-     * @return whether the submission has a result with a higher id
+     * @return its results that have a completion date, in no particular order
      */
     @Query("""
-            SELECT COUNT(r) > 0
+            SELECT r
             FROM Result r
-            WHERE r.submission.id = :submissionId AND r.id > :resultId
+            WHERE r.submission.id = :submissionId AND r.completionDate IS NOT NULL
             """)
-    boolean existsNewerResultForSubmission(@Param("submissionId") long submissionId, @Param("resultId") long resultId);
+    List<Result> findCompletedResultsOfSubmission(@Param("submissionId") long submissionId);
 
     /**
      * Get the programming submission with the given id from the database. The submission is loaded together with exercise it belongs to, its result, the feedback of the result and
@@ -417,6 +417,32 @@ public interface ProgrammingSubmissionRepository extends ArtemisJpaRepository<Pr
             WHERE ps.participation.id = :participationId AND ps.commitHash = :commitHash
             """)
     boolean existsResultForParticipationAndCommitHash(@Param("participationId") long participationId, @Param("commitHash") String commitHash);
+
+    /**
+     * The completed results of the builds of a commit for a participation, the latest first.
+     *
+     * @param participationId the participation, e.g. the template or solution participation of an exercise
+     * @param commitHash      the commit, e.g. one of the tests repository that started the builds
+     * @param limit           how many results to read
+     * @return the results, the one completed last first
+     */
+    @Query("""
+            SELECT r
+            FROM ProgrammingSubmission ps
+                JOIN ps.results r
+            WHERE ps.participation.id = :participationId AND ps.commitHash = :commitHash AND r.completionDate IS NOT NULL
+            ORDER BY r.completionDate DESC, r.id DESC
+            """)
+    List<Result> findResultsForParticipationAndCommitHash(@Param("participationId") long participationId, @Param("commitHash") String commitHash, Pageable limit);
+
+    /**
+     * @param participationId the participation, e.g. the template or solution participation of an exercise
+     * @param commitHash      the commit, e.g. one of the tests repository that started the builds
+     * @return the result of the build of the commit that completed last; empty if none completed
+     */
+    default Optional<Result> findLatestResultForParticipationAndCommitHash(long participationId, String commitHash) {
+        return findResultsForParticipationAndCommitHash(participationId, commitHash, PageRequest.of(0, 1)).stream().findFirst();
+    }
 
     /**
      * Checks whether a successful TEST build result newer than the pre-trigger baseline exists.

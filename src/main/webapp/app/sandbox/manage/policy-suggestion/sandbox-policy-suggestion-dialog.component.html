@@ -84,7 +84,11 @@
                 <tumaet-ui-message severity="error" [icon]="faCircleXmark" data-testid="sandbox-suggestion-failed">
                     <span class="sp-strong block" [jhiTranslate]="prefix + 'failed.title'"></span>
                     <span class="text-sm">
-                        {{ prefix + 'failed.' + (suggestion()?.failure ?? Failure.Error) | artemisTranslate }}
+                        @if (loopRunning() && suggestion()?.failure === Failure.ModelFailed) {
+                            {{ prefix + 'failed.modelFailedWhileLoopRuns' | artemisTranslate }}
+                        } @else {
+                            {{ prefix + 'failed.' + (suggestion()?.failure ?? Failure.Error) | artemisTranslate }}
+                        }
                         @if (suggestion()?.problems?.length) {
                             <ul class="sp-key-map" data-testid="sandbox-suggestion-problems">
                                 @for (problem of suggestion()?.problems ?? []; track problem) {
@@ -109,7 +113,7 @@
                     }
                     @if (current.outdated && saved() === undefined && !pendingSave()) {
                         <tumaet-ui-message severity="warn" [icon]="faTriangleExclamation" data-testid="sandbox-suggestion-outdated">
-                            <span class="text-sm" [jhiTranslate]="prefix + 'outdated'"></span>
+                            <span class="text-sm" [jhiTranslate]="prefix + (loopRunning() ? 'outdatedWhileLoopRuns' : 'outdated')"></span>
                         </tumaet-ui-message>
                     }
                     @if (current.inputTruncated) {
@@ -268,6 +272,7 @@
                 </span>
             </div>
         }
+        <jhi-sandbox-policy-suggestion-loop [exerciseId]="exerciseId()" [active]="visible()" [startAllowed]="loopStartAllowed()" [(running)]="loopRunning" (progressed)="load()" />
     </div>
     <ng-template #footer>
         <button type="button" tumAetUiButton severity="secondary" variant="outlined" (click)="visible.set(false)" data-testid="sandbox-suggestion-close">

@@ -6,6 +6,7 @@ import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.TreeSet;
@@ -26,6 +27,7 @@ import de.tum.cit.aet.artemis.assessment.domain.Result;
 import de.tum.cit.aet.artemis.assessment.domain.TestCaseFeedback;
 import de.tum.cit.aet.artemis.assessment.repository.ResultRepository;
 import de.tum.cit.aet.artemis.assessment.repository.TestCaseFeedbackRepository;
+import de.tum.cit.aet.artemis.exercise.service.ExerciseDateService;
 import de.tum.cit.aet.artemis.localvc.service.BareGitRepositoryService;
 import de.tum.cit.aet.artemis.localvc.service.LocalVCRepositoryUri;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
@@ -33,7 +35,9 @@ import de.tum.cit.aet.artemis.programming.domain.ProgrammingExerciseParticipatio
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingSubmission;
 import de.tum.cit.aet.artemis.programming.domain.Repository;
 import de.tum.cit.aet.artemis.programming.domain.build.BuildLogEntry;
+import de.tum.cit.aet.artemis.programming.dto.GitRepositoryAccessDTO;
 import de.tum.cit.aet.artemis.programming.exception.GitException;
+import de.tum.cit.aet.artemis.programming.repository.ProgrammingExerciseRepository;
 import de.tum.cit.aet.artemis.programming.repository.ProgrammingSubmissionRepository;
 import de.tum.cit.aet.artemis.programming.service.BuildLogEntryService;
 import de.tum.cit.aet.artemis.sandbox.config.SandboxEnabled;
@@ -83,34 +87,94 @@ public class SandboxPolicySuggestionInputService {
 
     private final BuildLogEntryService buildLogEntryService;
 
+    private final ProgrammingExerciseRepository programmingExerciseRepository;
+
     public SandboxPolicySuggestionInputService(BareGitRepositoryService bareGitRepositoryService, SandboxConfigurationService configurationService,
             ResultRepository resultRepository, ProgrammingSubmissionRepository programmingSubmissionRepository, TestCaseFeedbackRepository testCaseFeedbackRepository,
-            BuildLogEntryService buildLogEntryService) {
+            BuildLogEntryService buildLogEntryService, ProgrammingExerciseRepository programmingExerciseRepository) {
         this.bareGitRepositoryService = bareGitRepositoryService;
         this.configurationService = configurationService;
         this.resultRepository = resultRepository;
         this.programmingSubmissionRepository = programmingSubmissionRepository;
         this.testCaseFeedbackRepository = testCaseFeedbackRepository;
         this.buildLogEntryService = buildLogEntryService;
+        this.programmingExerciseRepository = programmingExerciseRepository;
+    }
+
+    /**
+     * Reads the end date of the course of the exercise anew, as stored now, e.g. for an automatic save long after the exercise was read. The course of an exam
+     * exercise is the course of its exam.
+     *
+     * @param exercise the programming exercise
+     * @return whether its course has ended, so that its repositories take no more changes; also if the exercise no longer exists
+     */
+    public boolean courseEnded(ProgrammingExercise exercise) {
+        List<GitRepositoryAccessDTO> stored = programmingExerciseRepository.findAccessProjectionByProjectKey(exercise.getProjectKey());
+        return stored.size() != 1 || ExerciseDateService.isCourseEnded(stored.getFirst().courseEndDate());
+    }
+
+    /**
+     * Reads the exercise again, e.g. before a save of an application that waited, during which the end date of its course may have been moved.
+     *
+     * @param exercise the programming exercise as it was read before
+     * @return the exercise as it is stored now, with its template and solution participation
+     */
+    public ProgrammingExercise current(ProgrammingExercise exercise) {
+        return programmingExerciseRepository.findByIdWithTemplateAndSolutionParticipationElseThrow(exercise.getId());
     }
 
     /**
      * Reads the exercise for a suggestion.
      *
-     * @param exercise the programming exercise, with its template and solution participation
-     * @param snapshot the commit of the tests repository the suggestion is made for
+     * @param exercise              the programming exercise, with its template and solution participation
+     * @param snapshot              the commit of the tests repository the suggestion is made for
+     * @param buildsOfTheBaseCommit whether to read the latest builds of that commit, see {@link #latestBuild}, instead of the latest builds of the exercise
      * @return what was read
      */
-    public PolicySuggestionInput collect(ProgrammingExercise exercise, SandboxPolicyService.Snapshot snapshot) {
+    public PolicySuggestionInput collect(ProgrammingExercise exercise, SandboxPolicyService.Snapshot snapshot, boolean buildsOfTheBaseCommit) {
         String branch = configurationService.repositoryBranch(exercise);
         Map<String, String> testFiles = withBuildFiles(snapshot.buildFiles(), snapshot.javaSources());
-        List<BuildOutcome> builds = List.of(latestBuild(PolicySuggestionBuild.TEMPLATE, exercise.getTemplateParticipation()),
-                latestBuild(PolicySuggestionBuild.SOLUTION, exercise.getSolutionParticipation()));
+        String testsCommit = buildsOfTheBaseCommit ? snapshot.policies().baseCommitHash() : null;
+        List<BuildOutcome> builds = List.of(latestBuild(PolicySuggestionBuild.TEMPLATE, exercise.getTemplateParticipation(), testsCommit),
+                latestBuild(PolicySuggestionBuild.SOLUTION, exercise.getSolutionParticipation(), testsCommit));
         RepositoryFiles template = filesOf(exercise.getVcsTemplateRepositoryUri(), branch, exercise);
         RepositoryFiles solution = filesOf(exercise.getVcsSolutionRepositoryUri(), branch, exercise);
         // A Java source of the tests repository that is too large makes the sandbox unsupported, so that no suggestion is made; only a build file can be left out.
         return new PolicySuggestionInput(exercise.getProblemStatement(), template.files(), solution.files(), testFiles,
                 new TooLargeFiles(template.tooLarge(), solution.tooLarge(), snapshot.tooLargeBuildFiles()), builds);
+    }
+
+    /**
+     * Tells whether the template and solution builds of a commit of the tests repository, which a change of the tests starts, have finished. A build that
+     * started later, e.g. for a push to the template repository, does not hide them.
+     *
+     * @param exercise   the programming exercise, with its template and solution participation
+     * @param commitHash the commit of the tests repository
+     * @return whether both participations have a build result for it
+     */
+    public boolean buildsRanFor(ProgrammingExercise exercise, String commitHash) {
+        return buildRanFor(exercise.getTemplateParticipation(), commitHash) && buildRanFor(exercise.getSolutionParticipation(), commitHash);
+    }
+
+    private boolean buildRanFor(@Nullable ProgrammingExerciseParticipation participation, String commitHash) {
+        if (participation == null) {
+            return false;
+        }
+        return programmingSubmissionRepository.existsResultForParticipationAndCommitHash(participation.getId(), commitHash);
+    }
+
+    /**
+     * Tells whether the latest solution build of a commit of the tests repository ran tests without an access that Ares blocked, so that the policies of that
+     * commit need no further suggestion. A later build of another commit, e.g. after a push to the solution repository, does not hide it.
+     *
+     * @param exercise   the programming exercise, with its solution participation
+     * @param commitHash the commit of the tests repository
+     * @return whether the latest solution build of that commit did not fail, ran tests and has no blocked access
+     */
+    public boolean solutionBlocksNothingAt(ProgrammingExercise exercise, String commitHash) {
+        BuildOutcome solution = latestBuild(PolicySuggestionBuild.SOLUTION, exercise.getSolutionParticipation(), commitHash);
+        return solution.available() && !solution.buildFailed() && Objects.equals(commitHash, solution.commitHash()) && !solution.tests().isEmpty()
+                && solution.tests().stream().allMatch(test -> test.violations().isEmpty());
     }
 
     /**
@@ -180,16 +244,20 @@ public class SandboxPolicySuggestionInputService {
     }
 
     /**
-     * Reads the latest build result of a repository: its test cases with the accesses Ares blocked, and the end of the build log if the build failed before
-     * the tests ran. If the submission of the result is built again while it is read, it is read again, at most {@link #BUILD_READS} times; after that, there
+     * Reads the latest build result of a repository: its test cases that ran, with the accesses Ares blocked, and the end of the build log if the build
+     * failed before the tests ran. If the submission of the result is built again while it is read, it is read again, at most {@link #BUILD_READS} times; after that, there
      * is no build to read, since the status and the log of the submission may be those of the other build.
+     *
+     * @param testsCommit the commit of the tests repository whose builds count, which a change of the tests starts, so that a later build of another commit
+     *                        does not hide them; null for the latest build of any commit
      */
-    private BuildOutcome latestBuild(PolicySuggestionBuild build, @Nullable ProgrammingExerciseParticipation participation) {
+    private BuildOutcome latestBuild(PolicySuggestionBuild build, @Nullable ProgrammingExerciseParticipation participation, @Nullable String testsCommit) {
         if (participation == null) {
             return BuildOutcome.none(build);
         }
         for (int read = 1; read <= BUILD_READS; read++) {
-            Optional<Result> latest = resultRepository.findFirstBySubmissionParticipationIdOrderByCompletionDateDesc(participation.getId());
+            Optional<Result> latest = testsCommit == null ? resultRepository.findFirstBySubmissionParticipationIdOrderByCompletionDateDesc(participation.getId())
+                    : programmingSubmissionRepository.findLatestResultForParticipationAndCommitHash(participation.getId(), testsCommit);
             if (latest.isEmpty()) {
                 return BuildOutcome.none(build);
             }
@@ -210,6 +278,10 @@ public class SandboxPolicySuggestionInputService {
         Optional<ProgrammingSubmission> submission = programmingSubmissionRepository.findByResultId(result.getId());
         List<TestOutcome> tests = new ArrayList<>();
         for (TestCaseFeedback feedback : testCaseFeedbackRepository.findWithTestCaseAndMessageByResultId(result.getId())) {
+            // A test case without a verdict did not run, e.g. one that a re-evaluation of the result added, so it shows neither a pass nor a blocked access.
+            if (feedback.isPositive() == null) {
+                continue;
+            }
             String message = feedback.getMessageText();
             boolean passed = Boolean.TRUE.equals(feedback.isPositive());
             tests.add(new TestOutcome(feedback.getTestCase().getTestClass(), feedback.getTestCase().getTestName(), passed, message,
@@ -225,11 +297,22 @@ public class SandboxPolicySuggestionInputService {
         String logTail = tests.isEmpty() ? submission.map(failed -> logTail(failed, result.getId())).orElse(null) : null;
         boolean buildFailed = tests.isEmpty() && (submissionFailed || logTail != null);
         // Checked after the status and the log were read, so that a build that changed them before has a newer result by now.
-        if (submission.isPresent() && programmingSubmissionRepository.existsNewerResultForSubmission(submission.get().getId(), result.getId())) {
+        if (submission.isPresent() && hasNewerResult(submission.get(), result)) {
             return Optional.empty();
         }
         return Optional.of(new BuildOutcome(build, submission.map(ProgrammingSubmission::getCommitHash).orElse(null), result.getCompletionDate(), true, buildFailed,
                 List.copyOf(tests), logTail));
+    }
+
+    /**
+     * Whether the submission has a result that completed after the given one, or at the same time with a higher id: the order in which the latest build is
+     * selected, see {@link ProgrammingSubmissionRepository#findResultsForParticipationAndCommitHash}. Results may get their ids in another order than they
+     * complete, so an order by id alone would reject the selected result on every read.
+     */
+    private boolean hasNewerResult(ProgrammingSubmission submission, Result result) {
+        Comparator<Result> completion = Comparator.comparing(Result::getCompletionDate).thenComparing(Result::getId);
+        return result.getCompletionDate() != null && programmingSubmissionRepository.findCompletedResultsOfSubmission(submission.getId()).stream()
+                .anyMatch(other -> !other.getId().equals(result.getId()) && completion.compare(other, result) > 0);
     }
 
     private @Nullable String logTail(ProgrammingSubmission submission, long resultId) {

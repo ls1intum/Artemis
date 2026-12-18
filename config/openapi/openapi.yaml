@@ -5307,6 +5307,57 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/SandboxPolicyPreview'}
+  /api/sandbox/programming-exercises/{exerciseId}/policy-suggestion/loop:
+    get:
+      tags: [sandbox-policy-suggestion]
+      operationId: getPolicySuggestionLoop
+      parameters:
+      - name: exerciseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/SandboxPolicySuggestionLoop'}
+    post:
+      tags: [sandbox-policy-suggestion]
+      operationId: startPolicySuggestionLoop
+      parameters:
+      - name: exerciseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      - name: maxRounds
+        in: query
+        required: false
+        schema: {type: integer, format: int32, default: 3}
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/SandboxPolicySuggestionLoop'}
+    delete:
+      tags: [sandbox-policy-suggestion]
+      operationId: stopPolicySuggestionLoop
+      parameters:
+      - name: exerciseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      - name: startedAt
+        in: query
+        required: false
+        schema: {type: string, format: date-time}
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/SandboxPolicySuggestionLoop'}
   /api/sandbox/programming-exercises/{exerciseId}/policy-suggestion:
     get:
       tags: [sandbox-policy-suggestion]
@@ -10694,6 +10745,43 @@ components:
         warnings:
           type: array
           items: {type: string}
+    SandboxPolicySuggestionLoop:
+      type: object
+      properties:
+        state:
+          type: string
+          enum: [RUNNING, FINISHED, STOPPED, FAILED]
+        step:
+          type: string
+          enum: [SUGGESTING, SAVING, WAITING_FOR_BUILDS]
+        round: {type: integer, format: int32}
+        maxRounds: {type: integer, format: int32}
+        startedAt: {type: string, format: date-time}
+        updatedAt: {type: string, format: date-time}
+        startedBy: {type: string}
+        stopRequested: {type: boolean}
+        outcome:
+          type: string
+          enum: [NO_BLOCKED_ACCESS, NOTHING_TO_ALLOW, ROUND_LIMIT, REVIEW_NEEDED, STOPPED_BY_INSTRUCTOR,
+            REPOSITORY_CHANGED, BUILDS_TIMED_OUT, SUGGESTION_FAILED, SAVE_FAILED,
+            INTERRUPTED, ERROR]
+        failure:
+          type: string
+          enum: [MODEL_FAILED, INVALID_ANSWER, INTERRUPTED, ERROR]
+        rounds:
+          type: array
+          items: {$ref: '#/components/schemas/SandboxSuggestionLoopRound'}
+    SandboxSuggestionLoopRound:
+      type: object
+      properties:
+        round: {type: integer, format: int32}
+        baseCommitHash: {type: string}
+        blockedAccesses: {type: integer, format: int32}
+        testsWithAccess: {type: integer, format: int32}
+        changedPolicies: {type: integer, format: int32}
+        savedCommitHash: {type: string}
+        buildsFinishedAt: {type: string, format: date-time}
+        saveUnconfirmed: {type: boolean}
     SandboxSuggestionBuild:
       type: object
       properties:
