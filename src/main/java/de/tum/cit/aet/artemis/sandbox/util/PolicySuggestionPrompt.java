@@ -232,18 +232,23 @@ public final class PolicySuggestionPrompt {
             text.append("Name a test exactly as it is written here: a test class for all of its test cases, or Class#method for one test case.\n");
             // The list ends at the first line the section cannot take, so that no test case is listed without its class.
             int[] omitted = { 0, 0 };
-            for (SandboxTestStructureDTO.TestClassDTO testClass : structure.testClasses()) {
-                if (testClass.testClass()) {
-                    String name = testClass.qualifiedName();
-                    String policy = testClass.switchedOff() ? "runs without the sandbox; cannot be named" : policyOf(pathsByEntry.get(name));
-                    omitted[0] += listed(omitted, name + "  [" + policy + "]\n") ? 0 : 1;
-                    for (String testCase : casesOf(testClass)) {
-                        omitted[1] += listed(omitted, testCaseLine(testClass, testCase, pathsByEntry)) ? 0 : 1;
-                    }
-                }
-            }
+            structure.testClasses().stream().filter(SandboxTestStructureDTO.TestClassDTO::testClass).forEach(testClass -> listTestClass(testClass, pathsByEntry, omitted));
             if (omitted[0] + omitted[1] > 0) {
                 text.append("[not listed: ").append(omitted[0]).append(" more test classes and ").append(omitted[1]).append(" more test cases]\n");
+            }
+        }
+
+        /**
+         * Lists a test class with its policy and its test cases, as far as the section takes them.
+         *
+         * @param omitted how many test classes and test cases were left out so far; counted on here
+         */
+        private void listTestClass(SandboxTestStructureDTO.TestClassDTO testClass, Map<String, String> pathsByEntry, int[] omitted) {
+            String name = testClass.qualifiedName();
+            String policy = testClass.switchedOff() ? "runs without the sandbox; cannot be named" : policyOf(pathsByEntry.get(name));
+            omitted[0] += listed(omitted, name + "  [" + policy + "]\n") ? 0 : 1;
+            for (String testCase : casesOf(testClass)) {
+                omitted[1] += listed(omitted, testCaseLine(testClass, testCase, pathsByEntry)) ? 0 : 1;
             }
         }
 
