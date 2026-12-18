@@ -90,9 +90,9 @@ final class AresPolicyAnnotations {
     /**
      * One argument of an annotation.
      *
-     * @param named      whether the argument is written with its name; a single unnamed argument is the {@code value}
-     * @param text       the argument as written, including its comments, except a line comment at its end, see {@code lineComment}
-     * @param expression the value expression without comments, for evaluating it
+     * @param named       whether the argument is written with its name; a single unnamed argument is the {@code value}
+     * @param text        the argument as written, including its comments, except a line comment at its end, see {@code lineComment}
+     * @param expression  the value expression without comments, for evaluating it
      * @param lineComment the line comment at the end of the argument, e.g. {@code // course-specific policy}; null if it has none
      */
     record Argument(boolean named, String text, String expression, @Nullable String lineComment) {
