@@ -382,6 +382,24 @@ class TestRepositoryCheckoutTest {
     }
 
     @Test
+    @Timeout(value = 20, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
+    void describesAClassWithVeryManyMemberTypesInLinearTime() throws IOException {
+        // Holder inherits Value from Parent and implements a type outside the repository, so the key of the method describes Holder with each of its 30,000
+        // member types, each of which is looked up by its name once, not by reading all of them again.
+        int count = 30_000;
+        StringBuilder holder = new StringBuilder("package de.example;\n\nclass Holder extends Parent implements org.junit.jupiter.api.extension.Extension {\n");
+        for (int index = 0; index < count; index++) {
+            holder.append("    static class M").append(index).append(" {}\n");
+        }
+        writeSource("test/de/example/Parent.java", "package de.example;\n\nclass Parent {\n    static class Value {\n    }\n}\n");
+        writeSource("test/de/example/Holder.java", holder.append("}\n").toString());
+
+        // Nothing that decides the name changes, so the method gets its switched-off annotation back.
+        assertThat(switchOffAndOnAround("Holder.Value", () -> {
+        })).isTrue();
+    }
+
+    @Test
     @Timeout(value = 60, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
     void keepsTheKeysOfManyMethodsThatReachTheSameLargeHierarchySmall() throws IOException {
         // As above, with 2,000 interfaces, and 2,000 switched-off test methods whose parameter type is reached through all of them.

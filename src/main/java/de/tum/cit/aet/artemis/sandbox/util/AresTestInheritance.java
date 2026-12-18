@@ -232,6 +232,9 @@ final class AresTestInheritance {
         /** The simple names of the member types each type asked for so far declares itself, by its qualified name. */
         private final Map<String, Set<String>> ownMemberNames = new HashMap<>();
 
+        /** The member types each top-level type declares, by their simple names, see {@link #memberTypeOf}. */
+        private final Map<String, Map<String, AresTestSources.MemberType>> memberTypesByName = new HashMap<>();
+
         /** The fingerprints of the ancestries asked for, by the sorted names they describe, see {@link #ancestry}. */
         private final Map<String, String> ancestries = new HashMap<>();
 
@@ -441,8 +444,13 @@ final class AresTestInheritance {
             if (enclosing == null) {
                 return Optional.empty();
             }
-            String simpleName = qualifiedName.substring(dot + 1);
-            return enclosing.memberTypes().stream().filter(memberType -> memberType.simpleName().equals(simpleName)).findFirst();
+            // The member types of a type are indexed by name once, since a description may ask for each of very many of them.
+            Map<String, AresTestSources.MemberType> byName = memberTypesByName.computeIfAbsent(enclosing.qualifiedName(), _ -> {
+                Map<String, AresTestSources.MemberType> indexed = new HashMap<>();
+                enclosing.memberTypes().forEach(memberType -> indexed.putIfAbsent(memberType.simpleName(), memberType));
+                return indexed;
+            });
+            return Optional.ofNullable(byName.get(qualifiedName.substring(dot + 1)));
         }
 
         /**
