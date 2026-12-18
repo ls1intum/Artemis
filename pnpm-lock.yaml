@@ -414,8 +414,8 @@ importers:
         specifier: 5.6.0
         version: 5.6.0(@xyflow/react@12.11.1(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(use-sync-external-store@1.7.0(react@19.3.1)))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(use-sync-external-store@1.7.0(react@19.3.1))(y-protocols@1.0.7(yjs@13.6.33))(yjs@13.6.33)
       '@tumaet/ui-angular':
-        specifier: 0.4.0
-        version: 0.4.0(6a053eb012de9e0431ae125abac504da)
+        specifier: 0.4.1
+        version: 0.4.1(6a053eb012de9e0431ae125abac504da)
       '@vscode/codicons':
         specifier: 0.0.46-24
         version: 0.0.46-24
@@ -2967,8 +2967,8 @@ packages:
       y-protocols: ^1.0.6
       yjs: ^13.6.0
 
-  '@tumaet/ui-angular@0.4.0':
-    resolution: {integrity: sha512-i6aEJ2e3iBafMEBjCkDw4hHWPEr0ryr7bfcD5mxdVHsVCA58P7tWJX4o5p3FkDD7rm7heZx8+6cMC1XKNNtg2A==}
+  '@tumaet/ui-angular@0.4.1':
+    resolution: {integrity: sha512-51w19Hxa3PPxQAdzEypy44Ee+G9iwYKRwxyqoxKFUaywZo7wV88BLgDt3I3vItU5vO/z5TiFB+L9kRgeNInKHA==}
     peerDependencies:
       '@angular/aria': ^22.3.3
       '@angular/cdk': ^22.3.3
@@ -6815,7 +6815,7 @@ snapshots:
       - immer
       - use-sync-external-store
 
-  '@tumaet/ui-angular@0.4.0(6a053eb012de9e0431ae125abac504da)':
+  '@tumaet/ui-angular@0.4.1(6a053eb012de9e0431ae125abac504da)':
     dependencies:
       '@angular/aria': 22.3.4(@angular/cdk@22.3.4(@angular/common@22.3.3(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2)(zone.js@0.16.4))(rxjs@7.8.2))(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2)(zone.js@0.16.4))(@angular/forms@22.3.3(@angular/common@22.3.3(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2)(zone.js@0.16.4))(rxjs@7.8.2))(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2)(zone.js@0.16.4))(@angular/platform-browser@22.3.3(@angular/common@22.3.3(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2)(zone.js@0.16.4))(rxjs@7.8.2))(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2)(zone.js@0.16.4)))(rxjs@7.8.2))(@angular/platform-browser@22.3.3(@angular/common@22.3.3(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2)(zone.js@0.16.4))(rxjs@7.8.2))(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2)(zone.js@0.16.4)))(rxjs@7.8.2))(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2)(zone.js@0.16.4))
       '@angular/cdk': 22.3.4(@angular/common@22.3.3(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2)(zone.js@0.16.4))(rxjs@7.8.2))(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2)(zone.js@0.16.4))(@angular/forms@22.3.3(@angular/common@22.3.3(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2)(zone.js@0.16.4))(rxjs@7.8.2))(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2)(zone.js@0.16.4))(@angular/platform-browser@22.3.3(@angular/common@22.3.3(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2)(zone.js@0.16.4))(rxjs@7.8.2))(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2)(zone.js@0.16.4)))(rxjs@7.8.2))(@angular/platform-browser@22.3.3(@angular/common@22.3.3(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2)(zone.js@0.16.4))(rxjs@7.8.2))(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2)(zone.js@0.16.4)))(rxjs@7.8.2)
