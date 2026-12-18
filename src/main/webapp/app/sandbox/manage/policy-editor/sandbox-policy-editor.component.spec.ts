@@ -691,34 +691,59 @@ describe('SandboxPolicyEditorComponent', () => {
         expect(comp.editingDisabled()).toBe(false);
     });
 
-    it('reads the current policies and the configuration when the policies changed since a save whose answer was lost, and also when the server refuses its repeat as invalid', () => {
+    it('keeps the changes of a save whose answer was lost when the policies changed since or the server refuses its repeat, until they are discarded', () => {
+        api.getPolicies.mockReturnValue(
+            of(loaded(HASH, [{ policyPath: 'test/Second.yaml', document: { ...DOCUMENT, policyPath: 'test/Second.yaml' }, assignedTests: ['de.example.OtherTest'] }])),
+        );
         create();
         const stale: boolean[] = [];
         comp.configurationStale.subscribe((processed) => stale.push(processed));
         editFirstPolicy();
+        handlers.askDeletePolicy(comp.policies()[1]);
+        handlers.deletePolicy();
+        // The save never reaches the server, and then someone else pushes, so the server can neither repeat nor confirm it.
         api.savePolicies.mockReturnValueOnce(throwError(() => new HttpErrorResponse({ status: 0 })));
         handlers.save();
-
-        // Someone pushed since, so the server can neither repeat nor confirm the save; the current policies contain it if it was committed.
         api.getPolicies.mockReturnValue(of(loaded('d'.repeat(40))));
         api.savePolicies.mockReturnValueOnce(throwError(() => new HttpErrorResponse({ status: 409, error: { message: 'error.sandboxPolicyChanged' } })));
         handlers.retrySave();
+        fixture.detectChanges();
+
         expect(comp.banner()).toEqual({ kind: 'info', text: 'artemisApp.sandbox.editor.banner.unknownConflict' });
-        expect(comp.loaded()?.baseCommitHash).toBe('d'.repeat(40));
+        // The changes may never have been committed, so the editor keeps them, also the deleted policy, instead of replacing them with the current policies.
+        expect(api.getPolicies).toHaveBeenCalledOnce();
+        expect(comp.loaded()?.baseCommitHash).toBe(HASH);
+        expect(comp.policies()[0].working?.packages).toEqual([{ packageName: 'org.apache.commons' }]);
+        expect(comp.deletedPolicies().map((policy) => policy.file?.policyPath)).toEqual(['test/Second.yaml']);
         expect(comp.editingDisabled()).toBe(false);
         // Someone else changed the repository, e.g. the Ares version, so the card reads its configuration again; the builds of the save are not known to have started.
         expect(stale).toEqual([false]);
 
-        // A repeat that the server refuses as invalid can never settle the save, so the editor reads the current policies, which contain it if it was committed.
+        // Discarding them, which the dialog confirms, reads the current policies, which contain the save if it was committed.
+        handlers.discard();
+        fixture.detectChanges();
+        expect(api.getPolicies).toHaveBeenCalledTimes(2);
+        expect(comp.loaded()?.baseCommitHash).toBe('d'.repeat(40));
+        expect(comp.deletedPolicies()).toEqual([]);
+
+        // A repeat that the server refuses as invalid can never settle the save either, so the editor keeps the changes the same way.
         editFirstPolicy();
         api.savePolicies.mockReturnValueOnce(throwError(() => new HttpErrorResponse({ status: 0 })));
         handlers.save();
         api.getPolicies.mockReturnValue(of(loaded('e'.repeat(40))));
         api.savePolicies.mockReturnValueOnce(throwError(() => new HttpErrorResponse({ status: 400, error: { message: 'error.sandboxPolicyStale' } })));
         handlers.retrySave();
+        fixture.detectChanges();
+
         expect(comp.banner()).toEqual({ kind: 'info', text: 'artemisApp.sandbox.editor.banner.unknownRefused' });
-        expect(comp.loaded()?.baseCommitHash).toBe('e'.repeat(40));
+        expect(api.getPolicies).toHaveBeenCalledTimes(2);
+        expect(comp.loaded()?.baseCommitHash).toBe('d'.repeat(40));
+        expect(comp.policies()[0].working?.packages).toEqual([{ packageName: 'org.apache.commons' }]);
         expect(comp.editingDisabled()).toBe(false);
+        expect(stale).toEqual([false, false]);
+        handlers.discard();
+        fixture.detectChanges();
+        expect(comp.loaded()?.baseCommitHash).toBe('e'.repeat(40));
     });
 
     it('ignores the structure of the previous commit when it answers after the policies of a newer commit were shown', () => {

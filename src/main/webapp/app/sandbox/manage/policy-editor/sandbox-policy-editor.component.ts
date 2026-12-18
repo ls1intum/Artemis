@@ -645,17 +645,15 @@ export class SandboxPolicyEditorComponent {
                         this.undetermined.set(change);
                         this.banner.set({ kind: 'outcomeUnknown', retryError: undetermined ? this.errorMessage(error) : undefined });
                     } else if (undetermined && errorKey === 'error.sandboxPolicyChanged') {
-                        // The policies changed since the save, so the server cannot tell whether it holds the lost save, and the request cannot be sent again. The
-                        // editor reads the current policies, which contain the save if it was committed.
+                        // The policies changed since the save, so the server cannot tell whether it holds the lost save, and the request cannot be sent again.
                         this.undetermined.set(undefined);
                         this.banner.set({ kind: 'info', text: this.translateService.instant(`${PREFIX}.banner.unknownConflict`) });
-                        this.reloadAfterAbandonedRetry();
+                        this.keepDraftAfterAbandonedRetry();
                     } else if (undetermined && error.status === 400) {
-                        // The server refused the repeated request as invalid, so it can never settle the lost save. The editor reads the current policies, which
-                        // contain the save if it was committed, so further changes are based on the latest commit and cannot conflict with it.
+                        // The server refused the repeated request as invalid, so it can never settle the lost save.
                         this.undetermined.set(undefined);
                         this.banner.set({ kind: 'info', text: this.translateService.instant(`${PREFIX}.banner.unknownRefused`, { reason: this.errorMessage(error) }) });
-                        this.reloadAfterAbandonedRetry();
+                        this.keepDraftAfterAbandonedRetry();
                     } else if (undetermined) {
                         // Any other failure, e.g. a conflict with a save of the exercise, a failed push or a course that ended, may happen before the server compares
                         // the request with the saved one, so it settles nothing: the editor keeps the request and the editing lock for the next Retry.
@@ -678,6 +676,17 @@ export class SandboxPolicyEditorComponent {
         this.configurationRefreshPending = true;
         this.refreshedSaveProcessed = false;
         this.retryLoad();
+    }
+
+    /**
+     * Keeps the unsaved changes after the editor gave up a save whose answer was lost: the save may never have reached the server, so the changes in the
+     * editor may be their only copy. The current policies, which contain the save if it was committed, are read once the changes are discarded, which the
+     * discard dialog confirms. The card reads its configuration again right away, because someone else changed the repository meanwhile, e.g. the Ares
+     * version.
+     */
+    private keepDraftAfterAbandonedRetry(): void {
+        this.reloadDeferred = true;
+        this.configurationStale.emit(false);
     }
 
     /** Repeats a failed save: the request whose processing failed or whose answer was lost, or the current unsaved changes. */
