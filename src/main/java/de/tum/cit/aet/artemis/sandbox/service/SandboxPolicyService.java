@@ -380,17 +380,21 @@ public class SandboxPolicyService {
 
     /**
      * Whether a commit holds what a change requests: each policy of the change with the requested content, as far as the editor reads it, and assigned to the
-     * requested tests, the class of an entry standing for its test cases, and none of the removed policies.
+     * requested tests, compared by the test cases the entries stand for, since the save may write the entries of a class as one, and none of the removed
+     * policies.
      */
     private static boolean holdsRequestedOutcome(Repository repository, RevCommit commit, SandboxPolicyChangeDTO change) throws IOException {
         RevTree tree = commit.getTree();
+        Map<String, String> javaSources = TestRepositoryCommitFiles.javaSources(repository, tree);
+        Map<String, List<String>> assigned = PolicyAssignments.assignedTestsByPolicy(javaSources);
+        // Like the save, which deletes a removed file only if it holds a policy and keeps another one, e.g. an unrelated YAML file an annotation named by
+        // mistake, see PolicyChanges#changedPaths: no annotation names a removed path any more, and no policy is left there.
         for (String removed : change.removedPolicyPaths()) {
-            if (TestRepositoryCommitFiles.readPolicyFile(repository, tree, PolicyChangeRules.requireValidPolicyPath(removed)).problem() != PolicyFileProblem.MISSING) {
+            String path = PolicyChangeRules.requireValidPolicyPath(removed);
+            if (!assigned.getOrDefault(path, List.of()).isEmpty() || PolicyChangeRules.holdsPolicy(TestRepositoryCommitFiles.readPolicyFile(repository, tree, path))) {
                 return false;
             }
         }
-        Map<String, String> javaSources = TestRepositoryCommitFiles.javaSources(repository, tree);
-        Map<String, List<String>> assigned = PolicyAssignments.assignedTestsByPolicy(javaSources);
         SandboxTestStructureDTO structure = PolicyAssignments.testStructure(javaSources);
         for (SandboxPolicyChangeDTO.PolicyChangeDTO policy : change.policies()) {
             String path = PolicyChangeRules.requireValidPolicyPath(policy.document().policyPath());
