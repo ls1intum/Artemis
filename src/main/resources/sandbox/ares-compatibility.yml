@@ -21,7 +21,8 @@
 #   3. A release that is not listed here can still be configured in artemis.sandbox.supported-versions,
 #      but Artemis cannot check it and marks it as "compatibility not verified".
 #
-# An instance can extend this file by placing a copy with the same path in its resources folder.
+# Artemis reads this file from its classpath only; a copy in the resources folder of an instance does not override it.
+# To add a release, change this file and deploy a build that contains it.
 manifestVersion: 1
 releases:
   - aresVersion: "2.2.1"
