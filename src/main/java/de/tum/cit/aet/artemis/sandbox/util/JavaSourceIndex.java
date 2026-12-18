@@ -32,8 +32,11 @@ final class JavaSourceIndex {
     /** The scopes of the types the source declares, by their simple name: the body that declares a type, or the whole source for a top-level type. */
     private final Map<String, List<int[]>> scopes = new HashMap<>();
 
-    /** For each simple name looked up, whether a type the source declares shadows it at each offset; computed on the first lookup of the name. */
-    private final Map<String, boolean[]> shadowed = new HashMap<>();
+    /**
+     * For each simple name looked up, where a type the source declares shadows it: the starts and the ends of the disjoint ranges the scopes cover, sorted;
+     * computed on the first lookup of the name and as small as the number of its scopes, so that many names looked up keep little.
+     */
+    private final Map<String, int[][]> shadowed = new HashMap<>();
 
     private JavaSourceIndex(String masked) {
         length = masked.length();
@@ -216,24 +219,40 @@ final class JavaSourceIndex {
      */
     boolean isShadowedAt(String simpleName, int offset) {
         List<int[]> nameScopes = scopes.get(simpleName);
-        return nameScopes != null && offset < length && shadowed.computeIfAbsent(simpleName, _ -> coverage(nameScopes))[offset];
+        if (nameScopes == null || offset >= length) {
+            return false;
+        }
+        int[][] ranges = shadowed.computeIfAbsent(simpleName, _ -> coverage(nameScopes));
+        // The last range that starts at or before the offset is the only one that can contain it, since the ranges are disjoint.
+        int found = Arrays.binarySearch(ranges[0], offset);
+        int range = found >= 0 ? found : -found - 2;
+        return range >= 0 && offset < ranges[1][range];
     }
 
     /**
-     * @return for each offset whether it lies in one of the scopes, marked by their starts and ends once each, so that nested scopes are not marked again
+     * @return the starts and the ends (exclusive) of the disjoint ranges that the scopes cover, sorted, with nested and overlapping scopes merged
      */
-    private boolean[] coverage(List<int[]> nameScopes) {
-        int[] change = new int[length + 1];
-        for (int[] scope : nameScopes) {
-            change[scope[0]]++;
-            change[scope[1]]--;
+    private static int[][] coverage(List<int[]> nameScopes) {
+        List<int[]> sorted = new ArrayList<>(nameScopes);
+        sorted.sort((first, second) -> Integer.compare(first[0], second[0]));
+        List<int[]> merged = new ArrayList<>();
+        for (int[] scope : sorted) {
+            if (scope[0] >= scope[1]) {
+                continue;
+            }
+            int[] last = merged.isEmpty() ? null : merged.getLast();
+            if (last != null && scope[0] <= last[1]) {
+                last[1] = Math.max(last[1], scope[1]);
+            }
+            else {
+                merged.add(new int[] { scope[0], scope[1] });
+            }
         }
-        boolean[] covered = new boolean[length];
-        int depth = 0;
-        for (int index = 0; index < length; index++) {
-            depth += change[index];
-            covered[index] = depth > 0;
+        int[][] ranges = new int[2][merged.size()];
+        for (int index = 0; index < merged.size(); index++) {
+            ranges[0][index] = merged.get(index)[0];
+            ranges[1][index] = merged.get(index)[1];
         }
-        return covered;
+        return ranges;
     }
 }
