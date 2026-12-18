@@ -34,8 +34,8 @@ import org.springframework.web.util.UriComponentsBuilder;
 
 import de.tum.cit.aet.artemis.account.domain.Authority;
 import de.tum.cit.aet.artemis.account.domain.User;
-import de.tum.cit.aet.artemis.account.security.ArtemisAuthenticationProvider;
 import de.tum.cit.aet.artemis.account.service.UserRecoveryKeyService;
+import de.tum.cit.aet.artemis.account.service.ldap.LdapUserService;
 import de.tum.cit.aet.artemis.account.service.user.UserCreationService;
 import de.tum.cit.aet.artemis.account.test_repository.UserTestRepository;
 import de.tum.cit.aet.artemis.core.config.Constants;
@@ -66,7 +66,7 @@ class LtiServiceTest {
     private UserCourseRoleTestRepository userCourseRoleTestRepository;
 
     @Mock
-    private ArtemisAuthenticationProvider artemisAuthenticationProvider;
+    private LdapUserService ldapUserService;
 
     @Mock
     private JWTCookieService jwtCookieService;
@@ -91,7 +91,7 @@ class LtiServiceTest {
     void init() {
         closeable = MockitoAnnotations.openMocks(this);
         SecurityContextHolder.clearContext();
-        ltiService = new LtiService(userCreationService, userRepository, userCourseRoleTestRepository, artemisAuthenticationProvider, jwtCookieService, userLtiRepository,
+        ltiService = new LtiService(userCreationService, userRepository, userCourseRoleTestRepository, Optional.of(ldapUserService), jwtCookieService, userLtiRepository,
                 userRecoveryKeyService);
         Course course = new Course();
         course.setId(100L);
@@ -111,7 +111,7 @@ class LtiServiceTest {
         if (closeable != null) {
             closeable.close();
         }
-        reset(userCreationService, userRepository, userCourseRoleTestRepository, artemisAuthenticationProvider, jwtCookieService, userLtiRepository, userRecoveryKeyService);
+        reset(userCreationService, userRepository, userCourseRoleTestRepository, ldapUserService, jwtCookieService, userLtiRepository, userRecoveryKeyService);
     }
 
     @Test
@@ -224,11 +224,22 @@ class LtiServiceTest {
     void authenticateLtiUser_newUser() {
         SecurityContextHolder.getContext().setAuthentication(null);
 
-        when(artemisAuthenticationProvider.getUsernameForEmail("email")).thenReturn(Optional.of("username"));
+        when(ldapUserService.findLoginByAnyEmail("email")).thenReturn(Optional.of("username"));
         when(userRepository.findOneByEmailIgnoreCase("email")).thenReturn(Optional.ofNullable(user));
 
         assertThatExceptionOfType(InternalAuthenticationServiceException.class)
                 .isThrownBy(() -> ltiService.authenticateLtiUser("email", "username", "firstname", "lastname", onlineCourseConfiguration.isRequireExistingUser()));
+    }
+
+    @Test
+    void authenticateLtiUser_emailOnlyKnownToTheDirectoryIsInUse() {
+        SecurityContextHolder.getContext().setAuthentication(null);
+        when(ldapUserService.findLoginByAnyEmail("directory@test.com")).thenReturn(Optional.of("directorylogin"));
+        when(userRepository.findOneByEmailIgnoreCase("directory@test.com")).thenReturn(Optional.empty());
+
+        assertThatExceptionOfType(LtiEmailAlreadyInUseException.class).isThrownBy(() -> ltiService.authenticateLtiUser("directory@test.com", "username", "first", "last", false));
+
+        verify(userCreationService, never()).createUser(any(), any(), any(), any(), any(), any(), any(), any(), anyBoolean());
     }
 
     @Test
@@ -249,7 +260,7 @@ class LtiServiceTest {
     @Test
     void authenticateLtiUser_createsTheLaunchMarkerAndDropsTheActivationKey() {
         SecurityContextHolder.getContext().setAuthentication(null);
-        when(artemisAuthenticationProvider.getUsernameForEmail("email")).thenReturn(Optional.empty());
+        when(ldapUserService.findLoginByAnyEmail("email")).thenReturn(Optional.empty());
         when(userRepository.findOneByEmailIgnoreCase("email")).thenReturn(Optional.empty());
         when(userRepository.findOneByLogin("username")).thenReturn(Optional.empty());
         User created = new User();

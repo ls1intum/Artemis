@@ -71,12 +71,6 @@
                                             <tumaet-ui-message severity="error" class="my-4 w-full" aria-live="assertive">
                                                 <span [jhiTranslate]="'home.errors.failedToLogin'"> Failed to sign in! Please check your login and password and try again. </span>
                                             </tumaet-ui-message>
-                                        } @else if (authenticationUnavailable()) {
-                                            <tumaet-ui-message severity="error" class="my-4 w-full" aria-live="assertive" data-testid="login-unavailable">
-                                                <span [jhiTranslate]="'home.errors.loginUnavailable'">
-                                                    Artemis could not check your password right now. Please try again in a few minutes.
-                                                </span>
-                                            </tumaet-ui-message>
                                         }
                                     </div>
 

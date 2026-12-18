@@ -1,6 +1,7 @@
 package de.tum.cit.aet.artemis.lti.service;
 
 import java.util.List;
+import java.util.Optional;
 
 import jakarta.servlet.http.HttpServletResponse;
 
@@ -25,9 +26,9 @@ import org.springframework.web.util.UriComponentsBuilder;
 import de.tum.cit.aet.artemis.account.domain.Authority;
 import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.account.repository.UserRepository;
-import de.tum.cit.aet.artemis.account.security.ArtemisAuthenticationProvider;
 import de.tum.cit.aet.artemis.account.security.RandomUtil;
 import de.tum.cit.aet.artemis.account.service.UserRecoveryKeyService;
+import de.tum.cit.aet.artemis.account.service.ldap.LdapUserService;
 import de.tum.cit.aet.artemis.account.service.user.UserCreationService;
 import de.tum.cit.aet.artemis.core.config.Constants;
 import de.tum.cit.aet.artemis.core.domain.CourseRole;
@@ -66,7 +67,7 @@ public class LtiService {
 
     private final UserCourseRoleRepository userCourseRoleRepository;
 
-    private final ArtemisAuthenticationProvider artemisAuthenticationProvider;
+    private final Optional<LdapUserService> ldapUserService;
 
     private final JWTCookieService jwtCookieService;
 
@@ -75,14 +76,13 @@ public class LtiService {
     private final UserRecoveryKeyService userRecoveryKeyService;
 
     public LtiService(UserCreationService userCreationService, UserRepository userRepository, UserCourseRoleRepository userCourseRoleRepository,
-            ArtemisAuthenticationProvider artemisAuthenticationProvider, JWTCookieService jwtCookieService, UserLtiRepository userLtiRepository,
-            UserRecoveryKeyService userRecoveryKeyService) {
+            Optional<LdapUserService> ldapUserService, JWTCookieService jwtCookieService, UserLtiRepository userLtiRepository, UserRecoveryKeyService userRecoveryKeyService) {
         this.userCreationService = userCreationService;
         this.userLtiRepository = userLtiRepository;
         this.userRecoveryKeyService = userRecoveryKeyService;
         this.userRepository = userRepository;
         this.userCourseRoleRepository = userCourseRoleRepository;
-        this.artemisAuthenticationProvider = artemisAuthenticationProvider;
+        this.ldapUserService = ldapUserService;
         this.jwtCookieService = jwtCookieService;
     }
 
@@ -118,7 +118,7 @@ public class LtiService {
         }
 
         // 2. Case: Lookup user with the LTI email address and make sure it's not in use
-        if (artemisAuthenticationProvider.getUsernameForEmail(email).isPresent() || userRepository.findOneByEmailIgnoreCase(email).isPresent()) {
+        if (ldapUserService.flatMap(service -> service.findLoginByAnyEmail(email)).isPresent() || userRepository.findOneByEmailIgnoreCase(email).isPresent()) {
             log.info("User with email {} already exists. Email is already in use.", email);
 
             if (trustExternalLTISystems) {

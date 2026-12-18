@@ -22,7 +22,6 @@
         },
         "errors": {
             "failedToLogin": "<span class='bold'>Failed to sign in!</span> Please check your login and password and try again.",
-            "loginUnavailable": "<span class='bold'>Failed to sign in!</span> Artemis could not check your password right now. Please try again in a few minutes.",
             "loginDeactivated": "Login failed because your account has been deactivated.",
             "internalAccount": "Sign in with your Artemis password. This account is not managed by the identity provider.",
             "usernameIncorrect": "<p class='text-primary small'>Invalid login</p>",

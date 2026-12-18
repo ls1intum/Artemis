@@ -211,6 +211,17 @@ A client that sends one gets the answer 401 with a message that points to reposi
 - Rejected passwords are still recorded in the VCS access log, as failed attempts with the mechanism `PASSWORD`. A client that retries with a stale saved password shows up there, unless the rate limit of its address answers with 429 first, because such a request is not recorded. A client that still sends a password also spends the git authentication limit of its address, see [Rate Limiting](/admin/production-setup/security#rate-limiting).
 - Where many students share one address, for example behind a campus NAT, consider raising `artemis.rate-limiting.git-authentication-requests-per-minute` for the weeks after the upgrade. A password that a Git client or an IDE has saved is refused once per attempt, and every refusal costs the address one token, while a correct password used to give its token back. Git removes a saved credential after the first refusal, so most clients cost one token. Clients with a credential store of their own may keep trying.
 
+### 10.10: LDAP Does Not Check Passwords Any More
+
+Artemis no longer checks the password of a web login against an LDAP directory. The directory is only read, to create the accounts of imported users and to fill in their details.
+
+- **Sign in with an identity provider.** Users that are managed by an external system sign in with OpenID Connect or SAML2, see [OIDC Login and Registration](/admin/oidc-login-registration). A passkey only helps users who registered one before. An instance that relied on LDAP for the password of its users has to enable OpenID Connect or SAML2 before the upgrade, because otherwise the accounts that are created from the directory cannot sign in. Artemis logs a warning at startup if LDAP is enabled and neither is. Internal accounts keep their password.
+- **Direct clients of the login endpoint.** A script, a tool or an app that posts the password of a directory user to `/api/core/public/authenticate` is answered with 401, as for a wrong password. They have to use an identity provider or an internal account.
+- **Accounts are no longer created at the first login with a password.** A user that exists in the directory but not in Artemis gets an account when they sign in with OIDC or SAML2, or when an instructor or administrator imports them.
+- **The directory still resolves email addresses for LTI.** An LTI launch finds the login that belongs to an email address through the directory first, including secondary addresses, and then through the Artemis users. The account of that login has to exist: it is not created by the launch.
+- **Nothing in the configuration has to be removed.** All `artemis.user-management.ldap.*` properties are still used to read user details. `artemis.user-management.use-external` only decides whether the client points users to an external password reset.
+- The service account in `artemis.user-management.ldap.user-dn` only needs read access now.
+
 ### 10.9: Replace Hazelcast before starting the new version {/* #select-the-distributed-data-provider */}
 
 Artemis 10.9 removes Hazelcast. Startup fails if the effective provider is `Hazelcast`. With no provider setting,

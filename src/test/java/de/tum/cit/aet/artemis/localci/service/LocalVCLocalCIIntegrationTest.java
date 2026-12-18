@@ -7,8 +7,6 @@ import static de.tum.cit.aet.artemis.localci.service.LocalCITriggerService.PRIOR
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.awaitility.Awaitility.await;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
@@ -134,8 +132,6 @@ class LocalVCLocalCIIntegrationTest extends AbstractProgrammingIntegrationLocalC
         doReturn(Optional.of(tutor1)).when(ldapUserService).findByLogin(tutor1.getLogin());
         doReturn(Optional.of(student1)).when(ldapUserService).findByLogin(student1.getLogin());
         doReturn(Optional.of(fakeUser)).when(ldapUserService).findByLogin(localVCBaseUsername);
-
-        doReturn(true).when(ldapTemplate).compare(anyString(), anyString(), any());
 
         dockerClientTestService.mockInspectImage(dockerClient);
 

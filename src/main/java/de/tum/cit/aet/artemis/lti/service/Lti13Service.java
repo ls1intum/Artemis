@@ -38,7 +38,7 @@ import tools.jackson.core.JacksonException;
 
 import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.account.repository.UserRepository;
-import de.tum.cit.aet.artemis.account.security.ArtemisAuthenticationProvider;
+import de.tum.cit.aet.artemis.account.service.ldap.LdapUserService;
 import de.tum.cit.aet.artemis.assessment.domain.Feedback;
 import de.tum.cit.aet.artemis.assessment.domain.Result;
 import de.tum.cit.aet.artemis.assessment.repository.ResultGradeRepository;
@@ -132,7 +132,7 @@ public class Lti13Service {
 
     private final OnlineCourseConfigurationRepository onlineCourseConfigurationRepository;
 
-    private final ArtemisAuthenticationProvider artemisAuthenticationProvider;
+    private final Optional<LdapUserService> ldapUserService;
 
     private final RestClient restClient;
 
@@ -145,7 +145,7 @@ public class Lti13Service {
     public Lti13Service(UserRepository userRepository, ExerciseRepository exerciseRepository, Optional<LectureRepositoryApi> lectureRepositoryApi,
             CourseRepository courseRepository, Lti13ResourceLaunchRepository launchRepository, LtiService ltiService, ResultGradeRepository resultGradeRepository,
             Lti13TokenRetriever tokenRetriever, OnlineCourseConfigurationService onlineCourseConfigurationService, @Qualifier("ltiRestClient") RestClient restClient,
-            ArtemisAuthenticationProvider artemisAuthenticationProvider, LtiPlatformConfigurationRepository ltiPlatformConfigurationRepository,
+            Optional<LdapUserService> ldapUserService, LtiPlatformConfigurationRepository ltiPlatformConfigurationRepository,
             OnlineCourseConfigurationRepository onlineCourseConfigurationRepository, ProgrammingFeedbackSynthesizerService programmingFeedbackSynthesizerService,
             ExerciseDateService exerciseDateService) {
         this.userRepository = userRepository;
@@ -159,7 +159,7 @@ public class Lti13Service {
         this.tokenRetriever = tokenRetriever;
         this.onlineCourseConfigurationService = onlineCourseConfigurationService;
         this.restClient = restClient;
-        this.artemisAuthenticationProvider = artemisAuthenticationProvider;
+        this.ldapUserService = ldapUserService;
         this.ltiPlatformConfigurationRepository = ltiPlatformConfigurationRepository;
         this.onlineCourseConfigurationRepository = onlineCourseConfigurationRepository;
         this.exerciseDateService = exerciseDateService;
@@ -199,8 +199,7 @@ public class Lti13Service {
             throw new InternalAuthenticationServiceException("No email address sent by launch request. Please make sure the user has an accessible email address.");
         }
 
-        Optional<String> optionalUsername = artemisAuthenticationProvider.getUsernameForEmail(ltiIdToken.getEmail())
-                .or(() -> userRepository.findOneByEmailIgnoreCase(ltiIdToken.getEmail()).map(User::getLogin));
+        Optional<String> optionalUsername = findLoginByEmail(ltiIdToken.getEmail());
 
         // Without an account for the email address there is nobody to sign in, and the derived login does not identify a person
         if (optionalUsername.isEmpty() && onlineCourseConfiguration.isRequireExistingUser()) {
@@ -603,13 +602,24 @@ public class Lti13Service {
      * @param ltiIdToken The OIDC ID token with the LTI email address.
      */
     public void buildLtiEmailInUseResponse(HttpServletResponse response, OidcIdToken ltiIdToken) {
-        Optional<String> optionalUsername = artemisAuthenticationProvider.getUsernameForEmail(ltiIdToken.getEmail());
+        Optional<String> optionalUsername = findLoginByEmail(ltiIdToken.getEmail());
 
         if (optionalUsername.isPresent()) {
             String sanitizedUsername = getSanitizedUsername(optionalUsername.get());
             response.addHeader("ltiSuccessLoginRequired", sanitizedUsername);
         }
         ltiService.prepareLogoutCookie(response);
+    }
+
+    /**
+     * The login of the person with an email address: the directory is asked first, if there is one, because it also knows the secondary addresses of a person who has not signed
+     * in to Artemis yet, and then the users of Artemis.
+     *
+     * @param email the email address of the launch
+     * @return the login, or empty if nobody has the address
+     */
+    private Optional<String> findLoginByEmail(String email) {
+        return ldapUserService.flatMap(service -> service.findLoginByAnyEmail(email)).or(() -> userRepository.findOneByEmailIgnoreCase(email).map(User::getLogin));
     }
 
     private String getSanitizedUsername(String username) {

@@ -33,7 +33,7 @@ artemis:
   bcrypt-salt-rounds: 11  # The number of salt rounds for the bcrypt password hashing. Lower numbers make it faster but more unsecure and vice versa.
   # Please use the bcrypt benchmark tool to determine the best number of rounds for your system. https://github.com/ls1intum/bcrypt-Benchmark
   user-management:
-    use-external: true # enables ldap authentication
+    use-external: true # whether the users are managed by an external identity provider, such as the OpenID Connect login of your university. The password reset page then points them to the links below
     # A "remember me" session is silently extended while it stays in use, so an active user is not signed out every time
     # the token expires. This is the one bound on how long that can go on: the session may never live longer than this
     # after the original login, whatever the request pattern. An inactive session still ends when its current token
@@ -49,7 +49,7 @@ artemis:
       links: # The password reset links for different languages
         en: '<link>'
         de: '<link>'
-    ldap: # the whole section is optional: whether user details (such as the registration number) can be obtained from a LDAP service
+    ldap: # the whole section is optional: whether user details (such as the registration number) can be obtained from a LDAP service. Artemis only reads from it. It never checks a password against it, users sign in with OpenID Connect, SAML2, a passkey or an internal account
       url: <url>
       user-dn: <user-dn>
       password: <password>
