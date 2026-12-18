@@ -21,7 +21,6 @@ import de.tum.cit.aet.artemis.exercise.dto.ExerciseMetadataDTO;
 import de.tum.cit.aet.artemis.fileupload.domain.FileUploadExercise;
 import de.tum.cit.aet.artemis.fileupload.dto.UpdateFileUploadExerciseDTO;
 import de.tum.cit.aet.artemis.modeling.domain.ModelingExercise;
-import de.tum.cit.aet.artemis.modeling.dto.ImportModelingExerciseDTO;
 import de.tum.cit.aet.artemis.modeling.dto.UpdateModelingExerciseDTO;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
 import de.tum.cit.aet.artemis.programming.dto.UpdateProgrammingExerciseDTO;
@@ -85,6 +84,6 @@ class ExerciseInputMappingTest {
     }
 
     private static Stream<Arguments> importInputs() {
-        return Stream.of(Arguments.of(ImportTextExerciseDTO.class, new TextExercise()), Arguments.of(ImportModelingExerciseDTO.class, new ModelingExercise()));
+        return Stream.of(Arguments.of(ImportTextExerciseDTO.class, new TextExercise()), Arguments.of(UpdateModelingExerciseDTO.class, new ModelingExercise()));
     }
 }

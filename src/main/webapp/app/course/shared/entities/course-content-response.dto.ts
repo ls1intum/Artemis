@@ -472,7 +472,7 @@ function newExerciseModel(type: ExerciseType, diagramType?: UMLDiagramType): Exe
             return new TextExercise(undefined, undefined);
         case ExerciseType.MODELING:
             // The constructor takes the diagram type positionally, and the projections that have none pass undefined.
-            return new ModelingExercise(diagramType as UMLDiagramType, undefined, undefined);
+            return new ModelingExercise(diagramType, undefined, undefined);
         case ExerciseType.FILE_UPLOAD:
             return new FileUploadExercise(undefined, undefined);
         case ExerciseType.QUIZ:

@@ -11,7 +11,7 @@ import { TextExerciseService } from 'app/text/manage/text-exercise/service/text-
 import { FileUploadExerciseService } from 'app/fileupload/manage/services/file-upload-exercise.service';
 import { QuizExerciseService } from 'app/quiz/manage/service/quiz-exercise.service';
 import { ProgrammingExerciseService } from 'app/programming/manage/services/programming-exercise.service';
-import { ModelingExerciseService } from 'app/modeling/manage/services/modeling-exercise.service';
+import { ModelingExerciseApi } from 'app/openapi/api/modeling-exercise-api';
 import { Course } from 'app/course/shared/entities/course.model';
 import { Exam } from 'app/exam/shared/entities/exam.model';
 import dayjs from 'dayjs/esm';
@@ -59,7 +59,7 @@ export class ExamExerciseRowButtonsComponent {
     private textExerciseService = inject(TextExerciseService);
     private fileUploadExerciseService = inject(FileUploadExerciseService);
     private programmingExerciseService = inject(ProgrammingExerciseService);
-    private modelingExerciseService = inject(ModelingExerciseService);
+    private modelingExerciseApi = inject(ModelingExerciseApi);
     private quizExerciseService = inject(QuizExerciseService);
     private quizExerciseDeletionApi = inject(QuizExerciseDeletionApi);
     private exerciseService = inject(ExerciseService);
@@ -344,7 +344,7 @@ export class ExamExerciseRowButtonsComponent {
     }
 
     private deleteModelingExercise() {
-        this.runDeletion(this.modelingExerciseService.delete(this.exercise().id!), 'modelingExerciseListModification', 'Deleted a modelingExercise');
+        this.runDeletion(this.modelingExerciseApi.deleteModelingExercise(this.exercise().id!), 'modelingExerciseListModification', 'Deleted a modelingExercise');
     }
 
     private deleteFileUploadExercise() {

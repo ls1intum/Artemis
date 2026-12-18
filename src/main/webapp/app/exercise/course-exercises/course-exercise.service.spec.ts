@@ -8,7 +8,6 @@ import { TranslateService } from '@ngx-translate/core';
 import { Course, Language } from 'app/course/shared/entities/course.model';
 import { Exercise, ExerciseType } from 'app/exercise/shared/entities/exercise/exercise.model';
 import { FileUploadExercise } from 'app/fileupload/shared/entities/file-upload-exercise.model';
-import { ModelingExercise } from 'app/modeling/shared/entities/modeling-exercise.model';
 import { StudentParticipation } from 'app/exercise/shared/entities/participation/student-participation.model';
 import { ProgrammingExerciseStudentParticipation } from 'app/exercise/shared/entities/participation/programming-exercise-student-participation.model';
 import { StudentParticipationDTO } from 'app/exercise/shared/entities/participation/student-participation.dto';
@@ -24,7 +23,6 @@ import { MockRouter } from 'test/helpers/mocks/mock-router';
 import { MockTranslateService } from 'test/helpers/mocks/service/mock-translate.service';
 import { CourseExerciseService } from 'app/exercise/course-exercises/course-exercise.service';
 import { ProfileService } from 'app/core/layouts/profiles/shared/profile.service';
-import { UMLDiagramType } from '@tumaet/apollon/model';
 import { HttpErrorResponse, provideHttpClient } from '@angular/common/http';
 import { ProfileInfo } from 'app/core/layouts/profiles/profile-info.model';
 import { SubmissionExerciseType } from 'app/exercise/shared/entities/submission/submission-exercise-type.model';
@@ -45,8 +43,6 @@ describe('Course Management Service', () => {
     let exercises: Exercise[];
     let returnedFromService: any;
     let programmingExercise: ProgrammingExercise;
-    let modelingExercise: ModelingExercise;
-
     let textExercise: TextExercise;
 
     let fileUploadExercise: FileUploadExercise;
@@ -88,13 +84,6 @@ describe('Course Management Service', () => {
         releaseDateString = releaseDateRaw.toISOString();
         dueDateString = dueDateRaw.toISOString();
         assessmentDueDateString = assessmentDueDateRaw.toISOString();
-
-        modelingExercise = new ModelingExercise(UMLDiagramType.ComponentDiagram, undefined, undefined);
-        modelingExercise.releaseDate = releaseDate;
-        modelingExercise.dueDate = dueDate;
-        modelingExercise.assessmentDueDate = assessmentDueDate;
-        modelingExercise = JSON.parse(JSON.stringify(modelingExercise));
-        modelingExercise.id = exerciseId;
 
         programmingExercise = new ProgrammingExercise(undefined, undefined);
         programmingExercise.releaseDate = releaseDate;
@@ -153,16 +142,6 @@ describe('Course Management Service', () => {
             .subscribe((res) => expect(res.body).toEqual([programmingExercise]));
 
         requestAndExpectDateConversion('GET', `api/programming/courses/${course.id}/programming-exercises`, returnedFromService, programmingExercise);
-    });
-
-    it('should find all modeling exercises', () => {
-        returnedFromService = [modelingExercise];
-        service
-            .findAllModelingExercisesForCourse(course.id!)
-            .pipe(take(1))
-            .subscribe((res) => expect(res.body).toEqual([modelingExercise]));
-
-        requestAndExpectDateConversion('GET', `api/modeling/courses/${course.id}/modeling-exercises`, returnedFromService, modelingExercise);
     });
 
     it('should find all text exercises', () => {

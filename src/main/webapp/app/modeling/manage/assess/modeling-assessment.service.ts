@@ -1,16 +1,18 @@
 import { EditorViewingPurpose } from 'app/exercise/shared/exercise-submission.interface';
 import { Service, inject } from '@angular/core';
-import { HttpClient, HttpParams, HttpResponse } from '@angular/common/http';
 import { Observable } from 'rxjs';
 import { ComplaintResponse } from 'app/assessment/shared/entities/complaint-response.model';
 import { Feedback } from 'app/assessment/shared/entities/feedback.model';
 import { Result } from 'app/exercise/shared/entities/result/result.model';
 import { map } from 'rxjs/operators';
 import { convertDateFromServer } from 'app/foundation/util/date.utils';
-import { deepClone } from 'app/foundation/util/deep-clone.util';
-
-export type EntityResponseType = HttpResponse<Result>;
-type ModelingAssessmentDTO = { feedbacks: Feedback[]; assessmentNote?: string };
+import { hydrate } from 'app/foundation/util/deep-clone.util';
+import { toFeedbackRequest } from 'app/assessment/shared/util/example-submission-request.util';
+import { ModelingAssessmentApi } from 'app/openapi/api/modeling-assessment-api';
+import type { ComplaintResponseRequest } from 'app/openapi/model/complaint-response-request';
+import type { Feedback as FeedbackRequest } from 'app/openapi/model/feedback';
+import type { Result as ResultResponse } from 'app/openapi/model/result';
+import { VisibilityValues } from 'app/openapi/model/visibility';
 
 /** The longest feedback `text` the server stores; a longer description has to go into `detailText`. */
 export const MAX_FEEDBACK_TEXT_LENGTH = 500;
@@ -21,36 +23,51 @@ export const MAX_FEEDBACK_TEXT_LENGTH = 500;
  */
 const MAX_FEEDBACK_DESCRIPTION_LENGTH = 1000;
 
+/**
+ * Saves and loads modeling assessments through the generated client. It stays because the editors read Result instances
+ * whose feedback carries the split diagram reference, and it checks the feedback lengths before a save.
+ */
 @Service()
 export class ModelingAssessmentService {
-    private http = inject(HttpClient);
+    private modelingAssessmentApi = inject(ModelingAssessmentApi);
 
     private readonly MAX_FEEDBACK_DETAIL_TEXT_LENGTH = 5000;
-    private resourceUrl = 'api/modeling';
 
     saveAssessment(resultId: number, feedbacks: Feedback[], submissionId: number, assessmentNote?: string, submit = false): Observable<Result> {
-        let params = new HttpParams();
-        if (submit) {
-            params = params.set('submit', 'true');
-        }
-        const body: ModelingAssessmentDTO = { feedbacks, assessmentNote };
-        const url = `${this.resourceUrl}/modeling-submissions/${submissionId}/results/${resultId}/assessment`;
-        return this.http.put<Result>(url, body, { params }).pipe(map((res: Result) => this.convertResult(res)));
+        return this.modelingAssessmentApi
+            .saveModelingAssessment(submissionId, resultId, { feedbacks: feedbacks.map(toModelingFeedbackRequest), assessmentNote }, submit || undefined)
+            .pipe(map((response) => this.convertResult(toResult(response))));
     }
 
     saveExampleAssessment(feedbacks: Feedback[], exampleSubmissionId: number): Observable<Result> {
-        const url = `${this.resourceUrl}/modeling-submissions/${exampleSubmissionId}/example-assessment`;
-        return this.http.put<Result>(url, feedbacks).pipe(map((res) => this.convertResult(res)));
+        return this.modelingAssessmentApi
+            .saveModelingExampleAssessment(exampleSubmissionId, feedbacks.map(toModelingFeedbackRequest))
+            .pipe(map((response) => this.convertResult(toResult(response))));
     }
 
-    updateAssessmentAfterComplaint(feedbacks: Feedback[], complaintResponse: ComplaintResponse, submissionId: number, assessmentNote?: string): Observable<EntityResponseType> {
-        const url = `${this.resourceUrl}/modeling-submissions/${submissionId}/assessment-after-complaint`;
+    /**
+     * Updates an assessment after its complaint was answered.
+     * Unlike the other calls, this one converts the dates of the result and of its submission and participation.
+     */
+    updateAssessmentAfterComplaint(feedbacks: Feedback[], complaintResponse: ComplaintResponse, submissionId: number, assessmentNote?: string): Observable<Result> {
         const assessmentUpdate = {
-            feedbacks,
-            complaintResponse,
+            feedbacks: feedbacks.map(toModelingFeedbackRequest),
+            complaintResponse: toComplaintResponseRequest(complaintResponse),
             assessmentNote,
         };
-        return this.http.put<Result>(url, assessmentUpdate, { observe: 'response' }).pipe(map((res: EntityResponseType) => this.convertResultEntityResponseTypeFromServer(res)));
+        return this.modelingAssessmentApi.updateModelingAssessmentAfterComplaint(submissionId, assessmentUpdate).pipe(
+            map((response) => {
+                const result = this.convertResult(toResult(response));
+                result.completionDate = convertDateFromServer(result.completionDate);
+                if (result.submission) {
+                    result.submission.submissionDate = convertDateFromServer(result.submission.submissionDate);
+                }
+                if (result.submission?.participation) {
+                    result.submission.participation.initializationDate = convertDateFromServer(result.submission.participation.initializationDate);
+                }
+                return result;
+            }),
+        );
     }
 
     /**
@@ -60,20 +77,22 @@ export class ModelingAssessmentService {
      * @returns Observable of the assessment result
      */
     getAssessment(submissionId: number, resultId?: number, purpose: EditorViewingPurpose = 'owner'): Observable<Result> {
-        const params = resultId ? { resultId: resultId.toString() } : undefined;
-        return this.http
-            .get<Result>(`${this.resourceUrl}/modeling-submissions/${submissionId}/result${purpose === 'staff-preview' ? '/for-instructor' : ''}`, { params })
-            .pipe(map((res) => this.convertResult(res)));
+        const request =
+            purpose === 'staff-preview'
+                ? this.modelingAssessmentApi.getAssessmentBySubmissionIdForInstructor(submissionId, resultId || undefined)
+                : this.modelingAssessmentApi.getAssessmentBySubmissionId(submissionId, resultId || undefined);
+        return request.pipe(map((response) => this.convertResult(toResult(response))));
     }
 
-    getExampleAssessment(exerciseId: number, submissionId: number): Observable<Result> {
-        const url = `${this.resourceUrl}/exercises/${exerciseId}/modeling-submissions/${submissionId}/example-assessment`;
-        return this.http.get<Result>(url).pipe(map((res) => this.convertResult(res)));
+    /** Emits undefined while the example has no assessment: the server then answers with an empty body. */
+    getExampleAssessment(exerciseId: number, submissionId: number): Observable<Result | undefined> {
+        return this.modelingAssessmentApi
+            .getModelingExampleAssessment(exerciseId, submissionId)
+            .pipe(map((response?: ResultResponse | null) => (response ? this.convertResult(toResult(response)) : undefined)));
     }
 
     cancelAssessment(submissionId: number, resultId?: number): Observable<void> {
-        const params = resultId ? new HttpParams().set('resultId', resultId) : undefined;
-        return this.http.put<void>(`${this.resourceUrl}/modeling-submissions/${submissionId}/cancel-assessment`, null, { params });
+        return this.modelingAssessmentApi.cancelAssessment(submissionId, resultId || undefined);
     }
 
     /**
@@ -83,26 +102,7 @@ export class ModelingAssessmentService {
      * @param resultId     id of the result which is deleted
      */
     deleteAssessment(participationId: number, submissionId: number, resultId: number): Observable<void> {
-        return this.http.delete<void>(`${this.resourceUrl}/participations/${participationId}/modeling-submissions/${submissionId}/results/${resultId}`);
-    }
-
-    private convertResultEntityResponseTypeFromServer(res: EntityResponseType): EntityResponseType {
-        let result = ModelingAssessmentService.convertItemFromServer(res.body!);
-        result = this.convertResult(result);
-        result.completionDate = convertDateFromServer(result.completionDate);
-
-        if (result.submission) {
-            result.submission.submissionDate = convertDateFromServer(result.submission.submissionDate);
-        }
-        if (result.submission?.participation) {
-            result.submission.participation.initializationDate = convertDateFromServer(result.submission.participation.initializationDate);
-        }
-
-        return res.clone({ body: result });
-    }
-
-    private static convertItemFromServer(result: Result): Result {
-        return deepClone(result);
+        return this.modelingAssessmentApi.deleteModelingAssessment(participationId, submissionId, resultId);
     }
 
     /**
@@ -143,4 +143,33 @@ export class ModelingAssessmentService {
     private isEditedInAssessmentBox(feedback: Feedback): boolean {
         return feedback.reference != undefined && !Feedback.isFeedbackSuggestion(feedback);
     }
+}
+
+function toResult(response: ResultResponse): Result {
+    const result: Result = hydrate(new Result(), response);
+    // The constructor marks a new result as not successful; a result the server sent without the flag keeps none.
+    if (response.successful === undefined) {
+        result.successful = undefined;
+    }
+    return result;
+}
+
+/**
+ * Picks the feedback fields the server reads. The client model does not declare the visibility, but feedback loaded from
+ * the server carries it, and the server writes it back, so it is sent along as before.
+ */
+function toModelingFeedbackRequest(feedback: Feedback): FeedbackRequest {
+    const request = toFeedbackRequest(feedback);
+    request.visibility = 'visibility' in feedback ? VisibilityValues.find((visibility) => visibility === feedback.visibility) : undefined;
+    return request;
+}
+
+/** Picks the fields of a complaint response the server reads: the lock id, the answer and the decision on the complaint. */
+function toComplaintResponseRequest(complaintResponse: ComplaintResponse): ComplaintResponseRequest {
+    const complaint = complaintResponse.complaint;
+    return {
+        id: complaintResponse.id,
+        responseText: complaintResponse.responseText,
+        complaint: complaint && { id: complaint.id, accepted: complaint.accepted },
+    };
 }

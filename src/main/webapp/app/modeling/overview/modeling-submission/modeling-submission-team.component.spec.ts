@@ -1,7 +1,7 @@
 import { Component, EventEmitter, input, output } from '@angular/core';
 import { MarkdownDirective } from 'app/foundation/directives/markdown.directive';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { HttpResponse, provideHttpClient } from '@angular/common/http';
+import { provideHttpClient } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { ChangeDetectorRef } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
@@ -281,7 +281,7 @@ describe('ModelingSubmissionComponent', () => {
         fixture.detectChanges();
         await fixture.whenStable();
 
-        const updateStub = vi.spyOn(service, 'update').mockReturnValue(of(new HttpResponse({ body: submission })));
+        const updateStub = vi.spyOn(service, 'update').mockReturnValue(of(submission));
         comp.saveDiagram();
         expect(updateStub).toHaveBeenCalledOnce();
         expect(comp.submission()).toEqual(submission);
@@ -292,7 +292,7 @@ describe('ModelingSubmissionComponent', () => {
 
         fixture.detectChanges();
 
-        const createStub = vi.spyOn(service, 'create').mockReturnValue(of(new HttpResponse({ body: submission })));
+        const createStub = vi.spyOn(service, 'create').mockReturnValue(of(submission));
         comp.modelingExercise.set(new ModelingExercise(UMLDiagramType.DeploymentDiagram, undefined, undefined));
         comp.modelingExercise().id = 1;
         comp.saveDiagram();
@@ -306,7 +306,7 @@ describe('ModelingSubmissionComponent', () => {
         fixture.detectChanges();
 
         comp.submission.set(<ModelingSubmission>(<unknown>{ model: validMockModel, submitted: true, participation }));
-        const createStub = vi.spyOn(service, 'create').mockReturnValue(of(new HttpResponse({ body: submission })));
+        const createStub = vi.spyOn(service, 'create').mockReturnValue(of(submission));
         comp.modelingExercise.set(new ModelingExercise(UMLDiagramType.DeploymentDiagram, undefined, undefined));
         comp.modelingExercise().id = 1;
         comp.submitExercise();
@@ -368,7 +368,7 @@ describe('ModelingSubmissionComponent', () => {
             submitted: true,
             participation,
         }));
-        const updateStub = vi.spyOn(service, 'update').mockReturnValue(of(new HttpResponse({ body: submission })));
+        const updateStub = vi.spyOn(service, 'update').mockReturnValue(of(submission));
         comp.modelingExercise.set(new ModelingExercise(UMLDiagramType.DeploymentDiagram, undefined, undefined));
         comp.modelingExercise().id = 1;
         fixture.changeDetectorRef.detectChanges();
@@ -499,7 +499,7 @@ describe('ModelingSubmissionComponent', () => {
             participation,
         }));
         comp.isChanged.set(true);
-        vi.spyOn(service, 'update').mockReturnValue(of(new HttpResponse({ body: submission })));
+        vi.spyOn(service, 'update').mockReturnValue(of(submission));
         comp.modelingExercise.set(new ModelingExercise(UMLDiagramType.DeploymentDiagram, undefined, undefined));
         comp.modelingExercise().id = 1;
         fixture.changeDetectorRef.detectChanges();
