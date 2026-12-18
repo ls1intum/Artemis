@@ -26,6 +26,7 @@
                 "error": "Der letzte Vorgang des Security Frameworks ist fehlgeschlagen. Wiederhole ihn, um die Sicherheitsrichtlinie zu synchronisieren.",
                 "missingTestClasses": "Diese Testklassen fehlen in der Richtlinie und werden wie Code der Studierenden behandelt: {{ classes }}. Beim Hinzufügen wird kein Eintrag entfernt.",
                 "testClassListNotFound": "Die Liste der Testklassen in der Richtliniendatei {{ path }} konnte nicht geprüft werden.",
+                "fixTestClassListFirst": "Beim Hinzufügen der Testklassen werden alle Richtliniendateien auf einmal geändert. Korrigiere deshalb zuerst die Liste der Testklassen in den hier genannten Dateien und füge sie dann hinzu.",
                 "notRepairable": "Artemis kann eine ungültige, zu große oder unlesbare Richtliniendatei nicht automatisch reparieren. Korrigiere die Datei im Test-Repository oder deaktiviere das Security Framework.",
                 "repairable": "Artemis kann eine fehlende Richtliniendatei automatisch reparieren. Klicke auf Reparieren, um sie aus dem Verlauf des Repositorys wiederherzustellen oder, falls der Verlauf keine enthält, eine Standardrichtlinie zu erzeugen.",
                 "unsupported": "Artemis kann die Sandbox dieses Test-Aufbaus nicht automatisch verwalten:"
@@ -76,16 +77,16 @@
             },
             "activateConfirmation": {
                 "header": "Security Framework aktivieren?",
-                "message": "Beim Aktivieren entsteht ein Commit im Test-Repository, der die Sicherheitsrichtlinie anlegt. Danach laufen die Builds der Vorlage und der Lösung erneut.",
+                "message": "Beim Aktivieren entsteht ein Commit im Test-Repository, der die Richtliniendateien wiederherstellt und die @Policy-Annotationen einschaltet. Danach laufen die Builds der Vorlage und der Lösung erneut.",
                 "switchedOn": "Wird eingeschaltet",
-                "restore": "Artemis stellt die letzte Richtlinie aus dem Verlauf des Repositorys wieder her oder erzeugt eine Standardrichtlinie. Prüfe danach, ob die Builds der Vorlage und der Lösung weiterhin erfolgreich sind.",
+                "restore": "Artemis stellt die letzten Richtliniendateien aus dem Verlauf des Repositorys wieder her oder erzeugt eine Standardrichtlinie. Prüfe danach, ob die Builds der Vorlage und der Lösung weiterhin erfolgreich sind.",
                 "confirm": "Aktivieren"
             },
             "deactivateConfirmation": {
                 "header": "Security Framework deaktivieren?",
-                "message": "Beim Deaktivieren entsteht ein Commit im Test-Repository, der die Sicherheitsrichtlinie löscht. Danach laufen die Builds der Vorlage und der Lösung erneut.",
+                "message": "Beim Deaktivieren entsteht ein Commit im Test-Repository, der SecurityPolicy.yaml und jede andere Richtliniendatei löscht, auf die eine aktive @Policy-Annotation verweist, und jede @Policy-Annotation ausschaltet. Danach laufen die Builds der Vorlage und der Lösung erneut.",
                 "switchedOff": "Wird abgeschaltet",
-                "reactivate": "Erneutes Aktivieren stellt die letzte Richtlinie aus dem Verlauf des Repositorys wieder her oder erzeugt eine Standardrichtlinie.",
+                "reactivate": "Erneutes Aktivieren stellt die letzten Richtliniendateien aus dem Verlauf des Repositorys wieder her oder erzeugt eine Standardrichtlinie.",
                 "confirm": "Deaktivieren"
             },
             "upgradeConfirmation": {
@@ -95,6 +96,7 @@
                 "notes": "Vor dem Wechsel prüfen"
             },
             "retry": "Erneut versuchen",
+            "outcomeUnknown": "Artemis hat die Änderung nicht bestätigt, sie wurde also vielleicht gespeichert, vielleicht auch nicht ({{ detail }}). Erneut versuchen liest den aktuellen Stand des Test-Repositorys; ändere ihn bei Bedarf von dort aus.",
             "loadError": "Sicherheitsstatus konnte nicht geladen werden.",
             "versionsLoadError": "Ares-Versionen konnten nicht geladen werden.",
             "latestSuffix": "(neueste)",

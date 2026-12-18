@@ -450,6 +450,7 @@
         "sandboxPolicyTestAssignedTwice": "Der Test {{ test }} ist den Richtlinien {{ first }} und {{ second }} zugeordnet. Ein Test kann nur eine Richtlinie verwenden.",
         "sandboxPolicyClassBoundTestsSplit": "Die Testklasse {{ testClass }} führt geerbte Testmethoden oder Testmethoden mit gleichem Namen aus, die alle die Richtlinie ihrer Klassenannotation nutzen. Ordne sie gemeinsam einer Richtlinie zu.",
         "sandboxPolicyTestKeepsClassPolicy": "Der Test {{ test }} würde die Richtlinie {{ path }} der Klassenannotation von {{ testClass }} behalten, die ihre geerbten Testmethoden oder Testmethoden mit gleichem Namen nutzen. Ordne ihn einer Richtlinie zu oder ändere die Annotationen im Repository.",
+        "sandboxProcessingFailed": "Die Änderung wurde im Test-Repository gespeichert, aber ihre Builds konnten nicht gestartet werden. Erneut versuchen startet sie, ohne das Repository noch einmal zu ändern.",
         "sharingInfoMissing": "Die Informationen der Sharing-Plattform fehlen.",
         "problemStatementTooLong": "Die Aufgabenstellung darf 100.000 Zeichen nicht überschreiten.",
         "scienceExportInvalidDateRange": "Das Startdatum des Exports muss vor dem Enddatum liegen.",
