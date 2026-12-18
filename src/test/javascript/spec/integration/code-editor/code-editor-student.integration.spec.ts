@@ -13,7 +13,7 @@ import { Feedback } from 'app/assessment/shared/entities/feedback.model';
 import { AccountService } from 'app/core/auth/account.service';
 import { ParticipationWebsocketService } from 'app/course/shared/services/participation-websocket.service';
 import { JhiLanguageHelper } from 'app/core/language/shared/language.helper';
-import { AdditionalFeedbackComponent } from 'app/exercise/additional-feedback/additional-feedback.component';
+import { GeneralFeedbackComponent } from 'app/exercise/general-feedback/general-feedback.component';
 import { IncludedInScoreBadgeComponent } from 'app/exercise/exercise-headers/included-in-score-badge/included-in-score-badge.component';
 import { ResultService } from 'app/exercise/result/result.service';
 import { ResultApi } from 'app/openapi/api/result-api';
@@ -117,7 +117,7 @@ describe('CodeEditorStudentIntegration', () => {
                         MockComponent(ProgrammingExerciseStudentTriggerBuildButtonComponent),
                         MockComponent(ProgrammingExerciseInstructorTriggerBuildButtonComponent),
                         MockComponent(ProgrammingExerciseInstructionComponent),
-                        MockComponent(AdditionalFeedbackComponent),
+                        MockComponent(GeneralFeedbackComponent),
                         MockPipe(ArtemisTranslatePipe),
                     ],
                 },
@@ -239,6 +239,8 @@ describe('CodeEditorStudentIntegration', () => {
         containerFixture.detectChanges();
 
         expect((containerFixture.nativeElement as HTMLElement).firstElementChild!.classList.contains('bg-(--module-bg)')).toBe(fullPage);
+        // Nothing around the full page has a height to fill, so a filling editor would collapse to nothing there
+        expect(containerDebugElement.query(By.directive(CodeEditorContainerComponent)).componentInstance.fillHeight()).toBe(!fullPage);
         expect(containerDebugElement.query(By.css('jhi-programming-exercise-instructions')).nativeElement.classList.contains('hidden')).toBe(!fullPage);
     });
 

@@ -92,7 +92,7 @@ describe('CodeEditorTutorAssessmentInlineFeedbackComponent', () => {
 
         typeComment('New comment');
         expect(updated).toHaveBeenCalledExactlyOnceWith(
-            expect.objectContaining({ detailText: 'New comment', type: FeedbackType.MANUAL, reference: 'file:testFile_line:1', text: 'File testFile at line 2' }),
+            expect.objectContaining({ detailText: 'New comment', type: FeedbackType.MANUAL, reference: 'file:testFile_line:1', text: undefined }),
         );
         const reported = updated.mock.calls[0][0] as Feedback;
 
@@ -176,7 +176,7 @@ describe('CodeEditorTutorAssessmentInlineFeedbackComponent', () => {
         fixture.destroy();
 
         expect(updated).toHaveBeenCalledTimes(2);
-        expect(updated.mock.calls[1][0]).toMatchObject({ detailText: 'Second edit', reference: 'file:testFile_line:1', text: 'File testFile at line 2' });
+        expect(updated.mock.calls[1][0]).toMatchObject({ detailText: 'Second edit', reference: 'file:testFile_line:1' });
     });
 
     it('closes a saved card with Done and keeps its edits in the assessment', async () => {
@@ -548,5 +548,52 @@ describe('CodeEditorTutorAssessmentInlineFeedbackComponent', () => {
         const event = new Event('drop');
         comp.updateFeedbackOnDrop(event);
         expect(update).toHaveBeenCalledWith(comp.currentFeedback(), event);
+    });
+
+    it('references the whole range of a new card opened on several lines and names it', async () => {
+        fixture.componentRef.setInput('codeLineEnd', 4);
+        await openNewCard();
+        const updated = vi.fn();
+        comp.onUpdateFeedback.subscribe(updated);
+
+        typeComment('Extract this block');
+
+        expect(updated).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ reference: 'file:testFile_line:1-4' }));
+        expect(fixture.nativeElement.querySelector('.unified-feedback-reference-text')?.textContent).toContain('artemisApp.programmingAssessment.lineRange');
+    });
+
+    it('keeps the range of an automatic feedback that is saved as manual feedback', async () => {
+        const feedback = automaticFeedback();
+        feedback.reference = 'file:testFile_line:1-5';
+        await open(feedback);
+        const updated = vi.fn();
+        comp.onUpdateFeedback.subscribe(updated);
+
+        comp.updateFeedback();
+
+        expect(updated).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ type: FeedbackType.MANUAL, reference: 'file:testFile_line:1-5' }));
+    });
+
+    it('names the line of a feedback on a single line', async () => {
+        const instant = vi.spyOn(TestBed.inject(TranslateService), 'instant');
+        fixture.componentRef.setInput('feedback', savedFeedback());
+        await settle();
+
+        expect(fixture.nativeElement.querySelector('.unified-feedback-reference-text')?.textContent?.trim()).toBe('artemisApp.programmingAssessment.line');
+        expect(instant).toHaveBeenCalledWith('artemisApp.programmingAssessment.line', { line: 2 });
+    });
+
+    it('lets the tutor title a manual feedback and shows the title on the closed card', async () => {
+        const feedback = savedFeedback();
+        await open(feedback);
+        const title = fixture.nativeElement.querySelector('.unified-feedback-title-input') as HTMLTextAreaElement;
+
+        title.value = 'Loop never ends';
+        title.dispatchEvent(new Event('input', { bubbles: true }));
+        comp.closeFeedback();
+        await settle();
+
+        expect(feedback.text).toBe('Loop never ends');
+        expect(fixture.nativeElement.querySelector('.unified-feedback-title')?.textContent).toContain('Loop never ends');
     });
 });

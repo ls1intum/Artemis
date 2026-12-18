@@ -82,6 +82,8 @@ export class ProgrammingExerciseInstructionComponent implements OnInit, OnDestro
     readonly participation = input<Participation | undefined>(undefined);
     readonly generateHtmlEvents = input<Observable<void>>();
     readonly personalParticipation = input.required<boolean>();
+    /** Whether the participation holds an earlier result to keep to, so that newer results do not replace it. */
+    readonly fixedResult = input(false);
 
     readonly onNoInstructionsAvailable = output();
 
@@ -225,7 +227,7 @@ export class ProgrammingExerciseInstructionComponent implements OnInit, OnDestro
                             this.participationSubscription.unsubscribe();
                             this.participationSubscription = undefined;
                         }
-                        if (this.participation() && this.exercise()) {
+                        if (this.participation() && this.exercise() && !this.fixedResult()) {
                             this.setupResultWebsocket();
                         }
                     }

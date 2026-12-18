@@ -111,20 +111,62 @@ describe('CodeEditorBuildOutputComponent', () => {
         vi.restoreAllMocks();
     });
 
+    it('drops its header in a tab of the assessment that names it already', () => {
+        fixture.componentRef.setInput('participation', {});
+        fixture.detectChanges();
+        expect(fixture.nativeElement.querySelector('.build-output__chevron')).not.toBeNull();
+
+        fixture.componentRef.setInput('showHeader', false);
+        fixture.detectChanges();
+        expect(fixture.nativeElement.querySelector('.build-output__chevron')).toBeNull();
+        expect(fixture.nativeElement.querySelector('.build-output--embedded')).not.toBeNull();
+    });
+
+    it('shows only the icon rail, which opens it again, while it is collapsed', () => {
+        fixture.componentRef.setInput('participation', {});
+        fixture.detectChanges();
+        const rail = () => fixture.nativeElement.querySelector('[data-testid="collapsed-build-output"]') as HTMLButtonElement | null;
+        expect(rail()).toBeNull();
+        expect(fixture.nativeElement.querySelector('.build-output__chevron')).not.toBeNull();
+
+        fixture.componentRef.setInput('collapsed', true);
+        fixture.detectChanges();
+        expect(rail()).not.toBeNull();
+        expect(fixture.nativeElement.querySelector('.build-output__chevron')).toBeNull();
+
+        const toggled = vi.fn();
+        fixture.componentInstance.onToggleCollapse.subscribe(toggled);
+        rail()!.click();
+        expect(toggled).toHaveBeenCalledOnce();
+    });
+
+    it('collapses only from the arrow, not from a click elsewhere in the header', () => {
+        fixture.componentRef.setInput('participation', {});
+        fixture.detectChanges();
+        const toggle = vi.spyOn(comp.onToggleCollapse, 'emit');
+
+        (fixture.nativeElement.querySelector('.editor-panel-header .editor-panel-title') as HTMLElement).click();
+        expect(toggle).not.toHaveBeenCalled();
+
+        (fixture.nativeElement.querySelector('.build-output__chevron') as HTMLElement).click();
+        expect(toggle).toHaveBeenCalledOnce();
+    });
+
     it('announces the owning grid collapse state after keyboard activation', () => {
         fixture.componentRef.setInput('participation', {});
         fixture.detectChanges();
-        const header = fixture.nativeElement.querySelector('[role="button"]') as HTMLElement;
+        const header = fixture.nativeElement.querySelector('.build-output__chevron') as HTMLElement;
         const toggle = vi.spyOn(comp.onToggleCollapse, 'emit');
         expect(header.getAttribute('aria-expanded')).toBe('true');
-        header.dispatchEvent(new KeyboardEvent('keyup', { key: ' ', bubbles: true }));
+        header.click();
         expect(toggle).toHaveBeenCalledOnce();
         fixture.componentRef.setInput('collapsed', true);
         fixture.detectChanges();
-        expect(header.getAttribute('aria-expanded')).toBe('false');
+        // A collapsed panel is only its rail, which announces itself as closed
+        expect(fixture.nativeElement.querySelector('[data-testid="collapsed-build-output"]').getAttribute('aria-expanded')).toBe('false');
         fixture.componentRef.setInput('collapsed', false);
         fixture.detectChanges();
-        expect(header.getAttribute('aria-expanded')).toBe('true');
+        expect((fixture.nativeElement.querySelector('.build-output__chevron') as HTMLElement).getAttribute('aria-expanded')).toBe('true');
     });
 
     it('should setup result websocket, fetch result details and build logs on participation change', () => {
@@ -178,6 +220,22 @@ describe('CodeEditorBuildOutputComponent', () => {
         fixture.componentRef.setInput('participation', makeParticipation(6));
         fixture.detectChanges();
         expect(getBuildLogsStub).toHaveBeenCalledTimes(1);
+    });
+
+    it('loads the logs of an earlier result that is picked, and keeps them while newer results and builds arrive', () => {
+        const participation = { id: 1, submissions: [{ id: 1, buildFailed: true, results: [{ id: 5, feedbacks: [] }] }] } as unknown as Participation;
+        subscribeForLatestResultOfParticipationStub.mockReturnValue(of({ id: 9, successful: false } as Result));
+        getBuildLogsStub.mockReturnValue(of(buildLogs));
+
+        fixture.componentRef.setInput('fixedResultId', 5);
+        fixture.componentRef.setInput('participation', participation);
+        fixture.detectChanges();
+
+        expect(getBuildLogsStub).toHaveBeenCalledExactlyOnceWith(5);
+        expect(comp.result()?.id).toBe(5);
+        expect(comp.rawBuildLogs()).toStrictEqual(BuildLogEntryArray.fromBuildLogs(buildLogs));
+        expect(subscribeForLatestResultOfParticipationStub).not.toHaveBeenCalled();
+        expect(TestBed.inject(CodeEditorSubmissionService).getBuildingState).not.toHaveBeenCalled();
     });
 
     describe('same-result compilation state updates', () => {
@@ -626,7 +684,7 @@ describe('CodeEditorBuildOutputComponent', () => {
         fixture.detectChanges();
 
         expect(getBuildLogsStub).toHaveBeenCalledTimes(1);
-        expect(getBuildLogsStub).toHaveBeenCalledWith();
+        expect(getBuildLogsStub).toHaveBeenCalledWith(undefined);
         expect(getFeedbackDetailsForResultStub).not.toHaveBeenCalled();
         expect(comp.rawBuildLogs()).toStrictEqual(BuildLogEntryArray.fromBuildLogs(buildLogs));
         const extractedErrors = comp.rawBuildLogs().extractErrors(ProgrammingLanguage.JAVA, ProjectType.PLAIN_MAVEN);
@@ -672,7 +730,7 @@ describe('CodeEditorBuildOutputComponent', () => {
         fixture.detectChanges();
 
         expect(getBuildLogsStub).toHaveBeenCalledTimes(1);
-        expect(getBuildLogsStub).toHaveBeenCalledWith();
+        expect(getBuildLogsStub).toHaveBeenCalledWith(undefined);
         expect(getFeedbackDetailsForResultStub).not.toHaveBeenCalled();
         expect(comp.rawBuildLogs()).toStrictEqual(BuildLogEntryArray.fromBuildLogs(buildLogs));
         const extractedErrors = comp.rawBuildLogs().extractErrors(ProgrammingLanguage.JAVA, ProjectType.PLAIN_MAVEN);

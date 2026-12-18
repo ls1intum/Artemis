@@ -58,6 +58,9 @@ export class UpdatingResultComponent implements OnInit, OnDestroy {
      */
     readonly personalParticipation = input(true);
 
+    /** Whether the participation holds an earlier result to keep to, so that newer results and builds do not replace it. */
+    readonly fixedResult = input(false);
+
     readonly onParticipationChange = output<void>();
 
     readonly result = signal<Result | undefined>(undefined);
@@ -103,10 +106,12 @@ export class UpdatingResultComponent implements OnInit, OnDestroy {
                 this.result.set(this.selectLatestResult(true));
                 this.missingResultInfo.set(MissingResultInformation.NONE);
 
-                this.subscribeForNewResults();
-                // Currently submissions are only used for programming exercises to visualize the build process.
-                if (this.exercise()?.type === ExerciseType.PROGRAMMING) {
-                    this.subscribeForNewSubmissions();
+                if (!this.fixedResult()) {
+                    this.subscribeForNewResults();
+                    // Currently submissions are only used for programming exercises to visualize the build process.
+                    if (this.exercise()?.type === ExerciseType.PROGRAMMING) {
+                        this.subscribeForNewSubmissions();
+                    }
                 }
 
                 if (this.isLocalCIEnabled) {

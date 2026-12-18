@@ -1,3 +1,5 @@
+import { AssessmentNoteComponent } from 'app/assessment/manage/assessment-note/assessment-note.component';
+import { AssessmentNote } from 'app/assessment/shared/entities/assessment-note.model';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { TumAetUiDialogService } from '@tumaet/ui-angular/dialog';
@@ -655,6 +657,8 @@ describe('CodeEditorTutorAssessmentContainerComponent', () => {
         expect(comp.isAssessor()).toBe(true);
         expect(comp.complaint()).not.toBeNull();
         fixture.changeDetectorRef.detectChanges();
+        await fixture.whenStable();
+        fixture.changeDetectorRef.detectChanges();
 
         const complaintsForm = debugElement.query(By.css('jhi-complaints-for-tutor-form'));
         expect(complaintsForm).not.toBeNull();
@@ -1064,6 +1068,35 @@ describe('CodeEditorTutorAssessmentContainerComponent', () => {
         const sentFeedbacks: Feedback[] = updateAfterComplaintStub.mock.calls[0][0] as Feedback[];
         expect(sentFeedbacks.map((feedback) => feedback.detailText)).toEqual(['REF', 'UNREF', 'AUTO']);
         expect(sentFeedbacks.some((feedback) => feedback.detailText === 'STALE')).toBe(false);
+    });
+
+    it('should not allow saving an inline feedback without a description, even next to a valid general feedback', () => {
+        const inlineFeedback: Feedback = { type: FeedbackType.MANUAL, text: 'Positive', credits: 1, reference: 'file:src/Main.java_line:3' };
+        // only the validation is under test, not the score of the manual result
+        vi.spyOn(comp as any, 'calculateTotalScore').mockImplementation(() => {});
+        comp.exercise.set({ maxPoints: 10 } as ProgrammingExercise);
+        comp.referencedFeedback.set([inlineFeedback]);
+        comp.unreferencedFeedback.set([{ type: FeedbackType.MANUAL_UNREFERENCED, detailText: 'Well structured.', credits: 1 }]);
+
+        comp.validateFeedback();
+        expect(comp.assessmentsAreValid()).toBe(false);
+
+        inlineFeedback.detailText = 'The loop never terminates.';
+        comp.validateFeedback();
+        expect(comp.assessmentsAreValid()).toBe(true);
+    });
+
+    it('should accept an inline feedback whose grading instruction provides the description', () => {
+        // only the validation is under test, not the score of the manual result
+        vi.spyOn(comp as any, 'calculateTotalScore').mockImplementation(() => {});
+        comp.exercise.set({ maxPoints: 10 } as ProgrammingExercise);
+        comp.referencedFeedback.set([
+            { type: FeedbackType.MANUAL, text: 'Positive', credits: 1, reference: 'file:src/Main.java_line:3', gradingInstruction: { feedback: 'Correct loop bounds' } as any },
+        ]);
+        comp.unreferencedFeedback.set([]);
+
+        comp.validateFeedback();
+        expect(comp.assessmentsAreValid()).toBe(true);
     });
 
     it('reports the edits inline cards still debounce before it updates the assessment after a complaint', async () => {
@@ -1503,7 +1536,14 @@ describe('CodeEditorTutorAssessmentContainerComponent', () => {
         });
 
         it('should enable submitting once the suggestions loaded via the hint make the empty assessment valid', async () => {
-            const suggestion = { type: FeedbackType.MANUAL, reference: 'file:src/Main.java_line:3', credits: 2, text: 'Suggested feedback' } as Feedback;
+            // Like every suggestion Athena returns, it comes with points and a description
+            const suggestion = {
+                type: FeedbackType.MANUAL,
+                reference: 'file:src/Main.java_line:3',
+                credits: 2,
+                text: 'Suggested feedback',
+                detailText: 'The loop never ends.',
+            } as Feedback;
             vi.spyOn(comp['athenaService'], 'getProgrammingFeedbackSuggestions').mockReturnValue(of([suggestion]));
             vi.spyOn(aiExperienceOptInService, 'promptForAiUsage').mockImplementation((onAccepted) => onAccepted());
             comp.submission.set({ id: 42 } as ProgrammingSubmission);
@@ -1722,17 +1762,48 @@ describe('CodeEditorTutorAssessmentContainerComponent', () => {
         expect(banner).not.toBeNull();
     });
 
+    it('should score all feedback for the title bar, capping the automatic tests at the exercise points', () => {
+        comp.exercise.set({ maxPoints: 10, bonusPoints: 0 } as ProgrammingExercise);
+        comp.automaticFeedback.set([{ type: FeedbackType.AUTOMATIC, credits: 12 } as Feedback]);
+        comp.unreferencedFeedback.set([{ type: FeedbackType.MANUAL_UNREFERENCED, credits: -2 } as Feedback]);
+        comp.referencedFeedback.set([]);
+
+        expect(comp.assessmentScore()).toEqual({ awarded: 10, deducted: -2, total: 8 });
+    });
+
+    it('should keep the private note of the panel beside the build output on the result and mark its tab', () => {
+        const result = new Result();
+        comp.manualResult.set(result);
+        expect(comp.hasTutorNote()).toBe(false);
+
+        comp.onAssessmentNoteChange({ note: 'Check the edge cases again' } as AssessmentNote);
+
+        expect(result.assessmentNote?.note).toBe('Check the edge cases again');
+        expect(comp.hasTutorNote()).toBe(true);
+    });
+
+    async function renderAssessmentWithRouteParams(params: Record<string, string | number>) {
+        TestBed.inject(ActivatedRoute).params = of(params);
+        vi.spyOn(repositoryFileService, 'getFilesWithContent').mockReturnValue(of(templateFileSessionReturn));
+        vi.spyOn(repositoryFileService, 'getFile').mockReturnValue(new BehaviorSubject({ fileContent: '' }));
+        fixture.detectChanges();
+        await flushMicrotasks();
+        fixture.changeDetectorRef.detectChanges();
+    }
+
+    it('should not let a tutor who lost the lock edit the private note', async () => {
+        await renderAssessmentWithRouteParams({ courseId: 5, exerciseId: 1, submissionId: 123 });
+        const note = () => fixture.debugElement.query(By.directive(AssessmentNoteComponent)).componentInstance as AssessmentNoteComponent;
+        expect(note().readOnly()).toBe(false);
+
+        comp.lockLost.set(true);
+        fixture.changeDetectorRef.detectChanges();
+
+        expect(note().readOnly()).toBe(true);
+    });
+
     describe('commit history link', () => {
         const commitHistoryButton = () => fixture.debugElement.query(By.css('[data-testid="open-commit-history-button"]'));
-
-        async function renderAssessmentWithRouteParams(params: Record<string, string | number>) {
-            TestBed.inject(ActivatedRoute).params = of(params);
-            vi.spyOn(repositoryFileService, 'getFilesWithContent').mockReturnValue(of(templateFileSessionReturn));
-            vi.spyOn(repositoryFileService, 'getFile').mockReturnValue(new BehaviorSubject({ fileContent: '' }));
-            fixture.detectChanges();
-            await flushMicrotasks();
-            fixture.changeDetectorRef.detectChanges();
-        }
 
         /** A course programming exercise, assessed manually and due in the given number of days, which is what decides whether participants are anonymous. */
         const useProgrammingExerciseDueIn = (days: number, isAtLeastEditor: boolean) => {

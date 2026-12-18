@@ -26,6 +26,7 @@
                     [codeLine]="line"
                     [newCard]="true"
                     [feedback]="newCardFeedback().get(line)"
+                    [codeLineEnd]="newFeedbackLineEnd(line)"
                     [highlightDifferences]="highlightDifferences()"
                     [readOnly]="readOnlyManualFeedback()"
                     [course]="course()"

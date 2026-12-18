@@ -327,7 +327,7 @@ export async function expectProgrammingPanelDividers(page: Page): Promise<void> 
 export async function expectFileBrowserDividerResizes(page: Page): Promise<void> {
     await expectDividerResizesPanel(
         page,
-        page.getByTestId('draggableIconForFileBrowser'),
+        page.getByTestId('editor-file-browser-split').filter({ visible: true }).getByTestId('splitter-gutter').first(),
         page.getByTestId('cardFiles').filter({ visible: true }),
         60,
         60,

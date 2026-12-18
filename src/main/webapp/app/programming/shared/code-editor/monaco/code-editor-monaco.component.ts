@@ -65,6 +65,8 @@ export type Annotation = { fileName: string; row: number; column: number; text: 
 export class CodeEditorMonacoComponent implements OnDestroy {
     static readonly CLASS_DIFF_LINE_HIGHLIGHT = 'monaco-diff-line-highlight';
     static readonly CLASS_FEEDBACK_HOVER_BUTTON = 'monaco-add-feedback-button';
+    static readonly CLASS_FEEDBACK_RANGE_MARGIN = 'monaco-feedback-range-margin';
+    private static readonly FEEDBACK_RANGE_HIGHLIGHT_PREFIX = 'feedback-range-';
     static readonly CLASS_REVIEW_COMMENT_HOVER_BUTTON = 'monaco-add-review-comment-button';
     static readonly FILE_TIMEOUT = 10000;
     private readonly repositoryFileService = inject(CodeEditorRepositoryFileService);
@@ -114,6 +116,11 @@ export class CodeEditorMonacoComponent implements OnDestroy {
 
     readonly loadingCount = signal<number>(0);
     readonly newFeedbackLines = signal<number[]>([]);
+    /**
+     * The last line (0-based) of each new card that references more than its start line, keyed by its start line in
+     * {@link newFeedbackLines}. Written together with that signal, so the template reads it in step.
+     */
+    private readonly newFeedbackLineEnds = new Map<number, number>();
     /**
      * The feedback a new card added to the assessment with its first change, by line. The card stays among the new cards
      * until it is closed, so it keeps its component and the field the tutor is typing in.
@@ -563,15 +570,43 @@ export class CodeEditorMonacoComponent implements OnDestroy {
     }
 
     /**
-     * Adds a new feedback widget to the specified line and renders it. The text field will be focused automatically.
-     * @param lineNumber The line (as shown in the editor) to render the widget in.
+     * Opens a new feedback on the given line. A line can hold several feedbacks, but only one new card at a time. When
+     * the tutor selected several lines that include the clicked one, the feedback references that range.
+     * The widget of the new feedback is rendered and its text field focused.
+     * @param lineNumber The (1-based) line whose add button was clicked.
      */
     addNewFeedback(lineNumber: number): void {
         const lineNumberZeroBased = lineNumber - 1;
-        if (!this.readOnlyManualFeedback() && !this.newFeedbackLines().includes(lineNumberZeroBased)) {
-            this.newFeedbackLines.set([...this.newFeedbackLines(), lineNumberZeroBased]);
-            this.renderFeedbackWidgets(lineNumberZeroBased);
+        const range = this.getSelectedLineRange(lineNumber);
+        const startLine = range ? range.start - 1 : lineNumberZeroBased;
+        // A new card on the clicked line or on the start of the selection keeps its own range.
+        if (this.readOnlyManualFeedback() || this.newFeedbackLines().includes(lineNumberZeroBased) || this.newFeedbackLines().includes(startLine)) {
+            return;
         }
+        if (range) {
+            this.newFeedbackLineEnds.set(startLine, range.end - 1);
+        }
+        this.newFeedbackLines.set([...this.newFeedbackLines(), startLine]);
+        this.renderFeedbackWidgets(startLine);
+    }
+
+    /**
+     * The (1-based) lines of the editor selection, if it spans several lines and includes the given line. A selection
+     * dragged to the start of the following line does not include that line.
+     */
+    private getSelectedLineRange(lineNumber: number): { start: number; end: number } | undefined {
+        const selection = this.editor().getSelection();
+        if (!selection) {
+            return undefined;
+        }
+        const start = selection.startLineNumber;
+        const end = selection.endColumn === 1 && selection.endLineNumber > start ? selection.endLineNumber - 1 : selection.endLineNumber;
+        return end > start && lineNumber >= start && lineNumber <= end ? { start, end } : undefined;
+    }
+
+    /** The last line (0-based) of the new, unsaved feedback starting at the given line, if it spans several lines. */
+    newFeedbackLineEnd(line: number): number | undefined {
+        return this.newFeedbackLineEnds.get(line);
     }
 
     /**
@@ -590,7 +625,10 @@ export class CodeEditorMonacoComponent implements OnDestroy {
         }
         this.newFeedbackLines.set(this.newFeedbackLines().filter((line) => !lines.includes(line)));
         const newCardFeedback = new Map(this.newCardFeedback());
-        lines.forEach((line) => newCardFeedback.delete(line));
+        lines.forEach((line) => {
+            newCardFeedback.delete(line);
+            this.newFeedbackLineEnds.delete(line);
+        });
         this.newCardFeedback.set(newCardFeedback);
     }
 
@@ -675,9 +713,9 @@ export class CodeEditorMonacoComponent implements OnDestroy {
                 // Re-adding a widget detaches its node, which takes the focus from a field the tutor is typing in.
                 const focus = this.captureInlineFeedbackFocus();
                 this.editor().disposeWidgetsByPrefix('feedback-');
-                for (const feedback of this.storedFeedbackForSelectedFile()) {
-                    this.addLineWidgetWithFeedback(feedback);
-                }
+                this.editor().disposeLineHighlightsByPrefix(CodeEditorMonacoComponent.FEEDBACK_RANGE_HIGHLIGHT_PREFIX);
+                const storedFeedback = this.storedFeedbackForSelectedFile();
+                storedFeedback.forEach((feedback) => this.addLineWidgetWithFeedback(feedback));
 
                 // New, unsaved feedback has no associated object yet.
                 for (const line of this.newFeedbackLines()) {
@@ -685,8 +723,27 @@ export class CodeEditorMonacoComponent implements OnDestroy {
                     if (!feedbackNode) {
                         throw new Error('No new feedback node found at line ' + line);
                     }
-                    this.editor().addLineWidget(line + 1, 'feedback-new-' + line, feedbackNode);
+                    // Above its first line, like stored feedback (0-based `line` is the 1-based Monaco line above it)
+                    this.editor().addLineWidget(line, 'feedback-new-' + line, feedbackNode, true);
                 }
+
+                // Mark the lines each feedback refers to, a single one or a range, as its widget sits above them. Only the
+                // margin is marked, so the highlight of changed lines stays readable; a range is also named as text.
+                const ranges = [
+                    ...storedFeedback.map((feedback) => Feedback.getReferenceLineRange(feedback)),
+                    ...this.newFeedbackLines().map((line) => ({ start: line, end: this.newFeedbackLineEnd(line) ?? line })),
+                ];
+                ranges.forEach((range, index) => {
+                    if (range) {
+                        this.editor().highlightLines(
+                            range.start + 1,
+                            range.end + 1,
+                            undefined,
+                            CodeEditorMonacoComponent.CLASS_FEEDBACK_RANGE_MARGIN,
+                            `${CodeEditorMonacoComponent.FEEDBACK_RANGE_HIGHLIGHT_PREFIX}${index}`,
+                        );
+                    }
+                });
 
                 const focusLine = this.renderFocusLine;
                 this.renderFocusLine = undefined;
@@ -1011,14 +1068,16 @@ export class CodeEditorMonacoComponent implements OnDestroy {
     }
 
     private addLineWidgetWithFeedback(feedback: Feedback): void {
-        const line = Feedback.getReferenceLine(feedback);
-        if (line === undefined) {
+        const range = Feedback.getReferenceLineRange(feedback);
+        if (!range) {
             throw new Error('No line found for feedback ' + feedback.id);
         }
-        const feedbackNode = this.getInlineFeedbackNodeOrElseThrow(line, feedback);
-        // Feedback is stored with 0-based lines, but the lines of the Monaco editor used in Artemis are 1-based. We add 1 to correct this
-        const oneBasedLine = line + 1;
-        this.editor().addLineWidget(oneBasedLine, this.getFeedbackKey(feedback) + '-line-' + oneBasedLine, feedbackNode);
+        const feedbackNode = this.getInlineFeedbackNodeOrElseThrow(range.start, feedback);
+        // A feedback sits above the first line it refers to, so the lines of one spanning several stay together below it.
+        // Feedback lines are 0-based while Monaco's are 1-based, so the Monaco line above the first line is `range.start`.
+        // Monaco stacks the widgets of one line in the order they are added.
+        const afterLine = range.start;
+        this.editor().addLineWidget(afterLine, this.getFeedbackKey(feedback) + '-line-' + afterLine, feedbackNode, true);
     }
 
     /**

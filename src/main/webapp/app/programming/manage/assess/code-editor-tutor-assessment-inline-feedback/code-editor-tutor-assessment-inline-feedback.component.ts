@@ -12,6 +12,7 @@ import { TranslateDirective } from 'app/foundation/language/translate.directive'
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
 import { UnifiedFeedbackComponent } from 'app/shared/components/unified-feedback/unified-feedback.component';
 import { deepClone } from 'app/foundation/util/deep-clone.util';
+import { TranslateService } from '@ngx-translate/core';
 
 type EditableField = 'text' | 'detailText' | 'credits';
 
@@ -37,6 +38,7 @@ export const INLINE_FEEDBACK_COMMIT_DEBOUNCE_MS = 300;
 })
 export class CodeEditorTutorAssessmentInlineFeedbackComponent implements OnDestroy {
     private readonly structuredGradingCriterionService = inject(StructuredGradingCriterionService);
+    private readonly translateService = inject(TranslateService);
     public readonly elementRef = inject(ElementRef);
 
     protected readonly faSave = faSave;
@@ -53,6 +55,8 @@ export class CodeEditorTutorAssessmentInlineFeedbackComponent implements OnDestr
     readonly newCard = input(false);
     readonly selectedFile = input.required<string>();
     readonly codeLine = input.required<number>();
+    /** The last line (0-based) of a new feedback that spans several lines; a stored feedback reads its range from its reference. */
+    readonly codeLineEnd = input<number | undefined>(undefined);
     readonly readOnly = input.required<boolean>();
     readonly highlightDifferences = input(false);
     readonly course = input<Course>();
@@ -64,6 +68,21 @@ export class CodeEditorTutorAssessmentInlineFeedbackComponent implements OnDestr
     readonly onEditFeedback = output<number>();
 
     private readonly unifiedFeedback = viewChild(UnifiedFeedbackComponent);
+
+    /** The lines (0-based) the feedback refers to: the range in its reference, or the lines a new feedback was opened on. */
+    protected readonly lineRange = computed(() => {
+        const feedback = this.feedback();
+        const storedRange = feedback && Feedback.getReferenceLineRange(feedback);
+        return storedRange ?? { start: this.codeLine(), end: Math.max(this.codeLineEnd() ?? this.codeLine(), this.codeLine()) };
+    });
+
+    /** Names the line(s) a feedback refers to, e.g. "Line 7" or "Lines 7–11", shown as the reference above the feedback. */
+    protected readonly lineRangeLabel = computed(() => {
+        const { start, end } = this.lineRange();
+        return end > start
+            ? this.translateService.instant('artemisApp.programmingAssessment.lineRange', { from: start + 1, to: end + 1 })
+            : this.translateService.instant('artemisApp.programmingAssessment.line', { line: start + 1 });
+    });
 
     /**
      * Manual feedback, including accepted suggestions, is saved live: every edit changes the feedback in the assessment.
@@ -110,9 +129,6 @@ export class CodeEditorTutorAssessmentInlineFeedbackComponent implements OnDestr
         return !instruction || !savedFeedback || this.structuredGradingCriterionService.canLinkInstruction(savedFeedback, instruction);
     }
 
-    /** A suggestion keeps an editable title, even when the tutor clears it down to its prefix. */
-    protected readonly isSuggestion = computed(() => Feedback.isFeedbackSuggestion(this.currentFeedback()));
-
     protected readonly displayTitle = computed(() => {
         const feedback = this.currentFeedback();
         const instructionId = feedback.gradingInstruction?.id;
@@ -122,7 +138,9 @@ export class CodeEditorTutorAssessmentInlineFeedbackComponent implements OnDestr
                 return criterion.title;
             }
         }
-        return Feedback.isFeedbackSuggestion(feedback) ? Feedback.stripSuggestionPrefix(feedback.text ?? '') || undefined : undefined;
+        // The title is edited in place, which the shared card does not notice by itself, so it is handed over here.
+        const hasOwnTitle = Feedback.isFeedbackSuggestion(feedback) || (instructionId === undefined && feedback.type === FeedbackType.MANUAL && Feedback.isTextTitle(feedback));
+        return hasOwnTitle ? Feedback.stripSuggestionPrefix(feedback.text ?? '') || undefined : undefined;
     });
 
     protected readonly feedbackContent = computed(() => buildFeedbackTextForReview(this.currentFeedback(), false));
@@ -212,12 +230,12 @@ export class CodeEditorTutorAssessmentInlineFeedbackComponent implements OnDestr
         // A manual feedback keeps the reference of its first report. Its card may report a last change while the editor
         // already loads another file.
         if (feedback.type !== FeedbackType.MANUAL || !feedback.reference) {
-            feedback.reference = `file:${this.selectedFile()}_line:${this.codeLine()}`;
+            // Keep the whole range: the first line alone would drop the end of a multi-line selection.
+            const { start, end } = this.lineRange();
+            feedback.reference = `file:${this.selectedFile()}_line:${start}${end > start ? `-${end}` : ''}`;
         }
         feedback.type = FeedbackType.MANUAL;
-        if (!feedback.text) {
-            feedback.text = `File ${this.selectedFile()} at line ${this.codeLine() + 1}`;
-        } else if (edited) {
+        if (feedback.text && edited) {
             feedback.text = Feedback.markAdaptedIfAcceptedSuggestion(feedback.text);
         }
         feedback.positive = (feedback.credits ?? 0) > 0;

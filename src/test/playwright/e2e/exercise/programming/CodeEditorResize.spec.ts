@@ -6,9 +6,8 @@ import { SEED_COURSES } from '../../../support/seedData';
 const course = { id: SEED_COURSES.exerciseParticipation.id } as any;
 
 /**
- * End-to-end coverage for the interact.js -> jhiResizable migration in the code editor grid.
- * The file-browser sidebar (`.editor-sidebar-left`) is resized by dragging its right-edge handle
- * (`[data-testid="draggableIconForFileBrowser"]`, class `.rg-sidebar-left`).
+ * End-to-end coverage for resizing the file browser of the code editor grid: the file-browser sidebar
+ * (`editor-sidebar-left`) is resized by dragging the divider of the splitter it shares with the editor.
  */
 test.describe('Resizable code editor sidebar', { tag: '@fast' }, () => {
     let programmingExercise: any;
@@ -22,8 +21,8 @@ test.describe('Resizable code editor sidebar', { tag: '@fast' }, () => {
         await login(studentOne, `/courses/${course.id}/exercises/${programmingExercise.id}`);
         await courseOverview.startExercise(programmingExercise.id!);
 
-        const sidebar = page.locator('.editor-sidebar-left').first();
-        const handle = page.locator('[data-testid="draggableIconForFileBrowser"]');
+        const sidebar = page.getByTestId('editor-sidebar-left').first();
+        const handle = page.getByTestId('editor-file-browser-split').getByTestId('splitter-gutter').first();
 
         // The editor (and its file-browser handle) appear once the participation + repository are ready.
         await expect(handle).toBeVisible({ timeout: 120_000 });
@@ -44,8 +43,6 @@ test.describe('Resizable code editor sidebar', { tag: '@fast' }, () => {
         await dragHandle(page, 160);
         const afterGrow = (await sidebar.boundingBox())!;
         expect(afterGrow.width).toBeGreaterThan(before.width + 60);
-        // The directive writes the clamped width to the sidebar's inline style.
-        await expect(sidebar).toHaveAttribute('style', /width:\s*\d+px/);
 
         // Drag back to the left -> the file browser narrows again.
         await dragHandle(page, -120);
