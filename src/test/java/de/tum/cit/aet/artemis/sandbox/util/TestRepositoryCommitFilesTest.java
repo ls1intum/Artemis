@@ -5,11 +5,11 @@ import static org.mockito.Mockito.mock;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Instant;
 import java.time.ZoneOffset;
 
+import org.apache.commons.io.FileUtils;
 import org.eclipse.jgit.api.Git;
 import org.eclipse.jgit.api.errors.GitAPIException;
 import org.eclipse.jgit.lib.PersonIdent;
@@ -17,6 +17,7 @@ import org.eclipse.jgit.storage.file.FileRepositoryBuilder;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
+import de.tum.cit.aet.artemis.localvc.service.GitService;
 import de.tum.cit.aet.artemis.localvc.service.LocalVCRepositoryUri;
 import de.tum.cit.aet.artemis.programming.domain.Repository;
 import de.tum.cit.aet.artemis.sandbox.domain.PolicyFileProblem;
@@ -36,11 +37,11 @@ class TestRepositoryCommitFilesTest {
     private void commit(Git git, String message, int atMinute) throws GitAPIException {
         PersonIdent author = new PersonIdent("Instructor", "instructor@example.org", Instant.parse("2026-12-01T10:00:00Z").plusSeconds(60L * atMinute), ZoneOffset.UTC);
         git.add().addFilepattern(".").call();
-        git.commit().setMessage(message).setAuthor(author).setCommitter(author).setSign(false).call();
+        GitService.commit(git).setMessage(message).setAuthor(author).setCommitter(author).call();
     }
 
     private void writePolicy(String content) throws IOException {
-        Files.writeString(checkout.resolve(TestRepositoryFiles.POLICY_FILE_NAME), content, StandardCharsets.UTF_8);
+        FileUtils.writeStringToFile(checkout.resolve(TestRepositoryFiles.POLICY_FILE_NAME).toFile(), content, StandardCharsets.UTF_8);
     }
 
     private Repository repository() throws IOException {
@@ -61,7 +62,7 @@ class TestRepositoryCommitFilesTest {
             commit(git, "Deactivate the sandbox", minutes++);
             // The side branch still holds the first policy in an unrelated commit that is later than all of the branch.
             git.checkout().setName("side").call();
-            Files.writeString(checkout.resolve("README.md"), "Notes", StandardCharsets.UTF_8);
+            FileUtils.writeStringToFile(checkout.resolve("README.md").toFile(), "Notes", StandardCharsets.UTF_8);
             commit(git, "Add notes", minutes + 10);
             git.checkout().setName("main").call();
             git.merge().include(git.getRepository().resolve("side")).setCommit(false).call();
@@ -81,7 +82,7 @@ class TestRepositoryCommitFilesTest {
             byte[] invalid = "regardingNetworkConnections:\n  - onTheHost: \"firstX.example.org\"\n".getBytes(StandardCharsets.UTF_8);
             // A byte that starts no UTF-8 sequence in the quoted value, which a lenient reader would replace with a replacement character.
             invalid[new String(invalid, StandardCharsets.UTF_8).indexOf('X')] = (byte) 0xFF;
-            Files.write(checkout.resolve(TestRepositoryFiles.POLICY_FILE_NAME), invalid);
+            FileUtils.writeByteArrayToFile(checkout.resolve(TestRepositoryFiles.POLICY_FILE_NAME).toFile(), invalid);
             commit(git, "Write the policy", minutes++);
             git.rm().addFilepattern(TestRepositoryFiles.POLICY_FILE_NAME).call();
             commit(git, "Deactivate the sandbox", minutes++);
