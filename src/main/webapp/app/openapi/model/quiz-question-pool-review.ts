@@ -10,19 +10,18 @@
 
 
 /**
- * The review decision for one quiz question pool item
+ * Whether an instructor excludes one quiz question pool item
  */
 export interface QuizQuestionPoolReview {
-    /** The review decision */
+    /** EXCLUDED to exclude the question from practice and quizzes, PENDING to use it again */
     reviewState: QuizQuestionPoolReviewReviewStateEnum;
 }
 
-export type QuizQuestionPoolReviewReviewStateEnum = 'PENDING' | 'APPROVED' | 'EXCLUDED';
+export type QuizQuestionPoolReviewReviewStateEnum = 'PENDING' | 'EXCLUDED';
 
 export const QuizQuestionPoolReviewReviewStateEnum = {
     Pending: 'PENDING' as const,
-    Approved: 'APPROVED' as const,
     Excluded: 'EXCLUDED' as const,
 } as const;
 
-export const QuizQuestionPoolReviewReviewStateEnumValues = ['PENDING', 'APPROVED', 'EXCLUDED'] as const;
+export const QuizQuestionPoolReviewReviewStateEnumValues = ['PENDING', 'EXCLUDED'] as const;

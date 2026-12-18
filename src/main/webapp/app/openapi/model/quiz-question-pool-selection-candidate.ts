@@ -10,9 +10,11 @@
 
 
 /**
- * How many questions a draw may take from one cell of the quiz question pool
+ * A question a draw may take from the quiz question pool, under one competency it counts for
  */
 export interface QuizQuestionPoolSelectionCandidate {
+    /** Id of the question */
+    questionId?: number;
     /** Id of the competency */
     competencyId?: number;
     /** Id of the lecture unit */
@@ -21,8 +23,6 @@ export interface QuizQuestionPoolSelectionCandidate {
     questionType: QuizQuestionPoolSelectionCandidateQuestionTypeEnum;
     /** Difficulty */
     difficulty: QuizQuestionPoolSelectionCandidateDifficultyEnum;
-    /** Questions a draw may take */
-    count?: number;
 }
 
 export type QuizQuestionPoolSelectionCandidateQuestionTypeEnum = 'single-choice' | 'multiple-choice' | 'true-false';

@@ -15,12 +15,10 @@ import type { QuizQuestionPoolItem } from './quiz-question-pool-item';
  * One page of a course\'s quiz question pool
  */
 export interface QuizQuestionPoolPage {
-    /** The items of the requested page, absent when the page is empty */
+    /** The questions of the requested page, absent when the page is empty */
     items: Array<QuizQuestionPoolItem>;
-    /** How many items match the request across all pages */
+    /** How many questions match the request across all pages */
     totalCount: number;
-    /** Every competency that has items in the pool, absent when the pool is empty */
+    /** Every competency that questions of the pool assess, absent when the pool is empty */
     competencies: Array<QuizQuestionPoolCompetency>;
-    /** For a request of the flagged items, how many of them across all pages await a decision */
-    pendingCount?: number;
 }
