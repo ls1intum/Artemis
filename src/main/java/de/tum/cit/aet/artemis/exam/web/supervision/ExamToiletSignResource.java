@@ -128,12 +128,12 @@ public class ExamToiletSignResource {
     public ResponseEntity<ExamToiletSignBoardDTO> releaseToiletSignLock(@PathVariable long courseId, @PathVariable long examId, @PathVariable long roomId) {
         log.debug("REST request to release the toilet sign lock of room {} in exam {}", roomId, examId);
         examAccessService.checkExamBelongsToCourseElseThrow(courseId, examId);
-        ExamToiletSignService.LockRelease release = examToiletSignService.releaseLock(examId, roomId);
-        if (release.releasedLockHolderRoomId() != null) {
-            String actor = SecurityUtils.getCurrentUserLogin().orElseThrow(() -> new EntityNotFoundException("No current user login found"));
-            Map<String, Object> data = Map.of("courseId", courseId, "examId", examId, "roomId", roomId, "lockHolderRoomId", release.releasedLockHolderRoomId());
+        String actor = SecurityUtils.getCurrentUserLogin().orElseThrow(() -> new EntityNotFoundException("No current user login found"));
+        // the audit is written before the release is stored, so a failed write keeps the lock and the editor can repeat the release
+        ExamToiletSignBoardDTO board = examToiletSignService.releaseLock(examId, roomId, lockHolderRoomId -> {
+            Map<String, Object> data = Map.of("courseId", courseId, "examId", examId, "roomId", roomId, "lockHolderRoomId", lockHolderRoomId);
             auditEventRepository.add(new AuditEvent(actor, Constants.RELEASE_EXAM_TOILET_LOCK, data));
-        }
-        return ResponseEntity.ok(release.board());
+        });
+        return ResponseEntity.ok(board);
     }
 }

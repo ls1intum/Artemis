@@ -323,22 +323,82 @@ describe('ToiletSignWindowComponent', () => {
         expect(text('toilet-sign-word')).toBe('Occupied');
     });
 
-    it('should take the board loaded after a reconnect even when a restarted server counts from zero again', async () => {
+    it('should take the board of a newer generation after a restarted server counts from zero again', async () => {
         await createComponent();
         boardStream.next(boardOf(6, [groupOf('OCCUPIED', [7, 9], 7), groupOf('FREE', [11])]));
         fixture!.detectChanges();
         expect(text('toilet-sign-word')).toBe('Occupied');
 
-        toiletApi.getToiletSigns.mockReturnValue(of(boardOf(0, [groupOf('FREE', [7]), groupOf('FREE', [9]), groupOf('FREE', [11])])));
+        toiletApi.getToiletSigns.mockReturnValue(of({ ...boardOf(0, [groupOf('FREE', [7]), groupOf('FREE', [9]), groupOf('FREE', [11])]), generation: 2 }));
         connectionState.next(new ConnectionState(false, true));
         fixture!.detectChanges();
         connectionState.next(new ConnectionState(true, true));
         fixture!.detectChanges();
         expect(text('toilet-sign-word')).toBe('Free');
 
-        boardStream.next(boardOf(1, [groupOf('OCCUPIED', [7], 7), groupOf('FREE', [9]), groupOf('FREE', [11])]));
+        boardStream.next({ ...boardOf(1, [groupOf('OCCUPIED', [7], 7), groupOf('FREE', [9]), groupOf('FREE', [11])]), generation: 2 });
         fixture!.detectChanges();
         expect(text('toilet-sign-word')).toBe('Occupied');
+    });
+
+    it('should take a pushed board of a newer generation while connected, as after an expiry', async () => {
+        await createComponent();
+        boardStream.next(boardOf(6, [groupOf('OCCUPIED', [7, 9], 7), groupOf('FREE', [11])]));
+        fixture!.detectChanges();
+
+        boardStream.next({ ...boardOf(1, [groupOf('CLOSED', [7]), groupOf('FREE', [9]), groupOf('FREE', [11])]), generation: 2 });
+        fixture!.detectChanges();
+
+        expect(text('toilet-sign-word')).toBe('Closed');
+    });
+
+    it('should refetch the board on a new connection without a shown outage', async () => {
+        await createComponent();
+        expect(toiletApi.getToiletSigns).toHaveBeenCalledTimes(1);
+
+        connectionState.next(new ConnectionState(true, false));
+        connectionState.next(new ConnectionState(true, true));
+        fixture!.detectChanges();
+
+        expect(toiletApi.getToiletSigns).toHaveBeenCalledTimes(3);
+        expect(query('toilet-sign-loading')).toBeNull();
+    });
+
+    it('should not refetch for the connection state that is current when the window opens', async () => {
+        connectionState.next(new ConnectionState(true, true));
+
+        await createComponent();
+
+        expect(toiletApi.getToiletSigns).toHaveBeenCalledTimes(1);
+    });
+
+    it('should keep a pushed board when the refetch of a reconnect answers with an older one', async () => {
+        await createComponent();
+        const reload = new Subject<ExamToiletSignBoard>();
+        toiletApi.getToiletSigns.mockReturnValue(reload);
+        connectionState.next(new ConnectionState(false, true));
+        fixture!.detectChanges();
+        connectionState.next(new ConnectionState(true, true));
+
+        boardStream.next(boardOf(7, [groupOf('OCCUPIED', [7, 9], 9), groupOf('FREE', [11])]));
+        reload.next(boardOf(6, [groupOf('FREE', [7, 9]), groupOf('FREE', [11])]));
+        reload.complete();
+        fixture!.detectChanges();
+
+        expect(text('toilet-sign-word')).toBe('Occupied');
+    });
+
+    it('should show the room-not-found state when a pushed board no longer lists the room, and leave it when one does', async () => {
+        await createComponent();
+
+        boardStream.next(boardOf(6, [groupOf('FREE', [9]), groupOf('FREE', [11])]));
+        fixture!.detectChanges();
+        expect(query('toilet-sign-word')).toBeNull();
+        expect(text('toilet-sign-error')).toContain('This room is not part of the exam.');
+
+        boardStream.next(boardOf(7, [groupOf('FREE', [7, 9]), groupOf('FREE', [11])]));
+        fixture!.detectChanges();
+        expect(text('toilet-sign-word')).toBe('Free');
     });
 
     it('should keep the sign readable and disable the controls while offline, and refetch both loads on reconnect', async () => {

@@ -94,3 +94,18 @@
     border-radius: var(--tumaet-ui-radius-xl);
     background: var(--tumaet-ui-overlay-background);
 }
+
+/** A board that could not be reloaded stays readable below this note, which explains why its actions are disabled. */
+.projector-views-toilet-stale {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin: 0;
+    padding: 8px 12px;
+    border-radius: 6px;
+    background: var(--tumaet-ui-state-warning);
+    color: var(--tumaet-ui-state-warning-contrast);
+    font-weight: 600;
+}

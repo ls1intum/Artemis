@@ -129,6 +129,17 @@ class ExamSupervisionDtoWireContractTest extends AbstractSpringIntegrationIndepe
         assertThat(jsonMapper.treeToValue(sample, ExamToiletSignBoardDTO.class).groups().getFirst().status()).isEqualTo(ToiletSignStatus.OCCUPIED);
     }
 
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "editor1", roles = "USER")
+    void shouldSendEmptyGroupsWhenToiletSignsOfExamWithoutRoomsAreRequested() throws Exception {
+        Exam examWithoutRooms = examUtilService.addExam(course);
+
+        JsonNode response = getJson("/api/exam/courses/" + course.getId() + "/exams/" + examWithoutRooms.getId() + "/supervision/toilet-signs");
+
+        assertThat(response.get("groups").isArray()).isTrue();
+        assertThat(response.get("groups")).isEmpty();
+    }
+
     private JsonNode getJson(String url) throws Exception {
         return jsonMapper.readTree(request.get(url, HttpStatus.OK, String.class));
     }

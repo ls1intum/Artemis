@@ -195,6 +195,19 @@ describe('shouldAcceptBoard', () => {
         expect(shouldAcceptBoard({ ...contractBoard(), revision: 0 }, boardWithoutRevision())).toBe(true);
     });
 
+    it('should accept a newer generation whatever its revision, as after an expiry or a restart', () => {
+        expect(shouldAcceptBoard({ ...contractBoard(), generation: 1 }, { ...contractBoard(), generation: 2, revision: 0 })).toBe(true);
+    });
+
+    it('should reject an older generation whatever its revision', () => {
+        expect(shouldAcceptBoard({ ...contractBoard(), generation: 2, revision: 0 }, { ...contractBoard(), generation: 1, revision: 9 })).toBe(false);
+    });
+
+    it('should treat a missing generation as 0', () => {
+        expect(shouldAcceptBoard(contractBoard(), { ...contractBoard(), generation: 1, revision: 0 })).toBe(true);
+        expect(shouldAcceptBoard({ ...contractBoard(), generation: 1, revision: 0 }, contractBoard())).toBe(false);
+    });
+
     it('should not mutate either board', () => {
         const current = contractBoard();
         const incoming = { ...contractBoard(), revision: 4 };

@@ -382,12 +382,12 @@ describe('ProjectorViewsComponent', () => {
         expect(page().selectedRoomId()).toBe(7);
     });
 
-    it('should take the toilet-sign board loaded after a reconnect even when a restarted server counts from zero again', () => {
+    it('should take the toilet-sign board of a newer generation after a restarted server counts from zero again', () => {
         createPage();
         boardStream.next(SYNCED_BOARD);
         expect(page().toiletBoard()).toEqual(SYNCED_BOARD);
 
-        const restarted: ExamToiletSignBoard = { ...FREE_BOARD, revision: 0 };
+        const restarted: ExamToiletSignBoard = { ...FREE_BOARD, generation: 2, revision: 0 };
         toiletApi.getToiletSigns.mockReturnValue(of(restarted));
         connectionState.next(new ConnectionState(false, true));
         fixture!.detectChanges();
@@ -395,6 +395,62 @@ describe('ProjectorViewsComponent', () => {
         fixture!.detectChanges();
 
         expect(page().toiletBoard()).toEqual(restarted);
+    });
+
+    it('should refetch only the toilet-sign board on a new connection without a shown outage', () => {
+        createPage();
+
+        connectionState.next(new ConnectionState(true, false));
+        fixture!.detectChanges();
+
+        expect(toiletApi.getToiletSigns).toHaveBeenCalledTimes(2);
+        expect(api.getSupervisionContext).toHaveBeenCalledTimes(1);
+    });
+
+    it('should keep a pushed board when the board refetch of a reconnect answers with an older one', () => {
+        createPage();
+        const reload = new Subject<ExamToiletSignBoard>();
+        toiletApi.getToiletSigns.mockReturnValue(reload);
+        connectionState.next(new ConnectionState(false, true));
+        fixture!.detectChanges();
+        connectionState.next(new ConnectionState(true, true));
+
+        boardStream.next(SYNCED_BOARD);
+        reload.next(FREE_BOARD);
+
+        expect(page().toiletBoard()).toEqual(SYNCED_BOARD);
+    });
+
+    it('should keep a shown board beside a retry after a generic board failure and disable its actions', () => {
+        createPage();
+        toiletApi.getToiletSigns.mockReturnValue(throwError(() => new HttpErrorResponse({ status: 503 })));
+
+        connectionState.next(new ConnectionState(true, true));
+        fixture!.detectChanges();
+
+        expect(query('projector-views-toilet-stale')).toBeTruthy();
+        expect(toiletCard()!.board()).toEqual(FREE_BOARD);
+        expect(toiletCard()!.pending()).toBe(true);
+
+        toiletApi.getToiletSigns.mockReturnValue(of(SYNCED_BOARD));
+        query('projector-views-toilet-retry').nativeElement.click();
+        fixture!.detectChanges();
+
+        expect(query('projector-views-toilet-stale')).toBeNull();
+        expect(toiletCard()!.pending()).toBe(false);
+        expect(toiletCard()!.board()).toEqual(SYNCED_BOARD);
+    });
+
+    it('should drop a shown board when the board request is refused', () => {
+        createPage();
+        toiletApi.getToiletSigns.mockReturnValue(throwError(() => new HttpErrorResponse({ status: 403 })));
+
+        connectionState.next(new ConnectionState(true, true));
+        fixture!.detectChanges();
+
+        expect(page().toiletBoard()).toBeUndefined();
+        expect(query('projector-views-toilet-error')).toBeTruthy();
+        expect(query('projector-views-toilet-stale')).toBeNull();
     });
 
     it('should load the toilet-sign board silently beside the context and subscribe to the exam topic once', () => {

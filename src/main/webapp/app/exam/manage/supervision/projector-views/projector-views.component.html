@@ -54,6 +54,14 @@
         <div class="projector-views-cards">
             <jhi-seating-plan-card [courseId]="courseId()!" [examId]="examId()!" [room]="room" [offline]="disconnected()" />
             <div class="projector-views-toilet-sign">
+                @if (toiletLoadError() === 'loadError' && toiletBoard() !== undefined) {
+                    <p class="projector-views-toilet-stale" data-testid="projector-views-toilet-stale">
+                        <span>{{ 'artemisApp.examSupervision.toiletSign.loadError' | artemisTranslate }}</span>
+                        <button type="button" tumAetUiButton severity="secondary" size="small" data-testid="projector-views-toilet-retry" (click)="retryToiletBoard()">
+                            {{ 'artemisApp.examSupervision.retry' | artemisTranslate }}
+                        </button>
+                    </p>
+                }
                 @if (toiletLoadError() && toiletBoard() === undefined) {
                     <tumaet-ui-empty-state
                         class="projector-views-toilet-sign-state"
@@ -77,7 +85,7 @@
                         [rooms]="rooms()"
                         [board]="toiletBoard()"
                         [offline]="disconnected()"
-                        [pending]="toiletPending()"
+                        [pending]="toiletPending() || toiletLoadError() !== undefined"
                         (syncRooms)="syncRooms($event)"
                         (releaseLock)="releaseLock()"
                     />

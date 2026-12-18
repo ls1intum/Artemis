@@ -32,9 +32,9 @@ type ToiletSignWindowError = 'invalidLink' | 'loadError' | 'forbidden' | 'roomNo
  *
  * The window is the only stateful part of the toilet sign. It validates the route (course and exam) and the query
  * (`roomId`) once, loads the board and, after it, the supervision context for the room labels, and then applies the
- * board of every change the server pushes. The board is applied through {@link shouldAcceptBoard}, so a REST answer
- * and a topic push of the same change cannot overwrite a newer state. There is no timer and no polling: the board
- * arrives by REST on open, after an action and on reconnect, and by the topic in between.
+ * board of every change the server pushes. Every board, from REST or from the topic, is applied through
+ * {@link shouldAcceptBoard}, so an answer that arrives late cannot overwrite a newer state. There is no timer and no
+ * polling: the board arrives by REST on open, after an action and on every connection, and by the topic in between.
  *
  * The display stays a pure presentation component, so the load and subscription wiring can be tested without layout
  * and the language of the sign without a websocket.
@@ -64,13 +64,8 @@ export class ToiletSignWindowComponent {
     protected readonly actionError = signal<ToiletSignActionError | undefined>(undefined);
 
     private readonly board = signal<ExamToiletSignBoard | undefined>(undefined);
-    /**
-     * Whether the next loaded board replaces the shown one whatever its revision.
-     *
-     * Set by a reconnect: a restarted server, or one whose board expired, counts the revision from zero again, so its
-     * board would look older than the one on screen and be dropped together with every later push.
-     */
-    private replaceBoardOnLoad = false;
+    /** Whether the connection state was seen once; the first value is the current state, not a new connection. */
+    private connectionStateSeen = false;
     private readonly rooms = signal<ExamSupervisionRoom[]>([]);
 
     protected readonly courseId = signal<number | undefined>(undefined);
@@ -223,25 +218,12 @@ export class ToiletSignWindowComponent {
         });
     }
 
-    /**
-     * Applies a fresh board and loads the context afterwards.
-     *
-     * A board without a group for the own room means the room left the exam after the link was built: that is the
-     * room-not-found state, not an empty sign. Only a board the room belongs to triggers the label load.
-     */
+    /** Applies a fresh board and loads the context afterwards, unless the own room is not on the board. */
     private applyLoadedBoard(board: ExamToiletSignBoard): void {
-        const roomId = this.roomId();
-        if (roomId === undefined || groupOfRoom(board, roomId) === undefined) {
+        this.applyBoard(board);
+        if (this.group() === undefined) {
             this.loading.set(false);
-            this.board.set(undefined);
-            this.error.set('roomNotFound');
             return;
-        }
-        if (this.replaceBoardOnLoad) {
-            this.replaceBoardOnLoad = false;
-            this.board.set(board);
-        } else {
-            this.applyBoard(board);
         }
         this.loadContext();
     }
@@ -268,10 +250,24 @@ export class ToiletSignWindowComponent {
         });
     }
 
-    /** Replaces the shown board only when it is not older than what the window already has. */
+    /**
+     * Replaces the shown board only when it is not older than what the window already has.
+     *
+     * A board without a group for the own room means the room left the exam after the link was built, for example
+     * through a new distribution: that is the room-not-found state, not an empty sign. A later board that lists the
+     * room again clears it.
+     */
     private applyBoard(board: ExamToiletSignBoard): void {
-        if (shouldAcceptBoard(this.board(), board)) {
-            this.board.set(board);
+        if (!shouldAcceptBoard(this.board(), board)) {
+            return;
+        }
+        this.board.set(board);
+        const roomId = this.roomId();
+        const listed = roomId !== undefined && groupOfRoom(board, roomId) !== undefined;
+        if (!listed) {
+            this.error.set('roomNotFound');
+        } else if (this.error() === 'roomNotFound') {
+            this.error.set(undefined);
         }
     }
 
@@ -308,17 +304,18 @@ export class ToiletSignWindowComponent {
     }
 
     /**
-     * Keeps the offline flag in step with the connection and refetches both loads after a reconnect.
+     * Keeps the offline flag in step with the connection and refetches both loads on every new connection.
      *
      * A first load is not offline even though the websocket starts disconnected: only a connection that existed before
-     * can be lost. The refetch is the replay of the frames missed while offline.
+     * can be lost. The refetch is the replay of the frames missed while no subscription was active. It runs on every
+     * connection, not only after a shown outage, because the websocket service hides an outage of a few seconds and
+     * the first connection can open after the first board request.
      */
     private onConnectionState(state: ConnectionState): void {
-        const offline = !state.connected && state.wasEverConnectedBefore;
-        const wasOffline = this.offline();
-        this.offline.set(offline);
-        if (!offline && wasOffline) {
-            this.replaceBoardOnLoad = true;
+        const current = !this.connectionStateSeen;
+        this.connectionStateSeen = true;
+        this.offline.set(!state.connected && state.wasEverConnectedBefore);
+        if (state.connected && !current) {
             this.load();
         }
     }

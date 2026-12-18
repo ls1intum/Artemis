@@ -105,13 +105,8 @@ export class ProjectorViewsComponent {
 
     /** The toilet-sign board of the exam, absent until the first board request succeeds. */
     readonly toiletBoard = signal<ExamToiletSignBoard | undefined>(undefined);
-    /**
-     * Whether the next loaded board replaces the shown one whatever its revision.
-     *
-     * Set by a reconnect: a restarted server, or one whose board expired, counts the revision from zero again, so its
-     * board would look older than the one on screen and be dropped together with every later push.
-     */
-    private replaceToiletBoardOnLoad = false;
+    /** Whether the connection state was seen once; the first value is the current state, not a new connection. */
+    private connectionStateSeen = false;
     /** Whether a sync or release request is running, which disables the toilet-sign card's controls. */
     readonly toiletPending = signal(false);
     /** The failure of the last board request, which the toilet-sign cell explains instead of the card. */
@@ -330,8 +325,9 @@ export class ProjectorViewsComponent {
      * Fetches the toilet-sign board silently, beside the context.
      *
      * A failed board request never touches the page-level load state: the seating card keeps working and the toilet
-     * cell explains the failure itself. Only the generic failure is retryable; the mapped 403/404/409 states are not.
-     * A reconnect refetch keeps the shown board instead of blanking the card.
+     * cell explains the failure itself. Only the generic failure is retryable; the mapped 403/404/409 states are not
+     * and drop the board. After a generic failure a shown board stays readable beside the message and its retry, but
+     * its actions are disabled until a request succeeds, because the board may be outdated.
      */
     private loadToiletBoard(): void {
         const courseId = this.courseId();
@@ -341,21 +337,18 @@ export class ProjectorViewsComponent {
         }
         this.toiletLoadError.set(undefined);
         this.examToiletSignApi.getToiletSigns(courseId, examId, this.silentOptions()).subscribe({
-            next: (board) => {
-                if (this.replaceToiletBoardOnLoad) {
-                    this.replaceToiletBoardOnLoad = false;
-                    this.toiletBoard.set(board);
-                } else {
-                    this.applyToiletBoard(board);
-                }
-            },
+            next: (board) => this.applyToiletBoard(board),
             error: (error: HttpErrorResponse) => {
                 // A session expiry is handled by AuthExpiredInterceptor, which signs the user out; the page has
                 // no inline state for it.
                 if (error.status === 401) {
                     return;
                 }
-                this.toiletLoadError.set(this.mapToiletBoardError(error.status));
+                const boardError = this.mapToiletBoardError(error.status);
+                if (boardError !== 'loadError') {
+                    this.toiletBoard.set(undefined);
+                }
+                this.toiletLoadError.set(boardError);
             },
         });
     }
@@ -374,7 +367,7 @@ export class ProjectorViewsComponent {
         }
     }
 
-    /** Replaces the shown board only when it is not older than what the page already has. */
+    /** Replaces the shown board only when it is not older than what the page already has, whether it came by REST or by the topic. */
     private applyToiletBoard(board: ExamToiletSignBoard): void {
         if (shouldAcceptBoard(this.toiletBoard(), board)) {
             this.toiletBoard.set(board);
@@ -422,15 +415,20 @@ export class ProjectorViewsComponent {
      * Keeps the offline flag in step with the connection and refetches the context after a reconnect.
      *
      * A first load is not offline even though the websocket starts disconnected: only a connection that existed
-     * before can be lost. The refetch restores the remembered room if the exam still offers it.
+     * before can be lost. The refetch restores the remembered room if the exam still offers it. The board is also
+     * refetched on every other new connection, because the websocket service hides an outage of a few seconds and the
+     * first connection can open after the first board request, so topic pushes may have been missed either way.
      */
     private onConnectionState(state: ConnectionState): void {
+        const current = !this.connectionStateSeen;
+        this.connectionStateSeen = true;
         const disconnected = !state.connected && state.wasEverConnectedBefore;
         const wasDisconnected = this.disconnected();
         this.disconnected.set(disconnected);
         if (!disconnected && wasDisconnected) {
-            this.replaceToiletBoardOnLoad = true;
             this.load();
+        } else if (state.connected && !current) {
+            this.loadToiletBoard();
         }
     }
 }

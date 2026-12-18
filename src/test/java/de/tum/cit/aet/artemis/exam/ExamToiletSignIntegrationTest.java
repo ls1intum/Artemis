@@ -2,7 +2,9 @@ package de.tum.cit.aet.artemis.exam;
 
 import static de.tum.cit.aet.artemis.core.util.WebsocketDestinationMatchers.topic;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
+import static org.awaitility.Awaitility.await;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.never;
@@ -286,6 +288,45 @@ class ExamToiletSignIntegrationTest extends AbstractSpringIntegrationIndependent
         assertThat(applicationAuditEventRepository.findByPrincipalAndAuditEventDateAfterAndAuditEventType(EDITOR_LOGIN, before, Constants.RELEASE_EXAM_TOILET_LOCK)).singleElement()
                 .satisfies(event -> assertThat(event.getData()).containsEntry("courseId", course.getId().toString()).containsEntry("examId", exam.getId().toString())
                         .containsEntry("roomId", String.valueOf(roomB)).containsEntry("lockHolderRoomId", String.valueOf(roomA)));
+    }
+
+    @Test
+    @WithMockUser(username = EDITOR_LOGIN, roles = "USER")
+    void shouldKeepLockWhenWritingTheReleaseAuditFails() throws Exception {
+        setStatus(roomA, ToiletSignStatus.OCCUPIED);
+
+        assertThatThrownBy(() -> examToiletSignService.releaseLock(exam.getId(), roomA, lockHolderRoomId -> {
+            throw new IllegalStateException("audit unavailable");
+        })).isInstanceOf(IllegalStateException.class);
+
+        assertThat(groupOf(getBoard(), roomA)).isEqualTo(new ExamToiletSignGroupDTO(List.of(roomA), ToiletSignStatus.OCCUPIED, roomA));
+    }
+
+    @Test
+    @WithMockUser(username = EDITOR_LOGIN, roles = "USER")
+    void shouldKeepGenerationAcrossReadsAndChanges() throws Exception {
+        long generation = getBoard().generation();
+
+        ExamToiletSignBoardDTO occupied = setStatus(roomA, ToiletSignStatus.OCCUPIED);
+
+        assertThat(generation).isPositive();
+        assertThat(occupied.generation()).isEqualTo(generation);
+        assertThat(occupied.revision()).isEqualTo(1);
+        assertThat(getBoard().generation()).isEqualTo(generation);
+    }
+
+    @Test
+    @WithMockUser(username = EDITOR_LOGIN, roles = "USER")
+    void shouldStartNewerGenerationWhenBoardExpired() throws Exception {
+        ExamToiletSignBoardDTO occupied = setStatus(roomA, ToiletSignStatus.OCCUPIED);
+        await().until(() -> System.currentTimeMillis() > occupied.generation());
+        distributedDataProvider.getExpiringMap("exam-toilet-signs", Duration.ofHours(12)).remove(exam.getId());
+
+        ExamToiletSignBoardDTO restarted = getBoard();
+
+        assertThat(restarted.generation()).isGreaterThan(occupied.generation());
+        assertThat(restarted.revision()).isZero();
+        assertThat(groupOf(restarted, roomA).status()).isEqualTo(ToiletSignStatus.FREE);
     }
 
     @Test
