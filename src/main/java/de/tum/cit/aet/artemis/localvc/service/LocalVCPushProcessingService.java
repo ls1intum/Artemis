@@ -97,7 +97,7 @@ public class LocalVCPushProcessingService {
     public LocalVCPushProcessingService(ProgrammingExerciseRepository programmingExerciseRepository,
             ProgrammingExerciseParticipationService programmingExerciseParticipationService, AuxiliaryRepositoryService auxiliaryRepositoryService,
             ContinuousIntegrationTriggerService ciTriggerService, ProgrammingSubmissionService programmingSubmissionService,
-            ProgrammingSubmissionMessagingService programmingSubmissionMessagingService, @Lazy ProgrammingExerciseTestCaseChangedService programmingExerciseTestCaseChangedService,
+            ProgrammingSubmissionMessagingService programmingSubmissionMessagingService, ProgrammingExerciseTestCaseChangedService programmingExerciseTestCaseChangedService,
             ExerciseVersionService exerciseVersionService, Optional<HyperionExerciseMutationApi> hyperionMutationApi, Optional<VcsAccessLogService> vcsAccessLogService,
             LocalVCRepositoryResolverService repositoryResolver) {
         this.programmingExerciseRepository = programmingExerciseRepository;
