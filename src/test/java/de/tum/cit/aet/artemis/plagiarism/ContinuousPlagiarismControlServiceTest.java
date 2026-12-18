@@ -432,6 +432,25 @@ class ContinuousPlagiarismControlServiceTest {
     }
 
     @Test
+    void shouldReportAFailedRunWhenAStudentCannotBeNotified() {
+        var exercise = createTextExerciseWithComparison(503L, 64);
+        when(exerciseRepository.findAllExercisesWithDueDateOnOrAfterYesterdayAndContinuousPlagiarismControlEnabledIsTrue()).thenReturn(Set.of(exercise));
+        var firstCase = createPlagiarismCase(exercise);
+        firstCase.setId(78L);
+        var secondCase = createPlagiarismCase(exercise);
+        secondCase.setId(79L);
+        when(plagiarismCaseService.createOrAddToPlagiarismCaseForStudent(any(), any(), anyBoolean())).thenReturn(firstCase, secondCase);
+        doThrow(new IllegalStateException("notification unavailable")).doNothing().when(plagiarismPostService).createContinuousPlagiarismControlPlagiarismCasePost(any());
+
+        assertThatNoException().isThrownBy(service::executeChecks);
+
+        // the other student is still notified, and the run counts as failed
+        verify(plagiarismPostService, times(2)).createContinuousPlagiarismControlPlagiarismCasePost(any());
+        verify(featureUsageCollector).recordUsage(eq(FeatureKind.BACKGROUND), eq("plagiarism"), eq("continuous-plagiarism-control/text"),
+                eq(UserFeature.CONTINUOUS_PLAGIARISM_CONTROL), eq(FeatureInteraction.ACTION), eq(Role.ANONYMOUS), eq(true), anyLong());
+    }
+
+    @Test
     void shouldNotifyAStudentOnceWhenBothSubmissionsOfAComparisonBelongToTheSameCase() {
         var exercise = createTextExerciseWithComparison(502L, 63);
         when(exerciseRepository.findAllExercisesWithDueDateOnOrAfterYesterdayAndContinuousPlagiarismControlEnabledIsTrue()).thenReturn(Set.of(exercise));

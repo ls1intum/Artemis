@@ -241,35 +241,37 @@ public class ContinuousPlagiarismControlService {
      * @param result   the plagiarism result of the exercise, null when the check produced none
      * @param exercise the checked exercise
      * @param author   the instructor the notifications are written by
-     * @return whether all comparisons were added and all stale cases could be removed
+     * @return whether all comparisons were added, all students notified and all stale cases removed
      */
     private boolean updatePlagiarismCases(@Nullable PlagiarismResult result, Exercise exercise, User author) {
-        var added = result == null ? new AddedComparisons(true, Set.of()) : addCurrentComparisonsToPlagiarismCases(result, author);
+        var added = result == null ? new AddedComparisons(true, true, Set.of()) : addCurrentComparisonsToPlagiarismCases(result, author);
         if (!added.all()) {
             log.warn("Keeping the plagiarism cases of {} students, because not all comparisons could be added: exerciseId={}.", added.studentsOfFailedComparisons().size(),
                     exercise.getId());
         }
         boolean allStaleCasesRemoved = removeStalePlagiarismCases(exercise.getId(), added.studentsOfFailedComparisons());
-        return added.all() && allStaleCasesRemoved;
+        return added.all() && added.allNotified() && allStaleCasesRemoved;
     }
 
     /**
      * Which comparisons of a plagiarism result could be added to the plagiarism cases.
      *
      * @param all                         whether all comparisons were added
+     * @param allNotified                 whether all students of the added comparisons could be notified
      * @param studentsOfFailedComparisons the logins of the students in the comparisons that could not be added
      */
-    private record AddedComparisons(boolean all, Set<String> studentsOfFailedComparisons) {
+    private record AddedComparisons(boolean all, boolean allNotified, Set<String> studentsOfFailedComparisons) {
     }
 
     private AddedComparisons addCurrentComparisonsToPlagiarismCases(PlagiarismResult result, User author) {
         boolean allAdded = true;
+        boolean allNotified = true;
         Set<String> studentsOfFailedComparisons = new HashSet<>();
         for (var comparison : result.getComparisons()) {
             try {
                 comparison.setPlagiarismResult(result);
                 plagiarismComparisonRepository.updatePlagiarismComparisonStatus(comparison.getId(), PlagiarismStatus.CONFIRMED);
-                createOrUpdatePlagiarismCases(comparison, author);
+                allNotified &= createOrUpdatePlagiarismCases(comparison, author);
             }
             catch (Exception e) {
                 log.error("Cannot add a comparison of continuous plagiarism control to the plagiarism cases: comparisonId={}.", comparison.getId(), e);
@@ -278,23 +280,33 @@ public class ContinuousPlagiarismControlService {
                         .forEach(studentsOfFailedComparisons::add);
             }
         }
-        return new AddedComparisons(allAdded, studentsOfFailedComparisons);
+        return new AddedComparisons(allAdded, allNotified, studentsOfFailedComparisons);
     }
 
-    private void createOrUpdatePlagiarismCases(PlagiarismComparison comparison, User author) {
+    /**
+     * Adds both submissions of a comparison to the cases of their students and notifies the students who were not notified yet.
+     *
+     * @param comparison the confirmed comparison
+     * @param author     the instructor the notifications are written by
+     * @return whether all students who needed a notification could be notified
+     */
+    private boolean createOrUpdatePlagiarismCases(PlagiarismComparison comparison, User author) {
+        boolean allNotified = true;
         // Both submissions can belong to the same case, for example when one student has two graded participations
         var plagiarismCases = Stream.of(plagiarismCaseService.createOrAddToPlagiarismCaseForStudent(comparison, comparison.getSubmissionAElseThrow(), true),
                 plagiarismCaseService.createOrAddToPlagiarismCaseForStudent(comparison, comparison.getSubmissionBElseThrow(), true)).distinct();
 
-        plagiarismCases.filter(plagiarismCase -> plagiarismCase.getPost() == null && plagiarismCase.getStudent() != null).forEach(plagiarismCase -> {
+        for (var plagiarismCase : plagiarismCases.filter(plagiarismCase -> plagiarismCase.getPost() == null && plagiarismCase.getStudent() != null).toList()) {
             try {
                 plagiarismPostService.createContinuousPlagiarismControlPlagiarismCasePost(buildCpcPost(plagiarismCase, author));
             }
             catch (Exception e) {
                 // Catch the exception so that the other student of the comparison is still notified
                 log.error("Cannot notify the student about a plagiarism case of continuous plagiarism control: plagiarismCaseId={}.", plagiarismCase.getId(), e);
+                allNotified = false;
             }
-        });
+        }
+        return allNotified;
     }
 
     /**
