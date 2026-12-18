@@ -1,11 +1,16 @@
 package de.tum.cit.aet.artemis.sandbox.util;
 
 import java.lang.reflect.Modifier;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Deque;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.HexFormat;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -227,6 +232,9 @@ final class AresTestInheritance {
         /** The simple names of the member types each type asked for so far declares itself, by its qualified name. */
         private final Map<String, Set<String>> ownMemberNames = new HashMap<>();
 
+        /** The fingerprints of the ancestries asked for, by the sorted names they describe, see {@link #ancestry}. */
+        private final Map<String, String> ancestries = new HashMap<>();
+
         /**
          * @param types the top-level types of the repository, by their qualified names
          */
@@ -321,14 +329,25 @@ final class AresTestInheritance {
          * supertypes, so a member type reached through the
          * type is the same as far as the repository shows. Each type is described once, so a hierarchy whose supertypes share ancestors, e.g. through
          * interfaces that extend the same interfaces, stays as small as the number of its types.
+         * <p>
+         * The description of several types is one, in which each declaration they reach is described once, also where they share it, and only its
+         * fingerprint is kept and returned, which is computed once for the same types. So a key that reaches a large hierarchy, also many keys of the same
+         * class that reach the same one, stays small.
          *
-         * @param qualifiedType a top-level type of the repository, or a member type of one, e.g. {@code de.example.Root.Outer}, which is described by its
-         *                          declaration and the types nested in it, see {@link AresTestSources.MemberType#binding()}
+         * @param qualifiedTypes top-level types of the repository, or member types of them, e.g. {@code de.example.Root.Outer}, each of which is described by
+         *                           its declaration and the types nested in it, see {@link AresTestSources.MemberType#binding()}
+         * @return the SHA-256 fingerprint of the description, in hexadecimal
          */
-        String ancestry(String qualifiedType) {
+        String ancestry(Collection<String> qualifiedTypes) {
+            List<String> roots = qualifiedTypes.stream().distinct().sorted().toList();
+            return ancestries.computeIfAbsent(String.join(",", roots), _ -> fingerprint(roots + "=" + describe(roots)));
+        }
+
+        /** @return the description of the types, see {@link #ancestry} */
+        private String describe(Collection<String> qualifiedTypes) {
             // Each type and member type is described once, also where many of the others depend on it, e.g. a shared supertype.
             Map<String, String> described = new TreeMap<>();
-            Deque<String> pending = new ArrayDeque<>(List.of(qualifiedType));
+            Deque<String> pending = new ArrayDeque<>(qualifiedTypes);
             while (!pending.isEmpty()) {
                 String name = pending.pop();
                 if (!described.containsKey(name)) {
@@ -336,6 +355,16 @@ final class AresTestInheritance {
                 }
             }
             return described.entrySet().stream().map(entry -> entry.getKey() + entry.getValue()).collect(Collectors.joining(";"));
+        }
+
+        private static String fingerprint(String description) {
+            try {
+                return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(description.getBytes(StandardCharsets.UTF_8)));
+            }
+            catch (NoSuchAlgorithmException e) {
+                // Every Java platform has SHA-256 (Java SE MessageDigest).
+                throw new IllegalStateException(e);
+            }
         }
 
         /**
@@ -364,25 +393,33 @@ final class AresTestInheritance {
 
         /**
          * @param candidates the qualified names a supertype named in the declaration of a member type may have
-         * @return the declaration of the repository it depends on: the first candidate that is a top-level type, or a member type of one, named by the type
-         *         that declares it, also an inherited one, e.g. {@code de.example.FirstParent.Base} for {@code de.example.Holder.Base}, or else the type around it,
+         * @return the declaration of the repository it depends on: the first candidate that is a top-level type, or the member type of the innermost
+         *         top-level type around it that the name passes through, named by the type that declares it, also an inherited one, e.g.
+         *         {@code de.example.FirstParent.Base} for {@code de.example.Holder.Base} or {@code de.example.Holder.Base.Inner}, or else that top-level type,
          *         whose supertypes decide which member type the name means; empty for a type outside the repository
          */
         private Optional<String> dependency(List<String> candidates) {
             for (String candidate : candidates) {
-                int dot = candidate.lastIndexOf('.');
-                String enclosing = dot < 0 ? null : candidate.substring(0, dot);
                 if (types.containsKey(candidate)) {
                     return Optional.of(candidate);
                 }
-                if (enclosing != null && types.containsKey(enclosing) && knowsMember(enclosing, candidate.substring(dot + 1))) {
-                    Optional<String> declared = qualifiedMember(enclosing, candidate.substring(dot + 1));
+                // The innermost top-level type around the name, also several levels out, e.g. de.example.Base for de.example.Base.Middle.Inner, whose member
+                // type on the way, Middle, declares the types nested in it.
+                for (int dot = candidate.lastIndexOf('.'); dot > 0; dot = candidate.lastIndexOf('.', dot - 1)) {
+                    String enclosing = candidate.substring(0, dot);
+                    if (!types.containsKey(enclosing)) {
+                        continue;
+                    }
+                    String rest = candidate.substring(dot + 1);
+                    String member = rest.indexOf('.') < 0 ? rest : rest.substring(0, rest.indexOf('.'));
+                    if (!knowsMember(enclosing, member)) {
+                        return Optional.of(enclosing);
+                    }
+                    Optional<String> declared = qualifiedMember(enclosing, member);
                     if (declared.isPresent()) {
                         return declared;
                     }
-                }
-                else if (enclosing != null && types.containsKey(enclosing)) {
-                    return Optional.of(enclosing);
+                    break;
                 }
             }
             return Optional.empty();

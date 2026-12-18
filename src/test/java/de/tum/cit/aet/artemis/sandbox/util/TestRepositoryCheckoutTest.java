@@ -316,6 +316,20 @@ class TestRepositoryCheckoutTest {
     }
 
     @Test
+    void aNameReachedThroughATypeNestedInAMemberTypeDependsOnItsSupertypes() throws IOException {
+        // Holder.Outer extends Base.Middle.Inner, which extends First or Second, each with its own Value.
+        String parent = "package de.example;\n\nclass %s {\n    static class Value {\n    }\n}\n";
+        writeSource("test/de/example/First.java", parent.formatted("First"));
+        writeSource("test/de/example/Second.java", parent.formatted("Second"));
+        String base = "package de.example;\n\nclass Base {\n    static class Middle {\n        static class Inner extends %s {\n        }\n    }\n}\n";
+        writeSource("test/de/example/Base.java", base.formatted("First"));
+        writeSource("test/de/example/Holder.java", "package de.example;\n\nclass Holder {\n    static class Outer extends Base.Middle.Inner {\n    }\n}\n");
+
+        // Value is another type after the change, so the method is another one, which keeps the active annotation it has.
+        assertThat(switchOffAndOnAround("Holder.Outer.Value", () -> writeSource("test/de/example/Base.java", base.formatted("Second")))).isFalse();
+    }
+
+    @Test
     @Timeout(value = 30, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
     void describesASupertypeThatManyDeclarationsShareOnce() throws IOException {
         // Shared extends 10,000 interfaces and declares Value; Holder.Outer implements 10,000 interfaces that each extend Shared. Each declaration is described
@@ -340,6 +354,36 @@ class TestRepositoryCheckoutTest {
         // Nothing that decides the name changes, so the method gets its switched-off annotation back.
         assertThat(switchOffAndOnAround("Holder.Outer.Value", () -> {
         })).isTrue();
+    }
+
+    @Test
+    @Timeout(value = 60, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
+    void keepsTheKeysOfManyMethodsThatReachTheSameLargeHierarchySmall() throws IOException {
+        // As above, with 2,000 interfaces, and 2,000 switched-off test methods whose parameter type is reached through all of them.
+        int count = 2_000;
+        StringBuilder leaves = new StringBuilder("package de.example;\n\n");
+        StringBuilder shared = new StringBuilder("package de.example;\n\ninterface Shared extends ");
+        StringBuilder wrappers = new StringBuilder("package de.example;\n\n");
+        StringBuilder outer = new StringBuilder("package de.example;\n\nclass Holder {\n    static class Outer implements ");
+        StringBuilder test = new StringBuilder("package de.example;\n\nimport org.junit.jupiter.api.Test;\n\nimport de.tum.cit.ase.ares.api.Policy;\n\n"
+                + "@de.tum.cit.ase.ares.api.jupiter.Public\n@Policy(value = \"SecurityPolicy.yaml\")\nclass SortingTest {\n");
+        for (int index = 0; index < count; index++) {
+            String separator = index == 0 ? "" : ", ";
+            leaves.append("interface L").append(index).append(" {\n}\n");
+            shared.append(separator).append('L').append(index);
+            wrappers.append("interface W").append(index).append(" extends Shared {\n}\n");
+            outer.append(separator).append('W').append(index);
+            test.append("@Policy(activated = false) @Test void sorts").append(index).append("(Holder.Outer.Value value) {}\n");
+        }
+        Map<String, String> sources = Map.of("test/de/example/Leaves.java", leaves.toString(), "test/de/example/Shared.java",
+                shared.append(" {\n    class Value {\n    }\n}\n").toString(), "test/de/example/Wrappers.java", wrappers.toString(), "test/de/example/Holder.java",
+                outer.append(" {\n    }\n}\n").toString(), "test/de/example/SortingTest.java", test.append("}\n").toString());
+
+        Map<String, Boolean> states = TestRepositoryFiles.annotationStates(sources);
+
+        // Each key names the hierarchy by a fingerprint, not by its description, which would take more than 2,000 declarations for each of the methods.
+        assertThat(states).hasSize(count + 1).containsValue(false);
+        assertThat(states.keySet()).allSatisfy(key -> assertThat(key).hasSizeLessThan(500));
     }
 
     /** A change between switching the class off and on again that changes what the parameter type means. */
