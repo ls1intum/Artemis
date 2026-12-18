@@ -618,7 +618,7 @@ artemis:
   guessing is held to that rate however many addresses it comes from. Successful logins spend nothing. Because the check does not depend on the address, addresses in `exempt-addresses` are subject to it as well
 - WebAuthn authentication
 - Git over SSH and HTTP operations, in a bucket of their own, `git-authentication-requests-per-minute`. What consumes it:
-    - **HTTP:** the `/info/refs` request that starts a clone, fetch or push, when it carries credentials. The requests that follow it, `git-upload-pack` and `git-receive-pack`, are authenticated too, but they are charged only when their credentials are refused. A regular clone, fetch or push therefore costs one token, and a credential that is refused, such as an account password that a client still sends, costs one more. An accepted agent token gets its token back.
+    - **HTTP:** the `/info/refs` request that starts a clone, fetch or push, when it carries credentials. The requests that follow it, `git-upload-pack` and `git-receive-pack`, are authenticated too, but an accepted transfer request costs nothing, and a refused one costs one token. A regular clone, fetch or push therefore costs one token, for its handshake, and so does a refused credential, such as an account password that a client still sends. An accepted agent token gets its token back.
     - **SSH:** the user authentication with a key that is recognized and has not expired.
 
   The bucket is separate from the login so that students who push from a lecture hall behind one address cannot use up the logins of everyone else on it. Raise it where many students share one address,
