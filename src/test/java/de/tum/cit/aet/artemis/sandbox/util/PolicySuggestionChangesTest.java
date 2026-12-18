@@ -411,6 +411,26 @@ class PolicySuggestionChangesTest {
     }
 
     @Test
+    void doesNotChangeAPolicyInPlaceThatTestsInNestedGroupsOfAClassWithoutTestMethodsInTheSandboxUse() {
+        String groupedTest = "de.example.GroupedTest";
+        files.put("build.gradle", BUILD_FILE);
+        // SecurityPolicy.yaml is the policy of SortingTest and, through the class annotation, of the group; the only test method of GroupedTest runs without
+        // the sandbox.
+        files.put(POLICY_PATH, policy(SORTING_TEST, groupedTest));
+        files.put(SORTING_SOURCE, testClass("SortingTest", POLICY_PATH, testMethod("sorts")));
+        files.put("test/de/example/GroupedTest.java", groupedTestClass(POLICY_PATH,
+                "\n    @de.tum.cit.ase.ares.api.Policy(value = \"SecurityPolicy.yaml\", activated = false)\n    @Property\n    void first() {\n    }\n"));
+
+        PolicySuggestionChanges.Built built = build(needs(SORTING_TEST + "#sorts", READ_INPUT));
+
+        assertThat(built.problems()).isEmpty();
+        assertThat(built.change().policies()).filteredOn(policy -> policy.document().policyPath().equals(POLICY_PATH))
+                .allSatisfy(policy -> assertThat(policy.document().files()).isEmpty());
+        assertThat(assignmentsAfter(built.change())).containsEntry(SORTING_TEST, "SecurityPolicy2.yaml");
+        assertThat(PolicyChanges.rewrittenTestClasses(javaSources(), built.change())).noneSatisfy(file -> assertThat(file.path()).isEqualTo("test/de/example/GroupedTest.java"));
+    }
+
+    @Test
     void assignsAClassWithTestsInNestedGroupsWhoseAnnotationNamesNoPolicyAsAWhole() {
         String groupedTest = "de.example.GroupedTest";
         String groupedSource = "test/de/example/GroupedTest.java";

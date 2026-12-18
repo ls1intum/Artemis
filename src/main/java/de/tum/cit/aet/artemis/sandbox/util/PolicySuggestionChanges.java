@@ -422,7 +422,7 @@ public final class PolicySuggestionChanges {
             ofBase.forEach(group -> changing.addAll(groups.get(group)));
             // The tests in nested classes move with their class annotation, so they change where all test methods of their class do.
             assignments.classes.values().stream().filter(testClass -> testClass.nestedTests() && basePath.equals(testClass.nestedPolicyPath()))
-                    .filter(testClass -> changing.containsAll(assignments.testCasesOf(testClass.qualifiedName())))
+                    .filter(testClass -> movesWhole(changing, assignments.testCasesOf(testClass.qualifiedName())))
                     .forEach(testClass -> changing.add(nestedTestsOf(testClass.qualifiedName())));
             if (!ofBase.isEmpty() && changing.containsAll(assignments.testCasesUsing(basePath))) {
                 // Of several groups of the same size, the first one in the order of the answer.
@@ -442,6 +442,15 @@ public final class PolicySuggestionChanges {
         Map<Group, String> ordered = new LinkedHashMap<>();
         groups.keySet().forEach(group -> ordered.put(group, paths.get(group)));
         return ordered;
+    }
+
+    /**
+     * @param classTargets the test cases of a class a policy can be assigned to; empty if none can, e.g. where all of its test methods switch the sandbox off
+     * @return whether all of them change, so that the tests in nested classes change with their class annotation; never for a class without such test cases,
+     *         whose nested tests nothing asked a change for
+     */
+    private static boolean movesWhole(Set<String> changing, List<String> classTargets) {
+        return !classTargets.isEmpty() && changing.containsAll(classTargets);
     }
 
     /** @return the name of the tests in the nested classes of a test class as one test of its policy, see {@link Assignments#testCasesUsing}; no test case has it */
