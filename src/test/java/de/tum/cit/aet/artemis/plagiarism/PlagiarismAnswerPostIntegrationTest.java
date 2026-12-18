@@ -505,6 +505,52 @@ class PlagiarismAnswerPostIntegrationTest extends AbstractSpringIntegrationIndep
         assertThat(persistedPost.isResolved()).isFalse();
     }
 
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void testResolveAndEditAnswerPost_asPostAuthorWhoIsNotTheAnswerAuthor_forbiddenWithoutChanges() throws Exception {
+        // instructor1 may resolve the post it wrote, but may not rewrite the answer of student1 in the same request
+        AnswerPost answerPost = existingAnswerPosts.getFirst();
+        var updateRequest = new PlagiarismAnswerPostUpdateRequestDTO("Rewritten by somebody else", true);
+
+        request.putWithResponseBody("/api/plagiarism/courses/" + courseId + "/answer-posts/" + answerPost.getId(), updateRequest, AnswerPostResponseDTO.class,
+                HttpStatus.FORBIDDEN);
+
+        AnswerPost persistedAnswerPost = answerPostRepository.findById(answerPost.getId()).orElseThrow();
+        assertThat(persistedAnswerPost.getContent()).isEqualTo(answerPost.getContent());
+        assertThat(persistedAnswerPost.doesResolvePost()).isFalse();
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
+    void testToggleResolvesPost_asAnswerAuthorWhoIsNeitherPostAuthorNorInstructor_forbidden() throws Exception {
+        // the post of the plagiarism case was written by instructor1, so the student cannot mark its own answer as resolving
+        AnswerPost answerPost = existingAnswerPosts.getFirst();
+
+        request.putWithResponseBody("/api/plagiarism/courses/" + courseId + "/answer-posts/" + answerPost.getId(),
+                new PlagiarismAnswerPostUpdateRequestDTO(answerPost.getContent(), true), AnswerPostResponseDTO.class, HttpStatus.FORBIDDEN);
+
+        assertThat(answerPostRepository.findById(answerPost.getId()).orElseThrow().doesResolvePost()).isFalse();
+        assertThat(postRepository.findPostByIdElseThrow(answerPost.getPost().getId()).isResolved()).isFalse();
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
+    void testEditAnswerPost_withoutResolvesPostKeepsTheResolvingState() throws Exception {
+        AnswerPost answerPost = existingAnswerPosts.getFirst();
+        answerPost.setResolvesPost(true);
+        answerPostRepository.save(answerPost);
+
+        AnswerPostResponseDTO updatedAnswerPost = request.putWithResponseBody("/api/plagiarism/courses/" + courseId + "/answer-posts/" + answerPost.getId(),
+                new PlagiarismAnswerPostUpdateRequestDTO("Only the content changes", null), AnswerPostResponseDTO.class, HttpStatus.OK);
+
+        assertThat(updatedAnswerPost.content()).isEqualTo("Only the content changes");
+        assertThat(updatedAnswerPost.resolvesPost()).isTrue();
+        AnswerPost persistedAnswerPost = answerPostRepository.findById(answerPost.getId()).orElseThrow();
+        assertThat(persistedAnswerPost.getContent()).isEqualTo("Only the content changes");
+        assertThat(persistedAnswerPost.doesResolvePost()).isTrue();
+        assertThat(persistedAnswerPost.getUpdatedDate()).isNotNull();
+    }
+
     // HELPER METHODS
 
     private void expectCreateAnswerPostOnPlagiarismCasePostForbidden() throws Exception {

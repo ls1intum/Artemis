@@ -20,6 +20,8 @@ import { PlagiarismSubmissionElement } from 'app/plagiarism/shared/entities/Plag
 import { TranslateService } from '@ngx-translate/core';
 import { MockTranslateService } from 'test/helpers/mocks/service/mock-translate.service';
 import { PlagiarismFileElement } from '../../../shared/entities/PlagiarismFileElement';
+import { TextSubmission } from 'app/text/shared/entities/text-submission.model';
+import { FromToElement } from 'app/plagiarism/shared/entities/PlagiarismSubmissionElement';
 
 describe('Text Submission Viewer Component', () => {
     let comp: TextSubmissionViewerComponent;
@@ -569,5 +571,254 @@ describe('Text Submission Viewer Component', () => {
         fixture.componentRef.setInput('plagiarismSubmission', { submissionId: 2 } as PlagiarismSubmission);
         fixture.detectChanges();
         expect(load).toHaveBeenCalledWith(2, purpose);
+    });
+
+    describe('loading states and edge cases', () => {
+        const position = (line: number, column: number, length = 1) => ({ line, column, length }) as PlagiarismSubmissionElement;
+
+        const render = () => {
+            fixture.detectChanges();
+            return fixture.nativeElement as HTMLElement;
+        };
+
+        it('starts idle before any submission is loaded', () => {
+            const freshFixture = TestBed.createComponent(TextSubmissionViewerComponent);
+
+            expect(freshFixture.componentInstance.loading()).toBe(false);
+            expect(freshFixture.componentInstance.isProgrammingExercise()).toBe(false);
+            expect(freshFixture.componentInstance.cannotLoadFiles()).toBe(false);
+        });
+
+        it('shows a spinner while a text submission loads and renders its highlighted text afterwards', () => {
+            const pending = new Subject<TextSubmission>();
+            vi.spyOn(textSubmissionService, 'getTextSubmission').mockReturnValue(pending);
+            fixture.componentRef.setInput('plagiarismSubmission', { submissionId: 3 } as PlagiarismSubmission);
+
+            const element = render();
+
+            expect(comp.loading()).toBe(true);
+            expect(element.querySelector('.plagiarism-submission-loader')).not.toBeNull();
+
+            pending.next({ text: 'a < b' } as TextSubmission);
+            render();
+
+            expect(comp.loading()).toBe(false);
+            expect(comp.fileContent()).toBe('a &lt; b');
+            expect(element.querySelector('.plagiarism-submission-loader')).toBeNull();
+            expect(element.querySelector('.text-submission-viewer')!.textContent).toBe('a < b');
+        });
+
+        it('shows empty content for a text submission without text', () => {
+            vi.spyOn(textSubmissionService, 'getTextSubmission').mockReturnValue(of({} as TextSubmission));
+            fixture.componentRef.setInput('plagiarismSubmission', { submissionId: 3 } as PlagiarismSubmission);
+
+            render();
+
+            expect(comp.fileContent()).toBe('');
+            expect(comp.loading()).toBe(false);
+        });
+
+        it('stops loading when the text submission cannot be fetched', () => {
+            vi.spyOn(textSubmissionService, 'getTextSubmission').mockReturnValue(throwError(() => new Error('failed')));
+            fixture.componentRef.setInput('plagiarismSubmission', { submissionId: 3 } as PlagiarismSubmission);
+
+            render();
+
+            expect(comp.loading()).toBe(false);
+            expect(comp.fileContent()).toBeUndefined();
+        });
+
+        it('loads the submission as text when the exercise is unknown', () => {
+            fixture.componentRef.setInput('exercise', undefined);
+            const textSpy = vi.spyOn(textSubmissionService, 'getTextSubmission').mockReturnValue(of({ text: 'plain' } as TextSubmission));
+            const repositorySpy = vi.spyOn(repositoryService, 'getRepositoryContentForPlagiarismView');
+            fixture.componentRef.setInput('plagiarismSubmission', { submissionId: 4 } as PlagiarismSubmission);
+
+            render();
+
+            expect(textSpy).toHaveBeenCalledWith(4, 'owner');
+            expect(repositorySpy).not.toHaveBeenCalled();
+            expect(comp.fileContent()).toBe('plain');
+        });
+
+        it('does not load a text submission when the content is hidden', () => {
+            const textSpy = vi.spyOn(textSubmissionService, 'getTextSubmission');
+            fixture.componentRef.setInput('hideContent', true);
+            comp.loading.set(false);
+
+            fixture.componentRef.setInput('plagiarismSubmission', { submissionId: 5 } as PlagiarismSubmission);
+            render();
+
+            expect(textSpy).not.toHaveBeenCalled();
+            expect(comp.loading()).toBe(false);
+        });
+
+        it('requests the repository of the submission participation and stops loading once the files arrive', () => {
+            fixture.componentRef.setInput('exercise', { type: ExerciseType.PROGRAMMING } as Exercise);
+            const pending = new Subject<{ [fileName: string]: FileType }>();
+            const repositorySpy = vi.spyOn(repositoryService, 'getRepositoryContentForPlagiarismView').mockReturnValue(pending);
+            fixture.componentRef.setInput('plagiarismSubmission', { submissionId: 6 } as PlagiarismSubmission);
+
+            render();
+
+            const expectedDomain: DomainChange = [DomainType.PARTICIPATION, { id: 6 }];
+            expect(repositorySpy).toHaveBeenCalledWith(expectedDomain);
+            expect(comp.loading()).toBe(true);
+
+            pending.next({ 'Main.java': FileType.FILE });
+
+            expect(comp.loading()).toBe(false);
+            expect(comp.files()).toEqual([{ file: 'Main.java', hasMatch: false }]);
+        });
+
+        it('marks no file as matching when there are no matches at all', () => {
+            fixture.componentRef.setInput('exercise', { type: ExerciseType.PROGRAMMING } as Exercise);
+            fixture.componentRef.setInput('matches', undefined);
+            vi.spyOn(repositoryService, 'getRepositoryContentForPlagiarismView').mockReturnValue(of({ 'B.java': FileType.FILE, 'A.java': FileType.FILE }));
+            fixture.componentRef.setInput('plagiarismSubmission', { submissionId: 6 } as PlagiarismSubmission);
+
+            render();
+
+            expect(comp.files()).toEqual([
+                { file: 'A.java', hasMatch: false },
+                { file: 'B.java', hasMatch: false },
+            ]);
+        });
+
+        it('shows a warning instead of the content when the files cannot be loaded', () => {
+            fixture.componentRef.setInput('exercise', { type: ExerciseType.PROGRAMMING } as Exercise);
+            vi.spyOn(repositoryService, 'getRepositoryContentForPlagiarismView').mockReturnValue(throwError(() => new Error('failed')));
+            fixture.componentRef.setInput('plagiarismSubmission', { submissionId: 6 } as PlagiarismSubmission);
+
+            const element = render();
+
+            expect(comp.loading()).toBe(false);
+            expect(element.querySelector('.text-submission-viewer-warning')).not.toBeNull();
+            expect(element.querySelector('.plagiarism-submission-loader')).toBeNull();
+        });
+
+        it('keeps loading a selected text file until its content arrives', () => {
+            const pending = new Subject<{ fileContent: string }>();
+            vi.spyOn(repositoryService, 'getFileForPlagiarismView').mockReturnValue(pending);
+            comp.binaryFile.set(true);
+
+            comp.handleFileSelect('src/Main.java');
+
+            expect(comp.loading()).toBe(true);
+            expect(comp.binaryFile()).toBe(false);
+
+            pending.next({ fileContent: 'class Main {}' });
+
+            expect(comp.loading()).toBe(false);
+            expect(comp.fileContent()).toBe('class Main {}');
+        });
+
+        it('stops loading when a selected text file cannot be fetched', () => {
+            vi.spyOn(repositoryService, 'getFileForPlagiarismView').mockReturnValue(throwError(() => new Error('failed')));
+
+            comp.handleFileSelect('src/Main.java');
+
+            expect(comp.loading()).toBe(false);
+        });
+
+        it('requests a selected file without a participation when no submission is set', () => {
+            fixture.componentRef.setInput('plagiarismSubmission', undefined);
+            const fileSpy = vi.spyOn(repositoryService, 'getFileForPlagiarismView').mockReturnValue(of({ fileContent: '' }));
+
+            comp.handleFileSelect('src/Main.java');
+
+            const expectedDomain: DomainChange = [DomainType.PARTICIPATION, { id: undefined }];
+            expect(fileSpy).toHaveBeenCalledWith('src/Main.java', expectedDomain);
+        });
+
+        it('offers a download instead of rendering a selected binary file', () => {
+            const element = render();
+
+            comp.handleFileSelect('src/image.png');
+            render();
+
+            expect(comp.binaryFile()).toBe(true);
+            expect(comp.loading()).toBe(false);
+            expect(element.querySelector('.binaryFileDialogue')).not.toBeNull();
+            expect(element.querySelector('.text-submission-viewer')).toBeNull();
+        });
+
+        it('names a downloaded file after the exercise short name and the student', () => {
+            const downloadFileSpy = vi.spyOn(repositoryService, 'downloadFile').mockImplementation(() => {});
+            fixture.componentRef.setInput('exercise', { id: 234, shortName: 'sorting', type: ExerciseType.PROGRAMMING } as Exercise);
+            fixture.componentRef.setInput('plagiarismSubmission', { submissionId: 1, studentLogin: 'student' } as PlagiarismSubmission);
+            comp.currentFile.set('Main.java');
+
+            comp.downloadCurrentFile();
+
+            expect(downloadFileSpy).toHaveBeenCalledWith('Main.java', 'sorting_student_Main.java');
+        });
+
+        it('uses a generic name for a downloaded file when neither exercise nor submission are known', () => {
+            const downloadFileSpy = vi.spyOn(repositoryService, 'downloadFile').mockImplementation(() => {});
+            fixture.componentRef.setInput('exercise', undefined);
+            fixture.componentRef.setInput('plagiarismSubmission', undefined);
+            comp.currentFile.set('Main.java');
+
+            comp.downloadCurrentFile();
+
+            expect(downloadFileSpy).toHaveBeenCalledWith('Main.java', 'exercise_undefined_Main.java');
+        });
+
+        it('returns only the matches of the selected file', () => {
+            const matchesOfMain: FromToElement[] = [{ from: position(1, 1), to: position(1, 4) }];
+            fixture.componentRef.setInput('matches', new Map([['Main.java', matchesOfMain]]));
+
+            expect(comp.getMatchesForCurrentFile()).toEqual([]);
+
+            comp.currentFile.set('Main.java');
+
+            expect(comp.getMatchesForCurrentFile()).toBe(matchesOfMain);
+
+            comp.currentFile.set('Other.java');
+
+            expect(comp.getMatchesForCurrentFile()).toEqual([]);
+        });
+
+        it('returns no matches when no matches are known', () => {
+            fixture.componentRef.setInput('matches', undefined);
+            comp.currentFile.set('Main.java');
+
+            expect(comp.getMatchesForCurrentFile()).toEqual([]);
+        });
+
+        it('highlights exact matches when the exercise is unknown', () => {
+            fixture.componentRef.setInput('exercise', undefined);
+            vi.spyOn(comp, 'getMatchesForCurrentFile').mockReturnValue([{ from: position(1, 1), to: position(1, 3, 2) }]);
+
+            expect(comp.insertMatchTokens('abcdef\nsecond')).toBe('<span class="plagiarism-match">abcde</span>f\nsecond');
+        });
+
+        it('keeps the lines before a match that starts later in the text', () => {
+            vi.spyOn(comp, 'getMatchesForCurrentFile').mockReturnValue([{ from: position(3, 3), to: position(3, 3, 1) }]);
+
+            expect(comp.insertMatchTokens('first\nsecond\nthird')).toBe('first\nsecond\nth<span class="plagiarism-match">ir</span>d');
+        });
+
+        it('highlights a match starting at the very first character', () => {
+            vi.spyOn(comp, 'getMatchesForCurrentFile').mockReturnValue([{ from: position(1, 0), to: position(1, 2, 1) }]);
+
+            expect(comp.insertMatchTokens('abcdef')).toBe('<span class="plagiarism-match">abc</span>def');
+        });
+
+        it('keeps the line breaks of a match spanning several whole lines', () => {
+            vi.spyOn(comp, 'getMatchesForCurrentFile').mockReturnValue([{ from: position(1, 1), to: position(3, 2, 1) }]);
+
+            expect(comp.insertMatchTokens('one\ntwo\nthree\nfour')).toBe('<span class="plagiarism-match">one\ntwo\nthr</span>ee\nfour');
+        });
+
+        it('keeps the lines between two matches on distant lines', () => {
+            vi.spyOn(comp, 'getMatchesForCurrentFile').mockReturnValue([
+                { from: position(1, 1), to: position(1, 2, 1) },
+                { from: position(4, 2), to: position(4, 3, 1) },
+            ]);
+
+            expect(comp.insertMatchTokens('abcd\nline2\nline3\nwxyz')).toBe('<span class="plagiarism-match">abc</span>d\nline2\nline3\nw<span class="plagiarism-match">xyz</span>');
+        });
     });
 });

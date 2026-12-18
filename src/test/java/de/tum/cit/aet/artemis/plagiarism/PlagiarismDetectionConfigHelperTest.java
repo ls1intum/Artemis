@@ -5,6 +5,8 @@ import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 import de.tum.cit.aet.artemis.core.exception.BadRequestAlertException;
 import de.tum.cit.aet.artemis.modeling.domain.ModelingExercise;
@@ -174,5 +176,18 @@ class PlagiarismDetectionConfigHelperTest {
 
         assertThatThrownBy(() -> PlagiarismDetectionConfigHelper.validatePlagiarismDetectionConfigOrThrow(exercise, ENTITY_NAME)).isInstanceOf(BadRequestAlertException.class)
                 .hasMessageContaining("Response period must be between 7 and 31 days");
+    }
+
+    @ParameterizedTest
+    @CsvSource({ "0, 0, 0, 7", "100, 100, 0, 31" })
+    void shouldAcceptTheBoundsOfEveryRange(int similarityThreshold, int minimumScore, int minimumSize, int responsePeriod) {
+        var exercise = createExerciseWithConfig();
+        var config = exercise.getPlagiarismDetectionConfig();
+        config.setSimilarityThreshold(similarityThreshold);
+        config.setMinimumScore(minimumScore);
+        config.setMinimumSize(minimumSize);
+        config.setContinuousPlagiarismControlPlagiarismCaseStudentResponsePeriod(responsePeriod);
+
+        assertThatCode(() -> PlagiarismDetectionConfigHelper.validatePlagiarismDetectionConfigOrThrow(exercise, ENTITY_NAME)).doesNotThrowAnyException();
     }
 }

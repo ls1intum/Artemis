@@ -23,6 +23,10 @@ import { MockAccountService } from 'test/helpers/mocks/service/mock-account.serv
 import { MockTranslateService } from 'test/helpers/mocks/service/mock-translate.service';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { MockWebsocketService } from 'test/helpers/mocks/service/mock-websocket.service';
+import { PageType } from 'app/communication/communication.util';
+import { PlagiarismPostService } from 'app/plagiarism/shared/services/plagiarism-post.service';
+import { ThemeService } from 'app/core/theme/shared/theme.service';
+import dayjs from 'dayjs/esm';
 
 describe('Plagiarism Cases Instructor View Component', () => {
     let component: PlagiarismCaseInstructorDetailViewComponent;
@@ -338,5 +342,196 @@ describe('Plagiarism Cases Instructor View Component', () => {
 
         postsSubject.next([]);
         expect(component.posts()).toHaveLength(0);
+    });
+
+    describe('loading, verdict requests and notification', () => {
+        let communicationService: CommunicationService;
+
+        const notifiedPost = { id: 5, plagiarismCase: { id: 1 } } as Post;
+
+        const prepareNotifiedCase = () => {
+            component.courseId.set(4);
+            component.plagiarismCaseId = 7;
+            component.plagiarismCase.set({ id: 7 });
+            component.posts.set([notifiedPost]);
+        };
+
+        beforeEach(() => {
+            communicationService = fixture.debugElement.injector.get(CommunicationService);
+            vi.spyOn(communicationService, 'getFilteredPosts').mockImplementation(() => {});
+        });
+
+        afterEach(() => {
+            vi.useRealTimers();
+        });
+
+        it('should prefill the verdict form and load the posts of the case', async () => {
+            const setPageTypeSpy = vi.spyOn(communicationService, 'setPageType');
+            vi.spyOn(plagiarismCasesService, 'getPlagiarismCaseDetailForInstructor').mockReturnValue(
+                of({ body: { ...plagiarismCase, verdictMessage: 'Cite sources', verdictPointDeduction: 30 } }) as Observable<HttpResponse<PlagiarismCase>>,
+            );
+
+            component.ngOnInit();
+            await fixture.whenStable();
+
+            expect(plagiarismCasesService.getPlagiarismCaseDetailForInstructor).toHaveBeenCalledWith(1, 1);
+            expect(component.verdictMessage()).toBe('Cite sources');
+            expect(component.verdictPointDeduction()).toBe(30);
+            expect(setPageTypeSpy).toHaveBeenCalledWith(PageType.PLAGIARISM_CASE_INSTRUCTOR);
+            expect(communicationService.getFilteredPosts).toHaveBeenCalledWith({ plagiarismCaseId: 1 });
+            expect(component.createdPost().plagiarismCase).toEqual({ id: 1 });
+        });
+
+        it('should start with an empty verdict form when the case has no verdict details', async () => {
+            const setCourseSpy = vi.spyOn(communicationService, 'setCourse');
+            vi.spyOn(plagiarismCasesService, 'getPlagiarismCaseDetailForInstructor').mockReturnValue(
+                of({ body: { id: 1, student: { name: 'Test User' }, exercise: { id: 1, type: ExerciseType.TEXT } } }) as Observable<HttpResponse<PlagiarismCase>>,
+            );
+            component.verdictMessage.set('stale');
+            component.verdictPointDeduction.set(50);
+
+            component.ngOnInit();
+            await fixture.whenStable();
+
+            expect(component.verdictMessage()).toBe('');
+            expect(component.verdictPointDeduction()).toBe(0);
+            expect(setCourseSpy).toHaveBeenCalledWith({ id: 1, title: undefined });
+        });
+
+        it('should stop following the posts when destroyed', () => {
+            const postsSubject = new ReplaySubject<Post[]>(1);
+            vi.spyOn(communicationService, 'posts', 'get').mockReturnValue(postsSubject.asObservable());
+            component.ngOnInit();
+
+            component.ngOnDestroy();
+            postsSubject.next([{ id: 2, plagiarismCase: { id: 1 } }]);
+
+            expect(component.posts()).toBeUndefined();
+        });
+
+        it('should not consider the student notified while the posts are unknown', () => {
+            component.posts.set(undefined);
+
+            expect(component.isStudentNotified()).toBe(false);
+        });
+
+        it('should send the point deduction and take over the verdict details', () => {
+            prepareNotifiedCase();
+            const verdictDate = dayjs('2026-01-02');
+            saveVerdictSpy.mockReturnValue(
+                of({ body: { verdict: PlagiarismVerdict.POINT_DEDUCTION, verdictPointDeduction: 40, verdictBy: { name: 'Instructor' }, verdictDate } }) as Observable<
+                    HttpResponse<PlagiarismCaseVerdictResponse>
+                >,
+            );
+            component.verdictPointDeduction.set(40);
+
+            component.savePointDeductionVerdict();
+
+            expect(saveVerdictSpy).toHaveBeenCalledWith(4, 7, { verdict: PlagiarismVerdict.POINT_DEDUCTION, verdictPointDeduction: 40 });
+            expect(component.plagiarismCase()).toEqual({
+                id: 7,
+                verdict: PlagiarismVerdict.POINT_DEDUCTION,
+                verdictPointDeduction: 40,
+                verdictBy: { name: 'Instructor' },
+                verdictDate,
+            });
+        });
+
+        it('should send the warning message', () => {
+            prepareNotifiedCase();
+            saveVerdictSpy.mockReturnValue(
+                of({ body: { verdict: PlagiarismVerdict.WARNING, verdictMessage: 'Be careful' } }) as Observable<HttpResponse<PlagiarismCaseVerdictResponse>>,
+            );
+            component.verdictMessage.set('Be careful');
+
+            component.saveWarningVerdict();
+
+            expect(saveVerdictSpy).toHaveBeenCalledWith(4, 7, { verdict: PlagiarismVerdict.WARNING, verdictMessage: 'Be careful' });
+        });
+
+        it.each([
+            { verdict: PlagiarismVerdict.PLAGIARISM, save: (comp: PlagiarismCaseInstructorDetailViewComponent) => comp.saveVerdict() },
+            { verdict: PlagiarismVerdict.NO_PLAGIARISM, save: (comp: PlagiarismCaseInstructorDetailViewComponent) => comp.saveNoPlagiarismVerdict() },
+        ])('should send the $verdict verdict without further details', ({ verdict, save }) => {
+            prepareNotifiedCase();
+            saveVerdictSpy.mockReturnValue(of({ body: { verdict, verdictBy: { name: 'Instructor' } } }) as Observable<HttpResponse<PlagiarismCaseVerdictResponse>>);
+
+            save(component);
+
+            expect(saveVerdictSpy).toHaveBeenCalledWith(4, 7, { verdict });
+            expect(component.plagiarismCase()).toEqual({ id: 7, verdict, verdictBy: { name: 'Instructor' }, verdictDate: undefined });
+        });
+
+        it('should not add a notification post twice and force reloading the posts', () => {
+            component.plagiarismCaseId = 7;
+            component.posts.set([notifiedPost]);
+
+            component.onStudentNotified({ id: 5, plagiarismCase: { id: 1 } } as Post);
+
+            expect(component.posts()).toEqual([notifiedPost]);
+            expect(communicationService.getFilteredPosts).toHaveBeenCalledWith({ plagiarismCaseId: 7 }, true);
+        });
+
+        it('should append a new notification post to the existing posts', () => {
+            component.posts.set([notifiedPost]);
+            const newPost = { id: 6, plagiarismCase: { id: 1 } } as Post;
+
+            component.onStudentNotified(newPost);
+
+            expect(component.posts()).toEqual([notifiedPost, newPost]);
+        });
+
+        it('should prefill the notification with the code of conduct, the regulations and a response deadline in one week', () => {
+            vi.useFakeTimers({ toFake: ['Date'] });
+            vi.setSystemTime(new Date('2026-03-10T12:00:00'));
+            const instantSpy = vi.spyOn(TestBed.inject(TranslateService), 'instant');
+            component.plagiarismCase.set(plagiarismCase);
+
+            component.createEmptyPost();
+
+            expect(instantSpy).toHaveBeenCalledWith('artemisApp.plagiarism.plagiarismCases.notification.title', { exercise: 'Test Exercise' });
+            expect(instantSpy).toHaveBeenCalledWith('artemisApp.plagiarism.plagiarismCases.notification.body', {
+                student: 'Test User',
+                instructor: '',
+                exercise: 'Test Exercise',
+                inCourseOrExam: 'artemisApp.plagiarism.plagiarismCases.notification.inCourse',
+                courseOrExam: 'Test Course',
+                cocLink: '/public/documents/student-code-of-conduct.pdf',
+                apsoLink: '/public/documents/apso.pdf',
+                dueDate: '17.03.2026',
+            });
+        });
+
+        it('should create the notification post for the case with defaults for missing fields', () => {
+            const plagiarismPostService = TestBed.inject(PlagiarismPostService);
+            const createdPost = { id: 9 } as Post;
+            const createSpy = vi.spyOn(plagiarismPostService, 'createPlagiarismPost').mockReturnValue(of(createdPost));
+            component.courseId.set(4);
+            component.plagiarismCaseId = 7;
+            let result: Post | undefined;
+
+            component.createPlagiarismPost({} as Post).subscribe((post) => (result = post));
+
+            expect(createSpy).toHaveBeenCalledWith(4, { title: '', content: '', visibleForStudents: true, hasForwardedMessages: false, plagiarismCaseId: 7 });
+            expect(result).toBe(createdPost);
+        });
+
+        it('should create the notification post with the entered values', () => {
+            const createSpy = vi.spyOn(TestBed.inject(PlagiarismPostService), 'createPlagiarismPost').mockReturnValue(of({} as Post));
+            component.courseId.set(4);
+            component.plagiarismCaseId = 7;
+
+            component.createPlagiarismPost({ title: 'Title', content: 'Body', visibleForStudents: false, hasForwardedMessages: true } as Post);
+
+            expect(createSpy).toHaveBeenCalledWith(4, { title: 'Title', content: 'Body', visibleForStudents: false, hasForwardedMessages: true, plagiarismCaseId: 7 });
+        });
+
+        it('should print the case through the theme service', async () => {
+            const printSpy = vi.spyOn(TestBed.inject(ThemeService), 'print').mockResolvedValue();
+
+            await component.printPlagiarismCase();
+
+            expect(printSpy).toHaveBeenCalledOnce();
+        });
     });
 });

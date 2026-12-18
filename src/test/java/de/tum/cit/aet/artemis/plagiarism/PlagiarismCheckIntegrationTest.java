@@ -18,6 +18,8 @@ class PlagiarismCheckIntegrationTest extends AbstractSpringIntegrationIndependen
 
     private static final String TEXT_SUBMISSION = "Lorem ipsum dolor sit amet, consectetur adipiscing elit";
 
+    private static final int TEXT_SUBMISSION_WORDS = 8;
+
     @Autowired
     private PlagiarismUtilService plagiarismUtilService;
 
@@ -71,6 +73,46 @@ class PlagiarismCheckIntegrationTest extends AbstractSpringIntegrationIndependen
         finally {
             plagiarismCacheService.finishPlagiarismCheck(courseId);
         }
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "editor1", roles = "USER")
+    void testCheckPlagiarismForTextExercise_countsSubmissionsWithExactlyTheMinimumSize() throws Exception {
+        var exerciseId = plagiarismUtilService.createTextExerciseAndSimilarSubmissions(TEST_PREFIX, TEXT_SUBMISSION, submissionsAmount);
+
+        var options = plagiarismUtilService.getPlagiarismOptions(50, 0, TEXT_SUBMISSION_WORDS);
+        var result = request.get("/api/text/text-exercises/" + exerciseId + "/check-plagiarism", HttpStatus.OK, PlagiarismResultDTO.class, options);
+
+        verifyPlagiarismResult(result);
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "editor1", roles = "USER")
+    void testCheckPlagiarismForTextExercise_refusedWhenNoSubmissionHasTheMinimumSizeAndLeavesTheCourseFree() throws Exception {
+        var exerciseId = plagiarismUtilService.createTextExerciseAndSimilarSubmissions(TEST_PREFIX, TEXT_SUBMISSION, submissionsAmount);
+
+        var options = plagiarismUtilService.getPlagiarismOptions(50, 0, TEXT_SUBMISSION_WORDS + 1);
+        request.get("/api/text/text-exercises/" + exerciseId + "/check-plagiarism", HttpStatus.BAD_REQUEST, PlagiarismResultDTO.class, options);
+
+        assertCourseIsFree(exerciseId);
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "editor1", roles = "USER")
+    void testCheckPlagiarismForTextExercise_refusedWhenNoSubmissionHasTheMinimumScore() throws Exception {
+        // the submissions of the test have no result, so none of them reaches a minimum score above zero
+        var exerciseId = plagiarismUtilService.createTextExerciseAndSimilarSubmissions(TEST_PREFIX, TEXT_SUBMISSION, submissionsAmount);
+
+        var options = plagiarismUtilService.getPlagiarismOptions(50, 1, 0);
+        request.get("/api/text/text-exercises/" + exerciseId + "/check-plagiarism", HttpStatus.BAD_REQUEST, PlagiarismResultDTO.class, options);
+
+        assertCourseIsFree(exerciseId);
+    }
+
+    private void assertCourseIsFree(long exerciseId) {
+        var courseId = exerciseRepository.findByIdElseThrow(exerciseId).getCourseViaExerciseGroupOrCourseMember().getId();
+        assertThat(plagiarismCacheService.tryStartPlagiarismCheck(courseId)).as("a refused check must not keep the course claimed").isTrue();
+        plagiarismCacheService.finishPlagiarismCheck(courseId);
     }
 
     /***
