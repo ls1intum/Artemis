@@ -949,8 +949,7 @@ class TestRepositoryCheckoutTest {
         String pins = "ext {\n    aresVersion = '2.2.1'\n}\n";
         String gradle = pins + "\n".repeat((int) TestRepositoryFiles.MAX_SOURCE_SIZE - pins.length() - 1);
         FileUtils.writeStringToFile(root.resolve("build.gradle").toFile(), gradle, StandardCharsets.UTF_8);
-        FileUtils.writeStringToFile(root.resolve("pom.xml").toFile(), "<project><properties><ares.version>2.2.1</ares.version></properties></project>",
-                StandardCharsets.UTF_8);
+        FileUtils.writeStringToFile(root.resolve("pom.xml").toFile(), "<project><properties><ares.version>2.2.1</ares.version></properties></project>", StandardCharsets.UTF_8);
 
         assertThatExceptionOfType(TestRepositoryCheckout.SourceTooLargeException.class).isThrownBy(() -> TestRepositoryCheckout.writeAresVersion(root, "2.10.10"))
                 .satisfies(exception -> assertThat(exception.path()).isEqualTo("build.gradle"));
