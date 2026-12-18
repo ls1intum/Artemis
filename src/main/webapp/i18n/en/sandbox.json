@@ -26,6 +26,7 @@
                 "error": "The last Security Framework operation failed. Retry it to sync the security policy.",
                 "missingTestClasses": "These test classes are missing in the policy and are treated like student code: {{ classes }}. Adding them never removes an entry.",
                 "testClassListNotFound": "The list of test classes in the policy file {{ path }} could not be checked.",
+                "fixTestClassListFirst": "Adding the test classes writes to every policy file at once, so first fix the list of test classes in the files named here, then add them.",
                 "notRepairable": "Artemis cannot repair an invalid, too large or unreadable policy file automatically. Fix the file in the tests repository or deactivate the Security Framework.",
                 "repairable": "Artemis can repair a missing policy file automatically. Click Repair to restore it from the repository history, or to generate a default one if the history has none.",
                 "unsupported": "Artemis cannot manage the sandbox of this test setup automatically:"
@@ -71,16 +72,16 @@
             },
             "activateConfirmation": {
                 "header": "Activate the Security Framework?",
-                "message": "Activating adds one commit to the tests repository that creates the security policy. The template and solution builds then run again.",
+                "message": "Activating adds one commit to the tests repository that creates the default policy SecurityPolicy.yaml and switches the @Policy annotations on. The template and solution builds then run again.",
                 "switchedOn": "Switched on",
-                "restore": "Artemis restores the last policy from the repository history, or generates a default one. Afterwards, check that the template and solution builds still succeed.",
+                "restore": "Artemis restores the last SecurityPolicy.yaml from the repository history, or generates a default one. Other policy files stayed in the repository and are used again as they are. Afterwards, check that the template and solution builds still succeed.",
                 "confirm": "Activate"
             },
             "deactivateConfirmation": {
                 "header": "Deactivate the Security Framework?",
-                "message": "Deactivating adds one commit to the tests repository that deletes the security policy. The template and solution builds then run again.",
+                "message": "Deactivating adds one commit to the tests repository that deletes the default policy SecurityPolicy.yaml and switches every @Policy annotation off. Other policy files stay in the repository. The template and solution builds then run again.",
                 "switchedOff": "Switched off",
-                "reactivate": "Activating again restores the last policy from the repository history, or generates a default one.",
+                "reactivate": "Activating again restores the last SecurityPolicy.yaml from the repository history, or generates a default one, and uses the other policy files again as they are.",
                 "confirm": "Deactivate"
             },
             "upgradeConfirmation": {
@@ -90,6 +91,7 @@
                 "notes": "Check before switching"
             },
             "retry": "Retry",
+            "outcomeUnknown": "Artemis did not confirm the change, so it may or may not have been saved ({{ detail }}). Retry reads the current state of the tests repository; change it from there if needed.",
             "loadError": "Couldn't load the security status.",
             "versionsLoadError": "Couldn't load the Ares versions.",
             "latestSuffix": "(latest)",
