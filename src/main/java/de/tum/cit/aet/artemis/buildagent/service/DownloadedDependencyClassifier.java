@@ -38,13 +38,11 @@ public final class DownloadedDependencyClassifier {
     private static final Pattern PIP_PACKAGE = Pattern.compile(".*/(?:site|dist)-packages/([^/]+?)-(\\d[^/]*)\\.dist-info");
 
     /**
-     * What npm fetched. {@code node_modules} alone does not show a download, because {@code npm ci --prefer-offline} fills it from the npm cache of the image. Only content that
-     * was added to the cache was fetched.
+     * What npm fetched. {@code node_modules} alone does not show a download, because {@code npm ci --prefer-offline} fills it from the npm cache of the image, so the packages
+     * that were installed from the image and the ones that were fetched cannot be told apart there. The npm cache stores every fetched file as one content file below
+     * {@code content-v2/<algorithm>/<two characters>/<two characters>/}, named by its hash. The directories above it are not fetched content.
      */
-    private static final Pattern NPM_CACHE_CONTENT = Pattern.compile(".*/\\.npm/_cacache/content-v2/.+");
-
-    /** Only the packages directly in a {@code node_modules} directory, not what they contain. */
-    private static final Pattern NPM_PACKAGE = Pattern.compile("(?:(?!/node_modules/).)*/node_modules/(@[^/]+/[^/]+|[^/@.][^/]*)");
+    private static final Pattern NPM_CACHE_CONTENT_FILE = Pattern.compile(".*/\\.npm/_cacache/content-v2/[^/]+/[^/]+/[^/]+/[^/]+");
 
     private static final Pattern APT_PACKAGE = Pattern.compile("/var/lib/dpkg/info/([^/:]+)(?::[^/]+)?\\.list");
 
@@ -63,9 +61,8 @@ public final class DownloadedDependencyClassifier {
         for (DownloadKind kind : DownloadKind.values()) {
             found.put(kind, new TreeSet<>(Comparator.comparing((String name) -> !name.startsWith("de.tum.")).thenComparing(Comparator.naturalOrder())));
         }
-        boolean npmFetched = false;
+        int npmFetched = 0;
         for (String path : addedPaths) {
-            npmFetched |= NPM_CACHE_CONTENT.matcher(path).matches();
             Matcher matcher;
             if ((matcher = GRADLE_DISTRIBUTION.matcher(path)).matches()) {
                 found.get(DownloadKind.GRADLE_DISTRIBUTION).add("Gradle " + matcher.group(1));
@@ -79,23 +76,27 @@ public final class DownloadedDependencyClassifier {
             else if ((matcher = PIP_PACKAGE.matcher(path)).matches()) {
                 found.get(DownloadKind.PIP_PACKAGE).add(matcher.group(1) + " " + matcher.group(2));
             }
-            else if ((matcher = NPM_PACKAGE.matcher(path)).matches()) {
-                found.get(DownloadKind.NPM_PACKAGE).add(matcher.group(1));
+            else if (NPM_CACHE_CONTENT_FILE.matcher(path).matches()) {
+                npmFetched++;
             }
             else if ((matcher = APT_PACKAGE.matcher(path)).matches()) {
                 found.get(DownloadKind.APT_PACKAGE).add(matcher.group(1));
             }
         }
         List<DownloadGroupDTO> groups = new ArrayList<>();
-        if (!npmFetched) {
-            // The packages were installed from the cache of the image, nothing was downloaded
-            found.get(DownloadKind.NPM_PACKAGE).clear();
-        }
-        found.forEach((kind, names) -> {
-            if (!names.isEmpty()) {
+        for (var entry : found.entrySet()) {
+            DownloadKind kind = entry.getKey();
+            Set<String> names = entry.getValue();
+            if (kind == DownloadKind.NPM_PACKAGE) {
+                // The npm cache stores content by its hash, so the fetched packages can be counted but not named
+                if (npmFetched > 0) {
+                    groups.add(new DownloadGroupDTO(kind.name(), npmFetched, List.of()));
+                }
+            }
+            else if (!names.isEmpty()) {
                 groups.add(new DownloadGroupDTO(kind.name(), names.size(), names.stream().limit(MAX_EXAMPLES).toList()));
             }
-        });
+        }
         return groups;
     }
 }

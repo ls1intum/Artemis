@@ -3,6 +3,7 @@ package de.tum.cit.aet.artemis.localci.service;
 import static de.tum.cit.aet.artemis.core.config.Constants.PROFILE_LOCALCI;
 
 import java.time.Duration;
+import java.util.Locale;
 import java.util.stream.Collectors;
 
 import org.slf4j.Logger;
@@ -133,6 +134,10 @@ public class BuildDownloadWarningService {
      */
     static String describe(BuildDownloadsDTO downloads) {
         return downloads.groups().stream().filter(group -> DownloadKind.fromCode(group.kind()).isPresent()).map(group -> {
+            if (group.examples().isEmpty()) {
+                // The agent could count the dependencies but not name them, for example npm packages
+                return group.count() + " " + group.kind().toLowerCase(Locale.ROOT).replace('_', ' ') + (group.count() == 1 ? "" : "s");
+            }
             int omitted = group.count() - group.examples().size();
             return String.join(", ", group.examples()) + (omitted > 0 ? " (+" + omitted + ")" : "");
         }).collect(Collectors.joining("; "));

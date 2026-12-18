@@ -54,12 +54,21 @@ class DownloadedDependencyClassifierTest {
     }
 
     @Test
-    void namesNpmPackagesButNotWhatTheyContain() {
-        var groups = DownloadedDependencyClassifier.classify(List.of("/root/.npm/_cacache", "/root/.npm/_cacache/content-v2/sha512/3a/15/6cfd58", "/var/tmp/x/node_modules",
-                "/var/tmp/x/node_modules/.package-lock.json", "/var/tmp/x/node_modules/left-pad", "/var/tmp/x/node_modules/left-pad/index.js",
-                "/var/tmp/x/node_modules/@types/node", "/var/tmp/x/node_modules/@types", "/var/tmp/x/node_modules/left-pad/node_modules/inner"));
+    void countsTheNpmPackagesThatWereFetchedIntoTheCache() {
+        var groups = DownloadedDependencyClassifier.classify(List.of("/root/.npm/_cacache", "/root/.npm/_cacache/content-v2", "/root/.npm/_cacache/content-v2/sha512/3a",
+                "/root/.npm/_cacache/content-v2/sha512/3a/15", "/root/.npm/_cacache/content-v2/sha512/3a/15/6cfd58", "/root/.npm/_cacache/content-v2/sha512/b0/7e/91c2d4",
+                "/root/.npm/_cacache/index-v5/aa/bb/cc", "/var/tmp/x/node_modules", "/var/tmp/x/node_modules/left-pad"));
 
-        assertThat(groups).containsExactly(new DownloadGroupDTO("NPM_PACKAGE", 2, List.of("@types/node", "left-pad")));
+        assertThat(groups).containsExactly(new DownloadGroupDTO("NPM_PACKAGE", 2, List.of()));
+    }
+
+    @Test
+    void doesNotNameNpmPackagesWhenOnlySomeWereFetched() {
+        // node_modules holds the packages of the image and the fetched ones alike, so it cannot name what was downloaded
+        var groups = DownloadedDependencyClassifier.classify(List.of("/var/tmp/x/node_modules/from-image", "/var/tmp/x/node_modules/fetched", "/var/tmp/x/node_modules/@types/node",
+                "/root/.npm/_cacache/content-v2/sha512/3a/15/6cfd58"));
+
+        assertThat(groups).containsExactly(new DownloadGroupDTO("NPM_PACKAGE", 1, List.of()));
     }
 
     @Test
