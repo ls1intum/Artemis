@@ -496,6 +496,21 @@ describe('ToiletSignWindowComponent', () => {
         expect(text('toilet-sign-error')).toContain('You no longer have access. Ask an instructor.');
     });
 
+    it('should keep rejecting older boards after a refused refetch hid the sign', async () => {
+        await createComponent();
+        boardStream.next(boardOf(7, [groupOf('FREE', [7, 9]), groupOf('FREE', [11])]));
+        toiletApi.updateToiletSignStatus.mockReturnValue(throwError(() => new HttpErrorResponse({ status: 409, error: { errorKey: 'lockedByOtherRoom' } })));
+        toiletApi.getToiletSigns.mockReturnValue(throwError(() => new HttpErrorResponse({ status: 404 })));
+        query('toilet-sign-occupied').nativeElement.click();
+        fixture!.detectChanges();
+        expect(text('toilet-sign-error')).toContain('This room is not part of the exam.');
+
+        boardStream.next(boardOf(6, [groupOf('FREE', [7, 9]), groupOf('FREE', [11])]));
+        fixture!.detectChanges();
+
+        expect(text('toilet-sign-error')).toContain('This room is not part of the exam.');
+    });
+
     it('should leave the stale state when a pushed board arrives', async () => {
         await createComponent();
         toiletApi.getToiletSigns.mockReturnValue(throwError(() => new HttpErrorResponse({ status: 503 })));

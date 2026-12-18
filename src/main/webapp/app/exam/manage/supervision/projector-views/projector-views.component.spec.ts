@@ -477,6 +477,18 @@ describe('ProjectorViewsComponent', () => {
         expect(toiletCard()!.pending()).toBe(false);
     });
 
+    it('should keep rejecting older boards after a refused board request dropped the board', () => {
+        createPage();
+        boardStream.next(SYNCED_BOARD);
+        toiletApi.getToiletSigns.mockReturnValue(throwError(() => new HttpErrorResponse({ status: 403 })));
+        connectionState.next(new ConnectionState(true, true));
+        expect(page().toiletBoard()).toBeUndefined();
+
+        boardStream.next(FREE_BOARD);
+
+        expect(page().toiletBoard()).toBeUndefined();
+    });
+
     it('should drop a shown board when the board request is refused', () => {
         createPage();
         toiletApi.getToiletSigns.mockReturnValue(throwError(() => new HttpErrorResponse({ status: 403 })));
