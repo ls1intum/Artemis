@@ -18,6 +18,18 @@
             "masteryDescription": "Ein gewichteter Leistungsindex aus deinem Fortschritt, der Deine Entwicklung auf dem Weg zur Beherrschung der Kompetenz veranschaulicht.",
             "masteredStudents": "Studierende mit Kompetenz",
             "mastered": "Abgeschlossen",
+            "noMaterial": {
+                "title": "Kein Lernmaterial verfügbar",
+                "description": "Aufgaben und Vorlesungsinhalte erscheinen hier, sobald sie freigegeben sind.",
+                "progress": "Dein Fortschritt wird angezeigt, sobald Lernmaterial verfügbar ist."
+            },
+            "status": {
+                "all": "Alle",
+                "inProgress": "In Bearbeitung",
+                "notStarted": "Nicht begonnen",
+                "noMaterial": "Kein Material verfügbar"
+            },
+            "noCompetenciesWithStatus": "Keine Kompetenzen oder Voraussetzungen haben diesen Status.",
             "competencies": "Kompetenzen",
             "confidenceReasons": {
                 "NO_REASON": "Die Kompetenzbeherrschung entspricht in etwa dem Fortschritt",
@@ -150,7 +162,7 @@
             "competencyCard": {
                 "connectedLectureUnits": "Verbundene Vorlesungsinhalte",
                 "connectedLectureUnitsExplanation": "Die folgenden Vorlesungsinhalte sind mit der Kompetenz verbunden:",
-                "ringsTooltip": "Dein Weg zum Erwerb der Kompetenz. (Rot = Kompetenzbeherrschung, Grün = Fortschritt)",
+                "ringsTooltip": "Deine Beherrschung dieser Kompetenz. Der dunklere Teil des Rings markiert die Schwelle zur Beherrschung.",
                 "exerciseNote": "Bitte beachte, dass bei Aufgaben immer die letzte Einreichung berücksichtigt wird. Auch Einreichungen nach dem Fälligkeitsdatum. Das bedeutet, dass du z. B. deinen Fortschritt verbessern kannst, indem du ein Quiz beliebig oft erneut versuchst. Es ist daher normal, dass deine Bewertung hier von der Bewertung, welche du offiziell in einer Übung erreicht hast, abweichen kann.",
                 "delete": {
                     "question": "Willst du wirklich die Kompetenz <strong>{{ title }}</strong> löschen? Du kannst diese Aktion nicht rückgängig machen!",
@@ -333,6 +345,8 @@
         },
         "prerequisite": {
             "title": "Voraussetzungen",
+            "label": "Voraussetzung",
+            "mastered": "Voraussetzungen abgeschlossen",
             "created": "Voraussetzungen erstellt",
             "deleted": "Voraussetzungen gelöscht",
             "updated": "Voraussetzungen bearbeitet",

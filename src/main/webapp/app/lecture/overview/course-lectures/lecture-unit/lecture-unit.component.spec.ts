@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { LectureUnitComponent } from 'app/lecture/overview/course-lectures/lecture-unit/lecture-unit.component';
-import { LectureUnit } from 'app/lecture/shared/entities/lecture-unit/lectureUnit.model';
+import { LectureUnit, LectureUnitType } from 'app/lecture/shared/entities/lecture-unit/lectureUnit.model';
+import { TumAetUiTooltipDirective } from '@tumaet/ui-angular/tooltip';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { faVideo } from '@fortawesome/free-solid-svg-icons/faVideo';
 import { TranslateService } from '@ngx-translate/core';
@@ -68,6 +69,32 @@ describe('LectureUnitComponent', () => {
 
     it('should initialize', () => {
         expect(component).toBeTruthy();
+    });
+
+    it.each([
+        [LectureUnitType.TEXT, 'artemisApp.textUnit.tooltip'],
+        [LectureUnitType.ATTACHMENT_VIDEO, 'artemisApp.attachmentVideoUnit.tooltip'],
+        [LectureUnitType.ONLINE, 'artemisApp.onlineUnit.tooltip'],
+        [LectureUnitType.EXERCISE, ''],
+    ])('should name the type of a %s unit in the tooltip of its icon', (type, expectedTooltip) => {
+        fixture.componentRef.setInput('lectureUnit', { ...lectureUnit, type });
+        fixture.detectChanges();
+
+        const icon = fixture.debugElement.query(By.css(`[data-testid="lecture-unit-${lectureUnit.id}-icon"]`));
+        expect(icon.injector.get(TumAetUiTooltipDirective).content()).toBe(expectedTooltip);
+    });
+
+    it('should use the competency card style only in the competency variant', () => {
+        fixture.detectChanges();
+        const card = (): HTMLElement => fixture.nativeElement.querySelector('.lecture-unit-card');
+        expect(card().classList).not.toContain('lecture-unit-card--competency');
+
+        fixture.componentRef.setInput('variant', 'competency');
+        fixture.componentRef.setInput('relevanceWeight', 1);
+        fixture.detectChanges();
+
+        expect(card().classList).toContain('lecture-unit-card--competency');
+        expect(fixture.nativeElement.querySelector('[data-testid="competency-relevance-high"]')).not.toBeNull();
     });
 
     it('should keep the collapse button separate from the lecture toolbar', () => {

@@ -24,6 +24,9 @@ import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pip
 import { ArtemisTimeAgoPipe } from 'app/foundation/pipes/artemis-time-ago.pipe';
 import { ExerciseCategoriesComponent } from 'app/exercise/exercise-categories/exercise-categories.component';
 import { deepClone } from 'app/foundation/util/deep-clone.util';
+import { CompetencyRelevanceArrowsComponent } from 'app/atlas/shared/competency-relevance-arrows/competency-relevance-arrows.component';
+
+export type CourseExerciseRowVariant = 'default' | 'competency';
 
 @Component({
     selector: 'jhi-course-exercise-row',
@@ -41,6 +44,7 @@ import { deepClone } from 'app/foundation/util/deep-clone.util';
         ArtemisDatePipe,
         ArtemisTranslatePipe,
         ArtemisTimeAgoPipe,
+        CompetencyRelevanceArrowsComponent,
     ],
 })
 export class CourseExerciseRowComponent implements OnInit {
@@ -59,6 +63,14 @@ export class CourseExerciseRowComponent implements OnInit {
      * PresentationMode deactivates the interactivity of the component
      */
     readonly isPresentationMode = input(false);
+    /**
+     * Layout of the row. 'competency' is the card used on the student competency detail page; the content is the same.
+     */
+    readonly variant = input<CourseExerciseRowVariant>('default');
+    /**
+     * Weight of the link to the competency shown on the competency page, rendered as relevance arrows.
+     */
+    readonly relevanceWeight = input<number | undefined>(undefined);
 
     getIcon = getIcon;
     getIconTooltip = getIconTooltip;

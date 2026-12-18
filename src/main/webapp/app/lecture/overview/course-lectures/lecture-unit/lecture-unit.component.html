@@ -1,4 +1,4 @@
-<div class="lecture-unit-card min-w-0 flex-1 cursor-pointer">
+<div class="lecture-unit-card min-w-0 flex-1 cursor-pointer" [class.lecture-unit-card--competency]="variant() === 'competency'">
     <div class="lecture-unit-header @container flex px-4 m-0">
         <div class="flex w-full min-w-0 gap-2 p-0 justify-between items-center">
             <h5 class="m-0 flex min-w-0 flex-1">
@@ -13,13 +13,24 @@
                     [attr.aria-expanded]="!isCollapsed()"
                     class="lecture-unit-toggle-button min-w-0 flex-1 items-center justify-start border-0 p-0! text-left focus-visible:outline-2 focus-visible:outline-offset-2"
                 >
-                    <fa-icon class="me-3" size="lg" [icon]="icon()" />
+                    <fa-icon
+                        class="lecture-unit-icon me-3"
+                        size="lg"
+                        [icon]="icon()"
+                        [tumAetUiTooltip]="iconTooltip() | artemisTranslate"
+                        [attr.data-testid]="'lecture-unit-' + lectureUnit().id + '-icon'"
+                    />
                     <span
                         class="min-w-0 truncate text-sm font-medium leading-tight @md:text-base"
+                        [class.font-semibold]="variant() === 'competency'"
+                        [class.text-base]="variant() === 'competency'"
                         [attr.title]="lectureUnit().name"
                         [attr.data-testid]="'lecture-unit-' + lectureUnit().id + '-name'"
                         >{{ lectureUnit().name ?? '' }}</span
                     >
+                    @if (relevanceWeight() !== undefined) {
+                        <jhi-competency-relevance-arrows class="ms-2" [weight]="relevanceWeight()!" />
+                    }
                     @if (!isVisibleToStudents()) {
                         <tumaet-ui-tag
                             severity="warn"
