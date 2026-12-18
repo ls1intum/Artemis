@@ -61,10 +61,10 @@ public final class PolicySuggestionAnswers {
     /** The package of Ares itself: permitting it, or a package that contains it, lets the student code reach the API of the sandbox. */
     private static final String ARES_PACKAGE = "de.tum.cit.ase.ares";
 
-    /** Packages of the internals of the JDK and of reflection, through which the student code can get around the checks of the sandbox. */
     /** How a problem names a test class, e.g. {@code The test class de.example.SortingTest}. */
     private static final String TEST_CLASS = "The test class ";
 
+    /** Packages of the internals of the JDK and of reflection, through which the student code can get around the checks of the sandbox. */
     private static final List<String> INTERNAL_PACKAGES = List.of("sun", "com.sun", "jdk.internal", "java.lang.reflect", "java.lang.invoke");
 
     /**
