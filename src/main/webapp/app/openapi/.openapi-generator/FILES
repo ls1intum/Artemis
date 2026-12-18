@@ -298,8 +298,6 @@ model/quiz-point-statistics.ts
 model/quiz-question-bulk-refinement-request.ts
 model/quiz-question-bulk-refinement-response.ts
 model/quiz-question-create.ts
-model/quiz-question-filter-decision.ts
-model/quiz-question-filter-verdict.ts
 model/quiz-question-from-editor.ts
 model/quiz-question-generation-request.ts
 model/quiz-question-generation-response.ts

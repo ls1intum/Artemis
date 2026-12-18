@@ -190,18 +190,25 @@ artemis:
       # The pool sends lecture material to the presets below. Set both or neither; without them the pool is off.
       # generator-llm-preset: selfhosted   # Preset that generates pool questions.
       # judge-llm-preset: selfhosted       # Preset that judges generated questions.
-      # Questions requested per generation call; a cell larger than this is filled in several calls.
-      generation-batch-size: 8
+      # Questions requested per generation call. A lecture unit's questions of a type, its slides times the course's questions per slide,
+      # are rounded up to whole calls, and the unit is cut into one page range per call.
+      generation-batch-size: 10
       # A generation or filter claim older than this is treated as abandoned by a dead node and released at the next build.
       stale-claim-minutes: 30
       # Characters of a lecture unit's text (slide PDF, transcript or text unit) that a generation prompt receives at most.
       max-material-characters: 60000
       # When the overnight run over the courses that enabled overnight generation starts; a Spring cron expression on the node with the scheduling profile.
-      schedule-cron: "0 0 0 * * *"
-      # How long the overnight run lasts at most (1-23); afterwards it starts no further course and the running build stops after its current unit of work.
+      schedule-cron: "0 0 22 * * *"
+      # How long the overnight run lasts at most (1-23); afterwards it starts no further turn and the running builds stop after their current unit of work.
       schedule-window-hours: 7
-      # How long a running build holds its course's lease without a heartbeat before another node may build the course.
-      build-lease-minutes: 10
+      # How many courses the overnight run builds at the same time (1-8); each lane sends one model call at a time.
+      schedule-lanes: 2
+      # How many questions a course generates per turn before the next course in the queue gets a turn; a course with questions left then waits at the back.
+      schedule-questions-per-turn: 12
+      # How long the overnight run waits after the generator stopped answering, for example while the model server restarts, before it tries again.
+      schedule-generator-pause: PT5M
+      # How long a running build holds its course's lease without a heartbeat before another node may build the course; keep it longer than one model call.
+      build-lease-minutes: 20
   aiworker:
     enabled: false # Optional standalone coordination; Hyperion generation enables this automatically on eligible core nodes.
     # ids: [worker-1]
