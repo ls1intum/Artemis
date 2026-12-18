@@ -417,7 +417,7 @@ describe('ExerciseTableComponent', () => {
             expect(renderRows([expected, unavailable]).querySelector('[data-testid="programming-build-warning"]')).toBeNull();
         });
 
-        it('warns beside the exercise title about what the template and solution build downloaded, once and with what to change', () => {
+        it('warns beside the exercise title about what the template and solution build downloaded, once', () => {
             const buildDownloads = { dockerImage: 'image', megabytes: 178, kinds: ['GRADLE_DISTRIBUTION'], details: 'Gradle 9.8.1' };
             const programming = Object.assign(new ProgrammingExercise(undefined, undefined), {
                 id: 8,
@@ -431,8 +431,7 @@ describe('ExerciseTableComponent', () => {
             expect(warning?.closest('[data-testid="exercise-row-title"]')).not.toBeNull();
             const text = warning?.getAttribute('aria-label') ?? '';
             expect(text).toContain('status.buildDownloads');
-            expect(text).toContain('status.buildDownloadsRemedy.GRADLE_DISTRIBUTION');
-            expect(text.match(/status\.buildDownloads(?!Remedy)/g)).toHaveLength(1);
+            expect(text.match(/status\.buildDownloads/g)).toHaveLength(1);
         });
 
         it('drives the select-all header checkbox: dash on partial selection, tick on all', async () => {

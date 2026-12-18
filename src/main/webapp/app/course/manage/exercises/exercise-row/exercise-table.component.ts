@@ -327,10 +327,8 @@ export class ExerciseTableComponent {
         for (const participation of [programming.templateParticipation, programming.solutionParticipation]) {
             const downloads = programmingExerciseBuildDownloadsWarning(participation?.buildDownloads);
             if (downloads) {
-                warnings.push(
-                    this.translateService.instant(downloads.messageKey, downloads.messageParams),
-                    ...downloads.remedyKeys.map((key) => this.translateService.instant(key)),
-                );
+                // What to change is listed on the exercise details page, the tooltip stays short
+                warnings.push(this.translateService.instant(downloads.messageKey, downloads.messageParams));
             }
         }
         // The template and the solution build usually download the same, which is only said once

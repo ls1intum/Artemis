@@ -7,12 +7,16 @@ import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.HttpStatus;
+import org.springframework.security.test.context.support.WithMockUser;
 
 import tools.jackson.databind.json.JsonMapper;
 
+import de.tum.cit.aet.artemis.course.domain.Course;
 import de.tum.cit.aet.artemis.exercise.util.ExerciseUtilService;
 import de.tum.cit.aet.artemis.programming.domain.BuildDownloadsWarning;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
+import de.tum.cit.aet.artemis.programming.dto.ProgrammingExerciseListItemDTO;
 
 /**
  * The warning about what a template or solution build downloaded is written with a query that only touches its own column, and it has to come back as the instructor's
@@ -28,12 +32,14 @@ class BuildDownloadsWarningIntegrationTest extends AbstractProgrammingIntegratio
     @Autowired
     private JsonMapper jsonMapper;
 
+    private Course course;
+
     private ProgrammingExercise exercise;
 
     @BeforeEach
     void init() {
         userUtilService.addUsers(TEST_PREFIX, 1, 1, 1, 1);
-        var course = programmingExerciseUtilService.addEnrolledCourseWithOneProgrammingExercise(TEST_PREFIX);
+        course = programmingExerciseUtilService.addEnrolledCourseWithOneProgrammingExercise(TEST_PREFIX);
         exercise = ExerciseUtilService.getFirstExerciseWithType(course, ProgrammingExercise.class);
     }
 
@@ -64,5 +70,24 @@ class BuildDownloadsWarningIntegrationTest extends AbstractProgrammingIntegratio
 
         assertThat(solutionProgrammingExerciseParticipationRepository.findById(solutionId).orElseThrow().getBuildDownloads()).isEqualTo(WARNING);
         assertThat(templateProgrammingExerciseParticipationRepository.findById(templateId).orElseThrow().getBuildDownloads()).isNull();
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void showsTheWarningOfTheTemplateAndSolutionInTheExerciseListUntilItIsRemoved() throws Exception {
+        templateProgrammingExerciseParticipationRepository.updateBuildDownloads(exercise.getTemplateParticipation().getId(), WARNING);
+        solutionProgrammingExerciseParticipationRepository.updateBuildDownloads(exercise.getSolutionParticipation().getId(), WARNING);
+
+        var listed = request.getList("/api/programming/courses/" + course.getId() + "/programming-exercises", HttpStatus.OK, ProgrammingExerciseListItemDTO.class);
+
+        var item = listed.stream().filter(candidate -> candidate.id().equals(exercise.getId())).findFirst().orElseThrow();
+        assertThat(item.templateParticipation().buildDownloads()).isEqualTo(WARNING);
+        assertThat(item.solutionParticipation().buildDownloads()).isEqualTo(WARNING);
+
+        templateProgrammingExerciseParticipationRepository.updateBuildDownloads(exercise.getTemplateParticipation().getId(), null);
+
+        var afterwards = request.getList("/api/programming/courses/" + course.getId() + "/programming-exercises", HttpStatus.OK, ProgrammingExerciseListItemDTO.class);
+        assertThat(afterwards.getFirst().templateParticipation().buildDownloads()).isNull();
+        assertThat(afterwards.getFirst().solutionParticipation().buildDownloads()).isEqualTo(WARNING);
     }
 }
