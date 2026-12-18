@@ -11,7 +11,6 @@ import java.util.regex.Pattern;
 import jakarta.validation.Valid;
 
 import javax.crypto.KeyGenerator;
-import javax.crypto.SecretKey;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -86,7 +85,11 @@ public class PushNotificationResource {
     }
 
     /**
-     * API Endpoint which native clients use to register with their device token to enable push notification support
+     * API Endpoint which native clients use to register with their device token to enable push notification support.
+     * <p>
+     * Registering is idempotent per user and device token: a repeated registration (app launch, token refresh, a retry after a lost response) returns the key that is already
+     * stored instead of generating a new one. A new key on every call would make the key held by the device and the key held by the server diverge whenever a response is lost
+     * or two registrations overlap, and every notification encrypted with the server's key would then be undecryptable on the device.
      *
      * @param pushNotificationRegisterBody contains all information required to store the device token for a specific user
      * @return an DTO containing information about the encryption
@@ -94,8 +97,6 @@ public class PushNotificationResource {
     @PostMapping("register")
     @EnforceAtLeastStudent
     public ResponseEntity<PushNotificationRegisterDTO> register(@Valid @RequestBody PushNotificationRegisterBodyDTO pushNotificationRegisterBody) {
-        var newKey = aesKeyGenerator.generateKey();
-
         String token = getToken();
 
         Date expirationDate;
@@ -117,24 +118,30 @@ public class PushNotificationResource {
             throw new IllegalArgumentException("Version code is not valid");
         }
 
-        final var deviceConfiguration = getPushNotificationDeviceConfiguration(pushNotificationRegisterBody, expirationDate, newKey);
+        User user = userRepository.getUser();
+        final var deviceId = new PushNotificationDeviceConfigurationId(user, pushNotificationRegisterBody.token(), pushNotificationRegisterBody.deviceType());
+        final byte[] secretKey = pushNotificationDeviceConfigurationRepository.findById(deviceId).map(PushNotificationDeviceConfiguration::getSecretKey)
+                .orElseGet(() -> aesKeyGenerator.generateKey().getEncoded());
+
+        final var deviceConfiguration = getPushNotificationDeviceConfiguration(user, pushNotificationRegisterBody, expirationDate, secretKey);
         pushNotificationDeviceConfigurationRepository.save(deviceConfiguration);
 
-        var encodedKey = Base64.getEncoder().encodeToString(newKey.getEncoded());
+        // Return the key that is stored now: if a concurrent registration of the same device won the race, the client must get the winner's key
+        final byte[] storedKey = pushNotificationDeviceConfigurationRepository.findById(deviceId).map(PushNotificationDeviceConfiguration::getSecretKey).orElse(secretKey);
+        var encodedKey = Base64.getEncoder().encodeToString(storedKey);
 
         return ResponseEntity.ok(new PushNotificationRegisterDTO(encodedKey, Constants.PUSH_NOTIFICATION_ENCRYPTION_ALGORITHM));
     }
 
-    private PushNotificationDeviceConfiguration getPushNotificationDeviceConfiguration(PushNotificationRegisterBodyDTO pushNotificationRegisterBody, Date expirationDate,
-            SecretKey newKey) {
+    private PushNotificationDeviceConfiguration getPushNotificationDeviceConfiguration(User user, PushNotificationRegisterBodyDTO pushNotificationRegisterBody, Date expirationDate,
+            byte[] secretKey) {
         PushNotificationApiType apiType = pushNotificationRegisterBody.apiType() != null ? pushNotificationRegisterBody.apiType() : PushNotificationApiType.DEFAULT;
 
-        User user = userRepository.getUser();
         // Use getReferenceById to get a managed entity reference (required by Hibernate 7 for @IdClass entities)
         User managedUser = userRepository.getReferenceById(user.getId());
 
-        return new PushNotificationDeviceConfiguration(pushNotificationRegisterBody.token(), pushNotificationRegisterBody.deviceType(), expirationDate, newKey.getEncoded(),
-                managedUser, apiType, pushNotificationRegisterBody.versionCode());
+        return new PushNotificationDeviceConfiguration(pushNotificationRegisterBody.token(), pushNotificationRegisterBody.deviceType(), expirationDate, secretKey, managedUser,
+                apiType, pushNotificationRegisterBody.versionCode());
     }
 
     /**
