@@ -403,14 +403,19 @@ public class GenerationLiveSaveService {
      *
      * @param exerciseId protected exercise
      * @param exactToken current reservation token from the administrator inspection
-     * @return whether the matching reservation was removed
+     * @return whether the matching reservation was removed, which then counts as a release of the boundary, see {@link ExerciseSaveReleasedEvent}
      */
     public boolean recoverSlot(long exerciseId, String exactToken) {
         if (!enabled) {
             return false;
         }
         var current = reservations.get(String.valueOf(exerciseId));
-        return current != null && current.token().equals(exactToken) && reservations.remove(String.valueOf(exerciseId), current);
+        boolean recovered = current != null && current.token().equals(exactToken) && reservations.remove(String.valueOf(exerciseId), current);
+        if (recovered) {
+            // Like a writer that releases the boundary, so that the discovery of results that arrived while it was held is replayed.
+            eventPublisher.publishEvent(new ExerciseSaveReleasedEvent(exerciseId));
+        }
+        return recovered;
     }
 
     public record TestCaseSynchronization(String solutionCommit, String testsCommit, boolean running, boolean completed) implements java.io.Serializable {

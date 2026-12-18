@@ -15,6 +15,8 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
+import java.util.TreeSet;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 
 import org.jspecify.annotations.Nullable;
@@ -155,6 +157,21 @@ public final class PolicyAssignments {
 
     /**
      * @param javaSources the Java sources of the repository by their path relative to its root
+     * @return the policy files that an active annotation names, also the one of a class annotation that every test method overrides, which no entry shows
+     */
+    public static Set<String> namedPolicyPaths(Map<String, String> javaSources) {
+        Set<String> paths = new TreeSet<>();
+        read(javaSources).values().stream().filter(TestClass::active).forEach(testClass -> {
+            if (testClass.classPolicyPath() != null) {
+                paths.add(testClass.classPolicyPath());
+            }
+            paths.addAll(testClass.methodPolicyPaths().values());
+        });
+        return paths;
+    }
+
+    /**
+     * @param javaSources the Java sources of the repository by their path relative to its root
      * @return the tests that use each policy file, by the path of the file: a test class for all of its test cases, or {@code Class#method} for a single test
      *         case, sorted
      */
@@ -278,6 +295,31 @@ public final class PolicyAssignments {
         testClasses.forEach(testClass -> testClass.entries().forEach((entry, path) -> entries.computeIfAbsent(path, _ -> new ArrayList<>()).add(entry)));
         entries.values().forEach(list -> list.sort(String::compareTo));
         return entries;
+    }
+
+    /**
+     * @param entries   entries of a policy, see {@link PolicyAssignments}
+     * @param structure the test classes of the repository
+     * @return the test cases the entries name, each as {@code Class#method}, a class standing for its test cases and the test methods it inherits, or for
+     *         itself if it lists none, e.g. one whose tests all lie in nested classes
+     */
+    public static Set<String> testCasesOf(List<String> entries, SandboxTestStructureDTO structure) {
+        Map<String, SandboxTestStructureDTO.TestClassDTO> classes = structure.testClasses().stream()
+                .collect(Collectors.toMap(SandboxTestStructureDTO.TestClassDTO::qualifiedName, Function.identity()));
+        Set<String> testCases = new TreeSet<>();
+        for (String entry : entries) {
+            SandboxTestStructureDTO.TestClassDTO testClass = entry.indexOf(METHOD_SEPARATOR) < 0 ? classes.get(entry) : null;
+            // A class whose test cases are known stands for them only, so that it equals the same test cases listed one by one, as the save may write them.
+            if (testClass == null || testClass.testCases().isEmpty() && testClass.inheritedCases().isEmpty()) {
+                testCases.add(entry);
+            }
+            if (testClass != null) {
+                testClass.testCases().stream().filter(testCase -> !testClass.fixedCases().contains(testCase))
+                        .forEach(testCase -> testCases.add(entry + METHOD_SEPARATOR + testCase));
+                testClass.inheritedCases().forEach(testCase -> testCases.add(entry + METHOD_SEPARATOR + testCase));
+            }
+        }
+        return testCases;
     }
 
     /**
