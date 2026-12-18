@@ -12,10 +12,12 @@ class ExerciseStatementStyles {
     /** All statement views share a single sheet and any in-flight request. Retry transient failures on the next view. */
     load(): void {
         if ('adoptedStyleSheets' in this.document && 'CSSScopeRule' in window) {
-            this.loading ??= this.install().catch((error: unknown) => {
-                this.loading = undefined;
-                this.errors.handleError(new Error('Could not load the exercise statement stylesheet.', { cause: error }));
-            });
+            if (!this.loading) {
+                this.loading = this.install().catch((error: unknown) => {
+                    this.loading = undefined;
+                    this.errors.handleError(new Error('Could not load the exercise statement stylesheet.', { cause: error }));
+                });
+            }
         }
     }
 
