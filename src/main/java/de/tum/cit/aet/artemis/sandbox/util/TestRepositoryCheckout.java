@@ -178,6 +178,10 @@ public final class TestRepositoryCheckout {
             copiedUntil = pin.end();
         }
         updated.append(content, copiedUntil, content.length());
+        // A build file the readers do not read, because the longer version makes it too large, would let another build file decide the version afterwards.
+        if (updated.toString().getBytes(StandardCharsets.UTF_8).length > TestRepositoryFiles.MAX_SOURCE_SIZE) {
+            throw new SourceTooLargeException(buildTool.get() == BuildTool.GRADLE ? TestRepositoryFiles.GRADLE_BUILD_FILE : TestRepositoryFiles.MAVEN_BUILD_FILE);
+        }
         return writeIfChanged(buildFile, content, updated.toString());
     }
 

@@ -27,6 +27,8 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.time.Instant;
+import java.time.ZoneOffset;
 import java.time.ZonedDateTime;
 import java.util.Collection;
 import java.util.HashMap;
@@ -51,6 +53,7 @@ import org.eclipse.jgit.api.Git;
 import org.eclipse.jgit.api.Status;
 import org.eclipse.jgit.api.errors.TransportException;
 import org.eclipse.jgit.lib.ObjectId;
+import org.eclipse.jgit.lib.PersonIdent;
 import org.eclipse.jgit.revwalk.RevCommit;
 import org.eclipse.jgit.revwalk.RevWalk;
 import org.eclipse.jgit.storage.file.FileRepositoryBuilder;
@@ -1687,6 +1690,49 @@ class SandboxActivationServiceTest {
     }
 
     @Test
+    void aRetryResumesAChangeThatOthersPushedOnTopOfAlthoughItsPendingEntryIsGone() throws Exception {
+        ProgrammingExercise exercise = exercise(ProgrammingLanguage.JAVA);
+        doThrow(new VersionControlException("Build trigger failed")).when(localVCPushProcessingService).processNewPushWithoutVersion(anyString(), any(Repository.class), any());
+        assertThatExceptionOfType(InternalServerErrorAlertException.class).isThrownBy(() -> activationService.deactivate(exercise, user));
+        // Someone pushes on top of the change, whose processing fails as well, and the pending entry is lost with a restart of all nodes.
+        pushCheckoutChange(checkout -> FileUtils.writeStringToFile(checkout.resolve("README.md").toFile(), "An unrelated change\n", StandardCharsets.UTF_8));
+        String later = pushedHead();
+        distributedDataProvider.getExpiringMap("sandboxPendingProcessing", Duration.ofDays(7)).clear();
+
+        // Nothing built the change, so the retry processes the head, which contains it.
+        processingSchedulesTheBuilds();
+        activationService.deactivate(exercise, user);
+        verify(localVCPushProcessingService).processNewPushWithoutVersion(eq(later), any(Repository.class), eq(user));
+    }
+
+    @Test
+    void aRetryProcessesNothingOnceAPushSinceItsCheckoutWasProcessed() throws Exception {
+        ProgrammingExercise exercise = exercise(ProgrammingLanguage.JAVA);
+        doThrow(new VersionControlException("Build trigger failed")).when(localVCPushProcessingService).processNewPushWithoutVersion(anyString(), any(Repository.class), any());
+        assertThatExceptionOfType(InternalServerErrorAlertException.class).isThrownBy(() -> activationService.deactivate(exercise, user));
+        String sandboxCommit = pushedHead();
+        processingSchedulesTheBuilds();
+        // The retry checks out the repository; right after, someone pushes on top of it, and that push is processed, which builds the change as well.
+        when(programmingSubmissionRepository.existsResultForParticipationAndCommitHash(eq(SOLUTION_PARTICIPATION_ID), anyString()))
+                .thenAnswer(call -> !call.getArgument(1, String.class).equals(sandboxCommit));
+        AtomicBoolean pushed = new AtomicBoolean();
+        when(gitService.getLocalHeadHash(any(Repository.class))).thenAnswer(call -> {
+            String checkedOut = call.getArgument(0, Repository.class).resolve("HEAD").name();
+            if (!pushed.getAndSet(true)) {
+                pushCheckoutChange(checkout -> FileUtils.writeStringToFile(checkout.resolve("README.md").toFile(), "An unrelated change\n", StandardCharsets.UTF_8));
+            }
+            return checkedOut;
+        });
+
+        activationService.deactivate(exercise, user);
+        String later = pushedHead();
+
+        // The head of the server has a result, so neither the old nor the new head is processed again.
+        verify(localVCPushProcessingService, never()).processNewPushWithoutVersion(eq(later), any(Repository.class), any());
+        verify(localVCPushProcessingService, times(1)).processNewPushWithoutVersion(eq(sandboxCommit), any(Repository.class), any());
+    }
+
+    @Test
     void aRepeatedActionDoesNotProcessAnAlreadyProcessedChangeAgain() throws Exception {
         ProgrammingExercise exercise = exercise(ProgrammingLanguage.JAVA);
         activationService.deactivate(exercise, user);
@@ -1806,6 +1852,10 @@ class SandboxActivationServiceTest {
                 .matches(exception -> "sandboxProcessingFailed".equals(exception.getErrorKey()));
         String pushedHead = pushedHead();
         verify(localVCPushProcessingService, never()).processNewPushWithoutVersion(anyString(), any(Repository.class), any());
+        // The results are marked as outdated all the same, since the tests changed.
+        InOrder marked = inOrder(localVCPushProcessingService);
+        marked.verify(localVCPushProcessingService).markResultsOutdatedByTestsPush(any(Repository.class));
+        marked.verify(localVCPushProcessingService).createExerciseVersionOfPush(eq(pushedHead), any(Repository.class), eq(user));
 
         // Once the version can be created, the retry creates it and then starts the builds.
         clearInvocations(localVCPushProcessingService);
@@ -1938,6 +1988,33 @@ class SandboxActivationServiceTest {
         activationService.deactivate(exercise, user);
 
         verify(localVCPushProcessingService, times(1)).processNewPushWithoutVersion(anyString(), any(Repository.class), any());
+    }
+
+    @Test
+    void aWaitForTheQueueThatIsInterruptedDoesNotCountANeverQueuedJobAsQueued() throws Exception {
+        DistributedDataAccessService queue = mock(DistributedDataAccessService.class);
+        distributedDataAccess = Optional.of(queue);
+        activationService = createService("2.3.0", "2.2.1").activation();
+        ProgrammingExercise exercise = exercise(ProgrammingLanguage.JAVA);
+        // LocalCI saves the build job, but it never reaches the queue, and the wait for a job in the handoff between the queue and the jobs in processing is
+        // interrupted.
+        doAnswer(call -> savedButNotQueuedCommits.add(call.getArgument(0, String.class))).when(localVCPushProcessingService).processNewPushWithoutVersion(anyString(),
+                any(Repository.class), any());
+        when(queue.getQueuedJobsForParticipation(SOLUTION_PARTICIPATION_ID)).thenReturn(List.of());
+        when(queue.getProcessingJobsForParticipation(SOLUTION_PARTICIPATION_ID)).thenAnswer(_ -> {
+            Thread.currentThread().interrupt();
+            return List.of();
+        });
+
+        try {
+            // The builds were never queued, so the change stays unprocessed and a retry can start them.
+            assertThatExceptionOfType(InternalServerErrorAlertException.class).isThrownBy(() -> activationService.deactivate(exercise, user))
+                    .matches(exception -> "sandboxProcessingFailed".equals(exception.getErrorKey()));
+        }
+        finally {
+            // The interruption of this thread was only a means of the test.
+            Thread.interrupted();
+        }
     }
 
     @Test
@@ -2395,6 +2472,49 @@ class SandboxActivationServiceTest {
 
         assertThat(readPushed("test/de/example/SortingTest.java")).hasValueSatisfying(content -> assertThat(content).contains(SecurityPolicyTestAnnotations.INACTIVE_ANNOTATION));
         verifyNoInteractions(localVCPushProcessingService);
+    }
+
+    @Test
+    void theDeactivationOfTheExerciseBranchDecidesOverALaterOneOfAMergedBranch() throws Exception {
+        Path checkout = newDirectory("branches-");
+        String active = SecurityPolicyTestAnnotations.ACTIVE_ANNOTATION;
+        String inactive = SecurityPolicyTestAnnotations.INACTIVE_ANNOTATION;
+        try (Git git = Git.cloneRepository().setURI(remote.toUri().toString()).setDirectory(checkout.toFile()).call()) {
+            commitTestClasses(git, checkout, TEST_CLASS, SECOND_TEST_CLASS, "Add a second test class", 1);
+            git.checkout().setCreateBranch(true).setName("side").call();
+            git.checkout().setName("main").call();
+            // The exercise branch switches ClassTest off on purpose and is deactivated afterwards.
+            commitTestClasses(git, checkout, TEST_CLASS, SECOND_TEST_CLASS.replace(active, inactive), "Switch ClassTest off", 2);
+            commitTestClasses(git, checkout, TEST_CLASS.replace(active, inactive), SECOND_TEST_CLASS.replace(active, inactive),
+                    "Deactivate the Ares security policy\n\nSandbox-Action: deactivate\n", 3);
+            // The other branch made the opposite choice and was deactivated later; its merge keeps everything switched off.
+            git.checkout().setName("side").call();
+            commitTestClasses(git, checkout, TEST_CLASS.replace(active, inactive), SECOND_TEST_CLASS, "Switch SortingTest off", 4);
+            commitTestClasses(git, checkout, TEST_CLASS.replace(active, inactive), SECOND_TEST_CLASS.replace(active, inactive),
+                    "Deactivate the Ares security policy\n\nSandbox-Action: deactivate\n", 5);
+            git.checkout().setName("main").call();
+            assertThat(git.merge().include(git.getRepository().resolve("side")).setCommit(false).call().getMergeStatus().isSuccessful()).isTrue();
+            GitService.commit(git).setMessage("Merge the other branch").call();
+        }
+
+        try (Repository repository = new Repository(checkout.resolve(".git").toString(), null)) {
+            TestRepositoryFiles.AnnotationDecision states = SandboxActivationService.annotationStatesBeforeLastDeactivation(repository);
+            assertThat(states.isActive("de.example.SortingTest", null)).isTrue();
+            assertThat(states.isActive("de.example.ClassTest", null)).isFalse();
+        }
+    }
+
+    /**
+     * Commits both test classes at a fixed time, so that the order of the commits by time is known.
+     *
+     * @param minute the minute after the start of 2026 the commit was made at
+     */
+    private static void commitTestClasses(Git git, Path checkout, String sortingTest, String classTest, String message, int minute) throws Exception {
+        FileUtils.writeStringToFile(checkout.resolve("test/de/example/SortingTest.java").toFile(), sortingTest, StandardCharsets.UTF_8);
+        FileUtils.writeStringToFile(checkout.resolve("test/de/example/ClassTest.java").toFile(), classTest, StandardCharsets.UTF_8);
+        git.add().addFilepattern(".").call();
+        PersonIdent author = new PersonIdent("Instructor", "instructor@example.org", Instant.parse("2026-01-01T00:00:00Z").plusSeconds(60L * minute), ZoneOffset.UTC);
+        GitService.commit(git).setMessage(message).setAuthor(author).setCommitter(author).call();
     }
 
     @Test

@@ -385,24 +385,35 @@ final class BuildFileSyntax {
      */
     private static int mavenTextEnd(String pom, int from, int[] unclosed) {
         int index = from;
-        while (true) {
-            int open = pom.indexOf('<', index);
-            if (open < 0) {
-                return -1;
-            }
-            boolean cdata = pom.startsWith(MavenMarkup.CDATA_START, open);
-            if (!cdata && !pom.startsWith(MavenMarkup.COMMENT_START, open)) {
-                return open;
-            }
-            int kind = cdata ? 0 : 1;
-            int contentStart = open + (cdata ? MavenMarkup.CDATA_START.length() : MavenMarkup.COMMENT_START.length());
-            int close = contentStart >= unclosed[kind] ? -1 : pom.indexOf(cdata ? "]]>" : MavenMarkup.COMMENT_END, contentStart);
+        int open = pom.indexOf('<', index);
+        while (open >= 0 && (pom.startsWith(MavenMarkup.CDATA_START, open) || pom.startsWith(MavenMarkup.COMMENT_START, open))) {
+            int close = endOfSection(pom, open, unclosed);
             if (close < 0) {
-                unclosed[kind] = Math.min(unclosed[kind], contentStart);
                 return -1;
             }
-            index = close + 3;
+            index = close;
+            open = pom.indexOf('<', index);
         }
+        return open;
+    }
+
+    /**
+     * @param open     the offset of a CDATA section or a comment
+     * @param unclosed see {@link #mavenTextEnd}; updated here
+     * @return the offset after its end; -1 if it is not closed
+     */
+    private static int endOfSection(String pom, int open, int[] unclosed) {
+        boolean cdata = pom.startsWith(MavenMarkup.CDATA_START, open);
+        int kind = cdata ? 0 : 1;
+        String start = cdata ? MavenMarkup.CDATA_START : MavenMarkup.COMMENT_START;
+        String end = cdata ? "]]>" : MavenMarkup.COMMENT_END;
+        int contentStart = open + start.length();
+        int close = contentStart >= unclosed[kind] ? -1 : pom.indexOf(end, contentStart);
+        if (close < 0) {
+            unclosed[kind] = Math.min(unclosed[kind], contentStart);
+            return -1;
+        }
+        return close + end.length();
     }
 
     /** @return the text of a Maven element as Maven reads it: with the content of its CDATA sections and without its comments */

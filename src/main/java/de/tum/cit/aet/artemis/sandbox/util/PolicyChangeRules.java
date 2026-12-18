@@ -23,6 +23,7 @@ import de.tum.cit.aet.artemis.core.exception.ErrorConstants;
 import de.tum.cit.aet.artemis.sandbox.domain.PolicyFile;
 import de.tum.cit.aet.artemis.sandbox.domain.PolicyFileContent;
 import de.tum.cit.aet.artemis.sandbox.dto.SandboxPolicyChangeDTO;
+import de.tum.cit.aet.artemis.sandbox.dto.SandboxPolicyDocumentDTO;
 
 /**
  * The rules a change of the {@code SandboxPolicyService} has to follow: valid policy paths and documents, assignments that Ares can express with its
@@ -34,6 +35,9 @@ public final class PolicyChangeRules {
     static final String ENTITY_NAME = "sandbox";
 
     private static final Set<String> POLICY_FILE_EXTENSIONS = Set.of(".yaml", ".yml");
+
+    /** The parameter of a refusal that lists its problems. */
+    private static final String DETAILS_PARAMETER = "details";
 
     static final String THE_POLICY = "The policy ";
 
@@ -96,9 +100,24 @@ public final class PolicyChangeRules {
         }
         List<String> problems = PolicyDocuments.validate(policy.document());
         if (!problems.isEmpty()) {
-            throw refused(THE_POLICY + path + " is not valid: " + String.join(" ", problems), "sandboxPolicyInvalid", Map.of("path", path, "details", String.join(" ", problems)));
+            throw invalidPolicy(path, problems);
         }
         return path;
+    }
+
+    /**
+     * Refuses a permission entry that grants nothing and that the policy did not have before, see {@link PolicyDocuments#newEntriesWithoutPermission}.
+     *
+     * @param path            the validated path of the policy
+     * @param document        the policy as the change writes it
+     * @param previousContent the content of the policy before the change; null for a new one or one that cannot be read
+     */
+    public static void requireNoNewEntriesWithoutPermission(String path, SandboxPolicyDocumentDTO document, @Nullable String previousContent) {
+        SandboxPolicyDocumentDTO previous = previousContent == null ? null : PolicyDocuments.parse(path, previousContent, null).document();
+        List<String> problems = PolicyDocuments.newEntriesWithoutPermission(document, previous);
+        if (!problems.isEmpty()) {
+            throw invalidPolicy(path, problems);
+        }
     }
 
     /**
@@ -168,6 +187,12 @@ public final class PolicyChangeRules {
     static BadRequestAlertException aresPackageShadowed(String testClass) {
         return refused("The test cases of " + testClass + " cannot get policies of their own, because a type named de shadows the package of the Ares @Policy"
                 + " annotation that they would get. Rename that type first.", "sandboxPolicyAresPackageShadowed", Map.of(TEST_CLASS, testClass));
+    }
+
+    /** @return the refusal of a policy whose content is not valid, naming the problems */
+    private static BadRequestAlertException invalidPolicy(String path, List<String> problems) {
+        String details = String.join(" ", problems);
+        return refused(THE_POLICY + path + " is not valid: " + details, "sandboxPolicyInvalid", Map.of("path", path, DETAILS_PARAMETER, details));
     }
 
     public static BadRequestAlertException fileExists(String path) {
@@ -391,7 +416,7 @@ public final class PolicyChangeRules {
 
     public static BadRequestAlertException versionIncompatible(@Nullable String frameworkVersion, List<String> problems) {
         return refused("The pinned Ares version " + frameworkVersion + " does not accept the policy: " + String.join("; ", problems), "sandboxPolicyVersionIncompatible",
-                Map.of("version", Objects.requireNonNullElse(frameworkVersion, ""), "details", String.join("; ", problems)));
+                Map.of("version", Objects.requireNonNullElse(frameworkVersion, ""), DETAILS_PARAMETER, String.join("; ", problems)));
     }
 
     /**
