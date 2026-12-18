@@ -12,7 +12,9 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicLong;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -764,6 +766,57 @@ class SystemHealthServiceTest {
 
         var stored = JsonObjectMapper.get().readValue(snapshotMap().get(SystemHealthService.SNAPSHOT_KEY), SystemHealthService.StoredSnapshot.class);
         assertThat(stored.checkedAtEpochMs()).isEqualTo(NOW.toEpochMilli());
+    }
+
+    @Test
+    void aSnapshotThatWasRejectedForItsTimeDoesNotSuppressTheResultOfASlowCheck() throws Exception {
+        registry.registerContributor("athena", (HealthIndicator) () -> {
+            try {
+                Thread.sleep(800);
+            }
+            catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+            return Health.status(ConnectorHealth.DEGRADED).build();
+        });
+        // 5.6 s ahead of the request is too far. While the check runs, it comes within the tolerance of the time of the answer, which must not make it count again.
+        storeSnapshot(NOW.plusMillis(5600), dto("athena", "UP"));
+
+        service.getOverview(NOW, true);
+
+        var stored = JsonObjectMapper.get().readValue(snapshotMap().get(SystemHealthService.SNAPSHOT_KEY), SystemHealthService.StoredSnapshot.class);
+        assertThat(stored.checkedAtEpochMs()).isEqualTo(NOW.toEpochMilli());
+    }
+
+    @Test
+    void theHistoryOfTheCurrentMinuteIsReadWhileTheSnapshotIsWritten() {
+        DistributedDataProvider provider = mock(DistributedDataProvider.class);
+        DistributedMap<Long, String> hangingMap = mock();
+        when(provider.<Long, String>getExpiringMap(anyString(), any())).thenReturn(hangingMap);
+        AtomicLong writeStarted = new AtomicLong();
+        AtomicLong currentMinuteReadStarted = new AtomicLong();
+        doAnswer(invocation -> {
+            writeStarted.set(System.nanoTime());
+            Thread.sleep(Duration.ofSeconds(20));
+            return null;
+        }).when(hangingMap).put(any(), any());
+        when(hangingMap.getAll(any())).thenAnswer(invocation -> {
+            Set<Long> slots = invocation.getArgument(0);
+            if (slots.size() == 1) {
+                currentMinuteReadStarted.set(System.nanoTime());
+                Thread.sleep(Duration.ofSeconds(20));
+            }
+            return Map.of();
+        });
+        var withHangingStore = new SystemHealthService(registry, provider, JsonObjectMapper.get(), Duration.ofSeconds(1));
+        register("athena", Health.up().build());
+
+        withHangingStore.getOverview(NOW, true);
+
+        // Started one after the other, the second would wait for the end of the first
+        assertThat(currentMinuteReadStarted.get()).isNotZero();
+        assertThat(Duration.ofNanos(currentMinuteReadStarted.get() - writeStarted.get())).isLessThan(Duration.ofMillis(500));
+        withHangingStore.shutdown();
     }
 
     @Test
