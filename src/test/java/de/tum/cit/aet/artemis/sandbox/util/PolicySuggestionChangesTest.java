@@ -16,6 +16,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import de.tum.cit.aet.artemis.sandbox.domain.BuildFiles;
+import de.tum.cit.aet.artemis.sandbox.domain.BuildTool;
 import de.tum.cit.aet.artemis.sandbox.domain.PolicySuggestionAnswer;
 import de.tum.cit.aet.artemis.sandbox.domain.PolicySuggestionAnswer.CommandAccess;
 import de.tum.cit.aet.artemis.sandbox.domain.PolicySuggestionAnswer.FileAccess;
@@ -137,7 +138,7 @@ class PolicySuggestionChangesTest {
                 policies.add(new SandboxPoliciesDTO.PolicyDTO(path, content, parsed.document(), parsed.reason(), parsed.errorLine(), assignedTests.getOrDefault(path, List.of())));
             }
         });
-        SandboxPolicyDocumentDTO template = PolicyDocuments.newPolicyTemplate(new BuildFiles(files.get("build.gradle"), null), "de.example").orElse(null);
+        SandboxPolicyDocumentDTO template = PolicyDocuments.newPolicyTemplate(new BuildFiles(files.get("build.gradle"), files.get("pom.xml")), "de.example").orElse(null);
         return new SandboxPoliciesDTO("0123456789abcdef0123456789abcdef01234567",
                 new SandboxPoliciesDTO.CommitDTO("0123456789abcdef0123456789abcdef01234567", "Ada", ZonedDateTime.now()), "2.2.1", false, policies, template);
     }
@@ -333,6 +334,41 @@ class PolicySuggestionChangesTest {
         // first and second would get policies of their own, which would leave the class annotation, and with it the group, without a policy.
         assertThat(built.change()).isNull();
         assertThat(built.problems()).singleElement().asString().contains(groupedTest, "nested classes");
+    }
+
+    @Test
+    void refusesToMoveAClassWithTestsInNestedGroupsWhoseTestMethodsAllOverrideItsPolicy() {
+        String groupedTest = "de.example.GroupedTest";
+        files.put("build.gradle", BUILD_FILE);
+        // The class annotation gives SecurityPolicy.yaml to the group; both test methods use Other.yaml, which SortingTest uses as well.
+        files.put(POLICY_PATH, policy(groupedTest));
+        files.put("Other.yaml", policy(SORTING_TEST, groupedTest));
+        files.put(SORTING_SOURCE, testClass("SortingTest", "Other.yaml", testMethod("sorts")));
+        files.put("test/de/example/GroupedTest.java", groupedTestClass(POLICY_PATH, property("first", "Other.yaml") + property("second", "Other.yaml")));
+
+        PolicySuggestionChanges.Built built = build(needs(groupedTest + "#first", READ_INPUT));
+
+        // Moving the class as a whole to a copy of Other.yaml would give the group that policy instead of the one of the annotation, which no entry shows.
+        assertThat(built.change()).isNull();
+        assertThat(built.problems()).singleElement().asString().contains(groupedTest, "nested classes", "unknown");
+    }
+
+    @Test
+    void namesTheBuildToolOfTheRepositoryInAPolicySplitOffFromOneThatNamesAnotherOne() {
+        // The exercise moved from Gradle to Maven and kept its policy, which still names Gradle, with the instrumentation instead of AspectJ.
+        files.put("pom.xml", "<project><properties><ares.version>2.2.1</ares.version></properties></project>");
+        files.put(POLICY_PATH, policy(SORTING_TEST).replace("JAVA_USING_GRADLE_ARCHUNIT_AND_ASPECTJ", "JAVA_USING_GRADLE_ARCHUNIT_AND_INSTRUMENTATION"));
+        files.put(SORTING_SOURCE, testClass("SortingTest", POLICY_PATH, testMethod("sorts") + testMethod("sortsManyElements")));
+
+        PolicySuggestionChanges.Built built = build(needs(SORTING_TEST + "#sorts", READ_INPUT));
+
+        assertThat(built.problems()).isEmpty();
+        // The new policy names Maven with the same analysis and enforcement; the one that stays keeps its configuration.
+        assertThat(built.change().policies()).filteredOn(policy -> policy.previousPolicyPath() == null).singleElement()
+                .satisfies(policy -> assertThat(policy.document().languageConfiguration()).isEqualTo("JAVA_USING_MAVEN_ARCHUNIT_AND_INSTRUMENTATION"));
+        assertThat(built.change().policies()).filteredOn(policy -> POLICY_PATH.equals(policy.previousPolicyPath()))
+                .allSatisfy(policy -> assertThat(policy.document().languageConfiguration()).isEqualTo("JAVA_USING_GRADLE_ARCHUNIT_AND_INSTRUMENTATION"));
+        PolicyChanges.requireMatchingBuildTool("SecurityPolicy2.yaml", "JAVA_USING_MAVEN_ARCHUNIT_AND_INSTRUMENTATION", null, BuildTool.MAVEN);
     }
 
     @Test
