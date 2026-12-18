@@ -40,7 +40,7 @@ public interface PlagiarismSubmissionRepository extends ArtemisJpaRepository<Pla
     /**
      * The commit hashes that were compared for a participation of the exercise, newest comparison first.
      * Only programming comparisons carry a hash, and their compared ids are participation ids.
-     * Only comparisons whose submission of the given student belongs to a plagiarism case are considered: the student may only see the
+     * Only confirmed comparisons whose submission of the given student belongs to a plagiarism case are considered: the student may only see the
      * state that was compared in their own case, not a state of another comparison, e.g. of a later check that kept the earlier one as evidence.
      *
      * @param exerciseId             the exercise the comparison belongs to
@@ -67,6 +67,7 @@ public interface PlagiarismSubmissionRepository extends ArtemisJpaRepository<Pla
                         AND ownSubmission.studentLogin = :studentLogin
                         AND ownSubmission.plagiarismCase IS NOT NULL
                 )
+                AND comparison.status = de.tum.cit.aet.artemis.plagiarism.domain.PlagiarismStatus.CONFIRMED
             ORDER BY submission.id DESC
             """)
     List<String> findComparedCommitHashes(@Param("exerciseId") long exerciseId, @Param("participationId") long participationId, @Param("studentLogin") String studentLogin,
@@ -98,6 +99,7 @@ public interface PlagiarismSubmissionRepository extends ArtemisJpaRepository<Pla
                         AND ownSubmission.studentLogin = :studentLogin
                         AND ownSubmission.plagiarismCase IS NOT NULL
                 )
+                AND comparison.status = de.tum.cit.aet.artemis.plagiarism.domain.PlagiarismStatus.CONFIRMED
             ORDER BY result.createdDate DESC, submission.id DESC
             """)
     List<Instant> findComparisonCreatedDates(@Param("exerciseId") long exerciseId, @Param("participationId") long participationId, @Param("studentLogin") String studentLogin,

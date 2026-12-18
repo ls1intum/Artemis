@@ -70,7 +70,7 @@ public class PlagiarismCaseService {
      * @param plagiarismVerdictDTO the verdict to be saved
      * @return the plagiarism case with the verdict
      * @throws BadRequestAlertException if the student was not notified about the case
-     * @throws ConflictException        if the case already has a different verdict
+     * @throws ConflictException        if the case already has a different verdict, or no confirmed comparison as evidence, e.g. because a new plagiarism check removed it
      */
     public PlagiarismCase updatePlagiarismCaseVerdict(long plagiarismCaseId, PlagiarismVerdictDTO plagiarismVerdictDTO) {
         PlagiarismCase plagiarismCase = plagiarismCaseRepository.findByIdElseThrow(plagiarismCaseId);
@@ -84,6 +84,9 @@ public class PlagiarismCaseService {
         if (updatedCases == 0) {
             PlagiarismCase currentPlagiarismCase = plagiarismCaseRepository.findByIdElseThrow(plagiarismCaseId);
             if (currentPlagiarismCase.getVerdict() == null) {
+                if (currentPlagiarismCase.getPost() != null) {
+                    throw new ConflictException("The plagiarism case contains no confirmed comparison that a verdict could be based on", ENTITY_NAME, "caseWithoutComparison");
+                }
                 throw new BadRequestAlertException("The student has to be notified before a verdict can be determined", ENTITY_NAME, "studentNotNotified");
             }
             // Earlier versions kept the message and the percentage of a former verdict, so only those that belong to the verdict are compared
@@ -219,11 +222,27 @@ public class PlagiarismCaseService {
      * @throws ConflictException if the case of either student has a verdict
      */
     public void denyComparisonAndRemoveSubmissionsFromCases(long plagiarismComparisonId) {
-        var plagiarismComparison = plagiarismComparisonRepository.findByIdWithSubmissionsStudentsElseThrow(plagiarismComparisonId);
-        var plagiarismSubmissionIds = List.of(plagiarismComparison.getSubmissionAElseThrow().getId(), plagiarismComparison.getSubmissionBElseThrow().getId());
-        if (!plagiarismCaseRepository.denyPlagiarismComparisonIfCasesHaveNoVerdict(plagiarismComparisonId, plagiarismSubmissionIds)) {
+        if (!plagiarismCaseRepository.denyPlagiarismComparisonIfCasesHaveNoVerdict(plagiarismComparisonId, findPlagiarismSubmissionIds(plagiarismComparisonId))) {
             throw new ConflictException("The comparison belongs to a plagiarism case with a verdict", ENTITY_NAME, "comparisonOfCaseWithVerdict");
         }
+    }
+
+    /**
+     * Resets the status of the plagiarism comparison to none, unless the case of either student has a verdict, because the comparison is the evidence
+     * for the verdict, which cannot be reverted.
+     *
+     * @param plagiarismComparisonId the ID of the plagiarism comparison
+     * @throws ConflictException if the case of either student has a verdict
+     */
+    public void resetComparisonStatus(long plagiarismComparisonId) {
+        if (!plagiarismCaseRepository.resetPlagiarismComparisonStatusIfCasesHaveNoVerdict(plagiarismComparisonId, findPlagiarismSubmissionIds(plagiarismComparisonId))) {
+            throw new ConflictException("The comparison belongs to a plagiarism case with a verdict", ENTITY_NAME, "comparisonOfCaseWithVerdict");
+        }
+    }
+
+    private List<Long> findPlagiarismSubmissionIds(long plagiarismComparisonId) {
+        var plagiarismComparison = plagiarismComparisonRepository.findByIdWithSubmissionsStudentsElseThrow(plagiarismComparisonId);
+        return List.of(plagiarismComparison.getSubmissionAElseThrow().getId(), plagiarismComparison.getSubmissionBElseThrow().getId());
     }
 
     /**

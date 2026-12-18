@@ -58,8 +58,10 @@ import de.tum.cit.aet.artemis.plagiarism.domain.PlagiarismCase;
 import de.tum.cit.aet.artemis.plagiarism.domain.PlagiarismComparison;
 import de.tum.cit.aet.artemis.plagiarism.domain.PlagiarismResult;
 import de.tum.cit.aet.artemis.plagiarism.domain.PlagiarismStatus;
+import de.tum.cit.aet.artemis.plagiarism.domain.PlagiarismSubmission;
 import de.tum.cit.aet.artemis.plagiarism.domain.PlagiarismVerdict;
 import de.tum.cit.aet.artemis.plagiarism.repository.PlagiarismCaseRepository;
+import de.tum.cit.aet.artemis.plagiarism.repository.PlagiarismComparisonRepository;
 import de.tum.cit.aet.artemis.plagiarism.repository.PlagiarismResultRepository;
 import de.tum.cit.aet.artemis.plagiarism.service.ContinuousPlagiarismControlService;
 import de.tum.cit.aet.artemis.shared.base.AbstractSpringIntegrationIndependentTest;
@@ -127,6 +129,9 @@ class ContinuousPlagiarismControlIntegrationTest extends AbstractSpringIntegrati
 
     @Autowired
     private PlagiarismResultRepository plagiarismResultRepository;
+
+    @Autowired
+    private PlagiarismComparisonRepository plagiarismComparisonRepository;
 
     @Autowired
     private PostTestRepository postRepository;
@@ -362,11 +367,13 @@ class ContinuousPlagiarismControlIntegrationTest extends AbstractSpringIntegrati
     }
 
     /**
-     * The verdict is set while the clean-up is about to delete the case: the clean-up waits for the verdict and keeps the case.
+     * The verdict is set while a newer check is about to remove the comparison from the case and delete it: the clean-up waits for the verdict and keeps
+     * the comparison and the case.
      */
     @Test
     void shouldKeepACaseWhoseVerdictIsSetWhileItIsCleanedUp() throws Exception {
         var plagiarismCase = createStaleCaseWithNotification();
+        long earlierResultId = addToAComparisonOfAnEarlierResult(plagiarismCase);
         var verdictHeld = new CountDownLatch(1);
         var releaseVerdict = new CountDownLatch(1);
         var transaction = new TransactionTemplate(transactionManager);
@@ -378,7 +385,11 @@ class ContinuousPlagiarismControlIntegrationTest extends AbstractSpringIntegrati
             return updated;
         }), executor);
         assertThat(verdictHeld.await(10, TimeUnit.SECONDS)).isTrue();
-        var cleanUp = startContended(() -> plagiarismCaseRepository.deleteIfWithoutSubmissionsAndVerdict(plagiarismCase.getId()));
+        var cleanUp = startContended(() -> transaction.execute(status -> {
+            plagiarismCaseRepository.findByIdForUpdate(plagiarismCase.getId());
+            plagiarismComparisonRepository.removeSubmissionsOfPlagiarismResultFromCasesWithoutVerdict(earlierResultId);
+            return plagiarismCaseRepository.deleteIfWithoutSubmissionsAndVerdict(plagiarismCase.getId());
+        }));
 
         await().during(Duration.ofSeconds(1)).atMost(Duration.ofSeconds(5)).until(() -> !cleanUp.isDone());
         releaseVerdict.countDown();
@@ -386,15 +397,18 @@ class ContinuousPlagiarismControlIntegrationTest extends AbstractSpringIntegrati
         assertThat(verdict.get(10, TimeUnit.SECONDS)).isOne();
         assertThat(cleanUp.get(10, TimeUnit.SECONDS)).isFalse();
         assertThat(plagiarismCaseRepository.findByIdElseThrow(plagiarismCase.getId()).getVerdict()).isEqualTo(PlagiarismVerdict.PLAGIARISM);
+        assertThat(plagiarismCaseRepository.findByIdWithPlagiarismSubmissionsElseThrow(plagiarismCase.getId()).getPlagiarismSubmissions())
+                .as("the comparison stays the evidence of the verdict").hasSize(1);
         assertThat(postRepository.findPostsByPlagiarismCaseId(plagiarismCase.getId())).hasSize(1);
     }
 
     /**
-     * The clean-up holds the case when the verdict is set: the verdict waits for the deletion and then finds no case.
+     * A newer check holds the case while it removes the comparison and deletes the case when the verdict is set: the verdict waits and then finds no case.
      */
     @Test
     void shouldNotSetAVerdictOnACaseThatIsCleanedUpAtTheSameTime() throws Exception {
         var plagiarismCase = createStaleCaseWithNotification();
+        long earlierResultId = addToAComparisonOfAnEarlierResult(plagiarismCase);
         var post = postRepository.findPostsByPlagiarismCaseId(plagiarismCase.getId()).getFirst();
         var cleanUpHeld = new CountDownLatch(1);
         var releaseCleanUp = new CountDownLatch(1);
@@ -402,6 +416,7 @@ class ContinuousPlagiarismControlIntegrationTest extends AbstractSpringIntegrati
 
         var cleanUp = CompletableFuture.supplyAsync(() -> transaction.execute(status -> {
             plagiarismCaseRepository.findByIdForUpdate(plagiarismCase.getId());
+            plagiarismComparisonRepository.removeSubmissionsOfPlagiarismResultFromCasesWithoutVerdict(earlierResultId);
             cleanUpHeld.countDown();
             awaitLatch(releaseCleanUp);
             return plagiarismCaseRepository.deleteIfWithoutSubmissionsAndVerdict(plagiarismCase.getId());
@@ -424,6 +439,7 @@ class ContinuousPlagiarismControlIntegrationTest extends AbstractSpringIntegrati
     @Test
     void shouldKeepTheNotificationWhenTheVerdictIsSetWhileItIsDeleted() throws Exception {
         var plagiarismCase = createStaleCaseWithNotification();
+        addToAComparisonOfAnEarlierResult(plagiarismCase);
         var post = postRepository.findPostsByPlagiarismCaseId(plagiarismCase.getId()).getFirst();
         var verdictHeld = new CountDownLatch(1);
         var releaseVerdict = new CountDownLatch(1);
@@ -452,6 +468,7 @@ class ContinuousPlagiarismControlIntegrationTest extends AbstractSpringIntegrati
     @Test
     void shouldNotSetAVerdictWhenTheNotificationIsDeletedAtTheSameTime() throws Exception {
         var plagiarismCase = createStaleCaseWithNotification();
+        addToAComparisonOfAnEarlierResult(plagiarismCase);
         var post = postRepository.findPostsByPlagiarismCaseId(plagiarismCase.getId()).getFirst();
         var deletionHeld = new CountDownLatch(1);
         var releaseDeletion = new CountDownLatch(1);
@@ -560,6 +577,33 @@ class ContinuousPlagiarismControlIntegrationTest extends AbstractSpringIntegrati
         submission.setSubmissionDate(submissionDate);
         submission.setParticipation(participation);
         submissionRepository.save(submission);
+    }
+
+    /**
+     * Adds a comparison of an earlier plagiarism result to the case, as evidence that a verdict can be based on.
+     *
+     * @return the id of the earlier result
+     */
+    private long addToAComparisonOfAnEarlierResult(PlagiarismCase plagiarismCase) {
+        var result = new PlagiarismResult();
+        result.setExercise(plagiarismCase.getExercise());
+        result.setSimilarityDistribution(new int[] { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 });
+        result.setDuration(4);
+        result = plagiarismResultRepository.save(result);
+        var comparison = new PlagiarismComparison();
+        comparison.setPlagiarismResult(result);
+        comparison.setStatus(PlagiarismStatus.CONFIRMED);
+        var submissionOfTheCase = new PlagiarismSubmission();
+        submissionOfTheCase.setStudentLogin(student1.getLogin());
+        submissionOfTheCase.setSubmissionId(1L);
+        submissionOfTheCase.setPlagiarismCase(plagiarismCase);
+        var otherSubmission = new PlagiarismSubmission();
+        otherSubmission.setStudentLogin(student2.getLogin());
+        otherSubmission.setSubmissionId(2L);
+        comparison.setSubmissionA(submissionOfTheCase);
+        comparison.setSubmissionB(otherSubmission);
+        plagiarismComparisonRepository.save(comparison);
+        return result.getId();
     }
 
     private PlagiarismCase createStaleCaseWithNotification() {

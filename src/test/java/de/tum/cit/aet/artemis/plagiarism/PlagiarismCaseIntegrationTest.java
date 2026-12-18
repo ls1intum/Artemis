@@ -43,6 +43,7 @@ import de.tum.cit.aet.artemis.plagiarism.api.dtos.PlagiarismCaseScoreDTO;
 import de.tum.cit.aet.artemis.plagiarism.domain.PlagiarismCase;
 import de.tum.cit.aet.artemis.plagiarism.domain.PlagiarismComparison;
 import de.tum.cit.aet.artemis.plagiarism.domain.PlagiarismResult;
+import de.tum.cit.aet.artemis.plagiarism.domain.PlagiarismStatus;
 import de.tum.cit.aet.artemis.plagiarism.domain.PlagiarismSubmission;
 import de.tum.cit.aet.artemis.plagiarism.domain.PlagiarismVerdict;
 import de.tum.cit.aet.artemis.plagiarism.dto.PlagiarismCaseDetailDTO;
@@ -133,6 +134,8 @@ class PlagiarismCaseIntegrationTest extends AbstractSpringIntegrationIndependent
             plagiarismCase = plagiarismCaseRepository.save(plagiarismCase);
 
             plagiarismComparison.setPlagiarismResult(textPlagiarismResult);
+            // submissions are only added to cases through confirmed comparisons
+            plagiarismComparison.setStatus(PlagiarismStatus.CONFIRMED);
             plagiarismSubmission1.setStudentLogin(TEST_PREFIX + "student" + (i + 1));
             plagiarismSubmission1.setPlagiarismCase(plagiarismCase);
             plagiarismSubmission2.setStudentLogin(TEST_PREFIX + "student" + (i + 2));

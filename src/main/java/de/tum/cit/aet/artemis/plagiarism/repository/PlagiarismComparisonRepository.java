@@ -178,8 +178,10 @@ public interface PlagiarismComparisonRepository extends ArtemisJpaRepository<Pla
      * cases without a verdict. The verdict cannot be reverted and counts towards the score of the student, so the student and the instructors must still see
      * what it is based on.
      * <p>
-     * The cases of the result are locked in id order first, under the same lock under which a verdict is set, so a verdict is either seen here or set after the
-     * comparison was kept or deleted. The isolation is read committed for the same reason as in
+     * The cases of the result are locked in id order first, under the same lock under which a verdict is set, so a verdict on one of these cases is either
+     * seen here or set after the comparison was kept or deleted. Confirming a comparison does not take this lock, so a submission that is added to a case
+     * after the cases were read is not protected; this is the same limitation as between confirming and denying a comparison. The isolation is read
+     * committed for the same reason as in
      * {@link de.tum.cit.aet.artemis.plagiarism.repository.PlagiarismCaseRepository#denyPlagiarismComparisonIfCasesHaveNoVerdict}: the reads after the locks
      * must see the verdicts committed while waiting for them. Call it outside of a transaction: a surrounding transaction keeps its own isolation.
      *

@@ -53,12 +53,17 @@ public class PlagiarismService {
      *
      * @param plagiarismComparisonId the ID of the plagiarism comparison
      * @param plagiarismStatus       the status to be set
-     * @throws de.tum.cit.aet.artemis.core.exception.ConflictException if the comparison is denied but belongs to a plagiarism case with a verdict
+     * @throws de.tum.cit.aet.artemis.core.exception.ConflictException if the comparison is denied or reset but belongs to a plagiarism case with a verdict
      */
     public void updatePlagiarismComparisonStatus(long plagiarismComparisonId, PlagiarismStatus plagiarismStatus) {
         if (plagiarismStatus.equals(PlagiarismStatus.DENIED)) {
             // denying checks the verdicts of the cases and changes the cases and the status together
             plagiarismCaseService.denyComparisonAndRemoveSubmissionsFromCases(plagiarismComparisonId);
+            return;
+        }
+        if (plagiarismStatus.equals(PlagiarismStatus.NONE)) {
+            // resetting checks the verdicts of the cases like denying
+            plagiarismCaseService.resetComparisonStatus(plagiarismComparisonId);
             return;
         }
         plagiarismComparisonRepository.updatePlagiarismComparisonStatus(plagiarismComparisonId, plagiarismStatus);

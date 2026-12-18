@@ -506,8 +506,10 @@ public interface PlagiarismCaseRepository extends ArtemisJpaRepository<Plagiaris
     long countByExerciseId(@Param("exerciseId") long exerciseId);
 
     /**
-     * Sets the verdict of a plagiarism case, but only if the case has no verdict yet and the student was notified with a post.
-     * Both conditions are part of the update itself, so two concurrent verdicts cannot both succeed, and a case whose post was already deleted gets no verdict.
+     * Sets the verdict of a plagiarism case, but only if the case has no verdict yet, the student was notified with a post and the case still contains a
+     * confirmed comparison as evidence: a new plagiarism check can remove the comparisons of a case without a verdict, an editor can reset the status of a
+     * comparison, and a verdict cannot be reverted.
+     * All conditions are part of the update itself, so two concurrent verdicts cannot both succeed, and a case whose post was already deleted gets no verdict.
      * The bulk update bypasses the auditing listener, so the last modification is set explicitly, to the date of the verdict and the login of the instructor.
      *
      * @param plagiarismCaseId      the id of the plagiarism case
@@ -516,7 +518,7 @@ public interface PlagiarismCaseRepository extends ArtemisJpaRepository<Plagiaris
      * @param verdictPointDeduction the point deduction in percent of a point deduction verdict, otherwise 0
      * @param verdictDate           the date of the verdict
      * @param verdictBy             the instructor who determined the verdict
-     * @return 1 if the verdict was set, 0 if the case already has a verdict or no post
+     * @return 1 if the verdict was set, 0 if the case already has a verdict, no post or no confirmed comparison
      */
     @Modifying
     @Transactional // ok because of modifying query
@@ -535,6 +537,12 @@ public interface PlagiarismCaseRepository extends ArtemisJpaRepository<Plagiaris
                     SELECT post.id
                     FROM Post post
                     WHERE post.plagiarismCase.id = plagiarismCase.id
+                )
+                AND EXISTS (
+                    SELECT plagiarismSubmission.id
+                    FROM PlagiarismSubmission plagiarismSubmission
+                    WHERE plagiarismSubmission.plagiarismCase.id = plagiarismCase.id
+                        AND plagiarismSubmission.plagiarismComparison.status = de.tum.cit.aet.artemis.plagiarism.domain.PlagiarismStatus.CONFIRMED
                 )
             """)
     int setVerdictIfAbsent(@Param("plagiarismCaseId") long plagiarismCaseId, @Param("verdict") PlagiarismVerdict verdict, @Param("verdictMessage") String verdictMessage,
@@ -630,17 +638,49 @@ public interface PlagiarismCaseRepository extends ArtemisJpaRepository<Plagiaris
      */
     @Transactional(isolation = Isolation.READ_COMMITTED) // ok because the locks must be held from the check until the comparison is denied
     default boolean denyPlagiarismComparisonIfCasesHaveNoVerdict(long plagiarismComparisonId, Collection<Long> plagiarismSubmissionIds) {
+        var sortedPlagiarismCaseIds = lockCasesIfWithoutVerdict(plagiarismSubmissionIds);
+        if (sortedPlagiarismCaseIds.isEmpty()) {
+            return false;
+        }
+        removePlagiarismSubmissionsFromCases(plagiarismSubmissionIds);
+        sortedPlagiarismCaseIds.get().forEach(this::deleteIfWithoutSubmissionsAndVerdict);
+        updatePlagiarismComparisonStatus(plagiarismComparisonId, PlagiarismStatus.DENIED);
+        return true;
+    }
+
+    /**
+     * Resets the status of a plagiarism comparison to none, unless one of the cases of its plagiarism submissions has a verdict: the comparison is the
+     * evidence for the verdict, and a student may only read the submission of the other student through a confirmed comparison. The cases are locked
+     * like in {@link #denyPlagiarismComparisonIfCasesHaveNoVerdict}, for the same reasons. Call it outside of a transaction.
+     *
+     * @param plagiarismComparisonId  the id of the plagiarism comparison
+     * @param plagiarismSubmissionIds the ids of the plagiarism submissions of the comparison
+     * @return false if one of the cases has a verdict, true if the status was reset
+     */
+    @Transactional(isolation = Isolation.READ_COMMITTED) // ok because the locks must be held from the check until the status is reset
+    default boolean resetPlagiarismComparisonStatusIfCasesHaveNoVerdict(long plagiarismComparisonId, Collection<Long> plagiarismSubmissionIds) {
+        if (lockCasesIfWithoutVerdict(plagiarismSubmissionIds).isEmpty()) {
+            return false;
+        }
+        updatePlagiarismComparisonStatus(plagiarismComparisonId, PlagiarismStatus.NONE);
+        return true;
+    }
+
+    /**
+     * Locks the plagiarism cases of the given plagiarism submissions in the order of their ids and checks that none of them has a verdict.
+     *
+     * @param plagiarismSubmissionIds the ids of the plagiarism submissions
+     * @return the sorted ids of the locked cases, empty if one of them has a verdict
+     */
+    private Optional<List<Long>> lockCasesIfWithoutVerdict(Collection<Long> plagiarismSubmissionIds) {
         List<Long> sortedPlagiarismCaseIds = findIdsByPlagiarismSubmissionIds(plagiarismSubmissionIds).stream().sorted().toList();
         for (long plagiarismCaseId : sortedPlagiarismCaseIds) {
             var plagiarismCase = findByIdForUpdate(plagiarismCaseId);
             if (plagiarismCase.isPresent() && plagiarismCase.get().getVerdict() != null) {
-                return false;
+                return Optional.empty();
             }
         }
-        removePlagiarismSubmissionsFromCases(plagiarismSubmissionIds);
-        sortedPlagiarismCaseIds.forEach(this::deleteIfWithoutSubmissionsAndVerdict);
-        updatePlagiarismComparisonStatus(plagiarismComparisonId, PlagiarismStatus.DENIED);
-        return true;
+        return Optional.of(sortedPlagiarismCaseIds);
     }
 
     /**
