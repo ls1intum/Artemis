@@ -284,7 +284,8 @@ public final class PolicySuggestionChanges {
 
         /**
          * @param entry a test class or {@code Class#method}
-         * @return the test cases of the entry a policy can be assigned to, each as {@code Class#method}
+         * @return the test cases of the entry a policy can be assigned to, each as {@code Class#method}; for a test class whose tests all lie in nested
+         *         classes, e.g. jqwik groups, the class itself, which is assigned as a whole
          */
         private List<String> testCasesOf(String entry) {
             SandboxTestStructureDTO.TestClassDTO testClass = classes.get(PolicyAssignments.testClassOf(entry));
@@ -292,6 +293,9 @@ public final class PolicySuggestionChanges {
                 return List.of();
             }
             if (entry.indexOf(PolicyAssignments.METHOD_SEPARATOR) >= 0) {
+                return List.of(entry);
+            }
+            if (testClass.testCases().isEmpty() && testClass.inheritedCases().isEmpty()) {
                 return List.of(entry);
             }
             return PolicySuggestionAnswers.assignableCases(testClass).stream().map(testCase -> entry + PolicyAssignments.METHOD_SEPARATOR + testCase).toList();

@@ -16,6 +16,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import de.tum.cit.aet.artemis.sandbox.domain.BuildFiles;
+import de.tum.cit.aet.artemis.sandbox.domain.PolicySuggestionAnswer;
 import de.tum.cit.aet.artemis.sandbox.domain.PolicySuggestionAnswer.CommandAccess;
 import de.tum.cit.aet.artemis.sandbox.domain.PolicySuggestionAnswer.FileAccess;
 import de.tum.cit.aet.artemis.sandbox.domain.PolicySuggestionAnswer.NetworkAccess;
@@ -196,6 +197,43 @@ class PolicySuggestionChangesTest {
         assertThat(built.assignmentChanges()).containsExactly(new AssignmentChange(SORTING_TEST, POLICY_PATH, false),
                 new AssignmentChange(SORTING_TEST + "#sortsManyElements", POLICY_PATH, true), new AssignmentChange(SORTING_TEST + "#sorts", "SecurityPolicy2.yaml", true));
         assertThat(assignmentsAfter(change)).containsOnly(Map.entry(SORTING_TEST + "#sorts", "SecurityPolicy2.yaml"), Map.entry(SORTING_TEST + "#sortsManyElements", POLICY_PATH));
+    }
+
+    @Test
+    void assignsATestClassWhoseTestsAllLieInNestedGroupsAsAWhole() {
+        String groupedTest = "de.example.GroupedTest";
+        files.put("build.gradle", BUILD_FILE);
+        files.put(POLICY_PATH, policy(SORTING_TEST, groupedTest));
+        files.put(SORTING_SOURCE, testClass("SortingTest", POLICY_PATH, testMethod("sorts")));
+        files.put("test/de/example/GroupedTest.java", """
+                package de.example;
+
+                import net.jqwik.api.Group;
+                import net.jqwik.api.Property;
+
+                @de.tum.cit.ase.ares.api.jupiter.Public
+                @de.tum.cit.ase.ares.api.Policy(value = "SecurityPolicy.yaml")
+                class GroupedTest {
+
+                    @Group
+                    class Sorting {
+
+                        @Property
+                        void sorts() {
+                        }
+                    }
+                }
+                """);
+        // The class lists no test case of its own, so a suggestion names it as a whole, which the policy editor assigns as well.
+        TestPermissions grouped = needs(groupedTest, READ_INPUT);
+        assertThat(PolicySuggestionAnswers.check(new PolicySuggestionAnswer(List.of(grouped), List.of()), PolicyAssignments.testStructure(javaSources())).problems())
+                .isEmpty();
+
+        PolicySuggestionChanges.Built built = build(grouped);
+
+        assertThat(built.problems()).isEmpty();
+        assertThat(built.policyPathsByTest()).containsExactly(Map.entry(groupedTest, List.of("SecurityPolicy2.yaml")));
+        assertThat(assignmentsAfter(built.change())).containsOnly(Map.entry(SORTING_TEST, POLICY_PATH), Map.entry(groupedTest, "SecurityPolicy2.yaml"));
     }
 
     @Test
