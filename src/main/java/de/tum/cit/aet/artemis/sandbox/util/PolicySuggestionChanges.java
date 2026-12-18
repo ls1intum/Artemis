@@ -495,13 +495,14 @@ public final class PolicySuggestionChanges {
             boolean nestedTests = structure != null && structure.nestedTests();
             boolean classEntry = assignments.pathsByEntry.containsKey(testClass);
             boolean wholeClass = (classEntry || runBySubclasses || nestedTests) && distinct.size() == 1 && pathsAfter.size() == assignments.testCasesOf(testClass).size();
-            // Without an entry of the class, the policy its annotation gives the nested tests is unknown, unless none of its test methods uses a policy, so the
-            // annotation names none: moving the class as a whole could take permissions from them, and so could test methods with policies of their own, which
-            // leave the annotation without a policy.
-            boolean nestedPolicyUnknown = nestedTests && !classEntry && assignments.testCasesOf(testClass).stream().anyMatch(testCase -> assignments.pathOf(testCase) != null);
-            if (nestedTests && nestedPolicyUnknown) {
+            // The class annotation gives its policy to the tests in nested classes, which moves with the class as a whole. That keeps what they may do only if
+            // each test method of the class used that policy before, so that the moved policy is based on it, e.g. not where a test method has an annotation
+            // of its own, also one without a policy file.
+            String nestedPolicy = structure == null ? null : structure.nestedPolicyPath();
+            boolean nestedPolicyLost = nestedTests && assignments.testCasesOf(testClass).stream().anyMatch(testCase -> !Objects.equals(assignments.pathOf(testCase), nestedPolicy));
+            if (nestedPolicyLost) {
                 problems.add("The test class " + testClass + " has tests in nested classes, e.g. jqwik groups, which use the policy of its class annotation, and its test "
-                        + "methods use policies of their own, so the policy of the nested tests is unknown here and cannot be kept. Change the class in the policy editor.");
+                        + "methods use other policies, so that policy would not be kept for the nested tests. Change the class in the policy editor.");
                 continue;
             }
             if (nestedTests && !wholeClass) {
