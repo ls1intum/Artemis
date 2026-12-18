@@ -302,24 +302,35 @@ final class BuildFileSyntax {
      */
     private static int mavenTextEnd(String pom, int from, int[] unclosed) {
         int index = from;
-        while (true) {
-            int open = pom.indexOf('<', index);
-            if (open < 0) {
-                return -1;
-            }
-            boolean cdata = pom.startsWith(MAVEN_CDATA_START, open);
-            if (!cdata && !pom.startsWith(MAVEN_COMMENT_START, open)) {
-                return open;
-            }
-            int kind = cdata ? 0 : 1;
-            int contentStart = open + (cdata ? MAVEN_CDATA_START.length() : MAVEN_COMMENT_START.length());
-            int close = contentStart >= unclosed[kind] ? -1 : pom.indexOf(cdata ? "]]>" : MAVEN_COMMENT_END, contentStart);
+        int open = pom.indexOf('<', index);
+        while (open >= 0 && (pom.startsWith(MAVEN_CDATA_START, open) || pom.startsWith(MAVEN_COMMENT_START, open))) {
+            int close = endOfSection(pom, open, unclosed);
             if (close < 0) {
-                unclosed[kind] = Math.min(unclosed[kind], contentStart);
                 return -1;
             }
-            index = close + 3;
+            index = close;
+            open = pom.indexOf('<', index);
         }
+        return open;
+    }
+
+    /**
+     * @param open     the offset of a CDATA section or a comment
+     * @param unclosed see {@link #mavenTextEnd}; updated here
+     * @return the offset after its end; -1 if it is not closed
+     */
+    private static int endOfSection(String pom, int open, int[] unclosed) {
+        boolean cdata = pom.startsWith(MAVEN_CDATA_START, open);
+        int kind = cdata ? 0 : 1;
+        String start = cdata ? MAVEN_CDATA_START : MAVEN_COMMENT_START;
+        String end = cdata ? "]]>" : MAVEN_COMMENT_END;
+        int contentStart = open + start.length();
+        int close = contentStart >= unclosed[kind] ? -1 : pom.indexOf(end, contentStart);
+        if (close < 0) {
+            unclosed[kind] = Math.min(unclosed[kind], contentStart);
+            return -1;
+        }
+        return close + end.length();
     }
 
     /** @return the text of a Maven element as Maven reads it: with the content of its CDATA sections and without its comments */
