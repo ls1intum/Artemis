@@ -387,8 +387,16 @@ final class AresTestInheritance {
             AresTestSources.TypeDeclaration type = types.get(name);
             if (type == null) {
                 Optional<AresTestSources.MemberType> memberType = memberTypeOf(name);
-                memberType.ifPresent(declared -> declared.supertypes().forEach(candidates -> dependency(candidates).ifPresent(pending::push)));
-                return memberType.map(declared -> "{" + declared.binding() + "}").orElse(String.valueOf(AresTestCases.UNRESOLVED_TYPE));
+                if (memberType.isEmpty()) {
+                    return String.valueOf(AresTestCases.UNRESOLVED_TYPE);
+                }
+                // A supertype outside the repository is described by the names it may have, like one of a top-level type, so that another import of it, e.g.
+                // b.Base instead of a.Base, changes the description.
+                List<String> external = new ArrayList<>();
+                for (List<String> candidates : memberType.get().supertypes()) {
+                    dependency(candidates).ifPresentOrElse(pending::push, () -> external.add(AresTestCases.UNRESOLVED_TYPE + String.join("|", candidates)));
+                }
+                return "{" + memberType.get().binding() + "}" + (external.isEmpty() ? "" : "(" + String.join(",", external) + ")");
             }
             List<String> supertypes = new ArrayList<>();
             for (List<String> candidates : type.supertypes()) {
