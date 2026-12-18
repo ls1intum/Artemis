@@ -68,6 +68,7 @@ import de.tum.cit.aet.artemis.exercise.repository.TeamRepository;
 import de.tum.cit.aet.artemis.exercise.test_repository.StudentParticipationTestRepository;
 import de.tum.cit.aet.artemis.exercise.test_repository.SubmissionTestRepository;
 import de.tum.cit.aet.artemis.exercise.util.AsyncDeletionTestUtilService;
+import de.tum.cit.aet.artemis.exercise.util.ExerciseFactory;
 import de.tum.cit.aet.artemis.exercise.util.ExerciseIntegrationTestService;
 import de.tum.cit.aet.artemis.exercise.util.ExerciseUtilService;
 import de.tum.cit.aet.artemis.modeling.domain.DiagramType;
@@ -1170,6 +1171,85 @@ class ModelingExerciseIntegrationTest extends AbstractSpringIntegrationLocalCILo
         assertThat(updatedModelingExercise.gradingCriteria()).hasSize(2);
         assertThat(updatedResults.getFirst().getScore()).isZero();
         assertThat(updatedResults.getFirst().getFeedbacks()).isEmpty();
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void testReEvaluateAndUpdateModelingExercise_removeInstructionOfKeptCriterion() throws Exception {
+        GradingCriterion criterion = addCriterionWithInstructions(2);
+        criterion.getStructuredGradingInstructions().remove(criterion.getStructuredGradingInstructions().iterator().next());
+
+        request.putWithResponseBody("/api/modeling/modeling-exercises/" + classExercise.getId() + "/re-evaluate?deleteFeedback=true", UpdateModelingExerciseDTO.of(classExercise),
+                ModelingExerciseResponseDTO.class, HttpStatus.OK);
+
+        assertThat(storedInstructionIds()).containsExactlyInAnyOrderElementsOf(criterion.getStructuredGradingInstructions().stream().map(GradingInstruction::getId).toList());
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void testReEvaluateAndUpdateModelingExercise_removeAssessedInstructionOfKeptCriterion() throws Exception {
+        GradingCriterion criterion = addCriterionWithInstructions(2);
+        participationUtilService.addAssessmentWithFeedbackWithGradingInstructionsForExercise(classExercise, TEST_PREFIX + "student1");
+        long assessedInstructionId = participationUtilService.getResultsForExercise(classExercise).getFirst().getFeedbacks().iterator().next().getGradingInstruction().getId();
+        criterion.getStructuredGradingInstructions().removeIf(instruction -> instruction.getId() == assessedInstructionId);
+
+        request.putWithResponseBody("/api/modeling/modeling-exercises/" + classExercise.getId() + "/re-evaluate?deleteFeedback=true", UpdateModelingExerciseDTO.of(classExercise),
+                ModelingExerciseResponseDTO.class, HttpStatus.OK);
+
+        assertThat(storedInstructionIds()).doesNotContain(assessedInstructionId).hasSize(1);
+        assertThat(participationUtilService.getResultsForExercise(classExercise).getFirst().getFeedbacks()).isEmpty();
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void testReEvaluateAndUpdateModelingExercise_removeInstructionUsedByExampleSubmission() throws Exception {
+        GradingCriterion criterion = addCriterionWithInstructions(2);
+        GradingInstruction usedInstruction = criterion.getStructuredGradingInstructions().iterator().next();
+        String validModel = TestResourceUtils.loadFileFromResources("test-data/model-submission/model.54727.json");
+        ExampleSubmission exampleSubmission = participationUtilService.addExampleSubmission(participationUtilService.generateExampleSubmission(validModel, classExercise, true));
+        participationUtilService.addResultToSubmission(exampleSubmission.getSubmission(), AssessmentType.MANUAL, classExercise.getId());
+        Result exampleResult = participationUtilService.getResultsForExercise(classExercise).getFirst();
+        exampleResult.setExampleResult(true);
+        Feedback feedbackOfInstruction = new Feedback().credits(1D);
+        feedbackOfInstruction.setGradingInstruction(usedInstruction);
+        participationUtilService.addFeedbackToResult(feedbackOfInstruction, exampleResult);
+        criterion.getStructuredGradingInstructions().remove(usedInstruction);
+
+        request.putWithResponseBody("/api/modeling/modeling-exercises/" + classExercise.getId() + "/re-evaluate?deleteFeedback=true", UpdateModelingExerciseDTO.of(classExercise),
+                ModelingExerciseResponseDTO.class, HttpStatus.OK);
+
+        assertThat(storedInstructionIds()).doesNotContain(usedInstruction.getId()).hasSize(1);
+        assertThat(participationUtilService.getResultsForExercise(classExercise)).singleElement().satisfies(result -> assertThat(result.getFeedbacks()).isEmpty());
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void testReEvaluateAndUpdateModelingExercise_addInstructionStoresItOnce() throws Exception {
+        GradingCriterion criterion = addCriterionWithInstructions(1);
+        criterion.getStructuredGradingInstructions().addAll(ExerciseFactory.generateGradingInstructions(criterion, 1, 0));
+
+        request.putWithResponseBody("/api/modeling/modeling-exercises/" + classExercise.getId() + "/re-evaluate?deleteFeedback=false", UpdateModelingExerciseDTO.of(classExercise),
+                ModelingExerciseResponseDTO.class, HttpStatus.OK);
+
+        assertThat(storedInstructionIds()).hasSize(2);
+    }
+
+    /**
+     * Stores one criterion with the given number of instructions for the class exercise, and puts the stored rubric, with its ids, on the exercise.
+     */
+    private GradingCriterion addCriterionWithInstructions(int numberOfInstructions) {
+        GradingCriterion criterion = ExerciseFactory.generateGradingCriterion("criterion");
+        criterion.setStructuredGradingInstructions(ExerciseFactory.generateGradingInstructions(criterion, numberOfInstructions, 0));
+        criterion.setExercise(classExercise);
+        gradingCriterionRepository.save(criterion);
+        Set<GradingCriterion> storedCriteria = gradingCriterionRepository.findByExerciseIdWithEagerGradingCriteria(classExercise.getId());
+        classExercise.setGradingCriteria(storedCriteria);
+        return storedCriteria.iterator().next();
+    }
+
+    private List<Long> storedInstructionIds() {
+        return gradingCriterionRepository.findByExerciseIdWithEagerGradingCriteria(classExercise.getId()).stream()
+                .flatMap(criterion -> criterion.getStructuredGradingInstructions().stream()).map(GradingInstruction::getId).toList();
     }
 
     @Test
