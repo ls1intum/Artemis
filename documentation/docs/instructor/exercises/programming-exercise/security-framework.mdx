@@ -141,7 +141,10 @@ never removes an entry, so a class you deleted stays in the list until you remov
 
 If an activation, deactivation or version change fails, the card shows **Error** together with the reason, and
 **Retry** runs the failed operation again. If the change was saved and only its builds did not start, **Retry** starts
-the builds without changing the tests repository again, so it does not undo what another editor changed since. After a
+the builds without changing the tests repository again, so it does not undo what another editor changed since. If
+Artemis did not answer, for example because the connection broke, the change may or may not have been saved. **Retry**
+then only reads the tests repository again and shows it as it is now; change the sandbox from there if needed, which
+asks for confirmation again. After a
 failed activation, for example because the pinned version does not accept the restored policy, you can also choose
 another version under **Framework version**: Artemis activates the sandbox with it and pins it only if the activation
 succeeds.
@@ -149,8 +152,11 @@ succeeds.
 A failed **Repair**, **Deactivate** or version change of a **Misconfigured** exercise does not show **Error**. The
 card stays **Misconfigured**, shows the reason and **Retry**, and keeps **Repair** and **Deactivate** available.
 
-If you fix the cause in the tests repository yourself, reload the form or switch it to the simple mode and back.
-The card then shows the repository as it is now, without the error.
+If the change failed before it was saved and you fix the cause in the tests repository yourself, reload the form or
+switch it to the simple mode and back. The card then shows the repository as it is now, without the error. A change
+that was saved but whose builds did not start keeps its error and **Retry** after a reload, because reading the
+repository does not start the builds: use **Retry** to start them. If the card cannot load the security status, it
+says so and still shows such an error with its **Retry**.
 
 If the card cannot load the Ares versions, it says so and offers **Retry**. Until then, the version select stays
 locked, and activating uses the version the exercise pins.
@@ -174,8 +180,8 @@ features that the tests use directly keep working, because they do not depend on
 `@StrictTimeout` still limits how long a test runs, and structural tests still run. Hidden tests are then protected
 only by the test visibility settings of Artemis, so check those before you deactivate. The dialog lists what
 deactivating switches off: the code execution sandbox, resource access control and test behaviour control. The
-settings in the deleted policy file are lost from the current state of the repository. Activating again restores the
-last policy from the repository history.
+settings in the deleted policy files are lost from the current state of the repository. Activating again restores
+the last policy files from the repository history.
 
 Deactivating an exercise that is already inactive changes nothing.
 
@@ -254,7 +260,7 @@ that contains it, or contribute the entry to Artemis.
 - **An imported exercise** keeps the setup of its source, because its tests repository is a copy of the source's.
   A change in the edit form of the new exercise never changes the source.
 
-A file import does not keep the repository history. Deactivating an exercise deletes its policy file, so if you
+A file import does not keep the repository history. Deactivating an exercise deletes its policy files, so if you
 export such an exercise and activate it after importing the file, Artemis generates a policy as described in
 [Activate the Sandbox](#activate-the-sandbox). Permissions you added yourself are lost, and test classes you had
 switched off are switched on again. Add them back in the tests repository.
