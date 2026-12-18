@@ -1539,6 +1539,49 @@ class SandboxPolicyServiceTest {
     }
 
     @Test
+    void aRetryRecognizesTheSaveOfTestCasesThatItWroteAsTheirClass() throws Exception {
+        // testMergeSort is overloaded, so it follows the class annotation, which the save points to its policy.
+        pushToTests(SORTING_TEST_PATH, SORTING_TEST.replace("    @Test\n    void testMergeSort() {\n    }",
+                "    @Test\n    void testMergeSort() {\n    }\n\n    @org.junit.jupiter.params.ParameterizedTest\n    void testMergeSort(int size) {\n    }"));
+        SandboxPoliciesDTO loaded = policyService.getPolicies(exercise());
+        // Each test case of SortingTest is listed on its own, which the save writes as the class annotation alone.
+        SandboxPolicyChangeDTO change = change(loaded, edited(withFiles(loadedPolicy(loaded), List.of(LOGS)),
+                List.of("de.example.SortingTest#testBubbleSort", "de.example.SortingTest#testMergeSort", "de.example.StressTest")));
+        doThrow(new VersionControlException("Build trigger failed")).when(localVCPushProcessingService).processNewPushWithoutVersion(anyString(), any(), any());
+        assertThatExceptionOfType(InternalServerErrorAlertException.class).isThrownBy(() -> policyService.save(exercise(), change, user));
+        String pushed = pushedHead();
+        assertThat(readPushed(SORTING_TEST_PATH)).hasValueSatisfying(source -> assertThat(source).doesNotContain("    @de.tum.cit.ase.ares.api.Policy(")
+                .contains("@de.tum.cit.ase.ares.api.Policy(value = \"SecurityPolicy.yaml\")\nclass SortingTest"));
+        doNothing().when(localVCPushProcessingService).processNewPushWithoutVersion(anyString(), any(), any());
+
+        policyService.save(exercise(), change, user);
+
+        assertThat(pushedHead()).isEqualTo(pushed);
+        verify(localVCPushProcessingService, times(2)).processNewPushWithoutVersion(eq(pushed), any(), any());
+    }
+
+    @Test
+    void aRetryRecognizesTheSaveOfARemovedReferenceToAFileThatIsNoPolicy() throws Exception {
+        pushToTests("build.gradle", "ext {\n    aresVersion = '2.3.0'\n}\n");
+        pushToTests("notes.yaml", "notes:\n  - keep me\n");
+        pushToTests(STRESS_TEST_PATH, STRESS_TEST.replace("value = \"SecurityPolicy.yaml\"", "value = \"notes.yaml\""));
+        SandboxPoliciesDTO loaded = policyService.getPolicies(exercise());
+        SandboxPolicyDocumentDTO policy = loaded.policies().stream().filter(candidate -> candidate.policyPath().equals("SecurityPolicy.yaml")).findFirst().orElseThrow().document();
+        SandboxPolicyChangeDTO change = new SandboxPolicyChangeDTO(loaded.baseCommitHash(), null, List.of(edited(policy, BOTH_CLASSES)), List.of("notes.yaml"));
+        doThrow(new VersionControlException("Build trigger failed")).when(localVCPushProcessingService).processNewPushWithoutVersion(anyString(), any(), any());
+        assertThatExceptionOfType(InternalServerErrorAlertException.class).isThrownBy(() -> policyService.save(exercise(), change, user));
+        String pushed = pushedHead();
+        doNothing().when(localVCPushProcessingService).processNewPushWithoutVersion(anyString(), any(), any());
+
+        // The save kept notes.yaml, which holds no policy, so the retry recognizes it and resumes its processing.
+        policyService.save(exercise(), change, user);
+
+        assertThat(pushedHead()).isEqualTo(pushed);
+        assertThat(readPushed("notes.yaml")).contains("notes:\n  - keep me\n");
+        verify(localVCPushProcessingService, times(2)).processNewPushWithoutVersion(eq(pushed), any(), any());
+    }
+
+    @Test
     void aRetryDoesNotTrustACommitThatOnlyCopiesTheTrailerOfTheChange() throws Exception {
         SandboxPoliciesDTO loaded = policyService.getPolicies(exercise());
         SandboxPolicyChangeDTO change = change(loaded, edited(withFiles(loadedPolicy(loaded), List.of(LOGS)), BOTH_CLASSES));

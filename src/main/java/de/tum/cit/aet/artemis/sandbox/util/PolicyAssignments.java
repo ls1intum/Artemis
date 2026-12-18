@@ -284,15 +284,19 @@ public final class PolicyAssignments {
     /**
      * @param entries   entries of a policy, see {@link PolicyAssignments}
      * @param structure the test classes of the repository
-     * @return the test cases the entries name, each as {@code Class#method}, a class standing for its test cases and the test methods it inherits, and for itself
+     * @return the test cases the entries name, each as {@code Class#method}, a class standing for its test cases and the test methods it inherits, or for
+     *         itself if it lists none, e.g. one whose tests all lie in nested classes
      */
     public static Set<String> testCasesOf(List<String> entries, SandboxTestStructureDTO structure) {
         Map<String, SandboxTestStructureDTO.TestClassDTO> classes = structure.testClasses().stream()
                 .collect(Collectors.toMap(SandboxTestStructureDTO.TestClassDTO::qualifiedName, Function.identity()));
         Set<String> testCases = new TreeSet<>();
         for (String entry : entries) {
-            testCases.add(entry);
             SandboxTestStructureDTO.TestClassDTO testClass = entry.indexOf(METHOD_SEPARATOR) < 0 ? classes.get(entry) : null;
+            // A class whose test cases are known stands for them only, so that it equals the same test cases listed one by one, as the save may write them.
+            if (testClass == null || testClass.testCases().isEmpty() && testClass.inheritedCases().isEmpty()) {
+                testCases.add(entry);
+            }
             if (testClass != null) {
                 testClass.testCases().stream().filter(testCase -> !testClass.fixedCases().contains(testCase))
                         .forEach(testCase -> testCases.add(entry + METHOD_SEPARATOR + testCase));
