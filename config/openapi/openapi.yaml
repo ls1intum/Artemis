@@ -10732,6 +10732,7 @@ components:
         subclassCases:
           type: array
           items: {type: string}
+        nestedTests: {type: boolean}
     SandboxPolicySuggestion:
       type: object
       properties:

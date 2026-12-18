@@ -317,7 +317,7 @@ public final class PolicySuggestionChanges {
 
     /**
      * What each test case needs. A test class of the answer stands for all of its test cases, and the test cases that follow the class annotation, also those
-     * a subclass runs, get what any of them needs.
+     * a subclass runs or those of a class with tests in nested classes, get what any of them needs.
      *
      * @return the accesses by test case, as {@code Class#method}, in the order of the answer
      */
@@ -331,8 +331,8 @@ public final class PolicySuggestionChanges {
             Set<String> classBound = new LinkedHashSet<>(testClass.overloadedCases());
             classBound.addAll(testClass.inheritedCases());
             // A subclass runs some test methods with their annotations, which therefore must not change, so the class can only change as a whole, see
-            // PolicyChangeRules.
-            if (!testClass.subclassCases().isEmpty()) {
+            // PolicyChangeRules. Tests of nested classes, e.g. jqwik groups, follow the class annotation, which a test method that moves would take with it.
+            if (!testClass.subclassCases().isEmpty() || testClass.nestedTests()) {
                 classBound.addAll(testClass.testCases());
             }
             classBound.removeAll(testClass.fixedCases());
