@@ -942,6 +942,21 @@ class TestRepositoryCheckoutTest {
                 "<project><profiles><profile><properties><ares.version>2.3.0</ares.version></properties></profile></profiles></project>")).isEmpty();
     }
 
+    @Test
+    void aLongerVersionThatMakesTheBuildFileTooLargeToBeReadIsRefused() throws IOException {
+        // The Gradle build file is one byte below the limit; a version two characters longer would make the readers skip it and read the version of the POM
+        // instead.
+        String pins = "ext {\n    aresVersion = '2.2.1'\n}\n";
+        String gradle = pins + "\n".repeat((int) TestRepositoryFiles.MAX_SOURCE_SIZE - pins.length() - 1);
+        FileUtils.writeStringToFile(root.resolve("build.gradle").toFile(), gradle, StandardCharsets.UTF_8);
+        FileUtils.writeStringToFile(root.resolve("pom.xml").toFile(), "<project><properties><ares.version>2.2.1</ares.version></properties></project>",
+                StandardCharsets.UTF_8);
+
+        assertThatExceptionOfType(TestRepositoryCheckout.SourceTooLargeException.class).isThrownBy(() -> TestRepositoryCheckout.writeAresVersion(root, "2.10.10"))
+                .satisfies(exception -> assertThat(exception.path()).isEqualTo("build.gradle"));
+        assertThat(Files.readString(root.resolve("build.gradle"))).isEqualTo(gradle);
+    }
+
     @ParameterizedTest
     @ValueSource(strings = { "<!-- Profiles go into <profiles> -->\n", "<!-- </profiles> -->\n" })
     void aProfileTagInACommentNeitherStartsNorEndsTheProfiles(String comment) throws IOException {

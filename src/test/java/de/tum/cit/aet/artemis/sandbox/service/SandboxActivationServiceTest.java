@@ -1941,6 +1941,33 @@ class SandboxActivationServiceTest {
     }
 
     @Test
+    void aWaitForTheQueueThatIsInterruptedDoesNotCountANeverQueuedJobAsQueued() throws Exception {
+        DistributedDataAccessService queue = mock(DistributedDataAccessService.class);
+        distributedDataAccess = Optional.of(queue);
+        activationService = createService("2.3.0", "2.2.1").activation();
+        ProgrammingExercise exercise = exercise(ProgrammingLanguage.JAVA);
+        // LocalCI saves the build job, but it never reaches the queue, and the wait for a job in the handoff between the queue and the jobs in processing is
+        // interrupted.
+        doAnswer(call -> savedButNotQueuedCommits.add(call.getArgument(0, String.class))).when(localVCPushProcessingService).processNewPush(anyString(),
+                any(Repository.class), any(), any(), any());
+        when(queue.getQueuedJobsForParticipation(SOLUTION_PARTICIPATION_ID)).thenReturn(List.of());
+        when(queue.getProcessingJobsForParticipation(SOLUTION_PARTICIPATION_ID)).thenAnswer(_ -> {
+            Thread.currentThread().interrupt();
+            return List.of();
+        });
+
+        try {
+            // The builds were never queued, so the change stays unprocessed and a retry can start them.
+            assertThatExceptionOfType(InternalServerErrorAlertException.class).isThrownBy(() -> activationService.deactivate(exercise, user))
+                    .matches(exception -> "sandboxProcessingFailed".equals(exception.getErrorKey()));
+        }
+        finally {
+            // The interruption of this thread was only a means of the test.
+            Thread.interrupted();
+        }
+    }
+
+    @Test
     void theSandboxIsNotChangedAfterTheCourseEnded() throws Exception {
         ProgrammingExercise exercise = exercise(ProgrammingLanguage.JAVA);
         Course course = new Course();
