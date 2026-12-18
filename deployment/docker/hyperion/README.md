@@ -30,7 +30,7 @@ for other workloads. Keep the worker process in an isolated VM.
 ## Offline Java build image (Gradle and Maven)
 
 This image has an independent toolchain version, like the build agents' build images.
-The worker's shipped default is `ghcr.io/ls1intum/artemis-hyperion-sandbox:java25-2`.
+The worker's shipped default is `ghcr.io/ls1intum/artemis-hyperion-sandbox:java25-3`.
 It reuses a cached image or pulls it when missing, then uses the immutable local image ID.
 Normal Artemis upgrades and PR builds use the same default; no per-commit image is required.
 
@@ -66,17 +66,21 @@ For another host, publish the image through the deployment's image registry,
 preload it, and configure its registry digest. Do not use a mutable tag for worker
 admission.
 
-The image builds Artemis's canonical Gradle test harness and both canonical Maven
-test harnesses (`PLAIN_MAVEN`, `MAVEN_MAVEN`) with the trusted readiness fixture
-online at image-build time, then repeats each build offline. Maven is a pinned
-Apache distribution verified by checksum. It retains
-the canonical Teamscale plugin, wrapper, Java 25 toolchain, Ares 2 policy and test dependency
-versions. The supported fixture has no static code analysis, sequential tests or
-private Maven Central mirror. A deployment with a private mirror needs its own
-qualified cache; never copy repository credentials into a sandbox image.
+The image build runs the Gradle test harness and both Maven test harnesses
+(`PLAIN_MAVEN`, `MAVEN_MAVEN`) with the trusted readiness fixture, first online
+and then offline. It uses the exercise templates' Gradle wrapper, Java 25 toolchain,
+Ares 2 policy and dependency versions, and a checksum-verified Maven distribution.
+The fixture has no static code analysis or sequential tests.
+
+After Gradle fills its cache, the image enables offline mode in `init.d/offline.init.gradle`.
+Otherwise Gradle can try to contact a Maven Central mirror before checking the cached
+Plugin Portal and Maven Central entries. The image build disables networking and
+tests the Gradle harness with and without a mirror. The worker needs no mirror
+configuration. Exercises with additional dependencies or different repositories
+may need a custom image. Never copy repository credentials into it.
 
 Runtime builds execute as UID 1000 without network access. Each pristine Gradle build
-copies the public image cache to bounded private tmpfs; each Maven build runs offline
+copies the image's Gradle cache and init script to bounded private tmpfs. Each Maven build runs offline
 with a fresh private local repository on tmpfs and the image repository chained behind
 it as a read-only tail (`maven.repo.local.tail`); no writable dependency
 cache is shared with another execution. Authoring uses JUnit's `Simple`
