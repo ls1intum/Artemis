@@ -117,7 +117,8 @@ describe('exercise management route composition', () => {
             programmingExerciseUpdateRoute(prefix + 'programming-exercises/new'),
             programmingExerciseUpdateRoute(prefix + 'programming-exercises/import/:exerciseId', 'artemisApp.programmingExercise.home.importLabel'),
             programmingExerciseUpdateRoute(prefix + 'programming-exercises/import-from-file', 'artemisApp.programmingExercise.home.importLabel'),
-            programmingExerciseUpdateRoute(prefix + 'programming-exercises/:exerciseId/edit'),
+            // The security policies of an existing exercise are saved apart from it, so its edit page asks before their unsaved changes are lost.
+            programmingExerciseUpdateRoute(prefix + 'programming-exercises/:exerciseId/edit', undefined, [PendingChangesGuard]),
         ];
         const first = children.findIndex((route) => route.path === expected[0].path);
         expect(first).toBeGreaterThan(-1);
@@ -163,11 +164,12 @@ describe('exercise management route composition', () => {
         }
     });
 
-    it('keeps the quiz leaving guard in course management and preserves course import titles', () => {
+    it('keeps the leaving guards of quiz updates and programming edits in course management and preserves course import titles', () => {
         for (const { name, routes } of courseRoutes) {
             const updates = routes.filter((route) => route.path?.endsWith('/new') || route.path?.endsWith('/edit') || route.path?.includes('/import'));
             for (const route of updates) {
-                expect(route.canDeactivate).toEqual(name === 'quiz' ? [PendingChangesGuard] : undefined);
+                const guarded = name === 'quiz' || (name === 'programming' && !!route.path?.endsWith('/edit'));
+                expect(route.canDeactivate).toEqual(guarded ? [PendingChangesGuard] : undefined);
                 const isImport = route.path?.includes('/import');
                 expect(route.data?.pageTitle).toBe(`artemisApp.${name}Exercise.home.${isImport ? 'importLabel' : 'title'}`);
             }
