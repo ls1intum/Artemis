@@ -2,7 +2,7 @@
 id: feature-usage
 title: Feature Usage Analysis
 sidebar_label: Feature Usage Analysis
-last_reviewed: 2026-11-03
+last_reviewed: 2026-12-16
 ---
 
 How the built-in usage tracking is put together, and why. For what the page shows and how to read it, see
@@ -294,18 +294,27 @@ The same test keeps the catalogue honest in both directions:
 ## The weekly digest email
 
 `FeatureUsageDigestService` builds the digest from `FeatureUsageQueryService.getOverview`, the same report the page shows,
-so the mail and the page can never disagree. It rolls the features up per product area, because a per-feature list is
-unreadable in an email, counts actions and views only, and leaves out the areas this deployment does not offer.
+so the mail and the page can never disagree. It tells the story of the page's Overview tab: the uses and the features used
+and not used with their change, the features that grew and declined most, the features that stopped, the features offered
+and not used, and the busiest product areas. It counts actions and views only and leaves out the areas this deployment does
+not offer.
 
-Two decisions are worth keeping:
+Three decisions are worth keeping:
 
-* **The week-over-week comparison** (`findFeatureCallsBetween` over the preceding equally long window, rolled up per area
-  with the same rules as the current one). A recurring email
-  that looks identical every week gets filtered; the direction of travel is what makes it worth opening. `changePercent()`
-  returns a boxed value so "no previous data" stays distinguishable from "no change".
-* **Areas with no use are listed as names, not rows.** What matters about them is only that they are on the list. An area
-  whose features only received automatic or system calls is one of them, and the number of such features is stated separately,
-  because that is what used to make an unused feature look busy.
+* **The comparison with the window before** comes from the overview itself, which loads the daily rows of both windows in
+  one query and rolls both up with the same rules. A recurring email that looks identical every week gets filtered; the
+  direction of travel is what makes it worth opening. `changePercent()` returns a boxed value so "no previous data" stays
+  distinguishable from "no change".
+* **A change is only named when it means something.** A feature needs at least `MIN_USES_FOR_CHANGE` uses in one of the two
+  windows and a change of at least `MIN_CHANGE_PERCENT`, so three uses against one never make the list. Changes are ranked by
+  the absolute difference, not by the percentage. The client applies the same rules in `feature-usage.util.ts`, which is why
+  the Overview and the mail agree.
+* **A feature that dropped to nothing is stopped, not declining.** It is used in the window before and not at all now, and is
+  listed in its own callout. It is left out of the list of never used features and of the declining features, so each feature
+  is named once.
+
+The areas table is cut to `MAX_AREAS` rows. It shows the busiest areas, keeps up to `MAX_IDLE_AREAS` areas that offer
+features and saw no use, because those are the ones worth noticing, and says how many areas it left out.
 
 `FeatureUsageDigestScheduleService` owns the guards, all of which exist to stop mail reaching a human inbox when it
 should not: the scheduling profile (otherwise every node sends its own copy), dev, test servers, the digest switch, the
