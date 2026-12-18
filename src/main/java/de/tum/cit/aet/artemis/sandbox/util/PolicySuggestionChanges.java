@@ -341,6 +341,10 @@ public final class PolicySuggestionChanges {
                 // A test of a class that the structure does not list still uses the policy, so the policy is never taken to be free of other tests.
                 testCases.addAll(ofEntry.isEmpty() ? List.of(entry) : ofEntry);
             });
+            // The tests in nested classes use the policy of their class annotation, which no entry shows where the test methods of the class have policies of
+            // their own, so they count as one more test of it, which no group of changing test cases contains.
+            classes.values().stream().filter(testClass -> testClass.nestedTests() && policyPath.equals(testClass.nestedPolicyPath()))
+                    .forEach(testClass -> testCases.add(nestedTestsOf(testClass.qualifiedName())));
             return testCases;
         }
     }
@@ -416,6 +420,10 @@ public final class PolicySuggestionChanges {
             List<Group> ofBase = groups.keySet().stream().filter(group -> basePath.equals(group.basePath())).toList();
             Set<String> changing = new HashSet<>();
             ofBase.forEach(group -> changing.addAll(groups.get(group)));
+            // The tests in nested classes move with their class annotation, so they change where all test methods of their class do.
+            assignments.classes.values().stream().filter(testClass -> testClass.nestedTests() && basePath.equals(testClass.nestedPolicyPath()))
+                    .filter(testClass -> changing.containsAll(assignments.testCasesOf(testClass.qualifiedName())))
+                    .forEach(testClass -> changing.add(nestedTestsOf(testClass.qualifiedName())));
             if (!ofBase.isEmpty() && changing.containsAll(assignments.testCasesUsing(basePath))) {
                 // Of several groups of the same size, the first one in the order of the answer.
                 Group largest = ofBase.stream().max(Comparator.comparingInt(group -> groups.get(group).size())).orElseThrow();
@@ -434,6 +442,11 @@ public final class PolicySuggestionChanges {
         Map<Group, String> ordered = new LinkedHashMap<>();
         groups.keySet().forEach(group -> ordered.put(group, paths.get(group)));
         return ordered;
+    }
+
+    /** @return the name of the tests in the nested classes of a test class as one test of its policy, see {@link Assignments#testCasesUsing}; no test case has it */
+    private static String nestedTestsOf(String testClass) {
+        return testClass + "#<nested>";
     }
 
     /**
