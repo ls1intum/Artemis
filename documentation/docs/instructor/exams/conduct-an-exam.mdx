@@ -77,11 +77,15 @@ same exam reuses that window.
 Choose **Occupied** when a student leaves for the toilet and **Free** once the toilets are available again. The room
 that sets **Occupied** holds the lock: the switch is disabled in the other synced rooms until the lock is released,
 and the sign names the room that holds it. Any room of the group can release the lock with **Release lock** on the
-Projector Views page. A visit has no time limit, so the lock stays until someone releases it. **Close toilets** ends
-toilet visits for all synced rooms and clears the lock. While the toilets are closed, only **Reopen toilets** is
-available, and reopening returns the sign to **Free**. Closing and reopening are manual; the sign never changes on a
-timer during an exam. Artemis keeps the signs for twelve hours after their last change. After that, every room is
-free and in no group again, so sync the rooms again before an exam on the next day.
+Projector Views page. A visit has no time limit, so the lock only ends when the holder chooses **Free**, someone
+releases it, the toilets are closed, or the signs are reset as described below. **Close toilets** ends toilet visits
+for all synced rooms and clears the lock. While the toilets are closed, only **Reopen toilets** is available, and
+reopening returns the sign to **Free**. Closing and reopening are manual; the sign never changes on a timer during an
+exam.
+
+Artemis keeps the signs for twelve hours after their last change. After that, every room is free and in no group
+again. Windows that are still open keep showing the old state until the signs are loaded again, so reload the
+Projector Views page first. That also updates every open sign window. Then sync the rooms again.
 
 Changes on one sign reach every open sign window and the Projector Views page without a reload. As with the seating
 plan, the card is available to editors and instructors and requires the **Exam supervision** feature toggle.

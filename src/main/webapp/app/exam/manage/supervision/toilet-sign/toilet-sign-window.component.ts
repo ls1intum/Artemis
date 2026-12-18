@@ -203,7 +203,10 @@ export class ToiletSignWindowComponent {
         if (this.board() === undefined) {
             this.loading.set(true);
         }
-        this.error.set(undefined);
+        // A missing room stays on screen until the answer tells otherwise, instead of a blank projector meanwhile.
+        if (this.error() !== 'roomNotFound') {
+            this.error.set(undefined);
+        }
         this.examToiletSignApi.getToiletSigns(courseId, examId, { context: new HttpContext().set(SKIP_HTTP_ERROR_ALERT, true) }).subscribe({
             next: (board) => this.applyLoadedBoard(board),
             error: (error: HttpErrorResponse) => {
@@ -218,12 +221,20 @@ export class ToiletSignWindowComponent {
         });
     }
 
-    /** Applies a fresh board and loads the context afterwards, unless the own room is not on the board. */
+    /**
+     * Applies a fresh board and loads the context afterwards, unless the own room is not on the board.
+     *
+     * The room is judged on the board that is shown afterwards, which is the shown one if the fresh board is older.
+     */
     private applyLoadedBoard(board: ExamToiletSignBoard): void {
         this.applyBoard(board);
         if (this.group() === undefined) {
             this.loading.set(false);
+            this.error.set('roomNotFound');
             return;
+        }
+        if (this.error() === 'roomNotFound') {
+            this.error.set(undefined);
         }
         this.loadContext();
     }
@@ -268,6 +279,10 @@ export class ToiletSignWindowComponent {
             this.error.set('roomNotFound');
         } else if (this.error() === 'roomNotFound') {
             this.error.set(undefined);
+            // A room that was missing from the first board has no labels for its chips yet.
+            if (this.rooms().length === 0) {
+                this.loadContext();
+            }
         }
     }
 

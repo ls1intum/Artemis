@@ -17,10 +17,12 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -34,6 +36,7 @@ import de.tum.cit.aet.artemis.admin.repository.ApplicationAuditEventRepository;
 import de.tum.cit.aet.artemis.core.config.Constants;
 import de.tum.cit.aet.artemis.core.exception.ConflictException;
 import de.tum.cit.aet.artemis.core.service.distributed.api.DistributedDataProvider;
+import de.tum.cit.aet.artemis.core.service.distributed.api.lock.DistributedLock;
 import de.tum.cit.aet.artemis.core.service.feature.Feature;
 import de.tum.cit.aet.artemis.core.service.feature.FeatureToggleService;
 import de.tum.cit.aet.artemis.course.domain.Course;
@@ -358,6 +361,7 @@ class ExamToiletSignIntegrationTest extends AbstractSpringIntegrationIndependent
     @WithMockUser(username = EDITOR_LOGIN, roles = "USER")
     void shouldPushBoardWhenItChangesAndNothingWhenItDoesNot() throws Exception {
         String toiletSignsTopic = "/topic/exam/" + exam.getId() + "/supervision/toilet-signs";
+        getBoard();
         clearInvocations(websocketMessagingService);
 
         ExamToiletSignBoardDTO occupied = setStatus(roomA, ToiletSignStatus.OCCUPIED);
@@ -369,6 +373,45 @@ class ExamToiletSignIntegrationTest extends AbstractSpringIntegrationIndependent
         clearInvocations(websocketMessagingService);
         setStatus(roomA, ToiletSignStatus.OCCUPIED);
         verify(websocketMessagingService, never()).sendMessage(topic(toiletSignsTopic), any(Object.class));
+    }
+
+    @Test
+    @WithMockUser(username = EDITOR_LOGIN, roles = "USER")
+    void shouldPushNewGenerationWhenRequestAfterExpiryChangesNothing() throws Exception {
+        String toiletSignsTopic = "/topic/exam/" + exam.getId() + "/supervision/toilet-signs";
+        ExamToiletSignBoardDTO occupied = setStatus(roomA, ToiletSignStatus.OCCUPIED);
+        await().until(() -> System.currentTimeMillis() > occupied.generation());
+        distributedDataProvider.getExpiringMap("exam-toilet-signs", Duration.ofHours(12)).remove(exam.getId());
+        clearInvocations(websocketMessagingService);
+
+        ExamToiletSignBoardDTO free = setStatus(roomA, ToiletSignStatus.FREE);
+
+        ArgumentCaptor<ExamToiletSignBoardDTO> pushed = ArgumentCaptor.forClass(ExamToiletSignBoardDTO.class);
+        verify(websocketMessagingService, timeout(2000)).sendMessage(topic(toiletSignsTopic), pushed.capture());
+        assertThat(pushed.getValue()).isEqualTo(free);
+        assertThat(free.generation()).isGreaterThan(occupied.generation());
+        assertThat(groupOf(free, roomA).status()).isEqualTo(ToiletSignStatus.FREE);
+    }
+
+    @Test
+    @WithMockUser(username = EDITOR_LOGIN, roles = "USER")
+    void shouldKeepGenerationOfReadWhenChangeRunsAtTheSameTime() throws Exception {
+        long generation = getBoard().generation();
+        await().until(() -> System.currentTimeMillis() > generation);
+        distributedDataProvider.getExpiringMap("exam-toilet-signs", Duration.ofHours(12)).remove(exam.getId());
+        DistributedLock lock = distributedDataProvider.getLock("exam-toilet-signs:" + exam.getId());
+        ExamToiletSignBoardDTO readDuringChange;
+        assertThat(lock.tryLock(Duration.ofSeconds(1))).isTrue();
+        try {
+            readDuringChange = CompletableFuture.supplyAsync(() -> examToiletSignService.getBoard(exam.getId())).get(30, TimeUnit.SECONDS);
+        }
+        finally {
+            lock.unlock();
+        }
+
+        assertThat(readDuringChange.generation()).isZero();
+        assertThat(distributedDataProvider.getExpiringMap("exam-toilet-signs", Duration.ofHours(12)).get(exam.getId())).isNull();
+        assertThat(getBoard().generation()).isGreaterThan(generation);
     }
 
     @Test

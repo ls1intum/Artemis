@@ -83,8 +83,30 @@ public class ExamToiletSignService {
      * @return the board, with every room of the exam in exactly one group
      */
     public ExamToiletSignBoardDTO getBoard(long examId) {
-        ToiletSignBoard board = currentBoard(examId);
-        return toDTO(board, groupsOf(board, roomIdsOf(examId)));
+        List<Long> roomIds = roomIdsOf(examId);
+        ToiletSignBoard board = boards.get(examId);
+        if (board == null) {
+            board = createBoard(examId, roomIds);
+        }
+        return toDTO(board, groupsOf(board, roomIds));
+    }
+
+    /**
+     * Creates the missing board of an exam under the lock of the exam, so a change that still holds the board it read before the expiry cannot store
+     * it over the new one. If the lock is busy, that change is running and stores a board itself, so the free board of generation 0 is returned, which
+     * no client prefers over a board it already shows.
+     */
+    private ToiletSignBoard createBoard(long examId, List<Long> roomIds) {
+        DistributedLock lock = distributedDataProvider.getLock(BOARDS + ":" + examId);
+        if (!lock.tryLock(LOCK_WAIT)) {
+            return new ToiletSignBoard(examId, 0, 0, List.of());
+        }
+        try {
+            return currentBoard(examId, roomIds);
+        }
+        finally {
+            lock.unlock();
+        }
     }
 
     /**
@@ -153,7 +175,7 @@ public class ExamToiletSignService {
         List<ToiletSignGroup> after;
         boolean changed;
         try {
-            board = currentBoard(examId);
+            board = currentBoard(examId, roomIds);
             before = groupsOf(board, roomIds);
             after = rule.apply(before);
             changed = !after.equals(before);
@@ -174,16 +196,18 @@ public class ExamToiletSignService {
     }
 
     /**
-     * Gets the stored board, or stores a new one. The new board is stored right away so that every node and every read sees the same generation.
+     * Gets the stored board, or stores a new one; the caller holds the lock of the exam. The new board is stored right away so that every node and every
+     * read sees the same generation, and it is sent like a change, because connected clients may still show the board that expired.
      */
-    private ToiletSignBoard currentBoard(long examId) {
+    private ToiletSignBoard currentBoard(long examId, List<Long> roomIds) {
         ToiletSignBoard board = boards.get(examId);
         if (board != null) {
             return board;
         }
         ToiletSignBoard created = new ToiletSignBoard(examId, System.currentTimeMillis(), 0, List.of());
-        ToiletSignBoard stored = boards.putIfAbsent(examId, created, BOARD_TIME_TO_LIVE);
-        return stored != null ? stored : created;
+        boards.put(examId, created, BOARD_TIME_TO_LIVE);
+        websocketMessagingService.sendMessage(EXAM_SUPERVISION_TOILET_SIGNS.at(examId), toDTO(created, groupsOf(created, roomIds)));
+        return created;
     }
 
     private List<Long> roomIdsOf(long examId) {

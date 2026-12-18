@@ -441,6 +441,27 @@ describe('ProjectorViewsComponent', () => {
         expect(toiletCard()!.board()).toEqual(SYNCED_BOARD);
     });
 
+    it('should keep a stale board disabled while its retry is still running', () => {
+        createPage();
+        toiletApi.getToiletSigns.mockReturnValue(throwError(() => new HttpErrorResponse({ status: 503 })));
+        connectionState.next(new ConnectionState(true, true));
+        fixture!.detectChanges();
+        const retry = new Subject<ExamToiletSignBoard>();
+        toiletApi.getToiletSigns.mockReturnValue(retry);
+
+        query('projector-views-toilet-retry').nativeElement.click();
+        fixture!.detectChanges();
+
+        expect(query('projector-views-toilet-stale')).toBeTruthy();
+        expect(toiletCard()!.pending()).toBe(true);
+
+        retry.next(SYNCED_BOARD);
+        fixture!.detectChanges();
+
+        expect(query('projector-views-toilet-stale')).toBeNull();
+        expect(toiletCard()!.pending()).toBe(false);
+    });
+
     it('should drop a shown board when the board request is refused', () => {
         createPage();
         toiletApi.getToiletSigns.mockReturnValue(throwError(() => new HttpErrorResponse({ status: 403 })));
