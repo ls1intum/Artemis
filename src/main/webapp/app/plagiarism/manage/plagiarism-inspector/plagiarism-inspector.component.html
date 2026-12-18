@@ -95,7 +95,18 @@
                 >
                     <fa-icon [icon]="faQuestionCircle" />
                 </span>
-                <input tumAetUiInput type="number" required class="w-2/5!" min="0" max="100" step="5" id="plagiarism-similarity-threshold" [(ngModel)]="similarityThreshold" />
+                <input
+                    tumAetUiInput
+                    type="number"
+                    required
+                    class="w-2/5!"
+                    min="0"
+                    max="100"
+                    step="5"
+                    id="plagiarism-similarity-threshold"
+                    [tumAetUiInputInvalid]="!isSimilarityThresholdValid()"
+                    [(ngModel)]="similarityThreshold"
+                />
             </div>
             <div class="plagiarism-option" [class.disabled]="!enableMinimumScore()">
                 <div class="plagiarism-checkbox">
@@ -120,6 +131,7 @@
                     min="0"
                     max="100"
                     id="plagiarism-minimum-score"
+                    [tumAetUiInputInvalid]="!isMinimumScoreValid()"
                     [(ngModel)]="minimumScore"
                 />
             </div>
@@ -139,8 +151,9 @@
                     [disabled]="!enableMinimumSize()"
                     class="w-2/5!"
                     min="0"
-                    max="100"
+                    max="2147483647"
                     id="plagiarism-minimum-size"
+                    [tumAetUiInputInvalid]="!isMinimumSizeValid()"
                     [(ngModel)]="minimumSize"
                 />
             </div>

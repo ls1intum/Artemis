@@ -42,6 +42,11 @@ import { PlagiarismInspectorService } from 'app/plagiarism/manage/plagiarism-ins
 // The largest value of a Java int, which the server reads the detection options as
 const MAX_INT = 2147483647;
 
+/**
+ * Whether the value is an integer between min and max. An empty number input yields null, which is not an integer.
+ */
+const isIntegerInRange = (value: number, min: number, max: number) => Number.isInteger(value) && value >= min && value <= max;
+
 export type PlagiarismCheckState = {
     state: 'COMPLETED' | 'RUNNING';
     messages: string;
@@ -149,17 +154,13 @@ export class PlagiarismInspectorComponent implements OnInit, OnDestroy {
     readonly enableMinimumSize = signal(false);
 
     /**
-     * Whether the detection options are integers in the ranges the server accepts. The server reads them as Java int, so the minimum size is at most 2147483647.
-     * An empty number input yields null, which is not an integer. Disabled options are not checked, because they are sent as 0.
+     * Whether each detection option is an integer in the range the server accepts. The server reads them as Java int, so the minimum size is at most 2147483647.
+     * Disabled options are not checked, because they are sent as 0.
      */
-    readonly areOptionsValid = computed(() => {
-        const isInteger = (value: number, min: number, max: number) => Number.isInteger(value) && value >= min && value <= max;
-        return (
-            isInteger(this.similarityThreshold(), 0, 100) &&
-            (!this.enableMinimumScore() || isInteger(this.minimumScore(), 0, 100)) &&
-            (!this.enableMinimumSize() || isInteger(this.minimumSize(), 0, MAX_INT))
-        );
-    });
+    readonly isSimilarityThresholdValid = computed(() => isIntegerInRange(this.similarityThreshold(), 0, 100));
+    readonly isMinimumScoreValid = computed(() => !this.enableMinimumScore() || isIntegerInRange(this.minimumScore(), 0, 100));
+    readonly isMinimumSizeValid = computed(() => !this.enableMinimumSize() || isIntegerInRange(this.minimumSize(), 0, MAX_INT));
+    readonly areOptionsValid = computed(() => this.isSimilarityThresholdValid() && this.isMinimumScoreValid() && this.isMinimumSizeValid());
     /**
      * Comparisons that are currently visible (might differ from the original set as filtering can be applied)
      */

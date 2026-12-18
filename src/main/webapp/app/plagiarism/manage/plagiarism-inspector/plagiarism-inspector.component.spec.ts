@@ -190,6 +190,30 @@ describe('Plagiarism Inspector Component', () => {
         expect(comp.areOptionsValid()).toBe(true);
     });
 
+    it('should mark only the invalid option', () => {
+        comp.similarityThreshold.set(50);
+        comp.enableMinimumScore.set(true);
+        comp.minimumScore.set(101);
+        comp.enableMinimumSize.set(true);
+        comp.minimumSize.set(2147483647);
+
+        expect(comp.isSimilarityThresholdValid()).toBe(true);
+        expect(comp.isMinimumScoreValid()).toBe(false);
+        expect(comp.isMinimumSizeValid()).toBe(true);
+        expect(comp.areOptionsValid()).toBe(false);
+
+        fixture.detectChanges();
+        expect(fixture.nativeElement.querySelector('#plagiarism-minimum-score').getAttribute('aria-invalid')).toBe('true');
+        expect(fixture.nativeElement.querySelector('#plagiarism-similarity-threshold').getAttribute('aria-invalid')).not.toBe('true');
+    });
+
+    it('should allow minimum sizes beyond 100 in the input', () => {
+        fixture.detectChanges();
+        const minimumSizeInput: HTMLInputElement = fixture.nativeElement.querySelector('#plagiarism-minimum-size');
+
+        expect(Number(minimumSizeInput.max)).toBe(2147483647);
+    });
+
     it('should select a comparison at the given index', () => {
         comp.selectedComparisonId.set(0);
         comp.selectComparisonWithID(1);
