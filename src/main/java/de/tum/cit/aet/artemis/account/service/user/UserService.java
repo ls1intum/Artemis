@@ -137,10 +137,10 @@ public class UserService {
     public UserService(UserCreationService userCreationService, UserRepository userRepository, UserCourseRoleRepository userCourseRoleRepository,
             AuthorityRepository authorityRepository, Optional<LdapUserService> ldapUserService, PasswordService passwordService,
             InstanceMessageSendService instanceMessageSendService, FileService fileService, LearningDataCleanupRepository learningDataCleanupRepository,
-            Optional<LearnerProfileApi> learnerProfileApi, SavedPostRepository savedPostRepository,
-            AccountCredentialRevocationService accountCredentialRevocationService, AccountSecurityNotificationService accountSecurityNotificationService,
-            CourseNotificationSettingService courseNotificationSettingService, UserCourseNotificationStatusService userCourseNotificationStatusService,
-            GlobalNotificationSettingService globalNotificationSettingService, UserRecoveryKeyService userRecoveryKeyService, UserActivityService userActivityService) {
+            Optional<LearnerProfileApi> learnerProfileApi, SavedPostRepository savedPostRepository, AccountCredentialRevocationService accountCredentialRevocationService,
+            AccountSecurityNotificationService accountSecurityNotificationService, CourseNotificationSettingService courseNotificationSettingService,
+            UserCourseNotificationStatusService userCourseNotificationStatusService, GlobalNotificationSettingService globalNotificationSettingService,
+            UserRecoveryKeyService userRecoveryKeyService, UserActivityService userActivityService) {
         this.userCreationService = userCreationService;
         this.userRecoveryKeyService = userRecoveryKeyService;
         this.userActivityService = userActivityService;

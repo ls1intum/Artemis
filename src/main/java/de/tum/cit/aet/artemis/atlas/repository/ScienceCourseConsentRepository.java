@@ -47,7 +47,10 @@ public interface ScienceCourseConsentRepository extends ArtemisJpaRepository<Sci
     List<ScienceCourseConsent> findAllByUserIdAndCourseIdIn(@Param("userId") long userId, @Param("courseIds") Set<Long> courseIds);
 
     @Modifying
-    @Query("DELETE FROM ScienceCourseConsent consent WHERE consent.course.id = :courseId")
+    @Query("""
+            DELETE FROM ScienceCourseConsent consent
+            WHERE consent.course.id = :courseId
+            """)
     void deleteByCourseId(@Param("courseId") long courseId);
 
     /**
