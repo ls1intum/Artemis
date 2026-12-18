@@ -375,14 +375,17 @@ class TestRepositoryCheckoutTest {
         assertThat(switchOffAndOnAround("Holder.Outer.Value", () -> writeSource("test/de/example/Parent.java", declaring.formatted("Second")))).isFalse();
     }
 
-    @Test
-    void aNameReachedThroughANestedTypeDependsOnTheAccessOfTheTypesItMayInherit() throws IOException {
+    @ParameterizedTest
+    @ValueSource(strings = { "%s static", "%s @Deprecated static", "@Deprecated %s @SuppressWarnings({ \"unused\", \"rawtypes\" }) static",
+            "%s /* a comment longer than the modifiers usually are, which a search in a short window before the keyword would not see past, "
+                    + "so that it would read the declaration as one without an access modifier */ static" })
+    void aNameReachedThroughANestedTypeDependsOnTheAccessOfTheTypesItMayInherit(String modifiers) throws IOException {
         // Inner extends Base: the member type Base of Provider.Parent, which Outer inherits while it is public, or else the imported helpers.Base.
         String parent = "package de.example;\n\nclass %s {\n    public static class Value {\n    }\n}\n";
         writeSource("test/de/example/First.java", parent.formatted("First"));
         writeSource("test/de/example/Second.java", parent.formatted("Second"));
         writeSource("test/helpers/Base.java", "package helpers;\n\npublic class Base extends de.example.Second {\n}\n");
-        String provider = "package de.example;\n\nclass Provider {\n    static class Parent {\n        %s static class Base extends First {\n        }\n    }\n}\n";
+        String provider = "package de.example;\n\nclass Provider {\n    static class Parent {\n        " + modifiers + " class Base extends First {\n        }\n    }\n}\n";
         writeSource("test/de/example/Provider.java", provider.formatted("public"));
         writeSource("test/de/example/Holder.java", """
                 package de.example;
