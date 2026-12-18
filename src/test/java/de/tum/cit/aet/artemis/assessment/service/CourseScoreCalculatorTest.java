@@ -9,6 +9,8 @@ import java.util.Map;
 import java.util.Set;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import de.tum.cit.aet.artemis.assessment.domain.AssessmentType;
 import de.tum.cit.aet.artemis.assessment.dto.CourseScoreContextDTO;
@@ -191,13 +193,18 @@ class CourseScoreCalculatorTest {
         assertThat(scores.presentationScore()).isZero();
     }
 
-    @Test
-    void shouldIgnoreOtherStudentsPlagiarismAndUseTheLatestCaseForAnExercise() {
+    @ParameterizedTest
+    @ValueSource(booleans = { true, false })
+    void shouldIgnoreOtherStudentsPlagiarismAndUseTheMoreSevereCaseForAnExercise(boolean moreSevereCaseFirst) {
         ExerciseCourseScoreDTO exercise = exercise(1L, IncludedInOverallScore.INCLUDED_COMPLETELY, 10.0, null, null);
         CourseScoreContextDTO context = CourseScoreCalculator.createContext(SETTINGS, null, Set.of(exercise), CALCULATION_TIME);
-        List<PlagiarismCaseScoreDTO> cases = List.of(new PlagiarismCaseScoreDTO(99L, 1L, PlagiarismVerdict.PLAGIARISM, 0),
-                new PlagiarismCaseScoreDTO(STUDENT_ID, 1L, PlagiarismVerdict.POINT_DEDUCTION, 20),
-                new PlagiarismCaseScoreDTO(STUDENT_ID, 1L, PlagiarismVerdict.POINT_DEDUCTION, 50));
+        PlagiarismCaseScoreDTO lowerDeduction = new PlagiarismCaseScoreDTO(STUDENT_ID, 1L, PlagiarismVerdict.POINT_DEDUCTION, 20);
+        PlagiarismCaseScoreDTO higherDeduction = new PlagiarismCaseScoreDTO(STUDENT_ID, 1L, PlagiarismVerdict.POINT_DEDUCTION, 50);
+        PlagiarismCaseScoreDTO warning = new PlagiarismCaseScoreDTO(STUDENT_ID, 1L, PlagiarismVerdict.WARNING, 0);
+        PlagiarismCaseScoreDTO otherStudentsCase = new PlagiarismCaseScoreDTO(99L, 1L, PlagiarismVerdict.PLAGIARISM, 0);
+        // the order of the projection rows must not decide which case counts
+        List<PlagiarismCaseScoreDTO> cases = moreSevereCaseFirst ? List.of(otherStudentsCase, higherDeduction, warning, lowerDeduction)
+                : List.of(otherStudentsCase, lowerDeduction, warning, higherDeduction);
 
         StudentScoresDTO scores = CourseScoreCalculator.calculateCourseScoreForStudent(context, input(List.of(grade(1L, 100.0, true)), cases, 0.0, 0));
 

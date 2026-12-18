@@ -50,6 +50,7 @@ import { PlagiarismCasesService } from 'app/plagiarism/shared/services/plagiaris
 import { GradeStep } from 'app/assessment/shared/entities/grade-step.model';
 import { PlagiarismCaseScoreDTO } from 'app/plagiarism/shared/entities/PlagiarismCase';
 import { PlagiarismVerdict } from 'app/plagiarism/shared/entities/PlagiarismVerdict';
+import { AlertService } from 'app/foundation/service/alert.service';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
 import { ParticipantScoresDistributionComponent } from 'app/course/participant-scores/participant-scores-distribution/participant-scores-distribution.component';
@@ -72,6 +73,8 @@ export enum HighlightType {
 
 /** Prefix of the sortable column of the points a student achieved for one exercise type. */
 const POINTS_PER_TYPE_PREFIX = 'sumPointsPerExerciseType.';
+// The verdicts from the least to the most severe, as ordered on the server by PlagiarismVerdict.BY_SEVERITY
+const VERDICTS_FROM_LEAST_SEVERE = [PlagiarismVerdict.NO_PLAGIARISM, PlagiarismVerdict.WARNING, PlagiarismVerdict.POINT_DEDUCTION, PlagiarismVerdict.PLAGIARISM];
 
 @Component({
     selector: 'jhi-course-scores',
@@ -105,6 +108,7 @@ export class CourseScoresComponent implements OnInit {
     private readonly plagiarismCasesService = inject(PlagiarismCasesService);
     private readonly profileService = inject(ProfileService);
     private readonly destroyRef = inject(DestroyRef);
+    private readonly alertService = inject(AlertService);
 
     // State signals
     readonly plagiarismEnabled = signal(false);
@@ -114,6 +118,8 @@ export class CourseScoresComponent implements OnInit {
     readonly includedExercises = signal<Exercise[]>([]);
     readonly studentStatistics = signal<CourseScoresStudentStatistics[]>([]);
     readonly exportReady = signal(false);
+    /** Whether the server answered in a format the scores cannot be calculated from, so that no scores are shown. */
+    readonly scoresUnavailable = signal(false);
     readonly predicate = signal('id');
     readonly reverse = signal(false);
 
@@ -295,6 +301,18 @@ export class CourseScoresComponent implements OnInit {
             : of(new HttpResponse<PlagiarismCaseScoreDTO[]>());
 
         forkJoin([findGradeScoresObservable, gradingScaleObservable, plagiarismCasesObservable]).subscribe(([courseGradeInformation, gradingScaleResponse, plagiarismCases]) => {
+            // A server of another version, for instance during a rollout, can answer without the fields the deductions are applied by.
+            // Showing or exporting scores calculated without them would look plausible but be wrong, so no scores are shown at all,
+            // not even those of a course shown before in this component.
+            if (!CourseScoresComponent.arePlagiarismCasesForScores(plagiarismCases.body ?? [])) {
+                this.studentStatistics.set([]);
+                this.scoresToDisplay.set([]);
+                this.exportReady.set(false);
+                this.scoresUnavailable.set(true);
+                this.alertService.error('artemisApp.instructorDashboard.plagiarismCasesIncompatible');
+                return;
+            }
+            this.scoresUnavailable.set(false);
             this.gradeScores.set(courseGradeInformation.gradeScores ?? []);
             this.students.set(courseGradeInformation.students ?? []);
             if (gradingScaleResponse.body) {
@@ -459,7 +477,16 @@ export class CourseScoresComponent implements OnInit {
     }
 
     /**
-     * Maps the plagiarism cases to the id of the student and the id of the exercise. Like on the server, a later case of the same student and exercise replaces an earlier one.
+     * Whether every plagiarism case carries the student id and the exercise id that the scores are calculated by.
+     * @param plagiarismCases the plagiarism cases the server answered with
+     */
+    private static arePlagiarismCasesForScores(plagiarismCases: PlagiarismCaseScoreDTO[]): boolean {
+        return plagiarismCases.every((plagiarismCase) => typeof plagiarismCase.studentId === 'number' && typeof plagiarismCase.exerciseId === 'number');
+    }
+
+    /**
+     * Maps the plagiarism cases to the id of the student and the id of the exercise. Like on the server, if a student has more than one case for the same exercise,
+     * the more severe case counts, independent of the order of the cases.
      * @param plagiarismCases the score-relevant information of the plagiarism cases of the course
      * @return the plagiarism case per exercise id per student id
      */
@@ -471,9 +498,30 @@ export class CourseScoresComponent implements OnInit {
                 plagiarismCasesOfStudent = new Map<number, PlagiarismCaseScoreDTO>();
                 plagiarismCasesPerStudent.set(plagiarismCase.studentId, plagiarismCasesOfStudent);
             }
-            plagiarismCasesOfStudent.set(plagiarismCase.exerciseId, plagiarismCase);
+            const otherPlagiarismCase = plagiarismCasesOfStudent.get(plagiarismCase.exerciseId);
+            if (!otherPlagiarismCase || CourseScoresComponent.compareSeverity(plagiarismCase, otherPlagiarismCase) > 0) {
+                plagiarismCasesOfStudent.set(plagiarismCase.exerciseId, plagiarismCase);
+            }
         }
         return plagiarismCasesPerStudent;
+    }
+
+    /**
+     * Compares two plagiarism cases by how strongly they affect the score, like the server: by the severity of their verdict, and between two point deductions by the
+     * deducted percentage. A case without a verdict is the least severe.
+     * @return a positive number if the first case is more severe, a negative number if the second one is, and zero if both are equally severe
+     */
+    private static compareSeverity(first: PlagiarismCaseScoreDTO, second: PlagiarismCaseScoreDTO): number {
+        const verdictSeverity = CourseScoresComponent.verdictSeverity(first.verdict) - CourseScoresComponent.verdictSeverity(second.verdict);
+        return verdictSeverity !== 0 ? verdictSeverity : (first.pointDeduction ?? 0) - (second.pointDeduction ?? 0);
+    }
+
+    /**
+     * The severity of a verdict, higher for a more severe verdict, as defined by the order of the verdicts on the server.
+     * @param verdict the verdict, or undefined for a case without a verdict
+     */
+    private static verdictSeverity(verdict: PlagiarismVerdict | undefined): number {
+        return verdict ? VERDICTS_FROM_LEAST_SEVERE.indexOf(verdict) + 1 : 0;
     }
 
     /**

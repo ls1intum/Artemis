@@ -8,6 +8,7 @@ import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -23,6 +24,8 @@ import java.util.Set;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.ArgumentCaptor;
 
 import de.tum.cit.aet.artemis.account.domain.User;
@@ -83,7 +86,7 @@ class ContinuousPlagiarismControlServiceTest {
 
     private final ContinuousPlagiarismControlService service = new ContinuousPlagiarismControlService(exerciseRepository, plagiarismDetectionConfigRepository,
             plagiarismChecksService, plagiarismComparisonRepository, plagiarismCaseService, plagiarismCaseRepository, plagiarismPostService, userRepository,
-            Optional.of(featureUsageCollector));
+            Optional.of(featureUsageCollector), "https://artemis.example.org/");
 
     /**
      * The control only runs for a course that has an instructor to act on the findings, so every test that expects a
@@ -183,8 +186,9 @@ class ContinuousPlagiarismControlServiceTest {
         assertThat(posts.getAllValues()).hasSize(2).allSatisfy(post -> {
             assertThat(post.getAuthor()).as("the post has an author").isEqualTo(instructor);
             assertThat(post.getAuthorRole()).as("the author is shown as an instructor").isEqualTo(UserRole.INSTRUCTOR);
-            // the code of conduct is served from public/documents, a link to /content/documents answers 404
-            assertThat(post.getContent()).as("the post links the served code of conduct").contains("href=\"/public/documents/student-code-of-conduct.pdf\"");
+            // the code of conduct is served from public/documents, a link to /content/documents answers 404, and the e-mail only keeps absolute links
+            assertThat(post.getContent()).as("the post links the served code of conduct")
+                    .contains("href=\"https://artemis.example.org/public/documents/student-code-of-conduct.pdf\"");
         });
         verifyNoMoreInteractions(plagiarismComparisonRepository, plagiarismCaseService, plagiarismPostService);
     }
@@ -390,6 +394,76 @@ class ContinuousPlagiarismControlServiceTest {
     }
 
     @Test
+    void shouldAddTheOtherComparisonsAndKeepTheCasesOfTheFailedComparisonWhenOneFails() {
+        var exercise = new TextExercise();
+        exercise.setId(501L);
+        var course = new Course();
+        course.setId(42L);
+        exercise.setCourse(course);
+        when(exerciseRepository.findAllExercisesWithDueDateOnOrAfterYesterdayAndContinuousPlagiarismControlEnabledIsTrue()).thenReturn(Set.of(exercise));
+        var failingComparison = createPlagiarismComparison(61, 1, 2);
+        failingComparison.getSubmissionA().setStudentLogin("student1");
+        failingComparison.getSubmissionB().setStudentLogin("student2");
+        var nextComparison = createPlagiarismComparison(62, 3, 4);
+        var result = new PlagiarismResult();
+        // ordered, so that the failing comparison is handled first
+        result.setComparisons(new LinkedHashSet<>(List.of(failingComparison, nextComparison)));
+        when(plagiarismChecksService.checkTextExercise(exercise)).thenReturn(result);
+        when(plagiarismCaseService.createOrAddToPlagiarismCaseForStudent(eq(failingComparison), any(), anyBoolean())).thenThrow(new IllegalStateException("no such user"));
+        when(plagiarismCaseService.createOrAddToPlagiarismCaseForStudent(eq(nextComparison), any(), anyBoolean())).thenReturn(createPlagiarismCase(exercise),
+                createPlagiarismCase(exercise));
+        // a case of a student of the failing comparison, and the case of a student who submitted a new solution
+        var caseOfFailedComparison = createStaleCase(exercise, 71L, "student1");
+        var staleCase = createStaleCase(exercise, 72L, "student9");
+        when(plagiarismCaseRepository.findAllCreatedByContinuousPlagiarismControlByExerciseIdWithPlagiarismSubmissions(501L))
+                .thenReturn(List.of(caseOfFailedComparison, staleCase));
+
+        service.executeChecks();
+
+        // the comparison after the failing one is still added and both students are notified
+        verify(plagiarismCaseService).createOrAddToPlagiarismCaseForStudent(nextComparison, nextComparison.getSubmissionA(), true);
+        verify(plagiarismCaseService).createOrAddToPlagiarismCaseForStudent(nextComparison, nextComparison.getSubmissionB(), true);
+        verify(plagiarismPostService, times(2)).createContinuousPlagiarismControlPlagiarismCasePost(any());
+        // the cases of the failing comparison miss its submissions, so they must not be removed as stale, while the others still are
+        verify(plagiarismCaseRepository, never()).deleteIfWithoutSubmissionsAndVerdict(71L);
+        verify(plagiarismCaseRepository).deleteIfWithoutSubmissionsAndVerdict(72L);
+        verify(featureUsageCollector).recordUsage(eq(FeatureKind.BACKGROUND), eq("plagiarism"), eq("continuous-plagiarism-control/text"),
+                eq(UserFeature.CONTINUOUS_PLAGIARISM_CONTROL), eq(FeatureInteraction.ACTION), eq(Role.ANONYMOUS), eq(true), anyLong());
+    }
+
+    @Test
+    void shouldNotifyAStudentOnceWhenBothSubmissionsOfAComparisonBelongToTheSameCase() {
+        var exercise = createTextExerciseWithComparison(502L, 63);
+        when(exerciseRepository.findAllExercisesWithDueDateOnOrAfterYesterdayAndContinuousPlagiarismControlEnabledIsTrue()).thenReturn(Set.of(exercise));
+        var plagiarismCase = createPlagiarismCase(exercise);
+        plagiarismCase.setId(77L);
+        when(plagiarismCaseService.createOrAddToPlagiarismCaseForStudent(any(), any(), anyBoolean())).thenReturn(plagiarismCase);
+
+        service.executeChecks();
+
+        verify(plagiarismPostService).createContinuousPlagiarismControlPlagiarismCasePost(any());
+        verify(featureUsageCollector).recordUsage(eq(FeatureKind.BACKGROUND), eq("plagiarism"), eq("continuous-plagiarism-control/text"),
+                eq(UserFeature.CONTINUOUS_PLAGIARISM_CONTROL), eq(FeatureInteraction.ACTION), eq(Role.ANONYMOUS), eq(false), anyLong());
+    }
+
+    @ParameterizedTest
+    @CsvSource(value = { "en,Dear", "en-GB,Dear", "de,Sehr geehrter", "de-AT,Sehr geehrter", "NULL,Dear" }, nullValues = "NULL")
+    void shouldWriteThePostInTheLanguageOfTheStudent(String langKey, String salutation) {
+        var exercise = createTextExerciseWithComparison(503L, 64);
+        when(exerciseRepository.findAllExercisesWithDueDateOnOrAfterYesterdayAndContinuousPlagiarismControlEnabledIsTrue()).thenReturn(Set.of(exercise));
+        var plagiarismCase = createPlagiarismCase(exercise);
+        plagiarismCase.setId(78L);
+        plagiarismCase.getStudent().setLangKey(langKey);
+        when(plagiarismCaseService.createOrAddToPlagiarismCaseForStudent(any(), any(), anyBoolean())).thenReturn(plagiarismCase);
+
+        service.executeChecks();
+
+        var posts = ArgumentCaptor.forClass(Post.class);
+        verify(plagiarismPostService).createContinuousPlagiarismControlPlagiarismCasePost(posts.capture());
+        assertThat(posts.getValue().getContent()).startsWith(salutation);
+    }
+
+    @Test
     void shouldContinueWithTheNextExerciseWhenResolvingTheAuthorFails() {
         var failingExercise = createTextExerciseWithComparison(401L, 41);
         var nextExercise = createTextExerciseWithComparison(402L, 42);
@@ -483,6 +557,14 @@ class ContinuousPlagiarismControlServiceTest {
         comparison.setSubmissionB(submissionB);
 
         return comparison;
+    }
+
+    private static PlagiarismCase createStaleCase(Exercise exercise, long id, String studentLogin) {
+        var plagiarismCase = createPlagiarismCase(exercise);
+        plagiarismCase.setId(id);
+        plagiarismCase.getStudent().setLogin(studentLogin);
+        plagiarismCase.setPlagiarismSubmissions(Set.of());
+        return plagiarismCase;
     }
 
     private static PlagiarismCase createPlagiarismCase(Exercise exercise) {

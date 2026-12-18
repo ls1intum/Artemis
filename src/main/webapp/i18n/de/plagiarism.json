@@ -74,7 +74,7 @@
                     "title": "Plagiatsvergleiche aufräumen",
                     "question": "Bist du sicher, dass du alle unbenutzten Plagiatsvergleiche löschen willst? Dies kann nicht rückgängig gemacht werden.",
                     "deleteAll": "Lösche alle Plagiatsvergleiche",
-                    "warning": "Alle Plagiatsvergleiche und Prüfergebnisse dieser Aufgabe werden gelöscht, auch die Vergleiche in bestehenden Plagiatsfällen. Die Fälle selbst, ihre Nachrichten und Urteile bleiben erhalten.",
+                    "warning": "Alle Plagiatsvergleiche und Prüfergebnisse dieser Aufgabe werden gelöscht, auch die Vergleiche in bestehenden Plagiatsfällen. Die Fälle selbst, ihre Nachrichten und Urteile bleiben erhalten. Fälle, die die kontinuierliche Plagiatskontrolle angelegt hat und die noch kein Urteil haben, können später zusammen mit ihren Nachrichten entfernt werden, wenn die Kontrolle erneut läuft.",
                     "submit": "Aufräumen"
                 }
             },
@@ -126,7 +126,8 @@
                 "notifyStudent": "Studierende:n benachrichtigen",
                 "print": "Drucken",
                 "studentNotified": "Studierende:r wurde benachrichtigt.",
-                "viewComparisons": "Vergleiche ansehen"
+                "viewComparisons": "Vergleiche ansehen",
+                "unavailable": "Dieser Plagiatsfall ist nicht verfügbar. Er wurde möglicherweise entfernt oder gehört zu einer anderen Person."
             },
             "cases": {
                 "pageTitle": "Plagiatsfälle",

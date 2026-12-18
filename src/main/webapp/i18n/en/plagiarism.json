@@ -74,7 +74,7 @@
                     "title": "Clean up plagiarism comparisons",
                     "question": "Are you sure that you want to delete all unused plagiarism comparisons? This cannot be undone.",
                     "deleteAll": "Delete all plagiarism comparisons",
-                    "warning": "All plagiarism comparisons and check results of this exercise will be deleted, including the comparisons shown in existing plagiarism cases. The cases themselves, their messages and verdicts are kept.",
+                    "warning": "All plagiarism comparisons and check results of this exercise will be deleted, including the comparisons shown in existing plagiarism cases. The cases themselves, their messages and verdicts are kept. Cases that continuous plagiarism control created and that have no verdict may be removed later, together with their messages, when the control runs again.",
                     "submit": "Clean up"
                 }
             },
@@ -126,7 +126,8 @@
                 "notifyStudent": "Notify student",
                 "print": "Print",
                 "studentNotified": "Student has been notified.",
-                "viewComparisons": "View comparisons"
+                "viewComparisons": "View comparisons",
+                "unavailable": "This plagiarism case is not available. It may have been removed, or it belongs to another student."
             },
             "cases": {
                 "pageTitle": "Plagiarism Cases",

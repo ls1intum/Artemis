@@ -108,11 +108,11 @@ public class PlagiarismResource {
         var exercise = comparison.getPlagiarismResult().getExercise();
         var comparisonCourseId = plagiarismComparisonRepository.findCourseIdByIdElseThrow(comparisonId);
         if (!Objects.equals(comparisonCourseId, courseId)) {
-            throw new BadRequestAlertException("The courseId does not belong to the given comparisonId", "PlagiarismComparison", "idMismatch");
+            throw new BadRequestAlertException("The courseId does not belong to the given comparisonId", PLAGIARISM_COMPARISON_ENTITY_NAME, "idMismatch");
         }
 
         if (exercise.isTeamMode()) {
-            throw new BadRequestAlertException("Updating the plagiarism status is not allowed for team exercises.", "PlagiarismComparison", "noTeamExercise");
+            throw new BadRequestAlertException("Updating the plagiarism status is not allowed for team exercises.", PLAGIARISM_COMPARISON_ENTITY_NAME, "noTeamExercise");
         }
 
         plagiarismService.updatePlagiarismComparisonStatus(comparisonId, statusDTO.status());

@@ -8,6 +8,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import java.time.ZonedDateTime;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -31,6 +32,7 @@ import de.tum.cit.aet.artemis.plagiarism.domain.PlagiarismMatch;
 import de.tum.cit.aet.artemis.plagiarism.domain.PlagiarismResult;
 import de.tum.cit.aet.artemis.plagiarism.domain.PlagiarismSubmission;
 import de.tum.cit.aet.artemis.plagiarism.domain.PlagiarismSubmissionElement;
+import de.tum.cit.aet.artemis.plagiarism.domain.PlagiarismVerdict;
 import de.tum.cit.aet.artemis.plagiarism.dto.PlagiarismComparisonDTO;
 import de.tum.cit.aet.artemis.plagiarism.dto.PlagiarismComparisonStatusDTO;
 import de.tum.cit.aet.artemis.plagiarism.repository.PlagiarismCaseRepository;
@@ -183,6 +185,32 @@ class PlagiarismIntegrationTest extends AbstractSpringIntegrationIndependentTest
         Optional<PlagiarismCase> plagiarismCaseOptionalEmpty3 = plagiarismCaseRepository.findByStudentLoginAndExerciseIdWithPlagiarismSubmissions(TEST_PREFIX + "student3",
                 textExercise.getId());
         assertThat(plagiarismCaseOptionalEmpty3).as("should NOT remove plagiarism case for student 3").isPresent();
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "editor1", roles = "USER")
+    void testUpdatePlagiarismComparisonStatus_denied_keepsCaseWithVerdict() throws Exception {
+        request.put("/api/plagiarism/courses/" + course.getId() + "/plagiarism-comparisons/" + plagiarismComparison1.getId() + "/status",
+                new PlagiarismComparisonStatusDTO(CONFIRMED), HttpStatus.OK);
+        var plagiarismCase = plagiarismCaseRepository.findByStudentLoginAndExerciseIdWithPlagiarismSubmissions(TEST_PREFIX + "student1", textExercise.getId()).orElseThrow();
+        var instructor = userUtilService.getUserByLogin(TEST_PREFIX + "instructor1");
+        Post post = new Post();
+        post.setAuthor(instructor);
+        post.setContent("Content");
+        post.setVisibleForStudents(true);
+        post.setPlagiarismCase(plagiarismCase);
+        post = postRepository.save(post);
+        plagiarismCaseRepository.setVerdictIfAbsent(plagiarismCase.getId(), PlagiarismVerdict.POINT_DEDUCTION, null, 30, ZonedDateTime.now(), instructor);
+
+        request.put("/api/plagiarism/courses/" + course.getId() + "/plagiarism-comparisons/" + plagiarismComparison1.getId() + "/status", new PlagiarismComparisonStatusDTO(DENIED),
+                HttpStatus.OK);
+
+        var keptCase = plagiarismCaseRepository.findById(plagiarismCase.getId());
+        assertThat(keptCase).as("a case with a verdict is kept when its last comparison is denied").isPresent();
+        assertThat(keptCase.get().getVerdict()).isEqualTo(PlagiarismVerdict.POINT_DEDUCTION);
+        assertThat(postRepository.findById(post.getId())).as("the notification of the student is kept").isPresent();
+        assertThat(plagiarismCaseRepository.findByStudentLoginAndExerciseIdWithPlagiarismSubmissions(TEST_PREFIX + "student2", textExercise.getId()))
+                .as("the case of the other student, without a verdict, is removed").isEmpty();
     }
 
     /**

@@ -164,9 +164,14 @@ describe('Plagiarism Inspector Component', () => {
         { similarityThreshold: null as unknown as number, enableMinimumScore: false, minimumScore: 0, enableMinimumSize: false, minimumSize: 0 },
         { similarityThreshold: 50, enableMinimumScore: true, minimumScore: 101, enableMinimumSize: false, minimumSize: 0 },
         { similarityThreshold: 50, enableMinimumScore: false, minimumScore: 0, enableMinimumSize: true, minimumSize: -1 },
+        { similarityThreshold: 50, enableMinimumScore: false, minimumScore: 0, enableMinimumSize: true, minimumSize: 2147483648 },
     ])('should not start the detection with invalid options %o', (options) => {
         comp.exercise.set(textExercise);
-        Object.assign(comp, options);
+        comp.similarityThreshold.set(options.similarityThreshold);
+        comp.enableMinimumScore.set(options.enableMinimumScore);
+        comp.minimumScore.set(options.minimumScore);
+        comp.enableMinimumSize.set(options.enableMinimumSize);
+        comp.minimumSize.set(options.minimumSize);
         const checkSpy = vi.spyOn(textExerciseService, 'checkPlagiarism');
 
         comp.checkPlagiarism();
@@ -176,11 +181,11 @@ describe('Plagiarism Inspector Component', () => {
     });
 
     it('should ignore invalid values of disabled options', () => {
-        comp.similarityThreshold = 50;
-        comp.enableMinimumScore = false;
-        comp.minimumScore = 500;
-        comp.enableMinimumSize = false;
-        comp.minimumSize = -5;
+        comp.similarityThreshold.set(50);
+        comp.enableMinimumScore.set(false);
+        comp.minimumScore.set(500);
+        comp.enableMinimumSize.set(false);
+        comp.minimumSize.set(-5);
 
         expect(comp.areOptionsValid()).toBe(true);
     });

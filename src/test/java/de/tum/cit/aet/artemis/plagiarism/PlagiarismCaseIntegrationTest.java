@@ -4,6 +4,7 @@ import static de.tum.cit.aet.artemis.plagiarism.domain.PlagiarismVerdict.NO_PLAG
 import static de.tum.cit.aet.artemis.plagiarism.domain.PlagiarismVerdict.POINT_DEDUCTION;
 import static de.tum.cit.aet.artemis.plagiarism.domain.PlagiarismVerdict.WARNING;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.within;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -12,6 +13,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
@@ -441,6 +443,26 @@ class PlagiarismCaseIntegrationTest extends AbstractSpringIntegrationIndependent
         assertThat(unchangedPlagiarismCase.getVerdictPointDeduction()).as("the first point deduction must be kept").isEqualTo(30);
         assertThat(unchangedPlagiarismCase.getVerdictMessage()).as("the message of the rejected verdict must not be stored").isNull();
         verify(singleUserNotificationService, times(1)).notifyUserAboutPlagiarismCaseVerdict(any(), any());
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void testSavePlagiarismCaseVerdict_sameVerdictAgain_keepsVerdictAndNotifiesAgain() throws Exception {
+        addPost();
+        String verdictUrl = "/api/plagiarism/courses/" + course.getId() + "/plagiarism-cases/" + plagiarismCase1.getId() + "/verdict";
+        request.putWithResponseBody(verdictUrl, new PlagiarismVerdictDTO(WARNING, "warning", 0), PlagiarismCaseVerdictResponseDTO.class, HttpStatus.OK);
+        var firstPlagiarismCase = plagiarismCaseRepository.findByIdElseThrow(plagiarismCase1.getId());
+        assertThat(firstPlagiarismCase.getLastModifiedBy()).as("the bulk update must record who determined the verdict").isEqualTo(TEST_PREFIX + "instructor1");
+        assertThat(firstPlagiarismCase.getLastModifiedDate()).as("the bulk update must record when the verdict was determined")
+                .isCloseTo(firstPlagiarismCase.getVerdictDate().toInstant(), within(1, ChronoUnit.SECONDS));
+
+        // the same verdict again, as after a failed notification of the student
+        request.putWithResponseBody(verdictUrl, new PlagiarismVerdictDTO(WARNING, "warning", 0), PlagiarismCaseVerdictResponseDTO.class, HttpStatus.OK);
+
+        var unchangedPlagiarismCase = plagiarismCaseRepository.findByIdElseThrow(plagiarismCase1.getId());
+        assertThat(unchangedPlagiarismCase.getVerdictDate()).as("the verdict must not be determined a second time").isEqualTo(firstPlagiarismCase.getVerdictDate());
+        assertThat(unchangedPlagiarismCase.getVerdictMessage()).isEqualTo("warning");
+        verify(singleUserNotificationService, times(2)).notifyUserAboutPlagiarismCaseVerdict(any(), any());
     }
 
     @ParameterizedTest

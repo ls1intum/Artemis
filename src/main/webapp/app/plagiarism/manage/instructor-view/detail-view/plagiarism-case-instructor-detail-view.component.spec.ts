@@ -6,10 +6,10 @@ import { PlagiarismCasesService } from 'app/plagiarism/shared/services/plagiaris
 import { ActivatedRoute, convertToParamMap } from '@angular/router';
 import { TranslateDefaultParser, TranslateService } from '@ngx-translate/core';
 import { PlagiarismCase, PlagiarismCaseExercise, PlagiarismCaseVerdictResponse } from 'app/plagiarism/shared/entities/PlagiarismCase';
-import { HttpResponse, provideHttpClient } from '@angular/common/http';
+import { HttpErrorResponse, HttpResponse, provideHttpClient } from '@angular/common/http';
 import { SessionStorageService } from 'app/foundation/service/session-storage.service';
 import { WebsocketService } from 'app/foundation/service/websocket.service';
-import { Observable, ReplaySubject, of } from 'rxjs';
+import { Observable, ReplaySubject, of, throwError } from 'rxjs';
 import { ExerciseType } from 'app/exercise/shared/entities/exercise/exercise.model';
 import { PlagiarismVerdict } from 'app/plagiarism/shared/entities/PlagiarismVerdict';
 import { CommunicationService } from 'app/communication/service/communication.service';
@@ -183,6 +183,41 @@ describe('Plagiarism Cases Instructor View Component', () => {
         component.saveNoPlagiarismVerdict();
         await Promise.resolve();
         expect(component.plagiarismCase()).toEqual({ id: 1, verdict: PlagiarismVerdict.NO_PLAGIARISM });
+    });
+
+    it.each([
+        ['saveVerdict', (c: PlagiarismCaseInstructorDetailViewComponent) => c.saveVerdict()],
+        ['saveWarningVerdict', (c: PlagiarismCaseInstructorDetailViewComponent) => c.saveWarningVerdict()],
+        ['savePointDeductionVerdict', (c: PlagiarismCaseInstructorDetailViewComponent) => c.savePointDeductionVerdict()],
+        ['saveNoPlagiarismVerdict', (c: PlagiarismCaseInstructorDetailViewComponent) => c.saveNoPlagiarismVerdict()],
+    ])('should show the saved verdict when %s finds that another instructor determined one', (_name, save) => {
+        const getCaseSpy = vi.spyOn(plagiarismCasesService, 'getPlagiarismCaseDetailForInstructor');
+        saveVerdictSpy.mockReturnValue(throwError(() => new HttpErrorResponse({ status: 409, error: { errorKey: 'verdictAlreadyDetermined' } })));
+        component.posts.set([{ id: 1, plagiarismCase: { id: 1 } }]);
+        component.courseId.set(1);
+        component.plagiarismCaseId = 1;
+        component.plagiarismCase.set({ id: 1 });
+
+        save(component);
+
+        expect(getCaseSpy).toHaveBeenCalledWith(1, 1);
+        expect(component.plagiarismCase()).toEqual(plagiarismCase);
+    });
+
+    it('should reload the notification when the student is no longer notified', () => {
+        const getFilteredPostsSpy = vi.spyOn(fixture.debugElement.injector.get(CommunicationService), 'getFilteredPosts');
+        const getCaseSpy = vi.spyOn(plagiarismCasesService, 'getPlagiarismCaseDetailForInstructor');
+        saveVerdictSpy.mockReturnValue(throwError(() => new HttpErrorResponse({ status: 400, error: { errorKey: 'studentNotNotified' } })));
+        component.posts.set([{ id: 1, plagiarismCase: { id: 1 } }]);
+        component.courseId.set(1);
+        component.plagiarismCaseId = 1;
+        component.plagiarismCase.set({ id: 1 });
+
+        component.saveVerdict();
+
+        expect(getFilteredPostsSpy).toHaveBeenCalledWith({ plagiarismCaseId: 1 }, true);
+        expect(getCaseSpy).not.toHaveBeenCalled();
+        expect(component.plagiarismCase()).toEqual({ id: 1 });
     });
 
     it('should create student notification for course exercise', () => {

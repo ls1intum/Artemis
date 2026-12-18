@@ -4,7 +4,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
 
 import java.time.Duration;
-import java.time.Instant;
 import java.time.ZonedDateTime;
 import java.time.temporal.ChronoUnit;
 import java.util.HashMap;
@@ -13,9 +12,13 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
+import java.util.function.Supplier;
 import java.util.stream.Collectors;
 
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -144,6 +147,14 @@ class ContinuousPlagiarismControlIntegrationTest extends AbstractSpringIntegrati
     private User student3;
 
     private User instructor;
+
+    // two threads, so that both operations of a lock test run at the same time even on a runner with few processors
+    private final ExecutorService executor = Executors.newFixedThreadPool(2);
+
+    @AfterEach
+    void shutDownExecutor() {
+        executor.shutdownNow();
+    }
 
     @BeforeEach
     void setUp() {
@@ -343,9 +354,9 @@ class ContinuousPlagiarismControlIntegrationTest extends AbstractSpringIntegrati
             verdictHeld.countDown();
             awaitLatch(releaseVerdict);
             return updated;
-        }));
+        }), executor);
         assertThat(verdictHeld.await(10, TimeUnit.SECONDS)).isTrue();
-        var cleanUp = CompletableFuture.supplyAsync(() -> plagiarismCaseRepository.deleteIfWithoutSubmissionsAndVerdict(plagiarismCase.getId()));
+        var cleanUp = startContended(() -> plagiarismCaseRepository.deleteIfWithoutSubmissionsAndVerdict(plagiarismCase.getId()));
 
         await().during(Duration.ofSeconds(1)).atMost(Duration.ofSeconds(5)).until(() -> !cleanUp.isDone());
         releaseVerdict.countDown();
@@ -372,9 +383,9 @@ class ContinuousPlagiarismControlIntegrationTest extends AbstractSpringIntegrati
             cleanUpHeld.countDown();
             awaitLatch(releaseCleanUp);
             return plagiarismCaseRepository.deleteIfWithoutSubmissionsAndVerdict(plagiarismCase.getId());
-        }));
+        }), executor);
         assertThat(cleanUpHeld.await(10, TimeUnit.SECONDS)).isTrue();
-        var verdict = CompletableFuture.supplyAsync(() -> setVerdict(plagiarismCase.getId(), PlagiarismVerdict.PLAGIARISM, null, 0, ZonedDateTime.now()));
+        var verdict = startContended(() -> setVerdict(plagiarismCase.getId(), PlagiarismVerdict.PLAGIARISM, null, 0, ZonedDateTime.now()));
 
         await().during(Duration.ofSeconds(1)).atMost(Duration.ofSeconds(5)).until(() -> !verdict.isDone());
         releaseCleanUp.countDown();
@@ -383,6 +394,104 @@ class ContinuousPlagiarismControlIntegrationTest extends AbstractSpringIntegrati
         assertThat(verdict.get(10, TimeUnit.SECONDS)).isZero();
         assertThat(plagiarismCaseRepository.findById(plagiarismCase.getId())).isEmpty();
         assertThat(postRepository.findById(post.getId())).isEmpty();
+    }
+
+    /**
+     * The verdict is set while the notification is about to be deleted: the deletion waits for the verdict and keeps the notification.
+     */
+    @Test
+    void shouldKeepTheNotificationWhenTheVerdictIsSetWhileItIsDeleted() throws Exception {
+        var plagiarismCase = createStaleCaseWithNotification();
+        var post = postRepository.findPostsByPlagiarismCaseId(plagiarismCase.getId()).getFirst();
+        var verdictHeld = new CountDownLatch(1);
+        var releaseVerdict = new CountDownLatch(1);
+        var transaction = new TransactionTemplate(transactionManager);
+
+        var verdict = CompletableFuture.supplyAsync(() -> transaction.execute(status -> {
+            var updated = setVerdictLocked(plagiarismCase.getId());
+            verdictHeld.countDown();
+            awaitLatch(releaseVerdict);
+            return updated;
+        }), executor);
+        assertThat(verdictHeld.await(10, TimeUnit.SECONDS)).isTrue();
+        var deletion = startContended(() -> plagiarismCaseRepository.deletePostIfNoVerdict(plagiarismCase.getId(), post.getId()));
+
+        await().during(Duration.ofSeconds(1)).atMost(Duration.ofSeconds(5)).until(() -> !deletion.isDone());
+        releaseVerdict.countDown();
+
+        assertThat(verdict.get(10, TimeUnit.SECONDS)).isOne();
+        assertThat(deletion.get(10, TimeUnit.SECONDS)).isEqualTo(PlagiarismCaseRepository.PostDeletionResult.VERDICT_DETERMINED);
+        assertThat(postRepository.findById(post.getId())).as("the student keeps the notification the verdict is based on").isPresent();
+    }
+
+    /**
+     * The notification is deleted while the verdict is set: the verdict waits for the deletion and then finds no notification.
+     */
+    @Test
+    void shouldNotSetAVerdictWhenTheNotificationIsDeletedAtTheSameTime() throws Exception {
+        var plagiarismCase = createStaleCaseWithNotification();
+        var post = postRepository.findPostsByPlagiarismCaseId(plagiarismCase.getId()).getFirst();
+        var deletionHeld = new CountDownLatch(1);
+        var releaseDeletion = new CountDownLatch(1);
+        var transaction = new TransactionTemplate(transactionManager);
+
+        var deletion = CompletableFuture.supplyAsync(() -> transaction.execute(status -> {
+            plagiarismCaseRepository.findByIdForUpdate(plagiarismCase.getId());
+            deletionHeld.countDown();
+            awaitLatch(releaseDeletion);
+            return plagiarismCaseRepository.deletePostIfNoVerdict(plagiarismCase.getId(), post.getId());
+        }), executor);
+        assertThat(deletionHeld.await(10, TimeUnit.SECONDS)).isTrue();
+        var verdict = startContended(() -> setVerdictLocked(plagiarismCase.getId()));
+
+        await().during(Duration.ofSeconds(1)).atMost(Duration.ofSeconds(5)).until(() -> !verdict.isDone());
+        releaseDeletion.countDown();
+
+        assertThat(deletion.get(10, TimeUnit.SECONDS)).isEqualTo(PlagiarismCaseRepository.PostDeletionResult.DELETED);
+        assertThat(verdict.get(10, TimeUnit.SECONDS)).as("a verdict needs a notified student").isZero();
+        assertThat(postRepository.findById(post.getId())).isEmpty();
+        assertThat(plagiarismCaseRepository.findByIdElseThrow(plagiarismCase.getId()).getVerdict()).isNull();
+    }
+
+    /**
+     * Two notifications are created at the same time, for example by the control and an instructor: the second one waits for the first and is not saved.
+     */
+    @Test
+    void shouldNotifyAStudentOnceWhenTwoNotificationsAreCreatedAtTheSameTime() throws Exception {
+        var plagiarismCase = createStaleCase();
+        var firstHeld = new CountDownLatch(1);
+        var releaseFirst = new CountDownLatch(1);
+        var transaction = new TransactionTemplate(transactionManager);
+
+        var first = CompletableFuture.supplyAsync(() -> transaction.execute(status -> {
+            var created = postRepository.savePlagiarismCasePostIfAbsent(newNotification(plagiarismCase));
+            firstHeld.countDown();
+            awaitLatch(releaseFirst);
+            return created;
+        }), executor);
+        assertThat(firstHeld.await(10, TimeUnit.SECONDS)).isTrue();
+        var second = startContended(() -> postRepository.savePlagiarismCasePostIfAbsent(newNotification(plagiarismCase)));
+
+        await().during(Duration.ofSeconds(1)).atMost(Duration.ofSeconds(5)).until(() -> !second.isDone());
+        releaseFirst.countDown();
+
+        assertThat(first.get(10, TimeUnit.SECONDS)).isPresent();
+        assertThat(second.get(10, TimeUnit.SECONDS)).isEmpty();
+        assertThat(postRepository.findPostsByPlagiarismCaseId(plagiarismCase.getId())).hasSize(1);
+    }
+
+    /**
+     * Starts an operation that is expected to wait for a lock held by another thread, and returns once it runs. Each operation gets its own thread, so that
+     * a waiting operation is really blocked on the lock and not only queued behind the holder.
+     */
+    private <T> CompletableFuture<T> startContended(Supplier<T> operation) throws InterruptedException {
+        var started = new CountDownLatch(1);
+        var future = CompletableFuture.supplyAsync(() -> {
+            started.countDown();
+            return operation.get();
+        }, executor);
+        assertThat(started.await(10, TimeUnit.SECONDS)).isTrue();
+        return future;
     }
 
     private void runContinuousPlagiarismControl() {
@@ -432,20 +541,32 @@ class ContinuousPlagiarismControlIntegrationTest extends AbstractSpringIntegrati
     }
 
     private PlagiarismCase createStaleCaseWithNotification() {
+        var plagiarismCase = createStaleCase();
+        postRepository.save(newNotification(plagiarismCase));
+        return plagiarismCase;
+    }
+
+    private PlagiarismCase createStaleCase() {
         var exercise = createExercise(ZonedDateTime.now().plusDays(2), false, ExerciseMode.INDIVIDUAL);
         var plagiarismCase = new PlagiarismCase();
         plagiarismCase.setExercise(exercise);
         plagiarismCase.setStudent(student1);
         plagiarismCase.setCreatedByContinuousPlagiarismControl(true);
-        plagiarismCase = plagiarismCaseRepository.save(plagiarismCase);
+        return plagiarismCaseRepository.save(plagiarismCase);
+    }
+
+    private Post newNotification(PlagiarismCase plagiarismCase) {
         var post = new Post();
         post.setPlagiarismCase(plagiarismCase);
         post.setAuthor(instructor);
         post.setContent("Your submission is similar to another one.");
         post.setVisibleForStudents(true);
         post.setCreationDate(ZonedDateTime.now());
-        postRepository.save(post);
-        return plagiarismCase;
+        return post;
+    }
+
+    private int setVerdictLocked(long plagiarismCaseId) {
+        return plagiarismCaseRepository.setVerdictIfAbsentLocked(plagiarismCaseId, PlagiarismVerdict.PLAGIARISM, null, 0, ZonedDateTime.now(), instructor);
     }
 
     private AnswerPost addAnswer(Post post, User student) {
@@ -458,7 +579,7 @@ class ContinuousPlagiarismControlIntegrationTest extends AbstractSpringIntegrati
     }
 
     private int setVerdict(long plagiarismCaseId, PlagiarismVerdict verdict, String message, int deduction, ZonedDateTime verdictDate) {
-        return plagiarismCaseRepository.setVerdictIfAbsent(plagiarismCaseId, verdict, message, deduction, verdictDate, instructor, Instant.now(), instructor.getLogin());
+        return plagiarismCaseRepository.setVerdictIfAbsent(plagiarismCaseId, verdict, message, deduction, verdictDate, instructor);
     }
 
     private List<PlagiarismCase> continuousPlagiarismControlCases(Exercise exercise) {

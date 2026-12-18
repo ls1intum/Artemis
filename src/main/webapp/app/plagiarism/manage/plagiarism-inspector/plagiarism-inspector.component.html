@@ -97,7 +97,7 @@
                 </span>
                 <input tumAetUiInput type="number" required class="w-2/5!" min="0" max="100" step="5" id="plagiarism-similarity-threshold" [(ngModel)]="similarityThreshold" />
             </div>
-            <div class="plagiarism-option" [class.disabled]="!enableMinimumScore">
+            <div class="plagiarism-option" [class.disabled]="!enableMinimumScore()">
                 <div class="plagiarism-checkbox">
                     <tumaet-ui-checkbox inputId="enableMinimumScore" [(ngModel)]="enableMinimumScore" />
                     <label for="enableMinimumScore" class="plagiarism-option-label" jhiTranslate="artemisApp.plagiarism.minimumScore"></label>
@@ -115,7 +115,7 @@
                     [attr.aria-label]="'artemisApp.plagiarism.minimumScore' | artemisTranslate"
                     required
                     type="number"
-                    [disabled]="!enableMinimumScore"
+                    [disabled]="!enableMinimumScore()"
                     class="w-2/5!"
                     min="0"
                     max="100"
@@ -123,7 +123,7 @@
                     [(ngModel)]="minimumScore"
                 />
             </div>
-            <div class="plagiarism-option" [class.disabled]="!enableMinimumSize">
+            <div class="plagiarism-option" [class.disabled]="!enableMinimumSize()">
                 <div class="plagiarism-checkbox">
                     <tumaet-ui-checkbox inputId="enableMinimumSize" [(ngModel)]="enableMinimumSize" />
                     <label for="enableMinimumSize" class="plagiarism-option-label" [jhiTranslate]="getMinimumSizeLabel()"></label>
@@ -136,7 +136,7 @@
                     [attr.aria-label]="getMinimumSizeLabel() | artemisTranslate"
                     required
                     type="number"
-                    [disabled]="!enableMinimumSize"
+                    [disabled]="!enableMinimumSize()"
                     class="w-2/5!"
                     min="0"
                     max="100"

@@ -1,6 +1,5 @@
 package de.tum.cit.aet.artemis.plagiarism.repository;
 
-import java.time.Instant;
 import java.time.ZonedDateTime;
 import java.util.List;
 import java.util.Optional;
@@ -506,7 +505,7 @@ public interface PlagiarismCaseRepository extends ArtemisJpaRepository<Plagiaris
     /**
      * Sets the verdict of a plagiarism case, but only if the case has no verdict yet and the student was notified with a post.
      * Both conditions are part of the update itself, so two concurrent verdicts cannot both succeed, and a case whose post was already deleted gets no verdict.
-     * The bulk update bypasses the auditing listener, so the last modification is set explicitly.
+     * The bulk update bypasses the auditing listener, so the last modification is set explicitly, to the date of the verdict and the login of the instructor.
      *
      * @param plagiarismCaseId      the id of the plagiarism case
      * @param verdict               the verdict
@@ -514,8 +513,6 @@ public interface PlagiarismCaseRepository extends ArtemisJpaRepository<Plagiaris
      * @param verdictPointDeduction the point deduction in percent of a point deduction verdict, otherwise 0
      * @param verdictDate           the date of the verdict
      * @param verdictBy             the instructor who determined the verdict
-     * @param lastModifiedDate      the date of the modification
-     * @param lastModifiedBy        the login of the instructor who determined the verdict
      * @return 1 if the verdict was set, 0 if the case already has a verdict or no post
      */
     @Modifying
@@ -527,8 +524,8 @@ public interface PlagiarismCaseRepository extends ArtemisJpaRepository<Plagiaris
                 plagiarismCase.verdictPointDeduction = :verdictPointDeduction,
                 plagiarismCase.verdictDate = :verdictDate,
                 plagiarismCase.verdictBy = :verdictBy,
-                plagiarismCase.lastModifiedDate = :lastModifiedDate,
-                plagiarismCase.lastModifiedBy = :lastModifiedBy
+                plagiarismCase.lastModifiedDate = :#{#verdictDate.toInstant()},
+                plagiarismCase.lastModifiedBy = :#{#verdictBy.login}
             WHERE plagiarismCase.id = :plagiarismCaseId
                 AND plagiarismCase.verdict IS NULL
                 AND EXISTS (
@@ -538,8 +535,7 @@ public interface PlagiarismCaseRepository extends ArtemisJpaRepository<Plagiaris
                 )
             """)
     int setVerdictIfAbsent(@Param("plagiarismCaseId") long plagiarismCaseId, @Param("verdict") PlagiarismVerdict verdict, @Param("verdictMessage") String verdictMessage,
-            @Param("verdictPointDeduction") int verdictPointDeduction, @Param("verdictDate") ZonedDateTime verdictDate, @Param("verdictBy") User verdictBy,
-            @Param("lastModifiedDate") Instant lastModifiedDate, @Param("lastModifiedBy") String lastModifiedBy);
+            @Param("verdictPointDeduction") int verdictPointDeduction, @Param("verdictDate") ZonedDateTime verdictDate, @Param("verdictBy") User verdictBy);
 
     /**
      * Takes a write lock on a plagiarism case, so that deciding to delete it and setting its verdict happen one after the
@@ -584,5 +580,66 @@ public interface PlagiarismCaseRepository extends ArtemisJpaRepository<Plagiaris
         }
         delete(plagiarismCase.get());
         return true;
+    }
+
+    /**
+     * Sets the verdict of a plagiarism case like {@link #setVerdictIfAbsent}, after taking a write lock on the case.
+     * <p>
+     * Deleting the notification post of a case takes the same lock, see {@link #deletePostIfNoVerdict}. Because the update only
+     * starts once the lock is held, it sees a deletion that committed in the meantime and then sets no verdict. Without the lock,
+     * the update could still see a post that is being deleted, and the case would end up with a verdict but no notification.
+     *
+     * @param plagiarismCaseId      the id of the plagiarism case
+     * @param verdict               the verdict
+     * @param verdictMessage        the message of a warning, otherwise null
+     * @param verdictPointDeduction the point deduction in percent of a point deduction verdict, otherwise 0
+     * @param verdictDate           the date of the verdict
+     * @param verdictBy             the instructor who determined the verdict
+     * @return 1 if the verdict was set, 0 if the case does not exist, already has a verdict or has no post
+     */
+    @Transactional // ok because the lock must be held from the check until the update
+    default int setVerdictIfAbsentLocked(long plagiarismCaseId, PlagiarismVerdict verdict, String verdictMessage, int verdictPointDeduction, ZonedDateTime verdictDate,
+            User verdictBy) {
+        if (findByIdForUpdate(plagiarismCaseId).isEmpty()) {
+            return 0;
+        }
+        return setVerdictIfAbsent(plagiarismCaseId, verdict, verdictMessage, verdictPointDeduction, verdictDate, verdictBy);
+    }
+
+    /**
+     * The outcome of {@link #deletePostIfNoVerdict}.
+     */
+    enum PostDeletionResult {
+        /** The post was deleted. */
+        DELETED,
+        /** The case has a verdict, so its notification is kept. */
+        VERDICT_DETERMINED,
+        /** The case does not exist or its post is not the given one, for example because it was already deleted. */
+        POST_NOT_FOUND
+    }
+
+    /**
+     * Deletes the notification post of a plagiarism case, together with its answers and reactions, unless the case has a verdict.
+     * <p>
+     * The case is locked before it is checked, so a verdict that is set at the same time either lands first and keeps the post,
+     * or waits and then finds no post. Only the given post is deleted: if it was already deleted and the case got a new post in
+     * the meantime, the new post is kept.
+     *
+     * @param plagiarismCaseId the id of the plagiarism case
+     * @param postId           the id of the post to delete
+     * @return whether the post was deleted, or why not
+     */
+    @Transactional // ok because the lock must be held from the check until the deletion
+    default PostDeletionResult deletePostIfNoVerdict(long plagiarismCaseId, long postId) {
+        var plagiarismCase = findByIdForUpdate(plagiarismCaseId);
+        if (plagiarismCase.isEmpty() || plagiarismCase.get().getPost() == null || !plagiarismCase.get().getPost().getId().equals(postId)) {
+            return PostDeletionResult.POST_NOT_FOUND;
+        }
+        if (plagiarismCase.get().getVerdict() != null) {
+            return PostDeletionResult.VERDICT_DETERMINED;
+        }
+        // the case removes its orphaned post when the transaction commits, and the post removes its answers and reactions
+        plagiarismCase.get().setPost(null);
+        return PostDeletionResult.DELETED;
     }
 }

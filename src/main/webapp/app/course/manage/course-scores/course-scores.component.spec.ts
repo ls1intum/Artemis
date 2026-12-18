@@ -52,6 +52,7 @@ import { ProfileInfo } from 'app/core/layouts/profiles/profile-info.model';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
 import { HelpIconComponent } from 'app/shared-ui/components/help-icon/help-icon.component';
 import { GradingScaleDTO, toGradingScaleDTO } from 'app/assessment/shared/entities/grading-scale-dto.model';
+import { AlertService } from 'app/foundation/service/alert.service';
 
 describe('CourseScoresComponent', () => {
     let fixture: ComponentFixture<CourseScoresComponent>;
@@ -688,13 +689,55 @@ describe('CourseScoresComponent', () => {
         expect(component.studentStatistics()[0].pointsPerExercise.get(modelingIncludedWith10Points0BonusPoints.id!)).toBe(0.9);
     });
 
-    it('should apply the last plagiarism case of a student in an exercise, like the server', () => {
+    it.each([
+        { description: 'the higher point deduction first', higherDeductionFirst: true },
+        { description: 'the lower point deduction first', higherDeductionFirst: false },
+    ])('should apply the more severe plagiarism case of a student in an exercise, like the server, with $description', ({ higherDeductionFirst }) => {
+        const higherDeduction = { studentId: user1.id!, exerciseId: textIncludedWith10Points10BonusPoints.id!, verdict: PlagiarismVerdict.POINT_DEDUCTION, pointDeduction: 50 };
+        const lowerDeduction = { studentId: user1.id!, exerciseId: textIncludedWith10Points10BonusPoints.id!, verdict: PlagiarismVerdict.POINT_DEDUCTION, pointDeduction: 10 };
+        setupMocksWithPlagiarismCases(higherDeductionFirst ? [higherDeduction, lowerDeduction] : [lowerDeduction, higherDeduction]);
+
+        expect(component.studentStatistics()[0].pointsPerExercise.get(textIncludedWith10Points10BonusPoints.id!)).toBe(10);
+    });
+
+    it('should apply a point deduction rather than a warning or a case without verdict of the same exercise', () => {
         setupMocksWithPlagiarismCases([
             { studentId: user1.id!, exerciseId: textIncludedWith10Points10BonusPoints.id!, verdict: PlagiarismVerdict.POINT_DEDUCTION, pointDeduction: 50 },
-            { studentId: user1.id!, exerciseId: textIncludedWith10Points10BonusPoints.id!, verdict: PlagiarismVerdict.POINT_DEDUCTION, pointDeduction: 10 },
+            { studentId: user1.id!, exerciseId: textIncludedWith10Points10BonusPoints.id!, verdict: PlagiarismVerdict.WARNING },
+            { studentId: user1.id!, exerciseId: textIncludedWith10Points10BonusPoints.id! },
         ]);
 
-        expect(component.studentStatistics()[0].pointsPerExercise.get(textIncludedWith10Points10BonusPoints.id!)).toBe(18);
+        expect(component.studentStatistics()[0].pointsPerExercise.get(textIncludedWith10Points10BonusPoints.id!)).toBe(10);
+    });
+
+    it('should show no scores and an error if the plagiarism cases lack the fields the scores are calculated by', () => {
+        const alertService = TestBed.inject(AlertService);
+        const errorSpy = vi.spyOn(alertService, 'error');
+        // first the scores of a course are shown
+        setupMocksWithPlagiarismCases([]);
+        expect(component.studentStatistics()).not.toHaveLength(0);
+        expect(component.exportReady()).toBe(true);
+        fixture.detectChanges();
+        expect(fixture.nativeElement.querySelector('#average_points')).not.toBeNull();
+
+        // then the component is reused for another course, and the server of another version answers with whole plagiarism cases without exercise id
+        vi.spyOn(plagiarismCasesService, 'getCoursePlagiarismCasesForScores').mockReturnValue(
+            of(
+                new HttpResponse<PlagiarismCaseScoreDTO[]>({
+                    body: [{ id: 3, student: { id: user1.id! }, verdict: PlagiarismVerdict.PLAGIARISM } as unknown as PlagiarismCaseScoreDTO],
+                }),
+            ),
+        );
+        component.ngOnInit();
+
+        expect(errorSpy).toHaveBeenCalledExactlyOnceWith('artemisApp.instructorDashboard.plagiarismCasesIncompatible');
+        expect(component.studentStatistics()).toHaveLength(0);
+        expect(component.scoresToDisplay()).toHaveLength(0);
+        expect(component.exportReady()).toBe(false);
+        // neither the summary of the course shown before nor the loading hint stays visible
+        fixture.detectChanges();
+        expect(fixture.nativeElement.querySelector('#average_points')).toBeNull();
+        expect(fixture.nativeElement.querySelector('[jhiTranslate="artemisApp.instructorDashboard.loadingStudents"]')).toBeNull();
     });
 
     it('should set all points of a student with a PLAGIARISM verdict to zero, like the server', () => {

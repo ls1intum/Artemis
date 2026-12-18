@@ -11,6 +11,11 @@ public enum PlagiarismVerdict {
     PLAGIARISM, POINT_DEDUCTION, WARNING, NO_PLAGIARISM;
 
     /**
+     * Orders verdicts from the least to the most severe, as defined by the order of the enum constants. A case without a verdict counts as less severe than any verdict.
+     */
+    public static final Comparator<PlagiarismVerdict> BY_SEVERITY = Comparator.nullsFirst(Comparator.comparing(PlagiarismVerdict::ordinal, Comparator.reverseOrder()));
+
+    /**
      * Finds the most severe plagiarism verdict where severity is defined by the order of the enum constants in {@link PlagiarismVerdict}
      * (The first enum constant is the most severe).
      * <p>

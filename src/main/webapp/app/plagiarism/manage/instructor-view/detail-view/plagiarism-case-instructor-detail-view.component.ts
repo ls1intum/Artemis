@@ -6,7 +6,7 @@ import { PlagiarismCase, PlagiarismCaseVerdictResponse } from 'app/plagiarism/sh
 import { PlagiarismCasesService } from 'app/plagiarism/shared/services/plagiarism-cases.service';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { TranslateService } from '@ngx-translate/core';
-import { HttpResponse } from '@angular/common/http';
+import { HttpErrorResponse, HttpResponse } from '@angular/common/http';
 import { getExerciseUrlSegment } from 'app/exercise/shared/entities/exercise/exercise.model';
 import { PlagiarismVerdict } from 'app/plagiarism/shared/entities/PlagiarismVerdict';
 import { CommunicationService } from 'app/communication/service/communication.service';
@@ -109,6 +109,27 @@ export class PlagiarismCaseInstructorDetailViewComponent implements OnInit, OnDe
     ngOnInit(): void {
         this.courseId.set(Number(this.route.snapshot.paramMap.get('courseId')));
         this.plagiarismCaseId = Number(this.route.snapshot.paramMap.get('plagiarismCaseId'));
+        this.loadPlagiarismCase();
+        this.postsSubscription = this.communicationService.posts.subscribe((posts: Post[]) => {
+            const filteredPosts = posts.filter((post) => post.plagiarismCase?.id === this.plagiarismCaseId);
+
+            // Handle post-deletion case by checking if unfiltered posts are empty.
+            if (filteredPosts.length > 0 || posts.length === 0) {
+                // Note: "filteredPosts.length > 0 || posts.length === 0" behaves differently than filteredPosts.length >= 0
+                // when "posts.length > 0 && filteredPosts.length === 0".
+                this.posts.set(filteredPosts);
+            }
+        });
+    }
+
+    ngOnDestroy(): void {
+        this.postsSubscription?.unsubscribe();
+    }
+
+    /**
+     * Loads the plagiarism case and its notification post.
+     */
+    private loadPlagiarismCase(): void {
         this.plagiarismCasesService.getPlagiarismCaseDetailForInstructor(this.courseId(), this.plagiarismCaseId).subscribe({
             next: (res: HttpResponse<PlagiarismCase>) => {
                 const plagiarismCase = res.body!;
@@ -127,20 +148,18 @@ export class PlagiarismCaseInstructorDetailViewComponent implements OnInit, OnDe
                 });
             },
         });
-        this.postsSubscription = this.communicationService.posts.subscribe((posts: Post[]) => {
-            const filteredPosts = posts.filter((post) => post.plagiarismCase?.id === this.plagiarismCaseId);
-
-            // Handle post-deletion case by checking if unfiltered posts are empty.
-            if (filteredPosts.length > 0 || posts.length === 0) {
-                // Note: "filteredPosts.length > 0 || posts.length === 0" behaves differently than filteredPosts.length >= 0
-                // when "posts.length > 0 && filteredPosts.length === 0".
-                this.posts.set(filteredPosts);
-            }
-        });
     }
 
-    ngOnDestroy(): void {
-        this.postsSubscription?.unsubscribe();
+    /**
+     * Shows the current state of the case after the server refused a verdict, since the alert service already explains the refusal.
+     * Another instructor may have determined a verdict, or deleted the notification of the student, after this page was loaded.
+     */
+    private onVerdictRefused(error: HttpErrorResponse): void {
+        if (error.status === 409) {
+            this.loadPlagiarismCase();
+        } else if (error.status === 400 && error.error?.errorKey === 'studentNotNotified') {
+            this.communicationService.getFilteredPosts({ plagiarismCaseId: this.plagiarismCaseId }, true);
+        }
     }
 
     /**
@@ -167,6 +186,7 @@ export class PlagiarismCaseInstructorDetailViewComponent implements OnInit, OnDe
                         }),
                     );
                 },
+                error: (error: HttpErrorResponse) => this.onVerdictRefused(error),
             });
     }
 
@@ -194,6 +214,7 @@ export class PlagiarismCaseInstructorDetailViewComponent implements OnInit, OnDe
                         }),
                     );
                 },
+                error: (error: HttpErrorResponse) => this.onVerdictRefused(error),
             });
     }
 
@@ -210,6 +231,7 @@ export class PlagiarismCaseInstructorDetailViewComponent implements OnInit, OnDe
                     cloneWith(plagiarismCase, { verdict: res.body!.verdict, verdictBy: res.body!.verdictBy, verdictDate: res.body!.verdictDate }),
                 );
             },
+            error: (error: HttpErrorResponse) => this.onVerdictRefused(error),
         });
     }
 
@@ -226,6 +248,7 @@ export class PlagiarismCaseInstructorDetailViewComponent implements OnInit, OnDe
                     cloneWith(plagiarismCase, { verdict: res.body!.verdict, verdictBy: res.body!.verdictBy, verdictDate: res.body!.verdictDate }),
                 );
             },
+            error: (error: HttpErrorResponse) => this.onVerdictRefused(error),
         });
     }
 

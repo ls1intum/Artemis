@@ -4,14 +4,18 @@ import static de.tum.cit.aet.artemis.core.config.Constants.PROFILE_SCHEDULING;
 
 import java.time.ZonedDateTime;
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.Locale;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.Predicate;
+import java.util.stream.Stream;
 
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Conditional;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.context.annotation.Profile;
@@ -38,7 +42,7 @@ import de.tum.cit.aet.artemis.plagiarism.domain.PlagiarismCase;
 import de.tum.cit.aet.artemis.plagiarism.domain.PlagiarismComparison;
 import de.tum.cit.aet.artemis.plagiarism.domain.PlagiarismResult;
 import de.tum.cit.aet.artemis.plagiarism.domain.PlagiarismStatus;
-import de.tum.cit.aet.artemis.plagiarism.domain.PlagiarismSubmissionElement;
+import de.tum.cit.aet.artemis.plagiarism.domain.PlagiarismSubmission;
 import de.tum.cit.aet.artemis.plagiarism.repository.PlagiarismCaseRepository;
 import de.tum.cit.aet.artemis.plagiarism.repository.PlagiarismComparisonRepository;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
@@ -81,10 +85,12 @@ public class ContinuousPlagiarismControlService {
      */
     private final Optional<FeatureUsageCollector> featureUsageCollector;
 
+    private final String serverUrl;
+
     public ContinuousPlagiarismControlService(ExerciseRepository exerciseRepository, PlagiarismDetectionConfigRepository plagiarismDetectionConfigRepository,
             PlagiarismDetectionService plagiarismDetectionService, PlagiarismComparisonRepository plagiarismComparisonRepository, PlagiarismCaseService plagiarismCaseService,
             PlagiarismCaseRepository plagiarismCaseRepository, PlagiarismPostService plagiarismPostService, UserRepository userRepository,
-            Optional<FeatureUsageCollector> featureUsageCollector) {
+            Optional<FeatureUsageCollector> featureUsageCollector, @Value("${server.url}") String serverUrl) {
         this.exerciseRepository = exerciseRepository;
         this.plagiarismDetectionConfigRepository = plagiarismDetectionConfigRepository;
         this.plagiarismDetectionService = plagiarismDetectionService;
@@ -94,6 +100,7 @@ public class ContinuousPlagiarismControlService {
         this.plagiarismPostService = plagiarismPostService;
         this.userRepository = userRepository;
         this.featureUsageCollector = featureUsageCollector;
+        this.serverUrl = serverUrl;
     }
 
     /**
@@ -154,7 +161,7 @@ public class ContinuousPlagiarismControlService {
         // A failed check says nothing about the current similarity, so the cases stay as the last successful check left them
         if (!failed) {
             try {
-                updatePlagiarismCases(outcome.result(), exercise, author.get());
+                failed = !updatePlagiarismCases(outcome.result(), exercise, author.get());
             }
             catch (Exception e) {
                 log.error("Cannot update the plagiarism cases of continuous plagiarism control: exerciseId={}, type={}.", exercise.getId(), exercise.getExerciseType(), e);
@@ -223,35 +230,71 @@ public class ContinuousPlagiarismControlService {
         };
     }
 
-    private void updatePlagiarismCases(@Nullable PlagiarismResult result, Exercise exercise, User author) {
-        if (result != null) {
-            addCurrentComparisonsToPlagiarismCases(result, author);
+    /**
+     * Adds the current comparisons to the plagiarism cases and removes the cases whose similarity has disappeared.
+     * <p>
+     * A comparison that cannot be added is logged and the others are still added. The cases of the students in that comparison
+     * are then not removed as stale: their submissions are missing from them, so they would look stale and be deleted together
+     * with the notification and the statement of the student. The stale cases of all other students are still removed, so that
+     * a comparison that keeps failing does not keep the warnings of students who submitted a new solution.
+     *
+     * @param result   the plagiarism result of the exercise, null when the check produced none
+     * @param exercise the checked exercise
+     * @param author   the instructor the notifications are written by
+     * @return whether all comparisons were added
+     */
+    private boolean updatePlagiarismCases(@Nullable PlagiarismResult result, Exercise exercise, User author) {
+        var added = result == null ? new AddedComparisons(true, Set.of()) : addCurrentComparisonsToPlagiarismCases(result, author);
+        if (!added.all()) {
+            log.warn("Keeping the plagiarism cases of {} students, because not all comparisons could be added: exerciseId={}.", added.studentsOfFailedComparisons().size(),
+                    exercise.getId());
         }
-        removeStalePlagiarismCases(exercise.getId());
+        removeStalePlagiarismCases(exercise.getId(), added.studentsOfFailedComparisons());
+        return added.all();
     }
 
-    private <E extends PlagiarismSubmissionElement> void addCurrentComparisonsToPlagiarismCases(PlagiarismResult result, User author) {
-        result.getComparisons().forEach(comparison -> {
-            comparison.setPlagiarismResult(result);
-            plagiarismComparisonRepository.updatePlagiarismComparisonStatus(comparison.getId(), PlagiarismStatus.CONFIRMED);
-            createOrUpdatePlagiarismCases(comparison, author);
-        });
+    /**
+     * Which comparisons of a plagiarism result could be added to the plagiarism cases.
+     *
+     * @param all                         whether all comparisons were added
+     * @param studentsOfFailedComparisons the logins of the students in the comparisons that could not be added
+     */
+    private record AddedComparisons(boolean all, Set<String> studentsOfFailedComparisons) {
+    }
+
+    private AddedComparisons addCurrentComparisonsToPlagiarismCases(PlagiarismResult result, User author) {
+        boolean allAdded = true;
+        Set<String> studentsOfFailedComparisons = new HashSet<>();
+        for (var comparison : result.getComparisons()) {
+            try {
+                comparison.setPlagiarismResult(result);
+                plagiarismComparisonRepository.updatePlagiarismComparisonStatus(comparison.getId(), PlagiarismStatus.CONFIRMED);
+                createOrUpdatePlagiarismCases(comparison, author);
+            }
+            catch (Exception e) {
+                log.error("Cannot add a comparison of continuous plagiarism control to the plagiarism cases: comparisonId={}.", comparison.getId(), e);
+                allAdded = false;
+                Stream.of(comparison.getSubmissionA(), comparison.getSubmissionB()).filter(Objects::nonNull).map(PlagiarismSubmission::getStudentLogin).filter(Objects::nonNull)
+                        .forEach(studentsOfFailedComparisons::add);
+            }
+        }
+        return new AddedComparisons(allAdded, studentsOfFailedComparisons);
     }
 
     private void createOrUpdatePlagiarismCases(PlagiarismComparison comparison, User author) {
-        var plagiarismCases = Set.of(plagiarismCaseService.createOrAddToPlagiarismCaseForStudent(comparison, comparison.getSubmissionAElseThrow(), true),
-                plagiarismCaseService.createOrAddToPlagiarismCaseForStudent(comparison, comparison.getSubmissionBElseThrow(), true));
+        // Both submissions can belong to the same case, for example when one student has two graded participations
+        var plagiarismCases = Stream.of(plagiarismCaseService.createOrAddToPlagiarismCaseForStudent(comparison, comparison.getSubmissionAElseThrow(), true),
+                plagiarismCaseService.createOrAddToPlagiarismCaseForStudent(comparison, comparison.getSubmissionBElseThrow(), true)).distinct();
 
-        plagiarismCases.stream().filter(plagiarismCase -> plagiarismCase.getPost() == null && plagiarismCase.getStudent() != null)
-                .map(plagiarismCase -> buildCpcPost(plagiarismCase, author)).forEach(post -> {
-                    try {
-                        plagiarismPostService.createContinuousPlagiarismControlPlagiarismCasePost(post);
-                    }
-                    catch (Exception e) {
-                        // Catch mail exceptions to so that notification for the second student will be delivered
-                        log.error("Cannot send a cpc email: postId={}, plagiarismCaseId={}.", post.getId(), post.getPlagiarismCase().getId());
-                    }
-                });
+        plagiarismCases.filter(plagiarismCase -> plagiarismCase.getPost() == null && plagiarismCase.getStudent() != null).forEach(plagiarismCase -> {
+            try {
+                plagiarismPostService.createContinuousPlagiarismControlPlagiarismCasePost(buildCpcPost(plagiarismCase, author));
+            }
+            catch (Exception e) {
+                // Catch the exception so that the other student of the comparison is still notified
+                log.error("Cannot notify the student about a plagiarism case of continuous plagiarism control: plagiarismCaseId={}.", plagiarismCase.getId(), e);
+            }
+        });
     }
 
     /**
@@ -270,7 +313,7 @@ public class ContinuousPlagiarismControlService {
         return course == null ? Optional.empty() : userRepository.getInstructors(course).stream().min(Comparator.comparing(User::getId));
     }
 
-    private static Post buildCpcPost(PlagiarismCase plagiarismCase, User author) {
+    private Post buildCpcPost(PlagiarismCase plagiarismCase, User author) {
         var post = new Post();
         post.setVisibleForStudents(true);
         post.setDisplayPriority(DisplayPriority.NONE);
@@ -278,7 +321,7 @@ public class ContinuousPlagiarismControlService {
         post.setAuthor(author);
         // The author was picked from the instructors of the course, so the role follows from how it was chosen
         post.setAuthorRole(UserRole.INSTRUCTOR);
-        post.setContent(ContinuousPlagiarismControlPostContentProvider.getPostContent(plagiarismCase));
+        post.setContent(ContinuousPlagiarismControlPostContentProvider.getPostContent(plagiarismCase, serverUrl));
         post.setCreationDate(ZonedDateTime.now());
         return post;
     }
@@ -291,11 +334,14 @@ public class ContinuousPlagiarismControlService {
      * A case that cannot be deleted, for example because an instructor confirmed a comparison into it at the same moment and
      * the database refuses to delete a case that has submissions, is logged and left for the next run, so that it does not
      * keep the other stale cases of the exercise.
+     *
+     * @param exerciseId     the checked exercise
+     * @param studentsToKeep the logins of the students whose cases are kept, because their comparisons could not be added
      */
-    private void removeStalePlagiarismCases(long exerciseId) {
+    private void removeStalePlagiarismCases(long exerciseId, Set<String> studentsToKeep) {
         var currentPlagiarismCases = plagiarismCaseRepository.findAllCreatedByContinuousPlagiarismControlByExerciseIdWithPlagiarismSubmissions(exerciseId);
-        currentPlagiarismCases.stream().filter(plagiarismCase -> plagiarismCase.getPlagiarismSubmissions().isEmpty() && plagiarismCase.getVerdict() == null)
-                .forEach(plagiarismCase -> {
+        currentPlagiarismCases.stream().filter(plagiarismCase -> plagiarismCase.getPlagiarismSubmissions().isEmpty() && plagiarismCase.getVerdict() == null
+                && (plagiarismCase.getStudent() == null || !studentsToKeep.contains(plagiarismCase.getStudent().getLogin()))).forEach(plagiarismCase -> {
                     try {
                         plagiarismCaseRepository.deleteIfWithoutSubmissionsAndVerdict(plagiarismCase.getId());
                     }

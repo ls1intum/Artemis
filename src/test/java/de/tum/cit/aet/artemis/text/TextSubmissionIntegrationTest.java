@@ -246,6 +246,77 @@ class TextSubmissionIntegrationTest extends AbstractSpringIntegrationIndependent
     }
 
     @Test
+    @WithMockUser(username = TEST_PREFIX + "student2", roles = "USER")
+    void getTextSubmissionWithResult_comparedSubmissionAfterNotification_allowed() throws Exception {
+        textSubmission = textExerciseUtilService.saveTextSubmission(finishedTextExercise, textSubmission, TEST_PREFIX + "student1");
+        compareWithSubmissionOf(finishedTextExercise, TEST_PREFIX + "student2", true);
+
+        var submission = request.get("/api/text/text-submissions/" + textSubmission.getId(), HttpStatus.OK, TextSubmissionResponseDTO.class);
+
+        assertThat(submission.text()).as("the notified student sees the text it was compared with").isEqualTo(textSubmission.getText());
+        assertThat(submission.participation()).as("Should anonymize participation").isNull();
+        assertThat(submission.results()).as("Should anonymize results").isNullOrEmpty();
+        assertThat(submission.submissionDate()).as("Should anonymize submission date").isNull();
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "student2", roles = "USER")
+    void getTextSubmissionWithResult_comparedSubmissionWithoutNotification_notAllowed() throws Exception {
+        textSubmission = textExerciseUtilService.saveTextSubmission(finishedTextExercise, textSubmission, TEST_PREFIX + "student1");
+        compareWithSubmissionOf(finishedTextExercise, TEST_PREFIX + "student2", false);
+
+        request.get("/api/text/text-submissions/" + textSubmission.getId(), HttpStatus.FORBIDDEN, TextSubmissionResponseDTO.class);
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "student2", roles = "USER")
+    void getTextSubmissionWithResult_comparedSubmissionBeforeDueDate_notAllowed() throws Exception {
+        textSubmission = textExerciseUtilService.saveTextSubmission(releasedTextExercise, textSubmission, TEST_PREFIX + "student1");
+        compareWithSubmissionOf(releasedTextExercise, TEST_PREFIX + "student2", true);
+
+        request.get("/api/text/text-submissions/" + textSubmission.getId(), HttpStatus.FORBIDDEN, TextSubmissionResponseDTO.class);
+    }
+
+    @Test
+    @WithMockUser(username = OTHER_PREFIX + "student42", roles = "USER")
+    void getTextSubmissionWithResult_comparedSubmissionOfOtherCourse_notAllowed() throws Exception {
+        textSubmission = textExerciseUtilService.saveTextSubmission(finishedTextExercise, textSubmission, TEST_PREFIX + "student1");
+        compareWithSubmissionOf(finishedTextExercise, OTHER_PREFIX + "student42", true);
+
+        request.get("/api/text/text-submissions/" + textSubmission.getId(), HttpStatus.FORBIDDEN, TextSubmissionResponseDTO.class);
+    }
+
+    /**
+     * Compares the text submission of student 1 with a submission of another student, whose plagiarism case is optionally communicated to that student.
+     */
+    private void compareWithSubmissionOf(TextExercise exercise, String otherStudentLogin, boolean notified) {
+        PlagiarismComparison plagiarismComparison = new PlagiarismComparison();
+        plagiarismComparison.setPlagiarismResult(textExerciseUtilService.createPlagiarismResultForExercise(exercise));
+        PlagiarismSubmission submissionA = new PlagiarismSubmission();
+        submissionA.setStudentLogin(TEST_PREFIX + "student1");
+        submissionA.setSubmissionId(textSubmission.getId());
+        plagiarismComparison.setSubmissionA(submissionA);
+        PlagiarismSubmission submissionB = new PlagiarismSubmission();
+        submissionB.setStudentLogin(otherStudentLogin);
+        submissionB.setSubmissionId(textSubmission.getId() + 1000);
+        plagiarismComparison.setSubmissionB(submissionB);
+        PlagiarismCase plagiarismCase = new PlagiarismCase();
+        plagiarismCase.setExercise(exercise);
+        plagiarismCase = plagiarismCaseRepository.save(plagiarismCase);
+        if (notified) {
+            Post post = new Post();
+            post.setAuthor(userTestRepository.getUserByLoginElseThrow(TEST_PREFIX + "instructor1"));
+            post.setTitle("Title Plagiarism Case Post");
+            post.setContent("Content Plagiarism Case Post");
+            post.setVisibleForStudents(true);
+            post.setPlagiarismCase(plagiarismCase);
+            postRepository.save(post);
+        }
+        submissionB.setPlagiarismCase(plagiarismCase);
+        plagiarismComparisonRepository.save(plagiarismComparison);
+    }
+
+    @Test
     @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
     void getTextSubmissionWithResult_notInvolved_notAllowed() throws Exception {
         textSubmission = textExerciseUtilService.saveTextSubmission(finishedTextExercise, textSubmission, TEST_PREFIX + "student1");

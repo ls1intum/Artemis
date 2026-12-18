@@ -83,7 +83,8 @@ public class PlagiarismPostService extends PostingService {
         // set default value display priority -> NONE
         post.setDisplayPriority(DisplayPriority.NONE);
 
-        Post savedPost = postRepository.save(post);
+        Post savedPost = postRepository.savePlagiarismCasePostIfAbsent(post).orElseThrow(() -> new ConflictException("The student was already notified about this plagiarism case",
+                PlagiarismPostCreationDTO.PLAGIARISM_POST_ENTITY_NAME, "postAlreadyExists"));
         plagiarismCaseService.savePostForPlagiarismCaseAndNotifyStudent(savedPost.getPlagiarismCase().getId(), savedPost);
         PlagiarismCase fullCase = plagiarismCaseRepository.findByIdElseThrow(savedPost.getPlagiarismCase().getId());
         savedPost.setPlagiarismCase(fullCase);
@@ -92,13 +93,14 @@ public class PlagiarismPostService extends PostingService {
 
     /**
      * Persists the continuous plagiarism control plagiarism case post
-     * and sends a notification to affected users
+     * and sends a notification to affected users.
+     * Does nothing if the case already has a post, for example because an instructor notified the student at the same time.
      *
      * @param post post to create
      */
     public void createContinuousPlagiarismControlPlagiarismCasePost(Post post) {
-        var savedPost = postRepository.save(post);
-        plagiarismCaseService.saveAnonymousPostForPlagiarismCaseAndNotifyStudent(savedPost.getPlagiarismCase().getId(), savedPost);
+        var savedPost = postRepository.savePlagiarismCasePostIfAbsent(post);
+        savedPost.ifPresent(created -> plagiarismCaseService.saveAnonymousPostForPlagiarismCaseAndNotifyStudent(created.getPlagiarismCase().getId(), created));
     }
 
     /**
@@ -192,19 +194,20 @@ public class PlagiarismPostService extends PostingService {
         authorizationCheckService.checkHasAtLeastRoleInCourseElseThrow(Role.INSTRUCTOR, course, user);
         checkPostBelongsToCourseElseThrow(post, courseId);
 
-        // Clear the bidirectional PlagiarismCase reference to avoid TransientObjectException in Hibernate 6.6
         PlagiarismCase plagiarismCase = post.getPlagiarismCase();
         if (plagiarismCase != null) {
-            if (plagiarismCase.getVerdict() != null) {
-                throw new ConflictException("The notification of a plagiarism case with a verdict cannot be deleted", PlagiarismPostCreationDTO.PLAGIARISM_POST_ENTITY_NAME,
-                        "verdictAlreadyDetermined");
+            // checked and deleted under a lock on the case, so that a verdict set at the same time cannot be lost or left without its notification
+            switch (plagiarismCaseRepository.deletePostIfNoVerdict(plagiarismCase.getId(), postId)) {
+                case VERDICT_DETERMINED -> throw new ConflictException("The notification of a plagiarism case with a verdict cannot be deleted",
+                        PlagiarismPostCreationDTO.PLAGIARISM_POST_ENTITY_NAME, "verdictAlreadyDetermined");
+                case POST_NOT_FOUND -> throw new EntityNotFoundException("Post", postId);
+                case DELETED -> {
+                }
             }
-            plagiarismCase.setPost(null);
-            plagiarismCaseRepository.save(plagiarismCase);
         }
-
-        // delete
-        postRepository.deleteById(postId);
+        else {
+            postRepository.deleteById(postId);
+        }
         preparePostForBroadcast(post);
         broadcastForPost(post, CommunicationCrudAction.DELETE, course.getId(), null);
     }
