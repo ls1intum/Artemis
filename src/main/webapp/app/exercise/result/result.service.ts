@@ -20,6 +20,7 @@ import {
     isAIResultAndProcessed,
     isAIResultAndTimedOut,
     isAthenaAIResult,
+    isGradeRelevantResult,
     isStudentParticipation,
 } from 'app/exercise/result/result.utils';
 import { CsvDownloadService } from 'app/foundation/util/CsvDownloadService';
@@ -269,7 +270,8 @@ export class ResultService implements IResultService {
                 return { severity: 'secondary', text: 'artemisApp.result.practice', tooltip: 'artemisApp.result.practiceTooltip' };
             }
         }
-        return result.rated
+        const exerciseType = participation.type === ParticipationType.PROGRAMMING ? ExerciseType.PROGRAMMING : undefined;
+        return result.rated && isGradeRelevantResult(result, exerciseType)
             ? { severity: 'success', text: 'artemisApp.result.graded', tooltip: 'artemisApp.result.gradedTooltip' }
             : { severity: 'info', text: 'artemisApp.result.notGraded', tooltip: 'artemisApp.result.notGradedTooltip' };
     }

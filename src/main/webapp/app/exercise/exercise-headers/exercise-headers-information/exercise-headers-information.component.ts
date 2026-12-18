@@ -2,7 +2,7 @@ import { isDateLessThanAWeekInTheFuture } from 'app/foundation/util/date.utils';
 import { getSubmissionDueDateInformation } from './submission-due-date-information';
 import { TumAetUiTooltipDirective } from '@tumaet/ui-angular/tooltip';
 
-import { Component, computed, inject, input, output, signal, viewChild } from '@angular/core';
+import { Component, computed, inject, input, model, output, viewChild } from '@angular/core';
 import { SortService } from 'app/foundation/service/sort.service';
 import dayjs from 'dayjs/esm';
 import { Exercise, ExerciseType, IncludedInOverallScore, getCourseFromExercise } from 'app/exercise/shared/entities/exercise/exercise.model';
@@ -200,8 +200,11 @@ export class ExerciseHeadersInformationComponent {
 
     readonly numberOfSubmissions = computed<number>(() => countSubmissions(this.studentParticipation()));
 
-    /** The previous result currently selected in the result-history dropdown, or undefined when the latest result is shown. */
-    readonly displayedResult = signal<Result | undefined>(undefined);
+    /**
+     * The previous result currently selected in the result-history dropdown, or undefined when the latest result is shown.
+     * A model, because the dropdown sits in the status box, which only one placement renders, while the panel always shows the points.
+     */
+    readonly displayedResult = model<Result | undefined>(undefined);
 
     /** The latest result, used by all result-derived boxes when no previous result is selected in the history dropdown. */
     private readonly latestResult = computed<Result | undefined>(() => {
@@ -213,11 +216,18 @@ export class ExerciseHeadersInformationComponent {
     /** The result the header reflects: the one selected in the history dropdown, falling back to the latest. */
     readonly relevantResult = computed<Result | undefined>(() => this.displayedResult() ?? this.latestResult());
 
+    /** The result the points come from: the relevant result, or for selected AI feedback that is not graded the latest graded result of its submission. */
+    private readonly gradedResult = computed<Result | undefined>(() => {
+        const result = this.relevantResult();
+        if (!result || isGradeRelevantResult(result, this.exercise().type)) {
+            return result;
+        }
+        const submission = this.studentParticipation()?.submissions?.find((candidate) => candidate.results?.some((submissionResult) => submissionResult.id === result.id));
+        return this.sortedHistoryResults().find((candidate) => isGradeRelevantResult(candidate, this.exercise().type) && submission?.results?.includes(candidate));
+    });
+
     readonly achievedPoints = computed<number>(() => {
-        const selectedResult = this.relevantResult();
-        // Selecting AI feedback in the history must not replace the official points.
-        const pointsResult = selectedResult && !isGradeRelevantResult(selectedResult, this.exercise().type) ? this.latestResult() : selectedResult;
-        const relevantResult = this.quizPracticeInProgress() ? undefined : pointsResult;
+        const relevantResult = this.quizPracticeInProgress() ? undefined : this.gradedResult();
         if (relevantResult?.score === undefined) {
             return 0;
         }
@@ -499,12 +509,9 @@ export class ExerciseHeadersInformationComponent {
         return this.athenaEnabled() && this.resolvedCourse()?.athenaFormativeFeedbackEnabled && this.isFeedbackRequestEligibleExerciseType() ? this.getAiFeedbackItem() : undefined;
     }
 
-    /** Mirrors the exercise-type/assessment-type eligibility used to show the feedback-request action itself, so the quota box isn't shown for exercise types (e.g. file-upload, quiz) that don't support feedback requests. */
+    /** Mirrors the exercise-type eligibility used to show the feedback-request action itself, so the quota box isn't shown for exercise types (e.g. file-upload, quiz) that don't support feedback requests. */
     isFeedbackRequestEligibleExerciseType(): boolean {
         const exercise = this.exercise();
-        if (exercise.type === ExerciseType.PROGRAMMING && exercise.assessmentType !== AssessmentType.SEMI_AUTOMATIC) {
-            return false;
-        }
         return exercise.type === ExerciseType.PROGRAMMING || exercise.type === ExerciseType.TEXT || exercise.type === ExerciseType.MODELING;
     }
 

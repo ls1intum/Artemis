@@ -1,7 +1,9 @@
 package de.tum.cit.aet.artemis.exercise.participation;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.awaitility.Awaitility.await;
 
+import java.time.Duration;
 import java.time.ZonedDateTime;
 import java.util.Set;
 
@@ -14,6 +16,8 @@ import org.springframework.beans.factory.annotation.Autowired;
 import de.tum.cit.aet.artemis.account.util.UserUtilService;
 import de.tum.cit.aet.artemis.assessment.domain.AssessmentType;
 import de.tum.cit.aet.artemis.assessment.domain.Result;
+import de.tum.cit.aet.artemis.assessment.repository.ParticipantScoreRepository;
+import de.tum.cit.aet.artemis.assessment.repository.ResultGradeRepository;
 import de.tum.cit.aet.artemis.assessment.test_repository.ResultTestRepository;
 import de.tum.cit.aet.artemis.course.domain.Course;
 import de.tum.cit.aet.artemis.exercise.domain.Exercise;
@@ -43,7 +47,8 @@ import de.tum.cit.aet.artemis.text.util.TextExerciseUtilService;
  * <ul>
  * <li>the latest submission of a participation wins,</li>
  * <li>the latest result of that submission wins,</li>
- * <li>except for quizzes, where the <i>first</i> submission wins.</li>
+ * <li>except for quizzes, where the <i>first</i> submission wins,</li>
+ * <li>and a requested AI feedback of a programming exercise, which is not graded, never wins.</li>
  * </ul>
  */
 class StudentParticipationGradeScoreTest extends AbstractSpringIntegrationIndependentTest {
@@ -69,6 +74,12 @@ class StudentParticipationGradeScoreTest extends AbstractSpringIntegrationIndepe
 
     @Autowired
     private ParticipationUtilService participationUtilService;
+
+    @Autowired
+    private ResultGradeRepository resultGradeRepository;
+
+    @Autowired
+    private ParticipantScoreRepository participantScoreRepository;
 
     @Autowired
     private ResultTestRepository resultRepository;
@@ -105,6 +116,96 @@ class StudentParticipationGradeScoreTest extends AbstractSpringIntegrationIndepe
         var grades = studentParticipationRepository.findIndividualGradesByCourseId(course.getId());
 
         assertThat(grades).extracting(CourseGradeScoreDTO::score).containsExactly(80.0);
+    }
+
+    /**
+     * A student requests AI feedback before the first build finishes. The AI feedback scores 0%, and its
+     * generation finishes after the build reported 60%, so it is the result completed last.
+     */
+    @Test
+    void shouldNotReportARequestedAiFeedbackOfAProgrammingExercise() {
+        Course course = programmingExerciseUtilService.addCourseWithOneProgrammingExercise();
+        ProgrammingExercise exercise = (ProgrammingExercise) course.getExercises().iterator().next();
+        StudentParticipation participation = participationUtilService.createAndSaveParticipationForExercise(exercise, TEST_PREFIX + "student1");
+        var submission = new ProgrammingSubmission();
+        submission.setSubmissionDate(REFERENCE_TIME.minusHours(1));
+        submission.setSubmitted(true);
+        var savedSubmission = participationUtilService.addSubmission(participation, submission);
+        participationUtilService.addResultToSubmission(savedSubmission, AssessmentType.AUTOMATIC_ATHENA, null, 0.0, true, REFERENCE_TIME.minusMinutes(10));
+        participationUtilService.addResultToSubmission(savedSubmission, AssessmentType.AUTOMATIC, null, 60.0, true, REFERENCE_TIME.minusMinutes(30));
+        long studentId = userUtilService.getUserByLogin(TEST_PREFIX + "student1").getId();
+
+        assertThat(studentParticipationRepository.findIndividualGradesByCourseId(course.getId())).extracting(CourseGradeScoreDTO::score).containsExactly(60.0);
+        assertThat(studentParticipationRepository.findIndividualGradesByCourseIdAndStudentId(Set.of(course.getId()), studentId)).extracting(CourseGradeScoreDTO::score)
+                .containsExactly(60.0);
+        assertThat(studentParticipationRepository.findIndividualGradesForCourseOverview(Set.of(exercise.getId()), studentId, REFERENCE_TIME)).extracting(CourseGradeScoreDTO::score)
+                .containsExactly(60.0);
+    }
+
+    /**
+     * The same order for the grade published to an LMS: the successful AI feedback with 0% completes after the build reported 60%.
+     */
+    @Test
+    void shouldNotPublishARequestedAiFeedbackOfAProgrammingExerciseAsGrade() {
+        Course course = programmingExerciseUtilService.addCourseWithOneProgrammingExercise();
+        ProgrammingExercise exercise = (ProgrammingExercise) course.getExercises().iterator().next();
+        StudentParticipation participation = participationUtilService.createAndSaveParticipationForExercise(exercise, TEST_PREFIX + "student1");
+        var submission = new ProgrammingSubmission();
+        submission.setSubmissionDate(REFERENCE_TIME.minusHours(1));
+        submission.setSubmitted(true);
+        var savedSubmission = participationUtilService.addSubmission(participation, submission);
+        Result buildResult = participationUtilService.addResultToSubmission(AssessmentType.AUTOMATIC, REFERENCE_TIME.minusMinutes(30), savedSubmission, true, true, 60.0);
+        participationUtilService.addResultToSubmission(AssessmentType.AUTOMATIC_ATHENA, REFERENCE_TIME.minusMinutes(10), savedSubmission, true, true, 0.0);
+
+        assertThat(resultGradeRepository.findLatestGradeRelevantResultWithCompletionDate(participation.getId())).get().extracting(Result::getId).isEqualTo(buildResult.getId());
+    }
+
+    /**
+     * The same for the last score behind competency progress: a rebuild of the same commit raises 0% to 100%, and a later AI feedback
+     * scores 0%. As the newest result, it would otherwise reset the last score to 0.
+     */
+    @Test
+    void shouldNotUseARequestedAiFeedbackOfAProgrammingExerciseAsLastScore() {
+        Course course = programmingExerciseUtilService.addCourseWithOneProgrammingExercise();
+        ProgrammingExercise exercise = (ProgrammingExercise) course.getExercises().iterator().next();
+        StudentParticipation participation = participationUtilService.createAndSaveParticipationForExercise(exercise, TEST_PREFIX + "student1");
+        var submission = new ProgrammingSubmission();
+        submission.setSubmissionDate(REFERENCE_TIME.minusHours(1));
+        submission.setSubmitted(true);
+        var savedSubmission = participationUtilService.addSubmission(participation, submission);
+        participationUtilService.addResultToSubmission(AssessmentType.AUTOMATIC, REFERENCE_TIME.minusMinutes(40), savedSubmission, true, true, 0.0);
+        Result rebuildResult = participationUtilService.addResultToSubmission(AssessmentType.AUTOMATIC, REFERENCE_TIME.minusMinutes(30), savedSubmission, true, true, 100.0);
+        participationUtilService.addResultToSubmission(AssessmentType.AUTOMATIC_ATHENA, REFERENCE_TIME.minusMinutes(10), savedSubmission, true, true, 0.0);
+
+        participantScoreScheduleService.scheduleTask(exercise.getId(), participation.getParticipant().getId(), null);
+        participantScoreScheduleService.executeScheduledTasks();
+        await().atMost(Duration.ofSeconds(5)).untilAsserted(() -> assertThat(participantScoreRepository.findAllByExercise(exercise)).singleElement().satisfies(score -> {
+            assertThat(score.getLastResult()).isNotNull().extracting(Result::getId).isEqualTo(rebuildResult.getId());
+            assertThat(score.getLastScore()).isEqualTo(100.0);
+            assertThat(score.getLastRatedScore()).isEqualTo(100.0);
+        }));
+        await().atMost(Duration.ofSeconds(5)).until(participantScoreScheduleService::isIdle);
+    }
+
+    /**
+     * A result without an assessment type is no AI feedback, so leaving out AI feedback must keep it: otherwise its participant score would be deleted.
+     */
+    @Test
+    void shouldKeepAProgrammingResultWithoutAssessmentTypeForTheParticipantScore() {
+        Course course = programmingExerciseUtilService.addCourseWithOneProgrammingExercise();
+        ProgrammingExercise exercise = (ProgrammingExercise) course.getExercises().iterator().next();
+        StudentParticipation participation = participationUtilService.createAndSaveParticipationForExercise(exercise, TEST_PREFIX + "student1");
+        var submission = new ProgrammingSubmission();
+        submission.setSubmissionDate(REFERENCE_TIME.minusHours(1));
+        submission.setSubmitted(true);
+        var savedSubmission = participationUtilService.addSubmission(participation, submission);
+        Result result = participationUtilService.addResultToSubmission(null, REFERENCE_TIME.minusMinutes(30), savedSubmission, true, true, 60.0);
+        long studentId = userUtilService.getUserByLogin(TEST_PREFIX + "student1").getId();
+
+        assertThat(resultRepository.getResultsOrderedByParticipationIdLegalSubmissionIdResultIdDescForStudent(exercise.getId(), studentId)).extracting(Result::getId)
+                .containsExactly(result.getId());
+        assertThat(resultRepository.getRatedResultsOrderedByParticipationIdLegalSubmissionIdResultIdDescForStudent(exercise.getId(), studentId)).extracting(Result::getId)
+                .containsExactly(result.getId());
     }
 
     /**

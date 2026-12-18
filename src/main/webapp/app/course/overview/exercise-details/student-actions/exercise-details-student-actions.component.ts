@@ -15,8 +15,6 @@ import { faPlayCircle } from '@fortawesome/free-solid-svg-icons/faPlayCircle';
 import { faRedo } from '@fortawesome/free-solid-svg-icons/faRedo';
 import { faUsers } from '@fortawesome/free-solid-svg-icons/faUsers';
 
-import { AssessmentType } from 'app/assessment/shared/entities/assessment-type.model';
-
 import { NgTemplateOutlet } from '@angular/common';
 import { ExerciseActionButtonComponent } from 'app/shared-ui/components/buttons/exercise-action-button/exercise-action-button.component';
 import { TumAetUiTooltipDirective } from '@tumaet/ui-angular/tooltip';
@@ -55,7 +53,6 @@ export class ExerciseDetailsStudentActionsComponent extends StudentExerciseActio
 
     protected readonly ExerciseType = ExerciseType;
     protected readonly InitializationState = InitializationState;
-    protected readonly AssessmentType = AssessmentType;
 
     readonly equalColumns = input(true);
     readonly smallColumns = input(false);

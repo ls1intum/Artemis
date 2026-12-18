@@ -518,6 +518,29 @@ class ProgrammingExerciseParticipationIntegrationTest extends AbstractProgrammin
         }
     }
 
+    @ParameterizedTest(name = "{displayName} [{index}] {argumentsWithNames}")
+    @CsvSource({ "true, true, true", "false, true, true", ", true, false", "true, false, true", ", false, false" })
+    @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
+    void testGetParticipationWithAllResultsShowsOnlyFinishedAiFeedback(Boolean successful, boolean hasAssessmentDueDate, boolean expectAiFeedback) throws Exception {
+        // the student opens an AI feedback they just received from the result history, long before any manual assessment is due, or where there is none
+        programmingExercise.setReleaseDate(ZonedDateTime.now().minusDays(4));
+        programmingExercise.setStartDate(ZonedDateTime.now().minusDays(3));
+        programmingExercise.setAssessmentDueDate(hasAssessmentDueDate ? ZonedDateTime.now().plusDays(3) : null);
+        programmingExerciseRepository.save(programmingExercise);
+        Result testResult = addStudentParticipationWithResult(AssessmentType.AUTOMATIC, null);
+        // the overload that only saves the result: the submission's results are not loaded here
+        Result aiFeedback = participationUtilService.addResultToSubmission(AssessmentType.AUTOMATIC_ATHENA, ZonedDateTime.now(), testResult.getSubmission(), true, true, 100);
+        aiFeedback.setSuccessful(successful);
+        resultRepository.save(aiFeedback);
+
+        var requestedParticipation = request.get(participationsBaseUrl + testResult.getSubmission().getParticipation().getId() + "/student-participation-with-all-results",
+                HttpStatus.OK, ProgrammingExerciseStudentParticipation.class);
+
+        // an AI feedback still being generated is not offered yet
+        assertThat(participationUtilService.getResultsForParticipation(requestedParticipation).stream().anyMatch(result -> aiFeedback.getId().equals(result.getId())))
+                .isEqualTo(expectAiFeedback);
+    }
+
     @Test
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void testGetParticipationWithAllResultsAsAnInstructor_noCompletionDate_notFound() throws Exception {
@@ -812,6 +835,23 @@ class ProgrammingExerciseParticipationIntegrationTest extends AbstractProgrammin
 
         var response = getJson(participationsBaseUrl + participation.getId() + "/student-participation-with-latest-result-and-feedbacks");
         assertThat(response.path("submissions").get(0).path("results")).extracting(result -> result.path("id").asLong()).containsExactly(build.getId(), athena.getId());
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
+    void testGetParticipationWithAllResults_keepsSubmissionWhoseOnlyResultIsPendingAiFeedback() throws Exception {
+        // the student requested AI feedback before the first build finished, so the pending AI feedback is the only result
+        startExercise();
+        var athenaResult = addStudentParticipationWithResult(AssessmentType.AUTOMATIC_ATHENA, null);
+        athenaResult.setSuccessful(null);
+        resultRepository.save(athenaResult);
+        StudentParticipation participation = (StudentParticipation) athenaResult.getSubmission().getParticipation();
+
+        JsonNode body = getJson(participationsBaseUrl + participation.getId() + "/student-participation-with-all-results");
+
+        assertThat(body.path("submissions")).hasSize(1);
+        assertThat(body.path("submissions").get(0).path("id").asLong()).isEqualTo(athenaResult.getSubmission().getId());
+        assertThat(body.path("submissions").get(0).path("results")).isEmpty();
     }
 
     @Test

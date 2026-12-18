@@ -183,10 +183,6 @@ export class ExerciseHeaderActionsComponent extends StudentExerciseActionsDirect
     readonly hasUserAcceptedLLM = computed(() => isAcceptedLLMSelection(this.userLLMSelection()));
     readonly showFeedbackPopover = computed(() => {
         const exercise = this.exercise();
-        if (exercise.type === ExerciseType.PROGRAMMING && exercise.assessmentType !== AssessmentType.SEMI_AUTOMATIC) {
-            // Athena feedback requests for programming exercises require manual assessment to be enabled
-            return false;
-        }
         // Not gated on hasUserAcceptedLLM(): the popover itself renders either the AI-feedback request or a
         // recommendation to enable AI, so it must also be reachable before the assessor has accepted AI usage.
         return (

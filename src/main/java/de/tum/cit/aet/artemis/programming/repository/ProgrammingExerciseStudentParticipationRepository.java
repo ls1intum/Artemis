@@ -33,24 +33,11 @@ import de.tum.cit.aet.artemis.programming.dto.ParticipationRepositoryUriDTO;
 public interface ProgrammingExerciseStudentParticipationRepository extends ArtemisJpaRepository<ProgrammingExerciseStudentParticipation, Long> {
 
     /**
-     * Loads a {@link ProgrammingExerciseStudentParticipation} by id with all related submissions and results in one query (avoiding N+1 issues via {@code LEFT JOIN FETCH}).
-     *
-     * <p>
-     * Includes results if:
-     * <ul>
-     * <li>they are automatic (including Athena automatic feedback),</li>
-     * <li>they are completed and the assessment due date is before {@code dateTime} (or not set), or</li>
-     * <li>no result exists yet.</li>
-     * </ul>
-     *
-     * <p>
-     * This ensures automatic feedback is always visible, manual assessments are only shown
-     * after due dates, and participations without results remain accessible.
-     * </p>
+     * Get the participation with all its submissions, their results and the feedback of those results.
+     * Which results a student may see is decided by the caller, so a submission whose only result is still hidden keeps the participation.
      *
      * @param participationId the participation id
-     * @param dateTime        reference time for assessment due date checks
-     * @return the participation with submissions and relevant results, if found
+     * @return the participation with submissions, results and feedback, if found
      */
     @Query("""
             SELECT DISTINCT p
@@ -59,15 +46,8 @@ public interface ProgrammingExerciseStudentParticipationRepository extends Artem
                 LEFT JOIN FETCH s.results r
                 LEFT JOIN FETCH r.feedbacks
             WHERE p.id = :participationId
-                AND (
-                    r.assessmentType = 'AUTOMATIC'
-                    OR r.assessmentType = 'AUTOMATIC_ATHENA'
-                    OR (r.completionDate IS NOT NULL AND (p.exercise.assessmentDueDate IS NULL OR p.exercise.assessmentDueDate < :dateTime))
-                    OR r.id IS NULL
-                    )
             """)
-    Optional<ProgrammingExerciseStudentParticipation> findByIdWithAllResultsAndRelatedSubmissions(@Param("participationId") long participationId,
-            @Param("dateTime") ZonedDateTime dateTime);
+    Optional<ProgrammingExerciseStudentParticipation> findByIdWithAllResultsAndRelatedSubmissions(@Param("participationId") long participationId);
 
     @EntityGraph(type = LOAD, attributePaths = { "submissions.results", "exercise", "team.students" })
     List<ProgrammingExerciseStudentParticipation> findWithResultsAndExerciseAndTeamStudentsByBuildPlanId(String buildPlanId);
@@ -289,10 +269,6 @@ public interface ProgrammingExerciseStudentParticipationRepository extends Artem
 
     @EntityGraph(type = LOAD, attributePaths = "team.students")
     Optional<ProgrammingExerciseStudentParticipation> findWithTeamStudentsById(long participationId);
-
-    default Optional<ProgrammingExerciseStudentParticipation> findByIdWithAllResultsAndRelatedSubmissions(long participationId) {
-        return findByIdWithAllResultsAndRelatedSubmissions(participationId, ZonedDateTime.now());
-    }
 
     default ProgrammingExerciseStudentParticipation findWithTeamStudentsByIdElseThrow(long participationId) {
         return getValueElseThrow(findWithTeamStudentsById(participationId), participationId);
