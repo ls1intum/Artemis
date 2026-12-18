@@ -458,6 +458,7 @@
         "sandboxRepositoryChanged": "Das Test-Repository wurde geändert, nachdem dieser Vorschlag erstellt wurde, daher kann seine Änderung nicht mehr gespeichert werden. Lass die Richtlinien erneut vorschlagen.",
         "sandboxReviewedByAnotherUser": "Die Änderung wurde von einem anderen Konto geprüft. Melde dich wieder mit dem Konto an, das sie geprüft hat, und versuche es erneut: Eine Speicherung nennt das Konto, das sie geprüft hat.",
         "exerciseSaveRunning": "Eine andere Änderung dieser Aufgabe wird gerade gespeichert. Versuche es gleich noch einmal.",
+        "sandboxProcessingFailed": "Die Änderung wurde im Test-Repository gespeichert, aber ihre Builds konnten nicht gestartet werden. Erneut versuchen startet sie, ohne das Repository noch einmal zu ändern.",
         "sharingInfoMissing": "Die Informationen der Sharing-Plattform fehlen.",
         "problemStatementTooLong": "Die Aufgabenstellung darf 100.000 Zeichen nicht überschreiten.",
         "scienceExportInvalidDateRange": "Das Startdatum des Exports muss vor dem Enddatum liegen.",
