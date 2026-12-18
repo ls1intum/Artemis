@@ -408,8 +408,8 @@ public class SandboxTestRepositoryService {
         }
         catch (InterruptedException _) {
             Thread.currentThread().interrupt();
-            // Counting the job as queued keeps a duplicate build out; the instructor can still retry.
-            return true;
+            // Without the wait, only a job read now counts: a job that was never queued must leave the change unprocessed, so that a retry starts its builds.
+            // A job in the handoff may then be queued a second time by the retry, which only builds the commit twice.
         }
         return holdsJob(access, participationId, commitHash);
     }
