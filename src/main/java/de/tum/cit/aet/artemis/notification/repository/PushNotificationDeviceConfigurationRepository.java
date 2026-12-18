@@ -101,7 +101,7 @@ public interface PushNotificationDeviceConfigurationRepository extends ArtemisJp
     @Modifying
     @Query("""
             INSERT INTO PushNotificationDeviceConfiguration (token, deviceType, owner, expirationDate, secretKey, apiType, versionCode)
-            VALUES (:token, :deviceType, :owner, :expirationDate, :secretKey, :apiType, :versionCode)
+                VALUES (:token, :deviceType, :owner, :expirationDate, :secretKey, :apiType, :versionCode)
             """)
     void insertRegistration(@Param("token") String token, @Param("deviceType") PushNotificationDeviceType deviceType, @Param("owner") User owner,
             @Param("expirationDate") Date expirationDate, @Param("secretKey") byte[] secretKey, @Param("apiType") PushNotificationApiType apiType,
