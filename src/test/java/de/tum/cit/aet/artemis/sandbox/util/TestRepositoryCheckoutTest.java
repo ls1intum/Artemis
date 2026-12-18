@@ -303,6 +303,91 @@ class TestRepositoryCheckoutTest {
     }
 
     @Test
+    void aNameReachedThroughAMemberTypeDependsOnTheMemberTypesItsDeclarationInherits() throws IOException {
+        // Holder.Outer extends Base, which Holder inherits from FirstParent or from SecondParent, each with its own Base.Value.
+        String parent = "package de.example;\n\nclass %s {\n    static class Base {\n        static class Value {\n        }\n    }\n}\n";
+        writeSource("test/de/example/FirstParent.java", parent.formatted("FirstParent"));
+        writeSource("test/de/example/SecondParent.java", parent.formatted("SecondParent"));
+        String holder = "package de.example;\n\nclass Holder extends %s {\n    static class Outer extends Base {\n    }\n}\n";
+        writeSource("test/de/example/Holder.java", holder.formatted("FirstParent"));
+
+        // Value is another type after the change, so the method is another one, which keeps the active annotation it has.
+        assertThat(switchOffAndOnAround("Holder.Outer.Value", () -> writeSource("test/de/example/Holder.java", holder.formatted("SecondParent")))).isFalse();
+    }
+
+    @Test
+    @Timeout(value = 30, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
+    void describesASupertypeThatManyDeclarationsShareOnce() throws IOException {
+        // Shared extends 10,000 interfaces and declares Value; Holder.Outer implements 10,000 interfaces that each extend Shared. Each declaration is described
+        // once for the key of the method, not once for each interface that reaches it.
+        int count = 10_000;
+        StringBuilder leaves = new StringBuilder("package de.example;\n\n");
+        StringBuilder shared = new StringBuilder("package de.example;\n\ninterface Shared extends ");
+        StringBuilder wrappers = new StringBuilder("package de.example;\n\n");
+        StringBuilder outer = new StringBuilder("package de.example;\n\nclass Holder {\n    static class Outer implements ");
+        for (int index = 0; index < count; index++) {
+            String separator = index == 0 ? "" : ", ";
+            leaves.append("interface L").append(index).append(" {\n}\n");
+            shared.append(separator).append('L').append(index);
+            wrappers.append("interface W").append(index).append(" extends Shared {\n}\n");
+            outer.append(separator).append('W').append(index);
+        }
+        writeSource("test/de/example/Leaves.java", leaves.toString());
+        writeSource("test/de/example/Shared.java", shared.append(" {\n    class Value {\n    }\n}\n").toString());
+        writeSource("test/de/example/Wrappers.java", wrappers.toString());
+        writeSource("test/de/example/Holder.java", outer.append(" {\n    }\n}\n").toString());
+
+        // Nothing that decides the name changes, so the method gets its switched-off annotation back.
+        assertThat(switchOffAndOnAround("Holder.Outer.Value", () -> {
+        })).isTrue();
+    }
+
+    /** A change between switching the class off and on again that changes what the parameter type means. */
+    @FunctionalInterface
+    private interface RepositoryChange {
+
+        void apply() throws IOException;
+    }
+
+    /**
+     * Switches off the test class with a switched-off method that takes the parameter type, applies the change and switches it on again.
+     *
+     * @return whether the method got its switched-off annotation back
+     */
+    private boolean switchOffAndOnAround(String parameterType, RepositoryChange change) throws IOException {
+        String test = """
+                package de.example;
+
+                import org.junit.jupiter.api.Test;
+
+                import de.tum.cit.ase.ares.api.Policy;
+
+                @de.tum.cit.ase.ares.api.jupiter.Public
+                @Policy(value = "SecurityPolicy.yaml")
+                class SortingTest {
+                    %s
+                    @Test
+                    void sorts(%s value) {
+                    }
+                }
+                """;
+        writeSource("test/de/example/SortingTest.java", test.formatted("@Policy(activated = false)", parameterType));
+        Map<String, String> sources = new HashMap<>();
+        try (var files = Files.walk(root.resolve("test"))) {
+            for (Path file : files.filter(path -> path.toString().endsWith(".java")).toList()) {
+                sources.put(root.relativize(file).toString().replace('\\', '/'), Files.readString(file));
+            }
+        }
+        Map<String, Boolean> states = TestRepositoryFiles.annotationStates(sources);
+        change.apply();
+        writeSource("test/de/example/SortingTest.java", test.formatted("@Policy", parameterType));
+
+        TestRepositoryCheckout.setPolicyAnnotationsActive(root, (testClass, method) -> states.getOrDefault(TestRepositoryFiles.annotationKey(testClass, method), true));
+
+        return Files.readString(root.resolve("test/de/example/SortingTest.java")).contains("activated = false");
+    }
+
+    @Test
     void reportsThePartsOfAresTheTestsUseBesidesTheSandbox() throws IOException {
         writeBuildFile();
         writeSource(TestRepositoryFiles.POLICY_FILE_NAME, POLICY);
