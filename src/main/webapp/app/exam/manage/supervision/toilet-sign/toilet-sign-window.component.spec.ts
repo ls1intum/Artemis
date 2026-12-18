@@ -472,6 +472,30 @@ describe('ToiletSignWindowComponent', () => {
         expect(text('toilet-sign-word')).toBe('Occupied');
     });
 
+    it('should mark the sign stale when the refetch after a rejected action fails, and keep the action message', async () => {
+        await createComponent();
+        toiletApi.updateToiletSignStatus.mockReturnValue(throwError(() => new HttpErrorResponse({ status: 409, error: { errorKey: 'lockedByOtherRoom' } })));
+        toiletApi.getToiletSigns.mockReturnValue(throwError(() => new HttpErrorResponse({ status: 503 })));
+
+        query('toilet-sign-occupied').nativeElement.click();
+        fixture!.detectChanges();
+
+        expect(query('toilet-sign-action-error')).toBeTruthy();
+        expect(query('toilet-sign-stale')).toBeTruthy();
+        expect(query('toilet-sign-occupied').nativeElement.disabled).toBe(true);
+    });
+
+    it('should show the forbidden state when the refetch after a rejected action is refused', async () => {
+        await createComponent();
+        toiletApi.updateToiletSignStatus.mockReturnValue(throwError(() => new HttpErrorResponse({ status: 409, error: { errorKey: 'lockedByOtherRoom' } })));
+        toiletApi.getToiletSigns.mockReturnValue(throwError(() => new HttpErrorResponse({ status: 403 })));
+
+        query('toilet-sign-occupied').nativeElement.click();
+        fixture!.detectChanges();
+
+        expect(text('toilet-sign-error')).toContain('You no longer have access. Ask an instructor.');
+    });
+
     it('should leave the stale state when a pushed board arrives', async () => {
         await createComponent();
         toiletApi.getToiletSigns.mockReturnValue(throwError(() => new HttpErrorResponse({ status: 503 })));

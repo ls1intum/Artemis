@@ -227,7 +227,8 @@ public class ExamToiletSignService {
     }
 
     /**
-     * Expands the stored groups to cover every room of the exam. Rooms that are no longer assigned to the exam are left out.
+     * Expands the stored groups to cover every room of the exam. Rooms that are no longer assigned to the exam are left out. A group whose lock holder
+     * left is free again, because no remaining room could set it free.
      */
     private static List<ToiletSignGroup> groupsOf(ToiletSignBoard board, List<Long> roomIds) {
         Set<Long> ungrouped = new HashSet<>(roomIds);
@@ -235,7 +236,8 @@ public class ExamToiletSignService {
         for (ToiletSignGroup group : board.groups()) {
             List<Long> assigned = group.roomIds().stream().filter(ungrouped::contains).toList();
             if (!assigned.isEmpty()) {
-                groups.add(new ToiletSignGroup(assigned, group.status(), group.lockHolderRoomId()));
+                boolean holderLeft = group.lockHolderRoomId() != null && !assigned.contains(group.lockHolderRoomId());
+                groups.add(holderLeft ? free(assigned) : new ToiletSignGroup(assigned, group.status(), group.lockHolderRoomId()));
                 assigned.forEach(ungrouped::remove);
             }
         }
