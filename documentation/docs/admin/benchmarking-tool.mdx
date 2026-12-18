@@ -2,7 +2,7 @@
 id: benchmarking-tool
 title: Benchmarking Tool
 sidebar_label: Benchmarking Tool
-last_reviewed: 2026-11-28
+last_reviewed: 2026-12-18
 ---
 
 The Artemis Benchmarking Tool is a web application designed for Artemis administrators to test the performance of Artemis under heavy load.
@@ -104,7 +104,8 @@ the window, a larger run costs hours and answers nothing.
 
 Hold the repository access mix fixed across the whole ladder. The tool draws it per student from four
 percentages that must add up to 100 (online IDE, password, student Git token, and SSH), so record
-all four alongside the result. Note that SSH clones bypass any rate limiting a reverse proxy applies
+all four alongside the result. Artemis does not accept account passwords for Git any more, so give the password share 0;
+any other value only produces refused clones. Note that SSH clones bypass any rate limiting a reverse proxy applies
 to git over HTTP, which makes an all-SSH mix a poor choice for a first run against an unfamiliar
 deployment.
 

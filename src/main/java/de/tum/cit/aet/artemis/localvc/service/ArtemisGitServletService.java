@@ -43,28 +43,23 @@ public class ArtemisGitServletService extends GitServlet {
 
     private final transient LocalVCPushProcessingService pushProcessingService;
 
-    private final transient PasswordAuthenticationNoticeService passwordAuthenticationNoticeService;
-
     private final transient LocalVCUsageTrackingService usageTrackingService;
 
     /**
      * Constructor for ArtemisGitServlet.
      *
-     * @param localVCServletService               the service for authenticating and authorizing users
-     * @param repositoryResolver                  finds the repository on disk
-     * @param accessLogRecorder                   writes the access log of fetch operations
-     * @param pushProcessingService               handles what a push leads to
-     * @param passwordAuthenticationNoticeService tells users who push with a password to switch
-     * @param usageTrackingService                counts completed fetch and push operations for the feature usage analysis
+     * @param localVCServletService the service for authenticating and authorizing users
+     * @param repositoryResolver    finds the repository on disk
+     * @param accessLogRecorder     writes the access log of fetch operations
+     * @param pushProcessingService handles what a push leads to
+     * @param usageTrackingService  counts completed fetch and push operations for the feature usage analysis
      */
     public ArtemisGitServletService(LocalVCServletService localVCServletService, LocalVCRepositoryResolverService repositoryResolver,
-            LocalVCAccessLogRecorderService accessLogRecorder, LocalVCPushProcessingService pushProcessingService,
-            PasswordAuthenticationNoticeService passwordAuthenticationNoticeService, LocalVCUsageTrackingService usageTrackingService) {
+            LocalVCAccessLogRecorderService accessLogRecorder, LocalVCPushProcessingService pushProcessingService, LocalVCUsageTrackingService usageTrackingService) {
         this.localVCServletService = localVCServletService;
         this.repositoryResolver = repositoryResolver;
         this.accessLogRecorder = accessLogRecorder;
         this.pushProcessingService = pushProcessingService;
-        this.passwordAuthenticationNoticeService = passwordAuthenticationNoticeService;
         this.usageTrackingService = usageTrackingService;
     }
 
@@ -141,8 +136,7 @@ public class ArtemisGitServletService extends GitServlet {
             }
             receivePack.setPreReceiveHook(prePushHook);
             // Add a hook that triggers the creation of a new submission after the push went through successfully.
-            receivePack.setPostReceiveHook(new LocalVCPostPushHook(localVCServletService, pushProcessingService, passwordAuthenticationNoticeService, user,
-                    () -> localVCServletService.getAuthenticationMechanism(request), audit::onPushAccepted));
+            receivePack.setPostReceiveHook(new LocalVCPostPushHook(localVCServletService, pushProcessingService, user, audit::onPushAccepted));
             return receivePack;
         });
 

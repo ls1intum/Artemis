@@ -243,7 +243,7 @@ class VcsAccessLogHttpsOperationsIntegrationTest extends AbstractProgrammingInte
             assertThat(awaitEntries(1)).singleElement().satisfies(entry -> {
                 assertThat(entry.getRepositoryActionType()).isEqualTo(RepositoryActionType.CLONE);
                 assertThat(entry.getUser().getLogin()).isEqualTo(student1Login);
-                assertThat(entry.getAuthenticationMechanism()).isEqualTo(AuthenticationMechanism.PASSWORD);
+                assertThat(entry.getAuthenticationMechanism()).isEqualTo(AuthenticationMechanism.USER_VCS_ACCESS_TOKEN);
                 assertThat(entry.getCommitHash()).isEqualTo(head);
             });
         }
