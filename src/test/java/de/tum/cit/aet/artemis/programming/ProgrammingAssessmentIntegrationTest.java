@@ -491,6 +491,28 @@ class ProgrammingAssessmentIntegrationTest extends AbstractProgrammingIntegratio
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "tutor1", roles = "USER")
+    void createManualProgrammingExerciseResult_keepsEmptyDetailTextInResponses() throws Exception {
+        var submission = createSubmissionWithAutomaticPolicyFeedback();
+        String lockUrl = "/api/programming/programming-submissions/" + submission.getId() + "/lock";
+        request.get(lockUrl, HttpStatus.OK, ProgrammingSubmissionForTutorAssessmentDTO.class);
+        // A title without a description: the empty detail text tells the client that text is a title, not a legacy comment.
+        var titledFeedback = new ProgrammingManualFeedbackDTO(null, "Encapsulation", "", false, null, 1.0, null, FeedbackType.MANUAL_UNREFERENCED, null, null, null, null);
+        var body = new ProgrammingManualResultRequestDTO(null, 1.0, null, true, List.of(titledFeedback), null);
+
+        var savedResult = request.putWithResponseBody("/api/programming/participations/" + submission.getParticipation().getId() + "/manual-results", body,
+                ProgrammingAssessmentResultDTO.class, HttpStatus.OK);
+        var loadedResult = request.get(lockUrl, HttpStatus.OK, ProgrammingSubmissionForTutorAssessmentDTO.class).results().getFirst();
+
+        for (var result : List.of(savedResult, loadedResult)) {
+            assertThat(result.feedbacks()).filteredOn(feedback -> feedback.type() == FeedbackType.MANUAL_UNREFERENCED).singleElement().satisfies(feedback -> {
+                assertThat(feedback.text()).isEqualTo("Encapsulation");
+                assertThat(feedback.detailText()).isNotNull().isEmpty();
+            });
+        }
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "tutor1", roles = "USER")
     void createManualProgrammingExerciseResult_submit() throws Exception {
         Result response = request.putWithResponseBody("/api/programming/participations/" + programmingExerciseStudentParticipation.getId() + "/manual-results?submit=true",
                 manualResult, Result.class, HttpStatus.OK);

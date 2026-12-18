@@ -43,7 +43,6 @@ import { MockDialogService } from 'test/helpers/mocks/service/mock-dialog.servic
 import { ComplaintResponse } from 'app/assessment/shared/entities/complaint-response.model';
 import { AlertService } from 'app/foundation/service/alert.service';
 import { SubmissionService } from 'app/exercise/submission/submission.service';
-import { GradingInstructionLinkIconComponent } from 'app/shared-ui/grading-instruction-link-icon/grading-instruction-link-icon.component';
 import { ExampleSubmissionApi } from 'app/openapi/api/example-submission-api';
 import { ScoreDisplayComponent } from 'app/exercise/score-display/score-display.component';
 import { AssessmentInstructionsComponent } from 'app/assessment/manage/assessment-instructions/assessment-instructions/assessment-instructions.component';
@@ -181,7 +180,6 @@ describe('TextSubmissionAssessmentComponent', () => {
                 MockComponent(TextBlockAssessmentCardComponent),
                 MockComponent(TextBlockFeedbackEditorComponent),
                 MockComponent(ManualTextblockSelectionComponent),
-                MockComponent(GradingInstructionLinkIconComponent),
                 MockComponent(ConfirmIconComponent),
                 MockComponent(AssessmentLayoutComponent),
                 MockComponent(ScoreDisplayComponent),
