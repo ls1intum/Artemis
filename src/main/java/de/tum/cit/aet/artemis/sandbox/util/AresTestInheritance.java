@@ -390,13 +390,15 @@ final class AresTestInheritance {
                 if (memberType.isEmpty()) {
                     return String.valueOf(AresTestCases.UNRESOLVED_TYPE);
                 }
-                // A supertype outside the repository is described by the names it may have, like one of a top-level type, so that another import of it, e.g.
-                // b.Base instead of a.Base, changes the description.
-                List<String> external = new ArrayList<>();
+                // Each supertype is described by the names it may have, so that another import of it changes the description, e.g. b.Base instead of a.Base
+                // outside the repository, or p.Types.Group.Right.Base instead of p.Types.Group.Left.Base, which both depend on the same declaration p.Types.Group.
+                List<String> supertypes = new ArrayList<>();
                 for (List<String> candidates : memberType.get().supertypes()) {
-                    dependency(candidates).ifPresentOrElse(pending::push, () -> external.add(AresTestCases.UNRESOLVED_TYPE + String.join("|", candidates)));
+                    Optional<String> dependency = dependency(candidates);
+                    dependency.ifPresent(pending::push);
+                    supertypes.add((dependency.isPresent() ? "" : String.valueOf(AresTestCases.UNRESOLVED_TYPE)) + String.join("|", candidates));
                 }
-                return "{" + memberType.get().binding() + "}" + (external.isEmpty() ? "" : "(" + String.join(",", external) + ")");
+                return "{" + memberType.get().binding() + "}" + (supertypes.isEmpty() ? "" : "(" + String.join(",", supertypes) + ")");
             }
             List<String> supertypes = new ArrayList<>();
             for (List<String> candidates : type.supertypes()) {
