@@ -1,6 +1,7 @@
 package de.tum.cit.aet.artemis.localci.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -396,6 +397,61 @@ class ProgrammingExerciseResultRevisionTest {
         assertThat(generated.isActive()).isTrue();
         assertThat(old.isActive()).isFalse();
         verify(cases, never()).saveAll(any());
+    }
+
+    @org.junit.jupiter.api.Test
+    void aResultKeptBeforeTheReleaseDoesNotReplaceTheSuiteOfALaterResultDiscoveredAfterIt() {
+        when(exercises.findByIdElseThrow(1L)).thenReturn(stale);
+        var earlier = new BuildResult("main", solutionHead.get(), testsHead.get(), false, ZonedDateTime.now().minusMinutes(1),
+                result(solutionHead.get(), testsHead.get(), "oldTest").jobs(), List.of(), List.of(), false, 0);
+        try (var writer = saves.reserveWrite(1L)) {
+            service.extractTestCasesFromResultAndBroadcastUpdates(earlier, stale);
+            writer.verify();
+            // The exercise is released while the writer holds the boundary, and a later result of the same revisions is discovered without it.
+            stale.setReleaseDate(ZonedDateTime.now().minusSeconds(1));
+            service.extractTestCasesFromResultAndBroadcastUpdates(result(solutionHead.get(), testsHead.get(), "generatedTest"), stale);
+        }
+        assertThat(generated.isActive()).isTrue();
+        assertThat(old.isActive()).isFalse();
+
+        service.replaySkippedTestCaseDiscovery(1L);
+
+        assertThat(generated.isActive()).isTrue();
+        assertThat(old.isActive()).isFalse();
+    }
+
+    @org.junit.jupiter.api.Test
+    void aKeptResultWhoseReplayFailsIsReplayedByTheNextRelease() {
+        when(exercises.findByIdElseThrow(1L)).thenThrow(new IllegalStateException("The database is not reachable")).thenReturn(stale);
+        try (var writer = saves.reserveWrite(1L)) {
+            service.extractTestCasesFromResultAndBroadcastUpdates(result(solutionHead.get(), testsHead.get(), "oldTest"), stale);
+            writer.verify();
+        }
+
+        assertThatThrownBy(() -> service.replaySkippedTestCaseDiscovery(1L)).isInstanceOf(IllegalStateException.class);
+        assertThat(old.isActive()).isFalse();
+
+        service.replaySkippedTestCaseDiscovery(1L);
+        assertThat(old.isActive()).isTrue();
+        assertThat(generated.isActive()).isFalse();
+    }
+
+    @org.junit.jupiter.api.Test
+    void aKeptResultStaysKeptWhileASaveHoldsTheBoundaryAgainDuringItsReplay() {
+        when(exercises.findByIdElseThrow(1L)).thenReturn(stale);
+        try (var writer = saves.reserveWrite(1L)) {
+            service.extractTestCasesFromResultAndBroadcastUpdates(result(solutionHead.get(), testsHead.get(), "oldTest"), stale);
+            writer.verify();
+        }
+        try (var writer = saves.reserveWrite(1L)) {
+            service.replaySkippedTestCaseDiscovery(1L);
+            assertThat(old.isActive()).isFalse();
+            writer.verify();
+        }
+
+        service.replaySkippedTestCaseDiscovery(1L);
+        assertThat(old.isActive()).isTrue();
+        assertThat(generated.isActive()).isFalse();
     }
 
     @org.junit.jupiter.api.Test
