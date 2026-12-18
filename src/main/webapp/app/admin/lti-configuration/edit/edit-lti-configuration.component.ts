@@ -6,6 +6,7 @@ import { FormControl, FormGroup, FormsModule, ReactiveFormsModule, Validators } 
 import { faBan } from '@fortawesome/free-solid-svg-icons/faBan';
 import { faSave } from '@fortawesome/free-solid-svg-icons/faSave';
 import { LtiPlatformConfiguration } from 'app/lti/shared/entities/lti-configuration.model';
+import { LtiPlatformConfigurationUpdate } from 'app/openapi/model/lti-platform-configuration-update';
 import { LtiConfigurationService } from 'app/admin/lti-configuration/lti-configuration.service';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
 import { HelpIconComponent } from 'app/shared-ui/components/help-icon/help-icon.component';
@@ -104,7 +105,7 @@ export class EditLtiConfigurationComponent implements OnInit {
     /**
      * Update existing platform configuration
      */
-    updateLtiConfiguration(platformConfiguration: LtiPlatformConfiguration) {
+    updateLtiConfiguration(platformConfiguration: LtiPlatformConfigurationUpdate) {
         this.ltiConfigurationService
             .updateLtiPlatformConfiguration(platformConfiguration)
             .pipe(
@@ -123,7 +124,7 @@ export class EditLtiConfigurationComponent implements OnInit {
     /**
      * Create new platform configuration
      */
-    addLtiConfiguration(platformConfiguration: LtiPlatformConfiguration) {
+    addLtiConfiguration(platformConfiguration: LtiPlatformConfigurationUpdate) {
         this.ltiConfigurationService
             .addLtiPlatformConfiguration(platformConfiguration)
             .pipe(
