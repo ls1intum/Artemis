@@ -12,7 +12,8 @@
     display: flex;
     justify-content: space-between;
     overflow: hidden;
-    padding: 0.25rem 0.5rem;
+    /* The lock-files button of the split view sits on the divider and reaches into both panes, so the text keeps clear of it */
+    padding: 0.25rem 1.5rem;
 }
 
 .split-pane-header-top.active .file-arrow-down {

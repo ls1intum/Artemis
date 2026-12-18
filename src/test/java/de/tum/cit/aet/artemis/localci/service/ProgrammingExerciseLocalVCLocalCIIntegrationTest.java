@@ -85,6 +85,7 @@ import de.tum.cit.aet.artemis.globalsearch.util.WeaviateTestUtil;
 import de.tum.cit.aet.artemis.localvc.service.LocalVCRepositoryUri;
 import de.tum.cit.aet.artemis.localvc.util.LocalVCRepositoryTestService;
 import de.tum.cit.aet.artemis.localvc.util.LocalVCTestRepository;
+import de.tum.cit.aet.artemis.plagiarism.domain.PlagiarismDetectionConfig;
 import de.tum.cit.aet.artemis.programming.AbstractProgrammingIntegrationLocalCILocalVCTestBase;
 import de.tum.cit.aet.artemis.programming.domain.AuxiliaryRepository;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
@@ -797,6 +798,23 @@ class ProgrammingExerciseLocalVCLocalCIIntegrationTest extends AbstractProgrammi
 
         request.postAndExpectError("/api/programming/programming-exercises/import?sourceExerciseId=" + programmingExercise.getId() + "&recreateBuildPlans=false",
                 ImportProgrammingExerciseRequestDTO.of(exerciseToBeImported, null), HttpStatus.BAD_REQUEST, "buildPlanConfigurationTooLong");
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void testImportProgrammingExercise_withInvalidPlagiarismDetectionConfig_shouldReturnBadRequest() throws Exception {
+        programmingExercise = programmingExerciseUtilService.findWithPlagiarismDetectionConfigAndGradingCriteriaById(programmingExercise.getId()).orElseThrow();
+        ProgrammingExercise exerciseToBeImported = ProgrammingExerciseFactory.generateToBeImportedProgrammingExercise("ImportInvalidPlagiarismConfig", "importinvalidplag",
+                programmingExercise, courseUtilService.addEnrolledEmptyCourse(TEST_PREFIX));
+        exerciseToBeImported.setChannelName("testchannel-pe-importinvalidplag");
+        var config = PlagiarismDetectionConfig.createDefault();
+        config.setSimilarityThreshold(101); // invalid: above 100
+        exerciseToBeImported.setPlagiarismDetectionConfig(config);
+        long exerciseCountBefore = programmingExerciseRepository.count();
+
+        request.postAndExpectError("/api/programming/programming-exercises/import?sourceExerciseId=" + programmingExercise.getId() + "&recreateBuildPlans=false",
+                ImportProgrammingExerciseRequestDTO.of(exerciseToBeImported, null), HttpStatus.BAD_REQUEST, "invalidSimilarityThreshold");
+        assertThat(programmingExerciseRepository.count()).as("the invalid configuration must not be imported").isEqualTo(exerciseCountBefore);
     }
 
     @Test

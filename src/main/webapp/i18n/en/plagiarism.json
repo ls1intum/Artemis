@@ -55,6 +55,7 @@
             "caution": "Plagiarism detection can take a long time for large courses.",
             "detect": "Detect plagiarism",
             "rerun": "Rerun plagiarism detection",
+            "runDetails": "Run details",
             "resetFilter": "Reset filter",
             "loading": "Loading...",
             "fetchingResults": "Fetching plagiarism results...",
@@ -66,7 +67,9 @@
             "continuousPlagiarismControlEnabled": "Enable Continuous Plagiarism Control",
             "continuousPlagiarismControlPostDueDateChecksEnabled": "Check the submissions for plagiarism one more time after the due date.",
             "validation": {
-                "mustBeInteger": "Value must be a whole number (no decimals)."
+                "mustBeInteger": "Value must be a whole number (no decimals).",
+                "outOfRange": "Value must be between {{ min }} and {{ max }}.",
+                "belowMinimum": "Value must be at least {{ min }}."
             },
             "cleanUp": {
                 "confirmDialog": {

@@ -54,4 +54,18 @@ describe('Plagiarism Case Verdict Component', () => {
         const badge = fixture.debugElement.query(By.css('[data-testid="plagiarism-case-verdict-badge"]'));
         expect(badge.nativeElement.querySelector('[data-severity]').getAttribute('data-severity')).toBe(severity);
     });
+
+    it.each([
+        [undefined, 'artemisApp.plagiarism.plagiarismCases.verdict.none'],
+        [PlagiarismVerdict.WARNING, 'artemisApp.plagiarism.plagiarismCases.verdict.warning'],
+    ])('should render the verdict label without a space before the colon', (verdict: PlagiarismVerdict | undefined, value: string) => {
+        fixture.componentRef.setInput('plagiarismCase', {
+            verdict,
+        } as PlagiarismCase);
+
+        fixture.detectChanges();
+
+        const badge = fixture.debugElement.query(By.css('[data-testid="plagiarism-case-verdict-badge"]'));
+        expect(badge.nativeElement.textContent.replace(/\s+/g, ' ').trim()).toContain(`artemisApp.plagiarism.plagiarismCases.verdict.verdict: ${value}`);
+    });
 });

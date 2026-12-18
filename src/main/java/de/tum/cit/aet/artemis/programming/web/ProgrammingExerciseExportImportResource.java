@@ -73,6 +73,7 @@ import de.tum.cit.aet.artemis.course.service.CourseService;
 import de.tum.cit.aet.artemis.exercise.domain.participation.StudentParticipation;
 import de.tum.cit.aet.artemis.exercise.service.CompetencyExerciseLinkService;
 import de.tum.cit.aet.artemis.exercise.service.ExerciseVersionService;
+import de.tum.cit.aet.artemis.plagiarism.domain.PlagiarismDetectionConfigHelper;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExerciseBuildConfig;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExerciseStudentParticipation;
@@ -234,6 +235,7 @@ public class ProgrammingExerciseExportImportResource {
         newExercise.checkCourseAndExerciseGroupExclusivity(ENTITY_NAME);
 
         newExercise.validateGeneralSettings();
+        PlagiarismDetectionConfigHelper.validatePlagiarismDetectionConfigOrThrow(newExercise, ENTITY_NAME);
         programmingExerciseValidationService.validateBuildConfigSize(newBuildConfig);
         programmingExerciseValidationService.validateDockerImageRegistry(newBuildConfig);
 

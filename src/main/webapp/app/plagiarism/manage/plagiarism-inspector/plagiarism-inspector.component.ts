@@ -336,6 +336,9 @@ export class PlagiarismInspectorComponent implements OnInit, OnDestroy {
         if (result?.plagiarismResult?.comparisons) {
             this.sortComparisonsForResult(result.plagiarismResult);
             this.showRunDetails.set(true);
+        } else {
+            // without comparisons there are no run details to show, so a later result must not keep them open
+            this.showRunDetails.set(false);
         }
 
         this.plagiarismResult.set(result?.plagiarismResult);

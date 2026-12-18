@@ -99,6 +99,10 @@ public class PlagiarismService {
      */
     private boolean userForSubmissionDeleted(Submission submission) {
         if (submission.getParticipation() instanceof StudentParticipation studentParticipation) {
+            if (studentParticipation.getTeam().isPresent()) {
+                // a team is identified by its short name, not by a login, and is not deleted together with a user
+                return false;
+            }
             var user = userRepository.findOneByLogin(studentParticipation.getParticipant().getParticipantIdentifier());
             if (user.isPresent()) {
                 return user.get().isDeleted();

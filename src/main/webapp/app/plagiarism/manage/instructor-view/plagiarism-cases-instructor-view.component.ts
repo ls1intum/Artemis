@@ -185,8 +185,13 @@ export class PlagiarismCasesInstructorViewComponent implements OnInit {
             // used as placeholder if the passed value does not exist
             return '-';
         }
-        // sanitize the operators away in case they appear in the values; String() keeps dates unquoted and never throws
-        return String(value).replace(/;/g, '";"');
+        // String() keeps dates readable and never throws
+        const text = String(value);
+        // quote a field that contains the separator, a quote or a line break, doubling the quotes inside it (RFC 4180)
+        if (/[;"\r\n]/.test(text)) {
+            return `"${text.replace(/"/g, '""')}"`;
+        }
+        return text;
     }
 
     /**

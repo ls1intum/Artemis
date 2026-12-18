@@ -233,6 +233,29 @@ describe('Plagiarism Inspector Component', () => {
         expect(comp.showRunDetails()).toBe(true);
     });
 
+    it('should hide the run details when a later result has no comparisons', () => {
+        comp.handlePlagiarismResult(textPlagiarismResultDTO);
+        expect(comp.showRunDetails()).toBe(true);
+
+        comp.handlePlagiarismResult(undefined as unknown as PlagiarismResultDTO);
+
+        expect(comp.showRunDetails()).toBe(false);
+    });
+
+    it('should render a translated download menu and a secondary reset filter button', () => {
+        fixture.detectChanges();
+        comp.plagiarismResult.set(textPlagiarismResult);
+        comp.chartFilterApplied.set(true);
+        // keeps the result body, which is not under test here, out of the page
+        comp.detectionInProgress.set(true);
+        fixture.detectChanges();
+
+        const downloadLabel = fixture.nativeElement.querySelector('#download-plagiarism span');
+        expect(downloadLabel.getAttribute('jhiTranslate')).toBe('entity.action.download');
+        const resetFilterButton = fixture.nativeElement.querySelector('[jhiTranslate="artemisApp.plagiarism.resetFilter"]').closest('button');
+        expect(resetFilterButton.getAttribute('severity')).toBe('secondary');
+    });
+
     describe('test chart interactivity', () => {
         it('should apply filter and reset it', () => {
             const filterComparisonsMock = vi.spyOn(inspectorService, 'filterComparisons').mockReturnValue([]);
