@@ -22,7 +22,6 @@ import org.springframework.context.annotation.Profile;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 
-import de.jplag.exceptions.ExitException;
 import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.account.repository.UserRepository;
 import de.tum.cit.aet.artemis.communication.domain.DisplayPriority;
@@ -169,7 +168,9 @@ public class ContinuousPlagiarismControlService {
             }
         }
 
-        log.info("Finished continuous plagiarism control for exercise: exerciseId={}, elapsed={}.", exercise.getId(), TimeLogUtil.formatDurationFrom(startTime));
+        if (log.isInfoEnabled()) {
+            log.info("Finished continuous plagiarism control for exercise: exerciseId={}, elapsed={}.", exercise.getId(), TimeLogUtil.formatDurationFrom(startTime));
+        }
 
         // Nothing else makes this job visible: it is purely scheduled, so without this the admin page cannot tell a
         // deployment that relies on continuous plagiarism control from one where nobody ever switched it on. A check
@@ -200,15 +201,9 @@ public class ContinuousPlagiarismControlService {
             return new CheckOutcome(executeChecksForExercise(exercise), false);
         }
         catch (Exception e) {
-            // Catch all exception to keep cpc going for other exercises
-            if (e instanceof ExitException) {
-                log.error("Cannot check plagiarism due to a Jplag error: exerciseId={}, type={}, error={}.", exercise.getId(), exercise.getExerciseType(), e.getMessage(), e);
-
-            }
-            else {
-                log.error("Cannot check plagiarism due to an unknown error: exerciseId={}, type={}, error={}.", exercise.getId(), exercise.getExerciseType(), e.getMessage(), e);
-            }
-
+            // Catch all exceptions to keep continuous plagiarism control going for other exercises. Failures of JPlag.run arrive here as a BadRequestAlertException,
+            // because the detection services wrap them.
+            log.error("Cannot check plagiarism: exerciseId={}, type={}, error={}.", exercise.getId(), exercise.getExerciseType(), e.getMessage(), e);
             return new CheckOutcome(null, true);
         }
     }
