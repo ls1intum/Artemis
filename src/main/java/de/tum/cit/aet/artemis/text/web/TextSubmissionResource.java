@@ -401,7 +401,7 @@ public class TextSubmissionResource extends AbstractSubmissionResource {
     private boolean hasAccessToComparedSubmission(TextSubmission textSubmission, Participation participation, User student) {
         var exercise = participation.getExercise();
         return authCheckService.isAtLeastStudentInCourse(exercise.getCourseViaExerciseGroupOrCourseMember(), student)
-                && plagiarismAccessApi.map(api -> api.hasAccessToSubmission(exercise.getId(), textSubmission.getId(), student.getLogin(), participation)).orElse(false)
+                && plagiarismAccessApi.map(api -> api.hasAccessToComparedSubmission(exercise.getId(), textSubmission.getId(), student.getLogin(), participation)).orElse(false)
                 && isOwnSubmissionPeriodOver(exercise, student);
     }
 

@@ -38,6 +38,19 @@ public class PlagiarismAccessApi extends AbstractPlagiarismApi {
     }
 
     /**
+     * Check if a student may see the submission of another student it was compared with, which requires that its plagiarism case was communicated by a post.
+     *
+     * @param exerciseId    the id of the exercise the submission belongs to
+     * @param submissionId  the id of the submission of the other student
+     * @param userLogin     the login of the student
+     * @param participation the participation of the submission
+     * @return true if the student has access to the submission, false otherwise
+     */
+    public boolean hasAccessToComparedSubmission(Long exerciseId, Long submissionId, String userLogin, Participation participation) {
+        return plagiarismAccessService.hasAccessToComparedSubmission(exerciseId, submissionId, userLogin, participation);
+    }
+
+    /**
      * Finds the commit that was compared for a participation of a programming exercise.
      *
      * @param exerciseId      the id of the programming exercise

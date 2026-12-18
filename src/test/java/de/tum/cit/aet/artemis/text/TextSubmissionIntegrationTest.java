@@ -58,6 +58,7 @@ import de.tum.cit.aet.artemis.exercise.util.ExerciseUtilService;
 import de.tum.cit.aet.artemis.plagiarism.domain.PlagiarismCase;
 import de.tum.cit.aet.artemis.plagiarism.domain.PlagiarismComparison;
 import de.tum.cit.aet.artemis.plagiarism.domain.PlagiarismSubmission;
+import de.tum.cit.aet.artemis.plagiarism.domain.PlagiarismVerdict;
 import de.tum.cit.aet.artemis.plagiarism.repository.PlagiarismCaseRepository;
 import de.tum.cit.aet.artemis.plagiarism.repository.PlagiarismComparisonRepository;
 import de.tum.cit.aet.artemis.shared.base.AbstractSpringIntegrationIndependentBatchTest;
@@ -270,6 +271,18 @@ class TextSubmissionIntegrationTest extends AbstractSpringIntegrationIndependent
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "student2", roles = "USER")
+    void getTextSubmissionWithResult_comparedSubmissionWithVerdictButWithoutPost_notAllowed() throws Exception {
+        textSubmission = textExerciseUtilService.saveTextSubmission(finishedTextExercise, textSubmission, TEST_PREFIX + "student1");
+        // older cases can carry a verdict without a post, which does not reveal the text of another student
+        var plagiarismCase = compareWithSubmissionOf(finishedTextExercise, TEST_PREFIX + "student2", false);
+        plagiarismCase.setVerdict(PlagiarismVerdict.WARNING);
+        plagiarismCaseRepository.save(plagiarismCase);
+
+        request.get("/api/text/text-submissions/" + textSubmission.getId(), HttpStatus.FORBIDDEN, TextSubmissionResponseDTO.class);
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "student2", roles = "USER")
     void getTextSubmissionWithResult_comparedSubmissionBeforeDueDate_notAllowed() throws Exception {
         textSubmission = textExerciseUtilService.saveTextSubmission(releasedTextExercise, textSubmission, TEST_PREFIX + "student1");
         compareWithSubmissionOf(releasedTextExercise, TEST_PREFIX + "student2", true);
@@ -302,8 +315,10 @@ class TextSubmissionIntegrationTest extends AbstractSpringIntegrationIndependent
 
     /**
      * Compares the text submission of student 1 with a submission of another student, whose plagiarism case is optionally communicated to that student.
+     *
+     * @return the plagiarism case of the other student
      */
-    private void compareWithSubmissionOf(TextExercise exercise, String otherStudentLogin, boolean notified) {
+    private PlagiarismCase compareWithSubmissionOf(TextExercise exercise, String otherStudentLogin, boolean notified) {
         TextSubmission otherSubmission = textExerciseUtilService.saveTextSubmission(exercise, ParticipationFactory.generateTextSubmission("other text", Language.ENGLISH, true),
                 otherStudentLogin);
         PlagiarismComparison plagiarismComparison = new PlagiarismComparison();
@@ -330,6 +345,7 @@ class TextSubmissionIntegrationTest extends AbstractSpringIntegrationIndependent
         }
         submissionB.setPlagiarismCase(plagiarismCase);
         plagiarismComparisonRepository.save(plagiarismComparison);
+        return plagiarismCase;
     }
 
     @Test

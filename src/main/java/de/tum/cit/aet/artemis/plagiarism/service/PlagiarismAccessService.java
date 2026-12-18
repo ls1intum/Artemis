@@ -77,6 +77,23 @@ public class PlagiarismAccessService {
                 && wasUserNotifiedByInstructor(userLogin, comparisonOptional.get());
     }
 
+    /**
+     * Whether a student may see the submission of another student it was compared with. Like {@link #hasAccessToSubmission}, but the case of the student must have been
+     * communicated by a post, as the comparison view requires: a verdict alone, which older cases can carry without a post, does not reveal the work of another student.
+     *
+     * @param exerciseId    the id of the exercise the submission belongs to, only comparisons of this exercise are considered.
+     * @param submissionId  the id of the submission of the other student.
+     * @param userLogin     the user login of the student asking to see the submission.
+     * @param participation the participation of the submission.
+     * @return true if the student has access to the submission
+     */
+    public boolean hasAccessToComparedSubmission(Long exerciseId, Long submissionId, String userLogin, Participation participation) {
+        var comparisonOptional = plagiarismComparisonRepository.findByPlagiarismResultExerciseIdAndSubmissions_SubmissionId(exerciseId, submissionId);
+        return comparisonOptional.filter(not(Set::isEmpty)).isPresent() && isOwnSubmissionOrIsAfterExerciseDueDate(submissionId, userLogin, comparisonOptional.get(), participation)
+                && comparisonOptional.get().stream().flatMap(comparison -> comparison.getSubmissions().stream()).anyMatch(
+                        submission -> submission.getPlagiarismCase() != null && submission.getPlagiarismCase().getPost() != null && userLogin.equals(submission.getStudentLogin()));
+    }
+
     private boolean isOwnSubmissionOrIsAfterExerciseDueDate(Long submissionId, String userLogin, Set<PlagiarismComparison> comparisons, Participation participation) {
         var isOwnSubmission = comparisons.stream().flatMap(it -> it.getSubmissions().stream()).filter(Objects::nonNull).filter(it -> it.getSubmissionId() == submissionId)
                 .findFirst().map(PlagiarismSubmission::getStudentLogin).filter(isEqual(userLogin)).isPresent();
