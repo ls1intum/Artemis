@@ -23,6 +23,7 @@ import de.tum.cit.aet.artemis.core.exception.ErrorConstants;
 import de.tum.cit.aet.artemis.sandbox.domain.PolicyFile;
 import de.tum.cit.aet.artemis.sandbox.domain.PolicyFileContent;
 import de.tum.cit.aet.artemis.sandbox.dto.SandboxPolicyChangeDTO;
+import de.tum.cit.aet.artemis.sandbox.dto.SandboxPolicyDocumentDTO;
 
 /**
  * The rules a change of the {@code SandboxPolicyService} has to follow: valid policy paths and documents, assignments that Ares can express with its
@@ -99,6 +100,20 @@ public final class PolicyChangeRules {
             throw refused(THE_POLICY + path + " is not valid: " + String.join(" ", problems), "sandboxPolicyInvalid", Map.of("path", path, "details", String.join(" ", problems)));
         }
         return path;
+    }
+
+    /**
+     * Refuses a permission entry that grants nothing and that the policy did not have before, see {@link PolicyDocuments#newEntriesWithoutPermission}.
+     *
+     * @param path            the validated path of the policy
+     * @param previousContent the content of the policy before the change; null for a new one or one that cannot be read
+     */
+    public static void requireNoNewEntriesWithoutPermission(String path, SandboxPolicyDocumentDTO document, @Nullable String previousContent) {
+        SandboxPolicyDocumentDTO previous = previousContent == null ? null : PolicyDocuments.parse(path, previousContent, null).document();
+        List<String> problems = PolicyDocuments.newEntriesWithoutPermission(document, previous);
+        if (!problems.isEmpty()) {
+            throw refused(THE_POLICY + path + " is not valid: " + String.join(" ", problems), "sandboxPolicyInvalid", Map.of("path", path, "details", String.join(" ", problems)));
+        }
     }
 
     /**

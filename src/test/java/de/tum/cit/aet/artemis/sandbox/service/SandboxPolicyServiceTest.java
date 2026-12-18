@@ -1539,6 +1539,55 @@ class SandboxPolicyServiceTest {
     }
 
     @Test
+    void keepsAnEntryThatGrantsNothingThatThePolicyHasAndRefusesANewOne() throws Exception {
+        SandboxPolicyDocumentDTO.FilePermissionDTO noAccess = new SandboxPolicyDocumentDTO.FilePermissionDTO("tmp/", false, false, false, false, false);
+        SandboxPoliciesDTO initial = policyService.getPolicies(exercise());
+        pushToTests(TestRepositoryFiles.POLICY_FILE_NAME, PolicyDocuments.render(withFiles(loadedPolicy(initial), List.of(noAccess)), POLICY));
+        SandboxPoliciesDTO loaded = policyService.getPolicies(exercise());
+        assertThat(loadedPolicy(loaded).files()).containsExactly(noAccess);
+
+        // An edit of something else keeps the entry, which Ares accepts.
+        policyService.save(exercise(), change(loaded, edited(withFiles(loadedPolicy(loaded), List.of(noAccess, LOGS)), BOTH_CLASSES)), user);
+        assertThat(readPushed(TestRepositoryFiles.POLICY_FILE_NAME)).hasValueSatisfying(content -> assertThat(content).contains("\"tmp/\"").contains("\"logs/\""));
+
+        // A new entry that grants nothing is refused.
+        SandboxPoliciesDTO saved = policyService.getPolicies(exercise());
+        SandboxPolicyDocumentDTO.FilePermissionDTO otherNoAccess = new SandboxPolicyDocumentDTO.FilePermissionDTO("cache/", false, false, false, false, false);
+        SandboxPolicyChangeDTO newEmptyEntry = change(saved, edited(withFiles(loadedPolicy(saved), List.of(noAccess, LOGS, otherNoAccess)), BOTH_CLASSES));
+        assertThatExceptionOfType(BadRequestAlertException.class).isThrownBy(() -> policyService.preview(exercise(), newEmptyEntry))
+                .satisfies(exception -> assertThat(exception.getErrorKey()).isEqualTo("sandboxPolicyInvalid"));
+        assertThatExceptionOfType(BadRequestAlertException.class).isThrownBy(() -> policyService.save(exercise(), newEmptyEntry, user))
+                .satisfies(exception -> assertThat(exception.getErrorKey()).isEqualTo("sandboxPolicyInvalid"));
+    }
+
+    @Test
+    void aRetryDoesNotTrustACommitWhoseClassAnnotationStillNamesTheRemovedPolicy() throws Exception {
+        // StressTest uses a policy of its own, which the change removes, moving StressTest to SecurityPolicy.yaml.
+        pushToTests(Map.of("Stress.yaml", POLICY.replace("\"de.example.SortingTest\"\n    - ", ""), STRESS_TEST_PATH,
+                STRESS_TEST.replace("value = \"SecurityPolicy.yaml\"", "value = \"Stress.yaml\"")));
+        SandboxPoliciesDTO loaded = policyService.getPolicies(exercise());
+        SandboxPolicyDocumentDTO security = loaded.policies().stream().filter(policy -> policy.policyPath().equals("SecurityPolicy.yaml")).findFirst().orElseThrow().document();
+        SandboxPolicyChangeDTO change = new SandboxPolicyChangeDTO(loaded.baseCommitHash(), null, List.of(edited(security, BOTH_CLASSES)), List.of("Stress.yaml"));
+        doThrow(new VersionControlException("Build trigger failed")).when(localVCPushProcessingService).processNewPushWithoutVersion(anyString(), any(), any());
+        assertThatExceptionOfType(InternalServerErrorAlertException.class).isThrownBy(() -> policyService.save(exercise(), change, user));
+        String trailer;
+        try (var repository = new FileRepositoryBuilder().setGitDir(testsRemote.toFile()).setBare().build(); RevWalk revWalk = new RevWalk(repository)) {
+            trailer = revWalk.parseCommit(repository.resolve("refs/heads/main")).getFullMessage().lines().filter(line -> line.startsWith("Sandbox-Policy-Change: ")).findFirst()
+                    .orElseThrow();
+        }
+        // A commit with the copied trailer points the class annotation to the deleted file again; its test method overrides it, so no entry shows that.
+        pushToTests(Map.of(STRESS_TEST_PATH, STRESS_TEST.replace("value = \"SecurityPolicy.yaml\"", "value = \"Stress.yaml\"").replace("    @Test\n",
+                "    @de.tum.cit.ase.ares.api.Policy(value = \"SecurityPolicy.yaml\")\n    @Test\n")), "Point StressTest to its policy again\n\n" + trailer + "\n");
+        String forged = pushedHead();
+        doNothing().when(localVCPushProcessingService).processNewPushWithoutVersion(anyString(), any(), any());
+
+        // The commit does not hold the removal, and the commit of the change was changed since.
+        assertThatExceptionOfType(ConflictException.class).isThrownBy(() -> policyService.save(exercise(), change, user))
+                .satisfies(exception -> assertThat(exception.getErrorKey()).isEqualTo("sandboxPolicyChanged"));
+        assertThat(pushedHead()).isEqualTo(forged);
+    }
+
+    @Test
     void aRetryRecognizesTheSaveOfTestCasesThatItWroteAsTheirClass() throws Exception {
         // testMergeSort is overloaded, so it follows the class annotation, which the save points to its policy.
         pushToTests(SORTING_TEST_PATH, SORTING_TEST.replace("    @Test\n    void testMergeSort() {\n    }",

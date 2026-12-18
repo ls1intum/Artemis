@@ -332,11 +332,25 @@ class PolicyDocumentsTest {
 
         // Every section reports its own problems, so a missing one is not hidden by another one of the same count.
         assertThat(problems).containsExactly("The programming language configuration is missing.", "The test class de.example.A is listed twice.",
-                "The path logs/ grants no permission.", "A host of the network permissions is not valid.", "The port 70000 is not between 0 and 65535.",
-                "The endpoint local host:70000 grants no permission.", "A command of the command permissions is not valid.",
+                "A host of the network permissions is not valid.", "The port 70000 is not between 0 and 65535.", "A command of the command permissions is not valid.",
                 "The number of threads of the class java.lang.Thread must not be negative.", "A package of the package imports is not valid.",
                 "A package of the package imports is not valid.", "A timeout must be a positive whole number of at most 9223372036854775807.",
                 "A resource is listed more than once; the editor could not tell the entries apart afterwards.");
+    }
+
+    @Test
+    void refusesOnlyNewPermissionEntriesThatGrantNothing() {
+        FilePermissionDTO noFileAccess = new FilePermissionDTO("logs/", false, false, false, false, false);
+        NetworkPermissionDTO noEndpointAccess = new NetworkPermissionDTO("localhost", 8080, false, false, false);
+        SandboxPolicyDocumentDTO base = fullDocument();
+        SandboxPolicyDocumentDTO withEmptyEntries = new SandboxPolicyDocumentDTO(base.policyPath(), base.languageConfiguration(), base.supervisedPackage(), base.mainClass(),
+                base.testClasses(), List.of(noFileAccess), List.of(noEndpointAccess), base.commands(), base.threads(), base.packages(), base.timeouts());
+
+        assertThat(PolicyDocuments.newEntriesWithoutPermission(withEmptyEntries, null)).containsExactly("The path logs/ grants no permission.",
+                "The endpoint localhost:8080 grants no permission.");
+        // A policy that has such entries already keeps them through an edit of something else, which Ares accepts.
+        assertThat(PolicyDocuments.newEntriesWithoutPermission(withEmptyEntries, withEmptyEntries)).isEmpty();
+        assertThat(PolicyDocuments.validate(withEmptyEntries)).isEmpty();
     }
 
     @ParameterizedTest
