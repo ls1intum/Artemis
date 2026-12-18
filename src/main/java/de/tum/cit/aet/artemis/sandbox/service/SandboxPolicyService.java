@@ -493,7 +493,8 @@ public class SandboxPolicyService {
         String fingerprint = fingerprint(change);
         try {
             return new ChangeLookup(
-                    readTestRepository(exercise, (repository, head) -> appliedCommit(repository, head, fingerprint, String.valueOf(change.baseCommitHash()))).orElse(null), true);
+                    readTestRepository(exercise, (repository, head) -> appliedCommit(repository, head, fingerprint, String.valueOf(change.baseCommitHash()), change)).orElse(null),
+                    true);
         }
         catch (RuntimeException e) {
             log.warn("Could not look for the commit of a saved change in the tests repository of exercise {}: {}", exercise.getId(), e.getMessage());
