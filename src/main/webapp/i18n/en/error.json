@@ -427,6 +427,7 @@
         "sandboxVersionIncompatible": "Ares {{ version }} does not accept these parts of the security policy, so every test would fail: {{ details }}. Remove them or choose a newer version.",
         "sandboxTestClassesNotAdded": "The test classes could not be added automatically, because the list of test classes in the policy is written in a form Artemis does not rewrite. Add them to the file yourself.",
         "sandboxPolicyFileIgnored": "The security policy file is ignored by Git, for example by an entry in .gitignore, so it would not be committed. Remove the entry and try again.",
+        "sandboxProcessingFailed": "The change was saved to the tests repository, but its builds could not be started. Retry starts them without changing the repository again.",
         "sharingInfoMissing": "The sharing platform information is missing.",
         "problemStatementTooLong": "The problem statement must not exceed 100,000 characters.",
         "scienceExportInvalidDateRange": "The export start date must be before the end date.",
