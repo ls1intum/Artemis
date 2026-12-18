@@ -2,7 +2,7 @@
 id: client-development
 title: Client Development
 sidebar_label: Client Development
-last_reviewed: 2026-11-28
+last_reviewed: 2026-12-16
 ---
 
 import Callout from '../../../src/components/Callout/Callout';
@@ -24,7 +24,7 @@ Key principles:
 
 <Callout variant={CalloutVariant.danger}>
     **Legacy Angular decorators (`@Input`, `@Output`, `@ViewChild`, `@ViewChildren`, `@ContentChild`, `@ContentChildren`) must not be used in client code.** Use Angular's
-    signal-based APIs instead. The `localRules/enforce-signal-apis` ESLint rule rejects these decorators throughout `src/main/webapp/app/` and `src/test/javascript/`, including
+    signal-based APIs instead. The `localRules/enforce-signal-apis` lint rule rejects these decorators throughout `src/main/webapp/app/` and `src/test/javascript/`, including
     tests. Use signal APIs when changing an existing component; there is no unmigrated-module exception.
 </Callout>
 
@@ -72,7 +72,7 @@ Key principles:
 
 - A `computed()`, `linkedSignal()`, `effect()` or `afterRenderEffect()` must read at least one signal, otherwise it runs once and never again. Either a signal read is
   missing (`count` instead of `count()`), or the value is a constant and belongs in a plain `readonly` field. The `@angular-eslint/reactive-context-must-read-signal` rule
-  reports this, and `@angular-eslint/computed-must-return` reports a `computed()` that returns nothing.
+  reports this during the type check, and `@angular-eslint/computed-must-return` reports a `computed()` that returns nothing.
 - Use the `inject()` function for dependency injection instead of constructor injection: https://angular.dev/reference/migrations/inject-function
 - Declare every `inject()` field before any other class member. Fields initialize in the order they are declared, so a getter or method that an earlier field initializer
   calls would read `undefined` from a service declared further down, and TypeScript does not catch that indirection. The `@angular-eslint/inject-at-top` rule enforces this.
@@ -106,7 +106,7 @@ Key principles:
 <Callout variant={CalloutVariant.danger}>
     **TUM AET UI is the Artemis component system. Bootstrap, ng-bootstrap, and PrimeNG are removed from the client; do not add them again.** Use a component from
     [`@tumaet/ui-angular`](/developer/tum-aet-ui-reference) whenever one exists, and import it from its entry point (`@tumaet/ui-angular/<component>`), not from the package root. The [TUM AET UI component kit](/developer/guidelines/tum-aet-ui-kit) is built on Angular Aria,
-    Angular CDK, and Tailwind tokens. When it lacks a capability, add the capability to the kit.
+    Angular CDK, and Tailwind tokens. When it lacks a capability, add the capability to the kit in [its repository](https://github.com/ls1intum/tum-aet-ui-angular).
 </Callout>
 
 Choose the smallest stable abstraction that meets the requirement:
@@ -114,16 +114,17 @@ Choose the smallest stable abstraction that meets the requirement:
 1. Use semantic native HTML when the platform already supplies the required behavior.
 2. Use an existing TUM AET UI component for a reusable control or visual pattern.
 3. If a reusable pattern is missing, add or evolve a TUM AET UI component around native HTML, Angular
-   Aria, and stable Angular CDK primitives. The pull request must include a concrete Artemis
-   consumer; a second application is not required.
+   Aria, and stable Angular CDK primitives in the [kit repository](https://github.com/ls1intum/tum-aet-ui-angular).
+   The change needs a concrete Artemis consumer, which adopts it with a version update; a second application is
+   not required.
 4. Keep domain-specific composition, routing, requests, and application translations in Artemis.
    Compose those features from TUM AET UI primitives instead of exporting application policy as a
    package API.
 
 Do not reimplement keyboard navigation, focus management, overlays, selection, or virtual scrolling
 when native HTML, Angular Aria, or Angular CDK already provides the behavior. Follow the
-[TUM AET UI package guide](/developer/guidelines/tum-aet-ui-kit) for ownership, public API, stories, and
-validation.
+[TUM AET UI package guide](/developer/guidelines/tum-aet-ui-kit) for ownership, requesting and contributing a
+change, and updating the version.
 
 #### Points inputs
 
@@ -151,7 +152,7 @@ If you need more information/examples or methods to avoid function calls, have a
 
 ### Zoneless change detection & signal-based state
 
-The Artemis client runs **zoneless** ([`provideZonelessChangeDetection()`](https://angular.dev/guide/zoneless)). `zone.js` has been removed from the build, and `NgZone` is **banned** (a `no-restricted-imports` ESLint rule fails the build on any `import { NgZone } from '@angular/core'`). This changes the single most important rule about how you write components.
+The Artemis client runs **zoneless** ([`provideZonelessChangeDetection()`](https://angular.dev/guide/zoneless)). `zone.js` has been removed from the build, and `NgZone` is **banned** (a `no-restricted-imports` lint rule fails the build on any `import { NgZone } from '@angular/core'`). This changes the single most important rule about how you write components.
 
 <Callout variant={CalloutVariant.danger}>
 **Core rule: a component/directive member must be a signal (`signal` / `computed` / `input` / `model` / `viewChild` / `contentChild`). The _only_ exceptions are:**
@@ -162,7 +163,7 @@ The Artemis client runs **zoneless** ([`provideZonelessChangeDetection()`](https
 
 Everything else — any member you reassign that the template reads — must be signal-backed, so the view re-renders automatically when it changes. **Prefer too many signals over too few:** a signal whose value never changes is harmless, a missing one is a silent render bug. A field that the template never reads (a `Subscription`, a timer handle, an internal cache) may stay plain — it cannot cause a render bug.
 
-This is enforced by the `localRules/prefer-signal-template-state` ESLint rule (a mutable, template-read field that is not a signal is an error). Suppress it on a line only for a genuine case (3), with a justification:
+This is enforced by the `localRules/prefer-signal-template-state` lint rule (a mutable, template-read field that is not a signal is an error). Suppress it on a line only for a genuine case (3), with a justification:
 
 ```ts
 // eslint-disable-next-line localRules/prefer-signal-template-state -- [(ascending)] two-way to jhiSort; a signal cannot back [(x)]
@@ -242,7 +243,7 @@ set course(course: Course) {
 
 **Never navigate, and avoid writing template-bound signals, from an `effect()` — it can crash the client.** Both are imperative side effects that feed back into change detection and can form an infinite loop:
 
-- **`Router.navigate()` / `navigateByUrl()` inside an effect is the most dangerous.** Navigation destroys and re-creates components and rewrites their signals, which re-triggers the effect, which navigates again. This crashed the online code editor: an incoming result replaced a participation object (same id, new reference), re-running a navigation `effect`, which re-navigated and re-created the whole subtree — flooding the server with thousands of requests until the tab ran out of memory. Drive navigation from explicit user actions, or from a route guard or resolver that returns a redirect (see [Redirecting from guards and resolvers](#redirecting-from-guards-and-resolvers)). If reactive navigation is genuinely unavoidable, depend on a **stable `computed()` key** (so a replaced object with an unchanged id does not re-run the effect) and wrap the `navigate(...)` call in `untracked()`. The `localRules/no-navigation-in-effect` ESLint rule enforces this — navigation in an effect that is not wrapped in `untracked()` is an error.
+- **`Router.navigate()` / `navigateByUrl()` inside an effect is the most dangerous.** Navigation destroys and re-creates components and rewrites their signals, which re-triggers the effect, which navigates again. This crashed the online code editor: an incoming result replaced a participation object (same id, new reference), re-running a navigation `effect`, which re-navigated and re-created the whole subtree — flooding the server with thousands of requests until the tab ran out of memory. Drive navigation from explicit user actions, or from a route guard or resolver that returns a redirect (see [Redirecting from guards and resolvers](#redirecting-from-guards-and-resolvers)). If reactive navigation is genuinely unavoidable, depend on a **stable `computed()` key** (so a replaced object with an unchanged id does not re-run the effect) and wrap the `navigate(...)` call in `untracked()`. The `localRules/no-navigation-in-effect` lint rule enforces this — navigation in an effect that is not wrapped in `untracked()` is an error.
 - **Writing a signal in an effect** carries the same loop risk (an effect that writes a signal it also reads re-triggers itself forever). Prefer `computed()` for derived state; if a write is truly necessary, never write a signal the effect reads and wrap the write in `untracked()`. This case cannot be linted reliably (`.set()` / `.update()` are indistinguishable from `Map`/`Set` mutations at the syntax level), so it is on the author and reviewer to avoid it.
 
 ```ts
@@ -321,7 +322,7 @@ export class ExampleComponent {
 }
 ```
 
-An ESLint rule (`localRules/prefer-signal-reactivity-over-ngonchanges`) **errors** on `ngOnChanges` across `src/main/webapp/app`, `packages/tum-aet-ui/src/lib`, and `src/test/javascript`, including specs. The checked paths are free of the hook, and error severity prevents an accidental reintroduction from passing CI.
+A lint rule (`localRules/prefer-signal-reactivity-over-ngonchanges`) **errors** on `ngOnChanges` across `src/main/webapp/app` and `src/test/javascript`, including specs. The checked paths are free of the hook, and error severity prevents an accidental reintroduction from passing CI.
 
 The rule deliberately does **not** require an `@Component` / `@Directive` decorator. Angular invokes `ngOnChanges` on the component _instance_, so a hook inherited from an undecorated base class runs exactly like one declared on the component — requiring the decorator would leave that route open. Type-only declarations (`interface X { ngOnChanges(...) }`), object-literal properties, and `static ngOnChanges` helpers are not flagged, because Angular never calls those.
 
@@ -494,7 +495,7 @@ Never bind `outerHTML`: replacing the element Angular is bound to breaks the nex
 `@angular-eslint/template/no-outerhtml` rule enforces this.
 
 Avoid `$any()` in templates. The `@angular-eslint/template/no-any` rule enforces this. Read native input values through a template reference and handle library events in
-typed component methods. Call signals when checking their value; `@angular-eslint/no-uncalled-signals` catches checks of the signal function itself.
+typed component methods. Call signals when checking their value; `@angular-eslint/no-uncalled-signals` catches checks of the signal function itself during the type check.
 
 Use `NgOptimizedImage` and `ngSrc` for images whose intrinsic dimensions are known. Supply `width` and `height`, or use `fill` inside a positioned container with a defined
 size. Mark an image `priority` when it is expected to be the largest visible image on initial load. For user supplied images with unknown dimensions that must keep their
@@ -787,10 +788,36 @@ valid when its reasons are empty, so the status bar and the footer always agree.
 model does not — whether the title is already used, which plagiarism control is invalid — it exposes as a signal
 (`isTitleDisallowed`, `invalidControlNames`).
 
-### Prettier and ESLint
+### Formatting, linting and type checks
 
-- We use `prettier` to style code automatically and `eslint` to find additional issues.
-- You can find the corresponding commands to invoke those tools in `package.json`.
+Four tools check the client, and `package.json` has a command for each:
+
+- Prettier formats the code (`pnpm run prettier:write`).
+- [Oxlint](https://oxc.rs/docs/guide/usage/linter) lints the TypeScript and JavaScript, configured in `oxlint.config.mts`. Type-aware rules
+  such as `typescript/no-floating-promises` get their type information from tsrs, a port of the TypeScript compiler. tsrs checks each
+  file in the nearest `tsconfig.json` that contains it: the root one for the application, `src/tsconfig.json` (the test settings) for
+  the specs. The angular-eslint rules and the rules in `config/eslint/rules/` run as JavaScript plugins through Oxlint's
+  ESLint-compatible plugin API.
+- ESLint lints the Angular templates, the `.html` files and the inline `template:` strings of components, configured in
+  `eslint.config.mjs`. Oxlint cannot parse Angular templates.
+- The type check (`pnpm run type-check:client`, also part of `pnpm run compile:tests`) checks the application, its tests, the sources
+  of TUM AET UI and the app of its consumer test. On the same TypeScript program it runs `@angular-eslint/no-uncalled-signals` and
+  `@angular-eslint/reactive-context-must-read-signal`, ported to `supporting_scripts/client/type-check/signal-checks.mjs`: a JavaScript
+  plugin of Oxlint gets no type information, and building the program a second time in a linter would cost more than the rest of the
+  lint together. To suppress one of their findings, put
+  `// signal-checks-disable-next-line @angular-eslint/no-uncalled-signals -- <reason>` on the line above; Oxlint would report an
+  `eslint-disable` comment for these rules as unused.
+
+`pnpm run lint` runs Oxlint and ESLint; `pnpm run lint:fix` applies their fixes. Oxlint honours `eslint-disable` comments, and it fails
+on a disable comment that suppresses nothing. A new rule for TypeScript goes into `oxlint.config.mts`; a local one is tested with
+`createTypeScriptRuleTester()` from `config/eslint/rules/rule-tester.mjs`, which runs Oxlint's RuleTester. A rule for templates goes into
+`eslint.config.mjs`. Lists that both configurations use, such as the migrated modules and the import restrictions, are in
+`config/eslint/client-lint-settings.mjs`.
+
+To see Oxlint's findings in the editor, install the Oxc extension ([editor setup](https://oxc.rs/docs/guide/usage/linter/editors)): in
+VS Code from the Visual Studio Marketplace (`oxc.oxc-vscode`), in IntelliJ IDEA and WebStorm from the JetBrains Marketplace. It reads
+`oxlint.config.mts`, including the type-aware rules. The editor's ESLint integration now shows only the findings in templates.
+
 - Keep Angular lifecycle hooks synchronous and start async work in a separate method (`@angular-eslint/no-async-lifecycle-method`). Avoid repeating entries in component
   metadata arrays (`@angular-eslint/no-duplicates-in-metadata-arrays`).
 
@@ -822,11 +849,10 @@ Tools that only a few commands need are not dependencies of the project. They ar
 version, which keeps their packages out of every `pnpm install` and out of every advisory scan of the lockfile.
 Each version is declared once, in the script that runs the tool:
 
-| Tool                      | Command                          | Version declared in                                |
-| ------------------------- | -------------------------------- | -------------------------------------------------- |
-| publint, AreTheTypesWrong | `pnpm run tum-aet-ui:pack:check` | `packages/tum-aet-ui/pack.mjs`                     |
-| knip                      | `pnpm run dead-code:client`      | `supporting_scripts/client/knip.mjs`               |
-| Lighthouse                | `pnpm run lighthouse`            | `supporting_scripts/lighthouse/run-lighthouse.mjs` |
+| Tool       | Command                     | Version declared in                                |
+| ---------- | --------------------------- | -------------------------------------------------- |
+| knip       | `pnpm run dead-code:client` | `supporting_scripts/client/knip.mjs`               |
+| Lighthouse | `pnpm run lighthouse`       | `supporting_scripts/lighthouse/run-lighthouse.mjs` |
 
 Run the command to use the tool; there is nothing to install first. To use a newer release, change the version constant
 and run the command once. A `// renovate:` comment above the constant lets Renovate propose the update. Do not add such a
@@ -836,14 +862,15 @@ tool back as a dependency to run it faster: a package that only a script uses be
 
 `@tumaet/apollon` is the whole modeling editor: React, Base UI, xyflow and the editor code, about 1.3 MB of raw JavaScript in the production
 bundle. A lazy route that imports one value from the package root loads all of it with its own chunk, even when it never shows a diagram.
-The helpers that do not need the editor live in the light entry `@tumaet/apollon/model` (a few KB): `importDiagram`, the Y.Doc helpers
-(`readModelFromYDoc`, `writeModelToYDoc`, `hasModelInYDoc`, `clearModelFromYDoc`, `MODEL_DOC_ORIGIN`) and the `UMLModel` type.
+The helpers that do not need the editor live in the light entry `@tumaet/apollon/model` (a few KB): `importDiagram`, `UMLDiagramType`,
+`getAssessmentNameForArtemis`, the Y.Doc helpers (`readModelFromYDoc`, `writeModelToYDoc`, `hasModelInYDoc`, `clearModelFromYDoc`,
+`MODEL_DOC_ORIGIN`) and the `UMLModel` type.
 
 - **Import those helpers from `@tumaet/apollon/model`.** `no-restricted-imports` fails the lint run on `importDiagram` and the other values
   above from the root. Types are erased at build time and may come from the root.
-- **Only code that creates or renders an editor imports from the root.** `UMLDiagramType`, `DEFAULT_LABELS`, `collabColorFromName`,
-  `APOLLON_SHORTCUTS` and `getAssessmentNameForArtemis` are not in the light entry yet, so a file that needs one of them as a value still
-  pulls the editor into its chunk. Move such an import to `/model` once Apollon exports the symbol, and add its name to the rule.
+- **Only code that creates or renders an editor imports from the root.** `DEFAULT_LABELS`, `collabColorFromName` and `APOLLON_SHORTCUTS`
+  are not in the light entry, so a file that needs one of them as a value still pulls the editor into its chunk. Move such an import to
+  `/model` once Apollon exports the symbol, and add its name to the rule.
 - **A component that uses the editor outside a `@defer` block has the same effect.** When a component lists `ModelingEditorComponent` in its
   `imports` and uses it in its template outside a `@defer` block, the import is static and the editor loads with every route that imports the
   component. Angular loads a standalone component that a template uses only inside `@defer` blocks lazily with the block (the detail
@@ -879,7 +906,7 @@ RXJS subscriptions not being unsubscribed: https://www.twilio.com/blog/prevent-m
 
 ### Reporting unexpected errors
 
-A bare `console` call is invisible in production, and ESLint rejects it in application code. Report a state that should never happen, and that the
+A bare `console` call is invisible in production, and the linter rejects it in application code. Report a state that should never happen, and that the
 application recovers from, with `captureException` from `app/core/error-reporting/capture-exception`. It sends the report to the server, which
 writes it to its log, see [Client Error Reports](/admin/client-error-reports).
 
@@ -955,7 +982,7 @@ The page is a column of two elements, defined in `layout.css`:
 
 Every table that is the main content of a page or of a large dialog uses the same frame, so tables look and behave
 alike and the controls never leave the screen. The [design template](/developer/guidelines/tum-aet-ui-kit#data-table-design-template)
-describes the anatomy, sizes and responsive behaviour; the Storybook story **Data Display / Table Layout** shows it live:
+describes the anatomy, sizes and responsive behaviour; the story **Data Display / Table Layout** of the [component reference](/developer/tum-aet-ui-reference) shows it live:
 
 ```html
 <tumaet-ui-table-layout [loading]="isLoading()">
@@ -1038,8 +1065,9 @@ only resolves `@import`, runs Tailwind and adds the vendor prefixes that the sup
 - **Do not import a stylesheet from TypeScript.** The build leaves CSS that a JavaScript module imports out of the
   bundles (`loader` in `angular.json`): the modules of the Monaco editor import their CSS, and the build used to write
   an unused copy of it next to every lazy chunk. A library that needs its stylesheet gets an `@import` in
-  `application.css` or an entry in `styles` of `angular.json`, as Monaco has. A stylesheet that embeds its fonts as
-  base64 data URIs (Apollon, Monaco) is not listed as it is: every visitor would download the fonts with every page.
+  `application.css` or an entry in `styles` of `angular.json`, as Monaco and Apollon have. Apollon's `editor.css` contains no embedded
+  fonts. The editor loads the font faces each diagram uses. A stylesheet that embeds its fonts as base64 data URIs
+  (Monaco) is not listed as it is: every visitor would download the fonts with every page.
   Add it to `VENDOR_STYLESHEETS` in `supporting_scripts/client/prebuild.mjs` and list the copy in `vendor-styles/`, in which
   the fonts are files that the browser fetches only when a glyph needs them (see
   [First load of the sign-in page](#first-load-of-the-sign-in-page)).
@@ -1137,7 +1165,7 @@ removed libraries from coming back:
 - Stylelint rejects hexadecimal, `rgb()`, `--bs-*` and `--p-*` values, PrimeNG selectors (`.p-*`, `p-*` tags, also
   behind `::ng-deep`) and Bootstrap component selectors (`.btn`, `.form-check`, `.modal`, ...).
 
-The rules apply to the modules in `migratedModules` of `eslint.config.mjs`, which lists every module. A new module
+The rules apply to the modules in `migratedModules` of `config/eslint/client-lint-settings.mjs`, which lists every module. A new module
 is added to that list, to the Stylelint overrides and to the `@source` list of `tailwind.css`; the
 `migration-source-coverage` test keeps the three consistent.
 
@@ -1258,7 +1286,7 @@ Here are the rules to follow when adding a chart:
     <tumaet-ui-doughnut-chart [labels]="…" [series]="…" aria-hidden="true" />
     ```
 
-    The `localRules/require-chart-accessible-name` ESLint rule enforces this for external templates and inline
+    The `localRules/require-chart-accessible-name` lint rule enforces this for external templates and inline
     `template:` strings alike. When one page renders several instances of the same chart component, pass the name
     in per instance (see `ParticipantScoresDistributionComponent`'s `ariaLabel` input) so they can be told apart.
 
@@ -1428,7 +1456,7 @@ For a thrown redirect, subscribe with an `error` callback and check that it rece
 configure the routes with `provideRouter(...)` and `provideLocationMocks()`, navigate, and assert `router.url` and the
 `urlChanges` of the `SpyLocation`; `localci-guard.spec.ts` shows both.
 
-The `localRules/no-navigation-in-guard-or-resolver` ESLint rule enforces this under `src/main/webapp` at error level.
+The `localRules/no-navigation-in-guard-or-resolver` lint rule enforces this under `src/main/webapp` at error level.
 It checks:
 
 - functional guards and resolvers declared with one of the types above, whether as a variable annotation, an `as` or
@@ -1492,13 +1520,13 @@ not compile either.
 as a string as well and are not type checked, so they are no substitute. The rule does not cover them, because they are not
 calls to `setInput`.
 
-`@tumaet/ui-angular` owns and exports the shared implementation in `packages/tum-aet-ui/src/lib/internal/set-inputs.ts`.
+`@tumaet/ui-angular` owns the shared implementation and exports it from its `@tumaet/ui-angular/set-inputs` entry point.
 The application utility re-exports it, so existing callers keep their import path without a second implementation.
 
 `localRules/no-component-ref-set-input` (`config/eslint/rules/no-component-ref-set-input.mjs`) bans any use of the `setInput`
-member in production code under `src/main/webapp` and `packages/tum-aet-ui` at error level, so aliasing, destructuring and
-`call`, `apply` or `bind` do not get around it. Specs are exempt, because they set inputs on fixtures. The package helper is the
-only place that disables the rule.
+member in production code under `src/main/webapp` at error level, so aliasing, destructuring and
+`call`, `apply` or `bind` do not get around it. Specs are exempt, because they set inputs on fixtures. The helper of the
+package is the only code that calls `setInput`, and it lives in the repository of the kit, so no Artemis file disables the rule.
 
 ### First load of the sign-in page
 
@@ -1530,7 +1558,7 @@ with a development build: only the production build minifies the scripts and mer
   lazy route takes from one file into the chunk that `main` loads, so the icons of the whole application would be part of the first download.
   `prebuild.mjs` writes one ES module per icon to `build/fontawesome` (`supporting_scripts/client/fontawesome-icons.mjs`), and the `paths` of the
   tsconfig files map the import to it; where it has not been written, and in the tests, the import resolves to the file that the package itself has
-  for the icon. ESLint rejects the package root. `node supporting_scripts/client/migrate-fontawesome-imports.mjs` rewrites imports after a merge
+  for the icon. The linter rejects the package root. `node supporting_scripts/client/migrate-fontawesome-imports.mjs` rewrites imports after a merge
   (`--check` only lists them), and moves `IconDefinition` and the other types that the packages re-export to `@fortawesome/fontawesome-svg-core`.
   A name that is not an icon file of the package, such as a deprecated alias that only the root exports, stays as it is and is reported.
   The generated modules record the version of each package in `build/fontawesome/packages.json`, because their paths in the source maps do not name the
@@ -1563,9 +1591,9 @@ single static import of a value from it, or of a component that creates the edit
   the example solution, the exercise dashboard, an exam summary or timeline) puts `<jhi-modeling-editor>` and the components that create it
   inside `@defer (on idle)`, or `@defer (on immediate)` where the user needs it at once. The compiler then moves the component into a
   separate chunk, as long as nothing else in the file refers to it.
-- **Load code that needs the editor with `import()`.** A resolver, a service or an event handler that only sometimes needs `ApollonEditor` or
-  `UMLDiagramType` loads the package where it needs it (see `ModelingExerciseResolver` and `TeamSubmissionSyncComponent`). A dialog that hosts the
-  editor is opened after `await import(...)`. Use `import type` for types: they are erased and cost nothing.
+- **Load code that needs the editor with `import()`.** A resolver, a service or an event handler that only sometimes needs `ApollonEditor`
+  loads the package where it needs it (see `TeamSubmissionSyncComponent`). `UMLDiagramType` comes from `@tumaet/apollon/model` and needs no
+  `import()`. A dialog that hosts the editor is opened after `await import(...)`. Use `import type` for types: they are erased and cost nothing.
 - **Keep constants out of files that import the editor.** `MAX_SIZE_UNIT` lives in `drop-location.model.ts` and not next to the quiz generator,
   so that the question editor can read it without the generator and Apollon.
 - **An exam should not depend on the network when a student opens an exercise.** The exam page defers the modeling submission, and

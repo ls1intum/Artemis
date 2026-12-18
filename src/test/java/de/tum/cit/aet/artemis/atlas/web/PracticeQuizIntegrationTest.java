@@ -28,11 +28,14 @@ import de.tum.cit.aet.artemis.core.service.feature.FeatureToggleService;
 import de.tum.cit.aet.artemis.course.domain.Course;
 import de.tum.cit.aet.artemis.course.dto.CourseAvailableTabsDTO;
 import de.tum.cit.aet.artemis.hyperion.domain.QuizQuestionDifficulty;
+import de.tum.cit.aet.artemis.hyperion.domain.QuizQuestionFailureMode;
 import de.tum.cit.aet.artemis.hyperion.domain.QuizQuestionPoolItem;
 import de.tum.cit.aet.artemis.hyperion.domain.QuizQuestionPoolItemState;
 import de.tum.cit.aet.artemis.hyperion.domain.QuizQuestionReviewState;
 import de.tum.cit.aet.artemis.hyperion.dto.GeneratedQuizAnswerOptionDTO;
 import de.tum.cit.aet.artemis.hyperion.dto.GeneratedQuizQuestionDTO;
+import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionFilterDecisionDTO;
+import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionFilterVerdictDTO;
 import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionGenerationLanguage;
 import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionGenerationType;
 import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolCandidateDTO;
@@ -122,7 +125,7 @@ class PracticeQuizIntegrationTest extends AbstractSpringIntegrationLocalCILocalV
     private QuizQuestionPoolItem createPoolItem(int index, String title, String text, Long competencyId, Long lectureUnitId) {
         QuizQuestionPoolItem item = new QuizQuestionPoolItem();
         item.setCourse(course);
-        item.setCompetencyId(competencyId);
+        item.setCompetencyIds(Set.of(competencyId));
         item.setLectureUnitId(lectureUnitId);
         item.setLanguage(QuizQuestionGenerationLanguage.EN);
         item.setQuestionType(QuizQuestionGenerationType.MULTIPLE_CHOICE);
@@ -130,7 +133,6 @@ class PracticeQuizIntegrationTest extends AbstractSpringIntegrationLocalCILocalV
         item.setItemIndex(index);
         item.setState(QuizQuestionPoolItemState.FILTERED);
         item.setAccepted(true);
-        item.setReviewState(QuizQuestionReviewState.APPROVED);
 
         GeneratedQuizAnswerOptionDTO opt1 = new GeneratedQuizAnswerOptionDTO("Correct Option", true, "Hint 1", "Explanation 1");
         GeneratedQuizAnswerOptionDTO opt2 = new GeneratedQuizAnswerOptionDTO("Wrong Option", false, null, null);
@@ -142,26 +144,27 @@ class PracticeQuizIntegrationTest extends AbstractSpringIntegrationLocalCILocalV
     }
 
     @Test
-    void testPracticeEligibilityFollowsPoolReviewRules() {
-        QuizQuestionPoolItem flaggedPending = createPoolItem(3, "Flagged", "Text", competency.getId(), lectureUnit.getId());
-        flaggedPending.setReviewState(QuizQuestionReviewState.PENDING);
-        flaggedPending.setFlagged(true);
-        QuizQuestionPoolItem materialChanged = createPoolItem(4, "Material changed", "Text", competency.getId(), lectureUnit.getId());
-        materialChanged.setMaterialChanged(true);
+    void testPracticeUsesEveryQuestionTheFilterAcceptedUnlessAnInstructorExcludedIt() {
+        // the earlier filter accepted questions with a factual-error severity of 0.2, which flags them; a flag does not keep a question from use
+        QuizQuestionPoolItem flagged = createPoolItem(3, "Flagged", "Text", competency.getId(), lectureUnit.getId());
+        flagged.setDecision(
+                new QuizQuestionFilterDecisionDTO(true, 0.8, List.of(new QuizQuestionFilterVerdictDTO(QuizQuestionFailureMode.FACTUAL_ERROR, 0.2, false, "a")), "checked", null));
+        QuizQuestionPoolItem repaired = createPoolItem(4, "Repaired", "Text", competency.getId(), lectureUnit.getId());
+        repaired.setDecision(new QuizQuestionFilterDecisionDTO(true, 1.0, List.of(new QuizQuestionFilterVerdictDTO(QuizQuestionFailureMode.EXPLANATION, 0, false, "Repaired: b")),
+                "repaired", true));
         QuizQuestionPoolItem excluded = createPoolItem(5, "Excluded", "Text", competency.getId(), lectureUnit.getId());
         excluded.setReviewState(QuizQuestionReviewState.EXCLUDED);
-        QuizQuestionPoolItem acceptedPending = createPoolItem(6, "Accepted and not flagged", "Text", competency.getId(), lectureUnit.getId());
-        acceptedPending.setReviewState(QuizQuestionReviewState.PENDING);
-        acceptedPending.setFlagged(false);
-        // An instructor approval overrides the filter's rejection
-        QuizQuestionPoolItem approvedRejected = createPoolItem(7, "Approved after rejection", "Text", competency.getId(), lectureUnit.getId());
-        approvedRejected.setAccepted(false);
-        quizQuestionPoolItemRepository.saveAll(List.of(flaggedPending, materialChanged, excluded, acceptedPending, approvedRejected));
+        QuizQuestionPoolItem rejected = createPoolItem(6, "Rejected", "Text", competency.getId(), lectureUnit.getId());
+        rejected.setAccepted(false);
+        QuizQuestionPoolItem notJudged = createPoolItem(7, "Not judged", "Text", competency.getId(), lectureUnit.getId());
+        notJudged.setState(QuizQuestionPoolItemState.GENERATED);
+        notJudged.setAccepted(null);
+        quizQuestionPoolItemRepository.saveAll(List.of(flagged, repaired, excluded, rejected, notJudged));
 
         List<Long> eligibleIds = quizQuestionPoolItemRepository.findAllPracticeEligibleCandidatesByCourseId(course.getId()).stream().map(QuizQuestionPoolCandidateDTO::id).toList();
 
-        assertThat(eligibleIds).contains(poolItem1.getId(), acceptedPending.getId(), approvedRejected.getId()).doesNotContain(flaggedPending.getId(), materialChanged.getId(),
-                excluded.getId(), poolItemUnreleased.getId());
+        assertThat(eligibleIds).contains(poolItem1.getId(), flagged.getId(), repaired.getId()).doesNotContain(excluded.getId(), rejected.getId(), notJudged.getId(),
+                poolItemUnreleased.getId());
     }
 
     @Test
@@ -298,8 +301,8 @@ class PracticeQuizIntegrationTest extends AbstractSpringIntegrationLocalCILocalV
         slide.setSuperseded(true);
         slideRepository.save(slide);
         assertThat(request.get(practice + "/ready", HttpStatus.OK, Boolean.class)).isTrue();
-        // A visible, retained question can still be reviewed after it no longer qualifies for new quizzes.
-        item.setMaterialChanged(true);
+        // A visible, retained question can still be reviewed after an instructor excluded it from new quizzes.
+        item.setReviewState(QuizQuestionReviewState.EXCLUDED);
         quizQuestionPoolItemRepository.save(item);
         assertThat(request.get(practice + "/ready", HttpStatus.OK, Boolean.class)).isFalse();
         assertThat(request.get(completedSession, HttpStatus.OK, PracticeSessionReviewDTO.class).questions()).extracting(q -> q.question().id()).containsExactly(item.getId());

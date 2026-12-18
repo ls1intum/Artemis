@@ -181,12 +181,13 @@ export class ProgrammingExerciseInstructionComponent implements OnInit, OnDestro
 
     private processInputChanges({ participationChanged = true, generateHtmlEventsChanged = true }: { participationChanged?: boolean; generateHtmlEventsChanged?: boolean } = {}) {
         const exercise = this.exercise();
-        if (exercise?.isAtLeastTutor) {
+        // an exercise that is not saved yet has no test cases
+        if (exercise?.isAtLeastTutor && exercise.id !== undefined) {
             if (this.testCasesSubscription) {
                 this.testCasesSubscription.unsubscribe();
             }
             this.testCasesSubscription = this.programmingExerciseGradingService
-                .getTestCases(exercise.id!)
+                .getTestCases(exercise.id)
                 .pipe(
                     tap((testCases) => {
                         this.testCases = testCases;
@@ -296,7 +297,7 @@ export class ProgrammingExerciseInstructionComponent implements OnInit, OnDestro
             this.participationSubscription.unsubscribe();
         }
         this.participationSubscription = this.participationWebsocketService
-            .subscribeForLatestResultOfParticipation(this.participation()!.id!, this.personalParticipation(), this.exercise()!.id)
+            .subscribeForLatestResultOfParticipation(this.participation()!.id!, this.personalParticipation(), this.exercise())
             .pipe(filter((result) => !!result))
             .subscribe((result: Result) => {
                 this.latestResult = result;
