@@ -8,6 +8,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
+import java.util.List;
+
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -218,6 +220,33 @@ class AresPolicyAnnotationsTest {
 
         // The comment after the separator belongs to the next argument; the separator stays before it.
         assertThat(AresPolicyAnnotations.setActive(original, false)).contains("// course-specific policy").contains("activated = false");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = { "@de.tum.cit.ase.ares.api.Policy(value = \"SecurityPolicy.yaml\", // keep value comment\n        activated = true)",
+            "@de.tum.cit.ase.ares.api.Policy(value = \"SecurityPolicy.yaml\", /* keep value comment */ activated = true)",
+            "@de.tum.cit.ase.ares.api.Policy(value = \"SecurityPolicy.yaml\" // first comment\n, // keep value comment\n activated = true)",
+            "@de.tum.cit.ase.ares.api.Policy(// keep value comment\n activated = true, value = \"SecurityPolicy.yaml\")",
+            "@de.tum.cit.ase.ares.api.Policy(// keep value comment\n activated = true)" })
+    void keepsACommentBeforeTheActivatedArgumentWhenTheFlagIsRemoved(String annotation) {
+        String original = source("", annotation);
+
+        String deactivated = AresPolicyAnnotations.setActive(original, false);
+        String reactivated = AresPolicyAnnotations.setActive(deactivated, true);
+        String deactivatedAgain = AresPolicyAnnotations.setActive(reactivated, false);
+
+        // The comment an instructor wrote before the flag survives every toggle, and the annotation stays valid and active, then inactive again.
+        String comment = annotation.contains("/*") ? "/* keep value comment */" : "// keep value comment";
+        assertThat(List.of(deactivated, reactivated, deactivatedAgain)).allSatisfy(text -> assertThat(text).contains(comment));
+        assertThat(AresPolicyAnnotations.find(reactivated)).singleElement().satisfies(found -> {
+            assertThat(found.isActivated()).isTrue();
+            assertThat(found.arguments()).doesNotContainKey("activated");
+            if (annotation.contains("value = ")) {
+                assertThat(found.policyPath()).contains("SecurityPolicy.yaml");
+            }
+        });
+        assertThat(AresPolicyAnnotations.find(deactivatedAgain)).singleElement().satisfies(found -> assertThat(found.isActivated()).isFalse());
+        assertThat(AresPolicyAnnotations.setActive(AresPolicyAnnotations.setActive(deactivatedAgain, true), false)).isEqualTo(deactivatedAgain);
     }
 
     @Test

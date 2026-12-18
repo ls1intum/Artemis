@@ -25,46 +25,57 @@ final class TypeModifiers {
      */
     static String before(String masked, int declaration) {
         Deque<String> modifiers = new ArrayDeque<>();
-        int position = declaration;
-        while (true) {
-            position = afterLastCode(masked, position);
-            if (position == 0) {
-                break;
+        int position = afterLastCode(masked, declaration);
+        boolean more = true;
+        while (more && position > 0) {
+            int annotation = annotationStart(masked, position);
+            if (annotation >= 0) {
+                position = afterLastCode(masked, annotation);
             }
-            int nameEnd = position;
-            if (masked.charAt(position - 1) == ')') {
-                // The arguments of an annotation, whose name and @ come before them.
-                int open = openingParenthesis(masked, position - 1);
-                if (open < 0) {
-                    break;
+            else {
+                int modifier = modifierStart(masked, position);
+                more = modifier >= 0;
+                if (more) {
+                    modifiers.addFirst(masked.substring(modifier, position));
+                    position = afterLastCode(masked, modifier);
                 }
-                nameEnd = afterLastCode(masked, open);
             }
-            int nameStart = qualifiedNameStart(masked, nameEnd);
-            if (nameStart == nameEnd) {
-                break;
-            }
-            int beforeName = afterLastCode(masked, nameStart);
-            if (beforeName > 0 && masked.charAt(beforeName - 1) == '@') {
-                position = beforeName - 1;
-                continue;
-            }
-            String word = masked.substring(nameStart, nameEnd).strip();
-            if (nameEnd != position) {
-                // Arguments that belong to no annotation, e.g. those of a method call before a local type, end the modifiers.
-                break;
-            }
-            if ("sealed".equals(word) && masked.startsWith("non-", nameStart - "non-".length())) {
-                word = "non-sealed";
-                nameStart -= "non-".length();
-            }
-            if (!TYPE_MODIFIERS.contains(word)) {
-                break;
-            }
-            modifiers.addFirst(word);
-            position = nameStart;
         }
         return modifiers.isEmpty() ? "" : String.join(" ", modifiers) + " ";
+    }
+
+    /**
+     * @param end the offset after the last character of code before it
+     * @return the offset of the @ of the annotation that ends there, with or without arguments; -1 if none ends there
+     */
+    private static int annotationStart(String masked, int end) {
+        int nameEnd = end;
+        if (masked.charAt(end - 1) == ')') {
+            int open = openingParenthesis(masked, end - 1);
+            if (open < 0) {
+                return -1;
+            }
+            nameEnd = afterLastCode(masked, open);
+        }
+        int nameStart = qualifiedNameStart(masked, nameEnd);
+        int beforeName = afterLastCode(masked, nameStart);
+        return nameStart < nameEnd && beforeName > 0 && masked.charAt(beforeName - 1) == '@' ? beforeName - 1 : -1;
+    }
+
+    /**
+     * @param end the offset after the last character of code before it
+     * @return the offset of the modifier that ends there, also of {@code non-sealed}; -1 if no modifier ends there
+     */
+    private static int modifierStart(String masked, int end) {
+        int start = end;
+        while (start > 0 && Character.isJavaIdentifierPart(masked.charAt(start - 1))) {
+            start--;
+        }
+        String word = masked.substring(start, end);
+        if ("sealed".equals(word) && masked.startsWith("non-", start - "non-".length())) {
+            return start - "non-".length();
+        }
+        return start < end && TYPE_MODIFIERS.contains(word) ? start : -1;
     }
 
     /**
