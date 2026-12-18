@@ -21,6 +21,7 @@ artemis:
 ```
 
 <Callout variant={CalloutVariant.info}>
-When using local user management, Artemis will manage user accounts internally instead of delegating authentication to an external identity provider like OpenID Connect or SAML2.
+`use-external` only decides whether the password reset page points users to an external account management. It does not enable or disable OpenID Connect or SAML2, which have their own properties, and it does not make an external account accept an Artemis password.
+For local testing, create internal accounts, for example with the admin user form, and sign in with their password.
 This is particularly useful for development and testing environments.
 </Callout>

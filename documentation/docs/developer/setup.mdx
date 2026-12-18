@@ -250,7 +250,7 @@ artemis:
                              # Use the bcrypt benchmark tool to determine an optimal value: https://github.com/ls1intum/bcrypt-Benchmark
 
     user-management:
-        use-external: true # the users are managed by an external identity provider, the password reset page points them to the links below
+        use-external: true # only affects the password reset page, which points users to the links below. It does not enable an identity provider
         passkey:
           enabled: true
         password-reset:

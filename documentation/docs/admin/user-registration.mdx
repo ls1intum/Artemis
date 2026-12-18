@@ -397,8 +397,8 @@ activation mail was never delivered — verify the mail configuration and that
 
 **An imported student has no registration number.**
 Only accounts resolved through the directory carry one. An account created on first login through SAML2 or
-OIDC has one only if the provider supplies it through the configured registration-number attribute, or, if LDAP is enabled, if the
-directory has one for the login at the moment the account is created.
+OIDC has one only if the provider supplies it through the configured registration-number attribute. The OIDC login also asks the
+directory for it, if LDAP is enabled and the provider sends none, at the moment the account is created. SAML2 never does.
 
 ## Related pages
 

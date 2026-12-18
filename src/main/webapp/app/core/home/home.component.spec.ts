@@ -268,6 +268,7 @@ describe('HomeComponent', () => {
             ['the login options load', (req: TestRequest) => req.flush({ loginMethod: 'PASSWORD', idpName: 'Custom Identity Provider' })],
             ['the login options fail', (req: TestRequest) => req.flush(null, { status: 500, statusText: 'Internal Server Error' })],
         ])('should clear the errors of the previous attempt when %s', (_, respond) => {
+            component.authenticationUnavailable.set(true);
             component.authenticationError.set(true);
             component.goBack();
             component.username = 'otherUser';
@@ -276,6 +277,7 @@ describe('HomeComponent', () => {
             component.onContinue();
             respond(httpMock.expectOne('api/core/public/login-options?usernameOrEmail=otherUser'));
 
+            expect(component.authenticationUnavailable()).toBe(false);
             expect(component.authenticationError()).toBe(false);
         });
 
@@ -387,6 +389,19 @@ describe('HomeComponent', () => {
             expect(component.authenticationError()).toBe(true);
         });
 
+        it('should not blame the password when the server could not check it', async () => {
+            vi.spyOn(loginService, 'login').mockRejectedValue(new HttpErrorResponse({ status: 503, statusText: 'Service Unavailable' }));
+
+            component.username = 'testUser';
+            component.password = 'correctPassword';
+
+            await component.login();
+            await fixture.whenStable();
+
+            expect(component.authenticationError()).toBe(false);
+            expect(component.authenticationUnavailable()).toBe(true);
+        });
+
         it('should blame the credentials when the server refused them', async () => {
             vi.spyOn(loginService, 'login').mockRejectedValue(new HttpErrorResponse({ status: 401, statusText: 'Unauthorized' }));
 
@@ -394,6 +409,7 @@ describe('HomeComponent', () => {
             await fixture.whenStable();
 
             expect(component.authenticationError()).toBe(true);
+            expect(component.authenticationUnavailable()).toBe(false);
         });
 
         it('should set and reset isSubmittingLogin flag', async () => {

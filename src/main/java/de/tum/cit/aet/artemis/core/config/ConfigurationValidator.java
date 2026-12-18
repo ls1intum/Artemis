@@ -218,12 +218,13 @@ public class ConfigurationValidator {
      * Warns when users can come from an LDAP directory but nothing lets them sign in.
      * <p>
      * Artemis never checks a password against the directory. An account that is created from it, for example by an import, is an external account, and only OpenID Connect or SAML2
-     * can authenticate such an account on the web. Without either, those users could only be refused, with the same message as for a wrong password.
+     * can sign it in with an identity provider on the web. Without either, those users can only use a passkey that they registered before, and every password is refused with the
+     * same message as for a wrong one.
      */
     private void warnAboutDirectoryWithoutIdentityProvider() {
         if (isDirectoryWithoutIdentityProvider()) {
             log.warn("LDAP is enabled, but neither OpenID Connect nor SAML2 is. Artemis only reads user details from the directory and never checks a password against it, so the "
-                    + "accounts that are created from it cannot sign in. Enable artemis.user-management.oidc or artemis.user-management.saml2, see the upgrade guide.");
+                    + "accounts that are created from it cannot sign in with a password, only with a passkey they registered before. Enable artemis.user-management.oidc or artemis.user-management.saml2, see the upgrade guide.");
         }
     }
 
