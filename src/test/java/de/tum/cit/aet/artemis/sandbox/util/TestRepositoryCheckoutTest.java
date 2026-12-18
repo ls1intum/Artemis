@@ -316,6 +316,31 @@ class TestRepositoryCheckoutTest {
     }
 
     @Test
+    void aMemberTypeAClassDeclaresItselfDependsOnItsSupertypesAlsoWhereAnotherSupertypeIsUnknown() throws IOException {
+        // Holder implements a type outside the repository, whose member types are unknown, and declares Outer, which extends First or Second.
+        String parent = "package de.example;\n\nclass %s {\n    static class Value {\n    }\n}\n";
+        writeSource("test/de/example/First.java", parent.formatted("First"));
+        writeSource("test/de/example/Second.java", parent.formatted("Second"));
+        String holder = "package de.example;\n\nclass Holder implements org.junit.jupiter.api.extension.Extension {\n    static class Outer extends %s {\n    }\n}\n";
+        writeSource("test/de/example/Holder.java", holder.formatted("First"));
+
+        assertThat(switchOffAndOnAround("Holder.Outer.Value", () -> writeSource("test/de/example/Holder.java", holder.formatted("Second")))).isFalse();
+    }
+
+    @Test
+    void anInheritedMemberTypeDependsOnItsSupertypesWhereAnotherSupertypeIsUnknown() throws IOException {
+        // Holder extends Parent and implements a type outside the repository; Parent declares Outer, which extends First or Second.
+        String parent = "package de.example;\n\nclass %s {\n    static class Value {\n    }\n}\n";
+        writeSource("test/de/example/First.java", parent.formatted("First"));
+        writeSource("test/de/example/Second.java", parent.formatted("Second"));
+        String declaring = "package de.example;\n\nclass Parent {\n    static class Outer extends %s {\n    }\n}\n";
+        writeSource("test/de/example/Parent.java", declaring.formatted("First"));
+        writeSource("test/de/example/Holder.java", "package de.example;\n\nclass Holder extends Parent implements org.junit.jupiter.api.extension.Extension {\n}\n");
+
+        assertThat(switchOffAndOnAround("Holder.Outer.Value", () -> writeSource("test/de/example/Parent.java", declaring.formatted("Second")))).isFalse();
+    }
+
+    @Test
     void aNameReachedThroughATypeNestedInAMemberTypeDependsOnItsSupertypes() throws IOException {
         // Holder.Outer extends Base.Middle.Inner, which extends First or Second, each with its own Value.
         String parent = "package de.example;\n\nclass %s {\n    static class Value {\n    }\n}\n";
