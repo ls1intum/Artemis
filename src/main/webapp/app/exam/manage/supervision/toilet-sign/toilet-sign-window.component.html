@@ -1,0 +1,33 @@
+<jhi-projector-frame>
+    @if (loading()) {
+        <section class="toilet-sign-window-state" data-testid="toilet-sign-loading">
+            <tumaet-ui-progress-spinner [ariaLabel]="'loading' | artemisTranslate" />
+        </section>
+    } @else if (error()) {
+        @if (displayError(); as displayErrorState) {
+            <jhi-toilet-sign-display [group]="emptyGroup" [rooms]="rooms()" [ownRoomId]="ownRoomId()" [offline]="offline()" [pending]="pending()" [error]="displayErrorState" />
+        } @else {
+            <section class="toilet-sign-window-state" data-testid="toilet-sign-error">
+                <p class="toilet-sign-window-message">{{ windowErrorMessageKey() | artemisTranslate }}</p>
+                @if (error() === 'loadError') {
+                    <button type="button" tumAetUiButton class="toilet-sign-window-action" data-testid="toilet-sign-retry" (click)="retry()">
+                        {{ 'artemisApp.examSupervision.retry' | artemisTranslate }}
+                    </button>
+                }
+                <a class="toilet-sign-window-back" data-testid="toilet-sign-back" routerLink="..">
+                    {{ 'artemisApp.examSupervision.projector.back' | artemisTranslate }}
+                </a>
+            </section>
+        }
+    } @else if (group(); as group) {
+        <jhi-toilet-sign-display
+            [group]="group"
+            [rooms]="rooms()"
+            [ownRoomId]="ownRoomId()"
+            [offline]="offline()"
+            [pending]="pending()"
+            [actionError]="actionError()"
+            (setStatus)="setStatus($event)"
+        />
+    }
+</jhi-projector-frame>

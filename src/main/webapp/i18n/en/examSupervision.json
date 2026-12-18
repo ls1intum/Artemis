@@ -63,6 +63,46 @@
                 "invalidLink": "This projector link is incomplete or invalid. Open the plan again from Projector Views.",
                 "offline": "Connection lost. The plan is paused and will reload when the connection returns.",
                 "back": "Back to projector views"
+            },
+            "toiletSign": {
+                "title": "Toilet sign",
+                "titleHelp": "Shows whether the toilet is free, occupied or closed. You switch the state on the sign itself.",
+                "open": "Open toilet sign",
+                "heading": "Toilet",
+                "syncedRooms": "Synced rooms",
+                "controls": "Toilet sign controls",
+                "occupancy": "Toilet occupation",
+                "statusFree": "Free",
+                "statusOccupied": "Occupied",
+                "statusClosed": "Closed",
+                "instructionFree": "Raise your hand and wait for a supervisor",
+                "instructionOccupied": "Please wait until the sign shows FREE",
+                "instructionClosed": "Toilet visits are no longer possible",
+                "close": "Close toilets",
+                "reopen": "Reopen toilets",
+                "lockedByOther": "{{ room }} holds the lock",
+                "syncLabel": "Sync with rooms",
+                "syncHelp": "Rooms that share toilets show the same state. When one room sets Occupied, it locks the switch in the other rooms.",
+                "syncCount": "{{ synced }} of {{ rooms }} rooms",
+                "syncSearchPlaceholder": "Search rooms",
+                "syncNoSelection": "No rooms selected. This sign works on its own.",
+                "syncNoMatches": "No rooms match \"{{ query }}\".",
+                "syncRemove": "Remove {{ room }} from the synced rooms",
+                "releaseLock": "Release lock",
+                "releaseLockHelp": "Only the room that holds the lock can set the toilet to free. Release the lock if that room forgot.",
+                "loadError": "The toilet sign could not be loaded.",
+                "forbidden": "You no longer have access. Ask an instructor.",
+                "roomNotFound": "This room is not part of the exam.",
+                "invalidLink": "This toilet-sign link is incomplete or invalid. Open the sign again from Projector Views.",
+                "offline": "Connection lost. The sign stays as it is and will reload when the connection returns.",
+                "error": {
+                    "lockedByOtherRoom": "Another room holds the lock of the toilets. The sign was reloaded.",
+                    "toiletsClosed": "The toilets are closed. The sign was reloaded.",
+                    "groupNotFree": "Rooms can only change their group while their toilets are free.",
+                    "toiletSignsBusy": "The toilet signs are being changed right now. Please try again.",
+                    "roomNotInExam": "A synced room does not belong to this exam.",
+                    "generic": "The change could not be saved. Please try again."
+                }
             }
         }
     }

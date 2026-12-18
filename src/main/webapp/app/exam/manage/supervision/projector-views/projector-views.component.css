@@ -49,8 +49,41 @@
     font-weight: 600;
 }
 
+/**
+ * The two displays sit side by side as equal squares (the mockup's section boxes): one column per card at the same
+ * width, both stretched to the height of the taller one, stacking only when the management column is too narrow
+ * for a 400 px square.
+ */
 .projector-views-cards {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(320px, 480px));
+    grid-template-columns: repeat(auto-fit, minmax(min(400px, 100%), 1fr));
     gap: 16px;
+    align-items: stretch;
+}
+
+/** The toilet-sign cell stacks the inline action message above the card without splitting the grid row. */
+.projector-views-toilet-sign {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    min-width: 0;
+    height: 100%;
+}
+
+.projector-views-toilet-sign jhi-toilet-sign-card {
+    flex: 1 1 auto;
+    min-height: 0;
+}
+
+/** The error cell is the same bordered square as the card it stands in for, so the grid never changes shape. */
+.projector-views-toilet-sign-state {
+    display: flex;
+    flex: 1 1 auto;
+    align-items: center;
+    justify-content: center;
+    box-sizing: border-box;
+    padding: 32px 16px;
+    border: 1px solid var(--tumaet-ui-border-color);
+    border-radius: var(--tumaet-ui-radius-xl);
+    background: var(--tumaet-ui-overlay-background);
 }

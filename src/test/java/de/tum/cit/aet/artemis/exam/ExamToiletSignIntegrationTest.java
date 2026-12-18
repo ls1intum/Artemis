@@ -1,0 +1,368 @@
+package de.tum.cit.aet.artemis.exam;
+
+import static de.tum.cit.aet.artemis.core.util.WebsocketDestinationMatchers.topic;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.clearInvocations;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.timeout;
+import static org.mockito.Mockito.verify;
+
+import java.time.Duration;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.HttpStatus;
+import org.springframework.security.test.context.support.WithMockUser;
+
+import de.tum.cit.aet.artemis.admin.repository.ApplicationAuditEventRepository;
+import de.tum.cit.aet.artemis.core.config.Constants;
+import de.tum.cit.aet.artemis.core.exception.ConflictException;
+import de.tum.cit.aet.artemis.core.service.distributed.api.DistributedDataProvider;
+import de.tum.cit.aet.artemis.core.service.feature.Feature;
+import de.tum.cit.aet.artemis.core.service.feature.FeatureToggleService;
+import de.tum.cit.aet.artemis.course.domain.Course;
+import de.tum.cit.aet.artemis.exam.domain.Exam;
+import de.tum.cit.aet.artemis.exam.domain.supervision.ToiletSignStatus;
+import de.tum.cit.aet.artemis.exam.dto.supervision.ExamToiletSignBoardDTO;
+import de.tum.cit.aet.artemis.exam.dto.supervision.ExamToiletSignGroupDTO;
+import de.tum.cit.aet.artemis.exam.dto.supervision.ExamToiletSignStatusUpdateDTO;
+import de.tum.cit.aet.artemis.exam.dto.supervision.ExamToiletSignSyncedRoomsDTO;
+import de.tum.cit.aet.artemis.exam.service.ExamRoomDistributionService;
+import de.tum.cit.aet.artemis.exam.service.ExamRoomService;
+import de.tum.cit.aet.artemis.exam.service.supervision.ExamToiletSignService;
+import de.tum.cit.aet.artemis.exam.test_repository.ExamRoomTestRepository;
+import de.tum.cit.aet.artemis.exam.util.ExamRoomZipFiles;
+import de.tum.cit.aet.artemis.exam.util.ExamUtilService;
+import de.tum.cit.aet.artemis.shared.base.AbstractSpringIntegrationIndependentBatchTest;
+
+class ExamToiletSignIntegrationTest extends AbstractSpringIntegrationIndependentBatchTest {
+
+    private static final String TEST_PREFIX = "examtoiletsign";
+
+    private static final String TUTOR_LOGIN = TEST_PREFIX + "tutor1";
+
+    private static final String EDITOR_LOGIN = TEST_PREFIX + "editor1";
+
+    private static final String INSTRUCTOR_LOGIN = TEST_PREFIX + "instructor1";
+
+    private static final String STUDENT_LOGIN = TEST_PREFIX + "student1";
+
+    private static final List<String> ASSIGNED_ROOMS = List.of("0101.Z1.090", "5602.EG.001", "0101.02.179");
+
+    private static final String UNASSIGNED_ROOM = "0101.01.135";
+
+    @Autowired
+    private ExamUtilService examUtilService;
+
+    @Autowired
+    private ExamRoomTestRepository examRoomRepository;
+
+    @Autowired
+    private ExamRoomService examRoomService;
+
+    @Autowired
+    private ExamRoomDistributionService examRoomDistributionService;
+
+    @Autowired
+    private ExamToiletSignService examToiletSignService;
+
+    @Autowired
+    private DistributedDataProvider distributedDataProvider;
+
+    @Autowired
+    private ApplicationAuditEventRepository applicationAuditEventRepository;
+
+    @Autowired
+    private FeatureToggleService featureToggleService;
+
+    private Course course;
+
+    private Exam exam;
+
+    /**
+     * The rooms assigned to the exam, in ascending order of their ids.
+     */
+    private List<Long> rooms;
+
+    private long roomA;
+
+    private long roomB;
+
+    private long roomC;
+
+    @BeforeEach
+    void setup() {
+        userUtilService.addUsers(TEST_PREFIX, 3, 1, 1, 1);
+        course = courseUtilService.addEnrolledEmptyCourse(TEST_PREFIX);
+        exam = examUtilService.addExam(course);
+        examUtilService.registerUsersForExamAndSaveExam(exam, TEST_PREFIX, 3);
+        examRoomService.parseAndStoreExamRoomDataFromZipFile(ExamRoomZipFiles.zipFileFourExamRooms);
+        rooms = examRoomRepository.findAllIdsOfNewestExamRoomVersionsByRoomNumbers(Set.copyOf(ASSIGNED_ROOMS)).stream().sorted().toList();
+        examRoomDistributionService.distributeRegisteredStudents(exam.getId(), rooms, true, 0.0);
+        roomA = rooms.get(0);
+        roomB = rooms.get(1);
+        roomC = rooms.get(2);
+        featureToggleService.enableFeature(Feature.ExamSupervision);
+    }
+
+    @AfterEach
+    void tearDown() {
+        featureToggleService.disableFeature(Feature.ExamSupervision);
+        distributedDataProvider.getExpiringMap("exam-toilet-signs", Duration.ofHours(12)).remove(exam.getId());
+        examRoomRepository.deleteAll();
+    }
+
+    private String boardUrl(long courseId, long examId) {
+        return "/api/exam/courses/" + courseId + "/exams/" + examId + "/supervision/toilet-signs";
+    }
+
+    private String boardUrl() {
+        return boardUrl(course.getId(), exam.getId());
+    }
+
+    private String roomUrl(long roomId, String action) {
+        return boardUrl() + "/rooms/" + roomId + "/" + action;
+    }
+
+    private ExamToiletSignBoardDTO getBoard() throws Exception {
+        return request.get(boardUrl(), HttpStatus.OK, ExamToiletSignBoardDTO.class);
+    }
+
+    private ExamToiletSignBoardDTO setStatus(long roomId, ToiletSignStatus status) throws Exception {
+        return request.putWithResponseBody(roomUrl(roomId, "status"), new ExamToiletSignStatusUpdateDTO(status), ExamToiletSignBoardDTO.class, HttpStatus.OK);
+    }
+
+    private void setStatusExpecting(long roomId, ToiletSignStatus status, HttpStatus expectedStatus) throws Exception {
+        request.put(roomUrl(roomId, "status"), new ExamToiletSignStatusUpdateDTO(status), expectedStatus);
+    }
+
+    private ExamToiletSignBoardDTO sync(long roomId, Long... syncedRoomIds) throws Exception {
+        return request.putWithResponseBody(roomUrl(roomId, "synced-rooms"), new ExamToiletSignSyncedRoomsDTO(List.of(syncedRoomIds)), ExamToiletSignBoardDTO.class, HttpStatus.OK);
+    }
+
+    private void syncExpecting(long roomId, List<Long> syncedRoomIds, HttpStatus expectedStatus) throws Exception {
+        request.put(roomUrl(roomId, "synced-rooms"), new ExamToiletSignSyncedRoomsDTO(syncedRoomIds), expectedStatus);
+    }
+
+    private static ExamToiletSignGroupDTO groupOf(ExamToiletSignBoardDTO board, long roomId) {
+        return board.groups().stream().filter(group -> group.roomIds().contains(roomId)).findFirst().orElseThrow();
+    }
+
+    @Test
+    @WithMockUser(username = INSTRUCTOR_LOGIN, roles = "USER")
+    void shouldReturnEveryRoomAsFreeGroupWhenNothingChanged() throws Exception {
+        ExamToiletSignBoardDTO board = getBoard();
+
+        assertThat(board.examId()).isEqualTo(exam.getId());
+        assertThat(board.revision()).isZero();
+        assertThat(board.groups()).extracting(ExamToiletSignGroupDTO::roomIds, ExamToiletSignGroupDTO::status, ExamToiletSignGroupDTO::lockHolderRoomId).containsExactly(
+                tuple(List.of(roomA), ToiletSignStatus.FREE, null), tuple(List.of(roomB), ToiletSignStatus.FREE, null), tuple(List.of(roomC), ToiletSignStatus.FREE, null));
+    }
+
+    @Test
+    @WithMockUser(username = TUTOR_LOGIN, roles = "USER")
+    void shouldReturnForbiddenWhenTutorUsesToiletSigns() throws Exception {
+        request.get(boardUrl(), HttpStatus.FORBIDDEN, ExamToiletSignBoardDTO.class);
+        setStatusExpecting(roomA, ToiletSignStatus.OCCUPIED, HttpStatus.FORBIDDEN);
+        syncExpecting(roomA, List.of(roomB), HttpStatus.FORBIDDEN);
+        request.delete(roomUrl(roomA, "lock"), HttpStatus.FORBIDDEN);
+    }
+
+    @Test
+    @WithMockUser(username = STUDENT_LOGIN, roles = "USER")
+    void shouldReturnForbiddenWhenStudentRequestsBoard() throws Exception {
+        request.get(boardUrl(), HttpStatus.FORBIDDEN, ExamToiletSignBoardDTO.class);
+    }
+
+    @Test
+    @WithMockUser(username = INSTRUCTOR_LOGIN, roles = "USER")
+    void shouldReturnForbiddenWhenToggleIsOff() throws Exception {
+        featureToggleService.disableFeature(Feature.ExamSupervision);
+
+        request.get(boardUrl(), HttpStatus.FORBIDDEN, ExamToiletSignBoardDTO.class);
+    }
+
+    @Test
+    @WithMockUser(username = INSTRUCTOR_LOGIN, roles = "USER")
+    void shouldReturnConflictWhenExamBelongsToAnotherCourse() throws Exception {
+        Course otherCourse = courseUtilService.addEnrolledEmptyCourse(TEST_PREFIX);
+        Exam otherExam = examUtilService.addExam(otherCourse);
+
+        request.get(boardUrl(course.getId(), otherExam.getId()), HttpStatus.CONFLICT, ExamToiletSignBoardDTO.class);
+    }
+
+    @Test
+    @WithMockUser(username = EDITOR_LOGIN, roles = "USER")
+    void shouldReturnNotFoundWhenRoomIsNotAssignedToExam() throws Exception {
+        long unassignedRoom = examRoomRepository.findAllIdsOfNewestExamRoomVersionsByRoomNumbers(Set.of(UNASSIGNED_ROOM)).iterator().next();
+
+        setStatusExpecting(unassignedRoom, ToiletSignStatus.OCCUPIED, HttpStatus.NOT_FOUND);
+        syncExpecting(unassignedRoom, List.of(roomA), HttpStatus.NOT_FOUND);
+        request.delete(roomUrl(unassignedRoom, "lock"), HttpStatus.NOT_FOUND);
+    }
+
+    @Test
+    @WithMockUser(username = EDITOR_LOGIN, roles = "USER")
+    void shouldReturnBadRequestWhenSyncedRoomIsNotAssignedToExam() throws Exception {
+        long unassignedRoom = examRoomRepository.findAllIdsOfNewestExamRoomVersionsByRoomNumbers(Set.of(UNASSIGNED_ROOM)).iterator().next();
+
+        syncExpecting(roomA, List.of(roomB, unassignedRoom), HttpStatus.BAD_REQUEST);
+
+        assertThat(getBoard().revision()).isZero();
+    }
+
+    @Test
+    @WithMockUser(username = EDITOR_LOGIN, roles = "USER")
+    void shouldReturnBadRequestWhenStatusIsMissing() throws Exception {
+        request.put(roomUrl(roomA, "status"), Map.of(), HttpStatus.BAD_REQUEST);
+    }
+
+    @Test
+    @WithMockUser(username = EDITOR_LOGIN, roles = "USER")
+    void shouldGiveLockToRoomWhenItSetsOccupied() throws Exception {
+        sync(roomA, roomB);
+
+        ExamToiletSignBoardDTO occupied = setStatus(roomA, ToiletSignStatus.OCCUPIED);
+        ExamToiletSignBoardDTO again = setStatus(roomA, ToiletSignStatus.OCCUPIED);
+
+        assertThat(groupOf(occupied, roomB)).isEqualTo(new ExamToiletSignGroupDTO(List.of(roomA, roomB), ToiletSignStatus.OCCUPIED, roomA));
+        assertThat(groupOf(occupied, roomC).status()).isEqualTo(ToiletSignStatus.FREE);
+        assertThat(occupied.revision()).isEqualTo(2);
+        assertThat(again).isEqualTo(occupied);
+    }
+
+    @Test
+    @WithMockUser(username = EDITOR_LOGIN, roles = "USER")
+    void shouldRejectOtherRoomWhenLockIsHeld() throws Exception {
+        sync(roomA, roomB);
+        setStatus(roomA, ToiletSignStatus.OCCUPIED);
+
+        setStatusExpecting(roomB, ToiletSignStatus.OCCUPIED, HttpStatus.CONFLICT);
+        setStatusExpecting(roomB, ToiletSignStatus.FREE, HttpStatus.CONFLICT);
+        ExamToiletSignBoardDTO freed = setStatus(roomA, ToiletSignStatus.FREE);
+
+        assertThat(groupOf(freed, roomA)).isEqualTo(new ExamToiletSignGroupDTO(List.of(roomA, roomB), ToiletSignStatus.FREE, null));
+    }
+
+    @Test
+    @WithMockUser(username = EDITOR_LOGIN, roles = "USER")
+    void shouldCloseWholeGroupAndClearLockWhenAnyRoomClosesToilets() throws Exception {
+        sync(roomA, roomB);
+        setStatus(roomA, ToiletSignStatus.OCCUPIED);
+
+        ExamToiletSignBoardDTO closed = setStatus(roomB, ToiletSignStatus.CLOSED);
+        setStatusExpecting(roomA, ToiletSignStatus.OCCUPIED, HttpStatus.CONFLICT);
+        ExamToiletSignBoardDTO reopened = setStatus(roomB, ToiletSignStatus.FREE);
+
+        assertThat(groupOf(closed, roomA)).isEqualTo(new ExamToiletSignGroupDTO(List.of(roomA, roomB), ToiletSignStatus.CLOSED, null));
+        assertThat(groupOf(reopened, roomA).status()).isEqualTo(ToiletSignStatus.FREE);
+    }
+
+    @Test
+    @WithMockUser(username = EDITOR_LOGIN, roles = "USER")
+    void shouldFreeGroupAndWriteAuditEventWhenEditorReleasesLock() throws Exception {
+        sync(roomA, roomB);
+        setStatus(roomA, ToiletSignStatus.OCCUPIED);
+        Instant before = Instant.now().minusSeconds(1);
+
+        request.delete(roomUrl(roomB, "lock"), HttpStatus.OK);
+        request.delete(roomUrl(roomB, "lock"), HttpStatus.OK);
+
+        assertThat(groupOf(getBoard(), roomA)).isEqualTo(new ExamToiletSignGroupDTO(List.of(roomA, roomB), ToiletSignStatus.FREE, null));
+        assertThat(applicationAuditEventRepository.findByPrincipalAndAuditEventDateAfterAndAuditEventType(EDITOR_LOGIN, before, Constants.RELEASE_EXAM_TOILET_LOCK)).singleElement()
+                .satisfies(event -> assertThat(event.getData()).containsEntry("courseId", course.getId().toString()).containsEntry("examId", exam.getId().toString())
+                        .containsEntry("roomId", String.valueOf(roomB)).containsEntry("lockHolderRoomId", String.valueOf(roomA)));
+    }
+
+    @Test
+    @WithMockUser(username = EDITOR_LOGIN, roles = "USER")
+    void shouldRejectRegroupingWhenAffectedGroupIsNotFree() throws Exception {
+        sync(roomA, roomB);
+        setStatus(roomA, ToiletSignStatus.OCCUPIED);
+
+        syncExpecting(roomC, List.of(roomA), HttpStatus.CONFLICT);
+        syncExpecting(roomB, List.of(), HttpStatus.CONFLICT);
+
+        assertThat(groupOf(getBoard(), roomC).roomIds()).containsExactly(roomC);
+    }
+
+    @Test
+    @WithMockUser(username = EDITOR_LOGIN, roles = "USER")
+    void shouldMoveRoomsOutOfTheirGroupsWhenRegrouped() throws Exception {
+        ExamToiletSignBoardDTO allTogether = sync(roomA, roomB, roomC);
+        ExamToiletSignBoardDTO withoutC = sync(roomC);
+        ExamToiletSignBoardDTO pairedWithC = sync(roomB, roomC);
+
+        assertThat(allTogether.groups()).extracting(ExamToiletSignGroupDTO::roomIds).containsExactly(List.of(roomA, roomB, roomC));
+        assertThat(withoutC.groups()).extracting(ExamToiletSignGroupDTO::roomIds).containsExactly(List.of(roomA, roomB), List.of(roomC));
+        assertThat(pairedWithC.groups()).extracting(ExamToiletSignGroupDTO::roomIds).containsExactly(List.of(roomA), List.of(roomB, roomC));
+        assertThat(pairedWithC.revision()).isEqualTo(3);
+    }
+
+    @Test
+    @WithMockUser(username = EDITOR_LOGIN, roles = "USER")
+    void shouldPushBoardWhenItChangesAndNothingWhenItDoesNot() throws Exception {
+        String toiletSignsTopic = "/topic/exam/" + exam.getId() + "/supervision/toilet-signs";
+        clearInvocations(websocketMessagingService);
+
+        ExamToiletSignBoardDTO occupied = setStatus(roomA, ToiletSignStatus.OCCUPIED);
+
+        ArgumentCaptor<ExamToiletSignBoardDTO> pushed = ArgumentCaptor.forClass(ExamToiletSignBoardDTO.class);
+        verify(websocketMessagingService, timeout(2000)).sendMessage(topic(toiletSignsTopic), pushed.capture());
+        assertThat(pushed.getValue()).isEqualTo(occupied);
+
+        clearInvocations(websocketMessagingService);
+        setStatus(roomA, ToiletSignStatus.OCCUPIED);
+        verify(websocketMessagingService, never()).sendMessage(topic(toiletSignsTopic), any(Object.class));
+    }
+
+    @Test
+    @WithMockUser(username = EDITOR_LOGIN, roles = "USER")
+    void shouldGiveLockToExactlyOneRoomWhenTwoRoomsSetOccupiedAtOnce() throws Exception {
+        sync(roomA, roomB);
+        try (ExecutorService executor = Executors.newFixedThreadPool(2)) {
+            for (int round = 0; round < 10; round++) {
+                CountDownLatch start = new CountDownLatch(1);
+                List<Future<Long>> attempts = new ArrayList<>();
+                for (long roomId : List.of(roomA, roomB)) {
+                    attempts.add(executor.submit(() -> {
+                        start.await();
+                        try {
+                            examToiletSignService.setStatus(exam.getId(), roomId, ToiletSignStatus.OCCUPIED);
+                            return roomId;
+                        }
+                        catch (ConflictException e) {
+                            return null;
+                        }
+                    }));
+                }
+                start.countDown();
+                List<Long> winners = new ArrayList<>();
+                for (Future<Long> attempt : attempts) {
+                    Long winner = attempt.get();
+                    if (winner != null) {
+                        winners.add(winner);
+                    }
+                }
+
+                assertThat(winners).hasSize(1);
+                assertThat(groupOf(examToiletSignService.getBoard(exam.getId()), roomA).lockHolderRoomId()).isEqualTo(winners.getFirst());
+                examToiletSignService.setStatus(exam.getId(), winners.getFirst(), ToiletSignStatus.FREE);
+            }
+        }
+    }
+}
