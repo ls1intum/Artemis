@@ -42,7 +42,13 @@ import { User } from 'app/account/user/user.model';
 class PageWithUnsavedChangesComponent {}
 
 @Component({ template: '' })
-class LandingStubComponent {}
+class LandingStubComponent {
+    static created = 0;
+
+    constructor() {
+        LandingStubComponent.created++;
+    }
+}
 
 let leaveAllowed = true;
 
@@ -154,6 +160,19 @@ describe('AppComponent', () => {
 
             expect(comp.showSkeleton()).toBe(false);
             expect(document.body.classList).toContain('transparent-background');
+        });
+
+        it('creates the page only once when the skeleton changes with the navigation to it', async () => {
+            await fixture.ngZone!.run(() => TestBed.inject(Router).navigateByUrl('/unsaved-changes'));
+            await fixture.whenStable();
+            LandingStubComponent.created = 0;
+
+            await fixture.ngZone!.run(() => TestBed.inject(Router).navigateByUrl('/'));
+            await fixture.whenStable();
+
+            expect(comp.showSkeleton()).toBe(false);
+            expect(LandingStubComponent.created).toBe(1);
+            expect(fixture.debugElement.queryAll(By.directive(LandingStubComponent))).toHaveLength(1);
         });
     });
 
