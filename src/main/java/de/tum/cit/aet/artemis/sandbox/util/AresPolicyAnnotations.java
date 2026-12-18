@@ -604,9 +604,10 @@ final class AresPolicyAnnotations {
             Argument previous = arguments.get(ACTIVATED_ARGUMENT);
             String commentBefore = previous == null ? "" : commentBeforeName(previous.text());
             Argument flag = new Argument(true, commentBefore + ACTIVATED_ARGUMENT + " = " + FALSE_LITERAL, FALSE_LITERAL, previous == null ? null : previous.lineComment());
-            // A line comment at the end of the last argument stays at the end, so the flag comes first instead of behind it, where the comment would hide it.
+            // A line comment at the end of the last argument stays at the end, so a new flag comes first instead of behind it, where the comment would hide it.
+            // A replaced activated argument keeps its position, and its own line comment stays behind it.
             boolean endsWithComment = !arguments.isEmpty() && List.copyOf(arguments.values()).getLast().lineComment() != null;
-            if (endsWithComment) {
+            if (previous == null && endsWithComment) {
                 Map<String, Argument> flagFirst = new LinkedHashMap<>();
                 flagFirst.put(ACTIVATED_ARGUMENT, flag);
                 flagFirst.putAll(arguments);
