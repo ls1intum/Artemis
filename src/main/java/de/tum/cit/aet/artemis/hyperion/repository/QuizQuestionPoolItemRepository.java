@@ -83,8 +83,7 @@ public interface QuizQuestionPoolItemRepository extends ArtemisJpaRepository<Qui
      * no instructor excluded it and, while its course uses only reviewed questions ({@code onlyReviewedQuestions} of its Hyperion settings), an
      * instructor marked it as reviewed. A course without a settings row uses every question, as its default settings say. An instructor's edit
      * replaces the question that is used. A change of a unit's material deletes the unit's questions, except those an instructor edited or
-     * reviewed, which stay marked as written for the earlier material until an instructor reviews, edits or deletes them, also after their edit is
-     * reverted; while the course uses only reviewed questions, the removed review takes them out of use until they are reviewed again.
+     * reviewed, which stay marked as written for the earlier material until an instructor reviews, edits or deletes them.
      */
     String IN_USE = IN_POOL + """
                 AND item.reviewState <> de.tum.cit.aet.artemis.hyperion.domain.QuizQuestionReviewState.EXCLUDED
@@ -863,10 +862,8 @@ public interface QuizQuestionPoolItemRepository extends ArtemisJpaRepository<Qui
     int deleteAllByLectureUnit(@Param("courseId") long courseId, @Param("lectureUnitId") long lectureUnitId);
 
     /**
-     * Deletes the items of a lecture unit that no instructor edited or marked as reviewed, as when its material changed: an edited or reviewed
-     * question is the instructor's work and is kept. A question marked as written for earlier material (see
-     * {@link #markMaterialChangedOfRemainingItems}) is kept as well, although that mark removed its review: an instructor edited or reviewed it
-     * before, so only an instructor removes it. This also keeps it when a replacement whose fingerprint was not yet recorded is repeated.
+     * Deletes the items of a lecture unit that no instructor edited or reviewed, as when its material changed: an edited or reviewed question,
+     * also one whose review {@link #markMaterialChangedOfRemainingItems} removed, is the instructor's work and stays until an instructor deletes it.
      *
      * @param courseId      the course
      * @param lectureUnitId the lecture unit
@@ -876,8 +873,7 @@ public interface QuizQuestionPoolItemRepository extends ArtemisJpaRepository<Qui
     @Transactional // ok because of the delete
     @Query("""
             DELETE FROM QuizQuestionPoolItem item
-            WHERE item.course.id = :courseId AND item.lectureUnitId = :lectureUnitId AND item.editedAt IS NULL AND item.reviewedAt IS NULL
-                AND item.materialChanged = FALSE
+            WHERE item.course.id = :courseId AND item.lectureUnitId = :lectureUnitId AND item.editedAt IS NULL AND item.reviewedAt IS NULL AND item.materialChanged = FALSE
             """)
     int deleteUneditedUnreviewedByLectureUnit(@Param("courseId") long courseId, @Param("lectureUnitId") long lectureUnitId);
 
@@ -886,10 +882,9 @@ public interface QuizQuestionPoolItemRepository extends ArtemisJpaRepository<Qui
      * unit's material changed: the edited and the reviewed questions, and a question whose edit was reverted or whose review mark was removed in
      * between, which was written for the earlier material as well. Their originals are marked as well, since they were written for the earlier
      * material, whether a question is edited or not. Their review marks are removed, since they vouch for the question against the earlier
-     * material: marking a question as reviewed again confirms it for the current one. The mark keeps the question from later deletions when the
-     * material changes again, until an instructor reviews, edits or deletes it. The version is incremented, so that an edit,
-     * revert or review mark that read the item before the change fails, and the instructor sees that the question was written for the earlier
-     * material.
+     * material: marking a question as reviewed again confirms it for the current one. The mark keeps the question from later deletions until an
+     * instructor reviews, edits or deletes it. The version is incremented, so that an edit, revert or review mark that read the item before the
+     * change fails, and the instructor sees that the question was written for the earlier material.
      *
      * @param courseId      the course
      * @param lectureUnitId the lecture unit
