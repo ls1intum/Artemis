@@ -121,6 +121,9 @@ final class AresTestSources {
 
     private static final Pattern WHITESPACE_RUN = Pattern.compile("\\s++");
 
+    /** The modifiers right before the keyword of a type declaration, e.g. {@code public static } before {@code class}, read backwards from the keyword. */
+    private static final Pattern MODIFIERS_BEFORE = Pattern.compile("(?:\\b(?:public|protected|private|static|final|abstract|sealed|non-sealed|strictfp)\\s++)++$");
+
     /**
      * The lower-case subpackages and then the type or the {@code *} after {@link #ARES_2_PACKAGE} in an {@link #ARES_2_REFERENCE}. The subpackages are read
      * possessively, which Java matches in a loop rather than by recursion, so a reference with very many of them cannot overflow the stack.
@@ -606,8 +609,8 @@ final class AresTestSources {
      * The declarations of a member type and the types nested in it.
      *
      * @param binding    what decides which type a name reached through the member type means, e.g. {@code Value} in {@code Holder.Outer.Value}: the header
-     *                       of the member type and of each type nested in it, with its supertypes, by its path, sorted, so that the order of the declarations
-     *                       does not matter, e.g. {@code Outer extends First;Outer.Value implements Marker}
+     *                       of the member type and of each type nested in it, with its modifiers and supertypes, by its path, sorted, so that the order of the
+     *                       declarations does not matter, e.g. {@code Outer static extends First;Outer.Value public static implements Marker}
      * @param supertypes the qualified names each of their supertypes may have, a member type of the top-level type around them first
      */
     private record NestedDeclarations(String binding, List<List<String>> supertypes) {
@@ -642,12 +645,22 @@ final class AresTestSources {
             int end = body < 0 ? -1 : index.closingBracket(body);
             String header = body < 0 ? "" : masked.substring(type.end(), body);
             path.addFirst(type.group(2));
-            entries.add(String.join(".", path.reversed()) + " " + WHITESPACE_RUN.matcher(header).replaceAll(" ").strip());
+            // The modifiers decide whether a nested type can be inherited at all, e.g. a private one cannot, so another type of the name is meant then.
+            String entry = String.join(".", path.reversed()) + " " + modifiersBefore(masked, type.start()) + WHITESPACE_RUN.matcher(header).replaceAll(" ").strip();
+            entries.add(entry);
             supertypes.addAll(nestedSupertypes(index, header, enclosingType, packageName));
             ends.addFirst(end < 0 ? masked.length() : end);
         }
         entries.sort(null);
         return new NestedDeclarations(String.join(";", entries), List.copyOf(supertypes));
+    }
+
+    /** @return the modifiers before the type declaration at the offset, each followed by one space, e.g. {@code private static }; empty if it has none */
+    private static String modifiersBefore(String masked, int declaration) {
+        // Only a short stretch before the keyword can hold its modifiers, so the search does not read the source before it.
+        int from = Math.max(0, declaration - 200);
+        Matcher modifiers = MODIFIERS_BEFORE.matcher(masked).region(from, declaration);
+        return modifiers.find() ? WHITESPACE_RUN.matcher(modifiers.group()).replaceAll(" ") : "";
     }
 
     /**
