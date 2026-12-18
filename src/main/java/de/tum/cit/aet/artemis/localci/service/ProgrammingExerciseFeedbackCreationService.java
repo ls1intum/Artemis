@@ -436,11 +436,18 @@ public class ProgrammingExerciseFeedbackCreationService {
      * @param exercise    the programming exercise for which the test cases should be extracted from the new result
      */
     public void extractTestCasesFromResultAndBroadcastUpdates(BuildResultNotification buildResult, ProgrammingExercise exercise) {
-        if (mutationApi.filter(HyperionExerciseMutationApi::isCoordinationEnabled).isPresent() && buildResult instanceof BuildResult localResult
-                && (exercise.getReleaseDate() == null || exercise.getReleaseDate().isAfter(ZonedDateTime.now()))
-                && !programmingExerciseRepository.existsByIdAndExerciseGroupIsNotNull(exercise.getId())) {
-            synchronizeCurrentTestCases(localResult, exercise);
-            return;
+        if (mutationApi.filter(HyperionExerciseMutationApi::isCoordinationEnabled).isPresent() && buildResult instanceof BuildResult localResult) {
+            if ((exercise.getReleaseDate() == null || exercise.getReleaseDate().isAfter(ZonedDateTime.now()))
+                    && !programmingExerciseRepository.existsByIdAndExerciseGroupIsNotNull(exercise.getId())) {
+                synchronizeCurrentTestCases(localResult, exercise);
+                return;
+            }
+            // A released exercise discovers its results without comparing their revisions, but it marks them as accepted all the same, so that a result kept
+            // before the release that ran earlier, which a replay discovers, does not replace their suite.
+            if (StringUtils.isNotBlank(localResult.assignmentRepoCommitHash()) && StringUtils.isNotBlank(localResult.testsRepoCommitHash())) {
+                discoverUnlessSuperseded(localResult, exercise);
+                return;
+            }
         }
         extractCurrentTestCases(buildResult, exercise);
     }
@@ -450,8 +457,36 @@ public class ProgrammingExerciseFeedbackCreationService {
      * A result whose discovery a held boundary skipped is kept for a replay, see {@link #replaySkippedTestCaseDiscovery}.
      */
     private void synchronizeCurrentTestCases(BuildResult buildResult, ProgrammingExercise exercise) {
-        if (StringUtils.isBlank(buildResult.assignmentRepoCommitHash()) || StringUtils.isBlank(buildResult.testsRepoCommitHash())) {
+        if (discoverIfCurrent(buildResult, exercise) != Discovery.HELD) {
             return;
+        }
+        // A save held the boundary, so the revisions were not even compared. The writer that releases it replays the discovery. A writer clears the boundary
+        // before it replays, so if the boundary is free once the result is kept, the writer may have replayed before; then this call replays it itself.
+        // Keeping and replaying the result is bookkeeping, so a failure of it does not keep the result from being graded.
+        try {
+            retainSkippedDiscovery(exercise.getId(), buildResult);
+            if (!mutationApi.get().isSaveInProgress(exercise.getId())) {
+                replaySkippedTestCaseDiscovery(exercise.getId());
+            }
+        }
+        catch (RuntimeException e) {
+            log.warn("Could not keep the skipped test case discovery of exercise {} for a replay", exercise.getId(), e);
+        }
+    }
+
+    /** What became of the discovery of a result under the live-save boundary, see {@link #discoverIfCurrent}. */
+    private enum Discovery {
+        /** The result was discovered. */
+        DISCOVERED,
+        /** The result is of other revisions than the current heads, or a later result of its revisions was discovered, so it is obsolete. */
+        OBSOLETE,
+        /** A save held the boundary, so the revisions were not compared; the result may still be discovered later. */
+        HELD
+    }
+
+    private Discovery discoverIfCurrent(BuildResult buildResult, ProgrammingExercise exercise) {
+        if (StringUtils.isBlank(buildResult.assignmentRepoCommitHash()) || StringUtils.isBlank(buildResult.testsRepoCommitHash())) {
+            return Discovery.OBSOLETE;
         }
         boolean synchronizationBuildSuccessful = Integer.valueOf(0).equals(buildResult.buildScriptExitCode())
                 && buildResult.jobs().stream().anyMatch(job -> !job.successfulTests().isEmpty()) && buildResult.jobs().stream().allMatch(job -> job.failedTests().isEmpty());
@@ -469,23 +504,10 @@ public class ProgrammingExerciseFeedbackCreationService {
                     return discoverUnlessSuperseded(buildResult, current);
                 });
         if (synchronizedCases) {
-            return;
+            return Discovery.DISCOVERED;
         }
         log.info("Skipped canonical test discovery for exercise {}: the draft is being saved or the build revisions are superseded; the result is still graded", exercise.getId());
-        if (!revisionsChecked.get()) {
-            // A save held the boundary, so the revisions were not even compared. The writer that releases it replays the discovery. A writer clears the
-            // boundary before it replays, so if the boundary is free once the result is kept, the writer may have replayed before; then this call replays it
-            // itself. Keeping and replaying the result is bookkeeping, so a failure of it does not keep the result from being graded.
-            try {
-                retainSkippedDiscovery(exercise.getId(), buildResult);
-                if (!mutationApi.get().isSaveInProgress(exercise.getId())) {
-                    replaySkippedTestCaseDiscovery(exercise.getId());
-                }
-            }
-            catch (RuntimeException e) {
-                log.warn("Could not keep the skipped test case discovery of exercise {} for a replay", exercise.getId(), e);
-            }
-        }
+        return revisionsChecked.get() ? Discovery.OBSOLETE : Discovery.HELD;
     }
 
     /**
@@ -576,14 +598,19 @@ public class ProgrammingExerciseFeedbackCreationService {
         ProgrammingExercise exercise = null;
         List<String> keys = skippedDiscoveries.keySet().stream().filter(key -> key.startsWith(prefix)).toList();
         for (String key : keys) {
-            BuildResult skipped = skippedDiscoveries.remove(key);
-            // Without a result, another node replays it.
-            if (skipped != null) {
-                if (exercise == null) {
-                    exercise = programmingExerciseRepository.findByIdElseThrow(exerciseId);
-                }
-                // Always compare the revisions, also if the exercise was released meanwhile, since the result was kept before.
-                synchronizeCurrentTestCases(skipped, exercise);
+            BuildResult skipped = skippedDiscoveries.get(key);
+            // Without a result, another node replayed it.
+            if (skipped == null) {
+                continue;
+            }
+            if (exercise == null) {
+                exercise = programmingExerciseRepository.findByIdElseThrow(exerciseId);
+            }
+            // Always compare the revisions, also if the exercise was released meanwhile, since the result was kept before. The result stays kept until it
+            // was discovered or turned out obsolete, so that a failure, e.g. of reading the exercise, or a save that holds the boundary again does not lose it;
+            // the next release replays it. A newer result of the revisions that was kept meanwhile stays as well.
+            if (discoverIfCurrent(skipped, exercise) != Discovery.HELD) {
+                skippedDiscoveries.remove(key, skipped);
             }
         }
     }
