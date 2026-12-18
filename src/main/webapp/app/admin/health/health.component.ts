@@ -35,6 +35,8 @@ import { TumAetUiTooltipDirective } from '@tumaet/ui-angular/tooltip';
 const AUTO_REFRESH_INTERVAL_MS = 60_000;
 /** A stored check that is not older than this many seconds is shown as it is. An older one is shown at once, and a live check replaces it in the background. */
 const SNAPSHOT_STALE_AFTER_SECONDS = 15;
+/** How often the age of the shown check is brought up to date. */
+const AGE_TICK_MS = 1_000;
 /** A check that takes longer is given up, so that a request that hangs does not stop the automatic refresh. */
 const REFRESH_TIMEOUT_MS = 30_000;
 
@@ -79,6 +81,14 @@ export class HealthComponent implements OnInit {
 
     /** The result of the latest check. It stays visible while the next check runs, and when a check fails. */
     readonly overview = signal<SystemHealthOverview | undefined>(undefined);
+    /** When the shown check arrived, so that the age of a check that stays visible keeps growing. */
+    private readonly shownSince = signal(Date.now());
+    private readonly clock = signal(Date.now());
+    /** How old the shown check is now: the age that the server gave when it answered, plus the time since then. */
+    readonly shownAgeSeconds = computed(() => {
+        const overview = this.overview();
+        return overview ? (overview.ageSeconds ?? 0) + Math.max(0, Math.floor((this.clock() - this.shownSince()) / 1000)) : 0;
+    });
     /** True if the latest check could not be completed, for example because the server could not be reached. */
     readonly loadFailed = signal(false);
     /** Drives the refresh button's loading spinner while a health check is in flight. */
@@ -135,6 +145,12 @@ export class HealthComponent implements OnInit {
                 takeUntilDestroyed(this.destroyRef),
             )
             .subscribe(() => this.load());
+        timer(AGE_TICK_MS, AGE_TICK_MS)
+            .pipe(
+                filter(() => document.visibilityState !== 'hidden'),
+                takeUntilDestroyed(this.destroyRef),
+            )
+            .subscribe(() => this.clock.set(Date.now()));
         fromEvent(document, 'visibilitychange')
             .pipe(
                 filter(() => document.visibilityState === 'visible'),
@@ -170,7 +186,13 @@ export class HealthComponent implements OnInit {
             .pipe(timeout(REFRESH_TIMEOUT_MS), takeUntilDestroyed(this.destroyRef))
             .subscribe({
                 next: (overview) => {
-                    this.overview.set(overview);
+                    const shown = this.overview();
+                    if (shown && Date.parse(overview.checkedAt) < Date.parse(shown.checkedAt)) {
+                        // A live check whose result could not be stored is newer than the stored one, so the stored one must not replace it
+                        this.runLiveCheck();
+                        return;
+                    }
+                    this.show(overview);
                     this.loadFailed.set(false);
                     // An absent age counts as a check that was just made
                     if ((overview.ageSeconds ?? 0) > SNAPSHOT_STALE_AFTER_SECONDS) {
@@ -199,7 +221,7 @@ export class HealthComponent implements OnInit {
             .pipe(timeout(REFRESH_TIMEOUT_MS), takeUntilDestroyed(this.destroyRef))
             .subscribe({
                 next: (overview) => {
-                    this.overview.set(overview);
+                    this.show(overview);
                     this.loadFailed.set(false);
                     this.isRefreshing.set(false);
                 },
@@ -208,6 +230,13 @@ export class HealthComponent implements OnInit {
                     this.isRefreshing.set(false);
                 },
             });
+    }
+
+    private show(overview: SystemHealthOverview): void {
+        const now = Date.now();
+        this.overview.set(overview);
+        this.shownSince.set(now);
+        this.clock.set(now);
     }
 
     showHealth(service: ServiceHealth): void {

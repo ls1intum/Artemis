@@ -183,11 +183,15 @@ public class SystemHealthService {
 
     SystemHealthOverviewDTO getOverview(Instant now, boolean live) {
         // Everything that waits for the distributed data shares this one deadline, so that a hanging distributed data cannot add one wait to the next
-        long deadline = System.nanoTime() + checkTimeout.toNanos();
+        long started = System.nanoTime();
+        long deadline = started + checkTimeout.toNanos();
         long currentSlot = slotOf(now);
         Future<Map<Long, Map<String, String>>> readingHistory = startReading(() -> readHistory(currentSlot));
         Optional<StoredSnapshot> snapshot = live ? Optional.empty() : awaitRead(startReading(this::readSnapshot), deadline, Optional.empty(), "health snapshot");
-        snapshot = snapshot.filter(stored -> isServable(stored, now));
+        // The services of a snapshot must be the ones of this node. If a service is missing, it would not show up, and if one is too many, it would show a service that is not
+        // here.
+        Set<String> clusterKeys = clusterServiceKeys();
+        snapshot = snapshot.filter(stored -> isServable(stored, now) && clusterKeys.equals(clusterKeysOf(stored)));
         List<ServiceHealthDTO> clusterServices;
         List<ServiceHealthDTO> nodeServices;
         Instant checkedAt;
@@ -199,16 +203,18 @@ public class SystemHealthService {
         }
         else {
             List<CheckedIndicator> checked = checkAll();
-            // The services are checked and shown even if the distributed data do not answer, so the write is waited for only as long as the deadline allows
-            awaitRead(startStoring(checked, now), deadline, null, "health snapshot write");
+            // The services are checked and shown even if the distributed data do not answer, so the write is waited for only as long as the deadline allows. A check that used
+            // all the time still leaves a short time for the write, because a write that is cancelled before it has started would leave no snapshot.
+            awaitRead(startStoring(checked, now), Math.max(deadline, System.nanoTime() + checkTimeout.toNanos() / 10), null, "health snapshot write");
             clusterServices = checked.stream().filter(service -> !NODE_LOCAL_SERVICES.contains(service.key())).map(service -> toDto(service, List.of())).toList();
             nodeServices = checked.stream().filter(service -> NODE_LOCAL_SERVICES.contains(service.key())).map(service -> toDto(service, List.of())).toList();
             checkedAt = now;
         }
-        // A snapshot written by a node whose clock is ahead is not from the future
-        int ageSeconds = (int) Math.max(0, Duration.between(checkedAt, now).toSeconds());
-
         Map<Long, Map<String, String>> recorded = awaitRead(readingHistory, deadline, new LinkedHashMap<>(), "health history");
+        // The age is the one at the time of the answer, so it includes what this request spent waiting. It is not negative for a snapshot written by a node whose clock is ahead.
+        // A live check was just made.
+        Instant answeredAt = now.plusNanos(System.nanoTime() - started);
+        int ageSeconds = snapshot.isPresent() ? (int) Math.max(0, Duration.between(checkedAt, answeredAt).toSeconds()) : 0;
         if (slotOf(checkedAt) == currentSlot) {
             // The current minute may be recorded already, from a check that is up to a minute old. The newest bar shows the worse of that and of what was just measured, so
             // that it never shows a better status than the one above it. It may still show an earlier failure of the same minute after the service has recovered.
@@ -453,8 +459,27 @@ public class SystemHealthService {
         return checkExecutor.submit(() -> storeSnapshot(checked, now));
     }
 
+    private Set<String> clusterServiceKeys() {
+        Set<String> keys = new HashSet<>();
+        healthContributorRegistry.forEach(entry -> {
+            if (!NODE_LOCAL_SERVICES.contains(entry.name())) {
+                keys.add(entry.name());
+            }
+        });
+        return keys;
+    }
+
+    private static Set<String> clusterKeysOf(StoredSnapshot snapshot) {
+        return snapshot.services().stream().map(ServiceHealthDTO::key).filter(key -> !NODE_LOCAL_SERVICES.contains(key)).collect(Collectors.toSet());
+    }
+
     private void storeSnapshot(List<CheckedIndicator> checked, Instant now) {
         try {
+            // A check that was made earlier but finished later, for example because an indicator was slow, must not replace the result of a check that was made after it. The
+            // comparison is not atomic, but the checks that can overtake each other are seconds apart and not within the time of one read.
+            if (readSnapshot().filter(stored -> isServable(stored, now) && stored.checkedAtEpochMs() > now.toEpochMilli()).isPresent()) {
+                return;
+            }
             List<ServiceHealthDTO> services = checked.stream().filter(service -> !NODE_LOCAL_SERVICES.contains(service.key())).map(service -> toDto(service, List.of())).toList();
             snapshots.put(SNAPSHOT_KEY, jsonMapper.writeValueAsString(new StoredSnapshot(now.toEpochMilli(), services)));
         }

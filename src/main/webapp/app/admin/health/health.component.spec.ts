@@ -426,6 +426,33 @@ describe('HealthComponent', () => {
         });
     });
 
+    describe('a stored check that is older than the one that is shown', () => {
+        it('should not replace the newer check and should check live instead', () => {
+            const newer: SystemHealthOverview = { ...OVERVIEW, status: 'DOWN', checkedAt: '2026-12-14T10:01:00Z', ageSeconds: 0 };
+            const older: SystemHealthOverview = { ...OVERVIEW, status: 'UP', checkedAt: '2026-12-14T10:00:50Z', ageSeconds: 5 };
+            create(newer);
+            vi.mocked(healthService.getLatestHealth).mockReturnValue(of(older));
+            vi.mocked(healthService.checkHealth).mockClear();
+            vi.mocked(healthService.checkHealth).mockReturnValue(NEVER);
+
+            comp.load();
+
+            expect(comp.overview()).toEqual(newer);
+            expect(healthService.checkHealth).toHaveBeenCalledOnce();
+        });
+
+        it('should replace the shown check with a stored check that is as new', () => {
+            const shown: SystemHealthOverview = { ...OVERVIEW, status: 'DOWN', checkedAt: '2026-12-14T10:01:00Z', ageSeconds: 0 };
+            const same: SystemHealthOverview = { ...OVERVIEW, status: 'UP', checkedAt: '2026-12-14T10:01:00Z', ageSeconds: 3 };
+            create(shown);
+            vi.mocked(healthService.getLatestHealth).mockReturnValue(of(same));
+
+            comp.load();
+
+            expect(comp.overview()).toEqual(same);
+        });
+    });
+
     describe('with timers', () => {
         beforeEach(() => {
             vi.useFakeTimers();
@@ -459,6 +486,41 @@ describe('HealthComponent', () => {
             visibility.mockReturnValue('visible');
             document.dispatchEvent(new Event('visibilitychange'));
             expect(healthService.getLatestHealth).toHaveBeenCalledTimes(2);
+        });
+
+        it('should keep counting the age of a result that stays visible after a failed live check', () => {
+            vi.spyOn(healthService, 'getLatestHealth').mockReturnValue(of({ ...OVERVIEW, ageSeconds: 42 }));
+            vi.spyOn(healthService, 'checkHealth').mockReturnValue(throwError(() => new Error('offline')));
+            fixture = TestBed.createComponent(HealthComponent);
+            comp = fixture.componentInstance;
+            fixture.detectChanges();
+            expect(comp.shownAgeSeconds()).toBe(42);
+
+            vi.advanceTimersByTime(10_000);
+
+            expect(comp.shownAgeSeconds()).toBe(52);
+        });
+
+        it('should start counting at the age that the server gave when that age is zero', () => {
+            create({ ...OVERVIEW, ageSeconds: 0 });
+            const element = fixture.nativeElement as HTMLElement;
+            expect(element.querySelector('[data-testid="health-age"]')).toBeNull();
+
+            vi.advanceTimersByTime(5_000);
+            fixture.detectChanges();
+
+            expect(comp.shownAgeSeconds()).toBe(5);
+            expect(element.querySelector('[data-testid="health-age"]')).not.toBeNull();
+        });
+
+        it('should start counting again from the age of a new result', () => {
+            create({ ...OVERVIEW, ageSeconds: 0 });
+            vi.advanceTimersByTime(20_000);
+            vi.mocked(healthService.checkHealth).mockReturnValue(of({ ...OVERVIEW, ageSeconds: 0 }));
+
+            comp.refresh();
+
+            expect(comp.shownAgeSeconds()).toBe(0);
         });
 
         it('should fall back to a live check when the stored check does not answer', () => {

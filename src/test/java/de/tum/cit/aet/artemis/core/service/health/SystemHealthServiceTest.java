@@ -658,6 +658,93 @@ class SystemHealthServiceTest {
     }
 
     @Test
+    void aSnapshotThatLacksAServiceRegisteredOnThisNodeFallsBackToTheLiveCheck() throws Exception {
+        var athenaChecks = registerCounting("athena", Health.up().build());
+        register("pyris", Health.status(ConnectorHealth.DEGRADED).build());
+        storeSnapshot(NOW, dto("athena", "UP"));
+
+        var overview = service.getOverview(NOW.plusSeconds(1), false);
+
+        assertThat(athenaChecks).hasValue(1);
+        assertThat(find(overview, "pyris").status()).isEqualTo("DEGRADED");
+        assertThat(overview.ageSeconds()).isZero();
+    }
+
+    @Test
+    void aSnapshotWithAServiceThatThisNodeDoesNotHaveFallsBackToTheLiveCheck() throws Exception {
+        var athenaChecks = registerCounting("athena", Health.up().build());
+        storeSnapshot(NOW, dto("athena", "UP"), dto("pyris", "UP"));
+
+        var overview = service.getOverview(NOW.plusSeconds(1), false);
+
+        assertThat(athenaChecks).hasValue(1);
+        assertThat(overview.serviceCount()).isEqualTo(1);
+    }
+
+    @Test
+    void aCheckThatWasMadeEarlierDoesNotReplaceANewerSnapshot() throws Exception {
+        var athenaChecks = registerCounting("athena", Health.up().build());
+        storeSnapshot(NOW, dto("athena", "DOWN"));
+
+        service.recordSample(NOW.minusSeconds(30));
+        var overview = service.getOverview(NOW.plusSeconds(1), false);
+
+        assertThat(athenaChecks).hasValue(1);
+        assertThat(find(overview, "athena").status()).isEqualTo("DOWN");
+    }
+
+    @Test
+    void aNewerCheckReplacesAnOlderSnapshot() throws Exception {
+        register("athena", Health.up().build());
+        storeSnapshot(NOW.minusSeconds(30), dto("athena", "DOWN"));
+
+        service.recordSample(NOW);
+        var overview = service.getOverview(NOW.plusSeconds(1), false);
+
+        assertThat(find(overview, "athena").status()).isEqualTo("UP");
+    }
+
+    @Test
+    void theAgeOfAStoredCheckIncludesTheTimeThatTheRequestSpentWaiting() throws Exception {
+        register("athena", Health.up().build());
+        registry.registerContributor("ping", (HealthIndicator) () -> {
+            try {
+                Thread.sleep(1200);
+            }
+            catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+            return Health.up().build();
+        });
+        storeSnapshot(NOW.minusMillis(14_900), dto("athena", "UP"));
+
+        var overview = service.getOverview(NOW, false);
+
+        // 14.9 s old when the request came in, and the request took 1.2 s
+        assertThat(overview.ageSeconds()).isGreaterThanOrEqualTo(16);
+    }
+
+    @Test
+    void aSlowCheckThatUsedTheWholeTimeDoesNotPreventTheSnapshotFromBeingStored() {
+        registry.registerContributor("athena", (HealthIndicator) () -> {
+            try {
+                Thread.sleep(Duration.ofSeconds(20));
+            }
+            catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+            return Health.up().build();
+        });
+        var withShortDeadline = new SystemHealthService(registry, provider, JsonObjectMapper.get(), Duration.ofMillis(500));
+
+        var athena = find(withShortDeadline.getOverview(NOW, true), "athena");
+
+        assertThat(athena.status()).isEqualTo("DEGRADED");
+        assertThat(snapshotMap().get(SystemHealthService.SNAPSHOT_KEY)).isNotNull();
+        withShortDeadline.shutdown();
+    }
+
+    @Test
     void aLiveCheckDoesNotWaitForADistributedWriteThatHangs() {
         DistributedDataProvider provider = mock(DistributedDataProvider.class);
         DistributedMap<Long, String> hangingMap = mock();
