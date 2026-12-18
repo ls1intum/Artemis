@@ -1688,7 +1688,7 @@ class SandboxActivationServiceTest {
     @Test
     void aRetryResumesAChangeThatOthersPushedOnTopOfAlthoughItsPendingEntryIsGone() throws Exception {
         ProgrammingExercise exercise = exercise(ProgrammingLanguage.JAVA);
-        doThrow(new VersionControlException("Build trigger failed")).when(localVCPushProcessingService).processNewPush(anyString(), any(Repository.class), any(), any(), any());
+        doThrow(new VersionControlException("Build trigger failed")).when(localVCPushProcessingService).processNewPushWithoutVersion(anyString(), any(Repository.class), any());
         assertThatExceptionOfType(InternalServerErrorAlertException.class).isThrownBy(() -> activationService.deactivate(exercise, user));
         // Someone pushes on top of the change, whose processing fails as well, and the pending entry is lost with a restart of all nodes.
         pushCheckoutChange(checkout -> FileUtils.writeStringToFile(checkout.resolve("README.md").toFile(), "An unrelated change\n", StandardCharsets.UTF_8));
@@ -1698,13 +1698,13 @@ class SandboxActivationServiceTest {
         // Nothing built the change, so the retry processes the head, which contains it.
         processingSchedulesTheBuilds();
         activationService.deactivate(exercise, user);
-        verify(localVCPushProcessingService).processNewPush(eq(later), any(Repository.class), eq(user), eq(Optional.empty()), eq(Optional.empty()));
+        verify(localVCPushProcessingService).processNewPushWithoutVersion(eq(later), any(Repository.class), eq(user));
     }
 
     @Test
     void aRetryProcessesNothingOnceAPushSinceItsCheckoutWasProcessed() throws Exception {
         ProgrammingExercise exercise = exercise(ProgrammingLanguage.JAVA);
-        doThrow(new VersionControlException("Build trigger failed")).when(localVCPushProcessingService).processNewPush(anyString(), any(Repository.class), any(), any(), any());
+        doThrow(new VersionControlException("Build trigger failed")).when(localVCPushProcessingService).processNewPushWithoutVersion(anyString(), any(Repository.class), any());
         assertThatExceptionOfType(InternalServerErrorAlertException.class).isThrownBy(() -> activationService.deactivate(exercise, user));
         String sandboxCommit = pushedHead();
         processingSchedulesTheBuilds();
@@ -1724,8 +1724,8 @@ class SandboxActivationServiceTest {
         String later = pushedHead();
 
         // The head of the server has a result, so neither the old nor the new head is processed again.
-        verify(localVCPushProcessingService, never()).processNewPush(eq(later), any(Repository.class), any(), any(), any());
-        verify(localVCPushProcessingService, times(1)).processNewPush(eq(sandboxCommit), any(Repository.class), any(), any(), any());
+        verify(localVCPushProcessingService, never()).processNewPushWithoutVersion(eq(later), any(Repository.class), any());
+        verify(localVCPushProcessingService, times(1)).processNewPushWithoutVersion(eq(sandboxCommit), any(Repository.class), any());
     }
 
     @Test
