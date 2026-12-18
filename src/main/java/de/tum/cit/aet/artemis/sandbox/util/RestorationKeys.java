@@ -104,26 +104,6 @@ final class RestorationKeys {
         boolean isTopLevelType(String qualifiedName);
     }
 
-    /**
-     * Resolves a simple type name through {@code java.lang} and the wildcard imports, as the compiler does if no single-type import, no member type in scope
-     * and no type of the package has the name: a package of the JDK provides its public types, and a static import of a type of the JDK or of the repository
-     * its static member types, also inherited ones, named by the type that declares them.
-     *
-     * @param unknownMembers collects a type of the repository whose member types a static import provides but are unknown
-     * @return the only type of the name; empty if an import provides types that are unknown, e.g. a package of a library, or if no type or several have the
-     *         name
-     */
-    private static Optional<String> throughImports(String simpleName, List<String> wildcardImports, RepositoryNames names, Set<String> unknownMembers) {
-        Optional<String> resolved = throughImportsOnce(simpleName, wildcardImports, names, unknownMembers);
-        if (resolved.isEmpty()) {
-            // The name stays unresolved, so it is the same only through the same supertypes of every type of the repository whose members a wildcard import
-            // provides, also of one that provided a candidate before another import left the name open.
-            wildcardImports.stream().map(imported -> imported.startsWith(STATIC) ? imported.substring(STATIC.length()) : imported).filter(names::isTopLevelType)
-                    .forEach(unknownMembers::add);
-        }
-        return resolved;
-    }
-
     private static Optional<String> throughImportsOnce(String simpleName, List<String> wildcardImports, RepositoryNames names, Set<String> unknownMembers) {
         Set<String> candidates = new LinkedHashSet<>();
         JdkTypes.inJavaLang(simpleName).ifPresent(candidates::add);
@@ -258,6 +238,26 @@ final class RestorationKeys {
      * import marks, and the types whose member types are unknown.
      */
     private static final class Canonicalization {
+
+        /**
+         * Resolves a simple type name through {@code java.lang} and the wildcard imports, as the compiler does if no single-type import, no member type in scope
+         * and no type of the package has the name: a package of the JDK provides its public types, and a static import of a type of the JDK or of the repository
+         * its static member types, also inherited ones, named by the type that declares them.
+         *
+         * @param unknownMembers collects a type of the repository whose member types a static import provides but are unknown
+         * @return the only type of the name; empty if an import provides types that are unknown, e.g. a package of a library, or if no type or several have the
+         *         name
+         */
+        private static Optional<String> throughImports(String simpleName, List<String> wildcardImports, RepositoryNames names, Set<String> unknownMembers) {
+            Optional<String> resolved = throughImportsOnce(simpleName, wildcardImports, names, unknownMembers);
+            if (resolved.isEmpty()) {
+                // The name stays unresolved, so it is the same only through the same supertypes of every type of the repository whose members a wildcard import
+                // provides, also of one that provided a candidate before another import left the name open.
+                wildcardImports.stream().map(imported -> imported.startsWith(STATIC) ? imported.substring(STATIC.length()) : imported).filter(names::isTopLevelType)
+                        .forEach(unknownMembers::add);
+            }
+            return resolved;
+        }
 
         private final AresTestCases.TestSignature signature;
 
