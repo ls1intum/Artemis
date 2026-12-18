@@ -95,6 +95,7 @@
                 "roomNotFound": "Dieser Raum gehört nicht zur Klausur.",
                 "invalidLink": "Dieser Link zum Toilettenschild ist unvollständig oder ungültig. Öffne das Schild erneut über die Projektoransichten.",
                 "offline": "Verbindung getrennt. Das Schild bleibt stehen und wird nach dem Verbindungsaufbau neu geladen.",
+                "stale": "Das Schild konnte nicht neu geladen werden und ist vielleicht nicht aktuell.",
                 "error": {
                     "lockedByOtherRoom": "Ein anderer Raum hält die Sperre der Toiletten. Das Schild wurde neu geladen.",
                     "toiletsClosed": "Die Toiletten sind geschlossen. Das Schild wurde neu geladen.",

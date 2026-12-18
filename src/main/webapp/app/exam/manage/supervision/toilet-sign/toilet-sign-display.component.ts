@@ -105,9 +105,13 @@ export class ToiletSignDisplayComponent {
     readonly error = input<ToiletSignDisplayError>();
     /** The inline message of the last rejected action, absent after a successful one. */
     readonly actionError = input<ToiletSignActionError>();
+    /** Whether the board could not be reloaded, so the sign may be out of date; the window disables the controls then. */
+    readonly stale = input(false);
 
     /** Requests the given status for this sign's group. */
     readonly setStatus = output<ExamToiletSignStatusUpdateStatusEnum>();
+    /** Requests the board again after it could not be reloaded. */
+    readonly retry = output<void>();
 
     /** The status of the own group. */
     protected readonly status = computed(() => this.group().status);

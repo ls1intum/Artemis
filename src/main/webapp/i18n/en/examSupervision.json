@@ -95,6 +95,7 @@
                 "roomNotFound": "This room is not part of the exam.",
                 "invalidLink": "This toilet-sign link is incomplete or invalid. Open the sign again from Projector Views.",
                 "offline": "Connection lost. The sign stays as it is and will reload when the connection returns.",
+                "stale": "The sign could not be reloaded and may be out of date.",
                 "error": {
                     "lockedByOtherRoom": "Another room holds the lock of the toilets. The sign was reloaded.",
                     "toiletsClosed": "The toilets are closed. The sign was reloaded.",

@@ -36,6 +36,13 @@
             <p class="toilet-sign-offline" data-testid="toilet-sign-offline" role="status">
                 {{ 'artemisApp.examSupervision.toiletSign.offline' | artemisTranslate }}
             </p>
+        } @else if (stale()) {
+            <p class="toilet-sign-offline toilet-sign-stale" data-testid="toilet-sign-stale" role="status">
+                <span>{{ 'artemisApp.examSupervision.toiletSign.stale' | artemisTranslate }}</span>
+                <button type="button" tumAetUiButton severity="secondary" size="small" data-testid="toilet-sign-stale-retry" (click)="retry.emit()">
+                    {{ 'artemisApp.examSupervision.retry' | artemisTranslate }}
+                </button>
+            </p>
         }
     </header>
 
