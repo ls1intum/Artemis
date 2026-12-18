@@ -2,15 +2,11 @@ package de.tum.cit.aet.artemis.notification.web;
 
 import static de.tum.cit.aet.artemis.core.config.Constants.PROFILE_CORE;
 
-import java.security.NoSuchAlgorithmException;
-import java.security.SecureRandom;
 import java.util.Base64;
 import java.util.Date;
 import java.util.regex.Pattern;
 
 import jakarta.validation.Valid;
-
-import javax.crypto.KeyGenerator;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -28,7 +24,6 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
-import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.account.repository.UserRepository;
 import de.tum.cit.aet.artemis.core.config.Constants;
 import de.tum.cit.aet.artemis.core.security.annotations.EnforceAtLeastStudent;
@@ -36,13 +31,13 @@ import de.tum.cit.aet.artemis.core.security.jwt.TokenProvider;
 import de.tum.cit.aet.artemis.core.service.featureusage.FeatureUsage;
 import de.tum.cit.aet.artemis.core.service.featureusage.UserFeature;
 import de.tum.cit.aet.artemis.notification.domain.push_notification.PushNotificationApiType;
-import de.tum.cit.aet.artemis.notification.domain.push_notification.PushNotificationDeviceConfiguration;
 import de.tum.cit.aet.artemis.notification.domain.push_notification.PushNotificationDeviceConfigurationId;
 import de.tum.cit.aet.artemis.notification.domain.push_notification.PushNotificationDeviceType;
 import de.tum.cit.aet.artemis.notification.dto.PushNotificationRegisterBodyDTO;
 import de.tum.cit.aet.artemis.notification.dto.PushNotificationRegisterDTO;
 import de.tum.cit.aet.artemis.notification.dto.PushNotificationUnregisterRequestDTO;
 import de.tum.cit.aet.artemis.notification.repository.PushNotificationDeviceConfigurationRepository;
+import de.tum.cit.aet.artemis.notification.service.PushNotificationRegistrationService;
 import io.jsonwebtoken.ExpiredJwtException;
 
 /**
@@ -57,30 +52,21 @@ public class PushNotificationResource {
 
     private static final Logger log = LoggerFactory.getLogger(PushNotificationResource.class);
 
-    private static final KeyGenerator aesKeyGenerator;
-
     private static final Pattern VERSION_CODE_PATTERN = Pattern.compile("^\\d+\\.\\d+\\.\\d+$");
 
     private final TokenProvider tokenProvider;
 
-    static {
-        try {
-            aesKeyGenerator = KeyGenerator.getInstance("AES");
-            aesKeyGenerator.init(256, new SecureRandom());
-        }
-        catch (NoSuchAlgorithmException e) {
-            throw new RuntimeException(e);
-        }
-    }
-
     private final PushNotificationDeviceConfigurationRepository pushNotificationDeviceConfigurationRepository;
+
+    private final PushNotificationRegistrationService pushNotificationRegistrationService;
 
     private final UserRepository userRepository;
 
     public PushNotificationResource(TokenProvider tokenProvider, PushNotificationDeviceConfigurationRepository pushNotificationDeviceConfigurationRepository,
-            UserRepository userRepository) {
+            PushNotificationRegistrationService pushNotificationRegistrationService, UserRepository userRepository) {
         this.tokenProvider = tokenProvider;
         this.pushNotificationDeviceConfigurationRepository = pushNotificationDeviceConfigurationRepository;
+        this.pushNotificationRegistrationService = pushNotificationRegistrationService;
         this.userRepository = userRepository;
     }
 
@@ -118,30 +104,12 @@ public class PushNotificationResource {
             throw new IllegalArgumentException("Version code is not valid");
         }
 
-        User user = userRepository.getUser();
-        final var deviceId = new PushNotificationDeviceConfigurationId(user, pushNotificationRegisterBody.token(), pushNotificationRegisterBody.deviceType());
-        final byte[] secretKey = pushNotificationDeviceConfigurationRepository.findById(deviceId).map(PushNotificationDeviceConfiguration::getSecretKey)
-                .orElseGet(() -> aesKeyGenerator.generateKey().getEncoded());
-
-        final var deviceConfiguration = getPushNotificationDeviceConfiguration(user, pushNotificationRegisterBody, expirationDate, secretKey);
-        pushNotificationDeviceConfigurationRepository.save(deviceConfiguration);
-
-        // Return the key that is stored now: if a concurrent registration of the same device won the race, the client must get the winner's key
-        final byte[] storedKey = pushNotificationDeviceConfigurationRepository.findById(deviceId).map(PushNotificationDeviceConfiguration::getSecretKey).orElse(secretKey);
-        var encodedKey = Base64.getEncoder().encodeToString(storedKey);
+        PushNotificationApiType apiType = pushNotificationRegisterBody.apiType() != null ? pushNotificationRegisterBody.apiType() : PushNotificationApiType.DEFAULT;
+        final byte[] secretKey = pushNotificationRegistrationService.registerDevice(userRepository.getUser(), pushNotificationRegisterBody.token(),
+                pushNotificationRegisterBody.deviceType(), apiType, pushNotificationRegisterBody.versionCode(), expirationDate);
+        var encodedKey = Base64.getEncoder().encodeToString(secretKey);
 
         return ResponseEntity.ok(new PushNotificationRegisterDTO(encodedKey, Constants.PUSH_NOTIFICATION_ENCRYPTION_ALGORITHM));
-    }
-
-    private PushNotificationDeviceConfiguration getPushNotificationDeviceConfiguration(User user, PushNotificationRegisterBodyDTO pushNotificationRegisterBody, Date expirationDate,
-            byte[] secretKey) {
-        PushNotificationApiType apiType = pushNotificationRegisterBody.apiType() != null ? pushNotificationRegisterBody.apiType() : PushNotificationApiType.DEFAULT;
-
-        // Use getReferenceById to get a managed entity reference (required by Hibernate 7 for @IdClass entities)
-        User managedUser = userRepository.getReferenceById(user.getId());
-
-        return new PushNotificationDeviceConfiguration(pushNotificationRegisterBody.token(), pushNotificationRegisterBody.deviceType(), expirationDate, secretKey, managedUser,
-                apiType, pushNotificationRegisterBody.versionCode());
     }
 
     /**
