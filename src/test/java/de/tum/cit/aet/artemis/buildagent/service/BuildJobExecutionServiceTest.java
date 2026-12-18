@@ -26,6 +26,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 import org.apache.commons.compress.archivers.tar.TarArchiveEntry;
@@ -42,9 +43,11 @@ import org.springframework.test.util.ReflectionTestUtils;
 
 import de.tum.cit.aet.artemis.buildagent.dto.BuildAgentDTO;
 import de.tum.cit.aet.artemis.buildagent.dto.BuildConfig;
+import de.tum.cit.aet.artemis.buildagent.dto.BuildDownloadsDTO;
 import de.tum.cit.aet.artemis.buildagent.dto.BuildJobQueueItem;
 import de.tum.cit.aet.artemis.buildagent.dto.BuildLogDTO;
 import de.tum.cit.aet.artemis.buildagent.dto.DockerRunConfig;
+import de.tum.cit.aet.artemis.buildagent.dto.DownloadGroupDTO;
 import de.tum.cit.aet.artemis.buildagent.dto.JobTimingInfo;
 import de.tum.cit.aet.artemis.buildagent.dto.LocalCITestJobDTO;
 import de.tum.cit.aet.artemis.buildagent.dto.RepositoryInfo;
@@ -53,7 +56,9 @@ import de.tum.cit.aet.artemis.buildagent.service.runner.BuildJobRunnerResult;
 import de.tum.cit.aet.artemis.buildagent.service.runner.BuildRunnerType;
 import de.tum.cit.aet.artemis.buildagent.service.runner.PreparedBuildJob;
 import de.tum.cit.aet.artemis.core.exception.EntityNotFoundException;
+import de.tum.cit.aet.artemis.core.service.distributed.local.LocalDataProviderService;
 import de.tum.cit.aet.artemis.localci.exception.LocalCIException;
+import de.tum.cit.aet.artemis.localci.service.DistributedDataAccessService;
 import de.tum.cit.aet.artemis.localvc.service.LocalVCRepositoryUri;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingLanguage;
 import de.tum.cit.aet.artemis.programming.domain.Repository;
@@ -71,7 +76,9 @@ class BuildJobExecutionServiceTest {
 
     private final BuildLogsMap logs = mock(BuildLogsMap.class);
 
-    private final BuildJobExecutionService service = new BuildJobExecutionService(git, runner, logs);
+    private final DistributedDataAccessService distributedDataAccessService = new DistributedDataAccessService(Optional.of(new LocalDataProviderService()));
+
+    private final BuildJobExecutionService service = new BuildJobExecutionService(git, runner, logs, distributedDataAccessService);
 
     private final ZonedDateTime completedAt = ZonedDateTime.parse("2026-08-01T12:00:00Z");
 
@@ -191,6 +198,27 @@ class BuildJobExecutionServiceTest {
     @ValueSource(strings = { "12345671700000000000", "hyperion-sync-7", "job", "build_job-1" })
     void buildJobIdOfTheUsualFormatIsAccepted(String id) {
         assertThatCode(() -> BuildJobExecutionService.validateBuildJobId(id)).doesNotThrowAnyException();
+    }
+
+    @Test
+    void handsTheMeasuredDownloadsToTheNodeThatProcessesTheResult() throws Exception {
+        var downloads = new BuildDownloadsDTO(178_000_000L, List.of(new DownloadGroupDTO("GRADLE_DISTRIBUTION", 1, List.of("Gradle 9.8.1"))));
+        when(runner.execute(any(), any())).thenReturn(new BuildJobRunnerResult(new ByteArrayInputStream(archive(Map.of())), 0, completedAt, () -> {
+        }, downloads));
+
+        service.runBuildJob(buildJob(RepositoryType.TEMPLATE, false, uri("course-solution"), new String[0]));
+
+        assertThat(distributedDataAccessService.getDistributedBuildDownloads().get("job:0")).isEqualTo(downloads);
+    }
+
+    @Test
+    void publishesNothingWhenTheRunnerMeasuredNothing() throws Exception {
+        when(runner.execute(any(), any())).thenReturn(new BuildJobRunnerResult(new ByteArrayInputStream(archive(Map.of())), 0, completedAt, () -> {
+        }));
+
+        service.runBuildJob(buildJob(RepositoryType.USER, false, uri("course-student"), new String[0]));
+
+        assertThat(distributedDataAccessService.getDistributedBuildDownloads().get("job:0")).isNull();
     }
 
     @ParameterizedTest

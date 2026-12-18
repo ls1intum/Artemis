@@ -54,9 +54,12 @@ import com.github.dockerjava.api.command.InspectExecResponse;
 import com.github.dockerjava.api.exception.ConflictException;
 import com.github.dockerjava.api.exception.NotFoundException;
 import com.github.dockerjava.api.exception.NotModifiedException;
+import com.github.dockerjava.api.model.ChangeLog;
 import com.github.dockerjava.api.model.Container;
 import com.github.dockerjava.api.model.Frame;
 import com.github.dockerjava.api.model.HostConfig;
+import com.github.dockerjava.api.model.StatisticNetworksConfig;
+import com.github.dockerjava.api.model.Statistics;
 
 import de.tum.cit.aet.artemis.buildagent.BuildAgentConfiguration;
 import de.tum.cit.aet.artemis.buildagent.dto.BuildLogDTO;
@@ -127,6 +130,13 @@ public class BuildJobContainerService implements EnvironmentAware {
      * mechanism fails.
      */
     private static final int DOCKER_BUILD_SCRIPT_TIMEOUT_MINUTES = 20;
+
+    private static final int NETWORK_STATISTICS_TIMEOUT_SECONDS = 5;
+
+    /**
+     * The kind that Docker reports for an entry that the container added to its image (0 is a changed and 2 a deleted entry).
+     */
+    private static final int ADDED_FILE_SYSTEM_ENTRY = 1;
 
     /**
      * Subdirectory within the container's working directory where repositories are placed during build setup.
@@ -345,6 +355,67 @@ public class BuildJobContainerService implements EnvironmentAware {
         // The call blocks until the script finishes, so it is safe to extract results after it returns.
         // forceRoot=false: the build script runs as the container's default user (not root) for security.
         return executeDockerCommand(containerId, buildJobId, false, DOCKER_BUILD_SCRIPT_TIMEOUT_MINUTES, "bash", LOCAL_CI_DOCKER_CONTAINER_WORKING_DIRECTORY + "/script.sh");
+    }
+
+    /**
+     * Reads how many bytes the container has received over the network since it was created. The agent clones the repositories and pulls the image itself, so the
+     * container only receives what its own build script downloads, for example a Gradle distribution or packages that the image does not contain.
+     * <p>
+     * The counters disappear with the container, so this has to be called before the container is stopped.
+     *
+     * @param containerId the id of the container that is still running
+     * @return the received bytes summed over all network interfaces of the container, or empty if Docker does not report network statistics for the container
+     */
+    public Optional<Long> readNetworkBytesReceived(String containerId) {
+        DockerClient dockerClient = buildAgentConfiguration.getDockerClient();
+        AtomicReference<Statistics> statistics = new AtomicReference<>();
+        try (var statsCommand = dockerClient.statsCmd(containerId).withNoStream(true)) {
+            var callback = statsCommand.exec(new ResultCallback.Adapter<Statistics>() {
+
+                @Override
+                public void onNext(Statistics item) {
+                    statistics.set(item);
+                }
+            });
+            if (!callback.awaitCompletion(NETWORK_STATISTICS_TIMEOUT_SECONDS, TimeUnit.SECONDS)) {
+                log.debug("Docker did not report network statistics for container {} in time", containerId);
+                return Optional.empty();
+            }
+        }
+        catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            return Optional.empty();
+        }
+        catch (Exception e) {
+            // This is a warning for instructors only, so a failure to measure must never fail the build.
+            log.debug("Could not read the network statistics of container {}", containerId, e);
+            return Optional.empty();
+        }
+        Statistics result = statistics.get();
+        if (result == null || result.getNetworks() == null) {
+            return Optional.empty();
+        }
+        return Optional.of(result.getNetworks().values().stream().map(StatisticNetworksConfig::getRxBytes).filter(Objects::nonNull).mapToLong(Long::longValue).sum());
+    }
+
+    /**
+     * Lists the files and directories that the container added to the file system of its image, for example what the build script downloaded. Changed and deleted
+     * entries are left out.
+     *
+     * @param containerId the id of the container that is still running
+     * @return the paths of the added entries, empty if Docker cannot tell
+     */
+    public List<String> readAddedPaths(String containerId) {
+        DockerClient dockerClient = buildAgentConfiguration.getDockerClient();
+        try (var diffCommand = dockerClient.containerDiffCmd(containerId)) {
+            return diffCommand.exec().stream().filter(change -> change.getKind() != null && change.getKind() == ADDED_FILE_SYSTEM_ENTRY).map(ChangeLog::getPath)
+                    .filter(Objects::nonNull).toList();
+        }
+        catch (Exception e) {
+            // This only helps instructors to understand a download, so a failure to list must never fail the build.
+            log.debug("Could not list the file system changes of container {}", containerId, e);
+            return List.of();
+        }
     }
 
     /**

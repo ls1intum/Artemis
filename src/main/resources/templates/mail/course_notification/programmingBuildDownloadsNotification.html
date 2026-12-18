@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<th:block th:fragment="head">
+    <head>
+        <title th:text="#{email.courseNotification.programmingBuildDownloadsNotification.title}">Build downloads dependencies</title>
+        <th:block th:replace="~{mail/notification/fragments :: headMetaDataAndIconLink}"/>
+        <th:block th:replace="~{mail/notification/fragments :: css}"/>
+    </head>
+</th:block>
+<body>
+<th:block th:replace="~{mail/notification/fragments :: header}"/>
+<!-- Message Body Start -->
+<div id="message-body">
+    <th:block>
+        <span th:text="#{email.greetings}">Dear </span>
+        <span class="bold-text" th:text="${recipient.getName()}">fullName</span>
+        <br>
+    </th:block>
+    <div class="notification-content">
+        <p th:text="#{email.courseNotification.programmingBuildDownloadsNotification.text(
+            ${parameters['exerciseTitle']},
+            ${parameters['courseTitle']},
+            ${parameters['downloadDetails']},
+            ${parameters['dockerImage']}
+            )}">The build downloads dependencies that the Docker image does not contain.
+        </p>
+
+        <p th:text="#{email.courseNotification.programmingBuildDownloadsNotification.impact(${parameters['downloadedMegabytes']})}">Every student build repeats this download.</p>
+
+        <p class="bold-text" th:text="#{email.courseNotification.programmingBuildDownloadsNotification.remedyTitle}">What to change</p>
+
+        <ul>
+            <th:block th:if="${parameters['downloadKinds']}">
+                <li th:each="kind : ${#strings.listSplit(parameters['downloadKinds'], ',')}"
+                    th:text="#{${'email.courseNotification.programmingBuildDownloadsNotification.remedy.' + kind}}">Use what the image contains.</li>
+            </th:block>
+            <th:block th:unless="${parameters['downloadKinds']}">
+                <li th:text="#{email.courseNotification.programmingBuildDownloadsNotification.remedy.UNKNOWN}">Move what the build downloads into the Docker image.</li>
+            </th:block>
+        </ul>
+
+        <p>
+            <a href="https://docs.artemis.tum.de/instructor/exercises/programming-exercise/write-code-and-tests#avoid-downloads-during-the-build"
+               th:text="#{email.courseNotification.programmingBuildDownloadsNotification.documentation}">Documentation</a>
+        </p>
+
+        <th:block th:replace="~{mail/notification/fragments :: openInArtemisButton}"/>
+    </div>
+    <th:block th:replace="~{mail/notification/fragments :: farewell}"/>
+</div>
+<!-- Message Body End -->
+<th:block>
+    <footer>
+        <span th:text="#{email.notification.aux.footer}"/>
+        <a th:href="@{|${serverUrl}/courses/${courseId}/settings|}">
+            <span th:text="#{email.notification.aux.footer.link}"/>
+        </a>
+    </footer>
+</th:block>
+</body>
+</html>

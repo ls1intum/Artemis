@@ -1,5 +1,12 @@
-@if (warning(); as warning) {
-    <span [tumAetUiTooltip]="warning | artemisTranslate" [attr.aria-label]="warning | artemisTranslate" role="img" tabindex="0">
+@let downloads = buildDownloads();
+@if (warning() || downloads) {
+    <span
+        [tumAetUiTooltip]="tooltipContent"
+        [attr.aria-label]="warning() ?? downloads?.messageKey | artemisTranslate: downloads?.messageParams"
+        role="img"
+        tabindex="0"
+        data-testid="programming-build-warning"
+    >
         <fa-icon
             [attr.id]="participationType() === ProgrammingExerciseParticipationType.TEMPLATE ? 'instructor-status-template' : 'instructor-status-solution'"
             [icon]="faExclamationTriangle"
@@ -7,3 +14,14 @@
         />
     </span>
 }
+<ng-template #tooltipContent>
+    @if (warning(); as resultWarning) {
+        <div [jhiTranslate]="resultWarning"></div>
+    }
+    @if (downloads; as buildDownloadsWarning) {
+        <div [jhiTranslate]="buildDownloadsWarning.messageKey" [translateValues]="buildDownloadsWarning.messageParams"></div>
+        @for (remedyKey of buildDownloadsWarning.remedyKeys; track remedyKey) {
+            <div [jhiTranslate]="remedyKey"></div>
+        }
+    }
+</ng-template>

@@ -238,6 +238,36 @@ class CourseNotificationEmailIntegrationTest extends AbstractSpringIntegrationIn
         assertThat(body).contains("Algorithmen II");
     }
 
+    // -- Programming build downloads notification --
+
+    @Test
+    void programmingBuildDownloadsNotification_shouldNameTheDownloadsAndTheRemedyForEachKindInEnglish() throws Exception {
+        var params = Map.of("exerciseTitle", (Object) "Merge Sort", "courseTitle", "Algorithms II", "dockerImage", "ls1tum/artemis-maven-template:java25-3", "downloadedMegabytes",
+                "178", "downloadKinds", "GRADLE_DISTRIBUTION,GRADLE_DEPENDENCY", "downloadDetails", "Gradle 9.8.1; de.tum.cit.ase:ares:2.2.2 (+27)");
+
+        sendCourseNotificationEmail("programmingBuildDownloadsNotification", params, "en");
+
+        String body = getDeliveredEmailBody();
+        assertThat(body).contains("Merge Sort").contains("Algorithms II").contains("ls1tum/artemis-maven-template:java25-3");
+        assertThat(body).contains("Gradle 9.8.1; de.tum.cit.ase:ares:2.2.2 (+27)").contains("about 178 MB");
+        assertThat(body).contains("gradle-wrapper.properties").contains("Gradle libraries");
+        assertThat(body).doesNotContain("pip install").doesNotContain("Artemis could not tell");
+        assertThat(body).contains("write-code-and-tests#avoid-downloads-during-the-build");
+    }
+
+    @Test
+    void programmingBuildDownloadsNotification_shouldSayItCouldNotTellWhatWasDownloadedInGerman() throws Exception {
+        recipient.setLangKey("de");
+        var params = Map.of("exerciseTitle", (Object) "Mergesort", "courseTitle", "Algorithmen II", "dockerImage", "ls1tum/artemis-maven-template:java25-3", "downloadedMegabytes",
+                "178", "downloadDetails", "178 MB");
+
+        sendCourseNotificationEmail("programmingBuildDownloadsNotification", params, "de");
+
+        String body = getDeliveredEmailBody();
+        assertThat(body).contains("Mergesort").contains("Algorithmen II").contains("Studierenden");
+        assertThat(body).contains("Artemis konnte nicht feststellen");
+    }
+
     // -- New mention notification --
 
     @Test

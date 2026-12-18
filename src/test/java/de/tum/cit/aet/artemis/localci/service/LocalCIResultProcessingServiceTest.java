@@ -149,6 +149,9 @@ class LocalCIResultProcessingServiceTest {
     @Mock
     private BuildResult buildResult;
 
+    @Mock
+    private BuildDownloadWarningService buildDownloadWarningService;
+
     private LocalCIResultProcessingService resultProcessingService;
 
     private ProgrammingExercise exercise;
@@ -159,7 +162,8 @@ class LocalCIResultProcessingServiceTest {
     void setUp() throws InterruptedException {
         resultProcessingService = new LocalCIResultProcessingService(programmingExerciseGradingService, programmingMessagingService, buildJobRepository,
                 programmingExerciseRepository, participationRepository, programmingTriggerService, buildLogEntryService, programmingExerciseBuildStatisticsRepository,
-                distributedDataAccessService, programmingSubmissionMessagingService, Optional.of(localCIQueueWebsocketService), programmingExerciseDeletionService);
+                distributedDataAccessService, programmingSubmissionMessagingService, Optional.of(localCIQueueWebsocketService), programmingExerciseDeletionService,
+                buildDownloadWarningService);
         // The production executor hands the work to a pool thread, which would make every assertion below a race. This one
         // runs the same task on the calling thread, so the test observes the finished work rather than polling for it.
         ReflectionTestUtils.setField(resultProcessingService, "resultProcessingExecutor", inlineExecutor());
@@ -601,7 +605,7 @@ class LocalCIResultProcessingServiceTest {
         var lifecycle = new ProgrammingExerciseDeletionService(null, null, null, Optional.empty(), null, null, null, Optional.empty(), new LocalDataProviderService());
         var service = new LocalCIResultProcessingService(programmingExerciseGradingService, programmingMessagingService, buildJobRepository, programmingExerciseRepository,
                 participationRepository, programmingTriggerService, buildLogEntryService, programmingExerciseBuildStatisticsRepository, distributedDataAccessService,
-                programmingSubmissionMessagingService, Optional.of(localCIQueueWebsocketService), lifecycle);
+                programmingSubmissionMessagingService, Optional.of(localCIQueueWebsocketService), lifecycle, buildDownloadWarningService);
         var executor = new ThreadPoolExecutor(2, 2, 0L, TimeUnit.MILLISECONDS, new LinkedBlockingQueue<>());
         ReflectionTestUtils.setField(service, "resultProcessingExecutor", executor);
         withParticipation();

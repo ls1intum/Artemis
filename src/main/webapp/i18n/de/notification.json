@@ -275,6 +275,11 @@
                 "content": "{{postMarkdownContent}}",
                 "settingsTitle": "Neuer Plagiatsfall"
             },
+            "programmingBuildDownloadsNotification": {
+                "title": "Build lädt Abhängigkeiten herunter",
+                "content": "Der Build von {{exerciseTitle}} lädt {{downloadDetails}} herunter, was das Docker-Image {{dockerImage}} nicht enthält. Jeder Build von Studierenden wiederholt diesen Download. Prüfe die im Test-Repository festgelegten Versionen.",
+                "settingsTitle": "Warnung bei Downloads im Build"
+            },
             "programmingBuildRunUpdateNotification": {
                 "title": "Build Update",
                 "content": "Es gibt ein neues Update in einem Build in {{exerciseTitle}}.",
