@@ -346,8 +346,9 @@ public class SandboxActivationService {
             TestRepositoryCheckout.writeAresVersion(root, frameworkVersion);
         }
         catch (TestRepositoryCheckout.SourceTooLargeException e) {
-            throw new BadRequestAlertException("The framework version cannot be changed automatically, because the build file " + e.path()
-                    + " would become larger than 1 MiB, which is not read.", ENTITY_NAME, "sandboxSourceTooLarge");
+            throw new BadRequestAlertException(
+                    "The framework version cannot be changed automatically, because the build file " + e.path() + " would become larger than 1 MiB, which is not read.",
+                    ENTITY_NAME, "sandboxSourceTooLarge");
         }
     }
 
