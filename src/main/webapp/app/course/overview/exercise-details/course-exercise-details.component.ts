@@ -222,8 +222,21 @@ export class CourseExerciseDetailsComponent implements OnInit, OnDestroy {
     private readonly _resultWithComplaint = signal<Result | undefined>(undefined);
     readonly resultWithComplaint = this._resultWithComplaint.asReadonly();
 
-    private readonly _latestRatedResult = signal<Result | undefined>(undefined);
-    readonly latestRatedResult = this._latestRatedResult.asReadonly();
+    /** Derived from the graded submissions, so that the details panel also offers the rating and the complaint for an assessment arriving over the websocket. */
+    readonly latestRatedResult = computed(() =>
+        getAllResultsOfAllSubmissions(this.gradedStudentParticipation()?.submissions)
+            .filter((result: Result) => result.rated)
+            .sort(this.resultSortFunction)
+            .last(),
+    );
+
+    /** The assessment the student can rate. Unlike a complaint, a rating does not need a rated result: the assessment of a late submission has none. */
+    readonly latestTutorAssessment = computed(() =>
+        getAllResultsOfAllSubmissions(this.gradedStudentParticipation()?.submissions)
+            .filter((result: Result) => !!result.completionDate && (result.assessmentType === AssessmentType.MANUAL || result.assessmentType === AssessmentType.SEMI_AUTOMATIC))
+            .sort(this.resultSortFunction)
+            .last(),
+    );
 
     private readonly _complaint = signal<Complaint | undefined>(undefined);
     readonly complaint = this._complaint.asReadonly();
@@ -404,7 +417,7 @@ export class CourseExerciseDetailsComponent implements OnInit, OnDestroy {
             // Re-evaluated now that the participations are known: before the response the routed id could not be
             // matched to one of them yet.
             this.syncModeWithRoutedParticipation();
-            this.loadComplaintAndLatestRatedResult();
+            this.loadComplaint();
         });
     }
 
@@ -655,6 +668,8 @@ export class CourseExerciseDetailsComponent implements OnInit, OnDestroy {
      * so each of the two facts is stated once on the page rather than twice.
      */
     readonly titleBarShowsPills = signal(false);
+    /** The result selected in the history dropdown of the title bar or the panel; both show the information of this result. */
+    readonly displayedHistoryResult = signal<Result | undefined>(undefined);
 
     /** Handed to the header. Navigates directly, for the same reason the flag above is derived here. */
     readonly continueToLatest = (): void => {
@@ -804,9 +819,9 @@ export class CourseExerciseDetailsComponent implements OnInit, OnDestroy {
     }
 
     /**
-     * Loads and stores the complaint if any exists. Furthermore, loads the latest rated result and stores it.
+     * Loads and stores the complaint if any exists.
      */
-    loadComplaintAndLatestRatedResult(): void {
+    loadComplaint(): void {
         const graded = this.gradedStudentParticipation();
         const sorted = this._sortedHistoryResults();
         if (!graded?.submissions?.[0] || !sorted?.length) {
@@ -823,18 +838,6 @@ export class CourseExerciseDetailsComponent implements OnInit, OnDestroy {
                 this.onError(err.message);
             },
         });
-
-        if (this.exercise!.type === ExerciseType.MODELING || this.exercise!.type === ExerciseType.TEXT) {
-            return;
-        }
-
-        const ratedResults = getAllResultsOfAllSubmissions(graded?.submissions)
-            ?.filter((result: Result) => result.rated)
-            .sort(this.resultSortFunction);
-        if (ratedResults) {
-            const latestResult = ratedResults.last();
-            this._latestRatedResult.set(latestResult);
-        }
     }
 
     /**

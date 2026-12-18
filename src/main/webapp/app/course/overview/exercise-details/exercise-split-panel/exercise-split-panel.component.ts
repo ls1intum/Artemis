@@ -1,4 +1,4 @@
-import { Component, computed, effect, inject, input, output, signal, untracked } from '@angular/core';
+import { Component, computed, effect, inject, input, model, output, signal, untracked } from '@angular/core';
 import { ActivatedRoute, ChildrenOutletContexts, Router, RouterLink, RouterOutlet } from '@angular/router';
 import { Exercise, ExerciseType, getIcon } from 'app/exercise/shared/entities/exercise/exercise.model';
 import { ProgrammingExercise } from 'app/programming/shared/entities/programming-exercise.model';
@@ -127,6 +127,10 @@ export class ExerciseSplitPanelComponent {
     readonly practiceParticipation = input<StudentParticipation>();
     readonly plagiarismCaseInfo = input<PlagiarismCaseInfo>();
     readonly latestRatedResult = input<Result>();
+    /** The result selected in the history dropdown, shared with the information boxes of the title bar. */
+    readonly displayedResult = model<Result | undefined>(undefined);
+    /** The assessment the rating is for, which is not rated itself for a late submission. */
+    readonly latestTutorAssessment = input<Result>();
     readonly resultWithComplaint = input<Result>();
     readonly allowComplaintsForAutomaticAssessments = input<boolean>(false);
     readonly exampleSolutionInfo = input<ExampleSolutionInfo>();
@@ -223,26 +227,38 @@ export class ExerciseSplitPanelComponent {
         return type === ExerciseType.TEXT || type === ExerciseType.MODELING || type === ExerciseType.FILE_UPLOAD || type === ExerciseType.QUIZ || this.showCodeEditor();
     });
 
+    /** The modeling editor still renders the rating and the complaint itself; for every other assessed type they live in the details. */
+    private readonly detailsOfferAssessmentResponses = computed(() => {
+        const type = this.exercise().type;
+        return type === ExerciseType.PROGRAMMING || type === ExerciseType.TEXT || type === ExerciseType.FILE_UPLOAD;
+    });
+
     readonly showComplaintView = computed(() => {
-        const exercise = this.exercise();
-        const result = this.latestRatedResult();
+        const result = this.resultToComplainAbout();
         return (
-            exercise.type === ExerciseType.PROGRAMMING &&
+            this.detailsOfferAssessmentResponses() &&
             !!this.gradedStudentParticipation() &&
             !!result &&
             (result.assessmentType === AssessmentType.MANUAL || result.assessmentType === AssessmentType.SEMI_AUTOMATIC || this.allowComplaintsForAutomaticAssessments())
         );
     });
 
-    readonly showRating = computed(() => {
-        const result = this.latestRatedResult();
-        return (
-            this.exercise().type === ExerciseType.PROGRAMMING &&
-            !!this.gradedStudentParticipation() &&
-            !!result &&
-            (result.assessmentType === AssessmentType.MANUAL || result.assessmentType === AssessmentType.SEMI_AUTOMATIC)
-        );
+    /** The finished tutor assessment the student reads, which is an earlier one than the latest if an earlier submission is open. */
+    private readonly displayedAssessment = computed(() => {
+        const displayed = this._submissionComponent()?.displayedResult?.();
+        const isTutorAssessment = displayed?.assessmentType === AssessmentType.MANUAL || displayed?.assessmentType === AssessmentType.SEMI_AUTOMATIC;
+        return isTutorAssessment && displayed?.completionDate ? displayed : undefined;
     });
+
+    readonly assessmentToRate = computed(() => this.displayedAssessment() ?? this.latestTutorAssessment());
+
+    /** Unlike a rating, a complaint needs a rated result. */
+    readonly resultToComplainAbout = computed(() => {
+        const displayed = this.displayedAssessment();
+        return displayed?.rated ? displayed : (this.resultWithComplaint() ?? this.latestRatedResult());
+    });
+
+    readonly showRating = computed(() => this.detailsOfferAssessmentResponses() && !!this.gradedStudentParticipation() && !!this.assessmentToRate());
 
     constructor() {
         // Keep _quizBatchStarted / _quizEnded in sync with the exercise input.
