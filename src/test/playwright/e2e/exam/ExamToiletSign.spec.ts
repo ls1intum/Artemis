@@ -128,8 +128,9 @@ async function expectToiletSignLayout(page: Page, viewport: { width: number; hei
  * is recorded as a manual check in the plan's verification section.
  */
 test.describe('Exam toilet signs', { tag: '@multi-node' }, () => {
-    // Every test uploads the same rooms and changes the deployment-wide feature toggle, so one test at a time keeps the
-    // upload from replacing a room under another test and the toggle from leaking into it.
+    // Every test uploads the same rooms and switches the deployment-wide feature toggle on, so one test at a time keeps
+    // the upload from replacing a room under another test. The toggle is left on after a test, because the projector
+    // views suite can run at the same time in another project and needs it on.
     test.describe.configure({ mode: 'serial', timeout: 180_000 });
 
     let exam: Exam;
@@ -171,9 +172,8 @@ test.describe('Exam toilet signs', { tag: '@multi-node' }, () => {
         expect(distributed.status()).toBe(200);
     });
 
-    test.afterEach('Switch exam supervision off and delete the exam', async ({ login, page, examAPIRequests }) => {
+    test.afterEach('Delete the exam', async ({ login, examAPIRequests }) => {
         await login(admin);
-        await setExamSupervision(page, false);
         await examAPIRequests.deleteExam(exam);
     });
 

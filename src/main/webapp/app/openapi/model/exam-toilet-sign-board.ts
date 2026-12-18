@@ -12,6 +12,7 @@ import type { ExamToiletSignGroup } from './exam-toilet-sign-group';
 
 export interface ExamToiletSignBoard {
     examId: number;
+    generation?: number;
     revision?: number;
     groups: Array<ExamToiletSignGroup>;
 }

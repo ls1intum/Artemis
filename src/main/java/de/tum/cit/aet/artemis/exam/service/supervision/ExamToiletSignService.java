@@ -8,10 +8,10 @@ import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.function.LongConsumer;
 import java.util.function.UnaryOperator;
 import java.util.stream.Stream;
 
-import org.jspecify.annotations.Nullable;
 import org.springframework.context.annotation.Conditional;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Service;
@@ -39,7 +39,8 @@ import de.tum.cit.aet.artemis.exam.repository.ExamRoomRepository;
  * the lock of its group: only that room may free them again, unless an editor releases the lock. Closing applies to the whole group.
  * <p>
  * The signs live in distributed memory shared by all server nodes and expire twelve hours after the last change, so they last one exam
- * day and need no database table. Every change runs under a cluster-wide lock of the exam, so two rooms that set the toilets to occupied
+ * day and need no database table. A board created after an expiry or a restart starts a new generation, so clients replace the board
+ * they show although its revision counts from zero again. Every change runs under a cluster-wide lock of the exam, so two rooms that set the toilets to occupied
  * at the same moment cannot both get them. After a change the whole board goes out over the websocket.
  */
 @Conditional(ExamEnabled.class)
@@ -76,15 +77,6 @@ public class ExamToiletSignService {
     }
 
     /**
-     * The result of releasing the lock of a group.
-     *
-     * @param board                    the board after the release
-     * @param releasedLockHolderRoomId the room that held the lock, or {@code null} if the toilets were not occupied
-     */
-    public record LockRelease(ExamToiletSignBoardDTO board, @Nullable Long releasedLockHolderRoomId) {
-    }
-
-    /**
      * Gets the toilet signs of all rooms of an exam.
      *
      * @param examId the id of the exam
@@ -106,20 +98,29 @@ public class ExamToiletSignService {
      * @throws ConflictException       if another room holds the lock, or the toilets are closed and the room sets them to occupied
      */
     public ExamToiletSignBoardDTO setStatus(long examId, long roomId, ToiletSignStatus status) {
-        return change(examId, roomId, groups -> replaceGroupOf(groups, roomId, group -> withStatus(group, roomId, status))).board();
+        return change(examId, roomId, groups -> replaceGroupOf(groups, roomId, group -> withStatus(group, roomId, status)));
     }
 
     /**
      * Frees the toilets of a group whose lock a room forgot to release.
+     * <p>
+     * {@code beforeRelease} runs with the room that holds the lock before the release is stored, so a failure in it, such as a failed audit
+     * write, leaves the lock in place and the release can be repeated.
      *
-     * @param examId the id of the exam
-     * @param roomId the id of any room of the group, which has to be assigned to the exam
-     * @return the board after the release and the room that held the lock
+     * @param examId        the id of the exam
+     * @param roomId        the id of any room of the group, which has to be assigned to the exam
+     * @param beforeRelease called with the room that holds the lock, only if the toilets are occupied
+     * @return the board after the release
      * @throws EntityNotFoundException if the room is not assigned to the exam
      */
-    public LockRelease releaseLock(long examId, long roomId) {
-        Change change = change(examId, roomId, groups -> replaceGroupOf(groups, roomId, group -> group.status() == ToiletSignStatus.OCCUPIED ? free(group.roomIds()) : group));
-        return new LockRelease(change.board(), groupOf(change.before(), roomId).lockHolderRoomId());
+    public ExamToiletSignBoardDTO releaseLock(long examId, long roomId, LongConsumer beforeRelease) {
+        return change(examId, roomId, groups -> replaceGroupOf(groups, roomId, group -> {
+            if (group.status() != ToiletSignStatus.OCCUPIED) {
+                return group;
+            }
+            beforeRelease.accept(group.lockHolderRoomId());
+            return free(group.roomIds());
+        }));
     }
 
     /**
@@ -135,13 +136,10 @@ public class ExamToiletSignService {
      */
     public ExamToiletSignBoardDTO syncRooms(long examId, long roomId, List<Long> syncedRoomIds) {
         List<Long> selected = Stream.concat(Stream.of(roomId), syncedRoomIds.stream()).distinct().sorted().toList();
-        return change(examId, roomId, groups -> regroup(groups, selected)).board();
+        return change(examId, roomId, groups -> regroup(groups, selected));
     }
 
-    private record Change(List<ToiletSignGroup> before, ExamToiletSignBoardDTO board) {
-    }
-
-    private Change change(long examId, long roomId, UnaryOperator<List<ToiletSignGroup>> rule) {
+    private ExamToiletSignBoardDTO change(long examId, long roomId, UnaryOperator<List<ToiletSignGroup>> rule) {
         List<Long> roomIds = roomIdsOf(examId);
         if (!roomIds.contains(roomId)) {
             throw new EntityNotFoundException("ExamRoom", roomId);
@@ -160,7 +158,7 @@ public class ExamToiletSignService {
             after = rule.apply(before);
             changed = !after.equals(before);
             if (changed) {
-                board = new ToiletSignBoard(examId, board.revision() + 1, after.stream().filter(group -> !isDefault(group)).toList());
+                board = new ToiletSignBoard(examId, board.generation(), board.revision() + 1, after.stream().filter(group -> !isDefault(group)).toList());
                 // put, not replace, because only put renews the time to live
                 boards.put(examId, board, BOARD_TIME_TO_LIVE);
             }
@@ -172,12 +170,20 @@ public class ExamToiletSignService {
         if (changed) {
             websocketMessagingService.sendMessage(EXAM_SUPERVISION_TOILET_SIGNS.at(examId), boardDTO);
         }
-        return new Change(before, boardDTO);
+        return boardDTO;
     }
 
+    /**
+     * Gets the stored board, or stores a new one. The new board is stored right away so that every node and every read sees the same generation.
+     */
     private ToiletSignBoard currentBoard(long examId) {
         ToiletSignBoard board = boards.get(examId);
-        return board != null ? board : new ToiletSignBoard(examId, 0, List.of());
+        if (board != null) {
+            return board;
+        }
+        ToiletSignBoard created = new ToiletSignBoard(examId, System.currentTimeMillis(), 0, List.of());
+        ToiletSignBoard stored = boards.putIfAbsent(examId, created, BOARD_TIME_TO_LIVE);
+        return stored != null ? stored : created;
     }
 
     private List<Long> roomIdsOf(long examId) {
@@ -249,10 +255,6 @@ public class ExamToiletSignService {
         return groups.stream().map(group -> group.roomIds().contains(roomId) ? change.apply(group) : group).toList();
     }
 
-    private static ToiletSignGroup groupOf(List<ToiletSignGroup> groups, long roomId) {
-        return groups.stream().filter(group -> group.roomIds().contains(roomId)).findFirst().orElseThrow();
-    }
-
     private static ToiletSignGroup free(List<Long> roomIds) {
         return new ToiletSignGroup(roomIds, ToiletSignStatus.FREE, null);
     }
@@ -262,6 +264,6 @@ public class ExamToiletSignService {
     }
 
     private static ExamToiletSignBoardDTO toDTO(ToiletSignBoard board, List<ToiletSignGroup> groups) {
-        return new ExamToiletSignBoardDTO(board.examId(), board.revision(), groups.stream().map(ExamToiletSignGroupDTO::from).toList());
+        return new ExamToiletSignBoardDTO(board.examId(), board.generation(), board.revision(), groups.stream().map(ExamToiletSignGroupDTO::from).toList());
     }
 }

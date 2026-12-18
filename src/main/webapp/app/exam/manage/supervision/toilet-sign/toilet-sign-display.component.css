@@ -17,14 +17,15 @@
     color: var(--tumaet-ui-text-color);
 }
 
+/* The header grows past the mockup height when a large group needs more rows of room chips, so no chip is clipped. */
 .toilet-sign-header {
     display: flex;
     flex: none;
     align-items: center;
     justify-content: space-between;
     box-sizing: border-box;
-    height: 10.37vh;
-    padding: 0 3.75vw;
+    min-height: 10.37vh;
+    padding: 1.111vh 3.75vw;
     gap: 1.667vw;
     border-bottom: 1px solid var(--tumaet-ui-border-color);
     background: var(--tumaet-ui-hover-background);

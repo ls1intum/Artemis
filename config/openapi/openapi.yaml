@@ -7398,6 +7398,7 @@ components:
       type: object
       properties:
         examId: {type: integer, format: int64}
+        generation: {type: integer, format: int64}
         revision: {type: integer, format: int64}
         groups:
           type: array

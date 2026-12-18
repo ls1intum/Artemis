@@ -8,7 +8,7 @@
  * them testable without a websocket, a router or a rendering.
  *
  * Board order is server order and is preserved everywhere. Nothing is sorted or regrouped, and the `roomIds` of
- * a group are never mutated — every returned array is a new one.
+ * a group are never mutated; every returned array is a new one.
  */
 
 import type { ExamToiletSignBoard } from 'app/openapi/model/exam-toilet-sign-board';
@@ -33,10 +33,20 @@ export function isLockedByOtherRoom(group: ExamToiletSignGroup | undefined, room
     return group?.status === 'OCCUPIED' && group.lockHolderRoomId !== undefined && group.lockHolderRoomId !== roomId;
 }
 
-/** Whether `incoming` may replace the shown board: it may unless it is older. A missing revision counts as 0. */
+/**
+ * Whether `incoming` may replace the shown board: it may unless it is older.
+ *
+ * The generation comes first: a board created after an expiry or a server restart counts its revision from zero again,
+ * but it is still the newer board. Within one generation the revision decides. A missing value counts as 0.
+ */
 export function shouldAcceptBoard(current: ExamToiletSignBoard | undefined, incoming: ExamToiletSignBoard): boolean {
     if (current === undefined) {
         return true;
+    }
+    const incomingGeneration = incoming.generation ?? 0;
+    const currentGeneration = current.generation ?? 0;
+    if (incomingGeneration !== currentGeneration) {
+        return incomingGeneration > currentGeneration;
     }
     return (incoming.revision ?? 0) >= (current.revision ?? 0);
 }
