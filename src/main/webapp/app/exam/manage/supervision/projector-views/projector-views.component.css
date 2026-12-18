@@ -11,10 +11,16 @@
     margin: 0;
 }
 
+/**
+ * The title bar is an inline-size container, so `cqi` is its width. Capping the row at it lets the select wrap below
+ * its label on a narrow screen instead of running past the edge, where the layout clips it.
+ */
 .projector-views-room {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     gap: 8px;
+    max-width: 100cqi;
 }
 
 .projector-views-room-label {
@@ -29,7 +35,8 @@
  * readable while the context loads and whenever the room labels are short.
  */
 .projector-views-room-select {
-    min-width: 18rem;
+    flex: 1 1 auto;
+    min-width: min(18rem, 100cqi);
     max-width: 24rem;
 }
 

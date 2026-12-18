@@ -392,14 +392,59 @@ describe('SeatingPlanWindowComponent', () => {
         expect(api.getSeatingPlan).toHaveBeenCalledTimes(2);
     });
 
-    it('should not refresh while offline', async () => {
+    it('should keep refreshing while offline so a refused access still replaces the plan', async () => {
         await createComponent();
         connectionState.next(new ConnectionState(false, true));
         fixture!.detectChanges();
+        api.getSeatingPlan.mockReturnValue(throwError(() => new HttpErrorResponse({ status: 403 })));
 
-        await vi.advanceTimersByTimeAsync(180_000);
+        await vi.advanceTimersByTimeAsync(15_250);
+        fixture!.detectChanges();
 
-        expect(api.getSeatingPlan).toHaveBeenCalledTimes(1);
+        expect(api.getSeatingPlan).toHaveBeenCalledTimes(2);
+        expect(text('seating-plan-error')).toContain('You no longer have access. Ask an instructor.');
+        expect(query('seating-plan-row')).toBeNull();
+    });
+
+    it('should keep the plan when the refetch after a reconnect fails with a server error', async () => {
+        await createComponent();
+        connectionState.next(new ConnectionState(false, true));
+        fixture!.detectChanges();
+        api.getSeatingPlan.mockReturnValue(throwError(() => new HttpErrorResponse({ status: 503 })));
+
+        connectionState.next(new ConnectionState(true, true));
+        fixture!.detectChanges();
+
+        expect(api.getSeatingPlan).toHaveBeenCalledTimes(2);
+        expect(query('seating-plan-error')).toBeNull();
+        expect(fixture!.debugElement.queryAll(By.css('[data-testid="seating-plan-row"]'))).toHaveLength(2);
+
+        api.getSeatingPlan.mockReturnValue(of(planOf(1)));
+        await vi.advanceTimersByTimeAsync(15_250);
+        fixture!.detectChanges();
+        expect(api.getSeatingPlan).toHaveBeenCalledTimes(3);
+        expect(fixture!.debugElement.queryAll(By.css('[data-testid="seating-plan-row"]'))).toHaveLength(1);
+    });
+
+    it('should ignore a refresh answer that arrives after the refetch of a reconnect', async () => {
+        await createComponent();
+        const refresh = new Subject<ExamSupervisionSeatingPlan>();
+        api.getSeatingPlan.mockReturnValue(refresh);
+        await vi.advanceTimersByTimeAsync(15_000);
+        expect(api.getSeatingPlan).toHaveBeenCalledTimes(2);
+
+        connectionState.next(new ConnectionState(false, true));
+        fixture!.detectChanges();
+        api.getSeatingPlan.mockReturnValue(of(planOf(1)));
+        connectionState.next(new ConnectionState(true, true));
+        fixture!.detectChanges();
+        expect(fixture!.debugElement.queryAll(By.css('[data-testid="seating-plan-row"]'))).toHaveLength(1);
+
+        refresh.error(new HttpErrorResponse({ status: 404 }));
+        fixture!.detectChanges();
+
+        expect(query('seating-plan-error')).toBeNull();
+        expect(fixture!.debugElement.queryAll(By.css('[data-testid="seating-plan-row"]'))).toHaveLength(1);
     });
 
     it('should not start another refresh while one is still running', async () => {

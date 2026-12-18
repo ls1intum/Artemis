@@ -98,7 +98,8 @@ export function isValidSeconds(value: number): boolean {
  *
  * The whole string has to be an unsigned integer: `Number.parseInt` would accept `12abc` as `12`, which would
  * turn a mistyped link into a working projector for a different id. Leading and trailing whitespace is tolerated
- * because it survives URL encoding unnoticed.
+ * because it survives URL encoding unnoticed. A value beyond the safe integer range is rejected, because it would
+ * be rounded to another id or become `Infinity`.
  *
  * @param value The raw route or query value
  * @returns The parsed positive integer, or `undefined` for anything else
@@ -112,7 +113,7 @@ export function toPositiveInteger(value: string | null | undefined): number | un
         return undefined;
     }
     const parsed = Number(trimmed);
-    return parsed > 0 ? parsed : undefined;
+    return Number.isSafeInteger(parsed) && parsed > 0 ? parsed : undefined;
 }
 
 /** Reads the identifier, defaulting an absent value to `NAME` and rejecting an unknown one. */

@@ -129,13 +129,13 @@ public interface ExamUserRepository extends ArtemisJpaRepository<ExamUser, Long>
     List<ExamSupervisionStudentLocationDTO> findSupervisionLocationsByExamId(@Param("examId") long examId);
 
     /**
-     * Gets the identifiers and the planned and actual room and seat of the students whose effective room of an exam has the given key, without loading the entities.
-     * A student sits in the actual room once both the actual room and the actual seat are set, and in the planned room otherwise. Room numbers are compared trimmed and
-     * lowercase, matching {@code ExamSupervisionService}.
+     * Gets the identifiers and the planned and actual room and seat of the students whose planned or actual room of an exam contains the given key, without loading the
+     * entities. The result is a superset of the students seated in that room: SQL trims only spaces, so the caller decides the effective room with the same rule as for
+     * the room counts.
      *
-     * @param examId  the exam to query for
-     * @param roomKey the trimmed, lowercased room number
-     * @return one location per student whose effective room has that key
+     * @param examId      the id of the exam to query for
+     * @param roomPattern the trimmed, lowercased room number between two {@code %}, with {@code \}, {@code %} and {@code _} escaped by a backslash
+     * @return one location per student whose planned or actual room matches the pattern
      */
     @Query("""
             SELECT new de.tum.cit.aet.artemis.exam.dto.supervision.ExamSupervisionStudentLocationDTO(
@@ -151,20 +151,9 @@ public interface ExamUserRepository extends ArtemisJpaRepository<ExamUser, Long>
             FROM ExamUser eu
                 JOIN eu.user u
             WHERE eu.exam.id = :examId
-                AND (
-                    (
-                        eu.actualRoom IS NOT NULL AND TRIM(eu.actualRoom) <> ''
-                        AND eu.actualSeat IS NOT NULL AND TRIM(eu.actualSeat) <> ''
-                        AND LOWER(TRIM(eu.actualRoom)) = :roomKey
-                    )
-                    OR (
-                        (eu.actualRoom IS NULL OR TRIM(eu.actualRoom) = ''
-                            OR eu.actualSeat IS NULL OR TRIM(eu.actualSeat) = '')
-                        AND LOWER(TRIM(eu.plannedRoom)) = :roomKey
-                    )
-                )
+                AND (LOWER(eu.actualRoom) LIKE :roomPattern ESCAPE '\\' OR LOWER(eu.plannedRoom) LIKE :roomPattern ESCAPE '\\')
             """)
-    List<ExamSupervisionStudentLocationDTO> findSupervisionLocationsByExamIdAndRoomKey(@Param("examId") long examId, @Param("roomKey") String roomKey);
+    List<ExamSupervisionStudentLocationDTO> findSupervisionLocationCandidatesByExamIdAndRoomPattern(@Param("examId") long examId, @Param("roomPattern") String roomPattern);
 
     List<ExamUser> findAllByUserId(long userId);
 

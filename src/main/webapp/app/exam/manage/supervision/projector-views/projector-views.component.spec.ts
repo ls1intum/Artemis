@@ -303,6 +303,35 @@ describe('ProjectorViewsComponent', () => {
         expect(card()!.identifier()).toBe('REGISTRATION_NUMBER');
     });
 
+    it('should keep the card and its choices when the refetch after a reconnect fails with a server error', () => {
+        createPage();
+        card()!.identifier.set('REGISTRATION_NUMBER');
+        api.getSupervisionContext.mockReturnValue(throwError(() => new HttpErrorResponse({ status: 503 })));
+
+        connectionState.next(new ConnectionState(false, true));
+        fixture!.detectChanges();
+        connectionState.next(new ConnectionState(true, true));
+        fixture!.detectChanges();
+
+        expect(api.getSupervisionContext).toHaveBeenCalledTimes(2);
+        expect(page().loadError()).toBeUndefined();
+        expect(card()!.room().id).toBe(7);
+        expect(card()!.identifier()).toBe('REGISTRATION_NUMBER');
+    });
+
+    it('should show the forbidden state when the refetch after a reconnect is refused', () => {
+        createPage();
+        api.getSupervisionContext.mockReturnValue(throwError(() => new HttpErrorResponse({ status: 403 })));
+
+        connectionState.next(new ConnectionState(false, true));
+        fixture!.detectChanges();
+        connectionState.next(new ConnectionState(true, true));
+        fixture!.detectChanges();
+
+        expect(page().loadError()).toBe('forbidden');
+        expect(card()).toBeUndefined();
+    });
+
     it('should refetch the context after a reconnect and keep the remembered room', () => {
         createPage();
 
@@ -379,22 +408,58 @@ describe('ProjectorViewsComponent', () => {
             expect(card()!.room().id).toBe(7);
         });
 
-        it('should not refresh while hidden, offline or while a refresh is running', async () => {
+        it('should replace the rooms with the forbidden state when a refresh is refused', async () => {
+            createPage();
+            api.getSupervisionContext.mockReturnValue(throwError(() => new HttpErrorResponse({ status: 403 })));
+
+            await vi.advanceTimersByTimeAsync(15_000);
+            fixture!.detectChanges();
+
+            expect(page().loadError()).toBe('forbidden');
+            expect(page().context()).toBeUndefined();
+            expect(card()).toBeUndefined();
+            expect(query('projector-views-error')).toBeTruthy();
+        });
+
+        it('should not refresh while hidden or while a refresh is running', async () => {
             createPage();
             visibilityState = 'hidden';
             await vi.advanceTimersByTimeAsync(30_000);
             expect(api.getSupervisionContext).toHaveBeenCalledTimes(1);
 
             visibilityState = 'visible';
-            connectionState.next(new ConnectionState(false, true));
-            await vi.advanceTimersByTimeAsync(30_000);
-            expect(api.getSupervisionContext).toHaveBeenCalledTimes(1);
-
-            connectionState.next(new ConnectionState(true, true));
-            expect(api.getSupervisionContext).toHaveBeenCalledTimes(2);
             api.getSupervisionContext.mockReturnValue(new Subject<ExamSupervisionContext>());
             await vi.advanceTimersByTimeAsync(45_000);
-            expect(api.getSupervisionContext).toHaveBeenCalledTimes(3);
+            expect(api.getSupervisionContext).toHaveBeenCalledTimes(2);
+        });
+
+        it('should keep refreshing while offline so a refused access still shows', async () => {
+            createPage();
+            connectionState.next(new ConnectionState(false, true));
+            api.getSupervisionContext.mockReturnValue(throwError(() => new HttpErrorResponse({ status: 403 })));
+
+            await vi.advanceTimersByTimeAsync(15_000);
+            fixture!.detectChanges();
+
+            expect(api.getSupervisionContext).toHaveBeenCalledTimes(2);
+            expect(page().loadError()).toBe('forbidden');
+        });
+
+        it('should ignore a refresh answer that arrives after the refetch of a reconnect', async () => {
+            createPage();
+            const refresh = new Subject<ExamSupervisionContext>();
+            api.getSupervisionContext.mockReturnValue(refresh);
+            await vi.advanceTimersByTimeAsync(15_000);
+            expect(api.getSupervisionContext).toHaveBeenCalledTimes(2);
+
+            api.getSupervisionContext.mockReturnValue(of(contextOf([{ ...ROOM, studentCount: 240 }, OTHER_ROOM])));
+            connectionState.next(new ConnectionState(false, true));
+            connectionState.next(new ConnectionState(true, true));
+            refresh.next(contextOf([OTHER_ROOM]));
+            fixture!.detectChanges();
+
+            expect(page().selectedRoomId()).toBe(7);
+            expect(card()!.room().studentCount).toBe(240);
         });
 
         it('should stop refreshing when the page is left', async () => {
