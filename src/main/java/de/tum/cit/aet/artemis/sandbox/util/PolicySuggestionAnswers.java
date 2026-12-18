@@ -62,6 +62,9 @@ public final class PolicySuggestionAnswers {
     private static final String ARES_PACKAGE = "de.tum.cit.ase.ares";
 
     /** Packages of the internals of the JDK and of reflection, through which the student code can get around the checks of the sandbox. */
+    /** How a problem names a test class, e.g. {@code The test class de.example.SortingTest}. */
+    private static final String TEST_CLASS = "The test class ";
+
     private static final List<String> INTERNAL_PACKAGES = List.of("sun", "com.sun", "jdk.internal", "java.lang.reflect", "java.lang.invoke");
 
     /**
@@ -150,7 +153,7 @@ public final class PolicySuggestionAnswers {
             return Optional.of("The tests repository has no test " + quoted(entry) + ". Use only the tests that are listed.");
         }
         if (testClass.switchedOff()) {
-            return Optional.of("The test class " + testClass.qualifiedName() + " runs without the sandbox, so its tests cannot use a policy.");
+            return Optional.of(TEST_CLASS + testClass.qualifiedName() + " runs without the sandbox, so its tests cannot use a policy.");
         }
         int separator = entry.indexOf(PolicyAssignments.METHOD_SEPARATOR);
         if (separator < 0) {
@@ -159,10 +162,10 @@ public final class PolicySuggestionAnswers {
             if (noneAssignable && testClass.nestedTests()) {
                 // The policy of the class annotation, which the nested tests use, is no entry of a policy, since the own test methods all run without the
                 // sandbox, so it cannot be changed with what the nested tests have.
-                return Optional.of("The test class " + entry + " runs its own test methods without the sandbox, and its tests in nested classes, e.g. jqwik groups, "
+                return Optional.of(TEST_CLASS + entry + " runs its own test methods without the sandbox, and its tests in nested classes, e.g. jqwik groups, "
                         + "use the policy of its class annotation, which cannot be changed here. Change that policy in the policy editor.");
             }
-            return noneAssignable ? Optional.of("The test class " + entry + " has no test case that can use a policy.") : Optional.empty();
+            return noneAssignable ? Optional.of(TEST_CLASS + entry + " has no test case that can use a policy.") : Optional.empty();
         }
         String testCase = entry.substring(separator + 1);
         if (!testClass.testCases().contains(testCase) && !testClass.inheritedCases().contains(testCase)) {
