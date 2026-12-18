@@ -2,6 +2,7 @@ package de.tum.cit.aet.artemis.programming;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.time.ZonedDateTime;
 import java.util.List;
 
 import org.junit.jupiter.api.BeforeEach;
@@ -29,6 +30,8 @@ class BuildDownloadsWarningIntegrationTest extends AbstractProgrammingIntegratio
     private static final BuildDownloadsWarning WARNING = new BuildDownloadsWarning("ls1tum/artemis-maven-template:java25-3", 178,
             List.of("GRADLE_DISTRIBUTION", "GRADLE_DEPENDENCY"), "Gradle 9.8.1; de.tum.cit.ase:ares:2.2.2 (+27)");
 
+    private static final ZonedDateTime BUILT = ZonedDateTime.parse("2026-12-15T10:00:00Z");
+
     @Autowired
     private JsonMapper jsonMapper;
 
@@ -47,14 +50,14 @@ class BuildDownloadsWarningIntegrationTest extends AbstractProgrammingIntegratio
     void storesReadsAndRemovesTheWarningOfTheTemplateParticipation() throws Exception {
         long templateId = exercise.getTemplateParticipation().getId();
 
-        templateProgrammingExerciseParticipationRepository.updateBuildDownloads(templateId, WARNING);
+        templateProgrammingExerciseParticipationRepository.updateBuildDownloads(templateId, WARNING, BUILT);
 
         var stored = templateProgrammingExerciseParticipationRepository.findById(templateId).orElseThrow();
         assertThat(stored.getBuildDownloads()).isEqualTo(WARNING);
         assertThat(jsonMapper.writeValueAsString(stored)).contains("\"buildDownloads\"").contains("\"dockerImage\":\"ls1tum/artemis-maven-template:java25-3\"")
                 .contains("\"megabytes\":178").contains("\"kinds\":[\"GRADLE_DISTRIBUTION\",\"GRADLE_DEPENDENCY\"]");
 
-        templateProgrammingExerciseParticipationRepository.updateBuildDownloads(templateId, null);
+        templateProgrammingExerciseParticipationRepository.updateBuildDownloads(templateId, null, BUILT);
 
         var removed = templateProgrammingExerciseParticipationRepository.findById(templateId).orElseThrow();
         assertThat(removed.getBuildDownloads()).isNull();
@@ -66,17 +69,45 @@ class BuildDownloadsWarningIntegrationTest extends AbstractProgrammingIntegratio
         long templateId = exercise.getTemplateParticipation().getId();
         long solutionId = exercise.getSolutionParticipation().getId();
 
-        solutionProgrammingExerciseParticipationRepository.updateBuildDownloads(solutionId, WARNING);
+        solutionProgrammingExerciseParticipationRepository.updateBuildDownloads(solutionId, WARNING, BUILT);
 
         assertThat(solutionProgrammingExerciseParticipationRepository.findById(solutionId).orElseThrow().getBuildDownloads()).isEqualTo(WARNING);
         assertThat(templateProgrammingExerciseParticipationRepository.findById(templateId).orElseThrow().getBuildDownloads()).isNull();
     }
 
     @Test
+    void ignoresTheResultOfABuildThatFinishedBeforeTheOneThatWroteTheWarning() {
+        long templateId = exercise.getTemplateParticipation().getId();
+
+        assertThat(templateProgrammingExerciseParticipationRepository.updateBuildDownloads(templateId, null, BUILT)).isOne();
+        // A slower follow-up of an older build must neither bring the warning back nor replace a newer value
+        assertThat(templateProgrammingExerciseParticipationRepository.updateBuildDownloads(templateId, WARNING, BUILT.minusMinutes(5))).isZero();
+        assertThat(templateProgrammingExerciseParticipationRepository.findById(templateId).orElseThrow().getBuildDownloads()).isNull();
+
+        assertThat(templateProgrammingExerciseParticipationRepository.updateBuildDownloads(templateId, WARNING, BUILT.plusMinutes(5))).isOne();
+        assertThat(templateProgrammingExerciseParticipationRepository.updateBuildDownloads(templateId, null, BUILT)).isZero();
+        assertThat(templateProgrammingExerciseParticipationRepository.findById(templateId).orElseThrow().getBuildDownloads()).isEqualTo(WARNING);
+    }
+
+    @Test
+    void savingAParticipationThatWasLoadedEarlierKeepsTheWarningOfTheNewerBuild() {
+        long templateId = exercise.getTemplateParticipation().getId();
+        var loadedEarlier = templateProgrammingExerciseParticipationRepository.findById(templateId).orElseThrow();
+
+        templateProgrammingExerciseParticipationRepository.updateBuildDownloads(templateId, WARNING, BUILT);
+        loadedEarlier.setRepositoryUri(loadedEarlier.getRepositoryUri() + "-repaired");
+        templateProgrammingExerciseParticipationRepository.save(loadedEarlier);
+
+        var stored = templateProgrammingExerciseParticipationRepository.findById(templateId).orElseThrow();
+        assertThat(stored.getRepositoryUri()).endsWith("-repaired");
+        assertThat(stored.getBuildDownloads()).isEqualTo(WARNING);
+    }
+
+    @Test
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void showsTheWarningOfTheTemplateAndSolutionInTheExerciseListUntilItIsRemoved() throws Exception {
-        templateProgrammingExerciseParticipationRepository.updateBuildDownloads(exercise.getTemplateParticipation().getId(), WARNING);
-        solutionProgrammingExerciseParticipationRepository.updateBuildDownloads(exercise.getSolutionParticipation().getId(), WARNING);
+        templateProgrammingExerciseParticipationRepository.updateBuildDownloads(exercise.getTemplateParticipation().getId(), WARNING, BUILT);
+        solutionProgrammingExerciseParticipationRepository.updateBuildDownloads(exercise.getSolutionParticipation().getId(), WARNING, BUILT);
 
         var listed = request.getList("/api/programming/courses/" + course.getId() + "/programming-exercises", HttpStatus.OK, ProgrammingExerciseListItemDTO.class);
 
@@ -84,7 +115,7 @@ class BuildDownloadsWarningIntegrationTest extends AbstractProgrammingIntegratio
         assertThat(item.templateParticipation().buildDownloads()).isEqualTo(WARNING);
         assertThat(item.solutionParticipation().buildDownloads()).isEqualTo(WARNING);
 
-        templateProgrammingExerciseParticipationRepository.updateBuildDownloads(exercise.getTemplateParticipation().getId(), null);
+        templateProgrammingExerciseParticipationRepository.updateBuildDownloads(exercise.getTemplateParticipation().getId(), null, BUILT);
 
         var afterwards = request.getList("/api/programming/courses/" + course.getId() + "/programming-exercises", HttpStatus.OK, ProgrammingExerciseListItemDTO.class);
         assertThat(afterwards.getFirst().templateParticipation().buildDownloads()).isNull();

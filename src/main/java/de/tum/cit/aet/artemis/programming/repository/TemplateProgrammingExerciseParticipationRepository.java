@@ -4,6 +4,7 @@ import static de.tum.cit.aet.artemis.core.config.Constants.PROFILE_CORE;
 import static de.tum.cit.aet.artemis.programming.repository.TemplateProgrammingExerciseParticipationRepository.TemplateParticipationFetchOptions;
 import static org.springframework.data.jpa.repository.EntityGraph.EntityGraphType.LOAD;
 
+import java.time.ZonedDateTime;
 import java.util.Collection;
 import java.util.Optional;
 import java.util.Set;
@@ -39,20 +40,25 @@ public interface TemplateProgrammingExerciseParticipationRepository
         extends DynamicSpecificationRepository<TemplateProgrammingExerciseParticipation, Long, TemplateParticipationFetchOptions> {
 
     /**
-     * Stores what the latest build of the repository downloaded although the Docker image does not contain it, or removes it. Only this column is written, so that a build
-     * result that is processed at the same time does not lose its own changes to the participation.
+     * Stores what the latest build of the repository downloaded although the Docker image does not contain it, or removes it. Only the columns of the warning are written, so
+     * that a build result that is processed at the same time does not lose its own changes to the participation. A build that finished before the one that wrote the
+     * current value is ignored, because the follow-ups of builds run apart from each other and may arrive in any order.
      *
      * @param participationId the id of the participation
      * @param buildDownloads  what the build downloaded, null if it downloaded nothing
+     * @param buildDate       when the build finished, which decides whether the build is newer than the one that wrote the current value
+     * @return 1 if the value was written, 0 if a newer build already wrote its value
      */
     @Transactional // ok because of modifying query
     @Modifying
     @Query("""
             UPDATE TemplateProgrammingExerciseParticipation p
-            SET p.buildDownloads = :buildDownloads
+            SET p.buildDownloads = :buildDownloads, p.buildDownloadsBuildDate = :buildDate
             WHERE p.id = :participationId
+                AND (p.buildDownloadsBuildDate IS NULL OR p.buildDownloadsBuildDate <= :buildDate)
             """)
-    void updateBuildDownloads(@Param("participationId") long participationId, @Param("buildDownloads") @Nullable BuildDownloadsWarning buildDownloads);
+    int updateBuildDownloads(@Param("participationId") long participationId, @Param("buildDownloads") @Nullable BuildDownloadsWarning buildDownloads,
+            @Param("buildDate") ZonedDateTime buildDate);
 
     @Query("""
             SELECT p

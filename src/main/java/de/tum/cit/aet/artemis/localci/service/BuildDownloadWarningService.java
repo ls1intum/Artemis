@@ -3,6 +3,7 @@ package de.tum.cit.aet.artemis.localci.service;
 import static de.tum.cit.aet.artemis.core.config.Constants.PROFILE_LOCALCI;
 
 import java.time.Duration;
+import java.time.ZonedDateTime;
 import java.util.List;
 import java.util.Locale;
 import java.util.stream.Collectors;
@@ -18,6 +19,7 @@ import de.tum.cit.aet.artemis.buildagent.dto.BuildDownloadsDTO;
 import de.tum.cit.aet.artemis.buildagent.dto.BuildJobQueueItem;
 import de.tum.cit.aet.artemis.buildagent.dto.DownloadGroupDTO;
 import de.tum.cit.aet.artemis.buildagent.dto.DownloadKind;
+import de.tum.cit.aet.artemis.buildagent.dto.JobTimingInfo;
 import de.tum.cit.aet.artemis.core.service.distributed.api.DistributedDataProvider;
 import de.tum.cit.aet.artemis.core.service.distributed.api.map.DistributedMap;
 import de.tum.cit.aet.artemis.notification.service.notifications.GroupNotificationService;
@@ -136,18 +138,28 @@ public class BuildDownloadWarningService {
     }
 
     private void storeWarning(BuildJobQueueItem buildJob, BuildDownloadsWarning warning) {
+        ZonedDateTime buildDate = finishedAt(buildJob);
         try {
             if (buildJob.repositoryInfo().repositoryType() == RepositoryType.TEMPLATE) {
-                templateParticipationRepository.updateBuildDownloads(buildJob.participationId(), warning);
+                templateParticipationRepository.updateBuildDownloads(buildJob.participationId(), warning, buildDate);
             }
             else {
-                solutionParticipationRepository.updateBuildDownloads(buildJob.participationId(), warning);
+                solutionParticipationRepository.updateBuildDownloads(buildJob.participationId(), warning, buildDate);
             }
         }
         catch (RuntimeException e) {
             // The notification does not depend on it, and the next build of the repository stores it again.
             log.warn("Could not store the build downloads of participation {}", buildJob.participationId(), e);
         }
+    }
+
+    /** The follow-ups of builds run apart from each other, so the build date and not the arrival decides which warning is the newer one. */
+    private static ZonedDateTime finishedAt(BuildJobQueueItem buildJob) {
+        JobTimingInfo timing = buildJob.jobTimingInfo();
+        if (timing.buildCompletionDate() != null) {
+            return timing.buildCompletionDate();
+        }
+        return timing.buildStartDate() != null ? timing.buildStartDate() : timing.submissionDate();
     }
 
     private static BuildDownloadsWarning toWarning(String dockerImage, BuildDownloadsDTO downloads) {

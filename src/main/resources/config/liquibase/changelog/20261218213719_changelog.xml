@@ -5,11 +5,12 @@
     <!--
         What the latest build of a template or solution repository downloaded although the Docker image does not contain it, as one JSON document in a text column, because queries that select distinct participations cannot compare json values on PostgreSQL. The instructor sees it as a
         warning next to the build result until a later build of the same repository downloads nothing anymore. It stays NULL for every other participation, so existing rows
-        need no backfill, and a version that does not map the column keeps working on the schema.
+        need no backfill. The date of the build that wrote it lets a build that finishes late not replace the result of a newer one., and a version that does not map the column keeps working on the schema.
     -->
     <changeSet id="20261218213719-01-add-participation-build-downloads" author="krusche">
         <addColumn tableName="participation">
             <column name="build_downloads" type="varchar(2000)"/>
+            <column name="build_downloads_build_date" type="datetime(3)"/>
         </addColumn>
     </changeSet>
 </databaseChangeLog>

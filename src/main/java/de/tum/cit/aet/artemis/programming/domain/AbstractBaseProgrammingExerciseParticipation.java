@@ -1,5 +1,7 @@
 package de.tum.cit.aet.artemis.programming.domain;
 
+import java.time.ZonedDateTime;
+
 import jakarta.persistence.Column;
 import jakarta.persistence.Convert;
 import jakarta.persistence.MappedSuperclass;
@@ -26,12 +28,18 @@ public abstract class AbstractBaseProgrammingExerciseParticipation extends Parti
 
     /**
      * What the latest build of a template or solution repository downloaded although the Docker image does not contain it, null if it downloaded nothing or was not measured.
-     * It is only written by {@code BuildDownloadWarningService}, with a query that does not touch the rest of the participation.
+     * It is only written by {@code BuildDownloadWarningService}, with a query that does not touch the rest of the participation, and never by saving the entity, so that
+     * a save of a participation that was loaded earlier cannot bring back an older value.
      */
     @Nullable
     @Convert(converter = BuildDownloadsWarningConverter.class)
-    @Column(name = "build_downloads", length = 2000)
+    @Column(name = "build_downloads", length = 2000, updatable = false)
     private BuildDownloadsWarning buildDownloads;
+
+    /** The date of the build that wrote {@link #buildDownloads}, which stays when the warning is removed. Only the update query of the warning compares and writes it. */
+    @Nullable
+    @Column(name = "build_downloads_build_date", updatable = false)
+    private ZonedDateTime buildDownloadsBuildDate;
 
     @Override
     public String getRepositoryUri() {

@@ -46,6 +46,8 @@ class BuildDownloadWarningServiceTest {
 
     private static final long EXERCISE_ID = 42L;
 
+    private static final ZonedDateTime FINISHED = ZonedDateTime.parse("2026-12-15T10:00:00Z");
+
     private static final String IMAGE = "ls1tum/artemis-maven-template:java25-3";
 
     private final GroupNotificationService groupNotificationService = mock(GroupNotificationService.class);
@@ -91,9 +93,9 @@ class BuildDownloadWarningServiceTest {
 
         service.warnAboutBuildDownloads(job);
 
-        verify(templateParticipationRepository).updateBuildDownloads(1L, new BuildDownloadsWarning(IMAGE, 178L, List.of("GRADLE_DISTRIBUTION", "GRADLE_DEPENDENCY"),
-                "Gradle 9.8.1; de.tum.cit.ase:ares:2.2.2, com.google.guava:guava:33.4.0 (+26)"));
-        verify(solutionParticipationRepository, never()).updateBuildDownloads(anyLong(), any());
+        verify(templateParticipationRepository).updateBuildDownloads(eq(1L), eq(new BuildDownloadsWarning(IMAGE, 178L, List.of("GRADLE_DISTRIBUTION", "GRADLE_DEPENDENCY"),
+                "Gradle 9.8.1; de.tum.cit.ase:ares:2.2.2, com.google.guava:guava:33.4.0 (+26)")), eq(FINISHED));
+        verify(solutionParticipationRepository, never()).updateBuildDownloads(anyLong(), any(), any());
     }
 
     @Test
@@ -107,7 +109,7 @@ class BuildDownloadWarningServiceTest {
         service.warnAboutBuildDownloads(solution);
 
         verify(groupNotificationService, times(1)).notifyEditorAndInstructorGroupsAboutBuildDownloads(any(), anyString(), anyLong(), anyString(), anyString());
-        verify(solutionParticipationRepository).updateBuildDownloads(1L, new BuildDownloadsWarning(IMAGE, 178L, List.of(), "178 MB"));
+        verify(solutionParticipationRepository).updateBuildDownloads(eq(1L), eq(new BuildDownloadsWarning(IMAGE, 178L, List.of(), "178 MB")), eq(FINISHED));
     }
 
     @Test
@@ -117,21 +119,21 @@ class BuildDownloadWarningServiceTest {
 
         service.warnAboutBuildDownloads(job);
 
-        verify(templateParticipationRepository).updateBuildDownloads(1L, null);
+        verify(templateParticipationRepository).updateBuildDownloads(1L, null, FINISHED);
     }
 
     @Test
     void keepsTheWarningWhenTheBuildWasNotMeasured() {
         service.warnAboutBuildDownloads(buildJob("unmeasured", RepositoryType.TEMPLATE, IMAGE));
 
-        verify(templateParticipationRepository, never()).updateBuildDownloads(anyLong(), any());
+        verify(templateParticipationRepository, never()).updateBuildDownloads(anyLong(), any(), any());
     }
 
     @Test
     void stillNotifiesWhenTheWarningCannotBeStored() {
         var job = buildJob("job", RepositoryType.TEMPLATE, IMAGE);
         measured(job, 178_000_000L, List.of());
-        doThrow(new IllegalStateException("database unavailable")).when(templateParticipationRepository).updateBuildDownloads(anyLong(), any());
+        doThrow(new IllegalStateException("database unavailable")).when(templateParticipationRepository).updateBuildDownloads(anyLong(), any(), any());
 
         service.warnAboutBuildDownloads(job);
 
@@ -312,6 +314,6 @@ class BuildDownloadWarningServiceTest {
         var config = new BuildConfig("echo test", dockerImage, "commit", null, null, "main", ProgrammingLanguage.JAVA, null, false, false, List.of("results/*.xml"), 60,
                 "assignment", "tests", "solution", new DockerRunConfig(List.of(), null, 0, 0, 0));
         return new BuildJobQueueItem(id, id, new BuildAgentDTO(null, null, null), 1, 2, EXERCISE_ID, retryCount, 1, null, repositories,
-                new JobTimingInfo(ZonedDateTime.now(), null, null, null, 60), config, null, "token");
+                new JobTimingInfo(FINISHED.minusMinutes(2), FINISHED.minusMinutes(1), FINISHED, null, 60), config, null, "token");
     }
 }
