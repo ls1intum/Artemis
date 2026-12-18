@@ -573,7 +573,18 @@ public class CompetencyProgressService {
      * @return The mastery level
      */
     public static double getMastery(@NonNull CompetencyProgress competencyProgress) {
-        return Math.clamp(competencyProgress.getProgress() * competencyProgress.getConfidence(), 0, 100);
+        return getMastery(competencyProgress.getProgress(), competencyProgress.getConfidence());
+    }
+
+    /**
+     * Calculates a mastery level from a progress and a confidence.
+     *
+     * @param progress   the progress, from 0 to 100
+     * @param confidence the confidence factor applied to the progress
+     * @return the mastery level, from 0 to 100
+     */
+    public static double getMastery(double progress, double confidence) {
+        return Math.clamp(progress * confidence, 0, 100);
     }
 
     /**
