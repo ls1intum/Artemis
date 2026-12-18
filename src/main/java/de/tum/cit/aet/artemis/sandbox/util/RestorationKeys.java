@@ -102,19 +102,6 @@ final class RestorationKeys {
         boolean isTopLevelType(String qualifiedName);
     }
 
-    private static Optional<String> throughImportsOnce(String simpleName, List<String> wildcardImports, RepositoryNames names, Set<String> unknownMembers) {
-        Set<String> candidates = new LinkedHashSet<>();
-        JdkTypes.inJavaLang(simpleName).ifPresent(candidates::add);
-        for (String imported : wildcardImports) {
-            Optional<Set<String>> provided = providedBy(imported, simpleName, names, unknownMembers);
-            if (provided.isEmpty()) {
-                return Optional.empty();
-            }
-            candidates.addAll(provided.get());
-        }
-        return candidates.size() == 1 ? Optional.of(candidates.iterator().next()) : Optional.empty();
-    }
-
     /**
      * @param imported a wildcard import, e.g. {@code java.util}, {@code java.util.Map} or {@code static de.example.Imports}
      * @return the types of the name that the import provides; empty if they are unknown, e.g. for a package of a library
@@ -255,6 +242,19 @@ final class RestorationKeys {
                         .map(imported -> declarationOf(imported, names)).flatMap(Optional::stream).forEach(unknownMembers::add);
             }
             return resolved;
+        }
+
+        private static Optional<String> throughImportsOnce(String simpleName, List<String> wildcardImports, RepositoryNames names, Set<String> unknownMembers) {
+            Set<String> candidates = new LinkedHashSet<>();
+            JdkTypes.inJavaLang(simpleName).ifPresent(candidates::add);
+            for (String imported : wildcardImports) {
+                Optional<Set<String>> provided = providedBy(imported, simpleName, names, unknownMembers);
+                if (provided.isEmpty()) {
+                    return Optional.empty();
+                }
+                candidates.addAll(provided.get());
+            }
+            return candidates.size() == 1 ? Optional.of(candidates.iterator().next()) : Optional.empty();
         }
 
         /**
