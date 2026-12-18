@@ -341,6 +341,16 @@ class TestRepositoryCheckoutTest {
     }
 
     @Test
+    void aNameReachedThroughAMemberTypeDependsOnTheImportOfItsSupertypeOutsideTheRepository() throws IOException {
+        // Outer extends Base, which the import takes from one library or another, each with its own Value.
+        String holder = "package de.example;\n\nimport %s.Base;\n\nclass Holder {\n    static class Outer extends Base {\n    }\n}\n";
+        writeSource("test/de/example/Holder.java", holder.formatted("com.first"));
+
+        // Value is another type after the change, so the method is another one, which keeps the active annotation it has.
+        assertThat(switchOffAndOnAround("Holder.Outer.Value", () -> writeSource("test/de/example/Holder.java", holder.formatted("com.second")))).isFalse();
+    }
+
+    @Test
     void aNameReachedThroughATypeNestedInAMemberTypeDependsOnItsSupertypes() throws IOException {
         // Holder.Outer extends Base.Middle.Inner, which extends First or Second, each with its own Value.
         String parent = "package de.example;\n\nclass %s {\n    static class Value {\n    }\n}\n";
