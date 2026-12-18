@@ -15,6 +15,7 @@ import { getOS } from 'app/foundation/util/os-detector.util';
 import { UserAbortedPasskeyCreationError } from 'app/account/user/settings/credentials/passkey-settings/entities/errors/user-aborted-passkey-creation.error';
 import { InvalidStateError } from 'app/account/user/settings/credentials/passkey-settings/entities/errors/invalid-state.error';
 import { AccountService } from 'app/core/auth/account.service';
+import { LoginService, SignInCancelledError, SignOutPendingError } from 'app/core/login/login.service';
 import { PasskeyAbortError } from 'app/account/user/settings/credentials/passkey-settings/entities/errors/passkey-abort.error';
 import { cloneWith } from 'app/foundation/util/deep-clone.util';
 
@@ -28,6 +29,7 @@ const CONDITIONAL_MEDIATION_REFRESH_INTERVAL_MS = 4 * 60 * 1000 + 45 * 1000;
 export class WebauthnService {
     private readonly alertService = inject(AlertService);
     private readonly accountService = inject(AccountService);
+    private readonly loginService = inject(LoginService);
     private readonly webauthnApiService = inject(WebauthnApiService);
 
     private authAbortController = new AbortController();
@@ -200,6 +202,8 @@ export class WebauthnService {
             if (!isConditional) {
                 this.stopConditionalMediation();
             }
+            // Aborted when the application cancels this attempt, e.g. because the sign-in page was left; see abortPendingCredentialRequest.
+            const cancelled = this.authAbortController.signal;
             const authenticatorCredential = await this.getCredential(isConditional);
 
             if (!authenticatorCredential || authenticatorCredential.type !== 'public-key') {
@@ -213,9 +217,28 @@ export class WebauthnService {
                 throw new InvalidCredentialError();
             }
 
+            // The answer to a sign-out that is still under way expires the cookie that this sign-in sets, so it has to arrive first. A sign-in by another
+            // method that waits for it is not sent once the user chose the passkey.
+            try {
+                await this.loginService.readyToSignIn(cancelled);
+            } catch (waitError) {
+                if (waitError instanceof SignInCancelledError) {
+                    // The attempt was cancelled while it waited, so the credential is not sent: the user went elsewhere, e.g. to the registration, or
+                    // chose another way to sign in.
+                    // noinspection ExceptionCaughtLocallyJS - intended to be caught locally
+                    throw new PasskeyAbortError();
+                }
+                throw waitError;
+            }
             await this.webauthnApiService.loginWithPasskey(credential);
+            // The session of the account that signed in here begins now, whatever the client was doing with the session before it.
+            this.loginService.signedIn();
             await this.accountService.identity(true);
         } catch (error) {
+            if (error instanceof PasskeyAbortError) {
+                // The application cancelled the attempt itself, so there is nothing to report.
+                throw error;
+            }
             if (isConditional && this.isConditionalMediationAbortError(error)) {
                 // Abort/cancel errors during conditional mediation are expected
                 // (e.g., user dismissed autofill, or we aborted to start a modal request).
@@ -225,6 +248,11 @@ export class WebauthnService {
             if (this.isUserCancelledPasskeyError(error)) {
                 // User cancelled the authenticator dialog (e.g., closed the passkey prompt).
                 // No error alert needed — just re-throw so callers can handle it.
+                throw error;
+            }
+            if (error instanceof SignOutPendingError) {
+                // The credential was not sent; signing in again a moment later works.
+                this.alertService.addErrorAlert('login.messages.error.signOutPending');
                 throw error;
             }
             if (error instanceof InvalidCredentialError) {

@@ -145,6 +145,17 @@
                                     <fa-icon [icon]="faFlask" /><span jhiTranslate="artemisApp.programmingExercise.structureTestOracle"></span>
                                 </button>
                             }
+                            @if (policySuggestionAvailable()) {
+                                <button
+                                    type="button"
+                                    tumAetUiMenuItem
+                                    (triggered)="openPolicySuggestion()"
+                                    [tumAetUiTooltip]="'artemisApp.sandbox.suggestion.menuItemTooltip' | artemisTranslate"
+                                    data-testid="suggest-security-policy"
+                                >
+                                    <fa-icon [icon]="faShieldHalved" /><span jhiTranslate="artemisApp.sandbox.suggestion.menuItem"></span>
+                                </button>
+                            }
                         </tumaet-ui-menu>
                     </ng-template>
                 }
@@ -224,6 +235,9 @@
             [isSubmitting]="deimosSubmitting()"
             (confirmSelection)="triggerExerciseDeimosBatch($event)"
         />
+        @defer (when policySuggestionRequested()) {
+            <jhi-sandbox-policy-suggestion-dialog [(visible)]="policySuggestionOpen" [exerciseId]="exercise.id!" />
+        }
     </div>
 }
 <jhi-consistency-check [(visible)]="showConsistencyCheck" [exercisesToCheck]="consistencyExercises()" />

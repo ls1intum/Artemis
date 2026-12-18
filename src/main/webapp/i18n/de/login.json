@@ -11,7 +11,8 @@
         },
         "messages": {
             "error": {
-                "authentication": "<strong>Anmeldung fehlgeschlagen!</strong> Überprüfe bitte deine Angaben und versuche es erneut."
+                "authentication": "<strong>Anmeldung fehlgeschlagen!</strong> Überprüfe bitte deine Angaben und versuche es erneut.",
+                "signOutPending": "Der Server hat die vorherige Abmeldung noch nicht abgeschlossen, daher wurdest du nicht angemeldet. Versuche es in einem Moment erneut."
             }
         },
         "password": {
