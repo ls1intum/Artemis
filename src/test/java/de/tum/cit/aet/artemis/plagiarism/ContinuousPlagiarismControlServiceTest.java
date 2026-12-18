@@ -2,6 +2,7 @@ package de.tum.cit.aet.artemis.plagiarism;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatNoException;
+import static org.assertj.core.api.Assertions.within;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyLong;
@@ -17,6 +18,7 @@ import static org.mockito.Mockito.when;
 
 import java.io.IOException;
 import java.time.ZonedDateTime;
+import java.time.temporal.ChronoUnit;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Optional;
@@ -30,6 +32,7 @@ import org.mockito.ArgumentCaptor;
 
 import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.account.test_repository.UserTestRepository;
+import de.tum.cit.aet.artemis.communication.domain.DisplayPriority;
 import de.tum.cit.aet.artemis.communication.domain.Post;
 import de.tum.cit.aet.artemis.communication.domain.UserRole;
 import de.tum.cit.aet.artemis.core.domain.FeatureInteraction;
@@ -189,7 +192,11 @@ class ContinuousPlagiarismControlServiceTest {
             // the code of conduct is served from public/documents, a link to /content/documents answers 404, and the e-mail only keeps absolute links
             assertThat(post.getContent()).as("the post links the served code of conduct")
                     .contains("href=\"https://artemis.example.org/public/documents/student-code-of-conduct.pdf\"");
+            assertThat(post.isVisibleForStudents()).as("the student can read the post").isTrue();
+            assertThat(post.getDisplayPriority()).isEqualTo(DisplayPriority.NONE);
+            assertThat(post.getCreationDate()).as("the post is dated now").isCloseTo(ZonedDateTime.now(), within(1, ChronoUnit.MINUTES));
         });
+        assertThat(posts.getAllValues()).extracting(Post::getPlagiarismCase).containsExactlyInAnyOrder(plagiarismCaseA, plagiarismCaseB);
         verifyNoMoreInteractions(plagiarismComparisonRepository, plagiarismCaseService, plagiarismPostService);
     }
 
@@ -461,6 +468,25 @@ class ContinuousPlagiarismControlServiceTest {
         service.executeChecks();
 
         verify(plagiarismPostService).createContinuousPlagiarismControlPlagiarismCasePost(any());
+        verify(featureUsageCollector).recordUsage(eq(FeatureKind.BACKGROUND), eq("plagiarism"), eq("continuous-plagiarism-control/text"),
+                eq(UserFeature.CONTINUOUS_PLAGIARISM_CONTROL), eq(FeatureInteraction.ACTION), eq(Role.ANONYMOUS), eq(false), anyLong());
+    }
+
+    @Test
+    void shouldNotNotifyAgainNorNotifyACaseWithoutAStudent() {
+        var exercise = createTextExerciseWithComparison(504L, 65);
+        when(exerciseRepository.findAllExercisesWithDueDateOnOrAfterYesterdayAndContinuousPlagiarismControlEnabledIsTrue()).thenReturn(Set.of(exercise));
+        var notifiedCase = createPlagiarismCase(exercise);
+        notifiedCase.setId(80L);
+        notifiedCase.setPost(new Post());
+        var caseWithoutStudent = createPlagiarismCase(exercise);
+        caseWithoutStudent.setId(81L);
+        caseWithoutStudent.setStudent(null);
+        when(plagiarismCaseService.createOrAddToPlagiarismCaseForStudent(any(), any(), anyBoolean())).thenReturn(notifiedCase, caseWithoutStudent);
+
+        service.executeChecks();
+
+        verify(plagiarismPostService, never()).createContinuousPlagiarismControlPlagiarismCasePost(any());
         verify(featureUsageCollector).recordUsage(eq(FeatureKind.BACKGROUND), eq("plagiarism"), eq("continuous-plagiarism-control/text"),
                 eq(UserFeature.CONTINUOUS_PLAGIARISM_CONTROL), eq(FeatureInteraction.ACTION), eq(Role.ANONYMOUS), eq(false), anyLong());
     }

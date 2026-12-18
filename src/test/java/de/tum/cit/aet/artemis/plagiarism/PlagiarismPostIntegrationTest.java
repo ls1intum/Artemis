@@ -2,6 +2,7 @@ package de.tum.cit.aet.artemis.plagiarism;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.Mockito.any;
 import static org.mockito.Mockito.anyString;
 import static org.mockito.Mockito.clearInvocations;
@@ -209,7 +210,10 @@ class PlagiarismPostIntegrationTest extends AbstractSpringIntegrationLocalCILoca
 
         List<Post> updatedPlagiarismCasePosts = postRepository.findPostsByPlagiarismCaseId(plagiarismCase.getId());
         assertThat(updatedPlagiarismCasePosts).hasSize(1);
-        verify(singleUserNotificationService).notifyUserAboutNewPlagiarismCase(any(), any());
+        // the notification shows the post that was just created
+        var savedPostId = updatedPlagiarismCasePosts.getFirst().getId();
+        verify(singleUserNotificationService)
+                .notifyUserAboutNewPlagiarismCase(argThat(notifiedCase -> notifiedCase.getPost() != null && savedPostId.equals(notifiedCase.getPost().getId())), any());
     }
 
     @Test

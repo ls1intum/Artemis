@@ -362,6 +362,8 @@ class PlagiarismCaseIntegrationTest extends AbstractSpringIntegrationIndependent
                 PlagiarismCaseVerdictResponseDTO.class, HttpStatus.OK);
         assertThat(response.verdict()).as("should return updated plagiarism case verdict warning").isEqualTo(PlagiarismVerdict.WARNING);
         assertThat(response.verdictMessage()).as("should return updated plagiarism case verdict message").isEqualTo("This is a warning!");
+        assertThat(response.verdictBy().login()).as("the response names who determined the verdict").isEqualTo(TEST_PREFIX + "instructor1");
+        assertThat(response.verdictDate()).as("the response dates the verdict").isCloseTo(ZonedDateTime.now(), within(1, ChronoUnit.MINUTES));
         var updatedPlagiarismCase = plagiarismCaseRepository.findByIdWithPlagiarismSubmissionsElseThrow(plagiarismCase1.getId());
         assertThat(updatedPlagiarismCase.getVerdict()).as("should update plagiarism case verdict warning").isEqualTo(PlagiarismVerdict.WARNING);
         assertThat(updatedPlagiarismCase.getVerdictMessage()).as("should update plagiarism case verdict message").isEqualTo("This is a warning!");

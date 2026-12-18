@@ -2,6 +2,10 @@ package de.tum.cit.aet.artemis.plagiarism;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.argThat;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 
 import java.time.Duration;
 import java.time.ZonedDateTime;
@@ -189,6 +193,24 @@ class ContinuousPlagiarismControlIntegrationTest extends AbstractSpringIntegrati
             assertThat(posts.getFirst().getAuthor().getId()).isEqualTo(instructor.getId());
         });
         assertThat(latestResult(exercise).getComparisons()).isNotEmpty().allSatisfy(comparison -> assertThat(comparison.getStatus()).isEqualTo(PlagiarismStatus.CONFIRMED));
+        // the notification shows the post that was just created
+        verify(singleUserNotificationService, times(2)).notifyUserAboutNewContinuousPlagiarismControlPlagiarismCase(argThat(plagiarismCase -> plagiarismCase.getPost() != null),
+                any());
+    }
+
+    @Test
+    void shouldAddTheComparisonToTheExistingCaseOfAStudentAndNotifyThem() {
+        var exercise = createExerciseWithSubmissions(ZonedDateTime.now().plusDays(2), false);
+        var existingCase = new PlagiarismCase();
+        existingCase.setExercise(exercise);
+        existingCase.setStudent(student1);
+        existingCase = plagiarismCaseRepository.save(existingCase);
+
+        runContinuousPlagiarismControl();
+
+        var caseOfStudent1 = plagiarismCaseRepository.findByIdWithPlagiarismSubmissionsElseThrow(existingCase.getId());
+        assertThat(caseOfStudent1.getPlagiarismSubmissions()).as("the comparison is added to the existing case").isNotEmpty();
+        assertThat(postRepository.findPostsByPlagiarismCaseId(existingCase.getId())).as("the student of the existing case is notified").hasSize(1);
     }
 
     @Test
