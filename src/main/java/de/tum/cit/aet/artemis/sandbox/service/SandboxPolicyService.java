@@ -382,7 +382,7 @@ public class SandboxPolicyService {
     /**
      * Whether a commit holds what a change requests: each policy of the change with the requested content, as far as the editor reads it, and assigned to the
      * requested tests, compared by the test cases the entries stand for, since the save may write the entries of a class as one, and none of the removed
-     * policies.
+     * policies or of the old paths of renamed ones.
      */
     private static boolean holdsRequestedOutcome(Repository repository, RevCommit commit, SandboxPolicyChangeDTO change) throws IOException {
         RevTree tree = commit.getTree();
@@ -392,8 +392,14 @@ public class SandboxPolicyService {
         // mistake, see PolicyChanges#changedPaths: no active annotation names a removed path any more, also no class annotation that every test method
         // overrides, and no policy is left there.
         Set<String> named = PolicyAssignments.namedPolicyPaths(javaSources);
-        for (String removed : change.removedPolicyPaths()) {
-            String path = PolicyChangeRules.requireValidPolicyPath(removed);
+        // A renamed policy vacates its old path like a removed one, unless another policy of the change is written there.
+        Set<String> written = change.policies().stream().map(policy -> PolicyChangeRules.requireValidPolicyPath(policy.document().policyPath())).collect(Collectors.toSet());
+        Set<String> vacated = new TreeSet<>();
+        change.removedPolicyPaths().forEach(removed -> vacated.add(PolicyChangeRules.requireValidPolicyPath(removed)));
+        change.policies().stream().filter(policy -> policy.previousPolicyPath() != null)
+                .forEach(policy -> vacated.add(PolicyChangeRules.requireValidPolicyPath(policy.previousPolicyPath())));
+        vacated.removeAll(written);
+        for (String path : vacated) {
             if (named.contains(path) || PolicyChangeRules.holdsPolicy(TestRepositoryCommitFiles.readPolicyFile(repository, tree, path))) {
                 return false;
             }
