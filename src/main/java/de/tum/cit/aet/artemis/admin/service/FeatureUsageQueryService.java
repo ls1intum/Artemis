@@ -6,11 +6,13 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
 import java.util.Comparator;
 import java.util.EnumMap;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -29,6 +31,7 @@ import de.tum.cit.aet.artemis.admin.domain.FeatureUsageStatus;
 import de.tum.cit.aet.artemis.admin.dto.FeatureAdoptionDTO;
 import de.tum.cit.aet.artemis.admin.dto.FeatureUsageActiveDaysDTO;
 import de.tum.cit.aet.artemis.admin.dto.FeatureUsageEntryDTO;
+import de.tum.cit.aet.artemis.admin.dto.FeatureUsageLabelDayCallsDTO;
 import de.tum.cit.aet.artemis.admin.dto.FeatureUsageOverviewDTO;
 import de.tum.cit.aet.artemis.admin.dto.FeatureUsageTrendPointDTO;
 import de.tum.cit.aet.artemis.admin.dto.UserFeatureUsageDTO;
@@ -72,6 +75,12 @@ public class FeatureUsageQueryService {
      */
     private static final Duration REGISTRATION_TOLERANCE = Duration.ofDays(1);
 
+    /**
+     * How many slices the trend line of a feature row is made of at most. A 180 day window is drawn as 30 slices of six days,
+     * because a line of 180 points in a table cell is noise and would make the report several times larger for nothing.
+     */
+    static final int MAX_TREND_POINTS = 30;
+
     private static final Map<String, UserFeature> FEATURES_BY_NAME = Arrays.stream(UserFeature.values())
             .collect(Collectors.toUnmodifiableMap(UserFeature::name, Function.identity()));
 
@@ -110,7 +119,15 @@ public class FeatureUsageQueryService {
         Map<String, FeatureUsageActiveDaysDTO> activeDaysByLabel = (callerRole == null ? featureUsageStatisticsRepository.findActiveDaysPerFeatureSince(from)
                 : featureUsageStatisticsRepository.findActiveDaysPerFeatureSinceForRole(from, callerRole)).stream()
                 .collect(Collectors.toMap(FeatureUsageActiveDaysDTO::featureLabel, Function.identity()));
-        List<UserFeatureUsageDTO> features = summarizePerFeature(endpoints, activeDaysByLabel);
+        // One query covers both windows: the one before this one, so that a feature's use can be read as a direction, and this
+        // one, which the rows' trends are cut from. Like the window itself it is restricted to the caller role, otherwise the two
+        // would answer different questions.
+        List<FeatureUsageLabelDayCallsDTO> dailyUse = callerRole == null ? featureUsageStatisticsRepository.findDailyUsePerFeatureSince(from.minusDays(days))
+                : featureUsageStatisticsRepository.findDailyUsePerFeatureSinceForRole(from.minusDays(days), callerRole);
+        Map<UserFeature, Long> previousUseByFeature = previousUseByFeature(dailyUse, from);
+        Map<String, List<Long>> trendByLabel = trendByLabel(dailyUse, from, days);
+        List<UserFeatureUsageDTO> features = summarizePerFeature(endpoints, activeDaysByLabel, previousUseByFeature, trendByLabel);
+        long previousUsedFeatures = countFeatures(features, feature -> feature.status() != FeatureUsageStatus.NOT_AVAILABLE && feature.previousUseCount() > 0);
 
         return new FeatureUsageOverviewDTO(days, from, callerRole, countFeatures(features, feature -> feature.status() != FeatureUsageStatus.NOT_AVAILABLE),
                 countFeatures(features, feature -> feature.status() == FeatureUsageStatus.USED),
@@ -119,8 +136,79 @@ public class FeatureUsageQueryService {
                 countFeatures(features, feature -> feature.status() == FeatureUsageStatus.NOT_AVAILABLE), countFeatures(features, UserFeatureUsageDTO::noActions),
                 endpoints.stream().filter(FeatureUsageEntryDTO::retired).count(), features.stream().mapToLong(UserFeatureUsageDTO::actionCount).sum(),
                 features.stream().mapToLong(UserFeatureUsageDTO::viewCount).sum(), features.stream().mapToLong(UserFeatureUsageDTO::automaticCount).sum(),
-                features.stream().mapToLong(UserFeatureUsageDTO::systemCount).sum(), inventoryRefreshedAt, featureUsageStatisticsRepository.findRecordingSince().orElse(null),
-                features, endpoints, featureUsageStatisticsRepository.findRoleDistributionSince(from));
+                features.stream().mapToLong(UserFeatureUsageDTO::systemCount).sum(), features.stream().mapToLong(UserFeatureUsageDTO::previousUseCount).sum(), previousUsedFeatures,
+                totalTrend(dailyUse, from, days), totalTrend(dailyUse, from.minusDays(days), days), inventoryRefreshedAt,
+                featureUsageStatisticsRepository.findRecordingSince().orElse(null), features, endpoints, featureUsageStatisticsRepository.findRoleDistributionSince(from));
+    }
+
+    /**
+     * Rolls the days before {@code from} up into the actions and views of the previous window per catalogue feature. Rows that
+     * belong to no catalogue feature are dropped, like in the report, so that both windows cover the same set.
+     */
+    private static Map<UserFeature, Long> previousUseByFeature(List<FeatureUsageLabelDayCallsDTO> days, LocalDate from) {
+        Map<UserFeature, Long> useByFeature = new EnumMap<>(UserFeature.class);
+        for (FeatureUsageLabelDayCallsDTO day : days) {
+            UserFeature feature = day.usageDay().isBefore(from) ? resolveFeature(day.featureLabel()) : null;
+            if (feature != null) {
+                useByFeature.merge(feature, day.callCount(), Long::sum);
+            }
+        }
+        return useByFeature;
+    }
+
+    /**
+     * Condenses the daily use of the whole catalogue into slices, cut exactly like {@link #trendByLabel}.
+     * <p>
+     * Labels outside the catalogue are left out, like in the headline, so that the chart adds up to the number above it.
+     *
+     * @param days   the days that saw an action or a view, per feature label
+     * @param from   the first day of the window
+     * @param window the length of the window in days
+     * @return one count per slice, oldest first. Slices without use are zero, so two windows always have the same length.
+     */
+    static List<Long> totalTrend(List<FeatureUsageLabelDayCallsDTO> days, LocalDate from, int window) {
+        List<FeatureUsageLabelDayCallsDTO> catalogued = days.stream().filter(day -> resolveFeature(day.featureLabel()) != null).toList();
+        long[] total = new long[(window + sliceDays(window) - 1) / sliceDays(window)];
+        trendByLabel(catalogued, from, window).values().forEach(slices -> {
+            for (int slice = 0; slice < total.length; slice++) {
+                total[slice] += slices.get(slice);
+            }
+        });
+        return Arrays.stream(total).boxed().toList();
+    }
+
+    private static int sliceDays(int window) {
+        return (window + MAX_TREND_POINTS - 1) / MAX_TREND_POINTS;
+    }
+
+    /**
+     * Condenses the daily use of every feature into at most {@link #MAX_TREND_POINTS} slices of equal length, oldest first.
+     * <p>
+     * Computed here, next to the aggregation, so that the sparkline of a row and its numbers come from the same buckets, and
+     * so that the client never has to know how the window is cut.
+     *
+     * @param days   the days that saw an action or a view, per feature label
+     * @param from   the first day of the window
+     * @param window the length of the window in days
+     * @return per feature label one count per slice. Labels without any use are absent.
+     */
+    static Map<String, List<Long>> trendByLabel(List<FeatureUsageLabelDayCallsDTO> days, LocalDate from, int window) {
+        int sliceDays = sliceDays(window);
+        int slices = (window + sliceDays - 1) / sliceDays;
+        Map<String, long[]> slicesByLabel = new HashMap<>();
+        for (FeatureUsageLabelDayCallsDTO day : days) {
+            if (day.featureLabel() == null) {
+                continue;
+            }
+            long offset = ChronoUnit.DAYS.between(from, day.usageDay());
+            // checked before dividing: integer division would round a day before the window towards the first slice
+            if (offset >= 0 && offset < window) {
+                slicesByLabel.computeIfAbsent(day.featureLabel(), label -> new long[slices])[(int) (offset / sliceDays)] += day.callCount();
+            }
+        }
+        Map<String, List<Long>> trendByLabel = new HashMap<>();
+        slicesByLabel.forEach((label, counts) -> trendByLabel.put(label, Arrays.stream(counts).boxed().toList()));
+        return trendByLabel;
     }
 
     /**
@@ -144,11 +232,14 @@ public class FeatureUsageQueryService {
      * deployment does not offer, and leaving them out would hide that from the page. Retired rows contribute their calls,
      * because they are part of the feature's history in the window, but not to whether the feature is still offered.
      *
-     * @param endpoints         the inventory rows of the window
-     * @param activeDaysByLabel the exact distinct-day counts per feature label
+     * @param endpoints            the inventory rows of the window
+     * @param activeDaysByLabel    the exact distinct-day counts per feature label
+     * @param previousUseByFeature actions and views of the window before, per feature
+     * @param trendByLabel         the condensed daily use of the window, per feature label
      * @return one entry per catalogue feature
      */
-    static List<UserFeatureUsageDTO> summarizePerFeature(List<FeatureUsageEntryDTO> endpoints, Map<String, FeatureUsageActiveDaysDTO> activeDaysByLabel) {
+    static List<UserFeatureUsageDTO> summarizePerFeature(List<FeatureUsageEntryDTO> endpoints, Map<String, FeatureUsageActiveDaysDTO> activeDaysByLabel,
+            Map<UserFeature, Long> previousUseByFeature, Map<String, List<Long>> trendByLabel) {
         Map<UserFeature, List<FeatureUsageEntryDTO>> endpointsByFeature = new EnumMap<>(UserFeature.class);
         for (FeatureUsageEntryDTO endpoint : endpoints) {
             UserFeature feature = resolveFeature(endpoint.featureLabel());
@@ -156,11 +247,12 @@ public class FeatureUsageQueryService {
                 endpointsByFeature.computeIfAbsent(feature, key -> new ArrayList<>()).add(endpoint);
             }
         }
-        return Arrays.stream(UserFeature.values()).map(feature -> summarize(feature, endpointsByFeature.getOrDefault(feature, List.of()), activeDaysByLabel.get(feature.name())))
-                .toList();
+        return Arrays.stream(UserFeature.values()).map(feature -> summarize(feature, endpointsByFeature.getOrDefault(feature, List.of()), activeDaysByLabel.get(feature.name()),
+                previousUseByFeature.getOrDefault(feature, 0L), trendByLabel.getOrDefault(feature.name(), List.of()))).toList();
     }
 
-    private static UserFeatureUsageDTO summarize(UserFeature feature, List<FeatureUsageEntryDTO> endpoints, @Nullable FeatureUsageActiveDaysDTO activeDays) {
+    private static UserFeatureUsageDTO summarize(UserFeature feature, List<FeatureUsageEntryDTO> endpoints, @Nullable FeatureUsageActiveDaysDTO activeDays, long previousUseCount,
+            List<Long> trend) {
         List<FeatureUsageEntryDTO> offered = endpoints.stream().filter(endpoint -> !endpoint.retired()).toList();
         List<FeatureUsageEntryDTO> use = endpoints.stream().filter(FeatureUsageEntryDTO::countsAsUse).toList();
         long actionCount = sumCalls(endpoints, FeatureInteraction.ACTION);
@@ -189,7 +281,7 @@ public class FeatureUsageQueryService {
                 use.stream().mapToInt(FeatureUsageEntryDTO::durationMaxMs).max().orElse(0), activeDays == null ? 0 : activeDays.activeDays(),
                 activeDays == null ? 0 : activeDays.actionDays(), latestDay(use),
                 latestDay(use.stream().filter(endpoint -> endpoint.interaction() == FeatureInteraction.ACTION).toList()),
-                offered.stream().map(FeatureUsageEntryDTO::module).distinct().sorted().toList(), offered.size(), hasActionEndpoints);
+                offered.stream().map(FeatureUsageEntryDTO::module).distinct().sorted().toList(), offered.size(), hasActionEndpoints, previousUseCount, trend);
     }
 
     @Nullable
