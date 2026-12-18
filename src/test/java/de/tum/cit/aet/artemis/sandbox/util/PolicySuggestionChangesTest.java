@@ -372,6 +372,64 @@ class PolicySuggestionChangesTest {
     }
 
     @Test
+    void refusesARequestForAClassAsAWholeThatOnlyThePolicyOfItsTestMethodsPermitsWhileItsNestedGroupsUseAnother() {
+        String groupedTest = "de.example.GroupedTest";
+        files.put("build.gradle", BUILD_FILE);
+        // The class annotation gives SecurityPolicy.yaml to the group; both test methods use Other.yaml, which alone permits reading the input.
+        files.put(POLICY_PATH, policy(groupedTest));
+        files.put("Other.yaml", policyWithFiles("    - \"" + groupedTest + "\"\n", inputFile(false)));
+        files.put("test/de/example/GroupedTest.java", groupedTestClass(POLICY_PATH, property("first", "Other.yaml") + property("second", "Other.yaml")));
+
+        PolicySuggestionChanges.Built built = build(needs(groupedTest, READ_INPUT));
+
+        // The test methods may read the input already, but the tests of the group may not, so the suggestion does not count as met.
+        assertThat(built.change()).isNull();
+        assertThat(built.problems()).singleElement().asString().contains(groupedTest, "nested classes", POLICY_PATH, "policy editor");
+    }
+
+    @Test
+    void acceptsARequestForAClassAsAWholeThatThePolicyOfItsNestedGroupsPermitsAlready() {
+        String groupedTest = "de.example.GroupedTest";
+        files.put("build.gradle", BUILD_FILE);
+        files.put(POLICY_PATH, policyWithFiles("    - \"" + groupedTest + "\"\n", inputFile(false)));
+        files.put("Other.yaml", policyWithFiles("    - \"" + groupedTest + "\"\n", inputFile(false)));
+        files.put("test/de/example/GroupedTest.java", groupedTestClass(POLICY_PATH, property("first", "Other.yaml") + property("second", "Other.yaml")));
+
+        PolicySuggestionChanges.Built built = build(needs(groupedTest, READ_INPUT));
+
+        assertThat(built.problems()).isEmpty();
+        assertThat(built.change()).isNull();
+    }
+
+    @Test
+    void doesNotGiveATestWhatOnlyAnotherTestOfItsClassNeedsBecauseOfATestInALocalFixtureClass() {
+        files.put("build.gradle", BUILD_FILE);
+        files.put(POLICY_PATH, policy(SORTING_TEST));
+        // A local class of a helper declares a jqwik example, which is no group whose tests run with the class.
+        String fixture = """
+
+                    private static Object fixture() {
+                        class Fixture {
+
+                            @net.jqwik.api.Example
+                            void example() {
+                            }
+                        }
+                        return new Fixture();
+                    }
+                """;
+        files.put(SORTING_SOURCE, testClass("SortingTest", POLICY_PATH, testMethod("sorts") + testMethod("sortsManyElements") + fixture));
+
+        PolicySuggestionChanges.Built built = build(needs(SORTING_TEST + "#sorts", READ_INPUT));
+
+        assertThat(built.problems()).isEmpty();
+        // Only the test that needs the access gets it, in a policy of its own.
+        assertThat(built.policyPathsByTest()).containsExactly(Map.entry(SORTING_TEST + "#sorts", List.of("SecurityPolicy2.yaml")));
+        assertThat(assignmentsAfter(built.change())).contains(Map.entry(SORTING_TEST + "#sorts", "SecurityPolicy2.yaml"),
+                Map.entry(SORTING_TEST + "#sortsManyElements", POLICY_PATH));
+    }
+
+    @Test
     void namesTheBuildToolOfTheRepositoryInAPolicySplitOffFromOneThatNamesAnotherOne() {
         // The exercise moved from Gradle to Maven and kept its policy, which still names Gradle, with the instrumentation instead of AspectJ.
         files.put("pom.xml", "<project><properties><ares.version>2.2.1</ares.version></properties></project>");
