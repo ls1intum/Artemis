@@ -178,12 +178,11 @@ public final class PolicyAssignments {
                 String name = type.qualifiedName();
                 TestClass testClass = testClasses.get(name);
                 if (testClass != null) {
-                    classes.put(name,
-                            new SandboxTestStructureDTO.TestClassDTO(name, testClass.testCases(), true, !testClass.active(),
-                                    testClass.testCases().stream().filter(testClass.switchedOff()::contains).toList(),
-                                    testClass.testCases().stream().filter(testClass.overloaded()::contains).toList(), testClass.inheritedTests().stream().sorted().toList(),
-                                    testClass.testCases().stream().filter(testClass.runBySubclasses()::contains).toList(),
-                                    AresTestCases.hasNestedTests(javaSources.get(summary.path()), type.simpleName(), repositoryTypes)));
+                    boolean nestedTests = AresTestCases.hasNestedTests(javaSources.get(summary.path()), type.simpleName(), repositoryTypes);
+                    classes.put(name, new SandboxTestStructureDTO.TestClassDTO(name, testClass.testCases(), true, !testClass.active(),
+                            testClass.testCases().stream().filter(testClass.switchedOff()::contains).toList(),
+                            testClass.testCases().stream().filter(testClass.overloaded()::contains).toList(), testClass.inheritedTests().stream().sorted().toList(),
+                            testClass.testCases().stream().filter(testClass.runBySubclasses()::contains).toList(), nestedTests, nestedTests ? testClass.classPolicyPath() : null));
                 }
                 else if (!testClassNames.contains(name)) {
                     classes.putIfAbsent(name, new SandboxTestStructureDTO.TestClassDTO(name, List.of(), false, false, List.of(), List.of(), List.of()));

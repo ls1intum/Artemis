@@ -350,7 +350,25 @@ class PolicySuggestionChangesTest {
 
         // Moving the class as a whole to a copy of Other.yaml would give the group that policy instead of the one of the annotation, which no entry shows.
         assertThat(built.change()).isNull();
-        assertThat(built.problems()).singleElement().asString().contains(groupedTest, "nested classes", "unknown");
+        assertThat(built.problems()).singleElement().asString().contains(groupedTest, "nested classes", "other policies");
+    }
+
+    @Test
+    void refusesToMoveAClassWithTestsInNestedGroupsWhoseTestMethodsHaveAnnotationsWithoutAPolicy() {
+        String groupedTest = "de.example.GroupedTest";
+        files.put("build.gradle", BUILD_FILE);
+        // The class annotation gives SecurityPolicy.yaml to the group; both test methods have an annotation of their own without a policy file.
+        files.put(POLICY_PATH, policy(groupedTest));
+        String bare = "\n    @de.tum.cit.ase.ares.api.Policy\n    @Property\n    void %s() {\n    }\n";
+        files.put("test/de/example/GroupedTest.java", groupedTestClass(POLICY_PATH, bare.formatted("first") + bare.formatted("second")));
+        assertThat(PolicyAssignments.testStructure(javaSources()).testClasses()).filteredOn(testClass -> testClass.qualifiedName().equals(groupedTest)).singleElement()
+                .satisfies(testClass -> assertThat(testClass.nestedPolicyPath()).isEqualTo(POLICY_PATH));
+
+        PolicySuggestionChanges.Built built = build(needs(groupedTest + "#first", READ_INPUT));
+
+        // A new policy for the class as a whole would be built from the template, without what SecurityPolicy.yaml permits the group.
+        assertThat(built.change()).isNull();
+        assertThat(built.problems()).singleElement().asString().contains(groupedTest, "nested classes", "other policies");
     }
 
     @Test

@@ -19,4 +19,5 @@ export interface SandboxTestClass {
     inheritedCases?: Array<string>;
     subclassCases?: Array<string>;
     nestedTests?: boolean;
+    nestedPolicyPath?: string;
 }
