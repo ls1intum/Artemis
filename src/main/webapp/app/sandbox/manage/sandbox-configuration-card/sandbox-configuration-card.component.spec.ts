@@ -502,6 +502,33 @@ describe('SandboxConfigurationCardComponent', () => {
         expect(api.activate).not.toHaveBeenCalled();
     });
 
+    it.each([
+        ['no answer', new HttpErrorResponse({ status: 0 })],
+        ['a gateway failure', new HttpErrorResponse({ status: 502, error: 'Bad Gateway' })],
+        ['a push whose acknowledgment may be lost', new HttpErrorResponse({ status: 500, error: { message: 'error.sandboxPushFailed' } })],
+    ])('does not send a change again after %s, but reads the repository, so another change needs a new confirmation', (_, error) => {
+        initEdit(configuredConfig());
+        api.deactivate.mockReturnValueOnce(throwError(() => error));
+        deactivateConfirmed();
+        expect(comp.status()).toBe(SandboxCardStatus.ERROR);
+        expect(comp.state().errorDetail).toContain('artemisApp.sandbox.outcomeUnknown');
+
+        // Another editor switched the sandbox on again meanwhile, which a repeated deactivation would undo.
+        api.getConfiguration.mockReturnValue(of(configuredConfig('3.3.0')));
+        comp.onRetry();
+
+        expect(api.deactivate).toHaveBeenCalledOnce();
+        expect(comp.status()).toBe(SandboxCardStatus.CONFIGURED);
+        expect(comp.state().frameworkVersion).toBe('3.3.0');
+        expect(comp.hasFailedOperation()).toBe(false);
+        // Deactivating again asks again.
+        const confirm = vi.spyOn(confirmationService(), 'confirm');
+        confirm.mockClear();
+        comp.onDeactivate();
+        expect(confirm).toHaveBeenCalledOnce();
+        expect(api.deactivate).toHaveBeenCalledOnce();
+    });
+
     it('drops the failed operation of the previous exercise and loads the new one when the card is reused for another exercise', () => {
         initEdit(configuredConfig());
         api.deactivate.mockReturnValueOnce(throwError(() => new Error('SYNC_FAILED')));
@@ -994,6 +1021,20 @@ describe('SandboxConfigurationCardComponent', () => {
 
             request().accept();
             expect(api.activate).toHaveBeenCalledExactlyOnceWith(42, { frameworkVersion: '3.4.1' });
+        });
+
+        it('repairs with the version the confirmation named, also if the card read another state while it was open', () => {
+            initEdit({ ...misconfiguredConfig('MISSING'), upgradeNotes: { '3.3.0': [NOTE] } });
+            api.activate.mockReturnValue(of(configuredConfig('3.3.0')));
+            const request = captureConfirmation();
+
+            comp.onRepair();
+            expect(request().key).toBe('sandboxUpgradeConfirmation');
+            // A late read of the repository pins another version now.
+            comp.state.set({ ...comp.state(), frameworkVersion: '3.2.2' });
+            request().accept();
+
+            expect(api.activate).toHaveBeenCalledExactlyOnceWith(42, { frameworkVersion: '3.3.0' });
         });
 
         it('shows the notes of the version an activation pins in the activation confirmation, without asking twice', () => {
@@ -1557,7 +1598,8 @@ describe('SandboxConfigurationCardComponent', () => {
 
         it('falls back to the message of the HTTP error', () => {
             initEdit(inactiveConfig());
-            const error = new HttpErrorResponse({ status: 500, url: 'api/x' });
+            // A refusal: a failure without an answer of Artemis leaves open whether the change was saved, which the message says instead.
+            const error = new HttpErrorResponse({ status: 400, url: 'api/x' });
             api.activate.mockReturnValue(throwError(() => error));
 
             activateConfirmed();
@@ -1667,6 +1709,68 @@ describe('SandboxConfigurationCardComponent rendering', () => {
         expect(query(element, 'sandbox-retry')).not.toBeNull();
         expect(query(element, 'sandbox-missing-test-classes')).not.toBeNull();
         expect(query(element, 'sandbox-add-test-classes')).not.toBeNull();
+    });
+
+    it('keeps a saved change whose builds did not start and its Retry when loading the security status fails afterwards', () => {
+        const element = renderEdit({
+            ...configuredConfig('3.4.1'),
+            policyFiles: [{ policyPath: 'SecurityPolicy.yaml', referencedBy: ['de.x.A', 'de.x.New'], missingTestClasses: ['de.x.New'] }],
+        });
+        api.addMissingTestClasses.mockReturnValue(throwError(() => new HttpErrorResponse({ status: 500, error: { message: 'error.sandboxProcessingFailed' } })));
+        api.getConfiguration.mockReturnValue(throwError(() => new HttpErrorResponse({ status: 0 })));
+
+        fixture.componentInstance.onAddMissingTestClasses();
+        fixture.componentInstance.retryLoadConfiguration();
+        fixture.detectChanges();
+
+        expect(query(element, 'sandbox-load-error')).not.toBeNull();
+        expect(query(element, 'sandbox-card')).not.toBeNull();
+        expect(query(element, 'sandbox-retry')).not.toBeNull();
+
+        api.resumeProcessing.mockReturnValue(of(configuredConfig('3.4.1')));
+        (query(element, 'sandbox-retry') as HTMLButtonElement).click();
+        expect(api.resumeProcessing).toHaveBeenCalledExactlyOnceWith(42);
+    });
+
+    it('shows the load error alone when no change failed', () => {
+        api.getConfiguration.mockReturnValue(throwError(() => new HttpErrorResponse({ status: 0 })));
+        fixture.componentRef.setInput('programmingExercise', javaExercise(42));
+        fixture.detectChanges();
+        const element = fixture.nativeElement as HTMLElement;
+
+        expect(query(element, 'sandbox-load-error')).not.toBeNull();
+        expect(query(element, 'sandbox-card')).toBeNull();
+    });
+
+    it('keeps the error and Retry of a saved change whose builds did not start when the repository is unsupported now', () => {
+        const element = renderEdit({
+            ...configuredConfig('3.4.1'),
+            policyFiles: [{ policyPath: 'SecurityPolicy.yaml', referencedBy: ['de.x.A', 'de.x.New'], missingTestClasses: ['de.x.New'] }],
+        });
+        api.addMissingTestClasses.mockReturnValue(throwError(() => new HttpErrorResponse({ status: 500, error: { message: 'error.sandboxProcessingFailed' } })));
+        // Someone changed the build file meanwhile, so the card cannot manage the sandbox any more.
+        api.getConfiguration.mockReturnValue(of(unsupportedConfig()));
+
+        fixture.componentInstance.onAddMissingTestClasses();
+        fixture.detectChanges();
+
+        expect(fixture.componentInstance.status()).toBe(SandboxCardStatus.UNSUPPORTED);
+        expect(query(element, 'sandbox-error-detail')).not.toBeNull();
+        expect(query(element, 'sandbox-retry')).not.toBeNull();
+    });
+
+    it('disables adding the missing test classes while the list of another policy file cannot be found, and says why', () => {
+        const element = renderEdit({
+            ...configuredConfig('3.4.1'),
+            policyFiles: [
+                { policyPath: 'SecurityPolicy.yaml', referencedBy: ['de.x.A', 'de.x.New'], missingTestClasses: ['de.x.New'] },
+                { policyPath: 'test/Other.yaml', referencedBy: ['de.x.Other'], problem: 'TEST_CLASS_LIST_NOT_FOUND' },
+            ],
+        });
+
+        expect((query(element, 'sandbox-add-test-classes') as HTMLButtonElement).disabled).toBe(true);
+        expect(query(element, 'sandbox-add-test-classes-blocked')).not.toBeNull();
+        expect(query(element, 'sandbox-test-class-list-not-found')).not.toBeNull();
     });
 
     it('shows only what deactivating switches off and how activating again works, even when the tests use other parts of Ares (B4)', () => {

@@ -341,6 +341,11 @@ export class SandboxConfigurationCardComponent {
     private failedOperation?: number;
     /** The number of changes of the card when the running policy save started. */
     private operationsAtPolicySave = 0;
+    /**
+     * Whether the failed change left open what the server did, e.g. because its answer was lost: it may be committed, and another editor may have changed
+     * the sandbox since. Retry then only reads the repository again, so the instructor decides anew, with its confirmation, whether to change it.
+     */
+    private outcomeUnknown = false;
 
     constructor() {
         // An editor that is removed while it saves, e.g. because a reload found the sandbox no longer configured, never reports the end of its save, so the
@@ -397,6 +402,7 @@ export class SandboxConfigurationCardComponent {
         this.hasFailedOperation.set(false);
         this.failedActivation.set(false);
         this.failedAfterCommit = false;
+        this.outcomeUnknown = false;
         this.state.set({ status: SandboxCardStatus.CONFIGURED });
         this.lastSettledActive.set(true);
         // The policies of the previous exercise, with their unsaved changes, are not shown for this one.
@@ -500,6 +506,7 @@ export class SandboxConfigurationCardComponent {
                 this.hasFailedOperation.set(false);
                 this.failedActivation.set(false);
                 this.failedAfterCommit = false;
+                this.outcomeUnknown = false;
                 this.settle(configuration);
             },
             error: () => {
@@ -541,9 +548,11 @@ export class SandboxConfigurationCardComponent {
 
     /** MISCONFIGURED: activating again writes the missing policy files with the selected version, after confirming what a newer version needs. */
     onRepair(): void {
+        const exerciseId = this.programmingExercise().id;
         const version = this.activationVersion();
-        if (version) {
-            this.confirmUpgrade(version, () => this.activate());
+        if (exerciseId !== undefined && version) {
+            // The confirmation names this version, so accepting it activates exactly this version, even if the card read another state meanwhile.
+            this.confirmUpgrade(version, () => this.runActivation(exerciseId, version));
         }
     }
 
@@ -628,7 +637,7 @@ export class SandboxConfigurationCardComponent {
     /**
      * Retry after an ERROR: re-run whichever change failed (activation, deactivation, a version change or adding test classes). A change that was saved and
      * only failed to start its builds is not run again, since another editor may have changed the sandbox since, which the change would undo; only its
-     * builds are started.
+     * builds are started. A change whose outcome is unknown is not run again either: Retry reads the repository, from which the instructor decides anew.
      */
     onRetry(): void {
         const pending = this.pendingOperation;
@@ -636,6 +645,17 @@ export class SandboxConfigurationCardComponent {
             return;
         }
         const exerciseId = this.loadedExerciseId;
+        if (this.outcomeUnknown && exerciseId !== undefined) {
+            // The change may be committed, and another editor may have changed the sandbox since, so it is not sent again: the card shows the repository as
+            // it is, and the instructor changes it from there, which asks for confirmation again.
+            this.pendingOperation = undefined;
+            this.hasFailedOperation.set(false);
+            this.failedActivation.set(false);
+            this.failedAfterCommit = false;
+            this.outcomeUnknown = false;
+            this.loadConfiguration(exerciseId);
+            return;
+        }
         if (this.failedAfterCommit && exerciseId !== undefined) {
             this.runOperation(pending.transientPatch, () => this.sandboxApi.resumeProcessing(exerciseId), pending.activation, true);
             return;
@@ -760,6 +780,7 @@ export class SandboxConfigurationCardComponent {
         this.failedActivation.set(false);
         // A resume of the builds of a committed change stays a resume until it succeeds: the change is in the repository, whatever stopped the resume.
         this.failedAfterCommit = resume;
+        this.outcomeUnknown = false;
         this.patchState(cloneWith(transientPatch, { errorDetail: undefined }));
         run().subscribe({
             next: (configuration) => {
@@ -780,9 +801,13 @@ export class SandboxConfigurationCardComponent {
                 }
                 const operation = ++this.operationCount;
                 this.failedOperation = operation;
-                const errorDetail = this.errorDetailOf(error);
+                // A resume only starts the builds of a committed change, so repeating it changes nothing that another editor may have changed since.
+                this.outcomeUnknown = !resume && isOutcomeUnknown(error);
+                const errorDetail = this.outcomeUnknown
+                    ? this.translateService.instant('artemisApp.sandbox.outcomeUnknown', { detail: this.errorDetailOf(error) })
+                    : this.errorDetailOf(error);
                 this.hasFailedOperation.set(true);
-                this.failedActivation.set(activation);
+                this.failedActivation.set(activation && !this.outcomeUnknown);
                 this.failedAfterCommit = resume || this.isProcessingFailure(error);
                 this.patchState({ status: statusOnFailure, errorDetail, frameworkVersion: versionBefore });
                 if (exerciseId !== undefined) {
@@ -973,4 +998,17 @@ export class SandboxConfigurationCardComponent {
         // The server has committed this state to the tests repository; the returned configuration is the source of truth.
         this.configuration.set(configuration);
     }
+}
+
+/**
+ * Whether a failed change leaves open what the server did: no answer reached the client, a gateway or server failure answered without an error of Artemis,
+ * or the push failed in a way that may follow a push the remote accepted, e.g. when its acknowledgment was lost. Any other refusal of Artemis names its
+ * error key, and a change it refuses that way is not committed.
+ */
+function isOutcomeUnknown(error: unknown): boolean {
+    if (!(error instanceof HttpErrorResponse)) {
+        return false;
+    }
+    const errorKey: unknown = error.error?.message;
+    return error.status === 0 || errorKey === 'error.sandboxPushFailed' || (error.status >= 500 && !(typeof errorKey === 'string' && errorKey.startsWith('error.')));
 }

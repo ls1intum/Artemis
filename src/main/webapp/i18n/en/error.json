@@ -451,6 +451,7 @@
         "sandboxPolicyTestAssignedTwice": "The test {{ test }} is assigned to the policies {{ first }} and {{ second }}. A test can use one policy only.",
         "sandboxPolicyClassBoundTestsSplit": "The test class {{ testClass }} runs inherited test methods or test methods that share a name, which all use the policy of its class annotation. Assign them to one policy together.",
         "sandboxPolicyTestKeepsClassPolicy": "The test {{ test }} would keep the policy {{ path }} of the class annotation of {{ testClass }}, which its inherited test methods or test methods that share a name use. Assign it to a policy, or change the annotations in the repository.",
+        "sandboxProcessingFailed": "The change was saved to the tests repository, but its builds could not be started. Retry starts them without changing the repository again.",
         "sharingInfoMissing": "The sharing platform information is missing.",
         "problemStatementTooLong": "The problem statement must not exceed 100,000 characters.",
         "scienceExportInvalidDateRange": "The export start date must be before the end date.",
