@@ -823,22 +823,13 @@ public final class AresAgentDetection {
                 // Too many occurrences to read each statement; the value cannot be told then. The statement is cut where the detection stops reading it, so a
                 // change has to start within that part, too.
                 int windowEnd = Math.min(code.length(), identifier.end() + MAX_STATEMENT_LENGTH);
-                // Only whitespace up to where the detection stops reading may hide a change after it, e.g. a -= after many spaces, so the value is unknown then.
-                boolean clipped = windowEnd < code.length() && onlyWhitespace(code, identifier.end(), windowEnd);
-                known = occurrences <= MAX_GRADLE_STATEMENTS && !clipped
-                        && (!changes.region(identifier.end(), windowEnd).lookingAt() || reading.read(identifier.start(), identifier.end()));
+                boolean changing = changes.region(identifier.end(), windowEnd).lookingAt();
+                // A change that may start in the window but end beyond it, e.g. a -= or a .setFrom( after many spaces, leaves the value unknown.
+                boolean clipped = !changing && windowEnd < code.length() && changes.hitEnd();
+                known = occurrences <= MAX_GRADLE_STATEMENTS && !clipped && (!changing || reading.read(identifier.start(), identifier.end()));
             }
         }
         return known ? Optional.of(new AliasValues(reading.values, reading.certain)) : Optional.empty();
-    }
-
-    /** @return whether the code between the offsets is whitespace only */
-    private static boolean onlyWhitespace(String code, int from, int to) {
-        int index = from;
-        while (index < to && Character.isWhitespace(code.charAt(index))) {
-            index++;
-        }
-        return index == to;
     }
 
     /** The values that the statements of a variable give it, read in the order of the build file, see {@link #aliasValues}. */
