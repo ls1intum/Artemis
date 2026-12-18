@@ -118,6 +118,7 @@ public final class PolicyChanges {
         if (PolicyChangeRules.liesBelowAFile(root, path, deleted)) {
             throw PolicyChangeRules.invalidPath(path, "lies below a file of the tests repository.");
         }
+        PolicyChangeRules.requireNoNewEntriesWithoutPermission(path, policy.document(), previous);
         return PolicyChangeRules.requireReadableSize(path, PolicyDocuments.render(policy.document(), previous));
     }
 

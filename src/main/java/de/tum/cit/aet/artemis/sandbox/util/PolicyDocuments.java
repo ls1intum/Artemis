@@ -468,6 +468,28 @@ public final class PolicyDocuments {
     }
 
     /**
+     * The entries of the file system and network permissions that grant nothing and that the previous version of the policy does not have: the editor does
+     * not add such an entry, but keeps one that the policy has, which Ares accepts, so that an edit of something else does not fail on it.
+     *
+     * @param previous the policy before the change; null for a new one
+     * @return a problem for each such entry
+     */
+    static List<String> newEntriesWithoutPermission(SandboxPolicyDocumentDTO document, @Nullable SandboxPolicyDocumentDTO previous) {
+        List<String> problems = new ArrayList<>();
+        for (FilePermissionDTO file : document.files()) {
+            if (file != null && !(file.read() || file.overwrite() || file.create() || file.execute() || file.delete()) && (previous == null || !previous.files().contains(file))) {
+                problems.add("The path " + file.path() + " grants no permission.");
+            }
+        }
+        for (NetworkPermissionDTO endpoint : document.network()) {
+            if (endpoint != null && !(endpoint.open() || endpoint.send() || endpoint.receive()) && (previous == null || !previous.network().contains(endpoint))) {
+                problems.add("The endpoint " + endpoint.host() + ":" + endpoint.port() + " grants no permission.");
+            }
+        }
+        return problems;
+    }
+
+    /**
      * Checks the values of a document that no Ares version accepts, independently of the pinned version.
      *
      * @param document the document
@@ -524,9 +546,6 @@ public final class PolicyDocuments {
             if (isBlank(file.path()) || containsLineBreak(file.path())) {
                 problems.add("A path of the file system permissions is empty.");
             }
-            if (!(file.read() || file.overwrite() || file.create() || file.execute() || file.delete())) {
-                problems.add("The path " + file.path() + " grants no permission.");
-            }
         }
     }
 
@@ -537,9 +556,6 @@ public final class PolicyDocuments {
             }
             if (endpoint.port() < 0 || endpoint.port() > MAX_PORT.intValue()) {
                 problems.add("The port " + endpoint.port() + " is not between 0 and 65535.");
-            }
-            if (!(endpoint.open() || endpoint.send() || endpoint.receive())) {
-                problems.add("The endpoint " + endpoint.host() + ":" + endpoint.port() + " grants no permission.");
             }
         }
     }

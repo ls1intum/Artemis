@@ -226,6 +226,7 @@ public class SandboxPolicyService {
         if (TestRepositoryCommitFiles.liesBelowAFile(repository, tree, path, deleted)) {
             throw PolicyChangeRules.invalidPath(path, "lies below a file of the tests repository.");
         }
+        PolicyChangeRules.requireNoNewEntriesWithoutPermission(path, policy.document(), before);
         return new SandboxPolicyPreviewDTO.FileDTO(path, previousPath, before, PolicyChangeRules.requireReadableSize(path, PolicyDocuments.render(policy.document(), before)));
     }
 
@@ -388,10 +389,12 @@ public class SandboxPolicyService {
         Map<String, String> javaSources = TestRepositoryCommitFiles.javaSources(repository, tree);
         Map<String, List<String>> assigned = PolicyAssignments.assignedTestsByPolicy(javaSources);
         // Like the save, which deletes a removed file only if it holds a policy and keeps another one, e.g. an unrelated YAML file an annotation named by
-        // mistake, see PolicyChanges#changedPaths: no annotation names a removed path any more, and no policy is left there.
+        // mistake, see PolicyChanges#changedPaths: no active annotation names a removed path any more, also no class annotation that every test method
+        // overrides, and no policy is left there.
+        Set<String> named = PolicyAssignments.namedPolicyPaths(javaSources);
         for (String removed : change.removedPolicyPaths()) {
             String path = PolicyChangeRules.requireValidPolicyPath(removed);
-            if (!assigned.getOrDefault(path, List.of()).isEmpty() || PolicyChangeRules.holdsPolicy(TestRepositoryCommitFiles.readPolicyFile(repository, tree, path))) {
+            if (named.contains(path) || PolicyChangeRules.holdsPolicy(TestRepositoryCommitFiles.readPolicyFile(repository, tree, path))) {
                 return false;
             }
         }

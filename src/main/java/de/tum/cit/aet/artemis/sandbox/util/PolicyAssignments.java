@@ -157,6 +157,21 @@ public final class PolicyAssignments {
 
     /**
      * @param javaSources the Java sources of the repository by their path relative to its root
+     * @return the policy files that an active annotation names, also the one of a class annotation that every test method overrides, which no entry shows
+     */
+    public static Set<String> namedPolicyPaths(Map<String, String> javaSources) {
+        Set<String> paths = new TreeSet<>();
+        read(javaSources).values().stream().filter(TestClass::active).forEach(testClass -> {
+            if (testClass.classPolicyPath() != null) {
+                paths.add(testClass.classPolicyPath());
+            }
+            paths.addAll(testClass.methodPolicyPaths().values());
+        });
+        return paths;
+    }
+
+    /**
+     * @param javaSources the Java sources of the repository by their path relative to its root
      * @return the tests that use each policy file, by the path of the file: a test class for all of its test cases, or {@code Class#method} for a single test
      *         case, sorted
      */

@@ -478,9 +478,10 @@ final class AresPolicyAnnotations {
                 String replacement = replacements.get(index);
                 // A shorter annotation, or none, must not join the tokens around it, e.g. @Policy("P.yaml")class to @Policyclass, or
                 // @Test@Policy("P.yaml")void to @Testvoid.
-                boolean identifierBefore = replacement.isEmpty() ? start > 0 && Character.isJavaIdentifierPart(source.charAt(start - 1))
-                        : Character.isJavaIdentifierPart(replacement.charAt(replacement.length() - 1));
-                boolean identifierAfter = end < source.length() && Character.isJavaIdentifierPart(source.charAt(end));
+                // By code points, since a character outside the Basic Multilingual Plane, e.g. of an identifier, takes two UTF-16 units.
+                boolean identifierBefore = replacement.isEmpty() ? start > 0 && Character.isJavaIdentifierPart(source.codePointBefore(start))
+                        : Character.isJavaIdentifierPart(replacement.codePointBefore(replacement.length()));
+                boolean identifierAfter = end < source.length() && Character.isJavaIdentifierPart(source.codePointAt(end));
                 result.replace(start, end, identifierBefore && identifierAfter ? replacement + " " : replacement);
             }
             return result.toString();

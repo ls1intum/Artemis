@@ -544,6 +544,27 @@ class AresPolicyAnnotationsTest {
     }
 
     @Test
+    void keepsTheTokensApartAlsoWhereTheNameBeforeTheRemovedAnnotationEndsWithACharacterOfTwoUnits() {
+        // The last letter of the marker lies outside the Basic Multilingual Plane, so it takes two UTF-16 units.
+        String marker = "Mark\uD835\uDD2F";
+        String source = """
+                package de.example;
+
+                @de.tum.cit.ase.ares.api.jupiter.Public
+                @de.tum.cit.ase.ares.api.Policy("P.yaml")
+                class SortingTest {
+
+                    @org.junit.jupiter.api.Test @%s@de.tum.cit.ase.ares.api.Policy("P.yaml")void runs() {
+                    }
+                }
+                """.formatted(marker);
+
+        String assigned = AresPolicyAnnotations.assign("test/de/example/SortingTest.java", source, "P.yaml", Map.of(), Set.of());
+
+        assertThat(assigned).contains("@" + marker + " void runs() {");
+    }
+
+    @Test
     void doesNotCopyAWithinPathThatIsNoStringLiteralIntoAMethodAnnotation() {
         // A constant could mean another field inside the class than at its annotation, e.g. a field of the class instead of a static import.
         String source = TEST_CLASS.replace("@Policy(value = \"SecurityPolicy.yaml\", withinPath = \"test\")", "@Policy(value = \"SecurityPolicy.yaml\", withinPath = ROOT)");
