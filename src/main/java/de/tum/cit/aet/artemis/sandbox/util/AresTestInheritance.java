@@ -54,17 +54,8 @@ final class AresTestInheritance {
     static List<String> extendingNestedClasses(Map<String, AresTestSources.TypeDeclaration> typesByName, MemberTypes memberTypes) {
         List<String> extending = new ArrayList<>();
         for (AresTestSources.TypeDeclaration type : typesByName.values()) {
-            for (String candidate : type.superclass()) {
-                if (typesByName.containsKey(candidate)) {
-                    break;
-                }
-                // A qualified name stays as it is written, e.g. Bridge.Middle, whose first name may be a type of the own package.
-                String inPackage = type.packageName().isEmpty() ? candidate : type.packageName() + "." + candidate;
-                if (isNestedType(candidate, typesByName, memberTypes) || isNestedType(inPackage, typesByName, memberTypes)) {
-                    extending.add(type.qualifiedName());
-                    break;
-                }
-            }
+            type.superclass().stream().filter(candidate -> typesByName.containsKey(candidate) || isNestedType(candidate, typesByName, memberTypes)).findFirst()
+                    .filter(superclass -> !typesByName.containsKey(superclass)).ifPresent(_ -> extending.add(type.qualifiedName()));
         }
         extending.sort(null);
         return extending;
@@ -335,53 +326,66 @@ final class AresTestInheritance {
          *                          declaration and the types nested in it, see {@link AresTestSources.MemberType#binding()}
          */
         String ancestry(String qualifiedType) {
-            if (!types.containsKey(qualifiedType) && memberTypeOf(qualifiedType).isPresent()) {
-                return memberAncestry(qualifiedType);
-            }
+            // Each type and member type is described once, also where many of the others depend on it, e.g. a shared supertype.
             Map<String, String> described = new TreeMap<>();
             Deque<String> pending = new ArrayDeque<>(List.of(qualifiedType));
-            while (!pending.isEmpty() && described.size() <= types.size()) {
-                AresTestSources.TypeDeclaration type = types.get(pending.pop());
-                if (type == null || described.containsKey(type.qualifiedName())) {
-                    continue;
+            while (!pending.isEmpty()) {
+                String name = pending.pop();
+                if (!described.containsKey(name)) {
+                    described.put(name, describeDeclaration(name, pending));
                 }
-                List<String> supertypes = new ArrayList<>();
-                for (List<String> candidates : type.supertypes()) {
-                    Optional<String> inRepository = candidates.stream().filter(types::containsKey).findFirst();
-                    inRepository.ifPresent(pending::push);
-                    supertypes.add(inRepository.orElse(AresTestCases.UNRESOLVED_TYPE + String.join("|", candidates)));
-                }
-                // The member types the type declares decide which one a name means, also where those of a supertype are unknown.
-                String memberTypes = type.memberTypes().stream().map(AresTestInheritance::describe).sorted().collect(Collectors.joining(","));
-                described.put(type.qualifiedName(), "(" + String.join(",", supertypes) + "){" + memberTypes + "}");
             }
             return described.entrySet().stream().map(entry -> entry.getKey() + entry.getValue()).collect(Collectors.joining(";"));
         }
 
         /**
-         * Describes a member type, e.g. {@code de.example.Root.Outer}, which the name of the member already resolved: a name reached through it depends on
-         * its own declaration and the types nested in it, see {@link AresTestSources.MemberType#binding()}, and on the supertypes they name, also the member
-         * types among them, each described once; not on the other member types of the type around it.
+         * Describes a top-level type of the repository by its supertypes and the member types it declares, or a member type by its declaration and the types
+         * nested in it, see {@link AresTestSources.MemberType#binding()}, and adds the declarations of the repository the description depends on.
+         *
+         * @param pending the declarations still to describe; the ones this one depends on are added
          */
-        private String memberAncestry(String memberName) {
-            Map<String, String> described = new TreeMap<>();
-            Deque<String> pending = new ArrayDeque<>(List.of(memberName));
-            while (!pending.isEmpty()) {
-                String name = pending.pop();
-                if (described.containsKey(name)) {
-                    continue;
+        private String describeDeclaration(String name, Deque<String> pending) {
+            AresTestSources.TypeDeclaration type = types.get(name);
+            if (type == null) {
+                Optional<AresTestSources.MemberType> memberType = memberTypeOf(name);
+                memberType.ifPresent(declared -> declared.supertypes().forEach(candidates -> dependency(candidates).ifPresent(pending::push)));
+                return memberType.map(declared -> "{" + declared.binding() + "}").orElse(String.valueOf(AresTestCases.UNRESOLVED_TYPE));
+            }
+            List<String> supertypes = new ArrayList<>();
+            for (List<String> candidates : type.supertypes()) {
+                Optional<String> inRepository = candidates.stream().filter(types::containsKey).findFirst();
+                inRepository.ifPresent(pending::push);
+                supertypes.add(inRepository.orElse(AresTestCases.UNRESOLVED_TYPE + String.join("|", candidates)));
+            }
+            // The member types the type declares decide which one a name means, also where those of a supertype are unknown.
+            String memberTypes = type.memberTypes().stream().map(AresTestInheritance::describe).sorted().collect(Collectors.joining(","));
+            return "(" + String.join(",", supertypes) + "){" + memberTypes + "}";
+        }
+
+        /**
+         * @param candidates the qualified names a supertype named in the declaration of a member type may have
+         * @return the declaration of the repository it depends on: the first candidate that is a top-level type, or a member type of one, named by the type
+         *         that declares it, also an inherited one, e.g. {@code de.example.FirstParent.Base} for {@code de.example.Holder.Base}, or else the type around it,
+         *         whose supertypes decide which member type the name means; empty for a type outside the repository
+         */
+        private Optional<String> dependency(List<String> candidates) {
+            for (String candidate : candidates) {
+                int dot = candidate.lastIndexOf('.');
+                String enclosing = dot < 0 ? null : candidate.substring(0, dot);
+                if (types.containsKey(candidate)) {
+                    return Optional.of(candidate);
                 }
-                if (types.containsKey(name)) {
-                    described.put(name, ancestry(name));
-                    continue;
+                if (enclosing != null && types.containsKey(enclosing) && knowsMember(enclosing, candidate.substring(dot + 1))) {
+                    Optional<String> declared = qualifiedMember(enclosing, candidate.substring(dot + 1));
+                    if (declared.isPresent()) {
+                        return declared;
+                    }
                 }
-                AresTestSources.MemberType memberType = memberTypeOf(name).orElseThrow();
-                described.put(name, name + "{" + memberType.binding() + "}");
-                for (List<String> candidates : memberType.supertypes()) {
-                    candidates.stream().filter(candidate -> types.containsKey(candidate) || memberTypeOf(candidate).isPresent()).findFirst().ifPresent(pending::push);
+                else if (enclosing != null && types.containsKey(enclosing)) {
+                    return Optional.of(enclosing);
                 }
             }
-            return String.join(";", described.values());
+            return Optional.empty();
         }
 
         /** @return the member type of a top-level type of the repository with the name, e.g. {@code de.example.Root.Outer}; empty if there is none */

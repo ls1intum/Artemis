@@ -650,16 +650,26 @@ final class AresTestSources {
             String header = body < 0 ? "" : masked.substring(type.end(), body);
             path.addFirst(type.group(2));
             entries.add(String.join(".", path.reversed()) + " " + WHITESPACE_RUN.matcher(header).replaceAll(" ").strip());
-            for (String supertype : Supertypes.of(header).all()) {
-                // Within the top-level type, a name such as Base may name a member type of it, e.g. Holder.Base.
-                List<String> candidates = new ArrayList<>(List.of(enclosingType + "." + supertype));
-                candidates.addAll(resolveTypeName(index, packageName, supertype));
-                supertypes.add(List.copyOf(candidates));
-            }
+            supertypes.addAll(nestedSupertypes(index, header, enclosingType, packageName));
             ends.addFirst(end < 0 ? masked.length() : end);
         }
         entries.sort(null);
         return new NestedDeclarations(String.join(";", entries), List.copyOf(supertypes));
+    }
+
+    /**
+     * @param header the header of a type nested in a top-level type, between its name and its body
+     * @return the qualified names each of its supertypes may have; within the top-level type, a name such as Base may name a member type of it, e.g.
+     *         Holder.Base, which comes first
+     */
+    private static List<List<String>> nestedSupertypes(JavaSourceIndex index, String header, String enclosingType, @Nullable String packageName) {
+        List<List<String>> supertypes = new ArrayList<>();
+        for (String supertype : Supertypes.of(header).all()) {
+            List<String> candidates = new ArrayList<>(List.of(enclosingType + "." + supertype));
+            candidates.addAll(resolveTypeName(index, packageName, supertype));
+            supertypes.add(List.copyOf(candidates));
+        }
+        return supertypes;
     }
 
     /**
