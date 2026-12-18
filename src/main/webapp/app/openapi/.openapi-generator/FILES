@@ -468,9 +468,6 @@ model/quiz-question-bulk-refinement-request.ts
 model/quiz-question-bulk-refinement-response.ts
 model/quiz-question-create.ts
 model/quiz-question-difficulty.ts
-model/quiz-question-failure-mode.ts
-model/quiz-question-filter-decision.ts
-model/quiz-question-filter-verdict.ts
 model/quiz-question-for-exam.ts
 model/quiz-question-from-editor.ts
 model/quiz-question-generation-language.ts
@@ -482,7 +479,6 @@ model/quiz-question-pool-build-trigger.ts
 model/quiz-question-pool-build.ts
 model/quiz-question-pool-competency.ts
 model/quiz-question-pool-deletion.ts
-model/quiz-question-pool-item-state.ts
 model/quiz-question-pool-item.ts
 model/quiz-question-pool-lecture-unit-relevance.ts
 model/quiz-question-pool-lecture-unit.ts
@@ -499,7 +495,6 @@ model/quiz-question-refinement-failure.ts
 model/quiz-question-refinement-request.ts
 model/quiz-question-refinement-response.ts
 model/quiz-question-refinement-success.ts
-model/quiz-question-review-state.ts
 model/quiz-question-statistic-response.ts
 model/quiz-question-statistic.ts
 model/quiz-question-training.ts
