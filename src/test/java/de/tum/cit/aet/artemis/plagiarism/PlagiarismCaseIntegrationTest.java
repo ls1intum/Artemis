@@ -13,6 +13,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import java.time.ZonedDateTime;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
@@ -463,6 +464,24 @@ class PlagiarismCaseIntegrationTest extends AbstractSpringIntegrationIndependent
         assertThat(unchangedPlagiarismCase.getVerdictDate()).as("the verdict must not be determined a second time").isEqualTo(firstPlagiarismCase.getVerdictDate());
         assertThat(unchangedPlagiarismCase.getVerdictMessage()).isEqualTo("warning");
         verify(singleUserNotificationService, times(2)).notifyUserAboutPlagiarismCaseVerdict(any(), any());
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void testSavePlagiarismCaseVerdict_sameVerdictAgainWithPercentageOfAnEarlierVerdict_notifiesAgain() throws Exception {
+        addPost();
+        // Earlier versions kept the percentage of a point deduction when the verdict changed to another one
+        plagiarismCase1.setVerdict(WARNING);
+        plagiarismCase1.setVerdictMessage("warning");
+        plagiarismCase1.setVerdictPointDeduction(50);
+        plagiarismCase1.setVerdictDate(ZonedDateTime.now());
+        plagiarismCaseRepository.save(plagiarismCase1);
+        String verdictUrl = "/api/plagiarism/courses/" + course.getId() + "/plagiarism-cases/" + plagiarismCase1.getId() + "/verdict";
+
+        var response = request.putWithResponseBody(verdictUrl, new PlagiarismVerdictDTO(WARNING, "warning", 0), PlagiarismCaseVerdictResponseDTO.class, HttpStatus.OK);
+
+        assertThat(response.verdictPointDeduction()).as("a warning deducts no points").isZero();
+        verify(singleUserNotificationService).notifyUserAboutPlagiarismCaseVerdict(any(), any());
     }
 
     @ParameterizedTest

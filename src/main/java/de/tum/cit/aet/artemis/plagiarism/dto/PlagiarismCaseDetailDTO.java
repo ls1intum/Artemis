@@ -16,6 +16,13 @@ public record PlagiarismCaseDetailDTO(Long id, PlagiarismCaseExerciseDTO exercis
         @Nullable List<PlagiarismSubmissionForCaseDTO> plagiarismSubmissions) {
 
     /**
+     * Shows a percentage stored with another verdict, see {@link PlagiarismVerdict#pointDeductionOf}, as no deduction.
+     */
+    public PlagiarismCaseDetailDTO {
+        verdictPointDeduction = PlagiarismVerdict.pointDeductionOf(verdict, verdictPointDeduction);
+    }
+
+    /**
      * JPQL constructor for detail projections. It keeps optional nested DTOs absent when the joined entity is absent.
      *
      * @param id                                   the plagiarism case id

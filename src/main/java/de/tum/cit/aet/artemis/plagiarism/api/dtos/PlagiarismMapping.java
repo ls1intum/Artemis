@@ -15,7 +15,7 @@ public record PlagiarismMapping(Map<Long, Map<Long, PlagiarismCase>> studentIdTo
      * Orders cases by how strongly they affect the score: by the severity of their verdict, and between two point deductions by the deducted percentage.
      */
     private static final Comparator<PlagiarismCase> BY_SEVERITY = Comparator.comparing(PlagiarismCase::getVerdict, PlagiarismVerdict.BY_SEVERITY)
-            .thenComparingInt(PlagiarismCase::getVerdictPointDeduction);
+            .thenComparingInt(PlagiarismCase::pointDeductionOfVerdict);
 
     /**
      * Factory method to create a PlagiarismMapping from a PlagiarismCase collection.

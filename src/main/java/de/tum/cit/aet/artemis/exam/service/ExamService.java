@@ -1022,7 +1022,7 @@ public class ExamService {
             }
             var participation = exercise.findParticipation(participations);
             PlagiarismCase plagiarismCase = plagiarismCases.get(exerciseId);
-            double deduction = plagiarismCase != null ? plagiarismCase.getVerdictPointDeduction() : 0.0;
+            double deduction = plagiarismCase != null ? plagiarismCase.pointDeductionOfVerdict() : 0.0;
             if (grade.score() == null) {
                 grade = new ExamGradeScoreDTO(grade.participationId(), grade.userId(), grade.exerciseId(), 0.0, grade.maxPoints(), grade.includedInOverallScore());
             }
@@ -1251,7 +1251,7 @@ public class ExamService {
     private Map<Long, Double> calculatePointsStudentAchievedInExercises(Set<ExamGradeScoreDTO> studentExamGrades, Course course, PlagiarismMapping plagiarismMapping) {
         return studentExamGrades.stream().collect(Collectors.toMap(ExamGradeScoreDTO::exerciseId, grade -> {
             PlagiarismCase plagiarismCase = plagiarismMapping.getPlagiarismCase(grade.userId(), grade.exerciseId());
-            double plagiarismPointDeductionPercentage = plagiarismCase != null ? plagiarismCase.getVerdictPointDeduction() : 0.0;
+            double plagiarismPointDeductionPercentage = plagiarismCase != null ? plagiarismCase.pointDeductionOfVerdict() : 0.0;
             if (grade.score() == null) {
                 grade = new ExamGradeScoreDTO(grade.participationId(), grade.userId(), grade.exerciseId(), 0.0, grade.maxPoints(), grade.includedInOverallScore());
             }

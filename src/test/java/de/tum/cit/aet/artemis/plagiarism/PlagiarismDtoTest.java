@@ -6,6 +6,8 @@ import java.util.List;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import de.tum.cit.aet.artemis.account.domain.User;
@@ -56,6 +58,28 @@ class PlagiarismDtoTest {
                 moreSevereCaseFirst ? List.of(higherDeduction, warning, withoutVerdict, lowerDeduction) : List.of(withoutVerdict, lowerDeduction, warning, higherDeduction));
 
         assertThat(mapping.getPlagiarismCase(1L, 2L)).isSameAs(higherDeduction);
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = PlagiarismVerdict.class, names = "POINT_DEDUCTION", mode = EnumSource.Mode.EXCLUDE)
+    @NullSource
+    void onlyAPointDeductionVerdictDeductsTheStoredPercentage(PlagiarismVerdict verdict) {
+        var student = new User();
+        student.setId(1L);
+        var exercise = new TextExercise();
+        exercise.setId(2L);
+        // Earlier versions kept the percentage of a point deduction when the verdict changed to another one
+        var earlierDeduction = plagiarismCase(student, exercise, verdict, 50);
+        var pointDeduction = plagiarismCase(student, exercise, PlagiarismVerdict.POINT_DEDUCTION, 10);
+        var detail = new PlagiarismCaseDetailDTO(1L, null, null, null, null, null, null, null, verdict, null, null, null, null, null, 0L, false, null, 50);
+
+        assertThat(earlierDeduction.pointDeductionOfVerdict()).isZero();
+        assertThat(pointDeduction.pointDeductionOfVerdict()).isEqualTo(10);
+        assertThat(detail.verdictPointDeduction()).isZero();
+        if (verdict != PlagiarismVerdict.PLAGIARISM) {
+            var mapping = PlagiarismMapping.createFromPlagiarismCases(List.of(pointDeduction, earlierDeduction));
+            assertThat(mapping.getPlagiarismCase(1L, 2L)).isSameAs(pointDeduction);
+        }
     }
 
     private static PlagiarismCase plagiarismCase(User student, TextExercise exercise, PlagiarismVerdict verdict, int pointDeduction) {

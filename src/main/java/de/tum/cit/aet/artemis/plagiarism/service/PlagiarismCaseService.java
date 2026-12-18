@@ -87,7 +87,7 @@ public class PlagiarismCaseService {
                 throw new BadRequestAlertException("The student has to be notified before a verdict can be determined", ENTITY_NAME, "studentNotNotified");
             }
             if (currentPlagiarismCase.getVerdict() != verdict || !Objects.equals(currentPlagiarismCase.getVerdictMessage(), verdictMessage)
-                    || currentPlagiarismCase.getVerdictPointDeduction() != verdictPointDeduction) {
+                    || currentPlagiarismCase.pointDeductionOfVerdict() != verdictPointDeduction) {
                 throw new ConflictException("The verdict of this plagiarism case has already been determined", ENTITY_NAME, "verdictAlreadyDetermined");
             }
             // The same verdict was determined again, for instance because notifying the student failed after the verdict was saved.

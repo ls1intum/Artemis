@@ -23,7 +23,7 @@ public record PlagiarismCaseVerdictResponseDTO(PlagiarismVerdict verdict, @Nulla
         if (plagiarismCase == null) {
             return null;
         }
-        return new PlagiarismCaseVerdictResponseDTO(plagiarismCase.getVerdict(), plagiarismCase.getVerdictMessage(), plagiarismCase.getVerdictPointDeduction(),
+        return new PlagiarismCaseVerdictResponseDTO(plagiarismCase.getVerdict(), plagiarismCase.getVerdictMessage(), plagiarismCase.pointDeductionOfVerdict(),
                 PlagiarismCaseUserDTO.fromUser(plagiarismCase.getVerdictBy()), plagiarismCase.getVerdictDate());
     }
 }

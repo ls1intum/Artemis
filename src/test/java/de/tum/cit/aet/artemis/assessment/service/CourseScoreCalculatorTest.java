@@ -10,6 +10,7 @@ import java.util.Set;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import de.tum.cit.aet.artemis.assessment.domain.AssessmentType;
@@ -69,6 +70,19 @@ class CourseScoreCalculatorTest {
         assertThat(scores.absoluteScore()).isEqualTo(5.0);
         assertThat(scores.absoluteScoreTotal()).isEqualTo(7.5);
         assertThat(CourseScoreCalculator.calculateAchievedPointsPerVariantGroup(context, input)).containsExactlyEntriesOf(java.util.Map.of(11L, 5.0));
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = PlagiarismVerdict.class, names = { "WARNING", "NO_PLAGIARISM" })
+    void shouldIgnoreThePercentageStoredWithAnotherVerdict(PlagiarismVerdict verdict) {
+        CourseScoreContextDTO context = CourseScoreCalculator.createContext(SETTINGS, null, Set.of(exercise(1L, IncludedInOverallScore.INCLUDED_COMPLETELY, 10.0, null, null)),
+                CALCULATION_TIME);
+        // Earlier versions kept the percentage of a point deduction when the verdict changed to another one
+        PlagiarismCaseScoreDTO earlierDeduction = new PlagiarismCaseScoreDTO(STUDENT_ID, 1L, verdict, 50);
+        StudentCourseScoreInputDTO input = input(List.of(grade(1L, 100.0, true)), List.of(earlierDeduction), 0.0, 0);
+
+        assertThat(earlierDeduction.pointDeduction()).isZero();
+        assertThat(CourseScoreCalculator.calculateCourseScoreForStudent(context, input).absoluteScore()).isEqualTo(10.0);
     }
 
     @Test
