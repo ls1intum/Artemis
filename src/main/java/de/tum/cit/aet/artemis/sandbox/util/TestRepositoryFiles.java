@@ -428,8 +428,8 @@ public final class TestRepositoryFiles {
                 }
 
                 @Override
-                public String ancestry(String qualifiedType) {
-                    return memberTypes.ancestry(qualifiedType);
+                public String ancestry(Collection<String> qualifiedTypes) {
+                    return memberTypes.ancestry(qualifiedTypes);
                 }
 
                 @Override
