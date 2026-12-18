@@ -25,9 +25,11 @@
             [rooms]="rooms()"
             [ownRoomId]="ownRoomId()"
             [offline]="offline()"
-            [pending]="pending()"
+            [pending]="pending() || stale()"
             [actionError]="actionError()"
+            [stale]="stale()"
             (setStatus)="setStatus($event)"
+            (retry)="retry()"
         />
     }
 </jhi-projector-frame>

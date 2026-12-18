@@ -461,6 +461,41 @@ describe('ToiletSignWindowComponent', () => {
 
         expect(query('toilet-sign-error')).toBeNull();
         expect(text('toilet-sign-word')).toBe('Free');
+        expect(query('toilet-sign-stale')).toBeTruthy();
+        expect(query('toilet-sign-occupied').nativeElement.disabled).toBe(true);
+
+        toiletApi.getToiletSigns.mockReturnValue(of(boardOf(6, [groupOf('OCCUPIED', [7, 9], 9), groupOf('FREE', [11])])));
+        query('toilet-sign-stale-retry').nativeElement.click();
+        fixture!.detectChanges();
+
+        expect(query('toilet-sign-stale')).toBeNull();
+        expect(text('toilet-sign-word')).toBe('Occupied');
+    });
+
+    it('should leave the stale state when a pushed board arrives', async () => {
+        await createComponent();
+        toiletApi.getToiletSigns.mockReturnValue(throwError(() => new HttpErrorResponse({ status: 503 })));
+        connectionState.next(new ConnectionState(true, true));
+        fixture!.detectChanges();
+        expect(query('toilet-sign-stale')).toBeTruthy();
+
+        boardStream.next(boardOf(6, [groupOf('FREE', [7, 9]), groupOf('FREE', [11])]));
+        fixture!.detectChanges();
+
+        expect(query('toilet-sign-stale')).toBeNull();
+        expect(query('toilet-sign-occupied').nativeElement.disabled).toBe(false);
+    });
+
+    it('should show the sign once the labels that failed on the first load arrive with a later board', async () => {
+        supervisionApi.getSupervisionContext.mockReturnValueOnce(throwError(() => new HttpErrorResponse({ status: 500 }))).mockReturnValue(of(CONTEXT));
+        await createComponent();
+        expect(text('toilet-sign-error')).toContain('The toilet sign could not be loaded.');
+
+        boardStream.next(boardOf(6, [groupOf('FREE', [7, 9]), groupOf('FREE', [11])]));
+        fixture!.detectChanges();
+
+        expect(query('toilet-sign-error')).toBeNull();
+        expect(text('toilet-sign-word')).toBe('Free');
     });
 
     it('should keep the shown sign when only the label request after a reconnect fails, and load the labels with the next board', async () => {

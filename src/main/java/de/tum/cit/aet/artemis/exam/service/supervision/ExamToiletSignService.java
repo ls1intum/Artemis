@@ -204,7 +204,8 @@ public class ExamToiletSignService {
     /**
      * Gets the stored board for the rooms assigned to the exam now; the caller holds the lock of the exam.
      * <p>
-     * A missing board is created with a new generation, and a board stored for other rooms gets the next revision. Either is stored right away, so every
+     * A missing board is created with a new generation, and a board stored for other rooms gets the next revision. Rooms that left the exam also
+     * leave their groups, so a room that is assigned again starts as a free group of its own, whatever happened to the board in between. Either is stored right away, so every
      * node and every read sees the same version, and sent like a change, because connected clients may still show the board that expired or a room
      * that left the exam.
      */
@@ -215,7 +216,7 @@ public class ExamToiletSignService {
             return stored;
         }
         ToiletSignBoard current = stored == null ? new ToiletSignBoard(examId, System.currentTimeMillis(), 0, roomIds, List.of())
-                : new ToiletSignBoard(examId, stored.generation(), stored.revision() + 1, roomIds, stored.groups());
+                : new ToiletSignBoard(examId, stored.generation(), stored.revision() + 1, roomIds, storedGroupsOf(stored, roomIds));
         boards.put(examId, current, BOARD_TIME_TO_LIVE);
         websocketMessagingService.sendMessage(EXAM_SUPERVISION_TOILET_SIGNS.at(examId), toDTO(current, groupsOf(current, roomIds)));
         return current;
@@ -241,6 +242,13 @@ public class ExamToiletSignService {
         roomIds.stream().filter(ungrouped::contains).forEach(roomId -> groups.add(free(List.of(roomId))));
         groups.sort(BY_SMALLEST_ROOM);
         return groups;
+    }
+
+    /**
+     * The groups to store for the given rooms: the stored groups without rooms that left the exam, and without groups that became a free single room.
+     */
+    private static List<ToiletSignGroup> storedGroupsOf(ToiletSignBoard board, List<Long> roomIds) {
+        return groupsOf(board, roomIds).stream().filter(group -> !isDefault(group)).toList();
     }
 
     private static ToiletSignGroup withStatus(ToiletSignGroup group, long roomId, ToiletSignStatus status) {

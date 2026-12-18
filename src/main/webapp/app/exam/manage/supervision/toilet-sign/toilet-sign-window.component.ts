@@ -63,6 +63,8 @@ export class ToiletSignWindowComponent {
     protected readonly pending = signal(false);
     /** The inline message of the last rejected action, absent after a successful one. */
     protected readonly actionError = signal<ToiletSignActionError | undefined>(undefined);
+    /** Whether the shown board could not be reloaded, so it may miss changes; the controls stay disabled until a board arrives. */
+    protected readonly stale = signal(false);
 
     private readonly board = signal<ExamToiletSignBoard | undefined>(undefined);
     /** Whether the connection state was seen once; the first value is the current state, not a new connection. */
@@ -225,9 +227,11 @@ export class ToiletSignWindowComponent {
                     return;
                 }
                 this.loading.set(false);
-                // A shown sign stays through a failure that may pass, such as a busy or restarting server; the next
-                // connection or push brings the board again. A refused access, an unknown exam or a conflict replaces it.
+                // A shown sign stays through a failure that may pass, such as a busy or restarting server, but it may
+                // miss changes, so it is marked stale until a board arrives. A refused access, an unknown exam or a
+                // conflict replaces it.
                 if (this.group() !== undefined && !isTerminal(error.status)) {
+                    this.stale.set(true);
                     return;
                 }
                 this.board.set(undefined);
@@ -266,6 +270,10 @@ export class ToiletSignWindowComponent {
             next: (context) => {
                 this.rooms.set(context.rooms ?? []);
                 this.loading.set(false);
+                // A label failure of the first load is over once the labels arrive for a room that is on the board.
+                if (this.error() === 'loadError' && this.group() !== undefined) {
+                    this.error.set(undefined);
+                }
             },
             error: (error: HttpErrorResponse) => {
                 if (error.status === 401) {
@@ -294,7 +302,9 @@ export class ToiletSignWindowComponent {
         if (!shouldAcceptBoard(this.board(), board)) {
             return;
         }
+        // Every board is complete, so an accepted one is current again.
         this.board.set(board);
+        this.stale.set(false);
         const roomId = this.roomId();
         const listed = roomId !== undefined && groupOfRoom(board, roomId) !== undefined;
         if (!listed) {

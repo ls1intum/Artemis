@@ -242,6 +242,14 @@
     font-weight: 600;
 }
 
+/* The stale note carries a retry, so its text and button share the row. */
+.toilet-sign-stale {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1.25vw;
+}
+
 .toilet-sign-action-error {
     position: absolute;
     right: 0;
