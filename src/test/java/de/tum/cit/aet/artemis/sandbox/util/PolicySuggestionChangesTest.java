@@ -237,6 +237,57 @@ class PolicySuggestionChangesTest {
     }
 
     @Test
+    void changesAClassWithTestsInNestedGroupsOnlyAsAWhole() {
+        String groupedTest = "de.example.GroupedTest";
+        String groupedSource = "test/de/example/GroupedTest.java";
+        files.put("build.gradle", BUILD_FILE);
+        files.put(POLICY_PATH, policy(groupedTest));
+        files.put(groupedSource, """
+                package de.example;
+
+                import net.jqwik.api.Group;
+                import net.jqwik.api.Property;
+
+                @de.tum.cit.ase.ares.api.jupiter.Public
+                @de.tum.cit.ase.ares.api.Policy(value = "SecurityPolicy.yaml")
+                class GroupedTest {
+
+                    @Property
+                    void sorts() {
+                    }
+
+                    @Property
+                    void reverses() {
+                    }
+
+                    @Group
+                    class Merging {
+
+                        @Property
+                        void merges() {
+                        }
+                    }
+                }
+                """);
+
+        assertThat(PolicyAssignments.testStructure(javaSources()).testClasses()).filteredOn(testClass -> testClass.qualifiedName().equals(groupedTest)).singleElement()
+                .satisfies(testClass -> assertThat(testClass.nestedTests()).isTrue());
+
+        PolicySuggestionChanges.Built built = build(needs(groupedTest + "#sorts", READ_INPUT));
+
+        // The tests of the group follow the class annotation, so a test method of the class cannot take another policy without them: the class changes as a whole.
+        assertThat(built.problems()).isEmpty();
+        assertThat(assignmentsAfter(built.change())).containsOnly(Map.entry(groupedTest, POLICY_PATH));
+        assertThat(built.change().policies()).singleElement().satisfies(policy -> {
+            assertThat(policy.previousPolicyPath()).isEqualTo(POLICY_PATH);
+            assertThat(policy.document().files()).containsExactly(READ_INPUT_PERMISSION);
+        });
+        String after = PolicyChanges.rewrittenTestClasses(javaSources(), built.change()).stream().filter(file -> file.path().equals(groupedSource)).map(file -> file.after())
+                .findFirst().orElse(files.get(groupedSource));
+        assertThat(after).contains("@de.tum.cit.ase.ares.api.Policy(value = \"SecurityPolicy.yaml\")\nclass GroupedTest {").doesNotContain("SecurityPolicy2.yaml");
+    }
+
+    @Test
     void changesThePolicyItselfIfAllOfItsTestsNeedTheSame() {
         oneClassWithTwoTestCases();
 
