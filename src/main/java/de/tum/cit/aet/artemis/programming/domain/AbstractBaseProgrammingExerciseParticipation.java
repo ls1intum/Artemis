@@ -4,6 +4,10 @@ import jakarta.persistence.Column;
 import jakarta.persistence.MappedSuperclass;
 import jakarta.validation.constraints.Size;
 
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
+import org.jspecify.annotations.Nullable;
+
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.annotation.JsonInclude;
 
@@ -21,6 +25,15 @@ public abstract class AbstractBaseProgrammingExerciseParticipation extends Parti
     @Column(name = "build_plan_id")
     private String buildPlanId;
 
+    /**
+     * What the latest build of a template or solution repository downloaded although the Docker image does not contain it, null if it downloaded nothing or was not measured.
+     * It is only written by {@code BuildDownloadWarningService}, with a query that does not touch the rest of the participation.
+     */
+    @Nullable
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "build_downloads", columnDefinition = "json")
+    private BuildDownloadsWarning buildDownloads;
+
     @Override
     public String getRepositoryUri() {
         return repositoryUri;
@@ -29,6 +42,15 @@ public abstract class AbstractBaseProgrammingExerciseParticipation extends Parti
     @Override
     public void setRepositoryUri(String repositoryUri) {
         this.repositoryUri = repositoryUri;
+    }
+
+    @Nullable
+    public BuildDownloadsWarning getBuildDownloads() {
+        return buildDownloads;
+    }
+
+    public void setBuildDownloads(@Nullable BuildDownloadsWarning buildDownloads) {
+        this.buildDownloads = buildDownloads;
     }
 
     @Override

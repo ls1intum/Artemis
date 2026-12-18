@@ -9,19 +9,23 @@ import java.util.Optional;
 import java.util.Set;
 
 import org.jspecify.annotations.NonNull;
+import org.jspecify.annotations.Nullable;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.context.annotation.Profile;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.data.jpa.repository.EntityGraph;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
+import org.springframework.transaction.annotation.Transactional;
 
 import de.tum.cit.aet.artemis.core.domain.DomainObject_;
 import de.tum.cit.aet.artemis.core.exception.EntityNotFoundException;
 import de.tum.cit.aet.artemis.core.repository.base.DynamicSpecificationRepository;
 import de.tum.cit.aet.artemis.core.repository.base.FetchOptions;
 import de.tum.cit.aet.artemis.exercise.domain.Submission_;
+import de.tum.cit.aet.artemis.programming.domain.BuildDownloadsWarning;
 import de.tum.cit.aet.artemis.programming.domain.SolutionProgrammingExerciseParticipation;
 import de.tum.cit.aet.artemis.programming.domain.SolutionProgrammingExerciseParticipation_;
 import de.tum.cit.aet.artemis.programming.domain.TemplateProgrammingExerciseParticipation_;
@@ -34,6 +38,22 @@ import de.tum.cit.aet.artemis.programming.domain.TemplateProgrammingExercisePart
 @Repository
 public interface SolutionProgrammingExerciseParticipationRepository
         extends DynamicSpecificationRepository<SolutionProgrammingExerciseParticipation, Long, SolutionParticipationFetchOptions> {
+
+    /**
+     * Stores what the latest build of the repository downloaded although the Docker image does not contain it, or removes it. Only this column is written, so that a build
+     * result that is processed at the same time does not lose its own changes to the participation.
+     *
+     * @param participationId the id of the participation
+     * @param buildDownloads  what the build downloaded, null if it downloaded nothing
+     */
+    @Transactional // ok because of modifying query
+    @Modifying
+    @Query("""
+            UPDATE SolutionProgrammingExerciseParticipation p
+            SET p.buildDownloads = :buildDownloads
+            WHERE p.id = :participationId
+            """)
+    void updateBuildDownloads(@Param("participationId") long participationId, @Param("buildDownloads") @Nullable BuildDownloadsWarning buildDownloads);
 
     @Query("""
             SELECT p
