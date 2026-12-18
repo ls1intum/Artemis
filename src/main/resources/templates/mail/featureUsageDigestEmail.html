@@ -5,51 +5,96 @@
     <th:block th:replace="~{mail/notification/fragments :: headMetaDataAndIconLink}"/>
     <th:block th:replace="~{mail/notification/fragments :: css}"/>
     <style>
-        .summary-table {
+        .stats {
             width: 100%;
             border-collapse: collapse;
-            margin: 15px 0;
+            margin: 12px 0 18px 0;
         }
-        .summary-table th, .summary-table td {
-            border: 1px solid #ddd;
-            padding: 8px 10px;
-            text-align: left;
+        .stats td {
+            padding: 8px 12px 8px 0;
+            vertical-align: top;
         }
-        .summary-table th {
-            background-color: #353D47;
-            color: white;
+        .stat-label {
+            color: #666;
+            font-size: 12px;
         }
-        .summary-table tr:nth-child(even) {
-            background-color: #f9f9f9;
+        .stat-value {
+            font-size: 24px;
+            font-weight: 600;
+            line-height: 1.2;
         }
-        .summary-table td.numeric, .summary-table th.numeric {
-            text-align: right;
+        .stat-value small {
+            font-size: 13px;
+            font-weight: 400;
+            color: #666;
         }
-        .headline {
-            background-color: #e7f3ff;
-            border: 1px solid #3e8acc;
-            border-radius: 5px;
-            padding: 15px;
-            margin: 15px 0;
+        .stat-warning {
+            color: #b7791f;
         }
-        .headline p {
-            margin: 4px 0;
-        }
-        .actionable {
-            font-weight: bold;
+        .change {
+            font-size: 14px;
+            font-weight: 500;
         }
         .change-up {
-            color: #28a745;
+            color: #1f9d55;
         }
         .change-down {
-            color: #dc3545;
+            color: #d64545;
         }
-        .quiet-modules {
-            background-color: #fff3cd;
-            border: 1px solid #ffc107;
+        .section-title {
+            font-size: 15px;
+            font-weight: 600;
+            margin: 18px 0 4px 0;
+        }
+        .column-title {
+            color: #666;
+            font-size: 12px;
+            text-transform: uppercase;
+            margin-bottom: 3px;
+        }
+        .changes {
+            width: 100%;
+            border-collapse: collapse;
+        }
+        .changes td {
+            padding: 2px 0;
+        }
+        .changes td.numeric {
+            text-align: right;
+            white-space: nowrap;
+        }
+        .callout {
+            border: 1px solid #f3c4c4;
+            background-color: #fdf1f1;
             border-radius: 5px;
-            padding: 12px;
-            margin: 15px 0;
+            padding: 10px 14px;
+            margin: 14px 0;
+        }
+        .areas {
+            width: 100%;
+            border-collapse: collapse;
+            margin: 4px 0 10px 0;
+            font-size: 14px;
+        }
+        .areas th {
+            color: #666;
+            font-size: 12px;
+            font-weight: normal;
+            text-align: left;
+            padding: 3px 0;
+        }
+        .areas td {
+            border-top: 1px solid #eef0f3;
+            padding: 5px 0;
+        }
+        .areas .numeric {
+            text-align: right;
+            white-space: nowrap;
+            padding-left: 12px;
+        }
+        .none-used {
+            color: #d64545;
+            font-weight: bold;
         }
         .no-data {
             background-color: #f8d7da;
@@ -62,6 +107,14 @@
             color: #666;
             font-size: 12px;
         }
+        .button {
+            display: inline-block;
+            background-color: #2f7cc0;
+            color: #ffffff !important;
+            text-decoration: none;
+            padding: 9px 16px;
+            border-radius: 5px;
+        }
     </style>
 </head>
 <body>
@@ -70,7 +123,7 @@
         <th:block th:replace="~{mail/notification/fragments :: greetingsFullName}"/>
         <div class="notification-content">
             <p th:text="#{email.featureUsageDigest.intro(${digest.days()}, ${digest.from()}, ${digest.to()})}">
-                This is your weekly feature usage report for Artemis.
+                Feature usage over the last 7 days, compared with the 7 days before.
             </p>
 
             <!-- Nothing recorded at all: say so, rather than presenting a table of zeros as if it were a finding. -->
@@ -79,85 +132,130 @@
                     No usage at all was recorded in this period. If the server was running, tracking may be switched off.
                 </p>
             </div>
+            <!-- Use that fell to nothing is the strongest form of stopping, so it is named even though the rest is left out. -->
+            <!-- The most urgent finding: something people used and then stopped using. -->
+            <div th:if="${digest.isEmpty() and !digest.stopped().isEmpty()}" class="callout">
+                <strong th:text="#{email.featureUsageDigest.stoppedTitle}">Stopped:</strong>
+                <th:block th:each="change, iteration : ${digest.stopped()}"><span th:text="#{${'email.featureUsageDigest.feature.' + change.feature().name()}}">Quiz training</span> <span class="caveat" th:text="#{email.featureUsageDigest.wasUses(${change.previousUseCount()})}">(was 0 uses)</span><span th:unless="${iteration.last}">, </span></th:block>
+            </div>
 
             <div th:unless="${digest.isEmpty()}">
-                <div class="headline">
-                    <p>
-                        <span th:text="#{email.featureUsageDigest.useCount}">Uses (actions and views):</span>
-                        <strong th:text="${digest.useCount()}">0</strong>
-                        <span th:if="${digest.previousUseCount() > 0}" class="caveat"
-                              th:text="#{email.featureUsageDigest.previousPeriod(${digest.previousUseCount()})}">(previous period: 0)</span>
-                    </p>
-                    <p>
-                        <span th:text="#{email.featureUsageDigest.featuresUsed}">Features used:</span>
-                        <strong th:text="|${digest.usedFeatures()} / ${digest.availableFeatures()}|">0 / 0</strong>
-                    </p>
-                    <p class="actionable">
-                        <span th:text="#{email.featureUsageDigest.unusedFeatures}">Offered but unused:</span>
-                        <span th:text="${digest.unusedFeatures()}">0</span>
-                    </p>
-                    <p th:if="${digest.onlyAutomatic() > 0}" class="caveat"
-                       th:text="#{email.featureUsageDigest.onlyAutomatic(${digest.onlyAutomatic()})}">
-                        0 of them only received automatic calls, such as a status check on a frequently visited page, and were not used by anyone.
-                    </p>
-                    <p th:if="${digest.retiredEndpoints() > 0}" class="caveat"
-                       th:text="#{email.featureUsageDigest.retiredEndpoints(${digest.retiredEndpoints()})}">
-                        0 endpoints are no longer offered by this version.
-                    </p>
-                </div>
-
-                <h3 th:text="#{email.featureUsageDigest.perAreaTitle}">Usage per area</h3>
-                <table class="summary-table">
+                <table class="stats">
                     <tr>
-                        <th th:text="#{email.featureUsageDigest.areaColumn}">Area</th>
-                        <th class="numeric" th:text="#{email.featureUsageDigest.uses}">Uses</th>
-                        <th class="numeric" th:text="#{email.featureUsageDigest.change}">Change</th>
-                        <th class="numeric" th:text="#{email.featureUsageDigest.actions}">Actions</th>
-                        <th class="numeric" th:text="#{email.featureUsageDigest.used}">Used</th>
-                        <th class="numeric" th:text="#{email.featureUsageDigest.unused}">Unused</th>
-                        <th class="numeric" th:text="#{email.featureUsageDigest.errors}">Errors</th>
-                    </tr>
-                    <tr th:each="area : ${digest.activeAreas()}">
-                        <td th:text="#{${'email.featureUsageDigest.area.' + area.area().name()}}">Programming exercises</td>
-                        <td class="numeric" th:text="${area.useCount()}">0</td>
-                        <td class="numeric">
-                            <span th:if="${area.changePercent() == null}" class="caveat" th:text="#{email.featureUsageDigest.noComparison}">n/a</span>
-                            <span th:if="${area.changePercent() != null}"
-                                  th:classappend="${area.changePercent() >= 0} ? 'change-up' : 'change-down'"
-                                  th:text="${(area.changePercent() >= 0 ? '+' : '') + area.changePercent() + '%'}">+0%</span>
+                        <td>
+                            <div class="stat-label" th:text="#{email.featureUsageDigest.uses}">Uses</div>
+                            <div class="stat-value">
+                                <span th:text="${#numbers.formatInteger(digest.useCount(), 1, 'DEFAULT')}">0</span>
+                                <span th:if="${digest.useChangePercent() != null and digest.useChangePercent() != 0}" class="change"
+                                      th:classappend="${digest.useChangePercent() > 0} ? 'change-up' : 'change-down'"
+                                      th:text="${(digest.useChangePercent() > 0 ? '▲ ' : '▼ ') + (digest.useChangePercent() > 0 ? digest.useChangePercent() : -digest.useChangePercent()) + '%'}">▼ 9%</span>
+                            </div>
                         </td>
-                        <td class="numeric" th:text="${area.actionCount()}">0</td>
-                        <td class="numeric" th:text="|${area.usedFeatures()} / ${area.availableFeatures()}|">0 / 0</td>
-                        <td class="numeric" th:text="${area.unusedFeatures()}">0</td>
-                        <td class="numeric" th:text="${area.errorCount()}">0</td>
+                        <td>
+                            <div class="stat-label" th:text="#{email.featureUsageDigest.featuresUsed}">Features used</div>
+                            <div class="stat-value">
+                                <span th:text="${digest.usedFeatures()}">0</span>
+                                <small th:text="#{email.featureUsageDigest.ofTotal(${digest.availableFeatures()})}">of 0</small>
+                                <span th:if="${digest.usedFeaturesDifference() != 0}" class="change"
+                                      th:classappend="${digest.usedFeaturesDifference() > 0} ? 'change-up' : 'change-down'"
+                                      th:text="${(digest.usedFeaturesDifference() > 0 ? '▲ ' : '▼ ') + (digest.usedFeaturesDifference() > 0 ? digest.usedFeaturesDifference() : -digest.usedFeaturesDifference())}">▲ 1</span>
+                            </div>
+                        </td>
+                        <td>
+                            <div class="stat-label" th:text="#{email.featureUsageDigest.notUsed}">Not used</div>
+                            <div class="stat-value" th:classappend="${digest.unusedFeatures() > 0} ? 'stat-warning'" th:text="${digest.unusedFeatures()}">0</div>
+                        </td>
                     </tr>
                 </table>
 
-                <div th:if="${!digest.quietAreas().isEmpty()}" class="quiet-modules">
-                    <p>
-                        <strong th:text="#{email.featureUsageDigest.quietAreasTitle}">Areas with no use at all</strong>
-                    </p>
-                    <p>
-                        <th:block th:each="area, iteration : ${digest.quietAreas()}"><span th:text="#{${'email.featureUsageDigest.area.' + area.name()}}">Quizzes</span><span th:unless="${iteration.last}">, </span></th:block>
-                    </p>
-                    <p class="caveat" th:text="#{email.featureUsageDigest.quietAreasHint}">
-                        These offer features, but none of them saw an action or a view in this period.
+                <!-- Which features moved, so the reader sees where the activity is without opening the page. -->
+                <div th:if="${!digest.risers().isEmpty() or !digest.fallers().isEmpty()}">
+                    <div class="section-title" th:text="#{email.featureUsageDigest.whatChanged}">What changed</div>
+                    <table class="changes" style="width: 100%;">
+                        <tr style="vertical-align: top;">
+                            <td style="width: 50%; padding-right: 12px;">
+                                <div class="column-title" th:text="#{email.featureUsageDigest.risersTitle}">Growing</div>
+                                <table class="changes">
+                                    <tr th:each="change : ${digest.risers()}">
+                                        <td th:text="#{${'email.featureUsageDigest.feature.' + change.feature().name()}}">Online code editor</td>
+                                        <td class="numeric">
+                                            <strong th:text="${#numbers.formatInteger(change.useCount(), 1, 'DEFAULT')}">0</strong>
+                                            <span th:if="${change.changePercent() == null}" class="change change-up" th:text="#{email.featureUsageDigest.newUse}">new</span>
+                                            <span th:if="${change.changePercent() != null}" class="change change-up" th:text="${'▲ ' + change.changePercent() + '%'}">▲ 0%</span>
+                                        </td>
+                                    </tr>
+                                </table>
+                            </td>
+                            <td style="width: 50%; padding-left: 12px;">
+                                <div class="column-title" th:text="#{email.featureUsageDigest.fallersTitle}">Declining</div>
+                                <table class="changes">
+                                    <tr th:each="change : ${digest.fallers()}">
+                                        <td th:text="#{${'email.featureUsageDigest.feature.' + change.feature().name()}}">Online code editor</td>
+                                        <td class="numeric">
+                                            <strong th:text="${#numbers.formatInteger(change.useCount(), 1, 'DEFAULT')}">0</strong>
+                                            <span class="change change-down" th:text="${'▼ ' + (-change.changePercent()) + '%'}">▼ 0%</span>
+                                        </td>
+                                    </tr>
+                                </table>
+                            </td>
+                        </tr>
+                    </table>
+                </div>
+
+                <!-- The most urgent finding: something people used and then stopped using. -->
+                <div th:if="${!digest.stopped().isEmpty()}" class="callout">
+                    <strong th:text="#{email.featureUsageDigest.stoppedTitle}">Stopped:</strong>
+                    <th:block th:each="change, iteration : ${digest.stopped()}"><span th:text="#{${'email.featureUsageDigest.feature.' + change.feature().name()}}">Quiz training</span> <span class="caveat" th:text="#{email.featureUsageDigest.wasUses(${change.previousUseCount()})}">(was 0 uses)</span><span th:unless="${iteration.last}">, </span></th:block>
+                </div>
+
+                <!-- The question the page exists to answer, named: an area table alone never says which feature nobody uses. -->
+                <div th:if="${!digest.neverUsedFeatureList().isEmpty()}">
+                    <div class="section-title" th:text="#{email.featureUsageDigest.unusedListTitle}">Offered but not used</div>
+                    <p style="margin-top: 2px;">
+                        <th:block th:each="feature, iteration : ${digest.neverUsedFeatureList()}"><span th:text="#{${'email.featureUsageDigest.feature.' + feature.name()}}">Quiz training</span><span th:unless="${iteration.last}"> · </span></th:block><th:block th:if="${digest.neverUsedFeatures() > digest.neverUsedFeatureList().size()}"> · <span th:text="#{email.featureUsageDigest.unusedListMore(${digest.neverUsedFeatures() - digest.neverUsedFeatureList().size()})}">and 3 more</span></th:block>
+                        <br/>
+                        <span class="caveat" th:text="#{email.featureUsageDigest.unusedListHint}">None of them was used in this period or the one before.</span>
                     </p>
                 </div>
+
+                <div class="section-title" th:text="#{email.featureUsageDigest.perAreaTitle}">Areas</div>
+                <table class="areas">
+                    <tr>
+                        <th th:text="#{email.featureUsageDigest.areaColumn}">Area</th>
+                        <th class="numeric" th:text="#{email.featureUsageDigest.used}">Used</th>
+                        <th class="numeric" th:text="#{email.featureUsageDigest.usesColumn}">Uses</th>
+                        <th class="numeric" th:text="#{email.featureUsageDigest.change}">Change</th>
+                    </tr>
+                    <tr th:each="area : ${digest.areas()}">
+                        <td th:text="#{${'email.featureUsageDigest.area.' + area.area().name()}}">Programming exercises</td>
+                        <td class="numeric" th:classappend="${area.usedFeatures() == 0} ? 'none-used'" th:text="|${area.usedFeatures()} / ${area.availableFeatures()}|">0 / 0</td>
+                        <td class="numeric" th:text="${#numbers.formatInteger(area.useCount(), 1, 'DEFAULT')}">0</td>
+                        <td class="numeric">
+                            <span th:if="${area.changePercent() == null}" class="caveat" th:text="#{email.featureUsageDigest.noComparison}">n/a</span>
+                            <span th:if="${area.changePercent() != null and area.changePercent() == 0}" class="caveat">–</span>
+                            <span th:if="${area.changePercent() != null and area.changePercent() != 0}" class="change"
+                                  th:classappend="${area.changePercent() > 0} ? 'change-up' : 'change-down'"
+                                  th:text="${(area.changePercent() > 0 ? '▲ ' : '▼ ') + (area.changePercent() > 0 ? area.changePercent() : -area.changePercent()) + '%'}">▲ 0%</span>
+                        </td>
+                    </tr>
+                    <tr th:if="${digest.moreAreas() > 0}">
+                        <td colspan="4" class="caveat" th:text="#{email.featureUsageDigest.moreAreas(${digest.moreAreas()})}">+ 3 more areas in the report</td>
+                    </tr>
+                </table>
             </div>
 
             <p>
-                <span th:text="#{email.featureUsageDigest.viewDetails}">For the full report, including which individual features are unused, visit the</span>
-                <a th:href="@{|${baseUrl}/admin/feature-usage|}" th:text="#{email.featureUsageDigest.dashboard}">Feature Usage page</a>.
+                <a class="button" th:href="@{|${baseUrl}/admin/feature-usage|}" th:text="#{email.featureUsageDigest.openReport}">Open the full report</a>
             </p>
 
             <!-- Recording start is included so a young deployment cannot be read as a year of evidence. -->
+            <p th:unless="${digest.comparable()}" class="caveat" th:text="#{email.featureUsageDigest.notComparable}">Not compared.</p>
             <p th:if="${digest.recordingSince() != null}" class="caveat">
                 <span th:text="#{email.featureUsageDigest.recordingSince}">Recording since:</span>
-                <span th:text="${digest.recordingSince()}">timestamp</span>
+                <span th:text="${#temporals.format(digest.recordingSince(), 'yyyy-MM-dd')}">timestamp</span>
             </p>
             <p class="caveat" th:text="#{email.featureUsageDigest.limitations}">
-                WebSocket traffic is not counted, so features that mostly communicate over the websocket are under-reported.
+                Counts actions and views only. WebSocket traffic is not counted, so features that mostly communicate over the websocket are under-reported.
             </p>
         </div>
         <th:block th:replace="~{mail/notification/fragments :: farewell}"/>
