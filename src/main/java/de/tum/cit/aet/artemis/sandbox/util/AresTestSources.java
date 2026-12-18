@@ -5,6 +5,7 @@ import java.util.Arrays;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.function.Function;
@@ -279,6 +280,16 @@ final class AresTestSources {
             addOnce(problems, UnsupportedReasonType.MULTIPLE_TOP_LEVEL_TYPES);
         }
         return new Summary(path, List.copyOf(types), List.copyOf(problems), masked.contains(ARES_1_PACKAGE), aresApis(masked));
+    }
+
+    /**
+     * @param source          the content of a Java file
+     * @param repositoryTypes the qualified names of the top-level types of the repository that are named like an Ares or JUnit annotation, see
+     *                            {@link #shadowingTopLevelTypes(String)}
+     * @return whether the package of the file declares a top-level type named {@code Policy}, which shadows the Ares annotation a wildcard import provides
+     */
+    static boolean packageDeclaresPolicy(String source, Set<String> repositoryTypes) {
+        return repositoryTypes.contains(qualify(packageName(AresPolicyAnnotations.mask(source)), POLICY));
     }
 
     /**
@@ -757,4 +768,11 @@ final class AresTestSources {
         }
     }
 
+    /**
+     * @return the top-level type of the summary that takes part in the sandbox decision, if there is exactly one
+     */
+    static Optional<TypeDeclaration> relevantType(Summary summary) {
+        List<TypeDeclaration> relevant = summary.topLevelTypes().stream().filter(TypeDeclaration::isRelevant).toList();
+        return relevant.size() == 1 ? Optional.of(relevant.getFirst()) : Optional.empty();
+    }
 }
