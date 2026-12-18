@@ -15,6 +15,8 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
+import java.util.TreeSet;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 
 import org.jspecify.annotations.Nullable;
@@ -277,6 +279,27 @@ public final class PolicyAssignments {
         testClasses.forEach(testClass -> testClass.entries().forEach((entry, path) -> entries.computeIfAbsent(path, _ -> new ArrayList<>()).add(entry)));
         entries.values().forEach(list -> list.sort(String::compareTo));
         return entries;
+    }
+
+    /**
+     * @param entries   entries of a policy, see {@link PolicyAssignments}
+     * @param structure the test classes of the repository
+     * @return the test cases the entries name, each as {@code Class#method}, a class standing for its test cases and the test methods it inherits, and for itself
+     */
+    public static Set<String> testCasesOf(List<String> entries, SandboxTestStructureDTO structure) {
+        Map<String, SandboxTestStructureDTO.TestClassDTO> classes = structure.testClasses().stream()
+                .collect(Collectors.toMap(SandboxTestStructureDTO.TestClassDTO::qualifiedName, Function.identity()));
+        Set<String> testCases = new TreeSet<>();
+        for (String entry : entries) {
+            testCases.add(entry);
+            SandboxTestStructureDTO.TestClassDTO testClass = entry.indexOf(METHOD_SEPARATOR) < 0 ? classes.get(entry) : null;
+            if (testClass != null) {
+                testClass.testCases().stream().filter(testCase -> !testClass.fixedCases().contains(testCase))
+                        .forEach(testCase -> testCases.add(entry + METHOD_SEPARATOR + testCase));
+                testClass.inheritedCases().forEach(testCase -> testCases.add(entry + METHOD_SEPARATOR + testCase));
+            }
+        }
+        return testCases;
     }
 
     /**

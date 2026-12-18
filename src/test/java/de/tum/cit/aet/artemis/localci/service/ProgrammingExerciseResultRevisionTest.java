@@ -8,6 +8,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.same;
 import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.spy;
@@ -452,6 +453,44 @@ class ProgrammingExerciseResultRevisionTest {
         service.replaySkippedTestCaseDiscovery(1L);
         assertThat(old.isActive()).isTrue();
         assertThat(generated.isActive()).isFalse();
+    }
+
+    @org.junit.jupiter.api.Test
+    void aLaterFailedResultOfTheSameRevisionsDoesNotReplaceTheSuiteOfASuccessfulOne() {
+        var successful = new BuildResult("main", solutionHead.get(), testsHead.get(), true, ZonedDateTime.now().minusMinutes(2),
+                result(solutionHead.get(), testsHead.get(), "oldTest").jobs(), List.of(), List.of(), false, 0);
+        service.extractTestCasesFromResultAndBroadcastUpdates(successful, stale);
+        assertThat(old.isActive()).isTrue();
+        assertThat(generated.isActive()).isFalse();
+
+        // A flaky test fails a later build of the same revisions, whose report lacks oldTest.
+        var failed = new BuildResult("main", solutionHead.get(), testsHead.get(), false, ZonedDateTime.now().minusMinutes(1),
+                result(solutionHead.get(), testsHead.get(), "generatedTest").jobs(), List.of(), List.of(), false, 1);
+        service.extractTestCasesFromResultAndBroadcastUpdates(failed, stale);
+
+        assertThat(old.isActive()).isTrue();
+        assertThat(generated.isActive()).isFalse();
+    }
+
+    @org.junit.jupiter.api.Test
+    void aDiscoveryWhoseTaskUpdateFailedUpdatesTheTasksWhenItIsReplayed() {
+        when(exercises.findByIdElseThrow(1L)).thenReturn(stale);
+        try (var writer = saves.reserveWrite(1L)) {
+            service.extractTestCasesFromResultAndBroadcastUpdates(result(solutionHead.get(), testsHead.get(), "oldTest"), stale);
+            writer.verify();
+        }
+        doThrow(new IllegalStateException("The problem statement could not be read")).doNothing().when(tasks).updateTasksFromProblemStatement(any());
+
+        // The test cases are saved, but the tasks are not updated to them.
+        assertThatThrownBy(() -> service.replaySkippedTestCaseDiscovery(1L)).isInstanceOf(IllegalStateException.class);
+        assertThat(old.isActive()).isTrue();
+
+        // The kept result is replayed again; its test cases are saved already, and the tasks are updated now, once.
+        service.replaySkippedTestCaseDiscovery(1L);
+        verify(tasks, times(2)).updateTasksFromProblemStatement(any());
+        verify(cases, times(1)).saveAll(any());
+        service.replaySkippedTestCaseDiscovery(1L);
+        verify(tasks, times(2)).updateTasksFromProblemStatement(any());
     }
 
     @org.junit.jupiter.api.Test

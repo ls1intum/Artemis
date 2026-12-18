@@ -319,6 +319,10 @@ class SandboxPolicyServiceTest {
 
     /** Pushes a change of several files to the tests repository in one commit, like an instructor who edits the repository directly. */
     private void pushToTests(Map<String, String> files) {
+        pushToTests(files, "Change " + String.join(", ", files.keySet()));
+    }
+
+    private void pushToTests(Map<String, String> files, String message) {
         try {
             Path checkout = newDirectory("other-");
             try (Git git = Git.cloneRepository().setURI(testsRemote.toUri().toString()).setDirectory(checkout.toFile()).call()) {
@@ -326,7 +330,7 @@ class SandboxPolicyServiceTest {
                     FileUtils.writeStringToFile(checkout.resolve(file.getKey()).toFile(), file.getValue(), StandardCharsets.UTF_8);
                 }
                 git.add().addFilepattern(".").call();
-                GitService.commit(git).setMessage("Change " + String.join(", ", files.keySet())).setAuthor("Other Instructor", "other@example.org").call();
+                GitService.commit(git).setMessage(message).setAuthor("Other Instructor", "other@example.org").call();
                 // A rejected ref update does not throw, so a test could otherwise run without the commit it relies on.
                 for (PushResult result : git.push().call()) {
                     for (RemoteRefUpdate update : result.getRemoteUpdates()) {
@@ -1532,6 +1536,29 @@ class SandboxPolicyServiceTest {
         assertThat(loadedPolicy(result.policies()).files()).containsExactly(LOGS);
         // The retry resumes the processing at the head, which builds the change as well.
         verify(localVCPushProcessingService).processNewPushWithoutVersion(eq(later), any(), any());
+    }
+
+    @Test
+    void aRetryDoesNotTrustACommitThatOnlyCopiesTheTrailerOfTheChange() throws Exception {
+        SandboxPoliciesDTO loaded = policyService.getPolicies(exercise());
+        SandboxPolicyChangeDTO change = change(loaded, edited(withFiles(loadedPolicy(loaded), List.of(LOGS)), BOTH_CLASSES));
+        doThrow(new VersionControlException("Build trigger failed")).when(localVCPushProcessingService).processNewPushWithoutVersion(anyString(), any(), any());
+        assertThatExceptionOfType(InternalServerErrorAlertException.class).isThrownBy(() -> policyService.save(exercise(), change, user));
+        String trailer;
+        try (var repository = new FileRepositoryBuilder().setGitDir(testsRemote.toFile()).setBare().build(); RevWalk revWalk = new RevWalk(repository)) {
+            trailer = revWalk.parseCommit(repository.resolve("refs/heads/main")).getFullMessage().lines().filter(line -> line.startsWith("Sandbox-Policy-Change: ")).findFirst()
+                    .orElseThrow();
+        }
+        // Another instructor reverts the policy in a commit whose message carries the trailer of the change, e.g. copied from the reverted commit.
+        pushToTests(Map.of(TestRepositoryFiles.POLICY_FILE_NAME, POLICY), "Revert the policy\n\n" + trailer + "\n");
+        String revert = pushedHead();
+        doNothing().when(localVCPushProcessingService).processNewPushWithoutVersion(anyString(), any(), any());
+
+        // The revert does not hold the change, so it is no commit of it, and the commit of the change was reverted since.
+        assertThatExceptionOfType(ConflictException.class).isThrownBy(() -> policyService.save(exercise(), change, user))
+                .satisfies(exception -> assertThat(exception.getErrorKey()).isEqualTo("sandboxPolicyChanged"));
+        assertThat(pushedHead()).isEqualTo(revert);
+        assertThat(readPushed(TestRepositoryFiles.POLICY_FILE_NAME)).contains(POLICY);
     }
 
     @Test
