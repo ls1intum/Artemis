@@ -2,7 +2,7 @@ import { CommentThreadLocationType } from 'app/exercise/shared/entities/review/c
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { ReviewCommentThreadWidgetComponent } from 'app/exercise/review/review-comment-thread-widget/review-comment-thread-widget.component';
 import { CommentType } from 'app/exercise/shared/entities/review/comment.model';
-import { CommentContentType } from 'app/exercise/shared/entities/review/comment-content.model';
+import { CommentContentType, REVIEW_COMMENT_TEXT_MAX_LENGTH } from 'app/exercise/shared/entities/review/comment-content.model';
 import { TranslateService } from '@ngx-translate/core';
 import { MockTranslateService } from 'test/helpers/mocks/service/mock-translate.service';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -606,5 +606,28 @@ describe('ReviewCommentThreadWidgetComponent', () => {
     it('should set outdated warning state for inline fixes', () => {
         comp.setInlineFixOutdatedWarning(true);
         expect(comp.showInlineFixOutdatedWarning()).toBe(true);
+    });
+
+    it('should stop the reply input at the length the server accepts and show the counter near it', () => {
+        fixture.detectChanges();
+        const reply: HTMLTextAreaElement = fixture.nativeElement.querySelector('.monaco-review-comment-reply textarea');
+        expect(reply.getAttribute('maxlength')).toBe(String(REVIEW_COMMENT_TEXT_MAX_LENGTH));
+        expect(fixture.nativeElement.querySelector('[data-testid="review-comment-length-counter"]')).toBeNull();
+
+        comp.replyText.set('a'.repeat(REVIEW_COMMENT_TEXT_MAX_LENGTH));
+        fixture.detectChanges();
+
+        expect(fixture.nativeElement.querySelector('.monaco-review-comment-reply [data-testid="review-comment-length-counter"]')).not.toBeNull();
+    });
+
+    it('should stop the edit input at the length the server accepts', () => {
+        const comment = { id: 3, type: CommentType.USER, content: { contentType: CommentContentType.USER, text: 'note' } };
+        fixture.componentRef.setInput('thread', { id: 1, resolved: false, comments: [comment] } as any);
+        comp.startEditing(comment as any);
+        fixture.detectChanges();
+
+        const textareas: HTMLTextAreaElement[] = Array.from(fixture.nativeElement.querySelectorAll('textarea'));
+        const edit = textareas.find((textarea) => !textarea.closest('.monaco-review-comment-reply'))!;
+        expect(edit.getAttribute('maxlength')).toBe(String(REVIEW_COMMENT_TEXT_MAX_LENGTH));
     });
 });
