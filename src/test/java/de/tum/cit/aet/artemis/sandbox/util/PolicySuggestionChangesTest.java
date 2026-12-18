@@ -390,6 +390,27 @@ class PolicySuggestionChangesTest {
     }
 
     @Test
+    void doesNotChangeAPolicyInPlaceThatTestsInNestedGroupsOfAnotherClassUse() {
+        String groupedTest = "de.example.GroupedTest";
+        files.put("build.gradle", BUILD_FILE);
+        // SecurityPolicy.yaml is the policy of SortingTest and, through the class annotation, of the group; both test methods of GroupedTest use Other.yaml.
+        files.put(POLICY_PATH, policy(SORTING_TEST, groupedTest));
+        files.put("Other.yaml", policy(groupedTest));
+        files.put(SORTING_SOURCE, testClass("SortingTest", POLICY_PATH, testMethod("sorts")));
+        files.put("test/de/example/GroupedTest.java", groupedTestClass(POLICY_PATH, property("first", "Other.yaml") + property("second", "Other.yaml")));
+
+        PolicySuggestionChanges.Built built = build(needs(SORTING_TEST + "#sorts", READ_INPUT));
+
+        // SortingTest gets a policy of its own, so the group keeps what SecurityPolicy.yaml permits, without the new access.
+        assertThat(built.problems()).isEmpty();
+        assertThat(built.change().policies()).filteredOn(policy -> policy.document().policyPath().equals(POLICY_PATH))
+                .allSatisfy(policy -> assertThat(policy.document().files()).isEmpty());
+        assertThat(assignmentsAfter(built.change())).containsEntry(SORTING_TEST, "SecurityPolicy2.yaml").containsEntry(groupedTest + "#first", "Other.yaml")
+                .containsEntry(groupedTest + "#second", "Other.yaml");
+        assertThat(PolicyChanges.rewrittenTestClasses(javaSources(), built.change())).noneSatisfy(file -> assertThat(file.path()).isEqualTo("test/de/example/GroupedTest.java"));
+    }
+
+    @Test
     void assignsAClassWithTestsInNestedGroupsWhoseAnnotationNamesNoPolicyAsAWhole() {
         String groupedTest = "de.example.GroupedTest";
         String groupedSource = "test/de/example/GroupedTest.java";
