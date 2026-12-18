@@ -674,16 +674,25 @@ public class SandboxPolicySuggestionLoopService {
                 }
             }
             catch (HttpStatusException e) {
-                if (!mayBeSaved(run, named, e)) {
-                    throw e;
-                }
-                if (attempt == SAVE_ATTEMPTS) {
-                    throw new LoopSavedButUnconfirmedException(e);
-                }
-                run.resumedSave = true;
+                resumeAfterRefusedSave(run, named, e, attempt);
             }
             waitAWhile(run);
         }
+    }
+
+    /**
+     * Decides how a save the server refused goes on: a refusal that rules out a saved change ends the application, and so does the last attempt of a change
+     * that may have been saved. Otherwise the next attempt resumes the save.
+     */
+    private void resumeAfterRefusedSave(PolicySuggestionLoopRun run, SandboxPolicyChangeDTO named, HttpStatusException refusal, int attempt)
+            throws LoopSavedButUnconfirmedException {
+        if (!mayBeSaved(run, named, refusal)) {
+            throw refusal;
+        }
+        if (attempt == SAVE_ATTEMPTS) {
+            throw new LoopSavedButUnconfirmedException(refusal);
+        }
+        run.resumedSave = true;
     }
 
     /**
