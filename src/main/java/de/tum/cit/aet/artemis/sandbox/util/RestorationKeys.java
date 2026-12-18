@@ -1,5 +1,6 @@
 package de.tum.cit.aet.artemis.sandbox.util;
 
+import java.util.Collection;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -91,11 +92,11 @@ final class RestorationKeys {
         boolean knowsMember(String qualifiedType, String simpleName);
 
         /**
-         * @param qualifiedType a top-level type of the repository, or a member type of one
-         * @return its supertypes as far as the repository shows them, or the declaration of the member type, see
+         * @param qualifiedTypes top-level types of the repository, or member types of them
+         * @return a fingerprint of their supertypes as far as the repository shows them, or of the declarations of the member types, see
          *         {@link AresTestInheritance.MemberTypes#ancestry}
          */
-        String ancestry(String qualifiedType);
+        String ancestry(Collection<String> qualifiedTypes);
 
         /** @return the qualified name of the class whose body the names are resolved in */
         String enclosingType();
@@ -334,7 +335,7 @@ final class RestorationKeys {
             StringBuilder text = new StringBuilder(simpleText);
             // A member type reached through a type whose member types are unknown, also the class itself, is the same only through the same supertypes.
             if (!unknownMembers.isEmpty()) {
-                text.append(" through ").append(unknownMembers.stream().map(names::ancestry).collect(Collectors.joining(", ")));
+                text.append(" through ").append(names.ancestry(unknownMembers));
             }
             if (unknown && !signature.wildcardImports().isEmpty()) {
                 text.append(" with ").append(signature.wildcardImports().stream().map(imported -> imported + ".*").collect(Collectors.joining(", ")));
