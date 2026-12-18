@@ -289,12 +289,19 @@ final class AresTestInheritance {
 
         /**
          * @param qualifiedType a type, e.g. {@code de.example.First}
-         * @return the qualified name of its member type with the name, see {@link #qualifiedInScope}; empty if the type is no top-level type of the
-         *         repository or has no such member type
+         * @return the qualified name of its member type with the name: the one it declares itself, also where the member types of a supertype are unknown,
+         *         or else the one in scope, see {@link #qualifiedInScope}; empty if the type is no top-level type of the repository or has no such member type
          */
         Optional<String> qualifiedMember(String qualifiedType, String simpleName) {
             AresTestSources.TypeDeclaration type = types.get(qualifiedType);
-            return type == null ? Optional.empty() : qualifiedInScope(type).map(members -> members.get(simpleName));
+            if (type == null) {
+                return Optional.empty();
+            }
+            // A member type the type declares itself hides any it inherits, so it is known also where the member types of a supertype are not.
+            if (declaresMember(type, simpleName)) {
+                return Optional.of(qualifiedType + "." + simpleName);
+            }
+            return qualifiedInScope(type).map(members -> members.get(simpleName));
         }
 
         /**
@@ -386,7 +393,9 @@ final class AresTestInheritance {
                 inRepository.ifPresent(pending::push);
                 supertypes.add(inRepository.orElse(AresTestCases.UNRESOLVED_TYPE + String.join("|", candidates)));
             }
-            // The member types the type declares decide which one a name means, also where those of a supertype are unknown.
+            // The member types the type declares decide which one a name means, also where those of a supertype are unknown, and so do their declarations,
+            // e.g. the supertypes of a member type through which a name reaches another member type, which are described as declarations of their own.
+            type.memberTypes().forEach(memberType -> pending.push(name + "." + memberType.simpleName()));
             String memberTypes = type.memberTypes().stream().map(AresTestInheritance::describe).sorted().collect(Collectors.joining(","));
             return "(" + String.join(",", supertypes) + "){" + memberTypes + "}";
         }
