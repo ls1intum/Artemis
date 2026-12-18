@@ -9,9 +9,7 @@
     >
         <div class="w-full">
             <div class="flex justify-between gap-8">
-                <h4 class="feedback-item__category m-0 text-base font-semibold">
-                    {{ feedbackItem()!.isAiFeedback ? feedbackItem()!.title : feedbackItem()!.name + (feedbackItem()!.title ? ' · ' + feedbackItem()!.title : '') }}
-                </h4>
+                <h4 class="feedback-item__category m-0 text-base font-semibold">{{ headerText(feedbackItem()!) }}</h4>
                 @if (feedbackItem()!.isAiFeedback) {
                     <tumaet-ui-tag
                         class="shrink-0 self-start"

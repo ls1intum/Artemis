@@ -410,8 +410,9 @@ test.describe('Course management TUM UI tables', { tag: '@slow' }, () => {
             const details = workspace.getByTestId('assessment-workspace-details');
             const notes = workspace.getByRole('textbox', { name: 'Private tutor notes', exact: true });
 
-            // Populate the migrated native feedback/points/notes controls; no assessment submission is needed.
-            await workspace.getByRole('button', { name: 'Add new Feedback', exact: true }).click();
+            // Populate the migrated native feedback/points/notes controls; no assessment submission is needed. The general feedback and
+            // the private tutor notes are tabs of the panel under the model, and the plus button of the feedback tab adds a feedback.
+            await workspace.getByTestId('assessment-details-add').click();
             const points = workspace.getByTestId('unified-feedback-points-input').locator('input');
             await points.fill('2');
             await points.blur();
@@ -419,6 +420,7 @@ test.describe('Course management TUM UI tables', { tag: '@slow' }, () => {
             await workspace
                 .getByRole('textbox', { name: 'Feedback', exact: true })
                 .fill('The domain boundaries are clear. Add explicit multiplicities to explain the relationships.');
+            await workspace.getByTestId('assessment-details-tab-notes').click();
             await notes.fill('Check relationship consistency during the final review.');
 
             await captureLayouts('modeling-assessment-workspace', async () => {
@@ -433,17 +435,18 @@ test.describe('Course management TUM UI tables', { tag: '@slow' }, () => {
                     await expectInside(panel, workspace, ['top', 'right', 'bottom', 'left'], { name, tolerance: 1 });
                 }
                 await expectNoOverlap([canvas, instructions, details], { name: 'assessment panels', tolerance: 1 });
-                const primary = workspace.getByRole('separator', { name: 'Resize panels', exact: true }).first();
+                // The split under the model has a separator of its own; the primary one is a direct child of the workspace splitter.
+                const primary = workspace.locator(':scope > [data-testid="splitter-gutter"]');
                 const stacked = await workspace.evaluate((element) => element.clientWidth < 840);
                 await expect(primary).toHaveAttribute('aria-orientation', stacked ? 'horizontal' : 'vertical');
-                await expect(workspace.getByRole('heading', { name: 'Instructions', exact: true })).toBeVisible();
-                await expect(workspace.getByRole('heading', { name: 'Feedback', exact: true })).toBeVisible();
+                await expect(details.getByTestId('assessment-details-tab-feedback')).toBeVisible();
+                await expect(details.getByTestId('assessment-details-tab-notes')).toBeVisible();
                 await expect(notes).toHaveValue('Check relationship consistency during the final review.');
             });
 
             // Unlike the existing workspace's pointer-drag test, this checks the native keyboard path in a browser.
             // Do it after the viewport matrix, since resizing persists an absolute user-selected split.
-            const primary = workspace.getByRole('separator', { name: 'Resize panels', exact: true }).first();
+            const primary = workspace.locator(':scope > [data-testid="splitter-gutter"]');
             const previousSize = Number(await primary.getAttribute('aria-valuenow'));
             await primary.focus();
             await expect(primary).toBeFocused();

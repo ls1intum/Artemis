@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, ElementRef, Injector, OnInit, TemplateRef, afterNextRender, inject, input, output, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, ElementRef, Injector, OnInit, TemplateRef, afterNextRender, computed, inject, input, output, signal } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { BreakpointObserver } from '@angular/cdk/layout';
 import { map } from 'rxjs';
@@ -26,7 +26,7 @@ const DEFAULT_SIZES = [68, 32];
  * to false; the height the user had before the drag is what the panel reopens with.
  *
  * Up to 992px the exercise page no longer gives the split a fixed height (see the resizeable container), so the content and the
- * panel are stacked in the scrolling page instead.
+ * panel are stacked in the scrolling page instead. A page that keeps a fixed height there turns this off with `[stackOnNarrowScreens]`.
  */
 @Component({
     selector: 'jhi-feedback-split',
@@ -40,13 +40,16 @@ export class FeedbackSplitComponent implements OnInit {
     private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
     private readonly injector = inject(Injector);
 
-    /** Whether the content and the panel are stacked rather than split, at the width where the page stops giving a fixed height. */
-    protected readonly stacked = toSignal(
+    private readonly narrowScreen = toSignal(
         inject(BreakpointObserver)
             .observe('(max-width: 992px)')
             .pipe(map((state) => state.matches)),
         { initialValue: false },
     );
+    /** Whether the content and the panel are stacked on a narrow screen; off for a page that still gives the split a fixed height there. */
+    readonly stackOnNarrowScreens = input(true);
+    /** Whether the content and the panel are stacked rather than split, at the width where the page stops giving a fixed height. */
+    protected readonly stacked = computed(() => this.stackOnNarrowScreens() && this.narrowScreen());
 
     /** Whether the panel exists; without it only the upper content is shown. */
     readonly hasBottom = input(true);

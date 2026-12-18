@@ -154,6 +154,13 @@ export class UnifiedFeedbackComponent {
     /** Whether the toolbar offers to delete the feedback. Automatic feedback, for example, can be edited but not deleted. */
     deletable = input(true);
 
+    /**
+     * Marks a missing description also on a feedback with a reference. An unreferenced feedback always needs one;
+     * a consumer whose referenced feedback cannot be saved without a description (e.g. text block feedback)
+     * turns this on so the assessor sees why saving is blocked.
+     */
+    detailRequired = input<boolean>(false);
+
     feedbackTitle = model<string | undefined>(undefined);
     feedbackDetail = model<string | undefined>(undefined);
     feedbackCredits = model<number | undefined>(0);
@@ -296,7 +303,8 @@ export class UnifiedFeedbackComponent {
 
     /** Plain method, not computed: see {@link gradingInstructionText} for why this must re-read on every call. */
     isDetailMissing(): boolean {
-        return this.editable() && !this.feedback()?.reference && !this.feedbackDetail() && !this.feedback()?.gradingInstruction?.feedback;
+        const detailRequired = this.detailRequired() || !this.feedback()?.reference;
+        return this.editable() && detailRequired && !this.feedbackDetail() && !this.feedback()?.gradingInstruction?.feedback;
     }
 
     readonly rubricHint = computed(() => this.artemisTranslatePipe.transform('artemisApp.assessment.feedbackHint'));

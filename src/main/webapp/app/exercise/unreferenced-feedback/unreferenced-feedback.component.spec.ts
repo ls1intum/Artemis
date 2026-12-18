@@ -1,3 +1,4 @@
+import { Course } from 'app/course/shared/entities/course.model';
 import { TumAetUiDialogService } from '@tumaet/ui-angular/dialog';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -15,7 +16,6 @@ import { TranslateService } from '@ngx-translate/core';
 import { UnreferencedFeedbackDetailComponent } from 'app/assessment/manage/unreferenced-feedback-detail/unreferenced-feedback-detail.component';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
 import { provideHttpClient } from '@angular/common/http';
-import { GradingCriterion } from 'app/exercise/structured-grading-criterion/grading-criterion.model';
 import { GradingInstruction } from 'app/exercise/structured-grading-criterion/grading-instruction.model';
 import { GradingInstructionSelectionService } from 'app/exercise/structured-grading-criterion/grading-instruction-selection.service';
 
@@ -73,6 +73,18 @@ describe('UnreferencedFeedbackComponent', () => {
 
         comp.validateFeedback();
         expect(comp.assessmentsAreValid).toBe(true);
+    });
+
+    it('should round the points summary like the course, or to two decimals without one', () => {
+        // 100 points split across 13 equally weighted tests leave a fraction with every digit
+        const feedback = new Feedback();
+        feedback.credits = 100 / 13;
+        comp.unreferencedFeedback = [feedback];
+        fixture.componentRef.setInput('maxPoints', 100);
+        expect(comp.pointsSummary()).toEqual({ awarded: 7.69, deducted: 0, total: 7.69 });
+
+        fixture.componentRef.setInput('course', { accuracyOfScores: 1 } as Course);
+        expect(comp.pointsSummary()).toEqual({ awarded: 7.7, deducted: 0, total: 7.7 });
     });
 
     it('should add unreferenced feedback', () => {
@@ -174,14 +186,6 @@ describe('UnreferencedFeedbackComponent', () => {
     describe('grading instruction selection', () => {
         const documentationInstruction = { id: 1, credits: 4, feedback: 'documented' } as GradingInstruction;
         const cameraInstruction = { id: 2, credits: -2, feedback: 'camera' } as GradingInstruction;
-        const criteria = [
-            { id: 1, title: 'Documentation', structuredGradingInstructions: [documentationInstruction] } as GradingCriterion,
-            { id: 2, title: 'Camera', structuredGradingInstructions: [cameraInstruction] } as GradingCriterion,
-        ];
-
-        beforeEach(() => {
-            fixture.componentRef.setInput('gradingCriteria', criteria);
-        });
 
         it('should register itself as the selection host while it is editable', () => {
             const service = TestBed.inject(GradingInstructionSelectionService);
@@ -211,16 +215,14 @@ describe('UnreferencedFeedbackComponent', () => {
             expect(comp.appliedInstructionIds()).toEqual(new Set([1]));
         });
 
-        it('removes one application and keeps Add feedback beside the Other feedback group', () => {
+        it('should remove only the latest application of an instruction', () => {
             comp.applyInstruction(documentationInstruction);
             comp.applyInstruction(documentationInstruction);
             const first = comp.unreferencedFeedback[0];
-            comp.addUnreferencedFeedback();
-            fixture.detectChanges();
-            expect(comp.placeAddButtonWithOtherGroup()).toBe(true);
-            expect(fixture.nativeElement.querySelector('.unreferenced-feedback__group-actions .add-unreferenced-feedback')).not.toBeNull();
+
             comp.unapplyOneInstruction(documentationInstruction);
-            expect(comp.unreferencedFeedback.filter((feedback) => feedback.gradingInstruction?.id === documentationInstruction.id)).toEqual([first]);
+
+            expect(comp.unreferencedFeedback).toEqual([first]);
         });
 
         it('should remove every feedback of the instruction when it is un-applied', () => {
@@ -243,38 +245,19 @@ describe('UnreferencedFeedbackComponent', () => {
             expect(comp.appliedInstructionCounts()).toEqual(new Map([[2, 1]]));
         });
 
-        it('should group feedback in the instructor criterion order, with uncategorized feedback last', () => {
+        it('should list the feedback in the order it was added, without a heading per criterion', () => {
+            comp.applyInstruction(documentationInstruction);
+            comp.addUnreferencedFeedback();
             comp.applyInstruction(cameraInstruction);
-            comp.applyInstruction(documentationInstruction);
-            comp.addUnreferencedFeedback();
+            fixture.detectChanges();
 
-            const groups = comp.feedbackGroups();
-            expect(groups.map((group) => group.title)).toEqual(['Documentation', 'Camera', 'artemisApp.assessment.detail.otherFeedback']);
-            expect(groups.map((group) => group.points)).toEqual([4, -2, 0]);
-            expect(groups[2].translateTitle).toBe(true);
-            expect(comp.showGroupHeaders()).toBe(true);
-        });
-
-        it('keeps criterion group keys when criteria are reloaded', () => {
-            comp.applyInstruction(documentationInstruction);
-            comp.addUnreferencedFeedback();
-            const keys = comp.feedbackGroups().map((group) => group.key);
-
-            fixture.componentRef.setInput(
-                'gradingCriteria',
-                comp.gradingCriteria().map((criterion) => ({ ...criterion })),
-            );
-
-            expect(comp.feedbackGroups().map((group) => group.key)).toEqual(keys);
-            expect(keys).toEqual([comp.gradingCriteria()[0].id, 'other']);
-        });
-
-        it('should not show a group header for a single uncategorized block', () => {
-            fixture.componentRef.setInput('gradingCriteria', []);
-            comp.addUnreferencedFeedback();
-
-            expect(comp.feedbackGroups()).toHaveLength(1);
-            expect(comp.showGroupHeaders()).toBe(false);
+            const cards = fixture.debugElement.queryAll(By.directive(UnreferencedFeedbackDetailStubComponent));
+            expect(cards.map((card) => (card.componentInstance as UnreferencedFeedbackDetailStubComponent).feedback().gradingInstruction)).toEqual([
+                documentationInstruction,
+                undefined,
+                cameraInstruction,
+            ]);
+            expect(fixture.nativeElement.querySelector('h5')).toBeNull();
         });
 
         it('should summarize awarded, deducted and resulting points', () => {
@@ -286,14 +269,12 @@ describe('UnreferencedFeedbackComponent', () => {
 
         it('should ignore structured-instruction credits beyond usageCount', () => {
             const limitedInstruction = { id: 3, credits: 3, feedback: 'limited', usageCount: 1 } as GradingInstruction;
-            fixture.componentRef.setInput('gradingCriteria', [{ id: 3, title: 'Limited', structuredGradingInstructions: [limitedInstruction] } as GradingCriterion]);
 
             // Drag/drop can still create multiple cards for the same instruction; only the first counts.
             comp.applyInstruction(limitedInstruction);
             comp.applyInstruction(limitedInstruction);
 
             expect(comp.pointsSummary()).toEqual({ awarded: 3, deducted: 0, total: 3 });
-            expect(comp.feedbackGroups()[0].points).toBe(3);
         });
 
         it('should cap the final score at maxPoints and floor negatives at zero', () => {
@@ -322,13 +303,10 @@ describe('UnreferencedFeedbackComponent', () => {
             fixture.componentRef.setInput('maxPoints', 10);
 
             expect(comp.pointsSummary()).toEqual({ awarded: 5, deducted: -2, total: 3 });
-            // Group points still only cover the cards in this list, but usage is global.
-            expect(comp.feedbackGroups().find((group) => group.title === 'Camera')!.points).toBe(-2);
         });
 
         it('should not count an unreferenced instruction that was already used in referenced feedback', () => {
             const limitedInstruction = { id: 5, credits: 2, feedback: 'once', usageCount: 1 } as GradingInstruction;
-            fixture.componentRef.setInput('gradingCriteria', [{ id: 5, title: 'Once', structuredGradingInstructions: [limitedInstruction] } as GradingCriterion]);
 
             const referenced = {
                 credits: 2,
@@ -340,7 +318,6 @@ describe('UnreferencedFeedbackComponent', () => {
             fixture.componentRef.setInput('allFeedbacks', [referenced, ...comp.unreferencedFeedback]);
 
             expect(comp.pointsSummary()).toEqual({ awarded: 2, deducted: 0, total: 2 });
-            expect(comp.feedbackGroups()[0].points).toBe(0);
         });
 
         it('should report an instruction applied to referenced feedback as applied but not removable', () => {
@@ -410,7 +387,6 @@ describe('Applying instructions with real feedback cards', () => {
             feedback.gradingInstruction = instruction;
             feedbacks.push(feedback);
         }
-        fixture.componentRef.setInput('gradingCriteria', [{ id: 1, title: 'Criterion', structuredGradingInstructions: [instruction] }]);
         fixture.componentRef.setInput('feedbacks', feedbacks);
         fixture.componentRef.setInput('readOnly', false);
         fixture.componentRef.setInput('resultId', 1);

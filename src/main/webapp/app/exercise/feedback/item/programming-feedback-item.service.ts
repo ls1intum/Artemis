@@ -64,7 +64,13 @@ export class ProgrammingFeedbackItemService implements FeedbackItemService {
         } else if (Feedback.isFeedbackSuggestion(feedback)) {
             return this.createFeedbackSuggestionItem(feedback, showTestDetails);
         } else if ((feedback.type === FeedbackType.MANUAL || feedback.type === FeedbackType.MANUAL_UNREFERENCED) && feedback.gradingInstruction) {
-            return gradingInstructionFeedbackItem(feedback, this.translateService.instant(showTestDetails ? 'artemisApp.course.reviewer' : 'artemisApp.result.detail.feedback'));
+            const item = gradingInstructionFeedbackItem(
+                feedback,
+                this.translateService.instant(showTestDetails ? 'artemisApp.course.reviewer' : 'artemisApp.result.detail.feedback'),
+            );
+            // A criterion applied to a line of code points to that line, like any other feedback on it
+            item.codeReference = this.getCodeReference(feedback);
+            return item;
         } else {
             return this.createReviewerFeedbackItem(feedback, showTestDetails);
         }
@@ -121,7 +127,7 @@ export class ProgrammingFeedbackItemService implements FeedbackItemService {
     private createFeedbackSuggestionItem(feedback: Feedback, showTestDetails: boolean): FeedbackItem {
         // A feedback suggestion should look like a manual feedback
         const titleWithoutIdentifier = Feedback.stripSuggestionPrefix(feedback.text ?? '');
-        const codeReference = this.getAiFeedbackCodeReference(feedback);
+        const codeReference = this.getCodeReference(feedback);
         // Athena may have matched the suggestion to a structured grading instruction; its own feedback text is the
         // criterion's canned wording and must be shown alongside Athena's free-text detail, exactly like a manually
         // linked grading instruction (see gradingInstructionFeedbackItem).
@@ -167,7 +173,7 @@ export class ProgrammingFeedbackItemService implements FeedbackItemService {
     }
 
     private createNonGradedFeedbackItem(feedback: Feedback): FeedbackItem {
-        const codeReference = this.getAiFeedbackCodeReference(feedback);
+        const codeReference = this.getCodeReference(feedback);
         return {
             type: 'Reviewer',
             name: this.translateService.instant('artemisApp.result.detail.feedback'),
@@ -194,6 +200,7 @@ export class ProgrammingFeedbackItemService implements FeedbackItemService {
             positive: feedback.positive,
             credits: feedback.credits,
             feedbackReference: feedback,
+            codeReference: this.getCodeReference(feedback),
         };
     }
 
@@ -222,21 +229,20 @@ export class ProgrammingFeedbackItemService implements FeedbackItemService {
         return `${issue.filePath} ${lineText}`;
     }
 
-    private getAiFeedbackCodeReference(feedback: Feedback): FeedbackItemCodeReference | undefined {
+    /**
+     * Builds the code location of a referenced feedback. The feedback panel shows 1-based line numbers, while references
+     * store 0-based editor lines (the code editor anchors inline feedback on them), so they are shifted by one.
+     * @param feedback The feedback whose reference should be resolved.
+     */
+    private getCodeReference(feedback: Feedback): FeedbackItemCodeReference | undefined {
         const filePath = Feedback.getReferenceFilePath(feedback);
         const lineRange = Feedback.getReferenceLineRange(feedback);
-        // A non-graded suggestion keeps Athena's 0-based lines, like the inline feedback of the code editor, so line 0 is its first line.
-        // Graded AI feedback numbers its lines from 1 (the Athena service only creates references with a line above 0).
-        // The panel counts from 1.
-        const isNonGraded = Feedback.isNonGradedFeedbackSuggestion(feedback);
-        const firstLine = isNonGraded ? 0 : 1;
-        if (!filePath || !lineRange || lineRange.start < firstLine) {
+        if (!filePath || !lineRange) {
             return undefined;
         }
-        const legacyLineEnd = isNonGraded ? this.getLegacyAiFeedbackLineEnd(feedback, filePath, lineRange.start) : undefined;
-        const offset = 1 - firstLine;
-        const line = lineRange.start + offset;
-        const lineEnd = (legacyLineEnd ?? lineRange.end) + offset;
+        const legacyLineEnd = Feedback.isNonGradedFeedbackSuggestion(feedback) ? this.getLegacyAiFeedbackLineEnd(feedback, filePath, lineRange.start) : undefined;
+        const line = lineRange.start + 1;
+        const lineEnd = (legacyLineEnd ?? lineRange.end) + 1;
         const codeReference: FeedbackItemCodeReference = { filePath, line };
         if (lineEnd !== line) {
             codeReference.lineEnd = lineEnd;

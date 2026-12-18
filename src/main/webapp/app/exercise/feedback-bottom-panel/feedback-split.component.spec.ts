@@ -20,6 +20,7 @@ const STORAGE_KEY = 'feedback-split-spec';
             [expanded]="expanded()"
             (collapseRequested)="collapseRequests = collapseRequests + 1"
             [collapseSnapPercent]="snapPercent()"
+            [stackOnNarrowScreens]="stackOnNarrowScreens()"
         >
             <div feedbackSplitTop data-testid="top">Content</div>
         </jhi-feedback-split>
@@ -30,13 +31,14 @@ class HostComponent {
     readonly hasBottom = input(true);
     readonly expanded = input(true);
     readonly snapPercent = input(15);
+    readonly stackOnNarrowScreens = input(true);
     collapseRequests = 0;
 }
 
 describe('FeedbackSplitComponent', () => {
     let fixture: ComponentFixture<HostComponent>;
 
-    const create = (inputs: { hasBottom?: boolean; expanded?: boolean } = {}) => {
+    const create = (inputs: { hasBottom?: boolean; expanded?: boolean; stackOnNarrowScreens?: boolean } = {}) => {
         fixture = TestBed.createComponent(HostComponent);
         Object.entries(inputs).forEach(([name, value]) => fixture.componentRef.setInput(name, value));
         fixture.detectChanges();
@@ -121,6 +123,14 @@ describe('FeedbackSplitComponent', () => {
         expect(bottom()).not.toBeNull();
         expect(top()!.compareDocumentPosition(bottom()!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
         expect(fixture.nativeElement.querySelector('jhi-feedback-split').classList).toContain('feedback-split--stacked');
+    });
+
+    it('should keep the splitter on a narrow screen when the page gives the split a fixed height there', () => {
+        TestBed.overrideProvider(BreakpointObserver, { useValue: { observe: () => of({ matches: true, breakpoints: {} }) } });
+        create({ stackOnNarrowScreens: false });
+
+        expect(split()).not.toBeNull();
+        expect(fixture.nativeElement.querySelector('jhi-feedback-split').classList).not.toContain('feedback-split--stacked');
     });
 
     it('should not ask for the panel to collapse while it is dragged to a usable height', () => {

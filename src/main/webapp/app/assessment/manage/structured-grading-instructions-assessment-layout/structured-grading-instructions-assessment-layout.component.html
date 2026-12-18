@@ -13,6 +13,9 @@
         <tumaet-ui-button variant="text" severity="secondary" size="small" (clicked)="collapseAll()">
             <span jhiTranslate="artemisApp.assessmentInstructions.collapseAll"></span>
         </tumaet-ui-button>
+        @if (appliedCount(); as count) {
+            <tumaet-ui-tag class="ml-auto" severity="secondary" [value]="'artemisApp.assessmentInstructions.appliedCount' | artemisTranslate: count" />
+        }
     </div>
 }
 @for (criterion of sortedCriteria(); track criterionIndex; let criterionIndex = $index) {

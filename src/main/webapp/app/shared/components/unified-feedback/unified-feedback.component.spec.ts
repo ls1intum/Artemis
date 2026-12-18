@@ -1386,4 +1386,19 @@ describe('UnifiedFeedbackComponent', () => {
         expect(pill).not.toBeNull();
         expect(pill.textContent?.trim()).toBe('0');
     });
+
+    it('should flag a missing description on a referenced feedback only when the consumer requires one', () => {
+        fixture.componentRef.setInput('editable', true);
+        fixture.componentRef.setInput('feedback', { reference: 'file:src/Main.java_line:3' } as Feedback);
+        component.feedbackDetail.set(undefined);
+        fixture.detectChanges();
+        expect(component.isDetailMissing()).toBe(false);
+
+        fixture.componentRef.setInput('detailRequired', true);
+        fixture.detectChanges();
+        expect(component.isDetailMissing()).toBe(true);
+
+        component.feedbackDetail.set('The loop never terminates.');
+        expect(component.isDetailMissing()).toBe(false);
+    });
 });
