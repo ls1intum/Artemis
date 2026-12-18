@@ -257,7 +257,7 @@ describe('ExerciseSplitPanelComponent', () => {
         expect(fixture.nativeElement.textContent).toContain('Problem Statement');
     });
 
-    it.each([ExerciseType.PROGRAMMING, ExerciseType.TEXT, ExerciseType.FILE_UPLOAD])(
+    it.each([ExerciseType.PROGRAMMING, ExerciseType.MODELING, ExerciseType.TEXT, ExerciseType.FILE_UPLOAD])(
         'should offer the rating and the complaint below the %s exercise details for a tutor assessment',
         (type) => {
             fixture.componentRef.setInput('exercise', { id: 1, type } as Exercise);
@@ -269,16 +269,6 @@ describe('ExerciseSplitPanelComponent', () => {
             expect(component.showComplaintView()).toBe(true);
         },
     );
-
-    it('should leave the rating and the complaint of a modeling exercise to its editor', () => {
-        fixture.componentRef.setInput('exercise', { id: 1, type: ExerciseType.MODELING } as Exercise);
-        fixture.componentRef.setInput('gradedStudentParticipation', { id: 5 } as StudentParticipation);
-        fixture.componentRef.setInput('latestRatedResult', { id: 3, assessmentType: AssessmentType.MANUAL } as Result);
-        fixture.componentRef.setInput('latestTutorAssessment', { id: 3, assessmentType: AssessmentType.MANUAL } as Result);
-
-        expect(component.showRating()).toBe(false);
-        expect(component.showComplaintView()).toBe(false);
-    });
 
     it('should offer the rating, but no complaint, for the assessment of a late submission, which is not rated', () => {
         fixture.componentRef.setInput('exercise', { id: 1, type: ExerciseType.TEXT } as Exercise);
