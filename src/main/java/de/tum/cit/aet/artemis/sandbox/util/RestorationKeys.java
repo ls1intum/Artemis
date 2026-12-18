@@ -251,10 +251,30 @@ final class RestorationKeys {
             if (resolved.isEmpty()) {
                 // The name stays unresolved, so it is the same only through the same supertypes of every type of the repository whose members a wildcard import
                 // provides, also of one that provided a candidate before another import left the name open.
-                wildcardImports.stream().map(imported -> imported.startsWith(STATIC) ? imported.substring(STATIC.length()) : imported).filter(names::isTopLevelType)
-                        .forEach(unknownMembers::add);
+                wildcardImports.stream().map(imported -> imported.startsWith(STATIC) ? imported.substring(STATIC.length()) : imported)
+                        .map(imported -> declarationOf(imported, names)).flatMap(Optional::stream).forEach(unknownMembers::add);
             }
             return resolved;
+        }
+
+        /**
+         * @param imported the type a wildcard import names, e.g. {@code helpers.Holder} or {@code helpers.Holder.Outer}
+         * @return the declaration of the repository that decides which types the import provides: the top-level type, or for a type nested in one, the member
+         *         type of the top-level type around it that the name passes through, whose description covers the types nested in it, e.g.
+         *         {@code helpers.Holder.Outer}; empty for a type outside the repository
+         */
+        private static Optional<String> declarationOf(String imported, RepositoryNames names) {
+            if (names.isTopLevelType(imported)) {
+                return Optional.of(imported);
+            }
+            for (int dot = imported.lastIndexOf('.'); dot > 0; dot = imported.lastIndexOf('.', dot - 1)) {
+                String enclosing = imported.substring(0, dot);
+                if (names.isTopLevelType(enclosing)) {
+                    String rest = imported.substring(dot + 1);
+                    return Optional.of(enclosing + "." + (rest.indexOf('.') < 0 ? rest : rest.substring(0, rest.indexOf('.'))));
+                }
+            }
+            return Optional.empty();
         }
 
         private final AresTestCases.TestSignature signature;
