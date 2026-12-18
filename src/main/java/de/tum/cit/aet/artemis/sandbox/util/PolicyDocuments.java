@@ -125,7 +125,7 @@ public final class PolicyDocuments {
 
     private static final BigInteger MAX_LONG = BigInteger.valueOf(Long.MAX_VALUE);
 
-    private static final Pattern POSITIVE_DECIMAL = Pattern.compile("[1-9][0-9]*");
+    private static final Pattern POSITIVE_DECIMAL = Pattern.compile("[1-9]\\d*");
 
     private static final String INDENT = "  ";
 

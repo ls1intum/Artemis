@@ -36,6 +36,9 @@ public final class PolicyChangeRules {
 
     private static final Set<String> POLICY_FILE_EXTENSIONS = Set.of(".yaml", ".yml");
 
+    /** The parameter of a refusal that lists its problems. */
+    private static final String DETAILS_PARAMETER = "details";
+
     static final String THE_POLICY = "The policy ";
 
     private static final String THE_TEST_CLASS = "The test class ";
@@ -97,7 +100,7 @@ public final class PolicyChangeRules {
         }
         List<String> problems = PolicyDocuments.validate(policy.document());
         if (!problems.isEmpty()) {
-            throw refused(THE_POLICY + path + " is not valid: " + String.join(" ", problems), "sandboxPolicyInvalid", Map.of("path", path, "details", String.join(" ", problems)));
+            throw invalidPolicy(path, problems);
         }
         return path;
     }
@@ -113,7 +116,7 @@ public final class PolicyChangeRules {
         SandboxPolicyDocumentDTO previous = previousContent == null ? null : PolicyDocuments.parse(path, previousContent, null).document();
         List<String> problems = PolicyDocuments.newEntriesWithoutPermission(document, previous);
         if (!problems.isEmpty()) {
-            throw refused(THE_POLICY + path + " is not valid: " + String.join(" ", problems), "sandboxPolicyInvalid", Map.of("path", path, "details", String.join(" ", problems)));
+            throw invalidPolicy(path, problems);
         }
     }
 
@@ -184,6 +187,12 @@ public final class PolicyChangeRules {
     static BadRequestAlertException aresPackageShadowed(String testClass) {
         return refused("The test cases of " + testClass + " cannot get policies of their own, because a type named de shadows the package of the Ares @Policy"
                 + " annotation that they would get. Rename that type first.", "sandboxPolicyAresPackageShadowed", Map.of(TEST_CLASS, testClass));
+    }
+
+    /** @return the refusal of a policy whose content is not valid, naming the problems */
+    private static BadRequestAlertException invalidPolicy(String path, List<String> problems) {
+        String details = String.join(" ", problems);
+        return refused(THE_POLICY + path + " is not valid: " + details, "sandboxPolicyInvalid", Map.of("path", path, DETAILS_PARAMETER, details));
     }
 
     public static BadRequestAlertException fileExists(String path) {
@@ -407,7 +416,7 @@ public final class PolicyChangeRules {
 
     public static BadRequestAlertException versionIncompatible(@Nullable String frameworkVersion, List<String> problems) {
         return refused("The pinned Ares version " + frameworkVersion + " does not accept the policy: " + String.join("; ", problems), "sandboxPolicyVersionIncompatible",
-                Map.of("version", Objects.requireNonNullElse(frameworkVersion, ""), "details", String.join("; ", problems)));
+                Map.of("version", Objects.requireNonNullElse(frameworkVersion, ""), DETAILS_PARAMETER, String.join("; ", problems)));
     }
 
     /**
