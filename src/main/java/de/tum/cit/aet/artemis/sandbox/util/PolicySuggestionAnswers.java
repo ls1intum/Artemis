@@ -153,7 +153,9 @@ public final class PolicySuggestionAnswers {
         }
         int separator = entry.indexOf(PolicyAssignments.METHOD_SEPARATOR);
         if (separator < 0) {
-            return assignableCases(testClass).isEmpty() ? Optional.of("The test class " + entry + " has no test case that can use a policy.") : Optional.empty();
+            // A test class whose tests all lie in nested classes, e.g. jqwik groups, lists no test case of its own but is assigned as a whole.
+            boolean noneAssignable = !testClass.testCases().isEmpty() && assignableCases(testClass).isEmpty();
+            return noneAssignable ? Optional.of("The test class " + entry + " has no test case that can use a policy.") : Optional.empty();
         }
         String testCase = entry.substring(separator + 1);
         if (!testClass.testCases().contains(testCase) && !testClass.inheritedCases().contains(testCase)) {
