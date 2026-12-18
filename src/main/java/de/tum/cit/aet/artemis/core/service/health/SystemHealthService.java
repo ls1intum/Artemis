@@ -94,6 +94,8 @@ public class SystemHealthService {
 
     static final String STATUS_UNKNOWN = "UNKNOWN";
 
+    private static final Set<String> KNOWN_STATUSES = Set.of(STATUS_UP, STATUS_DEGRADED, STATUS_DOWN, STATUS_UNKNOWN);
+
     static final String HISTORY_MAP_NAME = "systemHealthHistory";
 
     static final String SNAPSHOT_MAP_NAME = "systemHealthSnapshot";
@@ -470,8 +472,13 @@ public class SystemHealthService {
      */
     private static boolean isServable(StoredSnapshot snapshot, Instant now) {
         // A group that is not the one of the service would drop the service from the page
-        boolean complete = snapshot.services() != null && snapshot.services().stream().allMatch(
-                service -> service != null && service.key() != null && service.group() != null && service.status() != null && service.group().equals(groupOf(service.key())));
+        // The status is one of the four of the page, which a live check reduces to as well, and no service of the cluster is there twice
+        boolean complete = snapshot.services() != null && snapshot.services().stream().allMatch(service -> service != null && service.key() != null && service.group() != null
+                && service.status() != null && service.group().equals(groupOf(service.key())) && KNOWN_STATUSES.contains(service.status()));
+        if (complete) {
+            List<String> clusterKeys = snapshot.services().stream().map(ServiceHealthDTO::key).filter(key -> !NODE_LOCAL_SERVICES.contains(key)).toList();
+            complete = new HashSet<>(clusterKeys).size() == clusterKeys.size();
+        }
         // not negative, so that the difference to now cannot overflow. A time that is ahead of this node by more than the tolerance is not believed, it would look fresh for longer
         // than it is, and would suppress the results of the checks that are made after it.
         boolean plausibleTime = snapshot.checkedAtEpochMs() >= 0 && snapshot.checkedAtEpochMs() - now.toEpochMilli() <= CLOCK_TOLERANCE.toMillis()

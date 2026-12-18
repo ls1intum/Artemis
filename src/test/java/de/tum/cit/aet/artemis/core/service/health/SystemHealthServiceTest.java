@@ -820,6 +820,29 @@ class SystemHealthServiceTest {
     }
 
     @Test
+    void aSnapshotWithAStatusThatThePageDoesNotKnowFallsBackToTheLiveCheck() throws Exception {
+        var athenaChecks = registerCounting("athena", Health.status(ConnectorHealth.DEGRADED).build());
+        storeSnapshot(NOW, dto("athena", "OUT_OF_SERVICE"));
+
+        var overview = service.getOverview(NOW.plusSeconds(1), false);
+
+        assertThat(athenaChecks).hasValue(1);
+        assertThat(find(overview, "athena").status()).isEqualTo("DEGRADED");
+    }
+
+    @Test
+    void aSnapshotWithTheSameServiceTwiceFallsBackToTheLiveCheck() throws Exception {
+        var athenaChecks = registerCounting("athena", Health.up().build());
+        storeSnapshot(NOW, dto("athena", "DOWN"), dto("athena", "DOWN"));
+
+        var overview = service.getOverview(NOW.plusSeconds(1), false);
+
+        assertThat(athenaChecks).hasValue(1);
+        assertThat(overview.serviceCount()).isEqualTo(1);
+        assertThat(overview.status()).isEqualTo("UP");
+    }
+
+    @Test
     void aSnapshotWhoseServiceHasAGroupThatCannotBeShownFallsBackToTheLiveCheck() throws Exception {
         var dbChecks = registerCounting("db", Health.up().build());
         storeSnapshot(NOW, new ServiceHealthDTO("db", "database", "DOWN", null, null, null, 0, List.of(), Map.of(), List.of()));
