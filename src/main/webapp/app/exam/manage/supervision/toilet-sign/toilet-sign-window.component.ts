@@ -67,6 +67,8 @@ export class ToiletSignWindowComponent {
     protected readonly stale = signal(false);
 
     private readonly board = signal<ExamToiletSignBoard | undefined>(undefined);
+    /** The last accepted board, kept when the sign is hidden, so an older board that arrives later is still rejected. */
+    private latestBoard?: ExamToiletSignBoard;
     /** Whether the connection state was seen once; the first value is the current state, not a new connection. */
     private connectionStateSeen = false;
     /** The running board request, cancelled when the next one starts, so only the latest answer or failure counts. */
@@ -284,10 +286,11 @@ export class ToiletSignWindowComponent {
      * room again clears it.
      */
     private applyBoard(board: ExamToiletSignBoard): void {
-        if (!shouldAcceptBoard(this.board(), board)) {
+        if (!shouldAcceptBoard(this.latestBoard, board)) {
             return;
         }
         // Every board is complete, so an accepted one is current again.
+        this.latestBoard = board;
         this.board.set(board);
         this.stale.set(false);
         const roomId = this.roomId();

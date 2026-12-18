@@ -105,7 +105,7 @@ public class ExamToiletSignService {
             throw new ServiceUnavailableAlertException("The toilet signs of the exam are being changed elsewhere", ENTITY_NAME, "toiletSignsBusy");
         }
         try {
-            return currentBoard(examId);
+            return currentBoard(examId, roomIdsOf(examId));
         }
         finally {
             lock.unlock();
@@ -119,8 +119,9 @@ public class ExamToiletSignService {
      * @param roomId the id of the room that sets the state, which has to be assigned to the exam
      * @param status the new state
      * @return the board after the change
-     * @throws EntityNotFoundException if the room is not assigned to the exam
-     * @throws ConflictException       if another room holds the lock, or the toilets are closed and the room sets them to occupied
+     * @throws EntityNotFoundException          if the room is not assigned to the exam
+     * @throws ConflictException                if another room holds the lock, or the toilets are closed and the room sets them to occupied
+     * @throws ServiceUnavailableAlertException if the rooms of the exam are being distributed, so the change can be repeated
      */
     public ExamToiletSignBoardDTO setStatus(long examId, long roomId, ToiletSignStatus status) {
         return change(examId, roomId, groups -> replaceGroupOf(groups, roomId, group -> withStatus(group, roomId, status)));
@@ -165,10 +166,6 @@ public class ExamToiletSignService {
     }
 
     private ExamToiletSignBoardDTO change(long examId, long roomId, UnaryOperator<List<ToiletSignGroup>> rule) {
-        List<Long> roomIds = roomIdsOf(examId);
-        if (!roomIds.contains(roomId)) {
-            throw new EntityNotFoundException("ExamRoom", roomId);
-        }
         DistributedLock lock = distributedDataProvider.getLock(BOARDS + ":" + examId);
         if (!lock.tryLock(LOCK_WAIT)) {
             throw new ConflictException("The toilet signs of the exam are being changed elsewhere", ENTITY_NAME, "toiletSignsBusy");
@@ -178,10 +175,15 @@ public class ExamToiletSignService {
         List<ToiletSignGroup> after;
         boolean changed;
         try {
-            board = currentBoard(examId);
-            if (!board.roomIds().contains(roomId)) {
+            List<Long> assignedRoomIds = roomIdsOf(examId);
+            // a distribution between deleting and saving the room assignments leaves the rooms unknown, so no change is checked against them
+            if (assignedRoomIds.isEmpty()) {
+                throw new ServiceUnavailableAlertException("The rooms of the exam are being distributed", ENTITY_NAME, "toiletSignsBusy");
+            }
+            if (!assignedRoomIds.contains(roomId)) {
                 throw new EntityNotFoundException("ExamRoom", roomId);
             }
+            board = currentBoard(examId, assignedRoomIds);
             before = groupsOf(board, board.roomIds());
             after = rule.apply(before);
             changed = !after.equals(before);
@@ -202,15 +204,14 @@ public class ExamToiletSignService {
     }
 
     /**
-     * Gets the stored board for the rooms assigned to the exam now; the caller holds the lock of the exam.
+     * Gets the stored board for the rooms assigned to the exam now, which the caller read while holding the lock of the exam.
      * <p>
      * A missing board is created with a new generation, and a board stored for other rooms gets the next revision. Rooms that left the exam also
      * leave their groups, so a room that is assigned again starts as a free group of its own, whatever happened to the board in between. Either is stored right away, so every
      * node and every read sees the same version, and sent like a change, because connected clients may still show the board that expired or a room
      * that left the exam.
      */
-    private ToiletSignBoard currentBoard(long examId) {
-        List<Long> roomIds = roomIdsOf(examId);
+    private ToiletSignBoard currentBoard(long examId, List<Long> roomIds) {
         ToiletSignBoard stored = boards.get(examId);
         if (stored != null && isCurrent(stored, roomIds)) {
             return stored;

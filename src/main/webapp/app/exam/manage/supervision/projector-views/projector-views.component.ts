@@ -105,6 +105,8 @@ export class ProjectorViewsComponent {
 
     /** The toilet-sign board of the exam, absent until the first board request succeeds. */
     readonly toiletBoard = signal<ExamToiletSignBoard | undefined>(undefined);
+    /** The last accepted board, kept when the board is dropped, so an older board that arrives later is still rejected. */
+    private latestToiletBoard?: ExamToiletSignBoard;
     /** Whether the connection state was seen once; the first value is the current state, not a new connection. */
     private connectionStateSeen = false;
     /** Whether a sync or release request is running, which disables the toilet-sign card's controls. */
@@ -381,7 +383,8 @@ export class ProjectorViewsComponent {
 
     /** Replaces the shown board only when it is not older than what the page already has, whether it came by REST or by the topic. */
     private applyToiletBoard(board: ExamToiletSignBoard): void {
-        if (shouldAcceptBoard(this.toiletBoard(), board)) {
+        if (shouldAcceptBoard(this.latestToiletBoard, board)) {
+            this.latestToiletBoard = board;
             this.toiletBoard.set(board);
         }
     }
