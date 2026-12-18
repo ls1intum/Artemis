@@ -209,4 +209,17 @@ describe('Plagiarism Header Component', () => {
         expect(updateSpy).not.toHaveBeenCalled();
         expect(comp.isLoading()).toBe(false);
     });
+
+    it('keeps the buttons enabled when the comparison has no id', () => {
+        fixture.componentRef.setInput('comparison', { status: PlagiarismStatus.NONE } as PlagiarismComparison);
+        fixture.detectChanges();
+        const updateSpy = vi.spyOn(plagiarismCasesService, 'updatePlagiarismComparisonStatus');
+
+        comp.confirmPlagiarism();
+        fixture.detectChanges();
+
+        expect(updateSpy).not.toHaveBeenCalled();
+        expect(comp.isLoading()).toBe(false);
+        expect(fixture.nativeElement.querySelector('[data-qa="confirm-plagiarism-button"]').disabled).toBe(false);
+    });
 });

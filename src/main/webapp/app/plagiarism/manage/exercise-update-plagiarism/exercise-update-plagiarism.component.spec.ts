@@ -263,6 +263,24 @@ describe('Exercise Update Plagiarism Component', () => {
         expect(comp.isFormValid()).toBe(false);
     });
 
+    it.each([
+        ['similarityThreshold', 101, 'artemisApp.plagiarism.validation.outOfRange'],
+        ['minimumScore', -1, 'artemisApp.plagiarism.validation.outOfRange'],
+        ['minimumSize', -1, 'artemisApp.plagiarism.validation.belowMinimum'],
+        ['continuousPlagiarismControlPlagiarismCaseStudentResponsePeriod', 32, 'artemisApp.plagiarism.validation.outOfRange'],
+    ])('should explain an out-of-range %s with a message', (controlName: string, value: number, messageKey: string) => {
+        comp.ngOnInit();
+        comp.isCPCCollapsed.set(false);
+        comp.form.patchValue({ continuousPlagiarismControlEnabled: true });
+        comp.form.get(controlName)!.setValue(value);
+        comp.form.get(controlName)!.markAsTouched();
+        fixture.detectChanges();
+
+        const messages = Array.from(fixture.nativeElement.querySelectorAll('small.text-state-danger')) as HTMLElement[];
+        expect(messages).toHaveLength(1);
+        expect(messages[0].getAttribute('jhiTranslate')).toBe(messageKey);
+    });
+
     it('should propagate form values into exercise.plagiarismDetectionConfig', () => {
         const initialExercise: Exercise = {
             ...comp.exercise(),

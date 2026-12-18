@@ -224,6 +224,22 @@ describe('Plagiarism Cases Instructor View Component', () => {
         expect(downloadSpy).toHaveBeenCalledWith(new Blob(expectedBlob, { type: 'text/csv' }), 'plagiarism-cases.csv');
     });
 
+    it('should quote CSV fields that contain the separator or quotes', async () => {
+        const downloadSpy = vi.spyOn(DownloadUtil, 'downloadFile').mockImplementation(() => {});
+        const caseWithSpecialCharacters = {
+            id: 6,
+            student: { id: 6, login: 'a;b' },
+            exercise: { ...exercise2, title: 'Say "hi"' },
+        } as PlagiarismCase;
+        component.plagiarismCases.set([caseWithSpecialCharacters]);
+
+        component.exportPlagiarismCases();
+
+        const blob = downloadSpy.mock.calls[0][0] as Blob;
+        const lines = (await blob.text()).split('\n');
+        expect(lines[1]).toBe('"a;b";-;"Say ""hi""";No verdict yet;-;-');
+    });
+
     it('should navigate to plagiarism detection page on click', async () => {
         const location = TestBed.inject(Location);
         const courseId = route.snapshot.paramMap.get('courseId');

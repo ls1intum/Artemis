@@ -26,7 +26,7 @@ import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pip
 import { roundScorePercentSpecifiedByCourseSettings } from 'app/foundation/util/utils';
 import dayjs from 'dayjs/esm';
 import { MockComponent, MockDirective, MockPipe, MockProvider } from 'ng-mocks';
-import { of } from 'rxjs';
+import { NEVER, of } from 'rxjs';
 import { GradeType, GradingScale } from 'app/assessment/shared/entities/grading-scale.model';
 import { GradingService } from 'app/assessment/manage/grading/grading-service';
 import { GradeStep } from 'app/assessment/shared/entities/grade-step.model';
@@ -381,6 +381,17 @@ describe('CourseScoresComponent', () => {
 
         component.onSort({ field: `sumPointsPerExerciseType.${type}`, order: -1 });
         expect(component.studentStatistics().map((statistic) => statistic.sumPointsPerExerciseType.get(type))).toEqual([8, 3]);
+    });
+
+    it('should show the loading message in the muted text colour', () => {
+        // the course is shown while the scores of its students are still loading
+        vi.spyOn(courseManagementService, 'findWithExercises').mockReturnValue(of(new HttpResponse({ body: course })));
+        vi.spyOn(plagiarismCasesService, 'getCoursePlagiarismCasesForScores').mockReturnValue(NEVER);
+        fixture.detectChanges();
+
+        const loadingMessage = fixture.nativeElement.querySelector('[data-testid="course-scores-loading"]');
+        expect(loadingMessage.classList).toContain('text-muted-color');
+        expect(loadingMessage.getAttribute('style')).toBeNull();
     });
 
     it('should group exercises and calculate exercise max score', () => {

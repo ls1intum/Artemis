@@ -71,21 +71,24 @@ export class PlagiarismHeaderComponent {
      * @param status the new status of the comparison
      */
     updatePlagiarismStatus(status: PlagiarismStatus) {
-        this.isLoading.set(true);
         // store comparison in variable in case comparison changes while request is made
         const comparison = this.comparison();
-        if (comparison && comparison.id) {
-            const courseId = getCourseId(this.exercise());
-            if (courseId === undefined) {
-                this.alertService.error('error.courseIdUndefined');
-                this.isLoading.set(false);
-                return;
-            }
-            this.plagiarismCasesService.updatePlagiarismComparisonStatus(courseId, comparison.id, status).subscribe(() => {
-                comparison.status = status;
-                this.isLoading.set(false);
-            });
+        if (!comparison?.id) {
+            // nothing is sent, so the buttons must not stay disabled (the deny dialog has already set the loading state)
+            this.isLoading.set(false);
+            return;
         }
+        this.isLoading.set(true);
+        const courseId = getCourseId(this.exercise());
+        if (courseId === undefined) {
+            this.alertService.error('error.courseIdUndefined');
+            this.isLoading.set(false);
+            return;
+        }
+        this.plagiarismCasesService.updatePlagiarismComparisonStatus(courseId, comparison.id, status).subscribe(() => {
+            comparison.status = status;
+            this.isLoading.set(false);
+        });
     }
 
     expandSplitPane(pane: 'left' | 'right') {
