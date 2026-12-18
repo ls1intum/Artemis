@@ -25,6 +25,8 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.time.Instant;
+import java.time.ZoneOffset;
 import java.time.ZonedDateTime;
 import java.util.Collection;
 import java.util.List;
@@ -39,6 +41,7 @@ import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.Predicate;
 import java.util.function.UnaryOperator;
 import java.util.stream.Stream;
 
@@ -48,6 +51,7 @@ import org.eclipse.jgit.api.Git;
 import org.eclipse.jgit.api.Status;
 import org.eclipse.jgit.api.errors.TransportException;
 import org.eclipse.jgit.lib.ObjectId;
+import org.eclipse.jgit.lib.PersonIdent;
 import org.eclipse.jgit.revwalk.RevCommit;
 import org.eclipse.jgit.revwalk.RevWalk;
 import org.eclipse.jgit.storage.file.FileRepositoryBuilder;
@@ -1794,6 +1798,49 @@ class SandboxActivationServiceTest {
 
         assertThat(readPushed("test/de/example/SortingTest.java")).hasValueSatisfying(content -> assertThat(content).contains(SecurityPolicyTestAnnotations.INACTIVE_ANNOTATION));
         verifyNoInteractions(localVCPushProcessingService);
+    }
+
+    @Test
+    void theDeactivationOfTheExerciseBranchDecidesOverALaterOneOfAMergedBranch() throws Exception {
+        Path checkout = newDirectory("branches-");
+        String active = SecurityPolicyTestAnnotations.ACTIVE_ANNOTATION;
+        String inactive = SecurityPolicyTestAnnotations.INACTIVE_ANNOTATION;
+        try (Git git = Git.cloneRepository().setURI(remote.toUri().toString()).setDirectory(checkout.toFile()).call()) {
+            commitTestClasses(git, checkout, TEST_CLASS, SECOND_TEST_CLASS, "Add a second test class", 1);
+            git.checkout().setCreateBranch(true).setName("side").call();
+            git.checkout().setName("main").call();
+            // The exercise branch switches ClassTest off on purpose and is deactivated afterwards.
+            commitTestClasses(git, checkout, TEST_CLASS, SECOND_TEST_CLASS.replace(active, inactive), "Switch ClassTest off", 2);
+            commitTestClasses(git, checkout, TEST_CLASS.replace(active, inactive), SECOND_TEST_CLASS.replace(active, inactive),
+                    "Deactivate the Ares security policy\n\nSandbox-Action: deactivate\n", 3);
+            // The other branch made the opposite choice and was deactivated later; its merge keeps everything switched off.
+            git.checkout().setName("side").call();
+            commitTestClasses(git, checkout, TEST_CLASS.replace(active, inactive), SECOND_TEST_CLASS, "Switch SortingTest off", 4);
+            commitTestClasses(git, checkout, TEST_CLASS.replace(active, inactive), SECOND_TEST_CLASS.replace(active, inactive),
+                    "Deactivate the Ares security policy\n\nSandbox-Action: deactivate\n", 5);
+            git.checkout().setName("main").call();
+            assertThat(git.merge().include(git.getRepository().resolve("side")).setCommit(false).call().getMergeStatus().isSuccessful()).isTrue();
+            GitService.commit(git).setMessage("Merge the other branch").call();
+        }
+
+        try (Repository repository = new Repository(checkout.resolve(".git").toString(), null)) {
+            Predicate<String> states = SandboxActivationService.annotationStatesBeforeLastDeactivation(repository);
+            assertThat(states.test("de.example.SortingTest")).isTrue();
+            assertThat(states.test("de.example.ClassTest")).isFalse();
+        }
+    }
+
+    /**
+     * Commits both test classes at a fixed time, so that the order of the commits by time is known.
+     *
+     * @param minute the minute after the start of 2026 the commit was made at
+     */
+    private static void commitTestClasses(Git git, Path checkout, String sortingTest, String classTest, String message, int minute) throws Exception {
+        FileUtils.writeStringToFile(checkout.resolve("test/de/example/SortingTest.java").toFile(), sortingTest, StandardCharsets.UTF_8);
+        FileUtils.writeStringToFile(checkout.resolve("test/de/example/ClassTest.java").toFile(), classTest, StandardCharsets.UTF_8);
+        git.add().addFilepattern(".").call();
+        PersonIdent author = new PersonIdent("Instructor", "instructor@example.org", Instant.parse("2026-01-01T00:00:00Z").plusSeconds(60L * minute), ZoneOffset.UTC);
+        GitService.commit(git).setMessage(message).setAuthor(author).setCommitter(author).call();
     }
 
     @Test
