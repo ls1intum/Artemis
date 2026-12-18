@@ -13,6 +13,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 
 import org.eclipse.jgit.api.errors.GitAPIException;
@@ -37,6 +38,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.account.repository.UserRepository;
+import de.tum.cit.aet.artemis.assessment.domain.AssessmentType;
 import de.tum.cit.aet.artemis.assessment.domain.Result;
 import de.tum.cit.aet.artemis.assessment.repository.ResultRepository;
 import de.tum.cit.aet.artemis.assessment.service.ResultService;
@@ -206,6 +208,20 @@ public class ProgrammingExerciseParticipationResource {
         return ResponseEntity.ok(canSeeParticipantInformation(participation) ? response : response.withoutParticipantInformation());
     }
 
+    // Automatic results are always shown, AI feedback once it has finished, and other results once completed and past the assessment due date (if any)
+    private static boolean isVisibleInResultHistory(Result result, ZonedDateTime assessmentDueDate, ZonedDateTime now) {
+        if (result == null) {
+            return false;
+        }
+        if (result.getAssessmentType() == AssessmentType.AUTOMATIC) {
+            return true;
+        }
+        if (result.getAssessmentType() == AssessmentType.AUTOMATIC_ATHENA) {
+            return result.isSuccessful() != null;
+        }
+        return result.getCompletionDate() != null && (assessmentDueDate == null || assessmentDueDate.isBefore(now));
+    }
+
     private static List<ResultResponseDTO> mapResults(Collection<Result> results) {
         return results.stream().filter(Objects::nonNull).map(ResultResponseDTO::ofNested).toList();
     }
@@ -231,15 +247,19 @@ public class ProgrammingExerciseParticipationResource {
 
         List<ProgrammingSubmission> submissions = participation.getSubmissions().stream().filter(ProgrammingSubmission.class::isInstance).map(ProgrammingSubmission.class::cast)
                 .toList();
+        ZonedDateTime assessmentDueDate = participation.getProgrammingExercise().getAssessmentDueDate();
+        ZonedDateTime now = ZonedDateTime.now();
+        Map<ProgrammingSubmission, List<Result>> visibleResults = submissions.stream().collect(Collectors.toMap(Function.identity(),
+                submission -> hideResults ? List.of() : submission.getResults().stream().filter(result -> isVisibleInResultHistory(result, assessmentDueDate, now)).toList()));
 
         if (!hideResults) {
             // hide details that should not be shown to the students; masking (when it applies) happens by mapping fewer DTOs below, never by mutating the loaded submissions
-            Set<Result> results = submissions.stream().flatMap(submission -> submission.getResults().stream().filter(Objects::nonNull)).collect(Collectors.toSet());
+            Set<Result> results = visibleResults.values().stream().flatMap(List::stream).collect(Collectors.toSet());
             resultService.attachAutomaticFeedbackAndFilterSensitiveInformation(participation, results);
         }
 
         List<ProgrammingSubmissionWithResultsDTO> submissionDTOs = submissions.stream()
-                .map(submission -> ProgrammingSubmissionWithResultsDTO.of(submission, hideResults ? List.of() : mapResults(submission.getResults()))).toList();
+                .map(submission -> ProgrammingSubmissionWithResultsDTO.of(submission, mapResults(visibleResults.get(submission)))).toList();
         ProgrammingExerciseResponseDTO exerciseDTO = ProgrammingExerciseResponseDTO.of(participation.getProgrammingExercise());
         var response = ProgrammingExerciseStudentParticipationDTO.of(participation, exerciseDTO, submissionDTOs);
         response = withExerciseContentForRequester(participation, response);

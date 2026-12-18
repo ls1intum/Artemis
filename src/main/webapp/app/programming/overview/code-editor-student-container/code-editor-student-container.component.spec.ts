@@ -176,6 +176,26 @@ describe('CodeEditorStudentContainerComponent', () => {
         expect(comp.latestResult()?.id).toBe(82);
     });
 
+    it('should keep the finished AI feedback when the first build result of the same submission arrives afterwards', () => {
+        vi.spyOn(programmingExerciseParticipationService, 'getStudentParticipationWithLatestResult').mockReturnValue(
+            of({ ...studentParticipation, submissions: [{ id: 7, results: [] }] } as ProgrammingExerciseStudentParticipation),
+        );
+        vi.spyOn(submissionPolicyService, 'getSubmissionPolicyOfProgrammingExercise').mockReturnValue(of(undefined));
+        const newResults = new BehaviorSubject<Result | undefined>(undefined);
+        vi.spyOn(TestBed.inject(ParticipationWebsocketService), 'subscribeForLatestResultOfParticipation').mockReturnValue(newResults);
+
+        comp.ngOnInit();
+        newResults.next({ id: 72, assessmentType: AssessmentType.AUTOMATIC_ATHENA, successful: true, feedbacks: [], submission: { id: 7 } });
+        newResults.next({ id: 71, assessmentType: AssessmentType.AUTOMATIC, feedbacks: [], submission: { id: 7 } });
+
+        expect(comp.participation().submissions).toEqual([expect.objectContaining({ id: 7, results: [expect.objectContaining({ id: 71 }), expect.objectContaining({ id: 72 })] })]);
+        expect(comp.latestResult()?.id).toBe(71);
+
+        // a result of a newer submission replaces the results of the earlier one
+        newResults.next({ id: 81, assessmentType: AssessmentType.AUTOMATIC, feedbacks: [], submission: { id: 8 } });
+        expect(comp.participation().submissions).toEqual([expect.objectContaining({ id: 8, results: [expect.objectContaining({ id: 81 })] })]);
+    });
+
     it('should keep showing newer results after the feedback of a result could not be loaded', () => {
         vi.spyOn(programmingExerciseParticipationService, 'getStudentParticipationWithLatestResult').mockReturnValue(
             of({

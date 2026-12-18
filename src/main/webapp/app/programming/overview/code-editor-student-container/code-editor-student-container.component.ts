@@ -206,7 +206,11 @@ export class CodeEditorStudentContainerComponent implements OnInit, OnDestroy, E
                 ),
             )
             .subscribe((result) => {
-                this.participation.set(cloneWith(this.participation(), { submissions: [cloneWith(result.submission!, { results: [result] })] }));
+                const shownSubmission = this.participation().submissions?.[0];
+                // A result of the shown submission keeps its other results, e.g. finished AI feedback when the build result arrives later, as after a reload
+                const otherResults =
+                    shownSubmission && shownSubmission.id === result.submission!.id ? (shownSubmission.results ?? []).filter((shown) => shown.id !== result.id) : [];
+                this.participation.set(cloneWith(this.participation(), { submissions: [cloneWith(result.submission!, { results: [result, ...otherResults] })] }));
                 this.latestResult.set(result);
             });
     }

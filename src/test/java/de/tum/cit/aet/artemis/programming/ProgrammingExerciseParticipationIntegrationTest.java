@@ -839,6 +839,23 @@ class ProgrammingExerciseParticipationIntegrationTest extends AbstractProgrammin
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
+    void testGetParticipationWithAllResults_keepsSubmissionWhoseOnlyResultIsPendingAiFeedback() throws Exception {
+        // the student requested AI feedback before the first build finished, so the pending AI feedback is the only result
+        startExercise();
+        var athenaResult = addStudentParticipationWithResult(AssessmentType.AUTOMATIC_ATHENA, null);
+        athenaResult.setSuccessful(null);
+        resultRepository.save(athenaResult);
+        StudentParticipation participation = (StudentParticipation) athenaResult.getSubmission().getParticipation();
+
+        JsonNode body = getJson(participationsBaseUrl + participation.getId() + "/student-participation-with-all-results");
+
+        assertThat(body.path("submissions")).hasSize(1);
+        assertThat(body.path("submissions").get(0).path("id").asLong()).isEqualTo(athenaResult.getSubmission().getId());
+        assertThat(body.path("submissions").get(0).path("results")).isEmpty();
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
     void testGetParticipationWithAllResults_showsAthenaBeforeAssessmentDueDate() throws Exception {
         // The all-results endpoint must also keep Athena automatic feedback visible before the assessment due date.
         programmingExercise.setStartDate(ZonedDateTime.now().minusDays(3));
