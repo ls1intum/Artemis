@@ -17,6 +17,7 @@ import type { ExamSupervisionRoom } from 'app/openapi/model/exam-supervision-roo
 import type { ExamToiletSignBoard } from 'app/openapi/model/exam-toilet-sign-board';
 import type { ExamToiletSignGroup } from 'app/openapi/model/exam-toilet-sign-group';
 import type { ExamToiletSignStatusUpdateStatusEnum } from 'app/openapi/model/exam-toilet-sign-status-update';
+import type { Subscription } from 'rxjs';
 
 /**
  * The failures the projector window can show.
@@ -66,6 +67,10 @@ export class ToiletSignWindowComponent {
     private readonly board = signal<ExamToiletSignBoard | undefined>(undefined);
     /** Whether the connection state was seen once; the first value is the current state, not a new connection. */
     private connectionStateSeen = false;
+    /** The running board request, cancelled when the next one starts, so only the latest answer or failure counts. */
+    private boardRequest?: Subscription;
+    /** The running context request; a second one is not started while it runs. */
+    private contextRequest?: Subscription;
     private readonly rooms = signal<ExamSupervisionRoom[]>([]);
 
     protected readonly courseId = signal<number | undefined>(undefined);
@@ -105,6 +110,10 @@ export class ToiletSignWindowComponent {
     constructor() {
         this.readParameters();
         this.websocketService.connectionState.pipe(takeUntilDestroyed(this.destroyRef)).subscribe((state) => this.onConnectionState(state));
+        this.destroyRef.onDestroy(() => {
+            this.boardRequest?.unsubscribe();
+            this.contextRequest?.unsubscribe();
+        });
     }
 
     /** Repeats the board and context requests after a generic failure. */
@@ -130,7 +139,7 @@ export class ToiletSignWindowComponent {
         this.actionError.set(undefined);
         this.examToiletSignApi.updateToiletSignStatus(courseId, examId, roomId, { status }, { context: new HttpContext().set(SKIP_HTTP_ERROR_ALERT, true) }).subscribe({
             next: (board) => {
-                this.applyBoard(board);
+                this.applyBoardWithLabels(board);
                 this.pending.set(false);
             },
             error: (error: HttpErrorResponse) => {
@@ -187,7 +196,7 @@ export class ToiletSignWindowComponent {
         this.websocketService
             .subscribe<ExamToiletSignBoard>(`/topic/exam/${examId}/supervision/toilet-signs`)
             .pipe(takeUntilDestroyed(this.destroyRef))
-            .subscribe((board) => this.applyBoard(board));
+            .subscribe((board) => this.applyBoardWithLabels(board));
     }
 
     /** Fetches the board silently, then the context for the room labels; a refetch keeps a visible sign on screen. */
@@ -207,7 +216,8 @@ export class ToiletSignWindowComponent {
         if (this.error() !== 'roomNotFound') {
             this.error.set(undefined);
         }
-        this.examToiletSignApi.getToiletSigns(courseId, examId, { context: new HttpContext().set(SKIP_HTTP_ERROR_ALERT, true) }).subscribe({
+        this.boardRequest?.unsubscribe();
+        this.boardRequest = this.examToiletSignApi.getToiletSigns(courseId, examId, { context: new HttpContext().set(SKIP_HTTP_ERROR_ALERT, true) }).subscribe({
             next: (board) => this.applyLoadedBoard(board),
             error: (error: HttpErrorResponse) => {
                 // A session expiry is handled by AuthExpiredInterceptor, which signs the tab out.
@@ -215,6 +225,11 @@ export class ToiletSignWindowComponent {
                     return;
                 }
                 this.loading.set(false);
+                // A shown sign stays through a failure that may pass, such as a busy or restarting server; the next
+                // connection or push brings the board again. A refused access, an unknown exam or a conflict replaces it.
+                if (this.group() !== undefined && !isTerminal(error.status)) {
+                    return;
+                }
                 this.board.set(undefined);
                 this.error.set(this.mapLoadError(error.status));
             },
@@ -243,10 +258,11 @@ export class ToiletSignWindowComponent {
     private loadContext(): void {
         const courseId = this.courseId();
         const examId = this.examId();
-        if (courseId === undefined || examId === undefined) {
+        const contextRequestRunning = this.contextRequest !== undefined && !this.contextRequest.closed;
+        if (courseId === undefined || examId === undefined || contextRequestRunning) {
             return;
         }
-        this.examSupervisionApi.getSupervisionContext(courseId, examId, { context: new HttpContext().set(SKIP_HTTP_ERROR_ALERT, true) }).subscribe({
+        this.contextRequest = this.examSupervisionApi.getSupervisionContext(courseId, examId, { context: new HttpContext().set(SKIP_HTTP_ERROR_ALERT, true) }).subscribe({
             next: (context) => {
                 this.rooms.set(context.rooms ?? []);
                 this.loading.set(false);
@@ -255,7 +271,13 @@ export class ToiletSignWindowComponent {
                 if (error.status === 401) {
                     return;
                 }
+                const firstLoad = this.loading();
                 this.loading.set(false);
+                // The labels are a convenience once a sign is shown: it stays with room ids, and the next board loads
+                // the labels again. Only the first load, before a sign is shown, reports the failure.
+                if (!firstLoad && this.group() !== undefined && !isTerminal(error.status)) {
+                    return;
+                }
                 this.error.set(this.mapLoadError(error.status));
             },
         });
@@ -279,10 +301,17 @@ export class ToiletSignWindowComponent {
             this.error.set('roomNotFound');
         } else if (this.error() === 'roomNotFound') {
             this.error.set(undefined);
-            // A room that was missing from the first board has no labels for its chips yet.
-            if (this.rooms().length === 0) {
-                this.loadContext();
-            }
+        }
+    }
+
+    /**
+     * Applies a pushed board or an action answer, and loads the room labels if the sign has none yet, as after a room
+     * that was missing from the first board or a failed label request.
+     */
+    private applyBoardWithLabels(board: ExamToiletSignBoard): void {
+        this.applyBoard(board);
+        if (this.group() !== undefined && this.rooms().length === 0) {
+            this.loadContext();
         }
     }
 
@@ -293,8 +322,9 @@ export class ToiletSignWindowComponent {
         if (courseId === undefined || examId === undefined) {
             return;
         }
-        this.examToiletSignApi.getToiletSigns(courseId, examId, { context: new HttpContext().set(SKIP_HTTP_ERROR_ALERT, true) }).subscribe({
-            next: (board) => this.applyBoard(board),
+        this.boardRequest?.unsubscribe();
+        this.boardRequest = this.examToiletSignApi.getToiletSigns(courseId, examId, { context: new HttpContext().set(SKIP_HTTP_ERROR_ALERT, true) }).subscribe({
+            next: (board) => this.applyBoardWithLabels(board),
             error: (error: HttpErrorResponse) => {
                 // A failed refetch leaves the inline action message as the only visible symptom; a 401 is global.
                 if (error.status === 401) {
@@ -334,4 +364,9 @@ export class ToiletSignWindowComponent {
             this.load();
         }
     }
+}
+
+/** Whether a failed request means the sign no longer applies, rather than a failure that may pass. */
+function isTerminal(status: number): boolean {
+    return status === 403 || status === 404 || status === 409;
 }

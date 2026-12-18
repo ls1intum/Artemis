@@ -462,6 +462,21 @@ describe('ProjectorViewsComponent', () => {
         expect(toiletCard()!.pending()).toBe(false);
     });
 
+    it('should ignore the failure of a board request that a newer one replaced', () => {
+        const first = new Subject<ExamToiletSignBoard>();
+        toiletApi.getToiletSigns.mockReturnValueOnce(first).mockReturnValue(of(SYNCED_BOARD));
+        createPage();
+
+        connectionState.next(new ConnectionState(true, false));
+        fixture!.detectChanges();
+        first.error(new HttpErrorResponse({ status: 503 }));
+        fixture!.detectChanges();
+
+        expect(page().toiletBoard()).toEqual(SYNCED_BOARD);
+        expect(page().toiletLoadError()).toBeUndefined();
+        expect(toiletCard()!.pending()).toBe(false);
+    });
+
     it('should drop a shown board when the board request is refused', () => {
         createPage();
         toiletApi.getToiletSigns.mockReturnValue(throwError(() => new HttpErrorResponse({ status: 403 })));
@@ -691,6 +706,18 @@ describe('ProjectorViewsComponent', () => {
             expect(card()!.identifier()).toBe('REGISTRATION_NUMBER');
             expect(page().selectedRoomId()).toBe(7);
             expect(query('projector-views-loading')).toBeNull();
+        });
+
+        it('should reload the toilet-sign board when the rooms of the exam change, and not for new counts only', async () => {
+            createPage();
+            api.getSupervisionContext.mockReturnValue(of(contextOf([{ ...ROOM, studentCount: 231 }, OTHER_ROOM])));
+            await vi.advanceTimersByTimeAsync(15_000);
+            expect(toiletApi.getToiletSigns).toHaveBeenCalledTimes(1);
+
+            api.getSupervisionContext.mockReturnValue(of(contextOf([ROOM])));
+            await vi.advanceTimersByTimeAsync(15_000);
+
+            expect(toiletApi.getToiletSigns).toHaveBeenCalledTimes(2);
         });
 
         it('should keep the context instance when nothing changed', async () => {

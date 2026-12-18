@@ -141,6 +141,8 @@ export class ProjectorViewsComponent {
 
     /** The running context request, cancelled when the next one starts. */
     private request?: Subscription;
+    /** The running board request, cancelled when the next one starts, so only the latest answer or failure counts. */
+    private toiletRequest?: Subscription;
 
     constructor() {
         this.readParameters();
@@ -149,6 +151,7 @@ export class ProjectorViewsComponent {
         this.destroyRef.onDestroy(() => {
             clearInterval(timer);
             this.request?.unsubscribe();
+            this.toiletRequest?.unsubscribe();
         });
     }
 
@@ -291,6 +294,11 @@ export class ProjectorViewsComponent {
                 if (!rooms.some((room) => room.id === this.selectedRoomId())) {
                     this.selectedRoomId.set(restoreRoom(this.localStorage, examId, rooms));
                 }
+                // A new room assignment changes the board too. Reading it lets the server store and send the new
+                // revision, which also reaches every open sign window.
+                if (!sameRoomIds(current, context)) {
+                    this.loadToiletBoard();
+                }
             },
             error: (error: HttpErrorResponse) => {
                 if (isTerminal(error.status)) {
@@ -336,7 +344,8 @@ export class ProjectorViewsComponent {
             return;
         }
         // The failure stays until a request succeeds, so a stale board stays disabled while the retry runs.
-        this.examToiletSignApi.getToiletSigns(courseId, examId, this.silentOptions()).subscribe({
+        this.toiletRequest?.unsubscribe();
+        this.toiletRequest = this.examToiletSignApi.getToiletSigns(courseId, examId, this.silentOptions()).subscribe({
             next: (board) => {
                 this.toiletLoadError.set(undefined);
                 this.applyToiletBoard(board);
@@ -453,6 +462,13 @@ function sameContext(left: ExamSupervisionContext, right: ExamSupervisionContext
         leftRooms.length === rightRooms.length &&
         leftRooms.every((room, index) => sameRoom(room, rightRooms[index]))
     );
+}
+
+/** Whether two context responses offer the same rooms, whatever their counts and names. */
+function sameRoomIds(left: ExamSupervisionContext, right: ExamSupervisionContext): boolean {
+    const leftIds = (left.rooms ?? []).map((room) => room.id);
+    const rightIds = (right.rooms ?? []).map((room) => room.id);
+    return leftIds.length === rightIds.length && leftIds.every((id, index) => id === rightIds[index]);
 }
 
 /** Whether two rooms of a context response would render the same. */

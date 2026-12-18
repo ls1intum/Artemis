@@ -20,6 +20,7 @@ import de.tum.cit.aet.artemis.communication.service.WebsocketMessagingService;
 import de.tum.cit.aet.artemis.core.exception.BadRequestAlertException;
 import de.tum.cit.aet.artemis.core.exception.ConflictException;
 import de.tum.cit.aet.artemis.core.exception.EntityNotFoundException;
+import de.tum.cit.aet.artemis.core.exception.ServiceUnavailableAlertException;
 import de.tum.cit.aet.artemis.core.service.distributed.api.DistributedDataProvider;
 import de.tum.cit.aet.artemis.core.service.distributed.api.lock.DistributedLock;
 import de.tum.cit.aet.artemis.core.service.distributed.api.map.DistributedMap;
@@ -40,7 +41,8 @@ import de.tum.cit.aet.artemis.exam.repository.ExamRoomRepository;
  * <p>
  * The signs live in distributed memory shared by all server nodes and expire twelve hours after the last change, so they last one exam
  * day and need no database table. A board created after an expiry or a restart starts a new generation, so clients replace the board
- * they show although its revision counts from zero again. Every change runs under a cluster-wide lock of the exam, so two rooms that set the toilets to occupied
+ * they show although its revision counts from zero again. A new assignment of rooms to the exam counts as a change as well, so an answer
+ * computed for the old rooms is older than one computed for the new rooms. Every change runs under a cluster-wide lock of the exam, so two rooms that set the toilets to occupied
  * at the same moment cannot both get them. After a change the whole board goes out over the websocket.
  */
 @Conditional(ExamEnabled.class)
@@ -85,24 +87,25 @@ public class ExamToiletSignService {
     public ExamToiletSignBoardDTO getBoard(long examId) {
         List<Long> roomIds = roomIdsOf(examId);
         ToiletSignBoard board = boards.get(examId);
-        if (board == null) {
-            board = createBoard(examId, roomIds);
+        if (board == null || !board.roomIds().equals(roomIds)) {
+            board = storeCurrentBoard(examId);
         }
-        return toDTO(board, groupsOf(board, roomIds));
+        return toDTO(board, groupsOf(board, board.roomIds()));
     }
 
     /**
-     * Creates the missing board of an exam under the lock of the exam, so a change that still holds the board it read before the expiry cannot store
-     * it over the new one. If the lock is busy, that change is running and stores a board itself, so the free board of generation 0 is returned, which
-     * no client prefers over a board it already shows.
+     * Stores a missing or outdated board under the lock of the exam, so a change that still holds the board it read before cannot store it over the
+     * new one.
+     *
+     * @throws ServiceUnavailableAlertException if a change holds the lock for too long; the board cannot be read reliably then, and the client retries
      */
-    private ToiletSignBoard createBoard(long examId, List<Long> roomIds) {
+    private ToiletSignBoard storeCurrentBoard(long examId) {
         DistributedLock lock = distributedDataProvider.getLock(BOARDS + ":" + examId);
         if (!lock.tryLock(LOCK_WAIT)) {
-            return new ToiletSignBoard(examId, 0, 0, List.of());
+            throw new ServiceUnavailableAlertException("The toilet signs of the exam are being changed elsewhere", ENTITY_NAME, "toiletSignsBusy");
         }
         try {
-            return currentBoard(examId, roomIds);
+            return currentBoard(examId);
         }
         finally {
             lock.unlock();
@@ -175,12 +178,15 @@ public class ExamToiletSignService {
         List<ToiletSignGroup> after;
         boolean changed;
         try {
-            board = currentBoard(examId, roomIds);
-            before = groupsOf(board, roomIds);
+            board = currentBoard(examId);
+            if (!board.roomIds().contains(roomId)) {
+                throw new EntityNotFoundException("ExamRoom", roomId);
+            }
+            before = groupsOf(board, board.roomIds());
             after = rule.apply(before);
             changed = !after.equals(before);
             if (changed) {
-                board = new ToiletSignBoard(examId, board.generation(), board.revision() + 1, after.stream().filter(group -> !isDefault(group)).toList());
+                board = new ToiletSignBoard(examId, board.generation(), board.revision() + 1, board.roomIds(), after.stream().filter(group -> !isDefault(group)).toList());
                 // put, not replace, because only put renews the time to live
                 boards.put(examId, board, BOARD_TIME_TO_LIVE);
             }
@@ -196,18 +202,23 @@ public class ExamToiletSignService {
     }
 
     /**
-     * Gets the stored board, or stores a new one; the caller holds the lock of the exam. The new board is stored right away so that every node and every
-     * read sees the same generation, and it is sent like a change, because connected clients may still show the board that expired.
+     * Gets the stored board for the rooms assigned to the exam now; the caller holds the lock of the exam.
+     * <p>
+     * A missing board is created with a new generation, and a board stored for other rooms gets the next revision. Either is stored right away, so every
+     * node and every read sees the same version, and sent like a change, because connected clients may still show the board that expired or a room
+     * that left the exam.
      */
-    private ToiletSignBoard currentBoard(long examId, List<Long> roomIds) {
-        ToiletSignBoard board = boards.get(examId);
-        if (board != null) {
-            return board;
+    private ToiletSignBoard currentBoard(long examId) {
+        List<Long> roomIds = roomIdsOf(examId);
+        ToiletSignBoard stored = boards.get(examId);
+        if (stored != null && stored.roomIds().equals(roomIds)) {
+            return stored;
         }
-        ToiletSignBoard created = new ToiletSignBoard(examId, System.currentTimeMillis(), 0, List.of());
-        boards.put(examId, created, BOARD_TIME_TO_LIVE);
-        websocketMessagingService.sendMessage(EXAM_SUPERVISION_TOILET_SIGNS.at(examId), toDTO(created, groupsOf(created, roomIds)));
-        return created;
+        ToiletSignBoard current = stored == null ? new ToiletSignBoard(examId, System.currentTimeMillis(), 0, roomIds, List.of())
+                : new ToiletSignBoard(examId, stored.generation(), stored.revision() + 1, roomIds, stored.groups());
+        boards.put(examId, current, BOARD_TIME_TO_LIVE);
+        websocketMessagingService.sendMessage(EXAM_SUPERVISION_TOILET_SIGNS.at(examId), toDTO(current, groupsOf(current, roomIds)));
+        return current;
     }
 
     private List<Long> roomIdsOf(long examId) {

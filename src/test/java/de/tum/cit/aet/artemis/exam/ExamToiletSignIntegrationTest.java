@@ -35,6 +35,7 @@ import org.springframework.security.test.context.support.WithMockUser;
 import de.tum.cit.aet.artemis.admin.repository.ApplicationAuditEventRepository;
 import de.tum.cit.aet.artemis.core.config.Constants;
 import de.tum.cit.aet.artemis.core.exception.ConflictException;
+import de.tum.cit.aet.artemis.core.exception.ServiceUnavailableAlertException;
 import de.tum.cit.aet.artemis.core.service.distributed.api.DistributedDataProvider;
 import de.tum.cit.aet.artemis.core.service.distributed.api.lock.DistributedLock;
 import de.tum.cit.aet.artemis.core.service.feature.Feature;
@@ -395,23 +396,48 @@ class ExamToiletSignIntegrationTest extends AbstractSpringIntegrationIndependent
 
     @Test
     @WithMockUser(username = EDITOR_LOGIN, roles = "USER")
-    void shouldKeepGenerationOfReadWhenChangeRunsAtTheSameTime() throws Exception {
-        long generation = getBoard().generation();
-        await().until(() -> System.currentTimeMillis() > generation);
+    void shouldAnswerServiceUnavailableWhenBoardIsMissingWhileChangeHoldsLock() throws Exception {
+        getBoard();
         distributedDataProvider.getExpiringMap("exam-toilet-signs", Duration.ofHours(12)).remove(exam.getId());
         DistributedLock lock = distributedDataProvider.getLock("exam-toilet-signs:" + exam.getId());
-        ExamToiletSignBoardDTO readDuringChange;
         assertThat(lock.tryLock(Duration.ofSeconds(1))).isTrue();
         try {
-            readDuringChange = CompletableFuture.supplyAsync(() -> examToiletSignService.getBoard(exam.getId())).get(30, TimeUnit.SECONDS);
+            CompletableFuture<Throwable> read = CompletableFuture.supplyAsync(() -> {
+                try {
+                    examToiletSignService.getBoard(exam.getId());
+                    return null;
+                }
+                catch (RuntimeException exception) {
+                    return exception;
+                }
+            });
+            assertThat(read.get(30, TimeUnit.SECONDS)).isInstanceOf(ServiceUnavailableAlertException.class);
         }
         finally {
             lock.unlock();
         }
 
-        assertThat(readDuringChange.generation()).isZero();
         assertThat(distributedDataProvider.getExpiringMap("exam-toilet-signs", Duration.ofHours(12)).get(exam.getId())).isNull();
-        assertThat(getBoard().generation()).isGreaterThan(generation);
+        assertThat(getBoard().generation()).isPositive();
+    }
+
+    @Test
+    @WithMockUser(username = EDITOR_LOGIN, roles = "USER")
+    void shouldStoreAndPushNextRevisionWhenRoomsOfExamChange() throws Exception {
+        String toiletSignsTopic = "/topic/exam/" + exam.getId() + "/supervision/toilet-signs";
+        ExamToiletSignBoardDTO before = getBoard();
+        examRoomDistributionService.distributeRegisteredStudents(exam.getId(), List.of(roomA, roomB), true, 0.0);
+        clearInvocations(websocketMessagingService);
+
+        ExamToiletSignBoardDTO after = getBoard();
+
+        assertThat(after.generation()).isEqualTo(before.generation());
+        assertThat(after.revision()).isEqualTo(before.revision() + 1);
+        assertThat(after.groups()).flatExtracting(ExamToiletSignGroupDTO::roomIds).containsExactly(roomA, roomB);
+        ArgumentCaptor<ExamToiletSignBoardDTO> pushed = ArgumentCaptor.forClass(ExamToiletSignBoardDTO.class);
+        verify(websocketMessagingService, timeout(2000)).sendMessage(topic(toiletSignsTopic), pushed.capture());
+        assertThat(pushed.getValue()).isEqualTo(after);
+        assertThat(getBoard().revision()).isEqualTo(after.revision());
     }
 
     @Test
