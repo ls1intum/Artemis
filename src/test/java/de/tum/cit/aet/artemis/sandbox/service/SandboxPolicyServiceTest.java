@@ -2,6 +2,7 @@ package de.tum.cit.aet.artemis.sandbox.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyLong;
@@ -1375,11 +1376,12 @@ class SandboxPolicyServiceTest {
     void aSuggestedChangeCountsAsSavedIfItsEarlierSendPushedItWhileTheRetryWasPrepared() throws Exception {
         SandboxPoliciesDTO loaded = policyService.getPolicies(exercise());
         SandboxPolicyChangeDTO change = change(loaded, edited(loadedPolicy(loaded), List.of("de.example.SortingTest")));
-        // The earlier send, which timed out in the client, pushes only after the retry checked out the repository, so the push of the retry is refused. A
-        // second later, so that its commit differs from the one of the retry, which would otherwise be the same commit, see the next test.
+        // The earlier send, which timed out in the client, pushes only after the retry checked out the repository, so the push of the retry is refused. The
+        // retry commits only after that push, and a second later, so that its commit differs from the one of the earlier send, which would otherwise be the
+        // same commit, see the next test.
         afterNextCheckout = () -> {
-            sleepPastTheSecondOfTheCommit();
             policyService.saveAtUnchangedHead(exercise(), change, user);
+            sleepPastTheSecondOfTheCommit();
         };
 
         String saved = policyService.saveAtUnchangedHead(exercise(), change, user);
@@ -1395,11 +1397,27 @@ class SandboxPolicyServiceTest {
         SandboxPolicyChangeDTO change = change(loaded, edited(loadedPolicy(loaded), List.of("de.example.SortingTest")));
         // Within the same second, the earlier send creates the very commit the retry creates, so the push of the retry finds it on the server.
         afterNextCheckout = () -> policyService.saveAtUnchangedHead(exercise(), change, user);
+        long second = startOfANewSecond();
 
         String saved = policyService.saveAtUnchangedHead(exercise(), change, user);
 
+        // A commit records its time in seconds; only if both commits fell into the same one, this test exercised the case it is about.
+        assumeTrue(System.currentTimeMillis() / 1000 == second, "The commits fell into different seconds");
         assertThat(saved).isEqualTo(pushedHead());
         verify(localVCPushProcessingService, times(1)).processNewPushWithoutVersion(anyString(), any(), any());
+    }
+
+    /** @return the second that just started, so that what follows likely happens within it */
+    private static long startOfANewSecond() {
+        long now = System.currentTimeMillis();
+        try {
+            Thread.sleep(1000 - now % 1000);
+        }
+        catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException(e);
+        }
+        return System.currentTimeMillis() / 1000;
     }
 
     /** Waits until the second changes, because a commit records its time in seconds. */
