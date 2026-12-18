@@ -15,10 +15,9 @@ const COUNTER_THRESHOLD = 0.8;
     template: `
         @if (visible()) {
             <small
-                class="monaco-review-comment-length-counter"
+                class="monaco-review-comment-length-counter text-muted-color"
                 data-testid="review-comment-length-counter"
-                [class.text-state-danger]="limitReached()"
-                [class.text-muted-color]="!limitReached()"
+                [style.color]="limitReached() ? 'var(--danger)' : undefined"
                 aria-live="polite"
             >
                 {{ 'artemisApp.review.characterCount' | artemisTranslate: { count: length(), max: maxLength } }}

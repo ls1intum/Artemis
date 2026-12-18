@@ -36,14 +36,21 @@ describe('ReviewCommentLengthCounterComponent', () => {
 
         expect(counter()).not.toBeNull();
         expect(counter()!.classList).toContain('text-muted-color');
-        expect(counter()!.classList).not.toContain('text-state-danger');
+        expect(counter()!.style.color).toBe('');
     });
 
     it('should be highlighted once the text reaches the limit', () => {
         render('a'.repeat(REVIEW_COMMENT_TEXT_MAX_LENGTH));
 
-        expect(counter()!.classList).toContain('text-state-danger');
-        expect(counter()!.classList).not.toContain('text-muted-color');
+        expect(counter()!.style.color).toBe('var(--danger)');
+    });
+
+    it('should lose the highlight again when the text drops below the limit', () => {
+        render('a'.repeat(REVIEW_COMMENT_TEXT_MAX_LENGTH));
+        render('a'.repeat(REVIEW_COMMENT_TEXT_MAX_LENGTH - 1));
+
+        expect(counter()).not.toBeNull();
+        expect(counter()!.style.color).toBe('');
     });
 
     it('should disappear again when the text gets shorter', () => {
