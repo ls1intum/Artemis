@@ -1,6 +1,7 @@
 package de.tum.cit.aet.artemis.sandbox.util;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Comparator;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -15,6 +16,7 @@ import java.util.function.Predicate;
 
 import org.jspecify.annotations.Nullable;
 
+import de.tum.cit.aet.artemis.sandbox.domain.BuildTool;
 import de.tum.cit.aet.artemis.sandbox.domain.PolicySuggestionAnswer.TestPermissions;
 import de.tum.cit.aet.artemis.sandbox.dto.SandboxPoliciesDTO;
 import de.tum.cit.aet.artemis.sandbox.dto.SandboxPolicyChangeDTO;
@@ -227,6 +229,30 @@ public final class PolicySuggestionChanges {
     }
 
     /**
+     * A policy of an exercise whose tests repository changed its build tool, e.g. from Gradle to Maven, may keep its language configuration where it is
+     * edited, but a new policy has to name the build tool the repository uses now, so a policy split off from it names that one, with the same analysis and
+     * enforcement, e.g. {@code JAVA_USING_MAVEN_ARCHUNIT_AND_INSTRUMENTATION} for {@code JAVA_USING_GRADLE_ARCHUNIT_AND_INSTRUMENTATION}.
+     *
+     * @param newPolicyTemplate the template for new policies, which names the build tool of the repository; null if it is not recognized
+     */
+    private static SandboxPolicyDocumentDTO withCurrentBuildTool(SandboxPolicyDocumentDTO document, @Nullable SandboxPolicyDocumentDTO newPolicyTemplate) {
+        Optional<String> current = newPolicyTemplate == null ? Optional.empty() : buildToolPrefix(newPolicyTemplate.languageConfiguration());
+        Optional<String> named = buildToolPrefix(document.languageConfiguration());
+        if (current.isEmpty() || named.isEmpty() || current.equals(named)) {
+            return document;
+        }
+        String languageConfiguration = current.get() + document.languageConfiguration().substring(named.get().length());
+        return new SandboxPolicyDocumentDTO(document.policyPath(), languageConfiguration, document.supervisedPackage(), document.mainClass(), document.testClasses(),
+                document.files(), document.network(), document.commands(), document.threads(), document.packages(), document.timeouts());
+    }
+
+    /** @return the part of a Java language configuration that names the build tool, e.g. {@code JAVA_USING_GRADLE_}; empty for another one */
+    private static Optional<String> buildToolPrefix(@Nullable String languageConfiguration) {
+        return Arrays.stream(BuildTool.values()).map(tool -> "JAVA_USING_" + tool.name() + "_")
+                .filter(prefix -> languageConfiguration != null && languageConfiguration.startsWith(prefix)).findFirst();
+    }
+
+    /**
      * Adds a new policy for a group that moves out of its policy, based on that policy, or on the template for new policies if the group used none.
      *
      * @param path     the path of the new policy
@@ -235,7 +261,7 @@ public final class PolicySuggestionChanges {
     private static void addNew(Assignments assignments, SandboxPoliciesDTO policies, Group group, String path, List<String> assigned,
             List<SandboxPolicyChangeDTO.PolicyChangeDTO> changed, List<AssignmentChange> assignmentChanges) {
         SandboxPoliciesDTO.PolicyDTO base = group.basePath() == null ? null : assignments.policy(group.basePath());
-        SandboxPolicyDocumentDTO template = base != null ? base.document() : policies.newPolicyTemplate();
+        SandboxPolicyDocumentDTO template = base != null ? withCurrentBuildTool(base.document(), policies.newPolicyTemplate()) : policies.newPolicyTemplate();
         List<String> testClasses = declaredTestClasses(template.testClasses(), assigned, base == null ? List.of() : extraClasses(base));
         changed.add(new SandboxPolicyChangeDTO.PolicyChangeDTO(null, group.target().in(template, path, testClasses), assigned));
         assigned.forEach(entry -> assignmentChanges.add(new AssignmentChange(entry, path, true)));
@@ -467,10 +493,18 @@ public final class PolicySuggestionChanges {
             SandboxTestStructureDTO.TestClassDTO structure = assignments.classes.get(testClass);
             boolean runBySubclasses = structure != null && !structure.subclassCases().isEmpty();
             boolean nestedTests = structure != null && structure.nestedTests();
-            boolean wholeClass = (assignments.pathsByEntry.containsKey(testClass) || runBySubclasses || nestedTests) && distinct.size() == 1
-                    && pathsAfter.size() == assignments.testCasesOf(testClass).size();
-            if (!wholeClass && nestedTests) {
-                // Test methods with policies of their own leave the class annotation without a policy, which the tests in nested classes would lose.
+            boolean classEntry = assignments.pathsByEntry.containsKey(testClass);
+            boolean wholeClass = (classEntry || runBySubclasses || nestedTests) && distinct.size() == 1 && pathsAfter.size() == assignments.testCasesOf(testClass).size();
+            // Without an entry of the class, the policy its annotation gives the nested tests is unknown, unless none of its test methods uses a policy, so the
+            // annotation names none: moving the class as a whole could take permissions from them, and so could test methods with policies of their own, which
+            // leave the annotation without a policy.
+            boolean nestedPolicyUnknown = nestedTests && !classEntry && assignments.testCasesOf(testClass).stream().anyMatch(testCase -> assignments.pathOf(testCase) != null);
+            if (nestedTests && nestedPolicyUnknown) {
+                problems.add("The test class " + testClass + " has tests in nested classes, e.g. jqwik groups, which use the policy of its class annotation, and its test "
+                        + "methods use policies of their own, so the policy of the nested tests is unknown here and cannot be kept. Change the class in the policy editor.");
+                continue;
+            }
+            if (nestedTests && !wholeClass) {
                 problems.add("The test class " + testClass + " has tests in nested classes, e.g. jqwik groups, which use the policy of its class annotation, and its test "
                         + "methods would end up with different policies, so it cannot be changed without taking that policy from the nested tests. Name the test class "
                         + "as a whole, with what all of its tests need.");
