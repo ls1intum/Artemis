@@ -6,12 +6,16 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import java.util.ArrayList;
+import java.util.List;
+
 import org.junit.jupiter.api.Test;
 
 import de.tum.cit.aet.artemis.core.exception.ConflictException;
 import de.tum.cit.aet.artemis.core.service.distributed.api.DistributedDataProvider;
 import de.tum.cit.aet.artemis.core.service.distributed.api.map.DistributedMap;
 import de.tum.cit.aet.artemis.core.service.distributed.local.LocalDataProviderService;
+import de.tum.cit.aet.artemis.hyperion.api.dtos.ExerciseSaveReleasedEvent;
 
 class GenerationLiveSaveServiceTest {
 
@@ -32,6 +36,22 @@ class GenerationLiveSaveServiceTest {
         assertThat(service.getSlotInfo(1L)).isEmpty();
         assertThat(service.recoverSlot(1L, "token")).isFalse();
         verifyNoInteractions(map);
+    }
+
+    @Test
+    void recoveringAWriterReservationCountsAsItsRelease() {
+        List<Object> events = new ArrayList<>();
+        var service = new GenerationLiveSaveService(new LocalDataProviderService(), true, events::add);
+        service.claim(1L);
+        String token = service.getSlotInfo(1L).orElseThrow().token();
+
+        assertThat(service.recoverSlot(1L, "another token")).isFalse();
+        assertThat(events).isEmpty();
+        assertThat(service.recoverSlot(1L, token)).isTrue();
+
+        // The discovery of results that arrived while the writer held the boundary is replayed, as after any release.
+        assertThat(events).containsExactly(new ExerciseSaveReleasedEvent(1L));
+        assertThat(service.getSlotInfo(1L)).isEmpty();
     }
 
     @Test

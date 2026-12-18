@@ -267,6 +267,22 @@ class SandboxPolicyResourceIntegrationTest extends AbstractSandboxIntegrationTes
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void aTimeoutBeyondTheExactJavaScriptNumbersTravelsAsTextAndStaysUnchanged() throws Exception {
+        useTheClassPolicyOnly();
+        testsRepository.workingCopy().pull().call();
+        RepositoryExportTestUtil.writeFilesAndPush(testsRepository,
+                Map.of("SecurityPolicy.yaml", POLICY.replace("regardingTimeouts: [ ]", "regardingTimeouts:\n      - timeout: 9223372036854775807")), "Use the largest timeout");
+
+        // A JSON number would be rounded by the client to 9223372036854776000, which is no long any more, and sent back with the next change.
+        assertThat(request.get(basePath + "/policies", HttpStatus.OK, String.class)).contains("\"timeouts\":[\"9223372036854775807\"]");
+        SandboxPoliciesDTO policies = request.get(basePath + "/policies", HttpStatus.OK, SandboxPoliciesDTO.class);
+        SandboxPolicyPreviewDTO preview = request.postWithResponseBody(basePath + "/policies/preview", addLogsPermission(policies), SandboxPolicyPreviewDTO.class, HttpStatus.OK);
+
+        assertThat(preview.files()).singleElement().satisfies(file -> assertThat(file.after()).contains("- timeout: 9223372036854775807\n"));
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void aSaveBasedOnAnOutdatedPolicyIsAConflict() throws Exception {
         useTheClassPolicyOnly();
         SandboxPoliciesDTO policies = request.get(basePath + "/policies", HttpStatus.OK, SandboxPoliciesDTO.class);

@@ -333,6 +333,7 @@ public class SandboxPolicyService {
         if (TestRepositoryCommitFiles.liesBelowAFile(repository, tree, path, deleted)) {
             throw PolicyChangeRules.invalidPath(path, "lies below a file of the tests repository.");
         }
+        PolicyChangeRules.requireNoNewEntriesWithoutPermission(path, policy.document(), before);
         return new SandboxPolicyPreviewDTO.FileDTO(path, previousPath, before, PolicyChangeRules.requireReadableSize(path, PolicyDocuments.render(policy.document(), before)));
     }
 
@@ -455,7 +456,7 @@ public class SandboxPolicyService {
             }
             return committed.commit();
         }
-        Optional<String> applied = appliedCommit(repository, head, committed.fingerprint(), String.valueOf(change.baseCommitHash()));
+        Optional<String> applied = appliedCommit(repository, head, committed.fingerprint(), String.valueOf(change.baseCommitHash()), change);
         if (applied.isPresent()) {
             return applied.get();
         }
@@ -490,7 +491,7 @@ public class SandboxPolicyService {
             try {
                 ObjectId head = repository.resolve(Constants.HEAD);
                 validated.set(head);
-                Optional<String> appliedCommit = head == null ? Optional.empty() : appliedCommit(repository, head, fingerprint, baseCommitHash);
+                Optional<String> appliedCommit = head == null ? Optional.empty() : appliedCommit(repository, head, fingerprint, baseCommitHash, change);
                 if (appliedCommit.isPresent()) {
                     PolicyConflicts.requireStillApplied(repository, appliedCommit.get());
                     savedBefore.set(appliedCommit.get());
@@ -523,7 +524,7 @@ public class SandboxPolicyService {
     }
 
     /**
-     * Identifies a change, so that a retry of the same request is recognized, see {@link #appliedCommit(Repository, String, String)}.
+     * Identifies a change, so that a retry of the same request is recognized, see {@link #appliedCommit}.
      *
      * @return the SHA-256 hash of the change in JSON, as hexadecimal digits
      */
@@ -540,11 +541,13 @@ public class SandboxPolicyService {
      * The commit since the one the editor loaded that is the commit of this very change, if there is one. That is the case when a retry follows a request
      * whose push succeeded but whose processing failed: the change must not be applied again, which would fail as a conflict with itself. The fingerprint
      * covers the whole request, including the commit the editor loaded, so a different change, even of the same base commit, has another fingerprint and still
-     * fails as a conflict.
+     * fails as a conflict. Anyone who can push to the repository can write the trailer, so a commit counts only if it holds what the change requests, see
+     * {@link #holdsRequestedOutcome}; otherwise the change is applied, which then conflicts with that commit.
      *
      * @param head the commit to search back from
      */
-    private static Optional<String> appliedCommit(Repository repository, ObjectId head, String fingerprint, String baseCommitHash) throws IOException {
+    private static Optional<String> appliedCommit(Repository repository, ObjectId head, String fingerprint, String baseCommitHash, SandboxPolicyChangeDTO change)
+            throws IOException {
         try (RevWalk revWalk = new RevWalk(repository)) {
             revWalk.markStart(revWalk.parseCommit(head));
             ObjectId base = repository.resolve(baseCommitHash);
@@ -552,12 +555,54 @@ public class SandboxPolicyService {
                 revWalk.markUninteresting(PolicyConflicts.parseCommit(revWalk, base));
             }
             for (RevCommit commit : revWalk) {
-                if (commit.getFooterLines(CHANGE_TRAILER_KEY).contains(fingerprint)) {
+                if (commit.getFooterLines(CHANGE_TRAILER_KEY).contains(fingerprint) && holdsRequestedOutcome(repository, commit, change)) {
                     return Optional.of(commit.name());
                 }
             }
             return Optional.empty();
         }
+    }
+
+    /**
+     * Whether a commit holds what a change requests: each policy of the change with the requested content, as far as the editor reads it, and assigned to the
+     * requested tests, compared by the test cases the entries stand for, since the save may write the entries of a class as one, and none of the removed
+     * policies or of the old paths of renamed ones.
+     */
+    private static boolean holdsRequestedOutcome(Repository repository, RevCommit commit, SandboxPolicyChangeDTO change) throws IOException {
+        RevTree tree = commit.getTree();
+        Map<String, String> javaSources = TestRepositoryCommitFiles.javaSources(repository, tree);
+        Map<String, List<String>> assigned = PolicyAssignments.assignedTestsByPolicy(javaSources);
+        // Like the save, which deletes a removed file only if it holds a policy and keeps another one, e.g. an unrelated YAML file an annotation named by
+        // mistake, see PolicyChanges#changedPaths: no active annotation names a removed path any more, also no class annotation that every test method
+        // overrides, and no policy is left there.
+        Set<String> named = PolicyAssignments.namedPolicyPaths(javaSources);
+        // A renamed policy vacates its old path like a removed one, unless another policy of the change is written there.
+        Set<String> written = change.policies().stream().map(policy -> PolicyChangeRules.requireValidPolicyPath(policy.document().policyPath())).collect(Collectors.toSet());
+        Set<String> vacated = new TreeSet<>();
+        change.removedPolicyPaths().forEach(removed -> vacated.add(PolicyChangeRules.requireValidPolicyPath(removed)));
+        change.policies().stream().filter(policy -> policy.previousPolicyPath() != null)
+                .forEach(policy -> vacated.add(PolicyChangeRules.requireValidPolicyPath(policy.previousPolicyPath())));
+        vacated.removeAll(written);
+        for (String path : vacated) {
+            if (named.contains(path) || PolicyChangeRules.holdsPolicy(TestRepositoryCommitFiles.readPolicyFile(repository, tree, path))) {
+                return false;
+            }
+        }
+        SandboxTestStructureDTO structure = PolicyAssignments.testStructure(javaSources);
+        for (SandboxPolicyChangeDTO.PolicyChangeDTO policy : change.policies()) {
+            String path = PolicyChangeRules.requireValidPolicyPath(policy.document().policyPath());
+            String content = TestRepositoryCommitFiles.readPolicyFile(repository, tree, path).content();
+            if (content == null) {
+                return false;
+            }
+            var saved = PolicyDocuments.parse(path, content, null).document();
+            var requested = PolicyDocuments.parse(path, PolicyDocuments.render(policy.document(), null), null).document();
+            if (saved == null || !saved.equals(requested)
+                    || !PolicyAssignments.testCasesOf(assigned.getOrDefault(path, List.of()), structure).equals(PolicyAssignments.testCasesOf(policy.assignedTests(), structure))) {
+                return false;
+            }
+        }
+        return true;
     }
 
     /**

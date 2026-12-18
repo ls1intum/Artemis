@@ -1056,13 +1056,14 @@ class TestRepositoryFilesTest {
         assertUnsupported(UnsupportedReasonType.NESTED_SUPERCLASS, "de.example.Leaf");
     }
 
-    @Test
-    void aClassThatExtendsANestedClassOfAnImportedTypeIsNotSupported() throws IOException {
+    @ParameterizedTest
+    @ValueSource(strings = { "import de.other.Bridge;", "import de.other.*;" })
+    void aClassThatExtendsANestedClassOfAnImportedTypeIsNotSupported(String importOfBridge) throws IOException {
         writeBuildFile();
         writeTestClass("test/de/example/SortingTest.java", "de.example", "SortingTest");
         // Bridge is imported, so Bridge.Middle names its member type, through which Leaf inherits the tests of SortingTest.
         writeSource("test/de/other/Bridge.java", "package de.other;\n\npublic class Bridge {\n    public static class Middle extends de.example.SortingTest {\n    }\n}\n");
-        writeSource("test/de/example/Leaf.java", "package de.example;\n\nimport de.other.Bridge;\n\nclass Leaf extends Bridge.Middle {\n}\n");
+        writeSource("test/de/example/Leaf.java", "package de.example;\n\n" + importOfBridge + "\n\nclass Leaf extends Bridge.Middle {\n}\n");
         writeSource("SecurityPolicy.yaml", POLICY);
 
         assertUnsupported(UnsupportedReasonType.NESTED_SUPERCLASS, "de.example.Leaf");

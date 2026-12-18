@@ -25,5 +25,5 @@ export interface SandboxPolicyDocument {
     commands?: Array<SandboxCommandPermission>;
     threads?: Array<SandboxThreadPermission>;
     packages?: Array<SandboxPackagePermission>;
-    timeouts?: Array<number>;
+    timeouts?: Array<string>;
 }

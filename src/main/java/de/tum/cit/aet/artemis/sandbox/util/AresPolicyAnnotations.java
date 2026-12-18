@@ -84,13 +84,16 @@ final class AresPolicyAnnotations {
      */
     private static final Pattern NAMED_ARGUMENT = Pattern.compile("\\s*+([A-Za-z_]\\w*+)\\s*+=(?!=)(.*)", Pattern.DOTALL);
 
-    private static final String ACTIVATED_ARGUMENT = "activated";
+    static final String ACTIVATED_ARGUMENT = "activated";
+
+    /** The name of a named argument after the comments and whitespace before it, group 1, on the masked text of the argument. */
+    private static final Pattern NAMED_ARGUMENT_START = Pattern.compile("\\s*+(\\p{javaJavaIdentifierStart}\\p{javaJavaIdentifierPart}*+)\\s*+=");
 
     private static final String VALUE_ARGUMENT = "value";
 
     private static final String WITHIN_PATH_ARGUMENT = "withinPath";
 
-    private static final String FALSE_LITERAL = "false";
+    static final String FALSE_LITERAL = "false";
 
     private static final String TEXT_BLOCK_DELIMITER = "\"\"\"";
 
@@ -99,11 +102,12 @@ final class AresPolicyAnnotations {
     /**
      * One argument of an annotation.
      *
-     * @param named      whether the argument is written with its name; a single unnamed argument is the {@code value}
-     * @param text       the argument as written, including its comments
-     * @param expression the value expression without comments, for evaluating it
+     * @param named       whether the argument is written with its name; a single unnamed argument is the {@code value}
+     * @param text        the argument as written, including its comments, except a line comment at its end, see {@code lineComment}
+     * @param expression  the value expression without comments, for evaluating it
+     * @param lineComment the line comment at the end of the argument, e.g. {@code // course-specific policy}; null if it has none
      */
-    record Argument(boolean named, String text, String expression) {
+    record Argument(boolean named, String text, String expression, @Nullable String lineComment) {
 
         private String render() {
             return named ? text : VALUE_ARGUMENT + " = " + text;
@@ -315,7 +319,8 @@ final class AresPolicyAnnotations {
             Argument previous = annotation.arguments().get(VALUE_ARGUMENT);
             // A value that was written without its name stays so while it is the only argument; a new one is written with its name, like the templates do.
             boolean named = previous == null || previous.named() || annotation.arguments().keySet().stream().anyMatch(name -> !VALUE_ARGUMENT.equals(name));
-            arguments.put(VALUE_ARGUMENT, new Argument(named, named ? VALUE_ARGUMENT + " = " + literal : literal, literal));
+            // A line comment after the previous value stays after the new one.
+            arguments.put(VALUE_ARGUMENT, new Argument(named, named ? VALUE_ARGUMENT + " = " + literal : literal, literal, previous == null ? null : previous.lineComment()));
         }
         annotation.arguments().forEach((name, argument) -> {
             if (!VALUE_ARGUMENT.equals(name)) {
@@ -326,9 +331,7 @@ final class AresPolicyAnnotations {
         if (arguments.isEmpty()) {
             return annotation.beforeArguments().isBlank() ? annotation.name() : annotation.name() + annotation.beforeArguments() + "()";
         }
-        StringJoiner rendered = new StringJoiner(", ", annotation.name() + annotation.beforeArguments() + "(", ")");
-        arguments.values().forEach(argument -> rendered.add(arguments.size() == 1 ? argument.text() : argument.render()));
-        return rendered.toString();
+        return renderArguments(annotation, List.copyOf(arguments.values()), true);
     }
 
     /**
@@ -475,9 +478,10 @@ final class AresPolicyAnnotations {
                 String replacement = replacements.get(index);
                 // A shorter annotation, or none, must not join the tokens around it, e.g. @Policy("P.yaml")class to @Policyclass, or
                 // @Test@Policy("P.yaml")void to @Testvoid.
-                boolean identifierBefore = replacement.isEmpty() ? start > 0 && Character.isJavaIdentifierPart(source.charAt(start - 1))
-                        : Character.isJavaIdentifierPart(replacement.charAt(replacement.length() - 1));
-                boolean identifierAfter = end < source.length() && Character.isJavaIdentifierPart(source.charAt(end));
+                // By code points, since a character outside the Basic Multilingual Plane, e.g. of an identifier, takes two UTF-16 units.
+                boolean identifierBefore = replacement.isEmpty() ? start > 0 && Character.isJavaIdentifierPart(source.codePointBefore(start))
+                        : Character.isJavaIdentifierPart(replacement.codePointBefore(replacement.length()));
+                boolean identifierAfter = end < source.length() && Character.isJavaIdentifierPart(source.codePointAt(end));
                 result.replace(start, end, identifierBefore && identifierAfter ? replacement + " " : replacement);
             }
             return result.toString();
@@ -593,19 +597,44 @@ final class AresPolicyAnnotations {
 
     private static String render(Annotation annotation, boolean active) {
         Map<String, Argument> arguments = new LinkedHashMap<>(annotation.arguments());
-        if (active) {
-            arguments.remove(ACTIVATED_ARGUMENT);
-        }
-        else {
-            arguments.put(ACTIVATED_ARGUMENT, new Argument(true, ACTIVATED_ARGUMENT + " = " + FALSE_LITERAL, FALSE_LITERAL));
-        }
+        Argument removed = active ? arguments.get(ACTIVATED_ARGUMENT) : null;
+        String keptComment = removed == null ? "" : commentBeforeName(removed.text()).strip();
+        arguments = active ? ActivationFlag.removed(arguments, keptComment) : ActivationFlag.deactivated(arguments);
         if (arguments.isEmpty()) {
             // A comment before the argument list stays, and so do its parentheses, because a line comment would otherwise swallow the code after them.
+            if (!keptComment.isEmpty()) {
+                // Inside the empty argument list, the comment would be lost on the next change, so it stands before the list.
+                String before = annotation.beforeArguments().isBlank() ? "" : annotation.beforeArguments();
+                return annotation.name() + before + " " + keptComment + "\n()";
+            }
             return annotation.beforeArguments().isBlank() ? annotation.name() : annotation.name() + annotation.beforeArguments() + "()";
         }
-        StringJoiner rendered = new StringJoiner(", ", annotation.name() + annotation.beforeArguments() + "(", ")");
-        arguments.values().forEach(argument -> rendered.add(argument.render()));
-        return rendered.toString();
+        return renderArguments(annotation, List.copyOf(arguments.values()), false);
+    }
+
+    /**
+     * Renders an annotation with the arguments. The separator of an argument with a line comment at its end stands before the comment, which ends its line,
+     * so the code after it stays code.
+     *
+     * @param unnamedSingle whether a single argument keeps the form it is written in, e.g. an unnamed value
+     */
+    private static String renderArguments(Annotation annotation, List<Argument> values, boolean unnamedSingle) {
+        StringBuilder rendered = new StringBuilder(annotation.name()).append(annotation.beforeArguments()).append('(');
+        for (int index = 0; index < values.size(); index++) {
+            Argument argument = values.get(index);
+            boolean last = index == values.size() - 1;
+            rendered.append(unnamedSingle && values.size() == 1 ? argument.text() : argument.render()).append(last ? "" : ", ");
+            if (argument.lineComment() != null) {
+                rendered.append(last ? " " : "").append(argument.lineComment()).append('\n');
+            }
+        }
+        return rendered.append(')').toString();
+    }
+
+    /** @return the comments and whitespace before the name of a named argument as written, e.g. {@code // why\n} of {@code // why\nactivated = true} */
+    static String commentBeforeName(String argumentText) {
+        Matcher name = NAMED_ARGUMENT_START.matcher(mask(argumentText));
+        return name.lookingAt() ? argumentText.substring(0, name.start(1)) : "";
     }
 
     /**
@@ -758,29 +787,34 @@ final class AresPolicyAnnotations {
 
     /**
      * Adds the argument between {@code from} and {@code to}. Its name is read from the masked source, so a comment before it does not hide it. Its text
-     * keeps every comment, except a line comment at its end and what follows it, which would comment out an argument that is appended behind it.
+     * keeps every comment, except a line comment at its end, which is kept apart, so that the argument separator can stand before it, and what follows it.
      */
     private static void addArgument(Map<String, Argument> arguments, Sources sources, int from, int to) {
         String original = sources.original();
         String withoutComments = sources.withoutComments();
         int codeEnd = lastNonWhitespace(withoutComments, from, to);
         if (codeEnd == from) {
-            // Only whitespace and comments, e.g. after a trailing comma.
+            // Only whitespace and comments, e.g. after a trailing comma; the comments stay behind the argument before them.
+            ActivationFlag.keepBehindLastArgument(arguments, original.substring(from, to).strip());
             return;
         }
         int textEnd = lastNonWhitespace(original, from, to);
         int lineComment = lineCommentStart(original.substring(codeEnd, textEnd));
+        String trailingComment = null;
         if (lineComment >= 0) {
-            textEnd = lastNonWhitespace(original, from, codeEnd + lineComment);
+            // The line comment and every comment after it on later lines, which only a line break may follow.
+            int commentStart = codeEnd + lineComment;
+            trailingComment = original.substring(commentStart, textEnd).stripTrailing();
+            textEnd = lastNonWhitespace(original, from, commentStart);
         }
         String text = original.substring(skipWhitespace(original, from), textEnd);
         Matcher named = NAMED_ARGUMENT.matcher(sources.masked().substring(from, to));
         if (named.matches()) {
             String expression = withoutComments.substring(from + named.start(2), from + named.end(2)).strip();
-            arguments.put(named.group(1), new Argument(true, text, expression));
+            arguments.put(named.group(1), new Argument(true, text, expression, trailingComment));
         }
         else {
-            arguments.put(VALUE_ARGUMENT, new Argument(false, text, withoutComments.substring(from, to).strip()));
+            arguments.put(VALUE_ARGUMENT, new Argument(false, text, withoutComments.substring(from, to).strip(), trailingComment));
         }
     }
 

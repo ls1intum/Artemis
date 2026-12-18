@@ -10575,7 +10575,7 @@ components:
           items: {$ref: '#/components/schemas/SandboxPackagePermission'}
         timeouts:
           type: array
-          items: {type: integer, format: int64}
+          items: {type: string}
     SandboxFilePermission:
       type: object
       properties:

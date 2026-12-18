@@ -207,6 +207,21 @@ public class LocalVCPushProcessingService {
     }
 
     /**
+     * Marks the results of the exercise as outdated for a push to its tests repository, as the processing of the push does, see
+     * {@link #processNewPushWithoutVersion}. A caller that creates the exercise version before the processing marks them right after the push, so that a
+     * failure to create the version, after which no build starts, does not leave the results of the former tests looking current.
+     *
+     * @param repository the server-side repository the push went to; a repository of another type is not marked
+     */
+    public void markResultsOutdatedByTestsPush(Repository repository) {
+        LocalVCRepositoryUri localVCRepositoryUri = getLocalVCRepositoryUri(repository.getDirectory().toPath());
+        ProgrammingExercise exercise = getProgrammingExercise(localVCRepositoryUri.getProjectKey());
+        if (getRepositoryType(localVCRepositoryUri.getRepositoryTypeOrUserName(), exercise) == RepositoryType.TESTS) {
+            programmingExerciseTestCaseChangedService.setTestCasesChanged(exercise.getId(), true);
+        }
+    }
+
+    /**
      * Like {@link #processNewPush(String, Repository, User, Optional, Optional)}, for a push whose exercise version the caller already created, see
      * {@link #createExerciseVersionOfPush}.
      *

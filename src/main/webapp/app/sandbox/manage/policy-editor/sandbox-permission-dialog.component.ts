@@ -301,7 +301,7 @@ export class SandboxPermissionDialogComponent {
             return 'listQuote';
         }
         const paths = this.rows().map((row) => (row as FilePermission).path);
-        if (!paths.length || paths.some((path) => !path.trim())) {
+        if (!paths.length || paths.some(isJavaBlank)) {
             return 'pathRequired';
         }
         if (paths.some((path) => UNSUPPORTED_CHARACTERS.test(path))) {
@@ -334,7 +334,7 @@ export class SandboxPermissionDialogComponent {
             return 'listQuote';
         }
         const commands = this.rows().map((row) => row as CommandPermission);
-        if (!commands.length || commands.some((command) => !command.command.trim())) {
+        if (!commands.length || commands.some((command) => isJavaBlank(command.command))) {
             return 'commandRequired';
         }
         if (!splitArguments(this.argumentsText())) {

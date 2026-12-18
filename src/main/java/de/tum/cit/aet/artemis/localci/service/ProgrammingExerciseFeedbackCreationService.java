@@ -5,6 +5,7 @@ import static de.tum.cit.aet.artemis.core.config.Constants.PROFILE_CORE;
 import static de.tum.cit.aet.artemis.programming.web.ProgrammingWebsocketTopics.TEST_CASES;
 
 import java.time.Duration;
+import java.time.ZoneOffset;
 import java.time.ZonedDateTime;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -25,6 +26,7 @@ import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 import org.apache.commons.lang3.StringUtils;
+import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
@@ -120,10 +122,16 @@ public class ProgrammingExerciseFeedbackCreationService {
     private static final Duration SKIPPED_DISCOVERY_TIME_TO_LIVE = Duration.ofHours(1);
 
     /**
-     * When the build result that the canonical test discovery last accepted per exercise and pair of revisions ran, in milliseconds since the epoch, so that a
-     * result of the same revisions that ran before it, e.g. a failed build kept while a save waited for its successful one, is not replayed over its suite.
+     * The rank of the build result that the canonical test discovery last accepted per exercise and pair of revisions, see {@link #rank}, so that a result of
+     * the same revisions of a lower rank, e.g. a failed build kept while a save waited for its successful one, is not replayed over its suite.
      */
     private static final String ACCEPTED_DISCOVERY_MAP = "acceptedTestCaseDiscovery";
+
+    /** Added to the run time of a successful build for its rank, more than any run time in milliseconds since the epoch, see {@link #rank}. */
+    private static final long SUCCESSFUL_RANK = 1L << 52;
+
+    /** Marks per exercise that its test cases were saved, but the tasks of its problem statement were not updated to them yet, see {@link #generateTestCasesFromBuildResult}. */
+    private static final String PENDING_TASK_UPDATE_MAP = "pendingTestCaseTaskUpdate";
 
     private final ProgrammingExerciseTestCaseRepository testCaseRepository;
 
@@ -435,11 +443,18 @@ public class ProgrammingExerciseFeedbackCreationService {
      * @param exercise    the programming exercise for which the test cases should be extracted from the new result
      */
     public void extractTestCasesFromResultAndBroadcastUpdates(BuildResultNotification buildResult, ProgrammingExercise exercise) {
-        if (mutationApi.filter(HyperionExerciseMutationApi::isCoordinationEnabled).isPresent() && buildResult instanceof BuildResult localResult
-                && (exercise.getReleaseDate() == null || exercise.getReleaseDate().isAfter(ZonedDateTime.now()))
-                && !programmingExerciseRepository.existsByIdAndExerciseGroupIsNotNull(exercise.getId())) {
-            synchronizeCurrentTestCases(localResult, exercise);
-            return;
+        if (mutationApi.filter(HyperionExerciseMutationApi::isCoordinationEnabled).isPresent() && buildResult instanceof BuildResult localResult) {
+            if ((exercise.getReleaseDate() == null || exercise.getReleaseDate().isAfter(ZonedDateTime.now(ZoneOffset.UTC)))
+                    && !programmingExerciseRepository.existsByIdAndExerciseGroupIsNotNull(exercise.getId())) {
+                synchronizeCurrentTestCases(localResult, exercise);
+                return;
+            }
+            // A released exercise discovers its results without comparing their revisions, but it marks them as accepted all the same, so that a result kept
+            // before the release that ran earlier, which a replay discovers, does not replace their suite.
+            if (StringUtils.isNotBlank(localResult.assignmentRepoCommitHash()) && StringUtils.isNotBlank(localResult.testsRepoCommitHash())) {
+                discoverUnlessSuperseded(localResult, exercise);
+                return;
+            }
         }
         extractCurrentTestCases(buildResult, exercise);
     }
@@ -449,11 +464,38 @@ public class ProgrammingExerciseFeedbackCreationService {
      * A result whose discovery a held boundary skipped is kept for a replay, see {@link #replaySkippedTestCaseDiscovery}.
      */
     private void synchronizeCurrentTestCases(BuildResult buildResult, ProgrammingExercise exercise) {
-        if (StringUtils.isBlank(buildResult.assignmentRepoCommitHash()) || StringUtils.isBlank(buildResult.testsRepoCommitHash())) {
+        if (discoverIfCurrent(buildResult, exercise) != Discovery.HELD) {
             return;
         }
-        boolean synchronizationBuildSuccessful = Integer.valueOf(0).equals(buildResult.buildScriptExitCode())
-                && buildResult.jobs().stream().anyMatch(job -> !job.successfulTests().isEmpty()) && buildResult.jobs().stream().allMatch(job -> job.failedTests().isEmpty());
+        // A save held the boundary, so the revisions were not even compared. The writer that releases it replays the discovery. A writer clears the boundary
+        // before it replays, so if the boundary is free once the result is kept, the writer may have replayed before; then this call replays it itself.
+        // Keeping and replaying the result is bookkeeping, so a failure of it does not keep the result from being graded.
+        try {
+            retainSkippedDiscovery(exercise.getId(), buildResult);
+            if (!mutationApi.get().isSaveInProgress(exercise.getId())) {
+                replaySkippedTestCaseDiscovery(exercise.getId());
+            }
+        }
+        catch (RuntimeException e) {
+            log.warn("Could not keep the skipped test case discovery of exercise {} for a replay", exercise.getId(), e);
+        }
+    }
+
+    /** What became of the discovery of a result under the live-save boundary, see {@link #discoverIfCurrent}. */
+    private enum Discovery {
+        /** The result was discovered. */
+        DISCOVERED,
+        /** The result is of other revisions than the current heads, or a later result of its revisions was discovered, so it is obsolete. */
+        OBSOLETE,
+        /** A save held the boundary, so the revisions were not compared; the result may still be discovered later. */
+        HELD
+    }
+
+    private Discovery discoverIfCurrent(BuildResult buildResult, ProgrammingExercise exercise) {
+        if (StringUtils.isBlank(buildResult.assignmentRepoCommitHash()) || StringUtils.isBlank(buildResult.testsRepoCommitHash())) {
+            return Discovery.OBSOLETE;
+        }
+        boolean synchronizationBuildSuccessful = isSuccessful(buildResult);
         AtomicBoolean revisionsChecked = new AtomicBoolean();
         boolean synchronizedCases = mutationApi.get().synchronizeTestCases(exercise.getId(), buildResult.assignmentRepoCommitHash(), buildResult.testsRepoCommitHash(),
                 synchronizationBuildSuccessful, () -> {
@@ -468,23 +510,10 @@ public class ProgrammingExerciseFeedbackCreationService {
                     return discoverUnlessSuperseded(buildResult, current);
                 });
         if (synchronizedCases) {
-            return;
+            return Discovery.DISCOVERED;
         }
         log.info("Skipped canonical test discovery for exercise {}: the draft is being saved or the build revisions are superseded; the result is still graded", exercise.getId());
-        if (!revisionsChecked.get()) {
-            // A save held the boundary, so the revisions were not even compared. The writer that releases it replays the discovery. A writer clears the
-            // boundary before it replays, so if the boundary is free once the result is kept, the writer may have replayed before; then this call replays it
-            // itself. Keeping and replaying the result is bookkeeping, so a failure of it does not keep the result from being graded.
-            try {
-                retainSkippedDiscovery(exercise.getId(), buildResult);
-                if (!mutationApi.get().isSaveInProgress(exercise.getId())) {
-                    replaySkippedTestCaseDiscovery(exercise.getId());
-                }
-            }
-            catch (RuntimeException e) {
-                log.warn("Could not keep the skipped test case discovery of exercise {} for a replay", exercise.getId(), e);
-            }
-        }
+        return revisionsChecked.get() ? Discovery.OBSOLETE : Discovery.HELD;
     }
 
     /**
@@ -497,7 +526,7 @@ public class ProgrammingExerciseFeedbackCreationService {
      */
     private boolean discoverUnlessSuperseded(BuildResult result, ProgrammingExercise current) {
         String key = discoveryKey(current.getId(), result);
-        long ranAt = result.buildRunDate().toInstant().toEpochMilli();
+        long rank = rank(result);
         DistributedMap<String, Long> acceptedDiscoveries;
         try {
             acceptedDiscoveries = acceptedDiscoveries();
@@ -509,13 +538,13 @@ public class ProgrammingExerciseFeedbackCreationService {
             return true;
         }
         try {
-            Long accepted = acceptedDiscoveries.get(key);
-            if (accepted != null && ranAt < accepted) {
-                log.info("Skipped the test case discovery of exercise {}: a later result of the same revisions was discovered", current.getId());
+            Long accepted = acceptedRun(acceptedDiscoveries, key);
+            if (accepted != null && rank < accepted) {
+                log.info("Skipped the test case discovery of exercise {}: a later or successful result of the same revisions was discovered", current.getId());
                 return false;
             }
             extractCurrentTestCases(result, current);
-            recordAcceptance(acceptedDiscoveries, key, ranAt);
+            recordAcceptance(acceptedDiscoveries, key, rank);
             return true;
         }
         finally {
@@ -523,21 +552,47 @@ public class ProgrammingExerciseFeedbackCreationService {
         }
     }
 
-    /** Records that the discovery accepted a result that ran at the time, and drops a kept result of the same revisions that ran before it. */
-    private void recordAcceptance(DistributedMap<String, Long> acceptedDiscoveries, String key, long ranAt) {
+    /** @return the rank of the result that the discovery accepted last for the pair of revisions, see {@link #rank}; null if it accepted none or the mark cannot be read */
+    private static @Nullable Long acceptedRun(DistributedMap<String, Long> acceptedDiscoveries, String key) {
+        try {
+            return acceptedDiscoveries.get(key);
+        }
+        catch (RuntimeException e) {
+            log.warn("Could not read the accepted test case discovery {}; the result is discovered as if none was accepted", key, e);
+            return null;
+        }
+    }
+
+    /** Records that the discovery accepted a result of the rank, and drops a kept result of the same revisions of a rank not higher than it. */
+    private void recordAcceptance(DistributedMap<String, Long> acceptedDiscoveries, String key, long rank) {
         try {
             Long previous = acceptedDiscoveries.get(key);
-            if (previous == null || previous < ranAt) {
-                acceptedDiscoveries.put(key, ranAt);
+            if (previous == null || previous < rank) {
+                acceptedDiscoveries.put(key, rank);
             }
             BuildResult kept = skippedDiscoveries().get(key);
-            if (kept != null && kept.buildRunDate().toInstant().toEpochMilli() <= ranAt) {
+            if (kept != null && rank(kept) <= rank) {
                 skippedDiscoveries().remove(key, kept);
             }
         }
         catch (RuntimeException e) {
             log.warn("Could not record the accepted test case discovery {}", key, e);
         }
+    }
+
+    /**
+     * Orders the results of the same revisions for the discovery: a successful build, whose report lists the whole suite, ranks above any failed one, e.g. one
+     * that failed later because a test is flaky, whose report may lack tests; among results that are both successful or both not, the later one ranks higher.
+     */
+    private static long rank(BuildResult result) {
+        long ranAt = result.buildRunDate().toInstant().toEpochMilli();
+        return isSuccessful(result) ? SUCCESSFUL_RANK + ranAt : ranAt;
+    }
+
+    /** @return whether the build passed: its script exited normally, and it reported passing tests and no failing one */
+    private static boolean isSuccessful(BuildResult result) {
+        return Integer.valueOf(0).equals(result.buildScriptExitCode()) && result.jobs().stream().anyMatch(job -> !job.successfulTests().isEmpty())
+                && result.jobs().stream().allMatch(job -> job.failedTests().isEmpty());
     }
 
     private static void unlockQuietly(DistributedMap<String, Long> map, String key) {
@@ -564,14 +619,19 @@ public class ProgrammingExerciseFeedbackCreationService {
         ProgrammingExercise exercise = null;
         List<String> keys = skippedDiscoveries.keySet().stream().filter(key -> key.startsWith(prefix)).toList();
         for (String key : keys) {
-            BuildResult skipped = skippedDiscoveries.remove(key);
-            // Without a result, another node replays it.
-            if (skipped != null) {
-                if (exercise == null) {
-                    exercise = programmingExerciseRepository.findByIdElseThrow(exerciseId);
-                }
-                // Always compare the revisions, also if the exercise was released meanwhile, since the result was kept before.
-                synchronizeCurrentTestCases(skipped, exercise);
+            BuildResult skipped = skippedDiscoveries.get(key);
+            // Without a result, another node replayed it.
+            if (skipped == null) {
+                continue;
+            }
+            if (exercise == null) {
+                exercise = programmingExerciseRepository.findByIdElseThrow(exerciseId);
+            }
+            // Always compare the revisions, also if the exercise was released meanwhile, since the result was kept before. The result stays kept until it
+            // was discovered or turned out obsolete, so that a failure, e.g. of reading the exercise, or a save that holds the boundary again does not lose it;
+            // the next release replays it. A newer result of the revisions that was kept meanwhile stays as well.
+            if (discoverIfCurrent(skipped, exercise) != Discovery.HELD) {
+                skippedDiscoveries.remove(key, skipped);
             }
         }
     }
@@ -600,16 +660,52 @@ public class ProgrammingExerciseFeedbackCreationService {
         acceptedDiscoveries.lock(key);
         try {
             Long accepted = acceptedDiscoveries.get(key);
-            if (accepted != null && result.buildRunDate().toInstant().toEpochMilli() <= accepted) {
-                // The discovery already accepted a result of the same revisions that ran later, so this one is superseded.
+            if (accepted != null && rank(result) <= accepted) {
+                // The discovery already accepted a result of the same revisions of a higher rank, e.g. one that ran later, so this one is superseded.
                 return;
             }
-            skippedDiscoveries().put(key, new BuildResult(result.assignmentRepoBranchName(), result.assignmentRepoCommitHash(), result.testsRepoCommitHash(),
-                    result.isBuildSuccessful(), result.buildRunDate(), result.jobs(), List.of(), List.of(), false, result.buildScriptExitCode()));
+            BuildResult retained = new BuildResult(result.assignmentRepoBranchName(), result.assignmentRepoCommitHash(), result.testsRepoCommitHash(), result.isBuildSuccessful(),
+                    result.buildRunDate(), result.jobs(), List.of(), List.of(), false, result.buildScriptExitCode());
+            // A result kept before of a higher rank, e.g. a delayed older build of the same revisions that arrives after it, stays.
+            DistributedMap<String, BuildResult> skippedDiscoveries = skippedDiscoveries();
+            BuildResult kept = skippedDiscoveries.get(key);
+            if (kept == null || rank(kept) <= rank(result)) {
+                skippedDiscoveries.put(key, retained);
+            }
         }
         finally {
             unlockQuietly(acceptedDiscoveries, key);
         }
+    }
+
+    /** @return whether a discovery saved test cases of the exercise without updating its tasks to them; false if the mark cannot be read */
+    private boolean isTaskUpdatePending(long exerciseId) {
+        try {
+            return pendingTaskUpdates().get(exerciseId) != null;
+        }
+        catch (RuntimeException e) {
+            log.warn("Could not read whether the tasks of exercise {} wait for an update", exerciseId, e);
+            return false;
+        }
+    }
+
+    /** Marks or clears that the tasks of the exercise wait for an update to its saved test cases. The mark is bookkeeping, so a failure of it is logged. */
+    private void markTaskUpdate(long exerciseId, boolean pending) {
+        try {
+            if (pending) {
+                pendingTaskUpdates().put(exerciseId, true);
+            }
+            else {
+                pendingTaskUpdates().remove(exerciseId);
+            }
+        }
+        catch (RuntimeException e) {
+            log.warn("Could not mark whether the tasks of exercise {} wait for an update", exerciseId, e);
+        }
+    }
+
+    private DistributedMap<Long, Boolean> pendingTaskUpdates() {
+        return distributedDataProvider.getExpiringMap(PENDING_TASK_UPDATE_MAP, SKIPPED_DISCOVERY_TIME_TO_LIVE);
     }
 
     private DistributedMap<String, BuildResult> skippedDiscoveries() {
@@ -665,8 +761,13 @@ public class ProgrammingExerciseFeedbackCreationService {
 
         backfillTestClasses(existingTestCases, buildResult, testCasesToSave);
 
-        if (!testCasesToSave.isEmpty()) {
-            saveToleratingConcurrentInsert(exercise, testCasesToSave);
+        // A discovery that saved its test cases, but failed to update the tasks to them, left the tasks for the next one, which finds nothing new to save.
+        boolean taskUpdatePending = isTaskUpdatePending(exercise.getId());
+        if (!testCasesToSave.isEmpty() || taskUpdatePending) {
+            if (!testCasesToSave.isEmpty()) {
+                markTaskUpdate(exercise.getId(), true);
+                saveToleratingConcurrentInsert(exercise, testCasesToSave);
+            }
             programmingExerciseTaskService.updateTasksFromProblemStatement(exercise);
             // Replace the test case names by ids in the problem statement.
             // This handles the case if the problem statement already contains the name of a test case
@@ -674,6 +775,7 @@ public class ProgrammingExerciseFeedbackCreationService {
             // the problem statement should now refer to its id.
             programmingExerciseTaskService.replaceTestNamesWithIds(exercise);
             programmingExerciseRepository.save(exercise);
+            markTaskUpdate(exercise.getId(), false);
             return true;
         }
         return false;
