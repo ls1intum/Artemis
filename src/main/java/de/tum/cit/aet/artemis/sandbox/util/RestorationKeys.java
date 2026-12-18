@@ -37,9 +37,6 @@ final class RestorationKeys {
     /** A qualified name in the canonical text of a signature, e.g. {@code de.example.First.Value}. */
     private static final Pattern QUALIFIED_NAME = Pattern.compile("(?<![\\p{javaJavaIdentifierPart}.?])" + IDENTIFIER + "(?:\\." + IDENTIFIER + ")++");
 
-    /** The package {@code java.lang} before a type name in the text of a signature, which every file imports implicitly. */
-    private static final Pattern JAVA_LANG_QUALIFIER = Pattern.compile("(?<![\\p{javaJavaIdentifierPart}.])java\\.lang\\.(?=\\p{javaJavaIdentifierStart})");
-
     private RestorationKeys() {
     }
 
@@ -205,10 +202,10 @@ final class RestorationKeys {
     }
 
     /**
-     * @return the text of the signature in a canonical form, by which a method is identified across spellings of its parameter types, without the package
-     *         {@code java.lang}: a simple name the file does not resolve itself is qualified where a top-level type of the package of the file, or else
-     *         {@code java.lang} or a wildcard import of a JDK package, provides it, e.g. {@code check(String)} for {@code check(?String)} and
-     *         {@code check(java.lang.String)}, {@code sorts(java.util.Date)} for {@code sorts(?Date)} with {@code import java.util.*;} and
+     * @return the text of the signature in a canonical form, by which a method is identified across spellings of its parameter types: a simple name the file
+     *         does not resolve itself is qualified where a top-level type of the package of the file, or else {@code java.lang} or a wildcard import of a JDK
+     *         package, provides it, e.g. {@code check(java.lang.String)} for {@code check(?String)} and {@code check(java.lang.String)}, which stays apart from
+     *         a type {@code String} of the default package, {@code sorts(java.util.Date)} for {@code sorts(?Date)} with {@code import java.util.*;} and
      *         {@code sorts(java.util.Date)}, and {@code sorts(de.example.Payload)} for {@code sorts(?Payload)} with a type {@code de.example.Payload}.
      *         Types of other packages keep their package, e.g. {@code java.sql.Date}. A simple name of a member type in scope, also one that shadows a
      *         single-type import, and the first name of a qualified name such as {@code SortingTest.Payload}, are qualified with the type that declares the
@@ -231,7 +228,7 @@ final class RestorationKeys {
             type.appendReplacement(canonical, Matcher.quoteReplacement(replacement));
         }
         type.appendTail(canonical);
-        return canonicalization.withSuffixes(JAVA_LANG_QUALIFIER.matcher(throughDeclaringTypes(canonical.toString(), names, canonicalization.unknownMembers)).replaceAll(""));
+        return canonicalization.withSuffixes(throughDeclaringTypes(canonical.toString(), names, canonicalization.unknownMembers));
     }
 
     /**

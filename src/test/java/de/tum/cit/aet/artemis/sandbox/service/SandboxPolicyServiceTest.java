@@ -1588,6 +1588,30 @@ class SandboxPolicyServiceTest {
     }
 
     @Test
+    void aRetryDoesNotTrustACommitThatKeepsThePolicyAtTheOldPathOfARename() throws Exception {
+        SandboxPoliciesDTO loaded = policyService.getPolicies(exercise());
+        SandboxPolicyDocumentDTO policy = loadedPolicy(loaded);
+        SandboxPolicyChangeDTO change = change(loaded,
+                new SandboxPolicyChangeDTO.PolicyChangeDTO("SecurityPolicy.yaml", withTestClasses(policy, "Renamed.yaml", policy.testClasses()), BOTH_CLASSES));
+        doThrow(new VersionControlException("Build trigger failed")).when(localVCPushProcessingService).processNewPushWithoutVersion(anyString(), any(), any());
+        assertThatExceptionOfType(InternalServerErrorAlertException.class).isThrownBy(() -> policyService.save(exercise(), change, user));
+        String saved = pushedHead();
+        String trailer;
+        try (var repository = new FileRepositoryBuilder().setGitDir(testsRemote.toFile()).setBare().build(); RevWalk revWalk = new RevWalk(repository)) {
+            trailer = revWalk.parseCommit(repository.resolve("refs/heads/main")).getFullMessage().lines().filter(line -> line.startsWith("Sandbox-Policy-Change: ")).findFirst()
+                    .orElseThrow();
+        }
+        // A commit with the copied trailer brings the policy back to its old path, which the rename vacated.
+        pushToTests(Map.of(TestRepositoryFiles.POLICY_FILE_NAME, POLICY), "Restore the policy\n\n" + trailer + "\n");
+        doNothing().when(localVCPushProcessingService).processNewPushWithoutVersion(anyString(), any(), any());
+
+        SandboxPolicySaveResultDTO result = policyService.save(exercise(), change, user);
+
+        // The retry recognizes the commit of the rename, not the one that only copies its trailer.
+        assertThat(result.policies().baseCommitHash()).isEqualTo(saved);
+    }
+
+    @Test
     void aRetryRecognizesTheSaveOfTestCasesThatItWroteAsTheirClass() throws Exception {
         // testMergeSort is overloaded, so it follows the class annotation, which the save points to its policy.
         pushToTests(SORTING_TEST_PATH, SORTING_TEST.replace("    @Test\n    void testMergeSort() {\n    }",

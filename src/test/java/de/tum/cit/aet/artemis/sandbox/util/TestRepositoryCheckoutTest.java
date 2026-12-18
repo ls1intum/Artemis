@@ -341,6 +341,65 @@ class TestRepositoryCheckoutTest {
     }
 
     @Test
+    void aNameReachedThroughAMemberTypeDependsOnTheImportOfAMemberTypeOfTheRepository() throws IOException {
+        // Outer extends Base, which the import takes from one branch of Types.Group or the other, each Base with its own Value.
+        writeSource("test/de/example/Types.java", """
+                package de.example;
+
+                class Types {
+                    static class Group {
+                        static class Left {
+                            static class Base {
+                                static class Value {
+                                }
+                            }
+                        }
+                        static class Right {
+                            static class Base {
+                                static class Value {
+                                }
+                            }
+                        }
+                    }
+                }
+                """);
+        String holder = "package de.example;\n\nimport de.example.Types.Group.%s.Base;\n\nclass Holder {\n    static class Outer extends Base {\n    }\n}\n";
+        writeSource("test/de/example/Holder.java", holder.formatted("Left"));
+
+        // Value is another type after the change, so the method is another one, which keeps the active annotation it has.
+        assertThat(switchOffAndOnAround("Holder.Outer.Value", () -> writeSource("test/de/example/Holder.java", holder.formatted("Right")))).isFalse();
+    }
+
+    @Test
+    void aTypeOfTheDefaultPackageNamedLikeOneOfJavaLangStaysApartFromIt() throws IOException {
+        // Without a package, the parameter type String is the class of the repository, which java.lang.String is not.
+        writeSource("test/String.java", "class String {\n}\n");
+        String test = """
+                import org.junit.jupiter.api.Test;
+
+                import de.tum.cit.ase.ares.api.Policy;
+
+                @de.tum.cit.ase.ares.api.jupiter.Public
+                @Policy(value = "SecurityPolicy.yaml")
+                class SortingTest {
+                    %s
+                    @Test
+                    void sorts(%s value) {
+                    }
+                }
+                """;
+        writeSource("test/SortingTest.java", test.formatted("@Policy(activated = false)", "String"));
+        Map<String, String> sources = Map.of("test/String.java", "class String {\n}\n", "test/SortingTest.java", test.formatted("@Policy(activated = false)", "String"));
+        Map<String, Boolean> states = TestRepositoryFiles.annotationStates(sources);
+        writeSource("test/SortingTest.java", test.formatted("@Policy", "java.lang.String"));
+
+        TestRepositoryCheckout.setPolicyAnnotationsActive(root, (testClass, method) -> states.getOrDefault(TestRepositoryFiles.annotationKey(testClass, method), true));
+
+        // The method takes another type, so it keeps the active annotation it has.
+        assertThat(Files.readString(root.resolve("test/SortingTest.java"))).doesNotContain("activated = false");
+    }
+
+    @Test
     void aNameReachedThroughAMemberTypeDependsOnTheImportOfItsSupertypeOutsideTheRepository() throws IOException {
         // Outer extends Base, which the import takes from one library or another, each with its own Value.
         String holder = "package de.example;\n\nimport %s.Base;\n\nclass Holder {\n    static class Outer extends Base {\n    }\n}\n";
