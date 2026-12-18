@@ -335,9 +335,12 @@ export class ProjectorViewsComponent {
         if (courseId === undefined || examId === undefined) {
             return;
         }
-        this.toiletLoadError.set(undefined);
+        // The failure stays until a request succeeds, so a stale board stays disabled while the retry runs.
         this.examToiletSignApi.getToiletSigns(courseId, examId, this.silentOptions()).subscribe({
-            next: (board) => this.applyToiletBoard(board),
+            next: (board) => {
+                this.toiletLoadError.set(undefined);
+                this.applyToiletBoard(board);
+            },
             error: (error: HttpErrorResponse) => {
                 // A session expiry is handled by AuthExpiredInterceptor, which signs the user out; the page has
                 // no inline state for it.

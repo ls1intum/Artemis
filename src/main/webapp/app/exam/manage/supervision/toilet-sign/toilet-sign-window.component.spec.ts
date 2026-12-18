@@ -401,6 +401,39 @@ describe('ToiletSignWindowComponent', () => {
         expect(text('toilet-sign-word')).toBe('Free');
     });
 
+    it('should load the room labels when a room missing from the first board comes back', async () => {
+        toiletApi.getToiletSigns.mockReturnValue(of(boardOf(5, [groupOf('FREE', [11])])));
+        await createComponent();
+        expect(supervisionApi.getSupervisionContext).not.toHaveBeenCalled();
+
+        boardStream.next(boardOf(6, [groupOf('FREE', [7, 9]), groupOf('FREE', [11])]));
+        fixture!.detectChanges();
+
+        expect(supervisionApi.getSupervisionContext).toHaveBeenCalledTimes(1);
+        expect(text('toilet-sign-word')).toBe('Free');
+        expect(fixture!.debugElement.queryAll(By.css('[data-testid="toilet-sign-room-chip"]')).map((chip) => chip.nativeElement.textContent.trim())).toContain('5602.EG.002');
+    });
+
+    it('should keep the room-not-found state through a reconnect that answers with an older board', async () => {
+        await createComponent();
+        boardStream.next(boardOf(6, [groupOf('FREE', [9]), groupOf('FREE', [11])]));
+        fixture!.detectChanges();
+        const reload = new Subject<ExamToiletSignBoard>();
+        toiletApi.getToiletSigns.mockReturnValue(reload);
+
+        connectionState.next(new ConnectionState(false, true));
+        fixture!.detectChanges();
+        connectionState.next(new ConnectionState(true, true));
+        fixture!.detectChanges();
+        expect(text('toilet-sign-error')).toContain('This room is not part of the exam.');
+
+        reload.next(FREE_BOARD);
+        reload.complete();
+        fixture!.detectChanges();
+
+        expect(text('toilet-sign-error')).toContain('This room is not part of the exam.');
+    });
+
     it('should keep the sign readable and disable the controls while offline, and refetch both loads on reconnect', async () => {
         await createComponent();
 

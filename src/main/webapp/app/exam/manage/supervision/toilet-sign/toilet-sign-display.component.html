@@ -6,12 +6,6 @@
         </a>
     </section>
 } @else {
-    @if (offline()) {
-        <p class="toilet-sign-offline" data-testid="toilet-sign-offline" role="status">
-            {{ 'artemisApp.examSupervision.toiletSign.offline' | artemisTranslate }}
-        </p>
-    }
-
     @if (actionErrorMessageKey(); as actionErrorKey) {
         <p class="toilet-sign-action-error" data-testid="toilet-sign-action-error" role="alert">
             {{ actionErrorKey | artemisTranslate }}
@@ -38,6 +32,11 @@
                 }
             </ul>
         </div>
+        @if (offline()) {
+            <p class="toilet-sign-offline" data-testid="toilet-sign-offline" role="status">
+                {{ 'artemisApp.examSupervision.toiletSign.offline' | artemisTranslate }}
+            </p>
+        }
     </header>
 
     <main class="toilet-sign-main">

@@ -19,6 +19,7 @@
 
 /* The header grows past the mockup height when a large group needs more rows of room chips, so no chip is clipped. */
 .toilet-sign-header {
+    position: relative;
     display: flex;
     flex: none;
     align-items: center;
@@ -226,9 +227,10 @@
     font-size: 2.407vh;
 }
 
+/* Inside the header and below its actual bottom edge, which moves when a large group makes the header grow. */
 .toilet-sign-offline {
     position: absolute;
-    top: 10.37vh;
+    top: 100%;
     right: 0;
     left: 0;
     z-index: 1;
