@@ -88,7 +88,7 @@ class IrisGlobalSearchResourceTest {
         testUser.setId(1L);
         testUser.setLogin("student1");
         when(userRepository.getUserWithCourseRolesAndAuthorities()).thenReturn(testUser);
-        when(userAiPreferenceService.findDecision(1L)).thenReturn(AiSelectionDecision.CLOUD_AI);
+        when(userAiPreferenceService.hasOptedIntoLlmUsageElseThrow(1L)).thenReturn(AiSelectionDecision.CLOUD_AI);
         // Unrestricted, matching an unscoped request's "no ceiling to narrow" path through
         // IrisSearchScopeService.resolveScope — resolveAccessContext never legitimately returns null in production.
         when(irisAccessContextService.resolveAccessContext(testUser)).thenReturn(new PyrisAccessContextDTO(null, null, null, null, null, null, true));

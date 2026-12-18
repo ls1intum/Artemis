@@ -240,7 +240,7 @@ public class IrisRequestMockProvider {
     }
 
     public void mockRunError(int httpStatus) {
-        mockPostError(pipelinesApiURL.toString(), "/programming-exercise-chat/run", httpStatus);
+        mockPostError(pipelinesApiURL.toString(), "/chat/run", httpStatus);
     }
 
     /**

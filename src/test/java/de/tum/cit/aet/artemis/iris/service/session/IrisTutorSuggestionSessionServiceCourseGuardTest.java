@@ -6,8 +6,6 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import java.util.Optional;
-
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -127,6 +125,6 @@ class IrisTutorSuggestionSessionServiceCourseGuardTest {
         when(sessionRepository.findByIdWithMessagesAndContents(3L)).thenReturn(session);
         when(settingsService.getSettingsForCourse(course)).thenReturn(new IrisCourseSettings(false, null, null, null, null, null, null));
 
-        assertThatExceptionOfType(ConflictException.class).isThrownBy(() -> service.requestAndHandleResponse(session, Optional.empty()));
+        assertThatExceptionOfType(ConflictException.class).isThrownBy(() -> service.requestAndHandleResponse(session));
     }
 }

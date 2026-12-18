@@ -16,7 +16,7 @@ class PyrisLectureSearchRequestDTOTest {
     void preservesRawArtemisBaseUrl() {
         String artemisBaseUrl = "https://artemis.example.org/";
 
-        var request = new PyrisLectureSearchRequestDTO("query", 5, artemisBaseUrl, null, null, null);
+        var request = new PyrisLectureSearchRequestDTO("query", 5, artemisBaseUrl, null, null, null, null);
 
         assertThat(request.artemisBaseUrl()).isEqualTo(artemisBaseUrl);
     }
@@ -25,7 +25,7 @@ class PyrisLectureSearchRequestDTOTest {
     @NullAndEmptySource
     @ValueSource(strings = { " ", "\t", "\n" })
     void rejectsBlankArtemisBaseUrl(String artemisBaseUrl) {
-        assertThatThrownBy(() -> new PyrisLectureSearchRequestDTO("query", 5, artemisBaseUrl, null, null, null)).isInstanceOf(IllegalArgumentException.class)
+        assertThatThrownBy(() -> new PyrisLectureSearchRequestDTO("query", 5, artemisBaseUrl, null, null, null, null)).isInstanceOf(IllegalArgumentException.class)
                 .hasMessage("Artemis base URL must not be blank");
     }
 }

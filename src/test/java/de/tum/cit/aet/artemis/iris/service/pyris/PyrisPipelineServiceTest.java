@@ -88,7 +88,7 @@ class PyrisPipelineServiceTest {
         var order = inOrder(pyrisJobService, materialVersionService, pyrisConnectorService);
         order.verify(pyrisJobService).addChatJob(1L, 2L, 3L, null, null);
         order.verify(materialVersionService).capture("run-1", 1L);
-        order.verify(pyrisConnectorService).executePipeline(eq("chat"), any(), any());
+        order.verify(pyrisConnectorService).executePipeline(any());
     }
 
     @Test
@@ -143,7 +143,7 @@ class PyrisPipelineServiceTest {
                 mock(UserAiPreferenceService.class), mock(IrisLectureMaterialVersionService.class));
         ReflectionTestUtils.setField(service, "artemisBaseUrl", "https://artemis.example");
 
-        doThrow(new PyrisConnectorException("boom")).when(pyrisConnectorService).executePipeline(eq("chat"), any(), any());
+        doThrow(new PyrisConnectorException("boom")).when(pyrisConnectorService).executePipeline(any());
         when(pyrisJobService.getJob("job-1")).thenReturn(new ChatJob("job-1", 1L, 2L, 3L, null, null, null));
 
         var capturedError = new AtomicReference<PyrisStatusErrorDTO>();
@@ -153,7 +153,9 @@ class PyrisPipelineServiceTest {
             }
         };
 
-        service.executePipeline("chat", AiSelectionDecision.CLOUD_AI, "default", "moderate", Optional.empty(), "job-1", dto -> dto, updater);
+        service.executePipeline("chat", AiSelectionDecision.CLOUD_AI, "default", "moderate", "job-1", dto -> dto, (client, dto) -> {
+            throw new AssertionError("Unexpected dispatch");
+        }, updater);
 
         // The failed run-state callback must reference the translation key the client still ships, not the removed stage key.
         assertThat(capturedError.get()).isNotNull();
@@ -177,7 +179,7 @@ class PyrisPipelineServiceTest {
                 mock(IrisLectureMaterialVersionService.class));
         ReflectionTestUtils.setField(service, "artemisBaseUrl", "https://artemis.example");
 
-        doThrow(new PyrisConnectorException("boom")).when(pyrisConnectorService).executePipeline(eq("struggle-intervention"), any(), any());
+        doThrow(new PyrisConnectorException("boom")).when(pyrisConnectorService).executePipeline(any());
 
         service.executeStruggleInterventionPipeline("default", "moderate", "job-x", user, null, null, null, null, List.of(), 42L, "decide", null, null);
 
@@ -225,11 +227,12 @@ class PyrisPipelineServiceTest {
                 mock(UserAiPreferenceService.class), mock(IrisLectureMaterialVersionService.class));
         var states = new ArrayList<PyrisRunState>();
 
-        service.executePipeline("chat", AiSelectionDecision.CLOUD_AI, "default", "moderate", Optional.empty(), "unknown-run", dto -> dto,
-                (runId, runState, error) -> states.add(runState));
+        service.executePipeline("chat", AiSelectionDecision.CLOUD_AI, "default", "moderate", "unknown-run", dto -> dto, (client, dto) -> {
+            throw new AssertionError("Unexpected dispatch");
+        }, (runId, runState, error) -> states.add(runState));
 
         assertThat(states).containsExactly(PyrisRunState.RUNNING, PyrisRunState.FAILED);
-        verify(pyrisConnectorService, never()).executePipeline(any(), any(), any());
+        verify(pyrisConnectorService, never()).executePipeline(any());
     }
 
     private PyrisPipelineExecutionSettingsDTO executeChatPipelineAndCaptureSettings(boolean responseStreamingEnabled) {

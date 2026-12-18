@@ -135,17 +135,7 @@ public class IrisTutorSuggestionSessionService extends AbstractIrisChatSessionSe
     }
 
     @Override
-    public void requestAndHandleResponse(IrisTutorSuggestionSession irisSession) {
-        requestAndHandleResponse(irisSession, Optional.empty());
-    }
-
-    /**
-     * Requests and handles the response from the Pyris pipeline for the given session.
-     *
-     * @param session The IrisTutorSuggestionSession to handle
-     * @param event   Optional event to pass to the Pyris pipeline
-     */
-    public void requestAndHandleResponse(IrisTutorSuggestionSession session, Optional<String> event) {
+    public void requestAndHandleResponse(IrisTutorSuggestionSession session) {
         var chatSession = (IrisTutorSuggestionSession) irisSessionRepository.findByIdWithMessagesAndContents(session.getId());
 
         var post = postRepository.findPostOrMessagePostByIdElseThrow(session.getPostId());
@@ -196,7 +186,7 @@ public class IrisTutorSuggestionSessionService extends AbstractIrisChatSessionSe
                     }
                 }
             }
-            pyrisPipelineService.executeTutorSuggestionPipeline(variant, supportLevel, chatSession, event, lectureIdOptional, textExerciseDTOOptional, submissionDTOOptional,
+            pyrisPipelineService.executeTutorSuggestionPipeline(variant, supportLevel, chatSession, lectureIdOptional, textExerciseDTOOptional, submissionDTOOptional,
                     programmingExerciseDTOOptional, post);
         }
     }
