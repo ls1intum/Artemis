@@ -45,6 +45,7 @@ import de.tum.cit.aet.artemis.core.security.allowedScopes.AgentTokenAuthenticati
 import de.tum.cit.aet.artemis.core.service.AuthorizationCheckService;
 import de.tum.cit.aet.artemis.core.util.TimeLogUtil;
 import de.tum.cit.aet.artemis.exercise.domain.participation.StudentParticipation;
+import de.tum.cit.aet.artemis.localci.service.BuildJobCloneTokenService;
 import de.tum.cit.aet.artemis.localvc.exception.LocalVCAuthException;
 import de.tum.cit.aet.artemis.localvc.exception.LocalVCForbiddenException;
 import de.tum.cit.aet.artemis.localvc.exception.LocalVCInternalException;
@@ -389,14 +390,15 @@ public class LocalVCServletService {
 
     /**
      * Builds the refusal of a credential that was not accepted. It depends on the credential alone and never on the account: a login that does not exist, a deactivated one and
-     * an active one that gets the credential wrong are refused in the same way and are charged the same, so that the answer cannot be used to find out which logins exist.
+     * an active one that gets the credential wrong are refused in the same way and are charged the same, so that the answer does not show which logins exist. Only the time the
+     * server needs can still differ slightly, and the rate limit bounds how often it can be measured.
      * <p>
      * A credential that is shaped like a password is told what to use instead. A request that skips the handshake was not charged yet, and a refused credential is never given
      * back, so guessing tokens costs the same on either request.
      *
      * @param request         the refused request
      * @param passwordOrToken the credential the git client sent
-     * @param reason          what is logged and kept in the exception when the credential is not shaped like a password
+     * @param reason          why the credential was refused, which is logged and kept in the exception and never sent to the git client
      * @return the exception to throw
      */
     private LocalVCAuthException refusal(HttpServletRequest request, String passwordOrToken, String reason) {
@@ -406,7 +408,7 @@ public class LocalVCServletService {
         if (!isHandshakeRequest(request)) {
             spendAuthenticationRateLimit(request);
         }
-        return looksLikeAccountPassword(passwordOrToken) ? new LocalVCPasswordNotSupportedException() : new LocalVCAuthException(reason);
+        return looksLikeAccountPassword(passwordOrToken) ? new LocalVCPasswordNotSupportedException(reason) : new LocalVCAuthException(reason);
     }
 
     /**
@@ -416,10 +418,11 @@ public class LocalVCServletService {
      * A mistyped or revoked token still has the prefix of a token and is answered with a plain refusal, instead of telling its owner that passwords are gone.
      *
      * @param passwordOrToken the credential the git client sent
-     * @return true if the credential has neither the prefix of a repository token nor that of an agent token
+     * @return true if the credential has neither the prefix of a repository token, nor that of an agent token, nor that of the clone token of a build job
      */
     static boolean looksLikeAccountPassword(String passwordOrToken) {
-        return !passwordOrToken.startsWith(GIT_TOKEN_PREFIX) && !LocalVCAgentTokenService.isAgentToken(passwordOrToken);
+        return !passwordOrToken.startsWith(GIT_TOKEN_PREFIX) && !LocalVCAgentTokenService.isAgentToken(passwordOrToken)
+                && !passwordOrToken.startsWith(BuildJobCloneTokenService.CLONE_TOKEN_PREFIX);
     }
 
     private static boolean isHandshakeRequest(HttpServletRequest request) {

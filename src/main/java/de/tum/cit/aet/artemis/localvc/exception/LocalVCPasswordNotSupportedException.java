@@ -16,8 +16,11 @@ public class LocalVCPasswordNotSupportedException extends LocalVCAuthException {
     public static final String CLIENT_MESSAGE = "Passwords are not supported for Git any more. Please use a repository access token instead: "
             + "open the exercise in Artemis, click the Code button and choose Token (or use SSH). See " + DOCUMENTATION_URL;
 
-    public LocalVCPasswordNotSupportedException() {
-        // The long text is for the user, the log only needs to know what happened.
-        super("Account passwords are not accepted for Git");
+    /**
+     * @param reason why the request was refused, for the server log only. It is never sent to the git client.
+     */
+    public LocalVCPasswordNotSupportedException(String reason) {
+        // The long text is for the user, the log needs to know what happened and why.
+        super("Account passwords are not accepted for Git (" + reason + ")");
     }
 }

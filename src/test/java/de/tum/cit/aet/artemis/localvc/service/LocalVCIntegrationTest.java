@@ -1139,6 +1139,17 @@ class LocalVCIntegrationTest extends AbstractProgrammingIntegrationLocalCILocalV
                             .isEqualTo(HttpStatus.UNAUTHORIZED.value());
                     assertThat(transferResponse.body()).as("transfer of %s with a password of %d characters", login, password.length())
                             .contains("Passwords are not supported for Git any more");
+
+                    // A push that skips the handshake reaches the receive pack factory before the push filter. It must not answer on its own for a login that does not exist.
+                    HttpRequest push = HttpRequest.newBuilder(URI.create(repositoryUrl + "/git-receive-pack")).header(HttpHeaders.AUTHORIZATION, header)
+                            .header("X-Forwarded-For", clientAddress).header(HttpHeaders.CONTENT_TYPE, "application/x-git-receive-pack-request")
+                            .POST(HttpRequest.BodyPublishers.noBody()).build();
+                    HttpResponse<String> pushResponse = client.send(push, HttpResponse.BodyHandlers.ofString());
+                    assertThat(pushResponse.statusCode()).as("push of %s with a password of %d characters", login, password.length()).isEqualTo(HttpStatus.UNAUTHORIZED.value());
+                    assertThat(pushResponse.body()).as("push of %s with a password of %d characters", login, password.length())
+                            .contains("Passwords are not supported for Git any more");
+                    assertThat(pushResponse.headers().firstValue(HttpHeaders.WWW_AUTHENTICATE)).as("push of %s with a password of %d characters", login, password.length())
+                            .isPresent();
                 }
 
                 // a token that nothing accepts is refused without the explanation, whoever it is sent for

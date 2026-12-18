@@ -10,9 +10,9 @@ import jakarta.servlet.http.HttpServletRequest;
 
 import org.eclipse.jgit.http.server.GitServlet;
 import org.eclipse.jgit.http.server.resolver.AsIsFileService;
+import org.eclipse.jgit.transport.ReceiveCommand;
 import org.eclipse.jgit.transport.ReceivePack;
 import org.eclipse.jgit.transport.UploadPack;
-import org.eclipse.jgit.transport.resolver.ServiceNotAuthorizedException;
 import org.eclipse.jgit.transport.resolver.ServiceNotEnabledException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -120,7 +120,14 @@ public class ArtemisGitServletService extends GitServlet {
                 user = localVCServletService.getUserByAuthHeader(request.getHeader(HttpHeaders.AUTHORIZATION));
             }
             catch (LocalVCAuthException e) {
-                throw new ServiceNotAuthorizedException("Could not resolve the authenticated LocalVC push user", e);
+                // This factory runs before the push filter, and an exception thrown here is answered by JGit with a bare 401 that is not charged to the rate limit. That would show
+                // which logins exist, because the push filter refuses every login in the same way. So the request goes on to the push filter, which refuses it. This receive pack
+                // is
+                // only what remains if that ever fails to happen: it rejects every command, so that a push cannot go through without the hooks.
+                ReceivePack rejectingReceivePack = LocalVCReceivePackLimits.apply(new ReceivePack(repository));
+                rejectingReceivePack
+                        .setPreReceiveHook((pack, commands) -> commands.forEach(command -> command.setResult(ReceiveCommand.Result.REJECTED_OTHER_REASON, "Not authenticated")));
+                return rejectingReceivePack;
             }
             // The hook prevents illegal actions on push (delete branch, rename branch, force push), and examines the content of the push.
             GitOperationAudit audit = accessLogRecorder.auditOf(request);
