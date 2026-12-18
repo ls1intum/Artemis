@@ -15,6 +15,7 @@ import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 import de.tum.cit.aet.artemis.account.domain.User;
@@ -617,22 +618,27 @@ public interface PlagiarismCaseRepository extends ArtemisJpaRepository<Plagiaris
      * <p>
      * The cases are locked in the order of their ids before they are checked, so a verdict that is set at the same time either lands
      * first and keeps the submissions, or waits until the comparison was denied and the empty cases deleted.
+     * <p>
+     * The transaction reads committed data, so that the count of the remaining submissions of a case sees a denial that finished while this
+     * one waited for a lock. With repeatable reads, the default of MySQL, the count would read the snapshot taken at the first read without
+     * a lock, for example when a locked case loads its associations, and could keep a case without submissions. Call it outside of a
+     * transaction: a surrounding transaction keeps its own isolation.
      *
      * @param plagiarismComparisonId  the id of the plagiarism comparison
      * @param plagiarismSubmissionIds the ids of the plagiarism submissions of the comparison
      * @return false if one of the cases has a verdict, true if the comparison was denied
      */
-    @Transactional // ok because the locks must be held from the check until the comparison is denied
+    @Transactional(isolation = Isolation.READ_COMMITTED) // ok because the locks must be held from the check until the comparison is denied
     default boolean denyPlagiarismComparisonIfCasesHaveNoVerdict(long plagiarismComparisonId, Collection<Long> plagiarismSubmissionIds) {
-        List<Long> plagiarismCaseIds = findIdsByPlagiarismSubmissionIds(plagiarismSubmissionIds).stream().sorted().toList();
-        for (long plagiarismCaseId : plagiarismCaseIds) {
+        List<Long> sortedPlagiarismCaseIds = findIdsByPlagiarismSubmissionIds(plagiarismSubmissionIds).stream().sorted().toList();
+        for (long plagiarismCaseId : sortedPlagiarismCaseIds) {
             var plagiarismCase = findByIdForUpdate(plagiarismCaseId);
             if (plagiarismCase.isPresent() && plagiarismCase.get().getVerdict() != null) {
                 return false;
             }
         }
         removePlagiarismSubmissionsFromCases(plagiarismSubmissionIds);
-        plagiarismCaseIds.forEach(this::deleteIfWithoutSubmissionsAndVerdict);
+        sortedPlagiarismCaseIds.forEach(this::deleteIfWithoutSubmissionsAndVerdict);
         updatePlagiarismComparisonStatus(plagiarismComparisonId, PlagiarismStatus.DENIED);
         return true;
     }

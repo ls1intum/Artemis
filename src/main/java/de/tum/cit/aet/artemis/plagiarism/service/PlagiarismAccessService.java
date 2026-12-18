@@ -18,6 +18,7 @@ import de.tum.cit.aet.artemis.exercise.domain.participation.Participation;
 import de.tum.cit.aet.artemis.exercise.service.ExerciseDateService;
 import de.tum.cit.aet.artemis.plagiarism.config.PlagiarismEnabled;
 import de.tum.cit.aet.artemis.plagiarism.domain.PlagiarismComparison;
+import de.tum.cit.aet.artemis.plagiarism.domain.PlagiarismStatus;
 import de.tum.cit.aet.artemis.plagiarism.domain.PlagiarismSubmission;
 import de.tum.cit.aet.artemis.plagiarism.repository.PlagiarismComparisonRepository;
 import de.tum.cit.aet.artemis.plagiarism.repository.PlagiarismSubmissionRepository;
@@ -80,6 +81,7 @@ public class PlagiarismAccessService {
     /**
      * Whether a student may see the submission of another student it was compared with. Like {@link #hasAccessToSubmission}, but the case of the student must have been
      * communicated by a post, as the comparison view requires: a verdict alone, which older cases can carry without a post, does not reveal the work of another student.
+     * Only a confirmed comparison reveals it, so a denied comparison that is still linked to a case grants no access.
      *
      * @param exerciseId    the id of the exercise the submission belongs to, only comparisons of this exercise are considered.
      * @param submissionId  the id of the submission of the other student.
@@ -90,8 +92,9 @@ public class PlagiarismAccessService {
     public boolean hasAccessToComparedSubmission(Long exerciseId, Long submissionId, String userLogin, Participation participation) {
         var comparisonOptional = plagiarismComparisonRepository.findByPlagiarismResultExerciseIdAndSubmissions_SubmissionId(exerciseId, submissionId);
         return comparisonOptional.filter(not(Set::isEmpty)).isPresent() && isOwnSubmissionOrIsAfterExerciseDueDate(submissionId, userLogin, comparisonOptional.get(), participation)
-                && comparisonOptional.get().stream().flatMap(comparison -> comparison.getSubmissions().stream()).anyMatch(
-                        submission -> submission.getPlagiarismCase() != null && submission.getPlagiarismCase().getPost() != null && userLogin.equals(submission.getStudentLogin()));
+                && comparisonOptional.get().stream().filter(comparison -> comparison.getStatus() == PlagiarismStatus.CONFIRMED)
+                        .flatMap(comparison -> comparison.getSubmissions().stream()).anyMatch(submission -> submission.getPlagiarismCase() != null
+                                && submission.getPlagiarismCase().getPost() != null && userLogin.equals(submission.getStudentLogin()));
     }
 
     private boolean isOwnSubmissionOrIsAfterExerciseDueDate(Long submissionId, String userLogin, Set<PlagiarismComparison> comparisons, Participation participation) {

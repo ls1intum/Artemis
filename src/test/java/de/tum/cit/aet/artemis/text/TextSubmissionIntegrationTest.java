@@ -57,6 +57,7 @@ import de.tum.cit.aet.artemis.exercise.test_repository.SubmissionTestRepository;
 import de.tum.cit.aet.artemis.exercise.util.ExerciseUtilService;
 import de.tum.cit.aet.artemis.plagiarism.domain.PlagiarismCase;
 import de.tum.cit.aet.artemis.plagiarism.domain.PlagiarismComparison;
+import de.tum.cit.aet.artemis.plagiarism.domain.PlagiarismStatus;
 import de.tum.cit.aet.artemis.plagiarism.domain.PlagiarismSubmission;
 import de.tum.cit.aet.artemis.plagiarism.domain.PlagiarismVerdict;
 import de.tum.cit.aet.artemis.plagiarism.repository.PlagiarismCaseRepository;
@@ -271,6 +272,19 @@ class TextSubmissionIntegrationTest extends AbstractSpringIntegrationIndependent
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "student2", roles = "USER")
+    void getTextSubmissionWithResult_deniedComparisonStillLinkedToNotifiedCase_notAllowed() throws Exception {
+        textSubmission = textExerciseUtilService.saveTextSubmission(finishedTextExercise, textSubmission, TEST_PREFIX + "student1");
+        var plagiarismCase = compareWithSubmissionOf(finishedTextExercise, TEST_PREFIX + "student2", true);
+        // a denial that raced with a confirmation can leave the denied comparison linked to the case
+        var plagiarismComparison = plagiarismCaseRepository.findByIdWithPlagiarismSubmissionsElseThrow(plagiarismCase.getId()).getPlagiarismSubmissions().iterator().next()
+                .getPlagiarismComparison();
+        plagiarismComparisonRepository.updatePlagiarismComparisonStatus(plagiarismComparison.getId(), PlagiarismStatus.DENIED);
+
+        request.get("/api/text/text-submissions/" + textSubmission.getId(), HttpStatus.FORBIDDEN, TextSubmissionResponseDTO.class);
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "student2", roles = "USER")
     void getTextSubmissionWithResult_comparedSubmissionWithVerdictButWithoutPost_notAllowed() throws Exception {
         textSubmission = textExerciseUtilService.saveTextSubmission(finishedTextExercise, textSubmission, TEST_PREFIX + "student1");
         // older cases can carry a verdict without a post, which does not reveal the text of another student
@@ -344,6 +358,8 @@ class TextSubmissionIntegrationTest extends AbstractSpringIntegrationIndependent
             postRepository.save(post);
         }
         submissionB.setPlagiarismCase(plagiarismCase);
+        // a case is only linked to a comparison that was confirmed
+        plagiarismComparison.setStatus(PlagiarismStatus.CONFIRMED);
         plagiarismComparisonRepository.save(plagiarismComparison);
         return plagiarismCase;
     }
