@@ -11,7 +11,9 @@
                     <span jhiTranslate="artemisApp.sandbox.retry"></span>
                 </button>
             </tumaet-ui-message>
-        } @else {
+        }
+        <!-- A failed change stays shown with its Retry also when a load fails afterwards, e.g. a saved change whose builds did not start yet. -->
+        @if (!loadFailed() || hasFailedOperation()) {
             <div class="sf-card" [class]="'sf-card--' + statusVariant()" data-testid="sandbox-card">
                 <div class="sf-card__main">
                     <div class="sf-card__left">
@@ -177,6 +179,16 @@
                 <output class="sf-syncline" data-testid="sandbox-sync-line">
                     @if (isUnsupported()) {
                         <span jhiTranslate="artemisApp.sandbox.sync.unsupported"></span>
+                        <!-- A change that was saved before the repository became unsupported may still need its builds, which its Retry starts. -->
+                        @if (hasFailedOperation()) {
+                            @if (state().errorDetail) {
+                                <span class="sf-error-detail" data-testid="sandbox-error-detail">{{ state().errorDetail }}</span>
+                            }
+                            <button type="button" class="sf-retry" [disabled]="isBusy()" (click)="onRetry()" data-testid="sandbox-retry">
+                                <fa-icon [icon]="faRotateRight" />
+                                <span jhiTranslate="artemisApp.sandbox.retry"></span>
+                            </button>
+                        }
                     } @else if (loading()) {
                         <fa-icon [icon]="faCircleNotch" class="sf-spin" />
                         <span jhiTranslate="artemisApp.sandbox.sync.loading"></span>
@@ -313,11 +325,15 @@
             tumAetUiButton
             size="small"
             class="mt-1"
-            [disabled]="isBusy()"
+            [disabled]="isBusy() || uncheckedPolicyFiles().length > 0"
             (click)="onAddMissingTestClasses()"
             data-testid="sandbox-add-test-classes"
             jhiTranslate="artemisApp.sandbox.addTestClasses"
         ></button>
+        <!-- The server adds the test classes to every policy file at once, so it refuses while it cannot find the list of one of them. -->
+        @if (uncheckedPolicyFiles().length) {
+            <span class="block" jhiTranslate="artemisApp.sandbox.desc.fixTestClassListFirst" data-testid="sandbox-add-test-classes-blocked"></span>
+        }
     }
     @for (policyPath of uncheckedPolicyFiles(); track policyPath) {
         <span
