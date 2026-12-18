@@ -186,7 +186,7 @@ public class SandboxTestRepositoryService {
                 pushAndProcess(exercise, user, repository, branch, commitHash, checkedOutHead);
             }
             else if (checkedOutHead != null) {
-                resumeProcessing(exercise, user, repository, branch, checkedOutHead);
+                resumeProcessing(exercise, user, branch);
             }
             return configurationService.getConfiguration(repository.getLocalPath());
         }
@@ -223,6 +223,11 @@ public class SandboxTestRepositoryService {
         DistributedLock lease = processingLease(exercise);
         lease.lock();
         try {
+            // Someone may have pushed on top of the change before this call got the lease; that push is processed on its own, at the newer head, and a retry
+            // resumes the processing if that fails. The pending entry stays for that case.
+            if (!commitHash.equals(serverHead(exercise, branch).orElse(commitHash))) {
+                return;
+            }
             if (processingCompleted(exercise, commitHash)) {
                 // An earlier send of the same request created the very same commit, e.g. within the same second, or a retry resumed it while this call
                 // waited for the lease, and its processing completed already.
@@ -239,19 +244,28 @@ public class SandboxTestRepositoryService {
     /**
      * A retry after the processing of an earlier change failed: the change is already pushed, so the processing is resumed at the head, which contains it.
      */
-    private void resumeProcessing(ProgrammingExercise exercise, User user, Repository repository, String branch, String head) throws IOException {
+    private void resumeProcessing(ProgrammingExercise exercise, User user, String branch) throws IOException {
         DistributedLock lease = processingLease(exercise);
         lease.lock();
-        try {
-            Optional<String> unprocessed = unprocessedSandboxCommit(exercise, repository, head);
-            if (unprocessed.isPresent()) {
-                processPushToTestRepository(exercise, configurationService.testRepositoryUri(exercise), branch, head, user);
+        // The head is read from the server under the lease, so a push since the checkout, which may have been processed meanwhile, is taken into account.
+        try (Repository serverRepository = bareGitRepositoryService.getBareRepository(configurationService.testRepositoryUri(exercise), branch, false)) {
+            ObjectId serverHead = serverRepository.resolve(Constants.R_HEADS + branch);
+            Optional<String> unprocessed = serverHead == null ? Optional.empty() : unprocessedSandboxCommit(exercise, serverRepository, serverHead.name());
+            if (serverHead != null && unprocessed.isPresent()) {
+                processPushToTestRepository(exercise, configurationService.testRepositoryUri(exercise), branch, serverHead.name(), user);
                 // The processing of the head built the unprocessed sandbox commit, too.
                 completeProcessing(exercise, unprocessed.get());
             }
         }
         finally {
             lease.unlock();
+        }
+    }
+
+    /** @return the commit the branch of the tests repository on the server points to; empty if it has none */
+    private Optional<String> serverHead(ProgrammingExercise exercise, String branch) throws IOException {
+        try (Repository serverRepository = bareGitRepositoryService.getBareRepository(configurationService.testRepositoryUri(exercise), branch, false)) {
+            return Optional.ofNullable(serverRepository.resolve(Constants.R_HEADS + branch)).map(ObjectId::name);
         }
     }
 
@@ -345,14 +359,13 @@ public class SandboxTestRepositoryService {
     }
 
     /**
-     * A sandbox commit is unprocessed if its processing did not complete and the builds of the head were not admitted, and either the commit is still
-     * recorded as pending or it is the head itself. A processing counts as complete once it returned, see {@link #PROCESSED_MAP}, which also covers Jenkins,
-     * whose builds leave no local trace until Jenkins reports back. The builds of the head count as admitted once the build of the solution, which then
-     * builds the template, too, reached the build queue, see {@link #buildsAdmitted}. A submission is no such evidence, because the processing saves it
-     * before it queues the builds and may fail in between. The pending entry covers a sandbox commit that others pushed on top of before its processing
-     * completed, as long as it is kept; once it is gone, e.g. after all nodes restarted or after {@link #PENDING_PROCESSING_TIME_TO_LIVE}, only the head is
-     * checked. Only the latest sandbox commit counts: once its processing completed, it built every earlier one, and the processing of the head builds it,
-     * too.
+     * A sandbox commit is unprocessed if its processing did not complete and the builds of the head were not admitted. A processing counts as complete
+     * once it returned, see {@link #PROCESSED_MAP}, which also covers Jenkins, whose builds leave no local trace until Jenkins reports back. The builds of
+     * the head count as admitted once the build of the solution, which then builds the template, too, reached the build queue, see {@link #buildsAdmitted}.
+     * A submission is no such evidence, because the processing saves it before it queues the builds and may fail in between. A sandbox commit that others
+     * pushed on top of counts, too, also once its pending entry is gone, e.g. after all nodes restarted: if the processing of the newer push failed as well,
+     * nothing built the change, and the processing of the head builds it. At worst a retry builds the head once more, e.g. with Jenkins after the record of
+     * the completed processing expired. Only the latest sandbox commit counts: once its processing completed, it built every earlier one.
      *
      * @return the latest sandbox commit up to the head, if its processing has not completed
      */
@@ -367,9 +380,7 @@ public class SandboxTestRepositoryService {
                     if (processingCompleted(exercise, commit.name())) {
                         return Optional.empty();
                     }
-                    boolean isHead = commit.name().equals(head);
-                    boolean pending = pendingProcessing().get(pendingProcessingKey(exercise, commit.name())) != null;
-                    return pending || isHead ? Optional.of(commit.name()) : Optional.empty();
+                    return Optional.of(commit.name());
                 }
             }
         }

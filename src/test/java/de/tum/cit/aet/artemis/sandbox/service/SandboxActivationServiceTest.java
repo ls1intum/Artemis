@@ -1079,6 +1079,49 @@ class SandboxActivationServiceTest {
     }
 
     @Test
+    void aRetryResumesAChangeThatOthersPushedOnTopOfAlthoughItsPendingEntryIsGone() throws Exception {
+        ProgrammingExercise exercise = exercise(ProgrammingLanguage.JAVA);
+        doThrow(new VersionControlException("Build trigger failed")).when(localVCPushProcessingService).processNewPush(anyString(), any(Repository.class), any(), any(), any());
+        assertThatExceptionOfType(InternalServerErrorAlertException.class).isThrownBy(() -> activationService.deactivate(exercise, user));
+        // Someone pushes on top of the change, whose processing fails as well, and the pending entry is lost with a restart of all nodes.
+        pushCheckoutChange(checkout -> FileUtils.writeStringToFile(checkout.resolve("README.md").toFile(), "An unrelated change\n", StandardCharsets.UTF_8));
+        String later = pushedHead();
+        distributedDataProvider.getExpiringMap("sandboxPendingProcessing", Duration.ofDays(7)).clear();
+
+        // Nothing built the change, so the retry processes the head, which contains it.
+        processingSchedulesTheBuilds();
+        activationService.deactivate(exercise, user);
+        verify(localVCPushProcessingService).processNewPush(eq(later), any(Repository.class), eq(user), eq(Optional.empty()), eq(Optional.empty()));
+    }
+
+    @Test
+    void aRetryProcessesNothingOnceAPushSinceItsCheckoutWasProcessed() throws Exception {
+        ProgrammingExercise exercise = exercise(ProgrammingLanguage.JAVA);
+        doThrow(new VersionControlException("Build trigger failed")).when(localVCPushProcessingService).processNewPush(anyString(), any(Repository.class), any(), any(), any());
+        assertThatExceptionOfType(InternalServerErrorAlertException.class).isThrownBy(() -> activationService.deactivate(exercise, user));
+        String sandboxCommit = pushedHead();
+        processingSchedulesTheBuilds();
+        // The retry checks out the repository; right after, someone pushes on top of it, and that push is processed, which builds the change as well.
+        when(programmingSubmissionRepository.existsResultForParticipationAndCommitHash(eq(SOLUTION_PARTICIPATION_ID), anyString()))
+                .thenAnswer(call -> !call.getArgument(1, String.class).equals(sandboxCommit));
+        AtomicBoolean pushed = new AtomicBoolean();
+        when(gitService.getLocalHeadHash(any(Repository.class))).thenAnswer(call -> {
+            String checkedOut = call.getArgument(0, Repository.class).resolve("HEAD").name();
+            if (!pushed.getAndSet(true)) {
+                pushCheckoutChange(checkout -> FileUtils.writeStringToFile(checkout.resolve("README.md").toFile(), "An unrelated change\n", StandardCharsets.UTF_8));
+            }
+            return checkedOut;
+        });
+
+        activationService.deactivate(exercise, user);
+        String later = pushedHead();
+
+        // The head of the server has a result, so neither the old nor the new head is processed again.
+        verify(localVCPushProcessingService, never()).processNewPush(eq(later), any(Repository.class), any(), any(), any());
+        verify(localVCPushProcessingService, times(1)).processNewPush(eq(sandboxCommit), any(Repository.class), any(), any(), any());
+    }
+
+    @Test
     void aRepeatedActionDoesNotProcessAnAlreadyProcessedChangeAgain() throws Exception {
         ProgrammingExercise exercise = exercise(ProgrammingLanguage.JAVA);
         activationService.deactivate(exercise, user);
