@@ -1,8 +1,10 @@
 package de.tum.cit.aet.artemis.communication.service.conversation;
 
 import static de.tum.cit.aet.artemis.communication.web.CommunicationWebsocketTopics.CONVERSATION_MEMBERSHIP;
+import static de.tum.cit.aet.artemis.communication.web.CommunicationWebsocketTopics.CONVERSATION_READ;
 import static de.tum.cit.aet.artemis.core.config.Constants.PROFILE_CORE;
 
+import java.time.ZoneId;
 import java.time.ZonedDateTime;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -37,6 +39,7 @@ import de.tum.cit.aet.artemis.communication.domain.conversation.OneToOneChatList
 import de.tum.cit.aet.artemis.communication.dto.ChannelDTO;
 import de.tum.cit.aet.artemis.communication.dto.CommunicationCrudAction;
 import de.tum.cit.aet.artemis.communication.dto.ConversationDTO;
+import de.tum.cit.aet.artemis.communication.dto.ConversationReadDTO;
 import de.tum.cit.aet.artemis.communication.dto.ConversationSummary;
 import de.tum.cit.aet.artemis.communication.dto.ConversationWebsocketDTO;
 import de.tum.cit.aet.artemis.communication.dto.GeneralConversationInfo;
@@ -247,8 +250,30 @@ public class ConversationService {
                 || conversationParticipantRepository.userHasConversationWithUnreadCountInCourse(courseId, requestingUser.getId(), isTutor, now);
     }
 
-    public void markAsRead(Long conversationId, Long userId) {
-        conversationParticipantRepository.updateLastRead(userId, conversationId, ZonedDateTime.now());
+    /**
+     * Marks a conversation as read for the user and tells the user's other sessions about it.
+     *
+     * @param courseId       the id of the course of the conversation
+     * @param conversationId the id of the conversation
+     * @param requestingUser the user that read the conversation
+     */
+    public void markAsRead(long courseId, Long conversationId, User requestingUser) {
+        conversationParticipantRepository.updateLastRead(requestingUser.getId(), conversationId, ZonedDateTime.now(ZoneId.systemDefault()));
+        sendConversationsRead(courseId, requestingUser, List.of(conversationId));
+    }
+
+    /**
+     * Sends the ids of conversations the user has just read to all sessions of the user, so that other devices can clear their unread state without reloading.
+     *
+     * @param courseId        the id of the course of the conversations
+     * @param user            the user who read the conversations
+     * @param conversationIds the ids of the conversations that were marked as read; nothing is sent if empty
+     */
+    public void sendConversationsRead(long courseId, User user, List<Long> conversationIds) {
+        if (conversationIds.isEmpty()) {
+            return;
+        }
+        websocketMessagingService.sendMessageToUser(user.getLogin(), CONVERSATION_READ.at(courseId, user.getId()), new ConversationReadDTO(conversationIds));
     }
 
     /**
@@ -540,6 +565,10 @@ public class ConversationService {
             conversationParticipantRepository.updateMultipleLastRead(userId, concurrentlyCreatedConversationIds, now);
         }
         log.debug("Marking all conversations without participants (i.e. creating new ones) as read took {} ms", TimeLogUtil.formatDurationFrom(start));
+
+        List<Long> readConversationIds = new ArrayList<>(conversationIds);
+        courseWideChannelsWithoutParticipants.forEach(channel -> readConversationIds.add(channel.getId()));
+        sendConversationsRead(courseId, requestingUser, readConversationIds);
     }
 
     /**

@@ -2,13 +2,16 @@ package de.tum.cit.aet.artemis.communication;
 
 import static de.tum.cit.aet.artemis.core.util.WebsocketDestinationMatchers.topic;
 import static de.tum.cit.aet.artemis.core.util.WebsocketDestinationMatchers.topicMatching;
+import static de.tum.cit.aet.artemis.core.util.WebsocketDestinationMatchers.userTopic;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
+import static org.mockito.AdditionalMatchers.not;
 import static org.mockito.Mockito.after;
 import static org.mockito.Mockito.any;
 import static org.mockito.Mockito.anyString;
 import static org.mockito.Mockito.argThat;
 import static org.mockito.Mockito.atLeast;
+import static org.mockito.Mockito.eq;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.timeout;
 import static org.mockito.Mockito.verify;
@@ -63,6 +66,7 @@ import de.tum.cit.aet.artemis.communication.domain.conversation.Conversation;
 import de.tum.cit.aet.artemis.communication.domain.conversation.GroupChat;
 import de.tum.cit.aet.artemis.communication.domain.conversation.OneToOneChat;
 import de.tum.cit.aet.artemis.communication.dto.AnswerPostResponseDTO;
+import de.tum.cit.aet.artemis.communication.dto.ConversationReadDTO;
 import de.tum.cit.aet.artemis.communication.dto.CreateAnswerPostDTO;
 import de.tum.cit.aet.artemis.communication.dto.CreatePostConversationDTO;
 import de.tum.cit.aet.artemis.communication.dto.CreatePostDTO;
@@ -232,6 +236,62 @@ class MessageIntegrationTest extends AbstractSpringIntegrationIndependentTest {
         // One broadcast in total over the whole window: a restored legacy mirror topic would make it two.
         // after(...) rather than timeout(...), which would return at the first send and miss a later mirrored one.
         verify(websocketMessagingService, after(2000).times(1)).sendMessage(any(WebsocketDestination.class), any(PostBroadcastDTO.class));
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
+    void testCreateConversationPost_sendsTheReadConversationOnlyToTheAuthor() throws Exception {
+        Channel channel = conversationUtilService.createCourseWideChannel(course, "read-sync");
+        ConversationParticipant author = conversationUtilService.addParticipantToConversation(channel, TEST_PREFIX + "student1");
+        conversationUtilService.addParticipantToConversation(channel, TEST_PREFIX + "student2");
+        Post postToSave = new Post();
+        postToSave.setAuthor(author.getUser());
+        postToSave.setConversation(channel);
+        postToSave.setContent("message");
+
+        createPostAndAwaitAsyncCode(postToSave);
+
+        verifyReadConversationSentOnlyTo(author.getUser(), channel.getId());
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
+    void testGetMessagesOfOneConversation_sendsTheReadConversationOnlyToTheRequestingUser() throws Exception {
+        Channel channel = conversationUtilService.createCourseWideChannel(course, "read-sync");
+        conversationUtilService.addParticipantToConversation(channel, TEST_PREFIX + "student1");
+        conversationUtilService.addParticipantToConversation(channel, TEST_PREFIX + "student2");
+        var params = new LinkedMultiValueMap<String, String>();
+        params.add("conversationIds", channel.getId().toString());
+
+        request.getList("/api/communication/courses/" + courseId + "/messages", HttpStatus.OK, PostResponseDTO.class, params);
+
+        verifyReadConversationSentOnlyTo(userTestRepository.getUser(), channel.getId());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = { "search", "multipleConversations" })
+    @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
+    void testGetMessagesThatDoNotReadAConversation_sendNoReadConversation(String kind) throws Exception {
+        Channel channel = conversationUtilService.createCourseWideChannel(course, "read-sync");
+        conversationUtilService.addParticipantToConversation(channel, TEST_PREFIX + "student1");
+        var params = new LinkedMultiValueMap<String, String>();
+        params.add("conversationIds", channel.getId().toString());
+        if ("search".equals(kind)) {
+            params.add("searchText", "Content");
+        }
+        else {
+            params.add("conversationIds", existingCourseWideChannelIds.getFirst().toString());
+        }
+
+        request.getList("/api/communication/courses/" + courseId + "/messages", HttpStatus.OK, PostResponseDTO.class, params);
+
+        verify(websocketMessagingService, never()).sendMessageToUser(anyString(), any(WebsocketUserDestination.class), any(ConversationReadDTO.class));
+    }
+
+    private void verifyReadConversationSentOnlyTo(User user, long conversationId) {
+        verify(websocketMessagingService).sendMessageToUser(eq(user.getLogin()),
+                userTopic("/topic/communication/courses/" + courseId + "/conversations/user/" + user.getId() + "/read"), eq(new ConversationReadDTO(List.of(conversationId))));
+        verify(websocketMessagingService, never()).sendMessageToUser(not(eq(user.getLogin())), any(WebsocketUserDestination.class), any(ConversationReadDTO.class));
     }
 
     @Test

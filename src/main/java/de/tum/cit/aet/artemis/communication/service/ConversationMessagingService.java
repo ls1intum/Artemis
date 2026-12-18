@@ -143,6 +143,7 @@ public class ConversationMessagingService extends PostingService {
 
         // update last read date and unread message count of author
         conversationParticipantRepository.updateLastRead(author.getId(), conversation.getId(), ZonedDateTime.now());
+        conversationService.sendConversationsRead(courseId, author, List.of(conversation.getId()));
 
         // The post and its unread counters commit together, before any reader can acknowledge the post.
         var createdMessage = conversationMessageRepository.saveWithUnreadMessages(newMessage);
@@ -307,6 +308,7 @@ public class ConversationMessagingService extends PostingService {
             else {
                 conversationParticipantRepository.updateLastRead(requestingUser.getId(), conversationId, ZonedDateTime.now());
             }
+            conversationService.sendConversationsRead(courseId, requestingUser, List.of(conversationId));
         }
 
         return conversationPosts;

@@ -1,8 +1,12 @@
 package de.tum.cit.aet.artemis.communication;
 
+import static de.tum.cit.aet.artemis.core.util.WebsocketDestinationMatchers.userTopic;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
+import static org.mockito.AdditionalMatchers.not;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 
 import java.time.ZonedDateTime;
@@ -35,6 +39,7 @@ import de.tum.cit.aet.artemis.communication.dto.ChannelDTO;
 import de.tum.cit.aet.artemis.communication.dto.ChannelIdAndNameDTO;
 import de.tum.cit.aet.artemis.communication.dto.CommunicationCrudAction;
 import de.tum.cit.aet.artemis.communication.dto.ConversationDTO;
+import de.tum.cit.aet.artemis.communication.dto.ConversationReadDTO;
 import de.tum.cit.aet.artemis.communication.dto.ConversationWebsocketDTO;
 import de.tum.cit.aet.artemis.communication.dto.FeedbackChannelRequestDTO;
 import de.tum.cit.aet.artemis.communication.dto.PostResponseDTO;
@@ -43,6 +48,7 @@ import de.tum.cit.aet.artemis.communication.util.ConversationUtilService;
 import de.tum.cit.aet.artemis.communication.web.CommunicationWebsocketTopics;
 import de.tum.cit.aet.artemis.core.domain.CourseRole;
 import de.tum.cit.aet.artemis.core.domain.Language;
+import de.tum.cit.aet.artemis.core.security.websocket.WebsocketUserDestination;
 import de.tum.cit.aet.artemis.core.test_repository.UserCourseRoleTestRepository;
 import de.tum.cit.aet.artemis.course.domain.Course;
 import de.tum.cit.aet.artemis.course.domain.CourseInformationSharingConfiguration;
@@ -1227,6 +1233,26 @@ class ChannelIntegrationTest extends AbstractConversationTest {
             assertThat(participant).isPresent().get().extracting(ConversationParticipant::getUnreadMessagesCount).isEqualTo(0L);
         }));
 
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
+    void markAllChannelsAsRead_sendsTheReadConversationsOnlyToTheRequestingUser() throws Exception {
+        Channel joined = conversationUtilService.createCourseWideChannel(exampleCourse, "joined");
+        conversationUtilService.addParticipantToConversation(joined, TEST_PREFIX + "student1");
+        conversationUtilService.addParticipantToConversation(joined, TEST_PREFIX + "student2");
+        Channel notYetAccessed = conversationUtilService.createCourseWideChannel(exampleCourse, "not-yet-accessed");
+        User student = userTestRepository.getUser();
+
+        request.postWithoutLocation("/api/communication/courses/" + exampleCourseId + "/channels/mark-as-read", null, HttpStatus.OK, null);
+
+        ArgumentCaptor<ConversationReadDTO> sent = ArgumentCaptor.forClass(ConversationReadDTO.class);
+        verify(websocketMessagingService).sendMessageToUser(eq(student.getLogin()),
+                userTopic("/topic/communication/courses/" + exampleCourseId + "/conversations/user/" + student.getId() + "/read"), sent.capture());
+        // every conversation of the student in the course is read now, including the channel whose participant the request created
+        assertThat(sent.getValue().conversationIds()).contains(joined.getId(), notYetAccessed.getId())
+                .containsExactlyInAnyOrderElementsOf(conversationParticipantRepository.findConversationIdsByUserIdAndCourseId(student.getId(), exampleCourseId));
+        verify(websocketMessagingService, never()).sendMessageToUser(not(eq(student.getLogin())), any(WebsocketUserDestination.class), any(ConversationReadDTO.class));
     }
 
     @Test
