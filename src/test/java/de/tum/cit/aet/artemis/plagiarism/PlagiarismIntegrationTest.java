@@ -370,6 +370,8 @@ class PlagiarismIntegrationTest extends AbstractSpringIntegrationIndependentTest
     @Test
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void testNumberOfPlagiarismResultsForExercise_countsTeamSubmissions() throws Exception {
+        textExercise.setMode(ExerciseMode.TEAM);
+        textExercise = textExerciseRepository.save(textExercise);
         var owner = userUtilService.getUserByLogin(TEST_PREFIX + "tutor1");
         // the short names are no logins, so a lookup of the team as a user would find nothing
         var teams = teamUtilService.addTeamsForExercise(textExercise, "plagteam", TEST_PREFIX + "tm", 2, owner);
@@ -392,6 +394,57 @@ class PlagiarismIntegrationTest extends AbstractSpringIntegrationIndependentTest
 
         var results = request.get("/api/plagiarism/exercises/" + textExercise.getId() + "/potential-plagiarism-count", HttpStatus.OK, Long.class);
         assertThat(results).as("the two team submissions count next to the four student submissions").isEqualTo(6);
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void testNumberOfPlagiarismResultsForExercise_idIsNoSubmissionId() throws Exception {
+        // programming plagiarism submissions store the participation id, which need not be the id of any submission
+        var comparison = new PlagiarismComparison();
+        comparison.setPlagiarismResult(textPlagiarismResult);
+        comparison.setStatus(NONE);
+        var plagiarismSubmissionA = new PlagiarismSubmission();
+        plagiarismSubmissionA.setStudentLogin(TEST_PREFIX + "student1");
+        plagiarismSubmissionA.setSubmissionId(Long.MAX_VALUE);
+        var plagiarismSubmissionB = new PlagiarismSubmission();
+        plagiarismSubmissionB.setStudentLogin(TEST_PREFIX + "student3");
+        plagiarismSubmissionB.setSubmissionId(Long.MAX_VALUE - 1);
+        comparison.setSubmissionA(plagiarismSubmissionA);
+        comparison.setSubmissionB(plagiarismSubmissionB);
+        plagiarismComparisonRepository.save(comparison);
+
+        var results = request.get("/api/plagiarism/exercises/" + textExercise.getId() + "/potential-plagiarism-count", HttpStatus.OK, Long.class);
+        assertThat(results).as("the two new submissions count next to the four existing ones").isEqualTo(6);
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void testNumberOfPlagiarismResultsForExercise_excludesDeletedUsers() throws Exception {
+        var deletedStudent = userUtilService.getUserByLogin(TEST_PREFIX + "student3");
+        deletedStudent.setDeleted(true);
+        userTestRepository.save(deletedStudent);
+
+        var results = request.get("/api/plagiarism/exercises/" + textExercise.getId() + "/potential-plagiarism-count", HttpStatus.OK, Long.class);
+        assertThat(results).as("the submission of the deleted student is not counted").isEqualTo(3);
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void testNumberOfPlagiarismResultsForExercise_excludesUnknownLogins() throws Exception {
+        // a deleted user is anonymised or removed, so the login stored at detection time no longer exists
+        var comparison = new PlagiarismComparison();
+        comparison.setPlagiarismResult(textPlagiarismResult);
+        comparison.setStatus(NONE);
+        var plagiarismSubmissionA = new PlagiarismSubmission();
+        plagiarismSubmissionA.setStudentLogin(TEST_PREFIX + "student1");
+        var plagiarismSubmissionB = new PlagiarismSubmission();
+        plagiarismSubmissionB.setStudentLogin(TEST_PREFIX + "removedstudent");
+        comparison.setSubmissionA(plagiarismSubmissionA);
+        comparison.setSubmissionB(plagiarismSubmissionB);
+        plagiarismComparisonRepository.save(comparison);
+
+        var results = request.get("/api/plagiarism/exercises/" + textExercise.getId() + "/potential-plagiarism-count", HttpStatus.OK, Long.class);
+        assertThat(results).as("only the submission of the existing student counts next to the four existing ones").isEqualTo(5);
     }
 
     @Test

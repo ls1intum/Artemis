@@ -233,13 +233,23 @@ describe('Plagiarism Inspector Component', () => {
         expect(comp.showRunDetails()).toBe(true);
     });
 
-    it('should hide the run details when a later result has no comparisons', () => {
+    it('should show the run details of a later result without comparisons', () => {
         comp.handlePlagiarismResult(textPlagiarismResultDTO);
-        expect(comp.showRunDetails()).toBe(true);
-
-        comp.handlePlagiarismResult(undefined as unknown as PlagiarismResultDTO);
-
+        comp.selectComparisonWithID(comparisons[0].id!);
         expect(comp.showRunDetails()).toBe(false);
+
+        comp.handlePlagiarismResult({ plagiarismResult: { id: 124 } as PlagiarismResult, plagiarismResultStats: {} } as PlagiarismResultDTO);
+
+        expect(comp.showRunDetails()).toBe(true);
+    });
+
+    it('should keep the run details open when they are reloaded for a result without comparisons', () => {
+        vi.spyOn(comp, 'getLatestPlagiarismResult').mockImplementation(() => {});
+        comp.showSimilarityDistribution(true);
+
+        comp.handlePlagiarismResult({ plagiarismResult: { id: 124 } as PlagiarismResult, plagiarismResultStats: {} } as PlagiarismResultDTO);
+
+        expect(comp.showRunDetails()).toBe(true);
     });
 
     it('should render a translated download menu and a secondary reset filter button', () => {
@@ -257,6 +267,17 @@ describe('Plagiarism Inspector Component', () => {
     });
 
     describe('test chart interactivity', () => {
+        it('should filter by chart for a result without comparisons', () => {
+            // the server omits an empty list of comparisons
+            comp.plagiarismResult.set({ id: 124 } as PlagiarismResult);
+
+            comp.filterByChart(new Range(90, 100));
+
+            expect(comp.visibleComparisons()).toEqual([]);
+            expect(comp.sidebarOffset()).toBe(0);
+            expect(comp.chartFilterApplied()).toBe(true);
+        });
+
         it('should apply filter and reset it', () => {
             const filterComparisonsMock = vi.spyOn(inspectorService, 'filterComparisons').mockReturnValue([]);
             const range = new Range(20, 30);

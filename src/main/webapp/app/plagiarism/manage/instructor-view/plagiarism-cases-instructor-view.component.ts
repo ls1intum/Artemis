@@ -189,7 +189,7 @@ export class PlagiarismCasesInstructorViewComponent implements OnInit {
         const text = String(value);
         // quote a field that contains the separator, a quote or a line break, doubling the quotes inside it (RFC 4180)
         if (/[;"\r\n]/.test(text)) {
-            return `"${text.replace(/"/g, '""')}"`;
+            return `"${text.replaceAll('"', '""')}"`;
         }
         return text;
     }

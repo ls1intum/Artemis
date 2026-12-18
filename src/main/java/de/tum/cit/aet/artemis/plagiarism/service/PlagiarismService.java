@@ -9,13 +9,13 @@ import org.springframework.context.annotation.Conditional;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Service;
 
+import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.account.repository.UserRepository;
 import de.tum.cit.aet.artemis.core.service.AuthorizationCheckService;
 import de.tum.cit.aet.artemis.exercise.domain.Submission;
 import de.tum.cit.aet.artemis.exercise.domain.participation.StudentParticipation;
-import de.tum.cit.aet.artemis.exercise.repository.SubmissionRepository;
+import de.tum.cit.aet.artemis.exercise.repository.ExerciseRepository;
 import de.tum.cit.aet.artemis.plagiarism.config.PlagiarismEnabled;
-import de.tum.cit.aet.artemis.plagiarism.domain.PlagiarismComparison;
 import de.tum.cit.aet.artemis.plagiarism.domain.PlagiarismStatus;
 import de.tum.cit.aet.artemis.plagiarism.domain.PlagiarismSubmission;
 import de.tum.cit.aet.artemis.plagiarism.repository.PlagiarismComparisonRepository;
@@ -31,16 +31,16 @@ public class PlagiarismService {
 
     private final AuthorizationCheckService authCheckService;
 
-    private final SubmissionRepository submissionRepository;
+    private final ExerciseRepository exerciseRepository;
 
     private final UserRepository userRepository;
 
     public PlagiarismService(PlagiarismComparisonRepository plagiarismComparisonRepository, PlagiarismCaseService plagiarismCaseService, AuthorizationCheckService authCheckService,
-            SubmissionRepository submissionRepository, UserRepository userRepository) {
+            ExerciseRepository exerciseRepository, UserRepository userRepository) {
         this.plagiarismComparisonRepository = plagiarismComparisonRepository;
         this.plagiarismCaseService = plagiarismCaseService;
         this.authCheckService = authCheckService;
-        this.submissionRepository = submissionRepository;
+        this.exerciseRepository = exerciseRepository;
         this.userRepository = userRepository;
     }
 
@@ -68,47 +68,29 @@ public class PlagiarismService {
      * @return the number of potential plagiarism cases
      */
     public long getNumberOfPotentialPlagiarismCasesForExercise(long exerciseId) {
+        // a team is identified by its short name, not by a login, and is not deleted together with a user
+        boolean teamMode = exerciseRepository.findByIdElseThrow(exerciseId).isTeamMode();
         var comparisons = plagiarismComparisonRepository.findAllByPlagiarismResultExerciseId(exerciseId);
         Set<PlagiarismSubmission> submissionsWithoutDeletedUsers = new HashSet<>();
         for (var comparison : comparisons) {
-            addSubmissionsIfUserHasNotBeenDeleted(comparison, submissionsWithoutDeletedUsers);
+            for (var plagiarismSubmission : comparison.getSubmissions()) {
+                if (teamMode || !userDeleted(plagiarismSubmission.getStudentLogin())) {
+                    submissionsWithoutDeletedUsers.add(plagiarismSubmission);
+                }
+            }
         }
         return submissionsWithoutDeletedUsers.size();
     }
 
     /**
-     * Add each submission of the plagiarism comparison if the corresponding user has not been deleted
+     * Checks whether the user with the login stored in a plagiarism submission has been deleted.
+     * The stored login is used instead of the submission id, because programming plagiarism submissions store the id of the participation.
      *
-     * @param comparison                     the comparison for which we want check if the user of the submission has been deleted.
-     * @param submissionsWithoutDeletedUsers a set of plagiarism submissions for which the user still exists.
+     * @param login the login stored in the plagiarism submission
+     * @return true if the user is marked as deleted or no longer exists, false otherwise
      */
-    private void addSubmissionsIfUserHasNotBeenDeleted(PlagiarismComparison comparison, Set<PlagiarismSubmission> submissionsWithoutDeletedUsers) {
-        for (var plagiarismSubmission : comparison.getSubmissions()) {
-            var submission = submissionRepository.findById(plagiarismSubmission.getSubmissionId()).orElseThrow();
-            if (!userForSubmissionDeleted(submission)) {
-                submissionsWithoutDeletedUsers.add(plagiarismSubmission);
-            }
-        }
-    }
-
-    /**
-     * Checks if the user the submission belongs to, has not the deleted flag set to true
-     *
-     * @param submission the submission to check
-     * @return true if the user is NOT deleted, false otherwise
-     */
-    private boolean userForSubmissionDeleted(Submission submission) {
-        if (submission.getParticipation() instanceof StudentParticipation studentParticipation) {
-            if (studentParticipation.getTeam().isPresent()) {
-                // a team is identified by its short name, not by a login, and is not deleted together with a user
-                return false;
-            }
-            var user = userRepository.findOneByLogin(studentParticipation.getParticipant().getParticipantIdentifier());
-            if (user.isPresent()) {
-                return user.get().isDeleted();
-            }
-        }
-        return true; // if the user is not found, we assume that the user has been deleted
+    private boolean userDeleted(String login) {
+        return userRepository.findOneByLogin(login).map(User::isDeleted).orElse(true);
     }
 
     /**
