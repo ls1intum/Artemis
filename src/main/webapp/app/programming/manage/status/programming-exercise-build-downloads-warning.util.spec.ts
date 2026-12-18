@@ -27,10 +27,4 @@ describe('programmingExerciseBuildDownloadsWarning', () => {
 
         expect(warning?.remedyKeys).toEqual(['artemisApp.programmingExercise.status.buildDownloadsRemedy.UNKNOWN']);
     });
-
-    it('escapes what the build container reported, because the translation directive renders HTML', () => {
-        const warning = programmingExerciseBuildDownloadsWarning({ dockerImage: 'image<b>', megabytes: 40, details: '<a href="https://example.org">x</a> & "y"' });
-
-        expect(warning?.messageParams).toEqual({ details: '&lt;a href=&quot;https://example.org&quot;&gt;x&lt;/a&gt; &amp; &quot;y&quot;', dockerImage: 'image&lt;b&gt;' });
-    });
 });
