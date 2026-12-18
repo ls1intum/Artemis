@@ -11,10 +11,11 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.stream.Stream;
 
-import org.eclipse.jgit.api.Git;
-import org.eclipse.jgit.api.errors.GitAPIException;
 import org.eclipse.jgit.errors.RevWalkException;
+import org.eclipse.jgit.lib.Constants;
+import org.eclipse.jgit.lib.ObjectId;
 import org.eclipse.jgit.revwalk.RevCommit;
+import org.eclipse.jgit.revwalk.RevSort;
 import org.eclipse.jgit.revwalk.RevWalk;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -440,19 +441,32 @@ public class SandboxActivationService {
      *         not exist then follows its class; all of them if the exercise was never deactivated by the service
      */
     static TestRepositoryFiles.AnnotationDecision annotationStatesBeforeLastDeactivation(Repository repository) {
-        try (Git git = new Git(repository)) {
-            for (RevCommit commit : git.log().call()) {
-                if (commit.getParentCount() > 0 && commit.getFullMessage().contains(SandboxTestRepositoryService.ACTION_TRAILER + DEACTIVATE_ACTION)) {
-                    Map<String, Boolean> states = annotationStatesBefore(repository, commit);
-                    if (states.containsValue(true)) {
-                        return decision(states);
-                    }
+        try (RevWalk revWalk = new RevWalk(repository)) {
+            ObjectId head = repository.resolve(Constants.HEAD);
+            if (head == null) {
+                return (_, _) -> true;
+            }
+            // The deactivations of the exercise branch come first: its first parents, newest first, so a later deactivation on a merged branch, whose
+            // choices the branch did not keep, does not decide which test classes are switched on again.
+            for (RevCommit commit = revWalk.parseCommit(head); commit != null; commit = commit.getParentCount() == 0 ? null : revWalk.parseCommit(commit.getParent(0))) {
+                Optional<Map<String, Boolean>> states = restorePoint(repository, commit);
+                if (states.isPresent()) {
+                    return decision(states.get());
+                }
+            }
+            // Only if the branch itself has no restore point, the deactivations of every merged branch are looked at, newest first.
+            revWalk.reset();
+            revWalk.sort(RevSort.COMMIT_TIME_DESC);
+            revWalk.markStart(revWalk.parseCommit(head));
+            for (RevCommit commit = revWalk.next(); commit != null; commit = revWalk.next()) {
+                Optional<Map<String, Boolean>> states = restorePoint(repository, commit);
+                if (states.isPresent()) {
+                    return decision(states.get());
                 }
             }
             return (_, _) -> true;
         }
-        // The history is read while it is iterated, so a commit that cannot be read there fails with a RevWalkException.
-        catch (GitAPIException | IOException | RevWalkException e) {
+        catch (IOException | RevWalkException e) {
             // Switching every annotation on could override test classes an instructor switched off on purpose, so nothing is changed.
             log.error("Could not read the history of {} to restore the annotations", repository.getLocalPath(), e);
             throw new BadRequestAlertException("The state before the last deactivation cannot be read from the history of the tests repository.", ENTITY_NAME,
@@ -468,6 +482,17 @@ public class SandboxActivationService {
             boolean classActive = states.getOrDefault(TestRepositoryFiles.annotationKey(testClass, null), true);
             return method == null ? classActive : states.getOrDefault(TestRepositoryFiles.annotationKey(testClass, method), classActive);
         };
+    }
+
+    /**
+     * @return how the annotations were set before the commit, if it is a deactivation by the service that switched at least one annotation off
+     */
+    private static Optional<Map<String, Boolean>> restorePoint(Repository repository, RevCommit commit) throws IOException {
+        if (commit.getParentCount() == 0 || !commit.getFullMessage().contains(SandboxTestRepositoryService.ACTION_TRAILER + DEACTIVATE_ACTION)) {
+            return Optional.empty();
+        }
+        Map<String, Boolean> states = annotationStatesBefore(repository, commit);
+        return states.containsValue(true) ? Optional.of(states) : Optional.empty();
     }
 
     /**

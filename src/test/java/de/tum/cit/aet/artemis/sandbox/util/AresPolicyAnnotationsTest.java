@@ -196,6 +196,17 @@ class AresPolicyAnnotationsTest {
     }
 
     @Test
+    void replacesAnActivatedArgumentWhoseLineCommentEndsTheListInPlace() {
+        String original = source("", "@de.tum.cit.ase.ares.api.Policy(value = \"SecurityPolicy.yaml\", activated = true // checked by the course\n)");
+
+        String deactivated = AresPolicyAnnotations.setActive(original, false);
+
+        // The flag takes the place of the argument it replaces, with its comment behind it, and is the only activated argument.
+        assertThat(deactivated).contains("@de.tum.cit.ase.ares.api.Policy(value = \"SecurityPolicy.yaml\", activated = false // checked by the course\n)");
+        assertThat(AresPolicyAnnotations.find(deactivated)).singleElement().satisfies(annotation -> assertThat(annotation.isActivated()).isFalse());
+    }
+
+    @Test
     void keepsALineCommentOfAnArgumentBeforeAnother() {
         String original = source("", "@de.tum.cit.ase.ares.api.Policy(value = \"SecurityPolicy.yaml\", // course-specific policy\n        activated = true)");
 
