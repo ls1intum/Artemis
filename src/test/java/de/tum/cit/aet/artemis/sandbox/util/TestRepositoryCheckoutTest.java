@@ -376,7 +376,8 @@ class TestRepositoryCheckoutTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = { "%s static", "%s @Deprecated static", "@Deprecated %s @SuppressWarnings({ \"unused\", \"rawtypes\" }) static",
+    @ValueSource(strings = { "%s static", "%s @Deprecated static", "@Deprecated %s @SuppressWarnings({ \"unused\", \"rawtypes\" }) static", "%s @java.lang . Deprecated static",
+            "%s @ java /* the package */ . lang.Deprecated() static",
             "%s /* a comment longer than the modifiers usually are, which a search in a short window before the keyword would not see past, "
                     + "so that it would read the declaration as one without an access modifier */ static" })
     void aNameReachedThroughANestedTypeDependsOnTheAccessOfTheTypesItMayInherit(String modifiers) throws IOException {

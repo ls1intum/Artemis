@@ -40,10 +40,7 @@ final class TypeModifiers {
                 }
                 nameEnd = afterLastCode(masked, open);
             }
-            int nameStart = nameEnd;
-            while (nameStart > 0 && (Character.isJavaIdentifierPart(masked.charAt(nameStart - 1)) || masked.charAt(nameStart - 1) == '.')) {
-                nameStart--;
-            }
+            int nameStart = qualifiedNameStart(masked, nameEnd);
             if (nameStart == nameEnd) {
                 break;
             }
@@ -52,7 +49,7 @@ final class TypeModifiers {
                 position = beforeName - 1;
                 continue;
             }
-            String word = masked.substring(nameStart, nameEnd);
+            String word = masked.substring(nameStart, nameEnd).strip();
             if (nameEnd != position) {
                 // Arguments that belong to no annotation, e.g. those of a method call before a local type, end the modifiers.
                 break;
@@ -68,6 +65,33 @@ final class TypeModifiers {
             position = nameStart;
         }
         return modifiers.isEmpty() ? "" : String.join(" ", modifiers) + " ";
+    }
+
+    /**
+     * @return the start of the name that ends at the offset, also a qualified one whose parts whitespace or comments separate from the dots, e.g.
+     *         {@code java.lang . Deprecated}; the offset itself if no name ends there
+     */
+    private static int qualifiedNameStart(String masked, int end) {
+        int start = end;
+        while (start > 0 && Character.isJavaIdentifierPart(masked.charAt(start - 1))) {
+            start--;
+        }
+        while (start < end) {
+            int beforeName = afterLastCode(masked, start);
+            if (beforeName == 0 || masked.charAt(beforeName - 1) != '.') {
+                return start;
+            }
+            int partEnd = afterLastCode(masked, beforeName - 1);
+            int partStart = partEnd;
+            while (partStart > 0 && Character.isJavaIdentifierPart(masked.charAt(partStart - 1))) {
+                partStart--;
+            }
+            if (partStart == partEnd) {
+                return start;
+            }
+            start = partStart;
+        }
+        return start;
     }
 
     /** @return the offset after the last character before the offset that is no whitespace; 0 if there is none */
