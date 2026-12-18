@@ -76,6 +76,15 @@ const RESULT_POINTS_UPPER_BOUND = 10000;
 const MIN_PRESENTATION_DATE = dayjs('1970-01-01T00:00:00');
 const minimumPresentationDate: ValidatorFn = (control: AbstractControl): ValidationErrors | null =>
     control.value && dayjs(control.value).isBefore(MIN_PRESENTATION_DATE) ? { minDate: true } : null;
+/** The date of the presentation at the entered time, or at midnight without a time. */
+function combinePresentationDate(date: dayjs.Dayjs, time: dayjs.Dayjs | null | undefined): dayjs.Dayjs {
+    const presentationTime = time ? dayjs(time) : undefined;
+    return dayjs(date)
+        .hour(presentationTime?.hour() ?? 0)
+        .minute(presentationTime?.minute() ?? 0)
+        .second(0)
+        .millisecond(0);
+}
 
 /** The assessor together with the text the autocomplete shows for it, like the presenter options of the presenter selector. */
 interface AssessorOption {
@@ -90,7 +99,7 @@ function remainingCriteriaOf(ratingsForm: RatingsForm): number {
 
 /**
  * Whether a result of the grading method is entered; only a graded presentation has an assessor. A rubric counts as soon as one criterion is rated,
- * as only then its ratings are sent.
+ * as only then its ratings are sent. The server counts the same in PresentationAssessmentService.hasResult.
  */
 function hasResultOf(
     gradingMethod: PresentationGradingMethod | undefined,
@@ -303,6 +312,11 @@ export class PresentationAssessmentInstanceFormDialogComponent {
         const value = this.formValue();
         return hasResultOf(this.gradingMethod(), value.passed, value.resultPoints, this.ratedCriteria());
     });
+    /** A presentation can only be assessed once it has taken place. */
+    protected readonly assessedBeforePresentation = computed(() => {
+        const value = this.formValue();
+        return !!value.presentationDate && combinePresentationDate(value.presentationDate, value.presentationTime).isAfter(dayjs()) && this.hasResult();
+    });
 
     /**
      * Whether the controls hold a result, read from the controls themselves as the form validates before it emits its new value. The form also validates
@@ -373,7 +387,15 @@ export class PresentationAssessmentInstanceFormDialogComponent {
         const instance = this.instance();
         const ratingsForm = this.ratingsForm();
 
-        if (this.isSaving() || this.rubricUnavailable() || this.editForm.invalid || ratingsForm?.invalid || !this.dateTextValid() || !this.timeTextValid()) {
+        if (
+            this.isSaving() ||
+            this.rubricUnavailable() ||
+            this.editForm.invalid ||
+            ratingsForm?.invalid ||
+            !this.dateTextValid() ||
+            !this.timeTextValid() ||
+            this.assessedBeforePresentation()
+        ) {
             this.editForm.markAllAsTouched();
             ratingsForm?.markAllAsTouched();
             return;
@@ -386,13 +408,7 @@ export class PresentationAssessmentInstanceFormDialogComponent {
             return;
         }
 
-        const presentationDate = dayjs(value.presentationDate);
-        const presentationTime = value.presentationTime ? dayjs(value.presentationTime) : undefined;
-        const combinedPresentationDate = presentationDate
-            .hour(presentationTime?.hour() ?? 0)
-            .minute(presentationTime?.minute() ?? 0)
-            .second(0)
-            .millisecond(0);
+        const combinedPresentationDate = combinePresentationDate(value.presentationDate, value.presentationTime);
 
         const gradingMethod = this.gradingMethod();
         const data = {
