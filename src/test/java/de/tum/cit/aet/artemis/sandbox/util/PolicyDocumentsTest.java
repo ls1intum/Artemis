@@ -56,7 +56,7 @@ class PolicyDocumentsTest {
                 List.of("de.example.SortingTest", "de.example.NewBehaviorTest"),
                 List.of(new FilePermissionDTO("data/input.txt", true, false, false, false, false), new FilePermissionDTO("logs/", false, true, true, false, false)),
                 List.of(new NetworkPermissionDTO("localhost", 8080, true, true, true)), List.of(new CommandPermissionDTO("python3", List.of("scripts/check.py"))),
-                List.of(new ThreadPermissionDTO("java.lang.Thread", 2)), List.of(new PackagePermissionDTO("org.apache.commons.lang3")), List.of(3000L));
+                List.of(new ThreadPermissionDTO("java.lang.Thread", 2)), List.of(new PackagePermissionDTO("org.apache.commons.lang3")), List.of("3000"));
     }
 
     @Test
@@ -172,6 +172,17 @@ class PolicyDocumentsTest {
                 List.of(new FilePermissionDTO("data/\"quoted\" #not a comment: yes", true, false, false, false, false)), List.of(), List.of(), List.of(), List.of(), List.of());
 
         assertThat(PolicyDocuments.parse("SecurityPolicy.yaml", PolicyDocuments.render(document, null), null).document()).isEqualTo(document);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = { "9007199254740993", "9223372036854775807" })
+    void keepsATimeoutAboveTheExactJavaScriptNumbersDigitForDigit(String timeout) {
+        String policy = TEMPLATE_POLICY.replace("regardingTimeouts: [ ]", "regardingTimeouts:\n      - timeout: " + timeout);
+        SandboxPolicyDocumentDTO document = PolicyDocuments.parse("SecurityPolicy.yaml", policy, null).document();
+
+        assertThat(document).isNotNull();
+        assertThat(document.timeouts()).containsExactly(timeout);
+        assertThat(PolicyDocuments.render(document, policy)).contains("- timeout: " + timeout + "\n");
     }
 
     @Test
@@ -315,7 +326,7 @@ class PolicyDocumentsTest {
         SandboxPolicyDocumentDTO document = new SandboxPolicyDocumentDTO("SecurityPolicy.yaml", " ", null, null, List.of("de.example.A", "de.example.A"),
                 List.of(new FilePermissionDTO("logs/", false, false, false, false, false)), List.of(new NetworkPermissionDTO("local host", 70000, false, false, false)),
                 List.of(new CommandPermissionDTO("", List.of())), List.of(new ThreadPermissionDTO("java.lang.Thread", -1)),
-                List.of(new PackagePermissionDTO("org mockito"), new PackagePermissionDTO("org mockito")), List.of(0L));
+                List.of(new PackagePermissionDTO("org mockito"), new PackagePermissionDTO("org mockito")), List.of("0"));
 
         List<String> problems = PolicyDocuments.validate(document);
 
@@ -324,8 +335,27 @@ class PolicyDocumentsTest {
                 "The path logs/ grants no permission.", "A host of the network permissions is not valid.", "The port 70000 is not between 0 and 65535.",
                 "The endpoint local host:70000 grants no permission.", "A command of the command permissions is not valid.",
                 "The number of threads of the class java.lang.Thread must not be negative.", "A package of the package imports is not valid.",
-                "A package of the package imports is not valid.", "A timeout must be positive.",
+                "A package of the package imports is not valid.", "A timeout must be a positive whole number of at most 9223372036854775807.",
                 "A resource is listed more than once; the editor could not tell the entries apart afterwards.");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = { "0", "-1", "01", "+1", "1.5", "1e3", " 1", "1\n- timeout: 2", "9223372036854775808" })
+    void rejectsATimeoutThatIsNoPositiveLongInDecimalDigits(String timeout) {
+        SandboxPolicyDocumentDTO base = fullDocument();
+        SandboxPolicyDocumentDTO document = new SandboxPolicyDocumentDTO(base.policyPath(), base.languageConfiguration(), base.supervisedPackage(), base.mainClass(),
+                base.testClasses(), base.files(), base.network(), base.commands(), base.threads(), base.packages(), List.of(timeout));
+
+        assertThat(PolicyDocuments.validate(document)).containsExactly("A timeout must be a positive whole number of at most 9223372036854775807.");
+    }
+
+    @Test
+    void acceptsTheLargestTimeoutOfTheSchemaOfAres() {
+        SandboxPolicyDocumentDTO base = fullDocument();
+        SandboxPolicyDocumentDTO document = new SandboxPolicyDocumentDTO(base.policyPath(), base.languageConfiguration(), base.supervisedPackage(), base.mainClass(),
+                base.testClasses(), base.files(), base.network(), base.commands(), base.threads(), base.packages(), List.of("9223372036854775807"));
+
+        assertThat(PolicyDocuments.validate(document)).isEmpty();
     }
 
     @Test

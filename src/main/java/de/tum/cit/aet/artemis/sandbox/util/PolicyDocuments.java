@@ -11,6 +11,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.Function;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
@@ -123,6 +124,8 @@ public final class PolicyDocuments {
     private static final BigInteger MAX_INT = BigInteger.valueOf(Integer.MAX_VALUE);
 
     private static final BigInteger MAX_LONG = BigInteger.valueOf(Long.MAX_VALUE);
+
+    private static final Pattern POSITIVE_DECIMAL = Pattern.compile("[1-9][0-9]*");
 
     private static final String INDENT = "  ";
 
@@ -247,7 +250,7 @@ public final class PolicyDocuments {
                     entries(resources.get(NETWORK_KEY), PolicyDocuments::networkPermission), entries(resources.get(COMMANDS_KEY), PolicyDocuments::commandPermission),
                     entries(resources.get(THREADS_KEY), PolicyDocuments::threadPermission),
                     entries(resources.get(PACKAGES_KEY), entry -> new PackagePermissionDTO(text(mapping(entry, Set.of(PACKAGE_IMPORT_KEY)).get(PACKAGE_IMPORT_KEY)))),
-                    entries(resources.get(TIMEOUTS_KEY), entry -> integer(mapping(entry, Set.of(TIMEOUT_KEY)).get(TIMEOUT_KEY), MAX_LONG).longValue())));
+                    entries(resources.get(TIMEOUTS_KEY), entry -> integer(mapping(entry, Set.of(TIMEOUT_KEY)).get(TIMEOUT_KEY), MAX_LONG).toString())));
         }
         catch (UnsupportedContentException _) {
             return Optional.empty();
@@ -328,6 +331,13 @@ public final class PolicyDocuments {
             throw new UnsupportedContentException();
         }
         return integer;
+    }
+
+    /**
+     * Whether a timeout is a positive long in plain decimal digits, which the policy file takes as it is.
+     */
+    private static boolean isTimeout(@Nullable String timeout) {
+        return timeout != null && POSITIVE_DECIMAL.matcher(timeout).matches() && new BigInteger(timeout).compareTo(MAX_LONG) <= 0;
     }
 
     private static <T> List<T> entries(@Nullable Object value, Function<Object, T> converter) {
@@ -488,8 +498,8 @@ public final class PolicyDocuments {
                 problems.add("A package of the package imports is not valid.");
             }
         }
-        if (document.timeouts().stream().anyMatch(timeout -> timeout == null || timeout <= 0)) {
-            problems.add("A timeout must be positive.");
+        if (!document.timeouts().stream().allMatch(PolicyDocuments::isTimeout)) {
+            problems.add("A timeout must be a positive whole number of at most " + Long.MAX_VALUE + ".");
         }
         if (listsAResourceTwice(document)) {
             problems.add("A resource is listed more than once; the editor could not tell the entries apart afterwards.");
