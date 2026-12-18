@@ -17,11 +17,13 @@ import {
     viewChild,
     viewChildren,
 } from '@angular/core';
+import { DOCUMENT } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
 import { RepositoryFileService } from 'app/programming/shared/services/repository.service';
 import { MonacoEditorComponent } from 'app/editor/monaco-editor/monaco-editor.component';
 import { LocalStorageService } from 'app/foundation/service/local-storage.service';
 import { Subscription, firstValueFrom, take, timeout } from 'rxjs';
+import { GradingCriterion } from 'app/exercise/structured-grading-criterion/grading-criterion.model';
 import { Feedback } from 'app/assessment/shared/entities/feedback.model';
 import { Course } from 'app/course/shared/entities/course.model';
 import { CodeEditorTutorAssessmentInlineFeedbackComponent } from 'app/programming/manage/assess/code-editor-tutor-assessment-inline-feedback/code-editor-tutor-assessment-inline-feedback.component';
@@ -72,6 +74,7 @@ export class CodeEditorMonacoComponent implements OnDestroy {
     private readonly injector = inject(Injector);
     private readonly viewContainerRef = inject(ViewContainerRef);
     private readonly exerciseReviewCommentService = inject(ExerciseReviewCommentService);
+    private readonly document = inject(DOCUMENT);
 
     protected readonly Feedback = Feedback;
     protected readonly CommitState = CommitState;
@@ -89,6 +92,7 @@ export class CodeEditorMonacoComponent implements OnDestroy {
     readonly commitId = input<string | undefined>(undefined);
     readonly disableActions = input<boolean>(false);
     readonly selectedFile = input<string>();
+    readonly gradingCriteria = input<GradingCriterion[]>([]);
     readonly selectedRepository = input<RepositoryType>();
     readonly sessionId = input.required<number | string>();
     readonly buildAnnotations = input<Annotation[]>([]);
@@ -110,6 +114,11 @@ export class CodeEditorMonacoComponent implements OnDestroy {
 
     readonly loadingCount = signal<number>(0);
     readonly newFeedbackLines = signal<number[]>([]);
+    /**
+     * The feedback a new card added to the assessment with its first change, by line. The card stays among the new cards
+     * until it is closed, so it keeps its component and the field the tutor is typing in.
+     */
+    readonly newCardFeedback = signal<ReadonlyMap<number, Feedback>>(new Map());
     readonly binaryFileSelected = signal<boolean>(false);
     readonly imagePreviewUrl = signal<string | undefined>(undefined);
     readonly imagePreviewError = signal<boolean>(false);
@@ -157,6 +166,12 @@ export class CodeEditorMonacoComponent implements OnDestroy {
      * `feedbackInternal` write, i.e. on every character typed once a feedback commits live instead of on save).
      */
     readonly feedbackForSelectedFile = computed<Feedback[]>(() => this.filterFeedbackForSelectedFile(this.feedbackInternal()));
+
+    /** The feedback of the selected file that has its own card, leaving out the feedback of open new cards. */
+    readonly storedFeedbackForSelectedFile = computed<Feedback[]>(() => {
+        const newCardFeedback = new Set(this.newCardFeedback().values());
+        return this.feedbackForSelectedFile().filter((feedback) => !newCardFeedback.has(feedback));
+    });
 
     /** The 0-based editor line a referenced feedback belongs to; -1 for the (unreachable, since {@link filterFeedbackForSelectedFile} requires a line) fallback case. */
     protected getFeedbackLine = (feedback: Feedback): number => {
@@ -307,7 +322,7 @@ export class CodeEditorMonacoComponent implements OnDestroy {
                 return;
             }
             this.setBuildAnnotations(this.annotationsArray);
-            this.newFeedbackLines.set([]);
+            this.closeNewCards(() => true);
             this.renderFeedbackWidgets();
             // changeModel() disposes line-decoration hover buttons; re-apply for the active mode.
             this.updateEditorInteractionMode();
@@ -321,7 +336,12 @@ export class CodeEditorMonacoComponent implements OnDestroy {
         }
 
         if (feedbacksChanged) {
-            this.newFeedbackLines.set([]);
+            // A new card whose feedback the parent replaced, for example with the saved result, has a card of its own now.
+            const feedbacks = new Set(this.feedbackInternal());
+            this.closeNewCards((line) => {
+                const feedback = this.newCardFeedback().get(line);
+                return feedback !== undefined && !feedbacks.has(feedback);
+            });
             this.renderFeedbackWidgets();
         }
 
@@ -548,50 +568,75 @@ export class CodeEditorMonacoComponent implements OnDestroy {
      */
     addNewFeedback(lineNumber: number): void {
         const lineNumberZeroBased = lineNumber - 1;
-        if (!this.getInlineFeedbackNode(lineNumberZeroBased)) {
+        if (!this.readOnlyManualFeedback() && !this.newFeedbackLines().includes(lineNumberZeroBased)) {
             this.newFeedbackLines.set([...this.newFeedbackLines(), lineNumberZeroBased]);
             this.renderFeedbackWidgets(lineNumberZeroBased);
         }
     }
 
     /**
-     * Updates an existing feedback item and renders it. If necessary, an unsaved feedback item will be converted into an actual feedback item.
-     *
-     * Manual feedback now commits on every keystroke instead of on an explicit save (see
-     * {@link CodeEditorTutorAssessmentInlineFeedbackComponent}), so this runs far more often than a single click.
-     * A widget is only re-rendered for the new-feedback transition, where it has to move out of the "new" bucket;
-     * updating content in place would otherwise tear down and recreate the widget's DOM node - including the
-     * focused textarea - on every character typed.
+     * Reports the edits inline cards are still holding back for their debounce, for example before the assessment is saved.
+     * @returns whether any card reported an edit
+     */
+    flushInlineFeedback(): boolean {
+        return this.inlineFeedbackComponents().filter((component) => component.flushPendingCommit()).length > 0;
+    }
+
+    /** Removes the new cards of the lines that match; a feedback such a card already added stays in the assessment. */
+    private closeNewCards(matches: (line: number) => boolean): void {
+        const lines = this.newFeedbackLines().filter(matches);
+        if (lines.length === 0) {
+            return;
+        }
+        this.newFeedbackLines.set(this.newFeedbackLines().filter((line) => !lines.includes(line)));
+        const newCardFeedback = new Map(this.newCardFeedback());
+        lines.forEach((line) => newCardFeedback.delete(line));
+        this.newCardFeedback.set(newCardFeedback);
+    }
+
+    /**
+     * Updates a feedback of the assessment. Manual feedback reaches this while the tutor types, debounced by its card. The
+     * card keeps its widget, so nothing is re-rendered.
      * @param feedback The feedback item to save.
      * @param originalFeedback The bound item whose edit emitted this feedback, which may be a working copy.
      */
     updateFeedback(feedback: Feedback, originalFeedback = feedback) {
-        const line = Feedback.getReferenceLine(feedback);
         const existingFeedbackIndex = this.feedbackInternal().findIndex((f) => f === originalFeedback || (feedback.id !== undefined && f.id === feedback.id));
-        if (existingFeedbackIndex !== -1) {
-            // Existing feedback -> update content only, no widget re-render needed.
-            const feedbackArray = [...this.feedbackInternal()];
-            // Automatic feedback emits a working copy. Keep its card and focused input when that copy is committed.
-            this.feedbackWidgetKeys.set(feedback, this.getFeedbackKey(feedbackArray[existingFeedbackIndex]));
-            feedbackArray[existingFeedbackIndex] = feedback;
-            this.feedbackInternal.set(feedbackArray);
-        } else {
-            // New feedback -> save as actual feedback and refocus its detail field once the widget is rebuilt.
-            this.feedbackInternal.set([...this.feedbackInternal(), feedback]);
-            this.newFeedbackLines.set(this.newFeedbackLines().filter((l) => l !== line));
-            this.renderFeedbackWidgets(line);
+        if (existingFeedbackIndex === -1) {
+            // The feedback left the assessment while its card still had an edit to report, so it stays out.
+            return;
         }
+        const feedbackArray = [...this.feedbackInternal()];
+        // Automatic feedback emits a working copy. Keep its card and focused input when that copy is committed.
+        this.feedbackWidgetKeys.set(feedback, this.getFeedbackKey(feedbackArray[existingFeedbackIndex]));
+        feedbackArray[existingFeedbackIndex] = feedback;
+        this.feedbackInternal.set(feedbackArray);
         this.onUpdateFeedback.emit(this.feedbackInternal());
     }
 
     /**
-     * Cancels the edit of a feedback item, removing the widget if necessary.
-     * @param line The line the feedback item refers to.
+     * Adds the feedback of a new card with its first change and updates it with the later ones. The card keeps its
+     * component among the new cards until it is closed, so the tutor keeps typing in the same fields.
+     * @param feedback The feedback the new card reported.
+     * @param line The line of the new card.
+     */
+    updateNewCardFeedback(feedback: Feedback, line: number) {
+        if (this.newCardFeedback().get(line) === feedback) {
+            this.updateFeedback(feedback);
+        } else if (this.newFeedbackLines().includes(line) && !this.newCardFeedback().has(line) && !this.feedbackInternal().includes(feedback)) {
+            this.feedbackInternal.set([...this.feedbackInternal(), feedback]);
+            this.newCardFeedback.set(new Map(this.newCardFeedback()).set(line, feedback));
+            this.onUpdateFeedback.emit(this.feedbackInternal());
+        }
+    }
+
+    /**
+     * Closes the new card of a line. A feedback it added to the assessment gets a card of its own, collapsed.
+     * @param line The line the card belongs to.
      */
     cancelFeedback(line: number) {
-        // We only have to remove new feedback.
         if (this.newFeedbackLines().includes(line)) {
-            this.newFeedbackLines.set(this.newFeedbackLines().filter((l) => l !== line));
+            this.closeNewCards((newLine) => newLine === line);
             this.renderFeedbackWidgets();
         }
     }
@@ -603,6 +648,7 @@ export class CodeEditorMonacoComponent implements OnDestroy {
      */
     deleteFeedback(feedback: Feedback, originalFeedback = feedback) {
         this.feedbackInternal.set(this.feedbackInternal().filter((f) => f !== originalFeedback && !(feedback.id !== undefined && f.id === feedback.id)));
+        this.closeNewCards((line) => this.newCardFeedback().get(line) === originalFeedback);
         this.onUpdateFeedback.emit(this.feedbackInternal());
         this.renderFeedbackWidgets();
     }
@@ -626,14 +672,19 @@ export class CodeEditorMonacoComponent implements OnDestroy {
         afterNextRender(
             () => {
                 this.renderScheduled = false;
+                // Re-adding a widget detaches its node, which takes the focus from a field the tutor is typing in.
+                const focus = this.captureInlineFeedbackFocus();
                 this.editor().disposeWidgetsByPrefix('feedback-');
-                for (const feedback of this.filterFeedbackForSelectedFile(this.feedbackInternal())) {
+                for (const feedback of this.storedFeedbackForSelectedFile()) {
                     this.addLineWidgetWithFeedback(feedback);
                 }
 
                 // New, unsaved feedback has no associated object yet.
                 for (const line of this.newFeedbackLines()) {
-                    const feedbackNode = this.getInlineFeedbackNodeOrElseThrow(line);
+                    const feedbackNode = this.getNewInlineFeedbackNode(line);
+                    if (!feedbackNode) {
+                        throw new Error('No new feedback node found at line ' + line);
+                    }
                     this.editor().addLineWidget(line + 1, 'feedback-new-' + line, feedbackNode);
                 }
 
@@ -642,7 +693,9 @@ export class CodeEditorMonacoComponent implements OnDestroy {
                 if (focusLine !== undefined) {
                     // The inline feedback editor renders its description field through jhi-unified-feedback, which
                     // identifies the textarea by class rather than by a (non-reusable) id.
-                    this.getInlineFeedbackNode(focusLine)?.querySelector<HTMLTextAreaElement>('.unified-feedback-detail-input')?.focus();
+                    this.getNewInlineFeedbackNode(focusLine)?.querySelector<HTMLTextAreaElement>('.unified-feedback-detail-input')?.focus();
+                } else {
+                    focus?.restore();
                 }
             },
             { injector: this.injector },
@@ -927,7 +980,34 @@ export class CodeEditorMonacoComponent implements OnDestroy {
      * @param line The line (0-based) for which to retrieve the feedback node.
      */
     getInlineFeedbackNode(line: number, feedback?: Feedback): HTMLElement | undefined {
-        return this.inlineFeedbackComponents().find((comp) => comp.codeLine() === line && (feedback === undefined || comp.feedback() === feedback))?.elementRef?.nativeElement;
+        return this.inlineFeedbackComponents().find((comp) => comp.codeLine() === line && (feedback === undefined || (comp.feedback() === feedback && !comp.newCard())))?.elementRef
+            ?.nativeElement;
+    }
+
+    /** The node of the new card at the line. A stored feedback on the same line has its own card. */
+    private getNewInlineFeedbackNode(line: number): HTMLElement | undefined {
+        return this.inlineFeedbackComponents().find((component) => component.codeLine() === line && component.newCard())?.elementRef.nativeElement;
+    }
+
+    /** Remembers the inline card field that has the focus, with its selection, so it can get both back once its widget is re-added. */
+    private captureInlineFeedbackFocus(): { restore: () => void } | undefined {
+        const element = this.document.activeElement;
+        if (!(element instanceof HTMLElement) || !this.inlineFeedbackComponents().some((component) => component.elementRef.nativeElement.contains(element))) {
+            return undefined;
+        }
+        const field = element instanceof HTMLInputElement || element instanceof HTMLTextAreaElement ? element : undefined;
+        const selection = field ? { start: field.selectionStart, end: field.selectionEnd, direction: field.selectionDirection ?? undefined } : undefined;
+        return {
+            restore: () => {
+                if (!element.isConnected || this.document.activeElement === element) {
+                    return;
+                }
+                element.focus({ preventScroll: true });
+                if (field && selection?.start !== null && selection?.start !== undefined && selection.end !== null) {
+                    field.setSelectionRange(selection.start, selection.end, selection.direction);
+                }
+            },
+        };
     }
 
     private addLineWidgetWithFeedback(feedback: Feedback): void {

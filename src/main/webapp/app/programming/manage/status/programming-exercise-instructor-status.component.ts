@@ -68,7 +68,7 @@ export class ProgrammingExerciseInstructorStatusComponent implements OnDestroy {
         }
 
         this.resultSubscription = this.participationWebsocketService
-            .subscribeForLatestResultOfParticipation(this.participation()!.id!, false, this.exercise()?.id)
+            .subscribeForLatestResultOfParticipation(this.participation()!.id!, false, this.exercise())
             .pipe(filter((result) => !!result))
             .subscribe((result) => this.latestResult.set(result));
     }

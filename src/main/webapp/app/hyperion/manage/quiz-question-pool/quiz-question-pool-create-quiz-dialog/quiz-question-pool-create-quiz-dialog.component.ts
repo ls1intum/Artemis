@@ -81,21 +81,20 @@ export class QuizQuestionPoolCreateQuizDialogComponent {
             label: this.translateService.instant(`artemisApp.hyperion.quizQuestionPool.list.difficulty.${difficulty}`),
         }));
     });
-    /** How many questions a draw may take under the current choices. */
+    /** How many questions a draw may take under the current choices, each question once however many of the chosen competencies it counts for. */
     readonly availableCount = computed(() => {
         const competencyIds = new Set(this.selectedCompetencyIds());
         const unitIds = new Set(this.selectedLectureUnitIds());
         const types = new Set(this.selectedTypes());
         const difficulties = new Set(this.selectedDifficulties());
-        return this.candidates()
-            .filter(
-                (candidate) =>
-                    competencyIds.has(candidate.competencyId) &&
-                    (unitIds.size === 0 || unitIds.has(candidate.lectureUnitId)) &&
-                    (types.size === 0 || types.has(candidate.questionType)) &&
-                    (difficulties.size === 0 || difficulties.has(candidate.difficulty)),
-            )
-            .reduce((sum, candidate) => sum + candidate.count, 0);
+        const matching = this.candidates().filter(
+            (candidate) =>
+                competencyIds.has(candidate.competencyId) &&
+                (unitIds.size === 0 || unitIds.has(candidate.lectureUnitId)) &&
+                (types.size === 0 || types.has(candidate.questionType)) &&
+                (difficulties.size === 0 || difficulties.has(candidate.difficulty)),
+        );
+        return new Set(matching.map((candidate) => candidate.questionId)).size;
     });
     readonly isValid = computed(() => this.selectedCompetencyIds().length > 0 && this.count() >= MIN_QUESTIONS_PER_DRAW && this.count() <= MAX_QUESTIONS_PER_DRAW);
 

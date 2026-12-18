@@ -38,6 +38,11 @@ overrides:
   # this. Must stay >= 2.9.4, which fixed GHSA-2wm5-q62r-hmrv (quadratic time rejecting oversized
   # malformed colour strings). Build-time CSS minification only, never served.
   colord: '2.14.1'
+  # Must stay >= 8.1.0, which fixed GHSA-2xp8-p559-r942 and GHSA-9j36-46c5-8qff (deeply nested selectors overflow the call
+  # stack when parsed or serialized) and GHSA-4x64-245j-54h4 (raw CSS delimiters re-emitted in selectors). Reached through
+  # cheerio-select and css-select 4 and 5, which ask for ^6 or ^7. 8.x has the same API; it is an ES module, which their
+  # CommonJS require() loads on Node 26. Build-time tooling only, never served.
+  css-what: '8.1.0'
   # Kept on the 3.x line (consumers require ^3); 4.x is an API break.
   # Must stay >= 3.1.6, which fixed CVE-2026-76172, CVE-2026-75899, CVE-2026-75975
   # and CVE-2026-75931 (host confusion / SSRF via URI normalization).
@@ -69,6 +74,9 @@ overrides:
   # Must stay >= 6.16.0, which fixed CVE-2026-82417 (DoS via attacker-controlled isBuffer)
   # and CVE-2026-82562 (array-limit bypass via bracket-key comma parsing).
   qs: '6.17.2'
+  # One semver for the whole docs tree. Must stay >= 7.8.6, which fixed GHSA-rfgr-cjwv-66j6 (ReDoS in range parsing).
+  # @babel/core and its helpers ask for ^6, whose API 7 keeps for the calls they make. Build-time tooling only, never served.
+  semver: '7.8.6'
   serialize-javascript: '7.1.5'
   shell-quote: '1.12.0'
   # Kept on the 3.x line (docs' SVG toolchain requires ^3).
