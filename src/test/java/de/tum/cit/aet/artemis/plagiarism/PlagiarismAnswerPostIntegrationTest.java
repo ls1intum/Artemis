@@ -551,6 +551,36 @@ class PlagiarismAnswerPostIntegrationTest extends AbstractSpringIntegrationIndep
         assertThat(persistedAnswerPost.getUpdatedDate()).isNotNull();
     }
 
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void testToggleResolvesPost_withoutContentKeepsTheContent() throws Exception {
+        AnswerPost answerPost = existingAnswerPosts.getFirst();
+
+        AnswerPostResponseDTO resolvingAnswerPost = request.putWithResponseBody("/api/plagiarism/courses/" + courseId + "/answer-posts/" + answerPost.getId(),
+                new PlagiarismAnswerPostUpdateRequestDTO(null, true), AnswerPostResponseDTO.class, HttpStatus.OK);
+
+        assertThat(resolvingAnswerPost.resolvesPost()).isTrue();
+        AnswerPost persistedAnswerPost = answerPostRepository.findById(answerPost.getId()).orElseThrow();
+        assertThat(persistedAnswerPost.doesResolvePost()).isTrue();
+        assertThat(persistedAnswerPost.getContent()).isEqualTo(answerPost.getContent());
+        assertThat(persistedAnswerPost.getUpdatedDate()).as("resolving is not a content edit").isEqualTo(answerPost.getUpdatedDate());
+        assertThat(postRepository.findPostByIdElseThrow(answerPost.getPost().getId()).isResolved()).isTrue();
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
+    void testEditAnswerPost_withUnchangedOrMissingContentIsNoUpdate() throws Exception {
+        AnswerPost answerPost = existingAnswerPosts.getFirst();
+        String url = "/api/plagiarism/courses/" + courseId + "/answer-posts/" + answerPost.getId();
+
+        request.putWithResponseBody(url, new PlagiarismAnswerPostUpdateRequestDTO(answerPost.getContent(), null), AnswerPostResponseDTO.class, HttpStatus.OK);
+        request.putWithResponseBody(url, new PlagiarismAnswerPostUpdateRequestDTO(null, null), AnswerPostResponseDTO.class, HttpStatus.OK);
+
+        AnswerPost persistedAnswerPost = answerPostRepository.findById(answerPost.getId()).orElseThrow();
+        assertThat(persistedAnswerPost.getContent()).isEqualTo(answerPost.getContent());
+        assertThat(persistedAnswerPost.getUpdatedDate()).isEqualTo(answerPost.getUpdatedDate());
+    }
+
     // HELPER METHODS
 
     private void expectCreateAnswerPostOnPlagiarismCasePostForbidden() throws Exception {

@@ -449,4 +449,17 @@ class PlagiarismPostIntegrationTest extends AbstractSpringIntegrationLocalCILoca
         assertThat(afterContentUpdate.getContent()).isEqualTo("New content");
         assertThat(afterContentUpdate.getUpdatedDate()).isNotNull();
     }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void testEditPost_withUnchangedContentIsNoContentUpdate() throws Exception {
+        Post post = existingPlagiarismPosts.getFirst();
+
+        request.putWithResponseBody("/api/plagiarism/courses/" + courseId + "/posts/" + post.getId(), new PlagiarismPostUpdateRequestDTO(post.getTitle(), post.getContent()),
+                PostResponseDTO.class, HttpStatus.OK);
+
+        Post persistedPost = postRepository.findPostByIdElseThrow(post.getId());
+        assertThat(persistedPost.getContent()).isEqualTo(post.getContent());
+        assertThat(persistedPost.getUpdatedDate()).isEqualTo(post.getUpdatedDate());
+    }
 }

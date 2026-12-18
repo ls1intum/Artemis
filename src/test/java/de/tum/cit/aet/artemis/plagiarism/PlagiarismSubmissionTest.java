@@ -75,6 +75,19 @@ class PlagiarismSubmissionTest {
     }
 
     @Test
+    void keepsTheFileNameOfASingleFileSubmissionDirectlyInTheSubmissionDirectory() {
+        // without a repository folder there is no parent folder to strip from the path
+        var directory = new File("submissions");
+        var file = new File(directory, "4508-student.java");
+        var jplagSubmission = new Submission("4508-student.java", file, false, List.of(file), new JavaLanguage());
+        jplagSubmission.setTokenList(List.of(new Token(SharedTokenType.FILE_END, file, 3, 5, 4, 9, 7)));
+
+        var submission = PlagiarismSubmission.fromJPlagSubmission(jplagSubmission, new ProgrammingExercise(), directory);
+
+        assertThat(submission.getElements()).singleElement().satisfies(element -> assertElement(element, submission, "4508-student.java"));
+    }
+
+    @Test
     void convertsTheTokensOfATextSubmissionWithoutFile() {
         var directory = new File("submissions");
         var file = new File(directory, "4508-student.txt");
