@@ -535,7 +535,7 @@ class SystemHealthServiceTest {
     @Test
     void theAgeIsNeverNegativeWhenTheSnapshotComesFromANodeWhoseClockIsAhead() throws Exception {
         register("athena", Health.up().build());
-        storeSnapshot(NOW.plusSeconds(30), dto("athena", "UP"));
+        storeSnapshot(NOW.plusSeconds(3), dto("athena", "UP"));
 
         assertThat(service.getOverview(NOW, false).ageSeconds()).isZero();
     }
@@ -686,7 +686,7 @@ class SystemHealthServiceTest {
         var athenaChecks = registerCounting("athena", Health.up().build());
         storeSnapshot(NOW, dto("athena", "DOWN"));
 
-        service.recordSample(NOW.minusSeconds(30));
+        service.recordSample(NOW.minusSeconds(3));
         var overview = service.getOverview(NOW.plusSeconds(1), false);
 
         assertThat(athenaChecks).hasValue(1);
@@ -742,6 +742,90 @@ class SystemHealthServiceTest {
         assertThat(athena.status()).isEqualTo("DEGRADED");
         assertThat(snapshotMap().get(SystemHealthService.SNAPSHOT_KEY)).isNotNull();
         withShortDeadline.shutdown();
+    }
+
+    @Test
+    void aSnapshotThatIsDatedFarAheadOfThisNodeIsNotServed() throws Exception {
+        var athenaChecks = registerCounting("athena", Health.up().build());
+        storeSnapshot(NOW.plusSeconds(30), dto("athena", "DOWN"));
+
+        var overview = service.getOverview(NOW, false);
+
+        assertThat(athenaChecks).hasValue(1);
+        assertThat(find(overview, "athena").status()).isEqualTo("UP");
+    }
+
+    @Test
+    void aSnapshotThatIsDatedFarAheadDoesNotSuppressTheResultOfALaterCheck() throws Exception {
+        register("athena", Health.status(ConnectorHealth.DEGRADED).build());
+        storeSnapshot(NOW.plusSeconds(30), dto("athena", "UP"));
+
+        service.recordSample(NOW);
+
+        var stored = JsonObjectMapper.get().readValue(snapshotMap().get(SystemHealthService.SNAPSHOT_KEY), SystemHealthService.StoredSnapshot.class);
+        assertThat(stored.checkedAtEpochMs()).isEqualTo(NOW.toEpochMilli());
+    }
+
+    @Test
+    void aSnapshotWhoseServiceHasAGroupThatCannotBeShownFallsBackToTheLiveCheck() throws Exception {
+        var dbChecks = registerCounting("db", Health.up().build());
+        storeSnapshot(NOW, new ServiceHealthDTO("db", "database", "DOWN", null, null, null, 0, List.of(), Map.of(), List.of()));
+
+        var overview = service.getOverview(NOW.plusSeconds(1), false);
+
+        assertThat(dbChecks).hasValue(1);
+        assertThat(find(overview, "db").status()).isEqualTo("UP");
+    }
+
+    @Test
+    void aSampleThatIsRecordedWhileTheChecksRunReachesTheNewestEntry() {
+        DistributedMap<Long, String> historyMap = provider.getExpiringMap(SystemHealthService.HISTORY_MAP_NAME, Duration.ofHours(1));
+        long slot = NOW.toEpochMilli() / SystemHealthService.SAMPLE_INTERVAL.toMillis();
+        registry.registerContributor("athena", (HealthIndicator) () -> {
+            try {
+                Thread.sleep(200);
+            }
+            catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+            historyMap.put(slot, SystemHealthService.encode(Map.of("athena", "DEGRADED")));
+            return Health.up().build();
+        });
+
+        var athena = find(service.getOverview(NOW, true), "athena");
+
+        assertThat(athena.status()).isEqualTo("UP");
+        assertThat(athena.history().getLast()).isEqualTo("DEGRADED");
+    }
+
+    @Test
+    void aHangingSnapshotReadLeavesTheLiveCheckItsOwnTime() {
+        DistributedDataProvider provider = mock(DistributedDataProvider.class);
+        DistributedMap<Long, String> hangingMap = mock();
+        when(provider.<Long, String>getExpiringMap(anyString(), any())).thenReturn(hangingMap);
+        when(hangingMap.getAll(any())).thenReturn(Map.of());
+        when(hangingMap.get(any())).thenAnswer(invocation -> {
+            Thread.sleep(Duration.ofSeconds(20));
+            return null;
+        });
+        registry.registerContributor("athena", (HealthIndicator) () -> {
+            try {
+                Thread.sleep(Duration.ofSeconds(20));
+            }
+            catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+            return Health.up().build();
+        });
+        var withHangingRead = new SystemHealthService(registry, provider, JsonObjectMapper.get(), Duration.ofSeconds(1));
+
+        long start = System.nanoTime();
+        var athena = find(withHangingRead.getOverview(NOW, false), "athena");
+
+        // the lookup of the snapshot and the check do not each take the whole time
+        assertThat(Duration.ofNanos(System.nanoTime() - start)).isLessThan(Duration.ofMillis(1800));
+        assertThat(athena.status()).isEqualTo("DEGRADED");
+        withHangingRead.shutdown();
     }
 
     @Test

@@ -346,8 +346,8 @@ describe('HealthComponent', () => {
         });
 
         it.each([
-            [15, false],
-            [16, true],
+            [14, false],
+            [15, true],
         ])('should decide for a stored check of %s seconds whether a live check follows: %s', (ageSeconds, live) => {
             create(withAge(ageSeconds));
 
@@ -511,6 +511,16 @@ describe('HealthComponent', () => {
 
             expect(comp.shownAgeSeconds()).toBe(5);
             expect(element.querySelector('[data-testid="health-age"]')).not.toBeNull();
+        });
+
+        it('should keep counting when the clock of the computer is set back', () => {
+            create({ ...OVERVIEW, ageSeconds: 0 });
+            vi.advanceTimersByTime(5_000);
+            vi.spyOn(Date, 'now').mockReturnValue(Date.now() - 3_600_000);
+
+            vi.advanceTimersByTime(5_000);
+
+            expect(comp.shownAgeSeconds()).toBe(10);
         });
 
         it('should start counting again from the age of a new result', () => {
