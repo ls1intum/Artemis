@@ -434,6 +434,51 @@ describe('ToiletSignWindowComponent', () => {
         expect(text('toilet-sign-error')).toContain('This room is not part of the exam.');
     });
 
+    it('should ignore the failure of a board request that a newer one replaced', async () => {
+        const first = new Subject<ExamToiletSignBoard>();
+        toiletApi.getToiletSigns.mockReturnValueOnce(first).mockReturnValue(of(FREE_BOARD));
+        await createComponent();
+
+        connectionState.next(new ConnectionState(true, false));
+        fixture!.detectChanges();
+        expect(text('toilet-sign-word')).toBe('Free');
+
+        first.error(new HttpErrorResponse({ status: 503 }));
+        fixture!.detectChanges();
+
+        expect(query('toilet-sign-error')).toBeNull();
+        expect(text('toilet-sign-word')).toBe('Free');
+    });
+
+    it('should keep the shown sign when the board reload after a reconnect fails with a server error', async () => {
+        await createComponent();
+        toiletApi.getToiletSigns.mockReturnValue(throwError(() => new HttpErrorResponse({ status: 503 })));
+
+        connectionState.next(new ConnectionState(false, true));
+        fixture!.detectChanges();
+        connectionState.next(new ConnectionState(true, true));
+        fixture!.detectChanges();
+
+        expect(query('toilet-sign-error')).toBeNull();
+        expect(text('toilet-sign-word')).toBe('Free');
+    });
+
+    it('should keep the shown sign when only the label request after a reconnect fails, and load the labels with the next board', async () => {
+        await createComponent();
+        supervisionApi.getSupervisionContext.mockReturnValueOnce(throwError(() => new HttpErrorResponse({ status: 500 })));
+        connectionState.next(new ConnectionState(false, true));
+        fixture!.detectChanges();
+        connectionState.next(new ConnectionState(true, true));
+        fixture!.detectChanges();
+        expect(query('toilet-sign-error')).toBeNull();
+        expect(text('toilet-sign-word')).toBe('Free');
+
+        boardStream.next(boardOf(6, [groupOf('OCCUPIED', [7, 9], 7), groupOf('FREE', [11])]));
+        fixture!.detectChanges();
+
+        expect(text('toilet-sign-word')).toBe('Occupied');
+    });
+
     it('should keep the sign readable and disable the controls while offline, and refetch both loads on reconnect', async () => {
         await createComponent();
 
