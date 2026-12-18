@@ -535,21 +535,25 @@ export class SandboxPolicySuggestionDialogComponent {
                             }
                         }
                     } else {
-                        if (retry || errorKey !== EXERCISE_SAVE_RUNNING) {
-                            // Without a verdict of the server the change may be saved, so the request stays kept as it is, to be sent again. Nothing is
-                            // written here: the answer may be that the session ended, and the dialog writes nothing for an account that is signed out.
-                            this.offerKeptSave(exerciseId, kept);
-                        } else {
-                            // A first save that the server refused because another save of the exercise was running has saved nothing: it is reviewed
-                            // and saved again.
-                            this.settlePendingSave(exerciseId);
-                        }
-                        if (sameExercise()) {
-                            this.failure.set(this.errorMessage(error, `${PREFIX}.saveFailed`));
-                        }
+                        this.handleSaveWithoutVerdict(exerciseId, kept, error, errorKey, retry);
                     }
                 },
             });
+    }
+
+    /** Handles a failed save that the server gave no verdict on, or refused because another save of the exercise was running, and shows the failure. */
+    private handleSaveWithoutVerdict(exerciseId: number, kept: KeptSave, error: HttpErrorResponse, errorKey: string | undefined, retry: boolean): void {
+        if (retry || errorKey !== EXERCISE_SAVE_RUNNING) {
+            // Without a verdict of the server the change may be saved, so the request stays kept as it is, to be sent again. Nothing is written here: the
+            // answer may be that the session ended, and the dialog writes nothing for an account that is signed out.
+            this.offerKeptSave(exerciseId, kept);
+        } else {
+            // A first save that the server refused because another save of the exercise was running has saved nothing: it is reviewed and saved again.
+            this.settlePendingSave(exerciseId);
+        }
+        if (exerciseId === this.exerciseId()) {
+            this.failure.set(this.errorMessage(error, `${PREFIX}.saveFailed`));
+        }
     }
 
     /** Forgets the open save of an exercise, because the server gave its verdict, and no longer offers it. */

@@ -92,7 +92,7 @@ export class LoginService {
             }
             let timeout: ReturnType<typeof setTimeout> | undefined;
             const settled = await Promise.race([
-                Promise.all([...this.serverLogoutsUnderWay]).then(() => true),
+                Promise.all(this.serverLogoutsUnderWay).then(() => true),
                 new Promise<boolean>((resolve) => (timeout = setTimeout(() => resolve(false), remaining))),
             ]);
             clearTimeout(timeout);
