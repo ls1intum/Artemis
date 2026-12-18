@@ -9,7 +9,8 @@ import { PlagiarismStatus } from 'app/plagiarism/shared/entities/PlagiarismStatu
 import { PlagiarismCase } from 'app/plagiarism/shared/entities/PlagiarismCase';
 import { PlagiarismSubmission } from 'app/plagiarism/shared/entities/PlagiarismSubmission';
 import { PlagiarismVerdict } from 'app/plagiarism/shared/entities/PlagiarismVerdict';
-import { provideHttpClient } from '@angular/common/http';
+import { HttpResponse, provideHttpClient } from '@angular/common/http';
+import { Observable } from 'rxjs';
 import { PlagiarismComparison } from 'app/plagiarism/shared/entities/PlagiarismComparison';
 
 describe('Plagiarism Cases Service', () => {
@@ -221,5 +222,81 @@ describe('Plagiarism Cases Service', () => {
 
         const req = httpMock.expectOne({ method: 'PUT' });
         req.flush('Invalid data', errorResponse);
+    });
+
+    describe('request targets and full responses', () => {
+        const expectFullResponse = <T extends object>(request$: Observable<HttpResponse<T>>, method: string, url: string, body: T) => {
+            let response: HttpResponse<T> | undefined;
+            request$.subscribe((res) => (response = res));
+
+            const req = httpMock.expectOne({ method, url });
+            req.flush(body);
+
+            expect(response).toBeInstanceOf(HttpResponse);
+            expect(response!.status).toBe(200);
+            expect(response!.body).toEqual(body);
+            return req;
+        };
+
+        it('should get the plagiarism cases of a course for the scores', () => {
+            expectFullResponse(service.getCoursePlagiarismCasesForScores(4), 'GET', 'api/plagiarism/courses/4/plagiarism-cases/for-scores', [
+                { id: 1, verdict: PlagiarismVerdict.WARNING, studentId: 2 },
+            ]);
+        });
+
+        it('should get the plagiarism cases of a course for the instructor', () => {
+            expectFullResponse(service.getCoursePlagiarismCasesForInstructor(4), 'GET', 'api/plagiarism/courses/4/plagiarism-cases/for-instructor', [plagiarismCase1]);
+        });
+
+        it('should get the details of a plagiarism case for the instructor', () => {
+            expectFullResponse(service.getPlagiarismCaseDetailForInstructor(4, 6), 'GET', 'api/plagiarism/courses/4/plagiarism-cases/6/for-instructor', plagiarismCase1);
+        });
+
+        it('should send the verdict with its details', () => {
+            const verdict = { verdict: PlagiarismVerdict.POINT_DEDUCTION, verdictPointDeduction: 30 };
+
+            const req = expectFullResponse(service.saveVerdict(4, 6, verdict), 'PUT', 'api/plagiarism/courses/4/plagiarism-cases/6/verdict', {
+                verdict: PlagiarismVerdict.POINT_DEDUCTION,
+            });
+
+            expect(req.request.body).toEqual(verdict);
+        });
+
+        it('should get the plagiarism case info of an exercise for the student', () => {
+            expectFullResponse(service.getPlagiarismCaseInfoForStudent(4, 8), 'GET', 'api/plagiarism/courses/4/exercises/8/plagiarism-case', {
+                id: 1,
+                verdict: PlagiarismVerdict.WARNING,
+                createdByContinuousPlagiarismControl: false,
+            });
+        });
+
+        it('should get the details of a plagiarism case for the student', () => {
+            expectFullResponse(service.getPlagiarismCaseDetailForStudent(4, 6), 'GET', 'api/plagiarism/courses/4/plagiarism-cases/6/for-student', plagiarismCase1);
+        });
+
+        it('should get a comparison for the split view', () => {
+            expectFullResponse(service.getPlagiarismComparisonForSplitView(4, 9), 'GET', 'api/plagiarism/courses/4/plagiarism-comparisons/9/for-split-view', plagiarismComparison1);
+        });
+
+        it('should send the new status of a comparison', () => {
+            let response: HttpResponse<void> | undefined;
+            service.updatePlagiarismComparisonStatus(4, 9, PlagiarismStatus.CONFIRMED).subscribe((res) => (response = res));
+
+            const req = httpMock.expectOne({ method: 'PUT', url: 'api/plagiarism/courses/4/plagiarism-comparisons/9/status' });
+            expect(req.request.body).toEqual({ status: PlagiarismStatus.CONFIRMED });
+            req.flush(null);
+
+            expect(response).toBeInstanceOf(HttpResponse);
+        });
+
+        it('should ask to delete all comparisons when requested', () => {
+            let response: HttpResponse<void> | undefined;
+            service.cleanUpPlagiarism(5, 99, true).subscribe((res) => (response = res));
+
+            const req = httpMock.expectOne({ method: 'DELETE', url: 'api/plagiarism/exercises/5/plagiarism-results/99/plagiarism-comparisons?deleteAll=true' });
+            req.flush(null);
+
+            expect(response).toBeInstanceOf(HttpResponse);
+        });
     });
 });

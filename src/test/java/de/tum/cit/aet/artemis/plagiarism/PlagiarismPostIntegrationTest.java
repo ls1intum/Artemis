@@ -431,4 +431,35 @@ class PlagiarismPostIntegrationTest extends AbstractSpringIntegrationLocalCILoca
         assertThat(unchanged.getPlagiarismCase()).isNull();
     }
 
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void testEditPost_partialUpdatesOnlyOverwriteTheFieldsThatWereSent() throws Exception {
+        Post post = existingPlagiarismPosts.getFirst();
+        String url = "/api/plagiarism/courses/" + courseId + "/posts/" + post.getId();
+
+        request.putWithResponseBody(url, new PlagiarismPostUpdateRequestDTO("New title", null), PostResponseDTO.class, HttpStatus.OK);
+        Post afterTitleUpdate = postRepository.findPostByIdElseThrow(post.getId());
+        assertThat(afterTitleUpdate.getTitle()).isEqualTo("New title");
+        assertThat(afterTitleUpdate.getContent()).as("content that was not sent stays").isEqualTo(post.getContent());
+        assertThat(afterTitleUpdate.getUpdatedDate()).as("only a changed content counts as an update").isEqualTo(post.getUpdatedDate());
+
+        request.putWithResponseBody(url, new PlagiarismPostUpdateRequestDTO(null, "New content"), PostResponseDTO.class, HttpStatus.OK);
+        Post afterContentUpdate = postRepository.findPostByIdElseThrow(post.getId());
+        assertThat(afterContentUpdate.getTitle()).as("title that was not sent stays").isEqualTo("New title");
+        assertThat(afterContentUpdate.getContent()).isEqualTo("New content");
+        assertThat(afterContentUpdate.getUpdatedDate()).isNotNull();
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void testEditPost_withUnchangedContentIsNoContentUpdate() throws Exception {
+        Post post = existingPlagiarismPosts.getFirst();
+
+        request.putWithResponseBody("/api/plagiarism/courses/" + courseId + "/posts/" + post.getId(), new PlagiarismPostUpdateRequestDTO(post.getTitle(), post.getContent()),
+                PostResponseDTO.class, HttpStatus.OK);
+
+        Post persistedPost = postRepository.findPostByIdElseThrow(post.getId());
+        assertThat(persistedPost.getContent()).isEqualTo(post.getContent());
+        assertThat(persistedPost.getUpdatedDate()).isEqualTo(post.getUpdatedDate());
+    }
 }

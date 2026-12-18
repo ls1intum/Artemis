@@ -36,4 +36,37 @@ class PlagiarismComparisonSidesTest {
         assertThat(comparison.getSubmissionB()).isNull();
         assertThatThrownBy(comparison::getSubmissionBElseThrow).isInstanceOf(IllegalStateException.class).hasMessageContaining("second side");
     }
+
+    @Test
+    void settingASide_replacesOnlyThatSideAndLinksTheSubmission() {
+        var comparison = new PlagiarismComparison();
+        var a = new PlagiarismSubmission();
+        var b = new PlagiarismSubmission();
+        var newA = new PlagiarismSubmission();
+        comparison.setSubmissionA(a);
+        comparison.setSubmissionB(b);
+
+        comparison.setSubmissionA(newA);
+
+        assertThat(comparison.getSubmissions()).containsExactlyInAnyOrder(newA, b);
+        assertThat(comparison.getSubmissionA()).isSameAs(newA);
+        assertThat(newA.getSide()).isEqualTo(PlagiarismComparisonSide.FIRST);
+        assertThat(newA.getPlagiarismComparison()).isSameAs(comparison);
+        assertThat(comparison.getSubmissionB()).isSameAs(b);
+    }
+
+    @Test
+    void settingASideToNull_clearsOnlyThatSide() {
+        var comparison = new PlagiarismComparison();
+        var a = new PlagiarismSubmission();
+        var b = new PlagiarismSubmission();
+        comparison.setSubmissionA(a);
+        comparison.setSubmissionB(b);
+
+        comparison.setSubmissionB(null);
+
+        assertThat(comparison.getSubmissions()).containsExactly(a);
+        assertThat(comparison.getSubmissionB()).isNull();
+        assertThat(comparison.getSubmissionA()).isSameAs(a);
+    }
 }
