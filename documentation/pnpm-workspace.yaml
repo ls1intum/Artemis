@@ -74,6 +74,9 @@ overrides:
   # Must stay >= 6.16.0, which fixed CVE-2026-82417 (DoS via attacker-controlled isBuffer)
   # and CVE-2026-82562 (array-limit bypass via bracket-key comma parsing).
   qs: '6.17.2'
+  # One semver for the whole docs tree. Must stay >= 7.8.6, which fixed GHSA-rfgr-cjwv-66j6 (ReDoS in range parsing).
+  # @babel/core and its helpers ask for ^6, whose API 7 keeps for the calls they make. Build-time tooling only, never served.
+  semver: '7.8.6'
   serialize-javascript: '7.1.5'
   shell-quote: '1.12.0'
   # Kept on the 3.x line (docs' SVG toolchain requires ^3).
