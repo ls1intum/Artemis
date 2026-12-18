@@ -319,7 +319,8 @@ final class AresPolicyAnnotations {
             Argument previous = annotation.arguments().get(VALUE_ARGUMENT);
             // A value that was written without its name stays so while it is the only argument; a new one is written with its name, like the templates do.
             boolean named = previous == null || previous.named() || annotation.arguments().keySet().stream().anyMatch(name -> !VALUE_ARGUMENT.equals(name));
-            arguments.put(VALUE_ARGUMENT, new Argument(named, named ? VALUE_ARGUMENT + " = " + literal : literal, literal));
+            // A line comment after the previous value stays after the new one.
+            arguments.put(VALUE_ARGUMENT, new Argument(named, named ? VALUE_ARGUMENT + " = " + literal : literal, literal, previous == null ? null : previous.lineComment()));
         }
         annotation.arguments().forEach((name, argument) -> {
             if (!VALUE_ARGUMENT.equals(name)) {
@@ -330,9 +331,7 @@ final class AresPolicyAnnotations {
         if (arguments.isEmpty()) {
             return annotation.beforeArguments().isBlank() ? annotation.name() : annotation.name() + annotation.beforeArguments() + "()";
         }
-        StringJoiner rendered = new StringJoiner(", ", annotation.name() + annotation.beforeArguments() + "(", ")");
-        arguments.values().forEach(argument -> rendered.add(arguments.size() == 1 ? argument.text() : argument.render()));
-        return rendered.toString();
+        return renderArguments(annotation, List.copyOf(arguments.values()), true);
     }
 
     /**
@@ -621,14 +620,23 @@ final class AresPolicyAnnotations {
             // A comment before the argument list stays, and so do its parentheses, because a line comment would otherwise swallow the code after them.
             return annotation.beforeArguments().isBlank() ? annotation.name() : annotation.name() + annotation.beforeArguments() + "()";
         }
+        return renderArguments(annotation, List.copyOf(arguments.values()), false);
+    }
+
+    /**
+     * Renders an annotation with the arguments. The separator of an argument with a line comment at its end stands before the comment, which ends its line,
+     * so the code after it stays code.
+     *
+     * @param unnamedSingle whether a single argument keeps the form it is written in, e.g. an unnamed value
+     */
+    private static String renderArguments(Annotation annotation, List<Argument> values, boolean unnamedSingle) {
         StringBuilder rendered = new StringBuilder(annotation.name()).append(annotation.beforeArguments()).append('(');
-        List<Argument> values = List.copyOf(arguments.values());
         for (int index = 0; index < values.size(); index++) {
             Argument argument = values.get(index);
-            rendered.append(argument.render()).append(index < values.size() - 1 ? ", " : "");
+            boolean last = index == values.size() - 1;
+            rendered.append(unnamedSingle && values.size() == 1 ? argument.text() : argument.render()).append(last ? "" : ", ");
             if (argument.lineComment() != null) {
-                // The separator stands before the comment, which ends its line, so the code after it stays code.
-                rendered.append(index < values.size() - 1 ? "" : " ").append(argument.lineComment()).append('\n');
+                rendered.append(last ? " " : "").append(argument.lineComment()).append('\n');
             }
         }
         return rendered.append(')').toString();

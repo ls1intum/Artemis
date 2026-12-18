@@ -1948,8 +1948,8 @@ class SandboxActivationServiceTest {
         ProgrammingExercise exercise = exercise(ProgrammingLanguage.JAVA);
         // LocalCI saves the build job, but it never reaches the queue, and the wait for a job in the handoff between the queue and the jobs in processing is
         // interrupted.
-        doAnswer(call -> savedButNotQueuedCommits.add(call.getArgument(0, String.class))).when(localVCPushProcessingService).processNewPush(anyString(),
-                any(Repository.class), any(), any(), any());
+        doAnswer(call -> savedButNotQueuedCommits.add(call.getArgument(0, String.class))).when(localVCPushProcessingService)
+                .processNewPushWithoutVersion(anyString(), any(Repository.class), any());
         when(queue.getQueuedJobsForParticipation(SOLUTION_PARTICIPATION_ID)).thenReturn(List.of());
         when(queue.getProcessingJobsForParticipation(SOLUTION_PARTICIPATION_ID)).thenAnswer(_ -> {
             Thread.currentThread().interrupt();
