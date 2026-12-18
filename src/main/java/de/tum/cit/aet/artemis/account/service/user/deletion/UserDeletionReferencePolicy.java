@@ -51,6 +51,8 @@ public enum UserDeletionReferencePolicy {
     PRESENTATION_ASSESSMENT_ASSESSOR("presentation_assessment_instance", "assessor_id", UserDeletionDataCategory.ASSESSMENT, UserDeletionAction.DETACH_ACTOR, true),
     PRESENTATION_ASSESSMENT_GRADER("presentation_assessment_instance", "graded_by_id", UserDeletionDataCategory.ASSESSMENT, UserDeletionAction.DETACH_ACTOR, true),
     PUSH_NOTIFICATION_DEVICE("push_notification_device_configuration", "user_id", UserDeletionDataCategory.ACCOUNT, UserDeletionAction.DELETE, false),
+    QUIZ_QUESTION_POOL_EDITOR("quiz_question_pool_item", "editor_id", UserDeletionDataCategory.ASSESSMENT, UserDeletionAction.DETACH_ACTOR, true),
+    QUIZ_QUESTION_POOL_REVIEWER("quiz_question_pool_item", "reviewer_id", UserDeletionDataCategory.ASSESSMENT, UserDeletionAction.DETACH_ACTOR, true),
     QUIZ_QUESTION_PROGRESS("quiz_question_progress", "user_id", UserDeletionDataCategory.LEARNING_ANALYTICS, UserDeletionAction.DELETE, true),
     QUIZ_TRAINING_LEADERBOARD("quiz_training_leaderboard", "user_id", UserDeletionDataCategory.LEARNING_ANALYTICS, UserDeletionAction.DELETE, true),
     REACTION_AUTHOR("reaction", "user_id", UserDeletionDataCategory.COMMUNICATION, UserDeletionAction.DELETE, true),

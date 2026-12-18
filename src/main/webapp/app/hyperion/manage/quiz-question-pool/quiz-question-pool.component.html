@@ -86,6 +86,7 @@
         [competencies]="quizCompetencies()"
         [lectureUnits]="lectureUnits()"
         [candidates]="selectionCandidates()"
+        [initialCompetencyIds]="selectedCompetencyIds()"
         [busy]="isCreatingQuiz()"
         (create)="createQuiz($event)"
     />
@@ -104,11 +105,68 @@
             [jhiTranslate]="setupDetailsFailed() ? 'artemisApp.hyperion.quizQuestionPool.setup.unavailable' : 'artemisApp.hyperion.quizQuestionPool.setup.loading'"
         ></p>
     } @else if (needsSetup()) {
+        <!-- Why units with material give the pool nothing to generate from, and how to link them: with Atlas where it can, otherwise by hand. -->
+        <ng-template #linkUnits>
+            @if (setupMaterial(); as material) {
+                @let missingCompetencies = setupGap() === 'noCompetencies';
+                <div class="flex flex-col items-start gap-2" data-testid="pool-setup-link-units">
+                    <p
+                        class="m-0"
+                        data-testid="pool-setup-gap"
+                        [jhiTranslate]="
+                            missingCompetencies ? 'artemisApp.hyperion.quizQuestionPool.setup.noCompetencies' : 'artemisApp.hyperion.quizQuestionPool.setup.unlinkedUnits'
+                        "
+                        [translateValues]="{ count: missingCompetencies ? material.unitsWithMaterial : material.unlinkedUnits.length }"
+                    ></p>
+                    @if (atlasLinkableUnits().length) {
+                        @if (atlasLinking(); as linking) {
+                            <output class="m-0 flex items-center gap-2" data-testid="pool-setup-atlas-progress">
+                                <fa-icon [icon]="faRotate" animation="spin" />
+                                <span
+                                    jhiTranslate="artemisApp.hyperion.quizQuestionPool.setup.atlasProgress"
+                                    [translateValues]="{ current: linking.current, total: linking.total }"
+                                ></span>
+                            </output>
+                            <p class="m-0 text-sm text-muted-color" jhiTranslate="artemisApp.hyperion.quizQuestionPool.setup.atlasLeaveHint"></p>
+                        } @else {
+                            <button tumAetUiButton type="button" data-testid="pool-setup-link-atlas" [disabled]="isStartingBuild()" (click)="linkWithAtlas()">
+                                <fa-icon [icon]="faWandMagicSparkles" />
+                                <span jhiTranslate="artemisApp.hyperion.quizQuestionPool.setup.linkWithAtlas"></span>
+                            </button>
+                            @if (atlasUnreadableUnitCount(); as unreadable) {
+                                <p
+                                    class="m-0 text-sm text-muted-color"
+                                    data-testid="pool-setup-atlas-unreadable"
+                                    jhiTranslate="artemisApp.hyperion.quizQuestionPool.setup.atlasUnreadable"
+                                    [translateValues]="{ count: unreadable }"
+                                ></p>
+                            }
+                        }
+                    } @else if (missingCompetencies) {
+                        <a tumAetUiButton data-testid="pool-setup-create-competencies" [routerLink]="['/course-management', courseId(), 'competency-management']">{{
+                            'artemisApp.hyperion.quizQuestionPool.setup.createCompetencies' | artemisTranslate
+                        }}</a>
+                    } @else {
+                        <a tumAetUiButton data-testid="pool-setup-link-lectures" [routerLink]="['/course-management', courseId(), 'lectures']">{{
+                            'artemisApp.hyperion.quizQuestionPool.setup.linkLectureUnits' | artemisTranslate
+                        }}</a>
+                    }
+                </div>
+            }
+        </ng-template>
         <tumaet-ui-card class="border border-border" data-testid="pool-setup">
             <section class="flex flex-col items-start gap-4" aria-labelledby="pool-setup-title">
                 <h2 id="pool-setup-title" class="m-0 text-lg font-semibold" jhiTranslate="artemisApp.hyperion.quizQuestionPool.setup.title"></h2>
                 @if (isInstructor()) {
-                    <p class="m-0" jhiTranslate="artemisApp.hyperion.quizQuestionPool.setup.effects"></p>
+                    <p
+                        class="m-0"
+                        data-testid="pool-setup-effects"
+                        [jhiTranslate]="
+                            settings()?.onlyReviewedQuestions
+                                ? 'artemisApp.hyperion.quizQuestionPool.setup.effectsOnlyReviewed'
+                                : 'artemisApp.hyperion.quizQuestionPool.setup.effects'
+                        "
+                    ></p>
                     @if (plan(); as firstPlan) {
                         @if (firstPlan.missing > 0) {
                             <dl class="m-0 flex flex-wrap gap-x-8 gap-y-3">
@@ -124,6 +182,11 @@
                                     </div>
                                 }
                             </dl>
+                            @if (setupGap() === 'unlinkedUnits') {
+                                <ng-container [ngTemplateOutlet]="linkUnits" />
+                            }
+                        } @else if (setupGap() === 'noCompetencies' || setupGap() === 'unlinkedUnits') {
+                            <ng-container [ngTemplateOutlet]="linkUnits" />
                         } @else {
                             <div class="flex flex-col items-start gap-2" data-testid="pool-setup-no-material">
                                 <p
@@ -137,6 +200,22 @@
                                 <a [routerLink]="['/course-management', courseId(), 'lectures']" jhiTranslate="artemisApp.hyperion.quizQuestionPool.setup.manageLectures"></a>
                             </div>
                         }
+                    }
+                    @if (atlasLinkResult(); as result) {
+                        <tumaet-ui-message [severity]="result.failed ? 'warn' : 'success'" data-testid="pool-setup-atlas-result">
+                            <span class="flex flex-wrap items-baseline gap-x-1">
+                                <span
+                                    jhiTranslate="artemisApp.hyperion.quizQuestionPool.setup.atlasResult"
+                                    [translateValues]="{ linked: result.linked, total: result.total }"
+                                ></span>
+                                @if (result.failed) {
+                                    <span jhiTranslate="artemisApp.hyperion.quizQuestionPool.setup.atlasFailed" [translateValues]="{ failed: result.failed }"></span>
+                                }
+                                <a data-testid="pool-setup-review-competencies" [routerLink]="['/course-management', courseId(), 'competency-management']">{{
+                                    'artemisApp.hyperion.quizQuestionPool.setup.reviewCompetencies' | artemisTranslate
+                                }}</a>
+                            </span>
+                        </tumaet-ui-message>
                     }
                     @if (!plan() || !settings()) {
                         <p
@@ -152,7 +231,7 @@
                             tumAetUiButton
                             type="button"
                             data-testid="pool-setup-button"
-                            [disabled]="!plan()?.missing || !settings() || isStartingBuild() || isSavingSettings() || isModelMissing()"
+                            [disabled]="!plan()?.missing || !settings() || isStartingBuild() || isSavingSettings() || isModelMissing() || !!atlasLinking()"
                             (click)="setupSmartQuizzes()"
                         >
                             <fa-icon [icon]="settingUp ? faRotate : faPlay" [animation]="settingUp ? 'spin' : undefined" />
@@ -275,7 +354,7 @@
                                 </div>
                                 <div class="w-60 max-w-full shrink-0">
                                     <jhi-enabled-toggle
-                                        [enabled]="courseSettings.studentPracticeEnabled"
+                                        [enabled]="practiceShownOn()"
                                         [disabled]="isSavingSettings() || isStartingBuild()"
                                         [ariaLabel]="'artemisApp.hyperion.quizQuestionPool.access.title' | artemisTranslate"
                                         testId="pool-student-practice-toggle"
@@ -283,6 +362,12 @@
                                     />
                                 </div>
                             </div>
+                            @if (practiceWaitsForPool()) {
+                                <!-- Without a width of its own, the note wraps within the rows rather than widening the card. -->
+                                <p class="m-0 mt-2 w-0 min-w-full text-sm text-muted-color" data-testid="pool-student-practice-pending">
+                                    {{ 'artemisApp.hyperion.quizQuestionPool.access.opensWhenComplete' | artemisTranslate }}
+                                </p>
+                            }
                         </section>
                         <section class="mt-4 border-t border-border pt-4" aria-labelledby="pool-overnight-title">
                             <div class="flex flex-wrap items-center justify-between gap-3">
@@ -392,8 +477,43 @@
         </tumaet-ui-panel>
     }
 
-    @if (questions().length > 0 || canDeleteQuestions()) {
-        <div class="flex flex-wrap items-center gap-x-4 gap-y-2" data-testid="pool-list-toolbar">
+    @if (showCompetencyFilter() || showLectureUnitFilter() || questions().length > 0 || canDeleteQuestions()) {
+        <!-- The filters combine: the list shows the questions that match both. Each filter searches its options as the instructor types. -->
+        <div #listToolbar class="flex flex-wrap items-center gap-x-4 gap-y-2" data-testid="pool-list-toolbar">
+            @if (showCompetencyFilter()) {
+                <div class="flex w-full flex-col items-start gap-1 sm:w-auto lg:flex-row lg:items-center lg:gap-2">
+                    <label for="pool-competency-filter" class="m-0 font-semibold">{{ 'artemisApp.hyperion.quizQuestionPool.filter.competency' | artemisTranslate }}</label>
+                    <jhi-searchable-multi-select
+                        inputId="pool-competency-filter"
+                        [ariaLabel]="'artemisApp.hyperion.quizQuestionPool.filter.competency' | artemisTranslate"
+                        class="w-full sm:w-72"
+                        data-testid="pool-competency-filter"
+                        [options]="shownCompetencyOptions()"
+                        optionLabel="title"
+                        optionValue="id"
+                        [ngModel]="selectedCompetencyIds()"
+                        (ngModelChange)="selectCompetencies($event)"
+                        [placeholder]="'artemisApp.hyperion.quizQuestionPool.filter.allCompetencies' | artemisTranslate"
+                    />
+                </div>
+            }
+            @if (showLectureUnitFilter()) {
+                <div class="flex w-full flex-col items-start gap-1 sm:w-auto lg:flex-row lg:items-center lg:gap-2">
+                    <label for="pool-lecture-unit-filter" class="m-0 font-semibold">{{ 'artemisApp.hyperion.quizQuestionPool.filter.lectureUnit' | artemisTranslate }}</label>
+                    <jhi-searchable-multi-select
+                        inputId="pool-lecture-unit-filter"
+                        [ariaLabel]="'artemisApp.hyperion.quizQuestionPool.filter.lectureUnit' | artemisTranslate"
+                        class="w-full sm:w-72"
+                        data-testid="pool-lecture-unit-filter"
+                        [options]="shownLectureUnitOptions()"
+                        optionLabel="title"
+                        optionValue="id"
+                        [ngModel]="selectedLectureUnitIds()"
+                        (ngModelChange)="selectLectureUnits($event)"
+                        [placeholder]="'artemisApp.hyperion.quizQuestionPool.filter.allLectureUnits' | artemisTranslate"
+                    />
+                </div>
+            }
             @if (questions().length > 0) {
                 <button
                     tumAetUiButton
@@ -410,9 +530,12 @@
                     ></span>
                 </button>
             }
-            <!-- The button deletes every question of the course. It only says "Delete"; its tooltip and the visually hidden description it is described by say so. -->
+            <!--
+                One button deletes what the filters select, every question of the course without a filter. It only says "Delete"; its tooltip and the
+                visually hidden description it is described by name what it deletes.
+            -->
             @if (canDeleteQuestions()) {
-                <ng-template #deleteScopeText>{{ 'artemisApp.hyperion.quizQuestionPool.list.deleteScope.all' | artemisTranslate }}</ng-template>
+                <ng-template #deleteScopeText>{{ 'artemisApp.hyperion.quizQuestionPool.list.deleteScope.' + deleteScope().kind | artemisTranslate }}</ng-template>
                 <span
                     class="inline-flex"
                     [tumAetUiTooltip]="isRunning() ? deleteBlockedTooltip : deleteScopeTooltip"
@@ -427,7 +550,7 @@
                         variant="outlined"
                         data-testid="pool-delete-questions"
                         aria-describedby="pool-delete-scope-help"
-                        [disabled]="isRunning() || isDeleting() || !(progress()?.total || progress()?.givenUp)"
+                        [disabled]="isRunning() || isDeleting() || !totalQuestionCount() || pendingFilterChange() !== undefined || questionCountUnknown()"
                         (click)="confirmDeleteQuestions()"
                     >
                         <fa-icon [icon]="faTrash" class="me-1" />
@@ -442,12 +565,24 @@
         </div>
     }
 
+    <!-- After a filter change, the old list stays, dimmed and busy, until the new one replaces it, so that the page keeps its scroll position. -->
     <!--
         The infinite scroll inserts its sentinels as first and last children of its host; outside the column of groups, they add no gap above the
         first group.
     -->
-    <div infiniteScroll [infiniteScrollDisabled]="isLoadingMore() || remainingQuestions() === 0" (scrolled)="loadMoreQuestions()" data-testid="pool-question-list">
+    <div
+        class="transition-opacity"
+        [class.opacity-50]="pendingFilterChange() !== undefined"
+        [attr.aria-busy]="pendingFilterChange() !== undefined"
+        infiniteScroll
+        [infiniteScrollDisabled]="isLoadingMore() || pendingFilterChange() !== undefined || remainingQuestions() === 0"
+        (scrolled)="loadMoreQuestions()"
+        data-testid="pool-question-list"
+    >
         <div class="flex flex-col gap-6">
+            @if (!isLoading() && !questions().length && isFiltered()) {
+                <output class="m-0 block text-muted-color" data-testid="pool-filter-no-match" jhiTranslate="artemisApp.hyperion.quizQuestionPool.filter.noMatch"></output>
+            }
             @for (unit of groups(); track unit.id) {
                 <section class="flex flex-col gap-2" [attr.data-testid]="'pool-unit-' + unit.id">
                     <p class="m-0 font-semibold">
@@ -456,6 +591,7 @@
                     </p>
                     <jhi-quiz-question-pool-item-list
                         [questions]="unit.questions"
+                        [courseId]="courseId()"
                         [canReview]="canReview()"
                         [canDelete]="canDelete()"
                         [deletionBlocked]="isRunning()"
@@ -463,7 +599,10 @@
                         [collapsedIds]="collapsedQuestionIds()"
                         (toggleCollapsed)="toggleQuestionCollapsed($event)"
                         (review)="review($event)"
+                        (markReviewed)="markReviewed($event)"
                         (delete)="confirmDeleteQuestion($event)"
+                        (edited)="applyEditedQuestion($event)"
+                        (revert)="confirmRevertQuestion($event)"
                     />
                 </section>
             }
@@ -479,7 +618,7 @@
                             variant="outlined"
                             size="small"
                             data-testid="pool-load-more"
-                            [disabled]="isLoadingMore()"
+                            [disabled]="isLoadingMore() || pendingFilterChange() !== undefined"
                             (click)="loadMoreQuestions()"
                         >
                             <span jhiTranslate="artemisApp.hyperion.quizQuestionPool.list.loadMore" [translateValues]="{ count: remainingQuestions() }"></span>

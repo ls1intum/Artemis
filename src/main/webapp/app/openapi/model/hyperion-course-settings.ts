@@ -31,10 +31,16 @@ export interface HyperionCourseSettings {
     mediumPercent: number;
     /** Share of each lecture unit\'s questions generated at the hard difficulty, in percent; the three shares add up to 100 */
     hardPercent: number;
+    /** Whether students see the explanations of the question and of every option in quizzes and practice; the explanations are always generated. Omit on update to keep the current value. */
+    explanationsEnabled?: boolean;
     /** Whether the material of a lecture unit with slides and a completed transcription also holds what the lecturer said, about one line per minute of speech attached to the slide page it is most similar to. Applies to material numbered from then on and keeps the existing questions. Omit on update to keep the current value. */
     transcriptsEnabled?: boolean;
     /** Whether the material of a lecture unit with slides also holds what the figure on each slide page shows beyond the page\'s text, as the pool\'s generator model describes it from the rendered page. A description is now and then wrong, so instructors should check questions built on one against the slide. Applies to material numbered from then on and keeps the existing questions. Omit on update to keep the current value. */
     visualAnalysisEnabled?: boolean;
+    /** Whether students get only the questions an instructor marked as reviewed, in practice and in quizzes created from the pool; unreviewed questions are held back while it is on. Omit on update to keep the current value. */
+    onlyReviewedQuestions?: boolean;
     /** Whether students may use Smart Quizzes in this course; ignored on update. */
     studentPracticeEnabled?: boolean;
+    /** Whether student practice opens on its own once the course\'s first pool is complete, as setup asks; ignored on update. */
+    openStudentPracticeWhenComplete?: boolean;
 }

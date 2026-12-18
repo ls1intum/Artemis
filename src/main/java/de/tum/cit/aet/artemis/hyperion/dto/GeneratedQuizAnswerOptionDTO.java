@@ -1,5 +1,7 @@
 package de.tum.cit.aet.artemis.hyperion.dto;
 
+import java.io.Serializable;
+
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
 
@@ -16,5 +18,6 @@ import io.swagger.v3.oas.annotations.media.Schema;
 @Schema(description = "One generated answer option")
 public record GeneratedQuizAnswerOptionDTO(@NotBlank @Size(min = 1, max = 2000) @Schema(description = "Answer option text") String text,
         @Schema(description = "Whether this option is correct", requiredMode = Schema.RequiredMode.REQUIRED) boolean correct,
-        @Size(max = 2000) @Schema(description = "Optional hint") String hint, @Size(max = 2000) @Schema(description = "Optional explanation") String explanation) {
+        @Size(max = 2000) @Schema(description = "Optional hint") String hint, @Size(max = 2000) @Schema(description = "Optional explanation") String explanation)
+        implements Serializable {
 }

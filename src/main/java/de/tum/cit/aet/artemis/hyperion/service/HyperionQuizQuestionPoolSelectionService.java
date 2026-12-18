@@ -35,7 +35,8 @@ import de.tum.cit.aet.artemis.hyperion.repository.QuizQuestionPoolItemRepository
  * drawn at most once. At every level the round-robin starts
  * with the queue holding the question drawn least often and longest ago, and within each queue it takes those questions first, so
  * consecutive draws move on to other questions even when every cell holds only one. Eligible are the questions in use: those the filter
- * accepted, repaired ones included, that no instructor excluded; a question the filter rejected never takes part. Every drawn question's
+ * accepted, repaired ones included, that no instructor excluded and, while the course uses only reviewed questions, that an instructor marked as
+ * reviewed; a question the filter rejected never takes part. Every drawn question's
  * selection count and time are updated, so repeated draws rotate through the pool.
  */
 @Conditional(HyperionEnabled.class)
@@ -99,8 +100,9 @@ public class HyperionQuizQuestionPoolSelectionService {
     }
 
     /**
-     * Lists the questions a draw may take: the questions the filter accepted that no instructor excluded. A question is listed under every
-     * competency it assesses whose link to its lecture unit still exists.
+     * Lists the questions a draw may take: the questions in use, those the filter accepted that no instructor excluded and, while the course uses
+     * only reviewed questions, that an instructor marked as reviewed. A question is listed under every competency it assesses whose link to its
+     * lecture unit still exists.
      *
      * @param courseId the course
      * @return one candidate per such question and competency

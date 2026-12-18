@@ -10,9 +10,9 @@
 
 
 /**
- * The result of deleting quiz question pool items
+ * The result of deleting questions of the quiz question pool
  */
 export interface QuizQuestionPoolDeletion {
-    /** How many items were deleted */
+    /** How many questions of the pool were deleted, those the pool page lists; the pending, rejected, failed and given-up items deleted with them are not counted */
     deleted: number;
 }

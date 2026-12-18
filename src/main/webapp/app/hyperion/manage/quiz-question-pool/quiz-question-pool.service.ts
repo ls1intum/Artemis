@@ -1,5 +1,5 @@
 import { Service, inject } from '@angular/core';
-import { HttpErrorResponse } from '@angular/common/http';
+import { HttpClient, HttpContext, HttpErrorResponse } from '@angular/common/http';
 import { Observable, of, throwError } from 'rxjs';
 import { catchError, map } from 'rxjs/operators';
 import { HyperionQuizQuestionPoolApi } from 'app/openapi/api/hyperion-quiz-question-pool-api';
@@ -9,13 +9,17 @@ import { QuizQuestionPoolProgress } from 'app/openapi/model/quiz-question-pool-p
 import { QuizQuestionPoolLectureUnit } from 'app/openapi/model/quiz-question-pool-lecture-unit';
 import { QuizQuestionPoolSelection } from 'app/openapi/model/quiz-question-pool-selection';
 import { HyperionCourseSettings } from 'app/openapi/model/hyperion-course-settings';
+import { QuizQuestionPoolSetupMaterial } from 'app/openapi/model/quiz-question-pool-setup-material';
+import { CompetencyOrchestrationResultDTO } from 'app/atlas/shared/dto/competency-orchestration-dto';
 import { GeneratedQuestion } from 'app/hyperion/quiz/quiz-ai-generation-modal/quiz-ai-generation.types';
+import { SKIP_HTTP_ERROR_ALERT } from 'app/core/interceptor/errorhandler.interceptor';
 import {
     PoolBuildStart,
     PoolLectureUnit,
     PoolPlan,
     PoolProgress,
     PoolQuestion,
+    PoolQuestionEdit,
     PoolQuestionPage,
     PoolQuestionQuery,
     PoolReviewState,
@@ -23,12 +27,15 @@ import {
     PoolSelectionCandidate,
     PoolSelectionRequest,
     PoolSettings,
+    PoolSettingsUpdate,
+    PoolSetupMaterial,
     PoolSlideCoverage,
 } from 'app/hyperion/manage/quiz-question-pool/quiz-question-pool.types';
 
 @Service()
 export class QuizQuestionPoolService {
     private readonly api = inject(HyperionQuizQuestionPoolApi);
+    private readonly http = inject(HttpClient);
 
     /**
      * Loads how far the course's pool has come.
@@ -72,14 +79,15 @@ export class QuizQuestionPoolService {
     }
 
     /**
-     * Loads one page of the pool's questions in pool order, those the filter accepted, in use or excluded.
+     * Loads one page of the pool's questions in pool order, those the filter accepted, in use or not, optionally only those that assess
+     * any of some competencies, only those of some lecture units, or both.
      *
      * @param courseId the course
-     * @param query    the page to load
+     * @param query    the competency and lecture unit filters and the page to load
      * @returns the page with its items, the matching total and the competencies that have questions
      */
     getQuestions(courseId: number, query: PoolQuestionQuery): Observable<PoolQuestionPage> {
-        return this.api.getQuizQuestionPoolQuestions(courseId, undefined, undefined, query.page, query.size).pipe(
+        return this.api.getQuizQuestionPoolQuestions(courseId, query.competencyIds, query.lectureUnitIds, query.page, query.size).pipe(
             map((page) => ({
                 items: (page.items ?? []).map((item) => this.toPoolQuestion(item)),
                 totalCount: page.totalCount,
@@ -112,6 +120,27 @@ export class QuizQuestionPoolService {
     }
 
     /**
+     * Loads what the setup finds in the course: its competencies and its lecture units with material, those no competency links among them.
+     *
+     * @param courseId the course
+     */
+    getSetupMaterial(courseId: number): Observable<PoolSetupMaterial> {
+        return this.api.getQuizQuestionPoolSetupMaterial(courseId).pipe(map((material) => this.toSetupMaterial(material)));
+    }
+
+    /**
+     * Runs the Atlas competency orchestrator on one lecture unit, which links it to fitting competencies and creates competencies where none fits.
+     * Atlas refuses a second run while one runs in the course, so the caller runs one unit after another. A refusal is not shown as an alert, since
+     * the page counts the failures of a series of runs.
+     *
+     * @param lectureUnitId the lecture unit
+     * @returns the outcome Atlas reports
+     */
+    linkWithAtlas(lectureUnitId: number): Observable<CompetencyOrchestrationResultDTO> {
+        return this.http.post<CompetencyOrchestrationResultDTO>(`api/atlas/orchestrator/lecture-units/${lectureUnitId}/run`, null, { context: this.withoutErrorAlert() });
+    }
+
+    /**
      * Loads the course's Hyperion settings.
      *
      * @param courseId the course
@@ -121,19 +150,29 @@ export class QuizQuestionPoolService {
     }
 
     /**
-     * Saves the generation parameters. Student access and the overnight schedule have their own controls.
+     * Saves the generation parameters. Student access and the overnight schedule have their own controls, and a setting the update leaves out
+     * keeps its stored value.
      *
      * @param courseId the course
      * @param settings the settings to store
      */
-    updateSettings(courseId: number, settings: PoolSettings): Observable<PoolSettings> {
-        const { studentPracticeEnabled, poolGenerationEnabled, ...generation } = settings;
+    updateSettings(courseId: number, settings: PoolSettingsUpdate): Observable<PoolSettings> {
+        const { studentPracticeEnabled, openStudentPracticeWhenComplete, poolGenerationEnabled, ...generation } = settings;
         return this.api.updateQuizQuestionPoolSettings(courseId, generation).pipe(map((stored) => this.toSettings(stored)));
     }
 
-    /** Changes student access independently of question generation. */
-    updateStudentPracticeAccess(courseId: number, enabled: boolean): Observable<void> {
-        return this.api.updateStudentPracticeAccess(courseId, { enabled });
+    /**
+     * Turns student practice on or off. Turned on while the pool holds no question in use, practice opens once the first pool is complete
+     * instead, which the stored settings say. While the course gives students only reviewed questions, turning practice on opens it at once,
+     * and setup's request only waits, without effect until the course uses every question again.
+     *
+     * @param courseId         the course
+     * @param enabled          whether students may practice
+     * @param whenPoolComplete whether setup asks, which opens practice once the first pool is complete rather than by hand
+     * @returns the stored settings
+     */
+    updateStudentPracticeAccess(courseId: number, enabled: boolean, whenPoolComplete = false): Observable<PoolSettings> {
+        return this.api.updateStudentPracticeAccess(courseId, { enabled, whenPoolComplete }).pipe(map((stored) => this.toSettings(stored)));
     }
 
     /** Changes scheduling independently of the generation parameters and student access. */
@@ -153,6 +192,46 @@ export class QuizQuestionPoolService {
     }
 
     /**
+     * Marks one pool question as reviewed by the current user, or removes the mark. A refusal is not shown as an alert, since the page reports it.
+     *
+     * @param courseId   the course
+     * @param questionId the pool question
+     * @param reviewed   whether the question is marked as reviewed
+     * @param version    the version of the question the user reviewed; the server refuses the mark when the question changed since
+     * @returns the updated question
+     */
+    markReviewed(courseId: number, questionId: number, reviewed: boolean, version: number): Observable<PoolQuestion> {
+        return this.api
+            .updateQuizQuestionPoolReviewed(courseId, questionId, { reviewed, version }, { context: this.withoutErrorAlert() })
+            .pipe(map((item) => this.toPoolQuestion(item)));
+    }
+
+    /**
+     * Replaces a pool question with an instructor's edit, which practice and quizzes use from then on. A refusal is not shown as an alert, since
+     * the editor shows it at the form.
+     *
+     * @param courseId   the course
+     * @param questionId the pool question
+     * @param edit       the edited title, text, options and explanations; the question keeps its type
+     * @returns the updated question
+     */
+    editQuestion(courseId: number, questionId: number, edit: PoolQuestionEdit): Observable<PoolQuestion> {
+        return this.api.editQuizQuestionPoolQuestion(courseId, questionId, edit, { context: this.withoutErrorAlert() }).pipe(map((item) => this.toPoolQuestion(item)));
+    }
+
+    /**
+     * Restores the question as generated in place of an instructor's edit. A refusal is not shown as an alert, since the page reports it.
+     *
+     * @param courseId   the course
+     * @param questionId the pool question
+     * @param version    the version of the question the instructor confirmed to revert; the server refuses the revert when it changed since
+     * @returns the updated question
+     */
+    revertQuestion(courseId: number, questionId: number, version: number): Observable<PoolQuestion> {
+        return this.api.revertQuizQuestionPoolQuestion(courseId, questionId, { version }, { context: this.withoutErrorAlert() }).pipe(map((item) => this.toPoolQuestion(item)));
+    }
+
+    /**
      * Removes one question from the pool; the next build generates a new one for its slot.
      *
      * @param courseId   the course
@@ -163,13 +242,16 @@ export class QuizQuestionPoolService {
     }
 
     /**
-     * Removes every question of the pool; the next build generates them anew.
+     * Removes every question of the pool, the questions that assess any of some competencies, or those questions within some lecture units; the
+     * next build generates them anew.
      *
-     * @param courseId the course
+     * @param courseId       the course
+     * @param competencyIds  the competencies to clear, or none for the whole pool
+     * @param lectureUnitIds the lecture units within which to clear the competencies, or none for every lecture unit
      * @returns how many questions were removed
      */
-    deleteQuestions(courseId: number): Observable<number> {
-        return this.api.deleteQuizQuestionPoolQuestions(courseId).pipe(map((result) => result.deleted));
+    deleteQuestions(courseId: number, competencyIds: number[] = [], lectureUnitIds: number[] = []): Observable<number> {
+        return this.api.deleteQuizQuestionPoolQuestions(courseId, competencyIds, lectureUnitIds).pipe(map((result) => result.deleted));
     }
 
     /**
@@ -199,6 +281,10 @@ export class QuizQuestionPoolService {
                 })),
             ),
         );
+    }
+
+    private withoutErrorAlert(): HttpContext {
+        return new HttpContext().set(SKIP_HTTP_ERROR_ALERT, true);
     }
 
     private toSelection(selection: QuizQuestionPoolSelection, requested: number): PoolSelection {
@@ -249,9 +335,23 @@ export class QuizQuestionPoolService {
         return { covered, testable: unit.testableSlides, percent: Math.round((100 * covered) / unit.testableSlides) };
     }
 
+    private toSetupMaterial(material: QuizQuestionPoolSetupMaterial): PoolSetupMaterial {
+        return {
+            competencyCount: material.competencyCount ?? 0,
+            unitsWithMaterial: material.unitsWithMaterial ?? 0,
+            unlinkedUnits: (material.unlinkedUnits ?? []).map((unit) => ({
+                lectureUnitId: unit.lectureUnitId,
+                name: unit.name ?? '',
+                lectureTitle: unit.lectureTitle ?? undefined,
+                atlasReadable: !!unit.atlasReadable,
+            })),
+        };
+    }
+
     private toSettings(settings: HyperionCourseSettings): PoolSettings {
         return {
             studentPracticeEnabled: !!settings.studentPracticeEnabled,
+            openStudentPracticeWhenComplete: !!settings.openStudentPracticeWhenComplete,
             poolGenerationEnabled: !!settings.poolGenerationEnabled,
             singleChoiceQuestionsPerTenSlides: settings.singleChoiceQuestionsPerTenSlides,
             multipleChoiceEnabled: settings.multipleChoiceEnabled,
@@ -261,8 +361,10 @@ export class QuizQuestionPoolService {
             easyPercent: settings.easyPercent,
             mediumPercent: settings.mediumPercent,
             hardPercent: settings.hardPercent,
+            explanationsEnabled: !!settings.explanationsEnabled,
             transcriptsEnabled: !!settings.transcriptsEnabled,
             visualAnalysisEnabled: !!settings.visualAnalysisEnabled,
+            onlyReviewedQuestions: !!settings.onlyReviewedQuestions,
         };
     }
 
@@ -276,11 +378,22 @@ export class QuizQuestionPoolService {
             questionType: item.questionType,
             difficulty: item.difficulty,
             reviewState: item.reviewState,
+            reviewedAt: item.reviewedAt ?? undefined,
+            reviewerName: item.reviewerName ?? undefined,
             onFigureDescription: !!item.onFigureDescription,
             question: item.question ? this.toGeneratedQuestion(item.question, item.id) : undefined,
             generatorModel: item.generatorModel ?? undefined,
             judgeModel: item.judgeModel ?? undefined,
             updatedAt: item.updatedAt,
+            version: item.version,
+            editedAt: item.editedAt ?? undefined,
+            editorName: item.editorName ?? undefined,
+            materialChanged: !!item.materialChanged,
+            lectureId: item.lectureId ?? undefined,
+            lectureTitle: item.lectureTitle ?? undefined,
+            testedPages: item.testedPages ?? [],
+            slidesLink: item.slidesLink ?? undefined,
+            slidesVersion: item.slidesVersion ?? undefined,
         };
     }
 
