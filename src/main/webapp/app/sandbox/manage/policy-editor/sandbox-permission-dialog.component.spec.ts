@@ -322,6 +322,22 @@ describe('SandboxPermissionDialogComponent', () => {
         expect(comp.problemField()).toBe('arguments');
     });
 
+    it('judges a blank path and command like Java isBlank on the server, and keeps their values', () => {
+        open('files');
+        // U+001F counts as whitespace in Java, but trim() keeps it.
+        comp.path.set('"\u001F"');
+        expect(comp.problem()).toBe(PROBLEM + 'pathRequired');
+        // A non-breaking space is no whitespace in Java, so the server accepts it as a path.
+        comp.path.set('"\u00A0"');
+        expect(comp.problem()).not.toBe(PROBLEM + 'pathRequired');
+
+        open('commands');
+        comp.command.set('"\u001F"');
+        expect(comp.problem()).toBe(PROBLEM + 'commandRequired');
+        comp.command.set('"\u00A0"');
+        expect(comp.problem()).toBeUndefined();
+    });
+
     it('judges a blank argument like Java isBlank on the server', () => {
         open('commands');
         comp.command.set('python3');

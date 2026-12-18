@@ -8,6 +8,7 @@ import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;
+import java.lang.management.ManagementFactory;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -131,6 +132,40 @@ class TestRepositoryCheckoutTest {
 
         assertThat(changed).isEqualTo(1);
         assertThat(Files.readString(root.resolve("test/de/example/SortingTest.java"))).contains("void m0(){}").doesNotContain("@Policy@Test");
+    }
+
+    @Test
+    @Timeout(value = 20, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
+    void looksUpManyDistinctMemberTypesByTheirSimpleNamesInLittleMemory() {
+        // Each method names another member type by its simple name, so whether a declared type shadows the name is looked up for 6,000 names; each lookup
+        // keeps the scopes of its name, not a mark for every offset of the source.
+        int count = 6_000;
+        StringBuilder test = new StringBuilder("""
+                package de.example;
+
+                import org.junit.jupiter.api.Test;
+
+                import de.tum.cit.ase.ares.api.Policy;
+
+                @de.tum.cit.ase.ares.api.jupiter.Public
+                @Policy(value = "SecurityPolicy.yaml")
+                class SortingTest {
+                """);
+        for (int i = 0; i < count; i++) {
+            test.append("static class V").append(i).append("{}\n");
+            test.append("@Policy(activated=false)@Test void m").append(i).append("(V").append(i).append(" v){}\n");
+        }
+        test.append("}\n");
+        assertThat((long) test.length()).isLessThan(TestRepositoryFiles.MAX_SOURCE_SIZE);
+        var threads = (com.sun.management.ThreadMXBean) ManagementFactory.getThreadMXBean();
+        long allocatedBefore = threads.getCurrentThreadAllocatedBytes();
+
+        Map<String, Boolean> states = TestRepositoryFiles.annotationStates(Map.of("test/de/example/SortingTest.java", test.toString()));
+
+        assertThat(states).hasSize(count + 1).containsValue(false);
+        assertThat(states.keySet()).anyMatch(key -> key.contains("m5999(") && key.contains("de.example.SortingTest.V5999"));
+        // A mark for every offset of the source for each name would take more than a gigabyte.
+        assertThat(threads.getCurrentThreadAllocatedBytes() - allocatedBefore).isLessThan(1024L * 1024 * 1024);
     }
 
     @Test
@@ -263,6 +298,357 @@ class TestRepositoryCheckoutTest {
         assertThat(TestRepositoryFiles.annotationStates(second).keySet()).isNotEqualTo(firstKeys);
         // Another member type of Holder does not change what Holder.Outer.Value means.
         assertThat(TestRepositoryFiles.annotationStates(reordered).keySet()).isEqualTo(firstKeys);
+    }
+
+    @Test
+    void aNameReachedThroughAMemberTypeDependsOnTheSupertypesItsDeclarationNames() throws IOException {
+        // Holder.Outer extends Base, which inherits Value from First or from Second, so changing the superclass of Base makes the method another one.
+        writeSource("test/de/example/Holder.java", "package de.example;\n\nclass Holder {\n    static class Outer extends Base {\n    }\n}\n");
+        writeSource("test/de/example/First.java", "package de.example;\n\nclass First {\n    static class Value {\n    }\n}\n");
+        writeSource("test/de/example/Second.java", "package de.example;\n\nclass Second {\n    static class Value {\n    }\n}\n");
+        writeSource("test/de/example/Base.java", "package de.example;\n\nclass Base extends First {\n}\n");
+        String test = """
+                package de.example;
+
+                import org.junit.jupiter.api.Test;
+
+                import de.tum.cit.ase.ares.api.Policy;
+
+                @de.tum.cit.ase.ares.api.jupiter.Public
+                @Policy(value = "SecurityPolicy.yaml")
+                class SortingTest {
+                    %s
+                    @Test
+                    void sorts(Holder.Outer.Value value) {
+                    }
+                }
+                """;
+        writeSource("test/de/example/SortingTest.java", test.formatted("@Policy(activated = false)"));
+        Map<String, Boolean> states = TestRepositoryFiles.annotationStates(Map.of("test/de/example/SortingTest.java", test.formatted("@Policy(activated = false)"),
+                "test/de/example/Holder.java", Files.readString(root.resolve("test/de/example/Holder.java")), "test/de/example/First.java",
+                Files.readString(root.resolve("test/de/example/First.java")), "test/de/example/Second.java", Files.readString(root.resolve("test/de/example/Second.java")),
+                "test/de/example/Base.java", Files.readString(root.resolve("test/de/example/Base.java"))));
+        // The class is switched off and on again after Base changed, and the method, whose Value is now another type, gets the active annotation.
+        writeSource("test/de/example/Base.java", "package de.example;\n\nclass Base extends Second {\n}\n");
+        writeSource("test/de/example/SortingTest.java", test.formatted("@Policy"));
+
+        TestRepositoryCheckout.setPolicyAnnotationsActive(root, (testClass, method) -> states.getOrDefault(TestRepositoryFiles.annotationKey(testClass, method), true));
+
+        assertThat(Files.readString(root.resolve("test/de/example/SortingTest.java"))).contains("@Policy\n").doesNotContain("activated = false");
+    }
+
+    @Test
+    void aNameReachedThroughAMemberTypeDependsOnTheMemberTypesItsDeclarationInherits() throws IOException {
+        // Holder.Outer extends Base, which Holder inherits from FirstParent or from SecondParent, each with its own Base.Value.
+        String parent = "package de.example;\n\nclass %s {\n    static class Base {\n        static class Value {\n        }\n    }\n}\n";
+        writeSource("test/de/example/FirstParent.java", parent.formatted("FirstParent"));
+        writeSource("test/de/example/SecondParent.java", parent.formatted("SecondParent"));
+        String holder = "package de.example;\n\nclass Holder extends %s {\n    static class Outer extends Base {\n    }\n}\n";
+        writeSource("test/de/example/Holder.java", holder.formatted("FirstParent"));
+
+        // Value is another type after the change, so the method is another one, which keeps the active annotation it has.
+        assertThat(switchOffAndOnAround("Holder.Outer.Value", () -> writeSource("test/de/example/Holder.java", holder.formatted("SecondParent")))).isFalse();
+    }
+
+    @Test
+    void aMemberTypeAClassDeclaresItselfDependsOnItsSupertypesAlsoWhereAnotherSupertypeIsUnknown() throws IOException {
+        // Holder implements a type outside the repository, whose member types are unknown, and declares Outer, which extends First or Second.
+        String parent = "package de.example;\n\nclass %s {\n    static class Value {\n    }\n}\n";
+        writeSource("test/de/example/First.java", parent.formatted("First"));
+        writeSource("test/de/example/Second.java", parent.formatted("Second"));
+        String holder = "package de.example;\n\nclass Holder implements org.junit.jupiter.api.extension.Extension {\n    static class Outer extends %s {\n    }\n}\n";
+        writeSource("test/de/example/Holder.java", holder.formatted("First"));
+
+        assertThat(switchOffAndOnAround("Holder.Outer.Value", () -> writeSource("test/de/example/Holder.java", holder.formatted("Second")))).isFalse();
+    }
+
+    @Test
+    void anInheritedMemberTypeDependsOnItsSupertypesWhereAnotherSupertypeIsUnknown() throws IOException {
+        // Holder extends Parent and implements a type outside the repository; Parent declares Outer, which extends First or Second.
+        String parent = "package de.example;\n\nclass %s {\n    static class Value {\n    }\n}\n";
+        writeSource("test/de/example/First.java", parent.formatted("First"));
+        writeSource("test/de/example/Second.java", parent.formatted("Second"));
+        String declaring = "package de.example;\n\nclass Parent {\n    static class Outer extends %s {\n    }\n}\n";
+        writeSource("test/de/example/Parent.java", declaring.formatted("First"));
+        writeSource("test/de/example/Holder.java", "package de.example;\n\nclass Holder extends Parent implements org.junit.jupiter.api.extension.Extension {\n}\n");
+
+        assertThat(switchOffAndOnAround("Holder.Outer.Value", () -> writeSource("test/de/example/Parent.java", declaring.formatted("Second")))).isFalse();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = { "%s static", "%s @Deprecated static", "@Deprecated %s @SuppressWarnings({ \"unused\", \"rawtypes\" }) static", "%s @java.lang . Deprecated static",
+            "%s @ java /* the package */ . lang.Deprecated() static",
+            "%s /* a comment longer than the modifiers usually are, which a search in a short window before the keyword would not see past, "
+                    + "so that it would read the declaration as one without an access modifier */ static" })
+    void aNameReachedThroughANestedTypeDependsOnTheAccessOfTheTypesItMayInherit(String modifiers) throws IOException {
+        // Inner extends Base: the member type Base of Provider.Parent, which Outer inherits while it is public, or else the imported helpers.Base.
+        String parent = "package de.example;\n\nclass %s {\n    public static class Value {\n    }\n}\n";
+        writeSource("test/de/example/First.java", parent.formatted("First"));
+        writeSource("test/de/example/Second.java", parent.formatted("Second"));
+        writeSource("test/helpers/Base.java", "package helpers;\n\npublic class Base extends de.example.Second {\n}\n");
+        String provider = "package de.example;\n\nclass Provider {\n    static class Parent {\n        " + modifiers + " class Base extends First {\n        }\n    }\n}\n";
+        writeSource("test/de/example/Provider.java", provider.formatted("public"));
+        writeSource("test/de/example/Holder.java", """
+                package de.example;
+
+                import helpers.Base;
+
+                class Holder {
+                    static class Outer extends Provider.Parent {
+                        static class Inner extends Base {
+                        }
+                    }
+                }
+                """);
+
+        // Value is another type after the change, so the method is another one, which keeps the active annotation it has.
+        assertThat(switchOffAndOnAround("Holder.Outer.Inner.Value", () -> writeSource("test/de/example/Provider.java", provider.formatted("private")))).isFalse();
+    }
+
+    @Test
+    void aNameReachedThroughAMemberTypeDependsOnTheImportOfAMemberTypeOfTheRepository() throws IOException {
+        // Outer extends Base, which the import takes from one branch of Types.Group or the other, each Base with its own Value.
+        writeSource("test/de/example/Types.java", """
+                package de.example;
+
+                class Types {
+                    static class Group {
+                        static class Left {
+                            static class Base {
+                                static class Value {
+                                }
+                            }
+                        }
+                        static class Right {
+                            static class Base {
+                                static class Value {
+                                }
+                            }
+                        }
+                    }
+                }
+                """);
+        String holder = "package de.example;\n\nimport de.example.Types.Group.%s.Base;\n\nclass Holder {\n    static class Outer extends Base {\n    }\n}\n";
+        writeSource("test/de/example/Holder.java", holder.formatted("Left"));
+
+        // Value is another type after the change, so the method is another one, which keeps the active annotation it has.
+        assertThat(switchOffAndOnAround("Holder.Outer.Value", () -> writeSource("test/de/example/Holder.java", holder.formatted("Right")))).isFalse();
+    }
+
+    @Test
+    void aNameAWildcardImportOfAMemberTypeProvidesDependsOnTheSupertypesOfThatMemberType() throws IOException {
+        // The static import provides Value of Holder.Outer, which Outer inherits from First or from Second.
+        String parent = "package de.example;\n\nclass %s {\n    public static class Value {\n    }\n}\n";
+        writeSource("test/de/example/First.java", parent.formatted("First"));
+        writeSource("test/de/example/Second.java", parent.formatted("Second"));
+        String holder = "package de.example;\n\nclass Holder {\n    static class Outer extends %s {\n    }\n}\n";
+        writeSource("test/de/example/Holder.java", holder.formatted("First"));
+        String test = """
+                package de.example;
+
+                import static de.example.Holder.Outer.*;
+
+                import org.junit.jupiter.api.Test;
+
+                import de.tum.cit.ase.ares.api.Policy;
+
+                @de.tum.cit.ase.ares.api.jupiter.Public
+                @Policy(value = "SecurityPolicy.yaml")
+                class SortingTest {
+                    %s
+                    @Test
+                    void sorts(Value value) {
+                    }
+                }
+                """;
+        writeSource("test/de/example/SortingTest.java", test.formatted("@Policy(activated = false)"));
+        Map<String, String> sources = new HashMap<>();
+        try (var files = Files.walk(root.resolve("test"))) {
+            for (Path file : files.filter(path -> path.toString().endsWith(".java")).toList()) {
+                sources.put(root.relativize(file).toString().replace('\\', '/'), Files.readString(file));
+            }
+        }
+        Map<String, Boolean> states = TestRepositoryFiles.annotationStates(sources);
+        writeSource("test/de/example/Holder.java", holder.formatted("Second"));
+        writeSource("test/de/example/SortingTest.java", test.formatted("@Policy"));
+
+        TestRepositoryCheckout.setPolicyAnnotationsActive(root, (testClass, method) -> states.getOrDefault(TestRepositoryFiles.annotationKey(testClass, method), true));
+
+        // Value is another type after the change, so the method is another one, which keeps the active annotation it has.
+        assertThat(Files.readString(root.resolve("test/de/example/SortingTest.java"))).doesNotContain("activated = false");
+    }
+
+    @Test
+    void aTypeOfTheDefaultPackageNamedLikeOneOfJavaLangStaysApartFromIt() throws IOException {
+        // Without a package, the parameter type String is the class of the repository, which java.lang.String is not.
+        writeSource("test/String.java", "class String {\n}\n");
+        String test = """
+                import org.junit.jupiter.api.Test;
+
+                import de.tum.cit.ase.ares.api.Policy;
+
+                @de.tum.cit.ase.ares.api.jupiter.Public
+                @Policy(value = "SecurityPolicy.yaml")
+                class SortingTest {
+                    %s
+                    @Test
+                    void sorts(%s value) {
+                    }
+                }
+                """;
+        writeSource("test/SortingTest.java", test.formatted("@Policy(activated = false)", "String"));
+        Map<String, String> sources = Map.of("test/String.java", "class String {\n}\n", "test/SortingTest.java", test.formatted("@Policy(activated = false)", "String"));
+        Map<String, Boolean> states = TestRepositoryFiles.annotationStates(sources);
+        writeSource("test/SortingTest.java", test.formatted("@Policy", "java.lang.String"));
+
+        TestRepositoryCheckout.setPolicyAnnotationsActive(root, (testClass, method) -> states.getOrDefault(TestRepositoryFiles.annotationKey(testClass, method), true));
+
+        // The method takes another type, so it keeps the active annotation it has.
+        assertThat(Files.readString(root.resolve("test/SortingTest.java"))).doesNotContain("activated = false");
+    }
+
+    @Test
+    void aNameReachedThroughAMemberTypeDependsOnTheImportOfItsSupertypeOutsideTheRepository() throws IOException {
+        // Outer extends Base, which the import takes from one library or another, each with its own Value.
+        String holder = "package de.example;\n\nimport %s.Base;\n\nclass Holder {\n    static class Outer extends Base {\n    }\n}\n";
+        writeSource("test/de/example/Holder.java", holder.formatted("com.first"));
+
+        // Value is another type after the change, so the method is another one, which keeps the active annotation it has.
+        assertThat(switchOffAndOnAround("Holder.Outer.Value", () -> writeSource("test/de/example/Holder.java", holder.formatted("com.second")))).isFalse();
+    }
+
+    @Test
+    void aNameReachedThroughATypeNestedInAMemberTypeDependsOnItsSupertypes() throws IOException {
+        // Holder.Outer extends Base.Middle.Inner, which extends First or Second, each with its own Value.
+        String parent = "package de.example;\n\nclass %s {\n    static class Value {\n    }\n}\n";
+        writeSource("test/de/example/First.java", parent.formatted("First"));
+        writeSource("test/de/example/Second.java", parent.formatted("Second"));
+        String base = "package de.example;\n\nclass Base {\n    static class Middle {\n        static class Inner extends %s {\n        }\n    }\n}\n";
+        writeSource("test/de/example/Base.java", base.formatted("First"));
+        writeSource("test/de/example/Holder.java", "package de.example;\n\nclass Holder {\n    static class Outer extends Base.Middle.Inner {\n    }\n}\n");
+
+        // Value is another type after the change, so the method is another one, which keeps the active annotation it has.
+        assertThat(switchOffAndOnAround("Holder.Outer.Value", () -> writeSource("test/de/example/Base.java", base.formatted("Second")))).isFalse();
+    }
+
+    @Test
+    @Timeout(value = 30, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
+    void describesASupertypeThatManyDeclarationsShareOnce() throws IOException {
+        // Shared extends 10,000 interfaces and declares Value; Holder.Outer implements 10,000 interfaces that each extend Shared. Each declaration is described
+        // once for the key of the method, not once for each interface that reaches it.
+        int count = 10_000;
+        StringBuilder leaves = new StringBuilder("package de.example;\n\n");
+        StringBuilder shared = new StringBuilder("package de.example;\n\ninterface Shared extends ");
+        StringBuilder wrappers = new StringBuilder("package de.example;\n\n");
+        StringBuilder outer = new StringBuilder("package de.example;\n\nclass Holder {\n    static class Outer implements ");
+        for (int index = 0; index < count; index++) {
+            String separator = index == 0 ? "" : ", ";
+            leaves.append("interface L").append(index).append(" {\n}\n");
+            shared.append(separator).append('L').append(index);
+            wrappers.append("interface W").append(index).append(" extends Shared {\n}\n");
+            outer.append(separator).append('W').append(index);
+        }
+        writeSource("test/de/example/Leaves.java", leaves.toString());
+        writeSource("test/de/example/Shared.java", shared.append(" {\n    class Value {\n    }\n}\n").toString());
+        writeSource("test/de/example/Wrappers.java", wrappers.toString());
+        writeSource("test/de/example/Holder.java", outer.append(" {\n    }\n}\n").toString());
+
+        // Nothing that decides the name changes, so the method gets its switched-off annotation back.
+        assertThat(switchOffAndOnAround("Holder.Outer.Value", () -> {
+        })).isTrue();
+    }
+
+    @Test
+    @Timeout(value = 20, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
+    void describesAClassWithVeryManyMemberTypesInLinearTime() throws IOException {
+        // Holder inherits Value from Parent and implements a type outside the repository, so the key of the method describes Holder with each of its 30,000
+        // member types, each of which is looked up by its name once, not by reading all of them again.
+        int count = 30_000;
+        StringBuilder holder = new StringBuilder("package de.example;\n\nclass Holder extends Parent implements org.junit.jupiter.api.extension.Extension {\n");
+        for (int index = 0; index < count; index++) {
+            holder.append("    static class M").append(index).append(" {}\n");
+        }
+        writeSource("test/de/example/Parent.java", "package de.example;\n\nclass Parent {\n    static class Value {\n    }\n}\n");
+        writeSource("test/de/example/Holder.java", holder.append("}\n").toString());
+
+        // Nothing that decides the name changes, so the method gets its switched-off annotation back.
+        assertThat(switchOffAndOnAround("Holder.Value", () -> {
+        })).isTrue();
+    }
+
+    @Test
+    @Timeout(value = 60, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
+    void keepsTheKeysOfManyMethodsThatReachTheSameLargeHierarchySmall() throws IOException {
+        // As above, with 2,000 interfaces, and 2,000 switched-off test methods whose parameter type is reached through all of them.
+        int count = 2_000;
+        StringBuilder leaves = new StringBuilder("package de.example;\n\n");
+        StringBuilder shared = new StringBuilder("package de.example;\n\ninterface Shared extends ");
+        StringBuilder wrappers = new StringBuilder("package de.example;\n\n");
+        StringBuilder outer = new StringBuilder("package de.example;\n\nclass Holder {\n    static class Outer implements ");
+        StringBuilder test = new StringBuilder("package de.example;\n\nimport org.junit.jupiter.api.Test;\n\nimport de.tum.cit.ase.ares.api.Policy;\n\n"
+                + "@de.tum.cit.ase.ares.api.jupiter.Public\n@Policy(value = \"SecurityPolicy.yaml\")\nclass SortingTest {\n");
+        for (int index = 0; index < count; index++) {
+            String separator = index == 0 ? "" : ", ";
+            leaves.append("interface L").append(index).append(" {\n}\n");
+            shared.append(separator).append('L').append(index);
+            wrappers.append("interface W").append(index).append(" extends Shared {\n}\n");
+            outer.append(separator).append('W').append(index);
+            test.append("@Policy(activated = false) @Test void sorts").append(index).append("(Holder.Outer.Value value) {}\n");
+        }
+        Map<String, String> sources = Map.of("test/de/example/Leaves.java", leaves.toString(), "test/de/example/Shared.java",
+                shared.append(" {\n    class Value {\n    }\n}\n").toString(), "test/de/example/Wrappers.java", wrappers.toString(), "test/de/example/Holder.java",
+                outer.append(" {\n    }\n}\n").toString(), "test/de/example/SortingTest.java", test.append("}\n").toString());
+
+        Map<String, Boolean> states = TestRepositoryFiles.annotationStates(sources);
+
+        // Each key names the hierarchy by a fingerprint, not by its description, which would take more than 2,000 declarations for each of the methods.
+        assertThat(states).hasSize(count + 1).containsValue(false);
+        assertThat(states.keySet()).allSatisfy(key -> assertThat(key).hasSizeLessThan(500));
+    }
+
+    /** A change between switching the class off and on again that changes what the parameter type means. */
+    @FunctionalInterface
+    private interface RepositoryChange {
+
+        void apply() throws IOException;
+    }
+
+    /**
+     * Switches off the test class with a switched-off method that takes the parameter type, applies the change and switches it on again.
+     *
+     * @return whether the method got its switched-off annotation back
+     */
+    private boolean switchOffAndOnAround(String parameterType, RepositoryChange change) throws IOException {
+        String test = """
+                package de.example;
+
+                import org.junit.jupiter.api.Test;
+
+                import de.tum.cit.ase.ares.api.Policy;
+
+                @de.tum.cit.ase.ares.api.jupiter.Public
+                @Policy(value = "SecurityPolicy.yaml")
+                class SortingTest {
+                    %s
+                    @Test
+                    void sorts(%s value) {
+                    }
+                }
+                """;
+        writeSource("test/de/example/SortingTest.java", test.formatted("@Policy(activated = false)", parameterType));
+        Map<String, String> sources = new HashMap<>();
+        try (var files = Files.walk(root.resolve("test"))) {
+            for (Path file : files.filter(path -> path.toString().endsWith(".java")).toList()) {
+                sources.put(root.relativize(file).toString().replace('\\', '/'), Files.readString(file));
+            }
+        }
+        Map<String, Boolean> states = TestRepositoryFiles.annotationStates(sources);
+        change.apply();
+        writeSource("test/de/example/SortingTest.java", test.formatted("@Policy", parameterType));
+
+        TestRepositoryCheckout.setPolicyAnnotationsActive(root, (testClass, method) -> states.getOrDefault(TestRepositoryFiles.annotationKey(testClass, method), true));
+
+        return Files.readString(root.resolve("test/de/example/SortingTest.java")).contains("activated = false");
     }
 
     @Test
@@ -818,6 +1204,20 @@ class TestRepositoryCheckoutTest {
         assertThat(Files.readString(root.resolve("pom.xml"))).isEqualTo(pom.replace("<ares.version>2.2.1</ares.version>", "<ares.version>2.4.0</ares.version>"));
         assertThat(TestRepositoryFiles.parseAresVersion(null,
                 "<project><profiles><profile><properties><ares.version>2.3.0</ares.version></properties></profile></profiles></project>")).isEmpty();
+    }
+
+    @Test
+    void aLongerVersionThatMakesTheBuildFileTooLargeToBeReadIsRefused() throws IOException {
+        // The Gradle build file is one byte below the limit; a version two characters longer would make the readers skip it and read the version of the POM
+        // instead.
+        String pins = "ext {\n    aresVersion = '2.2.1'\n}\n";
+        String gradle = pins + "\n".repeat((int) TestRepositoryFiles.MAX_SOURCE_SIZE - pins.length() - 1);
+        FileUtils.writeStringToFile(root.resolve("build.gradle").toFile(), gradle, StandardCharsets.UTF_8);
+        FileUtils.writeStringToFile(root.resolve("pom.xml").toFile(), "<project><properties><ares.version>2.2.1</ares.version></properties></project>", StandardCharsets.UTF_8);
+
+        assertThatExceptionOfType(TestRepositoryCheckout.SourceTooLargeException.class).isThrownBy(() -> TestRepositoryCheckout.writeAresVersion(root, "2.10.10"))
+                .satisfies(exception -> assertThat(exception.path()).isEqualTo("build.gradle"));
+        assertThat(Files.readString(root.resolve("build.gradle"))).isEqualTo(gradle);
     }
 
     @ParameterizedTest

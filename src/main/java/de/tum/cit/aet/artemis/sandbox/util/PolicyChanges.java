@@ -122,6 +122,7 @@ public final class PolicyChanges {
             throw PolicyChangeRules.invalidPath(path, "lies below a file of the tests repository.");
         }
         requireAgentToStartScanning(path, policy.document().languageConfiguration(), previousLanguageConfiguration, attachesAresAgent);
+        PolicyChangeRules.requireNoNewEntriesWithoutPermission(path, policy.document(), previous);
         return PolicyChangeRules.requireReadableSize(path, PolicyDocuments.render(policy.document(), previous));
     }
 

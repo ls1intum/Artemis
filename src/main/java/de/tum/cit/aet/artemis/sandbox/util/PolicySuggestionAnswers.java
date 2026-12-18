@@ -22,6 +22,7 @@ import de.tum.cit.aet.artemis.sandbox.domain.PolicySuggestionAnswer.NetworkAcces
 import de.tum.cit.aet.artemis.sandbox.domain.PolicySuggestionAnswer.PackageAccess;
 import de.tum.cit.aet.artemis.sandbox.domain.PolicySuggestionAnswer.TestPermissions;
 import de.tum.cit.aet.artemis.sandbox.domain.PolicySuggestionAnswer.ThreadAccess;
+import de.tum.cit.aet.artemis.sandbox.dto.SandboxPolicyDocumentDTO;
 import de.tum.cit.aet.artemis.sandbox.dto.SandboxTestStructureDTO;
 
 /**
@@ -195,8 +196,11 @@ public final class PolicySuggestionAnswers {
         List<PackageAccess> packages = checkedAccesses(entry, "packages", test.packages(), problems, PolicySuggestionAnswers::checkedPackage, PackageAccess::packageName,
                 (first, _) -> first);
         TestPermissions checked = new TestPermissions(entry, files, network, commands, threads, packages);
-        // The rules of a policy document check what the checks above leave open, e.g. a host with a blank or a path that grants nothing.
-        PolicyDocuments.validate(PolicySuggestionChanges.documentOf(ANY_LANGUAGE_CONFIGURATION, checked)).forEach(problem -> problems.add(entry + ": " + problem));
+        // The rules of a policy document check what the checks above leave open, e.g. a host with a blank. A suggested access is new to the policy, so one that
+        // grants nothing is refused like a new entry of the editor.
+        SandboxPolicyDocumentDTO document = PolicySuggestionChanges.documentOf(ANY_LANGUAGE_CONFIGURATION, checked);
+        PolicyDocuments.validate(document).forEach(problem -> problems.add(entry + ": " + problem));
+        PolicyDocuments.newEntriesWithoutPermission(document, null).forEach(problem -> problems.add(entry + ": " + problem));
         return checked;
     }
 

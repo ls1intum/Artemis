@@ -1,3 +1,4 @@
+import { Component } from '@angular/core';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ComponentFixture, DeferBlockBehavior, DeferBlockState, TestBed } from '@angular/core/testing';
 import { MockTranslateService } from 'test/helpers/mocks/service/mock-translate.service';
@@ -36,6 +37,21 @@ import { AccountService } from 'app/core/auth/account.service';
 import { BrowserFingerprintService } from 'app/account/fingerprint/browser-fingerprint.service';
 import { User } from 'app/account/user/user.model';
 
+/** A page that keeps the navigation away while it has unsaved changes. */
+@Component({ template: '' })
+class PageWithUnsavedChangesComponent {}
+
+@Component({ template: '' })
+class LandingStubComponent {
+    static created = 0;
+
+    constructor() {
+        LandingStubComponent.created++;
+    }
+}
+
+let leaveAllowed = true;
+
 class MockThemeService {
     initialize() {
         return of();
@@ -59,6 +75,8 @@ describe('AppComponent', () => {
                     { path: 'chunk-failure', loadComponent: () => Promise.reject(new Error('Failed to fetch dynamically imported module: /chunk-ABC123.js')) },
                     { path: 'server-error-404', loadComponent: () => Promise.reject({ status: 404 }) },
                     { path: 'rejected-without-error', loadComponent: () => Promise.reject() },
+                    { path: 'unsaved-changes', component: PageWithUnsavedChangesComponent, canDeactivate: [() => leaveAllowed] },
+                    { path: '', pathMatch: 'full', component: LandingStubComponent },
                 ]),
             ],
             providers: [
@@ -110,6 +128,52 @@ describe('AppComponent', () => {
 
     afterEach(() => {
         vi.restoreAllMocks();
+        leaveAllowed = true;
+        document.body.classList.remove('transparent-background');
+    });
+
+    describe('skeleton', () => {
+        const shownPage = () => fixture.debugElement.query(By.directive(PageWithUnsavedChangesComponent))?.componentInstance;
+
+        it('keeps the page and its unsaved changes when its guard cancels a navigation to the landing page', async () => {
+            await fixture.ngZone!.run(() => TestBed.inject(Router).navigateByUrl('/unsaved-changes'));
+            await fixture.whenStable();
+            const page = shownPage();
+            expect(page).toBeDefined();
+            leaveAllowed = false;
+
+            const navigated = await fixture.ngZone!.run(() => TestBed.inject(Router).navigateByUrl('/'));
+            await fixture.whenStable();
+
+            expect(navigated).toBe(false);
+            expect(comp.showSkeleton()).toBe(true);
+            expect(document.body.classList).not.toContain('transparent-background');
+            expect(shownPage()).toBe(page);
+        });
+
+        it('hides the skeleton once the navigation to the landing page has ended', async () => {
+            await fixture.ngZone!.run(() => TestBed.inject(Router).navigateByUrl('/unsaved-changes'));
+            await fixture.whenStable();
+
+            await fixture.ngZone!.run(() => TestBed.inject(Router).navigateByUrl('/'));
+            await fixture.whenStable();
+
+            expect(comp.showSkeleton()).toBe(false);
+            expect(document.body.classList).toContain('transparent-background');
+        });
+
+        it('creates the page only once when the skeleton changes with the navigation to it', async () => {
+            await fixture.ngZone!.run(() => TestBed.inject(Router).navigateByUrl('/unsaved-changes'));
+            await fixture.whenStable();
+            LandingStubComponent.created = 0;
+
+            await fixture.ngZone!.run(() => TestBed.inject(Router).navigateByUrl('/'));
+            await fixture.whenStable();
+
+            expect(comp.showSkeleton()).toBe(false);
+            expect(LandingStubComponent.created).toBe(1);
+            expect(fixture.debugElement.queryAll(By.directive(LandingStubComponent))).toHaveLength(1);
+        });
     });
 
     it('should display footer if there is no exam', () => {
