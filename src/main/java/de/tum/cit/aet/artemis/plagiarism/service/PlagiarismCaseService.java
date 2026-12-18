@@ -86,7 +86,9 @@ public class PlagiarismCaseService {
             if (currentPlagiarismCase.getVerdict() == null) {
                 throw new BadRequestAlertException("The student has to be notified before a verdict can be determined", ENTITY_NAME, "studentNotNotified");
             }
-            if (currentPlagiarismCase.getVerdict() != verdict || !Objects.equals(currentPlagiarismCase.getVerdictMessage(), verdictMessage)
+            // Earlier versions kept the message and the percentage of a former verdict, so only those that belong to the verdict are compared
+            if (currentPlagiarismCase.getVerdict() != verdict
+                    || (verdict == PlagiarismVerdict.WARNING && !Objects.equals(currentPlagiarismCase.getVerdictMessage(), verdictMessage))
                     || currentPlagiarismCase.pointDeductionOfVerdict() != verdictPointDeduction) {
                 throw new ConflictException("The verdict of this plagiarism case has already been determined", ENTITY_NAME, "verdictAlreadyDetermined");
             }
@@ -209,34 +211,18 @@ public class PlagiarismCaseService {
     }
 
     /**
-     * Removes the plagiarism submissions from the plagiarism cases of both students involved in the plagiarism comparison.
-     * Deletes the plagiarism case of either student if it doesn't contain any submissions afterwards and has no verdict.
-     * A case with a verdict is kept, because the verdict and the notification of the student must not disappear.
+     * Denies the plagiarism comparison and removes its plagiarism submissions from the plagiarism cases of both students involved in it.
+     * Deletes the plagiarism case of either student if it doesn't contain any submissions afterwards.
+     * If the case of either student has a verdict, nothing changes, because the comparison is the evidence for the verdict, which cannot be reverted.
      *
      * @param plagiarismComparisonId the ID of the plagiarism comparison
+     * @throws ConflictException if the case of either student has a verdict
      */
-    public void removeSubmissionsInPlagiarismCasesForComparison(long plagiarismComparisonId) {
-        // remove plagiarism case from both submissions
+    public void denyComparisonAndRemoveSubmissionsFromCases(long plagiarismComparisonId) {
         var plagiarismComparison = plagiarismComparisonRepository.findByIdWithSubmissionsStudentsElseThrow(plagiarismComparisonId);
-        plagiarismComparison.getSubmissionAElseThrow().setPlagiarismCase(null);
-        plagiarismComparison.getSubmissionBElseThrow().setPlagiarismCase(null);
-        // we do not save plagiarism comparison or plagiarism submission directly because due to issues with Cascade_All, it will automatically delete matches and re-add them
-        // we actually use a custom modifying query to avoid all issues with Cascade ALL
-        plagiarismSubmissionRepository.updatePlagiarismCase(plagiarismComparison.getSubmissionAElseThrow().getId(), null);
-        plagiarismSubmissionRepository.updatePlagiarismCase(plagiarismComparison.getSubmissionBElseThrow().getId(), null);
-
-        // delete plagiarism case of Student A if it doesn't contain any submissions now, unless it has a verdict
-        var plagiarismCaseA = plagiarismCaseRepository.findByStudentLoginAndExerciseIdWithPlagiarismSubmissions(plagiarismComparison.getSubmissionAElseThrow().getStudentLogin(),
-                plagiarismComparison.getPlagiarismResult().getExercise().getId());
-        if (plagiarismCaseA.isPresent() && plagiarismCaseA.get().getPlagiarismSubmissions().isEmpty()) {
-            plagiarismCaseRepository.deleteIfWithoutSubmissionsAndVerdict(plagiarismCaseA.get().getId());
-        }
-
-        // delete plagiarism case of Student B if it doesn't contain any submissions now, unless it has a verdict
-        var plagiarismCaseB = plagiarismCaseRepository.findByStudentLoginAndExerciseIdWithPlagiarismSubmissions(plagiarismComparison.getSubmissionBElseThrow().getStudentLogin(),
-                plagiarismComparison.getPlagiarismResult().getExercise().getId());
-        if (plagiarismCaseB.isPresent() && plagiarismCaseB.get().getPlagiarismSubmissions().isEmpty()) {
-            plagiarismCaseRepository.deleteIfWithoutSubmissionsAndVerdict(plagiarismCaseB.get().getId());
+        var plagiarismSubmissionIds = List.of(plagiarismComparison.getSubmissionAElseThrow().getId(), plagiarismComparison.getSubmissionBElseThrow().getId());
+        if (!plagiarismCaseRepository.denyPlagiarismComparisonIfCasesHaveNoVerdict(plagiarismComparisonId, plagiarismSubmissionIds)) {
+            throw new ConflictException("The comparison belongs to a plagiarism case with a verdict", ENTITY_NAME, "comparisonOfCaseWithVerdict");
         }
     }
 

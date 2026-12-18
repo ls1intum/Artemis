@@ -126,6 +126,7 @@
         "verdictAlreadyDetermined": "Das Urteil zu diesem Plagiatsfall wurde bereits gefällt.",
         "studentNotNotified": "Du musst die:den Studierende:n benachrichtigen, bevor du ein Urteil fällst.",
         "postAlreadyExists": "Die:der Studierende wurde bereits über diesen Plagiatsfall benachrichtigt.",
+        "comparisonOfCaseWithVerdict": "Dieser Vergleich gehört zu einem Plagiatsfall mit Urteil und kann nicht mehr abgelehnt werden.",
         "studentNotInCourse": "Die ausgewählte Person ist keine Studentin oder kein Student dieses Kurses.",
         "maxPointsBelowExistingResult": "Die maximale Punktzahl darf nicht unter einem bereits eingetragenen Ergebnis liegen.",
         "assessorNotInCourse": "Wer bewertet, muss in diesem Kurs mindestens Tutor:in sein.",

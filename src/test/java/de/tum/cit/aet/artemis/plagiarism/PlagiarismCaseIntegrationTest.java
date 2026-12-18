@@ -484,6 +484,23 @@ class PlagiarismCaseIntegrationTest extends AbstractSpringIntegrationIndependent
         verify(singleUserNotificationService).notifyUserAboutPlagiarismCaseVerdict(any(), any());
     }
 
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void testSavePlagiarismCaseVerdict_sameVerdictAgainWithMessageOfAnEarlierWarning_notifiesAgain() throws Exception {
+        addPost();
+        // Earlier versions kept the message of a warning when the verdict changed to another one
+        plagiarismCase1.setVerdict(POINT_DEDUCTION);
+        plagiarismCase1.setVerdictMessage("warning");
+        plagiarismCase1.setVerdictPointDeduction(30);
+        plagiarismCase1.setVerdictDate(ZonedDateTime.now());
+        plagiarismCaseRepository.save(plagiarismCase1);
+        String verdictUrl = "/api/plagiarism/courses/" + course.getId() + "/plagiarism-cases/" + plagiarismCase1.getId() + "/verdict";
+
+        request.putWithResponseBody(verdictUrl, new PlagiarismVerdictDTO(POINT_DEDUCTION, "warning", 30), PlagiarismCaseVerdictResponseDTO.class, HttpStatus.OK);
+
+        verify(singleUserNotificationService).notifyUserAboutPlagiarismCaseVerdict(any(), any());
+    }
+
     @ParameterizedTest
     @ValueSource(ints = { -1, 101 })
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")

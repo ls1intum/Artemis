@@ -1,6 +1,7 @@
 package de.tum.cit.aet.artemis.plagiarism.repository;
 
 import java.time.ZonedDateTime;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -21,6 +22,7 @@ import de.tum.cit.aet.artemis.core.repository.base.ArtemisJpaRepository;
 import de.tum.cit.aet.artemis.plagiarism.api.dtos.PlagiarismCaseScoreDTO;
 import de.tum.cit.aet.artemis.plagiarism.config.PlagiarismEnabled;
 import de.tum.cit.aet.artemis.plagiarism.domain.PlagiarismCase;
+import de.tum.cit.aet.artemis.plagiarism.domain.PlagiarismStatus;
 import de.tum.cit.aet.artemis.plagiarism.domain.PlagiarismVerdict;
 import de.tum.cit.aet.artemis.plagiarism.dto.PlagiarismCaseDetailDTO;
 import de.tum.cit.aet.artemis.plagiarism.dto.PlagiarismCaseOverviewDTO;
@@ -579,6 +581,59 @@ public interface PlagiarismCaseRepository extends ArtemisJpaRepository<Plagiaris
             return false;
         }
         delete(plagiarismCase.get());
+        return true;
+    }
+
+    @Query("""
+            SELECT DISTINCT plagiarismSubmission.plagiarismCase.id
+            FROM PlagiarismSubmission plagiarismSubmission
+            WHERE plagiarismSubmission.id IN :plagiarismSubmissionIds
+                AND plagiarismSubmission.plagiarismCase IS NOT NULL
+            """)
+    List<Long> findIdsByPlagiarismSubmissionIds(@Param("plagiarismSubmissionIds") Collection<Long> plagiarismSubmissionIds);
+
+    @Modifying
+    @Transactional // ok because of modifying query
+    @Query("""
+            UPDATE PlagiarismSubmission plagiarismSubmission
+            SET plagiarismSubmission.plagiarismCase = NULL
+            WHERE plagiarismSubmission.id IN :plagiarismSubmissionIds
+            """)
+    void removePlagiarismSubmissionsFromCases(@Param("plagiarismSubmissionIds") Collection<Long> plagiarismSubmissionIds);
+
+    @Modifying
+    @Transactional // ok because of modifying query
+    @Query("""
+            UPDATE PlagiarismComparison plagiarismComparison
+            SET plagiarismComparison.status = :status
+            WHERE plagiarismComparison.id = :plagiarismComparisonId
+            """)
+    void updatePlagiarismComparisonStatus(@Param("plagiarismComparisonId") long plagiarismComparisonId, @Param("status") PlagiarismStatus status);
+
+    /**
+     * Denies a plagiarism comparison: removes its plagiarism submissions from their plagiarism cases, deletes each of these cases that has no
+     * plagiarism submission left and sets the status of the comparison to denied. If one of the cases has a verdict, nothing changes, because
+     * the submissions are the evidence for the verdict.
+     * <p>
+     * The cases are locked in the order of their ids before they are checked, so a verdict that is set at the same time either lands
+     * first and keeps the submissions, or waits until the comparison was denied and the empty cases deleted.
+     *
+     * @param plagiarismComparisonId  the id of the plagiarism comparison
+     * @param plagiarismSubmissionIds the ids of the plagiarism submissions of the comparison
+     * @return false if one of the cases has a verdict, true if the comparison was denied
+     */
+    @Transactional // ok because the locks must be held from the check until the comparison is denied
+    default boolean denyPlagiarismComparisonIfCasesHaveNoVerdict(long plagiarismComparisonId, Collection<Long> plagiarismSubmissionIds) {
+        List<Long> plagiarismCaseIds = findIdsByPlagiarismSubmissionIds(plagiarismSubmissionIds).stream().sorted().toList();
+        for (long plagiarismCaseId : plagiarismCaseIds) {
+            var plagiarismCase = findByIdForUpdate(plagiarismCaseId);
+            if (plagiarismCase.isPresent() && plagiarismCase.get().getVerdict() != null) {
+                return false;
+            }
+        }
+        removePlagiarismSubmissionsFromCases(plagiarismSubmissionIds);
+        plagiarismCaseIds.forEach(this::deleteIfWithoutSubmissionsAndVerdict);
+        updatePlagiarismComparisonStatus(plagiarismComparisonId, PlagiarismStatus.DENIED);
         return true;
     }
 

@@ -1,12 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { TranslateService } from '@ngx-translate/core';
-import { Observable, Subject, of } from 'rxjs';
+import { Observable, Subject, of, throwError } from 'rxjs';
 import { MockTranslateService } from 'test/helpers/mocks/service/mock-translate.service';
 import { PlagiarismStatus } from 'app/plagiarism/shared/entities/PlagiarismStatus';
 import { Exercise } from 'app/exercise/shared/entities/exercise/exercise.model';
 import { PlagiarismCasesService } from 'app/plagiarism/shared/services/plagiarism-cases.service';
-import { HttpResponse, provideHttpClient } from '@angular/common/http';
+import { HttpErrorResponse, HttpResponse, provideHttpClient } from '@angular/common/http';
 import { MockDirective } from 'ng-mocks';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
@@ -127,6 +127,15 @@ describe('Plagiarism Header Component', () => {
 
         expect(updatePlagiarismComparisonStatusStub).toHaveBeenCalledOnce();
         expect(comp.comparison()?.status).toEqual(PlagiarismStatus.CONFIRMED);
+        expect(comp.isLoading()).toBe(false);
+    });
+
+    it('should keep the status and stop loading if the status update fails', () => {
+        const previousStatus = comp.comparison()?.status;
+        vi.spyOn(plagiarismCasesService, 'updatePlagiarismComparisonStatus').mockReturnValue(throwError(() => new HttpErrorResponse({ status: 409 })));
+        comp.updatePlagiarismStatus(PlagiarismStatus.DENIED);
+
+        expect(comp.comparison()?.status).toEqual(previousStatus);
         expect(comp.isLoading()).toBe(false);
     });
 

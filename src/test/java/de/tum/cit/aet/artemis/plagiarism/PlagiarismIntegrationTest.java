@@ -189,7 +189,7 @@ class PlagiarismIntegrationTest extends AbstractSpringIntegrationIndependentTest
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "editor1", roles = "USER")
-    void testUpdatePlagiarismComparisonStatus_denied_keepsCaseWithVerdict() throws Exception {
+    void testUpdatePlagiarismComparisonStatus_deniedWithVerdict_conflictAndUnchanged() throws Exception {
         request.put("/api/plagiarism/courses/" + course.getId() + "/plagiarism-comparisons/" + plagiarismComparison1.getId() + "/status",
                 new PlagiarismComparisonStatusDTO(CONFIRMED), HttpStatus.OK);
         var plagiarismCase = plagiarismCaseRepository.findByStudentLoginAndExerciseIdWithPlagiarismSubmissions(TEST_PREFIX + "student1", textExercise.getId()).orElseThrow();
@@ -203,14 +203,42 @@ class PlagiarismIntegrationTest extends AbstractSpringIntegrationIndependentTest
         plagiarismCaseRepository.setVerdictIfAbsent(plagiarismCase.getId(), PlagiarismVerdict.POINT_DEDUCTION, null, 30, ZonedDateTime.now(), instructor);
 
         request.put("/api/plagiarism/courses/" + course.getId() + "/plagiarism-comparisons/" + plagiarismComparison1.getId() + "/status", new PlagiarismComparisonStatusDTO(DENIED),
-                HttpStatus.OK);
+                HttpStatus.CONFLICT);
 
-        var keptCase = plagiarismCaseRepository.findById(plagiarismCase.getId());
-        assertThat(keptCase).as("a case with a verdict is kept when its last comparison is denied").isPresent();
+        assertThat(plagiarismComparisonRepository.findByIdWithSubmissionsStudentsElseThrow(plagiarismComparison1.getId()).getStatus())
+                .as("the comparison is the evidence for the verdict and stays confirmed").isEqualTo(CONFIRMED);
+        var keptCase = plagiarismCaseRepository.findByStudentLoginAndExerciseIdWithPlagiarismSubmissions(TEST_PREFIX + "student1", textExercise.getId());
+        assertThat(keptCase).as("the case with the verdict is kept").isPresent();
         assertThat(keptCase.get().getVerdict()).isEqualTo(PlagiarismVerdict.POINT_DEDUCTION);
+        assertThat(keptCase.get().getPlagiarismSubmissions()).as("the case keeps the submission of the comparison").hasSize(1);
         assertThat(postRepository.findById(post.getId())).as("the notification of the student is kept").isPresent();
         assertThat(plagiarismCaseRepository.findByStudentLoginAndExerciseIdWithPlagiarismSubmissions(TEST_PREFIX + "student2", textExercise.getId()))
-                .as("the case of the other student, without a verdict, is removed").isEmpty();
+                .as("the case of the other student, without a verdict, is kept too").isPresent();
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "editor1", roles = "USER")
+    void testUpdatePlagiarismComparisonStatus_deniedWithoutCases() throws Exception {
+        request.put("/api/plagiarism/courses/" + course.getId() + "/plagiarism-comparisons/" + plagiarismComparison1.getId() + "/status", new PlagiarismComparisonStatusDTO(DENIED),
+                HttpStatus.OK);
+        // denying again finds no cases either
+        request.put("/api/plagiarism/courses/" + course.getId() + "/plagiarism-comparisons/" + plagiarismComparison1.getId() + "/status", new PlagiarismComparisonStatusDTO(DENIED),
+                HttpStatus.OK);
+
+        assertThat(plagiarismComparisonRepository.findByIdWithSubmissionsStudentsElseThrow(plagiarismComparison1.getId()).getStatus()).isEqualTo(DENIED);
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "editor1", roles = "USER")
+    void testUpdatePlagiarismComparisonStatus_deniedWithCaseOfOneSubmission_deletesTheCase() throws Exception {
+        createCaseForFirstSubmission(true);
+
+        request.put("/api/plagiarism/courses/" + course.getId() + "/plagiarism-comparisons/" + plagiarismComparison1.getId() + "/status", new PlagiarismComparisonStatusDTO(DENIED),
+                HttpStatus.OK);
+
+        assertThat(plagiarismComparisonRepository.findByIdWithSubmissionsStudentsElseThrow(plagiarismComparison1.getId()).getStatus()).isEqualTo(DENIED);
+        assertThat(plagiarismCaseRepository.findByStudentLoginAndExerciseIdWithPlagiarismSubmissions(TEST_PREFIX + "student1", textExercise.getId()))
+                .as("the case without a verdict and without submissions is deleted").isEmpty();
     }
 
     /**
