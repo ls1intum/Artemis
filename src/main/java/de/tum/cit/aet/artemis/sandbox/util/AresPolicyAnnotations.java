@@ -10,8 +10,10 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.StringJoiner;
+import java.util.function.Predicate;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.stream.Stream;
 
 import org.jspecify.annotations.Nullable;
 
@@ -56,6 +58,10 @@ final class AresPolicyAnnotations {
 
     /** A type-import-on-demand such as {@code import java.util.*;}, whose first group is the package, see {@link #wildcardImports(String)}. */
     private static final Pattern WILDCARD_IMPORT = Pattern.compile("(?<![\\p{javaJavaIdentifierPart}.])import\\s++(" + QUALIFIED_NAME + ")\\s*+\\.\\s*+\\*\\s*+;");
+
+    /** A static-import-on-demand such as {@code import static example.Markers.*;}, whose first group is the type, see {@link #staticWildcardImports(String)}. */
+    private static final Pattern STATIC_WILDCARD_IMPORT = Pattern
+            .compile("(?<![\\p{javaJavaIdentifierPart}.])import\\s++static\\s++(" + QUALIFIED_NAME + ")\\s*+\\.\\s*+\\*\\s*+;");
 
     private static final Pattern WHITESPACE = Pattern.compile("\\s++");
 
@@ -232,35 +238,49 @@ final class AresPolicyAnnotations {
     }
 
     /**
-     * Switches every Ares {@code @Policy} annotation of the source on or off. Only the {@code activated} argument changes; the policy path and every other
-     * argument are kept, so switching an annotation off and on again restores its policy and its activation. Its spelling may change: an implicit
-     * {@code value} becomes a named one, e.g. {@code @Policy(value = "custom.yaml")} for {@code @Policy("custom.yaml")}, and an explicit
-     * {@code activated = true} is left out. An annotation that already has the requested state is not touched.
+     * Switches every Ares {@code @Policy} annotation of the source on or off, see {@link #setActive(String, Predicate)}.
      *
      * @param source the content of a Java file
      * @param active whether the annotations should enforce their policy
      * @return the rewritten source
      */
     static String setActive(String source, boolean active) {
+        return setActive(source, _ -> active);
+    }
+
+    /**
+     * Switches every Ares {@code @Policy} annotation of the source on or off, as if its package declared no other type named {@code Policy}, see
+     * {@link #setActive(String, Predicate, boolean)}.
+     *
+     * @param source the content of a Java file
+     * @param active whether each annotation should enforce its policy
+     * @return the rewritten source
+     */
+    static String setActive(String source, Predicate<Annotation> active) {
         return setActive(source, active, false);
     }
 
     /**
-     * Like {@link #setActive(String, boolean)}, resolving the simple name {@code Policy} like the evaluation does, see {@link #find(String, boolean)}.
+     * Switches every Ares {@code @Policy} annotation of the source on or off. Only the {@code activated} argument changes; the policy path and every other
+     * argument are kept, so switching an annotation off and on again restores its policy and its activation. Its spelling may change: an implicit
+     * {@code value} becomes a named one, e.g. {@code @Policy(value = "custom.yaml")} for {@code @Policy("custom.yaml")}, and an explicit
+     * {@code activated = true} is left out. An annotation that already has the requested state is not touched. The simple name {@code Policy} is resolved
+     * like the evaluation resolves it, see {@link #find(String, boolean)}.
      *
      * @param source                the content of a Java file
-     * @param active                whether the annotations should enforce their policy
+     * @param active                whether each annotation should enforce its policy
      * @param packageDeclaresPolicy whether the package of the source declares a top-level type named {@code Policy} in any file of the repository
      * @return the rewritten source
      */
-    static String setActive(String source, boolean active, boolean packageDeclaresPolicy) {
+    static String setActive(String source, Predicate<Annotation> active, boolean packageDeclaresPolicy) {
         StringBuilder result = new StringBuilder(source);
         List<Annotation> annotations = find(source, packageDeclaresPolicy);
         // Replace from the end, so the offsets of the annotations before stay valid.
         for (int i = annotations.size() - 1; i >= 0; i--) {
             Annotation annotation = annotations.get(i);
-            if (annotation.isActivated() != active) {
-                String rendered = render(annotation, active);
+            boolean activate = active.test(annotation);
+            if (annotation.isActivated() != activate) {
+                String rendered = render(annotation, activate);
                 // Without its argument list, the name would run into a token that follows directly, e.g. @Policy(activated = false)class becomes
                 // @Policyclass, so a space separates them.
                 boolean runsIntoNext = annotation.end() < source.length() && Character.isJavaIdentifierPart(source.charAt(annotation.end()))
@@ -450,6 +470,23 @@ final class AresPolicyAnnotations {
      */
     static List<String> wildcardImports(String masked) {
         return WILDCARD_IMPORT.matcher(masked).results().map(imported -> WHITESPACE.matcher(imported.group(1)).replaceAll("")).toList();
+    }
+
+    /**
+     * @param masked the masked content of a Java file
+     * @return the types whose static members, member types included, its static-imports-on-demand import, without the whitespace Java allows around their
+     *         dots
+     */
+    static List<String> staticWildcardImports(String masked) {
+        return STATIC_WILDCARD_IMPORT.matcher(masked).results().map(imported -> WHITESPACE.matcher(imported.group(1)).replaceAll("")).toList();
+    }
+
+    /**
+     * @return the packages and types whose members the wildcard imports of the masked source import, sorted, each once: a static one with {@code static}
+     *         before it, e.g. {@code static example.Markers}, since it may import member types as well
+     */
+    static List<String> allWildcardImports(String masked) {
+        return Stream.concat(wildcardImports(masked).stream(), staticWildcardImports(masked).stream().map(type -> "static " + type)).distinct().sorted().toList();
     }
 
     private static int skipWhitespace(String text, int from) {

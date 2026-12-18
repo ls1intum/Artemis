@@ -29,6 +29,7 @@ import java.time.Instant;
 import java.time.ZoneOffset;
 import java.time.ZonedDateTime;
 import java.util.Collection;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -41,7 +42,6 @@ import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
-import java.util.function.Predicate;
 import java.util.function.UnaryOperator;
 import java.util.stream.Stream;
 
@@ -63,9 +63,11 @@ import org.eclipse.jgit.treewalk.TreeWalk;
 import org.eclipse.jgit.util.FS;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.core.io.ByteArrayResource;
@@ -613,6 +615,581 @@ class SandboxActivationServiceTest {
         assertThat(readPushed("test/de/example/SortingTest.java")).contains(TEST_CLASS);
         assertThat(readPushed("build.gradle")).hasValueSatisfying(content -> assertThat(content).contains("aresVersion = '2.3.0'"));
         assertThat(pushedCommitCount()).isEqualTo(3);
+    }
+
+    @Test
+    void aSwitchedOffTestMethodStaysSwitchedOffAcrossADeactivateActivateCycle() throws Exception {
+        String withSwitchedOffMethod = TEST_CLASS.replace("    @Test\n    void sorts()",
+                "    @de.tum.cit.ase.ares.api.Policy(value = \"SecurityPolicy.yaml\", activated = false)\n    @Test\n    void sorts()");
+        pushCheckoutChange(checkout -> FileUtils.writeStringToFile(checkout.resolve("test/de/example/SortingTest.java").toFile(), withSwitchedOffMethod, StandardCharsets.UTF_8));
+        ProgrammingExercise exercise = exercise(ProgrammingLanguage.JAVA);
+
+        assertThat(activationService.deactivate(exercise, user).status()).isEqualTo(SandboxStatus.INACTIVE);
+        // Deactivating switches only the class off; the method stays switched off.
+        String deactivated = withSwitchedOffMethod.replace(SecurityPolicyTestAnnotations.ACTIVE_ANNOTATION + "\nclass SortingTest",
+                SecurityPolicyTestAnnotations.INACTIVE_ANNOTATION + "\nclass SortingTest");
+        assertThat(deactivated).isNotEqualTo(withSwitchedOffMethod);
+        assertThat(readPushed("test/de/example/SortingTest.java")).contains(deactivated);
+        assertThat(activationService.activate(exercise, "2.2.1", user).status()).isEqualTo(SandboxStatus.CONFIGURED);
+
+        assertThat(readPushed("test/de/example/SortingTest.java")).contains(withSwitchedOffMethod);
+    }
+
+    @Test
+    void aTestMethodThatReplacedASwitchedOffOneOfTheSameNameIsNotSwitchedOffByItsRestoration() throws Exception {
+        String withSwitchedOffMethod = TEST_CLASS.replace("    @Test\n    void sorts()",
+                "    @de.tum.cit.ase.ares.api.Policy(value = \"SecurityPolicy.yaml\", activated = false)\n    @Test\n    void sorts()");
+        pushCheckoutChange(checkout -> FileUtils.writeStringToFile(checkout.resolve("test/de/example/SortingTest.java").toFile(), withSwitchedOffMethod, StandardCharsets.UTF_8));
+        ProgrammingExercise exercise = exercise(ProgrammingLanguage.JAVA);
+        activationService.deactivate(exercise, user);
+        // While the sandbox is inactive, another test method of the same name with other parameters replaces the switched-off one.
+        pushCheckoutChange(checkout -> {
+            Path testFile = checkout.resolve("test/de/example/SortingTest.java");
+            FileUtils.writeStringToFile(testFile.toFile(), Files.readString(testFile).replace("void sorts()", "void sorts(org.junit.jupiter.api.TestInfo info)"),
+                    StandardCharsets.UTF_8);
+        });
+
+        activationService.activate(exercise, "2.2.1", user);
+
+        // The new method is another test, so its annotation follows the class instead of taking over the state of the removed one.
+        assertThat(readPushed("test/de/example/SortingTest.java")).hasValueSatisfying(content -> assertThat(content)
+                .contains("@de.tum.cit.ase.ares.api.Policy(value = \"SecurityPolicy.yaml\")\n    @Test\n    void sorts(org.junit.jupiter.api.TestInfo info)"));
+    }
+
+    @Test
+    void aTestMethodWhoseParameterTypeIsOfAnotherPackageDoesNotTakeOverTheStateOfTheReplacedOne() throws Exception {
+        String withSwitchedOffMethod = TEST_CLASS.replace("    @Test\n    void sorts()",
+                "    @de.tum.cit.ase.ares.api.Policy(value = \"SecurityPolicy.yaml\", activated = false)\n    @Test\n    void sorts(java.util.Date date)");
+        pushCheckoutChange(checkout -> FileUtils.writeStringToFile(checkout.resolve("test/de/example/SortingTest.java").toFile(), withSwitchedOffMethod, StandardCharsets.UTF_8));
+        ProgrammingExercise exercise = exercise(ProgrammingLanguage.JAVA);
+        activationService.deactivate(exercise, user);
+        // While the sandbox is inactive, a method with a parameter of another type of the same simple name replaces the switched-off one.
+        pushCheckoutChange(checkout -> {
+            Path testFile = checkout.resolve("test/de/example/SortingTest.java");
+            FileUtils.writeStringToFile(testFile.toFile(), Files.readString(testFile).replace("void sorts(java.util.Date date)", "void sorts(java.sql.Date date)"),
+                    StandardCharsets.UTF_8);
+        });
+
+        activationService.activate(exercise, "2.2.1", user);
+
+        assertThat(readPushed("test/de/example/SortingTest.java")).hasValueSatisfying(
+                content -> assertThat(content).contains("@de.tum.cit.ase.ares.api.Policy(value = \"SecurityPolicy.yaml\")\n    @Test\n    void sorts(java.sql.Date date)"));
+    }
+
+    @Test
+    void aTestMethodWhoseParameterTypeAnotherWildcardImportProvidesDoesNotTakeOverTheStateOfTheReplacedOne() throws Exception {
+        String withSwitchedOffMethod = TEST_CLASS.replace("package de.example;\n", "package de.example;\n\nimport java.util.*;\n").replace("    @Test\n    void sorts()",
+                "    @de.tum.cit.ase.ares.api.Policy(value = \"SecurityPolicy.yaml\", activated = false)\n    @Test\n    void sorts(Date date)");
+        assertThat(withSwitchedOffMethod).contains("import java.util.*;");
+        pushCheckoutChange(checkout -> FileUtils.writeStringToFile(checkout.resolve("test/de/example/SortingTest.java").toFile(), withSwitchedOffMethod, StandardCharsets.UTF_8));
+        ProgrammingExercise exercise = exercise(ProgrammingLanguage.JAVA);
+        activationService.deactivate(exercise, user);
+        // While the sandbox is inactive, another wildcard import makes the same text name a type of another package, so another method replaces the
+        // switched-off one.
+        pushCheckoutChange(checkout -> {
+            Path testFile = checkout.resolve("test/de/example/SortingTest.java");
+            FileUtils.writeStringToFile(testFile.toFile(), Files.readString(testFile).replace("import java.util.*;", "import java.sql.*;"), StandardCharsets.UTF_8);
+        });
+
+        activationService.activate(exercise, "2.2.1", user);
+
+        assertThat(readPushed("test/de/example/SortingTest.java")).hasValueSatisfying(
+                content -> assertThat(content).contains("@de.tum.cit.ase.ares.api.Policy(value = \"SecurityPolicy.yaml\")\n    @Test\n    void sorts(Date date)"));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = { "String", "Date" })
+    void aSwitchedOffTestMethodStaysSwitchedOffIfItsParameterTypeIsQualifiedUnderAWildcardImport(String simpleName) throws Exception {
+        String qualifiedName = "String".equals(simpleName) ? "java.lang.String" : "java.util.Date";
+        String withSwitchedOffMethod = TEST_CLASS.replace("package de.example;\n", "package de.example;\n\nimport java.util.*;\n").replace("    @Test\n    void sorts()",
+                "    @de.tum.cit.ase.ares.api.Policy(value = \"SecurityPolicy.yaml\", activated = false)\n    @Test\n    void sorts(" + simpleName + " value)");
+        pushCheckoutChange(checkout -> FileUtils.writeStringToFile(checkout.resolve("test/de/example/SortingTest.java").toFile(), withSwitchedOffMethod, StandardCharsets.UTF_8));
+        ProgrammingExercise exercise = exercise(ProgrammingLanguage.JAVA);
+        activationService.deactivate(exercise, user);
+        // While the sandbox is inactive, the parameter type of the same method is written with the package the wildcard import or java.lang provides it from.
+        pushCheckoutChange(checkout -> {
+            Path testFile = checkout.resolve("test/de/example/SortingTest.java");
+            FileUtils.writeStringToFile(testFile.toFile(), Files.readString(testFile).replace("void sorts(" + simpleName + " value)", "void sorts(" + qualifiedName + " value)"),
+                    StandardCharsets.UTF_8);
+        });
+
+        activationService.activate(exercise, "2.2.1", user);
+
+        assertThat(readPushed("test/de/example/SortingTest.java")).hasValueSatisfying(content -> assertThat(content)
+                .contains("@de.tum.cit.ase.ares.api.Policy(value = \"SecurityPolicy.yaml\", activated = false)\n    @Test\n    void sorts(" + qualifiedName + " value)"));
+    }
+
+    @ParameterizedTest
+    @CsvSource({ "Date, package", "Date, member", "Date, privateMember", "String, package", "String, member", "String, privateMember" })
+    void aTestMethodWhoseParameterTypeARepositoryTypeShadowedDoesNotTakeOverTheStateOfTheReplacedOne(String simpleName, String shadowingType) throws Exception {
+        String qualifiedName = "String".equals(simpleName) ? "java.lang.String" : "java.util.Date";
+        // Date comes from a wildcard import, String from java.lang without any.
+        String imports = "Date".equals(simpleName) ? "import java.util.*;\n" : "";
+        String withSwitchedOffMethod = TEST_CLASS.replace("package de.example;\n", "package de.example;\n\n" + imports).replace("    @Test\n    void sorts()",
+                "    @de.tum.cit.ase.ares.api.Policy(value = \"SecurityPolicy.yaml\", activated = false)\n    @Test\n    void sorts(" + simpleName + " value)");
+        // A type of the package or a member type of the class, also a private one, shadows the type of the JDK, so sorts takes a type of the repository.
+        String memberType = switch (shadowingType) {
+            case "member" -> "    static class " + simpleName + " {\n    }\n";
+            case "privateMember" -> "    private static class " + simpleName + " {\n    }\n";
+            default -> "";
+        };
+        String shadowed = withSwitchedOffMethod.replace("class SortingTest {\n", "class SortingTest {\n\n" + memberType);
+        pushCheckoutChange(checkout -> {
+            FileUtils.writeStringToFile(checkout.resolve("test/de/example/SortingTest.java").toFile(), shadowed, StandardCharsets.UTF_8);
+            if ("package".equals(shadowingType)) {
+                FileUtils.writeStringToFile(checkout.resolve("test/de/example/" + simpleName + ".java").toFile(), "package de.example;\n\nclass " + simpleName + " {\n}\n",
+                        StandardCharsets.UTF_8);
+            }
+        });
+        ProgrammingExercise exercise = exercise(ProgrammingLanguage.JAVA);
+        activationService.deactivate(exercise, user);
+        // While the sandbox is inactive, a method that takes the type of the JDK replaces the switched-off one.
+        pushCheckoutChange(checkout -> {
+            Path testFile = checkout.resolve("test/de/example/SortingTest.java");
+            FileUtils.writeStringToFile(testFile.toFile(), Files.readString(testFile).replace("void sorts(" + simpleName + " value)", "void sorts(" + qualifiedName + " value)"),
+                    StandardCharsets.UTF_8);
+        });
+
+        activationService.activate(exercise, "2.2.1", user);
+
+        assertThat(readPushed("test/de/example/SortingTest.java")).hasValueSatisfying(content -> assertThat(content)
+                .contains("@de.tum.cit.ase.ares.api.Policy(value = \"SecurityPolicy.yaml\")\n    @Test\n    void sorts(" + qualifiedName + " value)"));
+    }
+
+    @Test
+    void aSwitchedOffTestMethodStaysSwitchedOffIfItsParameterTypeOfThePackageIsQualified() throws Exception {
+        String withSwitchedOffMethod = TEST_CLASS.replace("    @Test\n    void sorts()",
+                "    @de.tum.cit.ase.ares.api.Policy(value = \"SecurityPolicy.yaml\", activated = false)\n    @Test\n    void sorts(Payload value)");
+        pushCheckoutChange(checkout -> {
+            FileUtils.writeStringToFile(checkout.resolve("test/de/example/SortingTest.java").toFile(), withSwitchedOffMethod, StandardCharsets.UTF_8);
+            FileUtils.writeStringToFile(checkout.resolve("test/de/example/Payload.java").toFile(), "package de.example;\n\nclass Payload {\n}\n", StandardCharsets.UTF_8);
+        });
+        ProgrammingExercise exercise = exercise(ProgrammingLanguage.JAVA);
+        activationService.deactivate(exercise, user);
+        // While the sandbox is inactive, the type of the package is written with its package.
+        replaceInSortingTest("void sorts(Payload value)", "void sorts(de.example.Payload value)");
+
+        activationService.activate(exercise, "2.2.1", user);
+
+        assertThat(readPushed("test/de/example/SortingTest.java")).hasValueSatisfying(content -> assertThat(content)
+                .contains("@de.tum.cit.ase.ares.api.Policy(value = \"SecurityPolicy.yaml\", activated = false)\n    @Test\n    void sorts(de.example.Payload value)"));
+    }
+
+    @Test
+    void aTestMethodWhoseImportedParameterTypeAnInheritedMemberTypeShadowedDoesNotTakeOverTheStateOfTheReplacedOne() throws Exception {
+        // The superclass declares a member type Date, which shadows the import of java.util.Date, so sorts(Date) takes a Base.Date.
+        String withSwitchedOffMethod = TEST_CLASS.replace("package de.example;\n", "package de.example;\n\nimport java.util.Date;\n")
+                .replace("class SortingTest {", "class SortingTest extends Base {").replace("    @Test\n    void sorts()",
+                        "    @de.tum.cit.ase.ares.api.Policy(value = \"SecurityPolicy.yaml\", activated = false)\n    @Test\n    void sorts(Date value)");
+        pushCheckoutChange(checkout -> {
+            FileUtils.writeStringToFile(checkout.resolve("test/de/example/SortingTest.java").toFile(), withSwitchedOffMethod, StandardCharsets.UTF_8);
+            FileUtils.writeStringToFile(checkout.resolve("test/de/example/Base.java").toFile(), "package de.example;\n\nclass Base {\n\n    public static class Date {\n    }\n}\n",
+                    StandardCharsets.UTF_8);
+        });
+        ProgrammingExercise exercise = exercise(ProgrammingLanguage.JAVA);
+        activationService.deactivate(exercise, user);
+        // While the sandbox is inactive, a method that takes the actual java.util.Date replaces the switched-off one.
+        replaceInSortingTest("void sorts(Date value)", "void sorts(java.util.Date value)");
+
+        activationService.activate(exercise, "2.2.1", user);
+
+        assertThat(readPushed("test/de/example/SortingTest.java")).hasValueSatisfying(
+                content -> assertThat(content).contains("@de.tum.cit.ase.ares.api.Policy(value = \"SecurityPolicy.yaml\")\n    @Test\n    void sorts(java.util.Date value)"));
+    }
+
+    @Test
+    void aTestMethodWhoseParameterTypeAnotherStaticWildcardImportProvidesDoesNotTakeOverTheStateOfTheReplacedOne() throws Exception {
+        String withSwitchedOffMethod = TEST_CLASS.replace("package de.example;\n", "package de.example;\n\nimport static helpers.First.*;\n").replace("    @Test\n    void sorts()",
+                "    @de.tum.cit.ase.ares.api.Policy(value = \"SecurityPolicy.yaml\", activated = false)\n    @Test\n    void sorts(Value value)");
+        pushCheckoutChange(checkout -> {
+            FileUtils.writeStringToFile(checkout.resolve("test/de/example/SortingTest.java").toFile(), withSwitchedOffMethod, StandardCharsets.UTF_8);
+            for (String helper : List.of("First", "Second")) {
+                FileUtils.writeStringToFile(checkout.resolve("test/helpers/" + helper + ".java").toFile(),
+                        "package helpers;\n\npublic class " + helper + " {\n\n    public static class Value {\n    }\n}\n", StandardCharsets.UTF_8);
+            }
+        });
+        ProgrammingExercise exercise = exercise(ProgrammingLanguage.JAVA);
+        activationService.deactivate(exercise, user);
+        // While the sandbox is inactive, another static wildcard import makes Value name another member type, so another method replaces the switched-off one.
+        replaceInSortingTest("import static helpers.First.*;", "import static helpers.Second.*;");
+
+        activationService.activate(exercise, "2.2.1", user);
+
+        assertThat(readPushed("test/de/example/SortingTest.java")).hasValueSatisfying(
+                content -> assertThat(content).contains("@de.tum.cit.ase.ares.api.Policy(value = \"SecurityPolicy.yaml\")\n    @Test\n    void sorts(Value value)"));
+    }
+
+    @Test
+    void aTestMethodWhoseParameterTypeIsAMemberTypeOfAnotherSuperclassDoesNotTakeOverTheStateOfTheReplacedOne() throws Exception {
+        String withSwitchedOffMethod = TEST_CLASS.replace("class SortingTest {", "class SortingTest extends First {").replace("    @Test\n    void sorts()",
+                "    @de.tum.cit.ase.ares.api.Policy(value = \"SecurityPolicy.yaml\", activated = false)\n    @Test\n    void sorts(Value value)");
+        pushCheckoutChange(checkout -> {
+            FileUtils.writeStringToFile(checkout.resolve("test/de/example/SortingTest.java").toFile(), withSwitchedOffMethod, StandardCharsets.UTF_8);
+            for (String superclass : List.of("First", "Second")) {
+                FileUtils.writeStringToFile(checkout.resolve("test/de/example/" + superclass + ".java").toFile(),
+                        "package de.example;\n\nclass " + superclass + " {\n\n    public static class Value {\n    }\n}\n", StandardCharsets.UTF_8);
+            }
+        });
+        ProgrammingExercise exercise = exercise(ProgrammingLanguage.JAVA);
+        activationService.deactivate(exercise, user);
+        // While the sandbox is inactive, the class extends another superclass, so Value names the member type of Second: another method.
+        replaceInSortingTest("class SortingTest extends First {", "class SortingTest extends Second {");
+
+        activationService.activate(exercise, "2.2.1", user);
+
+        assertThat(readPushed("test/de/example/SortingTest.java")).hasValueSatisfying(
+                content -> assertThat(content).contains("@de.tum.cit.ase.ares.api.Policy(value = \"SecurityPolicy.yaml\")\n    @Test\n    void sorts(Value value)"));
+    }
+
+    @Test
+    void aTestMethodWhoseParameterTypeIsAMemberTypeOfAnotherSuperclassHidingOneOfTheirSuperclassDoesNotTakeOverTheStateOfTheReplacedOne() throws Exception {
+        // Root, First and Second each declare a member type Value; the ones of First and Second hide the one of Root.
+        assertRestoration("class SortingTest extends First {", "void sorts(Value value)", "class SortingTest extends First {", "class SortingTest extends Second {", false,
+                Map.of("Root", "class Root {\n\n    public static class Value {\n    }\n}\n", "First", "class First extends Root {\n\n    public static class Value {\n    }\n}\n",
+                        "Second", "class Second extends Root {\n\n    public static class Value {\n    }\n}\n"));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = { "class SortingTest<T extends Number> {", "class SortingTest<U extends Number, T extends U> {" })
+    void aTestMethodWhoseTypeVariableGotAnotherBoundDoesNotTakeOverTheStateOfTheReplacedOne(String classHeader) throws Exception {
+        // Also a bound of another type variable, which the type variable of the method takes as its own bound.
+        assertRestoration(classHeader, "void sorts(T value)", "extends Number", "extends CharSequence", false, Map.of());
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = { false, true })
+    void aSwitchedOffTestMethodStaysSwitchedOffIfItsMemberTypeParameterIsQualified(boolean shadowsAnImport) throws Exception {
+        // A member type of the superclass, also one that shadows the import of java.util.Date, written with the class that declares it.
+        String imports = shadowsAnImport ? "import java.util.Date;\n" : "";
+        assertRestoration(imports + "class SortingTest extends Base {", "void sorts(Date value)", "sorts(Date value)", "sorts(Base.Date value)", true,
+                Map.of("Base", "class Base {\n\n    public static class Date {\n    }\n}\n"));
+    }
+
+    @Test
+    void aSwitchedOffTestMethodStaysSwitchedOffIfTheBoundOfItsTypeVariableIsAMemberTypeThatShadowsAnImportAndIsQualified() throws Exception {
+        // The bound Date of T is the member type of the superclass, which shadows the import of java.util.Date, so sorts takes a Base.Date either way.
+        assertRestoration("import java.util.Date;\nclass SortingTest extends Base {", "<T extends Date> void sorts(T value)", "<T extends Date> void sorts(T value)",
+                "void sorts(Base.Date value)", true, Map.of("Base", "class Base {\n\n    public static class Date {\n    }\n}\n"));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = { "First.Value", "de.example.First.Value" })
+    void aSwitchedOffTestMethodStaysSwitchedOffIfItsInheritedMemberTypeIsQualifiedWithTheSubclass(String qualified) throws Exception {
+        // First inherits the member type Value of Root, so First.Value, also written with its package, and Value all name Root.Value.
+        assertRestoration("class SortingTest extends First {", "void sorts(Value value)", "sorts(Value value)", "sorts(" + qualified + " value)", true,
+                Map.of("Root", "class Root {\n\n    public static class Value {\n    }\n}\n", "First", "class First extends Root {\n}\n"));
+    }
+
+    @Test
+    void aSwitchedOffTestMethodStaysSwitchedOffIfItsParameterTypeOfJavaLangIsQualifiedUnderAStaticWildcardImport() throws Exception {
+        // The static import of Math imports no type String, so String is the one of java.lang either way.
+        assertRestoration("import static java.lang.Math.*;\nclass SortingTest {", "void sorts(String value)", "sorts(String value)", "sorts(java.lang.String value)", true,
+                Map.of());
+    }
+
+    @Test
+    void aTestMethodWhoseNestedTypeOfAShadowedImportBecameItsOuterTypeDoesNotTakeOverTheStateOfTheReplacedOne() throws Exception {
+        // The member type Outer of the superclass shadows the import of a.Outer, so sorts(Outer.Inner) and sorts(Outer) take different types of Base.
+        assertRestoration("import a.Outer;\nclass SortingTest extends Base {", "void sorts(Outer.Inner value)", "sorts(Outer.Inner value)", "sorts(Outer value)", false,
+                Map.of("Base", "class Base {\n\n    public static class Outer {\n\n        public static class Inner {\n        }\n    }\n}\n"));
+    }
+
+    @Test
+    void aTestMethodWhoseImportedBoundOfAClassTypeVariableChangedDoesNotTakeOverTheStateOfTheReplacedOne() throws Exception {
+        // The method declares a type variable Date, which does not shadow the import that the bound of the class type variable T names.
+        assertRestoration("import java.util.Date;\nclass SortingTest<T extends Date> {", "<Date> void sorts(T value)", "import java.util.Date;", "import java.sql.Date;", false,
+                Map.of());
+    }
+
+    @Test
+    void aTestMethodWhoseStaticallyImportedMemberTypeIsInheritedFromAnotherTypeDoesNotTakeOverTheStateOfTheReplacedOne() throws Exception {
+        // The static import of Imports provides the member type Value it inherits, first from First, then from Second.
+        assertRestoration("import static de.example.Imports.*;\nclass SortingTest {", "void sorts(Value value)", "SortingTest {", "SortingTest {", false,
+                Map.of("Imports", "public class Imports extends First {\n}\n", "First", "public class First {\n\n    public static class Value {\n    }\n}\n", "Second",
+                        "public class Second {\n\n    public static class Value {\n    }\n}\n"),
+                checkout -> {
+                    Path imports = checkout.resolve("test/de/example/Imports.java");
+                    FileUtils.writeStringToFile(imports.toFile(), Files.readString(imports).replace("extends First", "extends Second"), StandardCharsets.UTF_8);
+                });
+    }
+
+    @Test
+    void aSwitchedOffTestMethodStaysSwitchedOffIfTheImportedBoundOfAClassTypeVariableIsQualifiedThoughTheClassInheritsAMemberTypeOfItsName() throws Exception {
+        // The header of the class has no member type in scope (JLS 6.3), so T erases to java.util.Date, not to the Date that Base declares.
+        assertRestoration("import java.util.Date;\nclass SortingTest<T extends Date> extends Base {", "void sorts(T value)", "sorts(T value)", "sorts(java.util.Date value)", true,
+                Map.of("Base", "public class Base {\n\n    public static class Date {\n    }\n}\n"));
+    }
+
+    @Test
+    void aSwitchedOffTestMethodStaysSwitchedOffIfTheBoundOfAClassTypeVariableOfItsPackageIsQualifiedThoughTheClassInheritsAMemberTypeOfItsName() throws Exception {
+        // Payload of the header is the type of the package, also though the body has the member type Payload of Base in scope.
+        assertRestoration("class SortingTest<T extends Payload> extends Base {", "void sorts(T value)", "sorts(T value)", "sorts(de.example.Payload value)", true,
+                Map.of("Base", "public class Base {\n\n    public static class Payload {\n    }\n}\n", "Payload", "public class Payload {\n}\n"));
+    }
+
+    @Test
+    void aSwitchedOffTestMethodStaysSwitchedOffIfItsStaticallyImportedMemberTypeOfTheJdkThatHidesAnInheritedOneIsQualified() throws Exception {
+        // DateFormat.Field hides Format.Field, which DateFormat would otherwise inherit (JLS 8.5).
+        assertRestoration("import static java.text.DateFormat.*;\nclass SortingTest {", "void sorts(Field value)", "Field value", "java.text.DateFormat.Field value", true,
+                Map.of());
+    }
+
+    @Test
+    void aTestMethodWhoseQualifiedMemberTypeAHelperOfUnknownMemberTypesInheritsFromAnotherTypeDoesNotTakeOverTheStateOfTheReplacedOne() throws Exception {
+        // Imports also implements a type of a library, so its member types are unknown; Imports.Value is First.Value, then Second.Value.
+        assertRestoration("class SortingTest {", "void sorts(Imports.Value value)", "SortingTest {", "SortingTest {", false,
+                Map.of("Imports", "public class Imports extends First implements example.library.Marker {\n}\n", "First",
+                        "public class First {\n\n    public static class Value {\n    }\n}\n", "Second", "public class Second {\n\n    public static class Value {\n    }\n}\n"),
+                checkout -> {
+                    Path imports = checkout.resolve("test/de/example/Imports.java");
+                    FileUtils.writeStringToFile(imports.toFile(), Files.readString(imports).replace("extends First", "extends Second"), StandardCharsets.UTF_8);
+                });
+    }
+
+    @Test
+    @Timeout(60)
+    void restoresTheStateOfATestMethodWhoseQualifiedMemberTypeAHelperReachesThroughManySharedInterfacesInLinearTime() throws Exception {
+        // Each layer has two interfaces that both extend the two below, so Imports reaches the bottom through 2^30 paths; the bottom one extends a type of
+        // a library, so the member types of Imports are unknown and the key describes its supertypes, each once.
+        Map<String, String> layers = new HashMap<>();
+        layers.put("Layer0A", "public interface Layer0A extends example.library.Marker {\n\n    class Value {\n    }\n}\n");
+        layers.put("Layer0B", "public interface Layer0B {\n}\n");
+        for (int layer = 1; layer <= 30; layer++) {
+            for (String side : List.of("A", "B")) {
+                layers.put("Layer" + layer + side, "public interface Layer" + layer + side + " extends Layer" + (layer - 1) + "A, Layer" + (layer - 1) + "B {\n}\n");
+            }
+        }
+        layers.put("Imports", "public class Imports implements Layer30A, Layer30B {\n}\n");
+
+        assertRestoration("class SortingTest {", "void sorts(Imports.Value value)", "SortingTest {", "SortingTest {", true, layers);
+    }
+
+    @Test
+    void aTestMethodWhoseSimpleMemberTypeTheClassInheritsFromAnotherSuperclassOfUnknownMemberTypesDoesNotTakeOverTheStateOfTheReplacedOne() throws Exception {
+        // SortingTest also implements a type of a library, so its member types are unknown; Value is First.Value, then Second.Value.
+        assertRestoration("class SortingTest extends First implements example.library.Marker {", "void sorts(Value value)", "extends First", "extends Second", false, Map.of(
+                "First", "public class First {\n\n    public static class Value {\n    }\n}\n", "Second", "public class Second {\n\n    public static class Value {\n    }\n}\n"));
+    }
+
+    @Test
+    void aTestMethodWhosePackageLikeFirstNameIsAMemberTypeOfAnotherSuperclassOfUnknownMemberTypesDoesNotTakeOverTheStateOfTheReplacedOne() throws Exception {
+        // a in a.Inner names a member type in scope rather than a package; SortingTest also implements a type of a library, so which one is unknown: First.a,
+        // then Second.a.
+        String memberTypes = "{\n\n    public static class a {\n\n        public static class Inner {\n        }\n    }\n}\n";
+        assertRestoration("class SortingTest extends First implements example.library.Marker {", "void sorts(a.Inner value)", "extends First", "extends Second", false,
+                Map.of("First", "public class First " + memberTypes, "Second", "public class Second " + memberTypes));
+    }
+
+    @Test
+    void aTestMethodWhoseParameterTypeBecomesAMemberTypeOfItsClassOfUnknownSupertypesDoesNotTakeOverTheStateOfTheReplacedOne() throws Exception {
+        // Value is First.Value until SortingTest declares its own Value, which hides any other, also though a type of a library makes the others unknown.
+        assertRestoration("class SortingTest extends First implements example.library.Marker {", "void sorts(Value value)",
+                "SortingTest extends First implements example.library.Marker {",
+                "SortingTest extends First implements example.library.Marker {\n\n    public static class Value {\n    }\n", false,
+                Map.of("First", "public class First {\n\n    public static class Value {\n    }\n}\n"));
+    }
+
+    @Test
+    void aSwitchedOffTestMethodStaysSwitchedOffIfItsTypeOfJavaLangIsQualifiedThoughAStaticImportOfANestedTypeOfTheJdkProvidesOtherTypes() throws Exception {
+        // Map.Entry is a member type of the JDK, whose member types are known, so String still names java.lang.String.
+        assertRestoration("import static java.util.Map.Entry.*;\nclass SortingTest {", "void sorts(String value)", "String value", "java.lang.String value", true, Map.of());
+    }
+
+    @Test
+    void aSwitchedOffTestMethodStaysSwitchedOffIfItsTypeOfJavaLangIsQualifiedThoughAStaticImportProvidesTheTypesOfAHelperWithASupertypeOfTheJdk() throws Exception {
+        // Imports extends a type of the JDK, whose member types are known; none of them is called String.
+        assertRestoration("import static de.example.Imports.*;\nclass SortingTest {", "void sorts(String value)", "String value", "java.lang.String value", true,
+                Map.of("Imports", "public class Imports extends java.util.ArrayList<String> {\n}\n"));
+    }
+
+    @Test
+    void aTestMethodWhoseStaticallyImportedTypeAHelperOfUnknownMemberTypesInheritsFromAnotherTypeDoesNotTakeOverTheStateOfTheReplacedOne() throws Exception {
+        // Imports also implements a type of a library, so Value is unknown; its supertypes are part of the key, so another superclass gives another key.
+        assertRestoration("import static de.example.Imports.*;\nclass SortingTest {", "void sorts(Value value)", "SortingTest {", "SortingTest {", false,
+                Map.of("Imports", "public class Imports extends First implements example.library.Marker {\n}\n", "First",
+                        "public class First {\n\n    public static class Value {\n    }\n}\n", "Second", "public class Second {\n\n    public static class Value {\n    }\n}\n"),
+                checkout -> {
+                    Path imports = checkout.resolve("test/de/example/Imports.java");
+                    FileUtils.writeStringToFile(imports.toFile(), Files.readString(imports).replace("extends First", "extends Second"), StandardCharsets.UTF_8);
+                });
+    }
+
+    @Test
+    void aTestMethodWhoseInheritedMemberTypeBecomesPrivateInASupertypeOfUnknownSiblingsDoesNotTakeOverTheStateOfTheReplacedOne() throws Exception {
+        // Date is First.Date while it is public, and java.util.Date once it is private; a type of a library keeps the member types of SortingTest unknown.
+        assertRestoration("import java.util.Date;\nclass SortingTest extends First implements example.library.Marker {", "void sorts(Date value)", "SortingTest", "SortingTest",
+                false, Map.of("First", "public class First {\n\n    public static class Date {\n    }\n}\n"), checkout -> {
+                    Path first = checkout.resolve("test/de/example/First.java");
+                    FileUtils.writeStringToFile(first.toFile(), Files.readString(first).replace("public static class Date", "private static class Date"), StandardCharsets.UTF_8);
+                });
+    }
+
+    @Test
+    void aSwitchedOffTestMethodStaysSwitchedOffIfAMemberTypeOfTheJdkThatItsImportReachesIsQualified() throws Exception {
+        assertRestoration("import java.util.Map;\nclass SortingTest {", "void sorts(Map.Entry<?, ?> value)", "Map.Entry<?, ?> value", "java.util.Map.Entry<?, ?> value", true,
+                Map.of());
+    }
+
+    @Test
+    void aTestMethodWhoseStaticallyImportedTypeAKnownProviderInheritsFromAnotherTypeDoesNotTakeOverTheStateOfTheReplacedOneBesideAnUnknownProvider() throws Exception {
+        // Imports provides First.Value, then Second.Value; the static import of a library leaves Value open, but the key still depends on the supertypes of Imports.
+        assertRestoration("import static de.example.Imports.*;\nimport static example.library.Tools.*;\nclass SortingTest {", "void sorts(Value value)", "SortingTest {",
+                "SortingTest {", false, Map.of("Imports", "public class Imports extends First {\n}\n", "First",
+                        "public class First {\n\n    public static class Value {\n    }\n}\n", "Second", "public class Second {\n\n    public static class Value {\n    }\n}\n"),
+                checkout -> {
+                    Path imports = checkout.resolve("test/de/example/Imports.java");
+                    FileUtils.writeStringToFile(imports.toFile(), Files.readString(imports).replace("extends First", "extends Second"), StandardCharsets.UTF_8);
+                });
+    }
+
+    @Test
+    void aSwitchedOffTestMethodStaysSwitchedOffIfItsOwnMemberTypeIsQualifiedWithTheClassOfUnknownSupertypes() throws Exception {
+        // Value is the member type of SortingTest, also where a type of a library makes the member types of its supertypes unknown.
+        assertRestoration("class SortingTest implements example.library.Marker { public static class Value { }", "void sorts(Value value)", "sorts(Value value)",
+                "sorts(SortingTest.Value value)", true, Map.of());
+    }
+
+    @Test
+    void aSwitchedOffTestMethodStaysSwitchedOffIfItsParameterTypeThatAStaticImportDoesNotProvideIsQualified() throws Exception {
+        // A static import provides no inner class (JLS 7.5.4), so String still names java.lang.String, also after Imports declares an inner class String.
+        assertRestoration("import static de.example.Imports.*;\nclass SortingTest {", "void sorts(String value)", "String value", "java.lang.String value", true,
+                Map.of("Imports", "public class Imports {\n\n    public class String {\n    }\n}\n"));
+    }
+
+    @Test
+    void aSwitchedOffTestMethodStaysSwitchedOffIfItsStaticallyImportedInheritedMemberTypeOfTheJdkIsQualified() throws Exception {
+        // HashMap inherits SimpleEntry of AbstractMap, which the static import provides.
+        assertRestoration("import static java.util.HashMap.*;\nclass SortingTest {", "void sorts(SimpleEntry<String, String> value)", "SimpleEntry<String, String> value",
+                "java.util.AbstractMap.SimpleEntry<String, String> value", true, Map.of());
+    }
+
+    /**
+     * Switches off the policy of a test method, deactivates the sandbox, changes the test class and activates it again.
+     *
+     * @param classHeader  what replaces the header of the class SortingTest, after the imports it starts with, if any
+     * @param method       the declaration of the switched-off method after its annotations, e.g. {@code void sorts(Date value)}
+     * @param keepsState   whether the method after the change is the same method, which stays switched off
+     * @param otherClasses further classes of the package by their names, without the package declaration
+     */
+    private void assertRestoration(String classHeader, String method, String text, String replacement, boolean keepsState, Map<String, String> otherClasses) throws Exception {
+        assertRestoration(classHeader, method, text, replacement, keepsState, otherClasses, _ -> {
+        });
+    }
+
+    /**
+     * Like {@link #assertRestoration(String, String, String, String, boolean, Map)}, with a further change of the repository while the sandbox is inactive.
+     */
+    private void assertRestoration(String classHeader, String method, String text, String replacement, boolean keepsState, Map<String, String> otherClasses,
+            CheckoutChange furtherChange) throws Exception {
+        int header = classHeader.lastIndexOf('\n') + 1;
+        String withSwitchedOffMethod = TEST_CLASS.replace("package de.example;\n", "package de.example;\n\n" + classHeader.substring(0, header))
+                .replace("class SortingTest {", classHeader.substring(header))
+                .replace("    @Test\n    void sorts()", "    @de.tum.cit.ase.ares.api.Policy(value = \"SecurityPolicy.yaml\", activated = false)\n    @Test\n    " + method);
+        pushCheckoutChange(checkout -> {
+            FileUtils.writeStringToFile(checkout.resolve("test/de/example/SortingTest.java").toFile(), withSwitchedOffMethod, StandardCharsets.UTF_8);
+            for (Map.Entry<String, String> other : otherClasses.entrySet()) {
+                FileUtils.writeStringToFile(checkout.resolve("test/de/example/" + other.getKey() + ".java").toFile(), "package de.example;\n\n" + other.getValue(),
+                        StandardCharsets.UTF_8);
+            }
+        });
+        ProgrammingExercise exercise = exercise(ProgrammingLanguage.JAVA);
+        activationService.deactivate(exercise, user);
+        replaceInSortingTest(text, replacement);
+        pushCheckoutChange(furtherChange);
+
+        activationService.activate(exercise, "2.2.1", user);
+
+        String annotation = keepsState ? "@de.tum.cit.ase.ares.api.Policy(value = \"SecurityPolicy.yaml\", activated = false)"
+                : "@de.tum.cit.ase.ares.api.Policy(value = \"SecurityPolicy.yaml\")";
+        String changedMethod = method.contains(text) ? method.replace(text, replacement) : method;
+        assertThat(readPushed("test/de/example/SortingTest.java")).hasValueSatisfying(content -> assertThat(content).contains(annotation + "\n    @Test\n    " + changedMethod));
+    }
+
+    private void replaceInSortingTest(String text, String replacement) throws Exception {
+        pushCheckoutChange(checkout -> {
+            Path testFile = checkout.resolve("test/de/example/SortingTest.java");
+            String content = Files.readString(testFile);
+            assertThat(content).contains(text);
+            FileUtils.writeStringToFile(testFile.toFile(), content.replace(text, replacement), StandardCharsets.UTF_8);
+        });
+    }
+
+    @Test
+    void aSwitchedOffTestMethodStaysSwitchedOffIfItsParameterTypeIsWrittenDifferently() throws Exception {
+        String withSwitchedOffMethod = TEST_CLASS.replace("    @Test\n    void sorts()",
+                "    @de.tum.cit.ase.ares.api.Policy(value = \"SecurityPolicy.yaml\", activated = false)\n    @org.junit.jupiter.params.ParameterizedTest\n"
+                        + "    @org.junit.jupiter.params.provider.ValueSource(strings = \"a\")\n    void sorts(String value)");
+        pushCheckoutChange(checkout -> FileUtils.writeStringToFile(checkout.resolve("test/de/example/SortingTest.java").toFile(), withSwitchedOffMethod, StandardCharsets.UTF_8));
+        ProgrammingExercise exercise = exercise(ProgrammingLanguage.JAVA);
+        activationService.deactivate(exercise, user);
+        // While the sandbox is inactive, the parameter type of the same method is written with its package.
+        pushCheckoutChange(checkout -> {
+            Path testFile = checkout.resolve("test/de/example/SortingTest.java");
+            FileUtils.writeStringToFile(testFile.toFile(), Files.readString(testFile).replace("void sorts(String value)", "void sorts(java.lang.String value)"),
+                    StandardCharsets.UTF_8);
+        });
+
+        activationService.activate(exercise, "2.2.1", user);
+
+        // It is the same method, so it keeps the state the instructor gave it.
+        assertThat(readPushed("test/de/example/SortingTest.java")).hasValueSatisfying(content -> assertThat(content)
+                .contains("@de.tum.cit.ase.ares.api.Policy(value = \"SecurityPolicy.yaml\", activated = false)\n    @org.junit.jupiter.params.ParameterizedTest"));
+    }
+
+    @Test
+    void deactivatingDeletesThePolicyFileOfATestMethodAndActivatingRestoresIt() throws Exception {
+        String stressPolicy = CUSTOM_POLICY.replace(
+                "    regardingThreadCreations:\n      - createTheFollowingNumberOfThreads: 1\n        ofThisClass: \"java.util.concurrent.ThreadLocalRandom\"\n",
+                "    regardingThreadCreations: [ ]\n");
+        String withMethodPolicy = TEST_CLASS.replace("    @Test\n    void sorts()",
+                "    @de.tum.cit.ase.ares.api.Policy(value = \"StressTests.yaml\")\n    @Test\n    void sorts()");
+        pushCheckoutChange(checkout -> {
+            FileUtils.writeStringToFile(checkout.resolve("test/de/example/SortingTest.java").toFile(), withMethodPolicy, StandardCharsets.UTF_8);
+            FileUtils.writeStringToFile(checkout.resolve("StressTests.yaml").toFile(), stressPolicy, StandardCharsets.UTF_8);
+        });
+        ProgrammingExercise exercise = exercise(ProgrammingLanguage.JAVA);
+
+        assertThat(activationService.deactivate(exercise, user).status()).isEqualTo(SandboxStatus.INACTIVE);
+
+        assertThat(readPushed(TestRepositoryFiles.POLICY_FILE_NAME)).isEmpty();
+        assertThat(readPushed("StressTests.yaml")).isEmpty();
+        assertThat(stressPolicy).isNotEqualTo(CUSTOM_POLICY);
+
+        assertThat(activationService.activate(exercise, "2.2.1", user).status()).isEqualTo(SandboxStatus.CONFIGURED);
+
+        // Both policies come back as the instructor left them, not as newly generated ones.
+        assertThat(readPushed(TestRepositoryFiles.POLICY_FILE_NAME)).contains(CUSTOM_POLICY);
+        assertThat(readPushed("StressTests.yaml")).contains(stressPolicy);
+        assertThat(readPushed("test/de/example/SortingTest.java")).contains(withMethodPolicy);
+    }
+
+    @Test
+    void deactivationDeletesNoFileThatIsNoPolicy() throws Exception {
+        String classTest = TEST_CLASS.replace("class SortingTest", "class ClassTest").replace("value = \"SecurityPolicy.yaml\"", "value = \"build.gradle\"");
+        pushCheckoutChange(checkout -> FileUtils.writeStringToFile(checkout.resolve("test/de/example/ClassTest.java").toFile(), classTest, StandardCharsets.UTF_8));
+        ProgrammingExercise exercise = exercise(ProgrammingLanguage.JAVA);
+        String buildFile = readPushed("build.gradle").orElseThrow();
+
+        SandboxConfigurationDTO deactivated = activationService.deactivate(exercise, user);
+
+        assertThat(readPushed("build.gradle")).contains(buildFile);
+        assertThat(readPushed(TestRepositoryFiles.POLICY_FILE_NAME)).isEmpty();
+        // ClassTest is switched off as well, so Ares never reads the build file as a policy; its annotation keeps the path for a later activation.
+        assertThat(deactivated.status()).isEqualTo(SandboxStatus.INACTIVE);
+        assertThat(readPushed("test/de/example/ClassTest.java"))
+                .hasValueSatisfying(content -> assertThat(content).contains("@de.tum.cit.ase.ares.api.Policy(value = \"build.gradle\", activated = false)"));
+    }
+
+    @Test
+    void deactivationKeepsADefaultPolicyFileThatIsNoPolicy() throws Exception {
+        String broken = "regardingTheSupervisedCode: [\n";
+        pushCheckoutChange(checkout -> FileUtils.writeStringToFile(checkout.resolve(TestRepositoryFiles.POLICY_FILE_NAME).toFile(), broken, StandardCharsets.UTF_8));
+        ProgrammingExercise exercise = exercise(ProgrammingLanguage.JAVA);
+
+        assertThat(activationService.deactivate(exercise, user).status()).isEqualTo(SandboxStatus.INACTIVE);
+
+        assertThat(readPushed("test/de/example/SortingTest.java")).hasValueSatisfying(content -> assertThat(content).contains(SecurityPolicyTestAnnotations.INACTIVE_ANNOTATION));
+        assertThat(readPushed(TestRepositoryFiles.POLICY_FILE_NAME)).contains(broken);
     }
 
     @Test
@@ -1824,9 +2401,9 @@ class SandboxActivationServiceTest {
         }
 
         try (Repository repository = new Repository(checkout.resolve(".git").toString(), null)) {
-            Predicate<String> states = SandboxActivationService.annotationStatesBeforeLastDeactivation(repository);
-            assertThat(states.test("de.example.SortingTest")).isTrue();
-            assertThat(states.test("de.example.ClassTest")).isFalse();
+            TestRepositoryFiles.AnnotationDecision states = SandboxActivationService.annotationStatesBeforeLastDeactivation(repository);
+            assertThat(states.isActive("de.example.SortingTest", null)).isTrue();
+            assertThat(states.isActive("de.example.ClassTest", null)).isFalse();
         }
     }
 

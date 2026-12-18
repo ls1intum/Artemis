@@ -39,7 +39,7 @@
             },
             "unsupportedReason": {
                 "UNEVALUABLE_ARGUMENTS": "{{ location }}: Eine @Policy-Annotation verwendet einen Ausdruck statt eines literalen Werts.",
-                "POLICY_NOT_ON_TOP_LEVEL_TYPE": "{{ location }}: Eine @Policy-Annotation steht an einer Methode, einem Feld oder einem verschachtelten Typ statt an der Testklasse.",
+                "POLICY_NOT_ON_TOP_LEVEL_TYPE": "{{ location }}: Eine @Policy-Annotation steht an einer Methode, die kein Test ist, an einer von mehreren gleichnamigen Testmethoden, auch einer geerbten, an einem Feld oder an einem verschachtelten Typ.",
                 "POLICY_ON_ANNOTATION_TYPE": "{{ location }}: Eine @Policy-Annotation steht an einem Annotationstyp.",
                 "MULTIPLE_TOP_LEVEL_TYPES": "{{ location }}: Die Datei deklariert mehr als einen Top-Level-Typ, der eine Testklasse ist oder eine @Policy-Annotation trägt.",
                 "TESTS_IN_NESTED_TYPE": "{{ location }}: Tests oder Ares-Annotationen befinden sich in einem verschachtelten Typ.",
@@ -49,8 +49,13 @@
                 "NO_ARES_2": "{{ location }}: Die Tests verwenden nicht Ares 2.",
                 "NO_ARES_VERSION_PINNED": "{{ location }}: Die Build-Datei legt keine Ares-Version fest.",
                 "ARES_VERSION_IN_MAVEN_PROFILE": "{{ location }}: Ein Maven-Profil legt die Ares-Version fest, daher hängt die verwendete Version von den aktiven Profilen ab.",
+                "ACTIVE_POLICY_IN_SWITCHED_OFF_CLASS": "{{ location }}: Eine Testmethode, auch eine von einer anderen Testklasse geerbte, nutzt die Ares-Sandbox über ihre eigene @Policy-Annotation, obwohl die Annotation der Testklasse die Sandbox deaktiviert.",
+                "TEST_INTERFACE": "{{ location }}: Ein Interface deklariert Tests oder Ares-Annotationen, die Artemis nicht verwalten kann.",
+                "INHERITED_METHOD_POLICY": "{{ location }}: Die Testklasse erbt von einer anderen Testklasse eine Testmethode mit eigener @Policy-Annotation, sodass dieser Test diese Policy behält, egal welcher Policy die Klasse zugeordnet ist.",
+                "TEST_CLASS_HIERARCHY_TOO_DEEP": "{{ location }}: Die Testklasse erweitert mehr als 32 Testklassen hintereinander, sodass Artemis nicht erkennen kann, welche geerbten Tests sie ausführt.",
                 "SOURCE_TOO_LARGE": "{{ location }}: Die Java-Datei ist größer als 1 MiB, daher kann Artemis nicht lesen, welche Tests und Richtlinien sie enthält.",
-                "UNICODE_ESCAPE": "{{ location }}: Die Java-Datei schreibt Code oder einen Kommentar mit einem Unicode-Escape wie \\u0054 oder mit einem unsichtbaren Zeichen, das Java in Namen ignoriert, sodass Java ihn anders liest, als er dasteht. Schreibe die Zeichen selbst und entferne unsichtbare."
+                "UNICODE_ESCAPE": "{{ location }}: Die Java-Datei schreibt Code oder einen Kommentar mit einem Unicode-Escape wie \\u0054 oder mit einem unsichtbaren Zeichen, das Java in Namen ignoriert, sodass Java ihn anders liest, als er dasteht. Schreibe die Zeichen selbst und entferne unsichtbare.",
+                "NESTED_SUPERCLASS": "{{ location }}: Die Klasse erweitert eine verschachtelte Klasse des Test-Repositorys, sodass Artemis nicht erkennen kann, welche Tests sie über diese erbt. Verschiebe die verschachtelte Klasse in eine eigene Datei."
             },
             "sync": {
                 "loading": "Der Zustand des Test-Repositorys wird geladen…",
@@ -72,16 +77,16 @@
             },
             "activateConfirmation": {
                 "header": "Security Framework aktivieren?",
-                "message": "Beim Aktivieren entsteht ein Commit im Test-Repository, der die Standardrichtlinie SecurityPolicy.yaml anlegt und die @Policy-Annotationen einschaltet. Danach laufen die Builds der Vorlage und der Lösung erneut.",
+                "message": "Beim Aktivieren entsteht ein Commit im Test-Repository, der die Richtliniendateien wiederherstellt und die @Policy-Annotationen einschaltet. Danach laufen die Builds der Vorlage und der Lösung erneut.",
                 "switchedOn": "Wird eingeschaltet",
-                "restore": "Artemis stellt die letzte SecurityPolicy.yaml aus dem Verlauf des Repositorys wieder her oder erzeugt eine Standardrichtlinie. Andere Richtliniendateien sind im Repository geblieben und werden unverändert wieder verwendet. Prüfe danach, ob die Builds der Vorlage und der Lösung weiterhin erfolgreich sind.",
+                "restore": "Artemis stellt die letzten Richtliniendateien aus dem Verlauf des Repositorys wieder her oder erzeugt eine Standardrichtlinie. Prüfe danach, ob die Builds der Vorlage und der Lösung weiterhin erfolgreich sind.",
                 "confirm": "Aktivieren"
             },
             "deactivateConfirmation": {
                 "header": "Security Framework deaktivieren?",
-                "message": "Beim Deaktivieren entsteht ein Commit im Test-Repository, der die Standardrichtlinie SecurityPolicy.yaml löscht und jede @Policy-Annotation ausschaltet. Andere Richtliniendateien bleiben im Repository. Danach laufen die Builds der Vorlage und der Lösung erneut.",
+                "message": "Beim Deaktivieren entsteht ein Commit im Test-Repository, der SecurityPolicy.yaml und jede andere Richtliniendatei löscht, auf die eine aktive @Policy-Annotation verweist, und jede @Policy-Annotation ausschaltet. Danach laufen die Builds der Vorlage und der Lösung erneut.",
                 "switchedOff": "Wird abgeschaltet",
-                "reactivate": "Erneutes Aktivieren stellt die letzte SecurityPolicy.yaml aus dem Verlauf des Repositorys wieder her oder erzeugt eine Standardrichtlinie und verwendet die anderen Richtliniendateien unverändert wieder.",
+                "reactivate": "Erneutes Aktivieren stellt die letzten Richtliniendateien aus dem Verlauf des Repositorys wieder her oder erzeugt eine Standardrichtlinie.",
                 "confirm": "Deaktivieren"
             },
             "upgradeConfirmation": {
