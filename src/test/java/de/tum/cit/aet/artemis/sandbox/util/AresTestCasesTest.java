@@ -255,8 +255,8 @@ class AresTestCasesTest {
         assertThat(AresTestCases.testAnnotationOffsets(source, "SortingTest")).containsOnlyKeys("runs");
         // Its tests follow the class annotation all the same.
         assertThat(AresTestCases.hasNestedTests(source, "SortingTest", AresTestSources.RepositoryTypes.NONE)).isTrue();
-        assertThat(AresTestCases.hasNestedTests(source.replace("@net.jqwik.api.Example\n        void sorts", "void sorts"), "SortingTest",
-                AresTestSources.RepositoryTypes.NONE)).isFalse();
+        assertThat(AresTestCases.hasNestedTests(source.replace("@net.jqwik.api.Example\n        void sorts", "void sorts"), "SortingTest", AresTestSources.RepositoryTypes.NONE))
+                .isFalse();
     }
 
     @Test

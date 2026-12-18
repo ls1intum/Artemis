@@ -226,8 +226,7 @@ class PolicySuggestionChangesTest {
                 """);
         // The class lists no test case of its own, so a suggestion names it as a whole, which the policy editor assigns as well.
         TestPermissions grouped = needs(groupedTest, READ_INPUT);
-        assertThat(PolicySuggestionAnswers.check(new PolicySuggestionAnswer(List.of(grouped), List.of()), PolicyAssignments.testStructure(javaSources())).problems())
-                .isEmpty();
+        assertThat(PolicySuggestionAnswers.check(new PolicySuggestionAnswer(List.of(grouped), List.of()), PolicyAssignments.testStructure(javaSources())).problems()).isEmpty();
 
         PolicySuggestionChanges.Built built = build(grouped);
 
