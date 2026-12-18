@@ -323,6 +323,19 @@ class AresAgentDetectionTest {
     }
 
     @Test
+    void aChangeOfAVariableBeyondWhatTheDetectionReadsLeavesItsValueUnknown() {
+        String dependency = "dependencies {\n    agent \"de.tum.cit.ase:ares:${aresVersion}:agent\"\n}\n";
+        String call = "\ntest {\n    jvmArgs \"-javaagent:${agentJar.singleFile}\"\n}\n";
+        String spaces = " ".repeat(AresAgentDetection.MAX_STATEMENT_LENGTH + 100);
+        assertThat(AresAgentDetection.attachesAresAgent(gradle(dependency + "def agentJar = configurations.agent" + call))).isTrue();
+
+        // A -= after many spaces empties the collection again, and a .filter after many spaces gives another value.
+        assertThat(AresAgentDetection.attachesAresAgent(gradle(dependency + "def agentJar = configurations.agent\nagentJar" + spaces + "-= configurations.agent" + call)))
+                .isFalse();
+        assertThat(AresAgentDetection.attachesAresAgent(gradle(dependency + "def agentJar = configurations.agent" + spaces + ".filter { false }" + call))).isFalse();
+    }
+
+    @Test
     @Timeout(value = 5, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
     void expandsAForkCountThatManyRunsShareOnce() throws IOException {
         // 5,000 runs with their own argLine share a forkCount that refers to a property of 64,000 spaces; the count is expanded once for all of them.
