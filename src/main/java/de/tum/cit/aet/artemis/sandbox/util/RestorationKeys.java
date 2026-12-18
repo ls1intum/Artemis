@@ -103,32 +103,6 @@ final class RestorationKeys {
     }
 
     /**
-     * @param imported a wildcard import, e.g. {@code java.util}, {@code java.util.Map} or {@code static de.example.Imports}
-     * @return the types of the name that the import provides; empty if they are unknown, e.g. for a package of a library
-     */
-    private static Optional<Set<String>> providedBy(String imported, String simpleName, RepositoryNames names, Set<String> unknownMembers) {
-        boolean staticImport = imported.startsWith(STATIC);
-        String name = staticImport ? imported.substring(STATIC.length()) : imported;
-        if (!staticImport && JdkTypes.isPackage(name)) {
-            return Optional.of(JdkTypes.inPackage(name, simpleName).map(Set::of).orElse(Set.of()));
-        }
-        // An import on demand of a type provides its member types, a static one only its static member types, e.g. import java.util.Map.*; provides Entry.
-        if (names.isTopLevelType(name)) {
-            Optional<Set<String>> provided = staticImport ? names.staticallyImported(name, simpleName) : names.importedOnDemand(name, simpleName);
-            if (provided.isEmpty()) {
-                // The member types of the type are unknown, so the name is the same only through the same supertypes of that type.
-                unknownMembers.add(name);
-            }
-            return provided;
-        }
-        if (JdkTypes.isType(name)) {
-            Optional<String> member = staticImport ? JdkTypes.staticMember(name, simpleName) : JdkTypes.publicMember(name, simpleName);
-            return Optional.of(member.map(Set::of).orElse(Set.of()));
-        }
-        return Optional.empty();
-    }
-
-    /**
      * Names each member type of a type of the repository that a qualified name in the text reaches, also one written with its package, e.g.
      * {@code de.example.First.Value}, by the type that declares it, e.g. {@code de.example.Root.Value}, see {@link #membersThrough}.
      */
@@ -255,6 +229,32 @@ final class RestorationKeys {
                 candidates.addAll(provided.get());
             }
             return candidates.size() == 1 ? Optional.of(candidates.iterator().next()) : Optional.empty();
+        }
+
+        /**
+         * @param imported a wildcard import, e.g. {@code java.util}, {@code java.util.Map} or {@code static de.example.Imports}
+         * @return the types of the name that the import provides; empty if they are unknown, e.g. for a package of a library
+         */
+        private static Optional<Set<String>> providedBy(String imported, String simpleName, RepositoryNames names, Set<String> unknownMembers) {
+            boolean staticImport = imported.startsWith(STATIC);
+            String name = staticImport ? imported.substring(STATIC.length()) : imported;
+            if (!staticImport && JdkTypes.isPackage(name)) {
+                return Optional.of(JdkTypes.inPackage(name, simpleName).map(Set::of).orElse(Set.of()));
+            }
+            // An import on demand of a type provides its member types, a static one only its static member types, e.g. import java.util.Map.*; provides Entry.
+            if (names.isTopLevelType(name)) {
+                Optional<Set<String>> provided = staticImport ? names.staticallyImported(name, simpleName) : names.importedOnDemand(name, simpleName);
+                if (provided.isEmpty()) {
+                    // The member types of the type are unknown, so the name is the same only through the same supertypes of that type.
+                    unknownMembers.add(name);
+                }
+                return provided;
+            }
+            if (JdkTypes.isType(name)) {
+                Optional<String> member = staticImport ? JdkTypes.staticMember(name, simpleName) : JdkTypes.publicMember(name, simpleName);
+                return Optional.of(member.map(Set::of).orElse(Set.of()));
+            }
+            return Optional.empty();
         }
 
         /**
