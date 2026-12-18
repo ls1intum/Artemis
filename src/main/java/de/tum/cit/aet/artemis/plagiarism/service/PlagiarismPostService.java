@@ -202,6 +202,7 @@ public class PlagiarismPostService extends PostingService {
                         PlagiarismPostCreationDTO.PLAGIARISM_POST_ENTITY_NAME, "verdictAlreadyDetermined");
                 case POST_NOT_FOUND -> throw new EntityNotFoundException("Post", postId);
                 case DELETED -> {
+                    // the post was deleted under the lock, nothing else to do
                 }
             }
         }
