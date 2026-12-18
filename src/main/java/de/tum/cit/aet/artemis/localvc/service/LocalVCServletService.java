@@ -2,6 +2,7 @@ package de.tum.cit.aet.artemis.localvc.service;
 
 import static de.tum.cit.aet.artemis.core.config.Constants.PROFILE_LOCALVC;
 import static de.tum.cit.aet.artemis.core.util.HttpRequestUtils.getPeerIpAddress;
+import static de.tum.cit.aet.artemis.localci.service.BuildJobCloneTokenService.CLONE_TOKEN_PREFIX;
 import static de.tum.cit.aet.artemis.localvc.service.GitTokenGenerationService.GIT_TOKEN_LENGTH;
 import static de.tum.cit.aet.artemis.localvc.service.GitTokenGenerationService.GIT_TOKEN_PREFIX;
 import static de.tum.cit.aet.artemis.localvc.service.LocalVCCredentials.extractUsernameAndPassword;
@@ -45,7 +46,6 @@ import de.tum.cit.aet.artemis.core.security.allowedScopes.AgentTokenAuthenticati
 import de.tum.cit.aet.artemis.core.service.AuthorizationCheckService;
 import de.tum.cit.aet.artemis.core.util.TimeLogUtil;
 import de.tum.cit.aet.artemis.exercise.domain.participation.StudentParticipation;
-import de.tum.cit.aet.artemis.localci.service.BuildJobCloneTokenService;
 import de.tum.cit.aet.artemis.localvc.exception.LocalVCAuthException;
 import de.tum.cit.aet.artemis.localvc.exception.LocalVCForbiddenException;
 import de.tum.cit.aet.artemis.localvc.exception.LocalVCInternalException;
@@ -191,10 +191,9 @@ public class LocalVCServletService {
             return;
         }
 
-        // The initial handshake request of an operation (/info/refs) spends one token before its credentials are checked. An accepted agent token gives it back in
-        // authenticateUser.
-        // The data transfer requests (git-upload-pack, git-receive-pack) reuse the credentials of the handshake, so they spend
-        // nothing here. A data transfer request that carries a credential nothing accepts is charged in authenticateUser instead.
+        // The initial handshake request of an operation (/info/refs) spends one token before its credentials are checked, and an accepted agent token gives it back in
+        // authenticateUser. The data transfer requests (git-upload-pack, git-receive-pack) reuse the credentials of the handshake, so they spend nothing here. A data transfer
+        // request that carries a credential nothing accepts is charged in authenticateUser instead.
         if (isHandshakeRequest(request)) {
             spendAuthenticationRateLimit(request);
         }
@@ -390,8 +389,7 @@ public class LocalVCServletService {
 
     /**
      * Builds the refusal of a credential that was not accepted. It depends on the credential alone and never on the account: a login that does not exist, a deactivated one and
-     * an active one that gets the credential wrong are refused in the same way and are charged the same, so that the answer does not show which logins exist. Only the time the
-     * server needs can still differ slightly, and the rate limit bounds how often it can be measured.
+     * an active one are refused in the same way and are charged the same, so that the answer does not show which logins exist. Its timing can differ.
      * <p>
      * A credential that is shaped like a password is told what to use instead. A request that skips the handshake was not charged yet, and a refused credential is never given
      * back, so guessing tokens costs the same on either request.
@@ -421,8 +419,7 @@ public class LocalVCServletService {
      * @return true if the credential has neither the prefix of a repository token, nor that of an agent token, nor that of the clone token of a build job
      */
     static boolean looksLikeAccountPassword(String passwordOrToken) {
-        return !passwordOrToken.startsWith(GIT_TOKEN_PREFIX) && !LocalVCAgentTokenService.isAgentToken(passwordOrToken)
-                && !passwordOrToken.startsWith(BuildJobCloneTokenService.CLONE_TOKEN_PREFIX);
+        return !passwordOrToken.startsWith(GIT_TOKEN_PREFIX) && !LocalVCAgentTokenService.isAgentToken(passwordOrToken) && !passwordOrToken.startsWith(CLONE_TOKEN_PREFIX);
     }
 
     private static boolean isHandshakeRequest(HttpServletRequest request) {
