@@ -12,6 +12,7 @@ import { GradingInstructionSelectionHost, GradingInstructionSelectionService } f
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
 import { NgTemplateOutlet } from '@angular/common';
 import { Course } from 'app/course/shared/entities/course.model';
+import { round } from 'app/foundation/util/utils';
 
 //One rendered block of the feedback list: the feedback belonging to a single grading criterion.
 export interface FeedbackGroup {
@@ -159,7 +160,7 @@ export class UnreferencedFeedbackComponent implements GradingInstructionSelectio
      */
     readonly pointsSummary = computed(() => {
         const { awarded, deducted, total } = this.assessmentScore();
-        return { awarded, deducted, total };
+        return { awarded: roundOffFloatingPointNoise(awarded), deducted: roundOffFloatingPointNoise(deducted), total: roundOffFloatingPointNoise(total) };
     });
 
     constructor() {
@@ -291,8 +292,16 @@ export class UnreferencedFeedbackComponent implements GradingInstructionSelectio
     }
 }
 
+/**
+ * Sums of credits with decimal places, such as 0.1 + 0.2, are not exact in floating point arithmetic. Rounding to the largest number of decimal places that a course keeps
+ * for scores removes the noise without hiding a digit that a tutor typed.
+ */
+function roundOffFloatingPointNoise(value: number): number {
+    return round(value, 5);
+}
+
 function toGroup(title: string, translateTitle: boolean, feedbacks: Feedback[], contributingCredits: Map<Feedback, number>, key: FeedbackGroup['key']): FeedbackGroup {
-    const points = feedbacks.reduce((sum, feedback) => sum + (contributingCredits.get(feedback) ?? 0), 0);
+    const points = roundOffFloatingPointNoise(feedbacks.reduce((sum, feedback) => sum + (contributingCredits.get(feedback) ?? 0), 0));
     let pointsSeverity: TumAetUiTagSeverity = 'secondary';
     if (points > 0) {
         pointsSeverity = 'success';

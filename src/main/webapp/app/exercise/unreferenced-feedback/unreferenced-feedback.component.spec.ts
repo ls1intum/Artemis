@@ -284,6 +284,19 @@ describe('UnreferencedFeedbackComponent', () => {
             expect(comp.pointsSummary()).toEqual({ awarded: 4, deducted: -2, total: 2 });
         });
 
+        it('should show sums of decimal credits without floating point noise', () => {
+            const first = { id: 5, credits: 0.1, feedback: 'first', usageCount: 0 } as GradingInstruction;
+            const second = { id: 6, credits: 0.2, feedback: 'second', usageCount: 0 } as GradingInstruction;
+            fixture.componentRef.setInput('gradingCriteria', [{ id: 4, title: 'Decimals', structuredGradingInstructions: [first, second] } as GradingCriterion]);
+
+            comp.applyInstruction(first);
+            comp.applyInstruction(second);
+
+            // 0.1 + 0.2 is 0.30000000000000004 in floating point arithmetic
+            expect(comp.feedbackGroups()[0].points).toBe(0.3);
+            expect(comp.pointsSummary().awarded).toBe(0.3);
+        });
+
         it('should ignore structured-instruction credits beyond usageCount', () => {
             const limitedInstruction = { id: 3, credits: 3, feedback: 'limited', usageCount: 1 } as GradingInstruction;
             fixture.componentRef.setInput('gradingCriteria', [{ id: 3, title: 'Limited', structuredGradingInstructions: [limitedInstruction] } as GradingCriterion]);
