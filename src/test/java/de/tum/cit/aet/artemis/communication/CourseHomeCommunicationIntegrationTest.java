@@ -202,6 +202,16 @@ class CourseHomeCommunicationIntegrationTest extends AbstractSpringIntegrationIn
         assertThat(title).isEqualTo("x".repeat(158) + "😀…");
     }
 
+    @Test
+    void titleFallbackOfContentWithTheExcerptLengthIsNotTreatedAsCutOff() {
+        var root = post(channel, student, null);
+        root.setContent("X" + " ".repeat(486) + "[text] button");
+        assertThat(root.getContent()).hasSize(500);
+        posts.saveAndFlush(root);
+        var title = load().questions().items().getFirst().title();
+        assertThat(title).isEqualTo("X [text] button");
+    }
+
     @Autowired
     private de.tum.cit.aet.artemis.communication.test_repository.OneToOneChatTestRepository directChats;
 

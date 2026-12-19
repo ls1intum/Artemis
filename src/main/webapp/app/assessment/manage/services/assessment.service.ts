@@ -36,6 +36,7 @@ export const isAllowedToModifyFeedback = (
     result?: Result,
     complaint?: Complaint,
     exercise?: Exercise,
+    participation?: Participation,
 ): boolean => {
     if (exercise?.isAtLeastInstructor) {
         return true;
@@ -44,9 +45,9 @@ export const isAllowedToModifyFeedback = (
         return false;
     }
     if (!result.completionDate) {
-        // A draft stays with the tutor who holds it: another tutor can open it, but only to read it. In a team exercise only the team tutor and instructors can open it at
-        // all, and the server lets the team tutor edit it independent of the recorded assessor.
-        return isAssessor || !result.assessor || !!exercise?.teamMode;
+        // A draft stays with the tutor who holds it: another tutor can open it, but only to read it. The server lets the team tutor of a team participation edit it
+        // independent of the recorded assessor, but not for a practice participation, which has no team tutor.
+        return isAssessor || !result.assessor || (!!exercise?.teamMode && !!participation && !isPracticeMode(participation));
     }
     if (complaint) {
         return complaint.complaintType === ComplaintType.COMPLAINT && isAllowedToRespondToComplaintAction(isTestRun, isAssessor, complaint, exercise);

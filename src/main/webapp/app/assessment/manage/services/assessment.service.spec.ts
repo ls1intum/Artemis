@@ -76,8 +76,13 @@ describe('Assessment Service', () => {
             expect(isAllowedToModifyFeedback(false, false, false, draftOfAnotherTutor, undefined, instructorExercise)).toBe(true);
         });
 
-        it('should show for the team tutor in a team exercise, whoever is recorded as assessor', () => {
-            expect(isAllowedToModifyFeedback(false, false, false, draftOfAnotherTutor, undefined, teamExercise)).toBe(true);
+        it('should show for the team tutor of a team participation, whoever is recorded as assessor', () => {
+            expect(isAllowedToModifyFeedback(false, false, false, draftOfAnotherTutor, undefined, teamExercise, { testRun: false } as StudentParticipation)).toBe(true);
+        });
+
+        it('should not show for a teamless practice participation of a team exercise, which has no team tutor', () => {
+            expect(isAllowedToModifyFeedback(false, false, false, draftOfAnotherTutor, undefined, teamExercise, { testRun: true } as StudentParticipation)).toBe(false);
+            expect(isAllowedToModifyFeedback(false, false, false, draftOfAnotherTutor, undefined, teamExercise)).toBe(false);
         });
 
         it('should show for a draft that has no assessor yet', () => {

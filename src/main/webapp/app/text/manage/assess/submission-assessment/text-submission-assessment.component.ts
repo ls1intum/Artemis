@@ -714,7 +714,8 @@ export class TextSubmissionAssessmentComponent extends TextAssessmentBaseCompone
 
     get readOnly(): boolean {
         return (
-            this.lockLost() || !isAllowedToModifyFeedback(this.isTestRun(), this.isAssessor(), this.hasAssessmentDueDatePassed(), this.result(), this.complaint(), this.exercise)
+            this.lockLost() ||
+            !isAllowedToModifyFeedback(this.isTestRun(), this.isAssessor(), this.hasAssessmentDueDatePassed(), this.result(), this.complaint(), this.exercise, this.participation)
         );
     }
 
