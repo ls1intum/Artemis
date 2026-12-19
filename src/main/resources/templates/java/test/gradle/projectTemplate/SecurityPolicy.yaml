@@ -20,6 +20,8 @@ regardingTheSupervisedCode:
     regardingThreadCreations:
       - createTheFollowingNumberOfThreads: 1
         ofThisClass: "java.util.concurrent.ThreadLocalRandom"
+    # Ares 2.2.2 and newer permit only java.lang and java.io implicitly; the sorting exercise uses java.util
     regardingPackageImports:
+      - importTheFollowingPackage: "java.util"
       - importTheFollowingPackage: "org.apache.commons.lang3"
     regardingTimeouts: [ ]
