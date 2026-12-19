@@ -263,8 +263,12 @@ class LtiServiceTest {
         assertThat(SecurityContextHolder.getContext().getAuthentication().getName()).isEqualTo("directorylogin");
     }
 
+    /**
+     * An address that the directory only knows as another address of a person must not sign in the account of that person: the platform asserts an address, and the account has
+     * another one.
+     */
     @Test
-    void authenticateLtiUser_trustedPlatformUsesTheAccountOfTheDirectoryLogin() throws Exception {
+    void authenticateLtiUser_trustedPlatformDoesNotSignInAnAccountThroughAnAliasOfItsLogin() throws Exception {
         SecurityContextHolder.getContext().setAuthentication(null);
         trustExternalSystems();
         LdapUserDto person = new LdapUserDto().login("directorylogin").firstName("First").lastName("Last").email("main@test.com");
@@ -272,12 +276,38 @@ class LtiServiceTest {
         when(ldapUserService.findByAnyEmail("alias@test.com")).thenReturn(Optional.of(person));
         user.setActivated(true);
         user.setAuthorities(Set.of());
+        when(userRepository.findOneByLogin("directorylogin")).thenReturn(Optional.of(user));
         when(userRepository.findOneWithAuthoritiesByLogin("directorylogin")).thenReturn(Optional.of(user));
 
-        ltiService.authenticateLtiUser("alias@test.com", "username", "first", "last", false);
+        assertThatExceptionOfType(InternalAuthenticationServiceException.class)
+                .isThrownBy(() -> ltiService.authenticateLtiUser("alias@test.com", "username", "first", "last", false));
 
         verify(userCreationService, never()).createUser(any(), any(), any(), any(), any(), any(), any(), any(), anyBoolean());
-        assertThat(SecurityContextHolder.getContext().getAuthentication()).isNotNull();
+        assertThat(SecurityContextHolder.getContext().getAuthentication()).isNull();
+    }
+
+    @Test
+    void authenticateLtiUser_trustedPlatformDoesNotCreateAnAccountWhenAnExistingUserIsRequired() throws Exception {
+        SecurityContextHolder.getContext().setAuthentication(null);
+        trustExternalSystems();
+        LdapUserDto person = new LdapUserDto().login("directorylogin").firstName("First").lastName("Last").email("main@test.com");
+        when(ldapUserService.findLoginByAnyEmail("alias@test.com")).thenReturn(Optional.of("directorylogin"));
+        when(ldapUserService.findByAnyEmail("alias@test.com")).thenReturn(Optional.of(person));
+
+        assertThatExceptionOfType(InternalAuthenticationServiceException.class)
+                .isThrownBy(() -> ltiService.authenticateLtiUser("alias@test.com", "username", "first", "last", true));
+
+        verify(userCreationService, never()).createUser(any(), any(), any(), any(), any(), any(), any(), any(), anyBoolean());
+    }
+
+    @Test
+    void findOrCreateUserOfDirectory_platformThatIsNotTrustedCreatesNoAccount() {
+        LdapUserDto person = new LdapUserDto().login("directorylogin").firstName("First").lastName("Last").email("main@test.com");
+        when(ldapUserService.findByAnyEmail("alias@test.com")).thenReturn(Optional.of(person));
+
+        assertThat(ltiService.findOrCreateUserOfDirectory("alias@test.com", false)).isEmpty();
+
+        verify(userCreationService, never()).createUser(any(), any(), any(), any(), any(), any(), any(), any(), anyBoolean());
     }
 
     @Test

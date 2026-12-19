@@ -322,20 +322,20 @@ class Lti13ServiceTest {
     @Test
     void performLaunch_personOnlyTheDirectoryKnows_getsTheAccountFromTheDirectory() {
         launchWithoutAccountOfTheLogin();
-        doReturn(Optional.of(new User())).when(ltiService).findOrCreateUserOfDirectory("testuser@email.com");
+        doReturn(Optional.of(new User())).when(ltiService).findOrCreateUserOfDirectory(eq("testuser@email.com"), anyBoolean());
 
         lti13Service.performLaunch(oidcIdToken, clientRegistrationId);
 
-        verify(ltiService).findOrCreateUserOfDirectory("testuser@email.com");
+        verify(ltiService).findOrCreateUserOfDirectory(eq("testuser@email.com"), anyBoolean());
         verify(ltiService, never()).createNewUserFromLaunchRequest(any(), any(), any(), any());
     }
 
     @Test
-    void performLaunch_noAccountAnywhere_isRefusedWithoutServerError() {
+    void performLaunch_personOnlyTheDirectoryKnows_isAskedToSignInWhenNoAccountMayBeCreated() {
         launchWithoutAccountOfTheLogin();
-        doReturn(Optional.empty()).when(ltiService).findOrCreateUserOfDirectory("testuser@email.com");
+        doReturn(Optional.empty()).when(ltiService).findOrCreateUserOfDirectory(eq("testuser@email.com"), anyBoolean());
 
-        assertThatExceptionOfType(InternalAuthenticationServiceException.class).isThrownBy(() -> lti13Service.performLaunch(oidcIdToken, clientRegistrationId));
+        assertThatExceptionOfType(LtiEmailAlreadyInUseException.class).isThrownBy(() -> lti13Service.performLaunch(oidcIdToken, clientRegistrationId));
 
         verify(launchRepository, never()).save(any());
     }

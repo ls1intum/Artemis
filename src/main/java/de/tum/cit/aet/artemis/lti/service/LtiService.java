@@ -124,7 +124,7 @@ public class LtiService {
 
             if (trustExternalLTISystems) {
                 log.info("Trusting external LTI system. Authenticating user with email: {}", email);
-                User user = findOrCreateUserOfDirectory(email)
+                User user = findOrCreateUserOfDirectory(email, requireExistingUser)
                         .orElseThrow(() -> new InternalAuthenticationServiceException("Could not find existing user or create new LTI user."));
                 if (!mayBeTrustedFromLaunch(user)) {
                     log.warn(
@@ -164,28 +164,35 @@ public class LtiService {
     }
 
     /**
-     * Finds the account that belongs to an email address of a launch, and creates it from the directory if the person is known there but has no account yet.
+     * Finds the account that has the email address of a launch, and creates it from the directory if the person is known there but has no account yet.
      * <p>
-     * The accounts of Artemis are searched first, because the email address of the launch may be the one that an account already has, and an account cannot be created for an
-     * address that is taken. The directory resolves the other addresses of a person. The account that is created is an external one, like the accounts of imported users.
+     * Only an account that has the address itself is returned. An address that the directory merely knows as another address of a person does not sign in an account that exists
+     * under their login: the platform asserts an address, and an account must not be reachable through an address it does not have.
+     * <p>
+     * The account is created only if the platform is trusted and new accounts are allowed, because a launch from a platform that is not trusted does not sign anyone in, and a
+     * course
+     * that requires an existing user does not create one. The account is an external one, like the accounts of imported users.
      *
-     * @param email the email address of the launch
-     * @return the account, or empty if neither Artemis nor the directory knows the address
+     * @param email               the email address of the launch
+     * @param requireExistingUser whether the course accepts only users that exist
+     * @return the account, or empty if there is none and none may be created
      */
-    public Optional<User> findOrCreateUserOfDirectory(String email) {
+    public Optional<User> findOrCreateUserOfDirectory(String email, boolean requireExistingUser) {
         Optional<User> userWithEmail = userRepository.findOneWithAuthoritiesByEmailIgnoreCase(email);
         if (userWithEmail.isPresent()) {
             return userWithEmail;
+        }
+        if (!trustExternalLTISystems || requireExistingUser) {
+            return Optional.empty();
         }
         Optional<LdapUserDto> person = ldapUserService.flatMap(service -> service.findByAnyEmail(email)).filter(found -> StringUtils.hasText(found.getLogin()));
         if (person.isEmpty()) {
             return Optional.empty();
         }
         LdapUserDto directoryUser = person.get();
-        // The directory may know the person by another address than the one that Artemis stores, so the account can exist under the login
-        Optional<User> userWithLogin = userRepository.findOneWithAuthoritiesByLogin(directoryUser.getLogin());
-        if (userWithLogin.isPresent()) {
-            return userWithLogin;
+        if (userRepository.findOneByLogin(directoryUser.getLogin()).isPresent()) {
+            // The account exists with another address, so the person has to sign in
+            return Optional.empty();
         }
         log.info("Creating the account of {} from the directory for a launch", directoryUser.getLogin());
         // An empty password, because the credentials of an external user are not stored in Artemis
