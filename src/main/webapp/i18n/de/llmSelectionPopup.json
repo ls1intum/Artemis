@@ -19,7 +19,7 @@
             "featureCloudFive": "Alle Daten auf universitären Servern gespeichert",
             "featureLocalOne": "Neueste Open-Source-LLMs wie Qwen 4",
             "featureLocalTwo": "Etwas geringere Antwortqualität",
-            "featureLocalThree": "Schnelle Antworten, solange unsere GPUs nicht stark ausgelastet sind",
+            "featureLocalThree": "Etwas langsamere Antwortzeiten",
             "featureLocalFour": "Verarbeitung nur in universitären Rechenzentren",
             "featureLocalFive": "Alle Daten auf universitären Servern gespeichert",
             "featureNoOne": "Keine Iris-Unterstützung",

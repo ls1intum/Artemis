@@ -19,7 +19,7 @@
             "featureCloudFive": "All data stored on university datacenters",
             "featureLocalOne": "Latest open-source LLMs like Qwen 4",
             "featureLocalTwo": "Slightly lower response quality",
-            "featureLocalThree": "Fast responses, unless our GPUs are under heavy load",
+            "featureLocalThree": "Slightly slower response times",
             "featureLocalFour": "Processing only in university datacenters",
             "featureLocalFive": "All data stored on university datacenters",
             "featureNoOne": "No Iris tutoring support",
