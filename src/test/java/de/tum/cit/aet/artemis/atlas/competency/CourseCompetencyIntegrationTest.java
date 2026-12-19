@@ -33,6 +33,7 @@ import de.tum.cit.aet.artemis.atlas.dto.CompetencyImportResponseDTO;
 import de.tum.cit.aet.artemis.atlas.dto.CompetencyRelationDTO;
 import de.tum.cit.aet.artemis.atlas.dto.CompetencyWithTailRelationDTO;
 import de.tum.cit.aet.artemis.atlas.dto.CourseCompetencyProgressDTO;
+import de.tum.cit.aet.artemis.atlas.dto.CourseCompetencyResponseDTO;
 import de.tum.cit.aet.artemis.atlas.dto.UpdateCourseCompetencyRelationDTO;
 import de.tum.cit.aet.artemis.exercise.domain.DifficultyLevel;
 import de.tum.cit.aet.artemis.exercise.domain.Exercise;
@@ -124,6 +125,11 @@ class CourseCompetencyIntegrationTest extends AbstractCompetencyPrerequisiteInte
         return request.get("/api/atlas/courses/" + courseId + "/course-competencies/" + competencyId, expectedStatus, CourseCompetency.class);
     }
 
+    @Override
+    CourseCompetencyResponseDTO getResponseCall(long courseId, long competencyId) throws Exception {
+        return request.get("/api/atlas/courses/" + courseId + "/course-competencies/" + competencyId, HttpStatus.OK, CourseCompetencyResponseDTO.class);
+    }
+
     @Test
     @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
     void shouldReturnCompetencyForStudent() throws Exception {
@@ -134,6 +140,12 @@ class CourseCompetencyIntegrationTest extends AbstractCompetencyPrerequisiteInte
     @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
     void testShouldOnlySendUserSpecificData() throws Exception {
         super.testShouldOnlySendUserSpecificData(TEST_PREFIX);
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
+    void shouldSendOwnParticipationWithResultForLinkedExercises() throws Exception {
+        super.shouldSendOwnParticipationWithResultForLinkedExercises(TEST_PREFIX);
     }
 
     @Test

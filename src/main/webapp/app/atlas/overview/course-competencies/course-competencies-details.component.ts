@@ -49,6 +49,53 @@ import { ScienceEventType } from 'app/foundation/science/science.model';
 import { ScienceService } from 'app/foundation/science/science.service';
 import { cloneWith, hydrate } from 'app/foundation/util/deep-clone.util';
 
+/**
+ * Compares two dates, earliest first; a missing date comes last.
+ */
+function compareOptionalDates(first?: dayjs.Dayjs, second?: dayjs.Dayjs): number {
+    if (!first || !second) {
+        return (first ? 0 : 1) - (second ? 0 : 1);
+    }
+    return first.valueOf() - second.valueOf();
+}
+
+/**
+ * Orders lecture units by their release date, then by id, which follows the order they were created in.
+ */
+function compareLectureUnitLinks(first: CompetencyLectureUnitLink, second: CompetencyLectureUnitLink): number {
+    return compareOptionalDates(first.lectureUnit?.releaseDate, second.lectureUnit?.releaseDate) || (first.lectureUnit?.id ?? 0) - (second.lectureUnit?.id ?? 0);
+}
+
+/**
+ * The group of an exercise in the order: upcoming exercises first, then those whose due date has passed, then those without a due date.
+ */
+function dueDateGroup(dueDate: dayjs.Dayjs | undefined, now: dayjs.Dayjs): number {
+    if (!dueDate) {
+        return 2;
+    }
+    return dueDate.isBefore(now) ? 1 : 0;
+}
+
+/**
+ * Orders exercises so the next one to work on comes first: upcoming exercises by due date, soonest first,
+ * then exercises whose due date has passed, most recent first, then exercises without a due date. Ties are sorted by title.
+ */
+function compareExerciseUnitLinks(first: CompetencyLectureUnitLink, second: CompetencyLectureUnitLink, now: dayjs.Dayjs): number {
+    const firstExercise = (first.lectureUnit as ExerciseUnit).exercise;
+    const secondExercise = (second.lectureUnit as ExerciseUnit).exercise;
+    const firstGroup = dueDateGroup(firstExercise?.dueDate, now);
+    const secondGroup = dueDateGroup(secondExercise?.dueDate, now);
+    if (firstGroup !== secondGroup) {
+        return firstGroup - secondGroup;
+    }
+    const byDueDate = compareOptionalDates(firstExercise?.dueDate, secondExercise?.dueDate);
+    return (
+        (firstGroup === 1 ? -byDueDate : byDueDate) ||
+        (firstExercise?.title ?? '').localeCompare(secondExercise?.title ?? '') ||
+        (firstExercise?.id ?? 0) - (secondExercise?.id ?? 0)
+    );
+}
+
 @Component({
     selector: 'jhi-course-competencies-details',
     templateUrl: './course-competencies-details.component.html',
@@ -142,23 +189,26 @@ export class CourseCompetenciesDetailsComponent implements OnInit, OnDestroy {
     }
 
     /**
-     * Add exercises as lecture units for display
+     * Add exercises as lecture units for display, after the lecture units.
+     * The server sends the links in no particular order, so both are sorted to keep the same order on every load.
      * @private
      */
     private handleExerciseLinks() {
         const competency = this.competency();
-        if (competency?.exerciseLinks) {
-            competency.lectureUnitLinks = competency.lectureUnitLinks ?? [];
-            competency.lectureUnitLinks.push(
-                ...competency.exerciseLinks.map((exerciseLink) => {
-                    const exerciseUnit = new ExerciseUnit();
-                    exerciseUnit.id = exerciseLink.exercise?.id;
-                    exerciseUnit.exercise = exerciseLink.exercise;
-                    // Keep the weight the instructor set, so the relevance arrows show the real relevance of the exercise
-                    return new CompetencyLectureUnitLink(competency, exerciseUnit, exerciseLink.weight ?? MEDIUM_COMPETENCY_LINK_WEIGHT);
-                }),
-            );
+        if (!competency) {
+            return;
         }
+        const lectureUnitLinks = [...(competency.lectureUnitLinks ?? [])].sort(compareLectureUnitLinks);
+        const exerciseUnitLinks = (competency.exerciseLinks ?? []).map((exerciseLink) => {
+            const exerciseUnit = new ExerciseUnit();
+            exerciseUnit.id = exerciseLink.exercise?.id;
+            exerciseUnit.exercise = exerciseLink.exercise;
+            // Keep the weight the instructor set, so the relevance arrows show the real relevance of the exercise
+            return new CompetencyLectureUnitLink(competency, exerciseUnit, exerciseLink.weight ?? MEDIUM_COMPETENCY_LINK_WEIGHT);
+        });
+        const now = dayjs();
+        exerciseUnitLinks.sort((first, second) => compareExerciseUnitLinks(first, second, now));
+        competency.lectureUnitLinks = [...lectureUnitLinks, ...exerciseUnitLinks];
     }
 
     showFireworksIfMastered() {

@@ -19,6 +19,7 @@ import de.tum.cit.aet.artemis.atlas.dto.CompetencyImportOptionsDTO;
 import de.tum.cit.aet.artemis.atlas.dto.CompetencyImportResponseDTO;
 import de.tum.cit.aet.artemis.atlas.dto.CompetencyWithTailRelationDTO;
 import de.tum.cit.aet.artemis.atlas.dto.CourseCompetencyRequestDTO;
+import de.tum.cit.aet.artemis.atlas.dto.CourseCompetencyResponseDTO;
 import de.tum.cit.aet.artemis.exercise.domain.IncludedInOverallScore;
 
 class PrerequisiteIntegrationTest extends AbstractCompetencyPrerequisiteIntegrationTest {
@@ -69,6 +70,11 @@ class PrerequisiteIntegrationTest extends AbstractCompetencyPrerequisiteIntegrat
         return request.get("/api/atlas/courses/" + courseId + "/prerequisites/" + competencyId, expectedStatus, Prerequisite.class);
     }
 
+    @Override
+    CourseCompetencyResponseDTO getResponseCall(long courseId, long competencyId) throws Exception {
+        return request.get("/api/atlas/courses/" + courseId + "/prerequisites/" + competencyId, HttpStatus.OK, CourseCompetencyResponseDTO.class);
+    }
+
     private static CourseCompetencyRequestDTO toRequestDto(CourseCompetency competency) {
         return new CourseCompetencyRequestDTO(competency.getId(), competency.getTitle(), competency.getDescription(), competency.getSoftDueDate(), competency.getMasteryThreshold(),
                 competency.getTaxonomy(), competency.isOptional());
@@ -84,6 +90,12 @@ class PrerequisiteIntegrationTest extends AbstractCompetencyPrerequisiteIntegrat
     @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
     void testShouldOnlySendUserSpecificData() throws Exception {
         super.testShouldOnlySendUserSpecificData(TEST_PREFIX);
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
+    void shouldSendOwnParticipationWithResultForLinkedExercises() throws Exception {
+        super.shouldSendOwnParticipationWithResultForLinkedExercises(TEST_PREFIX);
     }
 
     @Test
