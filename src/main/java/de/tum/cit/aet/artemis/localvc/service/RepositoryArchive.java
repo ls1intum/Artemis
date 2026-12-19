@@ -130,9 +130,12 @@ public final class RepositoryArchive {
 
     /**
      * Makes an archived repository a live repository again. Does nothing if the repository is live already, and keeps the directory if both exist.
+     * <p>
+     * An archiving that was interrupted after its directory was moved away is finished first, see {@link #recover(Path)}: that directory can hold a push the ZIP does not
+     * have, which must not be left behind by restoring the older ZIP.
      *
      * @param live the repository directory
-     * @throws IOException if the file system fails or the archive is damaged
+     * @throws IOException if the file system fails, the archive is damaged or an interrupted archiving cannot be finished, the archive is kept in all cases
      */
     public static void reopen(Path live) throws IOException {
         var zip = zipPath(live);
@@ -141,22 +144,79 @@ public final class RepositoryArchive {
             if (!Files.exists(zip)) {
                 return;
             }
+            recoverInterruptedArchiving(live);
+        }
+        if (!Files.exists(live) && Files.exists(zip)) {
             var staging = live.resolveSibling(live.getFileName() + STAGING_INFIX + UUID.randomUUID());
             try {
                 extract(zip, staging);
-                TempFileUtilService.publishIfAbsent(staging, live);
-            }
-            catch (FileSystemException e) {
-                // A concurrent reopen published first (the rename onto a non-empty directory fails with a different exception than onto a file), which is as good as having done it
-                if (!Files.isDirectory(live)) {
-                    throw e;
-                }
+                publishReopened(staging, live);
             }
             finally {
                 deleteDirectory(staging);
             }
         }
-        Files.deleteIfExists(zip);
+        if (Files.isRegularFile(live.resolve(HEAD))) {
+            Files.deleteIfExists(zip);
+        }
+    }
+
+    /**
+     * Publishes the extracted archive as the repository. If the path is taken already, a concurrent reopen published first, which is as good as having done it. That
+     * only holds for a repository: what a push that was still running creates at the path is not one, and the archive must stay then.
+     */
+    static void publishReopened(Path staging, Path live) throws IOException {
+        try {
+            if (!TempFileUtilService.publishIfAbsent(staging, live) && !Files.isRegularFile(live.resolve(HEAD))) {
+                throw new IOException("Cannot reopen " + live + ": a directory without a repository took its path");
+            }
+        }
+        catch (FileSystemException e) {
+            // A concurrent reopen published first (the rename onto a non-empty directory fails with a different exception than onto a file)
+            if (!Files.isRegularFile(live.resolve(HEAD))) {
+                throw e;
+            }
+        }
+    }
+
+    /** Finishes the archivings of this repository that were interrupted after their directory was moved away, so that a push in such a directory is not lost. */
+    private static void recoverInterruptedArchiving(Path live) throws IOException {
+        List<Path> unverified;
+        try (var siblings = Files.list(live.toAbsolutePath().getParent())) {
+            unverified = siblings.filter(sibling -> {
+                var name = UNVERIFIED_NAME.matcher(sibling.getFileName().toString());
+                return name.matches() && name.group(1).equals(live.getFileName().toString());
+            }).toList();
+        }
+        for (Path directory : unverified) {
+            if (Files.exists(live)) {
+                return;
+            }
+            recover(directory);
+        }
+    }
+
+    /**
+     * Deletes a repository in whatever state it is: its directory, its ZIP and the directories of archivings that were interrupted. The latter would otherwise be put
+     * back as the repository by {@link #recover(Path)}.
+     *
+     * @param live the repository directory
+     * @throws IOException if something cannot be deleted
+     */
+    public static void delete(Path live) throws IOException {
+        var parent = live.toAbsolutePath().getParent();
+        if (Files.isDirectory(parent)) {
+            try (var siblings = Files.list(parent)) {
+                for (Path sibling : siblings.toList()) {
+                    var name = UNVERIFIED_NAME.matcher(sibling.getFileName().toString());
+                    if (name.matches() && name.group(1).equals(live.getFileName().toString())) {
+                        deleteDirectory(sibling);
+                    }
+                }
+            }
+        }
+        deleteDirectory(live);
+        Files.deleteIfExists(zipPath(live));
     }
 
     /**
@@ -377,18 +437,26 @@ public final class RepositoryArchive {
         finishArchiving(unverified, live, zip);
     }
 
-    private static boolean finishArchiving(Path unverified, Path live, Path zip) throws IOException {
+    static boolean finishArchiving(Path unverified, Path live, Path zip) throws IOException {
         IOException failure = null;
+        boolean matches = false;
         try {
-            if (Files.exists(zip) && matchesRepository(unverified, zip)) {
-                // Renamed once more before it is deleted: a directory that is deleted only in part must not be taken for one that still has to be compared
-                discard(unverified);
-                return true;
-            }
+            matches = Files.exists(zip) && matchesRepository(unverified, zip);
         }
         catch (IOException e) {
             // A directory that cannot be compared is put back like one that differs, it is the repository as it was before the archiving
             failure = e;
+        }
+        if (matches) {
+            // Renamed once more before it is deleted: a directory that is deleted only in part must not be taken for one that still has to be compared. The new name is the
+            // one of a staging directory of the repository, which the nightly job removes if the deletion stops. A failure here is no reason to put the directory back, the
+            // ZIP holds the same.
+            discard(unverified, live);
+            return true;
+        }
+        if (Files.isRegularFile(live.resolve(HEAD))) {
+            // The repository was reopened while this archiving was finishing, and may have accepted pushes since, so neither copy is replaced by the other
+            throw new IOException("The repository " + live + " was reopened before its archiving was finished, its former directory " + unverified + " is kept");
         }
         // What a running push created at the old place after the rename is not a repository and is in the way
         discard(live);
@@ -414,10 +482,15 @@ public final class RepositoryArchive {
 
     /** Moves a directory out of the way and deletes it, so that it is gone at once even if deleting it takes time or stops. */
     private static void discard(Path directory) throws IOException {
+        discard(directory, directory);
+    }
+
+    /** Like {@link #discard(Path)}, but the directory is renamed to a staging directory of the repository {@code named}, so that the nightly job finds what remains. */
+    private static void discard(Path directory, Path named) throws IOException {
         if (!Files.exists(directory)) {
             return;
         }
-        var trash = directory.resolveSibling(directory.getFileName() + STAGING_INFIX + UUID.randomUUID());
+        var trash = named.resolveSibling(named.getFileName() + STAGING_INFIX + UUID.randomUUID());
         if (TempFileUtilService.publishIfAbsent(directory, trash)) {
             deleteDirectory(trash);
         }

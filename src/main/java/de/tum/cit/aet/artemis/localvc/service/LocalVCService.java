@@ -106,9 +106,8 @@ public class LocalVCService extends AbstractVersionControlService {
         }
 
         try {
-            FileUtils.deleteDirectory(localRepositoryPath.toFile());
-            // An archived repository only exists as its ZIP
-            Files.deleteIfExists(RepositoryArchive.zipPath(localRepositoryPath));
+            // An archived repository only exists as its ZIP, and an interrupted archiving can have left a directory that holds the repository
+            RepositoryArchive.delete(localRepositoryPath);
         }
         catch (IOException e) {
             throw new LocalVCInternalException("Could not delete repository at " + localRepositoryPath, e);

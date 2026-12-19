@@ -2,12 +2,15 @@ package de.tum.cit.aet.artemis.localvc.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assumptions.assumeThat;
 
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
+import java.io.File;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.UUID;
@@ -289,13 +292,143 @@ class RepositoryArchiveTest {
     void recoverKeepsTheDirectoryWhenTheRepositoryWasReopenedInTheMeantime() throws Exception {
         var live = temp.resolve("stopped-and-reopened.git");
         var unverified = interruptArchivingAfterTheRename(live, "refs/heads/pushed");
-        RepositoryArchive.reopen(live);
+        // Another node reopened the repository, which has accepted a push since
+        FileUtils.copyDirectory(unverified.toFile(), live.toFile());
+        Files.writeString(live.resolve("accepted-after-reopen"), "push");
 
         assertThatThrownBy(() -> RepositoryArchive.recover(unverified)).isInstanceOf(IOException.class).hasMessageContaining("was reopened");
 
-        assertThat(live).isDirectory();
+        assertThat(live.resolve("accepted-after-reopen")).exists();
         try (var git = Git.open(unverified.toFile())) {
             assertThat(git.getRepository().exactRef("refs/heads/pushed")).isNotNull();
+        }
+    }
+
+    @Test
+    void anArchivingThatFindsTheRepositoryReopenedAndItsZipGoneKeepsBothCopies() throws Exception {
+        var live = temp.resolve("reopened-during-finish.git");
+        var unverified = interruptArchivingAfterTheRename(live, "refs/heads/pushed");
+        // The repository was reopened after recover looked at it: the ZIP is gone, and the repository has accepted a push
+        FileUtils.copyDirectory(unverified.toFile(), live.toFile());
+        Files.writeString(live.resolve("accepted-after-reopen"), "push");
+        Files.delete(RepositoryArchive.zipPath(live));
+
+        assertThatThrownBy(() -> RepositoryArchive.finishArchiving(unverified, live, RepositoryArchive.zipPath(live))).isInstanceOf(IOException.class)
+                .hasMessageContaining("was reopened");
+
+        assertThat(live.resolve("accepted-after-reopen")).exists();
+        assertThat(unverified).isDirectory();
+    }
+
+    @Test
+    void reopenFinishesAnInterruptedArchivingBeforeItRestoresTheZip() throws Exception {
+        var live = temp.resolve("stopped-then-reopened.git");
+        var unverified = interruptArchivingAfterTheRename(live, "refs/heads/pushed");
+
+        RepositoryArchive.reopen(live);
+
+        // The push that only the moved directory has is not left behind by restoring the older ZIP
+        assertThat(unverified).doesNotExist();
+        assertThat(RepositoryArchive.zipPath(live)).doesNotExist();
+        try (var git = Git.open(live.toFile())) {
+            assertThat(git.getRepository().exactRef("refs/heads/pushed")).isNotNull();
+        }
+    }
+
+    @Test
+    void reopenRestoresTheZipWhenTheMovedDirectoryHoldsTheSame() throws Exception {
+        var live = temp.resolve("stopped-same-then-reopened.git");
+        var unverified = interruptArchivingAfterTheRename(live, null);
+
+        RepositoryArchive.reopen(live);
+
+        assertThat(unverified).doesNotExist();
+        assertThat(RepositoryArchive.zipPath(live)).doesNotExist();
+        assertThat(live.resolve(RepositoryArchive.HEAD)).exists();
+    }
+
+    @Test
+    void deleteRemovesTheDirectoriesOfInterruptedArchivingsAndTheZipToo() throws Exception {
+        var live = temp.resolve("deleted.git");
+        var unverified = interruptArchivingAfterTheRename(live, "refs/heads/pushed");
+
+        RepositoryArchive.delete(live);
+
+        assertThat(unverified).doesNotExist();
+        assertThat(live).doesNotExist();
+        assertThat(RepositoryArchive.zipPath(live)).doesNotExist();
+        // Nothing is left that a later recovery could publish as the repository
+        assertThat(temp.toFile().list((_, name) -> name.startsWith("deleted.git"))).isEmpty();
+    }
+
+    @Test
+    void deleteLeavesTheOtherRepositoriesOfTheProjectAlone() throws Exception {
+        var live = temp.resolve("deleted-one.git");
+        var other = temp.resolve("deleted-one.git-other.git");
+        createBareRepository(live);
+        createBareRepository(other);
+        RepositoryArchive.archive(other);
+
+        RepositoryArchive.delete(live);
+
+        assertThat(live).doesNotExist();
+        assertThat(RepositoryArchive.isArchived(other)).isTrue();
+    }
+
+    @Test
+    void aReopenKeepsTheZipWhenOnlyADirectoryWithoutARepositoryTookThePath() throws Exception {
+        var live = temp.resolve("partial.git");
+        createBareRepository(live);
+        RepositoryArchive.archive(live);
+        var staging = temp.resolve("partial.git.staging-extracted");
+        Files.createDirectories(staging.resolve("objects/pack"));
+        // What a push that migrates its objects creates at the path after the repository was archived
+        Files.createDirectories(live.resolve("objects/pack"));
+        Files.writeString(live.resolve("objects/pack/migrated"), "x");
+
+        assertThatThrownBy(() -> RepositoryArchive.publishReopened(staging, live)).isInstanceOf(IOException.class);
+
+        assertThat(RepositoryArchive.zipPath(live)).exists();
+    }
+
+    @Test
+    void aReopenAcceptsARepositoryThatAConcurrentReopenPublishedFirst() throws Exception {
+        var live = temp.resolve("published-first.git");
+        createBareRepository(live);
+        var staging = temp.resolve("published-first.git.staging-extracted");
+        Files.createDirectories(staging.resolve("objects/pack"));
+        Files.writeString(staging.resolve("objects/pack/other"), "x");
+
+        RepositoryArchive.publishReopened(staging, live);
+
+        assertThat(live.resolve(RepositoryArchive.HEAD)).exists();
+    }
+
+    @Test
+    void anArchivingWhoseDirectoryCannotBeDeletedStaysArchivedAndLeavesAStagingDirectoryOfTheRepository() throws Exception {
+        var live = temp.resolve("undeletable.git");
+        var unverified = interruptArchivingAfterTheRename(live, null);
+        var pack = unverified.resolve("objects/pack");
+        assertThat(pack.toFile().setWritable(false)).isTrue();
+        try {
+            // A superuser can delete the directory anyway
+            assumeThat(Files.isWritable(pack)).isFalse();
+
+            assertThatThrownBy(() -> RepositoryArchive.finishArchiving(unverified, live, RepositoryArchive.zipPath(live))).isInstanceOf(IOException.class)
+                    .isNotInstanceOf(NoSuchFileException.class);
+
+            // The ZIP holds the same, so the repository stays archived instead of being put back
+            assertThat(RepositoryArchive.isArchived(live)).isTrue();
+            assertThat(unverified).doesNotExist();
+            // What the deletion left behind has the name of a staging directory of the repository, which the nightly job removes
+            var leftovers = temp.toFile().list((_, name) -> name.startsWith("undeletable.git.") && !name.endsWith(".zip"));
+            assertThat(leftovers).hasSize(1);
+            assertThat(leftovers[0]).matches("undeletable\\.git\\.staging-[0-9a-f-]{36}");
+        }
+        finally {
+            for (var leftover : temp.toFile().listFiles((_, name) -> name.contains(".staging-"))) {
+                new File(leftover, "objects/pack").setWritable(true);
+            }
         }
     }
 
