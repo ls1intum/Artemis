@@ -174,7 +174,7 @@ test.describe('Exam supervision projector views', { tag: '@slow' }, () => {
             await setExamSupervision(page, true);
             await login(instructor);
             await page.goto(`/course-management/${course.id}/exams/${exam.id}`);
-            await page.getByTestId('sidebar-subpage-supervision').click();
+            await page.locator(`#exam-${exam.id}`).getByTestId('sidebar-subpage-supervision').click();
             await expect(page).toHaveURL(new RegExp(`/exams/${exam.id}/supervision$`));
             await expect(page.getByTestId('seating-plan-card')).toBeVisible();
         });
@@ -265,7 +265,7 @@ test.describe('Exam supervision projector views', { tag: '@slow' }, () => {
             await login(tutor);
             await page.goto(`/course-management/${course.id}/exams/${exam.id}/assessment-dashboard`);
             await expect(page.locator(`#exam-${exam.id}`)).toBeVisible();
-            await expect(page.getByTestId('sidebar-subpage-supervision')).toHaveCount(0);
+            await expect(page.locator(`#exam-${exam.id}`).getByTestId('sidebar-subpage-supervision')).toHaveCount(0);
 
             await page.goto(`/course-management/${course.id}/exams/${exam.id}/supervision`);
             await expect(page).toHaveURL(/\/accessdenied$/);
@@ -279,8 +279,8 @@ test.describe('Exam supervision projector views', { tag: '@slow' }, () => {
                 await login(instructor);
                 await page.goto(`/course-management/${course.id}/exams/${exam.id}/exercise-groups`);
                 await expect(page.locator(`#exam-${exam.id}`)).toBeVisible();
-                await expect(page.getByTestId('sidebar-subpage-supervision')).toBeHidden();
-                await expect(page.getByTestId('sidebar-subpage-exercise-groups')).toBeVisible();
+                await expect(page.locator(`#exam-${exam.id}`).getByTestId('sidebar-subpage-supervision')).toBeHidden();
+                await expect(page.locator(`#exam-${exam.id}`).getByTestId('sidebar-subpage-exercise-groups')).toBeVisible();
 
                 await page.goto(`/course-management/${course.id}/exams/${exam.id}/supervision`);
                 await expect(page).toHaveURL(/\/courses$/);
