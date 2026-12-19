@@ -7,6 +7,7 @@ import (
 	"io"
 	"io/fs"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"sync"
 	"unicode"
@@ -146,6 +147,7 @@ func sanitize(body []byte, covers func(rune) bool) ([]byte, int, error) {
 	if _, err := decoder.Token(); err != io.EOF {
 		return nil, 0, errors.New("unexpected data after the request")
 	}
+	keepSafeImages(root)
 	s := &sanitizer{covers: covers}
 	s.walk(root)
 	root["replacedGlyphs"] = s.replaced
@@ -156,4 +158,40 @@ func sanitize(body []byte, covers func(rune) bool) ([]byte, int, error) {
 		return nil, 0, err
 	}
 	return out.Bytes(), s.replaced, nil
+}
+
+// An image of the request is an SVG that Artemis got from its diagram converter. Typst refuses absolute paths and paths outside of its root in an SVG, and the only
+// files next to the request are the template and the data, but a drawing has no reason to refer to anything but itself, so the service keeps no drawing that does.
+var (
+	svgReference    = regexp.MustCompile(`(?is)\bhref\s*=\s*(?:"([^"]*)"|'([^']*)')`)
+	svgDeclaration  = regexp.MustCompile(`(?i)<!(?:DOCTYPE|ENTITY)`)
+	svgStartOfImage = regexp.MustCompile(`(?s)^\s*(?:<\?xml[^>]*>\s*)?(?:<!--.*?-->\s*)*<svg[\s>]`)
+)
+
+// keepSafeImages removes every entry of "images" that is not a self-contained SVG: one with a document type or entity declaration, or a reference to anything but
+// a part of itself ("#id") or an embedded image ("data:image/...").
+func keepSafeImages(root map[string]any) {
+	images, ok := root["images"].(map[string]any)
+	if !ok {
+		delete(root, "images")
+		return
+	}
+	for key, value := range images {
+		if svg, isString := value.(string); !isString || !isSelfContainedSVG(svg) {
+			delete(images, key)
+		}
+	}
+}
+
+func isSelfContainedSVG(svg string) bool {
+	if !svgStartOfImage.MatchString(svg) || svgDeclaration.MatchString(svg) {
+		return false
+	}
+	for _, match := range svgReference.FindAllStringSubmatch(svg, -1) {
+		target := strings.TrimSpace(match[1] + match[2])
+		if !strings.HasPrefix(target, "#") && !strings.HasPrefix(strings.ToLower(target), "data:image/") {
+			return false
+		}
+	}
+	return true
 }

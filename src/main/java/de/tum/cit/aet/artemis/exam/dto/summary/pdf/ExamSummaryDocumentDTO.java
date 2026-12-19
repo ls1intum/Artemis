@@ -222,12 +222,15 @@ public record ExamSummaryDocumentDTO(MetaDTO meta, ExamInfoDTO exam, StudentInfo
     }
 
     /**
-     * @param explanationText the explanation the student wrote next to the model
-     * @param modelSha256     the SHA-256 of the stored model JSON in hex
-     * @param modelLength     the number of characters of the stored model JSON
+     * @param explanationText  the explanation the student wrote next to the model
+     * @param modelSha256      the SHA-256 of the stored model JSON in hex
+     * @param modelLength      the number of characters of the stored model JSON
+     * @param outline          a short text representation of the model, one line per element and relationship, for the reader who cannot see the diagram
+     * @param outlineTruncated whether the model has more lines than the outline shows
      */
     @JsonInclude(JsonInclude.Include.NON_EMPTY)
-    public record ModelingSubmissionDetailsDTO(@Nullable String explanationText, @Nullable String modelSha256, int modelLength) implements SubmissionDetailsDTO {
+    public record ModelingSubmissionDetailsDTO(@Nullable String explanationText, @Nullable String modelSha256, int modelLength, List<String> outline, boolean outlineTruncated)
+            implements SubmissionDetailsDTO {
     }
 
     /**

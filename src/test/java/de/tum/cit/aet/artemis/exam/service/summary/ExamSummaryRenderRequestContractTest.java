@@ -6,6 +6,7 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Map;
 
 import org.apache.commons.io.FileUtils;
 import org.junit.jupiter.api.Test;
@@ -38,7 +39,7 @@ class ExamSummaryRenderRequestContractTest extends AbstractSpringIntegrationInde
     @Test
     void request_ofTheSampleDocument_equalsTheGoldenFileOfTheService() throws IOException {
         var document = ExamSummarySampleDocument.create();
-        var request = requestService.build(document, documentService.contentHash(document));
+        var request = requestService.build(document, documentService.contentHash(document), ExamSummarySampleDocument.images());
 
         byte[] json = requestService.toJson(request);
 
@@ -54,7 +55,7 @@ class ExamSummaryRenderRequestContractTest extends AbstractSpringIntegrationInde
     @Test
     void request_timestampsAreLocalTimesOfTheDocumentZone() {
         var document = ExamSummarySampleDocument.create();
-        var request = requestService.build(document, "hash");
+        var request = requestService.build(document, "hash", Map.of());
 
         JsonNode tree = jsonMapper.readTree(requestService.toJson(request));
 
@@ -66,8 +67,8 @@ class ExamSummaryRenderRequestContractTest extends AbstractSpringIntegrationInde
 
     @Test
     void request_labelsAreTheMessagesOfTheDocumentLanguage() {
-        var german = requestService.build(withLanguage("de"), "hash");
-        var english = requestService.build(ExamSummarySampleDocument.create(), "hash");
+        var german = requestService.build(withLanguage("de"), "hash", Map.of());
+        var english = requestService.build(ExamSummarySampleDocument.create(), "hash", Map.of());
 
         assertThat(english.labels()).containsEntry("title", "Exam summary").containsKey("quiz.correct");
         assertThat(german.labels()).containsEntry("title", "Klausur\u00FCbersicht");

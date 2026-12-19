@@ -84,3 +84,41 @@ func TestBundledFontsCoverTheScriptsOfTheExams(t *testing.T) {
 		}
 	}
 }
+
+func TestKeepsOnlySelfContainedImages(t *testing.T) {
+	const plain = `<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"><rect width="10" height="10"/></svg>`
+	for name, tc := range map[string]struct {
+		svg  string
+		keep bool
+	}{
+		"plain":                {plain, true},
+		"with xml declaration": {"<?xml version=\"1.0\"?>\n" + plain, true},
+		"internal reference":   {`<svg xmlns="http://www.w3.org/2000/svg"><use href="#a"/></svg>`, true},
+		"embedded image":       {`<svg xmlns="http://www.w3.org/2000/svg"><image href="data:image/png;base64,AAAA"/></svg>`, true},
+		"relative file":        {`<svg xmlns="http://www.w3.org/2000/svg"><image href="data.json"/></svg>`, false},
+		"parent directory":     {`<svg xmlns="http://www.w3.org/2000/svg"><image xlink:href='../x.png'/></svg>`, false},
+		"absolute path":        {`<svg xmlns="http://www.w3.org/2000/svg"><image href="/etc/passwd"/></svg>`, false},
+		"remote":               {`<svg xmlns="http://www.w3.org/2000/svg"><image href="https://example.org/a.png"/></svg>`, false},
+		"entity":               {"<!DOCTYPE svg [<!ENTITY a SYSTEM \"file:///etc/passwd\">]>" + plain, false},
+		"not an svg":           {"<html></html>", false},
+		"empty":                {"", false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			body, _ := json.Marshal(map[string]any{"images": map[string]any{"e1.diagram": tc.svg}, "document": map[string]any{}})
+
+			out, _, err := sanitize(body, func(rune) bool { return true })
+			if err != nil {
+				t.Fatal(err)
+			}
+			var got struct {
+				Images map[string]string `json:"images"`
+			}
+			if err := json.Unmarshal(out, &got); err != nil {
+				t.Fatal(err)
+			}
+			if _, kept := got.Images["e1.diagram"]; kept != tc.keep {
+				t.Errorf("kept = %v, want %v", kept, tc.keep)
+			}
+		})
+	}
+}

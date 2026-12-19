@@ -34,6 +34,9 @@ public class ApollonConversionService {
         this.restClient = apollonRestClient;
     }
 
+    /** The largest drawing that is accepted. A model of the permitted size draws far less, so a larger answer is a mistake of the service and not a diagram. */
+    private static final int MAX_SVG_LENGTH = 4_000_000;
+
     /**
      * Calls the remote Apollon conversion service to convert given model to pdf
      *
@@ -54,6 +57,31 @@ public class ApollonConversionService {
             }
 
             throw new IOException("Apollon conversion service returned an empty response body");
+        }
+        catch (RestClientException ex) {
+            throw new IOException("Error while calling Apollon conversion service: " + ex.getMessage(), ex);
+        }
+    }
+
+    /**
+     * Calls the remote Apollon conversion service to draw the given model as SVG.
+     *
+     * @param model the model to draw
+     * @return the SVG document
+     * @throws IOException if the conversion fails, returns an empty response or a drawing that is larger than {@value #MAX_SVG_LENGTH} characters
+     */
+    public String convertModelToSvg(String model) throws IOException {
+        log.debug("Calling Remote Service to convert a model to SVG.");
+        try {
+            String svg = restClient.post().uri(apollonConversionUrl + "/api/converter/svg").contentType(MediaType.APPLICATION_JSON).body(new ApollonModelDTO(model)).retrieve()
+                    .body(String.class);
+            if (svg == null || svg.isBlank()) {
+                throw new IOException("Apollon conversion service returned an empty response body");
+            }
+            if (svg.length() > MAX_SVG_LENGTH) {
+                throw new IOException("Apollon conversion service returned a drawing that is too large");
+            }
+            return svg;
         }
         catch (RestClientException ex) {
             throw new IOException("Error while calling Apollon conversion service: " + ex.getMessage(), ex);

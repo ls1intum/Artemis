@@ -9,6 +9,7 @@
 #let meta = doc.meta
 #let labels = req.labels
 #let md = req.at("markdown", default: (:))
+#let images = req.at("images", default: (:))
 
 // ---------------------------------------------------------------------------------------------------------------------------
 // Helpers
@@ -176,7 +177,7 @@
   margin: (x: 18mm, top: 26mm, bottom: 24mm),
   header: context {
     set text(size: 8pt, fill: muted)
-    grid(columns: (1fr, auto), breakable(doc.exam.title + " · " + doc.student.name + " (" + doc.student.login + ")"), t("profile." + meta.viewProfile))
+    grid(columns: (1fr, auto), breakable(doc.exam.title + " · " + doc.student.name + " (" + doc.student.login + ")"), t("profile." + meta.viewProfile) + " · " + t("header.exam") + " " + str(doc.exam.examId) + " · " + t("header.studentExam") + " " + str(doc.student.studentExamId))
     v(-4pt)
     line(length: 100%, stroke: 0.5pt + line-color)
   },
@@ -303,6 +304,14 @@
   }
 }
 
+/// A drawing, at its own size but not wider than the text and not taller than a page, with the alternative text that PDF/UA requires.
+#let diagram(svg, alt) = layout(size => {
+  let drawing = image(bytes(svg), format: "svg", alt: alt)
+  let natural = measure(drawing)
+  let scale = calc.min(1, size.width / natural.width, 20cm / natural.height)
+  block(width: 100%, breakable: false, stroke: 0.5pt + line-color, inset: 6pt, radius: 2pt, align(center, image(bytes(svg), format: "svg", alt: alt, width: natural.width * scale)))
+})
+
 #let answer-text(s) = {
   block(width: 100%, fill: panel, stroke: 0.5pt + line-color, inset: 8pt, radius: 2pt, breakable: true)[
     #set par(spacing: 0.5em, leading: 0.55em)
@@ -419,10 +428,21 @@
       ))
       text(fill: muted, size: 8pt)[#t("programming.note")]
     } else if sub.kind == "modeling" {
+      let drawing = images.at("e" + str(ex.exerciseId) + ".diagram", default: none)
+      if drawing != none {
+        diagram(drawing, t("modeling.diagramAlt") + " " + ex.title)
+      } else {
+        text(fill: muted)[#t("modeling.diagramUnavailable")]
+      }
       key-value((
-        (t("modeling.model"), t("modeling.modelNote")),
         (t("modeling.sha256"), if get(sub, "modelSha256") != none { raw(sub.modelSha256) } else { "–" }),
       ))
+      if get(sub, "outline", default: ()).len() > 0 {
+        v(4pt)
+        text(fill: muted)[#t("modeling.outline")]
+        list(..sub.outline.map(line => text(size: 8.5pt, breakable(line))))
+        if get(sub, "outlineTruncated", default: false) { text(fill: muted, size: 8pt)[#t("modeling.outlineTruncated")] }
+      }
       if get(sub, "explanationText") != none {
         v(4pt)
         text(fill: muted)[#t("modeling.explanation")]

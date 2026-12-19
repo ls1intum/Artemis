@@ -74,16 +74,17 @@ public class ExamSummaryRenderRequestService {
      *
      * @param document    the document
      * @param contentHash the content hash of the document
+     * @param images      the drawings of the document as SVG by image key, see {@link ExamSummaryDiagramService}
      * @return the request
      */
-    public ExamSummaryRenderRequestDTO build(ExamSummaryDocumentDTO document, String contentHash) {
+    public ExamSummaryRenderRequestDTO build(ExamSummaryDocumentDTO document, String contentHash, Map<String, String> images) {
         Locale locale = Locale.forLanguageTag(document.meta().language());
         var labels = new LinkedHashMap<String, String>();
         for (String key : labelKeys) {
             labels.put(key.substring(LABEL_PREFIX.length()), messageSource.getMessage(key, null, key, locale));
         }
         return new ExamSummaryRenderRequestDTO(ExamSummaryRenderRequestDTO.SCHEMA_VERSION, document.meta().generatedAt().getEpochSecond(), contentHash, labels, document,
-                markdownOf(document));
+                markdownOf(document), images);
     }
 
     /**

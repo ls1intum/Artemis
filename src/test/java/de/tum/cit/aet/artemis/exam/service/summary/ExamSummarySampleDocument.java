@@ -2,6 +2,7 @@ package de.tum.cit.aet.artemis.exam.service.summary;
 
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 
 import de.tum.cit.aet.artemis.assessment.domain.GradeType;
 import de.tum.cit.aet.artemis.exam.domain.ExamMode;
@@ -92,10 +93,31 @@ final class ExamSummarySampleDocument {
                 "0123456789abcdef0123456789abcdef01234567", "https://vcs.example.org/git/PROG/prog-ge42abc.git", false, Instant.parse("2026-12-18T09:40:00Z"), 12, 10, 2));
     }
 
+    /**
+     * The drawings of the sample document, by image key: a small class diagram for the modeling exercise.
+     *
+     * @return the SVG documents by image key
+     */
+    public static Map<String, String> images() {
+        String svg = """
+                <svg xmlns="http://www.w3.org/2000/svg" width="420" height="160" viewBox="0 0 420 160">\n\
+                <rect x="10" y="20" width="140" height="90" fill="#ffffff" stroke="#333333"/>\n\
+                <text x="80" y="40" text-anchor="middle" font-family="Inter" font-size="14" font-weight="bold">Book</text>\n\
+                <line x1="10" y1="50" x2="150" y2="50" stroke="#333333"/>\n\
+                <text x="20" y="70" font-family="Inter" font-size="12">title: String</text>\n\
+                <rect x="270" y="20" width="140" height="90" fill="#ffffff" stroke="#333333"/>\n\
+                <text x="340" y="40" text-anchor="middle" font-family="Inter" font-size="14" font-weight="bold">Member</text>\n\
+                <line x1="150" y1="65" x2="270" y2="65" stroke="#333333"/>\n\
+                <text x="210" y="58" text-anchor="middle" font-family="Inter" font-size="11">borrows</text>\n\
+                </svg>""";
+        return Map.of("e30.diagram", svg);
+    }
+
     private static ExerciseSummaryDTO modelingExercise() {
         return exercise(3, "Class diagram of a library", ExerciseType.MODELING, 15.0, 12.0, "Model a library with books, members and loans.",
                 List.of(new FeedbackSummaryDTO("Loan", "The association is missing its multiplicity.", -3.0, null, false)),
-                new ModelingSubmissionDetailsDTO("A member can borrow many books.", "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08", 5231));
+                new ModelingSubmissionDetailsDTO("A member can borrow many books.", "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08", 5231,
+                        List.of("Class Book [title; isbn]", "Class Member", "Member -> Book (association, borrows)"), false));
     }
 
     private static ExerciseSummaryDTO fileUploadExercise() {

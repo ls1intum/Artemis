@@ -71,9 +71,11 @@ public class ExamSummaryPdfService {
 
     private final ExamSummaryPdfRendererService rendererService;
 
+    private final ExamSummaryDiagramService diagramService;
+
     public ExamSummaryPdfService(UserRepository userRepository, StudentExamRepository studentExamRepository, StudentExamAccessService studentExamAccessService,
             ExamAccessService examAccessService, ExamSummaryDocumentService documentService, ExamSummaryRenderRequestService renderRequestService,
-            ExamSummaryPdfRendererService rendererService) {
+            ExamSummaryPdfRendererService rendererService, ExamSummaryDiagramService diagramService) {
         this.userRepository = userRepository;
         this.studentExamRepository = studentExamRepository;
         this.studentExamAccessService = studentExamAccessService;
@@ -81,6 +83,7 @@ public class ExamSummaryPdfService {
         this.documentService = documentService;
         this.renderRequestService = renderRequestService;
         this.rendererService = rendererService;
+        this.diagramService = diagramService;
     }
 
     /**
@@ -112,7 +115,7 @@ public class ExamSummaryPdfService {
         try {
             long start = System.currentTimeMillis();
             var document = documentService.assemble(studentExam, profile, locale, zone);
-            var request = renderRequestService.build(document, documentService.contentHash(document));
+            var request = renderRequestService.build(document, documentService.contentHash(document), diagramService.drawDiagrams(studentExam));
             var rendered = rendererService.render(renderRequestService.toJson(request));
             log.info("Rendered the {} summary PDF of student exam {} for user {} in {}ms ({} bytes, {} replaced characters)", profile, studentExamId, user.getLogin(),
                     System.currentTimeMillis() - start, rendered.content().length, rendered.replacedGlyphs());

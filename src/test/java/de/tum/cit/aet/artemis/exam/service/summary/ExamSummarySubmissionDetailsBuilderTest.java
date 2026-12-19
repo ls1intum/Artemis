@@ -36,6 +36,8 @@ class ExamSummarySubmissionDetailsBuilderTest {
         assertThat(details).isNotNull();
         assertThat(details.explanationText()).isEqualTo("my explanation");
         assertThat(details.modelLength()).isEqualTo(model.length());
+        assertThat(details.outline()).isEmpty();
+        assertThat(details.outlineTruncated()).isFalse();
         assertThat(details.modelSha256()).isEqualTo(HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(model.getBytes(StandardCharsets.UTF_8))));
     }
 

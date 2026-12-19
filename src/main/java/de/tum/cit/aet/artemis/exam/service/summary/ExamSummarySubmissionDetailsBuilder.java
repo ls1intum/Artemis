@@ -70,8 +70,9 @@ final class ExamSummarySubmissionDetailsBuilder {
         }
         if (submission instanceof ModelingSubmission modelingSubmission) {
             String model = modelingSubmission.getModel();
+            var outline = ExamSummaryModelOutline.of(model);
             return new ModelingSubmissionDetailsDTO(modelingSubmission.getExplanationText(), model == null ? null : sha256(model.getBytes(StandardCharsets.UTF_8)),
-                    model == null ? 0 : model.length());
+                    model == null ? 0 : model.length(), outline.lines(), outline.truncated());
         }
         if (submission instanceof QuizSubmission quizSubmission && exercise instanceof QuizExercise quizExercise) {
             return ExamSummaryQuizAnswerBuilder.build(quizExercise, quizSubmission, resultsVisible);
