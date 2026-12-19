@@ -722,7 +722,6 @@ dependencies {
     implementation "com.webauthn4j:webauthn4j-core:0.32.1.RELEASE"
 
     implementation "org.springframework.security:spring-security-messaging"
-    implementation "org.springframework.security:spring-security-ldap"
     // use newest version of nimbus-jose-jwt to avoid security issues through outdated dependencies
     implementation "com.nimbusds:nimbus-jose-jwt:10.11.1"
 

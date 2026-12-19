@@ -31,7 +31,6 @@ import org.springframework.http.HttpStatus;
 import org.springframework.security.access.hierarchicalroles.RoleHierarchy;
 import org.springframework.security.access.hierarchicalroles.RoleHierarchyImpl;
 import org.springframework.security.authentication.AuthenticationManager;
-import org.springframework.security.authentication.AuthenticationProvider;
 import org.springframework.security.authorization.AuthorizationDecision;
 import org.springframework.security.config.annotation.authentication.builders.AuthenticationManagerBuilder;
 import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
@@ -113,7 +112,7 @@ public class SecurityConfiguration {
      * {@code ceiling / (V / 2)} times, about eight over thirty days with the shipped seven-day validity.
      * <p>
      * A ceiling is also the only thing that bounds an externally managed session, because a password reset or a
-     * deactivation performed in LDAP, SAML or OIDC leaves no trace in the local account fields the other renewal checks
+     * deactivation performed in SAML or OIDC leaves no trace in the local account fields the other renewal checks
      * read.
      */
     private final long maxSessionLifetimeInSeconds;
@@ -203,37 +202,22 @@ public class SecurityConfiguration {
     }
 
     /**
-     * Configures the {@link AuthenticationManager} with the appropriate authentication providers.
+     * Configures the {@link AuthenticationManager} with the one provider that checks a password: the internal provider, which authenticates only internal users stored in the
+     * Artemis database. Externally managed users, whose credentials belong to an identity provider, sign in through OpenID Connect, SAML2 or a passkey, and the provider returns
+     * null for their login.
      * <p>
-     * Spring Security attempts to authenticate with providers in the order they're added:
-     * <ol>
-     * <li>If an external provider (e.g., LDAP) is configured, it is tried first. The external provider will skip
-     * internal users (returns null) and only authenticate external users or users not yet in the database.</li>
-     * <li>The internal provider serves as a fallback, authenticating only internal users stored in the Artemis database.</li>
-     * </ol>
-     * <p>
-     * This explicit configuration is required to:
-     * <ul>
-     * <li>Ensure the correct provider order (external first, internal second)</li>
-     * <li>Prevent Spring Boot's auto-configuration from creating a parent AuthenticationManager that would register
-     * providers twice (as both parent and child), which could cause authentication issues</li>
-     * </ul>
+     * This explicit configuration is required to prevent Spring Boot's auto-configuration from creating a parent AuthenticationManager that would register
+     * the provider twice (as both parent and child), which could cause authentication issues.
      *
      * @param http                                  The {@link HttpSecurity} to configure.
      * @param artemisInternalAuthenticationProvider The {@link ArtemisInternalAuthenticationProvider} for internal authentication using the Artemis database.
-     * @param externalUserAuthenticationProvider    An optional {@link AuthenticationProvider} for external authentication (e.g., LDAP).
      * @return The {@link AuthenticationManager} to use for authenticating users.
      */
     @Bean
     @Primary
-    public AuthenticationManager authenticationManager(HttpSecurity http, ArtemisInternalAuthenticationProvider artemisInternalAuthenticationProvider,
-            @Qualifier("ldapAuthenticationProvider") Optional<AuthenticationProvider> externalUserAuthenticationProvider) {
+    public AuthenticationManager authenticationManager(HttpSecurity http, ArtemisInternalAuthenticationProvider artemisInternalAuthenticationProvider) {
         var builder = http.getSharedObject(AuthenticationManagerBuilder.class);
 
-        // External provider (e.g., LDAP) is added first - it will be tried first and skip internal users by returning null
-        externalUserAuthenticationProvider.ifPresent(builder::authenticationProvider);
-
-        // Internal provider is added second - it serves as a fallback for internal users
         builder.authenticationProvider(artemisInternalAuthenticationProvider);
 
         // Explicitly set parent to null to prevent Spring Boot's auto-configured AuthenticationManager from being used as parent.

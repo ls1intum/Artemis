@@ -2,7 +2,7 @@
 id: server-tests
 title: Server Tests
 sidebar_label: Server Tests
-last_reviewed: 2026-11-28
+last_reviewed: 2026-12-18
 ---
 
 import Callout from "../../../src/components/Callout/Callout";
@@ -247,8 +247,7 @@ Only the following abstract base test classes are permitted to define context-af
    context, so stubbing it is global state: whatever one test sets stays set for every test that follows in that
    context. Tests that stub the same bean themselves hide this, so it surfaces as an order-dependent failure in a
    class that never touches the bean — it inherits a stub from a class that ran earlier. `LocalVCFetchAndPushIntegrationTest`
-   left `doReturn(true).when(ldapTemplate).compare(...)` behind, which had LDAP accepting every password for the rest
-   of the run.
+   once left a stubbed LDAP template behind, which had LDAP accepting every password for the rest of the run.
    A spy that scheduled or build threads of the application call while tests run, such as `BuildAgentConfiguration`,
    must not be stubbed or reset by a test at all: Mockito keeps the pending stubbing in the mock, so a call from
    another thread between `doReturn(...)` and `.when(spy).method()` fails the test's `@BeforeEach` with
