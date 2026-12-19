@@ -43,13 +43,11 @@ import de.tum.cit.aet.artemis.exam.dto.summary.pdf.ExamSummaryDocumentDTO.MetaDT
 import de.tum.cit.aet.artemis.exam.dto.summary.pdf.ExamSummaryDocumentDTO.ResultOverviewDTO;
 import de.tum.cit.aet.artemis.exam.dto.summary.pdf.ExamSummaryDocumentDTO.StudentInfoDTO;
 import de.tum.cit.aet.artemis.exam.dto.summary.pdf.ExamSummaryDocumentDTO.SubmissionDetailsDTO;
-import de.tum.cit.aet.artemis.exam.dto.summary.pdf.ExamSummaryDocumentDTO.TextSubmissionDetailsDTO;
 import de.tum.cit.aet.artemis.exam.service.ExamReadAudience;
 import de.tum.cit.aet.artemis.exam.service.ExamService;
 import de.tum.cit.aet.artemis.exercise.domain.Exercise;
 import de.tum.cit.aet.artemis.exercise.domain.Submission;
 import de.tum.cit.aet.artemis.exercise.domain.participation.StudentParticipation;
-import de.tum.cit.aet.artemis.text.domain.TextSubmission;
 
 /**
  * Assembles the {@link ExamSummaryDocumentDTO} of one student exam from persisted data.
@@ -61,7 +59,8 @@ import de.tum.cit.aet.artemis.text.domain.TextSubmission;
  * <li>Points, grade and bonus are the values of {@link ExamService#getStudentExamGradesForSummary(StudentExam, boolean, ExamReadAudience)}, the same computation as
  * the on-screen summary. Feedback is filtered by {@link ResultService#filterFeedbackForClient(Result)} for the current user.</li>
  * </ul>
- * Only text submissions are covered so far; the other exercise types still print their header, points and feedback, but no submission content.
+ * The type specific content of the submissions is built by {@link ExamSummarySubmissionDetailsBuilder}; it is a summary of what was graded, not the work itself (a file upload is
+ * identified by name, size and hash, a programming submission by its commit).
  */
 @Conditional(ExamEnabled.class)
 @Lazy
@@ -210,18 +209,19 @@ public class ExamSummaryDocumentService {
         Double achievedPoints = null;
         Double percentage = null;
         Instant completedAt = null;
+        Result visibleResult = null;
         List<FeedbackSummaryDTO> feedback = List.of();
         if (resultsVisible && grades != null) {
             achievedPoints = grades.achievedPointsPerExercise() == null ? null : grades.achievedPointsPerExercise().get(exercise.getId());
             percentage = percentage(achievedPoints, exercise.getMaxPoints(), course);
             // only a completed, grade relevant result may be printed; the masked graph holds no other result unless the profile may see it
-            Result result = submission == null ? null : submission.getLatestCompletedResult();
-            if (result != null) {
-                completedAt = toInstant(result.getCompletionDate());
-                feedback = loadVisibleFeedback(result);
+            visibleResult = submission == null ? null : submission.getLatestCompletedResult();
+            if (visibleResult != null) {
+                completedAt = toInstant(visibleResult.getCompletionDate());
+                feedback = loadVisibleFeedback(visibleResult);
             }
         }
-        SubmissionDetailsDTO details = notSubmitted ? null : buildSubmissionDetails(submission);
+        SubmissionDetailsDTO details = notSubmitted ? null : ExamSummarySubmissionDetailsBuilder.build(exercise, participation, submission, visibleResult, resultsVisible);
         return new ExerciseSummaryDTO(exercise.getId(), position, exercise.getExerciseGroup() == null ? null : exercise.getExerciseGroup().getTitle(), exercise.getTitle(),
                 exercise.getExerciseType(), exercise.getDifficulty(), exercise.getMaxPoints(), exercise.getBonusPoints(), notSubmitted, exercise.getProblemStatement(),
                 achievedPoints, percentage, completedAt, feedback, details);
@@ -238,17 +238,6 @@ public class ExamSummaryDocumentService {
 
     private static FeedbackSummaryDTO toFeedbackSummary(Feedback feedback) {
         return new FeedbackSummaryDTO(feedback.getText(), feedback.getDetailText(), feedback.getCredits(), feedback.getReference(), feedback.isPositive());
-    }
-
-    @Nullable
-    private static SubmissionDetailsDTO buildSubmissionDetails(Submission submission) {
-        if (submission instanceof TextSubmission textSubmission) {
-            String text = textSubmission.getText();
-            return new TextSubmissionDetailsDTO(text, textSubmission.getLanguage() == null ? null : textSubmission.getLanguage().name(), textSubmission.countWords(),
-                    text == null ? 0 : text.length());
-        }
-        // modeling, file upload, programming and quiz submissions follow in later steps of the issue
-        return null;
     }
 
     @Nullable

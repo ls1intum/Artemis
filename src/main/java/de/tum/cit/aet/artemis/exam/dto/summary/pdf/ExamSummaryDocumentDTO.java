@@ -173,7 +173,8 @@ public record ExamSummaryDocumentDTO(MetaDTO meta, ExamInfoDTO exam, StudentInfo
     }
 
     /** The type specific content of a submission. Every permitted type belongs to one exercise type. */
-    public sealed interface SubmissionDetailsDTO permits TextSubmissionDetailsDTO {
+    public sealed interface SubmissionDetailsDTO
+            permits TextSubmissionDetailsDTO, FileUploadSubmissionDetailsDTO, ProgrammingSubmissionDetailsDTO, ModelingSubmissionDetailsDTO, QuizSubmissionDetailsDTO {
     }
 
     /**
@@ -184,5 +185,139 @@ public record ExamSummaryDocumentDTO(MetaDTO meta, ExamInfoDTO exam, StudentInfo
      */
     @JsonInclude(JsonInclude.Include.NON_EMPTY)
     public record TextSubmissionDetailsDTO(@Nullable String text, @Nullable String language, int wordCount, int characterCount) implements SubmissionDetailsDTO {
+    }
+
+    /**
+     * The uploaded file is not part of the document, only what identifies it.
+     *
+     * @param fileName  the name of the uploaded file
+     * @param sizeBytes the size of the stored file, null if it cannot be read
+     * @param sha256    the SHA-256 of the stored file in hex, null if it cannot be read
+     */
+    @JsonInclude(JsonInclude.Include.NON_EMPTY)
+    public record FileUploadSubmissionDetailsDTO(@Nullable String fileName, @Nullable Long sizeBytes, @Nullable String sha256) implements SubmissionDetailsDTO {
+    }
+
+    /**
+     * The source code is not part of the document, only the commit that was graded.
+     *
+     * @param commitHash          the full commit hash of the submission
+     * @param repositoryUri       the URI of the student repository, if known
+     * @param buildFailed         whether the build of the submission failed
+     * @param submissionDate      when the commit was submitted
+     * @param testCaseCount       the number of test cases of the visible result, null if results are not visible
+     * @param passedTestCaseCount the number of passed test cases of the visible result
+     * @param codeIssueCount      the number of static code analysis issues of the visible result
+     */
+    @JsonInclude(JsonInclude.Include.NON_EMPTY)
+    public record ProgrammingSubmissionDetailsDTO(@Nullable String commitHash, @Nullable String repositoryUri, boolean buildFailed, @Nullable Instant submissionDate,
+            @Nullable Integer testCaseCount, @Nullable Integer passedTestCaseCount, @Nullable Integer codeIssueCount) implements SubmissionDetailsDTO {
+    }
+
+    /**
+     * @param explanationText the explanation the student wrote next to the model
+     * @param modelSha256     the SHA-256 of the stored model JSON in hex
+     * @param modelLength     the number of characters of the stored model JSON
+     */
+    @JsonInclude(JsonInclude.Include.NON_EMPTY)
+    public record ModelingSubmissionDetailsDTO(@Nullable String explanationText, @Nullable String modelSha256, int modelLength) implements SubmissionDetailsDTO {
+    }
+
+    /**
+     * @param answers one entry per question of the quiz in the order of the quiz, also for unanswered questions
+     */
+    @JsonInclude(JsonInclude.Include.NON_EMPTY)
+    public record QuizSubmissionDetailsDTO(List<QuizAnswerDTO> answers) implements SubmissionDetailsDTO {
+    }
+
+    /** The answer to one quiz question. Fields that reveal the solution are null unless the results are visible to the profile. */
+    public sealed interface QuizAnswerDTO permits MultipleChoiceAnswerDTO, ShortAnswerAnswerDTO, DragAndDropAnswerDTO {
+    }
+
+    /**
+     * @param questionTitle  the title of the question
+     * @param text           the question text as markdown
+     * @param hint           the hint of the question
+     * @param explanation    the explanation of the solution, only with visible results
+     * @param maxPoints      the points of the question
+     * @param achievedPoints the points of the answer, only with visible results
+     * @param singleChoice   whether exactly one option may be selected
+     * @param answered       whether the student answered the question
+     * @param options        all options in the order of the question
+     */
+    @JsonInclude(JsonInclude.Include.NON_EMPTY)
+    public record MultipleChoiceAnswerDTO(String questionTitle, @Nullable String text, @Nullable String hint, @Nullable String explanation, double maxPoints,
+            @Nullable Double achievedPoints, boolean singleChoice, boolean answered, List<AnswerOptionDTO> options) implements QuizAnswerDTO {
+    }
+
+    /**
+     * @param text     the option text as markdown
+     * @param selected whether the student selected the option
+     * @param correct  whether the option is correct, only with visible results
+     */
+    @JsonInclude(JsonInclude.Include.NON_EMPTY)
+    public record AnswerOptionDTO(@Nullable String text, boolean selected, @Nullable Boolean correct) {
+    }
+
+    /**
+     * @param questionTitle  the title of the question
+     * @param text           the question text as markdown with the spot markers
+     * @param hint           the hint of the question
+     * @param explanation    the explanation of the solution, only with visible results
+     * @param maxPoints      the points of the question
+     * @param achievedPoints the points of the answer, only with visible results
+     * @param answered       whether the student answered the question
+     * @param spots          one entry per spot in the order of the spot numbers
+     */
+    @JsonInclude(JsonInclude.Include.NON_EMPTY)
+    public record ShortAnswerAnswerDTO(String questionTitle, @Nullable String text, @Nullable String hint, @Nullable String explanation, double maxPoints,
+            @Nullable Double achievedPoints, boolean answered, List<ShortAnswerSpotDTO> spots) implements QuizAnswerDTO {
+    }
+
+    /**
+     * @param spotNumber        the number of the spot in the question text
+     * @param submittedText     what the student wrote, null if the spot is empty
+     * @param correct           whether the text is correct, only with visible results
+     * @param acceptedSolutions the accepted solutions of the spot, only with visible results
+     */
+    @JsonInclude(JsonInclude.Include.NON_EMPTY)
+    public record ShortAnswerSpotDTO(int spotNumber, @Nullable String submittedText, @Nullable Boolean correct, List<String> acceptedSolutions) {
+    }
+
+    /**
+     * The placement is a table of drop locations, so that the answer can be read without the picture.
+     *
+     * @param questionTitle  the title of the question
+     * @param text           the question text as markdown
+     * @param hint           the hint of the question
+     * @param explanation    the explanation of the solution, only with visible results
+     * @param maxPoints      the points of the question
+     * @param achievedPoints the points of the answer, only with visible results
+     * @param answered       whether the student answered the question
+     * @param dragItems      all drag items, numbered by position
+     * @param dropLocations  one entry per drop location, numbered by position
+     */
+    @JsonInclude(JsonInclude.Include.NON_EMPTY)
+    public record DragAndDropAnswerDTO(String questionTitle, @Nullable String text, @Nullable String hint, @Nullable String explanation, double maxPoints,
+            @Nullable Double achievedPoints, boolean answered, List<DragItemDTO> dragItems, List<DropLocationDTO> dropLocations) implements QuizAnswerDTO {
+    }
+
+    /**
+     * @param number  the 1-based position of the item
+     * @param text    the text of the item, null for a picture item
+     * @param picture whether the item is a picture
+     */
+    @JsonInclude(JsonInclude.Include.NON_EMPTY)
+    public record DragItemDTO(int number, @Nullable String text, boolean picture) {
+    }
+
+    /**
+     * @param number      the 1-based position of the drop location
+     * @param placedItem  the number of the item the student placed here, null if empty
+     * @param correct     whether the placement is correct, only with visible results
+     * @param correctItem the number of the item that belongs here, only with visible results
+     */
+    @JsonInclude(JsonInclude.Include.NON_EMPTY)
+    public record DropLocationDTO(int number, @Nullable Integer placedItem, @Nullable Boolean correct, @Nullable Integer correctItem) {
     }
 }
