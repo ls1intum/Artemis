@@ -42,12 +42,10 @@ import org.eclipse.jgit.lib.ConfigConstants;
 import org.eclipse.jgit.lib.Constants;
 import org.eclipse.jgit.lib.PersonIdent;
 import org.eclipse.jgit.lib.Ref;
-import org.eclipse.jgit.lib.RefUpdate;
 import org.eclipse.jgit.revwalk.RevCommit;
 import org.eclipse.jgit.transport.PushResult;
 import org.eclipse.jgit.transport.RefLeaseSpec;
 import org.eclipse.jgit.transport.RefSpec;
-import org.eclipse.jgit.transport.RemoteConfig;
 import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
@@ -694,49 +692,6 @@ public class GitService extends AbstractGitService {
         });
     }
 
-    /**
-     * Brings the remote-tracking refs of a working copy up to date with its archived origin.
-     * <p>
-     * An archive never changes, but the working copy can be older than the last push before the repository was archived. Only then the archive is extracted and fetched
-     * from, a working copy that already has the head of the archive is left as it is.
-     *
-     * @param repo Local Repository Object.
-     * @return name of the branch the head of the archive points to, or null if the archive is empty
-     */
-    private String fetchFromArchivedOrigin(Repository repo) throws GitAPIException {
-        Path origin = Path.of(getGitUri(repo.getRemoteRepositoryUri()));
-        Path extracted = null;
-        try {
-            String branch;
-            try (var archive = RepositoryArchive.open(origin)) {
-                Ref head = archive.exactRef(Constants.HEAD);
-                if (head == null || head.getObjectId() == null) {
-                    return null;
-                }
-                String fullName = head.getTarget().getName();
-                branch = fullName.startsWith(Constants.R_HEADS) ? fullName.substring(Constants.R_HEADS.length()) : fullName;
-                Ref tracked = repo.exactRef(Constants.R_REMOTES + REMOTE_NAME + "/" + branch);
-                if (tracked != null && head.getObjectId().equals(tracked.getObjectId())) {
-                    return branch;
-                }
-            }
-            extracted = RepositoryArchive.extractForReading(origin);
-            try (Git git = new Git(repo)) {
-                fetchCommand(git).setRemote(extracted.toUri().toString()).setRefSpecs(new RefSpec("+" + Constants.R_HEADS + "*:" + Constants.R_REMOTES + REMOTE_NAME + "/*"))
-                        .setRemoveDeletedRefs(true).call();
-            }
-            return branch;
-        }
-        catch (IOException e) {
-            throw new JGitInternalException("Cannot read the archived origin of " + repo.getLocalPath(), e);
-        }
-        finally {
-            if (extracted != null) {
-                FileUtils.deleteQuietly(extracted.toFile());
-            }
-        }
-    }
-
     private boolean hasArchivedOrigin(Repository repo) {
         return repo.getRemoteRepositoryUri() != null && isArchived(repo.getRemoteRepositoryUri());
     }
@@ -855,70 +810,6 @@ public class GitService extends AbstractGitService {
         }
         catch (UncheckedIOException exception) {
             throw exception.getCause();
-        }
-    }
-
-    /**
-     * Removes all remote configurations and their associated tracking branches from a Git repository.
-     * <p>
-     * This method performs a complete cleanup of remote-related data by:
-     * <ol>
-     * <li>Removing each remote configuration (e.g., "origin") from the repository</li>
-     * <li>Deleting all remote tracking branches (refs under "refs/remotes/") for each remote</li>
-     * </ol>
-     * This is particularly useful when anonymizing repositories for export, as remote URLs
-     * may contain sensitive information about the repository's origin or student identity.
-     * </p>
-     * <p>
-     * Note: JGit's {@code remoteRemove()} does not automatically clean up remote tracking branches,
-     * so this method manually deletes them to ensure complete removal.
-     * </p>
-     *
-     * @param repository the JGit Git instance wrapping the repository to clean
-     * @throws IOException     if an I/O error occurs when accessing the ref database
-     * @throws GitAPIException if a JGit operation fails while listing or removing remotes
-     */
-    public void removeRemotes(Git repository) throws IOException, GitAPIException {
-        for (RemoteConfig remote : repository.remoteList().call()) {
-            // Remove the remote configuration (e.g., [remote "origin"] section in .git/config)
-            repository.remoteRemove().setRemoteName(remote.getName()).call();
-
-            // JGit does not automatically delete remote tracking branches when removing a remote,
-            // so we must manually find and delete all refs under refs/remotes/<remote-name>/
-            for (Ref ref : repository.getRepository().getRefDatabase().getRefs()) {
-                if (ref.getName().startsWith("refs/remotes/" + remote.getName())) {
-                    RefUpdate update = repository.getRepository().updateRef(ref.getName());
-                    update.setForceUpdate(true);
-                    update.delete();
-                }
-            }
-        }
-    }
-
-    /**
-     * Convenience method that removes all remotes from a repository and handles resource cleanup.
-     * <p>
-     * This is a wrapper around {@link #removeRemotes(Git)} that:
-     * <ul>
-     * <li>Creates a Git instance from the repository</li>
-     * <li>Removes all remotes and their tracking branches</li>
-     * <li>Handles exceptions gracefully (logs warnings instead of throwing)</li>
-     * <li>Ensures the repository is properly closed afterward</li>
-     * </ul>
-     * </p>
-     *
-     * @param repository the repository from which to remove all remotes
-     * @see #removeRemotes(Git)
-     */
-    public void removeRemotesFromRepository(Repository repository) {
-        try (Git gitRepo = new Git(repository)) {
-            removeRemotes(gitRepo);
-        }
-        catch (EntityNotFoundException | GitAPIException | JGitInternalException | IOException ex) {
-            log.warn("Cannot remove the remotes of the repo {} due to the following exception: {}", repository.getLocalPath(), ex.getMessage());
-        }
-        finally {
-            repository.close();
         }
     }
 

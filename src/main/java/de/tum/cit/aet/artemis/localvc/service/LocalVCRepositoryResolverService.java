@@ -24,6 +24,8 @@ import org.springframework.context.annotation.Profile;
 import org.springframework.stereotype.Service;
 
 import de.tum.cit.aet.artemis.core.util.TimeLogUtil;
+import de.tum.cit.aet.artemis.localvc.exception.LocalVCForbiddenException;
+import de.tum.cit.aet.artemis.programming.web.repository.RepositoryActionType;
 
 /**
  * Finds the bare repositories of the local version control on disk and reads what a git request or a repository path says about them.
@@ -152,13 +154,16 @@ public class LocalVCRepositoryResolverService {
     }
 
     /**
-     * Whether the repository is archived, which makes it read-only.
+     * The archive of a repository is read-only for everyone, staff included. A repository is archived only after the date that closes it for students plus the margin.
      *
      * @param repositoryUri the URI of the repository
-     * @return true if only the archive of the repository exists
+     * @param actionType    what the request does with the repository
+     * @throws LocalVCForbiddenException if the request writes to an archived repository
      */
-    public boolean isArchived(LocalVCRepositoryUri repositoryUri) {
-        return RepositoryArchive.isArchived(repositoryUri.getLocalRepositoryPath(localVCBasePath));
+    public void requireNotArchivedForWrite(LocalVCRepositoryUri repositoryUri, RepositoryActionType actionType) throws LocalVCForbiddenException {
+        if (actionType == RepositoryActionType.WRITE && RepositoryArchive.isArchived(repositoryUri.getLocalRepositoryPath(localVCBasePath))) {
+            throw new LocalVCForbiddenException("The repository is archived and read-only");
+        }
     }
 
     /**

@@ -294,7 +294,7 @@ class RepositoryArchiveTest {
         var unverified = interruptArchivingAfterTheRename(live, "refs/heads/pushed");
         // Another node reopened the repository, which has accepted a push since
         FileUtils.copyDirectory(unverified.toFile(), live.toFile());
-        Files.writeString(live.resolve("accepted-after-reopen"), "push");
+        FileUtils.writeStringToFile(live.resolve("accepted-after-reopen").toFile(), "push", StandardCharsets.UTF_8);
 
         assertThatThrownBy(() -> RepositoryArchive.recover(unverified)).isInstanceOf(IOException.class).hasMessageContaining("was reopened");
 
@@ -310,7 +310,7 @@ class RepositoryArchiveTest {
         var unverified = interruptArchivingAfterTheRename(live, "refs/heads/pushed");
         // The repository was reopened after recover looked at it: the ZIP is gone, and the repository has accepted a push
         FileUtils.copyDirectory(unverified.toFile(), live.toFile());
-        Files.writeString(live.resolve("accepted-after-reopen"), "push");
+        FileUtils.writeStringToFile(live.resolve("accepted-after-reopen").toFile(), "push", StandardCharsets.UTF_8);
         Files.delete(RepositoryArchive.zipPath(live));
 
         assertThatThrownBy(() -> RepositoryArchive.finishArchiving(unverified, live, RepositoryArchive.zipPath(live))).isInstanceOf(IOException.class)
@@ -384,7 +384,7 @@ class RepositoryArchiveTest {
         Files.createDirectories(staging.resolve("objects/pack"));
         // What a push that migrates its objects creates at the path after the repository was archived
         Files.createDirectories(live.resolve("objects/pack"));
-        Files.writeString(live.resolve("objects/pack/migrated"), "x");
+        FileUtils.writeStringToFile(live.resolve("objects/pack/migrated").toFile(), "x", StandardCharsets.UTF_8);
 
         assertThatThrownBy(() -> RepositoryArchive.publishReopened(staging, live)).isInstanceOf(IOException.class);
 
@@ -397,7 +397,7 @@ class RepositoryArchiveTest {
         createBareRepository(live);
         var staging = temp.resolve("published-first.git.staging-extracted");
         Files.createDirectories(staging.resolve("objects/pack"));
-        Files.writeString(staging.resolve("objects/pack/other"), "x");
+        FileUtils.writeStringToFile(staging.resolve("objects/pack/other").toFile(), "x", StandardCharsets.UTF_8);
 
         RepositoryArchive.publishReopened(staging, live);
 
