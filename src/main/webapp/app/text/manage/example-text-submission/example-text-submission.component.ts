@@ -140,7 +140,6 @@ export class ExampleTextSubmissionComponent extends TextAssessmentBaseComponent 
     }
 
     readonly getTotalMaxPoints = getTotalMaxPoints;
-    readonly getCourseFromExercise = getCourseFromExercise;
 
     /**
      * Reads route params and loads the example submission on initialWithContext.
