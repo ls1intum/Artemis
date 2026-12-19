@@ -159,7 +159,7 @@ public class CourseLinkService {
         if (mainCourse.isTestCourse()) {
             throw new BadRequestAlertException("A test course cannot be the main course of another test course", ENTITY_NAME, "courseLinkMainCourseIsTestCourse");
         }
-        // The main course is checked again under its lock, because a settings save may have turned it into a test course since it was read
+        // Both courses are checked again under their locks, because a settings save may have changed their test course flags since they were read
         courseLinkRepository.linkToMainCourse(testCourse.getId(), mainCourse.getId());
     }
 }

@@ -14,6 +14,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.core.exception.AccessForbiddenException;
 import de.tum.cit.aet.artemis.core.exception.BadRequestAlertException;
+import de.tum.cit.aet.artemis.core.exception.EntityNotFoundException;
 import de.tum.cit.aet.artemis.core.test_repository.CourseTestRepository;
 import de.tum.cit.aet.artemis.course.domain.Course;
 import de.tum.cit.aet.artemis.course.dto.CourseLinksDTO;
@@ -197,6 +198,30 @@ class CourseLinkServiceTest extends AbstractSpringIntegrationIndependentTest {
 
         assertThatThrownBy(() -> courseLinkService.setMainCourse(course, main)).isInstanceOf(BadRequestAlertException.class).extracting("errorKey")
                 .isEqualTo("courseLinkNotATestCourse");
+    }
+
+    @Test
+    void setMainCourse_ofTestCourseThatTurnedIntoRegularCourseMeanwhile_isRejectedAndStoresNoLink() {
+        Course testCourse = createCourse("Test", true, FIXED_START);
+        Course main = createCourse("Main", false, FIXED_START);
+        // the caller loaded the test course before another request turned it into a regular course
+        Course staleCopyOfTestCourse = courseRepository.findByIdElseThrow(testCourse.getId());
+        testCourse.setTestCourse(false);
+        courseRepository.save(testCourse);
+
+        assertThatThrownBy(() -> courseLinkService.setMainCourse(staleCopyOfTestCourse, main)).isInstanceOf(BadRequestAlertException.class).extracting("errorKey")
+                .isEqualTo("courseLinkNotATestCourse");
+
+        assertThat(courseRepository.findByIdElseThrow(testCourse.getId()).getMainCourseId()).isNull();
+    }
+
+    @Test
+    void setMainCourse_ofTestCourseThatNoLongerExists_isRejected() {
+        Course testCourse = createCourse("Test", true, FIXED_START);
+        Course main = createCourse("Main", false, FIXED_START);
+        courseRepository.deleteById(testCourse.getId());
+
+        assertThatThrownBy(() -> courseLinkService.setMainCourse(testCourse, main)).isInstanceOf(EntityNotFoundException.class);
     }
 
     @Test

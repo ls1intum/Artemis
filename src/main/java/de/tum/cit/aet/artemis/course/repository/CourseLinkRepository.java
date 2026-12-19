@@ -136,22 +136,34 @@ public interface CourseLinkRepository extends ArtemisJpaRepository<Course, Long>
     Optional<Boolean> lockCourseAndFindTestCourseById(@Param("courseId") long courseId);
 
     /**
-     * Links a test course to the course it exists for. The main course is locked like {@link #saveKeepingSeries} locks it, and whether it is a test course is read under
-     * that lock, so the link is not made to a course that a settings save turned into a test course meanwhile, and a later save of that kind sees the link.
+     * Links a test course to the course it exists for. Both courses are locked, in the order of their ids so that two links cannot wait for each other, and their test
+     * course flags are read under these locks: the link is neither made to a main course that a settings save turned into a test course meanwhile, nor stored on a test
+     * course that a settings save turned into a regular course. Later saves of that kind see the link.
      *
      * @param testCourseId the test course
      * @param mainCourseId the course the test course exists for
-     * @throws BadRequestAlertException with the key {@code courseLinkMainCourseIsTestCourse} if the main course is a test course by now
-     * @throws EntityNotFoundException  if the main course no longer exists
+     * @throws BadRequestAlertException with the key {@code courseLinkMainCourseIsTestCourse} if the main course is a test course by now, or {@code courseLinkNotATestCourse}
+     *                                      if the test course is none anymore
+     * @throws EntityNotFoundException  if one of the courses no longer exists
      */
-    @Transactional // ok because the main course is locked, its test course flag read and the link stored together
+    @Transactional // ok because both courses are locked, their test course flags read and the link stored together
     default void linkToMainCourse(long testCourseId, long mainCourseId) {
-        Boolean mainCourseIsTestCourse = lockCourseAndFindTestCourseById(mainCourseId).orElse(null);
+        boolean testCourseFirst = testCourseId < mainCourseId;
+        Boolean firstIsTestCourse = lockCourseAndFindTestCourseById(testCourseFirst ? testCourseId : mainCourseId).orElse(null);
+        Boolean secondIsTestCourse = lockCourseAndFindTestCourseById(testCourseFirst ? mainCourseId : testCourseId).orElse(null);
+        Boolean testCourseIsTestCourse = testCourseFirst ? firstIsTestCourse : secondIsTestCourse;
+        Boolean mainCourseIsTestCourse = testCourseFirst ? secondIsTestCourse : firstIsTestCourse;
         if (mainCourseIsTestCourse == null) {
             throw new EntityNotFoundException("Course", mainCourseId);
         }
+        if (testCourseIsTestCourse == null) {
+            throw new EntityNotFoundException("Course", testCourseId);
+        }
         if (mainCourseIsTestCourse) {
             throw new BadRequestAlertException("A test course cannot be the main course of another test course", Course.ENTITY_NAME, "courseLinkMainCourseIsTestCourse");
+        }
+        if (!testCourseIsTestCourse) {
+            throw new BadRequestAlertException("Only a test course can have a main course", Course.ENTITY_NAME, "courseLinkNotATestCourse");
         }
         updateMainCourseId(testCourseId, mainCourseId);
     }
