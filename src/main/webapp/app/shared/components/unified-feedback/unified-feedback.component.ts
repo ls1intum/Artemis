@@ -34,6 +34,15 @@ import { autogrowTextarea } from 'app/foundation/util/textarea-autogrow.util';
 import { MarkdownDirective } from 'app/foundation/directives/markdown.directive';
 import { roundValueSpecifiedByCourseSettings } from 'app/foundation/util/utils';
 
+/** The largest number of decimal places that a course keeps for scores, see the course setting. */
+const MAX_SCORE_ACCURACY = 5;
+
+/** The number of fraction digits that a stored credit needs to be shown exactly, at most the largest course accuracy. */
+function fractionDigitsOf(value: number): number {
+    const fixed = Math.abs(value).toFixed(MAX_SCORE_ACCURACY).replace(/0+$/, '');
+    return fixed.includes('.') ? fixed.split('.')[1].length : 0;
+}
+
 export type FeedbackType = 'correct' | 'needs_revision' | 'not_attempted' | 'non_compliant';
 
 interface FeedbackTypeConfig {
@@ -235,13 +244,13 @@ export class UnifiedFeedbackComponent {
 
     /**
      * Signed, compact points label for the read-only pill, e.g. `+10`, `-5`, `0` (no "Point(s)" word).
-     * Assessment cards show the exact credits the tutor gives, which may have more digits than the course rounds scores to, and at least the digits that the course keeps for typed credits.
+     * Assessment cards show the exact credits the tutor gives, which may have more digits than the course rounds scores to, and at least the digits that the course keeps for typed credits and that the stored value has, up to the largest course accuracy.
      */
     readonly pointsLabel = computed(() => {
         const points = this.effectivePoints();
         const formatted = this.localeConversionService.toLocaleString(
             points,
-            this.assessmentLayout() ? Math.max(POINTS_MAX_FRACTION_DIGITS, this.scoreAccuracy() ?? 1) : this.scoreAccuracy(),
+            this.assessmentLayout() ? Math.max(POINTS_MAX_FRACTION_DIGITS, this.scoreAccuracy() ?? 1, fractionDigitsOf(points)) : this.scoreAccuracy(),
         );
         return points > 0 ? `+${formatted}` : formatted;
     });
