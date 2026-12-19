@@ -10,6 +10,7 @@ api/calendar-api.ts
 api/complaint-api.ts
 api/complaint-response-api.ts
 api/exam-supervision-api.ts
+api/exam-toilet-sign-api.ts
 api/example-submission-api.ts
 api/exercise-unit-api.ts
 api/global-search-api.ts
@@ -146,6 +147,10 @@ model/exam-supervision-context.ts
 model/exam-supervision-room.ts
 model/exam-supervision-seating-plan-entry.ts
 model/exam-supervision-seating-plan.ts
+model/exam-toilet-sign-board.ts
+model/exam-toilet-sign-group.ts
+model/exam-toilet-sign-status-update.ts
+model/exam-toilet-sign-synced-rooms.ts
 model/exam-with-id-and-course.ts
 model/example-submission-detail.ts
 model/example-submission-request.ts

@@ -1,0 +1,174 @@
+:host {
+    display: block;
+    height: 100%;
+}
+
+/** The card is a distinct square next to the seating-plan card: full grid-cell height with its own border. */
+.toilet-sign-card {
+    box-sizing: border-box;
+    height: 100%;
+    border: 1px solid var(--tumaet-ui-border-color);
+}
+
+.toilet-sign-card-content {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+}
+
+.toilet-sign-card-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+}
+
+.toilet-sign-card-title {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin: 0;
+    font-size: 20px;
+    font-weight: 600;
+}
+
+.toilet-sign-card-sync {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    min-width: 0;
+}
+
+.toilet-sign-card-sync-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+}
+
+.toilet-sign-card-sync-title {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 16px;
+    font-weight: 600;
+}
+
+.toilet-sign-card-sync-count {
+    color: var(--tumaet-ui-muted-color);
+    font-size: 14px;
+    font-variant-numeric: tabular-nums;
+}
+
+/**
+ * The room lookup is one bordered box like the mockup's: the search field sits in its own row on top, the room rows
+ * below it scroll inside the box instead of growing the card.
+ */
+.toilet-sign-card-picker {
+    overflow: hidden;
+    border: 1px solid var(--tumaet-ui-control-border-color);
+    border-radius: var(--tumaet-ui-radius-md);
+    background: var(--tumaet-ui-content-background);
+}
+
+.toilet-sign-card-search-row {
+    padding: 8px 12px;
+    border-bottom: 1px solid var(--tumaet-ui-control-border-color);
+}
+
+.toilet-sign-card-no-matches {
+    padding: 8px 12px;
+}
+
+.toilet-sign-card-hint,
+.toilet-sign-card-selection,
+.toilet-sign-card-no-matches {
+    margin: 0;
+    color: var(--tumaet-ui-muted-color);
+}
+
+.toilet-sign-card-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.toilet-sign-card-chip {
+    display: flex;
+    min-width: 0;
+}
+
+.toilet-sign-card-options {
+    display: flex;
+    flex-direction: column;
+    max-height: 180px;
+    margin: 0;
+    padding: 0;
+    overflow-y: auto;
+    list-style: none;
+}
+
+.toilet-sign-card-option {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 40px;
+    padding: 0 12px;
+    border-bottom: 1px solid var(--tumaet-ui-border-color);
+    box-sizing: border-box;
+}
+
+.toilet-sign-card-option:last-child {
+    border-bottom: 0;
+}
+
+.toilet-sign-card-option:hover {
+    background: var(--tumaet-ui-hover-background);
+}
+
+.toilet-sign-card-option-label {
+    display: flex;
+    flex: 1;
+    align-items: baseline;
+    gap: 12px;
+    min-width: 0;
+    cursor: pointer;
+}
+
+.toilet-sign-card-option-name {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    font-weight: 500;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+}
+
+.toilet-sign-card-option-building {
+    flex: none;
+    color: var(--tumaet-ui-muted-color);
+    font-size: 14px;
+    white-space: nowrap;
+}
+
+/** The lock note is an inset panel of its own, like the mockup's, instead of a line of text. */
+.toilet-sign-card-lock-note {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin: 0;
+    padding: 12px;
+    border: 1px solid var(--tumaet-ui-border-color);
+    border-radius: var(--tumaet-ui-radius-md);
+    background: var(--tumaet-ui-hover-background);
+    font-weight: 600;
+}
+
+.toilet-sign-card-release {
+    flex: none;
+    margin-left: auto;
+}
