@@ -1,0 +1,224 @@
+package de.tum.cit.aet.artemis.exam.service.summary;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import java.time.ZoneId;
+import java.time.ZonedDateTime;
+import java.util.Locale;
+
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.HttpStatus;
+import org.springframework.security.test.context.support.WithMockUser;
+
+import de.tum.cit.aet.artemis.account.domain.User;
+import de.tum.cit.aet.artemis.assessment.domain.Result;
+import de.tum.cit.aet.artemis.core.domain.Language;
+import de.tum.cit.aet.artemis.exam.domain.Exam;
+import de.tum.cit.aet.artemis.exam.domain.ExamSummaryNotice;
+import de.tum.cit.aet.artemis.exam.domain.ExamSummaryViewProfile;
+import de.tum.cit.aet.artemis.exam.domain.StudentExam;
+import de.tum.cit.aet.artemis.exam.dto.StudentExamWithGradeDTO;
+import de.tum.cit.aet.artemis.exam.dto.summary.pdf.ExamSummaryDocumentDTO;
+import de.tum.cit.aet.artemis.exam.dto.summary.pdf.ExamSummaryDocumentDTO.TextSubmissionDetailsDTO;
+import de.tum.cit.aet.artemis.exam.test_repository.ExamTestRepository;
+import de.tum.cit.aet.artemis.exam.test_repository.StudentExamTestRepository;
+import de.tum.cit.aet.artemis.exam.util.ExamUtilService;
+import de.tum.cit.aet.artemis.exercise.domain.InitializationState;
+import de.tum.cit.aet.artemis.exercise.domain.Submission;
+import de.tum.cit.aet.artemis.exercise.domain.participation.StudentParticipation;
+import de.tum.cit.aet.artemis.exercise.participation.util.ParticipationFactory;
+import de.tum.cit.aet.artemis.exercise.participation.util.ParticipationUtilService;
+import de.tum.cit.aet.artemis.exercise.test_repository.StudentParticipationTestRepository;
+import de.tum.cit.aet.artemis.exercise.test_repository.SubmissionTestRepository;
+import de.tum.cit.aet.artemis.shared.base.AbstractSpringIntegrationIndependentTest;
+import de.tum.cit.aet.artemis.text.domain.TextExercise;
+import de.tum.cit.aet.artemis.text.domain.TextSubmission;
+
+/**
+ * The assembler decides what the server-rendered exam summary contains. These tests pin the visibility rules and that the numbers are those of the grade summary endpoint.
+ */
+class ExamSummaryDocumentServiceIntegrationTest extends AbstractSpringIntegrationIndependentTest {
+
+    private static final String TEST_PREFIX = "examsummarydoc";
+
+    private static final String SUBMISSION_TEXT = "Test submission";
+
+    @Autowired
+    private ExamSummaryDocumentService assembler;
+
+    @Autowired
+    private ExamUtilService examUtilService;
+
+    @Autowired
+    private ExamTestRepository examRepository;
+
+    @Autowired
+    private StudentExamTestRepository studentExamRepository;
+
+    @Autowired
+    private StudentParticipationTestRepository studentParticipationRepository;
+
+    @Autowired
+    private SubmissionTestRepository submissionRepository;
+
+    @Autowired
+    private ParticipationUtilService participationUtilService;
+
+    private User student;
+
+    private User instructor;
+
+    private Exam exam;
+
+    private TextExercise textExercise;
+
+    private long textSubmissionId;
+
+    @BeforeEach
+    void setup() {
+        userUtilService.addUsers(TEST_PREFIX, 1, 0, 0, 1);
+        student = userUtilService.getUserByLogin(TEST_PREFIX + "student1");
+        instructor = userUtilService.getUserByLogin(TEST_PREFIX + "instructor1");
+        textExercise = examUtilService.addEnrolledCourseExamWithReviewDatesExerciseGroupWithOneTextExercise(TEST_PREFIX);
+        exam = textExercise.getExerciseGroup().getExam();
+        exam.setPublishResultsDate(ZonedDateTime.now().minusMinutes(15));
+        exam = examRepository.save(exam);
+    }
+
+    private StudentExam createSubmittedStudentExamWithAssessedText() {
+        StudentExam studentExam = createStudentExam(true);
+        StudentParticipation participation = ParticipationFactory.generateStudentParticipation(InitializationState.INITIALIZED, textExercise, student);
+        participation = studentParticipationRepository.save(participation);
+        Submission submission = ParticipationFactory.generateTextSubmission(SUBMISSION_TEXT, Language.ENGLISH, true);
+        submission.setParticipation(participation);
+        participation.addSubmission(submission);
+        submission = submissionRepository.save(submission);
+        textSubmissionId = submission.getId();
+
+        Result result = participationUtilService.generateResultWithScore(submission, instructor, 80.0);
+        submission.addResult(result);
+        studentParticipationRepository.save(participation);
+        submissionRepository.save(submission);
+        participationUtilService.addFeedbackToResult(ParticipationFactory.createManualTextFeedback(2.0, null), result);
+        return studentExam;
+    }
+
+    private StudentExam createStudentExam(boolean submitted) {
+        StudentExam studentExam = examUtilService.addStudentExamWithUser(exam, student);
+        studentExam.setSubmitted(submitted);
+        studentExam.addExercise(textExercise);
+        return studentExamRepository.save(studentExam);
+    }
+
+    private StudentExam reload(StudentExam studentExam) {
+        return studentExamRepository.findByIdWithExercisesAndStudentParticipationsElseThrow(studentExam.getId());
+    }
+
+    private ExamSummaryDocumentDTO assemble(StudentExam studentExam, ExamSummaryViewProfile profile) {
+        return assembler.assemble(reload(studentExam), profile, Locale.ENGLISH, ZoneId.of("Europe/Berlin"));
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
+    void assemble_publishedResults_containsTheNumbersOfTheGradeSummary() throws Exception {
+        StudentExam studentExam = createSubmittedStudentExamWithAssessedText();
+        var gradeSummary = request.get("/api/exam/courses/" + exam.getCourse().getId() + "/exams/" + exam.getId() + "/student-exams/" + studentExam.getId() + "/grade-summary",
+                HttpStatus.OK, StudentExamWithGradeDTO.class);
+
+        var document = assemble(studentExam, ExamSummaryViewProfile.STUDENT);
+
+        assertThat(document.notices()).isEmpty();
+        assertThat(document.student().login()).isEqualTo(student.getLogin());
+        assertThat(document.student().submitted()).isTrue();
+        assertThat(document.exam().title()).isEqualTo(exam.getTitle());
+        var result = document.result();
+        assertThat(result).isNotNull();
+        assertThat(result.maxPoints()).isEqualTo(gradeSummary.maxPoints());
+        assertThat(result.achievedPoints()).isEqualTo(gradeSummary.studentResult().overallPointsAchieved());
+        assertThat(result.grade()).isEqualTo(gradeSummary.studentResult().overallGrade());
+        assertThat(result.exercises()).hasSize(1);
+        assertThat(result.exercises().getFirst().achievedPoints()).isEqualTo(gradeSummary.achievedPointsPerExercise().get(textExercise.getId()));
+
+        assertThat(document.exercises()).hasSize(1);
+        var exercise = document.exercises().getFirst();
+        assertThat(exercise.position()).isEqualTo(1);
+        assertThat(exercise.notSubmitted()).isFalse();
+        assertThat(exercise.achievedPoints()).isEqualTo(result.exercises().getFirst().achievedPoints());
+        assertThat(exercise.resultCompletedAt()).isNotNull();
+        assertThat(exercise.feedback()).hasSize(1);
+        assertThat(exercise.feedback().getFirst().credits()).isEqualTo(2.0);
+        assertThat(exercise.submission()).isEqualTo(new TextSubmissionDetailsDTO(SUBMISSION_TEXT, "ENGLISH", 2, SUBMISSION_TEXT.length()));
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
+    void assemble_unpublishedResultsForStudent_containsNoScoresAndNoFeedback() {
+        StudentExam studentExam = createSubmittedStudentExamWithAssessedText();
+        exam.setPublishResultsDate(ZonedDateTime.now().plusDays(1));
+        examRepository.save(exam);
+
+        var document = assemble(studentExam, ExamSummaryViewProfile.STUDENT);
+
+        assertThat(document.notices()).containsExactly(ExamSummaryNotice.RESULTS_NOT_PUBLISHED);
+        assertThat(document.result()).isNull();
+        var exercise = document.exercises().getFirst();
+        assertThat(exercise.achievedPoints()).isNull();
+        assertThat(exercise.percentage()).isNull();
+        assertThat(exercise.resultCompletedAt()).isNull();
+        assertThat(exercise.feedback()).isEmpty();
+        // the answer of the student is part of the record regardless of the results
+        assertThat(exercise.submission()).isInstanceOf(TextSubmissionDetailsDTO.class);
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "INSTRUCTOR")
+    void assemble_unpublishedResultsForInstructor_containsResultsAndIsMarkedAsInstructorCopy() {
+        StudentExam studentExam = createSubmittedStudentExamWithAssessedText();
+        exam.setPublishResultsDate(ZonedDateTime.now().plusDays(1));
+        examRepository.save(exam);
+
+        var document = assemble(studentExam, ExamSummaryViewProfile.INSTRUCTOR);
+
+        assertThat(document.meta().viewProfile()).isEqualTo(ExamSummaryViewProfile.INSTRUCTOR);
+        assertThat(document.notices()).containsExactly(ExamSummaryNotice.INSTRUCTOR_COPY);
+        assertThat(document.result()).isNotNull();
+        var exercise = document.exercises().getFirst();
+        assertThat(exercise.achievedPoints()).isNotNull();
+        assertThat(exercise.feedback()).hasSize(1);
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "INSTRUCTOR")
+    void assemble_unsubmittedStudentExamForInstructor_marksTheExerciseAsNotSubmitted() {
+        StudentExam studentExam = createStudentExam(false);
+
+        var document = assemble(studentExam, ExamSummaryViewProfile.INSTRUCTOR);
+
+        assertThat(document.notices()).contains(ExamSummaryNotice.UNSUBMITTED);
+        assertThat(document.student().submitted()).isFalse();
+        var exercise = document.exercises().getFirst();
+        assertThat(exercise.notSubmitted()).isTrue();
+        assertThat(exercise.submission()).isNull();
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
+    void contentHash_sameStateAssembledTwice_isEqualAndChangesWithTheSubmission() {
+        StudentExam studentExam = createSubmittedStudentExamWithAssessedText();
+
+        var first = assemble(studentExam, ExamSummaryViewProfile.STUDENT);
+        var second = assemble(studentExam, ExamSummaryViewProfile.STUDENT);
+
+        assertThat(assembler.contentHash(first)).isEqualTo(assembler.contentHash(second));
+
+        TextSubmission submission = (TextSubmission) submissionRepository.findById(textSubmissionId).orElseThrow();
+        submission.setText(SUBMISSION_TEXT + " changed");
+        submissionRepository.save(submission);
+
+        var changed = assemble(studentExam, ExamSummaryViewProfile.STUDENT);
+        assertThat(changed.exercises().getFirst().submission()).isEqualTo(new TextSubmissionDetailsDTO(SUBMISSION_TEXT + " changed", "ENGLISH", 3, SUBMISSION_TEXT.length() + 8));
+        assertThat(assembler.contentHash(changed)).isNotEqualTo(assembler.contentHash(first));
+    }
+}

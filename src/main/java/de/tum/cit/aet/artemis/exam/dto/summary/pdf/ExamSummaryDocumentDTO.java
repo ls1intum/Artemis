@@ -1,0 +1,188 @@
+package de.tum.cit.aet.artemis.exam.dto.summary.pdf;
+
+import java.time.Instant;
+import java.util.List;
+
+import org.jspecify.annotations.Nullable;
+
+import com.fasterxml.jackson.annotation.JsonInclude;
+
+import de.tum.cit.aet.artemis.assessment.domain.GradeType;
+import de.tum.cit.aet.artemis.assessment.dto.BonusResultDTO;
+import de.tum.cit.aet.artemis.exam.domain.ExamMode;
+import de.tum.cit.aet.artemis.exam.domain.ExamSummaryNotice;
+import de.tum.cit.aet.artemis.exam.domain.ExamSummaryViewProfile;
+import de.tum.cit.aet.artemis.exercise.domain.DifficultyLevel;
+import de.tum.cit.aet.artemis.exercise.domain.ExerciseType;
+import de.tum.cit.aet.artemis.exercise.domain.IncludedInOverallScore;
+
+/**
+ * The renderer-independent document model of the server-rendered exam summary of one student exam.
+ * <p>
+ * The model is assembled once from persisted data and is the single input of every renderer. It is never returned from a REST endpoint. Its
+ * content hash ({@code ExamSummaryHasher}) covers everything except {@link MetaDTO#generatedAt()}, {@link MetaDTO#language()} and
+ * {@link MetaDTO#timeZone()}, so the same persisted state yields the same hash.
+ * <p>
+ * All points are the values of the on-screen grade summary and all timestamps are instants; the renderer formats them with {@link MetaDTO#timeZone()}.
+ * Lists are never null, an absent optional section is {@code null}.
+ *
+ * @param meta      when and how the document was generated
+ * @param exam      the exam as printed on the cover
+ * @param student   the examined student and the attempt
+ * @param notices   the notices to print prominently on the cover
+ * @param result    the result overview, null if the profile may not see results yet
+ * @param exercises the exercises in the order of the student exam
+ */
+@JsonInclude(JsonInclude.Include.NON_EMPTY)
+public record ExamSummaryDocumentDTO(MetaDTO meta, ExamInfoDTO exam, StudentInfoDTO student, List<ExamSummaryNotice> notices, @Nullable ResultOverviewDTO result,
+        List<ExerciseSummaryDTO> exercises) {
+
+    /**
+     * @param generatedAt     when the persisted data had been read, excluded from the content hash
+     * @param rendererVersion the version of the document layout, part of the content hash
+     * @param language        the language code of the document, excluded from the content hash
+     * @param timeZone        the zone id timestamps are printed in, excluded from the content hash
+     * @param viewProfile     whom the document is written for, part of the content hash
+     */
+    @JsonInclude(JsonInclude.Include.NON_EMPTY)
+    public record MetaDTO(Instant generatedAt, String rendererVersion, String language, String timeZone, ExamSummaryViewProfile viewProfile) {
+    }
+
+    /**
+     * @param examId                 the id of the exam
+     * @param courseId               the id of the course
+     * @param title                  the exam title
+     * @param moduleNumber           the module number, if set
+     * @param courseTitle            the course title
+     * @param examiner               the examiner, if set
+     * @param examMode               real exam or one of the practice modes
+     * @param startDate              the visible start of the exam
+     * @param endDate                the end of the exam
+     * @param gracePeriodSeconds     the grace period after the end of the working time
+     * @param studentReviewStartDate the start of the student review period, if set
+     * @param studentReviewEndDate   the end of the student review period, if set
+     */
+    @JsonInclude(JsonInclude.Include.NON_EMPTY)
+    public record ExamInfoDTO(long examId, long courseId, String title, @Nullable String moduleNumber, String courseTitle, @Nullable String examiner, ExamMode examMode,
+            @Nullable Instant startDate, @Nullable Instant endDate, @Nullable Integer gracePeriodSeconds, @Nullable Instant studentReviewStartDate,
+            @Nullable Instant studentReviewEndDate) {
+    }
+
+    /**
+     * @param studentExamId      the id of the student exam
+     * @param name               the name of the student
+     * @param login              the login of the student
+     * @param registrationNumber the registration (matriculation) number, if set
+     * @param testRun            whether the student exam is a test run
+     * @param submitted          whether the student exam was submitted
+     * @param workingTimeSeconds the individual working time including a time extension
+     * @param startedDate        when the student started the exam
+     * @param submissionDate     when the student submitted the exam
+     */
+    @JsonInclude(JsonInclude.Include.NON_EMPTY)
+    public record StudentInfoDTO(long studentExamId, String name, String login, @Nullable String registrationNumber, boolean testRun, boolean submitted,
+            @Nullable Integer workingTimeSeconds, @Nullable Instant startedDate, @Nullable Instant submissionDate) {
+    }
+
+    /**
+     * The numbers of {@code ExamService#getStudentExamGradesForSummary}, never a second computation.
+     *
+     * @param maxPoints        the maximum points of the exam
+     * @param maxBonusPoints   the maximum bonus points of the exam
+     * @param achievedPoints   the overall achieved points, null while a result is still pending
+     * @param achievedScore    the overall score in percent, null while a result is still pending
+     * @param gradeType        the grade type of the grading scale, null without grading scale
+     * @param grade            the overall grade
+     * @param gradeBeforeBonus the grade of the first correction, if it differs because of a bonus
+     * @param passed           whether the student passed
+     * @param bonus            the bonus source and its effect, if any
+     * @param exercises        one row per exercise
+     * @param gradeKey         the grade key, ascending by lower bound
+     */
+    @JsonInclude(JsonInclude.Include.NON_EMPTY)
+    public record ResultOverviewDTO(@Nullable Double maxPoints, @Nullable Double maxBonusPoints, @Nullable Double achievedPoints, @Nullable Double achievedScore,
+            @Nullable GradeType gradeType, @Nullable String grade, @Nullable String gradeBeforeBonus, @Nullable Boolean passed, @Nullable BonusResultDTO bonus,
+            List<ExerciseRowDTO> exercises, List<GradeKeyRowDTO> gradeKey) {
+    }
+
+    /**
+     * @param exerciseId     the id of the exercise
+     * @param position       the 1-based position in the student exam
+     * @param title          the exercise title
+     * @param type           the exercise type
+     * @param included       how the exercise counts towards the overall score
+     * @param maxPoints      the maximum points, 0 for bonus exercises
+     * @param bonusPoints    the bonus points of the exercise
+     * @param achievedPoints the achieved points
+     * @param percentage     the achieved percentage of the maximum points, null if there are none
+     */
+    @JsonInclude(JsonInclude.Include.NON_EMPTY)
+    public record ExerciseRowDTO(long exerciseId, int position, String title, ExerciseType type, IncludedInOverallScore included, @Nullable Double maxPoints,
+            @Nullable Double bonusPoints, @Nullable Double achievedPoints, @Nullable Double percentage) {
+    }
+
+    /**
+     * @param gradeName      the name of the grade
+     * @param lowerBound     the lower bound in percent
+     * @param lowerInclusive whether the lower bound belongs to the step
+     * @param upperBound     the upper bound in percent
+     * @param upperInclusive whether the upper bound belongs to the step
+     * @param passing        whether the grade is a passing grade
+     * @param achieved       whether this is the grade of the student
+     */
+    @JsonInclude(JsonInclude.Include.NON_EMPTY)
+    public record GradeKeyRowDTO(String gradeName, double lowerBound, boolean lowerInclusive, double upperBound, boolean upperInclusive, boolean passing, boolean achieved) {
+    }
+
+    /**
+     * Everything printed for one exercise.
+     *
+     * @param exerciseId        the id of the exercise
+     * @param position          the 1-based position in the student exam
+     * @param groupTitle        the title of the exercise group
+     * @param title             the exercise title
+     * @param type              the exercise type
+     * @param difficulty        the difficulty, if set
+     * @param maxPoints         the maximum points
+     * @param bonusPoints       the bonus points
+     * @param notSubmitted      whether there is no submission or it was not submitted
+     * @param problemStatement  the problem statement as markdown
+     * @param achievedPoints    the achieved points, null if results are not visible
+     * @param percentage        the achieved percentage, null if results are not visible
+     * @param resultCompletedAt when the visible result was completed, null if results are not visible
+     * @param feedback          the visible feedback
+     * @param submission        the type specific content of the submission, null if there is none
+     */
+    @JsonInclude(JsonInclude.Include.NON_EMPTY)
+    public record ExerciseSummaryDTO(long exerciseId, int position, @Nullable String groupTitle, String title, ExerciseType type, @Nullable DifficultyLevel difficulty,
+            @Nullable Double maxPoints, @Nullable Double bonusPoints, boolean notSubmitted, @Nullable String problemStatement, @Nullable Double achievedPoints,
+            @Nullable Double percentage, @Nullable Instant resultCompletedAt, List<FeedbackSummaryDTO> feedback, @Nullable SubmissionDetailsDTO submission) {
+    }
+
+    /**
+     * One feedback item as visible to the profile; the visibility rules of the on-screen summary are applied before this is built.
+     *
+     * @param text       the short text, for example the test case name
+     * @param detailText the feedback text
+     * @param credits    the points of the feedback
+     * @param reference  the reference into the submission, for example a text range
+     * @param positive   whether the feedback is positive, null if the type has no verdict
+     */
+    @JsonInclude(JsonInclude.Include.NON_EMPTY)
+    public record FeedbackSummaryDTO(@Nullable String text, @Nullable String detailText, @Nullable Double credits, @Nullable String reference, @Nullable Boolean positive) {
+    }
+
+    /** The type specific content of a submission. Every permitted type belongs to one exercise type. */
+    public sealed interface SubmissionDetailsDTO permits TextSubmissionDetailsDTO {
+    }
+
+    /**
+     * @param text           the full submission text with its line breaks
+     * @param language       the detected language of the text, if any
+     * @param wordCount      the number of words
+     * @param characterCount the number of characters
+     */
+    @JsonInclude(JsonInclude.Include.NON_EMPTY)
+    public record TextSubmissionDetailsDTO(@Nullable String text, @Nullable String language, int wordCount, int characterCount) implements SubmissionDetailsDTO {
+    }
+}

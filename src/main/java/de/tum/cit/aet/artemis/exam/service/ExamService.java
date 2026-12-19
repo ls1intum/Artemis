@@ -792,7 +792,15 @@ public class ExamService {
         return getStudentExamGradesForSummary(studentExam, false, ExamReadAudience.STUDENT);
     }
 
-    private StudentExamWithGradeDTO getStudentExamGradesForSummary(StudentExam studentExam, boolean accessingUserIsAtLeastInstructor, ExamReadAudience audience) {
+    /**
+     * Returns the grades of a student exam for a fixed audience, independently of the course roles of the student.
+     *
+     * @param studentExam                      the persisted attempt whose access the caller has checked
+     * @param accessingUserIsAtLeastInstructor whether the result is returned regardless of submission and publication dates
+     * @param audience                         the fixed projection selected by the read operation
+     * @return the student exam result with points and grade
+     */
+    public StudentExamWithGradeDTO getStudentExamGradesForSummary(StudentExam studentExam, boolean accessingUserIsAtLeastInstructor, ExamReadAudience audience) {
         loadQuizExercisesForStudentExam(studentExam);
         boolean accessToSummaryAlwaysAllowed = studentExam.isTestRun() || accessingUserIsAtLeastInstructor;
         // check that the studentExam has been submitted, otherwise /student-exams/conduction should be used
