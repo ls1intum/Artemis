@@ -206,6 +206,9 @@ public class Lti13Service {
             throw new InternalAuthenticationServiceException("Could not find existing user or create new LTI user.");
         }
 
+        // The claims of the launch are validated before an account is created, so that a refused launch leaves none behind
+        Lti13LaunchRequest launchRequest = launchRequestFrom(ltiIdToken, clientRegistrationId);
+
         // The login of a newly created account is not always the derived one, so the account is looked up under the login it actually got.
         String createdLogin = null;
         if (!onlineCourseConfiguration.isRequireExistingUser() && optionalUsername.isEmpty()) {
@@ -224,7 +227,6 @@ public class Lti13Service {
                     }
                     return new InternalAuthenticationServiceException("Could not find existing user or create new LTI user.");
                 });
-        Lti13LaunchRequest launchRequest = launchRequestFrom(ltiIdToken, clientRegistrationId);
 
         if (targetExercise.isPresent()) {
             Exercise exercise = targetExercise.get();

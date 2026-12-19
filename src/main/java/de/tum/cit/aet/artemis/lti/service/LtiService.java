@@ -124,8 +124,8 @@ public class LtiService {
 
             if (trustExternalLTISystems) {
                 log.info("Trusting external LTI system. Authenticating user with email: {}", email);
-                User user = findOrCreateUserOfDirectory(email, requireExistingUser)
-                        .orElseThrow(() -> new InternalAuthenticationServiceException("Could not find existing user or create new LTI user."));
+                // No account that the launch may sign in means that the person has to sign in by hand, like for a platform that is not trusted
+                User user = findOrCreateUserOfDirectory(email, requireExistingUser).orElseThrow(LtiEmailAlreadyInUseException::new);
                 if (!mayBeTrustedFromLaunch(user)) {
                     log.warn(
                             "Not authenticating the account with email {} from a launch: only active accounts without administrator authority are accepted from trusted LTI systems",
@@ -164,39 +164,43 @@ public class LtiService {
     }
 
     /**
-     * Finds the account that has the email address of a launch, and creates it from the directory if the person is known there but has no account yet.
+     * Finds the account of the person that an email address of a launch belongs to, and creates it from the directory if the person is known there but has no account yet.
      * <p>
-     * Only an account that has the address itself is returned. An address that the directory merely knows as another address of a person does not sign in an account that exists
-     * under their login: the platform asserts an address, and an account must not be reachable through an address it does not have.
+     * The directory decides whom an address belongs to. An account that has the address is returned unless the directory knows the address for another login, which happens when an
+     * address was reassigned. An address that the directory knows as another address of a person reaches the account under their login only if that account has the primary
+     * address of the directory, which is the address that an account created from the directory has. An account with another address is not reachable through an address it does
+     * not have: the platform asserts an address, and the person has to sign in.
      * <p>
-     * The account is created only if the platform is trusted and new accounts are allowed, because a launch from a platform that is not trusted does not sign anyone in, and a
-     * course
-     * that requires an existing user does not create one. The account is an external one, like the accounts of imported users.
+     * The account is created only if the platform is trusted and the course does not require an existing user, because a launch from a platform that is not trusted does not sign
+     * anyone in. It is an external account, like the accounts of imported users, and not created if its primary address is taken.
      *
      * @param email               the email address of the launch
      * @param requireExistingUser whether the course accepts only users that exist
-     * @return the account, or empty if there is none and none may be created
+     * @return the account, or empty if there is none that the launch may sign in and none may be created
      */
     public Optional<User> findOrCreateUserOfDirectory(String email, boolean requireExistingUser) {
+        Optional<LdapUserDto> person = ldapUserService.flatMap(service -> service.findByAnyEmail(email)).filter(found -> StringUtils.hasText(found.getLogin()));
         Optional<User> userWithEmail = userRepository.findOneWithAuthoritiesByEmailIgnoreCase(email);
         if (userWithEmail.isPresent()) {
-            return userWithEmail;
+            boolean addressOfAnotherPerson = person.isPresent() && !User.canonicalLogin(person.get().getLogin()).equals(userWithEmail.get().getLogin());
+            return addressOfAnotherPerson ? Optional.empty() : userWithEmail;
         }
-        if (!trustExternalLTISystems || requireExistingUser) {
-            return Optional.empty();
-        }
-        Optional<LdapUserDto> person = ldapUserService.flatMap(service -> service.findByAnyEmail(email)).filter(found -> StringUtils.hasText(found.getLogin()));
         if (person.isEmpty()) {
             return Optional.empty();
         }
         LdapUserDto directoryUser = person.get();
-        if (userRepository.findOneByLogin(directoryUser.getLogin()).isPresent()) {
-            // The account exists with another address, so the person has to sign in
+        String primaryEmail = directoryUser.getEmail();
+        Optional<User> userWithLogin = userRepository.findOneWithAuthoritiesByLogin(User.canonicalLogin(directoryUser.getLogin()));
+        if (userWithLogin.isPresent()) {
+            return userWithLogin.filter(account -> StringUtils.hasText(primaryEmail) && primaryEmail.equalsIgnoreCase(account.getEmail()));
+        }
+        boolean primaryEmailTaken = StringUtils.hasText(primaryEmail) && userRepository.findOneByEmailIgnoreCase(primaryEmail).isPresent();
+        if (!trustExternalLTISystems || requireExistingUser || primaryEmailTaken) {
             return Optional.empty();
         }
         log.info("Creating the account of {} from the directory for a launch", directoryUser.getLogin());
         // An empty password, because the credentials of an external user are not stored in Artemis
-        User created = userCreationService.createUser(directoryUser.getLogin(), "", directoryUser.getFirstName(), directoryUser.getLastName(), directoryUser.getEmail(),
+        User created = userCreationService.createUser(directoryUser.getLogin(), "", directoryUser.getFirstName(), directoryUser.getLastName(), primaryEmail,
                 directoryUser.getRegistrationNumber(), null, "en", false);
         return userRepository.findOneWithAuthoritiesById(created.getId());
     }
