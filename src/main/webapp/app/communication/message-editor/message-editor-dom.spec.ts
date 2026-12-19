@@ -359,6 +359,18 @@ describe('Message editor editing transactions', () => {
             expect(changed).toHaveBeenLastCalledWith(message);
         });
 
+        it('reports a selection of exactly one reference, but neither text nor a link', () => {
+            editor.load(`Hello ${image} [a link](https://example.com)`);
+            const range = document.createRange();
+            expect(editor.selectsReference(range)).toBe(false);
+            editor.selectReference(root.querySelector('img'));
+            expect(editor.selectsReference(window.getSelection()!.getRangeAt(0))).toBe(true);
+            range.selectNode(root.querySelector('a')!);
+            expect(editor.selectsReference(range)).toBe(false);
+            range.selectNodeContents(root.querySelector('p')!);
+            expect(editor.selectsReference(range)).toBe(false);
+        });
+
         it('ignores a click outside of any reference', () => {
             editor.load(`Hello ${image}`);
             expect(editor.selectReference(root.querySelector('p'))).toBe(false);

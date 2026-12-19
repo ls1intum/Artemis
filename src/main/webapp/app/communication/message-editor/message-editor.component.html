@@ -279,7 +279,7 @@
             (keyup.arrowleft)="selectionChanged()"
             (keyup.arrowright)="selectionChanged()"
             (mouseup)="selectionChanged()"
-            (mousedown)="clearItemHighlight()"
+            (mousedown)="mousePressed($event)"
             (blur)="editorBlurred()"
             (focus)="updateRemoveButton()"
             (scroll)="editorScrolled()"

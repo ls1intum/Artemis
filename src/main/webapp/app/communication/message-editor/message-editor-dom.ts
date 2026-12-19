@@ -192,6 +192,11 @@ export class MessageEditorDom {
         return undefined;
     }
 
+    /** Whether the range is exactly one attached image, mention or post reference, which has no text to format. */
+    selectsReference(range: Range): boolean {
+        return this.selectedItem(range)?.matches('[data-message-reference]') ?? false;
+    }
+
     private highlightItem(range: Range): void {
         this.clearItemHighlight();
         this.selectedItem(range)?.setAttribute('data-message-selected', '');

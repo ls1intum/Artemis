@@ -54,6 +54,7 @@ type ToolbarItem = { id: string; kind: 'format'; tag: FormatTag; icon: IconDefin
 
 /** The width in pixels that the button to remove a selected reference needs at most, used to keep it inside the editor area. */
 const REMOVE_BUTTON_WIDTH = 96;
+const REMOVE_BUTTON_HEIGHT = 34;
 
 @Component({
     selector: 'jhi-message-editor',
@@ -622,7 +623,23 @@ export class MessageEditorComponent {
         this.scheduleSuggestions();
     }
 
-    protected clearItemHighlight(): void {
+    /**
+     * A press on a reference that is part of the selection keeps that selection until the click selects the reference: WebKit would otherwise
+     * clear it after the click, which hides the remove button, for example when a reference is clicked again or lies inside a selected line.
+     * Dropping into the editor is already prevented, so nothing is lost by suppressing the native drag of a selected reference.
+     * A press anywhere else moves the caret natively, so the highlight and the button go away. Shift and triple clicks keep their native selection.
+     */
+    protected mousePressed(event: MouseEvent): void {
+        const reference = event.target instanceof Element ? event.target.closest('[data-message-reference]') : undefined;
+        const selection = this.editable()?.nativeElement.ownerDocument.getSelection();
+        if (reference && !event.shiftKey && event.detail < 3 && selection?.containsNode(reference, true)) {
+            event.preventDefault();
+            return;
+        }
+        this.clearItemHighlight();
+    }
+
+    private clearItemHighlight(): void {
         this.editor?.clearItemHighlight();
         this.removeButtonPosition.set(undefined);
     }
@@ -673,7 +690,19 @@ export class MessageEditorComponent {
         const origin = area.getBoundingClientRect();
         // keep the button inside the editor area on both sides, so that a reference at the right edge does not push it out of the composer
         const left = Math.min(Math.max(token.left - origin.left, 0), Math.max(origin.width - REMOVE_BUTTON_WIDTH, 0));
-        this.removeButtonPosition.set({ top: Math.min(token.bottom, visible.bottom) - origin.top + 4, left });
+        const bottom = Math.min(token.bottom, visible.bottom) - origin.top;
+        const top = Math.max(token.top, visible.top) - origin.top;
+        // The hint line sits right below the editor area. A reference on the last line gets the button above it instead; a tall image that fills
+        // the editor gets it on its lower edge. A small reference with no room on either side keeps the button below it.
+        let buttonTop = bottom + 4;
+        if (buttonTop + REMOVE_BUTTON_HEIGHT > origin.height) {
+            if (top - REMOVE_BUTTON_HEIGHT - 4 >= 0) {
+                buttonTop = top - REMOVE_BUTTON_HEIGHT - 4;
+            } else if (bottom - top >= 2 * REMOVE_BUTTON_HEIGHT) {
+                buttonTop = bottom - REMOVE_BUTTON_HEIGHT - 4;
+            }
+        }
+        this.removeButtonPosition.set({ top: buttonTop, left });
     }
 
     /** The vertical range of the element that no ancestor clips or scrolls away. */
@@ -696,8 +725,9 @@ export class MessageEditorComponent {
         if (link instanceof HTMLAnchorElement) {
             event.preventDefault();
             this.openLink(link);
-        } else if (!event.shiftKey && event.detail < 2 && this.editor?.selectReference(event.target)) {
-            // A plain click on an attached image or mention selects it as a whole; Backspace or Delete then removes it. Shift and repeated clicks keep their native selection.
+        } else if (!event.shiftKey && event.detail < 3 && this.editor?.selectReference(event.target)) {
+            // A click or double click on an attached image or mention selects it as a whole; Backspace or Delete then removes it.
+            // A double click would otherwise select only one word of a mention in Firefox. Shift and triple clicks keep their native selection.
             this.dismissSuggestions();
             this.focus();
             this.updateRemoveButton();
@@ -770,7 +800,7 @@ export class MessageEditorComponent {
         const selection = element?.ownerDocument.getSelection();
         if (selection?.anchorNode && element?.contains(selection.anchorNode)) {
             const range = selection.rangeCount ? selection.getRangeAt(0) : undefined;
-            if (range && !range.collapsed) {
+            if (range && !range.collapsed && !this.editor?.selectsReference(range)) {
                 const previous = this.disclosedSelection;
                 if (
                     !previous ||
