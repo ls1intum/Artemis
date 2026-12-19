@@ -15,5 +15,5 @@ import com.fasterxml.jackson.annotation.JsonInclude;
  * @param groups     the groups, ordered by their smallest room id; always present, empty for an exam without rooms
  */
 @JsonInclude(JsonInclude.Include.NON_EMPTY)
-public record ExamToiletSignBoardDTO(@NotNull Long examId, long generation, long revision, @JsonInclude(JsonInclude.Include.ALWAYS) @NotNull List<ExamToiletSignGroupDTO> groups) {
+public record ExamToiletSignBoardDTO(@NotNull Long examId, long generation, long revision, @JsonInclude() @NotNull List<ExamToiletSignGroupDTO> groups) {
 }
