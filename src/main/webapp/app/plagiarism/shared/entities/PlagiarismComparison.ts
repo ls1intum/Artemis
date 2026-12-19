@@ -34,9 +34,9 @@ export class PlagiarismComparison {
     similarity!: number;
 
     /**
-     * Status of this submission comparison.
+     * Status of this submission comparison. Undefined when the server has no status stored for the comparison.
      */
-    status!: PlagiarismStatus;
+    status?: PlagiarismStatus;
 }
 
 export interface PlagiarismComparisonSummary {

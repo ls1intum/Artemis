@@ -252,10 +252,6 @@ export function toPlagiarismComparison(comparison: PlagiarismComparisonDto): Pla
     result.submissionB = toPlagiarismSubmission(comparison.submissionB);
     result.matches = comparison.matches?.map(toPlagiarismMatch);
     result.similarity = comparison.similarity;
-    // The status column is nullable. The split view does not read it, so a missing status leaves the field unset, as the JSON deserialization did before.
-    const status = toOptionalPlagiarismStatus(comparison.status);
-    if (status !== undefined) {
-        result.status = status;
-    }
+    result.status = toOptionalPlagiarismStatus(comparison.status);
     return result;
 }
