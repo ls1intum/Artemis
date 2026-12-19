@@ -17,6 +17,32 @@ Currently, the OpenAPI specs are generated for the `aiworker`, `globalsearch`, `
     expect any domain objects, but only Data Transfer Objects (DTOs) or primitives.
 </Callout>
 
+## Browse the API Reference
+
+Artemis ships the [Scalar](https://scalar.com) API reference, a page that lists the REST endpoints with their parameters and
+DTOs. It renders the specification that the running server generates, so it lists every endpoint the server registers, not only
+the modules of the pruned `config/openapi/openapi.yaml`.
+
+`springdoc.api-docs.enabled` serves the specification at `/api-docs`, and `scalar.enabled` serves the page at `/scalar`. The page
+needs both. Both are off by default, and the `dev` profile switches both on. A local development server therefore shows the page at
+[http://localhost:8080/scalar](http://localhost:8080/scalar). The client dev server on port 9000 forwards `/api-docs` and `/scalar` to
+the server, so [http://localhost:9000/scalar](http://localhost:9000/scalar) works as well.
+
+To switch them on for a server that does not run the `dev` profile, add two settings to the configuration of that server, for example
+`src/main/resources/config/application-local.yml`:
+
+```yaml
+springdoc:
+  api-docs:
+    enabled: true
+scalar:
+  enabled: true
+```
+
+Restart the server to apply them. While they are on, both paths are reachable without a login, so switch them on only on a development
+server. The page loads its script from the Artemis server and, with the settings in `application.yml`, sends no requests to Scalar's
+services.
+
 ## Generating OpenAPI Specs and Client Files
 
 When you update a REST endpoint or a DTO, you need to generate a new OpenAPI spec and generate new client files.

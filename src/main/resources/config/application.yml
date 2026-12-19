@@ -386,12 +386,24 @@ springdoc:
   api-docs: # Having these endpoints publicly available is a security risk, so we disable them by default
     path: /api-docs
     enabled: false
-  swagger-ui:
-    path: api.html
-    operationsSorter: method
-    enabled: false
   default-consumes-media-type: application/json
   default-produces-media-type: application/json
+
+# The Scalar API reference at /scalar renders /api-docs, so it needs springdoc.api-docs.enabled as well. It is off by default for the same reason.
+# The page loads its script from this server. The keys below keep it from reaching Scalar's services: no telemetry, no fonts from their CDN,
+# no link that opens the specification in Scalar's hosted client, and on localhost no AI agent or developer tools.
+scalar:
+  enabled: false
+  path: /scalar
+  url: /api-docs
+  page-title: Artemis API Reference
+  favicon: /logo/favicon.svg
+  telemetry: false
+  with-default-fonts: false
+  show-developer-tools: never
+  hide-client-button: true
+  agent:
+    disabled: true
 
 server:
     servlet:
