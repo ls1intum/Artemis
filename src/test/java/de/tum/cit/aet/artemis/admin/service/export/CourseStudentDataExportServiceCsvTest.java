@@ -34,8 +34,6 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
-import tools.jackson.databind.json.JsonMapper;
-
 import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.account.test_repository.UserTestRepository;
 import de.tum.cit.aet.artemis.admin.domain.LLMServiceType;
@@ -68,9 +66,6 @@ import de.tum.cit.aet.artemis.exercise.domain.participation.StudentParticipation
 import de.tum.cit.aet.artemis.exercise.dto.CourseGradeScoreDTO;
 import de.tum.cit.aet.artemis.exercise.test_repository.ParticipationTestRepository;
 import de.tum.cit.aet.artemis.exercise.test_repository.StudentParticipationTestRepository;
-import de.tum.cit.aet.artemis.iris.api.IrisSettingsApi;
-import de.tum.cit.aet.artemis.iris.dto.export.IrisChatSessionExportDTO;
-import de.tum.cit.aet.artemis.iris.dto.export.IrisMessageExportDTO;
 import de.tum.cit.aet.artemis.plagiarism.domain.PlagiarismVerdict;
 import de.tum.cit.aet.artemis.programming.service.ProgrammingFeedbackSynthesizerService;
 import de.tum.cit.aet.artemis.text.domain.TextExercise;
@@ -88,8 +83,6 @@ class CourseStudentDataExportServiceCsvTest {
     private static final long COURSE_ID = 12L;
 
     private static final long EXAM_ID = 34L;
-
-    private static final JsonMapper MAPPER = JsonMapper.builder().findAndAddModules().build();
 
     @Mock
     private ParticipationTestRepository participationRepository;
@@ -111,9 +104,6 @@ class CourseStudentDataExportServiceCsvTest {
 
     @Mock
     private LearnerProfileApi learnerProfileApi;
-
-    @Mock
-    private IrisSettingsApi irisSettingsApi;
 
     @Mock
     private TutorialGroupApi tutorialGroupApi;
@@ -484,19 +474,6 @@ class CourseStudentDataExportServiceCsvTest {
     }
 
     @Test
-    void exportsIrisMessagesAsJsonWithoutLosingSpecialCharacters() throws IOException {
-        var timestamp = ZonedDateTime.parse("2026-01-02T03:04:05Z");
-        var message = new IrisMessageExportDTO(3L, timestamp, "USER", "Message, \"quoted\"\nnext line", true);
-        var session = new IrisChatSessionExportDTO(1L, 2L, timestamp, List.of(message));
-        when(irisSettingsApi.findCourseChatSessionsForExport(COURSE_ID)).thenReturn(List.of(session));
-
-        List<Path> files = exportCourseData();
-
-        assertThat(files).containsExactly(outputDirectory.resolve("student-data/iris-sessions.json"));
-        assertThat(MAPPER.readValue(files.getFirst().toFile(), IrisChatSessionExportDTO[].class)).containsExactly(session);
-    }
-
-    @Test
     void supportsAbsentOptionalModulesAndAnEmptyCourse() throws IOException {
         service = createService(false);
 
@@ -516,8 +493,8 @@ class CourseStudentDataExportServiceCsvTest {
     @ParameterizedTest
     @CsvSource({ "participations, participation results, participation-results.csv", "posts, posts, posts.csv", "answers, posts, posts.csv",
             "competencies, competency progress, competency-progress.csv", "profiles, learner profiles, learner-profiles.csv",
-            "tutorials, tutorial group registrations, tutorial-group-registrations.csv", "iris, Iris chat sessions, iris-sessions.json",
-            "llm, LLM token usage traces, llm-token-usage.csv", "scores, course scores, course-scores.csv", "grades, course grade distribution, course-grade-distribution.csv" })
+            "tutorials, tutorial group registrations, tutorial-group-registrations.csv", "llm, LLM token usage traces, llm-token-usage.csv",
+            "scores, course scores, course-scores.csv", "grades, course grade distribution, course-grade-distribution.csv" })
     void continuesExportingOtherSectionsAfterASourceFails(String source, String section, String failedFilename) throws IOException {
         when(courseRepository.findByIdWithEagerExercisesElseThrow(COURSE_ID)).thenReturn(course);
         var post = new Post();
@@ -533,7 +510,6 @@ class CourseStudentDataExportServiceCsvTest {
             case "competencies" -> when(competencyProgressApi.findAllForExportByCourseId(COURSE_ID)).thenThrow(failure);
             case "profiles" -> when(learnerProfileApi.findAllForExportByCourseId(COURSE_ID)).thenThrow(failure);
             case "tutorials" -> when(tutorialGroupApi.findAllRegistrationsByCourseId(COURSE_ID)).thenThrow(failure);
-            case "iris" -> when(irisSettingsApi.findCourseChatSessionsForExport(COURSE_ID)).thenThrow(failure);
             case "llm" -> when(llmTokenUsageTraceRepository.findAllWithRequestsByCourseId(COURSE_ID)).thenThrow(failure);
             case "scores" -> when(studentParticipationRepository.findGradeScoresForAllExercisesForCourse(COURSE_ID)).thenThrow(failure);
             case "grades" -> when(gradingScaleRepository.findByCourseId(COURSE_ID)).thenThrow(failure);
@@ -708,8 +684,7 @@ class CourseStudentDataExportServiceCsvTest {
     private CourseStudentDataExportService createService(boolean optionalModules) {
         return new CourseStudentDataExportService(participationRepository, postRepository, answerPostRepository, llmTokenUsageTraceRepository, courseRepository,
                 optionalModules ? Optional.of(competencyProgressApi) : Optional.empty(), optionalModules ? Optional.of(learnerProfileApi) : Optional.empty(),
-                optionalModules ? Optional.of(irisSettingsApi) : Optional.empty(), optionalModules ? Optional.of(tutorialGroupApi) : Optional.empty(), gradingScaleRepository,
-                studentParticipationRepository, userRepository, MAPPER, feedbackSynthesizer);
+                optionalModules ? Optional.of(tutorialGroupApi) : Optional.empty(), gradingScaleRepository, studentParticipationRepository, userRepository, feedbackSynthesizer);
     }
 
     private static StudentResultDTO student(String name, Boolean submitted, Double points, Double score, String grade, Boolean passed, Map<Long, ExerciseResultDTO> results) {

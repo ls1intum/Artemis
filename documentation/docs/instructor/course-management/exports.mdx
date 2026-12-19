@@ -2,7 +2,7 @@
 id: exports
 title: Exports and archives
 sidebar_label: Exports
-last_reviewed: 2026-12-05
+last_reviewed: 2026-12-15
 ---
 
 import Callout from "../../../src/components/Callout/Callout";
@@ -62,11 +62,11 @@ have extra conditions that are explained in their section.
 
 ## Archives
 
-An archive is the complete record of a course or an exam, produced once and downloaded as often as needed.
+You can download a course or exam archive as often as needed.
 
 ### Archive a course
 
-**Archive Course**, on the **Settings** page of the course in the course management, exports all course data. The
+**Archive Course**, on the **Settings** page of the course in the course management, creates a ZIP file. The
 button appears only once the course end date has passed — while the course is still running there is nothing to
 archive, so Artemis does not offer it.
 
@@ -76,9 +76,12 @@ For each exercise the archive contains the problem statement and a JSON file wit
 For programming exercises, the template, solution, test and auxiliary repositories are included as well, and every
 student repository is added as its own ZIP file inside the archive. All exams of the course are archived along with it.
 
-Beyond the submissions, the archive carries the student data the course has accumulated: course and exam scores,
-participation results with their feedback, posts and messages, competency progress, learner profiles, tutorial group
-registrations, Iris chat sessions, and LLM token usage traces.
+The archive also includes course and exam scores, participation results with feedback, posts and messages,
+competency progress, learner profiles, tutorial group registrations, and LLM token usage traces.
+
+Iris conversations are private. Instructors do not need students' questions or Iris's replies to archive a course.
+Artemis excludes these conversations and their session metadata from new course archives. Existing archives remain
+unchanged. Students can [request their own data export](#request-your-own-data-export) to access their chats.
 
 The archive is built asynchronously and you receive a notification once it is ready. **Download Archive**, on the same
 page, hands it to you.

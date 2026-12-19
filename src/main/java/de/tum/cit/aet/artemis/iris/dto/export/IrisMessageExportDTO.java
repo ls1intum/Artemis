@@ -5,7 +5,7 @@ import java.time.ZonedDateTime;
 import com.fasterxml.jackson.annotation.JsonInclude;
 
 /**
- * DTO for exporting Iris message data for course archival.
+ * An Iris message in a user's personal data export.
  */
 @JsonInclude(JsonInclude.Include.NON_EMPTY)
 public record IrisMessageExportDTO(Long id, ZonedDateTime sentAt, String sender, String content, Boolean helpful) {
