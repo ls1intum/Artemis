@@ -164,6 +164,8 @@ export class UnifiedFeedbackComponent {
     private readonly titleTextarea = viewChild<ElementRef<HTMLTextAreaElement>>('titleTextarea');
     private readonly confirmIcon = viewChild(ConfirmIconComponent);
 
+    /** Whether the tutor changed the points since they were last committed, so that a stored value that was not touched is not rounded when the field is left. */
+    private creditsEdited = false;
     private static nextDetailInputId = 0;
     /** Connects the visible Feedback label of the assessment card to its textarea. */
     protected readonly detailInputId = `unified-feedback-detail-${UnifiedFeedbackComponent.nextDetailInputId}`;
@@ -395,6 +397,7 @@ export class UnifiedFeedbackComponent {
      * because rounding while typing would fight the caret (typing `1.25` would jump to `1.3` after the second digit).
      */
     onCreditsChange(value: number | undefined): void {
+        this.creditsEdited = true;
         this.feedbackCredits.set(value);
         this.markAdaptedIfSuggestion();
     }
@@ -406,9 +409,11 @@ export class UnifiedFeedbackComponent {
      * The points input shows the rounded value again because {@link feedbackCredits} is bound to it with `[ngModel]`.
      */
     onCreditsCommit(): void {
-        if (this.feedback()?.gradingInstruction) {
+        // A stored credit that the tutor did not touch stays as it is, even if it has more decimal places than the course keeps now.
+        if (this.feedback()?.gradingInstruction || !this.creditsEdited) {
             return;
         }
+        this.creditsEdited = false;
         const normalized = this.normalizedCredits(this.feedbackCredits());
         if (normalized !== this.feedbackCredits()) {
             this.feedbackCredits.set(normalized);

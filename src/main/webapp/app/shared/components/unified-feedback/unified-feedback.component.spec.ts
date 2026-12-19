@@ -763,6 +763,39 @@ describe('UnifiedFeedbackComponent', () => {
         expect(component.feedbackCredits()).toBe(0.3);
     });
 
+    it('should keep a stored credit with more decimal places than the course keeps when the field is left without a change', async () => {
+        fixture.componentRef.setInput('assessmentLayout', true);
+        fixture.componentRef.setInput('editable', true);
+        fixture.componentRef.setInput('scoreAccuracy', 1);
+        component.feedbackCredits.set(0.00004);
+        await settle();
+
+        leaveCreditsInput();
+        creditsInputElement().dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+        await settle();
+
+        expect(component.feedbackCredits()).toBe(0.00004);
+    });
+
+    it('should round again after a later edit of a stored credit', async () => {
+        fixture.componentRef.setInput('assessmentLayout', true);
+        fixture.componentRef.setInput('editable', true);
+        fixture.componentRef.setInput('scoreAccuracy', 1);
+        component.feedbackCredits.set(0.00004);
+        await settle();
+
+        typeIntoInputNumber(creditsInputElement(), '0.26', { leave: false });
+        leaveCreditsInput();
+        await settle();
+        expect(component.feedbackCredits()).toBe(0.3);
+
+        // the commit consumed the edit, so a second visit of the field leaves the value alone
+        component.feedbackCredits.set(0.26);
+        leaveCreditsInput();
+        await settle();
+        expect(component.feedbackCredits()).toBe(0.26);
+    });
+
     it('should not step the credits when read-only or linked to a grading instruction', async () => {
         fixture.componentRef.setInput('assessmentLayout', true);
         fixture.componentRef.setInput('editable', true);
