@@ -389,7 +389,7 @@ export class MessageEditorComponent {
             return;
         }
         if (event.key.startsWith('Arrow') || ['Home', 'End', 'Escape', 'Tab'].includes(event.key) || (command && event.key.toLowerCase() === 'a')) {
-            this.editor?.clearItemHighlight();
+            this.clearItemHighlight();
         }
         if (command && ['z', 'y', 'b', 'i', 'u', 'k'].includes(event.key.toLowerCase())) {
             event.preventDefault();
@@ -646,10 +646,10 @@ export class MessageEditorComponent {
      * Shows the button that removes the selected reference below it while the editor has the focus and the reference is visible in the scrolled editor.
      * The position is relative to the editor area, so the button is no child of the editable DOM and never becomes part of the message.
      */
-    private updateRemoveButton(): void {
+    protected updateRemoveButton(): void {
         const element = this.editable()?.nativeElement;
         const area = this.editorArea()?.nativeElement;
-        const selected = element?.querySelector('[data-message-selected]');
+        const selected = element?.querySelector('[data-message-reference][data-message-selected]');
         if (!element || !area || !selected || element.ownerDocument.activeElement !== element) {
             this.removeButtonPosition.set(undefined);
             return;
@@ -671,8 +671,8 @@ export class MessageEditorComponent {
         if (link instanceof HTMLAnchorElement) {
             event.preventDefault();
             this.openLink(link);
-        } else if (this.editor?.selectReference(event.target)) {
-            // A click on an attached image or mention selects it as a whole; Backspace or Delete then removes it.
+        } else if (!event.shiftKey && event.detail < 2 && this.editor?.selectReference(event.target)) {
+            // A plain click on an attached image or mention selects it as a whole; Backspace or Delete then removes it. Shift and repeated clicks keep their native selection.
             this.dismissSuggestions();
             this.focus();
             this.updateRemoveButton();

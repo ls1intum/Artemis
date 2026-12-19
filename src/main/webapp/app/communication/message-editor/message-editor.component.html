@@ -281,6 +281,7 @@
             (mouseup)="selectionChanged()"
             (mousedown)="clearItemHighlight()"
             (blur)="editorBlurred()"
+            (focus)="updateRemoveButton()"
             (scroll)="editorScrolled()"
         ></div>
         <!--
@@ -293,8 +294,11 @@
                 tumAetUiButton
                 severity="secondary"
                 size="small"
-                class="message-editor-remove-button absolute z-10 shadow-md"
+                class="absolute z-10"
                 data-testid="message-remove-reference"
+                data-button-intent="utility"
+                data-button-intent-reason="Removes the selected attachment or reference from the draft as one undoable edit, which does not delete anything stored"
+                tabindex="-1"
                 [style.top.px]="position.top"
                 [style.left.px]="position.left"
                 [attr.aria-label]="'artemisApp.communication.formattedEditor.removeReferenceLabel' | artemisTranslate"

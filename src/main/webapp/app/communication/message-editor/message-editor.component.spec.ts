@@ -268,6 +268,29 @@ describe('Formatted message composer', () => {
             expect(removeButton()).toBeNull();
         });
 
+        it('disappears on Escape together with the highlight of the reference', () => {
+            clickImage();
+            editable.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+            fixture.detectChanges();
+            expect(editable.querySelector('[data-message-selected]')).toBeNull();
+            expect(removeButton()).toBeNull();
+        });
+
+        it('stays out of the tab order, so that Tab does not move the focus to a button that the blur removes', () => {
+            clickImage();
+            expect(removeButton()!.getAttribute('tabindex')).toBe('-1');
+        });
+
+        it.each([
+            ['shift click', { shiftKey: true }],
+            ['double click', { detail: 2 }],
+        ])('leaves the native selection of a %s on a reference alone', (_name, init) => {
+            editable.querySelector('img')!.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, ...init }));
+            fixture.detectChanges();
+            expect(editable.querySelector('[data-message-selected]')).toBeNull();
+            expect(removeButton()).toBeNull();
+        });
+
         it('keeps the focus in the editor when pressed, so that the selection survives', () => {
             clickImage();
             const mousedown = new MouseEvent('mousedown', { bubbles: true, cancelable: true });
