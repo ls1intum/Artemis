@@ -214,7 +214,8 @@ public class ExamSummaryDocumentService {
         if (resultsVisible && grades != null) {
             achievedPoints = grades.achievedPointsPerExercise() == null ? null : grades.achievedPointsPerExercise().get(exercise.getId());
             percentage = percentage(achievedPoints, exercise.getMaxPoints(), course);
-            Result result = submission == null ? null : submission.getLatestResult();
+            // only a completed, grade relevant result may be printed; the masked graph holds no other result unless the profile may see it
+            Result result = submission == null ? null : submission.getLatestCompletedResult();
             if (result != null) {
                 completedAt = toInstant(result.getCompletionDate());
                 feedback = loadVisibleFeedback(result);
@@ -229,6 +230,9 @@ public class ExamSummaryDocumentService {
     /** The feedback of the result as the {@code results/{id}/details} endpoint delivers it: reloaded with its feedback items and filtered for the current user. */
     private List<FeedbackSummaryDTO> loadVisibleFeedback(Result maskedResult) {
         Result result = resultRepository.findByIdWithEagerFeedbacksElseThrow(maskedResult.getId());
+        if (result.getCompletionDate() == null) {
+            return List.of();
+        }
         return resultService.filterFeedbackForClient(result).stream().map(ExamSummaryDocumentService::toFeedbackSummary).toList();
     }
 
