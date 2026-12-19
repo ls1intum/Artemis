@@ -224,3 +224,20 @@ func TestACharacterNoFontCanDisplayIsReplacedAndReported(t *testing.T) {
 		t.Error("the document does not say that characters were replaced")
 	}
 }
+
+func TestHealthReportsTheVersionOfTheCompiler(t *testing.T) {
+	s := testServer(t)
+	s.version = compilerVersion("typst")
+
+	request := httptest.NewRequest(http.MethodGet, "/health", nil)
+	response := httptest.NewRecorder()
+	s.handler().ServeHTTP(response, request)
+
+	var body map[string]string
+	if err := json.Unmarshal(response.Body.Bytes(), &body); err != nil {
+		t.Fatal(err)
+	}
+	if response.Code != http.StatusOK || body["status"] != "ok" || body["version"] == "" || body["version"] == "unknown" {
+		t.Errorf("status %d, body %v", response.Code, body)
+	}
+}

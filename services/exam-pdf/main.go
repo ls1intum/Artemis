@@ -9,8 +9,10 @@ import (
 	"mime"
 	"net/http"
 	"os"
+	"os/exec"
 	"os/signal"
 	"strconv"
+	"strings"
 	"syscall"
 	"time"
 )
@@ -22,7 +24,9 @@ type server struct {
 	cfg    config
 	slots  chan struct{}
 	glyphs *coverage
-	logf   func(format string, args ...any)
+	// version of the compiler, reported by /health
+	version string
+	logf    func(format string, args ...any)
 }
 
 func newServer(cfg config, glyphs *coverage) *server {
@@ -31,9 +35,15 @@ func newServer(cfg config, glyphs *coverage) *server {
 
 func (s *server) handler() http.Handler {
 	mux := http.NewServeMux()
-	mux.HandleFunc("GET /health", func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(http.StatusOK) })
+	mux.HandleFunc("GET /health", s.serveHealth)
 	mux.HandleFunc("POST /render", s.serveRender)
 	return mux
+}
+
+// serveHealth answers once the start-up render has worked. The version follows the convention of Artemis for extension services: a top-level "version".
+func (s *server) serveHealth(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(w).Encode(map[string]string{"status": "ok", "version": s.version})
 }
 
 func (s *server) serveRender(w http.ResponseWriter, r *http.Request) {
@@ -169,6 +179,7 @@ func main() {
 	if err := s.smokeTest(); err != nil {
 		log.Fatalf("the renderer does not work: %v", err)
 	}
+	s.version = compilerVersion(cfg.typst)
 
 	httpServer := http.Server{
 		Addr: ":8080", Handler: s.handler(),
@@ -215,4 +226,17 @@ func (s *server) smokeTest() error {
 	defer cancel()
 	_, err = s.render(ctx, prepared, createdAt)
 	return err
+}
+
+// compilerVersion is the version number of Typst, for example "0.15.1", or "unknown" if the compiler does not tell.
+func compilerVersion(typst string) string {
+	out, err := exec.Command(typst, "--version").Output()
+	if err != nil {
+		return "unknown"
+	}
+	// "typst 0.15.1 (abcdef12)"
+	if fields := strings.Fields(string(out)); len(fields) >= 2 && len(fields[1]) <= 32 {
+		return fields[1]
+	}
+	return "unknown"
 }
