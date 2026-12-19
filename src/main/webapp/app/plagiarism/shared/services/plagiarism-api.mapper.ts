@@ -87,10 +87,9 @@ function toPlagiarismCasePostSummary(post: PlagiarismCasePostSummaryDto | undefi
 }
 
 function toPlagiarismCaseExercise(exercise: PlagiarismCaseExerciseDto): PlagiarismCaseExercise {
-    return {
+    const result: PlagiarismCaseExercise = {
         id: exercise.id,
         title: exercise.title,
-        shortName: exercise.shortName,
         type: toExerciseType(exercise.type),
         dueDate: exercise.dueDate,
         courseId: exercise.courseId,
@@ -99,6 +98,11 @@ function toPlagiarismCaseExercise(exercise: PlagiarismCaseExerciseDto): Plagiari
         examTitle: exercise.examTitle,
         continuousPlagiarismControlPlagiarismCaseStudentResponsePeriod: exercise.continuousPlagiarismControlPlagiarismCaseStudentResponsePeriod,
     };
+    // The file download of the split view names the file after the short name only if the key exists, and falls back to the exercise id otherwise.
+    if (exercise.shortName !== undefined) {
+        result.shortName = exercise.shortName;
+    }
+    return result;
 }
 
 function toPlagiarismComparisonSummary(comparison: PlagiarismComparisonSummaryDto | undefined): PlagiarismComparisonSummary | undefined {

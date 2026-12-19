@@ -39,7 +39,6 @@ describe('Plagiarism Cases Service', () => {
         exercise: {
             id: 3,
             title: 'Text',
-            shortName: undefined,
             type: ExerciseType.TEXT,
             dueDate: '2026-11-01T10:00:00Z',
             courseId: 1,
