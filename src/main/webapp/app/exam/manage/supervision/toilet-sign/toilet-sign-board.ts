@@ -15,7 +15,7 @@ import type { ExamToiletSignBoard } from 'app/openapi/model/exam-toilet-sign-boa
 import type { ExamToiletSignGroup } from 'app/openapi/model/exam-toilet-sign-group';
 
 /** The action failures the client shows inline; `generic` is the fallback for an unmapped rejection. */
-export type ToiletSignActionError = 'lockedByOtherRoom' | 'toiletsClosed' | 'groupNotFree' | 'toiletSignsBusy' | 'roomNotInExam' | 'generic';
+export type ToiletSignActionError = 'lockedByOtherRoom' | 'toiletsClosed' | 'groupNotFree' | 'boardChanged' | 'toiletSignsBusy' | 'roomNotInExam' | 'generic';
 
 /** The group containing `roomId`, or `undefined` when the board does not (yet) list the room. */
 export function groupOfRoom(board: ExamToiletSignBoard, roomId: number): ExamToiletSignGroup | undefined {
@@ -58,6 +58,7 @@ export function mapToiletSignError(status: number, errorKey: string | undefined)
             case 'lockedByOtherRoom':
             case 'toiletsClosed':
             case 'groupNotFree':
+            case 'boardChanged':
             case 'toiletSignsBusy':
                 return errorKey;
             default:

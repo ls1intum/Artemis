@@ -8,6 +8,7 @@ import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.function.Consumer;
 import java.util.function.LongConsumer;
 import java.util.function.UnaryOperator;
 import java.util.stream.Stream;
@@ -155,17 +156,29 @@ public class ExamToiletSignService {
      * @param examId        the id of the exam
      * @param roomId        the id of the room, which has to be assigned to the exam
      * @param syncedRoomIds the other rooms of the new group; an empty list takes the room out of its group
+     * @param generation    the generation of the board the rooms were chosen on
+     * @param revision      the revision of the board the rooms were chosen on
      * @return the board after the change
      * @throws EntityNotFoundException  if the room is not assigned to the exam
      * @throws BadRequestAlertException if one of the synced rooms is not assigned to the exam
-     * @throws ConflictException        if the toilets of an affected group are not free
+     * @throws ConflictException        if the toilets of an affected group are not free, or if the board changed since the rooms were chosen
      */
-    public ExamToiletSignBoardDTO syncRooms(long examId, long roomId, List<Long> syncedRoomIds) {
+    public ExamToiletSignBoardDTO syncRooms(long examId, long roomId, List<Long> syncedRoomIds, long generation, long revision) {
         List<Long> selected = Stream.concat(Stream.of(roomId), syncedRoomIds.stream()).distinct().sorted().toList();
-        return change(examId, roomId, groups -> regroup(groups, selected));
+        // the request replaces the whole group, so a group changed by another window in the meantime would lose that change
+        return change(examId, roomId, board -> {
+            if (board.generation() != generation || board.revision() != revision) {
+                throw new ConflictException("The toilet signs changed since the rooms were chosen", ENTITY_NAME, "boardChanged");
+            }
+        }, groups -> regroup(groups, selected));
     }
 
     private ExamToiletSignBoardDTO change(long examId, long roomId, UnaryOperator<List<ToiletSignGroup>> rule) {
+        return change(examId, roomId, board -> {
+        }, rule);
+    }
+
+    private ExamToiletSignBoardDTO change(long examId, long roomId, Consumer<ToiletSignBoard> checkBoard, UnaryOperator<List<ToiletSignGroup>> rule) {
         DistributedLock lock = distributedDataProvider.getLock(BOARDS + ":" + examId);
         if (!lock.tryLock(LOCK_WAIT)) {
             throw new ConflictException("The toilet signs of the exam are being changed elsewhere", ENTITY_NAME, "toiletSignsBusy");
@@ -184,6 +197,7 @@ public class ExamToiletSignService {
                 throw new EntityNotFoundException("ExamRoom", roomId);
             }
             board = currentBoard(examId, assignedRoomIds);
+            checkBoard.accept(board);
             before = groupsOf(board, board.roomIds());
             after = rule.apply(before);
             changed = !after.equals(before);

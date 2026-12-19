@@ -61,6 +61,7 @@ const ACTION_ERROR_KEYS: Record<ToiletSignActionError, string> = {
     lockedByOtherRoom: 'artemisApp.examSupervision.toiletSign.error.lockedByOtherRoom',
     toiletsClosed: 'artemisApp.examSupervision.toiletSign.error.toiletsClosed',
     groupNotFree: 'artemisApp.examSupervision.toiletSign.error.groupNotFree',
+    boardChanged: 'artemisApp.examSupervision.toiletSign.error.boardChanged',
     toiletSignsBusy: 'artemisApp.examSupervision.toiletSign.error.toiletSignsBusy',
     roomNotInExam: 'artemisApp.examSupervision.toiletSign.error.roomNotInExam',
     generic: 'artemisApp.examSupervision.toiletSign.error.generic',

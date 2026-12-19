@@ -7429,6 +7429,9 @@ components:
         roomIds:
           type: array
           items: {type: integer, format: int64}
+        generation: {type: integer, format: int64}
+        revision: {type: integer, format: int64}
+      required: [generation, revision]
     CalendarEvent:
       type: object
       properties:

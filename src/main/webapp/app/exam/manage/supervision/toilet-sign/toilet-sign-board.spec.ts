@@ -225,6 +225,7 @@ describe('mapToiletSignError', () => {
         [409, 'lockedByOtherRoom', 'lockedByOtherRoom'],
         [409, 'toiletsClosed', 'toiletsClosed'],
         [409, 'groupNotFree', 'groupNotFree'],
+        [409, 'boardChanged', 'boardChanged'],
         [409, 'toiletSignsBusy', 'toiletSignsBusy'],
         [409, undefined, 'generic'],
         [409, '', 'generic'],

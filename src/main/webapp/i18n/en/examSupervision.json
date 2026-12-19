@@ -100,6 +100,7 @@
                     "lockedByOtherRoom": "Another room holds the lock of the toilets. The sign was reloaded.",
                     "toiletsClosed": "The toilets are closed. The sign was reloaded.",
                     "groupNotFree": "Rooms can only change their group while their toilets are free.",
+                    "boardChanged": "The toilet signs changed in the meantime. The sign was reloaded; choose the rooms again.",
                     "toiletSignsBusy": "The toilet signs are being changed right now. Please try again.",
                     "roomNotInExam": "A synced room does not belong to this exam.",
                     "generic": "The change could not be saved. Please try again."
