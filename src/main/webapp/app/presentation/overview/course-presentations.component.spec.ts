@@ -37,32 +37,36 @@ describe('CoursePresentationsComponent', () => {
         return fixture;
     }
 
+    function placeholderText(fixture: ComponentFixture<CoursePresentationsComponent>): string {
+        return fixture.nativeElement.querySelector('[data-testid="student-presentations-placeholder"]').textContent;
+    }
+
     beforeEach(() => {
         courseParams = new BehaviorSubject(convertToParamMap({ courseId: '5' }));
     });
 
     it('should list the presentations of the course with their date and result', () => {
-        const component = createComponent(of([presentation])).componentInstance;
+        const fixture = createComponent(of([presentation]));
 
         expect(getPresentationsForStudent).toHaveBeenCalledExactlyOnceWith(5);
-        const [card] = component.sidebarData()!.ungroupedData!;
+        const [card] = fixture.componentInstance.sidebarData()!.ungroupedData!;
         expect(card).toMatchObject({ id: 3, title: 'Requirements Pitch', subtitleLeft: dayjs(presentation.presentationDate).format('MMM DD, YYYY HH:mm'), size: 'M' });
         expect(card.subtitleRight).toContain('72.5 / 100');
-        expect(component.placeholderKey()).toBe('artemisApp.presentationAssessment.student.selectPresentation');
+        expect(placeholderText(fixture)).toContain('artemisApp.presentationAssessment.student.selectPresentation');
     });
 
     it('should tell the student when no presentation is assigned', () => {
-        const component = createComponent(of([])).componentInstance;
+        const fixture = createComponent(of([]));
 
-        expect(component.sidebarData()!.ungroupedData).toEqual([]);
-        expect(component.placeholderKey()).toBe('artemisApp.presentationAssessment.student.noPresentations');
+        expect(fixture.componentInstance.sidebarData()!.ungroupedData).toEqual([]);
+        expect(placeholderText(fixture)).toContain('artemisApp.presentationAssessment.student.noPresentations');
     });
 
     it('should tell the student when the presentations could not be loaded', () => {
-        const component = createComponent(throwError(() => new Error('failed'))).componentInstance;
+        const fixture = createComponent(throwError(() => new Error('failed')));
 
-        expect(component.sidebarData()).toBeUndefined();
-        expect(component.placeholderKey()).toBe('artemisApp.presentationAssessment.student.loadFailed');
+        expect(fixture.componentInstance.sidebarData()).toBeUndefined();
+        expect(placeholderText(fixture)).toContain('artemisApp.presentationAssessment.student.loadFailed');
     });
 
     it('should load the presentations again when the course changes', () => {

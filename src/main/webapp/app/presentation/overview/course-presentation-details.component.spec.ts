@@ -33,15 +33,13 @@ describe('CoursePresentationDetailsComponent', () => {
     it('should show the selected presentation with its result', () => {
         const fixture = createComponent('3');
 
-        expect(fixture.componentInstance.presentation()).toBe(presentations[0]);
-        expect(fixture.nativeElement.querySelector('h2').textContent).toContain('Requirements Pitch');
-        expect(fixture.componentInstance.resultText()).toContain('artemisApp.presentationAssessment.result.passed');
+        expect(fixture.nativeElement.querySelector('[data-testid="student-presentation-details"]').textContent).toContain('Requirements Pitch');
+        expect(fixture.nativeElement.querySelector('[data-testid="student-presentation-result"]').textContent).toContain('artemisApp.presentationAssessment.result.passed');
     });
 
     it('should show nothing for a presentation that does not belong to the student', () => {
         const fixture = createComponent('99');
 
-        expect(fixture.componentInstance.presentation()).toBeUndefined();
         expect(fixture.nativeElement.querySelector('[data-testid="student-presentation-details"]')).toBeNull();
     });
 });

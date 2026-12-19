@@ -1,5 +1,5 @@
-import { Component, computed, effect, inject, signal } from '@angular/core';
-import { toSignal } from '@angular/core/rxjs-interop';
+import { Component, computed, inject, signal } from '@angular/core';
+import { takeUntilDestroyed, toObservable, toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, RouterOutlet } from '@angular/router';
 import { TranslateService } from '@ngx-translate/core';
 import dayjs from 'dayjs/esm';
@@ -53,7 +53,11 @@ export class CoursePresentationsComponent {
         return this.store.presentations()?.length ? 'artemisApp.presentationAssessment.student.selectPresentation' : 'artemisApp.presentationAssessment.student.noPresentations';
     });
 
-    protected readonly loadPresentationsOfCourse = effect(() => this.store.load(this.courseId()));
+    constructor() {
+        toObservable(this.courseId)
+            .pipe(takeUntilDestroyed())
+            .subscribe((courseId) => this.store.load(courseId));
+    }
 
     private toSidebarCard(presentation: StudentPresentationAssessment): SidebarCardElement {
         return {
