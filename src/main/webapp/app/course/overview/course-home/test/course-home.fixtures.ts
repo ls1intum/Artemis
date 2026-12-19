@@ -63,6 +63,7 @@ export function createCourseHomeFixture(situation: CourseHomeSituation): CourseH
             learningPaths: false,
             training: false,
             smartQuizzes: false,
+            presentations: false,
         },
         progress: {
             releasedExercises: situation === 'before' ? 0 : 8,

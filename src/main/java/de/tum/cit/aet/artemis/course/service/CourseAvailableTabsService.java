@@ -108,6 +108,7 @@ public class CourseAvailableTabsService {
         boolean faq = content.acceptedFaqs();
         boolean smartQuizzes = content.studentPracticeEnabled() && courseCompetencyApi.isPresent() && moduleFeatureService.isHyperionEnabled()
                 && featureToggleService.isFeatureEnabled(Feature.SmartQuizzes);
+        boolean presentations = content.presentationAssessmentsEnabled() && featureToggleService.isFeatureEnabled(Feature.PresentationAssessments);
 
         boolean exams = examRepositoryApi.isPresent() && content.visibleExams();
 
@@ -118,6 +119,6 @@ public class CourseAvailableTabsService {
         boolean iris = irisSettingsApi.map(api -> api.isIrisEnabledForCourse(courseId)).orElse(false);
 
         boolean communication = config == CourseInformationSharingConfiguration.COMMUNICATION_AND_MESSAGING || config == CourseInformationSharingConfiguration.COMMUNICATION_ONLY;
-        return new CourseAvailableTabsDTO(lectures, exams, competencies, tutorialGroups, iris, faq, learningPathsEnabled, communication, training, smartQuizzes);
+        return new CourseAvailableTabsDTO(lectures, exams, competencies, tutorialGroups, iris, faq, learningPathsEnabled, communication, training, smartQuizzes, presentations);
     }
 }

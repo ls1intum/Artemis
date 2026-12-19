@@ -234,6 +234,17 @@ export class CourseSidebarItemService {
         };
     }
 
+    getPresentationsItem(): SidebarItem {
+        return {
+            routerLink: 'presentations',
+            icon: faPersonChalkboard,
+            title: 'Presentations',
+            translation: 'artemisApp.presentationAssessment.home.title',
+            testId: 'presentations',
+            hidden: false,
+        };
+    }
+
     getFaqItem(): SidebarItem {
         return {
             routerLink: 'faq',

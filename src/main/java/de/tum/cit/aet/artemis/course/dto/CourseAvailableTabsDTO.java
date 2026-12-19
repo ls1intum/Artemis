@@ -19,6 +19,7 @@ import com.fasterxml.jackson.annotation.JsonInclude;
  * @param communication  whether communication is enabled for the course
  * @param training       whether the course has quiz questions available for practice
  * @param smartQuizzes   whether students can use Smart Quizzes in this course
+ * @param presentations  whether presentation assessments are enabled for the course and on this server
  */
 // ALWAYS rather than NON_EMPTY/NON_DEFAULT: every flag is meaningful, and omitting the false ones would force the
 // client to distinguish "not available" from "not sent".
@@ -28,5 +29,5 @@ import com.fasterxml.jackson.annotation.JsonInclude;
 // which is what the client model relies on.
 @JsonInclude(JsonInclude.Include.NON_EMPTY)
 public record CourseAvailableTabsDTO(boolean lectures, boolean exams, boolean competencies, boolean tutorialGroups, boolean iris, boolean faq, boolean learningPaths,
-        boolean communication, boolean training, boolean smartQuizzes) {
+        boolean communication, boolean training, boolean smartQuizzes, boolean presentations) {
 }

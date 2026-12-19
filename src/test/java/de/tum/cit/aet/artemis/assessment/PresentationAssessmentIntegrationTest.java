@@ -49,6 +49,7 @@ import de.tum.cit.aet.artemis.core.service.feature.Feature;
 import de.tum.cit.aet.artemis.core.service.feature.FeatureToggleService;
 import de.tum.cit.aet.artemis.core.test_repository.CourseTestRepository;
 import de.tum.cit.aet.artemis.course.domain.Course;
+import de.tum.cit.aet.artemis.course.dto.CourseAvailableTabsDTO;
 import de.tum.cit.aet.artemis.course.dto.CourseManagementDTO;
 import de.tum.cit.aet.artemis.exam.domain.Exam;
 import de.tum.cit.aet.artemis.exam.util.ExamUtilService;
@@ -695,6 +696,20 @@ class PresentationAssessmentIntegrationTest extends AbstractSpringIntegrationInd
         courseUtilService.setPresentationAssessmentsEnabled(course, false);
 
         request.getList(getBaseUrl(course) + "/for-student", HttpStatus.FORBIDDEN, StudentPresentationAssessmentDTO.class);
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
+    void getAvailableTabs_shouldOfferPresentationsOnlyWhileEnabled() throws Exception {
+        String availableTabsUrl = "/api/course/courses/" + course.getId() + "/available-tabs";
+        assertThat(request.get(availableTabsUrl, HttpStatus.OK, CourseAvailableTabsDTO.class).presentations()).isTrue();
+
+        featureToggleService.disableFeature(Feature.PresentationAssessments);
+        assertThat(request.get(availableTabsUrl, HttpStatus.OK, CourseAvailableTabsDTO.class).presentations()).isFalse();
+
+        featureToggleService.enableFeature(Feature.PresentationAssessments);
+        courseUtilService.setPresentationAssessmentsEnabled(course, false);
+        assertThat(request.get(availableTabsUrl, HttpStatus.OK, CourseAvailableTabsDTO.class).presentations()).isFalse();
     }
 
     @Test

@@ -1,0 +1,23 @@
+<div class="flex horizontal-scroll justify-between">
+    @if (sidebarData(); as currentSidebarData) {
+        <div>
+            <jhi-sidebar
+                [itemSelected]="presentationSelected()"
+                [courseId]="courseId()"
+                [sidebarData]="currentSidebarData"
+                [collapseState]="COLLAPSE_STATE"
+                [sidebarItemAlwaysShow]="SHOW_ALWAYS"
+                pageTitle="artemisApp.presentationAssessment.home.title"
+            />
+        </div>
+    }
+
+    <div class="content-width content-sidebar-width scrollable-content no-header-bar-height" [hidden]="!presentationSelected()">
+        <router-outlet (activate)="presentationSelected.set(true)" (deactivate)="presentationSelected.set(false)" />
+    </div>
+    @if (!presentationSelected() && (store.presentations() || store.loadFailed())) {
+        <div class="w-screen bg-(--module-bg) rounded-lg p-4 flex flex-col" data-testid="student-presentations-placeholder">
+            <div class="w-full text-center my-auto" [jhiTranslate]="placeholderKey()"></div>
+        </div>
+    }
+</div>
