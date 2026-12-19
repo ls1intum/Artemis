@@ -11,6 +11,7 @@ import { GradingInstruction } from 'app/exercise/structured-grading-criterion/gr
 import { GradingInstructionSelectionHost, GradingInstructionSelectionService } from 'app/exercise/structured-grading-criterion/grading-instruction-selection.service';
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
 import { NgTemplateOutlet } from '@angular/common';
+import { Course } from 'app/course/shared/entities/course.model';
 
 //One rendered block of the feedback list: the feedback belonging to a single grading criterion.
 export interface FeedbackGroup {
@@ -48,6 +49,8 @@ export class UnreferencedFeedbackComponent implements GradingInstructionSelectio
     readonly readOnly = input<boolean>(undefined!);
     readonly highlightDifferences = input<boolean>(undefined!);
     readonly resultId = input<number>(undefined!);
+    /** The course of the assessed exercise; its score accuracy decides to how many decimal places typed credits are rounded. */
+    readonly course = input<Course>();
 
     /**
      * Criteria of the assessed exercise; used to group the feedback cards by the criterion they belong to.

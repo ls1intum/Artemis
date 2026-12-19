@@ -32,6 +32,7 @@ import { FormsModule } from '@angular/forms';
 import { POINTS_MAX_FRACTION_DIGITS, PointsInputComponent } from 'app/shared-ui/tum-aet-ui-integration/points-input/points-input.component';
 import { autogrowTextarea } from 'app/foundation/util/textarea-autogrow.util';
 import { MarkdownDirective } from 'app/foundation/directives/markdown.directive';
+import { roundValueSpecifiedByCourseSettings } from 'app/foundation/util/utils';
 
 export type FeedbackType = 'correct' | 'needs_revision' | 'not_attempted' | 'non_compliant';
 
@@ -115,6 +116,7 @@ export class UnifiedFeedbackComponent {
 
     feedbackContent = input<string>('');
     points = input<number>(0);
+    /** Decimal places of the course score accuracy. Typed credits are rounded to it; without it, to one decimal place. */
     scoreAccuracy = input<number | undefined>(undefined);
     type = input<FeedbackType | undefined>(undefined);
     title = input<string | undefined>(undefined);
@@ -322,10 +324,13 @@ export class UnifiedFeedbackComponent {
     protected readonly faExclamationTriangle = faExclamationTriangle;
     protected readonly faMinus = faMinus;
 
-    /** Points are graded in half steps throughout Artemis, so the arrow keys and the step buttons of the points input move in the same increments. */
     protected readonly CREDITS_MIN = -MAX_MANUAL_CREDITS;
     protected readonly CREDITS_MAX = MAX_MANUAL_CREDITS;
-    protected readonly CREDITS_STEP = 0.5;
+
+    /** Step of the arrow keys and buttons of the points input. Typed values are not snapped to it, see {@link onCreditsCommit}. Half a point, or a whole point when the course rounds to whole points: half steps would be rounded away again when the field is left. */
+    protected readonly creditsStep = computed(() => (this.scoreAccuracy() === 0 ? 1 : 0.5));
+    /** Lets the points input take one digit more than the course keeps, so that the digit that decides the rounding can be typed (0.1236 at accuracy 3), at least the default limit of the points input. */
+    protected readonly creditsMaxFractionDigits = computed(() => Math.max(POINTS_MAX_FRACTION_DIGITS, (this.scoreAccuracy() ?? 1) + 1));
 
     private currentTitlePrefix(): string {
         const raw = this.feedbackTitle() ?? '';
@@ -374,8 +379,8 @@ export class UnifiedFeedbackComponent {
 
     /**
      * Takes over the value of the points input on every keystroke and step, so that clearing the field invalidates the
-     * score immediately. The value is only snapped onto the half-point grid when the field is left, see
-     * {@link onCreditsCommit}, because snapping while typing would fight the caret (typing `1.3` would jump to `1.5`).
+     * score immediately. The value is only rounded when the field is left, see {@link onCreditsCommit},
+     * because rounding while typing would fight the caret (typing `1.25` would jump to `1.3` after the second digit).
      */
     onCreditsChange(value: number | undefined): void {
         this.feedbackCredits.set(value);
@@ -383,8 +388,10 @@ export class UnifiedFeedbackComponent {
     }
 
     /**
-     * Snaps the typed credits onto the half-point grid and into the bounds when the field is left or Enter is pressed.
-     * The points input shows the snapped value again because {@link feedbackCredits} is bound to it with `[ngModel]`.
+     * Rounds the typed credits to the score accuracy of the course (without a course: one decimal place) and brings them
+     * into the bounds when the field is left or Enter is pressed. Any value with that many decimal places is kept,
+     * it is not snapped to the half-point step of the arrow keys.
+     * The points input shows the rounded value again because {@link feedbackCredits} is bound to it with `[ngModel]`.
      */
     onCreditsCommit(): void {
         if (this.feedback()?.gradingInstruction) {
@@ -400,7 +407,9 @@ export class UnifiedFeedbackComponent {
         if (value === null || value === undefined || !Number.isFinite(value)) {
             return undefined;
         }
-        return Math.min(this.CREDITS_MAX, Math.max(this.CREDITS_MIN, Math.round(value / this.CREDITS_STEP) * this.CREDITS_STEP));
+        // Round the magnitude so that halves go away from zero like on the server (-0.25 becomes -0.3), and add 0 so that a tiny negative value is 0, not -0.
+        const rounded = Math.sign(value) * roundValueSpecifiedByCourseSettings(Math.abs(value), { accuracyOfScores: this.scoreAccuracy() }) + 0;
+        return Math.min(this.CREDITS_MAX, Math.max(this.CREDITS_MIN, rounded));
     }
 
     handleDeleteConfirmed(): void {

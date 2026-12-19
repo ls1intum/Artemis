@@ -124,6 +124,7 @@
                 [readOnly]="readOnly() || (!!exercise && !exercise.isAtLeastEditor && !toComplete())"
                 (textBlockRefsChange)="validateFeedback()"
                 (textBlockRefsAddedRemoved)="recalculateTextBlockRefs()"
+                [course]="getCourseFromExercise(exercise)"
             />
         }
     </ng-container>
@@ -165,6 +166,7 @@
             [gradingCriteria]="exercise?.gradingCriteria ?? []"
             [allFeedbacks]="allAssessmentFeedbacks()"
             [maxPoints]="getTotalMaxPoints(exercise)"
+            [course]="getCourseFromExercise(exercise)"
         />
     }
 }
