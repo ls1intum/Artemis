@@ -76,8 +76,8 @@ public class CourseHomeCommunicationService {
     }
 
     private String plainTitle(String title, String excerpt) {
-        String value = title == null || title.isBlank() ? excerpt : title;
-        String plain = Jsoup.parse(value == null ? "" : value).text().strip();
+        // an explicit title is plain text, the excerpt of the content is markdown that must not show its markup
+        String plain = title == null || title.isBlank() ? PostingPlainTextConverter.toPlainText(excerpt) : Jsoup.parse(title).text().strip();
         return plain.length() > 160 ? plain.substring(0, 159) + "…" : plain;
     }
 }

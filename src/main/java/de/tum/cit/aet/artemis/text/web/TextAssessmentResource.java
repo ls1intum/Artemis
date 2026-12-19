@@ -444,14 +444,8 @@ public class TextAssessmentResource extends AssessmentResource {
             // in case no resultId is set we get result by correctionRound
             result = textSubmission.getResultForCorrectionRound(correctionRound);
 
-            if (result != null && !isAtLeastInstructorForExercise && result.getAssessor() != null && !result.getAssessor().getLogin().equals(user.getLogin())
-                    && result.getCompletionDate() == null) {
-                // If we already have a result, we need to check if it is locked.
-                return ResponseEntity.status(HttpStatus.LOCKED)
-                        .headers(HeaderUtil.createFailureAlert(applicationName, true, ENTITY_NAME, "alreadyAssessed", "This submission is being assessed by another tutor"))
-                        .build();
-            }
-
+            // A draft of another tutor is not rejected here: like for the other exercise types, the lock keeps its assessor, the editor opens read-only
+            // and saving is rejected by AssessmentService.isAllowedToCreateOrOverrideResult.
             if (result == null && exercise.isTeamMode()) {
                 // team tutors start the assessment of a selected submission here instead of through the random selection, which checks the limit
                 textSubmissionService.checkSubmissionLockLimit(exercise.getCourseViaExerciseGroupOrCourseMemberElseThrow().getId());

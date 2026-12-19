@@ -184,6 +184,15 @@ class CourseHomeCommunicationIntegrationTest extends AbstractSpringIntegrationIn
         assertThat(title).startsWith("Question").doesNotContain("<b>").hasSizeLessThanOrEqualTo(160);
     }
 
+    @Test
+    void titleFallbackShowsMarkdownAndMentionsAsPlainText() {
+        var root = post(channel, student, null);
+        root.setContent("**How** do I solve _task 1_, [user]Max Muster(max_muster)[/user] in [channel]questions(7)[/channel]?");
+        posts.saveAndFlush(root);
+        var title = load().questions().items().getFirst().title();
+        assertThat(title).isEqualTo("How do I solve task 1, @Max Muster in #questions?");
+    }
+
     @Autowired
     private de.tum.cit.aet.artemis.communication.test_repository.OneToOneChatTestRepository directChats;
 

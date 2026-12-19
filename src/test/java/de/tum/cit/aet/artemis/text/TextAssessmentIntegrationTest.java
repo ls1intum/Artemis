@@ -416,14 +416,27 @@ class TextAssessmentIntegrationTest extends AbstractSpringIntegrationIndependent
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "tutor1", roles = "USER")
-    void retrieveParticipationForLockedSubmission() throws Exception {
+    void retrieveParticipationForSubmissionWithDraftOfAnotherTutor_opensTheDraftWithoutClaimingIt() throws Exception {
         TextSubmission textSubmission = ParticipationFactory.generateTextSubmission("Some text", Language.ENGLISH, false);
         textSubmission = textExerciseUtilService.saveTextSubmissionWithResultAndAssessor(textExercise, textSubmission, TEST_PREFIX + "student1", TEST_PREFIX + "tutor2");
         Result result = textSubmission.getLatestResult();
         result.setCompletionDate(null); // assessment is still in progress for this test
         resultRepository.save(result);
-        TextParticipationDTO participation = request.get("/api/text/text-submissions/" + textSubmission.getId() + "/for-assessment", HttpStatus.LOCKED, TextParticipationDTO.class);
-        assertThat(participation).as("participation is locked and should not be returned").isNull();
+
+        TextParticipationDTO participation = request.get("/api/text/text-submissions/" + textSubmission.getId() + "/for-assessment", HttpStatus.OK, TextParticipationDTO.class);
+
+        // Like for the other exercise types, the draft is returned with its assessor, so that the editor opens it read-only
+        assertThat(participation).isNotNull();
+        var results = participation.submissions().getFirst().results();
+        assertThat(results).hasSize(1);
+        assertThat(results.getFirst().id()).isEqualTo(result.getId());
+        assertThat(results.getFirst().assessor().login()).isEqualTo(TEST_PREFIX + "tutor2");
+
+        // The draft is not claimed and cannot be overridden by the tutor who opened it
+        var body = new TextAssessmentDTO(List.of(), null, null);
+        request.putWithResponseBodyAndParams("/api/text/participations/" + textSubmission.getParticipation().getId() + "/results/" + result.getId() + "/text-assessment", body,
+                ResultDTO.class, HttpStatus.FORBIDDEN, new LinkedMultiValueMap<>());
+        assertThat(resultRepository.findByIdWithEagerFeedbacksAndAssessor(result.getId()).orElseThrow().getAssessor().getLogin()).isEqualTo(TEST_PREFIX + "tutor2");
     }
 
     @Test
