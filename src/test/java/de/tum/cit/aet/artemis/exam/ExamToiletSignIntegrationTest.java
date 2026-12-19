@@ -161,11 +161,16 @@ class ExamToiletSignIntegrationTest extends AbstractSpringIntegrationIndependent
     }
 
     private ExamToiletSignBoardDTO sync(long roomId, Long... syncedRoomIds) throws Exception {
-        return request.putWithResponseBody(roomUrl(roomId, "synced-rooms"), new ExamToiletSignSyncedRoomsDTO(List.of(syncedRoomIds)), ExamToiletSignBoardDTO.class, HttpStatus.OK);
+        return request.putWithResponseBody(roomUrl(roomId, "synced-rooms"), syncedRoomsOnCurrentBoard(List.of(syncedRoomIds)), ExamToiletSignBoardDTO.class, HttpStatus.OK);
     }
 
     private void syncExpecting(long roomId, List<Long> syncedRoomIds, HttpStatus expectedStatus) throws Exception {
-        request.put(roomUrl(roomId, "synced-rooms"), new ExamToiletSignSyncedRoomsDTO(syncedRoomIds), expectedStatus);
+        request.put(roomUrl(roomId, "synced-rooms"), syncedRoomsOnCurrentBoard(syncedRoomIds), expectedStatus);
+    }
+
+    private ExamToiletSignSyncedRoomsDTO syncedRoomsOnCurrentBoard(List<Long> syncedRoomIds) throws Exception {
+        ExamToiletSignBoardDTO board = getBoard();
+        return new ExamToiletSignSyncedRoomsDTO(syncedRoomIds, board.generation(), board.revision());
     }
 
     private static ExamToiletSignGroupDTO groupOf(ExamToiletSignBoardDTO board, long roomId) {
@@ -188,7 +193,7 @@ class ExamToiletSignIntegrationTest extends AbstractSpringIntegrationIndependent
     void shouldReturnForbiddenWhenTutorUsesToiletSigns() throws Exception {
         request.get(boardUrl(), HttpStatus.FORBIDDEN, ExamToiletSignBoardDTO.class);
         setStatusExpecting(roomA, ToiletSignStatus.OCCUPIED, HttpStatus.FORBIDDEN);
-        syncExpecting(roomA, List.of(roomB), HttpStatus.FORBIDDEN);
+        request.put(roomUrl(roomA, "synced-rooms"), new ExamToiletSignSyncedRoomsDTO(List.of(roomB), 0L, 0L), HttpStatus.FORBIDDEN);
         request.delete(roomUrl(roomA, "lock"), HttpStatus.FORBIDDEN);
     }
 
@@ -239,6 +244,12 @@ class ExamToiletSignIntegrationTest extends AbstractSpringIntegrationIndependent
     @WithMockUser(username = EDITOR_LOGIN, roles = "USER")
     void shouldReturnBadRequestWhenStatusIsMissing() throws Exception {
         request.put(roomUrl(roomA, "status"), Map.of(), HttpStatus.BAD_REQUEST);
+    }
+
+    @Test
+    @WithMockUser(username = EDITOR_LOGIN, roles = "USER")
+    void shouldReturnBadRequestWhenBoardVersionOfSyncedRoomsIsMissing() throws Exception {
+        request.put(roomUrl(roomA, "synced-rooms"), Map.of("roomIds", List.of(roomB)), HttpStatus.BAD_REQUEST);
     }
 
     @Test
@@ -335,6 +346,19 @@ class ExamToiletSignIntegrationTest extends AbstractSpringIntegrationIndependent
         assertThat(restarted.generation()).isGreaterThan(occupied.generation());
         assertThat(restarted.revision()).isZero();
         assertThat(groupOf(restarted, roomA).status()).isEqualTo(ToiletSignStatus.FREE);
+    }
+
+    @Test
+    @WithMockUser(username = EDITOR_LOGIN, roles = "USER")
+    void shouldRejectRegroupingChosenOnOutdatedBoard() throws Exception {
+        ExamToiletSignBoardDTO seen = getBoard();
+        request.put(roomUrl(roomA, "synced-rooms"), new ExamToiletSignSyncedRoomsDTO(List.of(roomB), seen.generation(), seen.revision()), HttpStatus.OK);
+
+        // a second window chose its rooms on the same board and would drop roomB from the group again
+        request.put(roomUrl(roomA, "synced-rooms"), new ExamToiletSignSyncedRoomsDTO(List.of(roomC), seen.generation(), seen.revision()), HttpStatus.CONFLICT);
+
+        assertThat(groupOf(getBoard(), roomA).roomIds()).containsExactly(roomA, roomB);
+        assertThat(groupOf(getBoard(), roomC).roomIds()).containsExactly(roomC);
     }
 
     @Test

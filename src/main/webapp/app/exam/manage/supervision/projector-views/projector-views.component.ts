@@ -186,9 +186,16 @@ export class ProjectorViewsComponent {
      * Syncs the selected room with the rooms the card reported.
      *
      * The card emits the full list without the own room id (the server adds it) and never calls the API itself.
+     * The list replaces the whole group, so it carries the version of the shown board: the server refuses it when
+     * another window changed the board in the meantime instead of dropping that change.
      */
     protected syncRooms(roomIds: number[]): void {
-        this.runToiletAction((courseId, examId, roomId) => this.examToiletSignApi.updateSyncedRooms(courseId, examId, roomId, { roomIds }, this.silentOptions()));
+        const board = this.toiletBoard();
+        if (board === undefined) {
+            return;
+        }
+        const syncedRooms = { roomIds, generation: board.generation ?? 0, revision: board.revision ?? 0 };
+        this.runToiletAction((courseId, examId, roomId) => this.examToiletSignApi.updateSyncedRooms(courseId, examId, roomId, syncedRooms, this.silentOptions()));
     }
 
     /** Releases the lock of the selected room's group; the server frees the group and audits the release. */

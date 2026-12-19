@@ -11,4 +11,6 @@
 
 export interface ExamToiletSignSyncedRooms {
     roomIds?: Array<number>;
+    generation: number;
+    revision: number;
 }

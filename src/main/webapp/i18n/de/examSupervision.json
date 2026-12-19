@@ -100,6 +100,7 @@
                     "lockedByOtherRoom": "Ein anderer Raum hält die Sperre der Toiletten. Das Schild wurde neu geladen.",
                     "toiletsClosed": "Die Toiletten sind geschlossen. Das Schild wurde neu geladen.",
                     "groupNotFree": "Räume können ihre Gruppe nur wechseln, solange ihre Toiletten frei sind.",
+                    "boardChanged": "Die Toilettenschilder wurden inzwischen geändert. Das Schild wurde neu geladen; wähle die Räume erneut.",
                     "toiletSignsBusy": "Die Toilettenschilder werden gerade geändert. Bitte versuche es erneut.",
                     "roomNotInExam": "Ein synchronisierter Raum gehört nicht zu dieser Klausur.",
                     "generic": "Die Änderung konnte nicht gespeichert werden. Bitte versuche es erneut."

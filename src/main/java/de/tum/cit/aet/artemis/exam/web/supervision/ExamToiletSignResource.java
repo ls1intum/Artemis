@@ -101,9 +101,9 @@ public class ExamToiletSignResource {
      * @param courseId    the id of the course
      * @param examId      the id of the exam, which has to belong to the course
      * @param roomId      the id of the room, which has to be assigned to the exam
-     * @param syncedRooms the other rooms of the group
+     * @param syncedRooms the other rooms of the group and the version of the board they were chosen on
      * @return 200 (OK) with the board, 400 (Bad Request) if a synced room is not assigned to the exam, 404 (Not Found) if the room is not, or
-     *         409 (Conflict) if the toilets of an affected group are not free
+     *         409 (Conflict) if the toilets of an affected group are not free or the board changed since the rooms were chosen
      */
     @PutMapping("courses/{courseId}/exams/{examId}/supervision/toilet-signs/rooms/{roomId}/synced-rooms")
     @EnforceAtLeastEditorInCourse
@@ -111,7 +111,7 @@ public class ExamToiletSignResource {
             @Valid @RequestBody ExamToiletSignSyncedRoomsDTO syncedRooms) {
         log.debug("REST request to sync the toilet signs of room {} in exam {} with rooms {}", roomId, examId, syncedRooms.roomIds());
         examAccessService.checkExamBelongsToCourseElseThrow(courseId, examId);
-        return ResponseEntity.ok(examToiletSignService.syncRooms(examId, roomId, syncedRooms.roomIdsOrEmpty()));
+        return ResponseEntity.ok(examToiletSignService.syncRooms(examId, roomId, syncedRooms.roomIdsOrEmpty(), syncedRooms.generation(), syncedRooms.revision()));
     }
 
     /**

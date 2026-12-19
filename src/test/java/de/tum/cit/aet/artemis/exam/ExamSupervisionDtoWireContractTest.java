@@ -119,7 +119,9 @@ class ExamSupervisionDtoWireContractTest extends AbstractSpringIntegrationIndepe
     void shouldMatchSampleWhenToiletSignsAreRequested() throws Exception {
         String toiletSigns = "/api/exam/courses/" + course.getId() + "/exams/" + exam.getId() + "/supervision/toilet-signs";
         List<Long> roomIds = examRoomRepository.findAllIdsOfNewestExamRoomVersionsByRoomNumbers(Set.of("0101.02.179", "5602.EG.001")).stream().sorted().toList();
-        request.put(toiletSigns + "/rooms/" + roomIds.getFirst() + "/synced-rooms", new ExamToiletSignSyncedRoomsDTO(List.of(roomIds.getLast())), HttpStatus.OK);
+        ExamToiletSignBoardDTO board = request.get(toiletSigns, HttpStatus.OK, ExamToiletSignBoardDTO.class);
+        request.put(toiletSigns + "/rooms/" + roomIds.getFirst() + "/synced-rooms",
+                new ExamToiletSignSyncedRoomsDTO(List.of(roomIds.getLast()), board.generation(), board.revision()), HttpStatus.OK);
         request.put(toiletSigns + "/rooms/" + roomIds.getFirst() + "/status", new ExamToiletSignStatusUpdateDTO(ToiletSignStatus.OCCUPIED), HttpStatus.OK);
 
         JsonNode response = getJson(toiletSigns);

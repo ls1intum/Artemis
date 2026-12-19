@@ -618,8 +618,33 @@ describe('ProjectorViewsComponent', () => {
         expect(toiletApi.updateSyncedRooms).toHaveBeenCalledTimes(1);
         const [courseId, examId, roomId, payload, options] = toiletApi.updateSyncedRooms.mock.calls[0];
         expect({ courseId, examId, roomId }).toEqual({ courseId: 3, examId: 4, roomId: 7 });
-        expect(payload).toEqual({ roomIds: [9, 11] });
+        expect(payload).toEqual({ roomIds: [9, 11], generation: 0, revision: 5 });
         expect(options.context.get(SKIP_HTTP_ERROR_ALERT)).toBe(true);
+        expect(page().toiletBoard()).toEqual(SYNCED_BOARD);
+        expect(page().toiletPending()).toBe(false);
+    });
+
+    it('should base a sync on the version of the board shown last', () => {
+        createPage();
+        boardStream.next({ ...FREE_BOARD, generation: 2, revision: 8 });
+        fixture!.detectChanges();
+
+        toiletCard()!.syncRooms.emit([11]);
+        fixture!.detectChanges();
+
+        expect(toiletApi.updateSyncedRooms.mock.calls[0][3]).toEqual({ roomIds: [11], generation: 2, revision: 8 });
+    });
+
+    it('should alert the board-changed message and refetch the board when another window changed the board first', () => {
+        toiletApi.getToiletSigns.mockReturnValueOnce(of(FREE_BOARD)).mockReturnValueOnce(of(SYNCED_BOARD));
+        toiletApi.updateSyncedRooms.mockReturnValue(throwError(() => new HttpErrorResponse({ status: 409, error: { errorKey: 'boardChanged' } })));
+
+        createPage();
+        toiletCard()!.syncRooms.emit([]);
+        fixture!.detectChanges();
+
+        expect(alertService.error).toHaveBeenCalledExactlyOnceWith('artemisApp.examSupervision.toiletSign.error.boardChanged');
+        expect(toiletApi.getToiletSigns).toHaveBeenCalledTimes(2);
         expect(page().toiletBoard()).toEqual(SYNCED_BOARD);
         expect(page().toiletPending()).toBe(false);
     });
