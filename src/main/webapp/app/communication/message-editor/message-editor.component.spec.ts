@@ -415,11 +415,46 @@ describe('Formatted message composer', () => {
             scroller.style.overflowY = 'auto';
             area.parentElement!.insertBefore(scroller, area);
             scroller.append(area);
+            editable.focus();
             vi.spyOn(scroller, 'getBoundingClientRect').mockReturnValue(rect(100, 300));
             vi.spyOn(editable, 'getBoundingClientRect').mockReturnValue(rect(0, 400));
             vi.spyOn(editable.querySelector('[data-message-selected]')!, 'getBoundingClientRect').mockReturnValue(rect(10, 30));
             editable.dispatchEvent(new Event('scroll'));
             fixture.detectChanges();
+            expect(removeButton()).toBeNull();
+        });
+
+        it('places the button by the visible part of the editor when an ancestor clips it', () => {
+            clickImage();
+            const rect = (top: number, bottom: number) => ({ top, bottom, left: 0, right: 100, width: 100, height: bottom - top, x: 0, y: top, toJSON: () => ({}) }) as DOMRect;
+            const area = editable.parentElement!;
+            const scroller = document.createElement('div');
+            scroller.style.overflowY = 'auto';
+            area.parentElement!.insertBefore(scroller, area);
+            scroller.append(area);
+            // moving the editor drops its focus, and the button only shows while the editor has it
+            editable.focus();
+            vi.spyOn(area, 'getBoundingClientRect').mockReturnValue(rect(0, 300));
+            vi.spyOn(editable, 'getBoundingClientRect').mockReturnValue(rect(0, 300));
+            vi.spyOn(scroller, 'getBoundingClientRect').mockReturnValue(rect(100, 200));
+            vi.spyOn(editable.querySelector('[data-message-selected]')!, 'getBoundingClientRect').mockReturnValue(rect(170, 195));
+            editable.dispatchEvent(new Event('scroll'));
+            fixture.detectChanges();
+            // Below the reference the button would reach 199 + 34 and be cut off at the clipping edge 200, so it goes above the reference.
+            expect(removeButton()!.style.top).toBe('132px');
+        });
+
+        it('drops the highlight and the button when the selection grows beyond the reference', () => {
+            clickImage();
+            expect(removeButton()).not.toBeNull();
+            const range = document.createRange();
+            range.setStart(editable.querySelector('p')!.firstChild!, 0);
+            range.setEndAfter(editable.querySelector('[data-message-reference]')!);
+            window.getSelection()!.removeAllRanges();
+            window.getSelection()!.addRange(range);
+            document.dispatchEvent(new Event('selectionchange'));
+            fixture.detectChanges();
+            expect(editable.querySelector('[data-message-selected]')).toBeNull();
             expect(removeButton()).toBeNull();
         });
 

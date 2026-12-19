@@ -694,9 +694,12 @@ export class MessageEditorComponent {
         const top = Math.max(token.top, visible.top) - origin.top;
         // The hint line sits right below the editor area. A reference on the last line gets the button above it instead; a tall image that fills
         // the editor gets it on its lower edge. A small reference with no room on either side keeps the button below it.
+        // Only the part of the editor area that no ancestor clips counts, so that a button next to a reference at the clipping edge is not cut off.
+        const limitTop = Math.max(visible.top - origin.top, 0);
+        const limitBottom = Math.min(visible.bottom - origin.top, origin.height);
         let buttonTop = bottom + 4;
-        if (buttonTop + REMOVE_BUTTON_HEIGHT > origin.height) {
-            if (top - REMOVE_BUTTON_HEIGHT - 4 >= 0) {
+        if (buttonTop + REMOVE_BUTTON_HEIGHT > limitBottom) {
+            if (top - REMOVE_BUTTON_HEIGHT - 4 >= limitTop) {
                 buttonTop = top - REMOVE_BUTTON_HEIGHT - 4;
             } else if (bottom - top >= 2 * REMOVE_BUTTON_HEIGHT) {
                 buttonTop = bottom - REMOVE_BUTTON_HEIGHT - 4;
@@ -800,6 +803,10 @@ export class MessageEditorComponent {
         const selection = element?.ownerDocument.getSelection();
         if (selection?.anchorNode && element?.contains(selection.anchorNode)) {
             const range = selection.rangeCount ? selection.getRangeAt(0) : undefined;
+            if (!range || range.collapsed || !this.editor?.selectsReference(range)) {
+                // the highlighted reference is only meant while it is the whole selection, for example not after the selection was extended into the text next to it
+                this.clearItemHighlight();
+            }
             if (range && !range.collapsed && !this.editor?.selectsReference(range)) {
                 const previous = this.disclosedSelection;
                 if (
