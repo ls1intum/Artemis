@@ -777,6 +777,16 @@ describe('UnifiedFeedbackComponent', () => {
         expect(component.feedbackCredits()).toBe(0.00004);
     });
 
+    it('should show a stored credit with more decimal places than the course keeps in full', async () => {
+        fixture.componentRef.setInput('assessmentLayout', true);
+        fixture.componentRef.setInput('editable', true);
+        fixture.componentRef.setInput('scoreAccuracy', 1);
+        component.feedbackCredits.set(0.12346);
+        await settle();
+
+        expect(creditsInputElement().value).toBe('0.12346');
+    });
+
     it('should round again after a later edit of a stored credit', async () => {
         fixture.componentRef.setInput('assessmentLayout', true);
         fixture.componentRef.setInput('editable', true);

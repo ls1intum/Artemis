@@ -343,8 +343,13 @@ export class UnifiedFeedbackComponent {
 
     /** Step of the arrow keys and buttons of the points input. Typed values are not snapped to it, see {@link onCreditsCommit}. Half a point, or a whole point when the course rounds to whole points: half steps would be rounded away again when the field is left. */
     protected readonly creditsStep = computed(() => (this.scoreAccuracy() === 0 ? 1 : 0.5));
-    /** Lets the points input take one digit more than the course keeps, so that the digit that decides the rounding can be typed (0.1236 at accuracy 3), at least the default limit of the points input. */
-    protected readonly creditsMaxFractionDigits = computed(() => Math.max(POINTS_MAX_FRACTION_DIGITS, (this.scoreAccuracy() ?? 1) + 1));
+    /**
+     * Lets the points input take one digit more than the course keeps, so that the digit that decides the rounding can be typed (0.1236 at accuracy 3),
+     * at least the default limit of the points input. A stored credit with more digits, for example after the course accuracy was lowered, stays fully visible.
+     */
+    protected readonly creditsMaxFractionDigits = computed(() =>
+        Math.max(POINTS_MAX_FRACTION_DIGITS, (this.scoreAccuracy() ?? 1) + 1, fractionDigitsOf(this.feedbackCredits() ?? 0)),
+    );
 
     private currentTitlePrefix(): string {
         const raw = this.feedbackTitle() ?? '';
