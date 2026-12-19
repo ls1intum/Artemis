@@ -209,6 +209,13 @@ export class MessageEditorComponent {
         };
         // A viewport-point origin cannot follow ancestor scrolling, and neither can the place of an open bar above the toolbar. Scrolling the popup itself must remain possible.
         document.addEventListener('scroll', dismissOnAncestorScroll, true);
+        // An image that finishes loading changes the layout without any input, scrolling or resizing, and load events do not bubble, so they are captured.
+        const updateOnImageLoad = (event: Event) => {
+            if (event.target instanceof Element && this.editable()?.nativeElement.contains(event.target)) {
+                this.updateRemoveButton();
+            }
+        };
+        document.addEventListener('load', updateOnImageLoad, true);
         effect(() => {
             const element = this.editable()?.nativeElement;
             const content = this.content();
@@ -263,6 +270,7 @@ export class MessageEditorComponent {
         });
         this.destroyRef.onDestroy(() => {
             document.removeEventListener('scroll', dismissOnAncestorScroll, true);
+            document.removeEventListener('load', updateOnImageLoad, true);
             this.toolbarObserver?.disconnect();
             clearTimeout(this.searchTimer);
             this.request++;
@@ -656,14 +664,31 @@ export class MessageEditorComponent {
         }
         const token = selected.getBoundingClientRect();
         const editor = element.getBoundingClientRect();
-        if (token.bottom < editor.top || token.top > editor.bottom) {
+        // the token must be visible in the editor and in every ancestor that clips or scrolls it, such as the message list that holds the mobile composer
+        const visible = this.visibleVerticalBounds(element, editor);
+        if (token.bottom < visible.top || token.top > visible.bottom) {
             this.removeButtonPosition.set(undefined);
             return;
         }
         const origin = area.getBoundingClientRect();
         // keep the button inside the editor area on both sides, so that a reference at the right edge does not push it out of the composer
         const left = Math.min(Math.max(token.left - origin.left, 0), Math.max(origin.width - REMOVE_BUTTON_WIDTH, 0));
-        this.removeButtonPosition.set({ top: Math.min(token.bottom, editor.bottom) - origin.top + 4, left });
+        this.removeButtonPosition.set({ top: Math.min(token.bottom, visible.bottom) - origin.top + 4, left });
+    }
+
+    /** The vertical range of the element that no ancestor clips or scrolls away. */
+    private visibleVerticalBounds(element: HTMLElement, rect: DOMRect): { top: number; bottom: number } {
+        let top = rect.top;
+        let bottom = rect.bottom;
+        const view = element.ownerDocument.defaultView;
+        for (let ancestor = element.parentElement; ancestor && ancestor !== element.ownerDocument.body; ancestor = ancestor.parentElement) {
+            if (view?.getComputedStyle(ancestor).overflowY !== 'visible') {
+                const ancestorRect = ancestor.getBoundingClientRect();
+                top = Math.max(top, ancestorRect.top);
+                bottom = Math.min(bottom, ancestorRect.bottom);
+            }
+        }
+        return { top, bottom };
     }
 
     protected clicked(event: MouseEvent): void {

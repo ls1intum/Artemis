@@ -291,6 +291,40 @@ describe('Formatted message composer', () => {
             expect(removeButton()).toBeNull();
         });
 
+        it('follows the layout when the image finishes loading', () => {
+            clickImage();
+            const rect = (top: number, bottom: number) => ({ top, bottom, left: 0, right: 100, width: 100, height: bottom - top, x: 0, y: top, toJSON: () => ({}) }) as DOMRect;
+            const area = editable.parentElement!;
+            vi.spyOn(area, 'getBoundingClientRect').mockReturnValue(rect(0, 400));
+            vi.spyOn(editable, 'getBoundingClientRect').mockReturnValue(rect(0, 400));
+            const image = editable.querySelector('[data-message-selected]')!;
+            const bounds = vi.spyOn(image, 'getBoundingClientRect').mockReturnValue(rect(10, 30));
+            editable.querySelector('img')!.dispatchEvent(new Event('load'));
+            fixture.detectChanges();
+            expect(removeButton()!.style.top).toBe('34px');
+
+            bounds.mockReturnValue(rect(10, 180));
+            editable.querySelector('img')!.dispatchEvent(new Event('load'));
+            fixture.detectChanges();
+            expect(removeButton()!.style.top).toBe('184px');
+        });
+
+        it('hides when an ancestor that scrolls the editor clips the reference away', () => {
+            clickImage();
+            const rect = (top: number, bottom: number) => ({ top, bottom, left: 0, right: 100, width: 100, height: bottom - top, x: 0, y: top, toJSON: () => ({}) }) as DOMRect;
+            const area = editable.parentElement!;
+            const scroller = document.createElement('div');
+            scroller.style.overflowY = 'auto';
+            area.parentElement!.insertBefore(scroller, area);
+            scroller.append(area);
+            vi.spyOn(scroller, 'getBoundingClientRect').mockReturnValue(rect(100, 300));
+            vi.spyOn(editable, 'getBoundingClientRect').mockReturnValue(rect(0, 400));
+            vi.spyOn(editable.querySelector('[data-message-selected]')!, 'getBoundingClientRect').mockReturnValue(rect(10, 30));
+            editable.dispatchEvent(new Event('scroll'));
+            fixture.detectChanges();
+            expect(removeButton()).toBeNull();
+        });
+
         it('keeps the focus in the editor when pressed, so that the selection survives', () => {
             clickImage();
             const mousedown = new MouseEvent('mousedown', { bubbles: true, cancelable: true });
