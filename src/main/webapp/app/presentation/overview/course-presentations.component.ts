@@ -3,7 +3,7 @@ import { takeUntilDestroyed, toObservable, toSignal } from '@angular/core/rxjs-i
 import { ActivatedRoute, RouterOutlet } from '@angular/router';
 import { TranslateService } from '@ngx-translate/core';
 import dayjs from 'dayjs/esm';
-import { map } from 'rxjs';
+import { map, merge } from 'rxjs';
 
 import { SidebarComponent } from 'app/course/sidebar/sidebar.component';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
@@ -31,6 +31,8 @@ export class CoursePresentationsComponent {
     private readonly translateService = inject(TranslateService);
     protected readonly store = inject(StudentPresentationsStore);
 
+    private readonly translationChanges = toSignal(merge(this.translateService.onLangChange, this.translateService.onTranslationChange));
+
     protected readonly COLLAPSE_STATE = COLLAPSE_STATE;
     protected readonly SHOW_ALWAYS = SHOW_ALWAYS;
 
@@ -38,6 +40,7 @@ export class CoursePresentationsComponent {
     protected readonly presentationSelected = signal(false);
 
     readonly sidebarData = computed<SidebarData | undefined>(() => {
+        this.translationChanges();
         const presentations = this.store.presentations();
         if (!presentations) {
             return undefined;
@@ -48,9 +51,11 @@ export class CoursePresentationsComponent {
     /** What the content area says while no presentation is open. */
     readonly placeholderKey = computed(() => {
         if (this.store.loadFailed()) {
-            return 'artemisApp.presentationAssessment.student.loadFailed';
+            return 'artemisApp.presentationAssessment.studentView.loadFailed';
         }
-        return this.store.presentations()?.length ? 'artemisApp.presentationAssessment.student.selectPresentation' : 'artemisApp.presentationAssessment.student.noPresentations';
+        return this.store.presentations()?.length
+            ? 'artemisApp.presentationAssessment.studentView.selectPresentation'
+            : 'artemisApp.presentationAssessment.studentView.noPresentations';
     });
 
     constructor() {

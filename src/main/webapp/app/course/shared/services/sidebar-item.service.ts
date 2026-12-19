@@ -241,6 +241,7 @@ export class CourseSidebarItemService {
             title: 'Presentations',
             translation: 'artemisApp.presentationAssessment.home.title',
             testId: 'presentations',
+            featureToggle: FeatureToggle.PresentationAssessments,
             hidden: false,
         };
     }
