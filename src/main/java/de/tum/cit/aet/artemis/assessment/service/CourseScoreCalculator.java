@@ -4,9 +4,12 @@ import static de.tum.cit.aet.artemis.core.util.RoundingUtil.roundToNDecimalPlace
 
 import java.time.ZonedDateTime;
 import java.util.Collection;
+import java.util.Comparator;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.BinaryOperator;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
@@ -84,8 +87,9 @@ public final class CourseScoreCalculator {
         maxPoints += variantGroupPoints.maxPoints();
         reachableMaxPoints += variantGroupPoints.reachablePoints();
 
+        double maxPresentationPoints = calculateReachablePresentationPoints(presentationConfig, maxPoints, settings.accuracyOfScores());
         double reachablePresentationPoints = calculateReachablePresentationPoints(presentationConfig, reachableMaxPoints, settings.accuracyOfScores());
-        maxPoints += reachablePresentationPoints;
+        maxPoints += maxPresentationPoints;
         reachableMaxPoints += reachablePresentationPoints;
 
         return new MaxAndReachablePointsDTO(maxPoints, reachableMaxPoints, reachablePresentationPoints);
@@ -127,17 +131,17 @@ public final class CourseScoreCalculator {
         }
 
         CourseScoreSettingsDTO settings = context.settings();
-        Map<Long, CourseGradeScoreDTO> gradeScorePerExercise = ratedGradeScoresPerExercise(studentInput.gradeScores());
+        Map<Long, List<CourseGradeScoreDTO>> gradeScoresPerExercise = ratedGradeScoresPerExercise(studentInput.gradeScores());
 
         // Non-variant exercises are summed individually.
         double pointsAchievedByStudentInCourse = context.exercises().stream().filter(exercise -> !isExerciseVariant(exercise))
                 .filter(exercise -> includeIntoScoreCalculation(exercise, context.calculationTime()))
-                .flatMapToDouble(exercise -> Optional.ofNullable(gradeScorePerExercise.get(exercise.id())).stream()
+                .flatMapToDouble(exercise -> gradeScoresPerExercise.getOrDefault(exercise.id(), List.of()).stream()
                         .mapToDouble(gradeScore -> calculatePointsAchievedFromExercise(exercise, gradeScore.score(), plagiarismCasesForStudent.get(exercise.id()), settings)))
                 .sum();
 
         // Exercise variants: the points a student earns across a group's variants are capped at the group's configured maxPoints.
-        VariantGroupCappedSum variantGroupAchievedPoints = calculateVariantGroupAchievedPoints(context, gradeScorePerExercise, plagiarismCasesForStudent);
+        VariantGroupCappedSum variantGroupAchievedPoints = calculateVariantGroupAchievedPoints(context, gradeScoresPerExercise, plagiarismCasesForStudent);
         pointsAchievedByStudentInCourse += variantGroupAchievedPoints.total();
         double pointsCappedAwayFromVariantGroups = variantGroupAchievedPoints.uncappedTotal() - variantGroupAchievedPoints.total();
 
@@ -163,12 +167,12 @@ public final class CourseScoreCalculator {
      * @return the per-group accumulator of the points the student earns from the variant groups (see
      *         {@link VariantGroupCappedSum#total()} for the capped and {@link VariantGroupCappedSum#uncappedTotal()} for the uncapped sum)
      */
-    private static VariantGroupCappedSum calculateVariantGroupAchievedPoints(CourseScoreContextDTO context, Map<Long, CourseGradeScoreDTO> gradeScorePerExercise,
+    private static VariantGroupCappedSum calculateVariantGroupAchievedPoints(CourseScoreContextDTO context, Map<Long, List<CourseGradeScoreDTO>> gradeScoresPerExercise,
             Map<Long, PlagiarismCaseScoreDTO> plagiarismCasesForStudent) {
         var achievedPointsPerGroup = new VariantGroupCappedSum();
         context.exercises().stream().filter(CourseScoreCalculator::isExerciseVariant).filter(exercise -> includeIntoScoreCalculation(exercise, context.calculationTime()))
-                .forEach(exercise -> Optional.ofNullable(gradeScorePerExercise.get(exercise.id()))
-                        .ifPresent(gradeScore -> achievedPointsPerGroup.add(exercise.variantGroupId(), exercise.variantGroupMaxPoints(),
+                .forEach(exercise -> gradeScoresPerExercise.getOrDefault(exercise.id(), List.of())
+                        .forEach(gradeScore -> achievedPointsPerGroup.add(exercise.variantGroupId(), exercise.variantGroupMaxPoints(),
                                 calculatePointsAchievedFromExercise(exercise, gradeScore.score(), plagiarismCasesForStudent.get(exercise.id()), context.settings()))));
         return achievedPointsPerGroup;
     }
@@ -188,22 +192,21 @@ public final class CourseScoreCalculator {
         if (studentHasVerdict(plagiarismCasesForStudent.values(), PlagiarismVerdict.PLAGIARISM)) {
             return Map.of();
         }
-        Map<Long, CourseGradeScoreDTO> gradeScorePerExercise = ratedGradeScoresPerExercise(studentInput.gradeScores());
+        Map<Long, List<CourseGradeScoreDTO>> gradeScoresPerExercise = ratedGradeScoresPerExercise(studentInput.gradeScores());
 
         var achievedPointsPerGroup = new VariantGroupCappedSum();
         context.exercises().stream().filter(exercise -> exercise.variantGroupId() != null).filter(exercise -> includeIntoScoreCalculation(exercise, context.calculationTime()))
-                .forEach(exercise -> Optional.ofNullable(gradeScorePerExercise.get(exercise.id()))
-                        .ifPresent(gradeScore -> achievedPointsPerGroup.add(exercise.variantGroupId(), exercise.variantGroupMaxPoints(),
+                .forEach(exercise -> gradeScoresPerExercise.getOrDefault(exercise.id(), List.of())
+                        .forEach(gradeScore -> achievedPointsPerGroup.add(exercise.variantGroupId(), exercise.variantGroupMaxPoints(),
                                 calculatePointsAchievedFromExercise(exercise, gradeScore.score(), plagiarismCasesForStudent.get(exercise.id()), context.settings()))));
         return achievedPointsPerGroup.cappedPointsPerGroup();
     }
 
-    private static Map<Long, CourseGradeScoreDTO> ratedGradeScoresPerExercise(Collection<CourseGradeScoreDTO> gradeScores) {
-        return gradeScores.stream().filter(gradeScore -> Boolean.TRUE.equals(gradeScore.rated()))
-                // A student can hold more than one graded participation in one exercise, for instance after moving between
-                // individual and team mode. Keeping the higher score matches what the participation-based path credits,
-                // and is in any case preferable to Collectors.toMap's default of throwing.
-                .collect(Collectors.toMap(CourseGradeScoreDTO::exerciseId, gradeScore -> gradeScore, (first, second) -> first.score() >= second.score() ? first : second));
+    private static Map<Long, List<CourseGradeScoreDTO>> ratedGradeScoresPerExercise(Collection<CourseGradeScoreDTO> gradeScores) {
+        // Tied result timestamps can produce multiple rated projections for a single participation.
+        var bestRatedScorePerParticipation = gradeScores.stream().filter(gradeScore -> Boolean.TRUE.equals(gradeScore.rated()))
+                .collect(Collectors.toMap(CourseGradeScoreDTO::participationId, score -> score, BinaryOperator.maxBy(Comparator.comparingDouble(CourseGradeScoreDTO::score))));
+        return bestRatedScorePerParticipation.values().stream().collect(Collectors.groupingBy(CourseGradeScoreDTO::exerciseId));
     }
 
     private static Map<Long, PlagiarismCaseScoreDTO> plagiarismCasesForStudent(StudentCourseScoreInputDTO studentInput) {
@@ -290,6 +293,9 @@ public final class CourseScoreCalculator {
     /**
      * Determines whether results from the exercise can count towards the achieved score. The course maximum
      * already includes fully weighted exercises before this scoring window opens.
+     * <p>
+     * A nonautomatically assessed exercise opens its scoring window after its due date. An automatically assessed
+     * programming exercise opens it after its final build, or immediately when no final build is configured.
      *
      * @param exercise        the exercise whose involvement should be determined
      * @param calculationTime the instant at which the score is calculated
@@ -319,16 +325,18 @@ public final class CourseScoreCalculator {
      * <p>
      * Base case: points are reachable if the exercise is released and the assessment is over -> it was possible for the student to get points.
      * Addition regarding edge case 1: the exercise score is reachable immediately after release since the student score only depends on the
-     * immediate automatic feedback.
+     * immediate automatic feedback. Quiz points are an exception; they become reachable after their due date, even if no assessment due date is set.
      * Addition regarding edge case 2: the exercise score is officially reachable after the final test run
      * (so after the buildAndTestStudentSubmissionsAfterDueDate is over).
      *
      * @param exercise the exercise whose assessment state should be determined
      */
     private static boolean isAssessmentDone(ExerciseCourseScoreDTO exercise, ZonedDateTime calculationTime) {
+        boolean quizHasEnded = exercise.type() != ExerciseType.QUIZ || exercise.dueDate() == null || calculationTime.isAfter(exercise.dueDate());
         boolean isNonAutomaticAssessmentDone = !isAssessedAutomatically(exercise)
                 && (exercise.assessmentDueDate() == null || calculationTime.isAfter(exercise.assessmentDueDate()));
-        return isNonAutomaticAssessmentDone || isAutomaticAssessmentDone(exercise, calculationTime);
+        boolean assessmentIsDone = isNonAutomaticAssessmentDone || isAutomaticAssessmentDone(exercise, calculationTime);
+        return quizHasEnded && assessmentIsDone;
     }
 
     private static boolean isAssessedAutomatically(ExerciseCourseScoreDTO exercise) {

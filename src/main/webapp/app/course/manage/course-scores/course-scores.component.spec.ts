@@ -170,6 +170,10 @@ describe('CourseScoresComponent', () => {
         presentationScore,
     });
     const courseGradeInformation: CourseGradeInformationDTO = {
+        studentPoints: {
+            1: { overallPoints: 50, uncappedPoints: 50, presentationPoints: 10, pointsByType: { text: 20, modeling: 10, 'file-upload': 10 } },
+            2: { overallPoints: 15, uncappedPoints: 15, presentationPoints: 0, pointsByType: { modeling: 5, 'file-upload': 10 } },
+        },
         gradeScores: [
             createGradeScore(1, 1, 1, 200, 100),
             createGradeScore(2, 1, 4, 100, 0),
@@ -438,6 +442,7 @@ describe('CourseScoresComponent', () => {
         } as Exercise;
         const variantCourse = { courseId: 1, exercises: [variantA, variantB], accuracyOfScores: 1 } as Course;
         const variantGradeInfo: CourseGradeInformationDTO = {
+            studentPoints: { 1: { overallPoints: 10, uncappedPoints: 20, presentationPoints: 0, pointsByType: { text: 10 } } },
             // The student solved both variants fully, which would be 20 points without the cap.
             gradeScores: [createGradeScore(1, 1, 101, 100), createGradeScore(2, 1, 102, 100)],
             students: [{ id: 1, login: 'user1login', firstName: 'user1', lastName: '', name: 'user1', email: 'user1mail' }],
@@ -479,6 +484,7 @@ describe('CourseScoresComponent', () => {
             }) as Exercise;
         const variantCourse = { courseId: 1, exercises: [makeVariant(101), makeVariant(102)], accuracyOfScores: 1 } as Course;
         const variantGradeInfo: CourseGradeInformationDTO = {
+            studentPoints: { 1: { overallPoints: 13.3, uncappedPoints: 23.3, presentationPoints: 3.3, pointsByType: { text: 10 } } },
             // Both variants solved fully (20 uncapped, capped to 10) and both presentations held with full marks.
             gradeScores: [createGradeScore(1, 1, 101, 100, 100), createGradeScore(2, 1, 102, 100, 100)],
             students: [{ id: 1, login: 'user1login', firstName: 'user1', lastName: '', name: 'user1', email: 'user1mail' }],
@@ -525,6 +531,7 @@ describe('CourseScoresComponent', () => {
             }) as Exercise;
         const variantCourse = { courseId: 1, exercises: [makeVariant(101), makeVariant(102)], accuracyOfScores: 1 } as Course;
         const variantGradeInfo: CourseGradeInformationDTO = {
+            studentPoints: { 1: { overallPoints: 10, uncappedPoints: 20, presentationPoints: 0, pointsByType: { text: 10 } } },
             gradeScores: [createGradeScore(1, 1, 101, 100), createGradeScore(2, 1, 102, 100)],
             students: [{ id: 1, login: 'user1login', firstName: 'user1', lastName: '', name: 'user1', email: 'user1mail' }],
         };
@@ -557,6 +564,7 @@ describe('CourseScoresComponent', () => {
             }) as Exercise;
         const variantCourse = { courseId: 1, exercises: [makeVariant(101), makeVariant(102)], accuracyOfScores: 1 } as Course;
         const variantGradeInfo: CourseGradeInformationDTO = {
+            studentPoints: { 1: { overallPoints: 10, uncappedPoints: 20, presentationPoints: 0, pointsByType: { text: 10 } } },
             gradeScores: [createGradeScore(1, 1, 101, 100), createGradeScore(2, 1, 102, 100)],
             students: [{ id: 1, login: 'user1login', firstName: 'user1', lastName: '', name: 'user1', email: 'user1mail' }],
         };
@@ -600,6 +608,7 @@ describe('CourseScoresComponent', () => {
         ];
         const variantCourse = { courseId: 1, exercises: variants, accuracyOfScores: 1 } as Course;
         const variantGradeInfo: CourseGradeInformationDTO = {
+            studentPoints: { 1: { overallPoints: 5, uncappedPoints: 18, presentationPoints: 0, pointsByType: { text: 4, modeling: 5, programming: 5, 'file-upload': 4 } } },
             // The student solved every variant fully (18 points), which must still be capped at the group max of 5.
             gradeScores: [createGradeScore(1, 1, 201, 100), createGradeScore(2, 1, 202, 100), createGradeScore(3, 1, 203, 100), createGradeScore(4, 1, 204, 100)],
             students: [{ id: 1, login: 'user1login', firstName: 'user1', lastName: '', name: 'user1', email: 'user1mail' }],
@@ -615,6 +624,29 @@ describe('CourseScoresComponent', () => {
         expect(component.maxNumberOfOverallPoints()).toBe(5);
         // Overall achieved: the student's combined variant points are capped at the group max (5) instead of summing to 18.
         expect(component.studentStatistics()[0].overallPoints).toBe(5);
+    });
+
+    it('should display the assigned points for a late submission', () => {
+        const student = courseGradeInformation.students[0];
+        const exercise = textIncludedWith10Points10BonusPoints;
+        vi.spyOn(courseManagementService, 'findWithExercises').mockReturnValue(of(new HttpResponse({ body: course })));
+        vi.spyOn(courseManagementService, 'findGradeScores').mockReturnValue(
+            of({
+                students: [student],
+                gradeScores: [createGradeScore(1, student.id, exercise.id!, 60)],
+                studentPoints: { [student.id]: { overallPoints: 6, uncappedPoints: 6, presentationPoints: 0, pointsByType: { text: 6 } } },
+            }),
+        );
+        vi.spyOn(plagiarismCasesService, 'getCoursePlagiarismCasesForScores').mockReturnValue(of(new HttpResponse<PlagiarismCaseDTO[]>({ body: [] })));
+
+        fixture.detectChanges();
+
+        expect(component.studentStatistics()).toHaveLength(1);
+        const statistics = component.studentStatistics()[0];
+        expect(statistics.student.id).toBe(student.id);
+        expect(statistics.overallPoints).toBe(6);
+        expect(statistics.pointsPerExerciseType.getValue(ExerciseType.TEXT, exercise)).toBe(6);
+        expect(statistics.numberOfParticipatedExercises).toBe(1);
     });
 
     it('should omit student statistics with no participations', () => {

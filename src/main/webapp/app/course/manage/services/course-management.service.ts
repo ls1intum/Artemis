@@ -70,6 +70,14 @@ export type RoleGroup = 'tutors' | 'students' | 'instructors' | 'editors';
 export class CourseGradeInformationDTO {
     gradeScores!: GradeScoreDTO[];
     students!: StudentGradeDTO[];
+    studentPoints?: Record<number, StudentCoursePointsDTO>;
+}
+
+export interface StudentCoursePointsDTO {
+    overallPoints: number;
+    uncappedPoints: number;
+    presentationPoints: number;
+    pointsByType: Partial<Record<ExerciseType, number>>;
 }
 
 /** Instantiated and/or deserialized from server data; fields are populated after construction, hence the definite-assignment (!) markers. */
