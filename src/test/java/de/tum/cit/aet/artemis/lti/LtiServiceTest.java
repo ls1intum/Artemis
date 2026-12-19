@@ -35,6 +35,7 @@ import org.springframework.web.util.UriComponentsBuilder;
 import de.tum.cit.aet.artemis.account.domain.Authority;
 import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.account.service.UserRecoveryKeyService;
+import de.tum.cit.aet.artemis.account.service.ldap.LdapUserDto;
 import de.tum.cit.aet.artemis.account.service.ldap.LdapUserService;
 import de.tum.cit.aet.artemis.account.service.user.UserCreationService;
 import de.tum.cit.aet.artemis.account.test_repository.UserTestRepository;
@@ -240,6 +241,56 @@ class LtiServiceTest {
         assertThatExceptionOfType(LtiEmailAlreadyInUseException.class).isThrownBy(() -> ltiService.authenticateLtiUser("directory@test.com", "username", "first", "last", false));
 
         verify(userCreationService, never()).createUser(any(), any(), any(), any(), any(), any(), any(), any(), anyBoolean());
+    }
+
+    @Test
+    void authenticateLtiUser_trustedPlatformCreatesTheAccountOfAPersonOnlyTheDirectoryKnows() throws Exception {
+        SecurityContextHolder.getContext().setAuthentication(null);
+        trustExternalSystems();
+        LdapUserDto person = new LdapUserDto().login("directorylogin").firstName("First").lastName("Last").email("main@test.com").registrationNumber("12345678");
+        when(ldapUserService.findLoginByAnyEmail("alias@test.com")).thenReturn(Optional.of("directorylogin"));
+        when(ldapUserService.findByAnyEmail("alias@test.com")).thenReturn(Optional.of(person));
+        User created = new User();
+        created.setId(42L);
+        created.setLogin("directorylogin");
+        created.setActivated(true);
+        created.setAuthorities(Set.of());
+        when(userCreationService.createUser("directorylogin", "", "First", "Last", "main@test.com", "12345678", null, "en", false)).thenReturn(created);
+        when(userRepository.findOneWithAuthoritiesById(42L)).thenReturn(Optional.of(created));
+
+        ltiService.authenticateLtiUser("alias@test.com", "username", "first", "last", false);
+
+        assertThat(SecurityContextHolder.getContext().getAuthentication().getName()).isEqualTo("directorylogin");
+    }
+
+    @Test
+    void authenticateLtiUser_trustedPlatformUsesTheAccountOfTheDirectoryLogin() throws Exception {
+        SecurityContextHolder.getContext().setAuthentication(null);
+        trustExternalSystems();
+        LdapUserDto person = new LdapUserDto().login("directorylogin").firstName("First").lastName("Last").email("main@test.com");
+        when(ldapUserService.findLoginByAnyEmail("alias@test.com")).thenReturn(Optional.of("directorylogin"));
+        when(ldapUserService.findByAnyEmail("alias@test.com")).thenReturn(Optional.of(person));
+        user.setActivated(true);
+        user.setAuthorities(Set.of());
+        when(userRepository.findOneWithAuthoritiesByLogin("directorylogin")).thenReturn(Optional.of(user));
+
+        ltiService.authenticateLtiUser("alias@test.com", "username", "first", "last", false);
+
+        verify(userCreationService, never()).createUser(any(), any(), any(), any(), any(), any(), any(), any(), anyBoolean());
+        assertThat(SecurityContextHolder.getContext().getAuthentication()).isNotNull();
+    }
+
+    @Test
+    void authenticateLtiUser_trustedPlatformRefusesWhenTheAccountCannotBeCreated() throws Exception {
+        SecurityContextHolder.getContext().setAuthentication(null);
+        trustExternalSystems();
+        when(ldapUserService.findLoginByAnyEmail("alias@test.com")).thenReturn(Optional.of("directorylogin"));
+        when(ldapUserService.findByAnyEmail("alias@test.com")).thenReturn(Optional.empty());
+
+        assertThatExceptionOfType(InternalAuthenticationServiceException.class)
+                .isThrownBy(() -> ltiService.authenticateLtiUser("alias@test.com", "username", "first", "last", false));
+
+        assertThat(SecurityContextHolder.getContext().getAuthentication()).isNull();
     }
 
     @Test

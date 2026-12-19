@@ -28,6 +28,7 @@ import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.account.repository.UserRepository;
 import de.tum.cit.aet.artemis.account.security.RandomUtil;
 import de.tum.cit.aet.artemis.account.service.UserRecoveryKeyService;
+import de.tum.cit.aet.artemis.account.service.ldap.LdapUserDto;
 import de.tum.cit.aet.artemis.account.service.ldap.LdapUserService;
 import de.tum.cit.aet.artemis.account.service.user.UserCreationService;
 import de.tum.cit.aet.artemis.core.config.Constants;
@@ -123,7 +124,8 @@ public class LtiService {
 
             if (trustExternalLTISystems) {
                 log.info("Trusting external LTI system. Authenticating user with email: {}", email);
-                User user = userRepository.findOneWithAuthoritiesByEmailIgnoreCase(email).orElseThrow();
+                User user = findOrCreateUserOfDirectory(email)
+                        .orElseThrow(() -> new InternalAuthenticationServiceException("Could not find existing user or create new LTI user."));
                 if (!mayBeTrustedFromLaunch(user)) {
                     log.warn(
                             "Not authenticating the account with email {} from a launch: only active accounts without administrator authority are accepted from trusted LTI systems",
@@ -159,6 +161,37 @@ public class LtiService {
                 .anyMatch(name -> Role.ADMIN.getAuthority().equals(name) || Role.SUPER_ADMIN.getAuthority().equals(name));
         // An inactive account is not accepted. This includes an account that a launch created and that has not been initialised yet: it cannot be told from a deactivated one.
         return !administrator && user.getActivated();
+    }
+
+    /**
+     * Finds the account that belongs to an email address of a launch, and creates it from the directory if the person is known there but has no account yet.
+     * <p>
+     * The accounts of Artemis are searched first, because the email address of the launch may be the one that an account already has, and an account cannot be created for an
+     * address that is taken. The directory resolves the other addresses of a person. The account that is created is an external one, like the accounts of imported users.
+     *
+     * @param email the email address of the launch
+     * @return the account, or empty if neither Artemis nor the directory knows the address
+     */
+    public Optional<User> findOrCreateUserOfDirectory(String email) {
+        Optional<User> userWithEmail = userRepository.findOneWithAuthoritiesByEmailIgnoreCase(email);
+        if (userWithEmail.isPresent()) {
+            return userWithEmail;
+        }
+        Optional<LdapUserDto> person = ldapUserService.flatMap(service -> service.findByAnyEmail(email)).filter(found -> StringUtils.hasText(found.getLogin()));
+        if (person.isEmpty()) {
+            return Optional.empty();
+        }
+        LdapUserDto directoryUser = person.get();
+        // The directory may know the person by another address than the one that Artemis stores, so the account can exist under the login
+        Optional<User> userWithLogin = userRepository.findOneWithAuthoritiesByLogin(directoryUser.getLogin());
+        if (userWithLogin.isPresent()) {
+            return userWithLogin;
+        }
+        log.info("Creating the account of {} from the directory for a launch", directoryUser.getLogin());
+        // An empty password, because the credentials of an external user are not stored in Artemis
+        User created = userCreationService.createUser(directoryUser.getLogin(), "", directoryUser.getFirstName(), directoryUser.getLastName(), directoryUser.getEmail(),
+                directoryUser.getRegistrationNumber(), null, "en", false);
+        return userRepository.findOneWithAuthoritiesById(created.getId());
     }
 
     /**

@@ -216,7 +216,9 @@ public class Lti13Service {
         }
 
         String username = createdLogin != null ? createdLogin : optionalUsername.orElseGet(() -> createUsernameFromLaunchRequest(ltiIdToken, onlineCourseConfiguration));
-        User user = userRepository.findOneWithAuthoritiesByLogin(username).orElseThrow();
+        // A person that only the directory knows has no account yet, which is created from the directory
+        User user = userRepository.findOneWithAuthoritiesByLogin(username).or(() -> ltiService.findOrCreateUserOfDirectory(ltiIdToken.getEmail()))
+                .orElseThrow(() -> new InternalAuthenticationServiceException("Could not find existing user or create new LTI user."));
         Lti13LaunchRequest launchRequest = launchRequestFrom(ltiIdToken, clientRegistrationId);
 
         if (targetExercise.isPresent()) {

@@ -320,6 +320,40 @@ class Lti13ServiceTest {
     }
 
     @Test
+    void performLaunch_personOnlyTheDirectoryKnows_getsTheAccountFromTheDirectory() {
+        launchWithoutAccountOfTheLogin();
+        doReturn(Optional.of(new User())).when(ltiService).findOrCreateUserOfDirectory("testuser@email.com");
+
+        lti13Service.performLaunch(oidcIdToken, clientRegistrationId);
+
+        verify(ltiService).findOrCreateUserOfDirectory("testuser@email.com");
+        verify(ltiService, never()).createNewUserFromLaunchRequest(any(), any(), any(), any());
+    }
+
+    @Test
+    void performLaunch_noAccountAnywhere_isRefusedWithoutServerError() {
+        launchWithoutAccountOfTheLogin();
+        doReturn(Optional.empty()).when(ltiService).findOrCreateUserOfDirectory("testuser@email.com");
+
+        assertThatExceptionOfType(InternalAuthenticationServiceException.class).isThrownBy(() -> lti13Service.performLaunch(oidcIdToken, clientRegistrationId));
+
+        verify(launchRepository, never()).save(any());
+    }
+
+    private void launchWithoutAccountOfTheLogin() {
+        MockExercise result = getMockExercise(true);
+        when(oidcIdToken.getClaim("sub")).thenReturn("1");
+        when(oidcIdToken.getClaim("iss")).thenReturn("https://otherDomain.com");
+        when(oidcIdToken.getClaim(Claims.LTI_DEPLOYMENT_ID)).thenReturn("1");
+        ObjectNode jsonObject = JsonObjectMapper.get().createObjectNode();
+        jsonObject.put("id", "resourceLinkUrl");
+        when(oidcIdToken.getClaim(Claims.RESOURCE_LINK)).thenReturn(jsonObject);
+        prepareForPerformExerciseLaunch(result.courseId(), result.exerciseId(), true);
+        when(ldapUserService.findLoginByAnyEmail("testuser@email.com")).thenReturn(Optional.of("directorylogin"));
+        doReturn(Optional.empty()).when(userRepository).findOneWithAuthoritiesByLogin("directorylogin");
+    }
+
+    @Test
     void performLaunch_refusedAccount_leavesNoLaunchAssociationBehind() {
         MockExercise result = getMockExercise(true);
         when(oidcIdToken.getClaim("sub")).thenReturn("1");
