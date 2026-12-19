@@ -23,6 +23,7 @@ import { BehaviorSubject, Observable, Subject, from, of, throwError } from 'rxjs
 import { catchError, filter, map, switchMap, tap } from 'rxjs/operators';
 import { SidebarCardElement } from 'app/foundation/types/sidebar';
 import { cloneWith, deepClone } from 'app/foundation/util/deep-clone.util';
+import { downloadFile } from 'app/foundation/util/download.util';
 
 export type ButtonTooltipType = 'submitted' | 'submittedSubmissionLimitReached' | 'notSubmitted' | 'synced' | 'notSynced' | 'notSavedOrSubmitted' | 'notStarted';
 
@@ -153,6 +154,28 @@ export class ExamParticipationService {
     public loadStudentExamWithExercisesForSummary(courseId: number, examId: number, studentExamId: number): Observable<StudentExam> {
         const url = this.getResourceURL(courseId, examId) + '/student-exams/' + studentExamId + '/summary';
         return this.getStudentExamFromServer(url);
+    }
+
+    /**
+     * Lets the server print the summary of a student exam and offers the PDF as a download.
+     * The timestamps of the document are printed in the time zone of the browser.
+     *
+     * @param courseId the id of the course the exam is created in
+     * @param examId the id of the exam
+     * @param studentExamId the id of the student exam
+     */
+    public downloadStudentExamSummaryPdf(courseId: number, examId: number, studentExamId: number): Observable<void> {
+        const url = `${this.getResourceURL(courseId, examId)}/student-exams/${studentExamId}/summary/pdf`;
+        const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+        return this.httpClient.get(url, { params: { timeZone }, observe: 'response', responseType: 'blob' }).pipe(
+            map((response: HttpResponse<Blob>) => {
+                downloadFile(response.body!, ExamParticipationService.fileNameOf(response) ?? 'exam-summary.pdf');
+            }),
+        );
+    }
+
+    private static fileNameOf(response: HttpResponse<Blob>): string | undefined {
+        return /filename="?([\w.-]+)"?/.exec(response.headers.get('Content-Disposition') ?? '')?.[1];
     }
 
     /**

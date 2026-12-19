@@ -3,7 +3,7 @@
         <jhi-file-upload-submission
             [viewingPurpose]="viewingPurpose()"
             [participationId]="exercise().studentParticipations![0].id"
-            [expandProblemStatement]="expandProblemStatement()"
+            [expandProblemStatement]="false"
             [displayedInExamSummary]="true"
             [inputExercise]="isAfterResultsArePublished() ? undefined : exercise()"
             [inputSubmission]="isAfterResultsArePublished() ? undefined : submission()"

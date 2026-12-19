@@ -13,6 +13,5 @@ export class FileUploadExamSummaryComponent {
     readonly submission = input<FileUploadSubmission>(undefined!);
     readonly viewingPurpose = input<EditorViewingPurpose>('owner');
     readonly exercise = input<Exercise>(undefined!);
-    readonly expandProblemStatement = input(false);
     readonly isAfterResultsArePublished = input(false);
 }

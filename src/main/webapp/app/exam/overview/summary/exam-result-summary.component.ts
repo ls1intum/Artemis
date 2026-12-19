@@ -1,8 +1,28 @@
-import { EMPTY, Observable, Subject, Subscription, catchError, defer, expand, filter, interval, map, of, retry, switchMap, take, takeWhile, tap, throwError, timer } from 'rxjs';
+import {
+    EMPTY,
+    Observable,
+    Subject,
+    Subscription,
+    catchError,
+    defer,
+    expand,
+    filter,
+    finalize,
+    interval,
+    map,
+    of,
+    retry,
+    switchMap,
+    take,
+    takeWhile,
+    tap,
+    throwError,
+    timer,
+} from 'rxjs';
 import { HttpErrorResponse } from '@angular/common/http';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { StudentExamService } from 'app/exam/manage/student-exams/student-exam.service';
-import { Component, DestroyRef, ElementRef, OnInit, effect, inject, input, output, signal, untracked } from '@angular/core';
+import { Component, DestroyRef, OnInit, effect, inject, input, output, signal, untracked } from '@angular/core';
 import { StudentExam } from 'app/exam/shared/entities/student-exam.model';
 import { Exercise, ExerciseType, IncludedInOverallScore, getIcon } from 'app/exercise/shared/entities/exercise/exercise.model';
 import dayjs from 'dayjs/esm';
@@ -11,7 +31,6 @@ import { ArtemisServerDateService } from 'app/foundation/service/server-date.ser
 import { Exam } from 'app/exam/shared/entities/exam.model';
 import { isRealExam } from 'app/exam/overview/exam.utils';
 import { AssessmentType } from 'app/assessment/shared/entities/assessment-type.model';
-import { ThemeService } from 'app/core/theme/shared/theme.service';
 import { ExerciseResult, StudentExamWithGradeDTO } from 'app/exam/manage/exam-scores/exam-score-dtos.model';
 import { ExamParticipationService } from 'app/exam/overview/services/exam-participation.service';
 import { PlagiarismCasesService } from 'app/plagiarism/shared/services/plagiarism-cases.service';
@@ -31,9 +50,11 @@ import { faEye } from '@fortawesome/free-solid-svg-icons/faEye';
 import { faEyeSlash } from '@fortawesome/free-solid-svg-icons/faEyeSlash';
 import { faFolderOpen } from '@fortawesome/free-solid-svg-icons/faFolderOpen';
 import { faInfoCircle } from '@fortawesome/free-solid-svg-icons/faInfoCircle';
-import { faPrint } from '@fortawesome/free-solid-svg-icons/faPrint';
+import { faFilePdf } from '@fortawesome/free-solid-svg-icons/faFilePdf';
 import { captureException } from 'app/core/error-reporting/capture-exception';
 import { AlertService } from 'app/foundation/service/alert.service';
+import { ProfileService } from 'app/core/layouts/profiles/shared/profile.service';
+import { MODULE_FEATURE_EXAM_PDF } from 'app/app.constants';
 import { ProgrammingExercise } from 'app/programming/shared/entities/programming-exercise.model';
 import { isExamResultPublished } from 'app/exam/overview/exam.utils';
 import { Course } from 'app/course/shared/entities/course.model';
@@ -75,12 +96,6 @@ export type ResultSummaryExerciseInfo = {
     releaseTestsWithExampleSolution: boolean;
 };
 
-type StateBeforeResetting = {
-    collapsedByExercise: Record<string, boolean>;
-    isGradingKeyCollapsed: boolean;
-    isBonusGradingKeyCollapsed: boolean;
-};
-
 /**
  * A programming result can reach the page before the grade information is able to include it: the websocket message is sent as soon as the result is saved, and the grade
  * information is read from what has been committed. The grade information is therefore asked again, with growing pauses, until it contains the result.
@@ -89,9 +104,6 @@ const MAX_RELOADS_FOR_LIVE_RESULT = 4;
 const LIVE_RESULT_RELOAD_DELAY_MS = 1000;
 /** The grade information and the result of the websocket carry the same score; this absorbs the rounding of the server. */
 const SCORE_TOLERANCE_IN_PERCENT = 0.05;
-
-/** How long the PDF export waits for the modeling summaries to render and load their submission before it prints what is there. */
-const MODELING_SUMMARY_WAIT_LIMIT_MS = 15_000;
 
 @Component({
     selector: 'jhi-exam-participation-summary',
@@ -124,15 +136,14 @@ const MODELING_SUMMARY_WAIT_LIMIT_MS = 15_000;
     ],
 })
 export class ExamResultSummaryComponent implements OnInit {
-    private elementRef = inject<ElementRef<HTMLElement>>(ElementRef);
     private route = inject(ActivatedRoute);
     private destroyRef = inject(DestroyRef);
     private serverDateService = inject(ArtemisServerDateService);
-    private themeService = inject(ThemeService);
     private examParticipationService = inject(ExamParticipationService);
     private studentExamService = inject(StudentExamService);
     private plagiarismCasesService = inject(PlagiarismCasesService);
     private alertService = inject(AlertService);
+    private profileService = inject(ProfileService);
     private participationWebsocketService = inject(ParticipationWebsocketService);
 
     private gradeRequest?: { studentExamId: number; subscription: Subscription };
@@ -153,7 +164,7 @@ export class ExamResultSummaryComponent implements OnInit {
 
     faFolderOpen = faFolderOpen;
     faInfoCircle = faInfoCircle;
-    faPrint = faPrint;
+    faFilePdf = faFilePdf;
     faEye = faEye;
     faEyeSlash = faEyeSlash;
     faArrowUp = faArrowUp;
@@ -166,8 +177,6 @@ export class ExamResultSummaryComponent implements OnInit {
     readonly plagiarismCaseInfos = signal<{ [exerciseId: number]: PlagiarismCaseInfo }>({});
     readonly exampleSolutionPublished = signal(false);
 
-    private destroyed = false;
-
     /**
      * The newest result of each programming exercise that the student received through the websocket while the page was open, by exercise id.
      * The participation the exam was loaded with does not contain it, so everything that is derived from the participation reads it through this overlay.
@@ -176,7 +185,6 @@ export class ExamResultSummaryComponent implements OnInit {
     private readonly liveResultArrived = new Subject<void>();
 
     constructor() {
-        this.destroyRef.onDestroy(() => (this.destroyed = true));
         effect((onCleanup) => {
             const studentExam = this.studentExam();
             const instructorView = this.instructorView();
@@ -232,18 +240,6 @@ export class ExamResultSummaryComponent implements OnInit {
     readonly isAfterStudentReviewStart = signal(false);
 
     readonly exerciseInfos = signal<Record<number, ResultSummaryExerciseInfo>>({});
-
-    /**
-     * Passed to components with overlapping elements to ensure that the overlapping
-     * elements are displayed in a different order for printing.
-     */
-    readonly isPrinting = signal(false);
-
-    /**
-     * Passed to components where the problem statement might be expanded or collapsed to ensure that
-     * the problem statement is expanded while printing
-     */
-    readonly expandProblemStatement = signal(false);
 
     /**
      * Initialise the courseId from the current url
@@ -521,75 +517,31 @@ export class ExamResultSummaryComponent implements OnInit {
         }
     }
 
-    /**
-     * called for exportPDF Button
-     */
-    async printPDF() {
-        const stateBeforeResetting = this.expandExercisesAndGradingKeysBeforePrinting();
+    /** Whether the server can print the summary; without the exam PDF renderer the export is not offered. */
+    readonly examPdfEnabled = this.profileService.isModuleFeatureActive(MODULE_FEATURE_EXAM_PDF);
 
-        this.isPrinting.set(true);
-        this.expandProblemStatement.set(true);
-
-        await this.waitForDeferredSummaries();
-        if (this.destroyed) {
-            // The student left the summary while the modeling content loaded: print() would print the page they went to.
-            return;
-        }
-        await this.themeService.print();
-
-        this.isPrinting.set(false);
-        this.expandProblemStatement.set(false);
-
-        this.resetExpandingExercisesAndGradingKeys(stateBeforeResetting);
-    }
+    /** True while the server prints the PDF, which keeps the button from starting a second export. */
+    readonly isExportingPdf = signal(false);
 
     /**
-     * The modeling summaries are rendered in deferred blocks, because they bring the diagram editor, and each of them then loads its
-     * submission. On a page that has just loaded, both may still be going on when the student exports the PDF, and the print dialog
-     * would capture the page without the diagram and its feedback. So the export first waits for the code (the import resolves when the
-     * chunk of the summary and the editor it imports have loaded), then until every modeling summary is rendered and none of them is
-     * busy ({@link ModelingSubmissionComponent} sets aria-busy until its submission is loaded). The delay of {@link ThemeService.print}
-     * covers the drawing of the diagram. The wait is bounded, and a chunk or a request that fails does not stop the export.
+     * called for exportPDF Button: lets the server print the summary and downloads the PDF
      */
-    private async waitForDeferredSummaries(): Promise<void> {
-        const modelingExercises = this.studentExam().exercises?.filter((exercise) => exercise.type === ExerciseType.MODELING) ?? [];
-        if (!modelingExercises.length) {
+    exportPdf() {
+        const studentExam = this.studentExam();
+        if (this.isExportingPdf() || !studentExam?.id || !studentExam.exam?.id) {
             return;
         }
-        const showsSubmission = (exercise: Exercise) => !!this.exerciseInfos()[exercise.id!]?.participation && !this.exerciseInfos()[exercise.id!]?.displayExampleSolution;
-        // One limit for the code and for the rendering, so that a download that never finishes cannot block the export either
-        const deadline = Date.now() + MODELING_SUMMARY_WAIT_LIMIT_MS;
-        let limitTimer: ReturnType<typeof setTimeout> | undefined;
-        const limit = new Promise<'timeout'>((resolve) => {
-            limitTimer = setTimeout(() => resolve('timeout'), MODELING_SUMMARY_WAIT_LIMIT_MS);
-        });
-        let summaryLoadFailed = false;
-        try {
-            if (modelingExercises.some(showsSubmission) && (await Promise.race([this.loadModelingSummary(), limit])) === 'timeout') {
-                return; // print what is there
-            }
-        } catch {
-            summaryLoadFailed = true;
-        } finally {
-            clearTimeout(limitTimer);
-        }
-        const root: HTMLElement = this.elementRef.nativeElement;
-        while (Date.now() < deadline) {
-            const renderedSummaries = root.querySelectorAll('jhi-modeling-exam-summary').length;
-            const busySubmissions = root.querySelectorAll('jhi-modeling-submission[aria-busy="true"]').length;
-            const expectedSummaries = summaryLoadFailed ? 0 : modelingExercises.filter(showsSubmission).length;
-            const expectedSolutions = modelingExercises.filter((exercise) => this.exerciseInfos()[exercise.id!]?.displayExampleSolution).length;
-            const readySolutions = root.querySelectorAll('jhi-example-solution[data-modeling][aria-busy="false"]').length;
-            if (renderedSummaries >= expectedSummaries && busySubmissions === 0 && readySolutions >= expectedSolutions) {
-                return;
-            }
-            await new Promise<void>((resolve) => setTimeout(resolve, 50));
-        }
-    }
-
-    /** Loads the code of the modeling summary. A method of its own, so that a test can hold the download back. */
-    protected loadModelingSummary(): Promise<unknown> {
-        return import('app/exam/overview/summary/exercises/modeling-exam-summary/modeling-exam-summary.component');
+        this.isExportingPdf.set(true);
+        this.examParticipationService
+            .downloadStudentExamSummaryPdf(this.courseId(), studentExam.exam.id, studentExam.id)
+            .pipe(
+                finalize(() => this.isExportingPdf.set(false)),
+                takeUntilDestroyed(this.destroyRef),
+            )
+            .subscribe({
+                error: (error: HttpErrorResponse) =>
+                    this.alertService.error(error.status === 503 ? 'artemisApp.exam.examSummary.exportPDFBusy' : 'artemisApp.exam.examSummary.exportPDFFailed'),
+            });
     }
 
     scrollToOverviewOrTop() {
@@ -604,40 +556,6 @@ export class ExamResultSummaryComponent implements OnInit {
                 inline: 'nearest',
             });
         }
-    }
-
-    private expandExercisesAndGradingKeysBeforePrinting() {
-        const stateBeforeResetting = {
-            collapsedByExercise: Object.fromEntries(Object.entries(this.exerciseInfos()).map(([id, info]) => [id, info.isCollapsed])),
-            isGradingKeyCollapsed: this.isGradingKeyCollapsed(),
-            isBonusGradingKeyCollapsed: this.isBonusGradingKeyCollapsed(),
-        };
-
-        this.expandExercises();
-
-        this.isGradingKeyCollapsed.set(false);
-        this.isBonusGradingKeyCollapsed.set(false);
-
-        return stateBeforeResetting;
-    }
-
-    private resetExpandingExercisesAndGradingKeys(stateBeforeResetting: StateBeforeResetting) {
-        this.exerciseInfos.update((current) =>
-            Object.fromEntries(
-                Object.entries(current).map(([id, info]) => [
-                    id,
-                    Object.hasOwn(stateBeforeResetting.collapsedByExercise, id) ? cloneWith(info, { isCollapsed: stateBeforeResetting.collapsedByExercise[id] }) : info,
-                ]),
-            ),
-        );
-        this.isGradingKeyCollapsed.set(stateBeforeResetting.isGradingKeyCollapsed);
-        this.isBonusGradingKeyCollapsed.set(stateBeforeResetting.isBonusGradingKeyCollapsed);
-    }
-
-    private expandExercises() {
-        Object.entries(this.exerciseInfos()).forEach((exerciseInfo: [string, ResultSummaryExerciseInfo]) => {
-            exerciseInfo[1].isCollapsed = false;
-        });
     }
 
     public generateLink(exercise: Exercise) {
