@@ -207,7 +207,7 @@ test.describe('Exam toilet signs', { tag: '@multi-node' }, () => {
             await test.step('The card shows the chosen room as free and offers only the other rooms', async () => {
                 await login(instructor);
                 await page.goto(`/course-management/${course.id}/exams/${exam.id}`);
-                await page.getByTestId('sidebar-subpage-supervision').click();
+                await page.locator(`#exam-${exam.id}`).getByTestId('sidebar-subpage-supervision').click();
                 await expect(page).toHaveURL(new RegExp(`/exams/${exam.id}/supervision$`));
 
                 await expect(page.getByTestId('toilet-sign-card')).toBeVisible();
@@ -360,7 +360,7 @@ test.describe('Exam toilet signs', { tag: '@multi-node' }, () => {
         await login(tutor);
         await page.goto(`/course-management/${course.id}/exams/${exam.id}/assessment-dashboard`);
         await expect(page.locator(`#exam-${exam.id}`)).toBeVisible();
-        await expect(page.getByTestId('sidebar-subpage-supervision')).toHaveCount(0);
+        await expect(page.locator(`#exam-${exam.id}`).getByTestId('sidebar-subpage-supervision')).toHaveCount(0);
 
         await page.goto(`/course-management/${course.id}/exams/${exam.id}/supervision`);
         await expect(page).toHaveURL(/\/accessdenied$/);
