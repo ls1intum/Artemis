@@ -66,8 +66,8 @@ describe('Plagiarism Cases Service', () => {
         plagiarismSubmissions: [{ id: 11, submissionId: 21, studentLogin: 'studentA', size: 30, plagiarismComparison: { id: 4, similarity: 80, status: 'CONFIRMED' } }],
     };
 
-    const textExercise = { id: 1, type: ExerciseType.TEXT, course: { id: 1 } } as TextExercise;
-    const examTextExercise = { id: 1, type: ExerciseType.TEXT, exerciseGroup: { exam: { id: 1, course: { id: 1 } } } } as TextExercise;
+    const textExercise = { id: 6, type: ExerciseType.TEXT, course: { id: 4 } } as TextExercise;
+    const examTextExercise = { id: 9, type: ExerciseType.TEXT, exerciseGroup: { exam: { id: 7, course: { id: 8 } } } } as TextExercise;
 
     beforeEach(() => {
         TestBed.configureTestingModule({
@@ -214,9 +214,9 @@ describe('Plagiarism Cases Service', () => {
             status: 'DENIED',
         };
         let result: PlagiarismSplitViewComparison | undefined;
-        service.getPlagiarismComparisonForSplitView(1, 1).subscribe((plagiarismComparison) => (result = plagiarismComparison));
+        service.getPlagiarismComparisonForSplitView(3, 4).subscribe((plagiarismComparison) => (result = plagiarismComparison));
 
-        httpMock.expectOne({ method: 'GET', url: '/api/plagiarism/courses/1/plagiarism-comparisons/1/for-split-view' }).flush(comparison);
+        httpMock.expectOne({ method: 'GET', url: '/api/plagiarism/courses/3/plagiarism-comparisons/4/for-split-view' }).flush(comparison);
 
         expect(result?.status).toBe(PlagiarismStatus.DENIED);
         expect(result?.similarity).toBe(50);
@@ -229,10 +229,10 @@ describe('Plagiarism Cases Service', () => {
 
     it('should keep the sent submission of a comparison without the other one', () => {
         let result: PlagiarismSplitViewComparison | undefined;
-        service.getPlagiarismComparisonForSplitView(1, 1).subscribe((plagiarismComparison) => (result = plagiarismComparison));
+        service.getPlagiarismComparisonForSplitView(3, 4).subscribe((plagiarismComparison) => (result = plagiarismComparison));
 
         httpMock
-            .expectOne({ method: 'GET', url: '/api/plagiarism/courses/1/plagiarism-comparisons/1/for-split-view' })
+            .expectOne({ method: 'GET', url: '/api/plagiarism/courses/3/plagiarism-comparisons/4/for-split-view' })
             .flush({ id: 1, similarity: 50, submissionA: { id: 1, submissionId: 11, size: 2 } });
 
         expect(result?.submissionA).toEqual(expect.objectContaining({ id: 1, submissionId: 11, size: 2 }));
@@ -259,11 +259,14 @@ describe('Plagiarism Cases Service', () => {
         httpMock.expectOne({ method: 'DELETE', url: '/api/plagiarism/exercises/5/plagiarism-results/99/plagiarism-comparisons?deleteAll=true' }).flush(null);
     });
 
-    it.each([textExercise, examTextExercise])('should derive the course of the exercise to count its plagiarism cases', (exercise) => {
+    it.each([
+        [textExercise, '/api/plagiarism/courses/4/exercises/6/plagiarism-cases-count'],
+        [examTextExercise, '/api/plagiarism/courses/8/exercises/9/plagiarism-cases-count'],
+    ])('should derive the course of the exercise to count its plagiarism cases', (exercise, url) => {
         let result: number | undefined;
         service.getNumberOfPlagiarismCasesForExercise(exercise).subscribe((count) => (result = count));
 
-        httpMock.expectOne({ method: 'GET', url: '/api/plagiarism/courses/1/exercises/1/plagiarism-cases-count' }).flush(2);
+        httpMock.expectOne({ method: 'GET', url }).flush(2);
 
         expect(result).toBe(2);
     });
