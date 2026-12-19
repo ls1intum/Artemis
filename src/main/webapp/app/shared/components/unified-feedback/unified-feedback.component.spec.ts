@@ -463,6 +463,9 @@ describe('UnifiedFeedbackComponent', () => {
         [5, 0.00004, /^\+0[.,]00004$/],
         [1, 0.00004, /^\+0[.,]00004$/],
         [1, 0.3, /^\+0[.,]3$/],
+        [1, 0.1234567, /^\+0[.,]1234567$/],
+        [1, 1e-7, /^\+0[.,]0000001$/],
+        [1, 0.1, /^\+0[.,]1$/],
     ])('shows the credits that the course keeps in the assessment pill (accuracy %s)', (scoreAccuracy, points, expected) => {
         fixture.componentRef.setInput('assessmentLayout', true);
         fixture.componentRef.setInput('scoreAccuracy', scoreAccuracy);

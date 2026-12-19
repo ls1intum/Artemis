@@ -34,13 +34,17 @@ import { autogrowTextarea } from 'app/foundation/util/textarea-autogrow.util';
 import { MarkdownDirective } from 'app/foundation/directives/markdown.directive';
 import { roundValueSpecifiedByCourseSettings } from 'app/foundation/util/utils';
 
-/** The largest number of decimal places that a course keeps for scores, see the course setting. */
-const MAX_SCORE_ACCURACY = 5;
+/** The most fraction digits that number formatting accepts. */
+const MAX_DISPLAY_FRACTION_DIGITS = 20;
 
-/** The number of fraction digits that a stored credit needs to be shown exactly, at most the largest course accuracy. */
+/**
+ * The number of fraction digits that a stored credit needs to be shown exactly. They are counted in the shortest representation of the number, so that a value
+ * such as 0.1 needs one digit and not the digits of its binary approximation, and a stored credit with more than five digits is not rounded either.
+ */
 function fractionDigitsOf(value: number): number {
-    const fixed = Math.abs(value).toFixed(MAX_SCORE_ACCURACY).replace(/0+$/, '');
-    return fixed.includes('.') ? fixed.split('.')[1].length : 0;
+    const [mantissa, exponent] = Math.abs(value).toString().split('e');
+    const digits = (mantissa.split('.')[1]?.length ?? 0) - Number(exponent ?? 0);
+    return Math.min(Math.max(digits, 0), MAX_DISPLAY_FRACTION_DIGITS);
 }
 
 export type FeedbackType = 'correct' | 'needs_revision' | 'not_attempted' | 'non_compliant';
