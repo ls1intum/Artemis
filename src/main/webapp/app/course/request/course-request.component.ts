@@ -115,7 +115,13 @@ export class CourseRequestComponent {
             sortedColumn: 'SEMESTER',
             sortingOrder: SortingOrder.DESCENDING,
         };
-        return this.courseSearchService.search(page).pipe(map((result) => ({ options: toPreviousCourseOptions(result.resultsOnPage), courseCount: result.resultsOnPage.length })));
+        return this.courseSearchService.search(page).pipe(
+            map((result) => {
+                // The server omits the list when the search finds nothing
+                const courses = result.resultsOnPage ?? [];
+                return { options: toPreviousCourseOptions(courses), courseCount: courses.length };
+            }),
+        );
     }
 
     /**

@@ -285,6 +285,21 @@ describe('CourseRequestComponent', () => {
         expect(reloaded.previousCourseSearchable()).toBe(false);
     });
 
+    it('should apply the response of a search that found nothing, which omits the list of results', () => {
+        vi.useFakeTimers();
+        try {
+            expect(component.previousCourseOptions().length).toBeGreaterThan(0);
+            courseSearchService.search.mockReturnValue(of({ numberOfPages: 0 }));
+
+            component['onPreviousCourseSearch']('no such course');
+            vi.advanceTimersByTime(300);
+
+            expect(component.previousCourseOptions()).toEqual([]);
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+
     it('should submit the previous course of the request and forget it afterwards', () => {
         courseRequestService.create.mockReturnValue(of({} as CourseRequest));
         component.form.patchValue({
