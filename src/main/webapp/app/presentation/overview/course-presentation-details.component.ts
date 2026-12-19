@@ -5,6 +5,7 @@ import { TranslateService } from '@ngx-translate/core';
 import { TumAetUiTagComponent } from '@tumaet/ui-angular/tag';
 import { map, merge } from 'rxjs';
 
+import { TranslateDirective } from 'app/foundation/language/translate.directive';
 import { presentationResultText } from 'app/presentation/overview/student-presentation.util';
 import { StudentPresentationsStore } from 'app/presentation/overview/student-presentations.store';
 
@@ -12,12 +13,12 @@ import { StudentPresentationsStore } from 'app/presentation/overview/student-pre
 @Component({
     selector: 'jhi-course-presentation-details',
     templateUrl: './course-presentation-details.component.html',
-    imports: [TumAetUiTagComponent],
+    imports: [TranslateDirective, TumAetUiTagComponent],
 })
 export class CoursePresentationDetailsComponent {
     private readonly route = inject(ActivatedRoute);
     private readonly translateService = inject(TranslateService);
-    private readonly store = inject(StudentPresentationsStore);
+    protected readonly store = inject(StudentPresentationsStore);
 
     private readonly translationChanges = toSignal(merge(this.translateService.onLangChange, this.translateService.onTranslationChange));
     private readonly instanceId = toSignal(this.route.paramMap.pipe(map((params) => Number(params.get('instanceId')))), { requireSync: true });

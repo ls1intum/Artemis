@@ -5,4 +5,6 @@
             <tumaet-ui-tag severity="info" [value]="resultText()" data-testid="student-presentation-result" />
         </header>
     </section>
+} @else if (store.presentations()) {
+    <p class="m-0 p-4 text-center" jhiTranslate="artemisApp.presentationAssessment.studentView.selectPresentation" data-testid="student-presentation-not-found"></p>
 }

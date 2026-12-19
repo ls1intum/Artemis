@@ -37,9 +37,10 @@ describe('CoursePresentationDetailsComponent', () => {
         expect(fixture.nativeElement.querySelector('[data-testid="student-presentation-result"]').textContent).toContain('artemisApp.presentationAssessment.result.passed');
     });
 
-    it('should show nothing for a presentation that does not belong to the student', () => {
+    it('should ask for a selection when the presentation does not belong to the student', () => {
         const fixture = createComponent('99');
 
         expect(fixture.nativeElement.querySelector('[data-testid="student-presentation-details"]')).toBeNull();
+        expect(fixture.nativeElement.querySelector('[data-testid="student-presentation-not-found"]')).not.toBeNull();
     });
 });
