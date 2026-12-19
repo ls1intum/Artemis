@@ -44,12 +44,16 @@ jobs:
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: '3.14'
+      - name: Set up Node
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
 
       # The matchers decide what the checks see, so a regression there would pass silently.
       - name: Checker self-tests
         run: |
           python supporting_scripts/check_docs_references.py --self-test
-          python supporting_scripts/check_docs_freshness.py --self-test
+          node --test supporting_scripts/check-docs-freshness.test.mjs
           python supporting_scripts/check_docs_consistency.py --self-test
 
       - name: Sidebars, paths, class names, configuration and labels
@@ -62,7 +66,7 @@ jobs:
 
       - name: Review dates
         if: ${{ !cancelled() }}
-        run: python supporting_scripts/check_docs_freshness.py --validate
+        run: node supporting_scripts/check-docs-freshness.mjs --validate
 
       - name: Architecture diagrams are generated from their source
         if: ${{ !cancelled() }}
@@ -93,9 +97,9 @@ jobs:
           {
             echo "### Documentation that this change may have made wrong"
             echo
-            python supporting_scripts/check_docs_freshness.py --impact --files-from "${RUNNER_TEMP}/changed-files.txt"
+            node supporting_scripts/check-docs-freshness.mjs --impact --files-from "${RUNNER_TEMP}/changed-files.txt"
             echo
             if [ "$fetch_result" -eq 0 ]; then
-              python supporting_scripts/check_docs_freshness.py --unreviewed --base "${BASE_SHA}" --files-from "${RUNNER_TEMP}/changed-files.txt"
+              node supporting_scripts/check-docs-freshness.mjs --unreviewed --base "${BASE_SHA}" --files-from "${RUNNER_TEMP}/changed-files.txt"
             fi
           } | tee -a "$GITHUB_STEP_SUMMARY"

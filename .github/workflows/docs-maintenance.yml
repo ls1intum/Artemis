@@ -32,12 +32,12 @@ jobs:
     steps:
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - name: Set up Python
-        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+      - name: Set up Node
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
-          python-version: '3.14'
+          node-version-file: .nvmrc
       - name: List the stale pages
-        run: python supporting_scripts/check_docs_freshness.py --stale "${{ env.stale_after_days }}" > "${RUNNER_TEMP}/stale.md"
+        run: node supporting_scripts/check-docs-freshness.mjs --stale "${{ env.stale_after_days }}" > "${RUNNER_TEMP}/stale.md"
       - name: Open, update or close the issue
         env:
           GH_TOKEN: ${{ github.token }}
