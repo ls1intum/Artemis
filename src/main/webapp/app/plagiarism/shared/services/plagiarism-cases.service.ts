@@ -5,7 +5,7 @@ import { PlagiarismCaseApi } from 'app/openapi/api/plagiarism-case-api';
 import { PlagiarismVerdict as PlagiarismVerdictRequest } from 'app/openapi/model/plagiarism-verdict';
 import { PlagiarismCase, PlagiarismCaseDTO, PlagiarismCaseVerdictResponse } from 'app/plagiarism/shared/entities/PlagiarismCase';
 import { PlagiarismStatus } from 'app/plagiarism/shared/entities/PlagiarismStatus';
-import { PlagiarismComparison } from 'app/plagiarism/shared/entities/PlagiarismComparison';
+import { PlagiarismSplitViewComparison } from 'app/plagiarism/shared/entities/PlagiarismComparison';
 import { PlagiarismVerdict } from 'app/plagiarism/shared/entities/PlagiarismVerdict';
 import { PlagiarismCaseInfo } from 'app/plagiarism/shared/entities/PlagiarismCaseInfo';
 import { Exercise } from 'app/exercise/shared/entities/exercise/exercise.model';
@@ -106,11 +106,11 @@ export class PlagiarismCasesService {
     }
 
     /**
-     * Get the plagiarism comparison with the given id. Emits undefined when the server sent the comparison without one of its two submissions.
+     * Get the plagiarism comparison with the given id. A submission the server did not send stays undefined.
      * @param courseId
      * @param plagiarismComparisonId
      */
-    public getPlagiarismComparisonForSplitView(courseId: number, plagiarismComparisonId: number): Observable<PlagiarismComparison | undefined> {
+    public getPlagiarismComparisonForSplitView(courseId: number, plagiarismComparisonId: number): Observable<PlagiarismSplitViewComparison> {
         return this.plagiarismApi.getPlagiarismComparisonForSplitView(courseId, plagiarismComparisonId).pipe(map(toPlagiarismComparison));
     }
 

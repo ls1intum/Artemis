@@ -1,5 +1,5 @@
 import { Component, OnDestroy, OnInit, computed, effect, inject, input, signal, untracked } from '@angular/core';
-import { PlagiarismComparison, PlagiarismComparisonSummary } from 'app/plagiarism/shared/entities/PlagiarismComparison';
+import { PlagiarismComparison, PlagiarismComparisonSummary, PlagiarismSplitViewComparison } from 'app/plagiarism/shared/entities/PlagiarismComparison';
 import { FromToElement } from 'app/plagiarism/shared/entities/PlagiarismSubmissionElement';
 import { Subject } from 'rxjs';
 import { Exercise, ExerciseType, getCourseId } from 'app/exercise/shared/entities/exercise/exercise.model';
@@ -37,7 +37,7 @@ export class PlagiarismSplitViewComponent implements OnInit, OnDestroy {
     readonly sortByStudentLogin = input<string>();
     readonly forStudent = input<boolean>();
 
-    readonly plagiarismComparison = signal<PlagiarismComparison | undefined>(undefined);
+    readonly plagiarismComparison = signal<PlagiarismSplitViewComparison | undefined>(undefined);
     fileSelectedSubject = new Subject<PlagiarismFileElement>();
     showFilesSubject = new Subject<boolean>();
     dropdownHoverSubject = new Subject<PlagiarismFileElement>();
@@ -105,20 +105,20 @@ export class PlagiarismSplitViewComponent implements OnInit, OnDestroy {
     constructor() {
         // Both inputs are tracked, because the parent may bind them in either order. Reading the course id inside untracked() would mean that an exercise arriving
         // after the comparison never retriggers the fetch, which is what the replaced ngOnChanges did handle.
-        effect(() => {
+        effect((onCleanup) => {
             const comparison = this.comparison();
             const courseId = this.courseId();
+            // Drop the comparison shown so far, so that its submissions never appear under the header of another comparison while that one loads.
+            this.plagiarismComparison.set(undefined);
+            this.matchesA.set(undefined);
+            this.matchesB.set(undefined);
             if (!comparison || courseId === undefined) {
                 return;
             }
             untracked(() => {
-                this.plagiarismCasesService.getPlagiarismComparisonForSplitView(courseId, comparison.id).subscribe((plagiarismComparison) => {
-                    // Nothing to show for a comparison the server sent without one of its two submissions.
-                    if (!plagiarismComparison) {
-                        return;
-                    }
+                const subscription = this.plagiarismCasesService.getPlagiarismComparisonForSplitView(courseId, comparison.id).subscribe((plagiarismComparison) => {
                     const sortByStudentLogin = this.sortByStudentLogin();
-                    if (sortByStudentLogin && sortByStudentLogin === plagiarismComparison.submissionB.studentLogin) {
+                    if (sortByStudentLogin && sortByStudentLogin === plagiarismComparison.submissionB?.studentLogin) {
                         this.swapSubmissions(plagiarismComparison);
                     }
                     this.plagiarismComparison.set(plagiarismComparison);
@@ -126,6 +126,8 @@ export class PlagiarismSplitViewComponent implements OnInit, OnDestroy {
                         this.parseTextMatches(plagiarismComparison);
                     }
                 });
+                // Cancels the request when the selection changes before the response arrives, so a late response cannot replace a newer comparison.
+                onCleanup(() => subscription.unsubscribe());
             });
         });
     }
@@ -145,7 +147,7 @@ export class PlagiarismSplitViewComponent implements OnInit, OnDestroy {
      * More specifically, swaps submissionA with submissionB and startA with startB in matches.
      * @param plagiarismComparison plagiarism comparison that will be modified in-place
      */
-    private swapSubmissions(plagiarismComparison: PlagiarismComparison) {
+    private swapSubmissions(plagiarismComparison: PlagiarismSplitViewComparison) {
         const temp = plagiarismComparison.submissionA;
         plagiarismComparison.submissionA = plagiarismComparison.submissionB;
         plagiarismComparison.submissionB = temp;
@@ -159,7 +161,7 @@ export class PlagiarismSplitViewComponent implements OnInit, OnDestroy {
         }
     }
 
-    parseTextMatches(plagComparison: PlagiarismComparison) {
+    parseTextMatches(plagComparison: PlagiarismSplitViewComparison) {
         if (plagComparison.matches) {
             const matchesA = plagComparison.matches.map((match) => new SimpleMatch(match.startA, match.length)).sort((m1, m2) => m1.start - m2.start);
             const matchesB = plagComparison.matches.map((match) => new SimpleMatch(match.startB, match.length)).sort((m1, m2) => m1.start - m2.start);
@@ -176,12 +178,15 @@ export class PlagiarismSplitViewComponent implements OnInit, OnDestroy {
     /**
      * Create a map of file names to matches elements.
      * @param matches list of objects containing the index and length of matched elements
-     * @param submission the submission to map the elements of
+     * @param submission the submission to map the elements of, undefined when the server did not send it
      */
-    mapMatchesToElements(matches: SimpleMatch[], submission: PlagiarismSubmission) {
+    mapMatchesToElements(matches: SimpleMatch[], submission: PlagiarismSubmission | undefined) {
+        const filesToMatchedElements = new Map<string, FromToElement[]>();
+        if (!submission) {
+            return filesToMatchedElements;
+        }
         // sort submission elements so that from and to indexes from matches reference correct elements
         const elements = submission.elements?.sort((a, b) => a.id - b.id);
-        const filesToMatchedElements = new Map<string, FromToElement[]>();
 
         matches.forEach((match) => {
             // skip empty jplag (whitespace) matches
@@ -203,11 +208,11 @@ export class PlagiarismSplitViewComponent implements OnInit, OnDestroy {
     }
 
     getTextSubmissionA() {
-        return this.plagiarismComparison()!.submissionA;
+        return this.plagiarismComparison()?.submissionA;
     }
 
     getTextSubmissionB() {
-        return this.plagiarismComparison()!.submissionB;
+        return this.plagiarismComparison()?.submissionB;
     }
 
     handleSplitControl(pane: string) {

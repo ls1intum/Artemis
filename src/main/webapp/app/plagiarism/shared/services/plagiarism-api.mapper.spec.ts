@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest';
 import { ExerciseType } from 'app/exercise/shared/entities/exercise/exercise.model';
 import { PlagiarismCaseExercise } from 'app/openapi/model/plagiarism-case-exercise';
 import { PlagiarismCaseOverview } from 'app/openapi/model/plagiarism-case-overview';
-import { PlagiarismComparison } from 'app/plagiarism/shared/entities/PlagiarismComparison';
 import { PlagiarismStatus } from 'app/plagiarism/shared/entities/PlagiarismStatus';
 import { PlagiarismSubmissionElement } from 'app/plagiarism/shared/entities/PlagiarismSubmissionElement';
 import { PlagiarismVerdict } from 'app/plagiarism/shared/entities/PlagiarismVerdict';
@@ -126,7 +125,7 @@ describe('Plagiarism API mapper', () => {
         expect(toPlagiarismCaseInfoMap({})).toEqual({});
     });
 
-    it('should build the comparison and element classes of the split view', () => {
+    it('should build the element classes of the split view comparison', () => {
         const comparison = toPlagiarismComparison({
             id: 1,
             similarity: 20,
@@ -134,15 +133,16 @@ describe('Plagiarism API mapper', () => {
             submissionB: { id: 2, submissionId: 12, size: 1 },
         });
 
-        expect(comparison).toBeInstanceOf(PlagiarismComparison);
-        expect(comparison?.submissionA.elements?.[0]).toBeInstanceOf(PlagiarismSubmissionElement);
-        expect(comparison?.submissionA.elements?.[0].file).toBeUndefined();
-        expect(comparison?.matches).toBeUndefined();
-        expect(comparison?.status).toBeUndefined();
+        expect(comparison.submissionA?.elements?.[0]).toBeInstanceOf(PlagiarismSubmissionElement);
+        expect(comparison.submissionA?.elements?.[0].file).toBeUndefined();
+        expect(comparison.matches).toBeUndefined();
+        expect(comparison.status).toBeUndefined();
     });
 
-    it('should return undefined for a comparison without both submissions', () => {
-        expect(toPlagiarismComparison({ id: 1, similarity: 20, submissionB: { id: 2, submissionId: 12, size: 1 } })).toBeUndefined();
-        expect(toPlagiarismComparison({ id: 1, similarity: 20 })).toBeUndefined();
+    it('should keep the sent submission of a comparison without the other one', () => {
+        const comparison = toPlagiarismComparison({ id: 1, similarity: 20, submissionB: { id: 2, submissionId: 12, size: 1 } });
+
+        expect(comparison.submissionA).toBeUndefined();
+        expect(comparison.submissionB).toEqual(expect.objectContaining({ id: 2, submissionId: 12, size: 1 }));
     });
 });

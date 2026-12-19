@@ -22,7 +22,7 @@ import {
     PlagiarismCaseVerdictResponse,
 } from 'app/plagiarism/shared/entities/PlagiarismCase';
 import { PlagiarismCaseInfo } from 'app/plagiarism/shared/entities/PlagiarismCaseInfo';
-import { PlagiarismComparison, PlagiarismComparisonSummary } from 'app/plagiarism/shared/entities/PlagiarismComparison';
+import { PlagiarismComparisonSummary, PlagiarismSplitViewComparison } from 'app/plagiarism/shared/entities/PlagiarismComparison';
 import { PlagiarismMatch } from 'app/plagiarism/shared/entities/PlagiarismMatch';
 import { PlagiarismStatus } from 'app/plagiarism/shared/entities/PlagiarismStatus';
 import { PlagiarismSubmission } from 'app/plagiarism/shared/entities/PlagiarismSubmission';
@@ -239,23 +239,17 @@ function toPlagiarismMatch(match: PlagiarismMatchDto): PlagiarismMatch {
 }
 
 /**
- * Maps the comparison of the split view to the client model.
- *
- * Returns undefined when the server sent a comparison without one of its two submissions: the split view cannot show such a comparison, and a placeholder
- * submission would be shown as if it were real.
+ * Maps the comparison of the split view to the client model. A submission the server did not send stays undefined, and the split view leaves its pane empty.
  *
  * @param comparison the comparison as sent by the server
  */
-export function toPlagiarismComparison(comparison: PlagiarismComparisonDto): PlagiarismComparison | undefined {
-    if (comparison.submissionA === undefined || comparison.submissionB === undefined) {
-        return undefined;
-    }
-    const result = new PlagiarismComparison();
-    result.id = comparison.id;
-    result.submissionA = toPlagiarismSubmission(comparison.submissionA);
-    result.submissionB = toPlagiarismSubmission(comparison.submissionB);
-    result.matches = comparison.matches?.map(toPlagiarismMatch);
-    result.similarity = comparison.similarity;
-    result.status = toOptionalPlagiarismStatus(comparison.status);
-    return result;
+export function toPlagiarismComparison(comparison: PlagiarismComparisonDto): PlagiarismSplitViewComparison {
+    return {
+        id: comparison.id,
+        submissionA: comparison.submissionA === undefined ? undefined : toPlagiarismSubmission(comparison.submissionA),
+        submissionB: comparison.submissionB === undefined ? undefined : toPlagiarismSubmission(comparison.submissionB),
+        matches: comparison.matches?.map(toPlagiarismMatch),
+        similarity: comparison.similarity,
+        status: toOptionalPlagiarismStatus(comparison.status),
+    };
 }

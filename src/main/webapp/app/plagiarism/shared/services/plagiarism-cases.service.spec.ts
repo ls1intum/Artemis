@@ -8,7 +8,7 @@ import { TextExercise } from 'app/text/shared/entities/text-exercise.model';
 import { PlagiarismStatus } from 'app/plagiarism/shared/entities/PlagiarismStatus';
 import { PlagiarismCase, PlagiarismCaseDTO, PlagiarismCaseVerdictResponse } from 'app/plagiarism/shared/entities/PlagiarismCase';
 import { PlagiarismCaseInfo } from 'app/plagiarism/shared/entities/PlagiarismCaseInfo';
-import { PlagiarismComparison } from 'app/plagiarism/shared/entities/PlagiarismComparison';
+import { PlagiarismSplitViewComparison } from 'app/plagiarism/shared/entities/PlagiarismComparison';
 import { PlagiarismVerdict } from 'app/plagiarism/shared/entities/PlagiarismVerdict';
 import { PlagiarismCaseOverview } from 'app/openapi/model/plagiarism-case-overview';
 import { PlagiarismCaseDetail } from 'app/openapi/model/plagiarism-case-detail';
@@ -213,35 +213,30 @@ describe('Plagiarism Cases Service', () => {
             similarity: 50,
             status: 'DENIED',
         };
-        let result: PlagiarismComparison | undefined;
+        let result: PlagiarismSplitViewComparison | undefined;
         service.getPlagiarismComparisonForSplitView(1, 1).subscribe((plagiarismComparison) => (result = plagiarismComparison));
 
         httpMock.expectOne({ method: 'GET', url: '/api/plagiarism/courses/1/plagiarism-comparisons/1/for-split-view' }).flush(comparison);
 
-        expect(result).toBeInstanceOf(PlagiarismComparison);
         expect(result?.status).toBe(PlagiarismStatus.DENIED);
         expect(result?.similarity).toBe(50);
         expect(result?.matches).toEqual([{ startA: 0, startB: 1, length: 2 }]);
-        expect(result?.submissionA.studentLogin).toBe('Your submission');
-        expect(result?.submissionA.elements).toEqual([expect.objectContaining({ id: 5, column: 1, line: 2, length: 3, file: 'a.txt', endLine: 2, endColumn: 4 })]);
-        expect(result?.submissionB.studentLogin).toBeUndefined();
-        expect(result?.submissionB.elements).toBeUndefined();
+        expect(result?.submissionA?.studentLogin).toBe('Your submission');
+        expect(result?.submissionA?.elements).toEqual([expect.objectContaining({ id: 5, column: 1, line: 2, length: 3, file: 'a.txt', endLine: 2, endColumn: 4 })]);
+        expect(result?.submissionB?.studentLogin).toBeUndefined();
+        expect(result?.submissionB?.elements).toBeUndefined();
     });
 
-    it('should emit undefined for a comparison without one of its submissions', () => {
-        let emitted = false;
-        let result: PlagiarismComparison | undefined;
-        service.getPlagiarismComparisonForSplitView(1, 1).subscribe((plagiarismComparison) => {
-            emitted = true;
-            result = plagiarismComparison;
-        });
+    it('should keep the sent submission of a comparison without the other one', () => {
+        let result: PlagiarismSplitViewComparison | undefined;
+        service.getPlagiarismComparisonForSplitView(1, 1).subscribe((plagiarismComparison) => (result = plagiarismComparison));
 
         httpMock
             .expectOne({ method: 'GET', url: '/api/plagiarism/courses/1/plagiarism-comparisons/1/for-split-view' })
             .flush({ id: 1, similarity: 50, submissionA: { id: 1, submissionId: 11, size: 2 } });
 
-        expect(emitted).toBe(true);
-        expect(result).toBeUndefined();
+        expect(result?.submissionA).toEqual(expect.objectContaining({ id: 1, submissionId: 11, size: 2 }));
+        expect(result?.submissionB).toBeUndefined();
     });
 
     it('should PUT the status of a comparison', () => {

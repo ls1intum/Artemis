@@ -39,6 +39,18 @@ export class PlagiarismComparison {
     status?: PlagiarismStatus;
 }
 
+/**
+ * Comparison as the split view loads it. The server sends a comparison without a submission it cannot read, so either side may be missing.
+ */
+export interface PlagiarismSplitViewComparison {
+    id: number;
+    submissionA?: PlagiarismSubmission;
+    submissionB?: PlagiarismSubmission;
+    matches?: PlagiarismMatch[];
+    similarity: number;
+    status?: PlagiarismStatus;
+}
+
 export interface PlagiarismComparisonSummary {
     id: number;
     similarity: number;
