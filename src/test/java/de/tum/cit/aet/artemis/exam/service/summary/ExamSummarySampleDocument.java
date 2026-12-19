@@ -4,12 +4,14 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 
+import de.tum.cit.aet.artemis.assessment.domain.ComplaintType;
 import de.tum.cit.aet.artemis.assessment.domain.GradeType;
 import de.tum.cit.aet.artemis.exam.domain.ExamMode;
 import de.tum.cit.aet.artemis.exam.domain.ExamSummaryNotice;
 import de.tum.cit.aet.artemis.exam.domain.ExamSummaryViewProfile;
 import de.tum.cit.aet.artemis.exam.dto.summary.pdf.ExamSummaryDocumentDTO;
 import de.tum.cit.aet.artemis.exam.dto.summary.pdf.ExamSummaryDocumentDTO.AnswerOptionDTO;
+import de.tum.cit.aet.artemis.exam.dto.summary.pdf.ExamSummaryDocumentDTO.ComplaintSummaryDTO;
 import de.tum.cit.aet.artemis.exam.dto.summary.pdf.ExamSummaryDocumentDTO.DragAndDropAnswerDTO;
 import de.tum.cit.aet.artemis.exam.dto.summary.pdf.ExamSummaryDocumentDTO.DragItemDTO;
 import de.tum.cit.aet.artemis.exam.dto.summary.pdf.ExamSummaryDocumentDTO.DropLocationDTO;
@@ -68,9 +70,14 @@ final class ExamSummarySampleDocument {
 
     private static ExerciseSummaryDTO exercise(int position, String title, ExerciseType type, double max, double achieved, String problem, List<FeedbackSummaryDTO> feedback,
             Object submission) {
+        return exercise(position, title, type, max, achieved, problem, feedback, submission, null);
+    }
+
+    private static ExerciseSummaryDTO exercise(int position, String title, ExerciseType type, double max, double achieved, String problem, List<FeedbackSummaryDTO> feedback,
+            Object submission, ComplaintSummaryDTO complaint) {
         var details = (ExamSummaryDocumentDTO.SubmissionDetailsDTO) submission;
         return new ExerciseSummaryDTO(position * 10L, position, "Group " + position, title, type, DifficultyLevel.MEDIUM, max, 0.0, false, problem, achieved,
-                achieved / max * 100.0, Instant.parse("2026-12-19T09:30:00Z"), feedback, details);
+                achieved / max * 100.0, Instant.parse("2026-12-19T09:30:00Z"), feedback, details, complaint);
     }
 
     private static ExerciseSummaryDTO textExercise() {
@@ -81,7 +88,10 @@ final class ExamSummarySampleDocument {
         var feedback = List.of(new FeedbackSummaryDTO("Good example", "The roles are named correctly.", 5.0, null, true),
                 new FeedbackSummaryDTO("Missing detail", "Notification order is not discussed.", -1.0, "characters 10-20", false),
                 new FeedbackSummaryDTO(null, "General remark", null, null, null));
-        return exercise(1, "Explain the observer pattern", ExerciseType.TEXT, 10.0, 8.0, problem, feedback, new TextSubmissionDetailsDTO(answer, "ENGLISH", 140, answer.length()));
+        return exercise(1, "Explain the observer pattern", ExerciseType.TEXT, 10.0, 8.0, problem, feedback, new TextSubmissionDetailsDTO(answer, "ENGLISH", 140, answer.length()),
+                new ComplaintSummaryDTO(ComplaintType.COMPLAINT, Instant.parse("2026-12-20T08:00:00Z"),
+                        "The notification order is part of my answer, see the second sentence.\n\nPlease check again.", true,
+                        "You are right, the second sentence covers the order. The points were corrected.", Instant.parse("2026-12-21T10:30:00Z")));
     }
 
     private static ExerciseSummaryDTO programmingExercise() {

@@ -19,6 +19,7 @@ import java.util.stream.Stream;
 
 import org.junit.jupiter.api.Test;
 
+import de.tum.cit.aet.artemis.assessment.domain.ComplaintType;
 import de.tum.cit.aet.artemis.exam.domain.ExamMode;
 import de.tum.cit.aet.artemis.exam.domain.ExamSummaryNotice;
 import de.tum.cit.aet.artemis.exam.domain.ExamSummaryViewProfile;
@@ -73,6 +74,7 @@ class ExamSummaryLabelsTest {
             case "included." -> withPrefix(prefix, Arrays.stream(IncludedInOverallScore.values()).map(Enum::name));
             case "difficulty." -> withPrefix(prefix, Arrays.stream(DifficultyLevel.values()).map(Enum::name));
             case "exerciseType." -> withPrefix(prefix, Arrays.stream(ExerciseType.values()).map(ExerciseType::getValue));
+            case "complaint.title." -> withPrefix(prefix, Arrays.stream(ComplaintType.values()).map(Enum::name));
             case "notice." ->
                 Arrays.stream(ExamSummaryNotice.values()).flatMap(notice -> Stream.of("notice." + notice.name() + ".title", "notice." + notice.name() + ".text")).toList();
             default -> throw new AssertionError("The template completes the key prefix '" + prefix + "' with a value this test does not know. Add it to expand().");

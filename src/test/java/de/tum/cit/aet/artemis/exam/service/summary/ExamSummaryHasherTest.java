@@ -10,10 +10,12 @@ import org.junit.jupiter.api.Test;
 
 import tools.jackson.databind.json.JsonMapper;
 
+import de.tum.cit.aet.artemis.assessment.domain.ComplaintType;
 import de.tum.cit.aet.artemis.exam.domain.ExamMode;
 import de.tum.cit.aet.artemis.exam.domain.ExamSummaryNotice;
 import de.tum.cit.aet.artemis.exam.domain.ExamSummaryViewProfile;
 import de.tum.cit.aet.artemis.exam.dto.summary.pdf.ExamSummaryDocumentDTO;
+import de.tum.cit.aet.artemis.exam.dto.summary.pdf.ExamSummaryDocumentDTO.ComplaintSummaryDTO;
 import de.tum.cit.aet.artemis.exam.dto.summary.pdf.ExamSummaryDocumentDTO.ExamInfoDTO;
 import de.tum.cit.aet.artemis.exam.dto.summary.pdf.ExamSummaryDocumentDTO.ExerciseSummaryDTO;
 import de.tum.cit.aet.artemis.exam.dto.summary.pdf.ExamSummaryDocumentDTO.FeedbackSummaryDTO;
@@ -39,7 +41,7 @@ class ExamSummaryHasherTest {
         var student = new StudentInfoDTO(3L, "Ada Lovelace", "ada", "01234567", false, true, 7200, Instant.parse("2026-12-01T08:01:00Z"), Instant.parse("2026-12-01T09:59:00Z"));
         var feedback = new FeedbackSummaryDTO("Clarity", "Well explained", 2.0, null, true);
         var exercise = new ExerciseSummaryDTO(4L, 1, "Group A", "Essay", ExerciseType.TEXT, null, 10.0, 0.0, false, "Write an essay", 8.0, 80.0,
-                Instant.parse("2026-12-10T12:00:00Z"), List.of(feedback), new TextSubmissionDetailsDTO("Some text", "ENGLISH", 2, 9));
+                Instant.parse("2026-12-10T12:00:00Z"), List.of(feedback), new TextSubmissionDetailsDTO("Some text", "ENGLISH", 2, 9), null);
         return new ExamSummaryDocumentDTO(meta, exam, student, List.of(ExamSummaryNotice.INSTRUCTOR_COPY), null, List.of(exercise));
     }
 
@@ -82,7 +84,7 @@ class ExamSummaryHasherTest {
         String changed = hashOf(doc -> withExercise(doc,
                 exercise -> new ExerciseSummaryDTO(exercise.exerciseId(), exercise.position(), exercise.groupTitle(), exercise.title(), exercise.type(), exercise.difficulty(),
                         exercise.maxPoints(), exercise.bonusPoints(), exercise.notSubmitted(), exercise.problemStatement(), 9.0, 90.0, exercise.resultCompletedAt(),
-                        exercise.feedback(), exercise.submission())));
+                        exercise.feedback(), exercise.submission(), exercise.complaint())));
 
         assertThat(changed).isNotEqualTo(original);
     }
@@ -94,7 +96,21 @@ class ExamSummaryHasherTest {
         String changed = hashOf(doc -> withExercise(doc,
                 exercise -> new ExerciseSummaryDTO(exercise.exerciseId(), exercise.position(), exercise.groupTitle(), exercise.title(), exercise.type(), exercise.difficulty(),
                         exercise.maxPoints(), exercise.bonusPoints(), exercise.notSubmitted(), exercise.problemStatement(), exercise.achievedPoints(), exercise.percentage(),
-                        exercise.resultCompletedAt(), List.of(new FeedbackSummaryDTO("Clarity", "Poorly explained", 2.0, null, true)), exercise.submission())));
+                        exercise.resultCompletedAt(), List.of(new FeedbackSummaryDTO("Clarity", "Poorly explained", 2.0, null, true)), exercise.submission(),
+                        exercise.complaint())));
+
+        assertThat(changed).isNotEqualTo(original);
+    }
+
+    @Test
+    void contentHash_aComplaintResponse_changesHash() {
+        String original = hasher.contentHash(document());
+
+        String changed = hashOf(doc -> withExercise(doc,
+                exercise -> new ExerciseSummaryDTO(exercise.exerciseId(), exercise.position(), exercise.groupTitle(), exercise.title(), exercise.type(), exercise.difficulty(),
+                        exercise.maxPoints(), exercise.bonusPoints(), exercise.notSubmitted(), exercise.problemStatement(), exercise.achievedPoints(), exercise.percentage(),
+                        exercise.resultCompletedAt(), exercise.feedback(), exercise.submission(), new ComplaintSummaryDTO(ComplaintType.COMPLAINT,
+                                Instant.parse("2026-12-11T09:00:00Z"), "Please check task 2", true, "Accepted", Instant.parse("2026-12-12T09:00:00Z")))));
 
         assertThat(changed).isNotEqualTo(original);
     }
@@ -106,7 +122,7 @@ class ExamSummaryHasherTest {
         String changed = hashOf(doc -> withExercise(doc,
                 exercise -> new ExerciseSummaryDTO(exercise.exerciseId(), exercise.position(), exercise.groupTitle(), exercise.title(), exercise.type(), exercise.difficulty(),
                         exercise.maxPoints(), exercise.bonusPoints(), exercise.notSubmitted(), exercise.problemStatement(), exercise.achievedPoints(), exercise.percentage(),
-                        exercise.resultCompletedAt(), exercise.feedback(), new TextSubmissionDetailsDTO("Some other text", "ENGLISH", 3, 15))));
+                        exercise.resultCompletedAt(), exercise.feedback(), new TextSubmissionDetailsDTO("Some other text", "ENGLISH", 3, 15), exercise.complaint())));
 
         assertThat(changed).isNotEqualTo(original);
     }

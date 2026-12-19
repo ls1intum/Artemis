@@ -13,7 +13,12 @@ import org.springframework.http.HttpStatus;
 import org.springframework.security.test.context.support.WithMockUser;
 
 import de.tum.cit.aet.artemis.account.domain.User;
+import de.tum.cit.aet.artemis.assessment.domain.Complaint;
+import de.tum.cit.aet.artemis.assessment.domain.ComplaintType;
 import de.tum.cit.aet.artemis.assessment.domain.Result;
+import de.tum.cit.aet.artemis.assessment.repository.ComplaintRepository;
+import de.tum.cit.aet.artemis.assessment.test_repository.ResultTestRepository;
+import de.tum.cit.aet.artemis.assessment.util.ComplaintUtilService;
 import de.tum.cit.aet.artemis.core.domain.Language;
 import de.tum.cit.aet.artemis.exam.domain.Exam;
 import de.tum.cit.aet.artemis.exam.domain.ExamSummaryNotice;
@@ -65,6 +70,15 @@ class ExamSummaryDocumentServiceIntegrationTest extends AbstractSpringIntegratio
 
     @Autowired
     private ParticipationUtilService participationUtilService;
+
+    @Autowired
+    private ComplaintUtilService complaintUtilService;
+
+    @Autowired
+    private ResultTestRepository resultTestRepository;
+
+    @Autowired
+    private ComplaintRepository complaintRepository;
 
     private User student;
 
@@ -150,6 +164,49 @@ class ExamSummaryDocumentServiceIntegrationTest extends AbstractSpringIntegratio
         assertThat(exercise.feedback()).hasSize(1);
         assertThat(exercise.feedback().getFirst().credits()).isEqualTo(2.0);
         assertThat(exercise.submission()).isEqualTo(new TextSubmissionDetailsDTO(SUBMISSION_TEXT, "ENGLISH", 2, SUBMISSION_TEXT.length()));
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
+    void assemble_anAnsweredComplaint_containsTheComplaintAndTheResponse() {
+        StudentExam studentExam = createSubmittedStudentExamWithAssessedText();
+        Result result = resultTestRepository.findDistinctBySubmissionId(textSubmissionId).orElseThrow();
+        complaintUtilService.generateComplaintAndResponses(TEST_PREFIX, 0, 1, 1, false, result, instructor);
+
+        var complaint = assemble(studentExam, ExamSummaryViewProfile.STUDENT).exercises().getFirst().complaint();
+
+        assertThat(complaint).isNotNull();
+        assertThat(complaint.type()).isEqualTo(ComplaintType.MORE_FEEDBACK);
+        assertThat(complaint.accepted()).isTrue();
+        assertThat(complaint.responseText()).isEqualTo("SomeMoreFeedback");
+        assertThat(complaint.respondedAt()).isNotNull();
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
+    void assemble_aComplaintWithoutResponse_isPendingAndTheDocumentChanges() {
+        StudentExam studentExam = createSubmittedStudentExamWithAssessedText();
+        String before = assembler.contentHash(assemble(studentExam, ExamSummaryViewProfile.STUDENT));
+        Result result = resultTestRepository.findDistinctBySubmissionId(textSubmissionId).orElseThrow();
+        complaintRepository.save(new Complaint().result(result).complaintType(ComplaintType.COMPLAINT).complaintText("Please check again"));
+
+        var document = assemble(studentExam, ExamSummaryViewProfile.STUDENT);
+
+        var complaint = document.exercises().getFirst().complaint();
+        assertThat(complaint).isNotNull();
+        assertThat(complaint.type()).isEqualTo(ComplaintType.COMPLAINT);
+        assertThat(complaint.text()).isEqualTo("Please check again");
+        assertThat(complaint.accepted()).isNull();
+        assertThat(complaint.responseText()).isNull();
+        assertThat(assembler.contentHash(document)).isNotEqualTo(before);
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
+    void assemble_withoutComplaint_hasNone() {
+        StudentExam studentExam = createSubmittedStudentExamWithAssessedText();
+
+        assertThat(assemble(studentExam, ExamSummaryViewProfile.STUDENT).exercises().getFirst().complaint()).isNull();
     }
 
     @Test

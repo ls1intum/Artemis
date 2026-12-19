@@ -18,10 +18,13 @@ import org.springframework.stereotype.Service;
 import tools.jackson.databind.json.JsonMapper;
 
 import de.tum.cit.aet.artemis.account.domain.User;
+import de.tum.cit.aet.artemis.assessment.domain.Complaint;
+import de.tum.cit.aet.artemis.assessment.domain.ComplaintResponse;
 import de.tum.cit.aet.artemis.assessment.domain.Feedback;
 import de.tum.cit.aet.artemis.assessment.domain.GradeStep;
 import de.tum.cit.aet.artemis.assessment.domain.GradingScale;
 import de.tum.cit.aet.artemis.assessment.domain.Result;
+import de.tum.cit.aet.artemis.assessment.repository.ComplaintRepository;
 import de.tum.cit.aet.artemis.assessment.repository.GradingScaleRepository;
 import de.tum.cit.aet.artemis.assessment.repository.ResultRepository;
 import de.tum.cit.aet.artemis.assessment.service.ResultService;
@@ -34,6 +37,7 @@ import de.tum.cit.aet.artemis.exam.domain.ExamSummaryViewProfile;
 import de.tum.cit.aet.artemis.exam.domain.StudentExam;
 import de.tum.cit.aet.artemis.exam.dto.StudentExamWithGradeDTO;
 import de.tum.cit.aet.artemis.exam.dto.summary.pdf.ExamSummaryDocumentDTO;
+import de.tum.cit.aet.artemis.exam.dto.summary.pdf.ExamSummaryDocumentDTO.ComplaintSummaryDTO;
 import de.tum.cit.aet.artemis.exam.dto.summary.pdf.ExamSummaryDocumentDTO.ExamInfoDTO;
 import de.tum.cit.aet.artemis.exam.dto.summary.pdf.ExamSummaryDocumentDTO.ExerciseRowDTO;
 import de.tum.cit.aet.artemis.exam.dto.summary.pdf.ExamSummaryDocumentDTO.ExerciseSummaryDTO;
@@ -78,14 +82,17 @@ public class ExamSummaryDocumentService {
 
     private final ResultService resultService;
 
+    private final ComplaintRepository complaintRepository;
+
     private final ExamSummaryHasher hasher;
 
     public ExamSummaryDocumentService(ExamService examService, GradingScaleRepository gradingScaleRepository, ResultRepository resultRepository, ResultService resultService,
-            JsonMapper jsonMapper) {
+            ComplaintRepository complaintRepository, JsonMapper jsonMapper) {
         this.examService = examService;
         this.gradingScaleRepository = gradingScaleRepository;
         this.resultRepository = resultRepository;
         this.resultService = resultService;
+        this.complaintRepository = complaintRepository;
         this.hasher = new ExamSummaryHasher(jsonMapper);
     }
 
@@ -211,6 +218,7 @@ public class ExamSummaryDocumentService {
         Instant completedAt = null;
         Result visibleResult = null;
         List<FeedbackSummaryDTO> feedback = List.of();
+        ComplaintSummaryDTO complaint = null;
         if (resultsVisible && grades != null) {
             achievedPoints = grades.achievedPointsPerExercise() == null ? null : grades.achievedPointsPerExercise().get(exercise.getId());
             percentage = percentage(achievedPoints, exercise.getMaxPoints(), course);
@@ -219,12 +227,28 @@ public class ExamSummaryDocumentService {
             if (visibleResult != null) {
                 completedAt = toInstant(visibleResult.getCompletionDate());
                 feedback = loadVisibleFeedback(visibleResult);
+                complaint = loadComplaint(submission);
             }
         }
         SubmissionDetailsDTO details = notSubmitted ? null : ExamSummarySubmissionDetailsBuilder.build(exercise, participation, submission, visibleResult, resultsVisible);
         return new ExerciseSummaryDTO(exercise.getId(), position, exercise.getExerciseGroup() == null ? null : exercise.getExerciseGroup().getTitle(), exercise.getTitle(),
                 exercise.getExerciseType(), exercise.getDifficulty(), exercise.getMaxPoints(), exercise.getBonusPoints(), notSubmitted, exercise.getProblemStatement(),
-                achievedPoints, percentage, completedAt, feedback, details);
+                achievedPoints, percentage, completedAt, feedback, details, complaint);
+    }
+
+    /**
+     * The complaint of the submission as the {@code complaints?submissionId=} endpoint delivers it to the student: the response is part of it only once it is answered, and the
+     * assessor and the reviewer are not. A complaint exists only after the review period has started, and quizzes have none, so there is no further check.
+     */
+    @Nullable
+    private ComplaintSummaryDTO loadComplaint(Submission submission) {
+        return complaintRepository.findWithEagerComplaintResponseByResultSubmissionId(submission.getId()).map(ExamSummaryDocumentService::toComplaintSummary).orElse(null);
+    }
+
+    private static ComplaintSummaryDTO toComplaintSummary(Complaint complaint) {
+        ComplaintResponse response = complaint.isAccepted() == null ? null : complaint.getComplaintResponse();
+        return new ComplaintSummaryDTO(complaint.getComplaintType(), toInstant(complaint.getSubmittedTime()), complaint.getComplaintText(), complaint.isAccepted(),
+                response == null ? null : response.getResponseText(), response == null ? null : toInstant(response.getSubmittedTime()));
     }
 
     /** The feedback of the result as the {@code results/{id}/details} endpoint delivers it: reloaded with its feedback items and filtered for the current user. */

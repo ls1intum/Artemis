@@ -9,6 +9,7 @@ import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonSubTypes;
 import com.fasterxml.jackson.annotation.JsonTypeInfo;
 
+import de.tum.cit.aet.artemis.assessment.domain.ComplaintType;
 import de.tum.cit.aet.artemis.assessment.domain.GradeType;
 import de.tum.cit.aet.artemis.assessment.dto.BonusResultDTO;
 import de.tum.cit.aet.artemis.exam.domain.ExamMode;
@@ -154,11 +155,28 @@ public record ExamSummaryDocumentDTO(MetaDTO meta, ExamInfoDTO exam, StudentInfo
      * @param resultCompletedAt when the visible result was completed, null if results are not visible
      * @param feedback          the visible feedback
      * @param submission        the type specific content of the submission, null if there is none
+     * @param complaint         the complaint or request for more feedback about the visible result with its response, null if there is none
      */
     @JsonInclude(JsonInclude.Include.NON_EMPTY)
     public record ExerciseSummaryDTO(long exerciseId, int position, @Nullable String groupTitle, String title, ExerciseType type, @Nullable DifficultyLevel difficulty,
             @Nullable Double maxPoints, @Nullable Double bonusPoints, boolean notSubmitted, @Nullable String problemStatement, @Nullable Double achievedPoints,
-            @Nullable Double percentage, @Nullable Instant resultCompletedAt, List<FeedbackSummaryDTO> feedback, @Nullable SubmissionDetailsDTO submission) {
+            @Nullable Double percentage, @Nullable Instant resultCompletedAt, List<FeedbackSummaryDTO> feedback, @Nullable SubmissionDetailsDTO submission,
+            @Nullable ComplaintSummaryDTO complaint) {
+    }
+
+    /**
+     * A complaint about a result or a request for more feedback, as the student sees it. Who handled it is not part of it, the assessor and the reviewer stay anonymous.
+     *
+     * @param type         whether it is a complaint or a request for more feedback
+     * @param submittedAt  when the student submitted it
+     * @param text         what the student wrote
+     * @param accepted     whether it was accepted, null as long as it is not answered
+     * @param responseText the response, null as long as it is not answered
+     * @param respondedAt  when the response was submitted, null as long as it is not answered
+     */
+    @JsonInclude(JsonInclude.Include.NON_EMPTY)
+    public record ComplaintSummaryDTO(ComplaintType type, @Nullable Instant submittedAt, @Nullable String text, @Nullable Boolean accepted, @Nullable String responseText,
+            @Nullable Instant respondedAt) {
     }
 
     /**

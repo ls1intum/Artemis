@@ -322,6 +322,25 @@
   ]
 }
 
+/// A complaint or a request for more feedback of the student and the answer to it.
+#let complaint-block(c) = {
+  if c == none { return }
+  heading(level: 2)[#t("complaint.title." + c.type)]
+  block(width: 100%, inset: (left: 8pt, y: 3pt), stroke: (left: 2pt + line-color), above: 6pt, below: 0pt)[
+    #text(fill: muted, size: 8.5pt)[#t("complaint.submitted") #when(get(c, "submittedAt"))]
+    #if get(c, "text") != none { answer-text(c.text) }
+  ]
+  if get(c, "accepted") == none {
+    text(fill: muted)[#t("complaint.pending")]
+  } else {
+    block(width: 100%, inset: (left: 8pt, y: 3pt), stroke: (left: 2pt + (if c.accepted { ok-color } else { bad-color })), above: 6pt, below: 0pt)[
+      #strong(t("complaint.response")) #h(6pt) #text(fill: muted)[#if c.accepted { t("complaint.accepted") } else { t("complaint.rejected") }]
+      #if get(c, "respondedAt") != none [ #h(6pt) #text(fill: muted, size: 8.5pt)[#when(c.respondedAt)]]
+      #if get(c, "responseText") != none { answer-text(c.responseText) }
+    ]
+  }
+}
+
 #let option-state(selected, correct) = {
   if correct == none { if selected { t("quiz.selected") } else { "" } }
   else if selected and correct { text(fill: ok-color)[#t("quiz.selectedCorrect")] }
@@ -454,4 +473,5 @@
   }
 
   feedback-list(get(ex, "feedback", default: ()))
+  complaint-block(get(ex, "complaint"))
 }
