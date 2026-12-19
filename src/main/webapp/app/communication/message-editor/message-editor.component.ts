@@ -52,6 +52,9 @@ type FormatTag = 'strong' | 'em' | 'ins' | 's' | 'code';
 /** A button of the toolbar line. The ones that do not fit the line are shown in the bar of further options instead. */
 type ToolbarItem = { id: string; kind: 'format'; tag: FormatTag; icon: IconDefinition; label: string } | { id: string; kind: 'link' | 'mention' | 'reference' };
 
+/** The width in pixels that the button to remove a selected reference needs at most, used to keep it inside the editor area. */
+const REMOVE_BUTTON_WIDTH = 96;
+
 @Component({
     selector: 'jhi-message-editor',
     templateUrl: './message-editor.component.html',
@@ -68,7 +71,7 @@ type ToolbarItem = { id: string; kind: 'format'; tag: FormatTag; icon: IconDefin
     ],
     providers: [MessageEditorSuggestions],
     encapsulation: ViewEncapsulation.None,
-    host: { '(keydown)': 'toolbarKeydown($event)', '(document:selectionchange)': 'updateSelectionState()', '(window:resize)': 'dismissSuggestions()' },
+    host: { '(keydown)': 'toolbarKeydown($event)', '(document:selectionchange)': 'updateSelectionState()', '(window:resize)': 'windowResized()' },
     changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class MessageEditorComponent {
@@ -93,6 +96,7 @@ export class MessageEditorComponent {
     /** Reports pending attachment work so the parent form can block submission. */
     readonly uploadingChange = output<boolean>();
     private readonly editable = viewChild<ElementRef<HTMLElement>>('editable');
+    private readonly editorArea = viewChild<ElementRef<HTMLElement>>('editorArea');
     private readonly toolbar = viewChild('toolbar', { read: ElementRef<HTMLElement> });
     private readonly advancedBar = viewChild('advancedBar', { read: ElementRef<HTMLElement> });
     private readonly toolbarRow = viewChild('toolbarRow', { read: ElementRef<HTMLElement> });
@@ -117,6 +121,8 @@ export class MessageEditorComponent {
     protected readonly linkComposing = signal(false);
     readonly activeFormatting = signal<string[]>([]);
     readonly linkAllowed = signal(true);
+    /** Where the button that removes the selected reference floats, relative to the editor area; undefined while no reference is selected. */
+    protected readonly removeButtonPosition = signal<{ top: number; left: number } | undefined>(undefined);
     protected readonly completionOrigin = signal({ x: 0, y: 0, width: 0, height: 0 });
 
     private readonly toolbarDisclosure = signal<'collapsed' | 'selection' | 'manual'>('collapsed');
@@ -198,6 +204,7 @@ export class MessageEditorComponent {
             if (element && (event.target === element.ownerDocument || (event.target instanceof Element && event.target.contains(element)))) {
                 this.dismissSuggestions();
                 this.placeBar();
+                this.updateRemoveButton();
             }
         };
         // A viewport-point origin cannot follow ancestor scrolling, and neither can the place of an open bar above the toolbar. Scrolling the popup itself must remain possible.
@@ -220,6 +227,7 @@ export class MessageEditorComponent {
                     this.empty.set(this.editor?.isBlank(value) ?? value === '');
                     this.contentChange.emit(value);
                     this.refreshFormatState();
+                    this.updateRemoveButton();
                 });
                 if (changedContext || content !== this.lastValue) {
                     this.editor.load(content);
@@ -608,6 +616,54 @@ export class MessageEditorComponent {
 
     protected clearItemHighlight(): void {
         this.editor?.clearItemHighlight();
+        this.removeButtonPosition.set(undefined);
+    }
+
+    protected editorBlurred(): void {
+        this.dismissSuggestions();
+        this.removeButtonPosition.set(undefined);
+    }
+
+    protected editorScrolled(): void {
+        this.dismissSuggestions();
+        this.updateRemoveButton();
+    }
+
+    protected windowResized(): void {
+        this.dismissSuggestions();
+        this.updateRemoveButton();
+    }
+
+    /** Removes the selected reference as one undoable edit, as Backspace would, and returns focus to the editor. */
+    protected removeSelectedReference(): void {
+        this.dismissSuggestions();
+        this.editor?.deleteItem(true);
+        this.removeButtonPosition.set(undefined);
+        this.focus();
+    }
+
+    /**
+     * Shows the button that removes the selected reference below it while the editor has the focus and the reference is visible in the scrolled editor.
+     * The position is relative to the editor area, so the button is no child of the editable DOM and never becomes part of the message.
+     */
+    private updateRemoveButton(): void {
+        const element = this.editable()?.nativeElement;
+        const area = this.editorArea()?.nativeElement;
+        const selected = element?.querySelector('[data-message-selected]');
+        if (!element || !area || !selected || element.ownerDocument.activeElement !== element) {
+            this.removeButtonPosition.set(undefined);
+            return;
+        }
+        const token = selected.getBoundingClientRect();
+        const editor = element.getBoundingClientRect();
+        if (token.bottom < editor.top || token.top > editor.bottom) {
+            this.removeButtonPosition.set(undefined);
+            return;
+        }
+        const origin = area.getBoundingClientRect();
+        // keep the button inside the editor area on both sides, so that a reference at the right edge does not push it out of the composer
+        const left = Math.min(Math.max(token.left - origin.left, 0), Math.max(origin.width - REMOVE_BUTTON_WIDTH, 0));
+        this.removeButtonPosition.set({ top: Math.min(token.bottom, editor.bottom) - origin.top + 4, left });
     }
 
     protected clicked(event: MouseEvent): void {
@@ -615,6 +671,11 @@ export class MessageEditorComponent {
         if (link instanceof HTMLAnchorElement) {
             event.preventDefault();
             this.openLink(link);
+        } else if (this.editor?.selectReference(event.target)) {
+            // A click on an attached image or mention selects it as a whole; Backspace or Delete then removes it.
+            this.dismissSuggestions();
+            this.focus();
+            this.updateRemoveButton();
         }
     }
 
@@ -711,7 +772,9 @@ export class MessageEditorComponent {
                 }
             }
             this.refreshFormatState();
+            this.updateRemoveButton();
         } else {
+            this.removeButtonPosition.set(undefined);
             const activeElement = element?.ownerDocument.activeElement;
             const focusedControl = activeElement !== element && this.host.nativeElement.contains(activeElement ?? null);
             // Picker overlays live outside the composer host; moving focus to their inputs must retain the editing selection.

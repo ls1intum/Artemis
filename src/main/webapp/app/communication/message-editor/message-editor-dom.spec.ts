@@ -340,6 +340,33 @@ describe('Message editor editing transactions', () => {
         expect(changed).toHaveBeenLastCalledWith('Hello [user]Anna(anna)[/user]');
     });
 
+    describe('removing an attached image', () => {
+        const image = '![grafik.png](/api/core/files/conversation/1/grafik.png)';
+
+        it.each([
+            ['trailing after text', `Hello ${image}`, 'Hello'],
+            ['alone in the message', image, ''],
+            ['leading before text', `${image} tail`, 'tail'],
+        ])('selects a clicked image that is %s and removes it with a single deletion', (_position, message, expected) => {
+            editor.load(message);
+            expect(editor.selectReference(root.querySelector('img'))).toBe(true);
+            expect(root.querySelector('[data-message-selected]')?.getAttribute('data-reference-type')).toBe('image');
+            expect(changed).not.toHaveBeenCalledWith(expected);
+            expect(editor.deleteItem(true)).toBe(true);
+            expect(root.querySelector('[data-message-reference]')).toBeNull();
+            expect(changed).toHaveBeenLastCalledWith(expected);
+            editor.undo();
+            expect(changed).toHaveBeenLastCalledWith(message);
+        });
+
+        it('ignores a click outside of any reference', () => {
+            editor.load(`Hello ${image}`);
+            expect(editor.selectReference(root.querySelector('p'))).toBe(false);
+            expect(editor.selectReference(document.body)).toBe(false);
+            expect(root.querySelector('[data-message-selected]')).toBeNull();
+        });
+    });
+
     it('supports forward deletion and whole-link selection', () => {
         editor.load('[Guide](https://example.org) after');
         select(root.querySelector('p')!, 0);

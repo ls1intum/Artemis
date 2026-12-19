@@ -752,6 +752,22 @@ export class MessageEditorDom {
         return true;
     }
 
+    /**
+     * Selects the whole reference (mention, image, post link) under a pointer click, so that one Backspace or Delete removes it.
+     * Browsers do not place a caret inside or next to a non-editable token reliably (Firefox does not at all), and otherwise
+     * a token with no editable position next to it, such as a trailing image, cannot be reached from the keyboard.
+     */
+    selectReference(target: EventTarget | null): boolean {
+        const reference = target instanceof Element ? target.closest('[data-message-reference]') : null;
+        if (!reference || !this.element.contains(reference)) {
+            return false;
+        }
+        const range = this.element.ownerDocument.createRange();
+        range.selectNode(reference);
+        this.select(range);
+        return true;
+    }
+
     private adjacent(container: Node, offset: number, backward: boolean): Node | undefined {
         let node: Node | undefined;
         if (container.nodeType === Node.TEXT_NODE) {

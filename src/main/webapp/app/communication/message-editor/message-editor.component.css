@@ -245,3 +245,10 @@ jhi-message-editor .message-editor-divider button[aria-pressed='true'] {
     background: color-mix(in srgb, var(--primary) 15%, var(--artemis-control-background));
     color: var(--artemis-control-color);
 }
+
+/* The button to remove a selected reference follows the look of the other floating controls of the editor. */
+jhi-message-editor .message-editor-remove-button {
+    border: 1px solid var(--border-color);
+    background: var(--popover-bg);
+    color: var(--body-color);
+}

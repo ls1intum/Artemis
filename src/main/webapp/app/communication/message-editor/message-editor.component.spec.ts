@@ -209,6 +209,97 @@ describe('Formatted message composer', () => {
         expect(Array.from(editable.querySelectorAll('li'), (item) => item.textContent)).toEqual(['second']);
     });
 
+    it('selects a clicked attached image so that a single Backspace removes it', () => {
+        const emitted = vi.fn();
+        component.contentChange.subscribe(emitted);
+        fixture.componentRef.setInput('content', 'Hello ![grafik.png](/api/core/files/conversation/1/grafik.png)');
+        fixture.detectChanges();
+        editable.querySelector('img')!.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+        expect(editable.querySelector('[data-message-selected]')?.getAttribute('data-reference-type')).toBe('image');
+        const backspace = new KeyboardEvent('keydown', { key: 'Backspace', bubbles: true, cancelable: true });
+        editable.dispatchEvent(backspace);
+        expect(backspace.defaultPrevented).toBe(true);
+        expect(editable.querySelector('[data-message-reference]')).toBeNull();
+        expect(emitted).toHaveBeenLastCalledWith('Hello');
+    });
+
+    describe('button that removes a selected reference', () => {
+        const image = '![grafik.png](/api/core/files/conversation/1/grafik.png)';
+        const removeButton = () => fixture.nativeElement.querySelector('[data-testid="message-remove-reference"]') as HTMLButtonElement | null;
+
+        function clickImage() {
+            editable.querySelector('img')!.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+            fixture.detectChanges();
+        }
+
+        beforeEach(() => {
+            fixture.componentRef.setInput('content', `Hello ${image}`);
+            fixture.detectChanges();
+        });
+
+        it('is absent until a reference is selected', () => {
+            expect(removeButton()).toBeNull();
+        });
+
+        it('appears next to a clicked image without becoming part of the message', () => {
+            const emitted = vi.fn();
+            component.contentChange.subscribe(emitted);
+            clickImage();
+            const button = removeButton();
+            expect(button).not.toBeNull();
+            expect(button!.getAttribute('aria-label')).toBeTruthy();
+            expect(editable.contains(button)).toBe(false);
+            expect(editable.querySelector('button')).toBeNull();
+            expect(emitted).not.toHaveBeenCalled();
+        });
+
+        it('disappears when the editor loses the focus', () => {
+            clickImage();
+            expect(removeButton()).not.toBeNull();
+            editable.dispatchEvent(new FocusEvent('blur'));
+            fixture.detectChanges();
+            expect(removeButton()).toBeNull();
+        });
+
+        it('disappears when the pointer moves the caret elsewhere', () => {
+            clickImage();
+            editable.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
+            fixture.detectChanges();
+            expect(removeButton()).toBeNull();
+        });
+
+        it('keeps the focus in the editor when pressed, so that the selection survives', () => {
+            clickImage();
+            const mousedown = new MouseEvent('mousedown', { bubbles: true, cancelable: true });
+            removeButton()!.dispatchEvent(mousedown);
+            expect(mousedown.defaultPrevented).toBe(true);
+        });
+
+        it('removes the reference from the message, hides itself and refocuses the editor', () => {
+            const emitted = vi.fn();
+            component.contentChange.subscribe(emitted);
+            clickImage();
+            removeButton()!.click();
+            fixture.detectChanges();
+            expect(editable.querySelector('[data-message-reference]')).toBeNull();
+            expect(emitted).toHaveBeenLastCalledWith('Hello');
+            expect(removeButton()).toBeNull();
+            expect(document.activeElement).toBe(editable);
+        });
+
+        it('lets undo bring the removed reference back', () => {
+            const emitted = vi.fn();
+            component.contentChange.subscribe(emitted);
+            clickImage();
+            removeButton()!.click();
+            const undo = new KeyboardEvent('keydown', { key: 'z', ctrlKey: true, bubbles: true, cancelable: true });
+            editable.dispatchEvent(undo);
+            fixture.detectChanges();
+            expect(editable.querySelector('[data-message-reference]')).not.toBeNull();
+            expect(emitted).toHaveBeenLastCalledWith(`Hello ${image}`);
+        });
+    });
+
     it.each(['-', '*', '+', '1.', '1)'])('turns a typed leading %s and space into a list before sending', (marker) => {
         fixture.componentRef.setInput('content', marker.replace(/[-*+.)]/g, '\\$&'));
         fixture.detectChanges();
