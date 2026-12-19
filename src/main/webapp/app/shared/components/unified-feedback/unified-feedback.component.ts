@@ -235,11 +235,14 @@ export class UnifiedFeedbackComponent {
 
     /**
      * Signed, compact points label for the read-only pill, e.g. `+10`, `-5`, `0` (no "Point(s)" word).
-     * Assessment cards show the exact credits the tutor gives, which may have more digits than the course rounds scores to.
+     * Assessment cards show the exact credits the tutor gives, which may have more digits than the course rounds scores to, and at least the digits that the course keeps for typed credits.
      */
     readonly pointsLabel = computed(() => {
         const points = this.effectivePoints();
-        const formatted = this.localeConversionService.toLocaleString(points, this.assessmentLayout() ? POINTS_MAX_FRACTION_DIGITS : this.scoreAccuracy());
+        const formatted = this.localeConversionService.toLocaleString(
+            points,
+            this.assessmentLayout() ? Math.max(POINTS_MAX_FRACTION_DIGITS, this.scoreAccuracy() ?? 1) : this.scoreAccuracy(),
+        );
         return points > 0 ? `+${formatted}` : formatted;
     });
 

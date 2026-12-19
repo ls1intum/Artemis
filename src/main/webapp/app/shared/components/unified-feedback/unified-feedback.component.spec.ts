@@ -457,6 +457,18 @@ describe('UnifiedFeedbackComponent', () => {
         expect(component.inferredAlertClass()).toBe('unified-feedback--success');
     });
 
+    it.each([
+        [1, 0.4, /^\+0[.,]4$/],
+        [4, 0.0004, /^\+0[.,]0004$/],
+        [5, 0.00004, /^\+0[.,]00004$/],
+    ])('shows the credits that the course keeps in the assessment pill (accuracy %s)', (scoreAccuracy, points, expected) => {
+        fixture.componentRef.setInput('assessmentLayout', true);
+        fixture.componentRef.setInput('scoreAccuracy', scoreAccuracy);
+        fixture.componentRef.setInput('points', points);
+        fixture.detectChanges();
+        expect(component.pointsLabel()).toMatch(expected);
+    });
+
     /** An editable card that shows an accepted suggestion, as the assessment page renders it. */
     async function renderAcceptedSuggestion(): Promise<void> {
         fixture.componentRef.setInput('assessmentLayout', true);
