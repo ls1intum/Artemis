@@ -807,6 +807,13 @@ export class CourseUpdateComponent implements OnInit {
      * @param error The error for providing feedback
      */
     private onSaveError(error: HttpErrorResponse) {
+        if (error.error?.errorKey === 'timeZoneCannotBeRemoved') {
+            // The server skips its own alert for this error, and its title is English only: another instructor set the time zone after this form was loaded
+            this.alertService.addAlert({ type: AlertType.DANGER, translationKey: 'error.timeZoneCannotBeRemoved' });
+            this.isSaving.set(false);
+            window.scrollTo(0, 0);
+            return;
+        }
         const errorMessage = error.error ? error.error.title : error.headers?.get('x-artemisapp-alert');
         if (errorMessage) {
             this.alertService.addAlert({

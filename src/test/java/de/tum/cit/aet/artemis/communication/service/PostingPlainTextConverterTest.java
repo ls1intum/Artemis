@@ -46,9 +46,43 @@ class PostingPlainTextConverterTest {
     }
 
     @Test
+    void referenceLabelIsNotParsedAsMarkdown() {
+        assertThat(PostingPlainTextConverter.toPlainText("[lecture]**Intro**(7)[/lecture] and [user]_name_(login)[/user]")).isEqualTo("**Intro** and @_name_");
+    }
+
+    @Test
+    void referenceInCodeStaysLiteral() {
+        assertThat(PostingPlainTextConverter.toPlainText("`[user]Anna(anna)[/user]`")).isEqualTo("[user]Anna(anna)[/user]");
+        assertThat(PostingPlainTextConverter.toPlainText("```\n[user]Anna(anna)[/user]\n```")).isEqualTo("[user]Anna(anna)[/user]");
+        assertThat(PostingPlainTextConverter.toPlainText("    [channel]news(3)[/channel]")).isEqualTo("[channel]news(3)[/channel]");
+    }
+
+    @Test
+    void escapedReferenceStaysLiteral() {
+        assertThat(PostingPlainTextConverter.toPlainText("\\[user]Anna(anna)[/user]")).isEqualTo("[user]Anna(anna)[/user]");
+        assertThat(PostingPlainTextConverter.toPlainText("\\\\[user]Anna(anna)[/user]")).isEqualTo("\\@Anna");
+    }
+
+    @Test
+    void placeholderCharactersOfTheContentAreNotTakenForAReference() {
+        assertThat(PostingPlainTextConverter.toPlainText("\uE0000\uE001 text")).isEqualTo("0 text");
+    }
+
+    @Test
+    void htmlLineBreakIsSeparatedBySpace() {
+        assertThat(PostingPlainTextConverter.toPlainText("first<br>second<BR/>third<br />fourth")).isEqualTo("first second third fourth");
+    }
+
+    @Test
     void referenceCutOffAtTheEndOfTheContentKeepsItsLabel() {
-        assertThat(PostingPlainTextConverter.toPlainText("Hello [user]Max Muster(max_mus")).isEqualTo("Hello @Max Muster");
-        assertThat(PostingPlainTextConverter.toPlainText("Hello [channel]exerci")).isEqualTo("Hello #exerci");
+        assertThat(PostingPlainTextConverter.toPlainText("Hello [user]Max Muster(max_mus", true)).isEqualTo("Hello @Max Muster");
+        assertThat(PostingPlainTextConverter.toPlainText("Hello [channel]exerci", true)).isEqualTo("Hello #exerci");
+    }
+
+    @Test
+    void unfinishedReferenceOfCompleteContentIsOrdinaryText() {
+        assertThat(PostingPlainTextConverter.toPlainText("Click the [text] button")).isEqualTo("Click the [text] button");
+        assertThat(PostingPlainTextConverter.toPlainText("a [user]b")).isEqualTo("a [user]b");
     }
 
     @Test

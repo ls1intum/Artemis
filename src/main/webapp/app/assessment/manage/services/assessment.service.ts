@@ -24,7 +24,7 @@ export const isAllowedToRespondToComplaintAction = (isTestRun: boolean, isAssess
 };
 
 /**
- * During assessment, modifying the feedback should be allowed.
+ * During assessment, modifying the feedback should be allowed, except for the draft of another tutor, which is only readable for them. Instructors can always modify it.
  * After the assessment, modification should be allowed if the assessment due date hasn't passed yet. After that, it should be prevented.
  * If a feedback request was filed, the feedback should not be modifiable.
  * If a complaint was filed, the feedback should be only modifiable if the user is allowed to handle the complaint.
@@ -44,7 +44,8 @@ export const isAllowedToModifyFeedback = (
         return false;
     }
     if (!result.completionDate) {
-        return true;
+        // A draft stays with the tutor who holds it: another tutor can open it, but only to read it
+        return isAssessor || !result.assessor;
     }
     if (complaint) {
         return complaint.complaintType === ComplaintType.COMPLAINT && isAllowedToRespondToComplaintAction(isTestRun, isAssessor, complaint, exercise);

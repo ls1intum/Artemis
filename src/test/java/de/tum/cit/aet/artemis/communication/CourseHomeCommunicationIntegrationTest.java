@@ -193,6 +193,15 @@ class CourseHomeCommunicationIntegrationTest extends AbstractSpringIntegrationIn
         assertThat(title).isEqualTo("How do I solve task 1, @Max Muster in #questions?");
     }
 
+    @Test
+    void titleFallbackIsCutBetweenCodePoints() {
+        var root = post(channel, student, null);
+        root.setContent("x".repeat(158) + "😀😀😀");
+        posts.saveAndFlush(root);
+        var title = load().questions().items().getFirst().title();
+        assertThat(title).isEqualTo("x".repeat(158) + "😀…");
+    }
+
     @Autowired
     private de.tum.cit.aet.artemis.communication.test_repository.OneToOneChatTestRepository directChats;
 

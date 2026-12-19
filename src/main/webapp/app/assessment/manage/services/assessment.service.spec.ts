@@ -60,6 +60,27 @@ describe('Assessment Service', () => {
         });
     });
 
+    describe('isAllowedToModifyFeedback for the draft of another tutor', () => {
+        const instructorExercise = { isAtLeastInstructor: true, assessmentType: AssessmentType.MANUAL } as Exercise;
+        const draftOfAnotherTutor = { assessor: { id: 2 } as User } as Result;
+
+        it('should hide for a tutor who does not hold the draft', () => {
+            expect(isAllowedToModifyFeedback(false, false, false, draftOfAnotherTutor, undefined, exercise)).toBe(false);
+        });
+
+        it('should show for the tutor who holds the draft', () => {
+            expect(isAllowedToModifyFeedback(false, true, false, draftOfAnotherTutor, undefined, exercise)).toBe(true);
+        });
+
+        it('should show for instructors', () => {
+            expect(isAllowedToModifyFeedback(false, false, false, draftOfAnotherTutor, undefined, instructorExercise)).toBe(true);
+        });
+
+        it('should show for a draft that has no assessor yet', () => {
+            expect(isAllowedToModifyFeedback(false, false, false, {} as Result, undefined, exercise)).toBe(true);
+        });
+    });
+
     describe('isAllowedToRespondToComplaintAction', () => {
         it('should allow if is assessor in teammode', () => {
             const isAllowedComplaint = isAllowedToRespondToComplaintAction(false, true, complaint, teamExercise);

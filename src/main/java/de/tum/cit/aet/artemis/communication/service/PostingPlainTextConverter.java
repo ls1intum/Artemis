@@ -1,5 +1,6 @@
 package de.tum.cit.aet.artemis.communication.service;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -29,7 +30,8 @@ import org.jsoup.Jsoup;
  * Turns the markdown content of a posting into one line of plain text, e.g. for the title of a list item that must not show markup or act as a link. The formatting
  * is dropped and its text is kept, a mention is reduced to its name ("@name" for a user, "#name" for a channel) and a reference to another resource to its label.
  * <p>
- * Everything in here runs in linear time: the content is user controlled, so there are no backtracking regular expressions.
+ * The content is user controlled, so there are no backtracking regular expressions. A reference does not span lines, and the scan for its closing tag is limited to its line,
+ * so the time is at most quadratic in the length of a line, which is harmless for the excerpt of a posting.
  */
 public final class PostingPlainTextConverter {
 
@@ -53,6 +55,27 @@ public final class PostingPlainTextConverter {
 
     private static final Pattern WHITESPACE_PATTERN = Pattern.compile("[\\s\\p{Z}]+");
 
+    /**
+     * Marks the position of a reference while the markdown is parsed, so that the parser neither interprets the label nor the payload. The characters are private use characters.
+     */
+    private static final char PLACEHOLDER_START = '\uE000';
+
+    private static final char PLACEHOLDER_END = '\uE001';
+
+    private static final Pattern PLACEHOLDER_PATTERN = Pattern.compile(PLACEHOLDER_START + "(\\d{1,9})" + PLACEHOLDER_END);
+
+    /** An HTML tag that ends the line, so the text before and after it is not displayed as one word. */
+    private static final Pattern LINE_BREAK_TAG_PATTERN = Pattern.compile("<br(?:\\s[^>]*+)?/?>", Pattern.CASE_INSENSITIVE);
+
+    /**
+     * A reference of the content.
+     *
+     * @param displayed the text that the client displays for the reference
+     * @param source    the text of the reference in the content, which stays literal where the client shows the content as code
+     */
+    private record Reference(String displayed, String source) {
+    }
+
     private PostingPlainTextConverter() {
         // utility class
     }
@@ -64,17 +87,50 @@ public final class PostingPlainTextConverter {
      * @return the displayed text without markup, with all whitespace collapsed to single spaces, or an empty string if there is no content
      */
     public static String toPlainText(String markdown) {
+        return toPlainText(markdown, false);
+    }
+
+    /**
+     * Converts the markdown content of a posting into plain text on one line.
+     *
+     * @param markdown the content of the posting, may be null
+     * @param cutOff   whether the content is only the beginning of the posting, so that a reference at its end can be incomplete. Only then an unfinished reference at the end
+     *                     is reduced to its label, otherwise it is ordinary text such as "[text] button"
+     * @return the displayed text without markup, with all whitespace collapsed to single spaces, or an empty string if there is no content
+     */
+    public static String toPlainText(String markdown, boolean cutOff) {
         if (markdown == null || markdown.isBlank()) {
             return "";
         }
-        var collector = new PlainTextCollector();
-        MARKDOWN_PARSER.parse(replaceReferences(markdown)).accept(collector);
-        return WHITESPACE_PATTERN.matcher(collector.text).replaceAll(" ").strip();
+        var references = new ArrayList<Reference>();
+        // the placeholder characters of the content itself must not be taken for a reference
+        String content = markdown.replace(PLACEHOLDER_START, ' ').replace(PLACEHOLDER_END, ' ');
+        content = replaceReferences(COMPLETE_REFERENCE_PATTERN, content, references);
+        if (cutOff) {
+            content = replaceReferences(CUT_OFF_REFERENCE_PATTERN, content, references);
+        }
+        var collector = new PlainTextCollector(references);
+        MARKDOWN_PARSER.parse(content).accept(collector);
+        String displayed = PLACEHOLDER_PATTERN.matcher(collector.text).replaceAll(match -> Matcher.quoteReplacement(references.get(Integer.parseInt(match.group(1))).displayed()));
+        return WHITESPACE_PATTERN.matcher(displayed).replaceAll(" ").strip();
     }
 
-    private static String replaceReferences(String markdown) {
-        String withoutComplete = COMPLETE_REFERENCE_PATTERN.matcher(markdown).replaceAll(match -> Matcher.quoteReplacement(displayedReference(match.group(1), match.group(2))));
-        return CUT_OFF_REFERENCE_PATTERN.matcher(withoutComplete).replaceAll(match -> Matcher.quoteReplacement(displayedReference(match.group(1), match.group(2))));
+    /**
+     * Replaces the references of the content by placeholders. A reference whose opening bracket is escaped with a backslash is no reference for the client either and stays
+     * as it is.
+     */
+    private static String replaceReferences(Pattern pattern, String content, List<Reference> references) {
+        return pattern.matcher(content).replaceAll(match -> {
+            int backslashes = 0;
+            while (match.start() - backslashes > 0 && content.charAt(match.start() - backslashes - 1) == '\\') {
+                backslashes++;
+            }
+            if (backslashes % 2 == 1) {
+                return Matcher.quoteReplacement(match.group());
+            }
+            references.add(new Reference(displayedReference(match.group(1), match.group(2)), match.group()));
+            return PLACEHOLDER_START + Integer.toString(references.size() - 1) + PLACEHOLDER_END;
+        });
     }
 
     /** The text that the client displays for a reference: the user and the channel with the character that the client puts in front of the name, all others as their label. */
@@ -91,6 +147,17 @@ public final class PostingPlainTextConverter {
 
         private final StringBuilder text = new StringBuilder();
 
+        private final List<Reference> references;
+
+        private PlainTextCollector(List<Reference> references) {
+            this.references = references;
+        }
+
+        /** The text of code is shown as it is written, so a reference in it is not resolved. */
+        private String sourceOf(String literal) {
+            return PLACEHOLDER_PATTERN.matcher(literal).replaceAll(match -> Matcher.quoteReplacement(references.get(Integer.parseInt(match.group(1))).source()));
+        }
+
         @Override
         public void visit(Text textNode) {
             text.append(textNode.getLiteral());
@@ -98,7 +165,7 @@ public final class PostingPlainTextConverter {
 
         @Override
         public void visit(Code code) {
-            text.append(code.getLiteral());
+            text.append(sourceOf(code.getLiteral()));
         }
 
         @Override
@@ -114,6 +181,9 @@ public final class PostingPlainTextConverter {
         @Override
         public void visit(HtmlInline htmlInline) {
             // a tag such as "<ins>" has no text, the text that it surrounds is a separate node
+            if (LINE_BREAK_TAG_PATTERN.matcher(htmlInline.getLiteral()).matches()) {
+                text.append(' ');
+            }
         }
 
         @Override
@@ -123,12 +193,12 @@ public final class PostingPlainTextConverter {
 
         @Override
         public void visit(FencedCodeBlock codeBlock) {
-            text.append(codeBlock.getLiteral()).append(' ');
+            text.append(sourceOf(codeBlock.getLiteral())).append(' ');
         }
 
         @Override
         public void visit(IndentedCodeBlock codeBlock) {
-            text.append(codeBlock.getLiteral()).append(' ');
+            text.append(sourceOf(codeBlock.getLiteral())).append(' ');
         }
 
         @Override

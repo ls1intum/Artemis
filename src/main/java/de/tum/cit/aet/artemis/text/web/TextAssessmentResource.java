@@ -402,7 +402,7 @@ public class TextAssessmentResource extends AssessmentResource {
      * GET text-submissions/:submissionId/for-assessment
      * Given a submissionId, the method retrieves from the database all the data needed by the tutor to assess the submission. If the tutor has already started
      * assessing the submission, then we also return all the results the tutor has already inserted. If another tutor has already started working on this submission, the system
-     * returns an error
+     * returns that draft with its assessor without claiming it, so that it can only be read, like for the other exercise types
      * In case an instructors calls, the resultId is used first. In case the resultId is not set, the correctionRound is used.
      * In case neither resultId nor correctionRound are set, the first correctionRound is used.
      *

@@ -26,6 +26,7 @@ import { MockAccountService } from 'test/helpers/mocks/service/mock-account.serv
 import { By } from '@angular/platform-browser';
 import { typeIntoInputNumber } from 'src/test/javascript/spec/helpers/input-number-test-helpers';
 import { EventManager } from 'app/foundation/service/event-manager.service';
+import { AlertService, AlertType } from 'app/foundation/service/alert.service';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ImageCropperModalComponent } from 'app/course/manage/image-cropper-modal/image-cropper-modal.component';
 import { FeatureToggle, FeatureToggleService } from 'app/foundation/feature-toggle/feature-toggle.service';
@@ -2082,6 +2083,24 @@ describe('Course Management Update Component', () => {
             expect(fixture.nativeElement.querySelector('#field_dataRetentionHold')).not.toBeNull();
             expect(comp.courseForm.get('gradeRelevant')!.value).toBe(false);
             expect(comp.courseForm.get('dataRetentionHold')!.value).toBe(true);
+        });
+    });
+
+    describe('save errors', () => {
+        it('shows the translated message when the server rejects removing the time zone', async () => {
+            const alertService = TestBed.inject(AlertService);
+            const addAlertSpy = vi.spyOn(alertService, 'addAlert');
+            vi.spyOn(courseManagementService, 'update').mockReturnValue(
+                throwError(() => new HttpErrorResponse({ status: 400, error: { errorKey: 'timeZoneCannotBeRemoved', title: 'You can not remove the time zone of a course' } })),
+            );
+            comp.ngOnInit();
+            fixture.detectChanges();
+
+            comp.save();
+            await Promise.resolve();
+
+            expect(addAlertSpy).toHaveBeenCalledExactlyOnceWith({ type: AlertType.DANGER, translationKey: 'error.timeZoneCannotBeRemoved' });
+            expect(comp.isSaving()).toBe(false);
         });
     });
 
