@@ -5,6 +5,8 @@ import { TranslateDirective } from 'app/foundation/language/translate.directive'
 import { MockDirective } from 'ng-mocks';
 import { TranslateService } from '@ngx-translate/core';
 import { MockTranslateService } from 'test/helpers/mocks/service/mock-translate.service';
+import english from '../../i18n/en/llmSelectionInfo.json';
+import german from '../../i18n/de/llmSelectionInfo.json';
 
 describe('LlmSelectionInfoComponent', () => {
     let component: LlmSelectionInfoComponent;
@@ -56,6 +58,29 @@ describe('LlmSelectionInfoComponent', () => {
         expect(iconClass('local', 4)).toContain('text-state-info');
         expect(iconClass('none', 6)).toContain('text-state-danger');
         expect(iconClass('storage', 0)).toContain('text-muted-color');
+    });
+
+    it('should only use translation keys that exist in English and German', () => {
+        type Section = {
+            headingKey: string;
+            paragraphs: { headingKey?: string; textKey: string }[];
+            lists: { headingKey?: string; items: { titleKey?: string; textKey: string }[] }[];
+        };
+        const sections = (component as unknown as { sections: Section[] }).sections;
+        const keys = sections.flatMap((section) => [
+            section.headingKey,
+            ...section.paragraphs.flatMap((paragraph) => [paragraph.headingKey, paragraph.textKey]),
+            ...section.lists.flatMap((list) => [list.headingKey, ...list.items.flatMap((item) => [item.titleKey, item.textKey])]),
+        ]);
+        const usedKeys = keys.filter((usedKey): usedKey is string => usedKey !== undefined);
+
+        // 5 section headings, 6 paragraph headings, 8 paragraph texts, 9 list headings, 37 item texts and 21 lead-ins
+        expect(usedKeys).toHaveLength(86);
+        for (const usedKey of usedKeys) {
+            const name = usedKey.replace('artemisApp.aiExperienceInfo.', '');
+            expect(typeof (english.artemisApp.aiExperienceInfo as Record<string, string>)[name], usedKey).toBe('string');
+            expect(typeof (german.artemisApp.aiExperienceInfo as Record<string, string>)[name], usedKey).toBe('string');
+        }
     });
 
     it('should have the correct selector', () => {

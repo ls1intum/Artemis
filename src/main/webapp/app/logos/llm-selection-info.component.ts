@@ -28,6 +28,18 @@ interface InfoSection {
     readonly lists: readonly InfoList[];
 }
 
+const KEY_PREFIX = 'artemisApp.aiExperienceInfo.';
+
+/** The translation key `name` of this page. */
+const key = (name: string): string => `${KEY_PREFIX}${name}`;
+
+/**
+ * The items `<name>N` for each given N, each with the lead-in `<name>NTitle` when `titled` is set. The translations number their points
+ * (`cloudBenefit1`, `cloudBenefit1Title`, `cloudBenefit2`, ...), and a number may be missing, so the numbers are listed.
+ */
+const numberedItems = (name: string, numbers: readonly number[], titled = true): InfoItem[] =>
+    numbers.map((n) => (titled ? { titleKey: key(`${name}${n}Title`), textKey: key(`${name}${n}`) } : { textKey: key(`${name}${n}`) }));
+
 /**
  * Explains the three AI options (cloud, local, none) to a student. The content is data so that every option is laid out the same way:
  * a short introduction, then one panel per topic with an icon that shows whether the point is a benefit, a limit or neutral information.
@@ -42,137 +54,58 @@ export class LlmSelectionInfoComponent {
     protected readonly sections: readonly InfoSection[] = [
         {
             id: 'cloud',
-            headingKey: 'artemisApp.aiExperienceInfo.cloudHeader',
+            headingKey: key('cloudHeader'),
             paragraphs: [
-                { headingKey: 'artemisApp.aiExperienceInfo.whatIsIt', textKey: 'artemisApp.aiExperienceInfo.cloudWhatIsIt' },
-                { headingKey: 'artemisApp.aiExperienceInfo.howDoesItWork', textKey: 'artemisApp.aiExperienceInfo.cloudHowDoesItWork' },
+                { headingKey: key('whatIsIt'), textKey: key('cloudWhatIsIt') },
+                { headingKey: key('howDoesItWork'), textKey: key('cloudHowDoesItWork') },
             ],
             lists: [
-                {
-                    headingKey: 'artemisApp.aiExperienceInfo.whatDataProcessed',
-                    tone: 'neutral',
-                    items: [
-                        { textKey: 'artemisApp.aiExperienceInfo.cloudData1' },
-                        { textKey: 'artemisApp.aiExperienceInfo.cloudData2' },
-                        { textKey: 'artemisApp.aiExperienceInfo.cloudData3' },
-                    ],
-                },
-                {
-                    headingKey: 'artemisApp.aiExperienceInfo.whatDataNotProcessed',
-                    tone: 'positive',
-                    items: [
-                        { textKey: 'artemisApp.aiExperienceInfo.cloudDataNot1' },
-                        { textKey: 'artemisApp.aiExperienceInfo.cloudDataNot2' },
-                        { textKey: 'artemisApp.aiExperienceInfo.cloudDataNot3' },
-                    ],
-                },
-                {
-                    headingKey: 'artemisApp.aiExperienceInfo.benefits',
-                    tone: 'positive',
-                    items: [
-                        { titleKey: 'artemisApp.aiExperienceInfo.cloudBenefit1Title', textKey: 'artemisApp.aiExperienceInfo.cloudBenefit1' },
-                        { titleKey: 'artemisApp.aiExperienceInfo.cloudBenefit2Title', textKey: 'artemisApp.aiExperienceInfo.cloudBenefit2' },
-                        { titleKey: 'artemisApp.aiExperienceInfo.cloudBenefit3Title', textKey: 'artemisApp.aiExperienceInfo.cloudBenefit3' },
-                        { titleKey: 'artemisApp.aiExperienceInfo.cloudBenefit4Title', textKey: 'artemisApp.aiExperienceInfo.cloudBenefit4' },
-                    ],
-                },
-                {
-                    headingKey: 'artemisApp.aiExperienceInfo.privacySecurity',
-                    tone: 'positive',
-                    items: [
-                        { titleKey: 'artemisApp.aiExperienceInfo.cloudSecurity1Title', textKey: 'artemisApp.aiExperienceInfo.cloudSecurity1' },
-                        { titleKey: 'artemisApp.aiExperienceInfo.cloudSecurity3Title', textKey: 'artemisApp.aiExperienceInfo.cloudSecurity3' },
-                        { titleKey: 'artemisApp.aiExperienceInfo.cloudSecurity4Title', textKey: 'artemisApp.aiExperienceInfo.cloudSecurity4' },
-                        { titleKey: 'artemisApp.aiExperienceInfo.cloudSecurity5Title', textKey: 'artemisApp.aiExperienceInfo.cloudSecurity5' },
-                    ],
-                },
+                { headingKey: key('whatDataProcessed'), tone: 'neutral', items: numberedItems('cloudData', [1, 2, 3], false) },
+                { headingKey: key('whatDataNotProcessed'), tone: 'positive', items: numberedItems('cloudDataNot', [1, 2, 3], false) },
+                { headingKey: key('benefits'), tone: 'positive', items: numberedItems('cloudBenefit', [1, 2, 3, 4]) },
+                { headingKey: key('privacySecurity'), tone: 'positive', items: numberedItems('cloudSecurity', [1, 3, 4, 5]) },
             ],
         },
         {
             id: 'local',
-            headingKey: 'artemisApp.aiExperienceInfo.localHeader',
+            headingKey: key('localHeader'),
             paragraphs: [
-                { headingKey: 'artemisApp.aiExperienceInfo.whatIsIt', textKey: 'artemisApp.aiExperienceInfo.localWhatIsIt' },
-                { headingKey: 'artemisApp.aiExperienceInfo.howDoesItWork', textKey: 'artemisApp.aiExperienceInfo.localHowDoesItWork' },
-                { headingKey: 'artemisApp.aiExperienceInfo.whatDataProcessed', textKey: 'artemisApp.aiExperienceInfo.localDataProcessed' },
+                { headingKey: key('whatIsIt'), textKey: key('localWhatIsIt') },
+                { headingKey: key('howDoesItWork'), textKey: key('localHowDoesItWork') },
+                { headingKey: key('whatDataProcessed'), textKey: key('localDataProcessed') },
             ],
             lists: [
-                {
-                    headingKey: 'artemisApp.aiExperienceInfo.benefits',
-                    tone: 'positive',
-                    items: [
-                        { titleKey: 'artemisApp.aiExperienceInfo.localBenefit1Title', textKey: 'artemisApp.aiExperienceInfo.localBenefit1' },
-                        { titleKey: 'artemisApp.aiExperienceInfo.localBenefit2Title', textKey: 'artemisApp.aiExperienceInfo.localBenefit2' },
-                        { titleKey: 'artemisApp.aiExperienceInfo.localBenefit3Title', textKey: 'artemisApp.aiExperienceInfo.localBenefit3' },
-                        { titleKey: 'artemisApp.aiExperienceInfo.localBenefit4Title', textKey: 'artemisApp.aiExperienceInfo.localBenefit4' },
-                    ],
-                },
-                {
-                    headingKey: 'artemisApp.aiExperienceInfo.limitations',
-                    tone: 'caution',
-                    items: [
-                        { titleKey: 'artemisApp.aiExperienceInfo.localLimit1Title', textKey: 'artemisApp.aiExperienceInfo.localLimit1' },
-                        { titleKey: 'artemisApp.aiExperienceInfo.localLimit2Title', textKey: 'artemisApp.aiExperienceInfo.localLimit2' },
-                        { titleKey: 'artemisApp.aiExperienceInfo.localLimit3Title', textKey: 'artemisApp.aiExperienceInfo.localLimit3' },
-                    ],
-                },
+                { headingKey: key('benefits'), tone: 'positive', items: numberedItems('localBenefit', [1, 2, 3, 4]) },
+                { headingKey: key('limitations'), tone: 'caution', items: numberedItems('localLimit', [1, 2, 3]) },
             ],
         },
         {
             id: 'none',
-            headingKey: 'artemisApp.aiExperienceInfo.noAiHeader',
-            paragraphs: [{ headingKey: 'artemisApp.aiExperienceInfo.whatIsIt', textKey: 'artemisApp.aiExperienceInfo.noAiWhatIsIt' }],
+            headingKey: key('noAiHeader'),
+            paragraphs: [{ headingKey: key('whatIsIt'), textKey: key('noAiWhatIsIt') }],
             lists: [
-                {
-                    headingKey: 'artemisApp.aiExperienceInfo.whatStillWorks',
-                    tone: 'positive',
-                    items: [
-                        { textKey: 'artemisApp.aiExperienceInfo.noAiWorks1' },
-                        { textKey: 'artemisApp.aiExperienceInfo.noAiWorks2' },
-                        { textKey: 'artemisApp.aiExperienceInfo.noAiWorks3' },
-                        { textKey: 'artemisApp.aiExperienceInfo.noAiWorks4' },
-                        { textKey: 'artemisApp.aiExperienceInfo.noAiWorks5' },
-                        { textKey: 'artemisApp.aiExperienceInfo.noAiWorks6' },
-                    ],
-                },
-                {
-                    headingKey: 'artemisApp.aiExperienceInfo.whatDoesntWork',
-                    tone: 'negative',
-                    items: [
-                        { titleKey: 'artemisApp.aiExperienceInfo.noAiDoesnt1Title', textKey: 'artemisApp.aiExperienceInfo.noAiDoesnt1' },
-                        { titleKey: 'artemisApp.aiExperienceInfo.noAiDoesnt2Title', textKey: 'artemisApp.aiExperienceInfo.noAiDoesnt2' },
-                        { titleKey: 'artemisApp.aiExperienceInfo.noAiDoesnt3Title', textKey: 'artemisApp.aiExperienceInfo.noAiDoesnt3' },
-                    ],
-                },
-                {
-                    headingKey: 'artemisApp.aiExperienceInfo.whenToChoose',
-                    tone: 'neutral',
-                    items: [
-                        { textKey: 'artemisApp.aiExperienceInfo.noAiWhen1' },
-                        { textKey: 'artemisApp.aiExperienceInfo.noAiWhen2' },
-                        { textKey: 'artemisApp.aiExperienceInfo.noAiWhen3' },
-                        { textKey: 'artemisApp.aiExperienceInfo.noAiWhen4' },
-                    ],
-                },
+                { headingKey: key('whatStillWorks'), tone: 'positive', items: numberedItems('noAiWorks', [1, 2, 3, 4, 5, 6], false) },
+                { headingKey: key('whatDoesntWork'), tone: 'negative', items: numberedItems('noAiDoesnt', [1, 2, 3]) },
+                { headingKey: key('whenToChoose'), tone: 'neutral', items: numberedItems('noAiWhen', [1, 2, 3, 4], false) },
             ],
         },
         {
             id: 'change',
-            headingKey: 'artemisApp.aiExperienceInfo.changingChoice',
-            paragraphs: [{ textKey: 'artemisApp.aiExperienceInfo.changingChoiceText' }],
+            headingKey: key('changingChoice'),
+            paragraphs: [{ textKey: key('changingChoiceText') }],
             lists: [],
         },
         {
             id: 'storage',
-            headingKey: 'artemisApp.aiExperienceInfo.dataStorage',
-            paragraphs: [{ textKey: 'artemisApp.aiExperienceInfo.dataStorageIntro' }],
+            headingKey: key('dataStorage'),
+            paragraphs: [{ textKey: key('dataStorageIntro') }],
             lists: [
                 {
                     tone: 'neutral',
                     items: [
-                        { titleKey: 'artemisApp.aiExperienceInfo.cloudAiLabel', textKey: 'artemisApp.aiExperienceInfo.cloudAiStorage' },
-                        { titleKey: 'artemisApp.aiExperienceInfo.localAiLabel', textKey: 'artemisApp.aiExperienceInfo.localAiStorage' },
-                        { titleKey: 'artemisApp.aiExperienceInfo.noAiLabel', textKey: 'artemisApp.aiExperienceInfo.noAiStorage' },
+                        { titleKey: key('cloudAiLabel'), textKey: key('cloudAiStorage') },
+                        { titleKey: key('localAiLabel'), textKey: key('localAiStorage') },
+                        { titleKey: key('noAiLabel'), textKey: key('noAiStorage') },
                     ],
                 },
             ],
