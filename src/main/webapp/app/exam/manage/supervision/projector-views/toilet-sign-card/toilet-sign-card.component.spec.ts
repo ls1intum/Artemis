@@ -223,10 +223,21 @@ describe('ToiletSignCardComponent', () => {
         checkboxInput(11).click();
         fixture!.detectChanges();
 
-        expect(emitted).toHaveBeenCalledExactlyOnceWith([9, 11]);
-        expect(emitted.mock.calls[0][0]).not.toContain(7);
-        expect(emitted.mock.calls[0][0]).not.toBe(SYNCED_FREE_BOARD.groups[0].roomIds);
+        expect(emitted).toHaveBeenCalledExactlyOnceWith({ roomIds: [9, 11], generation: 0, revision: 5 });
+        expect(emitted.mock.calls[0][0].roomIds).not.toContain(7);
+        expect(emitted.mock.calls[0][0].roomIds).not.toBe(SYNCED_FREE_BOARD.groups[0].roomIds);
         expect(SYNCED_FREE_BOARD.groups[0].roomIds).toEqual([7, 9]);
+    });
+
+    it('should emit the version of the board the synced rooms were read from', () => {
+        render({ board: { ...boardOf([groupOf('FREE', [7, 9]), groupOf('FREE', [11])], 8), generation: 2 } });
+        const emitted = vi.fn();
+        component().syncRooms.subscribe(emitted);
+
+        checkboxInput(11).click();
+        fixture!.detectChanges();
+
+        expect(emitted).toHaveBeenCalledExactlyOnceWith({ roomIds: [9, 11], generation: 2, revision: 8 });
     });
 
     it('should emit an empty list when the last synced room is unchecked', () => {
@@ -238,7 +249,7 @@ describe('ToiletSignCardComponent', () => {
         checkboxInput(9).click();
         fixture!.detectChanges();
 
-        expect(emitted).toHaveBeenCalledExactlyOnceWith([]);
+        expect(emitted).toHaveBeenCalledExactlyOnceWith({ roomIds: [], generation: 0, revision: 5 });
     });
 
     it('should emit the list without the room whose chip was removed', () => {
@@ -252,7 +263,7 @@ describe('ToiletSignCardComponent', () => {
         removeButtons()[0].nativeElement.click();
         fixture!.detectChanges();
 
-        expect(emitted).toHaveBeenCalledExactlyOnceWith([11]);
+        expect(emitted).toHaveBeenCalledExactlyOnceWith({ roomIds: [11], generation: 0, revision: 5 });
     });
 
     it('should keep the checked state on the board and only flip it when the board changes', () => {

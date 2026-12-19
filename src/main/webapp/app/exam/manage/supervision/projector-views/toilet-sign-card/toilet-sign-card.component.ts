@@ -12,6 +12,7 @@ import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pip
 import { ArtemisNavigationUtilService } from 'app/foundation/util/navigation.utils';
 import type { ExamSupervisionRoom } from 'app/openapi/model/exam-supervision-room';
 import type { ExamToiletSignBoard } from 'app/openapi/model/exam-toilet-sign-board';
+import type { ExamToiletSignSyncedRooms } from 'app/openapi/model/exam-toilet-sign-synced-rooms';
 import { HelpIconComponent } from 'app/shared-ui/components/help-icon/help-icon.component';
 
 /** The `window.open` features of the sign window, the same popup size the seating plan opens with. */
@@ -30,7 +31,8 @@ interface SyncRoomChip {
  * requests, and passes the board and the pending/offline flags in. The card derives the status word, the sync
  * picker and the lock note from that board, never keeps a selection of its own, and only reports the two
  * intentions the page turns into requests. In particular, an emitted `syncRooms` list never contains the own room
- * id (the server adds it) and an empty list unsyncs the room.
+ * id (the server adds it), an empty list unsyncs the room, and the list carries the version of the board it was read
+ * from, so the server can refuse it when the board changed in the meantime.
  *
  * The checked state of the picker follows the board, not the click: after a toggle the checkbox is put back to
  * what the board currently says and only a new board flips it. This keeps a racing or rejected change visible as
@@ -62,8 +64,8 @@ export class ToiletSignCardComponent {
     readonly offline = input.required<boolean>();
     readonly pending = input.required<boolean>();
 
-    /** Reports the full list of rooms to sync with this room, without the own room id. */
-    readonly syncRooms = output<number[]>();
+    /** Reports the full list of rooms to sync with this room, without the own room id, and the board it was read from. */
+    readonly syncRooms = output<ExamToiletSignSyncedRooms>();
     /** Requests to free the lock of the own group. */
     readonly releaseLock = output<void>();
 
@@ -139,7 +141,7 @@ export class ToiletSignCardComponent {
         if (!this.syncDisabled()) {
             const synced = this.syncedIds();
             const next = event.checked ? [...synced, roomId] : synced.filter((id) => id !== roomId);
-            this.syncRooms.emit(next);
+            this.emitSync(next);
         }
         this.reassertCheckbox(roomId, checkbox, event);
     }
@@ -149,7 +151,15 @@ export class ToiletSignCardComponent {
         if (this.syncDisabled()) {
             return;
         }
-        this.syncRooms.emit(this.syncedIds().filter((id) => id !== roomId));
+        this.emitSync(this.syncedIds().filter((id) => id !== roomId));
+    }
+
+    /** Emits the list with the version of the board the synced rooms were read from. */
+    private emitSync(roomIds: number[]): void {
+        const board = this.board();
+        if (board !== undefined) {
+            this.syncRooms.emit({ roomIds, generation: board.generation ?? 0, revision: board.revision ?? 0 });
+        }
     }
 
     /** Asks the page to free the own group's lock. */

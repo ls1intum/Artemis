@@ -612,7 +612,7 @@ describe('ProjectorViewsComponent', () => {
     it('should sync the selected room with the emitted ids and apply the returned board', () => {
         createPage();
 
-        toiletCard()!.syncRooms.emit([9, 11]);
+        toiletCard()!.syncRooms.emit({ roomIds: [9, 11], generation: 0, revision: 5 });
         fixture!.detectChanges();
 
         expect(toiletApi.updateSyncedRooms).toHaveBeenCalledTimes(1);
@@ -624,15 +624,15 @@ describe('ProjectorViewsComponent', () => {
         expect(page().toiletPending()).toBe(false);
     });
 
-    it('should base a sync on the version of the board shown last', () => {
+    it('should send the board version the card emitted with the rooms, even when a newer board arrived since', () => {
         createPage();
         boardStream.next({ ...FREE_BOARD, generation: 2, revision: 8 });
         fixture!.detectChanges();
 
-        toiletCard()!.syncRooms.emit([11]);
+        toiletCard()!.syncRooms.emit({ roomIds: [11], generation: 0, revision: 5 });
         fixture!.detectChanges();
 
-        expect(toiletApi.updateSyncedRooms.mock.calls[0][3]).toEqual({ roomIds: [11], generation: 2, revision: 8 });
+        expect(toiletApi.updateSyncedRooms.mock.calls[0][3]).toEqual({ roomIds: [11], generation: 0, revision: 5 });
     });
 
     it('should alert the board-changed message and refetch the board when another window changed the board first', () => {
@@ -640,7 +640,7 @@ describe('ProjectorViewsComponent', () => {
         toiletApi.updateSyncedRooms.mockReturnValue(throwError(() => new HttpErrorResponse({ status: 409, error: { errorKey: 'boardChanged' } })));
 
         createPage();
-        toiletCard()!.syncRooms.emit([]);
+        toiletCard()!.syncRooms.emit({ roomIds: [], generation: 0, revision: 5 });
         fixture!.detectChanges();
 
         expect(alertService.error).toHaveBeenCalledExactlyOnceWith('artemisApp.examSupervision.toiletSign.error.boardChanged');
@@ -656,7 +656,7 @@ describe('ProjectorViewsComponent', () => {
         toiletApi.updateSyncedRooms.mockReturnValue(throwError(() => new HttpErrorResponse({ status: 409, error: { errorKey: 'groupNotFree' } })));
 
         createPage();
-        toiletCard()!.syncRooms.emit([11]);
+        toiletCard()!.syncRooms.emit({ roomIds: [11], generation: 0, revision: 5 });
         fixture!.detectChanges();
 
         expect(alertService.error).toHaveBeenCalledExactlyOnceWith('artemisApp.examSupervision.toiletSign.error.groupNotFree');
@@ -684,11 +684,11 @@ describe('ProjectorViewsComponent', () => {
         toiletApi.updateSyncedRooms.mockReturnValue(response.asObservable());
 
         createPage();
-        toiletCard()!.syncRooms.emit([9]);
+        toiletCard()!.syncRooms.emit({ roomIds: [9], generation: 0, revision: 5 });
         fixture!.detectChanges();
         expect(page().toiletPending()).toBe(true);
 
-        toiletCard()!.syncRooms.emit([11]);
+        toiletCard()!.syncRooms.emit({ roomIds: [11], generation: 0, revision: 5 });
         actions().releaseLock();
         expect(toiletApi.updateSyncedRooms).toHaveBeenCalledTimes(1);
         expect(toiletApi.releaseToiletSignLock).not.toHaveBeenCalled();
