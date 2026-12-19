@@ -20,7 +20,6 @@ import org.springframework.security.oauth2.core.oidc.user.OidcUser;
 import org.springframework.security.web.authentication.AuthenticationSuccessHandler;
 import org.springframework.stereotype.Component;
 import org.thymeleaf.TemplateEngine;
-import org.thymeleaf.context.Context;
 
 import de.tum.cit.aet.artemis.account.config.OIDCConstants;
 import de.tum.cit.aet.artemis.account.config.OIDCEnabled;
@@ -134,18 +133,6 @@ public class OIDCAuthenticationSuccessHandler implements AuthenticationSuccessHa
      * Prevents Service Worker fetch failures caused by HTTP 302 redirects to non-HTTP protocols.
      */
     private void renderCallbackPage(HttpServletResponse response, String deepLink, boolean isError, String errorMessage) throws IOException {
-        response.setStatus(HttpServletResponse.SC_OK);
-        response.setContentType("text/html;charset=UTF-8");
-        response.setHeader(HttpHeaders.CACHE_CONTROL, "no-store");
-        response.setHeader(HttpHeaders.PRAGMA, "no-cache");
-
-        Context context = new Context();
-        context.setVariable("deepLink", deepLink);
-        context.setVariable("isError", isError);
-        context.setVariable("errorMessage", errorMessage);
-
-        String htmlContent = templateEngine.process("account/vscode-callback", context);
-        response.getWriter().write(htmlContent);
-        response.getWriter().flush();
+        VsCodeCallbackPage.render(templateEngine, response, deepLink, isError, errorMessage);
     }
 }

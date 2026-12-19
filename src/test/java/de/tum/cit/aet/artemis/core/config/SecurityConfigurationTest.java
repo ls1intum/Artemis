@@ -17,6 +17,8 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.web.filter.CorsFilter;
 
@@ -113,6 +115,42 @@ class SecurityConfigurationTest {
         // Then: Validation should throw IllegalStateException
         assertThatThrownBy(() -> securityConfiguration.validatePasskeyAllowedOriginConfiguration()).isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("Token validity in seconds for passkey must be greater than 0");
+    }
+
+    @Test
+    void contentSecurityPolicy_allowsNoInlineScriptsNorEval() {
+        String policy = SecurityConfiguration.CSP_POLICY_DIRECTIVES;
+
+        assertThat(policy).contains("object-src 'none'").contains("script-src 'self' 'wasm-unsafe-eval' https://www.youtube.com");
+        assertThat(policy).doesNotContain("'unsafe-inline'").doesNotContain("'unsafe-eval'");
+    }
+
+    @Test
+    void contentSecurityPolicy_allowsTheInlineScriptsOfTheClientByHash() {
+        ReflectionTestUtils.setField(securityConfiguration, "inlineScriptSources", List.of("'sha256-abc='", "'sha256-def='"));
+
+        assertThat(securityConfiguration.contentSecurityPolicy(false, List.of()))
+                .contains("script-src 'self' 'sha256-abc=' 'sha256-def=' 'wasm-unsafe-eval' https://www.youtube.com").doesNotContain("'unsafe-inline'")
+                .endsWith("frame-ancestors 'none'");
+    }
+
+    @Test
+    void writeContentSecurityPolicy_setsTheApplicationPolicy() {
+        var response = new MockHttpServletResponse();
+
+        securityConfiguration.writeContentSecurityPolicy(new MockHttpServletRequest(), response);
+
+        assertThat(response.getHeader("Content-Security-Policy")).startsWith(SecurityConfiguration.CSP_POLICY_DIRECTIVES);
+    }
+
+    @Test
+    void writeContentSecurityPolicy_keepsThePolicyThatTheResponseSetItself() {
+        var response = new MockHttpServletResponse();
+        response.setHeader("Content-Security-Policy", "script-src 'nonce-abc'");
+
+        securityConfiguration.writeContentSecurityPolicy(new MockHttpServletRequest(), response);
+
+        assertThat(response.getHeaders("Content-Security-Policy")).containsExactly("script-src 'nonce-abc'");
     }
 
     @Test
