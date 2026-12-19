@@ -319,8 +319,10 @@ public interface ProgrammingExerciseStudentParticipationRepository extends Artem
     @Query("""
             SELECT p.id
             FROM ProgrammingExerciseStudentParticipation p
+                LEFT JOIN p.student s
+                LEFT JOIN p.team t
             WHERE p.exercise.id = :exerciseId
-                AND p.student.login IN :participantIdentifierList
+                AND (s.login IN :participantIdentifierList OR t.shortName IN :participantIdentifierList)
             """)
     Set<Long> findIdsByExerciseIdAndParticipantIdentifier(@Param("exerciseId") long exerciseId, @Param("participantIdentifierList") Set<String> participantIdentifierList);
 
