@@ -26,6 +26,7 @@ import type { ExamSupervisionContext } from 'app/openapi/model/exam-supervision-
 import type { ExamSupervisionRoom } from 'app/openapi/model/exam-supervision-room';
 import type { Subscription } from 'rxjs';
 import type { ExamToiletSignBoard } from 'app/openapi/model/exam-toilet-sign-board';
+import type { ExamToiletSignSyncedRooms } from 'app/openapi/model/exam-toilet-sign-synced-rooms';
 
 /** The failures the Projector Views page can show instead of the room selection. */
 type ProjectorViewsError = 'forbidden' | 'notFound' | 'conflict' | 'generic';
@@ -186,15 +187,10 @@ export class ProjectorViewsComponent {
      * Syncs the selected room with the rooms the card reported.
      *
      * The card emits the full list without the own room id (the server adds it) and never calls the API itself.
-     * The list replaces the whole group, so it carries the version of the shown board: the server refuses it when
-     * another window changed the board in the meantime instead of dropping that change.
+     * The list replaces the whole group, so it carries the version of the board the card read it from: the server
+     * refuses it when another window changed the board in the meantime instead of dropping that change.
      */
-    protected syncRooms(roomIds: number[]): void {
-        const board = this.toiletBoard();
-        if (board === undefined) {
-            return;
-        }
-        const syncedRooms = { roomIds, generation: board.generation ?? 0, revision: board.revision ?? 0 };
+    protected syncRooms(syncedRooms: ExamToiletSignSyncedRooms): void {
         this.runToiletAction((courseId, examId, roomId) => this.examToiletSignApi.updateSyncedRooms(courseId, examId, roomId, syncedRooms, this.silentOptions()));
     }
 
