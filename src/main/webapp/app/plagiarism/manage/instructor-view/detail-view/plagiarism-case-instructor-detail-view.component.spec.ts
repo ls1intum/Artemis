@@ -143,10 +143,12 @@ describe('Plagiarism Cases Instructor View Component', () => {
     it('should save plagiarism case plagiarism verdict', async () => {
         saveVerdictSpy.mockReturnValue(of(verdictResponse(PlagiarismVerdict.PLAGIARISM)));
         component.posts.set([{ id: 1, plagiarismCase: { id: 1 } }]);
-        component.courseId.set(1);
-        component.plagiarismCaseId = 1;
+        component.courseId.set(3);
+        component.plagiarismCaseId = 5;
         component.plagiarismCase.set({ id: 1 });
         component.saveVerdict();
+        // toStrictEqual also fails on a field sent as undefined that the verdict does not use.
+        expect(saveVerdictSpy.mock.calls).toStrictEqual([[3, 5, { verdict: PlagiarismVerdict.PLAGIARISM }]]);
         await Promise.resolve();
         expect(component.plagiarismCase()).toEqual({ id: 1, verdict: PlagiarismVerdict.PLAGIARISM, verdictBy, verdictDate });
     });
@@ -154,11 +156,12 @@ describe('Plagiarism Cases Instructor View Component', () => {
     it('should save plagiarism case warning verdict', async () => {
         saveVerdictSpy.mockReturnValue(of(verdictResponse(PlagiarismVerdict.WARNING, { verdictMessage: 'message' })));
         component.posts.set([{ id: 1, plagiarismCase: { id: 1 } }]);
-        component.courseId.set(1);
-        component.plagiarismCaseId = 1;
+        component.courseId.set(3);
+        component.plagiarismCaseId = 5;
         component.plagiarismCase.set({ id: 1 });
         component.verdictMessage.set('message');
         component.saveWarningVerdict();
+        expect(saveVerdictSpy.mock.calls).toStrictEqual([[3, 5, { verdict: PlagiarismVerdict.WARNING, verdictMessage: 'message' }]]);
         await Promise.resolve();
         expect(component.plagiarismCase()).toEqual({ id: 1, verdict: PlagiarismVerdict.WARNING, verdictMessage: 'message', verdictBy, verdictDate });
     });
@@ -166,11 +169,12 @@ describe('Plagiarism Cases Instructor View Component', () => {
     it('should save plagiarism case point deduction verdict', async () => {
         saveVerdictSpy.mockReturnValue(of(verdictResponse(PlagiarismVerdict.POINT_DEDUCTION, { verdictPointDeduction: 80 })));
         component.posts.set([{ id: 1, plagiarismCase: { id: 1 } }]);
-        component.courseId.set(1);
-        component.plagiarismCaseId = 1;
+        component.courseId.set(3);
+        component.plagiarismCaseId = 5;
         component.plagiarismCase.set({ id: 1 });
         component.verdictPointDeduction.set(80);
         component.savePointDeductionVerdict();
+        expect(saveVerdictSpy.mock.calls).toStrictEqual([[3, 5, { verdict: PlagiarismVerdict.POINT_DEDUCTION, verdictPointDeduction: 80 }]]);
         await Promise.resolve();
         expect(component.plagiarismCase()).toEqual({ id: 1, verdict: PlagiarismVerdict.POINT_DEDUCTION, verdictPointDeduction: 80, verdictBy, verdictDate });
     });
@@ -178,10 +182,11 @@ describe('Plagiarism Cases Instructor View Component', () => {
     it('should save plagiarism case no plagiarism verdict', async () => {
         saveVerdictSpy.mockReturnValue(of(verdictResponse(PlagiarismVerdict.NO_PLAGIARISM)));
         component.posts.set([{ id: 1, plagiarismCase: { id: 1 } }]);
-        component.courseId.set(1);
-        component.plagiarismCaseId = 1;
+        component.courseId.set(3);
+        component.plagiarismCaseId = 5;
         component.plagiarismCase.set({ id: 1 });
         component.saveNoPlagiarismVerdict();
+        expect(saveVerdictSpy.mock.calls).toStrictEqual([[3, 5, { verdict: PlagiarismVerdict.NO_PLAGIARISM }]]);
         await Promise.resolve();
         expect(component.plagiarismCase()).toEqual({ id: 1, verdict: PlagiarismVerdict.NO_PLAGIARISM, verdictBy, verdictDate });
     });
