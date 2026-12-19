@@ -2,7 +2,7 @@
 id: diagram-renderer
 title: Deploy the diagram renderer
 sidebar_label: Diagram renderer
-last_reviewed: 2026-12-15
+last_reviewed: 2026-12-19
 ---
 
 Artemis sends PlantUML diagram rendering and Hyperion problem-statement validation to a stateless Go service.
@@ -12,9 +12,10 @@ The renderer needs CPU and memory. It starts without a database, shared storage,
 
 The standard Artemis Compose stacks start the renderer on a private network and set `ARTEMIS_PLANTUML_URL` for the
 Artemis containers. The renderer image is `ghcr.io/ls1intum/artemis-plantuml`. Set `ARTEMIS_DOCKER_TAG` to the same
-release or full `sha-<commit>` tag used for Artemis. CI also publishes a `pr-<number>` alias for internal pull requests.
-The test-server workflow verifies both commit-tagged images before deployment. The remote deployment helper pre-pulls the
-`artemis-app-plantuml` service alongside the Artemis nodes.
+release or full `sha-<commit>` tag used for Artemis. CI also publishes a `pr-<number>` alias for internal pull requests
+and `latest` for the default branch, which is what `ARTEMIS_DOCKER_TAG` defaults to. The test-server workflow verifies
+both commit-tagged images before deployment. The remote deployment helper pre-pulls the `artemis-app-plantuml` service
+alongside the Artemis nodes.
 
 The renderer runs with a read-only filesystem as UID 65532. Its dedicated internal network connects only the
 services that call it. Each replica has a limit of two CPUs and 512 MiB of memory. The image contains the licenses and
