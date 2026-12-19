@@ -5429,27 +5429,6 @@ components:
         timestamp: {type: string, format: date-time, description: The moment the change
             was produced}
       required: [action, path, repo, timestamp, turn, type]
-    PlagiarismCaseDetail:
-      type: object
-      properties:
-        id: {type: integer, format: int64}
-        exercise: {$ref: '#/components/schemas/PlagiarismCaseExercise'}
-        student: {$ref: '#/components/schemas/PlagiarismCaseUser'}
-        post: {$ref: '#/components/schemas/PlagiarismCasePostSummary'}
-        verdict:
-          type: string
-          enum: [PLAGIARISM, POINT_DEDUCTION, WARNING, NO_PLAGIARISM]
-        verdictDate: {type: string, format: date-time}
-        verdictBy: {$ref: '#/components/schemas/PlagiarismCaseUser'}
-        plagiarismSubmissionCount: {type: integer, format: int32}
-        createdByContinuousPlagiarismControl: {type: boolean}
-        verdictMessage: {type: string}
-        verdictPointDeduction: {type: integer, format: int32}
-        plagiarismSubmissions:
-          type: array
-          items: {$ref: '#/components/schemas/PlagiarismSubmissionForCase'}
-      required: [createdByContinuousPlagiarismControl, exercise, id, plagiarismSubmissionCount,
-        verdictPointDeduction]
     QuizSubmissionBeforeEvaluation:
       type: object
       properties:
@@ -5686,21 +5665,6 @@ components:
         completion: {type: integer, format: int64, description: Completion token length,
           example: 3753}
         total: {type: integer, format: int64, description: Total token length, example: 13957}
-    PlagiarismComparison:
-      type: object
-      properties:
-        id: {type: integer, format: int64}
-        submissionA: {$ref: '#/components/schemas/PlagiarismSubmission'}
-        submissionB: {$ref: '#/components/schemas/PlagiarismSubmission'}
-        matches:
-          type: array
-          items: {$ref: '#/components/schemas/PlagiarismMatch'}
-          uniqueItems: true
-        similarity: {type: number, format: double}
-        status:
-          type: string
-          enum: [CONFIRMED, DENIED, NONE]
-      required: [id, similarity]
     DragAndDropSubmittedAnswerBeforeEvaluation:
       required: [type]
       type: object
@@ -6104,15 +6068,6 @@ components:
           items: {$ref: '#/components/schemas/QuizQuestionCreate'}
           minItems: 1
       required: [includedInOverallScore, mode, quizMode, quizQuestions, title]
-    PlagiarismCaseInfo:
-      type: object
-      properties:
-        id: {type: integer, format: int64}
-        verdict:
-          type: string
-          enum: [PLAGIARISM, POINT_DEDUCTION, WARNING, NO_PLAGIARISM]
-        createdByContinuousPlagiarismControl: {type: boolean}
-      required: [createdByContinuousPlagiarismControl, id]
     ComplaintRequest:
       type: object
       properties:
@@ -6137,6 +6092,132 @@ components:
         currentUserEntry: {$ref: '#/components/schemas/LeaderboardEntry'}
         currentTime: {type: string, format: date-time}
       required: [currentTime, currentUserEntry, leaderboardEntries]
+    PlagiarismComparison:
+      type: object
+      properties:
+        id: {type: integer, format: int64}
+        submissionA: {$ref: '#/components/schemas/PlagiarismSubmission'}
+        submissionB: {$ref: '#/components/schemas/PlagiarismSubmission'}
+        matches:
+          type: array
+          items: {$ref: '#/components/schemas/PlagiarismMatch'}
+          uniqueItems: true
+        similarity: {type: number, format: double}
+        status:
+          type: string
+          enum: [CONFIRMED, DENIED, NONE]
+      required: [id, similarity]
+    PlagiarismMatch:
+      type: object
+      properties:
+        startA: {type: integer, format: int32}
+        startB: {type: integer, format: int32}
+        length: {type: integer, format: int32}
+      required: [length, startA, startB]
+    PlagiarismSubmission:
+      type: object
+      properties:
+        id: {type: integer, format: int64}
+        submissionId: {type: integer, format: int64}
+        studentLogin: {type: string}
+        elements:
+          type: array
+          items: {$ref: '#/components/schemas/PlagiarismSubmissionElement'}
+        size: {type: integer, format: int32}
+        score: {type: number, format: double}
+      required: [id, size, submissionId]
+    PlagiarismSubmissionElement:
+      type: object
+      properties:
+        id: {type: integer, format: int64}
+        column: {type: integer, format: int32}
+        line: {type: integer, format: int32}
+        file: {type: string}
+        length: {type: integer, format: int32}
+        endLine: {type: integer, format: int32}
+        endColumn: {type: integer, format: int32}
+      required: [column, id, length, line]
+    PlagiarismCaseInfo:
+      type: object
+      properties:
+        id: {type: integer, format: int64}
+        verdict:
+          type: string
+          enum: [PLAGIARISM, POINT_DEDUCTION, WARNING, NO_PLAGIARISM]
+        createdByContinuousPlagiarismControl: {type: boolean}
+      required: [createdByContinuousPlagiarismControl, id]
+    PlagiarismCaseDetail:
+      type: object
+      properties:
+        id: {type: integer, format: int64}
+        exercise: {$ref: '#/components/schemas/PlagiarismCaseExercise'}
+        student: {$ref: '#/components/schemas/PlagiarismCaseUser'}
+        post: {$ref: '#/components/schemas/PlagiarismCasePostSummary'}
+        verdict:
+          type: string
+          enum: [PLAGIARISM, POINT_DEDUCTION, WARNING, NO_PLAGIARISM]
+        verdictDate: {type: string, format: date-time}
+        verdictBy: {$ref: '#/components/schemas/PlagiarismCaseUser'}
+        plagiarismSubmissionCount: {type: integer, format: int32}
+        createdByContinuousPlagiarismControl: {type: boolean}
+        verdictMessage: {type: string}
+        verdictPointDeduction: {type: integer, format: int32}
+        plagiarismSubmissions:
+          type: array
+          items: {$ref: '#/components/schemas/PlagiarismSubmissionForCase'}
+      required: [createdByContinuousPlagiarismControl, exercise, id, plagiarismSubmissionCount,
+        verdictPointDeduction]
+    PlagiarismCaseExercise:
+      type: object
+      properties:
+        id: {type: integer, format: int64}
+        title: {type: string}
+        shortName: {type: string}
+        type:
+          type: string
+          enum: [text, programming, modeling, file-upload, quiz]
+        dueDate: {type: string, format: date-time}
+        courseId: {type: integer, format: int64}
+        courseTitle: {type: string}
+        examId: {type: integer, format: int64}
+        examTitle: {type: string}
+        continuousPlagiarismControlPlagiarismCaseStudentResponsePeriod: {type: integer,
+          format: int32}
+      required: [id, type]
+    PlagiarismCasePostSummary:
+      type: object
+      properties:
+        id: {type: integer, format: int64}
+        creationDate: {type: string, format: date-time}
+      required: [id]
+    PlagiarismComparisonSummary:
+      type: object
+      properties:
+        id: {type: integer, format: int64}
+        similarity: {type: number, format: double}
+        status:
+          type: string
+          enum: [CONFIRMED, DENIED, NONE]
+      required: [id, similarity]
+    PlagiarismSubmissionForCase:
+      type: object
+      properties:
+        id: {type: integer, format: int64}
+        submissionId: {type: integer, format: int64}
+        studentLogin: {type: string}
+        size: {type: integer, format: int32}
+        score: {type: number, format: double}
+        plagiarismComparison: {$ref: '#/components/schemas/PlagiarismComparisonSummary'}
+      required: [id, size, submissionId]
+    PlagiarismCase:
+      type: object
+      properties:
+        id: {type: integer, format: int64}
+        verdict:
+          type: string
+          enum: [PLAGIARISM, POINT_DEDUCTION, WARNING, NO_PLAGIARISM]
+        studentId: {type: integer, format: int64}
+      required: [id]
     PlagiarismCaseOverview:
       type: object
       properties:
@@ -6154,15 +6235,6 @@ components:
         hasStudentAnswer: {type: boolean}
       required: [createdByContinuousPlagiarismControl, exercise, hasStudentAnswer,
         id, plagiarismSubmissionCount]
-    PlagiarismComparisonSummary:
-      type: object
-      properties:
-        id: {type: integer, format: int64}
-        similarity: {type: number, format: double}
-        status:
-          type: string
-          enum: [CONFIRMED, DENIED, NONE]
-      required: [id, similarity]
     QuizExerciseForCourse:
       type: object
       properties:
@@ -6455,13 +6527,6 @@ components:
         end: {type: string}
         reason: {type: string}
       required: [end, start]
-    PlagiarismComparisonStatus:
-      type: object
-      properties:
-        status:
-          type: string
-          enum: [CONFIRMED, DENIED, NONE]
-      required: [status]
     QuizQuestionTraining:
       type: object
       properties:
@@ -7005,16 +7070,6 @@ components:
         id: {type: integer, format: int64}
         invalid: {type: boolean}
       required: [id, invalid]
-    PlagiarismSubmissionForCase:
-      type: object
-      properties:
-        id: {type: integer, format: int64}
-        submissionId: {type: integer, format: int64}
-        studentLogin: {type: string}
-        size: {type: integer, format: int32}
-        score: {type: number, format: double}
-        plagiarismComparison: {$ref: '#/components/schemas/PlagiarismComparisonSummary'}
-      required: [id, size, submissionId]
     Course:
       type: object
       properties:
@@ -7563,12 +7618,6 @@ components:
         location: {type: string}
         facilitator: {type: string}
       required: [startDate, title, type]
-    PlagiarismCasePostSummary:
-      type: object
-      properties:
-        id: {type: integer, format: int64}
-        creationDate: {type: string, format: date-time}
-      required: [id]
     ExerciseUnitExerciseReference:
       type: object
       properties:
@@ -8134,23 +8183,6 @@ components:
         additionalContext: {type: string, description: Optional exercise-specific
             context appended to the default prompt, maxLength: 200000, minLength: 0}
       required: [bonusPoints, maxPoints, problemStatement]
-    PlagiarismCaseExercise:
-      type: object
-      properties:
-        id: {type: integer, format: int64}
-        title: {type: string}
-        shortName: {type: string}
-        type:
-          type: string
-          enum: [text, programming, modeling, file-upload, quiz]
-        dueDate: {type: string, format: date-time}
-        courseId: {type: integer, format: int64}
-        courseTitle: {type: string}
-        examId: {type: integer, format: int64}
-        examTitle: {type: string}
-        continuousPlagiarismControlPlagiarismCaseStudentResponsePeriod: {type: integer,
-          format: int32}
-      required: [id, type]
     ProblemStatementRewriteResponse:
       type: object
       description: Response containing rewritten problem statement
@@ -8724,13 +8756,6 @@ components:
           type: string
           default: short-answer
           enum: [short-answer]
-    PlagiarismMatch:
-      type: object
-      properties:
-        startA: {type: integer, format: int32}
-        startB: {type: integer, format: int32}
-        length: {type: integer, format: int32}
-      required: [length, startA, startB]
     ResultOverview:
       type: object
       properties:
@@ -9052,15 +9077,6 @@ components:
           items: {$ref: '#/components/schemas/QuestionStatistics'}
         participantsRated: {type: integer, format: int32}
         participantsUnrated: {type: integer, format: int32}
-    PlagiarismVerdict:
-      type: object
-      properties:
-        verdict:
-          type: string
-          enum: [PLAGIARISM, POINT_DEDUCTION, WARNING, NO_PLAGIARISM]
-        verdictMessage: {type: string, maxLength: 1000, minLength: 0}
-        verdictPointDeduction: {type: integer, format: int32}
-      required: [verdict]
     LectureTranscription:
       type: object
       properties:
@@ -9141,14 +9157,6 @@ components:
         width: {type: integer, format: int32}
         spotNr: {type: integer, format: int32}
       required: [spotNr]
-    PlagiarismCaseUser:
-      type: object
-      properties:
-        id: {type: integer, format: int64}
-        login: {type: string}
-        name: {type: string}
-        visibleRegistrationNumber: {type: string}
-      required: [id]
     ExerciseGenerationRequest:
       type: object
       properties:
@@ -9165,15 +9173,6 @@ components:
         maxTokens: {type: integer, format: int64, exclusiveMinimum: 0}
         maxJobDuration: {type: string, format: duration}
       required: [mode]
-    PlagiarismCase:
-      type: object
-      properties:
-        id: {type: integer, format: int64}
-        verdict:
-          type: string
-          enum: [PLAGIARISM, POINT_DEDUCTION, WARNING, NO_PLAGIARISM]
-        studentId: {type: integer, format: int64}
-      required: [id]
     ExampleSubmission:
       type: object
       properties:
@@ -9376,17 +9375,6 @@ components:
           additionalProperties: {type: string}
           description: Action-specific context parameters
       required: [actionType, problemStatementMarkdown]
-    PlagiarismCaseVerdictResponse:
-      type: object
-      properties:
-        verdict:
-          type: string
-          enum: [PLAGIARISM, POINT_DEDUCTION, WARNING, NO_PLAGIARISM]
-        verdictMessage: {type: string}
-        verdictPointDeduction: {type: integer, format: int32}
-        verdictBy: {$ref: '#/components/schemas/PlagiarismCaseUser'}
-        verdictDate: {type: string, format: date-time}
-      required: [verdict, verdictBy, verdictDate, verdictPointDeduction]
     GeneratedQuizQuestion:
       type: object
       description: One generated quiz question
@@ -9484,17 +9472,6 @@ components:
         text: {type: string, minLength: 1}
         invalid: {type: boolean}
       required: [invalid, text]
-    PlagiarismSubmissionElement:
-      type: object
-      properties:
-        id: {type: integer, format: int64}
-        column: {type: integer, format: int32}
-        line: {type: integer, format: int32}
-        file: {type: string}
-        length: {type: integer, format: int32}
-        endLine: {type: integer, format: int32}
-        endColumn: {type: integer, format: int32}
-      required: [column, id, length, line]
     CreateOrUpdateTutorialGroupRequest:
       type: object
       properties:
@@ -9586,18 +9563,6 @@ components:
         students:
           type: array
           items: {$ref: '#/components/schemas/StudentExport'}
-    PlagiarismSubmission:
-      type: object
-      properties:
-        id: {type: integer, format: int64}
-        submissionId: {type: integer, format: int64}
-        studentLogin: {type: string}
-        elements:
-          type: array
-          items: {$ref: '#/components/schemas/PlagiarismSubmissionElement'}
-        size: {type: integer, format: int32}
-        score: {type: number, format: double}
-      required: [id, size, submissionId]
     TumLiveUploadAvailability:
       type: object
       properties:
@@ -9725,9 +9690,9 @@ components:
         subTypeReferenceId: {type: integer, format: int64}
         subTypeReferenceStartDate: {type: string, format: date-time}
         subTypeReferenceEndDate: {type: string, format: date-time}
+        subTypeWithReferenceFromChannel: {$ref: '#/components/schemas/Channel', writeOnly: true}
         subTypeReferenceDates: {$ref: '#/components/schemas/ChannelSubTypeReferenceDates',
           writeOnly: true}
-        subTypeWithReferenceFromChannel: {$ref: '#/components/schemas/Channel', writeOnly: true}
     Grade:
       type: object
       properties:
@@ -9860,6 +9825,41 @@ components:
       properties:
         type: {type: string}
       required: [type]
+    PlagiarismComparisonStatus:
+      type: object
+      properties:
+        status:
+          type: string
+          enum: [CONFIRMED, DENIED, NONE]
+      required: [status]
+    PlagiarismVerdict:
+      type: object
+      properties:
+        verdict:
+          type: string
+          enum: [PLAGIARISM, POINT_DEDUCTION, WARNING, NO_PLAGIARISM]
+        verdictMessage: {type: string, maxLength: 1000, minLength: 0}
+        verdictPointDeduction: {type: integer, format: int32}
+      required: [verdict]
+    PlagiarismCaseUser:
+      type: object
+      properties:
+        id: {type: integer, format: int64}
+        login: {type: string}
+        name: {type: string}
+        visibleRegistrationNumber: {type: string}
+      required: [id]
+    PlagiarismCaseVerdictResponse:
+      type: object
+      properties:
+        verdict:
+          type: string
+          enum: [PLAGIARISM, POINT_DEDUCTION, WARNING, NO_PLAGIARISM]
+        verdictMessage: {type: string}
+        verdictPointDeduction: {type: integer, format: int32}
+        verdictBy: {$ref: '#/components/schemas/PlagiarismCaseUser'}
+        verdictDate: {type: string, format: date-time}
+      required: [verdict, verdictBy, verdictDate, verdictPointDeduction]
     UserPublicInfo:
       type: object
       properties:
