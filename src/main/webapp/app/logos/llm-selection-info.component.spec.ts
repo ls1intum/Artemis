@@ -25,9 +25,37 @@ describe('LlmSelectionInfoComponent', () => {
         expect(component).toBeTruthy();
     });
 
-    it('should render the component template', () => {
-        const compiled = fixture.nativeElement;
-        expect(compiled).toBeTruthy();
+    it('should render one titled section per topic in order', () => {
+        const sections = Array.from<HTMLElement>(fixture.nativeElement.querySelectorAll('section'));
+
+        expect(sections.map((section) => section.getAttribute('aria-labelledby'))).toEqual(['ai-info-cloud', 'ai-info-local', 'ai-info-none', 'ai-info-change', 'ai-info-storage']);
+        sections.forEach((section) => {
+            const heading = section.querySelector('h2')!;
+            expect(heading.id).toBe(section.getAttribute('aria-labelledby'));
+        });
+    });
+
+    it('should list the points of each option with an icon', () => {
+        const itemCount = (id: string) => fixture.nativeElement.querySelectorAll(`section[aria-labelledby="ai-info-${id}"] li`).length;
+
+        // cloud: 3 + 3 + 4 + 4, local: 4 + 3, no AI: 6 + 3 + 4, storage: 3
+        expect(itemCount('cloud')).toBe(14);
+        expect(itemCount('local')).toBe(7);
+        expect(itemCount('none')).toBe(13);
+        expect(itemCount('change')).toBe(0);
+        expect(itemCount('storage')).toBe(3);
+        const items = Array.from<HTMLElement>(fixture.nativeElement.querySelectorAll('li'));
+        expect(items.every((item) => item.querySelector('svg[aria-hidden="true"]') !== null)).toBe(true);
+    });
+
+    it('should mark benefits, limits and missing features with different icons', () => {
+        const iconClass = (id: string, index: number) =>
+            fixture.nativeElement.querySelectorAll(`section[aria-labelledby="ai-info-${id}"] li`)[index].querySelector('svg').getAttribute('class');
+
+        expect(iconClass('local', 0)).toContain('text-state-success');
+        expect(iconClass('local', 4)).toContain('text-state-info');
+        expect(iconClass('none', 6)).toContain('text-state-danger');
+        expect(iconClass('storage', 0)).toContain('text-muted-color');
     });
 
     it('should have the correct selector', () => {
