@@ -1,0 +1,118 @@
+package de.tum.cit.aet.artemis.exam.service.summary;
+
+import java.time.Instant;
+import java.util.List;
+
+import de.tum.cit.aet.artemis.assessment.domain.GradeType;
+import de.tum.cit.aet.artemis.exam.domain.ExamMode;
+import de.tum.cit.aet.artemis.exam.domain.ExamSummaryNotice;
+import de.tum.cit.aet.artemis.exam.domain.ExamSummaryViewProfile;
+import de.tum.cit.aet.artemis.exam.dto.summary.pdf.ExamSummaryDocumentDTO;
+import de.tum.cit.aet.artemis.exam.dto.summary.pdf.ExamSummaryDocumentDTO.AnswerOptionDTO;
+import de.tum.cit.aet.artemis.exam.dto.summary.pdf.ExamSummaryDocumentDTO.DragAndDropAnswerDTO;
+import de.tum.cit.aet.artemis.exam.dto.summary.pdf.ExamSummaryDocumentDTO.DragItemDTO;
+import de.tum.cit.aet.artemis.exam.dto.summary.pdf.ExamSummaryDocumentDTO.DropLocationDTO;
+import de.tum.cit.aet.artemis.exam.dto.summary.pdf.ExamSummaryDocumentDTO.ExamInfoDTO;
+import de.tum.cit.aet.artemis.exam.dto.summary.pdf.ExamSummaryDocumentDTO.ExerciseRowDTO;
+import de.tum.cit.aet.artemis.exam.dto.summary.pdf.ExamSummaryDocumentDTO.ExerciseSummaryDTO;
+import de.tum.cit.aet.artemis.exam.dto.summary.pdf.ExamSummaryDocumentDTO.FeedbackSummaryDTO;
+import de.tum.cit.aet.artemis.exam.dto.summary.pdf.ExamSummaryDocumentDTO.FileUploadSubmissionDetailsDTO;
+import de.tum.cit.aet.artemis.exam.dto.summary.pdf.ExamSummaryDocumentDTO.GradeKeyRowDTO;
+import de.tum.cit.aet.artemis.exam.dto.summary.pdf.ExamSummaryDocumentDTO.MetaDTO;
+import de.tum.cit.aet.artemis.exam.dto.summary.pdf.ExamSummaryDocumentDTO.ModelingSubmissionDetailsDTO;
+import de.tum.cit.aet.artemis.exam.dto.summary.pdf.ExamSummaryDocumentDTO.MultipleChoiceAnswerDTO;
+import de.tum.cit.aet.artemis.exam.dto.summary.pdf.ExamSummaryDocumentDTO.ProgrammingSubmissionDetailsDTO;
+import de.tum.cit.aet.artemis.exam.dto.summary.pdf.ExamSummaryDocumentDTO.QuizSubmissionDetailsDTO;
+import de.tum.cit.aet.artemis.exam.dto.summary.pdf.ExamSummaryDocumentDTO.ResultOverviewDTO;
+import de.tum.cit.aet.artemis.exam.dto.summary.pdf.ExamSummaryDocumentDTO.ShortAnswerAnswerDTO;
+import de.tum.cit.aet.artemis.exam.dto.summary.pdf.ExamSummaryDocumentDTO.ShortAnswerSpotDTO;
+import de.tum.cit.aet.artemis.exam.dto.summary.pdf.ExamSummaryDocumentDTO.StudentInfoDTO;
+import de.tum.cit.aet.artemis.exam.dto.summary.pdf.ExamSummaryDocumentDTO.TextSubmissionDetailsDTO;
+import de.tum.cit.aet.artemis.exercise.domain.DifficultyLevel;
+import de.tum.cit.aet.artemis.exercise.domain.ExerciseType;
+import de.tum.cit.aet.artemis.exercise.domain.IncludedInOverallScore;
+
+/**
+ * A document with every kind of content the renderer service has to print. It is the source of {@code services/exam-pdf/testdata/request.json}, which the service tests render,
+ * so that a change of the wire format fails on both sides. See {@link ExamSummaryRenderRequestContractTest}.
+ */
+final class ExamSummarySampleDocument {
+
+    static final String LONG_WORD = "abcdefghij".repeat(1000);
+
+    private ExamSummarySampleDocument() {
+    }
+
+    static ExamSummaryDocumentDTO create() {
+        var meta = new MetaDTO(Instant.parse("2026-12-19T13:05:00Z"), "1", "en", "Europe/Berlin", ExamSummaryViewProfile.STUDENT);
+        var exam = new ExamInfoDTO(7L, 3L, "Introduction to Software Engineering: Final Exam", "IN0006", "Software Engineering", "Prof. Dr. Ada Lovelace", ExamMode.REAL,
+                Instant.parse("2026-12-18T08:00:00Z"), Instant.parse("2026-12-18T10:00:00Z"), 300, null, null);
+        var student = new StudentInfoDTO(42L, "Zo\u00EB M\u00FCller-\u041F\u0435\u0442\u0440\u043E\u0432\u0430", "ge42abc", "03712345", false, true, 7200,
+                Instant.parse("2026-12-18T08:01:10Z"), Instant.parse("2026-12-18T09:58:30Z"));
+
+        var rows = List.of(row(1, "Explain the observer pattern", ExerciseType.TEXT, 10.0, 8.0), row(2, "Sorting: complexity and code", ExerciseType.PROGRAMMING, 20.0, 15.5),
+                row(3, "Class diagram of a library", ExerciseType.MODELING, 15.0, 12.0), row(4, "Upload your sketch", ExerciseType.FILE_UPLOAD, 5.0, 5.0),
+                row(5, "Quiz: design principles", ExerciseType.QUIZ, 10.0, 7.5));
+        var gradeKey = List.of(new GradeKeyRowDTO("5.0", 0.0, true, 50.0, false, false, false), new GradeKeyRowDTO("4.0", 50.0, true, 60.0, false, true, false),
+                new GradeKeyRowDTO("3.0", 60.0, true, 75.0, false, true, true), new GradeKeyRowDTO("1.0", 75.0, true, 100.0, true, true, false));
+        var result = new ResultOverviewDTO(60.0, 0.0, 48.0, 80.0, GradeType.GRADE, "3.0", null, true, null, rows, gradeKey);
+
+        var exercises = List.of(textExercise(), programmingExercise(), modelingExercise(), fileUploadExercise(), quizExercise());
+        return new ExamSummaryDocumentDTO(meta, exam, student, List.of(ExamSummaryNotice.INSTRUCTOR_COPY), result, exercises);
+    }
+
+    private static ExerciseRowDTO row(int position, String title, ExerciseType type, double max, double achieved) {
+        return new ExerciseRowDTO(position * 10L, position, title, type, IncludedInOverallScore.INCLUDED_COMPLETELY, max, 0.0, achieved, achieved / max * 100.0);
+    }
+
+    private static ExerciseSummaryDTO exercise(int position, String title, ExerciseType type, double max, double achieved, String problem, List<FeedbackSummaryDTO> feedback,
+            Object submission) {
+        var details = (ExamSummaryDocumentDTO.SubmissionDetailsDTO) submission;
+        return new ExerciseSummaryDTO(position * 10L, position, "Group " + position, title, type, DifficultyLevel.MEDIUM, max, 0.0, false, problem, achieved,
+                achieved / max * 100.0, Instant.parse("2026-12-19T09:30:00Z"), feedback, details);
+    }
+
+    private static ExerciseSummaryDTO textExercise() {
+        String problem = "## The observer pattern\n\nExplain the **observer pattern** in your own words and give *one* example. Consider the cost $O(n \\log n)$ of notifying `n` observers.\n\n"
+                + "$$\\sum_{i=1}^{n} x_i$$\n\n| Role | Task |\n|:--|--:|\n| Subject | holds the state |\n| Observer | reacts |\n\n> Keep it short.\n\n1. Name the roles\n2. Give an example\n   - a nested point\n";
+        String answer = "The subject keeps a list of observers and notifies them.\nSecond line with Cyrillic: \u041F\u0440\u0438\u0432\u0435\u0442, Greek: \u0393\u03B5\u03B9\u03B1 \u03C3\u03BF\u03C5 and CJK: \u3053\u3093\u306B\u3061\u306F \u4E16\u754C.\n"
+                + LONG_WORD;
+        var feedback = List.of(new FeedbackSummaryDTO("Good example", "The roles are named correctly.", 5.0, null, true),
+                new FeedbackSummaryDTO("Missing detail", "Notification order is not discussed.", -1.0, "characters 10-20", false),
+                new FeedbackSummaryDTO(null, "General remark", null, null, null));
+        return exercise(1, "Explain the observer pattern", ExerciseType.TEXT, 10.0, 8.0, problem, feedback, new TextSubmissionDetailsDTO(answer, "ENGLISH", 140, answer.length()));
+    }
+
+    private static ExerciseSummaryDTO programmingExercise() {
+        String problem = "Implement `mergeSort`.\n\n```java\npublic static int[] mergeSort(int[] values) {\n    // TODO\n    return values; // " + "x".repeat(200)
+                + "\n}\n```\n\nCompare with `$HOME` shell usage.";
+        var feedback = List.of(new FeedbackSummaryDTO("testMergeSortSorts", "Passed", 4.0, null, true),
+                new FeedbackSummaryDTO("testMergeSortEmptyArray", "Expected [] but was null", 0.0, null, false));
+        return exercise(2, "Sorting: complexity and code", ExerciseType.PROGRAMMING, 20.0, 15.5, problem, feedback, new ProgrammingSubmissionDetailsDTO(
+                "0123456789abcdef0123456789abcdef01234567", "https://vcs.example.org/git/PROG/prog-ge42abc.git", false, Instant.parse("2026-12-18T09:40:00Z"), 12, 10, 2));
+    }
+
+    private static ExerciseSummaryDTO modelingExercise() {
+        return exercise(3, "Class diagram of a library", ExerciseType.MODELING, 15.0, 12.0, "Model a library with books, members and loans.",
+                List.of(new FeedbackSummaryDTO("Loan", "The association is missing its multiplicity.", -3.0, null, false)),
+                new ModelingSubmissionDetailsDTO("A member can borrow many books.", "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08", 5231));
+    }
+
+    private static ExerciseSummaryDTO fileUploadExercise() {
+        return exercise(4, "Upload your sketch", ExerciseType.FILE_UPLOAD, 5.0, 5.0, "Upload a photo of your sketch.", List.of(),
+                new FileUploadSubmissionDetailsDTO("sketch-\u00FCberarbeitet.png", 482113L, "2c26b46b68ffc68ff99b453c1d30413413422d706483bfa0f98a5e886266e7ae"));
+    }
+
+    private static ExerciseSummaryDTO quizExercise() {
+        var multipleChoice = new MultipleChoiceAnswerDTO("Which principles apply?", "Select **all** that apply.", "Think of SOLID.", "Both are from SOLID.", 4.0, 2.0, false, true,
+                List.of(new AnswerOptionDTO("Single responsibility", true, true), new AnswerOptionDTO("Global state", true, false),
+                        new AnswerOptionDTO("Open/closed", false, true)));
+        var shortAnswer = new ShortAnswerAnswerDTO("Fill the gaps", "A [-spot 1] depends on abstractions, not on [-spot 2].", null, null, 3.0, 3.0, true,
+                List.of(new ShortAnswerSpotDTO(1, "module", true, List.of("module", "class")), new ShortAnswerSpotDTO(2, "details", true, List.of("details"))));
+        var dragAndDrop = new DragAndDropAnswerDTO("Match pattern and purpose", "Drag each purpose to its pattern.", null, null, 3.0, 2.5, true,
+                List.of(new DragItemDTO(1, "Notify dependents", false), new DragItemDTO(2, "Create objects", false), new DragItemDTO(3, null, true)),
+                List.of(new DropLocationDTO(1, 1, true, 1), new DropLocationDTO(2, 3, false, 2)));
+        return exercise(5, "Quiz: design principles", ExerciseType.QUIZ, 10.0, 7.5, null, List.of(),
+                new QuizSubmissionDetailsDTO(List.of(multipleChoice, shortAnswer, dragAndDrop)));
+    }
+}

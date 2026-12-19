@@ -1,0 +1,84 @@
+package de.tum.cit.aet.artemis.exam.service.summary;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+
+import org.apache.commons.io.FileUtils;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
+
+import de.tum.cit.aet.artemis.exam.dto.summary.pdf.ExamSummaryDocumentDTO;
+import de.tum.cit.aet.artemis.exam.dto.summary.pdf.ExamSummaryDocumentDTO.MetaDTO;
+import de.tum.cit.aet.artemis.shared.base.AbstractSpringIntegrationIndependentTest;
+
+/**
+ * The render request is a contract with {@code services/exam-pdf}. The service tests render {@code testdata/request.json}; this test pins that Artemis still produces exactly
+ * that request from {@link ExamSummarySampleDocument}. Whoever changes the wire format updates the file (run with {@code UPDATE_GOLDEN=1}) and then the template, in one change.
+ */
+class ExamSummaryRenderRequestContractTest extends AbstractSpringIntegrationIndependentTest {
+
+    private static final Path GOLDEN = Path.of("services", "exam-pdf", "testdata", "request.json");
+
+    @Autowired
+    private ExamSummaryRenderRequestService requestService;
+
+    @Autowired
+    private ExamSummaryDocumentService documentService;
+
+    @Autowired
+    private JsonMapper jsonMapper;
+
+    @Test
+    void request_ofTheSampleDocument_equalsTheGoldenFileOfTheService() throws IOException {
+        var document = ExamSummarySampleDocument.create();
+        var request = requestService.build(document, documentService.contentHash(document));
+
+        byte[] json = requestService.toJson(request);
+
+        // pretty printing keeps the golden file reviewable; the comparison is on the tree
+        String pretty = jsonMapper.writerWithDefaultPrettyPrinter().writeValueAsString(jsonMapper.readTree(json)) + "\n";
+        if ("1".equals(System.getenv("UPDATE_GOLDEN"))) {
+            FileUtils.writeStringToFile(GOLDEN.toFile(), pretty, StandardCharsets.UTF_8);
+        }
+        JsonNode expected = jsonMapper.readTree(Files.readString(GOLDEN, StandardCharsets.UTF_8));
+        assertThat(jsonMapper.readTree(json)).isEqualTo(expected);
+    }
+
+    @Test
+    void request_timestampsAreLocalTimesOfTheDocumentZone() {
+        var document = ExamSummarySampleDocument.create();
+        var request = requestService.build(document, "hash");
+
+        JsonNode tree = jsonMapper.readTree(requestService.toJson(request));
+
+        // 2026-12-19T13:05:00Z in Europe/Berlin (UTC+1 in winter)
+        assertThat(tree.at("/document/meta/generatedAt").asString()).isEqualTo("2026-12-19T14:05:00");
+        assertThat(tree.at("/document/exam/startDate").asString()).isEqualTo("2026-12-18T09:00:00");
+        assertThat(tree.at("/createdAtEpochSeconds").asLong()).isEqualTo(document.meta().generatedAt().getEpochSecond());
+    }
+
+    @Test
+    void request_labelsAreTheMessagesOfTheDocumentLanguage() {
+        var german = requestService.build(withLanguage("de"), "hash");
+        var english = requestService.build(ExamSummarySampleDocument.create(), "hash");
+
+        assertThat(english.labels()).containsEntry("title", "Exam summary").containsKey("quiz.correct");
+        assertThat(german.labels()).containsEntry("title", "Klausur\u00FCbersicht");
+        assertThat(german.labels().keySet()).isEqualTo(english.labels().keySet());
+        assertThat(german.labels().values()).noneMatch(value -> value.startsWith("exam.summaryPdf."));
+    }
+
+    private static ExamSummaryDocumentDTO withLanguage(String language) {
+        var document = ExamSummarySampleDocument.create();
+        var meta = document.meta();
+        var changed = new MetaDTO(meta.generatedAt(), meta.rendererVersion(), language, meta.timeZone(), meta.viewProfile());
+        return new ExamSummaryDocumentDTO(changed, document.exam(), document.student(), document.notices(), document.result(), document.exercises());
+    }
+}

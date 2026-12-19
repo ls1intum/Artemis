@@ -6,6 +6,8 @@ import java.util.List;
 import org.jspecify.annotations.Nullable;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
+import com.fasterxml.jackson.annotation.JsonSubTypes;
+import com.fasterxml.jackson.annotation.JsonTypeInfo;
 
 import de.tum.cit.aet.artemis.assessment.domain.GradeType;
 import de.tum.cit.aet.artemis.assessment.dto.BonusResultDTO;
@@ -172,7 +174,12 @@ public record ExamSummaryDocumentDTO(MetaDTO meta, ExamInfoDTO exam, StudentInfo
     public record FeedbackSummaryDTO(@Nullable String text, @Nullable String detailText, @Nullable Double credits, @Nullable String reference, @Nullable Boolean positive) {
     }
 
-    /** The type specific content of a submission. Every permitted type belongs to one exercise type. */
+    /** The type specific content of a submission. Every permitted type belongs to one exercise type; {@code kind} names it in the JSON. */
+    @JsonTypeInfo(use = JsonTypeInfo.Id.NAME, property = "kind")
+    @JsonSubTypes({ @JsonSubTypes.Type(value = TextSubmissionDetailsDTO.class, name = "text"),
+            @JsonSubTypes.Type(value = FileUploadSubmissionDetailsDTO.class, name = "fileUpload"),
+            @JsonSubTypes.Type(value = ProgrammingSubmissionDetailsDTO.class, name = "programming"),
+            @JsonSubTypes.Type(value = ModelingSubmissionDetailsDTO.class, name = "modeling"), @JsonSubTypes.Type(value = QuizSubmissionDetailsDTO.class, name = "quiz") })
     public sealed interface SubmissionDetailsDTO
             permits TextSubmissionDetailsDTO, FileUploadSubmissionDetailsDTO, ProgrammingSubmissionDetailsDTO, ModelingSubmissionDetailsDTO, QuizSubmissionDetailsDTO {
     }
@@ -231,6 +238,9 @@ public record ExamSummaryDocumentDTO(MetaDTO meta, ExamInfoDTO exam, StudentInfo
     }
 
     /** The answer to one quiz question. Fields that reveal the solution are null unless the results are visible to the profile. */
+    @JsonTypeInfo(use = JsonTypeInfo.Id.NAME, property = "kind")
+    @JsonSubTypes({ @JsonSubTypes.Type(value = MultipleChoiceAnswerDTO.class, name = "multipleChoice"),
+            @JsonSubTypes.Type(value = ShortAnswerAnswerDTO.class, name = "shortAnswer"), @JsonSubTypes.Type(value = DragAndDropAnswerDTO.class, name = "dragAndDrop") })
     public sealed interface QuizAnswerDTO permits MultipleChoiceAnswerDTO, ShortAnswerAnswerDTO, DragAndDropAnswerDTO {
     }
 

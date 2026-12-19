@@ -1,0 +1,750 @@
+{
+  "schemaVersion" : 1,
+  "createdAtEpochSeconds" : 1797685500,
+  "contentHash" : "4d581b04ab3bfdc3b57b624ea2c0b7725b476fabc0e322f3c2fecae68d93c269",
+  "labels" : {
+    "difficulty.EASY" : "Easy",
+    "difficulty.HARD" : "Hard",
+    "difficulty.MEDIUM" : "Medium",
+    "exam.course" : "Course",
+    "exam.end" : "End",
+    "exam.examiner" : "Examiner",
+    "exam.mode" : "Mode",
+    "exam.module" : "Module",
+    "exam.start" : "Start",
+    "examMode.PRACTICE" : "Practice exam",
+    "examMode.PRACTICE_WITH_SUPERVISED_SESSION" : "Practice exam with supervised session",
+    "examMode.REAL" : "Real exam",
+    "exercise.achieved" : "Achieved",
+    "exercise.answer" : "Answer",
+    "exercise.assessed" : "assessed",
+    "exercise.bonus" : "bonus",
+    "exercise.feedback" : "Feedback",
+    "exercise.maxPoints" : "Max. points",
+    "exercise.notSubmitted" : "There is no submission for this exercise.",
+    "exercise.pointsShort" : "P",
+    "exercise.problemStatement" : "Problem statement",
+    "exerciseType.file-upload" : "File upload",
+    "exerciseType.modeling" : "Modeling",
+    "exerciseType.programming" : "Programming",
+    "exerciseType.quiz" : "Quiz",
+    "exerciseType.text" : "Text",
+    "file.name" : "File name",
+    "file.note" : "The file itself is not part of this document. The hash identifies it.",
+    "file.sha256" : "SHA-256",
+    "file.size" : "Size",
+    "footer.generated" : "Generated",
+    "footer.hash" : "Content hash",
+    "footer.version" : "Version",
+    "gradeKey.col.grade" : "Grade",
+    "gradeKey.col.passing" : "Result",
+    "gradeKey.col.range" : "Score range",
+    "gradeKey.failing" : "Failing",
+    "gradeKey.passing" : "Passing",
+    "gradeKey.yours" : "your grade",
+    "included.INCLUDED_AS_BONUS" : "bonus",
+    "included.INCLUDED_COMPLETELY" : "counts completely",
+    "included.NOT_INCLUDED" : "not included",
+    "md.image" : "Image",
+    "md.omittedLines" : "{0} more lines are not shown.",
+    "modeling.explanation" : "Explanation",
+    "modeling.model" : "Diagram",
+    "modeling.modelNote" : "Stored as a model. The hash below identifies its content.",
+    "modeling.sha256" : "Model SHA-256",
+    "notice.INSTRUCTOR_COPY.text" : "This copy contains results that are not published to students yet.",
+    "notice.INSTRUCTOR_COPY.title" : "Instructor copy.",
+    "notice.RESULTS_NOT_PUBLISHED.text" : "This document contains no scores, feedback or quiz solutions yet.",
+    "notice.RESULTS_NOT_PUBLISHED.title" : "Results not published.",
+    "notice.TEST_RUN.text" : "This is a test run of an instructor.",
+    "notice.TEST_RUN.title" : "Test run.",
+    "notice.UNSUBMITTED.text" : "The student exam was never submitted. This document shows what is stored.",
+    "notice.UNSUBMITTED.title" : "Not submitted.",
+    "notice.glyphs.text" : "{0} characters could not be displayed with the fonts of this document and are shown as a replacement character.",
+    "notice.glyphs.title" : "Characters replaced.",
+    "profile.INSTRUCTOR" : "Instructor copy",
+    "profile.STUDENT" : "Student copy",
+    "programming.build" : "Build",
+    "programming.buildFailed" : "Failed",
+    "programming.buildOk" : "Succeeded or not run",
+    "programming.codeIssues" : "Code issues",
+    "programming.commit" : "Commit",
+    "programming.note" : "The source code is not part of this document. The commit identifies the graded version.",
+    "programming.submitted" : "Submitted",
+    "programming.tests" : "Passed tests",
+    "quiz.col.answer" : "Answer",
+    "quiz.col.dropLocation" : "Drop location",
+    "quiz.col.item" : "Item",
+    "quiz.col.option" : "Option",
+    "quiz.col.placed" : "Placed",
+    "quiz.col.result" : "Result",
+    "quiz.col.selected" : "Selected",
+    "quiz.col.solutions" : "Accepted solutions",
+    "quiz.col.spot" : "Spot",
+    "quiz.col.text" : "Text",
+    "quiz.correct" : "Correct",
+    "quiz.explanation" : "Explanation",
+    "quiz.hint" : "Hint",
+    "quiz.item" : "Item",
+    "quiz.missed" : "Correct, not selected",
+    "quiz.pictureItem" : "(picture)",
+    "quiz.selected" : "Selected",
+    "quiz.selectedCorrect" : "Selected, correct",
+    "quiz.selectedWrong" : "Selected, wrong",
+    "quiz.unanswered" : "Not answered",
+    "quiz.wrong" : "Wrong",
+    "result.bonusGrade" : "Bonus grade",
+    "result.bonusSource" : "Bonus source",
+    "result.col.number" : "#",
+    "result.col.percentage" : "Percentage",
+    "result.col.points" : "Points",
+    "result.col.title" : "Exercise",
+    "result.col.type" : "Type",
+    "result.exercises" : "Exercises",
+    "result.finalGrade" : "Final grade",
+    "result.finalPoints" : "Final points",
+    "result.grade" : "Grade",
+    "result.gradeBeforeBonus" : "Grade before bonus",
+    "result.gradeKey" : "Grade key",
+    "result.passed" : "Passed",
+    "result.passedNo" : "No",
+    "result.passedYes" : "Yes",
+    "result.points" : "Points",
+    "result.score" : "Score",
+    "result.title" : "Result",
+    "student.login" : "Login",
+    "student.name" : "Name",
+    "student.notSubmitted" : "Not submitted",
+    "student.registrationNumber" : "Registration number",
+    "student.started" : "Started",
+    "student.studentExamId" : "Student exam",
+    "student.submitted" : "Submitted",
+    "student.workingTime" : "Working time",
+    "text.characters" : "characters",
+    "text.words" : "words",
+    "title" : "Exam summary"
+  },
+  "document" : {
+    "meta" : {
+      "generatedAt" : "2026-12-19T14:05:00",
+      "rendererVersion" : "1",
+      "language" : "en",
+      "timeZone" : "Europe/Berlin",
+      "viewProfile" : "STUDENT"
+    },
+    "exam" : {
+      "examId" : 7,
+      "courseId" : 3,
+      "title" : "Introduction to Software Engineering: Final Exam",
+      "moduleNumber" : "IN0006",
+      "courseTitle" : "Software Engineering",
+      "examiner" : "Prof. Dr. Ada Lovelace",
+      "examMode" : "REAL",
+      "startDate" : "2026-12-18T09:00:00",
+      "endDate" : "2026-12-18T11:00:00",
+      "gracePeriodSeconds" : 300
+    },
+    "student" : {
+      "studentExamId" : 42,
+      "name" : "Zoë Müller-Петрова",
+      "login" : "ge42abc",
+      "registrationNumber" : "03712345",
+      "testRun" : false,
+      "submitted" : true,
+      "workingTimeSeconds" : 7200,
+      "startedDate" : "2026-12-18T09:01:10",
+      "submissionDate" : "2026-12-18T10:58:30"
+    },
+    "notices" : [ "INSTRUCTOR_COPY" ],
+    "result" : {
+      "maxPoints" : 60.0,
+      "maxBonusPoints" : 0.0,
+      "achievedPoints" : 48.0,
+      "achievedScore" : 80.0,
+      "gradeType" : "GRADE",
+      "grade" : "3.0",
+      "passed" : true,
+      "exercises" : [ {
+        "exerciseId" : 10,
+        "position" : 1,
+        "title" : "Explain the observer pattern",
+        "type" : "text",
+        "included" : "INCLUDED_COMPLETELY",
+        "maxPoints" : 10.0,
+        "bonusPoints" : 0.0,
+        "achievedPoints" : 8.0,
+        "percentage" : 80.0
+      }, {
+        "exerciseId" : 20,
+        "position" : 2,
+        "title" : "Sorting: complexity and code",
+        "type" : "programming",
+        "included" : "INCLUDED_COMPLETELY",
+        "maxPoints" : 20.0,
+        "bonusPoints" : 0.0,
+        "achievedPoints" : 15.5,
+        "percentage" : 77.5
+      }, {
+        "exerciseId" : 30,
+        "position" : 3,
+        "title" : "Class diagram of a library",
+        "type" : "modeling",
+        "included" : "INCLUDED_COMPLETELY",
+        "maxPoints" : 15.0,
+        "bonusPoints" : 0.0,
+        "achievedPoints" : 12.0,
+        "percentage" : 80.0
+      }, {
+        "exerciseId" : 40,
+        "position" : 4,
+        "title" : "Upload your sketch",
+        "type" : "file-upload",
+        "included" : "INCLUDED_COMPLETELY",
+        "maxPoints" : 5.0,
+        "bonusPoints" : 0.0,
+        "achievedPoints" : 5.0,
+        "percentage" : 100.0
+      }, {
+        "exerciseId" : 50,
+        "position" : 5,
+        "title" : "Quiz: design principles",
+        "type" : "quiz",
+        "included" : "INCLUDED_COMPLETELY",
+        "maxPoints" : 10.0,
+        "bonusPoints" : 0.0,
+        "achievedPoints" : 7.5,
+        "percentage" : 75.0
+      } ],
+      "gradeKey" : [ {
+        "gradeName" : "5.0",
+        "lowerBound" : 0.0,
+        "lowerInclusive" : true,
+        "upperBound" : 50.0,
+        "upperInclusive" : false,
+        "passing" : false,
+        "achieved" : false
+      }, {
+        "gradeName" : "4.0",
+        "lowerBound" : 50.0,
+        "lowerInclusive" : true,
+        "upperBound" : 60.0,
+        "upperInclusive" : false,
+        "passing" : true,
+        "achieved" : false
+      }, {
+        "gradeName" : "3.0",
+        "lowerBound" : 60.0,
+        "lowerInclusive" : true,
+        "upperBound" : 75.0,
+        "upperInclusive" : false,
+        "passing" : true,
+        "achieved" : true
+      }, {
+        "gradeName" : "1.0",
+        "lowerBound" : 75.0,
+        "lowerInclusive" : true,
+        "upperBound" : 100.0,
+        "upperInclusive" : true,
+        "passing" : true,
+        "achieved" : false
+      } ]
+    },
+    "exercises" : [ {
+      "exerciseId" : 10,
+      "position" : 1,
+      "groupTitle" : "Group 1",
+      "title" : "Explain the observer pattern",
+      "type" : "text",
+      "difficulty" : "MEDIUM",
+      "maxPoints" : 10.0,
+      "bonusPoints" : 0.0,
+      "notSubmitted" : false,
+      "problemStatement" : "## The observer pattern\n\nExplain the **observer pattern** in your own words and give *one* example. Consider the cost $O(n \\log n)$ of notifying `n` observers.\n\n$$\\sum_{i=1}^{n} x_i$$\n\n| Role | Task |\n|:--|--:|\n| Subject | holds the state |\n| Observer | reacts |\n\n> Keep it short.\n\n1. Name the roles\n2. Give an example\n   - a nested point\n",
+      "achievedPoints" : 8.0,
+      "percentage" : 80.0,
+      "resultCompletedAt" : "2026-12-19T10:30:00",
+      "feedback" : [ {
+        "text" : "Good example",
+        "detailText" : "The roles are named correctly.",
+        "credits" : 5.0,
+        "positive" : true
+      }, {
+        "text" : "Missing detail",
+        "detailText" : "Notification order is not discussed.",
+        "credits" : -1.0,
+        "reference" : "characters 10-20",
+        "positive" : false
+      }, {
+        "detailText" : "General remark"
+      } ],
+      "submission" : {
+        "kind" : "text",
+        "text" : "The subject keeps a list of observers and notifies them.\nSecond line with Cyrillic: Привет, Greek: Γεια σου and CJK: こんにちは 世界.\nabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghij",
+        "language" : "ENGLISH",
+        "wordCount" : 140,
+        "characterCount" : 10127
+      }
+    }, {
+      "exerciseId" : 20,
+      "position" : 2,
+      "groupTitle" : "Group 2",
+      "title" : "Sorting: complexity and code",
+      "type" : "programming",
+      "difficulty" : "MEDIUM",
+      "maxPoints" : 20.0,
+      "bonusPoints" : 0.0,
+      "notSubmitted" : false,
+      "problemStatement" : "Implement `mergeSort`.\n\n```java\npublic static int[] mergeSort(int[] values) {\n    // TODO\n    return values; // xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n}\n```\n\nCompare with `$HOME` shell usage.",
+      "achievedPoints" : 15.5,
+      "percentage" : 77.5,
+      "resultCompletedAt" : "2026-12-19T10:30:00",
+      "feedback" : [ {
+        "text" : "testMergeSortSorts",
+        "detailText" : "Passed",
+        "credits" : 4.0,
+        "positive" : true
+      }, {
+        "text" : "testMergeSortEmptyArray",
+        "detailText" : "Expected [] but was null",
+        "credits" : 0.0,
+        "positive" : false
+      } ],
+      "submission" : {
+        "kind" : "programming",
+        "commitHash" : "0123456789abcdef0123456789abcdef01234567",
+        "repositoryUri" : "https://vcs.example.org/git/PROG/prog-ge42abc.git",
+        "buildFailed" : false,
+        "submissionDate" : "2026-12-18T10:40:00",
+        "testCaseCount" : 12,
+        "passedTestCaseCount" : 10,
+        "codeIssueCount" : 2
+      }
+    }, {
+      "exerciseId" : 30,
+      "position" : 3,
+      "groupTitle" : "Group 3",
+      "title" : "Class diagram of a library",
+      "type" : "modeling",
+      "difficulty" : "MEDIUM",
+      "maxPoints" : 15.0,
+      "bonusPoints" : 0.0,
+      "notSubmitted" : false,
+      "problemStatement" : "Model a library with books, members and loans.",
+      "achievedPoints" : 12.0,
+      "percentage" : 80.0,
+      "resultCompletedAt" : "2026-12-19T10:30:00",
+      "feedback" : [ {
+        "text" : "Loan",
+        "detailText" : "The association is missing its multiplicity.",
+        "credits" : -3.0,
+        "positive" : false
+      } ],
+      "submission" : {
+        "kind" : "modeling",
+        "explanationText" : "A member can borrow many books.",
+        "modelSha256" : "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08",
+        "modelLength" : 5231
+      }
+    }, {
+      "exerciseId" : 40,
+      "position" : 4,
+      "groupTitle" : "Group 4",
+      "title" : "Upload your sketch",
+      "type" : "file-upload",
+      "difficulty" : "MEDIUM",
+      "maxPoints" : 5.0,
+      "bonusPoints" : 0.0,
+      "notSubmitted" : false,
+      "problemStatement" : "Upload a photo of your sketch.",
+      "achievedPoints" : 5.0,
+      "percentage" : 100.0,
+      "resultCompletedAt" : "2026-12-19T10:30:00",
+      "submission" : {
+        "kind" : "fileUpload",
+        "fileName" : "sketch-überarbeitet.png",
+        "sizeBytes" : 482113,
+        "sha256" : "2c26b46b68ffc68ff99b453c1d30413413422d706483bfa0f98a5e886266e7ae"
+      }
+    }, {
+      "exerciseId" : 50,
+      "position" : 5,
+      "groupTitle" : "Group 5",
+      "title" : "Quiz: design principles",
+      "type" : "quiz",
+      "difficulty" : "MEDIUM",
+      "maxPoints" : 10.0,
+      "bonusPoints" : 0.0,
+      "notSubmitted" : false,
+      "achievedPoints" : 7.5,
+      "percentage" : 75.0,
+      "resultCompletedAt" : "2026-12-19T10:30:00",
+      "submission" : {
+        "kind" : "quiz",
+        "answers" : [ {
+          "kind" : "multipleChoice",
+          "questionTitle" : "Which principles apply?",
+          "text" : "Select **all** that apply.",
+          "hint" : "Think of SOLID.",
+          "explanation" : "Both are from SOLID.",
+          "maxPoints" : 4.0,
+          "achievedPoints" : 2.0,
+          "singleChoice" : false,
+          "answered" : true,
+          "options" : [ {
+            "text" : "Single responsibility",
+            "selected" : true,
+            "correct" : true
+          }, {
+            "text" : "Global state",
+            "selected" : true,
+            "correct" : false
+          }, {
+            "text" : "Open/closed",
+            "selected" : false,
+            "correct" : true
+          } ]
+        }, {
+          "kind" : "shortAnswer",
+          "questionTitle" : "Fill the gaps",
+          "text" : "A [-spot 1] depends on abstractions, not on [-spot 2].",
+          "maxPoints" : 3.0,
+          "achievedPoints" : 3.0,
+          "answered" : true,
+          "spots" : [ {
+            "spotNumber" : 1,
+            "submittedText" : "module",
+            "correct" : true,
+            "acceptedSolutions" : [ "module", "class" ]
+          }, {
+            "spotNumber" : 2,
+            "submittedText" : "details",
+            "correct" : true,
+            "acceptedSolutions" : [ "details" ]
+          } ]
+        }, {
+          "kind" : "dragAndDrop",
+          "questionTitle" : "Match pattern and purpose",
+          "text" : "Drag each purpose to its pattern.",
+          "maxPoints" : 3.0,
+          "achievedPoints" : 2.5,
+          "answered" : true,
+          "dragItems" : [ {
+            "number" : 1,
+            "text" : "Notify dependents",
+            "picture" : false
+          }, {
+            "number" : 2,
+            "text" : "Create objects",
+            "picture" : false
+          }, {
+            "number" : 3,
+            "picture" : true
+          } ],
+          "dropLocations" : [ {
+            "number" : 1,
+            "placedItem" : 1,
+            "correct" : true,
+            "correctItem" : 1
+          }, {
+            "number" : 2,
+            "placedItem" : 3,
+            "correct" : false,
+            "correctItem" : 2
+          } ]
+        } ]
+      }
+    } ]
+  },
+  "markdown" : {
+    "e10.problem" : {
+      "blocks" : [ {
+        "type" : "heading",
+        "level" : 2,
+        "content" : [ {
+          "type" : "text",
+          "text" : "The observer pattern"
+        } ]
+      }, {
+        "type" : "paragraph",
+        "content" : [ {
+          "type" : "text",
+          "text" : "Explain the "
+        }, {
+          "type" : "strong",
+          "content" : [ {
+            "type" : "text",
+            "text" : "observer pattern"
+          } ]
+        }, {
+          "type" : "text",
+          "text" : " in your own words and give "
+        }, {
+          "type" : "emphasis",
+          "content" : [ {
+            "type" : "text",
+            "text" : "one"
+          } ]
+        }, {
+          "type" : "text",
+          "text" : " example. Consider the cost "
+        }, {
+          "type" : "formula",
+          "source" : "O(n \\log n)",
+          "display" : false
+        }, {
+          "type" : "text",
+          "text" : " of notifying "
+        }, {
+          "type" : "code",
+          "text" : "n"
+        }, {
+          "type" : "text",
+          "text" : " observers."
+        } ]
+      }, {
+        "type" : "paragraph",
+        "content" : [ {
+          "type" : "formula",
+          "source" : "\\sum_{i=1}^{n} x_i",
+          "display" : true
+        } ]
+      }, {
+        "type" : "table",
+        "rows" : [ {
+          "cells" : [ {
+            "header" : true,
+            "alignment" : "left",
+            "content" : [ {
+              "type" : "text",
+              "text" : "Role"
+            } ]
+          }, {
+            "header" : true,
+            "alignment" : "right",
+            "content" : [ {
+              "type" : "text",
+              "text" : "Task"
+            } ]
+          } ]
+        }, {
+          "cells" : [ {
+            "header" : false,
+            "alignment" : "left",
+            "content" : [ {
+              "type" : "text",
+              "text" : "Subject"
+            } ]
+          }, {
+            "header" : false,
+            "alignment" : "right",
+            "content" : [ {
+              "type" : "text",
+              "text" : "holds the state"
+            } ]
+          } ]
+        }, {
+          "cells" : [ {
+            "header" : false,
+            "alignment" : "left",
+            "content" : [ {
+              "type" : "text",
+              "text" : "Observer"
+            } ]
+          }, {
+            "header" : false,
+            "alignment" : "right",
+            "content" : [ {
+              "type" : "text",
+              "text" : "reacts"
+            } ]
+          } ]
+        } ]
+      }, {
+        "type" : "quote",
+        "content" : [ {
+          "type" : "paragraph",
+          "content" : [ {
+            "type" : "text",
+            "text" : "Keep it short."
+          } ]
+        } ]
+      }, {
+        "type" : "list",
+        "ordered" : true,
+        "start" : 1,
+        "items" : [ [ {
+          "type" : "paragraph",
+          "content" : [ {
+            "type" : "text",
+            "text" : "Name the roles"
+          } ]
+        } ], [ {
+          "type" : "paragraph",
+          "content" : [ {
+            "type" : "text",
+            "text" : "Give an example"
+          } ]
+        }, {
+          "type" : "list",
+          "ordered" : false,
+          "start" : 1,
+          "items" : [ [ {
+            "type" : "paragraph",
+            "content" : [ {
+              "type" : "text",
+              "text" : "a nested point"
+            } ]
+          } ] ]
+        } ] ]
+      } ]
+    },
+    "e20.problem" : {
+      "blocks" : [ {
+        "type" : "paragraph",
+        "content" : [ {
+          "type" : "text",
+          "text" : "Implement "
+        }, {
+          "type" : "code",
+          "text" : "mergeSort"
+        }, {
+          "type" : "text",
+          "text" : "."
+        } ]
+      }, {
+        "type" : "code",
+        "language" : "java",
+        "lines" : [ {
+          "text" : "public static int[] mergeSort(int[] values) {",
+          "continuation" : false
+        }, {
+          "text" : "    // TODO",
+          "continuation" : false
+        }, {
+          "text" : "    return values; // xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+          "continuation" : false
+        }, {
+          "text" : "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+          "continuation" : true
+        }, {
+          "text" : "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+          "continuation" : true
+        }, {
+          "text" : "}",
+          "continuation" : false
+        } ],
+        "omittedLines" : 0
+      }, {
+        "type" : "paragraph",
+        "content" : [ {
+          "type" : "text",
+          "text" : "Compare with "
+        }, {
+          "type" : "code",
+          "text" : "$HOME"
+        }, {
+          "type" : "text",
+          "text" : " shell usage."
+        } ]
+      } ]
+    },
+    "e30.problem" : {
+      "blocks" : [ {
+        "type" : "paragraph",
+        "content" : [ {
+          "type" : "text",
+          "text" : "Model a library with books, members and loans."
+        } ]
+      } ]
+    },
+    "e40.problem" : {
+      "blocks" : [ {
+        "type" : "paragraph",
+        "content" : [ {
+          "type" : "text",
+          "text" : "Upload a photo of your sketch."
+        } ]
+      } ]
+    },
+    "e50.q0.text" : {
+      "blocks" : [ {
+        "type" : "paragraph",
+        "content" : [ {
+          "type" : "text",
+          "text" : "Select "
+        }, {
+          "type" : "strong",
+          "content" : [ {
+            "type" : "text",
+            "text" : "all"
+          } ]
+        }, {
+          "type" : "text",
+          "text" : " that apply."
+        } ]
+      } ]
+    },
+    "e50.q0.hint" : {
+      "blocks" : [ {
+        "type" : "paragraph",
+        "content" : [ {
+          "type" : "text",
+          "text" : "Think of SOLID."
+        } ]
+      } ]
+    },
+    "e50.q0.explanation" : {
+      "blocks" : [ {
+        "type" : "paragraph",
+        "content" : [ {
+          "type" : "text",
+          "text" : "Both are from SOLID."
+        } ]
+      } ]
+    },
+    "e50.q0.o0" : {
+      "blocks" : [ {
+        "type" : "paragraph",
+        "content" : [ {
+          "type" : "text",
+          "text" : "Single responsibility"
+        } ]
+      } ]
+    },
+    "e50.q0.o1" : {
+      "blocks" : [ {
+        "type" : "paragraph",
+        "content" : [ {
+          "type" : "text",
+          "text" : "Global state"
+        } ]
+      } ]
+    },
+    "e50.q0.o2" : {
+      "blocks" : [ {
+        "type" : "paragraph",
+        "content" : [ {
+          "type" : "text",
+          "text" : "Open/closed"
+        } ]
+      } ]
+    },
+    "e50.q1.text" : {
+      "blocks" : [ {
+        "type" : "paragraph",
+        "content" : [ {
+          "type" : "text",
+          "text" : "A [-spot 1] depends on abstractions, not on [-spot 2]."
+        } ]
+      } ]
+    },
+    "e50.q2.text" : {
+      "blocks" : [ {
+        "type" : "paragraph",
+        "content" : [ {
+          "type" : "text",
+          "text" : "Drag each purpose to its pattern."
+        } ]
+      } ]
+    }
+  }
+}
