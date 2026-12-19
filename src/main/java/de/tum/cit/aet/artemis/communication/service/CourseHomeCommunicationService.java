@@ -80,7 +80,8 @@ public class CourseHomeCommunicationService {
 
     private String plainTitle(String title, String excerpt) {
         // an explicit title is plain text, the excerpt of the content is markdown that must not show its markup
-        String plain = title == null || title.isBlank() ? PostingPlainTextConverter.toPlainText(excerpt, excerpt != null && excerpt.length() >= EXCERPT_LENGTH)
+        String plain = title == null || title.isBlank()
+                ? PostingPlainTextConverter.toPlainText(excerpt, excerpt != null && excerpt.codePointCount(0, excerpt.length()) >= EXCERPT_LENGTH)
                 : Jsoup.parse(title).text().strip();
         // cut between code points, so that an emoji at the end is not split
         return plain.codePointCount(0, plain.length()) > 160 ? plain.substring(0, plain.offsetByCodePoints(0, 159)) + "…" : plain;

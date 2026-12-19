@@ -76,6 +76,10 @@ describe('Assessment Service', () => {
             expect(isAllowedToModifyFeedback(false, false, false, draftOfAnotherTutor, undefined, instructorExercise)).toBe(true);
         });
 
+        it('should show for the team tutor in a team exercise, whoever is recorded as assessor', () => {
+            expect(isAllowedToModifyFeedback(false, false, false, draftOfAnotherTutor, undefined, teamExercise)).toBe(true);
+        });
+
         it('should show for a draft that has no assessor yet', () => {
             expect(isAllowedToModifyFeedback(false, false, false, {} as Result, undefined, exercise)).toBe(true);
         });

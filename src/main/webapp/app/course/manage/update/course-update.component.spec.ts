@@ -2099,7 +2099,9 @@ describe('Course Management Update Component', () => {
             comp.save();
             await Promise.resolve();
 
-            expect(addAlertSpy).toHaveBeenCalledExactlyOnceWith({ type: AlertType.DANGER, translationKey: 'error.timeZoneCannotBeRemoved' });
+            expect(addAlertSpy).toHaveBeenCalledExactlyOnceWith({ type: AlertType.DANGER, message: 'error.timeZoneCannotBeRemoved' });
+            expect(alertService.alerts()).toHaveLength(1);
+            expect(alertService.alerts()[0].type).toBe(AlertType.DANGER);
             expect(comp.isSaving()).toBe(false);
         });
     });

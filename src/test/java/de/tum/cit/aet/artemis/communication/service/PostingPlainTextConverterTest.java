@@ -69,6 +69,12 @@ class PostingPlainTextConverterTest {
     }
 
     @Test
+    void decodedPlaceholderCharactersWithoutReferenceDoNotFail() {
+        assertThat(PostingPlainTextConverter.toPlainText("&#57344;0&#57345; text")).endsWith("text");
+        assertThat(PostingPlainTextConverter.toPlainText("[user]Anna(anna)[/user] &#57344;5&#57345; text")).startsWith("@Anna").endsWith("text");
+    }
+
+    @Test
     void htmlLineBreakIsSeparatedBySpace() {
         assertThat(PostingPlainTextConverter.toPlainText("first<br>second<BR/>third<br />fourth")).isEqualTo("first second third fourth");
     }

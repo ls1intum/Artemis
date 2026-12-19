@@ -2,6 +2,8 @@ package de.tum.cit.aet.artemis.communication.service;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.Function;
+import java.util.regex.MatchResult;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -111,7 +113,7 @@ public final class PostingPlainTextConverter {
         }
         var collector = new PlainTextCollector(references);
         MARKDOWN_PARSER.parse(content).accept(collector);
-        String displayed = PLACEHOLDER_PATTERN.matcher(collector.text).replaceAll(match -> Matcher.quoteReplacement(references.get(Integer.parseInt(match.group(1))).displayed()));
+        String displayed = PLACEHOLDER_PATTERN.matcher(collector.text).replaceAll(match -> Matcher.quoteReplacement(referenceText(references, match, Reference::displayed)));
         return WHITESPACE_PATTERN.matcher(displayed).replaceAll(" ").strip();
     }
 
@@ -131,6 +133,15 @@ public final class PostingPlainTextConverter {
             references.add(new Reference(displayedReference(match.group(1), match.group(2)), match.group()));
             return PLACEHOLDER_START + Integer.toString(references.size() - 1) + PLACEHOLDER_END;
         });
+    }
+
+    /**
+     * The text of the reference that a placeholder stands for. The parser decodes character references such as "&#57344;" into the placeholder characters of the content, so
+     * the index can be one that no reference has: such a token is user text and stays as it is.
+     */
+    private static String referenceText(List<Reference> references, MatchResult placeholder, Function<Reference, String> text) {
+        int index = Integer.parseInt(placeholder.group(1));
+        return index < references.size() ? text.apply(references.get(index)) : placeholder.group();
     }
 
     /** The text that the client displays for a reference: the user and the channel with the character that the client puts in front of the name, all others as their label. */
@@ -155,7 +166,7 @@ public final class PostingPlainTextConverter {
 
         /** The text of code is shown as it is written, so a reference in it is not resolved. */
         private String sourceOf(String literal) {
-            return PLACEHOLDER_PATTERN.matcher(literal).replaceAll(match -> Matcher.quoteReplacement(references.get(Integer.parseInt(match.group(1))).source()));
+            return PLACEHOLDER_PATTERN.matcher(literal).replaceAll(match -> Matcher.quoteReplacement(referenceText(references, match, Reference::source)));
         }
 
         @Override

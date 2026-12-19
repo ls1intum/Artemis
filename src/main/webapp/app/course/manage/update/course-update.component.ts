@@ -809,7 +809,7 @@ export class CourseUpdateComponent implements OnInit {
     private onSaveError(error: HttpErrorResponse) {
         if (error.error?.errorKey === 'timeZoneCannotBeRemoved') {
             // The server skips its own alert for this error, and its title is English only: another instructor set the time zone after this form was loaded
-            this.alertService.addAlert({ type: AlertType.DANGER, translationKey: 'error.timeZoneCannotBeRemoved' });
+            this.alertService.addAlert({ type: AlertType.DANGER, message: 'error.timeZoneCannotBeRemoved' });
             this.isSaving.set(false);
             window.scrollTo(0, 0);
             return;

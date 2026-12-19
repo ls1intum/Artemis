@@ -44,8 +44,9 @@ export const isAllowedToModifyFeedback = (
         return false;
     }
     if (!result.completionDate) {
-        // A draft stays with the tutor who holds it: another tutor can open it, but only to read it
-        return isAssessor || !result.assessor;
+        // A draft stays with the tutor who holds it: another tutor can open it, but only to read it. In a team exercise only the team tutor and instructors can open it at
+        // all, and the server lets the team tutor edit it independent of the recorded assessor.
+        return isAssessor || !result.assessor || !!exercise?.teamMode;
     }
     if (complaint) {
         return complaint.complaintType === ComplaintType.COMPLAINT && isAllowedToRespondToComplaintAction(isTestRun, isAssessor, complaint, exercise);
