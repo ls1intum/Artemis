@@ -208,7 +208,7 @@ class InteractiveSlidesIntegrationTest extends AbstractSpringIntegrationIndepend
         String root = rootOf(address);
         assertThat(root).startsWith(SERVED_PREFIX).endsWith("/");
 
-        // The frame has an opaque origin and sends no cookie, so every request here is anonymous. The token in the path is all it has, and it is enough.
+        // The token in the path must be sufficient even when the browser omits the session cookie.
         MvcResult page = mockMvc.perform(get(address).with(anonymous())).andExpect(status().isOk()).andExpect(header().string("Content-Type", "text/html;charset=UTF-8"))
                 .andExpect(header().string("Referrer-Policy", "no-referrer")).andReturn();
         String html = page.getResponse().getContentAsString();

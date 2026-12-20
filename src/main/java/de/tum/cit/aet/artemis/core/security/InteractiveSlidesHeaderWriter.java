@@ -17,9 +17,8 @@ import org.springframework.web.util.pattern.PathPatternParser;
  * Keeps interactive slides in their sandbox.
  * <p>
  * Interactive slides are a web application that a lecturer built, and they have to run scripts. They are served from the origin of Artemis, so without a restriction a script
- * of the slides would run with the session of whoever opens them. The {@code sandbox} directive without {@code allow-same-origin} gives the document an opaque origin: it can
- * not read the cookies or the storage of Artemis, and the browser does not send them with its requests, whether the address is shown in a frame of Artemis or opened on its
- * own. Because it is a response header, it also applies to a user who opens the address directly.
+ * of the slides would run with the session of whoever opens them. The {@code sandbox} directive without {@code allow-same-origin} gives the document an opaque origin.
+ * Deck scripts cannot read Artemis cookies or storage. The response policy also applies in a separate tab, but it cannot affect cookies sent on the initial navigation.
  * <p>
  * The rest of the policy keeps the slides to the files of their own bundle. It forbids requests to other servers and forms, so a deck does not load third party scripts or
  * report what students do, and it can only be framed by Artemis itself or by the sites that may embed the client, such as a learning management system.

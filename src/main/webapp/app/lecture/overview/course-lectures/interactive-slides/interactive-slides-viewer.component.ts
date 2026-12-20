@@ -13,8 +13,8 @@ import { InteractiveSlides } from 'app/openapi/model/interactive-slides';
  * <p>
  * The slides are lecturer-supplied code. They run in a frame without the identity of the student: the server answers every file of the slides with a
  * content security policy that sandboxes it without {@code allow-same-origin}, so the frame has an opaque origin, no access to the cookies and storage of
- * Artemis and no way to call its API as the student. The sandbox attribute below repeats this for the embedded case. The address that is loaded carries
- * a token that the server issued for this student and this version of the slides, which is the only proof of access the frame has.
+ * Artemis and no way to call its API as the student. The credentialless attribute also omits session cookies on the initial navigation
+ * in supporting browsers. The server checks the versioned token in the URL independently of the session.
  */
 @Component({
     selector: 'jhi-interactive-slides-viewer',

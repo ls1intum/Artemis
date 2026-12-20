@@ -2,7 +2,7 @@
 id: interactive-slides
 title: Interactive Slides
 sidebar_label: Interactive Slides
-last_reviewed: 2026-12-08
+last_reviewed: 2026-12-20
 ---
 
 import Callout from "../../../src/components/Callout/Callout";
@@ -44,8 +44,8 @@ A bundle holds one deck. If you want to show several decks, use one attachment v
 
 Artemis checks the archive and shows the reason if it cannot use it. After a successful upload, students see the deck
 from then on. To change the deck, upload another archive with **Replace slides**. **Remove slides** deletes the deck.
-Replacing or removing a deck stops all further requests for the old deck at once, also for links that students copied.
-A page that a student has already loaded keeps showing what it loaded until the student reloads it.
+When you replace or remove a deck, Artemis stops serving the old files immediately. A browser can still display
+a page it already loaded and reuse files from its private cache for up to an hour.
 
 ### Limits
 
@@ -81,8 +81,9 @@ A deck is code that runs in the browser of every student, so Artemis treats it a
   the old tokens stop working immediately. A later release date of the unit or a removed enrollment does not end links
   that were already issued before the token expires. The token names no user.
 - **Sandbox:** The server sends every file with a content security policy that sandboxes the page. Scripts run, but
-  the page gets an opaque origin: it cannot read cookies, local storage or the pages of Artemis, and it cannot send
-  requests to Artemis that carry the session of the student.
+  the deck cannot read Artemis cookies, local storage or the parent page. Browsers that support credentialless frames
+  also omit the session cookie when loading the embedded deck. Other browsers and a separate tab can send the cookie
+  to Artemis on the initial navigation. Access to the files requires the token in the link.
 - **Framing:** The deck can only be embedded in a frame by Artemis itself. If your Artemis instance lets other sites embed the
   client, for example a learning management system through LTI, those sites can also frame the deck, because the browser
   checks every page above it. The referrer is not sent along with requests.

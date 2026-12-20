@@ -93,6 +93,7 @@ describe('InteractiveSlidesViewerComponent', () => {
         const element = frame()!;
         expect(element).not.toBeNull();
         expect(element.getAttribute('src')).toBe(SLIDES.url);
+        expect(element.hasAttribute('credentialless')).toBe(true);
         const sandbox = element.getAttribute('sandbox')!.split(' ');
         expect(sandbox).toContain('allow-scripts');
         // allow-same-origin would give the lecturer's code the session of the student.

@@ -23,6 +23,7 @@
                 data-testid="interactive-slides-frame"
                 [src]="current.url | safeResourceUrl"
                 [title]="title() || ('artemisApp.interactiveSlides.frameTitle' | artemisTranslate)"
+                credentialless
                 sandbox="allow-scripts allow-popups allow-popups-to-escape-sandbox"
                 referrerpolicy="no-referrer"
                 allow="fullscreen"
