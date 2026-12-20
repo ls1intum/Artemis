@@ -369,6 +369,16 @@ describe('CourseManagementContainerComponent', () => {
         expect(findCourseSpy).toHaveBeenCalledWith(1);
     });
 
+    it.each([
+        { instructor: true, link: '42/settings' },
+        { instructor: false, link: '/courses/42/settings' },
+    ])('provides a single accessible settings destination for instructor=$instructor', ({ instructor, link }) => {
+        component.courseId.set(42);
+        component.course.set({ ...course1, isAtLeastTutor: true, isAtLeastEditor: instructor, isAtLeastInstructor: instructor });
+        const bottomItems = component.getSidebarItems().filter((item) => item.bottom);
+        expect(bottomItems.map((item) => item.routerLink)).toEqual([link]);
+    });
+
     it('should create sidebar items based on course properties', () => {
         component.course.set({
             ...course1,

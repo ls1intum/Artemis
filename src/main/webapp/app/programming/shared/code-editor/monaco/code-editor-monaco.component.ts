@@ -1106,6 +1106,13 @@ export class CodeEditorMonacoComponent implements OnDestroy {
         );
     }
 
+    /** Monaco lets unconsumed wheel events (including fractional trackpad steps) bubble out of the file viewer. */
+    protected onEditorWheel(event: WheelEvent): void {
+        if (this.isTutorAssessment() && !event.ctrlKey && !event.metaKey) {
+            event.preventDefault();
+        }
+    }
+
     getLineHighlights(): MonacoEditorLineHighlight[] {
         return this.editor().getLineHighlights();
     }

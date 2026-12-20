@@ -1,5 +1,5 @@
-<div class="lecture-unit-card min-w-0 flex-1 cursor-pointer">
-    <div class="lecture-unit-header @container flex px-4 m-0">
+<div class="lecture-unit-card min-w-0 flex-1">
+    <div class="lecture-unit-header @container relative flex cursor-pointer px-4 m-0">
         <div class="flex w-full min-w-0 gap-2 p-0 justify-between items-center">
             <h5 class="m-0 flex min-w-0 flex-1">
                 <button
@@ -11,7 +11,7 @@
                     id="lecture-unit-toggle-button"
                     (click)="toggleCollapse()"
                     [attr.aria-expanded]="!isCollapsed()"
-                    class="lecture-unit-toggle-button min-w-0 flex-1 items-center justify-start border-0 p-0! text-left focus-visible:outline-2 focus-visible:outline-offset-2"
+                    class="lecture-unit-toggle-button static min-w-0 after:absolute after:inset-0 flex-1 items-center justify-start border-0 p-0! text-left focus-visible:outline-2 focus-visible:outline-offset-2"
                 >
                     <fa-icon class="me-3" size="lg" [icon]="icon()" />
                     <span
@@ -30,7 +30,7 @@
                     }
                 </button>
             </h5>
-            <div class="flex shrink-0 items-center gap-2">
+            <div class="flex shrink-0 items-center gap-2 [&>button]:relative">
                 @if (showOriginalVersionButton() && !isStudentPath()) {
                     <button
                         tumAetUiButton

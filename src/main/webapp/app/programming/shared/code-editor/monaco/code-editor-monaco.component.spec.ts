@@ -695,6 +695,18 @@ describe('CodeEditorMonacoComponent', () => {
         expect(disposeFeedbackShortcutStub).toHaveBeenCalled();
     });
 
+    it.each([
+        { assessment: true, ctrlKey: false, prevented: true },
+        { assessment: true, ctrlKey: true, prevented: false },
+        { assessment: false, ctrlKey: false, prevented: false },
+    ])('handles small wheel deltas for assessment=$assessment, zoom=$ctrlKey', ({ assessment, ctrlKey, prevented }) => {
+        fixture.componentRef.setInput('isTutorAssessment', assessment);
+        fixture.detectChanges();
+        const wheel = new WheelEvent('wheel', { bubbles: true, cancelable: true, deltaY: 0.1, ctrlKey });
+        fixture.nativeElement.querySelector('jhi-monaco-editor').dispatchEvent(wheel);
+        expect(wheel.defaultPrevented).toBe(prevented);
+    });
+
     it('should clear feedback widgets before re-adding them', async () => {
         const disposeWidgetsByPrefixSpy = vi.spyOn(comp.editor(), 'disposeWidgetsByPrefix').mockImplementation(() => {});
 

@@ -51,8 +51,8 @@ describe('CourseNotificationSettingSpecificationCardComponent', () => {
 
     it('should initialize component properties from the input specification', () => {
         expect(component['titleLangKey']()).toBe('artemisApp.courseNotification.newPostNotification.settingsTitle');
-        expect(component['typeId']).toBe(1);
-        expect(component['channels']).toEqual(testChannelSetting);
+        expect(component.settingSpecification().typeId).toBe(1);
+        expect(component.settingSpecification().channelSetting).toEqual(testChannelSetting);
 
         expect(component['mockNotification']()).toBeDefined();
         expect(component['mockNotification']().notificationType).toBe('newPostNotification');
@@ -84,20 +84,25 @@ describe('CourseNotificationSettingSpecificationCardComponent', () => {
         expect(isDisabledSpy).toHaveBeenCalledWith(CourseNotificationChannel.WEBAPP, 'newPostNotification');
     });
 
-    it('should create a new specification when optionChanged is called', () => {
-        component['channels'][CourseNotificationChannel.PUSH] = false;
+    it('updates channels without reinitializing the asynchronous notification preview', () => {
+        const preview = component['mockNotification']();
+        const changed = { ...testChannelSetting, [CourseNotificationChannel.PUSH]: false };
+        fixture.componentRef.setInput('settingSpecification', new CourseNotificationSettingSpecification('newPostNotification', 1, changed));
+        fixture.detectChanges();
 
+        expect(component['mockNotification']()).toBe(preview);
+        fixture.componentRef.setInput('settingSpecification', new CourseNotificationSettingSpecification('newAnswerNotification', 2, changed));
+        fixture.detectChanges();
+        expect(component['mockNotification']().notificationType).toBe('newAnswerNotification');
+    });
+
+    it('emits the changed channel under the notification identifier without changing the preset', () => {
         const emitSpy = vi.spyOn(component.onOptionChanged, 'emit');
+        component.optionChanged(CourseNotificationChannel.PUSH, false);
 
-        component['optionChanged']();
-
-        expect(emitSpy).toHaveBeenCalledOnce();
-        const emittedSpec = emitSpy.mock.calls[0][0];
-
-        expect(emittedSpec).toBeInstanceOf(CourseNotificationSettingSpecification);
-        expect(emittedSpec.typeId).toBe(component['typeId']);
-        expect(emittedSpec.identifier).toBe(component['titleLangKey']());
-        expect(emittedSpec.channelSetting).toEqual(component['channels']);
-        expect(emittedSpec.channelSetting[CourseNotificationChannel.PUSH]).toBe(false);
+        expect(emitSpy).toHaveBeenCalledExactlyOnceWith(
+            new CourseNotificationSettingSpecification('newPostNotification', 1, { ...testChannelSetting, [CourseNotificationChannel.PUSH]: false }),
+        );
+        expect(testChannelSetting[CourseNotificationChannel.PUSH]).toBe(true);
     });
 });
