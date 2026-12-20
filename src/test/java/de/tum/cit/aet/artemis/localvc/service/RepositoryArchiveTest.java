@@ -3,6 +3,7 @@ package de.tum.cit.aet.artemis.localvc.service;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assumptions.assumeThat;
+import static org.mockito.Mockito.mockStatic;
 
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
@@ -16,7 +17,9 @@ import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.Callable;
 import java.util.concurrent.Executors;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.stream.IntStream;
+import java.util.stream.Stream;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
 
@@ -370,6 +373,75 @@ class RepositoryArchiveTest {
         assertThat(unverified).doesNotExist();
         assertThat(RepositoryArchive.zipPath(live)).doesNotExist();
         assertThat(live.resolve(RepositoryArchive.HEAD)).exists();
+    }
+
+    @Test
+    void reopenCannotRemoveTheLastCopyAfterRepairRenamesTheDirectory() throws Exception {
+        var live = temp.resolve("repaired.git");
+        var moved = interruptArchivingAfterTheRename(live, null);
+        FileUtils.moveDirectory(moved.toFile(), live.toFile());
+        var head = live.resolve(RepositoryArchive.HEAD);
+        var repaired = new AtomicBoolean();
+        // Another node finishes repair after the reopen has seen HEAD but before it can remove the ZIP.
+        try (var ignored = mockStatic(Files.class, invocation -> {
+            var result = invocation.callRealMethod();
+            if (invocation.getMethod().getName().equals("isRegularFile") && head.equals(invocation.getArgument(0)) && Boolean.TRUE.equals(result)
+                    && repaired.compareAndSet(false, true)) {
+                RepositoryArchive.repair(live);
+            }
+            return result;
+        })) {
+            assertThatThrownBy(() -> RepositoryArchive.reopen(live)).isInstanceOf(IOException.class);
+        }
+        assertThat(repaired).isTrue();
+        assertThat(RepositoryArchive.isArchived(live)).isTrue();
+        RepositoryArchive.reopen(live);
+        assertThat(head).isRegularFile();
+    }
+
+    @Test
+    void deletionCannotMissAnArchivingThatRenamesTheDirectoryAfterTheListing() throws Exception {
+        var live = temp.resolve("deleting.git");
+        var moved = interruptArchivingAfterTheRename(live, null);
+        FileUtils.moveDirectory(moved.toFile(), live.toFile());
+        var listed = new AtomicBoolean();
+        try (var ignored = mockStatic(Files.class, invocation -> {
+            if (invocation.getMethod().getName().equals("list") && temp.equals(invocation.getArgument(0)) && listed.compareAndSet(false, true)) {
+                try (var siblings = (Stream<?>) invocation.callRealMethod()) {
+                    var snapshot = siblings.toList();
+                    // An archiver that already published its ZIP now tries to move the live directory.
+                    if (Files.exists(live)) {
+                        FileUtils.moveDirectory(live.toFile(), moved.toFile());
+                    }
+                    return snapshot.stream();
+                }
+            }
+            return invocation.callRealMethod();
+        })) {
+            RepositoryArchive.delete(live);
+        }
+        assertThat(listed).isTrue();
+        if (Files.exists(moved)) {
+            RepositoryArchive.recover(moved);
+        }
+        assertThat(live).doesNotExist();
+        assertThat(moved).doesNotExist();
+        assertThat(RepositoryArchive.zipPath(live)).doesNotExist();
+    }
+
+    @Test
+    void deletionCancelsAStagedZipBeforeItCanBePublished() throws Exception {
+        var live = temp.resolve("publishing.git");
+        createBareRepository(live);
+        var staged = Files.createFile(temp.resolve("publishing.git.staging-" + UUID.randomUUID()));
+        var other = Files.createFile(temp.resolve("other.git.staging-" + UUID.randomUUID()));
+        var reader = Files.createDirectory(temp.resolve("publishing.git.staging-" + UUID.randomUUID()));
+
+        RepositoryArchive.delete(live);
+
+        assertThat(staged).doesNotExist();
+        assertThat(other).isRegularFile();
+        assertThat(reader).isDirectory();
     }
 
     @Test

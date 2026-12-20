@@ -75,6 +75,9 @@ public final class RepositoryArchive {
 
     private static final Pattern UNVERIFIED_NAME = Pattern.compile("(.+\\.git)\\.unverified-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}");
 
+    /** The temporary files and directories of an archiving or a reading are named {@code <repository>.git.staging-<uuid>}, which no repository or archive name matches. */
+    static final Pattern STAGING_NAME = Pattern.compile("(.+\\.git)\\.staging-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}");
+
     private RepositoryArchive() {
     }
 
@@ -166,8 +169,37 @@ public final class RepositoryArchive {
                 deleteDirectory(staging);
             }
         }
-        if (Files.isRegularFile(live.resolve(HEAD))) {
-            Files.deleteIfExists(zip);
+        retireArchive(live, zip);
+    }
+
+    /**
+     * Move the redundant ZIP inside the live repository before deleting it. A private directory created before checking HEAD ties the move to that particular
+     * repository, even if a failed push recreates the live path. If archiving renames the repository first, the destination disappears and the ZIP stays.
+     * If this move wins, the mandatory comparison after the rename finds no ZIP and puts the repository back.
+     */
+    private static void retireArchive(Path live, Path zip) throws IOException {
+        if (Files.notExists(zip)) {
+            return;
+        }
+        var target = Files.createDirectory(live.resolve(".retiring-" + UUID.randomUUID()));
+        var retired = target.resolve("archive.zip");
+        try {
+            if (!Files.isRegularFile(live.resolve(HEAD))) {
+                throw new IOException("Cannot retire the archive without a live repository at " + live);
+            }
+            try {
+                TempFileUtilService.publishAtomically(zip, retired);
+            }
+            catch (NoSuchFileException e) {
+                if (!Files.notExists(zip) || !Files.isRegularFile(live.resolve(HEAD))) {
+                    throw e;
+                }
+                // A concurrent reopen already retired the ZIP.
+            }
+        }
+        finally {
+            Files.deleteIfExists(retired);
+            Files.deleteIfExists(target);
         }
     }
 
@@ -217,18 +249,26 @@ public final class RepositoryArchive {
         if (Files.exists(live, LinkOption.NOFOLLOW_LINKS) && !Files.isDirectory(live, LinkOption.NOFOLLOW_LINKS)) {
             throw new NotDirectoryException(live.toString());
         }
+        // Claim the live directory before listing. A competing rename either loses its source or leaves an unverified directory in the listing.
+        discard(live, live);
         var parent = live.toAbsolutePath().getParent();
         if (Files.isDirectory(parent)) {
             try (var siblings = Files.list(parent)) {
                 for (Path sibling : siblings.toList()) {
-                    var name = UNVERIFIED_NAME.matcher(sibling.getFileName().toString());
-                    if (name.matches() && name.group(1).equals(live.getFileName().toString())) {
-                        deleteDirectory(sibling);
+                    var name = sibling.getFileName().toString();
+                    var unverified = UNVERIFIED_NAME.matcher(name);
+                    var staged = STAGING_NAME.matcher(name);
+                    // A staged file can still be published as a ZIP. Leave temporary reader directories alone.
+                    boolean interrupted = unverified.matches() && unverified.group(1).equals(live.getFileName().toString());
+                    boolean pendingZip = staged.matches() && staged.group(1).equals(live.getFileName().toString()) && Files.isRegularFile(sibling, LinkOption.NOFOLLOW_LINKS);
+                    if (interrupted || pendingZip) {
+                        discard(sibling, live);
                     }
                 }
             }
         }
-        deleteDirectory(live);
+        // A recovery can have moved an unverified directory back before the listing or before we claimed it.
+        discard(live, live);
         Files.deleteIfExists(zipPath(live));
     }
 
@@ -252,7 +292,7 @@ public final class RepositoryArchive {
             removeArchivedDirectory(live, zip);
         }
         else {
-            Files.delete(zip);
+            retireArchive(live, zip);
         }
     }
 
@@ -476,7 +516,7 @@ public final class RepositoryArchive {
         if (!TempFileUtilService.publishIfAbsent(unverified, live)) {
             throw new IOException("Cannot put " + live + " back, the repository is in " + unverified);
         }
-        Files.deleteIfExists(zip);
+        retireArchive(live, zip);
         if (failure != null) {
             throw failure;
         }

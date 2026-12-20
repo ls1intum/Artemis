@@ -12,7 +12,6 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.regex.Pattern;
 
 import org.apache.commons.io.FileUtils;
 import org.slf4j.Logger;
@@ -54,9 +53,6 @@ public class RepositoryArchiveScheduleService {
 
     /** Directories of an archiving or reading that was cut short, they are deleted when they are this old. */
     private static final Duration STALE_STAGING = Duration.ofDays(1);
-
-    /** The temporary directories of an archiving or a reading are named {@code <repository>.git.staging-<uuid>}, which no repository or archive name matches. */
-    private static final Pattern STAGING_NAME = Pattern.compile(".+\\.git\\.staging-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}");
 
     private static final String REPOSITORY_SUFFIX = ".git";
 
@@ -195,7 +191,7 @@ public class RepositoryArchiveScheduleService {
         try (var entries = Files.list(projectDirectory)) {
             for (Path entry : entries.toList()) {
                 String name = entry.getFileName().toString();
-                if (STAGING_NAME.matcher(name).matches()) {
+                if (RepositoryArchive.STAGING_NAME.matcher(name).matches()) {
                     if (!dryRun && isStale(entry)) {
                         FileUtils.deleteQuietly(entry.toFile());
                     }
