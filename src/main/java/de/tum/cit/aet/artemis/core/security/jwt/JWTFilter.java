@@ -170,7 +170,7 @@ public class JWTFilter extends GenericFilterBean {
             // passkey session, and for a password session the lifetime a single non-rotating token used to have. This is the
             // only bound, deliberately - counting extensions instead would make the maximum depend on when the rotating
             // requests arrive. It is also all that bounds an externally managed account, where a password reset or a
-            // deactivation done in LDAP, SAML or OIDC leaves no trace in the local fields the checks above read.
+            // deactivation done in SAML or OIDC leaves no trace in the local fields the checks above read.
             long sessionCeilingInSeconds = isPasskeySession ? this.tokenValidityInSecondsForPasskey : this.maxSessionLifetimeInSeconds;
             long newTokenExpirationTimeInMs = Math.min(nowInMs + tokenValidityInMs, issuedAt.getTime() + Math.multiplyExact(sessionCeilingInSeconds, 1000));
             if (newTokenExpirationTimeInMs <= nowInMs) {

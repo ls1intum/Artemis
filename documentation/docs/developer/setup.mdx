@@ -2,7 +2,7 @@
 id: setup
 title: Setup Guide
 sidebar_label: Setup Guide
-last_reviewed: 2026-11-14
+last_reviewed: 2026-12-18
 ---
 
 import TumLiveVideo from "../../src/components/TumLiveVideo/TumLiveVideo";
@@ -250,7 +250,7 @@ artemis:
                              # Use the bcrypt benchmark tool to determine an optimal value: https://github.com/ls1intum/bcrypt-Benchmark
 
     user-management:
-        use-external: true # enables ldap authentication
+        use-external: true # only affects the password reset page, which points users to the links below. It does not enable an identity provider
         passkey:
           enabled: true
         password-reset:

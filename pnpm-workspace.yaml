@@ -4,14 +4,14 @@
 # project root.
 
 catalog:
-  '@analogjs/vite-plugin-angular': 3.1.0
-  '@analogjs/vitest-angular': 3.1.0
+  '@analogjs/vite-plugin-angular': 3.2.0
+  '@analogjs/vitest-angular': 3.2.0
   # Released from angular/components with @angular/cdk, and peers on exactly that cdk version:
   # move both together.
-  '@angular/aria': 22.3.3
-  '@angular/build': 22.3.1
-  '@angular/cdk': 22.3.3
-  '@angular/cli': 22.3.1
+  '@angular/aria': 22.3.4
+  '@angular/build': 22.3.2
+  '@angular/cdk': 22.3.4
+  '@angular/cli': 22.3.2
   '@angular/common': 22.3.3
   '@angular/compiler': 22.3.3
   '@angular/compiler-cli': 22.3.3
@@ -30,8 +30,8 @@ catalog:
   '@vitest/ui': 5.1.2
   cross-env: 10.1.0
   dayjs: 1.11.23
-  eslint: 10.16.0
-  jsdom: 31.2.0
+  eslint: 10.17.0
+  jsdom: 31.3.0
   lodash-es: 4.18.1
   postcss: 8.5.35
   rxjs: 7.8.2
@@ -42,7 +42,6 @@ catalog:
   typescript: 6.0.3
   vitest: 5.1.2
   yaml: 2.9.1
-  zone.js: 0.16.4
 
 # No hoist shim: rely on pnpm's default isolated layout. Every package the
 # project imports is declared as a direct dependency in package.json; patches
@@ -140,7 +139,7 @@ overrides:
   # src/test/javascript/spec/vitest-test-setup.ts does. 31 also serializes and resolves CSS values like a browser (`inset(0px ...)`,
   # `calc(30% + 1.2px)`, no computed custom properties on a detached element, no `-webkit-line-clamp`); specs assert those forms.
   # Keep this equal to the catalog entry.
-  jsdom: '31.2.0'
+  jsdom: 31.3.0
   # 0.18.11 was published by accident with breaking changes and is deprecated on npm ("Use 0.19.0 instead"); 0.19.0 is the real
   # release of those changes. They only concern the `strict` option (a glyph missing from the font is reported as
   # `symbolNotInFont`), which the markdown renderer leaves at its default. Do not use 0.18.11.
@@ -210,4 +209,4 @@ allowBuilds:
 # Published by the release workflow of ls1intum/tum-aet-ui-angular, after a maintainer's 2FA approval, shortly before
 # Artemis adopted it. Remove the entry once the version is older than the minimum release age.
 minimumReleaseAgeExclude:
-  - '@tumaet/ui-angular@0.4.0'
+  - '@tumaet/ui-angular@0.4.1'

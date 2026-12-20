@@ -17,6 +17,7 @@ import java.util.Map;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.NullAndEmptySource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.core.env.Environment;
@@ -510,5 +511,19 @@ class ConfigurationValidatorTest {
                 assertThatCode(validator::validateConfigurations).doesNotThrowAnyException();
             }
         }
+    }
+
+    @ParameterizedTest
+    @CsvSource({ "true, false, false, true", "true, true, false, false", "true, false, true, false", "false, false, false, false" })
+    void testDirectoryWithoutIdentityProviderIsDetected(boolean ldapEnabled, boolean saml2Enabled, boolean oidcEnabled, boolean expectWarning) {
+        Environment mockEnvironment = mock(Environment.class);
+        when(mockEnvironment.getProperty(Constants.PASSKEY_ENABLED_PROPERTY_NAME, Boolean.class)).thenReturn(false);
+        when(mockEnvironment.getProperty(Constants.DEIMOS_ENABLED_PROPERTY_NAME, Boolean.class)).thenReturn(false);
+        when(mockEnvironment.getProperty(Constants.LDAP_ENABLED_PROPERTY_NAME, Boolean.class)).thenReturn(ldapEnabled);
+        when(mockEnvironment.getProperty(Constants.SAML2_ENABLED_PROPERTY_NAME, Boolean.class)).thenReturn(saml2Enabled);
+        when(mockEnvironment.getProperty(Constants.OIDC_ENABLED_PROPERTY_NAME, Boolean.class)).thenReturn(oidcEnabled);
+        var validator = new ConfigurationValidator(mockEnvironment, false, null, null, false, null, 0, 0, null, VALID_VECTORIZER_MODULE, false, "http://localhost");
+
+        assertThat(validator.isDirectoryWithoutIdentityProvider()).isEqualTo(expectWarning);
     }
 }
