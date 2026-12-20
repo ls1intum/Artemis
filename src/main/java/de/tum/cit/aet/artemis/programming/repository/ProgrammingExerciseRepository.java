@@ -25,6 +25,7 @@ import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
 
+import de.tum.cit.aet.artemis.assessment.domain.AssessmentType;
 import de.tum.cit.aet.artemis.assessment.domain.Visibility;
 import de.tum.cit.aet.artemis.assessment.dto.dashboard.ExerciseMapEntryDTO;
 import de.tum.cit.aet.artemis.core.exception.BadRequestAlertException;
@@ -34,6 +35,8 @@ import de.tum.cit.aet.artemis.core.repository.base.FetchOptions;
 import de.tum.cit.aet.artemis.course.domain.Course;
 import de.tum.cit.aet.artemis.deimos.dto.DeimosExerciseScopeInfoDTO;
 import de.tum.cit.aet.artemis.exercise.domain.Exercise_;
+import de.tum.cit.aet.artemis.exercise.domain.InitializationState;
+import de.tum.cit.aet.artemis.exercise.domain.SubmissionType;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExerciseParticipation;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExerciseStudentParticipation;
@@ -46,6 +49,8 @@ import de.tum.cit.aet.artemis.programming.domain.TemplateProgrammingExercisePart
 import de.tum.cit.aet.artemis.programming.dto.ExerciseAndCourseTitlesDTO;
 import de.tum.cit.aet.artemis.programming.dto.GitRepositoryAccessDTO;
 import de.tum.cit.aet.artemis.programming.dto.ProgrammingExerciseNamesDTO;
+import de.tum.cit.aet.artemis.programming.dto.ProgrammingSubmissionWithResultsDTO;
+import de.tum.cit.aet.artemis.programming.dto.ResultResponseDTO;
 import de.tum.cit.aet.artemis.programming.dto.SubmissionPolicyValuesDTO;
 import de.tum.cit.aet.artemis.programming.repository.ProgrammingExerciseRepository.ProgrammingExerciseFetchOptions;
 
@@ -281,8 +286,62 @@ public interface ProgrammingExerciseRepository extends DynamicSpecificationRepos
 
     List<ProgrammingExercise> findAllByProjectKey(String projectKey);
 
-    @EntityGraph(type = LOAD, attributePaths = { "categories", "exerciseVariantGroup" })
+    @EntityGraph(attributePaths = { "categories", "exerciseVariantGroup" })
     List<ProgrammingExercise> findAllWithCategoriesByCourseId(Long courseId);
+
+    record ListParticipations(long exerciseId, Long templateId, String templateUri, String templatePlan, InitializationState templateState, Long solutionId, String solutionUri,
+            String solutionPlan, InitializationState solutionState) {
+    }
+
+    /**
+     * Project both sides without initializing the inverse one-to-one exercise links for each participation.
+     *
+     * @param courseId the course to list
+     * @return the template and solution metadata per exercise
+     */
+    @Query("""
+            SELECT e.id, t.id, t.repositoryUri, t.buildPlanId, t.initializationState, s.id, s.repositoryUri, s.buildPlanId, s.initializationState
+            FROM ProgrammingExercise e
+                LEFT JOIN e.templateParticipation t
+                LEFT JOIN e.solutionParticipation s
+            WHERE e.course.id = :courseId
+            """)
+    List<ListParticipations> findListParticipations(@Param("courseId") long courseId);
+
+    /** Only the latest submission and result fields shown in the exercise list. */
+    record LatestSubmission(long participationId, Long id, SubmissionType type, Boolean submitted, ZonedDateTime date, String commitHash, boolean buildFailed, Long resultId,
+            ZonedDateTime completionDate, Boolean successful, Double score, Boolean rated, AssessmentType assessmentType, Integer correctionRound, Boolean hasComplaint,
+            Boolean exampleResult, Integer testCaseCount, Integer passedTestCaseCount, Integer codeIssueCount) {
+
+        /**
+         * @return the same nested submission as the exercise response, without loading result entities
+         */
+        public ProgrammingSubmissionWithResultsDTO toDto() {
+            var results = resultId == null ? null
+                    : List.of(new ResultResponseDTO(resultId, completionDate, successful, score, Boolean.TRUE.equals(rated), null, null, null, assessmentType, correctionRound,
+                            hasComplaint, exampleResult, testCaseCount, passedTestCaseCount, codeIssueCount));
+            return new ProgrammingSubmissionWithResultsDTO(id, ProgrammingSubmissionWithResultsDTO.SUBMISSION_EXERCISE_TYPE, type, Boolean.TRUE.equals(submitted), date, commitHash,
+                    buildFailed, results);
+        }
+    }
+
+    /**
+     * Fetch both participation types together, retaining submissions that have no result yet.
+     *
+     * @param ids the template and solution participation ids
+     * @return the latest submission per participation where one exists
+     */
+    @Query("""
+            SELECT s.participation.id, s.id, s.type, s.submitted, s.submissionDate, s.commitHash, s.buildFailed,
+                r.id, r.completionDate, r.successful, r.score, r.rated, r.assessmentType, r.correctionRound,
+                r.hasComplaint, r.exampleResult, r.testCaseCount, r.passedTestCaseCount, r.codeIssueCount
+            FROM ProgrammingSubmission s
+                LEFT JOIN s.results r
+            WHERE s.participation.id IN :ids
+                AND s.id = (SELECT MAX(s2.id) FROM Submission s2 WHERE s2.participation.id = s.participation.id)
+                AND (r.id IS NULL OR r.id = (SELECT MAX(r2.id) FROM Result r2 WHERE r2.submission.id = s.id))
+            """)
+    List<LatestSubmission> findLatestSubmissions(@Param("ids") Set<Long> ids);
 
     @EntityGraph(type = LOAD, attributePaths = { "templateParticipation", "solutionParticipation", "auxiliaryRepositories" })
     List<ProgrammingExercise> findAllWithTemplateAndSolutionParticipationAndAuxiliaryRepositoriesByCourseId(long courseId);
