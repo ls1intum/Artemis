@@ -192,9 +192,15 @@ export class MessageEditorDom {
         return undefined;
     }
 
-    /** Whether the range is exactly one atomic item, a link or an attached image, mention or post reference, as the highlight of a selected item shows. */
-    selectsItem(range: Range): boolean {
-        return this.selectedItem(range) !== undefined;
+    /**
+     * Removes a highlight that no longer matches the native selection. The highlight belongs to the item that is the whole selection, a link or an attached image,
+     * mention or post reference. It is dropped when the selection became a caret, text or another item, so that nothing acts on a different item than the one shown.
+     */
+    syncItemHighlight(range: Range | undefined): void {
+        const marked = this.element.querySelector('[data-message-selected]');
+        if (marked && (!range || range.collapsed || this.selectedItem(range) !== marked)) {
+            marked.removeAttribute('data-message-selected');
+        }
     }
 
     /** Whether the range is exactly one attached image, mention or post reference, which has no text to format. */

@@ -404,6 +404,18 @@ describe('Message editor editing transactions', () => {
         expect(root.querySelector('[data-message-reference]')?.textContent).toBe('@Anna');
     });
 
+    it('drops a highlight that no longer matches the selection', () => {
+        editor.load('Read [Guide](https://example.org) next');
+        const paragraph = root.querySelector('p')!;
+        select(paragraph.lastChild!, 1);
+        editor.deleteItem(true);
+        expect(root.querySelector('a[data-message-selected]')).not.toBeNull();
+
+        editor.syncItemHighlight(undefined);
+
+        expect(root.querySelector('[data-message-selected]')).toBeNull();
+    });
+
     it('preserves text on both sides when deleting a link from after its separating space', () => {
         editor.load('Read [Guide](https://example.org) next');
         const paragraph = root.querySelector('p')!;
@@ -413,7 +425,8 @@ describe('Message editor editing transactions', () => {
         expect(root.querySelector('[data-message-selected]')?.tagName).toBe('A');
         // a selected link is an item whose highlight stays, but it is no reference with a remove button and no text to format apart from its label
         const selected = window.getSelection()!.getRangeAt(0);
-        expect(editor.selectsItem(selected)).toBe(true);
+        editor.syncItemHighlight(selected);
+        expect(root.querySelector('a[data-message-selected]')).not.toBeNull();
         expect(editor.selectsReference(selected)).toBe(false);
         expect(editor.deleteItem(true)).toBe(true);
         expect(root.textContent).toBe('Read next');

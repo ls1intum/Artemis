@@ -803,10 +803,8 @@ export class MessageEditorComponent {
         const selection = element?.ownerDocument.getSelection();
         if (selection?.anchorNode && element?.contains(selection.anchorNode)) {
             const range = selection.rangeCount ? selection.getRangeAt(0) : undefined;
-            if (!range || range.collapsed || !this.editor?.selectsItem(range)) {
-                // the highlighted item is only meant while it is the whole selection, for example not after the selection was extended into the text next to it
-                this.clearItemHighlight();
-            }
+            // the highlight is only meant for the item that is the whole selection, not after the selection was extended into the text next to it or moved to another item
+            this.editor?.syncItemHighlight(range);
             if (range && !range.collapsed && !this.editor?.selectsReference(range)) {
                 const previous = this.disclosedSelection;
                 if (

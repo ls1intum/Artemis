@@ -1024,6 +1024,26 @@ describe('Formatted message composer', () => {
         expect(editable.querySelector('a[data-message-selected]')).not.toBeNull();
     });
 
+    it('drops the highlight when the selection jumps to another item, so that the remove button never targets a different item', () => {
+        fixture.componentRef.setInput('content', 'A ![grafik.png](/api/core/files/conversation/1/grafik.png) and [guide](https://example.org) end');
+        fixture.detectChanges();
+        editable.focus();
+        editable.querySelector('img')!.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+        document.dispatchEvent(new Event('selectionchange'));
+        expect(editable.querySelector('[data-message-reference][data-message-selected]')).not.toBeNull();
+
+        const link = editable.querySelector('a')!;
+        const range = document.createRange();
+        range.selectNode(link);
+        window.getSelection()!.removeAllRanges();
+        window.getSelection()!.addRange(range);
+        document.dispatchEvent(new Event('selectionchange'));
+        fixture.detectChanges();
+
+        expect(editable.querySelector('[data-message-reference][data-message-selected]')).toBeNull();
+        expect(fixture.nativeElement.querySelector('[data-testid="message-remove-reference"]')).toBeNull();
+    });
+
     it('dismisses an existing link form before a formatting rebuild can detach its target', () => {
         fixture.componentRef.setInput('content', 'Read [guide](https://example.org) next');
         fixture.detectChanges();
