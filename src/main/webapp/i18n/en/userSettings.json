@@ -70,6 +70,16 @@
                 "revokeFailure": "The Agent Token could not be revoked.",
                 "loadTokensFailure": "Failed to load agent tokens. Please refresh the page.",
                 "loadScopesFailure": "Failed to load available scopes. Please refresh the page.",
+                "mcp": {
+                    "title": "Connect an agent through MCP",
+                    "description": "Agents that support the Model Context Protocol (MCP) can use Artemis as a remote MCP server. Add the address below and send an agent token in the Authorization header.",
+                    "urlLabel": "Server address",
+                    "commandLabel": "Example for Claude Code",
+                    "commandHint": "In bash or zsh, set <code>ARTEMIS_TOKEN</code> without leaving the token in your shell history, for example with <code>read -rs ARTEMIS_TOKEN; export ARTEMIS_TOKEN</code>, and paste the token when asked. Do not type the token into the command.",
+                    "copyUrl": "Copy server address",
+                    "copyCommand": "Copy command",
+                    "documentation": "Read the documentation on connecting an agent"
+                },
                 "scopes": {
                     "courses_read": "Read courses",
                     "competencies_read": "Read competencies",

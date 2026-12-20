@@ -42,7 +42,6 @@ import org.mockito.Mock;
 import org.mockito.Spy;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.http.HttpHeaders;
-import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import de.tum.cit.aet.artemis.account.domain.User;
@@ -74,9 +73,6 @@ import de.tum.cit.aet.artemis.programming.web.repository.RepositoryActionType;
 
 @ExtendWith(MockitoExtension.class)
 class LocalVCServletServiceTest {
-
-    @Mock
-    private AuthenticationManager authenticationManager;
 
     @Mock
     private RateLimitService rateLimitService;
@@ -124,9 +120,6 @@ class LocalVCServletServiceTest {
     private LocalVCBuildAgentAuthenticationService buildAgentAuthenticationService;
 
     @Mock
-    private PasswordAuthenticationNoticeService passwordAuthenticationNoticeService;
-
-    @Mock
     private BuildAgentNetworkPolicy buildAgentNetworkPolicy;
 
     private LocalVCServletService localVCServletService;
@@ -167,10 +160,10 @@ class LocalVCServletServiceTest {
         ReflectionTestUtils.setField(repositoryResolver, "localVCBasePath", Path.of("/tmp/test-repos"));
         ReflectionTestUtils.setField(repositoryResolver, "localVCBaseUri", URI.create("http://localhost"));
         // The constructor takes the size limits as primitives, which constructor injection of mocks cannot provide, so the service is built explicitly
-        localVCServletService = new LocalVCServletService(authenticationManager, userRepository, programmingExerciseRepository, programmingExerciseBuildConfigRepository,
-                repositoryAccessService, programmingExerciseParticipationService, auxiliaryRepositoryService, Optional.of(vcsAccessLogService), studentGitTokenRepository,
-                staffGitTokenRepository, authorizationCheckService, rateLimitService, userVcsAccessTokenService, repositoryResolver, accessLogRecorder,
-                buildAgentAuthenticationService, passwordAuthenticationNoticeService, buildAgentNetworkPolicy, mock(LocalVCAgentTokenService.class), 20, 50);
+        localVCServletService = new LocalVCServletService(userRepository, programmingExerciseRepository, programmingExerciseBuildConfigRepository, repositoryAccessService,
+                programmingExerciseParticipationService, auxiliaryRepositoryService, Optional.of(vcsAccessLogService), studentGitTokenRepository, staffGitTokenRepository,
+                authorizationCheckService, rateLimitService, userVcsAccessTokenService, repositoryResolver, accessLogRecorder, buildAgentAuthenticationService,
+                buildAgentNetworkPolicy, mock(LocalVCAgentTokenService.class), 20, 50);
     }
 
     @Test

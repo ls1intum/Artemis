@@ -275,9 +275,10 @@ public class StudentExamResource {
             return ResponseEntity.ok().build();
         }
 
-        // checks if student exam is live (after start date, before end date + grace period)
+        // checks if student exam is live (after start date, before end date + grace period). A practice exam attempt that was
+        // never started has no individual end date and cannot be submitted.
         if (!existingStudentExam.isTestRun() && (existingStudentExam.getExam().getStartDate() != null && !now().isAfter(existingStudentExam.getExam().getStartDate())
-                || existingStudentExam.getIndividualEndDate() != null && !now().isBefore(existingStudentExam.getIndividualEndDateWithGracePeriod()))) {
+                || existingStudentExam.getIndividualEndDate() == null || !now().isBefore(existingStudentExam.getIndividualEndDateWithGracePeriod()))) {
             throw new AccessForbiddenException("You can only submit between start and end of the exam.");
         }
 

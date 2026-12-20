@@ -63,12 +63,14 @@ export class HyperionQuizQuestionPoolApi {
      *
      *
      * @param courseId
-     * @param competencyId
+     * @param competencyIds
+     * @param lectureUnitIds
      * @param options the HttpContext and extra headers of this request; a declared header parameter overrides a header of the same name
      */
-    deleteQuizQuestionPoolQuestions(courseId: number, competencyId?: number, options?: import('./request-options').RequestOptions): Observable<QuizQuestionPoolDeletion> {
+    deleteQuizQuestionPoolQuestions(courseId: number, competencyIds?: Array<number>, lectureUnitIds?: Array<number>, options?: import('./request-options').RequestOptions): Observable<QuizQuestionPoolDeletion> {
         const queryParams = new URLSearchParams();
-        appendQueryParam(queryParams, 'competencyId', competencyId);
+        appendQueryParam(queryParams, 'competencyIds', competencyIds);
+        appendQueryParam(queryParams, 'lectureUnitIds', lectureUnitIds);
         const queryString = queryParams.toString();
         const url = `${this.basePath}/api/hyperion/courses/${courseId}/quiz-question-pool/questions${queryString ? `?${queryString}` : ''}`;
         return this.http.delete<QuizQuestionPoolDeletion>(url, options && { ...(options.context !== undefined && { context: options.context }), ...(options.headers !== undefined && { headers: options.headers }) });
@@ -111,16 +113,16 @@ export class HyperionQuizQuestionPoolApi {
      *
      *
      * @param courseId
-     * @param competencyId
-     * @param flagged
+     * @param competencyIds
+     * @param lectureUnitIds
      * @param page
      * @param size
      * @param options the HttpContext and extra headers of this request; a declared header parameter overrides a header of the same name
      */
-    getQuizQuestionPoolQuestions(courseId: number, competencyId?: number, flagged?: boolean, page?: number, size?: number, options?: import('./request-options').RequestOptions): Observable<QuizQuestionPoolPage> {
+    getQuizQuestionPoolQuestions(courseId: number, competencyIds?: Array<number>, lectureUnitIds?: Array<number>, page?: number, size?: number, options?: import('./request-options').RequestOptions): Observable<QuizQuestionPoolPage> {
         const queryParams = new URLSearchParams();
-        appendQueryParam(queryParams, 'competencyId', competencyId);
-        appendQueryParam(queryParams, 'flagged', flagged);
+        appendQueryParam(queryParams, 'competencyIds', competencyIds);
+        appendQueryParam(queryParams, 'lectureUnitIds', lectureUnitIds);
         appendQueryParam(queryParams, 'page', page);
         appendQueryParam(queryParams, 'size', size);
         const queryString = queryParams.toString();
