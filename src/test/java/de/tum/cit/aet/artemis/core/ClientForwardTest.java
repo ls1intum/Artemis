@@ -53,13 +53,13 @@ class ClientForwardTest extends AbstractSpringIntegrationIndependentTest {
 
     @Test
     void getWebsocketEndpointFailedHandshakeNoCookie() throws Exception {
-        request.performMvcRequest(get("/websocket/308/sessionId/websocket")).andExpect(status().isUnauthorized()); // Failed handshake without cookie returns 401
+        request.performMvcRequest(get("/websocket/308/sessionId/websocket")).andExpect(status().isUnauthorized());
     }
 
     @Test
     void getWebsocketEndpointWithInvalidCookie() throws Exception {
         Cookie cookie = new Cookie(Constants.JWT_COOKIE_NAME, "invalidCookie");
-        request.performMvcRequest(get("/websocket/308/sessionId/websocket").cookie(cookie)).andExpect(status().isUnauthorized()); // Failed handshake with invalid cookie returns 401
+        request.performMvcRequest(get("/websocket/308/sessionId/websocket").cookie(cookie)).andExpect(status().isUnauthorized());
     }
 
     @Test
