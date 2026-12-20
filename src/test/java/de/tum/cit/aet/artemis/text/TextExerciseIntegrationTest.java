@@ -2372,16 +2372,12 @@ class TextExerciseIntegrationTest extends AbstractSpringIntegrationIndependentTe
         var importedTextExercise = request.postWithResponseBody("/api/text/text-exercises/import?sourceExerciseId=" + textExercise.getId(), ImportTextExerciseDTO.of(textExercise),
                 TextExerciseResponseDTO.class, HttpStatus.CREATED);
 
-        assertThat(textExerciseRepository.findById(importedTextExercise.id())).isPresent();
-
-        // The response DTO no longer carries example submissions/results/feedback, so assert the copied grading instruction
-        // on the reloaded entity instead of on the response payload.
-        // FIXME-DTO: the previous response-based assertion that the copied GradingInstruction.gradingCriterion is null
-        // (added "to avoid infinite recursion when serializing to JSON") no longer applies, since TextExerciseResponseDTO
-        // does not serialize example submissions/feedback/grading instructions at all.
-        var importedExampleSubmission = textExerciseRepository.findWithExampleSubmissionsAndResultsById(importedTextExercise.id()).orElseThrow().getExampleSubmissions().stream()
-                .findFirst().orElseThrow();
-        var importedFeedbacks = importedExampleSubmission.getSubmission().getLatestResult().getFeedbacks();
+        var imported = textExerciseRepository.findByIdWithExampleSubmissionsAndResultsAndGradingCriteriaElseThrow(importedTextExercise.id());
+        var importedExampleSubmission = imported.getExampleSubmissions().iterator().next();
+        var importedResult = importedExampleSubmission.getSubmission().getLatestResult();
+        assertThat(importedResult.getExerciseId()).isEqualTo(importedTextExercise.id());
+        assertThat(importedResult.getId()).isNotEqualTo(latestResult.getId());
+        var importedFeedbacks = importedResult.getFeedbacks();
         assertThat(importedFeedbacks).hasSize(1);
         GradingInstruction importedFeedbackGradingInstruction = importedFeedbacks.iterator().next().getGradingInstruction();
         assertThat(importedFeedbackGradingInstruction).isNotNull();
@@ -2394,13 +2390,18 @@ class TextExerciseIntegrationTest extends AbstractSpringIntegrationIndependentTe
         assertThat(importedFeedbackGradingInstruction.getCredits()).isEqualTo(gradingInstruction.getCredits());
         assertThat(importedFeedbackGradingInstruction.getUsageCount()).isEqualTo(gradingInstruction.getUsageCount());
 
-        var importedTextExerciseFromDB = textExerciseRepository.findWithExampleSubmissionsAndResultsById(importedTextExercise.id()).orElseThrow();
-        var importedFeedbacksFromDb = importedTextExerciseFromDB.getExampleSubmissions().stream().findFirst().orElseThrow().getSubmission().getLatestResult().getFeedbacks();
-        assertThat(importedFeedbacksFromDb).hasSize(1);
-        var importedFeedbackGradingInstructionFromDb = importedFeedbacksFromDb.iterator().next().getGradingInstruction();
+        Long copiedCriterionId = importedFeedbackGradingInstruction.getGradingCriterion().getId();
+        assertThat(copiedCriterionId).isNotEqualTo(gradingInstruction.getGradingCriterion().getId());
 
-        assertThat(importedFeedbackGradingInstructionFromDb.getGradingCriterion().getId()).isNotEqualTo(gradingInstruction.getGradingCriterion().getId());
+        // Re-evaluate the copy. A second save of the same example result would still reference the deleted feedback.
+        imported.getGradingCriteria().removeIf(criterion -> copiedCriterionId.equals(criterion.getId()));
+        request.putWithResponseBody("/api/text/text-exercises/" + imported.getId() + "/re-evaluate?deleteFeedback=true", UpdateTextExerciseDTO.of(imported),
+                TextExerciseResponseDTO.class, HttpStatus.OK);
 
+        var copiedSubmission = textSubmissionRepository.findByIdWithEagerResultsAndFeedbackAndTextBlocksElseThrow(importedExampleSubmission.getSubmission().getId());
+        assertThat(copiedSubmission.getLatestResult().getFeedbacks()).isEmpty();
+        var sourceSubmission = textSubmissionRepository.findByIdWithEagerResultsAndFeedbackAndTextBlocksElseThrow(submission.getId());
+        assertThat(sourceSubmission.getLatestResult().getFeedbacks()).containsExactly(feedback);
     }
 
     @Test

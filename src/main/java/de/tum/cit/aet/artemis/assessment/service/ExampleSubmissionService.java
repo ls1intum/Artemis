@@ -212,7 +212,7 @@ public class ExampleSubmissionService {
             // example submission does not need participation
             modelingSubmission.setParticipation(null);
 
-            newExampleSubmission.setSubmission(api.copySubmission(modelingSubmission, gradingInstructionCopyTracker));
+            newExampleSubmission.setSubmission(api.copySubmission(modelingSubmission, exercise.getId(), gradingInstructionCopyTracker));
         }
         else if (exercise instanceof TextExercise) {
             var api = textSubmissionImportApi.orElseThrow(() -> new TextApiNotPresentException(TextSubmissionApi.class));

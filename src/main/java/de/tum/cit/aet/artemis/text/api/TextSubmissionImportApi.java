@@ -41,7 +41,7 @@ public class TextSubmissionImportApi extends AbstractTextApi {
         checkGivenExerciseIdSameForSubmissionParticipation(exerciseId, textSubmission.getParticipation().getExercise().getId());
         // example submission does not need participation
         textSubmission.setParticipation(null);
-        return textExerciseImportService.copySubmission(textSubmission, gradingInstructionCopyTracker);
+        return textExerciseImportService.copySubmission(textSubmission, exerciseId, gradingInstructionCopyTracker);
     }
 
     private void checkGivenExerciseIdSameForSubmissionParticipation(long originalExerciseId, long exerciseIdInSubmission) {

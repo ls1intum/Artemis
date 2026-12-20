@@ -125,8 +125,7 @@ public class ModelingExerciseImportService extends ExerciseImportService {
     }
 
     /**
-     * This functions does a hard copy of the example submissions contained in {@code sourceExercise}.
-     * To copy the corresponding Submission entity this function calls {@link #copySubmission(Submission, Map)}
+     * Copies the example submissions of {@code sourceExercise} to the saved exercise.
      *
      * @param sourceExercise                The source exercise from which to fetch the example submissions
      * @param newExercise                   The new exercise in which we will insert the example submissions
@@ -138,7 +137,7 @@ public class ModelingExerciseImportService extends ExerciseImportService {
         Set<ExampleSubmission> newExampleSubmissions = new HashSet<>();
         for (ExampleSubmission originalExampleSubmission : sourceExercise.getExampleSubmissions()) {
             ModelingSubmission originalSubmission = (ModelingSubmission) originalExampleSubmission.getSubmission();
-            ModelingSubmission newSubmission = (ModelingSubmission) copySubmission(originalSubmission, gradingInstructionCopyTracker);
+            ModelingSubmission newSubmission = (ModelingSubmission) copySubmission(originalSubmission, newExercise.getId(), gradingInstructionCopyTracker);
 
             ExampleSubmission newExampleSubmission = new ExampleSubmission();
             newExampleSubmission.setExercise(newExercise);
@@ -152,14 +151,14 @@ public class ModelingExerciseImportService extends ExerciseImportService {
     }
 
     /**
-     * This helper function does a hard copy of the {@code originalSubmission} and stores the values in {@code newSubmission}.
-     * To copy the submission results this function calls {@link ExerciseImportService#copyExampleResult(Result, Submission, Map)} respectively.
+     * Copies a submission and its latest assessment for use as an example in the target exercise.
      *
-     * @param originalSubmission            The original submission to be copied.
-     * @param gradingInstructionCopyTracker The mapping from original GradingInstruction Ids to new GradingInstruction instances.
-     * @return The cloned submission
+     * @param originalSubmission            the submission to copy
+     * @param targetExerciseId              the exercise that owns the copy
+     * @param gradingInstructionCopyTracker mapping from original instruction IDs to instructions in the target exercise
+     * @return the copied submission
      */
-    public Submission copySubmission(Submission originalSubmission, Map<Long, GradingInstruction> gradingInstructionCopyTracker) {
+    public Submission copySubmission(Submission originalSubmission, long targetExerciseId, Map<Long, GradingInstruction> gradingInstructionCopyTracker) {
         ModelingSubmission newSubmission = new ModelingSubmission();
         if (originalSubmission != null) {
             log.debug("Copying the Submission to new ExampleSubmission: {}", newSubmission);
@@ -173,7 +172,7 @@ public class ModelingExerciseImportService extends ExerciseImportService {
             newSubmission = submissionRepository.saveAndFlush(newSubmission);
             Result originalResult = originalSubmission.getLatestResult();
             if (originalResult != null) {
-                newSubmission.addResult(copyExampleResult(originalResult, newSubmission, gradingInstructionCopyTracker));
+                newSubmission.addResult(copyExampleResult(originalResult, newSubmission, targetExerciseId, gradingInstructionCopyTracker));
             }
             newSubmission = submissionRepository.saveAndFlush(newSubmission);
         }

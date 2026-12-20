@@ -82,10 +82,11 @@ public class ModelingExerciseImportApi extends AbstractModelingApi {
      * Copies a modeling submission with its results and feedback.
      *
      * @param originalSubmission            the original submission to copy
+     * @param targetExerciseId              the exercise that owns the copy
      * @param gradingInstructionCopyTracker mapping from original GradingInstruction IDs to new instances
      * @return the copied submission
      */
-    public Submission copySubmission(Submission originalSubmission, Map<Long, GradingInstruction> gradingInstructionCopyTracker) {
-        return modelingExerciseImportService.copySubmission(originalSubmission, gradingInstructionCopyTracker);
+    public Submission copySubmission(Submission originalSubmission, long targetExerciseId, Map<Long, GradingInstruction> gradingInstructionCopyTracker) {
+        return modelingExerciseImportService.copySubmission(originalSubmission, targetExerciseId, gradingInstructionCopyTracker);
     }
 }

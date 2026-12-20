@@ -243,21 +243,23 @@ public abstract class ExerciseImportService {
     }
 
     /**
-     * This helper method does a hard copy of the result of a submission.
-     * To copy the feedback, it calls {@link #copyFeedback(Collection, Result, Map)}
+     * Copies an example result and its feedback. Re-evaluation selects results by exercise ID, so the copy
+     * must belong to the target exercise from the first save.
      *
      * @param originalResult                The original result to be copied
      * @param newSubmission                 The submission in which we link the result clone
+     * @param targetExerciseId              The exercise that owns the new example submission
      * @param gradingInstructionCopyTracker The mapping from original GradingInstruction Ids to new GradingInstruction instances.
      * @return The cloned result
      */
-    protected Result copyExampleResult(@NonNull Result originalResult, Submission newSubmission, Map<Long, GradingInstruction> gradingInstructionCopyTracker) {
+    protected Result copyExampleResult(@NonNull Result originalResult, Submission newSubmission, long targetExerciseId,
+            Map<Long, GradingInstruction> gradingInstructionCopyTracker) {
         Result newResult = new Result();
         newResult.setAssessmentType(originalResult.getAssessmentType());
         newResult.setAssessor(originalResult.getAssessor());
         newResult.setCompletionDate(originalResult.getCompletionDate());
         newResult.setExampleResult(true);
-        newResult.setExerciseId(originalResult.getExerciseId());
+        newResult.setExerciseId(targetExerciseId);
         newResult.setRated(true);
         newResult.setScore(originalResult.getScore());
         newResult.copyProgrammingExerciseCounters(originalResult);

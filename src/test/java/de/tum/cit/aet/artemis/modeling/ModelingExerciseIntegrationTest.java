@@ -709,7 +709,6 @@ class ModelingExerciseIntegrationTest extends AbstractSpringIntegrationLocalCILo
         ModelingExercise modelingExercise = ModelingExerciseFactory.generateModelingExercise(now.minusDays(1), now.minusHours(2), now.minusHours(1), DiagramType.ClassDiagram,
                 course1);
         modelingExercise = modelingExerciseTestRepository.save(modelingExercise);
-        exerciseUtilService.addGradingInstructionsToExercise(modelingExercise);
 
         // Create example submission
         var exampleSubmission = participationUtilService.generateExampleSubmission("model", modelingExercise, true);
@@ -718,18 +717,33 @@ class ModelingExerciseIntegrationTest extends AbstractSpringIntegrationLocalCILo
         var submission = submissionRepository.findWithEagerResultAndFeedbackAndAssessmentNoteById(exampleSubmission.getSubmission().getId()).orElseThrow();
         var latestResult = submission.getLatestResult();
         assertThat(latestResult).isNotNull();
-        participationUtilService.addFeedbackToResult(ParticipationFactory.generateFeedback().stream().findFirst().orElseThrow(), latestResult);
+        latestResult.setExampleResult(true);
+        latestResult.setScore(20D);
+        participationUtilService.addFeedbackToResult(new Feedback().credits(1D), latestResult);
         modelingExercise.setChannelName("testchannel-" + UUID.randomUUID().toString().substring(0, 8));
 
         modelingExercise.setCourse(course2);
         var importedModelingExerciseDto = request.postWithResponseBody("/api/modeling/modeling-exercises/import?sourceExerciseId=" + modelingExercise.getId(),
                 ImportModelingExerciseDTO.of(modelingExercise), ModelingExerciseResponseDTO.class, HttpStatus.CREATED);
 
-        assertThat(modelingExerciseTestRepository.findById(importedModelingExerciseDto.id())).isPresent();
-        var importedModelingExercise = modelingExerciseTestRepository.findByIdWithExampleSubmissionsAndResultsAndGradingCriteria(modelingExercise.getId()).orElseThrow();
-        var importedExampleSubmission = importedModelingExercise.getExampleSubmissions().stream().findFirst().orElseThrow();
-        assertThat(importedExampleSubmission.getId()).isEqualTo(exampleSubmission.getId());
-        assertThat(importedExampleSubmission.getSubmission().getLatestResult()).isEqualTo(submission.getLatestResult());
+        var importedExercise = modelingExerciseTestRepository.findByIdWithExampleSubmissionsAndResultsAndGradingCriteria(importedModelingExerciseDto.id()).orElseThrow();
+        var importedExample = importedExercise.getExampleSubmissions().iterator().next();
+        var importedResult = importedExample.getSubmission().getLatestResult();
+        assertThat(importedExample.getId()).isNotEqualTo(exampleSubmission.getId());
+        assertThat(importedResult.getId()).isNotEqualTo(latestResult.getId());
+        assertThat(importedResult.getScore()).isEqualTo(20D);
+
+        // One point out of five becomes one out of ten only in the source course.
+        var source = modelingExerciseTestRepository.findByIdWithExampleSubmissionsAndResultsAndGradingCriteria(modelingExercise.getId()).orElseThrow();
+        source.setMaxPoints(10D);
+        request.putWithResponseBody("/api/modeling/modeling-exercises/" + source.getId() + "/re-evaluate?deleteFeedback=false", UpdateModelingExerciseDTO.of(source),
+                ModelingExerciseResponseDTO.class, HttpStatus.OK);
+
+        var sourceResult = submissionRepository.findWithEagerResultAndFeedbackAndAssessmentNoteById(submission.getId()).orElseThrow().getLatestResult();
+        var copiedResult = submissionRepository.findWithEagerResultAndFeedbackAndAssessmentNoteById(importedExample.getSubmission().getId()).orElseThrow().getLatestResult();
+        assertThat(sourceResult.getScore()).isEqualTo(10D);
+        assertThat(copiedResult.getScore()).isEqualTo(20D);
+        assertThat(copiedResult.getExerciseId()).isEqualTo(importedExercise.getId());
     }
 
     @Test
