@@ -5,6 +5,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import java.time.Instant;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.http.HttpStatus;
 
 class PublicSecurityTxtResourceTest {
@@ -46,9 +48,12 @@ class PublicSecurityTxtResourceTest {
                 .contains("Canonical: https://artemis.example.org/.well-known/security.txt\n");
     }
 
-    @Test
-    void getSecurityTxt_isNotFoundWithoutAContact() {
-        assertThat(new PublicSecurityTxtResource("", "https://artemis.example.org").getSecurityTxt().getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
-        assertThat(new PublicSecurityTxtResource("   ", "https://artemis.example.org").getSecurityTxt().getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
+    @ParameterizedTest
+    @ValueSource(strings = { "", "   ", "\t" })
+    void getSecurityTxt_usesTheArtemisAddressWhenNoContactIsConfigured(String contact) {
+        var response = new PublicSecurityTxtResource(contact, "https://artemis.example.org").getSecurityTxt();
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(response.getBody()).startsWith("Contact: mailto:artemis@xcit.tum.de\nExpires: ").contains("Canonical: https://artemis.example.org/.well-known/security.txt");
     }
 }

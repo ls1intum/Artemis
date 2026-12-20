@@ -30,7 +30,7 @@ import de.tum.cit.aet.artemis.core.service.featureusage.UserFeature;
  * REST controller for the {@code security.txt} file (<a href="https://www.rfc-editor.org/rfc/rfc9116">RFC 9116</a>), which tells security researchers where to report a
  * vulnerability of this Artemis instance.
  * <p>
- * The contact is the operator contact {@code info.contact}, so every deployment publishes its own and none without one. The file is generated per request because RFC 9116
+ * The operator contact {@code info.contact} takes precedence over the Artemis project address. The file is generated per request because RFC 9116
  * requires an {@code Expires} field: a fixed date would make the file stale, so the date always lies {@link #VALIDITY} ahead of the request.
  */
 @Profile(PROFILE_CORE)
@@ -45,6 +45,8 @@ public class PublicSecurityTxtResource {
 
     private static final String PATH = "/.well-known/security.txt";
 
+    private static final String DEFAULT_CONTACT = "artemis@xcit.tum.de";
+
     /** Besides letters and digits, the characters of a mailbox that may stand in a mailto URI as they are. */
     private static final String MAILBOX_CHARACTERS = "-._~!$'()*+,;=:@";
 
@@ -55,7 +57,7 @@ public class PublicSecurityTxtResource {
     private final String serverUrl;
 
     public PublicSecurityTxtResource(@Value("${info.contact:}") String contact, @Value("${server.url:}") String serverUrl) {
-        this.contact = contact.trim();
+        this.contact = contact.isBlank() ? DEFAULT_CONTACT : contact.strip();
         this.serverUrl = serverUrl.trim();
     }
 
@@ -63,15 +65,12 @@ public class PublicSecurityTxtResource {
      * GET /.well-known/security.txt : Where to report a vulnerability of this instance.
      * Not secured as researchers need to read it without an account.
      *
-     * @return the ResponseEntity with status 200 (OK) and the file as plain text, or 404 (Not Found) if the operator has configured no contact
+     * @return the security contact and expiry date as UTF-8 plain text
      */
     @UsageInteraction(FeatureInteraction.SYSTEM)
     @GetMapping(value = "security.txt", produces = "text/plain;charset=UTF-8")
     @ManualConfig
     public ResponseEntity<String> getSecurityTxt() {
-        if (contact.isEmpty()) {
-            return ResponseEntity.notFound().build();
-        }
         return ResponseEntity.ok().contentType(MediaType.parseMediaType("text/plain;charset=UTF-8")).body(buildSecurityTxt(Instant.now()));
     }
 
