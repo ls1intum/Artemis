@@ -549,8 +549,14 @@ class MessageIntegrationTest extends AbstractSpringIntegrationIndependentTest {
     @WithMockUser(username = TEST_PREFIX + "tutor1", roles = "USER")
     void testGetCourseWideMessages() throws Exception {
         var savedId = existingCourseWideMessages.getFirst().getId();
-        var tutor = userTestRepository.findOneByLogin(TEST_PREFIX + "tutor1").orElseThrow();
-        savedPostRepository.save(new SavedPost(tutor, savedId, PostingType.POST, SavedPostStatus.IN_PROGRESS, null));
+        var firstAnswer = conversationUtilService.addThreadReplyWithReactionForUserToPost(TEST_PREFIX + "student1", existingCourseWideMessages.getFirst());
+        var secondAnswer = conversationUtilService.addThreadReplyWithReactionForUserToPost(TEST_PREFIX + "student2", existingCourseWideMessages.getFirst());
+        var tutor = userUtilService.getUserByLogin(TEST_PREFIX + "tutor1");
+        var student = userUtilService.getUserByLogin(TEST_PREFIX + "student1");
+        savedPostRepository.saveAll(List.of(new SavedPost(tutor, savedId, PostingType.POST, SavedPostStatus.IN_PROGRESS, null),
+                new SavedPost(tutor, firstAnswer.getId(), PostingType.ANSWER, SavedPostStatus.IN_PROGRESS, null),
+                new SavedPost(student, existingCourseWideMessages.getLast().getId(), PostingType.POST, SavedPostStatus.IN_PROGRESS, null),
+                new SavedPost(student, secondAnswer.getId(), PostingType.ANSWER, SavedPostStatus.IN_PROGRESS, null)));
         // conversation set will fetch all posts of conversation if the user is involved
         var params = new LinkedMultiValueMap<String, String>();
         params.add("conversationIds", existingConversationIds.stream().map(String::valueOf).collect(Collectors.joining(",")));
@@ -564,6 +570,9 @@ class MessageIntegrationTest extends AbstractSpringIntegrationIndependentTest {
         assertThat(returnedPosts).isNotEmpty();
         assertThat(returnedPosts).hasSize(existingCourseWideMessages.size());
         assertThat(returnedPosts).filteredOn(PostResponseDTO::isSaved).extracting(PostResponseDTO::id).containsExactly(savedId);
+        var answers = returnedPosts.stream().filter(PostResponseDTO::isSaved).findFirst().orElseThrow().answers();
+        assertThat(answers).extracting(AnswerPostResponseDTO::id).contains(firstAnswer.getId(), secondAnswer.getId());
+        assertThat(answers).filteredOn(AnswerPostResponseDTO::isSaved).extracting(AnswerPostResponseDTO::id).containsExactly(firstAnswer.getId());
     }
 
     @Test

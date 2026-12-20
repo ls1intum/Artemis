@@ -2,6 +2,7 @@ package de.tum.cit.aet.artemis.course.web;
 
 import static de.tum.cit.aet.artemis.core.config.Constants.PROFILE_CORE;
 
+import java.time.ZoneId;
 import java.time.ZonedDateTime;
 import java.util.Collection;
 import java.util.HashSet;
@@ -287,11 +288,12 @@ public class CourseOverviewResource {
 
         log.debug("courseService.fetchParticipationsWithSubmissionsAndResultsForCourses done");
 
-        // we explicitly add 1 hour here to compensate for potential write extensions. Calculating it exactly is not feasible here
         var courseIds = courses.stream().map(Course::getId).collect(Collectors.toSet());
         Set<Exam> activeExams;
         if (examRepositoryApi.isPresent()) {
-            activeExams = examRepositoryApi.get().findActiveExams(courseIds, user.getId(), ZonedDateTime.now(), ZonedDateTime.now().plusHours(1));
+            // Allow one extra hour for individual writing time extensions.
+            var now = ZonedDateTime.now(ZoneId.systemDefault());
+            activeExams = examRepositoryApi.get().findActiveExams(courseIds, user.getId(), now, now.plusHours(1));
         }
         else {
             activeExams = Set.of();

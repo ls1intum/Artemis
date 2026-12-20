@@ -9,6 +9,7 @@ import java.util.Set;
 
 import org.springframework.context.annotation.Lazy;
 import org.springframework.context.annotation.Profile;
+import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
@@ -51,6 +52,10 @@ public interface ChannelRepository extends ArtemisJpaRepository<Channel, Long> {
             ORDER BY channel.name
             """)
     List<Channel> findChannelsByCourseId(@Param("courseId") Long courseId);
+
+    // Staff do not need the associated exercises, lectures or exams for student visibility checks.
+    @EntityGraph(attributePaths = { "creator", "course" })
+    List<Channel> findAllByCourseIdOrderByNameAsc(long courseId);
 
     @Query("""
             SELECT channel

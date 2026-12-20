@@ -334,6 +334,19 @@ class ProgrammingExerciseRetrievalIntegrationTest extends AbstractProgrammingInt
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void getProgrammingExercisesForCourse_keepsAnExerciseWithoutATemplate() throws Exception {
+        exercise.setTemplateParticipation(null);
+        programmingExerciseRepository.save(exercise);
+        var items = request.getList("/api/programming/courses/" + course.getId() + "/programming-exercises", HttpStatus.OK, ProgrammingExerciseListItemDTO.class);
+        assertThat(items).singleElement().satisfies(item -> {
+            assertThat(item.id()).isEqualTo(exercise.getId());
+            assertThat(item.templateParticipation()).isNull();
+            assertThat(item.solutionParticipation().id()).isEqualTo(exercise.getSolutionParticipation().getId());
+        });
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void getProgrammingExercisesForCourse_carriesTheTableFieldSetAndWritesNothing() throws Exception {
         for (int i = 0; i < 3; i++) {
             var other = programmingExerciseUtilService.addProgrammingExerciseToCourse(course, false, exercise.getProgrammingLanguage(), "Extra " + i, "EXT" + i, null);

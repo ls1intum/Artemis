@@ -48,15 +48,6 @@ public interface CourseCompetencyRepository extends ArtemisJpaRepository<CourseC
     @Query("""
             SELECT c
             FROM CourseCompetency c
-                LEFT JOIN FETCH c.lectureUnitLinks lul
-                LEFT JOIN FETCH lul.lectureUnit lu
-            WHERE c.id = :competencyId
-            """)
-    Optional<CourseCompetency> findByIdWithLectureUnits(@Param("competencyId") long competencyId);
-
-    @Query("""
-            SELECT c
-            FROM CourseCompetency c
             WHERE c.course.id = :courseId
             """)
     Set<CourseCompetency> findAllForCourse(@Param("courseId") long courseId);
@@ -306,10 +297,6 @@ public interface CourseCompetencyRepository extends ArtemisJpaRepository<CourseC
             GROUP BY c.id, link.exercise.id
             """)
     List<ExerciseAverage> findExerciseAverages(@Param("courseId") long courseId);
-
-    default CourseCompetency findByIdWithLectureUnitsElseThrow(long competencyId) {
-        return getValueElseThrow(findByIdWithLectureUnits(competencyId), competencyId);
-    }
 
     default CourseCompetency findByIdWithExercisesAndLectureUnitsElseThrow(long competencyId) {
         return getValueElseThrow(findByIdWithExercisesAndLectureUnits(competencyId), competencyId);

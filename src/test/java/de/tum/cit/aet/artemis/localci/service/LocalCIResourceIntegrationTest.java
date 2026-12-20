@@ -238,6 +238,12 @@ class LocalCIResourceIntegrationTest extends AbstractProgrammingIntegrationLocal
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "admin", roles = "ADMIN")
+    void testGetQueuedResults_returnsEmptyQueue() throws Exception {
+        assertThat(request.get("/api/admin/queued-results", HttpStatus.OK, List.class)).isEmpty();
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "admin", roles = "ADMIN")
     void testGetRunningBuildJobs_returnsJobs() throws Exception {
         var retrievedJobs = request.get("/api/admin/running-jobs", HttpStatus.OK, List.class);
         assertThat(retrievedJobs).hasSize(2);
@@ -449,6 +455,27 @@ class LocalCIResourceIntegrationTest extends AbstractProgrammingIntegrationLocal
         var result = request.getList("/api/admin/finished-jobs", HttpStatus.OK, FinishedBuildJobDTO.class, searchParams);
         assertThat(result).hasSize(1);
         assertThat(result.getFirst().id()).isEqualTo(failedFinishedJob.getBuildJobId());
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void finishedExamJobIncludesTheCourseOfItsExerciseGroup() throws Exception {
+        var examExercise = programmingExerciseUtilService.addProgrammingExerciseToExam(examUtilService.addExamWithExerciseGroup(course, true), 0);
+        finishedJob1.setExerciseId(examExercise.getId());
+        finishedJob1.setResult(
+                programmingExerciseUtilService.addProgrammingSubmissionWithResult(examExercise, ParticipationFactory.generateProgrammingSubmission(true), student2Login));
+        buildJobRepository.save(finishedJob1);
+
+        var params = pageableSearchUtilService.searchMapping(pageableSearchUtilService.configureFinishedJobsSearchDTO(), "pageable");
+        var jobs = assertThatDb(() -> request.getList("/api/localci/courses/" + course.getId() + "/finished-jobs", HttpStatus.OK, CourseFinishedBuildJobDTO.class, params))
+                .hasBeenCalledAtMostTimesExcludingLtiOriginRefresh(3);
+        assertThat(jobs).singleElement().satisfies(job -> {
+            var exercise = job.submissionResult().participation().exercise();
+            assertThat(exercise.id()).isEqualTo(examExercise.getId());
+            assertThat(exercise.course().id()).isEqualTo(course.getId());
+            assertThat(exercise.course().accuracyOfScores()).isEqualTo(course.getAccuracyOfScores());
+        });
+        assertJobDetailsMatch(jobs);
     }
 
     @Test

@@ -276,6 +276,7 @@ class CourseCompetencyIntegrationTest extends AbstractCompetencyPrerequisiteInte
             createTextExerciseParticipationSubmissionAndResult(teamTextExercise, teams.getFirst(), 10.0, 0.0, 50, false);
 
             createTextExerciseParticipationSubmissionAndResult(teamTextExercise, teams.get(1), 10.0, 0.0, 10, false);
+            createTextExerciseParticipationSubmissionAndResult(textExercise, userUtilService.getUserByLogin(TEST_PREFIX + "student1"), 10.0, 0.0, 100, true);
 
             await().until(() -> participantScoreScheduleService.isIdle());
 
@@ -283,7 +284,8 @@ class CourseCompetencyIntegrationTest extends AbstractCompetencyPrerequisiteInte
                     "/api/atlas/courses/" + course.getId() + "/course-competencies/" + courseCompetency.getId() + "/course-progress", HttpStatus.OK,
                     CourseCompetencyProgressDTO.class);
 
-            assertThat(courseCompetencyProgress.averageStudentScore()).isEqualTo(30);
+            // Each exercise has equal weight, even though the team exercise has two scores and the individual one only one.
+            assertThat(courseCompetencyProgress.averageStudentScore()).isEqualTo(65);
             assertCourseAverageMatchesOverview(courseCompetencyProgress);
         }
 
@@ -664,6 +666,14 @@ class CourseCompetencyIntegrationTest extends AbstractCompetencyPrerequisiteInte
 
             assertThat(result).hasSize(1);
             assertThat(result.getFirst().competencyId()).isEqualTo(courseCompetency.getId());
+        }
+
+        @Test
+        @WithMockUser(username = TEST_PREFIX + "editor1", roles = "USER")
+        void shouldReturnEmptyProgressForCourseWithoutCompetencies() throws Exception {
+            var emptyCourse = courseUtilService.createEnrolledCourse(TEST_PREFIX);
+            var result = request.getList("/api/atlas/courses/" + emptyCourse.getId() + "/course-competencies/course-progress", HttpStatus.OK, CourseCompetencyProgressDTO.class);
+            assertThat(result).isEmpty();
         }
 
         @Test
