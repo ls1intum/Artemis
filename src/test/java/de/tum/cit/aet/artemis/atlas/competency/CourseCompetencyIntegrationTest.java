@@ -284,6 +284,7 @@ class CourseCompetencyIntegrationTest extends AbstractCompetencyPrerequisiteInte
                     CourseCompetencyProgressDTO.class);
 
             assertThat(courseCompetencyProgress.averageStudentScore()).isEqualTo(30);
+            assertCourseAverageMatchesOverview(courseCompetencyProgress);
         }
 
         @Test
@@ -316,6 +317,13 @@ class CourseCompetencyIntegrationTest extends AbstractCompetencyPrerequisiteInte
                     CourseCompetencyProgressDTO.class);
 
             assertThat(courseCompetencyProgress.averageStudentScore()).isEqualTo(53.3);
+            assertCourseAverageMatchesOverview(courseCompetencyProgress);
+        }
+
+        private void assertCourseAverageMatchesOverview(CourseCompetencyProgressDTO progress) throws Exception {
+            var overview = request.getList("/api/atlas/courses/" + course.getId() + "/course-competencies/course-progress", HttpStatus.OK, CourseCompetencyProgressDTO.class);
+            assertThat(overview).filteredOn(row -> row.competencyId() == progress.competencyId()).singleElement()
+                    .satisfies(row -> assertThat(row.averageStudentScore()).isEqualTo(progress.averageStudentScore()));
         }
     }
 
@@ -661,13 +669,26 @@ class CourseCompetencyIntegrationTest extends AbstractCompetencyPrerequisiteInte
         @Test
         @WithMockUser(username = TEST_PREFIX + "editor1", roles = "USER")
         void shouldReturnProgressForAllCompetencies() throws Exception {
+            var student1 = userUtilService.getUserByLogin(TEST_PREFIX + "student1");
+            var student2 = userUtilService.getUserByLogin(TEST_PREFIX + "student2");
+            createTextExerciseParticipationSubmissionAndResult(textExercise, student1, 10.0, 0.0, 80, true);
+            await().until(() -> participantScoreScheduleService.isIdle());
+
             var secondCompetency = competencyUtilService.createCompetency(course);
+            competencyProgressUtilService.createCompetencyProgress(secondCompetency, student1, 100, 1);
+            competencyProgressUtilService.createCompetencyProgress(secondCompetency, student2, 0, 1);
+            for (int i = 0; i < 4; i++) {
+                competencyUtilService.createCompetency(course);
+            }
 
-            var result = request.getList("/api/atlas/courses/" + course.getId() + "/course-competencies/course-progress", HttpStatus.OK, CourseCompetencyProgressDTO.class);
+            var result = assertThatDb(
+                    () -> request.getList("/api/atlas/courses/" + course.getId() + "/course-competencies/course-progress", HttpStatus.OK, CourseCompetencyProgressDTO.class))
+                    .hasBeenCalledAtMostTimesExcludingLtiOriginRefresh(4);
 
-            assertThat(result).hasSize(2);
-            assertThat(result).anyMatch(dto -> dto.competencyId() == courseCompetency.getId());
-            assertThat(result).anyMatch(dto -> dto.competencyId() == secondCompetency.getId());
+            assertThat(result).hasSize(6).contains(new CourseCompetencyProgressDTO(secondCompetency.getId(), 2, 1, 0));
+            assertThat(result).filteredOn(dto -> dto.competencyId() == courseCompetency.getId()).singleElement()
+                    .satisfies(dto -> assertThat(dto.averageStudentScore()).isEqualTo(80));
+            assertThat(result).filteredOn(dto -> dto.numberOfStudents() == 0 && dto.averageStudentScore() == 0).hasSize(4);
         }
 
         @Test

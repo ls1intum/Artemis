@@ -270,14 +270,42 @@ public interface CourseCompetencyRepository extends ArtemisJpaRepository<CourseC
             """)
     Optional<CourseCompetency> findByIdWithLectureUnitsAndExercises(@Param("competencyId") long competencyId);
 
+    record ProgressCounts(long competencyId, long students, long mastered) {
+    }
+
+    /**
+     * Keep competencies without progress and apply each competency's own mastery threshold.
+     *
+     * @param courseId the course to summarize
+     * @return the student and mastery counts per competency
+     */
     @Query("""
-            SELECT c
+            SELECT c.id, COUNT(cp.id.userId), SUM(CASE WHEN cp.progress * cp.confidence >= c.masteryThreshold THEN 1 ELSE 0 END)
             FROM CourseCompetency c
-                LEFT JOIN FETCH c.exerciseLinks el
-                LEFT JOIN FETCH el.exercise
+                LEFT JOIN c.userProgress cp
             WHERE c.course.id = :courseId
+            GROUP BY c.id
             """)
-    List<CourseCompetency> findByCourseIdWithExercises(@Param("courseId") long courseId);
+    List<ProgressCounts> findProgressCounts(@Param("courseId") long courseId);
+
+    record ExerciseAverage(long competencyId, double score) {
+    }
+
+    /**
+     * One row per scored exercise and competency, independent of how many students attempted it.
+     *
+     * @param courseId the course to summarize
+     * @return the exercise averages grouped by competency and exercise
+     */
+    @Query("""
+            SELECT c.id, AVG(s.lastScore)
+            FROM CourseCompetency c
+                JOIN c.exerciseLinks link
+                JOIN ParticipantScore s ON s.exercise.id = link.exercise.id
+            WHERE c.course.id = :courseId AND s.lastScore IS NOT NULL
+            GROUP BY c.id, link.exercise.id
+            """)
+    List<ExerciseAverage> findExerciseAverages(@Param("courseId") long courseId);
 
     default CourseCompetency findByIdWithLectureUnitsElseThrow(long competencyId) {
         return getValueElseThrow(findByIdWithLectureUnits(competencyId), competencyId);
