@@ -1,74 +1,83 @@
 <div
     [id]="'competency-card-' + competency()?.id"
-    class="relative -mx-2 my-2 flex cursor-pointer flex-wrap items-center justify-between rounded-lg bg-(--overview-light-background-color) px-4 py-2 hover:bg-(--hover-slightly-darker-body-bg)"
-    [class]="isMastered ? 'text-(--text-body-secondary)' : ''"
+    class="relative my-2 flex items-center gap-4 rounded-lg border border-(--tumaet-ui-border-color) bg-(--tumaet-ui-content-background) px-4 py-3"
+    [class]="isLinked ? 'hover:bg-(--tumaet-ui-hover-background)' : ''"
 >
-    @if (courseId() && !isPrerequisite() && competency()?.id) {
+    @if (isLinked) {
         <a
             class="absolute inset-0 z-1 rounded-lg focus-visible:outline-2 focus-visible:outline-offset-2"
             [attr.aria-label]="competency()?.title"
             [routerLink]="['/courses', courseId(), 'competencies', competency()?.id!]"
         ></a>
     }
-    <div class="hidden w-auto px-2 sm:block">
-        <div class="flex min-w-10 items-center justify-center text-(--body-color)">
-            <fa-icon
-                class="z-1"
-                [icon]="getIcon(competency()?.taxonomy)"
-                size="2x"
-                [tumAetUiTooltip]="'artemisApp.courseCompetency.taxonomies.' + (competency()?.taxonomy ?? 'none') | artemisTranslate"
-            />
+    @if (!noProgressRings()) {
+        <div class="w-13 shrink-0">
+            <jhi-competency-rings [mastery]="mastery" [threshold]="competency()?.masteryThreshold ?? 100" [mastered]="isMastered" />
         </div>
-    </div>
-    <div class="min-w-0 flex-1 px-2">
-        <div class="-mx-2 flex min-h-[35px] flex-wrap items-center">
-            <div class="w-auto px-2 sm:hidden">
-                <h4 class="m-0">
+    }
+    <div class="flex min-w-0 flex-1 flex-col gap-1">
+        <div class="flex flex-wrap items-center gap-2">
+            <h4 class="m-0 text-base font-semibold">{{ competency()?.title }}</h4>
+            @if (competency()?.taxonomy) {
+                <tumaet-ui-tag severity="secondary" size="sm">
                     <fa-icon [icon]="getIcon(competency()?.taxonomy)" />
-                </h4>
-            </div>
-            <div class="min-w-0 flex-1 px-2 py-2">
-                <h4 class="m-0">
-                    {{ competency()?.title }}
-                    @if (isMastered) {
-                        <tumaet-ui-tag class="align-middle" severity="success" data-testid="competency-mastered-badge">
-                            {{ 'artemisApp.competency.mastered' | artemisTranslate }}
-                        </tumaet-ui-tag>
-                    }
-                    @if (competency()?.optional) {
-                        <tumaet-ui-tag id="optional-badge" class="align-middle" severity="warn">
-                            {{ 'artemisApp.competency.optional' | artemisTranslate }}
-                        </tumaet-ui-tag>
-                    }
-                </h4>
-                @if (competency()?.description) {
-                    <p class="markdown-preview m-0" [jhiMarkdown]="competency()?.description"></p>
+                    {{ 'artemisApp.courseCompetency.taxonomies.' + competency()!.taxonomy | artemisTranslate }}
+                </tumaet-ui-tag>
+            }
+            @if (competency()?.optional) {
+                <tumaet-ui-tag id="optional-badge" severity="secondary" size="sm">
+                    {{ 'artemisApp.competency.optional' | artemisTranslate }}
+                </tumaet-ui-tag>
+            }
+        </div>
+        @if (competency()?.description) {
+            <div
+                class="markdown-preview m-0 text-sm text-(--tumaet-ui-muted-color) [&_ol]:mb-0! [&_ol]:ps-5 [&_p]:m-0 [&_ul]:mb-0! [&_ul]:ps-5"
+                [jhiMarkdown]="competency()?.description"
+            ></div>
+        }
+        @if (isPrerequisite() && competency()?.linkedCourseCompetency?.course) {
+            <div>
+                @if (competency()!.linkedCourseCompetency!.course!.title) {
+                    <tumaet-ui-tag severity="info" size="sm">{{ competency()!.linkedCourseCompetency!.course!.title! }}</tumaet-ui-tag>
                 }
-                @if (isPrerequisite() && competency()?.linkedCourseCompetency?.course) {
-                    <div>
-                        @if (competency()!.linkedCourseCompetency!.course!.title) {
-                            <tumaet-ui-tag severity="info" size="sm">{{ competency()!.linkedCourseCompetency!.course!.title! }}</tumaet-ui-tag>
-                        }
-                        @if (competency()!.linkedCourseCompetency!.course!.semester) {
-                            <tumaet-ui-tag severity="secondary" size="sm">{{ competency()!.linkedCourseCompetency!.course!.semester! }}</tumaet-ui-tag>
-                        }
-                    </div>
+                @if (competency()!.linkedCourseCompetency!.course!.semester) {
+                    <tumaet-ui-tag severity="secondary" size="sm">{{ competency()!.linkedCourseCompetency!.course!.semester! }}</tumaet-ui-tag>
                 }
-                <ng-content />
             </div>
+        }
+        <div class="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-(--tumaet-ui-muted-color)">
             @if (competency()?.softDueDate) {
-                <div class="max-w-fit flex-1 px-2 py-2">
-                    <span class="align-middle" jhiTranslate="artemisApp.competency.competencyCard.softDueDate"></span>
-                    <tumaet-ui-tag id="date-badge" class="align-middle" size="sm" [severity]="softDueDatePassed && !isMastered ? 'danger' : 'success'">
+                <span>
+                    <span jhiTranslate="artemisApp.competency.competencyCard.softDueDate"></span>
+                    <tumaet-ui-tag id="date-badge" size="sm" [severity]="softDueDatePassed && !isMastered ? 'danger' : 'success'">
                         {{ competency()!.softDueDate! | artemisTimeAgo }}
                     </tumaet-ui-tag>
-                </div>
+                </span>
             }
             @if (!noProgressRings()) {
-                <div class="max-w-[95px] flex-1 px-2 py-1 text-right">
-                    <jhi-competency-rings [progress]="progress" [mastery]="mastery" />
-                </div>
+                <span>{{ 'artemisApp.competency.progress' | artemisTranslate }} {{ progress }}%</span>
             }
         </div>
+        <ng-content />
     </div>
+    @if (!noProgressRings()) {
+        @switch (status) {
+            @case (CompetencyStatus.MASTERED) {
+                <tumaet-ui-tag severity="success" data-testid="competency-mastered-badge">
+                    <fa-icon [icon]="faCheck" />
+                    {{ 'artemisApp.competency.mastered' | artemisTranslate }}
+                </tumaet-ui-tag>
+            }
+            @case (CompetencyStatus.IN_PROGRESS) {
+                <tumaet-ui-tag severity="info">{{ 'artemisApp.competency.status.inProgress' | artemisTranslate }}</tumaet-ui-tag>
+            }
+            @default {
+                <tumaet-ui-tag severity="secondary">{{ 'artemisApp.competency.status.notStarted' | artemisTranslate }}</tumaet-ui-tag>
+            }
+        }
+    }
+    @if (isLinked) {
+        <fa-icon class="text-(--tumaet-ui-muted-color)" [icon]="faChevronRight" />
+    }
 </div>

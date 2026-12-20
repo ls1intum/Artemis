@@ -26,7 +26,7 @@ import { IncludedInScoreBadgeComponent } from 'app/exercise/exercise-headers/inc
 import { ArtemisTimeAgoPipe } from 'app/foundation/pipes/artemis-time-ago.pipe';
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
 import { CourseExerciseService } from 'app/exercise/course-exercises/course-exercise.service';
-import { RouterModule } from '@angular/router';
+import { RouterLink, RouterModule } from '@angular/router';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { provideHttpClient } from '@angular/common/http';
 import { SubmissionResultStatusComponent } from 'app/course/overview/submission-result-status/submission-result-status.component';
@@ -141,6 +141,67 @@ describe('CourseExerciseRowComponent', () => {
         const result = fixture.debugElement.query(By.css('jhi-submission-result-status'));
         expect(result).not.toBeNull();
     });
+    it('should render the same content as a card in the competency variant', async () => {
+        const exercise = { id: 7, type: ExerciseType.PROGRAMMING, title: 'UML zu Code', dueDate: dayjs().subtract(3, 'years') } as Exercise;
+        fixture.componentRef.setInput('exercise', exercise);
+        fixture.componentRef.setInput('variant', 'competency');
+
+        TestBed.tick();
+        fixture.detectChanges();
+        await fixture.whenStable();
+
+        const card = fixture.debugElement.query(By.css('.competency-exercise-card'));
+        expect(card).not.toBeNull();
+        expect(fixture.debugElement.query(By.css('.course-exercise-row'))).toBeNull();
+        expect(card.nativeElement.id).toBe('exercise-card-7');
+        expect(card.query(By.css('h4')).nativeElement.textContent.trim()).toBe('UML zu Code');
+        expect(card.query(By.css('a')).attributes['href']).toBe('/courses/123/exercises/7');
+        expect(card.query(By.css('jhi-submission-result-status'))).not.toBeNull();
+        expect(card.query(By.css('jhi-exercise-details-student-actions'))).not.toBeNull();
+        expect(card.query(By.css('jhi-exercise-categories'))).not.toBeNull();
+        expect(card.query(By.css('jhi-competency-relevance-arrows'))).toBeNull();
+    });
+
+    it('should link the icon and the due date of the competency card to the exercise', async () => {
+        const exercise = { id: 7, type: ExerciseType.PROGRAMMING, title: 'UML zu Code', dueDate: dayjs().add(3, 'days') } as Exercise;
+        fixture.componentRef.setInput('exercise', exercise);
+        fixture.componentRef.setInput('variant', 'competency');
+
+        TestBed.tick();
+        fixture.detectChanges();
+        await fixture.whenStable();
+
+        const linked = fixture.debugElement.queryAll(By.directive(RouterLink)).filter((element) => element.nativeElement.tagName !== 'A');
+        expect(linked).toHaveLength(2);
+        linked.forEach((element) => expect(element.injector.get(RouterLink).urlTree?.toString()).toBe('/courses/123/exercises/7'));
+    });
+
+    it('should show the relevance arrows after the title when a link weight is given', async () => {
+        fixture.componentRef.setInput('exercise', { id: 9, type: ExerciseType.TEXT, title: 'Observer' } as Exercise);
+        fixture.componentRef.setInput('variant', 'competency');
+        fixture.componentRef.setInput('relevanceWeight', 1);
+
+        TestBed.tick();
+        fixture.detectChanges();
+        await fixture.whenStable();
+
+        expect(fixture.debugElement.query(By.css('[data-testid="competency-relevance-high"]'))).not.toBeNull();
+    });
+
+    it('should hide the result and the actions in presentation mode of the competency variant', async () => {
+        fixture.componentRef.setInput('exercise', { id: 8, type: ExerciseType.QUIZ, title: 'Quiz' } as Exercise);
+        fixture.componentRef.setInput('variant', 'competency');
+        fixture.componentRef.setInput('isPresentationMode', true);
+
+        TestBed.tick();
+        fixture.detectChanges();
+        await fixture.whenStable();
+
+        expect(fixture.debugElement.query(By.css('jhi-submission-result-status'))).toBeNull();
+        expect(fixture.debugElement.query(By.css('jhi-exercise-details-student-actions'))).toBeNull();
+        expect(fixture.debugElement.query(By.css('[jhiTranslate="artemisApp.courseOverview.exerciseList.noDueDate"]'))).not.toBeNull();
+    });
+
     it('should refresh the enriched exercise when a participation arrives over the websocket', async () => {
         const participationChanges = new BehaviorSubject<Participation | undefined>(undefined);
         vi.spyOn(participationWebsocketService, 'subscribeForParticipationChanges').mockReturnValue(participationChanges);

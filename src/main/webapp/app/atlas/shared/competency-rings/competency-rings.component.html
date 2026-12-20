@@ -1,32 +1,23 @@
-<!-- Adapted from https://www.chilitime.design/2018/09/ActivityRings/ -->
+<!-- Mastery ring: the darker part of the track marks the mastery threshold, the arc shows the mastery -->
 <div class="relative" [tumAetUiTooltip]="hideTooltip() ? '' : (tooltipText | artemisTranslate)">
-    <svg viewBox="0 0 35 35" xmlns="http://www.w3.org/2000/svg">
-        <g class="ring mastery-ring">
-            <circle class="background" cx="50%" cy="50%" r="15.915" stroke-width="4" />
-            <circle
-                [class.progressbar-anim]="playAnimation()"
-                class="progressbar"
-                cx="50%"
-                cy="50%"
-                r="15.915"
-                stroke-width="4"
-                [style.opacity]="masteryPercentage === 0 ? 0 : 1"
-                [attr.stroke-dasharray]="masteryPercentage + ', 100'"
-            />
+    <svg viewBox="0 0 36 36" xmlns="http://www.w3.org/2000/svg">
+        <g class="ring">
+            <circle class="track" [class.no-data]="noData()" cx="50%" cy="50%" r="15.915" stroke-width="3.5" />
+            @if (!noData()) {
+                <circle class="threshold-zone" cx="50%" cy="50%" r="15.915" stroke-width="3.5" [attr.stroke-dasharray]="thresholdPercentage + ', 100'" />
+                <circle
+                    [class.progressbar-anim]="playAnimation()"
+                    [class.mastered]="mastered()"
+                    class="progressbar"
+                    cx="50%"
+                    cy="50%"
+                    r="15.915"
+                    stroke-width="3.5"
+                    [style.opacity]="masteryPercentage === 0 ? 0 : 1"
+                    [attr.stroke-dasharray]="masteryPercentage + ', 100'"
+                />
+            }
         </g>
-
-        <g class="ring progress-ring">
-            <circle class="background" cx="50%" cy="50%" r="15.915" stroke-width="6" />
-            <circle
-                [class.progressbar-anim]="playAnimation()"
-                class="progressbar"
-                cx="50%"
-                cy="50%"
-                r="15.915"
-                stroke-width="6"
-                [style.opacity]="progressPercentage === 0 ? 0 : 1"
-                [attr.stroke-dasharray]="progressPercentage + ', 100'"
-            />
-        </g>
+        <text class="value" x="50%" y="50%" dominant-baseline="central" text-anchor="middle">{{ noData() ? '–' : masteryPercentage + '%' }}</text>
     </svg>
 </div>

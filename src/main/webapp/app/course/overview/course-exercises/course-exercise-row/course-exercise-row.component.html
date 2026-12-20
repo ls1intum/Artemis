@@ -1,36 +1,55 @@
-<div [id]="'exercise-card-' + exercise().id" class="course-exercise-row relative items-center">
-    <a class="cover-link" [routerLink]="routerLink()"></a>
-    <div class="hidden flex-none md:block">
-        <a class="exercise-row-icon" [routerLink]="routerLink()">
+@switch (variant()) {
+    @case ('competency') {
+        <div
+            [id]="'exercise-card-' + exercise().id"
+            class="competency-exercise-card relative flex flex-wrap items-center gap-x-4 gap-y-2 rounded-lg border border-(--tumaet-ui-border-color) bg-(--tumaet-ui-content-background) px-4 py-3 hover:bg-(--tumaet-ui-hover-background)"
+        >
+            <a class="absolute inset-0 z-1 rounded-lg focus-visible:outline-2 focus-visible:outline-offset-2" [attr.aria-label]="exercise().title" [routerLink]="routerLink()"></a>
             @if (exercise().type) {
-                <fa-icon class="me-4" [icon]="getIcon(exercise().type)" size="lg" [tumAetUiTooltip]="getIconTooltip(exercise().type) | artemisTranslate" />
+                <div
+                    class="relative z-2 flex w-8 shrink-0 cursor-pointer justify-center"
+                    [tumAetUiTooltip]="getIconTooltip(exercise().type) | artemisTranslate"
+                    [routerLink]="routerLink()"
+                >
+                    <fa-icon [icon]="getIcon(exercise().type)" size="lg" />
+                </div>
             }
-        </a>
-    </div>
-    <div class="max-width shrink-0 grow basis-0">
-        <div class="exercise-row-line m-0 flex flex-wrap">
-            <div class="w-auto max-w-full flex-none p-0! md:hidden">
-                <h4 class="exercise-title">
-                    @if (exercise().type) {
-                        <fa-icon [icon]="getIcon(exercise().type)" />
+            <div class="flex min-w-0 flex-1 flex-col gap-1.5">
+                <div class="flex min-w-0 items-center gap-2">
+                    <h4 class="m-0 truncate text-base font-semibold">{{ exercise().title }}</h4>
+                    @if (relevanceWeight() !== undefined) {
+                        <jhi-competency-relevance-arrows class="relative z-2" [weight]="relevanceWeight()!" />
                     }
-                    &nbsp;
-                    {{ exercise().title }}
-                </h4>
-            </div>
-            <div class="hidden max-w-full shrink-0 grow basis-0 p-0! md:flex">
-                <h5 class="exercise-title">{{ exercise().title }}</h5>
-            </div>
-            @if (!isPresentationMode()) {
-                <jhi-submission-result-status
+                </div>
+                <jhi-exercise-categories
                     [exercise]="enrichedExercise()"
-                    [studentParticipation]="gradedStudentParticipation()"
-                    [triggerLastGraded]="false"
-                    class="result max-w-full shrink-0 px-2"
+                    [isSmall]="true"
+                    [showTags]="{ difficulty: true, includedInScore: true, notReleased: true, quizLive: !isPresentationMode() }"
+                    class="relative z-2 flex flex-wrap items-center gap-1"
                 />
-            }
-        </div>
-        <div class="exercise-row-line -mx-2 flex flex-wrap justify-between">
+            </div>
+            <div class="flex shrink-0 flex-col items-end gap-1 text-sm">
+                @if (!isPresentationMode()) {
+                    <jhi-submission-result-status
+                        [exercise]="enrichedExercise()"
+                        [studentParticipation]="gradedStudentParticipation()"
+                        [triggerLastGraded]="false"
+                        class="relative z-2"
+                    />
+                }
+                @if (dueDate()) {
+                    <span
+                        class="relative z-2 cursor-pointer"
+                        [ngClass]="getUrgentClass(dueDate()) || 'text-(--tumaet-ui-muted-color)'"
+                        [tumAetUiTooltip]="dueDate() | artemisDate"
+                        [routerLink]="routerLink()"
+                    >
+                        {{ 'artemisApp.courseOverview.exerciseList.shortDueDate' | artemisTranslate }} {{ dueDate() | artemisTimeAgo }}
+                    </span>
+                } @else {
+                    <span class="text-(--tumaet-ui-muted-color)" jhiTranslate="artemisApp.courseOverview.exerciseList.noDueDate"></span>
+                }
+            </div>
             @if (!isPresentationMode()) {
                 <jhi-exercise-details-student-actions
                     [smallButtons]="true"
@@ -38,28 +57,76 @@
                     [smallColumns]="true"
                     [equalColumns]="false"
                     [exercise]="enrichedExercise()"
-                    class="raised-actions mt-2! mb-2! max-w-full px-2!"
+                    class="relative z-2 shrink-0"
                 />
             }
-            <jhi-exercise-categories
-                [exercise]="enrichedExercise()"
-                [showTags]="{ difficulty: true, includedInScore: true, notReleased: true, quizLive: !isPresentationMode() }"
-                class="exercise-tags hidden max-w-full shrink-0 grow basis-0 justify-center px-2 md:flex"
-            />
-            @if (dueDate()) {
-                <div
-                    class="due-date mb-2 w-full max-w-full shrink-0 px-2 min-[576px]:w-auto"
-                    [ngClass]="getUrgentClass(dueDate()) || ''"
-                    [tumAetUiTooltip]="dueDate() | artemisDate"
-                    [routerLink]="routerLink()"
-                >
-                    <span class="hidden min-[576px]:inline"> {{ 'artemisApp.exercise.dueDate' | artemisTranslate }}: </span>
-                    <span class="min-[576px]:hidden"> {{ 'artemisApp.courseOverview.exerciseList.shortDueDate' | artemisTranslate }}: </span>
-                    {{ dueDate() | artemisTimeAgo }}
-                </div>
-            } @else {
-                <div class="mb-2 w-auto max-w-full flex-none px-2!" jhiTranslate="artemisApp.courseOverview.exerciseList.noDueDate"></div>
-            }
         </div>
-    </div>
-</div>
+    }
+    @default {
+        <div [id]="'exercise-card-' + exercise().id" class="course-exercise-row relative items-center">
+            <a class="cover-link" [routerLink]="routerLink()"></a>
+            <div class="hidden flex-none md:block">
+                <a class="exercise-row-icon" [routerLink]="routerLink()">
+                    @if (exercise().type) {
+                        <fa-icon class="me-4" [icon]="getIcon(exercise().type)" size="lg" [tumAetUiTooltip]="getIconTooltip(exercise().type) | artemisTranslate" />
+                    }
+                </a>
+            </div>
+            <div class="max-width shrink-0 grow basis-0">
+                <div class="exercise-row-line m-0 flex flex-wrap">
+                    <div class="w-auto max-w-full flex-none p-0! md:hidden">
+                        <h4 class="exercise-title">
+                            @if (exercise().type) {
+                                <fa-icon [icon]="getIcon(exercise().type)" />
+                            }
+                            &nbsp;
+                            {{ exercise().title }}
+                        </h4>
+                    </div>
+                    <div class="hidden max-w-full shrink-0 grow basis-0 p-0! md:flex">
+                        <h5 class="exercise-title">{{ exercise().title }}</h5>
+                    </div>
+                    @if (!isPresentationMode()) {
+                        <jhi-submission-result-status
+                            [exercise]="enrichedExercise()"
+                            [studentParticipation]="gradedStudentParticipation()"
+                            [triggerLastGraded]="false"
+                            class="result max-w-full shrink-0 px-2"
+                        />
+                    }
+                </div>
+                <div class="exercise-row-line -mx-2 flex flex-wrap justify-between">
+                    @if (!isPresentationMode()) {
+                        <jhi-exercise-details-student-actions
+                            [smallButtons]="true"
+                            [courseId]="course().id!"
+                            [smallColumns]="true"
+                            [equalColumns]="false"
+                            [exercise]="enrichedExercise()"
+                            class="raised-actions mt-2! mb-2! max-w-full px-2!"
+                        />
+                    }
+                    <jhi-exercise-categories
+                        [exercise]="enrichedExercise()"
+                        [showTags]="{ difficulty: true, includedInScore: true, notReleased: true, quizLive: !isPresentationMode() }"
+                        class="exercise-tags hidden max-w-full shrink-0 grow basis-0 justify-center px-2 md:flex"
+                    />
+                    @if (dueDate()) {
+                        <div
+                            class="due-date mb-2 w-full max-w-full shrink-0 px-2 min-[576px]:w-auto"
+                            [ngClass]="getUrgentClass(dueDate()) || ''"
+                            [tumAetUiTooltip]="dueDate() | artemisDate"
+                            [routerLink]="routerLink()"
+                        >
+                            <span class="hidden min-[576px]:inline"> {{ 'artemisApp.exercise.dueDate' | artemisTranslate }}: </span>
+                            <span class="min-[576px]:hidden"> {{ 'artemisApp.courseOverview.exerciseList.shortDueDate' | artemisTranslate }}: </span>
+                            {{ dueDate() | artemisTimeAgo }}
+                        </div>
+                    } @else {
+                        <div class="mb-2 w-auto max-w-full flex-none px-2!" jhiTranslate="artemisApp.courseOverview.exerciseList.noDueDate"></div>
+                    }
+                </div>
+            </div>
+        </div>
+    }
+}

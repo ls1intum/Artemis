@@ -10,7 +10,6 @@ import { ArtemisDatePipe } from 'app/foundation/pipes/artemis-date.pipe';
 import { DeleteButtonDirective } from 'app/shared-ui/delete-dialog/directive/delete-button.directive';
 import { CourseExercisesComponent } from 'app/course/overview/course-exercises/course-exercises.component';
 import { CourseExerciseRowComponent } from 'app/course/overview/course-exercises/course-exercise-row/course-exercise-row.component';
-import { SidePanelComponent } from 'app/shared-ui/side-panel/side-panel.component';
 import { MockTranslateService, TranslatePipeMock } from 'test/helpers/mocks/service/mock-translate.service';
 import { ActivatedRoute, Router, RouterModule } from '@angular/router';
 import { ModelingExercise } from 'app/modeling/shared/entities/modeling-exercise.model';
@@ -83,7 +82,6 @@ describe('CourseExercisesComponent', () => {
                 CourseExercisesComponent,
                 SidebarComponent,
                 MockComponent(CourseExerciseRowComponent),
-                MockComponent(SidePanelComponent),
                 MockDirective(MockHasAnyAuthorityDirective),
                 TranslatePipeMock,
                 MockPipe(ArtemisDatePipe),

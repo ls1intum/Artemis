@@ -10,17 +10,19 @@ import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pip
     imports: [TumAetUiTooltipDirective, ArtemisTranslatePipe],
 })
 export class CompetencyRingsComponent {
-    progress = input(0);
     mastery = input(0);
+    threshold = input(100);
+    mastered = input(false);
+    noData = input(false);
     playAnimation = input(true);
     hideTooltip = input(false);
 
-    get progressPercentage(): number {
-        return this.percentageRange(this.progress());
-    }
-
     get masteryPercentage(): number {
         return this.percentageRange(this.mastery());
+    }
+
+    get thresholdPercentage(): number {
+        return this.percentageRange(this.threshold());
     }
 
     get tooltipText() {

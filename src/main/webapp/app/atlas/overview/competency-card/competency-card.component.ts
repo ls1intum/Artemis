@@ -1,11 +1,12 @@
 import { TumAetUiTagComponent } from '@tumaet/ui-angular/tag';
-import { TumAetUiTooltipDirective } from '@tumaet/ui-angular/tooltip';
 import dayjs from 'dayjs/esm';
 import { Component, inject, input } from '@angular/core';
 import { TranslateService } from '@ngx-translate/core';
-import { CompetencyProgress, CourseCompetency, getIcon, getMastery, getProgress } from 'app/atlas/shared/entities/competency.model';
+import { CompetencyProgress, CompetencyStatus, CourseCompetency, getCompetencyStatus, getIcon, getMastery, getProgress } from 'app/atlas/shared/entities/competency.model';
 import { RouterLink } from '@angular/router';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
+import { faCheck } from '@fortawesome/free-solid-svg-icons/faCheck';
+import { faChevronRight } from '@fortawesome/free-solid-svg-icons/faChevronRight';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
 import { CompetencyRingsComponent } from 'app/atlas/shared/competency-rings/competency-rings.component';
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
@@ -15,17 +16,7 @@ import { MarkdownDirective } from 'app/foundation/directives/markdown.directive'
 @Component({
     selector: 'jhi-competency-card',
     templateUrl: './competency-card.component.html',
-    imports: [
-        RouterLink,
-        FaIconComponent,
-        TumAetUiTagComponent,
-        TumAetUiTooltipDirective,
-        TranslateDirective,
-        CompetencyRingsComponent,
-        ArtemisTranslatePipe,
-        ArtemisTimeAgoPipe,
-        MarkdownDirective,
-    ],
+    imports: [RouterLink, FaIconComponent, TumAetUiTagComponent, TranslateDirective, CompetencyRingsComponent, ArtemisTranslatePipe, ArtemisTimeAgoPipe, MarkdownDirective],
 })
 export class CompetencyCardComponent {
     translateService = inject(TranslateService);
@@ -36,6 +27,9 @@ export class CompetencyCardComponent {
     noProgressRings = input<boolean>(false);
 
     protected readonly getIcon = getIcon;
+    protected readonly faChevronRight = faChevronRight;
+    protected readonly faCheck = faCheck;
+    protected readonly CompetencyStatus = CompetencyStatus;
 
     getUserProgress(): CompetencyProgress {
         const userProgress = this.competency()?.userProgress?.first();
@@ -53,8 +47,16 @@ export class CompetencyCardComponent {
         return getMastery(this.getUserProgress());
     }
 
+    get status(): CompetencyStatus {
+        return getCompetencyStatus(this.getUserProgress(), this.competency()?.masteryThreshold);
+    }
+
     get isMastered(): boolean {
-        return this.mastery >= 100;
+        return this.status === CompetencyStatus.MASTERED;
+    }
+
+    get isLinked(): boolean {
+        return !!this.courseId() && !!this.competency()?.id;
     }
 
     get softDueDatePassed(): boolean {

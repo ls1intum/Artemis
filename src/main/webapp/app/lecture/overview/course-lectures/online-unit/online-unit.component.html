@@ -5,6 +5,8 @@
     [showViewIsolatedButton]="true"
     [viewIsolatedButtonLabel]="'artemisApp.onlineUnit.doOpen'"
     [isPresentationMode]="isPresentationMode()"
+    [relevanceWeight]="relevanceWeight()"
+    [variant]="variant()"
     [deepLink]="matchedDeepLink()"
     (onCompletion)="toggleCompletion($event)"
     (onCollapse)="toggleCollapse($event)"
