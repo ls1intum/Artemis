@@ -175,13 +175,11 @@ public class InteractiveSlidesService {
     }
 
     /**
-     * Removes the interactive slides of a unit that is deleted, together with the files of all versions. As nothing can be uploaded for the unit again, its whole directory is
-     * deleted after a short period.
+     * Schedules deletion of all files after the unit has been deleted. The foreign key already removed the slides row by cascade.
      *
      * @param attachmentVideoUnitId the unit
      */
     public void removeOfDeletedUnit(long attachmentVideoUnitId) {
-        interactiveSlidesRepository.deleteByAttachmentVideoUnitId(attachmentVideoUnitId);
         fileService.scheduleDirectoryPathForRecursiveDeletion(FilePathConverter.getInteractiveSlidesUnitFileSystemPath(attachmentVideoUnitId), GRACE_PERIOD_MINUTES);
     }
 

@@ -292,7 +292,7 @@ class InteractiveSlidesServiceTest {
     void removingTheSlidesOfADeletedUnitSchedulesTheDeletionOfAllVersions() {
         service.removeOfDeletedUnit(UNIT_ID);
 
-        verify(repository).deleteByAttachmentVideoUnitId(UNIT_ID);
+        verify(repository, never()).deleteByAttachmentVideoUnitId(UNIT_ID);
         verify(fileService).scheduleDirectoryPathForRecursiveDeletion(FilePathConverter.getInteractiveSlidesUnitFileSystemPath(UNIT_ID), 5L);
     }
 
