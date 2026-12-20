@@ -9,6 +9,19 @@ import { RENDER_LIMITS } from './dist/src/services/render-limits.js';
 const converter = new ConversionService();
 const maxBytes = 16 * 1024 * 1024;
 
+// The upstream importer throws an untyped error for an unknown format. Reject
+// non-model JSON as a client error before rendering. The route has already
+// bounded nesting depth, including legacy wrappers.
+function checkModelShape(model) {
+    let data = model;
+    while (data?.model != null) data = data.model;
+    const version = typeof data?.version === 'string' ? data.version : '';
+    if (version.startsWith('4.') && Array.isArray(data.nodes) && Array.isArray(data.edges)) return;
+    if (version.startsWith('3.') && data.elements && data.relationships && typeof data.elements === 'object' && typeof data.relationships === 'object') return;
+    if (version.startsWith('2.') && Array.isArray(data.elements) && Array.isArray(data.relationships)) return;
+    throw new InvalidModelGeometryError('Unsupported diagram format');
+}
+
 function nativePdf(svg) {
     // librsvg uses Cairo's vector PDF surface. Match Apollon's one PDF point per
     // SVG pixel. No filesystem base URL, shell, temporary files or user-supplied flags.
@@ -28,6 +41,7 @@ function nativePdf(svg) {
 // per-format deadlines, worker replacement and the message protocol.
 parentPort.on('message', async ({ id, format, model, embedFonts }) => {
     try {
+        checkModelShape(model);
         const { svg, clip } = await converter.convertToSvg(model, format === 'svg' && embedFonts !== false);
         if (!(clip.width > 0 && clip.height > 0 && clip.width * clip.height <= RENDER_LIMITS.maxPixels) || Buffer.byteLength(svg) > maxBytes) {
             throw new InvalidModelGeometryError('Output exceeds the render limits');

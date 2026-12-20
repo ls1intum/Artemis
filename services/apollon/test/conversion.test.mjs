@@ -47,6 +47,9 @@ test('rejects invalid requests and excessive geometry', async () => {
     assert.equal((await post(JSON.stringify({ model: 'not-json' }))).status, 400);
     assert.equal((await post('{}', { 'content-type': 'text/plain' })).status, 415);
     assert.equal((await post(' '.repeat(4 * 1024 * 1024 + 1))).status, 413);
+    for (const model of [[], {}, { version: 5 }, { version: '4.1.0' }, { version: '5.0.0' }]) {
+        assert.equal((await post(JSON.stringify({ model: JSON.stringify(model) }))).status, 422);
+    }
     const diagram = classDiagram(20);
     diagram.nodes[0].width = 0;
     assert.equal((await post(JSON.stringify(diagram))).status, 422);
@@ -100,3 +103,18 @@ for (const diagram of [classDiagram(20), classDiagram(35), classDiagram(50), act
         }
     });
 }
+
+test('keeps concurrent SVG and PDF exports separate', async () => {
+    const jobs = Array.from({ length: 6 }, async (_, i) => {
+        const diagram = classDiagram(20);
+        const label = 'Concurrent' + i;
+        diagram.nodes[0].data.name = label;
+        const format = i % 2 ? 'pdf' : 'svg?embedFonts=false';
+        const response = await request('/api/converter/' + format, JSON.stringify({ model: JSON.stringify(diagram) }));
+        assert.equal(response.status, 200);
+        const input = Buffer.from(await response.arrayBuffer());
+        const text = i % 2 ? execFileSync('pdftotext', ['-', '-'], { input, encoding: 'utf8' }) : input.toString();
+        assert.deepEqual(text.match(/Concurrent\d+/g), [label]);
+    });
+    await Promise.all(jobs);
+});
