@@ -162,15 +162,17 @@ describe('AiExperienceSettingsComponent', () => {
 
         const deleteButton = fixture.debugElement.query(By.directive(DeleteButtonDirective));
         expect(deleteButton).toBeTruthy();
+        expect((deleteButton.nativeElement as HTMLButtonElement).disabled).toBe(false);
     });
 
-    it('should not render delete button when no data exists', () => {
+    it('should disable delete button when no data exists', () => {
         vi.spyOn(irisChatHttpService, 'getSessionAndMessageCount').mockReturnValue(of({ sessions: 0, messages: 0 }));
         createComponent();
         fixture.detectChanges();
 
         const deleteButton = fixture.debugElement.query(By.directive(DeleteButtonDirective));
-        expect(deleteButton).toBeNull();
+        expect(deleteButton).toBeTruthy();
+        expect((deleteButton.nativeElement as HTMLButtonElement).disabled).toBe(true);
     });
 
     describe('without the Iris module', () => {

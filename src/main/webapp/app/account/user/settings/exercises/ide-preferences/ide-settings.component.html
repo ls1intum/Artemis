@@ -96,7 +96,9 @@
                                                 @if (language === ProgrammingLanguage.EMPTY && !isCreating()) {
                                                     <button
                                                         type="button"
-                                                        class="absolute inset-0 flex w-full cursor-pointer items-center justify-center gap-2 border-0 bg-transparent font-medium text-[var(--artemis-control-muted)] hover:bg-[color-mix(in_srgb,var(--tumaet-ui-primary-color)_8%,transparent)] hover:text-[var(--tumaet-ui-primary-color)] focus-visible:outline-2 focus-visible:[outline-offset:-2px] focus-visible:outline-[var(--tumaet-ui-focus-color)]"
+                                                        class="absolute inset-0 flex w-full items-center justify-center gap-2 border-0 bg-transparent font-medium text-[var(--artemis-control-muted)] enabled:cursor-pointer enabled:hover:bg-[color-mix(in_srgb,var(--tumaet-ui-primary-color)_8%,transparent)] enabled:hover:text-[var(--tumaet-ui-primary-color)] focus-visible:outline-2 focus-visible:[outline-offset:-2px] focus-visible:outline-[var(--tumaet-ui-focus-color)]"
+                                                        data-testid="add-language-preference-button"
+                                                        [disabled]="editingLanguage() !== undefined"
                                                         (click)="startCreating()"
                                                     >
                                                         <fa-icon [icon]="faPlus" aria-hidden="true" />
@@ -116,7 +118,15 @@
                                                         {{ 'entity.action.cancel' | artemisTranslate }}
                                                     </button>
                                                 } @else if (language !== ProgrammingLanguage.EMPTY) {
-                                                    <button type="button" tumAetUiButton size="small" severity="warn" (click)="startEditing(language)">
+                                                    <button
+                                                        type="button"
+                                                        tumAetUiButton
+                                                        size="small"
+                                                        severity="warn"
+                                                        data-testid="edit-language-preference-button"
+                                                        [disabled]="isCreating() || editingLanguage() !== undefined"
+                                                        (click)="startEditing(language)"
+                                                    >
                                                         {{ 'entity.action.edit' | artemisTranslate }}
                                                     </button>
                                                     <button type="button" tumAetUiButton severity="danger" size="small" (click)="removeProgrammingLanguage(language)">

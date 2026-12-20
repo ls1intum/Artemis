@@ -82,6 +82,32 @@ describe('IdeSettingsComponent', () => {
         expect(component.remainingProgrammingLanguages()).not.toContain(programmingLanguage);
     });
 
+    it('does not allow starting creation and editing at the same time', () => {
+        const savedIde = { name: 'VS Code', deepLink: 'vscode://vscode.git/clone?url={cloneUrl}' };
+        component.programmingLanguageToIde.set(new Map([[ProgrammingLanguage.JAVA, savedIde]]));
+        component.assignedProgrammingLanguages.set([ProgrammingLanguage.JAVA]);
+        component.remainingProgrammingLanguages.set([ProgrammingLanguage.PYTHON]);
+        component.isLoading.set(false);
+        fixture.detectChanges();
+
+        const addButton = () => fixture.nativeElement.querySelector('[data-testid="add-language-preference-button"]') as HTMLButtonElement;
+        const editButton = () => fixture.nativeElement.querySelector('[data-testid="edit-language-preference-button"]') as HTMLButtonElement;
+
+        editButton().click();
+        fixture.detectChanges();
+        expect(addButton().disabled).toBe(true);
+        addButton().click();
+        expect(component.isCreating()).toBe(false);
+
+        component.cancelEditing();
+        fixture.detectChanges();
+        addButton().click();
+        fixture.detectChanges();
+        expect(editButton().disabled).toBe(true);
+        editButton().click();
+        expect(component.editingLanguage()).toBeUndefined();
+    });
+
     it('should change the IDE for a programming language', () => {
         const programmingLanguage = ProgrammingLanguage.JAVA;
         const intelliJ = { name: 'IntelliJ', deepLink: 'intellij://open?url={cloneUrl}' };
