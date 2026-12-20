@@ -47,3 +47,35 @@ test.describe('Startup without JavaScript', { tag: '@fast' }, () => {
         await expect(page.getByTestId('loading-spinner')).toBeHidden();
     });
 });
+
+test.describe('Offline startup', { tag: '@fast' }, () => {
+    test.use({ serviceWorkers: 'allow' });
+
+    test('Offers a retry on an offline root navigation and loads the application again online', async ({ page, context, request, browserName }) => {
+        test.skip(browserName === 'firefox', 'Playwright keeps the Firefox service worker online when its browser context goes offline.');
+        const manifest = await request.get('/ngsw.json');
+        test.skip(manifest.status() === 404 || manifest.headers()['content-type']?.includes('text/html'), 'The Angular development server has no production service worker.');
+
+        expect(manifest.ok()).toBe(true);
+        await page.goto('/');
+        await expect(page.getByRole('main')).toBeVisible();
+        // A controller can claim the first page before it finishes prefetching. An online navigation through
+        // the worker waits for initialization and must still render the application.
+        await page.waitForFunction(() => !!navigator.serviceWorker.controller, undefined, { timeout: 45000 });
+        await page.reload();
+        await expect(page.getByRole('main')).toBeVisible();
+        await expect(page.getByRole('heading', { name: 'Artemis is offline' })).toHaveCount(0);
+        await context.setOffline(true);
+        try {
+            const response = await page.reload({ waitUntil: 'domcontentloaded' });
+            expect(response?.status()).toBe(200);
+            await expect(page.getByRole('heading', { name: 'Artemis is offline' })).toBeVisible();
+        } finally {
+            await context.setOffline(false);
+        }
+
+        await page.getByRole('link', { name: 'Try again' }).click();
+        await expect(page.getByRole('main')).toBeVisible();
+        await expect(page.getByRole('heading', { name: 'Artemis is offline' })).toHaveCount(0);
+    });
+});
