@@ -973,9 +973,11 @@ public class StudentExamService {
                 if (!isDuplicateRealAttempt(ex)) {
                     throw ex;
                 }
-                // saveAll rolled back the entire batch. Retry with fresh entities only when at least one student is now covered.
-                var covered = studentExamRepository.findUserIdsWithStudentExamsForExam(exam.getId());
-                if (!pending.removeAll(covered)) {
+                // The conflicting attempt may already be gone if its student unregistered after our batch rolled back.
+                int previousSize = pending.size();
+                pending.removeAll(studentExamRepository.findUserIdsWithStudentExamsForExam(exam.getId()));
+                pending.retainAll(examUserRepository.findUserIdsByExamId(exam.getId()));
+                if (pending.size() == previousSize) {
                     throw ex;
                 }
             }

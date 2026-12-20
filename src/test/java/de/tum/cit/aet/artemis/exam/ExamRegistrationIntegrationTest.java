@@ -22,6 +22,9 @@ import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.NullSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
@@ -36,6 +39,7 @@ import de.tum.cit.aet.artemis.assessment.service.ParticipantScoreScheduleService
 import de.tum.cit.aet.artemis.communication.domain.conversation.Channel;
 import de.tum.cit.aet.artemis.communication.repository.conversation.ChannelRepository;
 import de.tum.cit.aet.artemis.core.domain.CourseRole;
+import de.tum.cit.aet.artemis.core.domain.Language;
 import de.tum.cit.aet.artemis.core.dto.StudentDTO;
 import de.tum.cit.aet.artemis.core.exception.BadRequestAlertException;
 import de.tum.cit.aet.artemis.core.test_repository.UserCourseRoleTestRepository;
@@ -54,10 +58,12 @@ import de.tum.cit.aet.artemis.exam.test_repository.ExamTestRepository;
 import de.tum.cit.aet.artemis.exam.test_repository.StudentExamTestRepository;
 import de.tum.cit.aet.artemis.exam.util.ExamFactory;
 import de.tum.cit.aet.artemis.exam.util.ExamUtilService;
-import de.tum.cit.aet.artemis.exercise.domain.participation.StudentParticipation;
+import de.tum.cit.aet.artemis.exercise.participation.util.ParticipationFactory;
 import de.tum.cit.aet.artemis.exercise.test_repository.StudentParticipationTestRepository;
 import de.tum.cit.aet.artemis.exercise.util.AsyncDeletionTestUtilService;
 import de.tum.cit.aet.artemis.shared.base.AbstractSpringIntegrationLocalCILocalVCTest;
+import de.tum.cit.aet.artemis.text.domain.TextExercise;
+import de.tum.cit.aet.artemis.text.util.TextExerciseUtilService;
 
 class ExamRegistrationIntegrationTest extends AbstractSpringIntegrationLocalCILocalVCTest {
 
@@ -88,6 +94,9 @@ class ExamRegistrationIntegrationTest extends AbstractSpringIntegrationLocalCILo
 
     @Autowired
     private ExamService examService;
+
+    @Autowired
+    private TextExerciseUtilService textExerciseUtilService;
 
     @Autowired
     private StudentParticipationTestRepository studentParticipationRepository;
@@ -235,16 +244,18 @@ class ExamRegistrationIntegrationTest extends AbstractSpringIntegrationLocalCILo
         assertThatThrownBy(() -> studentExamRepository.save(duplicate)).isInstanceOf(DataIntegrityViolationException.class).hasMessageContaining("uq_student_exam_real");
     }
 
-    @Test
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(booleans = false)
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
-    void legacyAttemptRetainedByGenerationRemainsVisibleThroughGradingAndUnregistration() {
+    void legacyAttemptRetainedByGenerationRemainsVisibleThroughGradingAndUnregistration(Boolean submitted) {
         Exam exam = examUtilService.addTextModelingProgrammingExercisesToExam(exam1, false, false);
-        var exercise = exam.getExerciseGroups().getFirst().getExercises().iterator().next();
+        var exercise = (TextExercise) exam.getExerciseGroups().getFirst().getExercises().iterator().next();
         exam = examUtilService.registerUsersForExamAndSaveExam(exam, TEST_PREFIX, 1);
         var legacy = new StudentExam();
         legacy.setExam(exam);
         legacy.setUser(student1);
-        legacy.setSubmitted(false);
+        legacy.setSubmitted(submitted);
         legacy.setWorkingTime(exam.getWorkingTime());
         legacy.addExercise(exercise);
         studentExamRepository.save(legacy);
@@ -267,13 +278,63 @@ class ExamRegistrationIntegrationTest extends AbstractSpringIntegrationLocalCILo
         var summaries = studentExamRepository.findSummaryByExamIdAndUserIds(examId, List.of(student1.getId()));
         assertThat(summaries).extracting(summary -> summary.studentExamId()).containsExactly(legacy.getId());
 
-        var participation = new StudentParticipation();
-        participation.setParticipant(student1);
+        var answer = ParticipationFactory.generateTextSubmission("Saved but never handed in", Language.ENGLISH, false);
+        textExerciseUtilService.saveTextSubmission(exercise, answer, student1.getLogin());
+        var instructor = userUtilService.getUserByLogin(TEST_PREFIX + "instructor1");
+        assertThat(studentExamService.assessUnsubmittedStudentExams(exam, instructor)).containsExactly(legacy);
+        var participation = studentParticipationRepository.findByStudentIdAndIndividualExercisesWithEagerLatestSubmissionResultIgnoreTestRuns(student1.getId(), List.of(exercise))
+                .getFirst();
+        assertThat(participation.findLatestSubmission().orElseThrow().getLatestResult().getScore()).isZero();
         assertThat(studentExamRepository.findStudentExam(exercise, participation)).contains(legacy);
 
         examRegistrationService.unregisterStudentFromExam(exam, false, student1);
         assertThat(studentExamRepository.existsById(legacy.getId())).isFalse();
         assertThat(studentExamRepository.existsById(testRun.getId())).isTrue();
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void retainedLegacyAttemptCanBeMarkedSubmittedOnlyByAnInstructorAfterTheExam() throws Exception {
+        var start = ZonedDateTime.now().minusHours(2);
+        exam1.setVisibleDate(start.minusMinutes(10));
+        exam1.setStartDate(start);
+        exam1.setEndDate(start.plusHours(1));
+        var exam = examUtilService.registerUsersForExamAndSaveExam(exam1, TEST_PREFIX, 1);
+        var legacy = new StudentExam();
+        legacy.setExam(exam);
+        legacy.setUser(student1);
+        legacy.setWorkingTime(3600);
+        legacy.setStartedAndStartDate(start);
+        studentExamRepository.save(legacy);
+        assertThat(studentExamService.generateMissingStudentExams(exam)).isEmpty();
+
+        String url = "/api/exam/courses/" + course1.getId() + "/exams/" + exam.getId() + "/student-exams/" + legacy.getId();
+        userUtilService.changeUser(student1.getLogin());
+        request.get(url + "/summary", HttpStatus.FORBIDDEN, StudentExam.class);
+        request.put(url + "/toggle-to-submitted", null, HttpStatus.FORBIDDEN);
+        userUtilService.changeUser(TEST_PREFIX + "instructor1");
+        request.put(url + "/toggle-to-unsubmitted", null, HttpStatus.BAD_REQUEST);
+        request.put(url + "/toggle-to-submitted", null, HttpStatus.OK);
+        assertThat(studentExamRepository.findByIdElseThrow(legacy.getId()).isSubmitted()).isTrue();
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = { false, true })
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void unregisterAllRemovesUnassignedAttemptsAndPreservesTestRuns(boolean deleteParticipations) {
+        var exam = examUtilService.registerUsersForExamAndSaveExam(exam1, TEST_PREFIX, 1);
+        var unassigned = new StudentExam();
+        unassigned.setExam(exam);
+        unassigned.setTestRun(false);
+        var testRun = ExamFactory.generateExamTestRun(exam);
+        testRun.setUser(student1);
+        studentExamRepository.saveAll(List.of(unassigned, testRun));
+
+        examRegistrationService.unregisterAllStudentFromExam(exam, deleteParticipations);
+
+        assertThat(studentExamRepository.findAllWithExercisesByExamId(exam.getId())).containsExactly(testRun);
+        assertThat(examRepository.countGeneratedStudentExamsByExamWithoutTestRuns(exam.getId())).isZero();
+        assertThat(examUserRepository.findUserIdsByExamId(exam.getId())).isEmpty();
     }
 
     @Test
