@@ -905,7 +905,11 @@ class ChannelIntegrationTest extends AbstractConversationTest {
 
         // then
         userUtilService.changeUser(testPrefix + "instructor2");
-        var channels = request.getList("/api/communication/courses/" + exampleCourseId + "/channels/overview/for-instructor", HttpStatus.OK, ChannelDTO.class);
+        var channels = assertThatDb(() -> request.getList("/api/communication/courses/" + exampleCourseId + "/channels/overview/for-instructor", HttpStatus.OK, ChannelDTO.class))
+                .hasBeenCalledAtMostTimesExcludingLtiOriginRefresh(7);
+        assertThat(channels).allMatch(ChannelDTO::getHasChannelModerationRights).noneMatch(ChannelDTO::getIsChannelModerator);
+        assertThat(channels).filteredOn(channel -> channel.getId().equals(privateChannelWhereMember.getId())).singleElement()
+                .satisfies(channel -> assertThat(channel.getNumberOfMembers()).isEqualTo(2));
         assertThat(channels.stream().map(ChannelDTO::getId).toList()).contains(publicChannelWhereMember.getId(), publicChannelWhereNotMember.getId(),
                 privateChannelWhereMember.getId(), privateChannelWhereNotMember.getId());
 

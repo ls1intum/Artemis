@@ -154,10 +154,10 @@ public class ChannelResource extends ConversationManagementResource {
 
     private ResponseEntity<List<ChannelDTO>> courseChannelsOverview(Long courseId, boolean studentVisibility, boolean memberVisibility) {
         checkCommunicationEnabledElseThrow(courseId);
-        var requestingUser = userRepository.getUserWithAuthorities();
+        var requestingUser = userRepository.getUserWithCourseRolesAndAuthorities();
         var channels = channelRepository.findChannelsByCourseId(courseId).stream();
         var filteredChannels = studentVisibility ? conversationService.filterVisibleChannelsForStudents(channels) : channels;
-        var channelDTOs = filteredChannels.map(channel -> conversationDTOService.convertChannelToDTO(requestingUser, channel));
+        var channelDTOs = conversationDTOService.convertChannelsToDTOs(requestingUser, filteredChannels.toList()).stream();
         if (memberVisibility) {
             channelDTOs = filterVisibleChannelsForNonInstructors(channelDTOs);
         }
