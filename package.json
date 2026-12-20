@@ -101,8 +101,7 @@
         "typescript": "catalog:",
         "vitest": "catalog:",
         "vitest-canvas-mock": "1.2.0",
-        "yaml": "catalog:",
-        "zone.js": "catalog:"
+        "yaml": "catalog:"
     },
     "engines": {
         "node": ">=26.13.1",

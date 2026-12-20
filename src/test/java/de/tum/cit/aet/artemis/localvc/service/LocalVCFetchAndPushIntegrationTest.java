@@ -6,9 +6,6 @@ import static de.tum.cit.aet.artemis.localci.service.LocalVCLocalCITestService.O
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.awaitility.Awaitility.await;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyString;
-import static org.mockito.Mockito.doReturn;
 
 import java.io.IOException;
 import java.net.URI;
@@ -19,11 +16,7 @@ import java.time.ZonedDateTime;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.Optional;
 import java.util.Set;
-
-import javax.naming.InvalidNameException;
-import javax.naming.ldap.LdapName;
 
 import org.apache.commons.io.FileUtils;
 import org.eclipse.jgit.api.Git;
@@ -43,8 +36,6 @@ import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.web.util.UriComponentsBuilder;
 
 import de.tum.cit.aet.artemis.account.domain.User;
-import de.tum.cit.aet.artemis.account.service.ldap.LdapUserDto;
-import de.tum.cit.aet.artemis.account.util.UserFactory;
 import de.tum.cit.aet.artemis.core.service.TempFileUtilService;
 import de.tum.cit.aet.artemis.course.domain.Course;
 import de.tum.cit.aet.artemis.exam.domain.Exam;
@@ -108,7 +99,7 @@ class LocalVCFetchAndPushIntegrationTest extends AbstractProgrammingIntegrationL
     }
 
     @BeforeEach
-    void setup() throws InvalidNameException {
+    void setup() {
         // Create users
         List<User> users = userUtilService.addUsers(TEST_PREFIX, 2, 1, 1, 1);
         student1 = users.stream().filter(u -> u.getLogin().equals(TEST_PREFIX + "student1")).findFirst().orElseThrow();
@@ -120,40 +111,8 @@ class LocalVCFetchAndPushIntegrationTest extends AbstractProgrammingIntegrationL
         // Setup course without programming exercise (we'll create exercises via REST API)
         course = courseUtilService.addEnrolledEmptyCourse(TEST_PREFIX);
 
-        // Mock LDAP authentication
-        mockLdapUserAuthentication();
-
         // Mock Docker image inspection
         dockerClientTestService.mockInspectImage(dockerClient);
-    }
-
-    private void mockLdapUserAuthentication() throws InvalidNameException {
-        var student1Ldap = new LdapUserDto().login(TEST_PREFIX + "student1");
-        student1Ldap.setUid(new LdapName("cn=student1,ou=test,o=lab"));
-
-        var student2Ldap = new LdapUserDto().login(TEST_PREFIX + "student2");
-        student2Ldap.setUid(new LdapName("cn=student2,ou=test,o=lab"));
-
-        var tutor1Ldap = new LdapUserDto().login(TEST_PREFIX + "tutor1");
-        tutor1Ldap.setUid(new LdapName("cn=tutor1,ou=test,o=lab"));
-
-        var editor1Ldap = new LdapUserDto().login(TEST_PREFIX + "editor1");
-        editor1Ldap.setUid(new LdapName("cn=editor1,ou=test,o=lab"));
-
-        var instructor1Ldap = new LdapUserDto().login(TEST_PREFIX + "instructor1");
-        instructor1Ldap.setUid(new LdapName("cn=instructor1,ou=test,o=lab"));
-
-        var fakeUser = new LdapUserDto().login(localVCBaseUsername);
-        fakeUser.setUid(new LdapName("cn=" + localVCBaseUsername + ",ou=test,o=lab"));
-
-        doReturn(Optional.of(student1Ldap)).when(ldapUserService).findByLogin(student1Ldap.getLogin());
-        doReturn(Optional.of(student2Ldap)).when(ldapUserService).findByLogin(student2Ldap.getLogin());
-        doReturn(Optional.of(tutor1Ldap)).when(ldapUserService).findByLogin(tutor1Ldap.getLogin());
-        doReturn(Optional.of(editor1Ldap)).when(ldapUserService).findByLogin(editor1Ldap.getLogin());
-        doReturn(Optional.of(instructor1Ldap)).when(ldapUserService).findByLogin(instructor1Ldap.getLogin());
-        doReturn(Optional.of(fakeUser)).when(ldapUserService).findByLogin(localVCBaseUsername);
-
-        doReturn(true).when(ldapTemplate).compare(anyString(), anyString(), any());
     }
 
     @AfterEach
@@ -248,7 +207,7 @@ class LocalVCFetchAndPushIntegrationTest extends AbstractProgrammingIntegrationL
      * Builds a repository URI with credentials for the local VC server.
      */
     private String buildRepositoryUri(String username, String projectKey, String repositorySlug) {
-        String userInfo = username + ":" + UserFactory.USER_PASSWORD;
+        String userInfo = username + ":" + localVCLocalCITestService.credentialsOf(username);
         return UriComponentsBuilder.fromUri(localVCBaseUri).port(port).userInfo(userInfo).pathSegment("git", projectKey.toUpperCase(Locale.ROOT), repositorySlug + ".git").build()
                 .toUri().toString();
     }
@@ -1750,9 +1709,6 @@ class LocalVCFetchAndPushIntegrationTest extends AbstractProgrammingIntegrationL
             var participationToken = localVCLocalCITestService.getStudentGitToken(student1, participation.id());
             String token = participationToken.getToken();
 
-            // Disable LDAP fallback so success can only come from participation token auth
-            doReturn(false).when(ldapTemplate).compare(anyString(), anyString(), any());
-
             // Clone using the participation VCS token — exercises the team mode token auth path
             String tokenRepoUri = buildRepositoryUriWithToken(student1.getLogin(), token, projectKey, teamRepoSlug);
             Path clonePath = tempFileUtilService.createTempDirectory(tempPath, "localvc-team-token-clone-");
@@ -1787,9 +1743,6 @@ class LocalVCFetchAndPushIntegrationTest extends AbstractProgrammingIntegrationL
 
             // the token of the practice participation is the one that authenticates for the practice repository, not the one of the team
             String token = localVCLocalCITestService.getStudentGitToken(student1, practiceParticipation.id()).getToken();
-
-            // Disable LDAP fallback so success can only come from participation token auth
-            doReturn(false).when(ldapTemplate).compare(anyString(), anyString(), any());
 
             String tokenRepoUri = buildRepositoryUriWithToken(student1.getLogin(), token, projectKey, practiceRepoSlug);
             Path clonePath = tempFileUtilService.createTempDirectory(tempPath, "localvc-team-practice-token-clone-");
@@ -1829,9 +1782,6 @@ class LocalVCFetchAndPushIntegrationTest extends AbstractProgrammingIntegrationL
             String practiceToken = localVCLocalCITestService.getStudentGitToken(student1, practiceParticipation.id()).getToken();
             assertThat(teamToken).isNotEqualTo(practiceToken);
 
-            // Disable LDAP fallback so success can only come from participation token auth
-            doReturn(false).when(ldapTemplate).compare(anyString(), anyString(), any());
-
             // positive control: the token of the practice participation opens the practice repository
             String practiceUri = buildRepositoryUriWithToken(student1.getLogin(), practiceToken, projectKey, practiceRepoSlug);
             Path practiceClonePath = tempFileUtilService.createTempDirectory(tempPath, "localvc-team-practice-own-token-clone-");
@@ -1870,9 +1820,6 @@ class LocalVCFetchAndPushIntegrationTest extends AbstractProgrammingIntegrationL
                     StudentParticipationDTO.class, HttpStatus.CREATED);
             String practiceToken = localVCLocalCITestService.getStudentGitToken(student1, practiceParticipation.id()).getToken();
 
-            // Disable LDAP fallback so success can only come from participation token auth
-            doReturn(false).when(ldapTemplate).compare(anyString(), anyString(), any());
-
             // positive control: the token of the team's participation opens the team repository
             String teamUri = buildRepositoryUriWithToken(student1.getLogin(), teamToken, projectKey, teamRepoSlug);
             Path teamClonePath = tempFileUtilService.createTempDirectory(tempPath, "localvc-team-repo-own-token-clone-");
@@ -1909,9 +1856,6 @@ class LocalVCFetchAndPushIntegrationTest extends AbstractProgrammingIntegrationL
             // Get the auto-created participation VCS access token for student1
             var participationToken = localVCLocalCITestService.getStudentGitToken(student1, participation.id());
             String token = participationToken.getToken();
-
-            // Disable LDAP fallback so success can only come from participation token auth
-            doReturn(false).when(ldapTemplate).compare(anyString(), anyString(), any());
 
             // Clone using the token
             String tokenRepoUri = buildRepositoryUriWithToken(student1.getLogin(), token, projectKey, studentRepoSlug);
@@ -1952,9 +1896,6 @@ class LocalVCFetchAndPushIntegrationTest extends AbstractProgrammingIntegrationL
             // Requesting the token again must return the very same token (idempotent), so a re-opened clone dialog keeps working.
             assertThat(request.get(tokenUrl, HttpStatus.OK, String.class)).isEqualTo(token);
 
-            // Disable the LDAP/password fallback so authentication can ONLY succeed via the repository-scoped token, not via the account password.
-            doReturn(false).when(ldapTemplate).compare(anyString(), anyString(), any());
-
             // Cloning the template repository with the repository-scoped token succeeds, and so do fetch and push (an instructor may write).
             String templateTokenUri = buildRepositoryUriWithToken(instructor1.getLogin(), token, projectKey, templateRepoSlug);
             Path clonePath = tempFileUtilService.createTempDirectory(tempPath, "localvc-template-token-clone-");
@@ -1992,9 +1933,6 @@ class LocalVCFetchAndPushIntegrationTest extends AbstractProgrammingIntegrationL
             String tutorToken = request.putWithResponseBody(tokenUrl, null, String.class, HttpStatus.OK);
             assertThat(tutorToken).startsWith("vcpat-").hasSize(50);
 
-            // Disable the LDAP/password fallback so authentication can ONLY succeed via the repository-scoped token.
-            doReturn(false).when(ldapTemplate).compare(anyString(), anyString(), any());
-
             String tutorTokenUri = buildRepositoryUriWithToken(tutor1.getLogin(), tutorToken, projectKey, testsRepoSlug);
             Path clonePath = tempFileUtilService.createTempDirectory(tempPath, "localvc-tests-tutor-token-clone-");
             clonedRepoPaths.add(clonePath);
@@ -2021,9 +1959,6 @@ class LocalVCFetchAndPushIntegrationTest extends AbstractProgrammingIntegrationL
             // A syntactically valid but never-issued token (correct prefix and length) must not authenticate anyone.
             String forgedToken = "vcpat-" + "x".repeat(44);
 
-            // Disable the LDAP/password fallback so a clone can only succeed via a genuine repository-scoped token.
-            doReturn(false).when(ldapTemplate).compare(anyString(), anyString(), any());
-
             String forgedTokenUri = buildRepositoryUriWithToken(instructor1.getLogin(), forgedToken, projectKey, templateRepoSlug);
             Path clonePath = tempFileUtilService.createTempDirectory(tempPath, "localvc-forged-token-clone-");
             clonedRepoPaths.add(clonePath);
@@ -2042,9 +1977,6 @@ class LocalVCFetchAndPushIntegrationTest extends AbstractProgrammingIntegrationL
             String tokenUrl = "/api/programming/staff-git-token?exerciseId=" + exercise.getId() + "&repositoryType=TEMPLATE";
             String instructorToken = request.putWithResponseBody(tokenUrl, null, String.class, HttpStatus.OK);
             assertThat(instructorToken).startsWith("vcpat-").hasSize(50);
-
-            // Disable the LDAP/password fallback so authentication can only succeed via a genuine token owned by the requesting user.
-            doReturn(false).when(ldapTemplate).compare(anyString(), anyString(), any());
 
             // A DIFFERENT staff user (the editor) presenting the instructor's token must NOT be authenticated: the token is looked up by the
             // requesting user's id, so it only ever authenticates its owner.

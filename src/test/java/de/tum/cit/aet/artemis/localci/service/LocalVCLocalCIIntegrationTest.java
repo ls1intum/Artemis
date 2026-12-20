@@ -7,8 +7,6 @@ import static de.tum.cit.aet.artemis.localci.service.LocalCITriggerService.PRIOR
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.awaitility.Awaitility.await;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
@@ -51,7 +49,6 @@ import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.web.server.ResponseStatusException;
 
 import de.tum.cit.aet.artemis.account.service.ldap.LdapUserDto;
-import de.tum.cit.aet.artemis.account.util.UserFactory;
 import de.tum.cit.aet.artemis.buildagent.dto.BuildJobQueueItem;
 import de.tum.cit.aet.artemis.buildagent.dto.DockerRunConfig;
 import de.tum.cit.aet.artemis.core.service.distributed.api.queue.DistributedQueue;
@@ -135,8 +132,6 @@ class LocalVCLocalCIIntegrationTest extends AbstractProgrammingIntegrationLocalC
         doReturn(Optional.of(tutor1)).when(ldapUserService).findByLogin(tutor1.getLogin());
         doReturn(Optional.of(student1)).when(ldapUserService).findByLogin(student1.getLogin());
         doReturn(Optional.of(fakeUser)).when(ldapUserService).findByLogin(localVCBaseUsername);
-
-        doReturn(true).when(ldapTemplate).compare(anyString(), anyString(), any());
 
         dockerClientTestService.mockInspectImage(dockerClient);
 
@@ -349,13 +344,14 @@ class LocalVCLocalCIIntegrationTest extends AbstractProgrammingIntegrationLocalC
         vcsAccessLogRepository.deleteAll();
         vcsAccessLogRepository.flush();
 
-        try (Git _ = cloneInto(tempDir.resolve("first"), UserFactory.USER_PASSWORD); Git _ = cloneInto(tempDir.resolve("second"), UserFactory.USER_PASSWORD)) {
+        try (Git _ = cloneInto(tempDir.resolve("first"), localVCLocalCITestService.credentialsOf(student1Login));
+                Git _ = cloneInto(tempDir.resolve("second"), localVCLocalCITestService.credentialsOf(student1Login))) {
             var logs = awaitAccessLogs(participation.getId(), 2);
 
-            // Each clone is one entry with the correct user and password-based auth
+            // Each clone is one entry with the correct user and token-based auth
             assertThat(logs).hasSize(2).allSatisfy(accessLog -> {
                 assertThat(accessLog.getUser().getLogin()).isEqualTo(student1Login);
-                assertThat(accessLog.getAuthenticationMechanism()).isEqualTo(AuthenticationMechanism.PASSWORD);
+                assertThat(accessLog.getAuthenticationMechanism()).isEqualTo(AuthenticationMechanism.USER_VCS_ACCESS_TOKEN);
                 assertThat(accessLog.getRepositoryActionType()).isEqualTo(RepositoryActionType.CLONE);
             });
         }
@@ -370,7 +366,7 @@ class LocalVCLocalCIIntegrationTest extends AbstractProgrammingIntegrationLocalC
         vcsAccessLogRepository.deleteAll();
         vcsAccessLogRepository.flush();
 
-        try (Git clone = cloneInto(tempDir.resolve("clone"), UserFactory.USER_PASSWORD)) {
+        try (Git clone = cloneInto(tempDir.resolve("clone"), localVCLocalCITestService.credentialsOf(student1Login))) {
             String commit = localVCLocalCITestService.commitFile(tempDir.resolve("clone"), clone, "access-log-push.txt");
             localVCLocalCITestService.testPushSuccessful(clone, student1Login, projectKey1, assignmentRepositorySlug);
 
@@ -379,7 +375,7 @@ class LocalVCLocalCIIntegrationTest extends AbstractProgrammingIntegrationLocalC
             // Every entry has the correct user and authentication mechanism, and the push carries the commit it delivered
             assertThat(logs).allSatisfy(accessLog -> {
                 assertThat(accessLog.getUser().getLogin()).isEqualTo(student1Login);
-                assertThat(accessLog.getAuthenticationMechanism()).isEqualTo(AuthenticationMechanism.PASSWORD);
+                assertThat(accessLog.getAuthenticationMechanism()).isEqualTo(AuthenticationMechanism.USER_VCS_ACCESS_TOKEN);
             });
             assertThat(logs).extracting(VcsAccessLog::getRepositoryActionType).containsExactly(RepositoryActionType.CLONE, RepositoryActionType.PUSH);
             assertThat(logs.getLast().getCommitHash()).isEqualTo(commit);
