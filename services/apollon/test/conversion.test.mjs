@@ -27,7 +27,7 @@ function request(path, body, headers = {}) {
         method: body === undefined ? 'GET' : 'POST',
         headers: { authorization: 'Bearer ' + token, 'content-type': 'application/json', ...headers },
         body,
-        signal: AbortSignal.timeout(45000),
+        signal: AbortSignal.timeout(Number(process.env.TEST_REQUEST_TIMEOUT_MS ?? 45000)),
     });
 }
 

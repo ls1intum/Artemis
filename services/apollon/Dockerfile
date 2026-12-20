@@ -36,7 +36,15 @@ USER root
 RUN apt-get update && apt-get install -y --no-install-recommends poppler-utils && rm -rf /var/lib/apt/lists/*
 COPY test ./test
 USER node
-RUN --network=none node --test test/*.test.mjs && touch /tmp/passed
+# Cross-platform builds run Node and the worker pool under QEMU. Give the
+# offline tests more time to start workers there. Runtime limits stay unchanged.
+ARG BUILDPLATFORM
+ARG TARGETPLATFORM
+RUN --network=none if [ "$BUILDPLATFORM" != "$TARGETPLATFORM" ]; then \
+        export CONVERTER_POOL_MAX=2 CONVERTER_MAX_QUEUE_WAIT_MS=90000 \
+            CONVERTER_TIMEOUT_SVG_MS=90000 CONVERTER_TIMEOUT_PDF_MS=90000 \
+            TEST_REQUEST_TIMEOUT_MS=180000; \
+    fi && node --test test/*.test.mjs && touch /tmp/passed
 
 FROM runtime
 COPY --from=test /tmp/passed /app/tested
