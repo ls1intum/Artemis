@@ -35,7 +35,7 @@
         />
         <meta name="twitter:image" content="https://artemis.tum.de/logo/android-chrome-512x512.png" />
         <base href="/" />
-        <!-- Bootstrap scripts (poster preload, theme before first paint, load-failure fallback). They are one external file
+        <!-- Bootstrap scripts (poster preload and theme before first paint). They are one external file
              because the Content Security Policy allows no inline scripts. It is not deferred: the theme has to be set before the first paint. -->
         <script src="content/js/boot.js"></script>
         <link rel="preload" as="image" href="/public/images/logo.svg" type="image/svg+xml" />
@@ -113,6 +113,7 @@
                 gap: 24px;
                 background: inherit;
                 z-index: 0;
+                animation: hide-boot-spinner 0s 8s forwards;
             }
             .app-boot__logo {
                 width: 48px;
@@ -136,8 +137,21 @@
                     animation-duration: 3s;
                 }
             }
-            /* Angular replaces the innerHTML of <jhi-app> on bootstrap, removing
-               .app-boot automatically. No CSS hide needed. */
+            /* Angular removes both elements on startup. If even boot.js fails to load, the shell
+               must still replace the full-screen spinner with the troubleshooting instructions. */
+            @keyframes hide-boot-spinner {
+                to {
+                    visibility: hidden;
+                }
+            }
+            #loading-error {
+                animation: show-boot-error 0s 8s backwards;
+            }
+            @keyframes show-boot-error {
+                from {
+                    visibility: hidden;
+                }
+            }
         </style>
     </head>
     <body>
@@ -148,7 +162,7 @@
                      (boot overlay is transient, Angular replaces it on hydrate). -->
                 <div class="app-boot__spinner"></div>
             </div>
-            <div id="loading-error" hidden>
+            <div id="loading-error">
                 <h1>An error has occurred while loading and displaying the Artemis website :-(</h1>
                 <p>Troubleshooting:</p>
                 <p>1. Try to reload the page</p>

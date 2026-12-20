@@ -37,15 +37,3 @@
     }
     document.documentElement.setAttribute('data-theme', theme);
 })();
-
-// Fallback error surface: show the troubleshooting block if the app hasn't rendered after 8s.
-window.addEventListener('load', function () {
-    setTimeout(function () {
-        var root = document.querySelector('jhi-app');
-        var alreadyRendered = root && root.querySelector(':scope > :not(.app-boot):not(#loading-error)');
-        if (!alreadyRendered) {
-            var err = document.getElementById('loading-error');
-            if (err) err.hidden = false;
-        }
-    }, 8000);
-});
