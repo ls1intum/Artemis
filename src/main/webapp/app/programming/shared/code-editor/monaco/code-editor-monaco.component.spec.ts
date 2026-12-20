@@ -696,13 +696,16 @@ describe('CodeEditorMonacoComponent', () => {
     });
 
     it.each([
-        { assessment: true, ctrlKey: false, prevented: true },
-        { assessment: true, ctrlKey: true, prevented: false },
-        { assessment: false, ctrlKey: false, prevented: false },
-    ])('handles small wheel deltas for assessment=$assessment, zoom=$ctrlKey', ({ assessment, ctrlKey, prevented }) => {
-        fixture.componentRef.setInput('isTutorAssessment', assessment);
+        { contain: true, ctrlKey: false, metaKey: false, prevented: true },
+        { contain: true, ctrlKey: true, metaKey: false, prevented: false },
+        { contain: true, ctrlKey: false, metaKey: true, prevented: false },
+        { contain: false, ctrlKey: false, metaKey: false, prevented: false },
+    ])('handles small wheel deltas for containment=$contain, Ctrl=$ctrlKey, Meta=$metaKey', ({ contain, ctrlKey, metaKey, prevented }) => {
+        // Student feedback and repository views can also display a tutor assessment.
+        fixture.componentRef.setInput('isTutorAssessment', true);
+        fixture.componentRef.setInput('containWheelEvents', contain);
         fixture.detectChanges();
-        const wheel = new WheelEvent('wheel', { bubbles: true, cancelable: true, deltaY: 0.1, ctrlKey });
+        const wheel = new WheelEvent('wheel', { bubbles: true, cancelable: true, deltaY: 0.1, ctrlKey, metaKey });
         fixture.nativeElement.querySelector('jhi-monaco-editor').dispatchEvent(wheel);
         expect(wheel.defaultPrevented).toBe(prevented);
     });

@@ -370,11 +370,12 @@ describe('CourseManagementContainerComponent', () => {
     });
 
     it.each([
-        { instructor: true, link: '42/settings' },
-        { instructor: false, link: '/courses/42/settings' },
-    ])('provides a single accessible settings destination for instructor=$instructor', ({ instructor, link }) => {
+        { instructor: true, editor: true, link: '42/settings' },
+        { instructor: false, editor: true, link: '/courses/42/settings' },
+        { instructor: false, editor: false, link: '/courses/42/settings' },
+    ])('provides a single accessible settings destination for instructor=$instructor, editor=$editor', ({ instructor, editor, link }) => {
         component.courseId.set(42);
-        component.course.set({ ...course1, isAtLeastTutor: true, isAtLeastEditor: instructor, isAtLeastInstructor: instructor });
+        component.course.set({ ...course1, isAtLeastTutor: true, isAtLeastEditor: editor, isAtLeastInstructor: instructor });
         const bottomItems = component.getSidebarItems().filter((item) => item.bottom);
         expect(bottomItems.map((item) => item.routerLink)).toEqual([link]);
     });

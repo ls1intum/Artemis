@@ -192,6 +192,30 @@ describe('ExerciseActionBarComponent', () => {
             expect(reported).toEqual([34 + 8, 0]);
         });
 
+        it('replaces the measured button width with the menu width when the last inline action disappears', () => {
+            const reported: number[] = [];
+            component.naturalWidthChange.subscribe((width) => reported.push(width));
+            fixture.componentRef.setInput('items', buildActions(['participations', 'preview', 'solution']));
+            fixture.componentRef.setInput('inlineIds', ['participations']);
+            fixture.detectChanges();
+
+            const target = fixture.nativeElement.querySelector('[data-testid="exercise-action-participations"]').closest('[data-signature]') as HTMLElement;
+            const measure = vi.spyOn(target, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 115.25, 30));
+            const entry: ResizeObserverEntry = { target, contentRect: new DOMRect(), borderBoxSize: [], contentBoxSize: [], devicePixelContentBoxSize: [] };
+            component['onButtonsResized']([entry]);
+            fixture.detectChanges();
+            expect(reported.at(-1)).toBe(Math.ceil(115.25 + 4 + 34) + 8);
+
+            measure.mockReturnValue(new DOMRect());
+            component['onButtonsResized']([entry]);
+            fixture.detectChanges();
+            expect(reported.at(-1)).toBe(Math.ceil(115.25 + 4 + 34) + 8);
+
+            fixture.componentRef.setInput('items', buildActions(['preview', 'solution']));
+            fixture.detectChanges();
+            expect(reported.at(-1)).toBe(34 + 8);
+        });
+
         it('reports the width that shows every action once all buttons are measured', () => {
             const reported: number[] = [];
             component.naturalWidthChange.subscribe((width) => reported.push(width));
