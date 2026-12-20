@@ -113,7 +113,7 @@ public class RestClientConfiguration {
      * Allow ten seconds in the converter queue, thirty seconds for PDF rendering and a small transport margin.
      *
      * @param restClientBuilder the builder of Spring Boot, which is a new instance for every injection
-     * @param token optional bearer token shared only with the converter
+     * @param token             optional bearer token shared only with the converter
      * @return the client for the Apollon conversion service
      */
     @Bean
@@ -126,7 +126,7 @@ public class RestClientConfiguration {
      * The health check must fail fast because it blocks the actuator health endpoint.
      *
      * @param restClientBuilder the builder of Spring Boot, which is a new instance for every injection
-     * @param token optional bearer token shared only with the converter
+     * @param token             optional bearer token shared only with the converter
      * @return the client with short timeouts for the Apollon health check
      */
     @Bean
