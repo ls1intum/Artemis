@@ -5,6 +5,9 @@ import { runInThisContext } from 'node:vm';
 import { TestBed } from '@angular/core/testing';
 import { LocalStorageService } from 'app/foundation/service/local-storage.service';
 
+/** The script that index.html loads in the head, which sets the theme before the first paint. */
+const BOOT_SCRIPT_PATH = 'src/main/webapp/content/js/boot.js';
+
 describe('ThemeService', () => {
     let service: ThemeService;
     let localStorageService: LocalStorageService;
@@ -98,8 +101,8 @@ describe('ThemeService', () => {
         expect(document.documentElement.getAttribute('data-theme')).toBe('dark');
     });
 
-    it('reads the key and the values in index.html that the service stores', () => {
-        const html = readFileSync('src/main/webapp/index.html', 'utf8');
+    it('reads the key and the values in boot.js that the service stores', () => {
+        const html = readFileSync(BOOT_SCRIPT_PATH, 'utf8');
 
         expect(html).toContain(`localStorage.getItem('${THEME_LOCAL_STORAGE_KEY}')`);
         for (const theme of Theme.all) {
@@ -129,13 +132,14 @@ describe('ThemeService', () => {
         expect(TestBed.inject(ThemeService).currentTheme()).toBe(Theme.LIGHT);
     });
 
-    describe('the script of index.html', () => {
-        /** The source of the script that sets the theme before the application starts. */
+    describe('the theme script of boot.js', () => {
+        /** The source of the function in boot.js that sets the theme before the application starts. */
         function bootScript(): string {
-            const html = readFileSync('src/main/webapp/index.html', 'utf8');
-            const script = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((match) => match[1]).find((source) => source.includes(THEME_LOCAL_STORAGE_KEY));
+            const script = [...readFileSync(BOOT_SCRIPT_PATH, 'utf8').matchAll(/\(function \(\) \{[\s\S]*?\n\}\)\(\);/g)]
+                .map((match) => match[0])
+                .find((source) => source.includes(THEME_LOCAL_STORAGE_KEY));
             if (!script) {
-                throw new Error('index.html has no script that reads the theme preference');
+                throw new Error('boot.js has no script that reads the theme preference');
             }
             return script;
         }

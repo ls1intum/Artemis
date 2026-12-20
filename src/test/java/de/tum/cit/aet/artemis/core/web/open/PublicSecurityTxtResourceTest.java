@@ -32,6 +32,13 @@ class PublicSecurityTxtResourceTest {
     }
 
     @Test
+    void buildSecurityTxt_percentEncodesTheCharactersThatEndTheMailboxOfARawEmail() {
+        assertThat(new PublicSecurityTxtResource("security#reports@example.org", "").buildSecurityTxt(NOW)).contains("Contact: mailto:security%23reports@example.org\n");
+        assertThat(new PublicSecurityTxtResource("a?b%c d@example.org", "").buildSecurityTxt(NOW)).contains("Contact: mailto:a%3Fb%25c%20d@example.org\n");
+        assertThat(new PublicSecurityTxtResource("s\u00fc@example.org", "").buildSecurityTxt(NOW)).contains("Contact: mailto:s%C3%BC@example.org\n");
+    }
+
+    @Test
     void buildSecurityTxt_leavesOutTheCanonicalLocationUnlessTheServerUsesHttps() {
         assertThat(new PublicSecurityTxtResource("security@example.org", "http://localhost:8080").buildSecurityTxt(NOW)).doesNotContain("Canonical");
         assertThat(new PublicSecurityTxtResource("security@example.org", "").buildSecurityTxt(NOW)).doesNotContain("Canonical");

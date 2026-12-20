@@ -2,10 +2,12 @@ package de.tum.cit.aet.artemis.core.web.open;
 
 import static de.tum.cit.aet.artemis.core.config.Constants.PROFILE_CORE;
 
+import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.format.DateTimeFormatter;
 import java.time.temporal.ChronoUnit;
+import java.util.HexFormat;
 import java.util.Locale;
 import java.util.regex.Pattern;
 
@@ -42,6 +44,9 @@ public class PublicSecurityTxtResource {
     static final Duration VALIDITY = Duration.ofDays(180);
 
     private static final String PATH = "/.well-known/security.txt";
+
+    /** Besides letters and digits, the characters of a mailbox that may stand in a mailto URI as they are. */
+    private static final String MAILBOX_CHARACTERS = "-._~!$'()*+,;=:@";
 
     private static final Pattern TRAILING_SLASHES = Pattern.compile("/+$");
 
@@ -91,6 +96,24 @@ public class PublicSecurityTxtResource {
     private String contactUri() {
         String lowerCase = contact.toLowerCase(Locale.ROOT);
         boolean hasScheme = lowerCase.startsWith("mailto:") || lowerCase.startsWith("https://") || lowerCase.startsWith("tel:");
-        return hasScheme ? contact : "mailto:" + contact;
+        return hasScheme ? contact : "mailto:" + percentEncodeMailbox(contact);
+    }
+
+    /**
+     * Percent-encodes the characters of an email address that would end the mailbox of a mailto URI (RFC 6068, section 2), such as {@code #} or {@code ?}.
+     * Only a raw address is encoded, a contact that already is a URI is kept as the operator wrote it.
+     */
+    private static String percentEncodeMailbox(String address) {
+        StringBuilder encoded = new StringBuilder(address.length());
+        for (byte octet : address.getBytes(StandardCharsets.UTF_8)) {
+            boolean ascii = octet >= 0;
+            if (ascii && (Character.isLetterOrDigit(octet) || MAILBOX_CHARACTERS.indexOf(octet) >= 0)) {
+                encoded.append((char) octet);
+            }
+            else {
+                encoded.append('%').append(HexFormat.of().withUpperCase().toHexDigits(octet));
+            }
+        }
+        return encoded.toString();
     }
 }

@@ -136,6 +136,8 @@ class SecurityConfigurationTest {
 
     @Test
     void writeContentSecurityPolicy_setsTheApplicationPolicy() {
+        // A packaged client on the classpath would add the hashes of its inline scripts to the policy
+        ReflectionTestUtils.setField(securityConfiguration, "inlineScriptSources", List.of());
         var response = new MockHttpServletResponse();
 
         securityConfiguration.writeContentSecurityPolicy(new MockHttpServletRequest(), response);
