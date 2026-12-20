@@ -58,7 +58,7 @@ public final class EngineProcess implements AutoCloseable {
             Process child = start(builder);
             try {
                 if (!child.waitFor(remaining.minusNanos(System.nanoTime() - start))) {
-                    throw new AnalysisRejectedException("JPlag analysis exceeded its time limit");
+                    throw new SourceArchive.DeadlineExceededException("JPlag analysis exceeded its time limit");
                 }
                 if (child.exitValue() == INPUT_REJECTED) {
                     throw new AnalysisRejectedException(Files.readString(directory.resolve(REJECTION_FILE)));

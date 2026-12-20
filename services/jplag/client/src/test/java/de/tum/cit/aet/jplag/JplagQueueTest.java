@@ -222,6 +222,22 @@ class JplagQueueTest {
     }
 
     @Test
+    void reportsAnExpiredWorkerDeadlineWithoutRetryingOrRejectingTheInput() throws Exception {
+        var attempts = new AtomicInteger();
+        work((options, sources, result, remaining) -> {
+            attempts.incrementAndGet();
+            throw new SourceArchive.DeadlineExceededException("JPlag analysis exceeded its time limit");
+        });
+        var sources = sources("timeout", new byte[] { 0 });
+        var output = Files.writeString(temp.resolve("prior"), "prior report");
+        var failure = assertThrows(IOException.class, () -> core.submit(OPTIONS, sources, output));
+        assertFalse(failure instanceof AnalysisRejectedException);
+        assertEquals("JPlag worker could not complete this job", failure.getMessage());
+        assertEquals(1, attempts.get());
+        assertEquals("prior report", Files.readString(output));
+    }
+
+    @Test
     void reportsPersistentWorkerFailureAfterBoundedAttempts() throws Exception {
         var attempts = new AtomicInteger();
         work((options, sources, result, remaining) -> {

@@ -153,8 +153,9 @@ class WorkerAnalysisTest {
     void enforcesTheRemainingJobLifetime() throws IOException {
         var sources = javaSubmissions();
         try (var analysis = new EngineProcess(System.getProperty("engine.classpath"), List.of("-Xmx256m"))) {
-            var failure = assertThrows(AnalysisRejectedException.class, () -> analysis.execute(new JobOptions("JAVA", 0, null, false), sources,
+            var failure = assertThrows(IOException.class, () -> analysis.execute(new JobOptions("JAVA", 0, null, false), sources,
                     temporary.resolve("result"), Duration.ofNanos(1)));
+            assertFalse(failure instanceof AnalysisRejectedException);
             assertTrue(failure.getMessage().contains("time limit"));
             assertFalse(Files.exists(temporary.resolve("result")));
         }
