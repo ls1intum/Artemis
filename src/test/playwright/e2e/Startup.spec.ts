@@ -53,10 +53,14 @@ test.describe('Offline startup', { tag: '@fast' }, () => {
 
     test('Offers a retry on an offline root navigation and loads the application again online', async ({ page, context, request, browserName }) => {
         test.skip(browserName === 'firefox', 'Playwright keeps the Firefox service worker online when its browser context goes offline.');
-        const manifest = await request.get('/ngsw.json');
-        test.skip(manifest.status() === 404 || manifest.headers()['content-type']?.includes('text/html'), 'The Angular development server has no production service worker.');
+        // WebConfigurer serves static JSON as text/html, including the production service worker manifest.
+        const info = await request.get('/management/info');
+        expect(info.ok()).toBe(true);
+        test.skip((await info.json()).activeProfiles.includes('dev'), 'The Angular development server has no production service worker.');
 
+        const manifest = await request.get('/ngsw.json');
         expect(manifest.ok()).toBe(true);
+        expect(await manifest.json()).toMatchObject({ index: '/content/offline.html', navigationRequestStrategy: 'freshness' });
         await page.goto('/');
         await expect(page.getByRole('main')).toBeVisible();
         // A controller can claim the first page before it finishes prefetching. An online navigation through
