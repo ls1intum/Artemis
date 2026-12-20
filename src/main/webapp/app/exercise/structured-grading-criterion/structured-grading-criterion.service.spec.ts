@@ -149,6 +149,19 @@ describe('Structured Grading Criteria Service', () => {
             expect(feedback.credits).toBe(1);
         });
 
+        it('should contribute the credits of a feedback without the rounding error of the running score', () => {
+            const whole = { id: 21, credits: 1, usageCount: 0 } as GradingInstruction;
+            const fraction = { id: 22, credits: 0.15, usageCount: 0 } as GradingInstruction;
+            const limited = { id: 23, credits: 2, usageCount: 1 } as GradingInstruction;
+            const feedbacks = [createFeedback(whole), createFeedback(fraction), createFeedback(limited), createFeedback(limited)];
+
+            const { contributions, awarded } = service.computeAssessmentScore(feedbacks, 10);
+
+            // 1.15 - 1 is 0.1499999999999999
+            expect(feedbacks.map((feedback) => contributions.get(feedback))).toEqual([1, 0.15, 2, 0]);
+            expect(awarded).toBeCloseTo(3.15, 10);
+        });
+
         it('should refuse a dropped instruction whose usage limit is reached, unless the feedback already links it', () => {
             const instruction = { id: 3, credits: 1, usageCount: 1 } as GradingInstruction;
             vi.spyOn(TestBed.inject(GradingInstructionSelectionService), 'canApplyInstruction').mockReturnValue(false);

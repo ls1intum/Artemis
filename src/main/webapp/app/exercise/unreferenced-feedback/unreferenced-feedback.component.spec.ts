@@ -314,6 +314,22 @@ describe('UnreferencedFeedbackComponent', () => {
             expect(comp.feedbackGroups()[0].points).toBe(expected);
         });
 
+        it('should round the points of a criterion the same way with or without a preceding subtotal', () => {
+            const whole = { id: 14, credits: 1, feedback: 'whole', usageCount: 0 } as GradingInstruction;
+            const fraction = { id: 15, credits: 0.15, feedback: 'fraction', usageCount: 0 } as GradingInstruction;
+            fixture.componentRef.setInput('course', { accuracyOfScores: 1 } as Course);
+            fixture.componentRef.setInput('gradingCriteria', [
+                { id: 12, title: 'First', structuredGradingInstructions: [whole] } as GradingCriterion,
+                { id: 13, title: 'Second', structuredGradingInstructions: [fraction] } as GradingCriterion,
+            ]);
+
+            comp.applyInstruction(whole);
+            comp.applyInstruction(fraction);
+
+            // the running score after the first criterion is 1, and 1.15 - 1 is 0.1499999999999999, which would round to 0.1
+            expect(comp.feedbackGroups().map((group) => group.points)).toEqual([1, 0.2]);
+        });
+
         it('should round the summary to the score accuracy of the course', () => {
             const first = { id: 12, credits: 0.26, feedback: 'first', usageCount: 0 } as GradingInstruction;
             const second = { id: 13, credits: 0.27, feedback: 'second', usageCount: 0 } as GradingInstruction;
