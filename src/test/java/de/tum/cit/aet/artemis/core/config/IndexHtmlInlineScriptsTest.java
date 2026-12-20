@@ -35,6 +35,9 @@ class IndexHtmlInlineScriptsTest {
                 <script type="module" src="main.js"></script>
                 <script type="application/ld+json">{"@context": "https://schema.org"}</script>
                 <script type="importmap">{"imports": {}}</script>
+                <!-- <script>comment()</script> -->
+                <template><script>inert()</script></template>
+                <noscript><script>disabled()</script></noscript>
                 <script></script>
                 <script>   </script>
                 """;
@@ -46,6 +49,12 @@ class IndexHtmlInlineScriptsTest {
     void hashSourcesOf_hashesInlineScriptsThatTheBrowserRuns() {
         assertThat(IndexHtmlInlineScripts.hashSourcesOf("<script type=\"module\">alert(1)</script>")).hasSize(1);
         assertThat(IndexHtmlInlineScripts.hashSourcesOf("<SCRIPT TYPE='text/javascript'>alert(1)</SCRIPT>")).hasSize(1);
+    }
+
+    @Test
+    void hashSourcesOf_usesBrowserLineEndingsAndHonorsQuotedAttributes() {
+        assertThat(IndexHtmlInlineScripts.hashSourcesOf("<script data-test='a > b'>\r\n  alert(1)\r\n</script>"))
+                .isEqualTo(IndexHtmlInlineScripts.hashSourcesOf("<script>\n  alert(1)\n</script>"));
     }
 
     @Test

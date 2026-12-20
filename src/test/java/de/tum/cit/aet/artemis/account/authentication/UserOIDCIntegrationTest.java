@@ -590,8 +590,7 @@ class UserOIDCIntegrationTest extends AbstractSpringIntegrationLocalVCSamlTest {
     }
 
     /**
-     * The application-wide policy forbids inline scripts, so the page that opens Visual Studio Code has to carry a policy that allows its one script by a nonce,
-     * and every response needs another nonce.
+     * The callback page must allow its own script with a fresh nonce for every response.
      */
     private static void assertCallbackPageScriptIsAllowedByItsOwnPolicy(MockHttpServletResponse response) throws Exception {
         String policy = response.getHeader("Content-Security-Policy");

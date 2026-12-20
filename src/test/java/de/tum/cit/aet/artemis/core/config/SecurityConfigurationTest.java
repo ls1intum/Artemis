@@ -146,13 +146,13 @@ class SecurityConfigurationTest {
     }
 
     @Test
-    void writeContentSecurityPolicy_keepsThePolicyThatTheResponseSetItself() {
+    void writeContentSecurityPolicy_replacesAnEarlierPolicyInTheApplicationChain() {
         var response = new MockHttpServletResponse();
-        response.setHeader("Content-Security-Policy", "script-src 'nonce-abc'");
+        response.setHeader("Content-Security-Policy", "script-src 'unsafe-inline'");
 
         securityConfiguration.writeContentSecurityPolicy(new MockHttpServletRequest(), response);
 
-        assertThat(response.getHeaders("Content-Security-Policy")).containsExactly("script-src 'nonce-abc'");
+        assertThat(response.getHeaders("Content-Security-Policy")).containsExactly(securityConfiguration.currentContentSecurityPolicy());
     }
 
     @Test

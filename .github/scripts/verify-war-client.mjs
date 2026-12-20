@@ -6,8 +6,10 @@
  *
  *   node .github/scripts/verify-war-client.mjs <path to Artemis.war>
  *
+ * It also checks the inline scripts that the server will authorize by hash, including the stylesheet loader added by Angular.
  * The script runs in the `Build .war artifact` job, which has installed the dependencies of the workspace.
  */
+import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import { unzipSync } from 'fflate';
@@ -19,15 +21,37 @@ const MAIN_SOURCE = /^(?:\/|\.\/)?(main-[a-zA-Z0-9_-]+\.js)(?:[?#].*)?$/;
 // An optimized main bundle averages several hundred bytes per line and an unoptimized one about 60, so this separates them with a wide margin.
 export const MIN_AVERAGE_LINE_BYTES = 200;
 
-/** The `src` of every `<script>` of the HTML that names a `main-*.js` file. Comments and the contents of a `<template>` are inert: they do not run. */
-export function referencedMainScripts(html) {
+// Review the exact script bodies in the packaged index before updating these SHA-256 digests.
+// The server independently computes its CSP from the deployed index. These pins are only a build check.
+const REVIEWED_SCRIPTS = new Map([
+    ['45sEs22AQxB94kcAPTNWO9TiS2Jpl9cHPYs6No3Shz4=', 'landing page poster'],
+    ['Sczm2KWjLXWbuWAylZ5qBlrKaHYyWl2lSEK79Z3MZyw=', 'initial theme'],
+    ['WIagaSaVuG4Pv+e1bFeu0ZL/jyCP1QbM1ccvS6e9SVc=', 'startup recovery'],
+    ['LMY6wYoFV9I4wWzxaq1N/dTpl4iurQktw706UCHK3vM=', 'Angular stylesheet loader'],
+]);
+
+/** Require each reviewed inline script exactly once and collect the referenced main bundles in the same pass. */
+function verifyScripts(html) {
+    const remaining = new Map(REVIEWED_SCRIPTS);
     const bundles = [];
     const visit = (node) => {
         if (node.tagName === 'script') {
-            const source = node.attrs.find((attribute) => attribute.name === 'src')?.value ?? '';
-            const match = MAIN_SOURCE.exec(source);
-            if (match) {
-                bundles.push(match[1]);
+            const source = node.attrs.find((attribute) => attribute.name === 'src');
+            const type = node.attrs
+                .find((attribute) => attribute.name === 'type')
+                ?.value.trim()
+                .toLowerCase();
+            if (source) {
+                const match = MAIN_SOURCE.exec(source.value);
+                if (match) {
+                    bundles.push(match[1]);
+                }
+            } else if (type !== 'application/ld+json') {
+                const body = node.childNodes.map((child) => child.value).join('');
+                const digest = createHash('sha256').update(body).digest('base64');
+                if (!remaining.delete(digest)) {
+                    throw new Error(`Unexpected inline script in index.html (sha256-${digest}). Review the packaged script before updating REVIEWED_SCRIPTS.`);
+                }
             }
         }
         // parse5 keeps the contents of a <template> in `node.content`, a fragment that childNodes does not contain, and it stays out of the walk
@@ -36,6 +60,9 @@ export function referencedMainScripts(html) {
         }
     };
     visit(parse(html));
+    if (remaining.size) {
+        throw new Error(`Missing inline script in index.html: ${[...remaining.values()].join(', ')}`);
+    }
     return bundles;
 }
 
@@ -69,7 +96,7 @@ export function verifyWar(war) {
         throw new Error(`Expected exactly one ${INDEX} in the WAR`);
     }
 
-    const bundles = referencedMainScripts(Buffer.from(files[INDEX]).toString('utf8'));
+    const bundles = verifyScripts(Buffer.from(files[INDEX]).toString('utf8'));
     if (bundles.length !== 1) {
         throw new Error(`Expected index.html to reference exactly one main-*.js script, found ${bundles.length}`);
     }

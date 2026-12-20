@@ -341,13 +341,10 @@ public class SecurityConfiguration {
      * Writes the Content Security Policy of the response. The LTI platforms that may embed the client can change while the server is running, so the policy follows the
      * origins that the LTI configuration caches for a short time. The policy is built again only when those origins or the LTI module state change, so that a response
      * neither queries the database nor builds a string, and an origin that cannot be used is reported once per change instead of once per response.
-     * <p>
-     * A response that has set a policy of its own keeps it, as the page that hands a login back to Visual Studio Code does to allow its one script by a nonce.
+     * The OIDC callback runs in a separate filter chain. In this chain only the subsequent uploaded-file writer may override the policy.
      */
     void writeContentSecurityPolicy(HttpServletRequest request, HttpServletResponse response) {
-        if (response.getHeader("Content-Security-Policy") == null) {
-            response.setHeader("Content-Security-Policy", currentContentSecurityPolicy());
-        }
+        response.setHeader("Content-Security-Policy", currentContentSecurityPolicy());
     }
 
     /**

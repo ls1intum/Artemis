@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, test } from 'node:test';
@@ -12,16 +12,21 @@ const STATIC = 'WEB-INF/classes/static/';
 const OPTIMIZED = `const optimized='${'a'.repeat(4000)}';\n`;
 const UNOPTIMIZED = 'let unoptimized = 1;\n'.repeat(10);
 
+// Build the fixture from the real startup scripts and the extra stylesheet loader emitted by Angular.
+const SOURCE_INDEX = readFileSync(new URL('../../src/main/webapp/index.html', import.meta.url), 'utf8');
+const STYLE_LOADER =
+    "<script>document.querySelectorAll('link[data-beasties-media]').forEach(function(l){l.media=l.getAttribute('data-beasties-media');l.removeAttribute('data-beasties-media')})</script>";
+
 const directory = mkdtempSync(join(tmpdir(), 'verify-war-client-'));
 after(() => rmSync(directory, { recursive: true, force: true }));
 
 let counter = 0;
 
 /** Writes a WAR with the given entries (names relative to the static directory, `null` for no index.html) and runs the check on it. */
-function verify(index, bundles) {
+function verify(index, bundles, shell = SOURCE_INDEX + STYLE_LOADER) {
     const entries = Object.fromEntries(Object.entries(bundles).map(([name, content]) => [STATIC + name, strToU8(content)]));
     if (index !== null) {
-        entries[`${STATIC}index.html`] = strToU8(index);
+        entries[`${STATIC}index.html`] = strToU8(shell + index);
     }
     const war = join(directory, `Artemis-test-${counter++}.war`);
     writeFileSync(war, zipSync(entries));
@@ -49,6 +54,30 @@ test('accepts a query string and an absolute path on the script reference', () =
     const result = verify('<script src="/main-served.js?v=1" type="module"></script>', { 'main-served.js': OPTIMIZED });
 
     assert.equal(result.status, 0, result.stdout + result.stderr);
+});
+
+test('rejects additional inline scripts, including modules, in a minified WAR', () => {
+    for (const script of ['<script>unexpected()</script>', '<script type="module">unexpected()</script>', STYLE_LOADER]) {
+        const result = verify('<script src="main-served.js"></script>' + script, { 'main-served.js': OPTIMIZED });
+
+        assert.equal(result.status, 1);
+        assert.match(result.stdout, /Unexpected inline script/);
+    }
+});
+
+test('rejects a changed script even if the script count stays the same', () => {
+    const changed = SOURCE_INDEX.replace('setTimeout(showHelp, 8000)', 'setTimeout(showHelp, 9000)');
+    const result = verify('<script src="main-served.js"></script>', { 'main-served.js': OPTIMIZED }, changed + STYLE_LOADER);
+
+    assert.equal(result.status, 1);
+    assert.match(result.stdout, /Unexpected inline script/);
+});
+
+test('rejects a missing stylesheet loader', () => {
+    const result = verify('<script src="main-served.js"></script>', { 'main-served.js': OPTIMIZED }, SOURCE_INDEX);
+
+    assert.equal(result.status, 1);
+    assert.match(result.stdout, /Missing inline script.*stylesheet/);
 });
 
 test('rejects a missing referenced bundle', () => {

@@ -47,7 +47,7 @@ final class VsCodeCallbackPage {
         response.setContentType("text/html;charset=UTF-8");
         response.setHeader(HttpHeaders.CACHE_CONTROL, "no-store");
         response.setHeader(HttpHeaders.PRAGMA, "no-cache");
-        // Set before the security headers are written, which leave a policy that is already present alone.
+        // The OIDC filter chain handles this callback separately from the application security headers.
         response.setHeader(CONTENT_SECURITY_POLICY, "script-src 'nonce-" + nonce + "'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'");
 
         Context context = new Context();
