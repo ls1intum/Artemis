@@ -1,7 +1,7 @@
 <div class="lecture-unit-card min-w-0 flex-1">
     <div class="lecture-unit-header @container relative flex cursor-pointer px-4 m-0">
-        <div class="flex w-full min-w-0 gap-2 p-0 justify-between items-center">
-            <h5 class="m-0 flex min-w-0 flex-1">
+        <div class="flex w-full min-w-0 flex-col justify-between gap-2 py-2 @md:flex-row @md:items-center @md:py-0">
+            <h5 class="m-0 flex min-w-0 @md:flex-1">
                 <button
                     tumAetUiButton
                     severity="secondary"
@@ -14,23 +14,25 @@
                     class="lecture-unit-toggle-button static min-w-0 after:absolute after:inset-0 flex-1 items-center justify-start border-0 p-0! text-left focus-visible:outline-2 focus-visible:outline-offset-2"
                 >
                     <fa-icon class="me-3" size="lg" [icon]="icon()" />
-                    <span
-                        class="relative z-10 min-w-0 truncate text-sm font-medium leading-tight @md:text-base"
-                        [attr.title]="lectureUnit().name"
-                        [attr.data-testid]="'lecture-unit-' + lectureUnit().id + '-name'"
-                        >{{ lectureUnit().name ?? '' }}</span
-                    >
-                    @if (!isVisibleToStudents()) {
-                        <tumaet-ui-tag
-                            severity="warn"
-                            class="relative z-10 mx-2"
-                            tumAetUiTooltip="{{ 'artemisApp.lectureUnit.notReleasedTooltip' | artemisTranslate }} {{ lectureUnit().releaseDate | artemisDate }}"
-                            [value]="'artemisApp.courseOverview.exerciseList.notReleased' | artemisTranslate"
-                        />
-                    }
+                    <span class="flex min-w-0 flex-col items-start gap-1 @md:flex-row @md:items-center @md:gap-2">
+                        <span
+                            class="relative z-10 min-w-0 max-w-full truncate text-sm font-medium leading-tight @md:text-base"
+                            [attr.title]="lectureUnit().name"
+                            [attr.data-testid]="'lecture-unit-' + lectureUnit().id + '-name'"
+                            >{{ lectureUnit().name ?? '' }}</span
+                        >
+                        @if (!isVisibleToStudents()) {
+                            <tumaet-ui-tag
+                                severity="warn"
+                                class="relative z-10 shrink-0"
+                                tumAetUiTooltip="{{ 'artemisApp.lectureUnit.notReleasedTooltip' | artemisTranslate }} {{ lectureUnit().releaseDate | artemisDate }}"
+                                [value]="'artemisApp.courseOverview.exerciseList.notReleased' | artemisTranslate"
+                            />
+                        }
+                    </span>
                 </button>
             </h5>
-            <div class="flex shrink-0 items-center gap-2 [&>button]:relative">
+            <div class="flex flex-wrap items-center justify-end gap-2 @md:shrink-0 [&>button]:relative">
                 @if (showOriginalVersionButton() && !isStudentPath()) {
                     <button
                         tumAetUiButton
