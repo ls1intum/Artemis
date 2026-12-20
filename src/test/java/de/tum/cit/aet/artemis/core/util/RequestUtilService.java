@@ -81,7 +81,7 @@ public class RequestUtilService {
      * @return the result actions
      */
     public ResultActions performMvcRequest(AbstractMockHttpServletRequestBuilder<?> requestBuilder) throws Exception {
-        return mvc.perform(addRequestPostProcessorIfAvailable(requestBuilder));
+        return RepeatedQueryReport.RUN.track(() -> mvc.perform(addRequestPostProcessorIfAvailable(requestBuilder)));
     }
 
     public JsonMapper getObjectMapper() {
