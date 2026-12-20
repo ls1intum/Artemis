@@ -223,8 +223,6 @@ data-exports/
 ######################
 /src/main/webapp/**/*.js
 /src/main/webapp/**/*.js.map
-# Hand-written script that index.html loads before Angular starts (the Content Security Policy allows no inline scripts)
-!/src/main/webapp/content/js/boot.js
 
 ######################
 # Artemis resources

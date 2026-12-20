@@ -35,9 +35,25 @@
         />
         <meta name="twitter:image" content="https://artemis.tum.de/logo/android-chrome-512x512.png" />
         <base href="/" />
-        <!-- Bootstrap scripts (poster preload and theme before first paint). They are one external file
-             because the Content Security Policy allows no inline scripts. It is not deferred: the theme has to be set before the first paint. -->
-        <script src="content/js/boot.js"></script>
+        <!-- Preload the spotlight LCP poster so the browser can start fetching it before Angular
+             bootstraps (eliminates ~6.9 s resource-load delay flagged by Lighthouse).
+             Video preload is omitted here because index.html is served for every route and the
+             video is only used on the landing page. The poster is only used there as well, so every other
+             route skips it: on a slow connection a high-priority image competes with the scripts of the page. -->
+        <script>
+            (function () {
+                if (location.pathname !== '/') {
+                    return;
+                }
+                var poster = document.createElement('link');
+                poster.rel = 'preload';
+                poster.as = 'image';
+                poster.href = '/content/images/landing/demo-videos/interactive-exercise-poster.webp';
+                poster.type = 'image/webp';
+                poster.fetchPriority = 'high';
+                document.head.appendChild(poster);
+            })();
+        </script>
         <link rel="preload" as="image" href="/public/images/logo.svg" type="image/svg+xml" />
         <link rel="icon" type="image/svg+xml" sizes="any" href="logo/favicon.svg" />
         <link rel="manifest" href="manifest.webapp" />
@@ -74,6 +90,25 @@
                 "sameAs": ["https://github.com/ls1intum/Artemis", "https://docs.artemis.tum.de"]
             }
         </script>
+        <script>
+            // Sets the theme before the first paint, so a page in the dark theme does not start in the light one. The theme
+            // service (theme.service.ts) reads the same two sources once the application runs: the stored choice of the user
+            // (key `artemisapp.theme.preference`, value "LIGHT" or "DARK") and otherwise the colour scheme of the system.
+            (function () {
+                var theme;
+                try {
+                    var stored = JSON.parse(localStorage.getItem('artemisapp.theme.preference'));
+                    if (stored === 'DARK') theme = 'dark';
+                    if (stored === 'LIGHT') theme = 'light';
+                } catch (e) {
+                    // no usable preference: follow the system
+                }
+                if (!theme) {
+                    theme = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+                }
+                document.documentElement.setAttribute('data-theme', theme);
+            })();
+        </script>
         <!-- Inline bootstrap skeleton + loading spinner. Paints under 1s so FCP fires before any
              application chunk is parsed; replaced by the real shell once Angular hydrates. -->
         <style>
@@ -103,7 +138,7 @@
                     color: #f8f9fa;
                 }
             }
-            .app-boot {
+            .app-boot:not([hidden]) {
                 position: fixed;
                 inset: 0;
                 display: flex;
@@ -113,7 +148,6 @@
                 gap: 24px;
                 background: inherit;
                 z-index: 0;
-                animation: hide-boot-spinner 0s 8s forwards;
             }
             .app-boot__logo {
                 width: 48px;
@@ -137,46 +171,52 @@
                     animation-duration: 3s;
                 }
             }
-            /* Angular removes both elements on startup. If even boot.js fails to load, the shell
-               must still replace the full-screen spinner with the troubleshooting instructions. */
-            @keyframes hide-boot-spinner {
-                to {
-                    visibility: hidden;
-                }
-            }
-            #loading-error {
-                animation: show-boot-error 0s 8s backwards;
-            }
-            @keyframes show-boot-error {
-                from {
-                    visibility: hidden;
-                }
-            }
         </style>
     </head>
     <body>
         <jhi-app>
-            <div class="app-boot" aria-hidden="true">
+            <div class="app-boot" data-testid="loading-spinner" aria-hidden="true" hidden>
                 <img class="app-boot__logo" src="/public/images/logo.svg" alt="" width="48" height="48" />
                 <!-- Spinner's ARIA role intentionally omitted: parent .app-boot is aria-hidden
                      (boot overlay is transient, Angular replaces it on hydrate). -->
                 <div class="app-boot__spinner"></div>
             </div>
-            <div id="loading-error">
-                <h1>An error has occurred while loading and displaying the Artemis website :-(</h1>
-                <p>Troubleshooting:</p>
-                <p>1. Try to reload the page</p>
-                <p>
-                    2. Please <a href="https://browsehappy.com">upgrade your browser</a>: the latest version of
-                    <a href="https://www.chromium.org/getting-involved/download-chromium">Chromium</a> based browsers such as Google Chrome or Microsoft Edge is always a good
-                    choice. The latest version of Firefox and Safari is also supported.
-                </p>
-                <p>3. Make sure you have a stable Internet connection.</p>
-                <p>4. Consider to switch to a different computer (try out a desktop/laptop environment, in case you experience problems on a mobile device).</p>
+            <div id="loading-status" data-testid="loading-status" role="status">
+                <h1>Artemis is taking longer than expected to load</h1>
+                <p>Check your internet connection and try reloading the page.</p>
+                <p>If the problem persists, try a different browser or <a href="https://browsehappy.com">upgrade your browser</a>.</p>
             </div>
         </jhi-app>
         <noscript>
-            <h1>You must enable javascript to view this page.</h1>
+            <h1>Enable JavaScript to use Artemis.</h1>
         </noscript>
+        <script>
+            // Leave the instructions visible if scripts cannot run. Angular replaces both elements on startup.
+            (function () {
+                const spinner = document.querySelector('.app-boot');
+                const status = document.getElementById('loading-status');
+                status.hidden = true;
+                spinner.hidden = false;
+
+                function showHelp() {
+                    spinner.hidden = true;
+                    status.hidden = false;
+                }
+                // A slow download delays window.load, so start the timer as soon as the loading screen exists.
+                const timeout = setTimeout(showHelp, 8000);
+
+                // Resource errors do not bubble. Only a failed application module warrants a failure message.
+                function onScriptError(event) {
+                    const script = event.target;
+                    if (script instanceof HTMLScriptElement && script.type === 'module' && script.src) {
+                        clearTimeout(timeout);
+                        status.querySelector('h1').textContent = 'Artemis could not load';
+                        showHelp();
+                    }
+                }
+                window.addEventListener('error', onScriptError, true);
+                window.addEventListener('load', () => window.removeEventListener('error', onScriptError, true), { once: true });
+            })();
+        </script>
     </body>
 </html>

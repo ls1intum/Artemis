@@ -344,11 +344,6 @@ export default defineConfig({
             rules: { 'no-unused-vars': 'off', 'no-undef': 'off' },
         },
         {
-            // Scripts that index.html loads as they are, outside the Angular build. They run in the browser before the application starts.
-            files: ['src/main/webapp/content/js/**/*.js'],
-            env: { browser: true },
-        },
-        {
             // Bootstrap class names that code builds, keeps in a map or looks up in the DOM: the template rules cannot see them.
             files: migratedFolders('ts'),
             excludeFiles: ['**/*.spec.ts'],

@@ -17,12 +17,10 @@ import org.slf4j.LoggerFactory;
 import org.springframework.core.io.Resource;
 
 /**
- * The classic scripts that the client build leaves inline in {@code index.html}, as {@code 'sha256-…'} source expressions for the {@code script-src} directive.
+ * Computes {@code 'sha256-…'} sources for the inline scripts in the packaged {@code index.html}.
  * <p>
- * The Content Security Policy allows no inline scripts, but the Angular build emits one itself: the script that switches the stylesheet from {@code media="print"} to its
- * real media once critical CSS is inlined. Without it the application stays unstyled. Its text belongs to the build, not to this repository, so the hash is taken from the
- * {@code index.html} that is packaged with the server and follows the client build instead of a constant that every upgrade of Angular could invalidate. A change to the file
- * after the build has the same effect as before: an attacker cannot add a script, because only the text that was present at startup matches.
+ * The client runs the poster preload, theme selection and startup error handler without waiting for a network request. Angular also emits a script that switches the
+ * stylesheet from {@code media="print"} to its real media after inlining critical CSS. Reading the packaged document at startup accounts for changes made during the build.
  */
 final class IndexHtmlInlineScripts {
 

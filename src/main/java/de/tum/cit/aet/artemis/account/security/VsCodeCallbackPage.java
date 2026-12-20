@@ -15,8 +15,7 @@ import org.thymeleaf.context.Context;
  * The HTML page that hands the result of an OIDC login back to Visual Studio Code.
  * <p>
  * It is a 200 OK page that opens the custom URI scheme with a script, because a 302 redirect to a non-HTTP protocol makes the fetch of the service worker fail. The
- * application-wide Content Security Policy forbids inline scripts, so the page sets a policy of its own that allows exactly this script, identified by a nonce that is new
- * for every response.
+ * page sets a Content Security Policy that allows only the callback script, identified by a fresh nonce for each response.
  */
 final class VsCodeCallbackPage {
 

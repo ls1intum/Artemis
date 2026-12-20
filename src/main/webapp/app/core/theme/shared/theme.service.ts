@@ -58,7 +58,7 @@ export class ThemeService {
 
     /**
      * The system preference as WritableSignal.
-     * Like the user preference, it has its real value from the start: the script `boot.js` of `index.html` has already set the
+     * Like the user preference, it has its real value from the start: the script in `index.html` has already set the
      * theme of the page from the same two sources, and the first run of the effect below must not change it back.
      */
     private systemPreference = signal<Theme>(typeof window.matchMedia === 'function' && window.matchMedia(DARK_SCHEME_QUERY).matches ? Theme.DARK : Theme.LIGHT);
@@ -113,7 +113,7 @@ export class ThemeService {
         try {
             storedIdentifier = this.localStorageService.retrieve<string>(THEME_LOCAL_STORAGE_KEY);
         } catch {
-            // The storage is blocked or holds a value that is not JSON. The script boot.js follows the system in
+            // The storage is blocked or holds a value that is not JSON. The script of index.html follows the system in
             // this case, and so does the service. It runs while the service is created, so it must not throw.
             return undefined;
         }

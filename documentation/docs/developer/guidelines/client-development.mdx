@@ -2,7 +2,7 @@
 id: client-development
 title: Client Development
 sidebar_label: Client Development
-last_reviewed: 2026-12-16
+last_reviewed: 2026-12-20
 ---
 
 import Callout from '../../../src/components/Callout/Callout';
@@ -1572,11 +1572,11 @@ with a development build: only the production build minifies the scripts and mer
   pointer or key press of the visitor. When the sign-in page, its alerts or its footer show a key that is not in the slice, add the key
   to `LANDING_NAMESPACES`; until the full catalog has loaded, the page shows `translation-not-found[...]` for it.
 - **Preload only what the route uses.** `index.html` preloads the poster of the landing page on `/` only.
-- **Do not add inline scripts or event handler attributes.** The Content Security Policy of the server (`SecurityConfiguration`) allows no
-  `'unsafe-inline'` and no `'unsafe-eval'` for scripts. Code that has to run before Angular starts, such as the theme and the preload of the
-  poster, goes into `content/js/boot.js`, which `index.html` loads as an external script. The one inline script that the production build
-  emits itself, which switches the inlined critical CSS to the full stylesheet, is allowed by a hash that the server computes from the packaged
-  `index.html` at startup. A script that Artemis renders on the server needs its own policy with a nonce, as the VS Code callback page has.
+- **Keep the loading screen independent of script downloads.** The poster preload, theme selection and startup error handler run
+  directly in `index.html`. A blocking external script in the head can prevent the browser from reaching the loading screen.
+  At startup, `SecurityConfiguration` allows these scripts and Angular's stylesheet loader by the SHA-256 hashes of their exact
+  contents in the packaged `index.html`. Keep application logic in Angular. Avoid event handler attributes, `'unsafe-inline'` and
+  `'unsafe-eval'`. For server-rendered scripts use a per-response nonce, as in the VS Code callback page.
 - **The size of the initial files has a limit.** The `initial` entry of `budgets` in the `production` configuration of `angular.json` is
   the sum of the uncompressed files that the first page loads (`main` and the styles). The production build warns above the first value and
   fails above the second, so a change that adds code to the shell shows up in the pull request that adds it. The values sit a little above

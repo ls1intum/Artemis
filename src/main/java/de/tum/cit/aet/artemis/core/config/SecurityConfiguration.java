@@ -291,8 +291,8 @@ public class SecurityConfiguration {
      * </p>
      *
      * <p>
-     * Scripts may only come from the application itself and from the YouTube IFrame API: there is no {@code 'unsafe-inline'}, so the client must not contain inline
-     * scripts or event handler attributes, and a server-rendered page that needs a script sets its own policy with a nonce (see the VS Code callback page).
+     * Scripts may come from the application itself and from the YouTube IFrame API. Only the inline scripts of the packaged client are allowed by hash.
+     * Event handler attributes are blocked. The VS Code callback page sets a separate policy with a per-response nonce.
      * There is no {@code 'unsafe-eval'} either, because the production client never calls {@code eval} or {@code new Function}; {@code 'wasm-unsafe-eval'} only
      * allows compiling WebAssembly, which the PDF viewer needs. {@code object-src 'none'} forbids plugin content, which the client does not use.
      * </p>
