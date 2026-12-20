@@ -152,7 +152,7 @@ public interface StudentExamRepository extends ArtemisJpaRepository<StudentExam,
                 (SELECT COUNT(e.id) FROM se.exercises e WHERE e.id = :exerciseId)
             )
             FROM StudentExam se
-            WHERE se.testRun = :isTestRun
+            WHERE COALESCE(se.testRun, FALSE) = :isTestRun
                 AND se.exam.id = :examId
                 AND se.user.id = :userId
             ORDER BY se.createdDate DESC

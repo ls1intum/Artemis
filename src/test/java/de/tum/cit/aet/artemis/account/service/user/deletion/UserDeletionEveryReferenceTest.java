@@ -295,7 +295,7 @@ class UserDeletionEveryReferenceTest extends AbstractSpringIntegrationIndependen
         // EXAM, TUTORIAL GROUP, PLAGIARISM, LTI and the learning analytics
         seed(UserDeletionReferencePolicy.EXAM_REGISTRATION, userId,
                 values("exam_id", examId, "did_check_login", false, "did_check_name", false, "did_check_registration_number", false, "did_check_image", false));
-        seed(UserDeletionReferencePolicy.STUDENT_EXAM, userId, values("exam_id", examId));
+        seed(UserDeletionReferencePolicy.STUDENT_EXAM, userId, values("exam_id", examId, "exam_mode", "REAL"));
         seed(UserDeletionReferencePolicy.TUTORIAL_GROUP_REGISTRATION, userId, values("tutorial_group_id", tutorialGroupId));
         seed(UserDeletionReferencePolicy.TUTORIAL_GROUP_TEACHING_ASSISTANT, userId, values("title", "Taught", "course_id", courseId));
         seed(UserDeletionReferencePolicy.PLAGIARISM_CASE_STUDENT, userId, values("exercise_id", exerciseId, "created_by", "test"));
