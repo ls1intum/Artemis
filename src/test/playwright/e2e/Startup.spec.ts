@@ -70,11 +70,14 @@ test.describe('Offline startup', { tag: '@fast' }, () => {
             const response = await page.reload({ waitUntil: 'domcontentloaded' });
             expect(response?.status()).toBe(200);
             await expect(page.getByRole('heading', { name: 'Artemis is offline' })).toBeVisible();
+            await page.goto('/?from=offline-test');
+            await expect(page.getByRole('heading', { name: 'Artemis is offline' })).toBeVisible();
         } finally {
             await context.setOffline(false);
         }
 
         await page.getByRole('link', { name: 'Try again' }).click();
+        await expect(page).toHaveURL('/?from=offline-test');
         await expect(page.getByRole('main')).toBeVisible();
         await expect(page.getByRole('heading', { name: 'Artemis is offline' })).toHaveCount(0);
     });
