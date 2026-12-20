@@ -303,6 +303,8 @@ describe('UnreferencedFeedbackComponent', () => {
             [2, [0.26, 0.27], 0.53],
             [1, [-0.15, -0.1], -0.3],
             [1, [0.12346, 0], 0.1],
+            [1, [0.149, 0], 0.1],
+            [3, [0.124, 0], 0.124],
             [0, [0.4, 0.4], 1],
         ])('should round the sums to the score accuracy %s of the course: %j sum to %s', (accuracy, credits, expected) => {
             const instructions = credits.map((value, index) => ({ id: 10 + index, credits: value, feedback: `credit ${index}`, usageCount: 0 }) as GradingInstruction);
@@ -312,6 +314,7 @@ describe('UnreferencedFeedbackComponent', () => {
             instructions.forEach((instruction) => comp.applyInstruction(instruction));
 
             expect(comp.feedbackGroups()[0].points).toBe(expected);
+            expect(comp.pointsSummary().total).toBe(Math.max(0, expected));
         });
 
         it('should round the points of a criterion the same way with or without a preceding subtotal', () => {

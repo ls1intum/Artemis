@@ -149,6 +149,16 @@ describe('Structured Grading Criteria Service', () => {
             expect(feedback.credits).toBe(1);
         });
 
+        it('keeps the typed precision in the programming assessment total used for saving', () => {
+            const feedback = new Feedback();
+            feedback.credits = 0.124;
+
+            const { awarded, total } = service.computeAssessmentScore([feedback], 10, true);
+
+            expect(awarded).toBe(0.124);
+            expect(total).toBe(awarded);
+        });
+
         it('should contribute the credits of a feedback without the rounding error of the running score', () => {
             const whole = { id: 21, credits: 1, usageCount: 0 } as GradingInstruction;
             const fraction = { id: 22, credits: 0.15, usageCount: 0 } as GradingInstruction;

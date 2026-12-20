@@ -32,13 +32,10 @@ import { FormsModule } from '@angular/forms';
 import { POINTS_MAX_FRACTION_DIGITS, PointsInputComponent } from 'app/shared-ui/tum-aet-ui-integration/points-input/points-input.component';
 import { autogrowTextarea } from 'app/foundation/util/textarea-autogrow.util';
 import { MarkdownDirective } from 'app/foundation/directives/markdown.directive';
-import { roundValueSpecifiedByCourseSettings } from 'app/foundation/util/utils';
+import { MAX_SCORE_ACCURACY, roundValueSpecifiedByCourseSettings } from 'app/foundation/util/utils';
 
 /** The most fraction digits that number formatting accepts. */
 const MAX_DISPLAY_FRACTION_DIGITS = 20;
-
-/** The largest number of decimal places that a course keeps for scores. Without a course, such as in the examples of the tutor training, that many digits can be typed. */
-const MAX_SCORE_ACCURACY = 5;
 
 /**
  * The number of fraction digits that a stored credit needs to be shown exactly. They are counted in the shortest representation of the number, so that a value

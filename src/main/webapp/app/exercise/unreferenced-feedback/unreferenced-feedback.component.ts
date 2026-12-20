@@ -12,10 +12,7 @@ import { GradingInstructionSelectionHost, GradingInstructionSelectionService } f
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
 import { NgTemplateOutlet } from '@angular/common';
 import { Course } from 'app/course/shared/entities/course.model';
-import { round } from 'app/foundation/util/utils';
-
-/** The largest number of decimal places that a course keeps for scores. */
-const MAX_SCORE_ACCURACY = 5;
+import { MAX_SCORE_ACCURACY, round } from 'app/foundation/util/utils';
 
 //One rendered block of the feedback list: the feedback belonging to a single grading criterion.
 export interface FeedbackGroup {
