@@ -1965,6 +1965,94 @@ class TextAssessmentIntegrationTest extends AbstractSpringIntegrationIndependent
                 isA(de.tum.cit.aet.artemis.programming.dto.ResultResponseDTO.class));
     }
 
+    @ParameterizedTest(name = "{displayName} [{index}] {argumentsWithNames}")
+    @CsvSource({ "true,true", "true,false", "false,true", "false,false" })
+    @WithMockUser(username = TEST_PREFIX + "tutor1", roles = "USER")
+    void secondCorrectionRoundSaveThenSubmitWithCopiedFeedback(boolean inline, boolean saveBeforeSubmit) throws Exception {
+        Exam exam = examUtilService.addExam(textExercise.getCourseViaExerciseGroupOrCourseMember());
+        exam.setNumberOfCorrectionRoundsInExam(2);
+        ExerciseGroup exerciseGroup = new ExerciseGroup();
+        exam.addExerciseGroup(exerciseGroup);
+        exam.setVisibleDate(now().minusHours(3));
+        exam.setStartDate(now().minusHours(2));
+        exam.setEndDate(now().minusHours(1));
+        exam = examTestRepository.save(exam);
+        exerciseGroup = examTestRepository.findWithExerciseGroupsAndExercisesById(exam.getId()).orElseThrow().getExerciseGroups().getFirst();
+        TextExercise exercise = TextExerciseFactory.generateTextExerciseForExam(exerciseGroup);
+        exercise.setAssessmentType(AssessmentType.MANUAL);
+        exercise = exerciseRepository.save(exercise);
+
+        var studentParticipation = new StudentParticipation();
+        studentParticipation.setExercise(exercise);
+        studentParticipation.setParticipant(userUtilService.getUserByLogin(TEST_PREFIX + "student1"));
+        studentParticipation = studentParticipationRepository.save(studentParticipation);
+        var submission = ParticipationFactory.generateTextSubmission("First sentence. Second sentence.", Language.ENGLISH, true);
+        submission.setParticipation(studentParticipation);
+        submission = textSubmissionRepository.save(submission);
+
+        // first correction round as tutor1
+        LinkedMultiValueMap<String, String> params = new LinkedMultiValueMap<>();
+        params.add("lock", "true");
+        params.add("correction-round", "0");
+        var firstRound = request.get("/api/text/exercises/" + exercise.getId() + "/text-submission-without-assessment", HttpStatus.OK, TextSubmissionWithoutAssessmentDTO.class,
+                params);
+        Set<TextBlockDTO> blocks = new HashSet<>();
+        List<FeedbackDTO> firstRoundFeedbacks = new ArrayList<>();
+        if (inline) {
+            String[] parts = { "First sentence.", "Second sentence." };
+            int start = 0;
+            for (String part : parts) {
+                TextBlock block = new TextBlock().startIndex(start).endIndex(start + part.length()).text(part).submission(submission);
+                block.computeId();
+                blocks.add(TextBlockDTO.of(block));
+                firstRoundFeedbacks.add(FeedbackDTO.of(new Feedback().credits(1.0).type(FeedbackType.MANUAL).reference(block.getId()).detailText("inline " + part)));
+                start += part.length() + 1;
+            }
+        }
+        firstRoundFeedbacks.add(FeedbackDTO.of(new Feedback().credits(2.0).type(FeedbackType.MANUAL_UNREFERENCED).detailText("general")));
+        saveOrSubmitTextAssessment(participationId(firstRound), latestResultId(firstRound), new TextAssessmentDTO(firstRoundFeedbacks, blocks, null), true, HttpStatus.OK);
+
+        // second correction round as tutor2
+        userUtilService.changeUser(TEST_PREFIX + "tutor2");
+        params = new LinkedMultiValueMap<>();
+        params.add("lock", "true");
+        params.add("correction-round", "1");
+        var secondRound = request.get("/api/text/exercises/" + exercise.getId() + "/text-submission-without-assessment", HttpStatus.OK, TextSubmissionWithoutAssessmentDTO.class,
+                params);
+        long secondResultId = latestResultId(secondRound);
+        assertThat(secondResultId).isNotEqualTo(latestResultId(firstRound));
+        List<FeedbackDTO> copied = latestResult(secondRound).feedbacks().stream()
+                .map(f -> f.reference() != null ? f : new FeedbackDTO(f.id(), "Revised", "Revised detail", false, null, 1.0, true, f.type(), f.visibility(), null, null, null))
+                .toList();
+        assertThat(copied).hasSize(inline ? 3 : 1);
+        var body = new TextAssessmentDTO(copied, new HashSet<>(blocksOf(secondRound)), null);
+
+        if (saveBeforeSubmit) {
+            var saved = saveOrSubmitTextAssessment(participationId(secondRound), secondResultId, body, false, HttpStatus.OK);
+            assertThat(saved.id()).isEqualTo(secondResultId);
+            body = new TextAssessmentDTO(saved.feedbacks(), new HashSet<>(blocksOf(secondRound)), null);
+        }
+
+        var submitted = saveOrSubmitTextAssessment(participationId(secondRound), secondResultId, body, true, HttpStatus.OK);
+        assertThat(submitted.id()).isEqualTo(secondResultId);
+        assertThat(submitted.completionDate()).isNotNull();
+        assertThat(submitted.assessor().login()).isEqualTo(TEST_PREFIX + "tutor2");
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "tutor1", roles = "USER")
+    void firstCorrectionRoundSaveThenSubmitWithInlineFeedback() throws Exception {
+        var submission = ParticipationFactory.generateTextSubmission("First sentence. Second sentence.", Language.ENGLISH, true);
+        submission = textExerciseUtilService.saveTextSubmissionWithResultAndAssessor(textExercise, submission, TEST_PREFIX + "student1", TEST_PREFIX + "tutor1");
+        TextBlock block = new TextBlock().startIndex(0).endIndex(15).text("First sentence.").submission(submission);
+        block.computeId();
+        var feedbacks = List.of(FeedbackDTO.of(new Feedback().credits(1.0).type(FeedbackType.MANUAL).reference(block.getId()).detailText("inline")),
+                FeedbackDTO.of(new Feedback().credits(2.0).type(FeedbackType.MANUAL_UNREFERENCED).detailText("general")));
+        var body = new TextAssessmentDTO(feedbacks, Set.of(TextBlockDTO.of(block)), null);
+        saveOrSubmitTextAssessment(submission.getParticipation().getId(), submission.getLatestResult().getId(), body, false, HttpStatus.OK);
+        saveOrSubmitTextAssessment(submission.getParticipation().getId(), submission.getLatestResult().getId(), body, true, HttpStatus.OK);
+    }
+
     private void addAssessmentFeedbackAndCheckScore(TextSubmissionWithoutAssessmentDTO submissionWithoutAssessment, List<Feedback> feedbacks, double pointsAwarded,
             long expectedScore) throws Exception {
         feedbacks.add(new Feedback().credits(pointsAwarded).type(FeedbackType.MANUAL_UNREFERENCED).detailText("gj")
