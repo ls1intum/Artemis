@@ -243,6 +243,19 @@ public abstract class ExerciseImportService {
     }
 
     /**
+     * Restores the import settings after saving competency links. The merge can replace the resolved exercise group
+     * with a detached proxy. Reuse the original group so scoring can read the exam course before mapping the response.
+     *
+     * @param firstSave the target exercise with its resolved destination and transient settings
+     * @param merged    the same exercise returned by the second save, with persisted competency links
+     */
+    protected void restoreAfterCompetencyLinkMerge(Exercise firstSave, Exercise merged) {
+        exerciseConfigurationService.carryOver(firstSave, merged);
+        merged.setChannelName(firstSave.getChannelName());
+        merged.setExerciseGroup(firstSave.getExerciseGroup());
+    }
+
+    /**
      * Copies an example result and its feedback. Re-evaluation selects results by exercise ID, so the copy
      * must belong to the target exercise from the first save.
      *

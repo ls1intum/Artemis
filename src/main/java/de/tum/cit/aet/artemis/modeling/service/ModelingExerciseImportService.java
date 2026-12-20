@@ -86,12 +86,9 @@ public class ModelingExerciseImportService extends ExerciseImportService {
             ModelingExercise firstSave = savedExercise;
             competencyExerciseLinkService.addCompetencyLinksForCreation(savedExercise, competencyLinks);
             savedExercise = modelingExerciseRepository.save(savedExercise);
-            exerciseConfigurationService.carryOver(firstSave, savedExercise);
+            restoreAfterCompetencyLinkMerge(firstSave, savedExercise);
         }
         final ModelingExercise persistedExercise = savedExercise;
-        // The channel name is transient, so a merged copy does not carry it. Restore it so the serialized import response
-        // reports the channel the caller asked for.
-        persistedExercise.setChannelName(newExercise.getChannelName());
 
         channelService.createExerciseChannel(persistedExercise, Optional.ofNullable(persistedExercise.getChannelName()));
         persistedExercise.setExampleSubmissions(copyExampleSubmission(sourceExercise, persistedExercise, gradingInstructionCopyTracker));

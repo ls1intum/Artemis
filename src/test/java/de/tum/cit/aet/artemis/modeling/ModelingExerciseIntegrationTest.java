@@ -712,16 +712,11 @@ class ModelingExerciseIntegrationTest extends AbstractSpringIntegrationLocalCILo
                 course1);
         modelingExercise = modelingExerciseTestRepository.save(modelingExercise);
 
-        // Create example submission
-        var exampleSubmission = participationUtilService.generateExampleSubmission("model", modelingExercise, true);
-        exampleSubmission = participationUtilService.addExampleSubmission(exampleSubmission);
-        participationUtilService.addResultToSubmission(exampleSubmission.getSubmission(), AssessmentType.MANUAL, modelingExercise.getId());
-        var submission = submissionRepository.findWithEagerResultAndFeedbackAndAssessmentNoteById(exampleSubmission.getSubmission().getId()).orElseThrow();
+        var exampleSubmission = participationUtilService.addAssessedExampleSubmission(modelingExercise, "model", 1D);
+        var submission = exampleSubmission.getSubmission();
         var latestResult = submission.getLatestResult();
         assertThat(latestResult).isNotNull();
-        latestResult.setExampleResult(true);
-        latestResult.setScore(20D);
-        participationUtilService.addFeedbackToResult(new Feedback().credits(1D), latestResult);
+        assertThat(latestResult.getScore()).isEqualTo(20D);
         modelingExercise.setChannelName("testchannel-" + UUID.randomUUID().toString().substring(0, 8));
 
         modelingExercise.setCourse(course2);
@@ -762,16 +757,24 @@ class ModelingExerciseIntegrationTest extends AbstractSpringIntegrationLocalCILo
         modelingExercise.setDueDate(null);
         modelingExercise.setAssessmentDueDate(null);
         modelingExerciseTestRepository.save(modelingExercise);
+        participationUtilService.addAssessedExampleSubmission(modelingExercise, "model", 1D);
+        modelingExercise.setMaxPoints(8D);
         modelingExercise.setCourse(null);
         modelingExercise.setExerciseGroup(exerciseGroup1);
-        // Link a competency of the exam's course so the import runs its second, merge-based save: that merge resolves
-        // the non-cascaded exerciseGroup to an uninitialized proxy, which is exactly the state the response mapping
-        // must survive for the exerciseGroup/exam/course assertions below to mean anything.
+        // A link in the target course triggers a second save before scoring the example.
         Competency examCourseCompetency = competencyUtilService.createCompetency(exerciseGroup1.getExam().getCourse());
         modelingExercise.setCompetencyLinks(Set.of(new CompetencyExerciseLink(examCourseCompetency, modelingExercise, 1)));
 
         var importedExercise = request.postWithResponseBody("/api/modeling/modeling-exercises/import?sourceExerciseId=" + modelingExercise.getId(),
                 ImportModelingExerciseDTO.of(modelingExercise), ModelingExerciseResponseDTO.class, HttpStatus.CREATED);
+
+        assertThat(importedExercise.competencyLinks()).hasSize(1);
+        var savedExercise = modelingExerciseTestRepository.findByIdWithExampleSubmissionsAndResultsAndGradingCriteria(importedExercise.id()).orElseThrow();
+        assertThat(savedExercise.getExampleSubmissions()).singleElement().satisfies(example -> {
+            var copiedResult = example.getSubmission().getLatestResult();
+            assertThat(copiedResult.getExerciseId()).isEqualTo(importedExercise.id());
+            assertThat(copiedResult.getScore()).isEqualTo(12.5D);
+        });
 
         Channel channelFromDB = channelRepository.findChannelByExerciseId(importedExercise.id());
         assertThat(channelFromDB).isNull();

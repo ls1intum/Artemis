@@ -1361,14 +1361,26 @@ class TextExerciseIntegrationTest extends AbstractSpringIntegrationIndependentTe
         ExerciseGroup exerciseGroup1 = examUtilService.addEnrolledExerciseGroupWithExamAndCourse(true, TEST_PREFIX);
         TextExercise textExercise = TextExerciseFactory.generateTextExercise(now.minusDays(1), now.minusHours(2), now.minusHours(1), course1);
         textExerciseRepository.save(textExercise);
+        participationUtilService.addAssessedExampleSubmission(textExercise, "Example text", 1D);
+        textExercise.setMaxPoints(8D);
         textExercise.setCourse(null);
         textExercise.setDueDate(null);
         textExercise.setAssessmentDueDate(null);
         textExercise.setReleaseDate(null);
         textExercise.setExerciseGroup(exerciseGroup1);
+        Competency examCourseCompetency = competencyUtilService.createCompetency(exerciseGroup1.getExam().getCourse());
+        textExercise.setCompetencyLinks(Set.of(new CompetencyExerciseLink(examCourseCompetency, textExercise, 1)));
 
         var newTextExercise = request.postWithResponseBody("/api/text/text-exercises/import?sourceExerciseId=" + textExercise.getId(), ImportTextExerciseDTO.of(textExercise),
                 TextExerciseResponseDTO.class, HttpStatus.CREATED);
+
+        assertThat(newTextExercise.competencyLinks()).hasSize(1);
+        var savedExercise = textExerciseRepository.findByIdWithExampleSubmissionsAndResultsAndGradingCriteriaElseThrow(newTextExercise.id());
+        assertThat(savedExercise.getExampleSubmissions()).singleElement().satisfies(example -> {
+            var copiedResult = example.getSubmission().getLatestResult();
+            assertThat(copiedResult.getExerciseId()).isEqualTo(newTextExercise.id());
+            assertThat(copiedResult.getScore()).isEqualTo(12.5D);
+        });
 
         // There should not be created a channel for the imported exam exercise
         Channel channel = channelRepository.findChannelByExerciseId(newTextExercise.id());
