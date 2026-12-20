@@ -60,15 +60,19 @@ test.describe('Offline startup', { tag: '@fast' }, () => {
 
         const manifest = await request.get('/ngsw.json');
         expect(manifest.ok()).toBe(true);
-        expect(await manifest.json()).toMatchObject({ index: '/content/offline.html', navigationRequestStrategy: 'freshness' });
+        const config = await manifest.json();
+        expect(config).toMatchObject({ index: '/content/offline.html', navigationRequestStrategy: 'freshness' });
+        // A partial video response cannot match the hash of the complete file and would disable this worker version.
+        expect(Object.keys(config.hashTable).filter((path) => path.endsWith('.webm'))).toEqual([]);
         await page.goto('/');
         await expect(page.getByRole('main')).toBeVisible();
-        // A controller can claim the first page before it finishes prefetching. An online navigation through
-        // the worker waits for initialization and must still render the application.
+        // An online navigation through the worker must still render the application.
         await page.waitForFunction(() => !!navigator.serviceWorker.controller, undefined, { timeout: 45000 });
         await page.reload();
         await expect(page.getByRole('main')).toBeVisible();
         await expect(page.getByRole('heading', { name: 'Artemis is offline' })).toHaveCount(0);
+        // Outside localhost Angular defers prefetching until the worker is idle, even after it controls the page.
+        await expect.poll(() => page.evaluate(async () => !!(await caches.match('/content/offline.html'))), { timeout: 35000 }).toBe(true);
         await context.setOffline(true);
         try {
             const response = await page.reload({ waitUntil: 'domcontentloaded' });
