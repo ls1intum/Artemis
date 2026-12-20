@@ -30,7 +30,7 @@
                                 ariaLabelledBy="science-course-title-{{ consent.courseId }}"
                                 data-testid="science-consent-toggle"
                                 [tumAetUiTooltip]="
-                                    savingCourseIds().has(consent.courseId)
+                                    actionPending()
                                         ? undefined
                                         : ((!consent.scienceEnabled && consent.active !== true
                                               ? 'artemisApp.userSettings.scienceSettingsPage.disabled'
@@ -41,7 +41,7 @@
                                 "
                                 [ngModel]="consent.active === true"
                                 [ngModelOptions]="{ standalone: true }"
-                                [disabled]="savingCourseIds().has(consent.courseId) || (!consent.scienceEnabled && consent.active !== true)"
+                                [disabled]="actionPending() || (!consent.scienceEnabled && consent.active !== true)"
                                 (changed)="toggleConsent(consent, $event)"
                             />
                             <span class="font-medium" id="science-course-title-{{ consent.courseId }}" data-testid="science-consent-course-title">
@@ -58,6 +58,7 @@
                                 size="small"
                                 variant="outlined"
                                 data-testid="science-consent-delete-data"
+                                [disabled]="actionPending()"
                                 [attr.aria-label]="
                                     'artemisApp.userSettings.scienceSettingsPage.deleteData'
                                         | artemisTranslate: { courseTitle: consent.courseTitle ?? ('artemisApp.userSettings.scienceSettingsPage.thisCourse' | artemisTranslate) }

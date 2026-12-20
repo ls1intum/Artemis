@@ -103,33 +103,28 @@ describe('ScienceSettingsComponent', () => {
         expect(component.loading()).toBe(false);
     });
 
-    it('should not let a list read from before a save overwrite the decision it stored', () => {
-        // A deletion in one course reloads the list while a decision in another course is being stored. The reload may
-        // read the decision before the save committed; answering after the save, it would show the old decision.
-        const staleLoad = new Subject<ScienceCourseConsentSettings[]>();
-        const freshLoad = new Subject<ScienceCourseConsentSettings[]>();
-        const pendingSave = new Subject<void>();
-        vi.spyOn(scienceSettingsService, 'getConsents')
-            .mockReturnValueOnce(of([activeConsent, undecidedConsent]))
-            .mockReturnValueOnce(staleLoad.asObservable())
-            .mockReturnValueOnce(freshLoad.asObservable());
-        vi.spyOn(scienceSettingsService, 'saveConsentForCourse').mockReturnValue(pendingSave.asObservable());
-        vi.spyOn(scienceSettingsService, 'deleteScienceDataForCourse').mockReturnValue(of(undefined));
+    it('should block consent changes while data deletion is pending', () => {
+        const pendingDelete = new Subject<void>();
+        vi.spyOn(scienceSettingsService, 'deleteScienceDataForCourse').mockReturnValue(pendingDelete.asObservable());
+        const save = vi.spyOn(scienceSettingsService, 'saveConsentForCourse');
         fixture.detectChanges();
 
-        component.toggleConsent(undecidedConsent, true);
         component.deleteData(activeConsent);
         fixture.debugElement.injector.get(TumAetUiConfirmationService).request(undefined)!.accept();
-        pendingSave.next();
-        pendingSave.complete();
+        fixture.detectChanges();
 
-        // The read started before the save answered is dropped, and the list is read again.
-        staleLoad.next([activeConsent, undecidedConsent]);
-        expect(staleLoad.observed).toBe(false);
-        expect(scienceSettingsService.getConsents).toHaveBeenCalledTimes(3);
-        freshLoad.next([activeConsent, { ...undecidedConsent, active: true }]);
-        expect(component.consents()[1].active).toBe(true);
-        expect(component.loading()).toBe(false);
+        expect(component.actionPending()).toBe(true);
+        expect(
+            Array.from(fixture.nativeElement.querySelectorAll('[data-testid="science-consent-toggle"] input') as NodeListOf<HTMLInputElement>).every((toggle) => toggle.disabled),
+        ).toBe(true);
+        component.toggleConsent(undecidedConsent, true);
+        expect(save).not.toHaveBeenCalled();
+
+        pendingDelete.next();
+        pendingDelete.complete();
+        fixture.detectChanges();
+        expect(component.actionPending()).toBe(false);
+        expect(fixture.nativeElement.querySelectorAll('[data-testid="science-consent-toggle"] input')[1].disabled).toBe(false);
     });
 
     it('should ignore a load that answers after the page was destroyed', () => {
@@ -218,9 +213,7 @@ describe('ScienceSettingsComponent', () => {
         expect(scienceSettingsService.saveConsentForCourse).toHaveBeenCalledWith(undecidedConsent.courseId, true);
     });
 
-    it('should lock the switch of a course while its decision is being stored', () => {
-        // Two overlapping saves can reach the server in either order, so a quick on-off could leave the student
-        // contributing while the switch shows off.
+    it('should lock all science actions while a decision is being stored', () => {
         const pendingSave = new Subject<void>();
         vi.spyOn(scienceSettingsService, 'saveConsentForCourse').mockReturnValue(pendingSave);
         fixture.detectChanges();
@@ -229,11 +222,14 @@ describe('ScienceSettingsComponent', () => {
         fixture.detectChanges();
         const toggles = fixture.nativeElement.querySelectorAll('[data-testid="science-consent-toggle"] input');
         expect(toggles[1].disabled).toBe(true);
-        // Another course stays usable.
-        expect(toggles[0].disabled).toBe(false);
+        expect(toggles[0].disabled).toBe(true);
+        expect(query('science-consent-delete-data').disabled).toBe(true);
 
         component.toggleConsent(undecidedConsent, false);
+        component.toggleConsent(activeConsent, false);
+        component.deleteData(activeConsent);
         expect(scienceSettingsService.saveConsentForCourse).toHaveBeenCalledOnce();
+        expect(fixture.debugElement.injector.get(TumAetUiConfirmationService).request(undefined)).toBeUndefined();
 
         // The switch shows the decision the server confirmed, and is unlocked again.
         pendingSave.next();
@@ -241,6 +237,7 @@ describe('ScienceSettingsComponent', () => {
         fixture.detectChanges();
         expect(component.consents()[1].active).toBe(true);
         expect(fixture.nativeElement.querySelectorAll('[data-testid="science-consent-toggle"] input')[1].disabled).toBe(false);
+        expect(query('science-consent-delete-data').disabled).toBe(false);
     });
 
     it('should re-read the stored decision and report the error when the save fails', () => {

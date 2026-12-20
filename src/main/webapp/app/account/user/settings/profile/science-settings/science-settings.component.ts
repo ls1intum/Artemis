@@ -53,8 +53,8 @@ export class ScienceSettingsComponent implements OnInit {
     readonly loading = signal(true);
     readonly loadFailed = signal(false);
     readonly scienceFeatureActive = signal(true);
-    /** The courses whose decision is being stored. Their switch is locked, so two saves can never overtake each other. */
-    readonly savingCourseIds = signal<ReadonlySet<number>>(new Set());
+    /** A consent save or data deletion locks every action until its request finishes. */
+    readonly actionPending = signal(false);
 
     /** Every load goes through here, so only the latest one answers and none answers after the page is gone. */
     private readonly loads = new Subject<boolean>();
@@ -111,22 +111,16 @@ export class ScienceSettingsComponent implements OnInit {
      * @param active  the state the switch moved to
      */
     toggleConsent(consent: ScienceCourseConsentSettings, active: boolean): void {
-        const courseId = consent.courseId;
-        if (this.savingCourseIds().has(courseId)) {
+        if (this.actionPending()) {
             return;
         }
-        this.savingCourseIds.update((courseIds) => new Set(courseIds).add(courseId));
+        const courseId = consent.courseId;
+        this.actionPending.set(true);
         this.applyConsentLocally(courseId, active);
         this.scienceSettingsService
             .saveConsentForCourse(courseId, active)
             .pipe(
-                finalize(() =>
-                    this.savingCourseIds.update((courseIds) => {
-                        const remaining = new Set(courseIds);
-                        remaining.delete(courseId);
-                        return remaining;
-                    }),
-                ),
+                finalize(() => this.actionPending.set(false)),
                 takeUntilDestroyed(this.destroyRef),
             )
             .subscribe({
@@ -153,6 +147,9 @@ export class ScienceSettingsComponent implements OnInit {
     }
 
     deleteData(consent: ScienceCourseConsentSettings): void {
+        if (this.actionPending()) {
+            return;
+        }
         const courseTitle = consent.courseTitle ?? this.translateService.instant('artemisApp.userSettings.scienceSettingsPage.thisCourse');
         this.confirmationService.confirm({
             header: this.translateService.instant('artemisApp.userSettings.scienceSettingsPage.deleteData', { courseTitle }),
@@ -166,9 +163,16 @@ export class ScienceSettingsComponent implements OnInit {
     }
 
     private confirmDeleteData(consent: ScienceCourseConsentSettings, courseTitle: string): void {
+        if (this.actionPending()) {
+            return;
+        }
+        this.actionPending.set(true);
         this.scienceSettingsService
             .deleteScienceDataForCourse(consent.courseId)
-            .pipe(takeUntilDestroyed(this.destroyRef))
+            .pipe(
+                finalize(() => this.actionPending.set(false)),
+                takeUntilDestroyed(this.destroyRef),
+            )
             .subscribe({
                 // The deletion removes interaction events only, so the consent row itself survives; it is reloaded so the
                 // page cannot keep showing state from before the deletion.

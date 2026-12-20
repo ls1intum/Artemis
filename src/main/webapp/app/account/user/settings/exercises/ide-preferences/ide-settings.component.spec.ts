@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { CUSTOM_ELEMENTS_SCHEMA } from '@angular/core';
-import { of, throwError } from 'rxjs';
+import { Subject, of, throwError } from 'rxjs';
 import { ProgrammingLanguage } from 'app/programming/shared/entities/programming-exercise.model';
 import { MockTranslateService } from 'test/helpers/mocks/service/mock-translate.service';
 import { TranslateService } from '@ngx-translate/core';
@@ -20,6 +20,11 @@ describe('IdeSettingsComponent', () => {
     };
 
     beforeEach(async () => {
+        mockIdeSettingsService.loadPredefinedIdes.mockReset().mockReturnValue(of([{ name: 'VS Code', deepLink: 'vscode://vscode.git/clone?url={cloneUrl}' }]));
+        mockIdeSettingsService.loadIdePreferences.mockReset().mockResolvedValue(new Map());
+        mockIdeSettingsService.saveIdePreference.mockReset();
+        mockIdeSettingsService.deleteIdePreference.mockReset();
+
         await TestBed.configureTestingModule({
             providers: [
                 { provide: IdeSettingsService, useValue: mockIdeSettingsService },
@@ -80,6 +85,60 @@ describe('IdeSettingsComponent', () => {
         expect(component.programmingLanguageToIde().get(programmingLanguage)).toEqual(ide);
         expect(component.assignedProgrammingLanguages()).toContain(programmingLanguage);
         expect(component.remainingProgrammingLanguages()).not.toContain(programmingLanguage);
+    });
+
+    it('locks the draft controls and prevents duplicate saves until the request succeeds', () => {
+        const ide = { name: 'VS Code', deepLink: 'vscode://vscode.git/clone?url={cloneUrl}' };
+        const pendingSave = new Subject<typeof ide>();
+        component.PREDEFINED_IDE.set([ide]);
+        component.isLoading.set(false);
+        mockIdeSettingsService.saveIdePreference.mockReturnValue(pendingSave);
+        component.startCreating();
+        component.draftLanguage.set(ProgrammingLanguage.PYTHON);
+        component.draftIdeDeepLink.set(ide.deepLink);
+        fixture.detectChanges();
+
+        const saveButton = fixture.nativeElement.querySelector('[data-testid="save-language-preference-button"]') as HTMLButtonElement;
+        const cancelButton = fixture.nativeElement.querySelector('[data-testid="cancel-language-preference-button"]') as HTMLButtonElement;
+        saveButton.click();
+        fixture.detectChanges();
+
+        expect(saveButton.disabled).toBe(true);
+        expect(cancelButton.disabled).toBe(true);
+        const selects = fixture.nativeElement.querySelectorAll('tumaet-ui-select button[role="combobox"]') as NodeListOf<HTMLButtonElement>;
+        expect(selects).toHaveLength(2);
+        expect(Array.from(selects).every((select) => select.disabled)).toBe(true);
+        cancelButton.click();
+        component.saveDraft();
+        expect(component.isCreating()).toBe(true);
+        expect(mockIdeSettingsService.saveIdePreference).toHaveBeenCalledExactlyOnceWith(ProgrammingLanguage.PYTHON, ide);
+
+        pendingSave.next(ide);
+        pendingSave.complete();
+        expect(component.draftSavePending()).toBe(false);
+        expect(component.assignedProgrammingLanguages()).toContain(ProgrammingLanguage.PYTHON);
+        expect(component.isCreating()).toBe(false);
+    });
+
+    it('unlocks the draft controls for a retry when saving fails', () => {
+        const ide = { name: 'VS Code', deepLink: 'vscode://vscode.git/clone?url={cloneUrl}' };
+        const pendingSave = new Subject<typeof ide>();
+        component.PREDEFINED_IDE.set([ide]);
+        component.isLoading.set(false);
+        mockIdeSettingsService.saveIdePreference.mockReturnValue(pendingSave);
+        component.startCreating();
+        component.draftLanguage.set(ProgrammingLanguage.PYTHON);
+        component.draftIdeDeepLink.set(ide.deepLink);
+        fixture.detectChanges();
+
+        (fixture.nativeElement.querySelector('[data-testid="save-language-preference-button"]') as HTMLButtonElement).click();
+        pendingSave.error(new Error('save failed'));
+        fixture.detectChanges();
+
+        expect(component.draftSavePending()).toBe(false);
+        expect(component.isCreating()).toBe(true);
+        expect((fixture.nativeElement.querySelector('[data-testid="save-language-preference-button"]') as HTMLButtonElement).disabled).toBe(false);
+        expect((fixture.nativeElement.querySelector('[data-testid="cancel-language-preference-button"]') as HTMLButtonElement).disabled).toBe(false);
     });
 
     it('does not allow starting creation and editing at the same time', () => {

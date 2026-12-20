@@ -1,5 +1,5 @@
 import { ChangeDetectionStrategy, Component, OnInit, WritableSignal, computed, inject, signal } from '@angular/core';
-import { firstValueFrom } from 'rxjs';
+import { finalize, firstValueFrom } from 'rxjs';
 import { faSpinner } from '@fortawesome/free-solid-svg-icons/faSpinner';
 import { faPlus } from '@fortawesome/free-solid-svg-icons/faPlus';
 import { faCheck } from '@fortawesome/free-solid-svg-icons/faCheck';
@@ -54,6 +54,7 @@ export class IdeSettingsComponent implements OnInit {
     readonly isCreating = signal(false);
     readonly draftLanguage = signal<ProgrammingLanguage | undefined>(undefined);
     readonly draftIdeDeepLink = signal<string | undefined>(undefined);
+    readonly draftSavePending = signal(false);
     readonly showJetBrainsHelp = computed(() => this.computeShowJetBrainsHelp());
     readonly tableRows = computed(() => this.computeTableRows());
 
@@ -148,16 +149,24 @@ export class IdeSettingsComponent implements OnInit {
     }
 
     saveDraft() {
+        if (this.draftSavePending()) return;
         const language = this.isCreating() ? this.draftLanguage() : this.editingLanguage();
         const ide = this.PREDEFINED_IDE().find((candidate) => candidate.deepLink === this.draftIdeDeepLink());
         if (!language || !ide) return;
-        this.ideSettingsService.saveIdePreference(language, ide).subscribe((savedIde) => {
-            this.programmingLanguageToIde.update((map) => new Map(map.set(language, savedIde)));
-            if (this.isCreating()) {
-                this.assignedProgrammingLanguages.update((languages) => [...languages, language]);
-                this.remainingProgrammingLanguages.update((languages) => languages.filter((candidate) => candidate !== language));
-            }
-            this.cancelEditing();
-        });
+        this.draftSavePending.set(true);
+        this.ideSettingsService
+            .saveIdePreference(language, ide)
+            .pipe(finalize(() => this.draftSavePending.set(false)))
+            .subscribe({
+                next: (savedIde) => {
+                    this.programmingLanguageToIde.update((map) => new Map(map.set(language, savedIde)));
+                    if (this.isCreating()) {
+                        this.assignedProgrammingLanguages.update((languages) => [...languages, language]);
+                        this.remainingProgrammingLanguages.update((languages) => languages.filter((candidate) => candidate !== language));
+                    }
+                    this.cancelEditing();
+                },
+                error: () => undefined,
+            });
     }
 }

@@ -69,6 +69,7 @@
                                                     [placeholder]="'artemisApp.userSettings.idePreferencesPage.chooseLanguage' | artemisTranslate"
                                                     [options]="remainingProgrammingLanguages()"
                                                     [ngModel]="draftLanguage()"
+                                                    [disabled]="draftSavePending()"
                                                     (ngModelChange)="draftLanguage.set($event)"
                                                 />
                                             } @else if (language !== ProgrammingLanguage.EMPTY) {
@@ -85,6 +86,7 @@
                                                     optionLabel="name"
                                                     optionValue="deepLink"
                                                     [ngModel]="draftIdeDeepLink()"
+                                                    [disabled]="draftSavePending()"
                                                     (ngModelChange)="draftIdeDeepLink.set($event)"
                                                 />
                                             } @else if (language !== ProgrammingLanguage.EMPTY) {
@@ -109,12 +111,21 @@
                                                         type="button"
                                                         tumAetUiButton
                                                         size="small"
+                                                        data-testid="save-language-preference-button"
                                                         (click)="saveDraft()"
-                                                        [disabled]="!draftIdeDeepLink() || (language === ProgrammingLanguage.EMPTY && !draftLanguage())"
+                                                        [disabled]="draftSavePending() || !draftIdeDeepLink() || (language === ProgrammingLanguage.EMPTY && !draftLanguage())"
                                                     >
                                                         {{ 'entity.action.save' | artemisTranslate }}
                                                     </button>
-                                                    <button type="button" tumAetUiButton size="small" severity="secondary" (click)="cancelEditing()">
+                                                    <button
+                                                        type="button"
+                                                        tumAetUiButton
+                                                        size="small"
+                                                        severity="secondary"
+                                                        data-testid="cancel-language-preference-button"
+                                                        [disabled]="draftSavePending()"
+                                                        (click)="cancelEditing()"
+                                                    >
                                                         {{ 'entity.action.cancel' | artemisTranslate }}
                                                     </button>
                                                 } @else if (language !== ProgrammingLanguage.EMPTY) {
