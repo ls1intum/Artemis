@@ -1,4 +1,4 @@
-"""Exercise the exam registration migration against populated PostgreSQL and MySQL databases.
+"""Exercise the exam registration and student exam migrations against populated PostgreSQL and MySQL databases.
 
 Run with Docker available: python3 supporting_scripts/liquibase/test_exam_user_unique_migration.py
 Uses the same pinned Liquibase image and JDBC drivers as verify_schema.py.
@@ -73,6 +73,49 @@ class ExamUserUniqueMigrationTest(unittest.TestCase):
                     result = self.sql(database, ROW + "(99, 1, 10, NULL, NULL, NULL, NULL, FALSE, FALSE, FALSE, FALSE, NULL, NULL);", check=False)
                     self.assertNotEqual(result.returncode, 0)
                     self.assertEqual(self.sql(database, "SELECT COUNT(*) FROM exam_user;"), "9")
+
+    def test_real_attempts_are_unique_and_practice_attempts_and_test_runs_can_repeat(self):
+        ensure_drivers()
+        changelog = "20261220200932_changelog.xml"
+        with tempfile.TemporaryDirectory(prefix="student-exam-migration-") as directory:
+            workspace = Path(directory)
+            shutil.copy2(LIQUIBASE_DIR / "changelog" / changelog, workspace / changelog)
+            liquibase = Liquibase(workspace)
+            for offset, name in enumerate(self.databases):
+                engine = ENGINES[name]
+                mode = "TEXT" if name == "postgres" else "ENUM('REAL','PRACTICE','PRACTICE_WITH_SUPERVISED_SESSION')"
+                with self.subTest(database=name), Database(engine, "student-exam-data", 16400 + offset) as database:
+                    self.sql(database, f"""
+                        CREATE TABLE exam (id BIGINT PRIMARY KEY, exam_mode {mode} NOT NULL);
+                        CREATE TABLE student_exam (id BIGINT PRIMARY KEY, exam_id BIGINT NOT NULL, user_id BIGINT, test_run BOOLEAN);
+                        INSERT INTO exam VALUES (1, 'REAL'), (2, 'PRACTICE'), (3, 'PRACTICE_WITH_SUPERVISED_SESSION');
+                        INSERT INTO student_exam VALUES (1, 1, 10, NULL), (2, 1, 10, TRUE), (3, 1, 10, TRUE),
+                            (4, 2, 10, FALSE), (5, 2, 10, FALSE), (6, 3, 10, FALSE), (7, 3, 10, FALSE), (8, 1, 10, FALSE);
+                    """)
+                    # An ambiguous pair must stop the upgrade before even MySQL has committed DDL.
+                    failure = liquibase.command(database, changelog, "update")
+                    self.assertNotEqual(failure.returncode, 0)
+                    self.assertIn("Duplicate real student exams", failure.stdout + failure.stderr)
+                    self.assertNotIn("exam_mode", database.schema().tables["student_exam"]["columns"])
+                    self.assertEqual(database.row_count("student_exam"), 8)
+                    self.sql(database, "DELETE FROM student_exam WHERE id = 8;")
+                    liquibase.apply(database, changelog)
+
+                    self.assertEqual(self.sql(database, """
+                        SELECT COUNT(*) FROM student_exam se JOIN exam e ON e.id = se.exam_id WHERE se.exam_mode = e.exam_mode;
+                    """), "7")
+                    insert = "INSERT INTO student_exam (id, exam_id, user_id, test_run, exam_mode) VALUES "
+                    self.sql(database, insert + """(9, 1, 11, FALSE, 'REAL'), (10, 1, 10, TRUE, 'REAL'),
+                        (11, 2, 10, FALSE, 'PRACTICE'), (12, 3, 10, FALSE, 'PRACTICE_WITH_SUPERVISED_SESSION');""")
+                    for row, constraint in [("(13, 1, 10, FALSE, 'REAL')", "uq_student_exam_real"),
+                                            ("(14, 1, 11, NULL, 'REAL')", "uq_student_exam_real"),
+                                            ("(15, 1, 10, FALSE, 'PRACTICE')", "fk_student_exam_mode")]:
+                        rejected = self.sql(database, insert + row + ";", check=False)
+                        self.assertNotEqual(rejected.returncode, 0)
+                        self.assertIn(constraint, rejected.stderr)
+                    if name == "mysql":
+                        index = database.schema().tables["student_exam"]["constraints"]["uq_student_exam_real"]
+                        self.assertIn("test_run", index["definition"])
 
     def sql(self, database, query, check=True):
         if database.engine.name == "postgres":

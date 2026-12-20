@@ -120,7 +120,7 @@ public interface StudentExamRepository extends ArtemisJpaRepository<StudentExam,
             SELECT DISTINCT se
             FROM StudentExam se
                 LEFT JOIN FETCH se.exercises e
-            WHERE se.testRun = :isTestRun
+            WHERE COALESCE(se.testRun, FALSE) = :isTestRun
                 AND se.exam.id = :examId
                 AND se.user.id = :userId
             """)
@@ -677,8 +677,9 @@ public interface StudentExamRepository extends ArtemisJpaRepository<StudentExam,
     @Query("""
             SELECT DISTINCT se.user.id
             FROM StudentExam se
-            WHERE se.testRun = FALSE
+            WHERE (se.testRun IS NULL OR se.testRun = FALSE)
                 AND se.exam.id = :examId
+                AND se.user.id IS NOT NULL
             """)
     Set<Long> findUserIdsWithStudentExamsForExam(@Param("examId") Long examId);
 

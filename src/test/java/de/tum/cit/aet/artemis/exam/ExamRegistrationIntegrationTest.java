@@ -17,6 +17,7 @@ import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -24,6 +25,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
+import org.springframework.security.concurrent.DelegatingSecurityContextExecutorService;
 import org.springframework.security.test.context.support.WithMockUser;
 
 import de.tum.cit.aet.artemis.account.domain.User;
@@ -148,11 +150,81 @@ class ExamRegistrationIntegrationTest extends AbstractSpringIntegrationLocalCILo
         assertThat(studentExamService.generateIndividualStudentExam(exam, student1).getId()).isEqualTo(first.getId());
         assertThat(studentExamRepository.findByExamId(exam.getId())).hasSize(1);
 
-        exam.setExamMode(ExamMode.PRACTICE);
-        examRepository.save(exam);
-        StudentExam attempt = studentExamService.generateIndividualStudentExam(exam, student1);
-        assertThat(attempt.getId()).isNotEqualTo(first.getId());
-        assertThat(studentExamRepository.findByExamId(exam.getId())).hasSize(2);
+        Exam practice = examUtilService.addTextModelingProgrammingExercisesToExam(practiceExam1, false, false);
+        var previous = studentExamRepository.findByExamIdAndUserId(practice.getId(), student1.getId()).orElseThrow();
+        StudentExam attempt = studentExamService.generateIndividualStudentExam(practice, student1);
+        assertThat(attempt.getId()).isNotEqualTo(previous.getId());
+        assertThat(studentExamRepository.findByExamId(practice.getId())).hasSize(2);
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
+    void concurrentIndividualGenerationReturnsTheSameAttemptAndExercises() throws Exception {
+        Exam exam = examUtilService.addTextModelingProgrammingExercisesToExam(exam1, false, false);
+        var startTogether = new CyclicBarrier(2);
+        Callable<StudentExam> generate = () -> {
+            startTogether.await(10, TimeUnit.SECONDS);
+            return studentExamService.generateIndividualStudentExam(exam, student1);
+        };
+
+        try (ExecutorService executor = new DelegatingSecurityContextExecutorService(Executors.newFixedThreadPool(2))) {
+            var results = executor.invokeAll(List.of(generate, generate), 30, TimeUnit.SECONDS);
+            StudentExam first = results.getFirst().get();
+            StudentExam second = results.getLast().get();
+            assertThat(first.getId()).isEqualTo(second.getId());
+            assertThat(first.getExercises()).hasSize(exam.getNumberOfExercisesInExam()).containsExactlyElementsOf(second.getExercises());
+            assertThat(studentExamRepository.findByExamId(exam.getId())).containsExactly(first);
+        }
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void generationRetriesTheRolledBackBatchWithoutReplacingTheConcurrentAttempt() {
+        Exam exam = examUtilService.addTextModelingProgrammingExercisesToExam(exam1, false, false);
+        exam = examUtilService.registerUsersForExamAndSaveExam(exam, TEST_PREFIX, NUMBER_OF_STUDENTS);
+        // Another request already generated the middle student's exam before this batch could insert it.
+        User second = userUtilService.getUserByLogin(TEST_PREFIX + "student2");
+        StudentExam existing = studentExamService.generateIndividualStudentExam(exam, second);
+        var generated = studentExamService.generateStudentExams(exam);
+
+        assertThat(generated).extracting(se -> se.getUser().getId()).containsExactlyInAnyOrder(student1.getId(), userUtilService.getUserByLogin(TEST_PREFIX + "student3").getId());
+        assertThat(studentExamRepository.findByExamId(exam.getId())).hasSize(NUMBER_OF_STUDENTS).contains(existing);
+        assertThat(studentExamService.generateStudentExams(exam)).isEmpty();
+        assertThat(studentExamRepository.findByExamId(exam.getId())).hasSize(NUMBER_OF_STUDENTS);
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void generationPropagatesAnInvalidExamModeEvenIfTheStudentAlreadyHasAnAttempt() {
+        Exam exam = examUtilService.addActiveExamWithRegisteredUser(course1, student1);
+        Exam withExercises = examUtilService.addTextModelingProgrammingExercisesToExam(exam, false, false);
+        withExercises.setExamMode(ExamMode.PRACTICE);
+
+        assertThatThrownBy(() -> studentExamService.generateStudentExams(withExercises)).isInstanceOf(DataIntegrityViolationException.class)
+                .hasMessageContaining("fk_student_exam_mode");
+        assertThat(studentExamRepository.findByExamId(exam.getId())).singleElement().satisfies(attempt -> assertThat(attempt.getExamMode()).isEqualTo(ExamMode.REAL));
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void legacyNullTestRunCountsAsARealAttemptAndInstructorRunsCanRepeat() {
+        Exam exam = examUtilService.addTextModelingProgrammingExercisesToExam(exam1, false, false);
+        exam = examUtilService.registerUsersForExamAndSaveExam(exam, TEST_PREFIX, 1);
+        var legacy = new StudentExam();
+        legacy.setExam(exam);
+        legacy.setUser(student1);
+        studentExamRepository.save(legacy);
+        for (int i = 0; i < 2; i++) {
+            var testRun = ExamFactory.generateExamTestRun(exam);
+            testRun.setUser(student1);
+            studentExamRepository.save(testRun);
+        }
+        assertThat(studentExamRepository.findAllByExamId_AndTestRunIsTrue(exam.getId())).hasSize(2);
+        assertThat(studentExamService.generateMissingStudentExams(exam)).isEmpty();
+        assertThat(studentExamService.generateIndividualStudentExam(exam, student1)).isEqualTo(legacy);
+        var duplicate = ExamFactory.generateStudentExam(exam);
+        duplicate.setUser(student1);
+        assertThatThrownBy(() -> studentExamRepository.save(duplicate)).isInstanceOf(DataIntegrityViolationException.class).hasMessageContaining("uq_student_exam_real");
     }
 
     @Test
@@ -235,6 +307,7 @@ class ExamRegistrationIntegrationTest extends AbstractSpringIntegrationLocalCILo
         exam.setStartDate(ZonedDateTime.now().plusHours(1));
         exam.setEndDate(ZonedDateTime.now().plusHours(2));
         examRepository.save(exam);
+        studentExamRepository.deleteAll(studentExamRepository.findByExamId(exam.getId()));
         studentExamService.generateStudentExams(exam);
         studentExamService.startExercises(exam.getId()).join();
         studentExamService.invalidateExerciseStartStatus(exam.getId());

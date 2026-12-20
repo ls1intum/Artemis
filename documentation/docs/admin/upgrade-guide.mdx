@@ -2,7 +2,7 @@
 id: upgrade-guide
 title: Upgrade Guide
 sidebar_label: Upgrade Guide
-last_reviewed: 2026-12-18
+last_reviewed: 2026-12-20
 ---
 
 import Callout from "../../src/components/Callout/Callout";
@@ -199,6 +199,25 @@ Restore the backup taken in step 4 of the upgrade procedure if the cause cannot 
 ## Version-Specific Migration Steps
 
 Some releases change behavior in a way that requires a one-time action on existing data. These steps are additional to the upgrade scenarios above.
+
+### Check for Duplicate Student Exams Before Upgrading to 10.10
+
+Artemis now allows only one regular attempt per student in a real exam. Practice exams, including those with a supervised session, and instructor test runs still allow multiple attempts.
+
+Run this query before scheduling the upgrade and again after stopping all instances. The migration stops if the query returns any rows.
+Different attempts may contain different exercises or submissions, so the migration leaves them intact.
+
+```sql
+SELECT se.exam_id, se.user_id, COUNT(*) AS attempts
+FROM student_exam se JOIN exam e ON e.id = se.exam_id
+WHERE e.exam_mode = 'REAL' AND se.test_run IS NOT TRUE AND se.user_id IS NOT NULL
+GROUP BY se.exam_id, se.user_id
+HAVING COUNT(*) > 1;
+```
+
+If you find duplicates, review the attempts, submissions and results with the instructor and resolve each case before upgrading.
+Keep a backup taken immediately before migration. The previous server version cannot populate the new required
+`student_exam.exam_mode` column. To revert to that version, restore the backup as well.
 
 ### 10.10: Git Passwords Are Not Accepted Any More
 

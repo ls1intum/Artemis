@@ -1604,10 +1604,11 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
     @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
     void liveEventHistoryUsesTheSupervisedOrPersonalStart(boolean insideSupervisedSession) throws Exception {
         var start = ZonedDateTime.now().minusHours(2).withNano(0);
-        practiceExam1.setExamMode(ExamMode.PRACTICE_WITH_SUPERVISED_SESSION);
+        practiceExam1 = examUtilService.addPracticeExamWithSupervisedSession(course1);
         practiceExam1.setStartDate(start);
         practiceExam1.setWorkingTime(3600);
         examRepository.save(practiceExam1);
+        studentExamForPracticeExam1 = examUtilService.addStudentExamForPracticeExam(practiceExam1, student1);
         var personalStart = insideSupervisedSession ? start.plusMinutes(10) : start.plusHours(1);
         studentExamForPracticeExam1.setStartedAndStartDate(personalStart);
         studentExamForPracticeExam1.setWorkingTime(5400);

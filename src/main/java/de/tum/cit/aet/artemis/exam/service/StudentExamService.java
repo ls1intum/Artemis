@@ -10,13 +10,14 @@ import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.SortedSet;
+import java.util.TreeSet;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -25,12 +26,14 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 
 import org.hibernate.Hibernate;
+import org.hibernate.exception.ConstraintViolationException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.cache.CacheManager;
 import org.springframework.context.annotation.Conditional;
 import org.springframework.context.annotation.Lazy;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.scheduling.TaskScheduler;
 import org.springframework.stereotype.Service;
 
@@ -877,25 +880,19 @@ public class StudentExamService {
     }
 
     /**
-     * Generates a new individual StudentExam for the specified student and stores it in the database.
-     * Called when a student starts a normal or practice exam.
+     * Returns the existing attempt for a real exam or an active supervised session, or generates one if missing.
+     * Practice outside a supervised session always creates a new attempt.
      *
      * @param exam    the exam to generate the student exam for
      * @param student The student for whom the StudentExam should be created.
-     * @return The generated StudentExam.
+     * @return the saved attempt with its selected exercises
      */
     public StudentExam generateIndividualStudentExam(Exam exam, User student) {
         long start = System.nanoTime();
         Exam examWithExercises = examRepository.findWithExerciseGroupsAndExercisesByIdOrElseThrow(exam.getId());
-        StudentExam studentExam;
         var existing = examWithExercises.isTestOrPractice(ZonedDateTime.now()) ? Optional.<StudentExam>empty()
                 : studentExamRepository.findWithExercisesByUserIdAndExamId(student.getId(), exam.getId(), false);
-        if (existing.isPresent()) {
-            studentExam = existing.get();
-        }
-        else {
-            studentExam = studentExamRepository.createRandomStudentExams(examWithExercises, Set.of(student.getId())).getFirst();
-        }
+        StudentExam studentExam = existing.orElseGet(() -> createIndividualStudentExam(examWithExercises, student.getId()));
         // The bulk paths never read the user back, so creation only writes the foreign key and leaves a stub behind.
         // This one hands its student exam to a caller that returns it to the client, so it gets the real user it
         // already holds. Safe to set here: the save ran in its own transaction, so this entity is detached and no
@@ -910,6 +907,19 @@ public class StudentExamService {
         return studentExam;
     }
 
+    private StudentExam createIndividualStudentExam(Exam exam, long userId) {
+        try {
+            return studentExamRepository.createRandomStudentExams(exam, Set.of(userId)).getFirst();
+        }
+        catch (DataIntegrityViolationException ex) {
+            if (!isDuplicateRealAttempt(ex)) {
+                throw ex;
+            }
+            // The other request chose the exercises. Return that exact attempt after our insert rolled back.
+            return studentExamRepository.findWithExercisesByUserIdAndExamId(userId, exam.getId(), false).orElseThrow(() -> ex);
+        }
+    }
+
     /**
      * Generates the student exams randomly based on the exam configuration and the exercise groups.
      *
@@ -922,23 +932,14 @@ public class StudentExamService {
         // and re-ran a delete that had nothing left to remove. Only the registered students are still missing, and
         // those are read as ids: ExamUser holds an eager association to User, so assembling them from the graph cost
         // one select per student.
-        Set<Long> registeredUserIds = examUserRepository.findUserIdsByExamId(exam.getId());
-
-        // StudentExams are saved in the called method
-        return studentExamRepository.createRandomStudentExams(exam, registeredUserIds);
+        return generateForUsers(exam, new TreeSet<>(examUserRepository.findUserIdsByExamId(exam.getId())));
     }
 
     /**
      * Generates the missing student exams randomly based on the exam configuration and the exercise groups.
      * The difference between all registered users and the users who already have an individual exam is the set of users for which student exams will be created.
-     * <p>
-     * <b>Not serialised against a concurrent generation.</b> The exam-row lock this and the other generation paths used
-     * to take is gone with the transaction that held it, so two simultaneous calls can both read the same user as
-     * missing and both create a student exam for them; there is no unique constraint on {@code (exam_id, user_id)} to
-     * catch it, and a portable one cannot be added because a test run is a second student exam for the same pair. The
-     * same removal also means the exercise groups are no longer re-read under a lock, so a concurrent exercise-group
-     * move can desync the selection. Restoring both means a repository-owned boundary that locks the exam row, which is
-     * recorded as a follow-up rather than reintroduced here.
+     * Concurrent requests may find the same missing student. The unique index arbitrates real attempts, while practice exams allow repeats.
+     * Exercise group changes are still independent of generation.
      *
      * @param exam the exam to generate student exams for
      * @return the list of student exams with their corresponding users
@@ -949,10 +950,40 @@ public class StudentExamService {
 
         // Both sides of this subtraction are only ever compared, so ids are enough. Reading them as users loaded one
         // entity per registered student and one per student who already has an exam.
-        Set<Long> missingUserIds = new HashSet<>(examUserRepository.findUserIdsByExamId(examWithExercises.getId()));
+        var missingUserIds = new TreeSet<>(examUserRepository.findUserIdsByExamId(examWithExercises.getId()));
         missingUserIds.removeAll(studentExamRepository.findUserIdsWithStudentExamsForExam(examWithExercises.getId()));
 
-        // StudentExams are saved in the called method
-        return studentExamRepository.createRandomStudentExams(examWithExercises, missingUserIds);
+        return generateForUsers(examWithExercises, missingUserIds);
+    }
+
+    // Acquire unique keys in the same order even when two registration batches only partially overlap.
+    private List<StudentExam> generateForUsers(Exam exam, SortedSet<Long> pending) {
+        while (!pending.isEmpty()) {
+            try {
+                return studentExamRepository.createRandomStudentExams(exam, pending);
+            }
+            catch (DataIntegrityViolationException ex) {
+                if (!isDuplicateRealAttempt(ex)) {
+                    throw ex;
+                }
+                // saveAll rolled back the entire batch. Retry with fresh entities only when at least one student is now covered.
+                var covered = studentExamRepository.findUserIdsWithStudentExamsForExam(exam.getId());
+                if (!pending.removeAll(covered)) {
+                    throw ex;
+                }
+            }
+        }
+        return List.of();
+    }
+
+    private static boolean isDuplicateRealAttempt(DataIntegrityViolationException ex) {
+        for (Throwable cause = ex; cause != null; cause = cause.getCause()) {
+            if (cause instanceof ConstraintViolationException violation) {
+                String name = violation.getConstraintName();
+                // MySQL may qualify the index with the table name.
+                return name != null && "uq_student_exam_real".equalsIgnoreCase(name.substring(name.lastIndexOf('.') + 1));
+            }
+        }
+        return false;
     }
 }
