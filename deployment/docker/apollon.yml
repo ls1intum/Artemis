@@ -1,0 +1,30 @@
+# Overlay for Compose stacks with a single artemis-app core. The core stays on its
+# existing network and is the only service with access to the private converter.
+services:
+    artemis-app:
+        environment:
+            ARTEMIS_APOLLON_ENABLED: 'true'
+            ARTEMIS_APOLLON_CONVERSIONSERVICEURL: http://apollon:8000
+            ARTEMIS_APOLLON_TOKEN: ${ARTEMIS_APOLLON_TOKEN:-}
+        networks:
+            - apollon-private
+    artemis-app-apollon:
+        image: ghcr.io/ls1intum/artemis-apollon:${ARTEMIS_DOCKER_TAG:-latest}
+        build:
+            context: ../../services/apollon
+        restart: unless-stopped
+        read_only: true
+        cap_drop: [ALL]
+        security_opt: [no-new-privileges:true]
+        cpus: 2
+        mem_limit: 2g
+        pids_limit: 128
+        environment:
+            ARTEMIS_APOLLON_TOKEN: ${ARTEMIS_APOLLON_TOKEN:-}
+        networks:
+            apollon-private:
+                aliases: [apollon]
+
+networks:
+    apollon-private:
+        internal: true

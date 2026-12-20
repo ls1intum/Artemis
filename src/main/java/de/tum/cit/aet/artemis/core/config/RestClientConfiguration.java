@@ -101,28 +101,38 @@ public class RestClientConfiguration {
 
     // ---- Apollon
 
+    private static RestClient apollonClient(RestClient.Builder builder, String token, int readTimeout) {
+        var client = configured(builder, VERY_SHORT_CONNECTION_TIMEOUT, readTimeout);
+        if (!token.isBlank()) {
+            client.defaultHeaders(headers -> headers.setBearerAuth(token));
+        }
+        return client.build();
+    }
+
     /**
-     * The client for the conversion calls to Apollon, without a timeout.
+     * Allow ten seconds in the converter queue, thirty seconds for PDF rendering and a small transport margin.
      *
      * @param restClientBuilder the builder of Spring Boot, which is a new instance for every injection
+     * @param token optional bearer token shared only with the converter
      * @return the client for the Apollon conversion service
      */
     @Bean
     @Conditional(ApollonEnabled.class)
-    public RestClient apollonRestClient(RestClient.Builder restClientBuilder) {
-        return configured(restClientBuilder, 0, 0).build();
+    public RestClient apollonRestClient(RestClient.Builder restClientBuilder, @Value("${artemis.apollon.token:}") String token) {
+        return apollonClient(restClientBuilder, token, 45_000);
     }
 
     /**
-     * The client for the health check of Apollon, which must fail fast because it blocks the actuator health endpoint.
+     * The health check must fail fast because it blocks the actuator health endpoint.
      *
      * @param restClientBuilder the builder of Spring Boot, which is a new instance for every injection
+     * @param token optional bearer token shared only with the converter
      * @return the client with short timeouts for the Apollon health check
      */
     @Bean
     @Conditional(ApollonEnabled.class)
-    public RestClient shortTimeoutApollonRestClient(RestClient.Builder restClientBuilder) {
-        return withShortTimeout(restClientBuilder).build();
+    public RestClient shortTimeoutApollonRestClient(RestClient.Builder restClientBuilder, @Value("${artemis.apollon.token:}") String token) {
+        return apollonClient(restClientBuilder, token, VERY_SHORT_READ_TIMEOUT);
     }
 
     // ---- Hermes

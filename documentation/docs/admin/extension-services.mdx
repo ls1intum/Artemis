@@ -2,7 +2,7 @@
 id: extensions-setup
 title: Setup of Extension Services
 sidebar_label: Extensions Setup
-last_reviewed: 2026-12-15
+last_reviewed: 2026-12-20
 ---
 
 import { CalloutVariant } from '../../src/components/Callout/Callout.types';
@@ -166,27 +166,50 @@ info:
 
 ### Apollon Service
 
-<a href="https://github.com/ls1intum/Apollon_converter">Apollon Converter</a> is needed to convert models from their JSON representation to PDF. Special configuration is required:
+Artemis can export modeling exercise example solutions and modeling submissions in a personal data export as PDFs.
+Run the optional converter on a private network. The image contains Apollon's headless editor and a native
+librsvg/Cairo PDF renderer. It needs no public Apollon site, database or broker at runtime. It processes each model
+in memory and keeps no result cache. If conversion fails, personal data exports include the raw model instead.
 
-#### Enable Apollon
+#### Docker Compose
 
-Set the Apollon module-feature flag in your deployment-specific override (e.g. `application-prod.yml`, or the equivalent file mounted into your container — **not** the source-tree `src/main/resources/config/application-artemis.yml`, which would be ignored by a packaged or containerized deployment):
+For a single `artemis-app` core, add the converter overlay to the same Compose command used to deploy the server.
+For example, from `deployment/docker` with the usual database and nginx settings in your environment, run
+
+```bash
+docker compose -f artemis-prod-postgres.yml -f apollon.yml up -d
+```
+
+The overlay enables the integration, connects only the core and the converter to the internal network and
+publishes no port. The base URL is `http://apollon:8000`. Set `ARTEMIS_DOCKER_TAG` to select the matching
+converter image, or build `artemis-app-apollon` locally. Set `ARTEMIS_APOLLON_TOKEN` to the same nonempty,
+random bearer token on both services to require authentication. Keep the token out of source control.
+
+#### Multiple cores and Kubernetes
+
+Run one or more replicas of `ghcr.io/ls1intum/artemis-apollon` on a private services host. Restrict its HTTP
+listener to the Artemis cores and use encrypted transport between machines, for example WireGuard.
+Configure each core in its deployment override and supply the shared token through the environment.
+Use the base URL without an API suffix.
 
 ```yaml
 artemis:
     apollon:
         enabled: true
+        conversion-service-url: http://apollon:8000
 ```
 
-#### Configure API Endpoints
+In the Artemis Helm chart, set `apollon.enabled=true` and select the image with `apollon.tag`.
+Set `apollon.tokenSecret` to the name of an existing Secret containing the key `token`.
+The chart creates a ClusterIP service and a NetworkPolicy that allows connections from this release's core pods
+and denies converter egress. Use a network plugin that enforces these policies. Restart both workloads after rotating the token.
 
-The Apollon conversion service is running on a dedicated machine and is addressed via HTTP. Add its endpoint to the same active deployment-specific override used above:
+#### Verification
 
-```yaml
-artemis:
-    apollon:
-        conversion-service-url: http://localhost:8080
-```
+Check the Apollon entry under **Administration → Health**. In the management view of a modeling exercise
+with a solution diagram, choose **Export** in the solution section and open the downloaded PDF.
+The converter also supports internal SVG output. Keep all converter routes off the public reverse proxy.
+The [converter guide](https://github.com/ls1intum/Artemis/tree/develop/services/apollon) describes local tests and limits.
 
 ### Hermes Service
 

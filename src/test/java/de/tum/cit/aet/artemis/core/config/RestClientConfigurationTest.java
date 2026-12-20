@@ -26,6 +26,23 @@ class RestClientConfigurationTest {
     private final RestClientConfiguration configuration = new RestClientConfiguration();
 
     @Test
+    void apollonCredentialsAreOptionalAndUsedForBothClients() {
+        checkApollonAuthorization(configuration.apollonRestClient(RestClient.builder(), ""), null);
+        checkApollonAuthorization(configuration.shortTimeoutApollonRestClient(RestClient.builder(), ""), null);
+        checkApollonAuthorization(configuration.apollonRestClient(RestClient.builder(), "private-test-token"), "Bearer private-test-token");
+        checkApollonAuthorization(configuration.shortTimeoutApollonRestClient(RestClient.builder(), "private-test-token"), "Bearer private-test-token");
+    }
+
+    private static void checkApollonAuthorization(RestClient client, String expected) {
+        RestClient.Builder builder = client.mutate();
+        var server = MockRestServiceServer.bindTo(builder).build();
+        server.expect(requestTo("http://apollon:8000/api/converter/status"))
+                .andExpect(request -> assertThat(request.getHeaders().getFirst(HttpHeaders.AUTHORIZATION)).isEqualTo(expected)).andRespond(withSuccess());
+        builder.build().get().uri("http://apollon:8000/api/converter/status").retrieve().toBodilessEntity();
+        server.verify();
+    }
+
+    @Test
     void theClientOfAServiceWithAnInterceptorDoesNotReadXml() {
         var interceptor = new AthenaAuthorizationInterceptor();
         ReflectionTestUtils.setField(interceptor, "secret", "athena-secret");
