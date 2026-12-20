@@ -76,6 +76,7 @@ import de.tum.cit.aet.artemis.exercise.repository.TeamRepository;
 import de.tum.cit.aet.artemis.lti.api.LtiApi;
 import de.tum.cit.aet.artemis.lti.domain.OnlineCourseConfiguration;
 import de.tum.cit.aet.artemis.notification.repository.UserCourseNotificationStatusRepository;
+import de.tum.cit.aet.artemis.notification.repository.UserCourseNotificationStatusRepository.UnseenCount;
 import de.tum.cit.aet.artemis.tutorialgroup.api.TutorialGroupApi;
 import de.tum.cit.aet.artemis.tutorialgroup.domain.TutorialGroupsConfiguration;
 import io.swagger.v3.oas.annotations.Operation;
@@ -287,21 +288,24 @@ public class CourseOverviewResource {
         log.debug("courseService.fetchParticipationsWithSubmissionsAndResultsForCourses done");
 
         // we explicitly add 1 hour here to compensate for potential write extensions. Calculating it exactly is not feasible here
+        var courseIds = courses.stream().map(Course::getId).collect(Collectors.toSet());
         Set<Exam> activeExams;
         if (examRepositoryApi.isPresent()) {
-            activeExams = examRepositoryApi.get().findActiveExams(courses.stream().map(Course::getId).collect(Collectors.toSet()), user.getId(), ZonedDateTime.now(),
-                    ZonedDateTime.now().plusHours(1));
+            activeExams = examRepositoryApi.get().findActiveExams(courseIds, user.getId(), ZonedDateTime.now(), ZonedDateTime.now().plusHours(1));
         }
         else {
             activeExams = Set.of();
         }
+        Map<Long, Long> unseenCounts = courseIds.isEmpty() ? Map.of()
+                : userCourseNotificationStatusRepository.countUnseenByCourse(user.getId(), courseIds).stream().collect(Collectors.toMap(UnseenCount::courseId, UnseenCount::count));
         Set<CourseForDashboardDTO> coursesForDashboard = new HashSet<>();
         for (Course course : courses) {
             // Passing null here for the grading scale is fine. This only leads to presentation scores not being considered which doesn't matter for the dashboard.
             // Not fetching plagiarism cases before the calculation also affects calculation as plagiarism cases are not considered in the scores, but this is fine for the
             // dashboard.
             // We prefer to have better performance for 99.9% of the users without plagiarism cases over accurate scores for the 0.1% of users with plagiarism cases.
-            CourseForDashboardDTO courseForDashboardDTO = courseScoreCalculationService.getScoresAndParticipationResults(course, null, user.getId());
+            CourseForDashboardDTO courseForDashboardDTO = courseScoreCalculationService.getScoresAndParticipationResults(course, null, user.getId(),
+                    unseenCounts.getOrDefault(course.getId(), 0L));
             coursesForDashboard.add(courseForDashboardDTO);
         }
         logDuration(courses, user, timeNanoStart, "courses/for-dashboard (multiple courses)");
