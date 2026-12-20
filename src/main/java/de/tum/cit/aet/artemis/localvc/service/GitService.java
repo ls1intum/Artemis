@@ -94,7 +94,7 @@ public class GitService extends AbstractGitService {
      */
     @Override
     protected URI getGitUri(@NonNull LocalVCRepositoryUri vcsRepositoryUri) {
-        return vcsRepositoryUri.getLocalRepositoryPath(localVCBasePath).toUri();
+        return RepositoryStorage.repositoryPath(vcsRepositoryUri, localVCBasePath).toUri();
     }
 
     /**

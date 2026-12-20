@@ -321,6 +321,31 @@ class RepositoryArchiveTest {
     }
 
     @Test
+    void recoveryDoesNotDiscardAPathClaimedAfterTheInitialCheck() throws Exception {
+        var live = temp.resolve("recovery-race.git");
+        var unverified = interruptArchivingAfterTheRename(live, "refs/heads/pushed");
+        // Another writer took the path during the comparison, before its HEAD was visible.
+        Files.createDirectory(live);
+        var other = Files.createFile(live.resolve("other"));
+
+        assertThatThrownBy(() -> RepositoryArchive.finishArchiving(unverified, live, RepositoryArchive.zipPath(live))).isInstanceOf(IOException.class);
+
+        assertThat(other).exists();
+        assertThat(RepositoryArchive.zipPath(live)).exists();
+        try (var git = Git.open(unverified.toFile())) {
+            assertThat(git.getRepository().exactRef("refs/heads/pushed")).isNotNull();
+        }
+    }
+
+    @Test
+    void deletingARepositoryRejectsAnUnexpectedRegularFile() throws Exception {
+        var file = Files.createFile(temp.resolve("broken.git"));
+
+        assertThatThrownBy(() -> RepositoryArchive.delete(file)).isInstanceOf(IOException.class);
+        assertThat(file).isRegularFile();
+    }
+
+    @Test
     void reopenFinishesAnInterruptedArchivingBeforeItRestoresTheZip() throws Exception {
         var live = temp.resolve("stopped-then-reopened.git");
         var unverified = interruptArchivingAfterTheRename(live, "refs/heads/pushed");

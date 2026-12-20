@@ -11,9 +11,13 @@ import java.nio.channels.FileChannel;
 import java.nio.file.DirectoryStream;
 import java.nio.file.FileSystemException;
 import java.nio.file.Files;
+import java.nio.file.LinkOption;
+import java.nio.file.NoSuchFileException;
+import java.nio.file.NotDirectoryException;
 import java.nio.file.Path;
 import java.text.ParseException;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -152,6 +156,12 @@ public final class RepositoryArchive {
                 extract(zip, staging);
                 publishReopened(staging, live);
             }
+            catch (NoSuchFileException e) {
+                // A concurrent reopen can publish the repository and remove the archive between our existence check and opening it.
+                if (!Files.isRegularFile(live.resolve(HEAD)) || !Files.notExists(zip)) {
+                    throw e;
+                }
+            }
             finally {
                 deleteDirectory(staging);
             }
@@ -204,6 +214,9 @@ public final class RepositoryArchive {
      * @throws IOException if something cannot be deleted
      */
     public static void delete(Path live) throws IOException {
+        if (Files.exists(live, LinkOption.NOFOLLOW_LINKS) && !Files.isDirectory(live, LinkOption.NOFOLLOW_LINKS)) {
+            throw new NotDirectoryException(live.toString());
+        }
         var parent = live.toAbsolutePath().getParent();
         if (Files.isDirectory(parent)) {
             try (var siblings = Files.list(parent)) {
@@ -458,8 +471,8 @@ public final class RepositoryArchive {
             // The repository was reopened while this archiving was finishing, and may have accepted pushes since, so neither copy is replaced by the other
             throw new IOException("The repository " + live + " was reopened before its archiving was finished, its former directory " + unverified + " is kept");
         }
-        // What a running push created at the old place after the rename is not a repository and is in the way
-        discard(live);
+        // Another node may have restored the only copy since the HEAD check. Only publish into a vacant path.
+        // Never move or delete the destination here, even if a concurrent writer has not created HEAD yet.
         if (!TempFileUtilService.publishIfAbsent(unverified, live)) {
             throw new IOException("Cannot put " + live + " back, the repository is in " + unverified);
         }
@@ -471,21 +484,26 @@ public final class RepositoryArchive {
     }
 
     /**
-     * Removes a directory next to a ZIP that is not a repository, so that it is not taken for the repository and the ZIP dropped in its favor. A push that was running
-     * while the repository was archived fails, but first creates the folders for the lock of its ref at the place where the directory was.
+     * A failed push can leave empty ref directories next to a ZIP. Remove only empty directories, never a file:
+     * another node may have published a repository at this path since we checked HEAD.
      */
     private static void discardIfNotARepository(Path live, Path zip) throws IOException {
-        if (Files.exists(live) && Files.exists(zip) && !Files.isRegularFile(live.resolve(HEAD))) {
-            discard(live);
+        if (!Files.isDirectory(live, LinkOption.NOFOLLOW_LINKS) || !Files.isRegularFile(zip) || !Files.notExists(live.resolve(HEAD))) {
+            return;
+        }
+        try (var paths = Files.walk(live)) {
+            for (var path : paths.sorted(Comparator.reverseOrder()).toList()) {
+                if (!Files.notExists(live.resolve(HEAD))) {
+                    return;
+                }
+                if (Files.isDirectory(path, LinkOption.NOFOLLOW_LINKS)) {
+                    Files.deleteIfExists(path);
+                }
+            }
         }
     }
 
-    /** Moves a directory out of the way and deletes it, so that it is gone at once even if deleting it takes time or stops. */
-    private static void discard(Path directory) throws IOException {
-        discard(directory, directory);
-    }
-
-    /** Like {@link #discard(Path)}, but the directory is renamed to a staging directory of the repository {@code named}, so that the nightly job finds what remains. */
+    /** Renames a verified copy to a staging directory before deleting it so that the nightly job can finish an interrupted deletion. */
     private static void discard(Path directory, Path named) throws IOException {
         if (!Files.exists(directory)) {
             return;

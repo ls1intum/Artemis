@@ -40,6 +40,17 @@ class LocalVCServicePathValidationTest {
     }
 
     @Test
+    void repositoryPathRejectsCrossProjectAndNestedRepositoryNamesBeforeExtraction() {
+        var baseUri = URI.create("https://artemis.example.com");
+        for (String slug : new String[] { "../OTHER", "abc/nested" }) {
+            var repository = new LocalVCRepositoryUri(baseUri, "ABC", slug);
+            assertThatThrownBy(() -> RepositoryStorage.repositoryPath(repository, baseDir)).isInstanceOf(LocalVCInternalException.class);
+        }
+        var valid = new LocalVCRepositoryUri(baseUri, "ABC", "abc-exercise");
+        assertThat(RepositoryStorage.repositoryPath(valid, baseDir)).isEqualTo(baseDir.resolve("ABC/abc-exercise.git"));
+    }
+
+    @Test
     void checkIfProjectExists_withProjectKeyEscapingBaseDirectory_throws() {
         assertThatThrownBy(() -> localVCService.checkIfProjectExists("../../../../../../etc", "someName")).isInstanceOf(LocalVCInternalException.class)
                 .hasMessageContaining("outside the local VC base path");

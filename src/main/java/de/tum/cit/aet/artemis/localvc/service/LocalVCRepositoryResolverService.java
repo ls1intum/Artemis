@@ -132,18 +132,6 @@ public class LocalVCRepositoryResolverService {
     }
 
     /**
-     * Whether a path has the form of the path of a repository: the key of a project and the slug of a repository with the suffix {@code .git}. The parts are separated
-     * by {@code /} in a URL and by the separator of the file system in a path of the server, which is {@code \} on Windows.
-     *
-     * @param repositoryPath the path below the base path of the repositories
-     * @return true if the path has two non-empty parts and the second one ends with {@code .git}
-     */
-    static boolean isRepositoryPath(String repositoryPath) {
-        String[] parts = repositoryPath.split("[/\\\\]", -1);
-        return parts.length == 2 && !parts[0].isEmpty() && parts[1].length() > ".git".length() && parts[1].endsWith(".git");
-    }
-
-    /**
      * The directory a repository has when it is live, also if only its archive exists. The path is only valid after {@link #resolveRepository} accepted it.
      *
      * @param repositoryPath the path of the repository, below the base path of the repositories
@@ -164,6 +152,18 @@ public class LocalVCRepositoryResolverService {
         if (actionType == RepositoryActionType.WRITE && RepositoryArchive.isArchived(repositoryUri.getLocalRepositoryPath(localVCBasePath))) {
             throw new LocalVCForbiddenException("The repository is archived and read-only");
         }
+    }
+
+    /**
+     * Whether a path has the form of the path of a repository: the key of a project and the slug of a repository with the suffix {@code .git}. The parts are separated
+     * by {@code /} in a URL and by the separator of the file system in a path of the server, which is {@code \} on Windows.
+     *
+     * @param repositoryPath the path below the base path of the repositories
+     * @return true if the path has two non-empty parts and the second one ends with {@code .git}
+     */
+    static boolean isRepositoryPath(String repositoryPath) {
+        String[] parts = repositoryPath.split("[/\\\\]", -1);
+        return parts.length == 2 && !parts[0].isEmpty() && parts[1].length() > ".git".length() && parts[1].endsWith(".git");
     }
 
     /**

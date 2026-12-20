@@ -97,13 +97,7 @@ public class LocalVCService extends AbstractVersionControlService {
     @Override
     public void deleteRepository(LocalVCRepositoryUri localVCRepositoryUri) {
 
-        // Validate that the resolved repository path is a direct child of its project directory within the local VC base directory before accessing the file system.
-        Path basePath = localVCBasePath.normalize();
-        Path expectedProjectPath = basePath.resolve(localVCRepositoryUri.getProjectKey()).normalize();
-        Path localRepositoryPath = localVCRepositoryUri.getLocalRepositoryPath(localVCBasePath).normalize();
-        if (!localRepositoryPath.startsWith(basePath) || !expectedProjectPath.equals(localRepositoryPath.getParent())) {
-            throw new LocalVCInternalException("Resolved repository path is outside the local VC base path.");
-        }
+        Path localRepositoryPath = RepositoryStorage.repositoryPath(localVCRepositoryUri, localVCBasePath);
 
         try {
             // An archived repository only exists as its ZIP, and an interrupted archiving can have left a directory that holds the repository
