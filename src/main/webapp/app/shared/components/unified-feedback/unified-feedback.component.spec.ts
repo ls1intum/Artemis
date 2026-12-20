@@ -690,7 +690,10 @@ describe('UnifiedFeedbackComponent', () => {
         [2, '0.26', 0.26],
         [2, '0.264', 0.26],
         [0, '2.6', 3],
-        [undefined, '0.26', 0.3],
+        [undefined, '0.26', 0.26],
+        [undefined, '0.42', 0.42],
+        [undefined, '0.5', 0.5],
+        [undefined, '0.12345', 0.12345],
     ])('should round typed credits to the score accuracy %s of the course: %s becomes %s', async (accuracy, typed, expected) => {
         fixture.componentRef.setInput('assessmentLayout', true);
         fixture.componentRef.setInput('editable', true);

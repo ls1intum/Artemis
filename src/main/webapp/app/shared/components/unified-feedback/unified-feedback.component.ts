@@ -37,6 +37,9 @@ import { roundValueSpecifiedByCourseSettings } from 'app/foundation/util/utils';
 /** The most fraction digits that number formatting accepts. */
 const MAX_DISPLAY_FRACTION_DIGITS = 20;
 
+/** The largest number of decimal places that a course keeps for scores. Without a course, such as in the examples of the tutor training, that many digits can be typed. */
+const MAX_SCORE_ACCURACY = 5;
+
 /**
  * The number of fraction digits that a stored credit needs to be shown exactly. They are counted in the shortest representation of the number, so that a value
  * such as 0.1 needs one digit and not the digits of its binary approximation, and a stored credit with more than five digits is not rounded either.
@@ -129,7 +132,7 @@ export class UnifiedFeedbackComponent {
 
     feedbackContent = input<string>('');
     points = input<number>(0);
-    /** Decimal places of the course score accuracy. Typed credits are rounded to it; without it, to one decimal place. */
+    /** Decimal places of the course score accuracy. Typed credits are rounded to it; without it, they stay as typed. */
     scoreAccuracy = input<number | undefined>(undefined);
     type = input<FeedbackType | undefined>(undefined);
     title = input<string | undefined>(undefined);
@@ -352,7 +355,7 @@ export class UnifiedFeedbackComponent {
      * at least the default limit of the points input. A stored credit with more digits, for example after the course accuracy was lowered, stays fully visible.
      */
     protected readonly creditsMaxFractionDigits = computed(() =>
-        Math.max(POINTS_MAX_FRACTION_DIGITS, (this.scoreAccuracy() ?? 1) + 1, fractionDigitsOf(this.feedbackCredits() ?? 0)),
+        Math.max(POINTS_MAX_FRACTION_DIGITS, this.scoreAccuracy() === undefined ? MAX_SCORE_ACCURACY : this.scoreAccuracy()! + 1, fractionDigitsOf(this.feedbackCredits() ?? 0)),
     );
 
     private currentTitlePrefix(): string {
@@ -412,7 +415,7 @@ export class UnifiedFeedbackComponent {
     }
 
     /**
-     * Rounds the typed credits to the score accuracy of the course (without a course: one decimal place) and brings them
+     * Rounds the typed credits to the score accuracy of the course (without a course they stay as typed) and brings them
      * into the bounds when the field is left or Enter is pressed. Any value with that many decimal places is kept,
      * it is not snapped to the half-point step of the arrow keys.
      * The points input shows the rounded value again because {@link feedbackCredits} is bound to it with `[ngModel]`.
@@ -433,8 +436,10 @@ export class UnifiedFeedbackComponent {
         if (value === null || value === undefined || !Number.isFinite(value)) {
             return undefined;
         }
+        // Without a course the credits stay as typed. The examples of the tutor training have none, and a tutor has to be able to enter a stored reference credit exactly.
+        const accuracy = this.scoreAccuracy();
         // Round the magnitude so that halves go away from zero like on the server (-0.25 becomes -0.3), and add 0 so that a tiny negative value is 0, not -0.
-        const rounded = Math.sign(value) * roundValueSpecifiedByCourseSettings(Math.abs(value), { accuracyOfScores: this.scoreAccuracy() }) + 0;
+        const rounded = accuracy === undefined ? value + 0 : Math.sign(value) * roundValueSpecifiedByCourseSettings(Math.abs(value), { accuracyOfScores: accuracy }) + 0;
         return Math.min(this.CREDITS_MAX, Math.max(this.CREDITS_MIN, rounded));
     }
 
