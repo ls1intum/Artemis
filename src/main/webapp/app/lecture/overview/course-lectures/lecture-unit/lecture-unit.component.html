@@ -15,7 +15,7 @@
                 >
                     <fa-icon class="me-3" size="lg" [icon]="icon()" />
                     <span
-                        class="min-w-0 truncate text-sm font-medium leading-tight @md:text-base"
+                        class="relative z-10 min-w-0 truncate text-sm font-medium leading-tight @md:text-base"
                         [attr.title]="lectureUnit().name"
                         [attr.data-testid]="'lecture-unit-' + lectureUnit().id + '-name'"
                         >{{ lectureUnit().name ?? '' }}</span
@@ -23,7 +23,7 @@
                     @if (!isVisibleToStudents()) {
                         <tumaet-ui-tag
                             severity="warn"
-                            class="mx-2"
+                            class="relative z-10 mx-2"
                             tumAetUiTooltip="{{ 'artemisApp.textUnit.notReleasedTooltip' | artemisTranslate }} {{ lectureUnit().releaseDate | artemisDate }}"
                             [value]="'artemisApp.courseOverview.exerciseList.notReleased' | artemisTranslate"
                         />

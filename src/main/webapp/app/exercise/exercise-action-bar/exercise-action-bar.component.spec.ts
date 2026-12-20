@@ -167,6 +167,31 @@ describe('ExerciseActionBarComponent', () => {
             expect(component.hasOverflow()).toBe(false);
         });
 
+        it('reserves only the menu trigger when editors have no inline quiz actions', () => {
+            const reported: number[] = [];
+            component.naturalWidthChange.subscribe((width) => reported.push(width));
+            fixture.componentRef.setInput('items', buildActions(['preview', 'solution']));
+            fixture.detectChanges();
+
+            expect(component.hasOverflow()).toBe(true);
+            expect(reported.at(-1)).toBe(34 + 8);
+
+            component['reservedWidth'].set(25);
+            fixture.detectChanges();
+            expect(reported.at(-1)).toBe(25 + 4 + 34 + 8);
+        });
+
+        it('clears the measured width when the last menu actions disappear', () => {
+            const reported: number[] = [];
+            component.naturalWidthChange.subscribe((width) => reported.push(width));
+            fixture.componentRef.setInput('items', buildActions(['preview', 'solution']));
+            fixture.detectChanges();
+            fixture.componentRef.setInput('items', []);
+            fixture.detectChanges();
+
+            expect(reported).toEqual([34 + 8, 0]);
+        });
+
         it('reports the width that shows every action once all buttons are measured', () => {
             const reported: number[] = [];
             component.naturalWidthChange.subscribe((width) => reported.push(width));
