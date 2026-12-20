@@ -80,6 +80,30 @@ test('rejects a missing stylesheet loader', () => {
     assert.match(result.stdout, /Missing inline script.*stylesheet/);
 });
 
+test('rejects a stylesheet loader that cannot run even when its digest is unchanged', () => {
+    for (const tag of ['<script type="text/plain">', '<script type="application/json">', '<script nomodule>']) {
+        const loader = STYLE_LOADER.replace('<script>', tag);
+        const result = verify('<script src="main-served.js" type="module"></script>', { 'main-served.js': OPTIMIZED }, SOURCE_INDEX + loader);
+
+        assert.equal(result.status, 1, tag);
+        assert.match(result.stdout, /Missing inline script.*stylesheet/);
+    }
+});
+
+test('accepts a JavaScript MIME type with mixed case and surrounding whitespace', () => {
+    const loader = STYLE_LOADER.replace('<script>', '<script type=" Text/JavaScript ">');
+    const result = verify('<script src="main-served.js" type="module"></script>', { 'main-served.js': OPTIMIZED }, SOURCE_INDEX + loader);
+
+    assert.equal(result.status, 0, result.stdout + result.stderr);
+});
+
+test('rejects an index whose only main script is a data block', () => {
+    const result = verify('<script src="main-served.js" type="text/plain"></script>', { 'main-served.js': OPTIMIZED });
+
+    assert.equal(result.status, 1);
+    assert.match(result.stdout, /found 0/);
+});
+
 test('rejects a missing referenced bundle', () => {
     const result = verify('<script src="/main-missing.js" type="module"></script>', { 'main-unused.js': OPTIMIZED });
 

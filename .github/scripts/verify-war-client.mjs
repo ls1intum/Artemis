@@ -18,6 +18,7 @@ import { parse } from 'parse5';
 const STATIC = 'WEB-INF/classes/static/';
 const INDEX = `${STATIC}index.html`;
 const MAIN_SOURCE = /^(?:\/|\.\/)?(main-[a-zA-Z0-9_-]+\.js)(?:[?#].*)?$/;
+const JAVASCRIPT_MIME_TYPE = /^(?:application|text)\/(?:x-)?(?:java|ecma)script$/;
 // An optimized main bundle averages several hundred bytes per line and an unoptimized one about 60, so this separates them with a wide margin.
 export const MIN_AVERAGE_LINE_BYTES = 200;
 
@@ -30,23 +31,31 @@ const REVIEWED_SCRIPTS = new Map([
     ['LMY6wYoFV9I4wWzxaq1N/dTpl4iurQktw706UCHK3vM=', 'Angular stylesheet loader'],
 ]);
 
+/** Match the script types recognized by IndexHtmlInlineScripts. Module-capable browsers also skip classic scripts marked nomodule. */
+function isExecutableScript(node) {
+    const type = node.attrs
+        .find((attribute) => attribute.name === 'type')
+        ?.value.trim()
+        .toLowerCase();
+    if (type === 'module') {
+        return true;
+    }
+    return (!type || JAVASCRIPT_MIME_TYPE.test(type)) && !node.attrs.some((attribute) => attribute.name === 'nomodule');
+}
+
 /** Require each reviewed inline script exactly once and collect the referenced main bundles in the same pass. */
 function verifyScripts(html) {
     const remaining = new Map(REVIEWED_SCRIPTS);
     const bundles = [];
     const visit = (node) => {
-        if (node.tagName === 'script') {
+        if (node.tagName === 'script' && isExecutableScript(node)) {
             const source = node.attrs.find((attribute) => attribute.name === 'src');
-            const type = node.attrs
-                .find((attribute) => attribute.name === 'type')
-                ?.value.trim()
-                .toLowerCase();
             if (source) {
                 const match = MAIN_SOURCE.exec(source.value);
                 if (match) {
                     bundles.push(match[1]);
                 }
-            } else if (type !== 'application/ld+json') {
+            } else {
                 const body = node.childNodes.map((child) => child.value).join('');
                 const digest = createHash('sha256').update(body).digest('base64');
                 if (!remaining.delete(digest)) {
