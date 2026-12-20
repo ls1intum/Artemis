@@ -751,10 +751,7 @@ public interface ResultRepository extends ArtemisJpaRepository<Result, Long> {
      * @return the saved result
      */
     default Result submitResult(Result result, Exercise exercise) {
-        double maxPoints = exercise.getMaxPoints();
-        double bonusPoints = Objects.requireNonNullElse(exercise.getBonusPoints(), 0.0);
-
-        // Exam results and manual results of programming exercises and example submissions are always to rated
+        // Exam results, manual programming results and example submissions are always rated.
         if (exercise.isExamExercise() || exercise instanceof ProgrammingExercise || Boolean.TRUE.equals(result.isExampleResult())) {
             result.setRated(true);
         }
@@ -763,16 +760,26 @@ public interface ResultRepository extends ArtemisJpaRepository<Result, Long> {
         }
 
         result.setCompletionDate(ZonedDateTime.now());
-        // Take bonus points into account to achieve a result score > 100%
-        double calculatedPoints = calculateTotalPoints(result.getFeedbacks());
-        double totalPoints = constrainToRange(calculatedPoints, maxPoints + bonusPoints);
-        // Set score according to maxPoints, to establish results with score > 100%
-        result.setScore(totalPoints, maxPoints, exercise.getCourseViaExerciseGroupOrCourseMember());
+        calculateScoreFromFeedback(result, exercise);
 
         Result savedResult = save(result);
         // Workaround to prevent the assessor or participant turning into a proxy object after saving
         savedResult.setAssessor(result.getAssessor());
         return savedResult;
+    }
+
+    /**
+     * Calculates the score without submitting the result or changing its completion date.
+     *
+     * @param result   the result with its feedback and grading instructions
+     * @param exercise the exercise whose point limits and course rounding apply
+     */
+    default void calculateScoreFromFeedback(Result result, Exercise exercise) {
+        double maxPoints = exercise.getMaxPoints();
+        double bonusPoints = Objects.requireNonNullElse(exercise.getBonusPoints(), 0.0);
+        double totalPoints = constrainToRange(calculateTotalPoints(result.getFeedbacks()), maxPoints + bonusPoints);
+        // Bonus points raise the cap, but only the regular points count towards the denominator.
+        result.setScore(totalPoints, maxPoints, exercise.getCourseViaExerciseGroupOrCourseMember());
     }
 
     /**

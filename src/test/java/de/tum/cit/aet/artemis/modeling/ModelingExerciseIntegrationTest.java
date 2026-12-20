@@ -24,6 +24,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ArgumentsSource;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -699,9 +700,10 @@ class ModelingExerciseIntegrationTest extends AbstractSpringIntegrationLocalCILo
         assertThat(reloaded.getCompetencyLinks().iterator().next().getCompetency().getId()).isEqualTo(targetCompetency.getId());
     }
 
-    @Test
+    @ParameterizedTest
+    @CsvSource({ "5, 20", "8, 12.5" })
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
-    void importModelingExerciseWithExampleSubmissionFromCourseToCourse() throws Exception {
+    void importModelingExerciseWithExampleSubmissionFromCourseToCourse(double targetMaxPoints, double expectedScore) throws Exception {
         var now = ZonedDateTime.now();
         Course course1 = courseUtilService.addEnrolledEmptyCourse(TEST_PREFIX);
         Course course2 = courseUtilService.addEnrolledEmptyCourse(TEST_PREFIX);
@@ -723,6 +725,7 @@ class ModelingExerciseIntegrationTest extends AbstractSpringIntegrationLocalCILo
         modelingExercise.setChannelName("testchannel-" + UUID.randomUUID().toString().substring(0, 8));
 
         modelingExercise.setCourse(course2);
+        modelingExercise.setMaxPoints(targetMaxPoints);
         var importedModelingExerciseDto = request.postWithResponseBody("/api/modeling/modeling-exercises/import?sourceExerciseId=" + modelingExercise.getId(),
                 ImportModelingExerciseDTO.of(modelingExercise), ModelingExerciseResponseDTO.class, HttpStatus.CREATED);
 
@@ -731,7 +734,8 @@ class ModelingExerciseIntegrationTest extends AbstractSpringIntegrationLocalCILo
         var importedResult = importedExample.getSubmission().getLatestResult();
         assertThat(importedExample.getId()).isNotEqualTo(exampleSubmission.getId());
         assertThat(importedResult.getId()).isNotEqualTo(latestResult.getId());
-        assertThat(importedResult.getScore()).isEqualTo(20D);
+        assertThat(importedResult.getExerciseId()).isEqualTo(importedExercise.getId());
+        assertThat(importedResult.getScore()).isEqualTo(expectedScore);
 
         // One point out of five becomes one out of ten only in the source course.
         var source = modelingExerciseTestRepository.findByIdWithExampleSubmissionsAndResultsAndGradingCriteria(modelingExercise.getId()).orElseThrow();
@@ -742,7 +746,7 @@ class ModelingExerciseIntegrationTest extends AbstractSpringIntegrationLocalCILo
         var sourceResult = submissionRepository.findWithEagerResultAndFeedbackAndAssessmentNoteById(submission.getId()).orElseThrow().getLatestResult();
         var copiedResult = submissionRepository.findWithEagerResultAndFeedbackAndAssessmentNoteById(importedExample.getSubmission().getId()).orElseThrow().getLatestResult();
         assertThat(sourceResult.getScore()).isEqualTo(10D);
-        assertThat(copiedResult.getScore()).isEqualTo(20D);
+        assertThat(copiedResult.getScore()).isEqualTo(expectedScore);
         assertThat(copiedResult.getExerciseId()).isEqualTo(importedExercise.getId());
     }
 

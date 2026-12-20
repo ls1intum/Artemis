@@ -137,7 +137,7 @@ public class ModelingExerciseImportService extends ExerciseImportService {
         Set<ExampleSubmission> newExampleSubmissions = new HashSet<>();
         for (ExampleSubmission originalExampleSubmission : sourceExercise.getExampleSubmissions()) {
             ModelingSubmission originalSubmission = (ModelingSubmission) originalExampleSubmission.getSubmission();
-            ModelingSubmission newSubmission = (ModelingSubmission) copySubmission(originalSubmission, newExercise.getId(), gradingInstructionCopyTracker);
+            ModelingSubmission newSubmission = (ModelingSubmission) copySubmission(originalSubmission, newExercise, gradingInstructionCopyTracker);
 
             ExampleSubmission newExampleSubmission = new ExampleSubmission();
             newExampleSubmission.setExercise(newExercise);
@@ -154,11 +154,11 @@ public class ModelingExerciseImportService extends ExerciseImportService {
      * Copies a submission and its latest assessment for use as an example in the target exercise.
      *
      * @param originalSubmission            the submission to copy
-     * @param targetExerciseId              the exercise that owns the copy
+     * @param targetExercise                the exercise that owns the copy
      * @param gradingInstructionCopyTracker mapping from original instruction IDs to instructions in the target exercise
      * @return the copied submission
      */
-    public Submission copySubmission(Submission originalSubmission, long targetExerciseId, Map<Long, GradingInstruction> gradingInstructionCopyTracker) {
+    public Submission copySubmission(Submission originalSubmission, Exercise targetExercise, Map<Long, GradingInstruction> gradingInstructionCopyTracker) {
         ModelingSubmission newSubmission = new ModelingSubmission();
         if (originalSubmission != null) {
             log.debug("Copying the Submission to new ExampleSubmission: {}", newSubmission);
@@ -172,7 +172,7 @@ public class ModelingExerciseImportService extends ExerciseImportService {
             newSubmission = submissionRepository.saveAndFlush(newSubmission);
             Result originalResult = originalSubmission.getLatestResult();
             if (originalResult != null) {
-                newSubmission.addResult(copyExampleResult(originalResult, newSubmission, targetExerciseId, gradingInstructionCopyTracker));
+                newSubmission.addResult(copyExampleResult(originalResult, newSubmission, targetExercise, gradingInstructionCopyTracker));
             }
             newSubmission = submissionRepository.saveAndFlush(newSubmission);
         }

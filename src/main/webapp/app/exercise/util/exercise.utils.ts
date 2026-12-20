@@ -78,7 +78,9 @@ export class SaveExerciseCommand<T extends Exercise> {
 
         let saveObservable: Observable<SaveStep> = of([false, prepareRequestOptions()]);
 
-        const popupRefObs = from(this.popupService.checkExerciseBeforeUpdate(exercise, this.backupExercise, isExamMode));
+        // An import carries the source ID, but only an update can re-evaluate existing results.
+        const previousExercise = this.editType === EditType.UPDATE ? this.backupExercise : undefined;
+        const popupRefObs = from(this.popupService.checkExerciseBeforeUpdate(exercise, previousExercise, isExamMode));
 
         if (this.modalService.hasOpenDialogs()) {
             const confirmedCase = popupRefObs.pipe(mergeMap((ref) => ref.componentInstance.confirmed.pipe(map((): SaveStep => [false, prepareRequestOptions()]))));

@@ -2361,12 +2361,16 @@ class TextExerciseIntegrationTest extends AbstractSpringIntegrationIndependentTe
         participationUtilService.addResultToSubmission(exampleSubmission.getSubmission(), AssessmentType.MANUAL, textExercise.getId());
         var submission = textSubmissionRepository.findByIdWithEagerResultsAndFeedbackAndTextBlocksElseThrow(exampleSubmission.getSubmission().getId());
 
-        Feedback feedback = ParticipationFactory.generateFeedback().getFirst();
+        Feedback feedback = new Feedback().credits(1D);
         feedback.setGradingInstruction(gradingInstruction);
         var latestResult = submission.getLatestResult();
         assertThat(latestResult).isNotNull();
+        latestResult.setExampleResult(true);
+        latestResult.setScore(20D);
         participationUtilService.addFeedbackToResult(feedback, latestResult);
 
+        // The instructor edits the instruction in the import form. Only the copy should receive three points.
+        gradingInstruction.setCredits(3D);
         textExercise.setCourse(course2);
         textExercise.setChannelName("test" + UUID.randomUUID().toString().substring(0, 8));
         var importedTextExercise = request.postWithResponseBody("/api/text/text-exercises/import?sourceExerciseId=" + textExercise.getId(), ImportTextExerciseDTO.of(textExercise),
@@ -2379,10 +2383,13 @@ class TextExerciseIntegrationTest extends AbstractSpringIntegrationIndependentTe
         assertThat(importedResult.getId()).isNotEqualTo(latestResult.getId());
         var importedFeedbacks = importedResult.getFeedbacks();
         assertThat(importedFeedbacks).hasSize(1);
-        GradingInstruction importedFeedbackGradingInstruction = importedFeedbacks.iterator().next().getGradingInstruction();
+        var importedFeedback = importedFeedbacks.iterator().next();
+        assertThat(importedFeedback.getCredits()).isEqualTo(3D);
+        assertThat(importedResult.getScore()).isEqualTo(60D);
+        GradingInstruction importedFeedbackGradingInstruction = importedFeedback.getGradingInstruction();
         assertThat(importedFeedbackGradingInstruction).isNotNull();
 
-        // Copy and original should have the same data but not the same ids.
+        // The copied instruction reflects the import form and has its own ID.
         assertThat(importedFeedbackGradingInstruction.getId()).isNotEqualTo(gradingInstruction.getId());
         assertThat(importedFeedbackGradingInstruction.getFeedback()).isEqualTo(gradingInstruction.getFeedback());
         assertThat(importedFeedbackGradingInstruction.getGradingScale()).isEqualTo(gradingInstruction.getGradingScale());
@@ -2401,7 +2408,9 @@ class TextExerciseIntegrationTest extends AbstractSpringIntegrationIndependentTe
         var copiedSubmission = textSubmissionRepository.findByIdWithEagerResultsAndFeedbackAndTextBlocksElseThrow(importedExampleSubmission.getSubmission().getId());
         assertThat(copiedSubmission.getLatestResult().getFeedbacks()).isEmpty();
         var sourceSubmission = textSubmissionRepository.findByIdWithEagerResultsAndFeedbackAndTextBlocksElseThrow(submission.getId());
+        assertThat(sourceSubmission.getLatestResult().getScore()).isEqualTo(20D);
         assertThat(sourceSubmission.getLatestResult().getFeedbacks()).containsExactly(feedback);
+        assertThat(sourceSubmission.getLatestResult().getFeedbacks().iterator().next().getCredits()).isEqualTo(1D);
     }
 
     @Test

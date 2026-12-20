@@ -248,24 +248,31 @@ public abstract class ExerciseImportService {
      *
      * @param originalResult                The original result to be copied
      * @param newSubmission                 The submission in which we link the result clone
-     * @param targetExerciseId              The exercise that owns the new example submission
+     * @param targetExercise                The exercise that owns the new example submission
      * @param gradingInstructionCopyTracker The mapping from original GradingInstruction Ids to new GradingInstruction instances.
      * @return The cloned result
      */
-    protected Result copyExampleResult(@NonNull Result originalResult, Submission newSubmission, long targetExerciseId,
+    protected Result copyExampleResult(@NonNull Result originalResult, Submission newSubmission, Exercise targetExercise,
             Map<Long, GradingInstruction> gradingInstructionCopyTracker) {
         Result newResult = new Result();
         newResult.setAssessmentType(originalResult.getAssessmentType());
         newResult.setAssessor(originalResult.getAssessor());
         newResult.setCompletionDate(originalResult.getCompletionDate());
         newResult.setExampleResult(true);
-        newResult.setExerciseId(targetExerciseId);
+        newResult.setExerciseId(targetExercise.getId());
         newResult.setRated(true);
-        newResult.setScore(originalResult.getScore());
         newResult.copyProgrammingExerciseCounters(originalResult);
         newResult.setFeedbacks(copyFeedback(originalResult.getFeedbacks(), newResult, gradingInstructionCopyTracker));
         newResult.setSubmission(newSubmission);
 
+        if (originalResult.getExerciseId() == targetExercise.getId()) {
+            // Converting a student submission to an example preserves the existing assessment.
+            newResult.setScore(originalResult.getScore());
+        }
+        else if (originalResult.getScore() != null) {
+            // The import form can change the maximum points, bonus points and grading instructions.
+            resultRepository.calculateScoreFromFeedback(newResult, targetExercise);
+        }
         return resultRepository.save(newResult);
     }
 
@@ -289,6 +296,10 @@ public abstract class ExerciseImportService {
                 GradingInstruction newGradingInstruction = gradingInstructionCopyTracker.get(originalGradingInstruction.getId());
                 if (newGradingInstruction == null) {
                     log.warn("New Grading Instruction is not found for original Grading Instruction with id {}", originalGradingInstruction.getId());
+                }
+                else if (newGradingInstruction.getCredits() != originalGradingInstruction.getCredits()) {
+                    newFeedback.setCredits(newGradingInstruction.getCredits());
+                    newFeedback.setPositiveViaCredits();
                 }
                 newFeedback.setGradingInstruction(newGradingInstruction);
             }
