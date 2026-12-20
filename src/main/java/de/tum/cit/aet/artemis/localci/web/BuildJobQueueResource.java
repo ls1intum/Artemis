@@ -37,7 +37,6 @@ import de.tum.cit.aet.artemis.core.util.SliceUtil;
 import de.tum.cit.aet.artemis.core.util.TimeLogUtil;
 import de.tum.cit.aet.artemis.exercise.repository.ParticipationRepository;
 import de.tum.cit.aet.artemis.exercise.service.ParticipationAuthorizationCheckService;
-import de.tum.cit.aet.artemis.localci.domain.BuildJob;
 import de.tum.cit.aet.artemis.localci.dto.CourseBuildJobDTO;
 import de.tum.cit.aet.artemis.localci.dto.CourseFinishedBuildJobDTO;
 import de.tum.cit.aet.artemis.localci.repository.BuildJobRepository;
@@ -221,9 +220,9 @@ public class BuildJobQueueResource {
         // Filtering by the address of a build agent is a function of the administration pages
         var courseSearch = new FinishedBuildJobPageableSearchDTO(search.buildStatus(), null, search.startDate(), search.endDate(), search.buildDurationLower(),
                 search.buildDurationUpper(), search.pageable());
-        Slice<BuildJob> buildJobPage = localCIBuildJobQueueService.getFilteredFinishedBuildJobs(courseSearch, courseId);
+        var buildJobPage = localCIBuildJobQueueService.getFilteredFinishedBuildJobs(courseSearch, courseId);
         var agents = distributedDataAccessService.getBuildAgentInformation();
-        Slice<CourseFinishedBuildJobDTO> finishedBuildJobDTOs = buildJobPage.map(buildJob -> CourseFinishedBuildJobDTO.of(FinishedBuildJobMapper.of(buildJob), agents));
+        Slice<CourseFinishedBuildJobDTO> finishedBuildJobDTOs = buildJobPage.map(buildJob -> CourseFinishedBuildJobDTO.of(buildJob, agents));
         HttpHeaders headers = SliceUtil.generateSliceHttpHeaders(ServletUriComponentsBuilder.fromCurrentRequest(), buildJobPage);
         return new ResponseEntity<>(finishedBuildJobDTOs.getContent(), headers, HttpStatus.OK);
     }

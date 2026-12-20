@@ -453,14 +453,50 @@ class LocalCIResourceIntegrationTest extends AbstractProgrammingIntegrationLocal
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void finishedCourseJobsIncludeTemplateAndSolutionResultsAndJobsWithoutResults() throws Exception {
+        var template = programmingExercise.getTemplateParticipation();
+        var solution = programmingExercise.getSolutionParticipation();
+        finishedJob1.setResult(participationUtilService.addResultToSubmission(template, programmingExerciseUtilService.createProgrammingSubmission(template, false)));
+        finishedJob3.setCourseId(course.getId());
+        finishedJob3.setResult(participationUtilService.addResultToSubmission(solution, programmingExerciseUtilService.createProgrammingSubmission(solution, false)));
+        finishedJobForLogs.setResult(null);
+        buildJobRepository.saveAll(List.of(finishedJob1, finishedJob3, finishedJobForLogs));
+
+        var params = pageableSearchUtilService.searchMapping(pageableSearchUtilService.configureFinishedJobsSearchDTO(), "pageable");
+        var jobs = assertThatDb(() -> request.getList("/api/localci/courses/" + course.getId() + "/finished-jobs", HttpStatus.OK, CourseFinishedBuildJobDTO.class, params))
+                .hasBeenCalledAtMostTimesExcludingLtiOriginRefresh(3);
+        assertThat(jobs).hasSize(3).filteredOn(job -> job.submissionResult() == null).extracting(CourseFinishedBuildJobDTO::id).containsExactly(finishedJobForLogs.getBuildJobId());
+        var results = jobs.stream().map(CourseFinishedBuildJobDTO::submissionResult).filter(java.util.Objects::nonNull).toList();
+        assertThat(results).extracting(result -> result.participation().type()).containsExactlyInAnyOrder("template", "solution");
+        assertJobDetailsMatch(jobs);
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void testGetFinishedBuildJobsForCourse_returnsJobs() throws Exception {
-        buildJobRepository.save(finishedJob1);
-        buildJobRepository.save(finishedJob2);
+        finishedJob3.setCourseId(course.getId());
+        finishedJob3.setResult(
+                programmingExerciseUtilService.addProgrammingSubmissionWithResult(programmingExercise, ParticipationFactory.generateProgrammingSubmission(true), student2Login));
+        finishedJobForLogs.setResult(programmingExerciseUtilService.addProgrammingSubmissionWithResult(programmingExercise,
+                ParticipationFactory.generateProgrammingSubmission(true), TEST_PREFIX + "instructor1"));
+        buildJobRepository.saveAll(List.of(finishedJob1, finishedJob2, finishedJob3, finishedJobForLogs));
         PageableSearchDTO<String> pageableSearchDTO = pageableSearchUtilService.configureFinishedJobsSearchDTO();
-        var result = request.getList("/api/localci/courses/" + course.getId() + "/finished-jobs", HttpStatus.OK, CourseFinishedBuildJobDTO.class,
-                pageableSearchUtilService.searchMapping(pageableSearchDTO, "pageable"));
-        assertThat(result).hasSize(1);
+        var result = assertThatDb(() -> request.getList("/api/localci/courses/" + course.getId() + "/finished-jobs", HttpStatus.OK, CourseFinishedBuildJobDTO.class,
+                pageableSearchUtilService.searchMapping(pageableSearchDTO, "pageable"))).hasBeenCalledAtMostTimesExcludingLtiOriginRefresh(3);
+        assertThat(result).extracting(CourseFinishedBuildJobDTO::id).containsExactlyInAnyOrder(finishedJob1.getBuildJobId(), finishedJob3.getBuildJobId(),
+                finishedJobForLogs.getBuildJobId());
         assertThat(result.getFirst().id()).isEqualTo(finishedJob1.getBuildJobId());
+        assertThat(result).extracting(job -> job.submissionResult().id()).containsExactlyInAnyOrder(finishedJob1.getResult().getId(), finishedJob3.getResult().getId(),
+                finishedJobForLogs.getResult().getId());
+        assertJobDetailsMatch(result);
+    }
+
+    private void assertJobDetailsMatch(List<CourseFinishedBuildJobDTO> jobs) throws Exception {
+        // Compare every nested field of the projection with the entity-based single-job endpoint, outside the page's query budget.
+        for (var job : jobs) {
+            var detail = request.get("/api/localci/courses/" + course.getId() + "/build-jobs/" + job.id(), HttpStatus.OK, CourseFinishedBuildJobDTO.class);
+            assertThat(job).isEqualTo(detail);
+        }
     }
 
     @Test
