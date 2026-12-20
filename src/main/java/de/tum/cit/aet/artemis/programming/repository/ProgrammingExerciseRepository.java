@@ -337,9 +337,14 @@ public interface ProgrammingExerciseRepository extends DynamicSpecificationRepos
                 r.hasComplaint, r.exampleResult, r.testCaseCount, r.passedTestCaseCount, r.codeIssueCount
             FROM ProgrammingSubmission s
                 LEFT JOIN s.results r
-            WHERE s.participation.id IN :ids
-                AND s.id = (SELECT MAX(s2.id) FROM Submission s2 WHERE s2.participation.id = s.participation.id)
-                AND (r.id IS NULL OR r.id = (SELECT MAX(r2.id) FROM Result r2 WHERE r2.submission.id = s.id))
+                LEFT JOIN s.results newer ON newer.id > r.id
+            WHERE newer.id IS NULL
+                AND s.id IN (
+                    SELECT MAX(submission.id)
+                    FROM Submission submission
+                    WHERE submission.participation.id IN :ids
+                    GROUP BY submission.participation.id
+                )
             """)
     List<LatestSubmission> findLatestSubmissions(@Param("ids") Set<Long> ids);
 

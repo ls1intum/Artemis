@@ -37,7 +37,9 @@ import org.junit.jupiter.api.parallel.Execution;
 import org.junit.jupiter.api.parallel.ExecutionMode;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -457,10 +459,14 @@ class LocalCIResourceIntegrationTest extends AbstractProgrammingIntegrationLocal
         assertThat(result.getFirst().id()).isEqualTo(failedFinishedJob.getBuildJobId());
     }
 
-    @Test
+    @ParameterizedTest
+    @NullSource
+    @EnumSource(value = AssessmentType.class, names = "SEMI_AUTOMATIC")
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
-    void finishedExamJobIncludesTheCourseOfItsExerciseGroup() throws Exception {
+    void finishedExamJobIncludesTheCourseOfItsExerciseGroup(AssessmentType storedType) throws Exception {
         var examExercise = programmingExerciseUtilService.addProgrammingExerciseToExam(examUtilService.addExamWithExerciseGroup(course, true), 0);
+        examExercise.setAssessmentType(storedType);
+        programmingExerciseRepository.save(examExercise);
         finishedJob1.setExerciseId(examExercise.getId());
         finishedJob1.setResult(
                 programmingExerciseUtilService.addProgrammingSubmissionWithResult(examExercise, ParticipationFactory.generateProgrammingSubmission(true), student2Login));
@@ -472,6 +478,7 @@ class LocalCIResourceIntegrationTest extends AbstractProgrammingIntegrationLocal
         assertThat(jobs).singleElement().satisfies(job -> {
             var exercise = job.submissionResult().participation().exercise();
             assertThat(exercise.id()).isEqualTo(examExercise.getId());
+            assertThat(exercise.assessmentType()).isEqualTo(storedType == null ? AssessmentType.AUTOMATIC : storedType);
             assertThat(exercise.course().id()).isEqualTo(course.getId());
             assertThat(exercise.course().accuracyOfScores()).isEqualTo(course.getAccuracyOfScores());
         });

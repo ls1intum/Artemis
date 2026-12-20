@@ -1,5 +1,8 @@
 package de.tum.cit.aet.artemis.localci.service;
 
+import java.util.Objects;
+
+import de.tum.cit.aet.artemis.assessment.domain.AssessmentType;
 import de.tum.cit.aet.artemis.assessment.domain.Result;
 import de.tum.cit.aet.artemis.buildagent.dto.FinishedBuildJobDTO;
 import de.tum.cit.aet.artemis.buildagent.dto.FinishedBuildJobDTO.ResultDTO;
@@ -44,9 +47,11 @@ public final class FinishedBuildJobMapper {
             return of(row.job(), null);
         }
         var course = row.courseId() == null ? null : new CourseDTO(row.courseId(), row.accuracyOfScores());
+        // The scalar projection bypasses ProgrammingExercise.getAssessmentType().
+        var assessmentType = Objects.requireNonNullElse(row.exerciseAssessmentType(), AssessmentType.AUTOMATIC);
         var exercise = row.exerciseId() == null ? null
-                : new ParticipationExerciseDTO(row.exerciseId(), ExerciseType.PROGRAMMING, "programming", row.exerciseAssessmentType(), row.dueDate(), row.assessmentDueDate(),
-                        row.maxPoints(), course);
+                : new ParticipationExerciseDTO(row.exerciseId(), ExerciseType.PROGRAMMING, "programming", assessmentType, row.dueDate(), row.assessmentDueDate(), row.maxPoints(),
+                        course);
         var participation = row.participationId() == null ? null
                 : new ParticipationDTO(row.participationId(), Boolean.TRUE.equals(row.testRun()), row.participationType(), row.state(), null, exercise);
         var submission = row.submissionId() == null ? null

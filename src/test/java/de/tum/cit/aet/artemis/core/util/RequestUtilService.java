@@ -422,10 +422,8 @@ public class RequestUtilService {
 
     public File postWithResponseBodyFile(String path, Object body, HttpStatus expectedStatus) throws Exception {
         String jsonBody = mapper.writeValueAsString(body);
-        MvcResult res = mvc
-                .perform(addRequestPostProcessorIfAvailable(
-                        MockMvcRequestBuilders.post(new URI(path)).contentType(MediaType.APPLICATION_JSON).content(jsonBody).accept(MediaType.APPLICATION_OCTET_STREAM)))
-                .andExpect(status().is(expectedStatus.value())).andReturn();
+        var request = MockMvcRequestBuilders.post(new URI(path)).contentType(MediaType.APPLICATION_JSON).content(jsonBody).accept(MediaType.APPLICATION_OCTET_STREAM);
+        MvcResult res = performMvcRequest(request).andExpect(status().is(expectedStatus.value())).andReturn();
         restoreSecurityContext();
         if (!expectedStatus.is2xxSuccessful()) {
             assertThat(res.getResponse().containsHeader("location")).as("no location header on failed request").isFalse();
@@ -533,9 +531,8 @@ public class RequestUtilService {
         else {
             stringBody = mapper.writeValueAsString(body);
         }
-        MvcResult res = mvc
-                .perform(addRequestPostProcessorIfAvailable(MockMvcRequestBuilders.put(new URI(path)).contentType(MediaType.APPLICATION_JSON).content(stringBody).params(params)))
-                .andExpect(status().is(expectedStatus.value())).andReturn();
+        var request = MockMvcRequestBuilders.put(new URI(path)).contentType(MediaType.APPLICATION_JSON).content(stringBody).params(params);
+        MvcResult res = performMvcRequest(request).andExpect(status().is(expectedStatus.value())).andReturn();
         restoreSecurityContext();
 
         verifyExpectedResponseHeaders(expectedResponseHeaders, res);
