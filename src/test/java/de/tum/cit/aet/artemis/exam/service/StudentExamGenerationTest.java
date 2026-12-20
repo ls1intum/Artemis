@@ -1,5 +1,6 @@
 package de.tum.cit.aet.artemis.exam.service;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -19,9 +20,11 @@ import org.springframework.dao.DataIntegrityViolationException;
 
 import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.exam.domain.Exam;
+import de.tum.cit.aet.artemis.exam.domain.StudentExam;
 import de.tum.cit.aet.artemis.exam.repository.ExamUserRepository;
 import de.tum.cit.aet.artemis.exam.test_repository.ExamTestRepository;
 import de.tum.cit.aet.artemis.exam.test_repository.StudentExamTestRepository;
+import de.tum.cit.aet.artemis.text.domain.TextExercise;
 
 @ExtendWith(MockitoExtension.class)
 class StudentExamGenerationTest {
@@ -50,6 +53,26 @@ class StudentExamGenerationTest {
 
         assertThatThrownBy(() -> studentExamService.generateStudentExams(exam)).isSameAs(failure);
         verify(studentExamRepository).findUserIdsWithStudentExamsForExam(1L);
+    }
+
+    @Test
+    void individualGenerationReloadsTheWinningAttemptAndItsExercisesAfterAConflict() {
+        var exam = new Exam();
+        exam.setId(1L);
+        exam.setStartDate(ZonedDateTime.now());
+        var winner = new StudentExam();
+        winner.setExam(exam);
+        var selected = new TextExercise();
+        winner.addExercise(selected);
+        var failure = new DataIntegrityViolationException("duplicate", new ConstraintViolationException("duplicate", new SQLException(), "uq_student_exam_real"));
+        when(examRepository.findWithExerciseGroupsAndExercisesByIdOrElseThrow(1L)).thenReturn(exam);
+        when(studentExamRepository.findWithExercisesByUserIdAndExamId(2L, 1L, false)).thenReturn(Optional.empty()).thenReturn(Optional.of(winner));
+        when(studentExamRepository.createRandomStudentExams(exam, Set.of(2L))).thenThrow(failure);
+
+        var attempt = studentExamService.generateIndividualStudentExam(exam, new User(2L));
+
+        assertThat(attempt).isSameAs(winner);
+        assertThat(attempt.getExercises()).containsExactly(selected);
     }
 
     @Test

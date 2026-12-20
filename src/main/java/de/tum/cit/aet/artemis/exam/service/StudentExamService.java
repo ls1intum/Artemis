@@ -924,7 +924,7 @@ public class StudentExamService {
      * Generates the student exams randomly based on the exam configuration and the exercise groups.
      *
      * @param exam the exam to generate student exams for
-     * @return the list of student exams with their corresponding users
+     * @return the regular attempts, including those created by concurrent requests
      */
     public List<StudentExam> generateStudentExams(final Exam exam) {
         // The caller has already deleted the existing student exams and invalidated the exercise start status, and
@@ -932,7 +932,14 @@ public class StudentExamService {
         // and re-ran a delete that had nothing left to remove. Only the registered students are still missing, and
         // those are read as ids: ExamUser holds an eager association to User, so assembling them from the graph cost
         // one select per student.
-        return generateForUsers(exam, new TreeSet<>(examUserRepository.findUserIdsByExamId(exam.getId())));
+        var registered = examUserRepository.findUserIdsByExamId(exam.getId());
+        var generated = generateForUsers(exam, new TreeSet<>(registered));
+        // Exam management uses the full response size to warn before regeneration or late registration.
+        // After a conflict our inserts alone can undercount the attempts, even down to zero.
+        if (generated.size() < registered.size()) {
+            return List.copyOf(studentExamRepository.findAllWithoutTestRunsWithExercisesByExamId(exam.getId()));
+        }
+        return generated;
     }
 
     /**

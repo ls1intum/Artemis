@@ -45,6 +45,8 @@ import de.tum.cit.aet.artemis.exercise.domain.participation.StudentParticipation
 
 /**
  * Spring Data JPA repository for the StudentExam entity.
+ * Only an explicit true marks an instructor test run. A legacy null flag denotes a regular attempt,
+ * as in {@link StudentExam#isTestRun()} and the unique index for real exams.
  */
 @Conditional(ExamEnabled.class)
 @Lazy
@@ -164,7 +166,7 @@ public interface StudentExamRepository extends ArtemisJpaRepository<StudentExam,
             SELECT DISTINCT se
             FROM StudentExam se
                 LEFT JOIN FETCH se.exercises e
-            WHERE se.testRun = :isTestRun
+            WHERE COALESCE(se.testRun, FALSE) = :isTestRun
                 AND se.exam.id = :examId
                 AND se.user.id = :userId
             """)
@@ -177,7 +179,7 @@ public interface StudentExamRepository extends ArtemisJpaRepository<StudentExam,
                 LEFT JOIN FETCH e.studentParticipations sp
                 LEFT JOIN FETCH sp.submissions s
             WHERE se.id = :studentExamId
-                AND se.testRun = :isTestRun
+                AND COALESCE(se.testRun, FALSE) = :isTestRun
             """)
     Optional<StudentExam> findWithExercisesParticipationsSubmissionsById(@Param("studentExamId") long studentExamId, @Param("isTestRun") boolean isTestRun);
 
@@ -206,9 +208,10 @@ public interface StudentExamRepository extends ArtemisJpaRepository<StudentExam,
     @Query("""
             SELECT se
             FROM StudentExam se
+                JOIN FETCH se.user
                 LEFT JOIN FETCH se.examSessions
             WHERE se.exam.id = :examId
-                AND se.testRun = FALSE
+                AND se.testRun IS NOT TRUE
             """)
     Set<StudentExam> findByExamIdWithSessions(@Param("examId") long examId);
 
@@ -220,7 +223,7 @@ public interface StudentExamRepository extends ArtemisJpaRepository<StudentExam,
             FROM StudentExam se
                 LEFT JOIN se.examSessions sess
             WHERE se.exam.id = :examId
-                AND se.testRun = FALSE
+                AND se.testRun IS NOT TRUE
                 AND se.user.id IN :userIds
             GROUP BY se.user.id, se.id, se.workingTime, se.started, se.submitted,
                      se.startedDate, se.submissionDate
@@ -246,9 +249,10 @@ public interface StudentExamRepository extends ArtemisJpaRepository<StudentExam,
     @Query("""
             SELECT se
             FROM StudentExam se
+                JOIN FETCH se.user
                 LEFT JOIN FETCH se.exercises e
             WHERE se.exam.id = :examId
-                AND se.testRun = FALSE
+                AND se.testRun IS NOT TRUE
             """)
     Set<StudentExam> findAllWithoutTestRunsWithExercisesByExamId(@Param("examId") long examId);
 
@@ -305,7 +309,7 @@ public interface StudentExamRepository extends ArtemisJpaRepository<StudentExam,
             FROM StudentExam se
             WHERE se.exam.id = :examId
                 AND (se.started = FALSE OR se.started IS NULL)
-                AND se.testRun = FALSE
+                AND se.testRun IS NOT TRUE
             """)
     long countStudentExamsNotStartedByExamIdIgnoreTestRuns(@Param("examId") long examId);
 
@@ -314,7 +318,7 @@ public interface StudentExamRepository extends ArtemisJpaRepository<StudentExam,
             FROM StudentExam se
             WHERE se.exam.id = :examId
                 AND se.started = TRUE
-                AND se.testRun = FALSE
+                AND se.testRun IS NOT TRUE
             """)
     long countStudentExamsStartedByExamIdIgnoreTestRuns(@Param("examId") long examId);
 
@@ -323,7 +327,7 @@ public interface StudentExamRepository extends ArtemisJpaRepository<StudentExam,
             FROM StudentExam se
             WHERE se.exam.id = :examId
                 AND se.submitted = TRUE
-                AND se.testRun = FALSE
+                AND se.testRun IS NOT TRUE
             """)
     long countStudentExamsSubmittedByExamIdIgnoreTestRuns(@Param("examId") long examId);
 
@@ -625,7 +629,7 @@ public interface StudentExamRepository extends ArtemisJpaRepository<StudentExam,
             SELECT COUNT(studentExam) > 0
             FROM StudentExam studentExam
             WHERE studentExam.exam.id = :examId
-                AND studentExam.testRun = FALSE
+                AND studentExam.testRun IS NOT TRUE
                 AND studentExam.startedDate >= :from
                 AND studentExam.startedDate < :to
             """)
@@ -635,7 +639,7 @@ public interface StudentExamRepository extends ArtemisJpaRepository<StudentExam,
             SELECT DISTINCT se
             FROM StudentExam se
                 LEFT JOIN FETCH se.exercises e
-            WHERE se.testRun = FALSE
+            WHERE se.testRun IS NOT TRUE
                 AND e.id = :exerciseId
                 AND se.user.id = :userId
             """)
@@ -644,7 +648,7 @@ public interface StudentExamRepository extends ArtemisJpaRepository<StudentExam,
     @Query("""
             SELECT MAX(se.workingTime)
             FROM StudentExam se
-            WHERE se.testRun = FALSE
+            WHERE se.testRun IS NOT TRUE
                 AND se.exam.id = :examId
             """)
     Optional<Integer> findMaxWorkingTimeByExamId(@Param("examId") Long examId);
@@ -652,19 +656,10 @@ public interface StudentExamRepository extends ArtemisJpaRepository<StudentExam,
     @Query("""
             SELECT DISTINCT se.workingTime
             FROM StudentExam se
-            WHERE se.testRun = FALSE
+            WHERE se.testRun IS NOT TRUE
                 AND se.exam.id = :examId
             """)
     Set<Integer> findAllDistinctWorkingTimesByExamId(@Param("examId") Long examId);
-
-    @Query("""
-            SELECT DISTINCT u
-            FROM StudentExam se
-                LEFT JOIN se.user u
-            WHERE se.testRun = FALSE
-                AND se.exam.id = :examId
-            """)
-    Set<User> findUsersWithStudentExamsForExam(@Param("examId") Long examId);
 
     /**
      * Get the ids of the users who already have a student exam, without loading the users themselves.
@@ -686,10 +681,11 @@ public interface StudentExamRepository extends ArtemisJpaRepository<StudentExam,
     @Query("""
             SELECT DISTINCT se
             FROM StudentExam se
+                JOIN FETCH se.user
                 LEFT JOIN FETCH se.exercises
             WHERE se.exam.id = :examId
                 AND se.submitted = FALSE
-                AND se.testRun = FALSE
+                AND se.testRun IS NOT TRUE
             """)
     Set<StudentExam> findAllUnsubmittedWithExercisesByExamId(@Param("examId") Long examId);
 
@@ -829,7 +825,7 @@ public interface StudentExamRepository extends ArtemisJpaRepository<StudentExam,
     @Transactional // ok because of delete
     @Query("""
             DELETE FROM StudentExam se
-            WHERE se.exam.id = :examId AND se.testRun = FALSE
+            WHERE se.exam.id = :examId AND se.testRun IS NOT TRUE
             """)
     void deleteAllByExamId(@Param("examId") long examId);
 
@@ -974,7 +970,7 @@ public interface StudentExamRepository extends ArtemisJpaRepository<StudentExam,
             SELECT DISTINCT se.exam.id
             FROM StudentExam se
             WHERE se.user.id = :userId
-                AND se.testRun = FALSE
+                AND se.testRun IS NOT TRUE
                 AND se.exam.examMode = de.tum.cit.aet.artemis.exam.domain.ExamMode.REAL
                 AND se.exam.course.id IN :courseIds
             """)
@@ -996,7 +992,7 @@ public interface StudentExamRepository extends ArtemisJpaRepository<StudentExam,
             FROM StudentExam se
                 JOIN se.exercises e
             WHERE se.user.id = :userId
-                AND se.testRun = FALSE
+                AND se.testRun IS NOT TRUE
                 AND se.exam.course.id IN :courseIds
                 AND (
                     se.exam.examMode <> de.tum.cit.aet.artemis.exam.domain.ExamMode.REAL
@@ -1021,7 +1017,7 @@ public interface StudentExamRepository extends ArtemisJpaRepository<StudentExam,
             FROM StudentExam se
                 JOIN se.exercises e
             WHERE se.user.id = :userId
-                AND se.testRun = FALSE
+                AND se.testRun IS NOT TRUE
                 AND se.exam.course.id IN :courseIds
                 AND se.exam.examMode = de.tum.cit.aet.artemis.exam.domain.ExamMode.REAL
                 AND se.exam.examSummaryPublicationDate >= :now

@@ -48,11 +48,13 @@ import de.tum.cit.aet.artemis.exam.dto.ExamRegistrationResultDTO;
 import de.tum.cit.aet.artemis.exam.dto.ExamUserDTO;
 import de.tum.cit.aet.artemis.exam.repository.ExamUserRepository;
 import de.tum.cit.aet.artemis.exam.service.ExamRegistrationService;
+import de.tum.cit.aet.artemis.exam.service.ExamService;
 import de.tum.cit.aet.artemis.exam.service.StudentExamService;
 import de.tum.cit.aet.artemis.exam.test_repository.ExamTestRepository;
 import de.tum.cit.aet.artemis.exam.test_repository.StudentExamTestRepository;
 import de.tum.cit.aet.artemis.exam.util.ExamFactory;
 import de.tum.cit.aet.artemis.exam.util.ExamUtilService;
+import de.tum.cit.aet.artemis.exercise.domain.participation.StudentParticipation;
 import de.tum.cit.aet.artemis.exercise.test_repository.StudentParticipationTestRepository;
 import de.tum.cit.aet.artemis.exercise.util.AsyncDeletionTestUtilService;
 import de.tum.cit.aet.artemis.shared.base.AbstractSpringIntegrationLocalCILocalVCTest;
@@ -83,6 +85,9 @@ class ExamRegistrationIntegrationTest extends AbstractSpringIntegrationLocalCILo
 
     @Autowired
     private StudentExamService studentExamService;
+
+    @Autowired
+    private ExamService examService;
 
     @Autowired
     private StudentParticipationTestRepository studentParticipationRepository;
@@ -187,10 +192,13 @@ class ExamRegistrationIntegrationTest extends AbstractSpringIntegrationLocalCILo
         StudentExam existing = studentExamService.generateIndividualStudentExam(exam, second);
         var generated = studentExamService.generateStudentExams(exam);
 
-        assertThat(generated).extracting(se -> se.getUser().getId()).containsExactlyInAnyOrder(student1.getId(), userUtilService.getUserByLogin(TEST_PREFIX + "student3").getId());
-        assertThat(studentExamRepository.findByExamId(exam.getId())).hasSize(NUMBER_OF_STUDENTS).contains(existing);
-        assertThat(studentExamService.generateStudentExams(exam)).isEmpty();
-        assertThat(studentExamRepository.findByExamId(exam.getId())).hasSize(NUMBER_OF_STUDENTS);
+        // The management client uses the full response size to decide whether to warn before deleting existing attempts.
+        var third = userUtilService.getUserByLogin(TEST_PREFIX + "student3");
+        assertThat(generated).extracting(se -> se.getUser().getId()).containsExactlyInAnyOrder(student1.getId(), second.getId(), third.getId());
+        assertThat(generated).contains(existing);
+        assertThat(studentExamService.generateStudentExams(exam)).containsExactlyInAnyOrderElementsOf(generated);
+        assertThat(studentExamService.generateMissingStudentExams(exam)).isEmpty();
+        assertThat(studentExamRepository.findByExamId(exam.getId())).containsExactlyInAnyOrderElementsOf(generated);
     }
 
     @Test
@@ -225,6 +233,47 @@ class ExamRegistrationIntegrationTest extends AbstractSpringIntegrationLocalCILo
         var duplicate = ExamFactory.generateStudentExam(exam);
         duplicate.setUser(student1);
         assertThatThrownBy(() -> studentExamRepository.save(duplicate)).isInstanceOf(DataIntegrityViolationException.class).hasMessageContaining("uq_student_exam_real");
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void legacyAttemptRetainedByGenerationRemainsVisibleThroughGradingAndUnregistration() {
+        Exam exam = examUtilService.addTextModelingProgrammingExercisesToExam(exam1, false, false);
+        var exercise = exam.getExerciseGroups().getFirst().getExercises().iterator().next();
+        exam = examUtilService.registerUsersForExamAndSaveExam(exam, TEST_PREFIX, 1);
+        var legacy = new StudentExam();
+        legacy.setExam(exam);
+        legacy.setUser(student1);
+        legacy.setSubmitted(false);
+        legacy.setWorkingTime(exam.getWorkingTime());
+        legacy.addExercise(exercise);
+        studentExamRepository.save(legacy);
+        var testRun = ExamFactory.generateExamTestRun(exam);
+        testRun.setUser(student1);
+        studentExamRepository.save(testRun);
+
+        long examId = exam.getId();
+        assertThat(studentExamService.generateMissingStudentExams(exam)).isEmpty();
+        assertThat(examRepository.countGeneratedStudentExamsByExamWithoutTestRuns(examId)).isOne();
+
+        // A legacy row without a student cannot be graded or contribute to a student's session analysis.
+        var unassigned = new StudentExam();
+        unassigned.setExam(exam);
+        unassigned.setSubmitted(false);
+        studentExamRepository.save(unassigned);
+        assertThat(examService.calculateExamScores(examId).studentResults()).extracting(result -> result.userId()).containsExactly(student1.getId());
+        assertThat(studentExamRepository.findAllUnsubmittedWithExercisesByExamId(examId)).containsExactly(legacy);
+        assertThat(studentExamRepository.findByExamIdWithSessions(examId)).containsExactly(legacy);
+        var summaries = studentExamRepository.findSummaryByExamIdAndUserIds(examId, List.of(student1.getId()));
+        assertThat(summaries).extracting(summary -> summary.studentExamId()).containsExactly(legacy.getId());
+
+        var participation = new StudentParticipation();
+        participation.setParticipant(student1);
+        assertThat(studentExamRepository.findStudentExam(exercise, participation)).contains(legacy);
+
+        examRegistrationService.unregisterStudentFromExam(exam, false, student1);
+        assertThat(studentExamRepository.existsById(legacy.getId())).isFalse();
+        assertThat(studentExamRepository.existsById(testRun.getId())).isTrue();
     }
 
     @Test
