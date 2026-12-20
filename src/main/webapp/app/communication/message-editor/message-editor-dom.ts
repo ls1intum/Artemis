@@ -192,6 +192,11 @@ export class MessageEditorDom {
         return undefined;
     }
 
+    /** Whether the range is exactly one atomic item, a link or an attached image, mention or post reference, as the highlight of a selected item shows. */
+    selectsItem(range: Range): boolean {
+        return this.selectedItem(range) !== undefined;
+    }
+
     /** Whether the range is exactly one attached image, mention or post reference, which has no text to format. */
     selectsReference(range: Range): boolean {
         return this.selectedItem(range)?.matches('[data-message-reference]') ?? false;

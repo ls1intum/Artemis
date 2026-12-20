@@ -411,6 +411,10 @@ describe('Message editor editing transactions', () => {
         expect(editor.deleteItem(true)).toBe(true);
         expect(window.getSelection()!.toString()).toBe('Guide');
         expect(root.querySelector('[data-message-selected]')?.tagName).toBe('A');
+        // a selected link is an item whose highlight stays, but it is no reference with a remove button and no text to format apart from its label
+        const selected = window.getSelection()!.getRangeAt(0);
+        expect(editor.selectsItem(selected)).toBe(true);
+        expect(editor.selectsReference(selected)).toBe(false);
         expect(editor.deleteItem(true)).toBe(true);
         expect(root.textContent).toBe('Read next');
         expect(changed).toHaveBeenLastCalledWith('Read next');

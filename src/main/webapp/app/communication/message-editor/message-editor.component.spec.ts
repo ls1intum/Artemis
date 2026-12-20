@@ -1005,6 +1005,25 @@ describe('Formatted message composer', () => {
         expect(document.activeElement).toBe(editable);
     });
 
+    it('keeps a link highlighted that Backspace selected as a whole, when the selection change arrives', () => {
+        fixture.componentRef.setInput('content', 'Read [guide](https://example.org) next');
+        fixture.detectChanges();
+        editable.focus();
+        const paragraph = editable.querySelector('p')!;
+        const caret = document.createRange();
+        caret.setStart(paragraph.lastChild!, 1);
+        caret.collapse(true);
+        window.getSelection()!.removeAllRanges();
+        window.getSelection()!.addRange(caret);
+        editable.dispatchEvent(new KeyboardEvent('keydown', { key: 'Backspace', bubbles: true, cancelable: true }));
+        expect(editable.querySelector('a[data-message-selected]')).not.toBeNull();
+
+        document.dispatchEvent(new Event('selectionchange'));
+        fixture.detectChanges();
+
+        expect(editable.querySelector('a[data-message-selected]')).not.toBeNull();
+    });
+
     it('dismisses an existing link form before a formatting rebuild can detach its target', () => {
         fixture.componentRef.setInput('content', 'Read [guide](https://example.org) next');
         fixture.detectChanges();
