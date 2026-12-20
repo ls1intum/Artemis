@@ -411,6 +411,19 @@ class FileIntegrationTest extends AbstractSpringIntegrationIndependentTest {
     }
 
     /**
+     * A course that never had an icon has no file to serve. That is a missing file, not a server error, whichever filename the client asks for.
+     */
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
+    void testGetCourseIconOfCourseWithoutIconIsNotFound() throws Exception {
+        var course = courseUtilService.addEnrolledEmptyCourse(TEST_PREFIX);
+        assertThat(course.getCourseIcon()).isNull();
+
+        request.get("/api/core/files/courses/" + course.getId() + "/icons/icon.png", HttpStatus.NOT_FOUND, byte[].class);
+        request.get("/api/core/files/course/icons/" + course.getId() + "/icon.png", HttpStatus.NOT_FOUND, byte[].class);
+    }
+
+    /**
      * A client can hold the URL of a profile picture the user has removed since. That is a missing file, not a server error.
      */
     @Test
