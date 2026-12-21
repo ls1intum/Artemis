@@ -327,31 +327,21 @@ public interface ExamRepository extends ArtemisJpaRepository<Exam, Long> {
     Optional<Exam> findWithExamUsersAndExerciseGroupsAndExercisesById(long examId);
 
     @Query("""
-            SELECT e.id, e.title
-            FROM Exam e
-            WHERE EXISTS (
-                SELECT 1
-                FROM QuizExercise quiz
-                WHERE quiz.exerciseGroup.exam = e
-            )
-                AND EXISTS (
-                    SELECT 1
-                    FROM UserCourseRole ucr
-                    WHERE ucr.user.id = :userId
-                        AND ucr.course.id = e.course.id
-                        AND ucr.role = de.tum.cit.aet.artemis.core.domain.CourseRole.INSTRUCTOR
-                )
+            SELECT DISTINCT e.id, e.title
+            FROM QuizExercise quiz
+                JOIN quiz.exerciseGroup eg
+                JOIN eg.exam e
+                JOIN UserCourseRole ucr ON ucr.course.id = e.course.id
+            WHERE ucr.user.id = :userId
+                AND ucr.role = de.tum.cit.aet.artemis.core.domain.CourseRole.INSTRUCTOR
             """)
     List<ExamForQuestionPoolDTO> findQuestionPoolExamsForInstructor(@Param("userId") long userId);
 
     @Query("""
-            SELECT e.id, e.title
-            FROM Exam e
-            WHERE EXISTS (
-                SELECT 1
-                FROM QuizExercise quiz
-                WHERE quiz.exerciseGroup.exam = e
-            )
+            SELECT DISTINCT e.id, e.title
+            FROM QuizExercise quiz
+                JOIN quiz.exerciseGroup eg
+                JOIN eg.exam e
             """)
     List<ExamForQuestionPoolDTO> findAllQuestionPoolExams();
 
