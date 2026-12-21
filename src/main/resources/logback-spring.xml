@@ -26,6 +26,9 @@
     <!-- Mail services report template failures safely; Thymeleaf's duplicate includes the original recipient-bearing cause. -->
     <turboFilter class="de.tum.cit.aet.artemis.core.config.MailTemplateErrorLogFilter" />
 
+    <!-- Keep the persisted order of exam groups, quiz questions and Iris conversations. -->
+    <turboFilter class="de.tum.cit.aet.artemis.core.config.HibernateOrderColumnLogFilter" />
+
     <!-- The FILE and ASYNC appenders are here as examples for a production configuration -->
     <!--
     <include resource="org/springframework/boot/logging/logback/file-appender.xml" />
