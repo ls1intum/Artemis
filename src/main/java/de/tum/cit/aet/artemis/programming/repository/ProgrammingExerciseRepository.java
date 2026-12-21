@@ -32,6 +32,7 @@ import de.tum.cit.aet.artemis.core.exception.EntityNotFoundException;
 import de.tum.cit.aet.artemis.core.repository.base.DynamicSpecificationRepository;
 import de.tum.cit.aet.artemis.core.repository.base.FetchOptions;
 import de.tum.cit.aet.artemis.course.domain.Course;
+import de.tum.cit.aet.artemis.deimos.dto.DeimosExerciseRouteDTO;
 import de.tum.cit.aet.artemis.deimos.dto.DeimosExerciseScopeInfoDTO;
 import de.tum.cit.aet.artemis.exercise.domain.Exercise_;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
@@ -1336,19 +1337,17 @@ public interface ProgrammingExerciseRepository extends DynamicSpecificationRepos
      * Resolve the exercise and owning course metadata for Deimos manual exercise-scope runs.
      * Supports both regular course exercises and exam exercises.
      * <p>
-     * The three course values are taken from the same branch, so they always describe one course: an exam exercise is owned by the course of its exam, and a row that named both
-     * would otherwise pair that course's id with the other course's title and icon.
+     * Both course values are taken from the same branch, so they always describe one course: an exam exercise is owned by the course of its exam, and a row that named both
+     * would otherwise pair that course's id with the other course's title.
      *
      * @param exerciseId the id of the programming exercise
      * @return projection containing exercise and course metadata
      */
     @Query("""
             SELECT new de.tum.cit.aet.artemis.deimos.dto.DeimosExerciseScopeInfoDTO(
-                p.id,
                 p.title,
                 CASE WHEN eg.id IS NOT NULL THEN ec.id ELSE c.id END,
-                CASE WHEN eg.id IS NOT NULL THEN ec.title ELSE c.title END,
-                CASE WHEN eg.id IS NOT NULL THEN ec.courseIcon ELSE c.courseIcon END)
+                CASE WHEN eg.id IS NOT NULL THEN ec.title ELSE c.title END)
             FROM ProgrammingExercise p
                 LEFT JOIN p.course c
                 LEFT JOIN p.exerciseGroup eg
@@ -1357,6 +1356,24 @@ public interface ProgrammingExerciseRepository extends DynamicSpecificationRepos
             WHERE p.id = :exerciseId
             """)
     Optional<DeimosExerciseScopeInfoDTO> findDeimosExerciseScopeInfoById(@Param("exerciseId") long exerciseId);
+
+    /**
+     * Resolve all reported exercises in a single query, excluding exercises deleted or moved out of the course during analysis.
+     *
+     * @param courseId    the course receiving the report
+     * @param exerciseIds the exercise ids with findings
+     * @return route segments for each exercise that still belongs to the course
+     */
+    @Query("""
+            SELECT new de.tum.cit.aet.artemis.deimos.dto.DeimosExerciseRouteDTO(p.id, e.id, eg.id)
+            FROM ProgrammingExercise p
+                LEFT JOIN p.course c
+                LEFT JOIN p.exerciseGroup eg
+                LEFT JOIN eg.exam e
+            WHERE p.id IN :exerciseIds
+                AND (CASE WHEN eg.id IS NOT NULL THEN e.course.id ELSE c.id END) = :courseId
+            """)
+    List<DeimosExerciseRouteDTO> findDeimosExerciseRoutes(@Param("courseId") long courseId, @Param("exerciseIds") Set<Long> exerciseIds);
 
     /**
      * Fetch options for the {@link ProgrammingExercise} entity.
