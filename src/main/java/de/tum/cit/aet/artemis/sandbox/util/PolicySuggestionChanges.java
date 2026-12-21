@@ -47,6 +47,9 @@ public final class PolicySuggestionChanges {
 
     private static final String NEW_POLICY_EXTENSION = ".yaml";
 
+    /** How a problem names a test class, e.g. {@code The test class de.example.SortingTest}. */
+    private static final String TEST_CLASS = "The test class ";
+
     /** The highest number of a new policy file, so that a repository that ignores every name ends the search, see {@link #newPath}. */
     private static final int MAX_NEW_POLICY_NUMBER = 1000;
 
@@ -398,7 +401,7 @@ public final class PolicySuggestionChanges {
             Access base = policy == null || policy.document() == null ? Access.NONE : Access.of(policy.document());
             boolean followedByTestMethods = assignments.testCasesOf(testClass).stream().allMatch(testCase -> Objects.equals(assignments.pathOf(testCase), nestedPolicy));
             if (!followedByTestMethods && !base.plus(need).equals(base)) {
-                problems.add("The test class " + testClass + " has tests in nested classes, e.g. jqwik groups, which use the policy "
+                problems.add(TEST_CLASS + testClass + " has tests in nested classes, e.g. jqwik groups, which use the policy "
                         + (nestedPolicy == null ? "of its class annotation" : nestedPolicy + " of its class annotation")
                         + ", and its test methods use other policies, so that policy cannot be changed here for what its tests need. Change it in the policy editor.");
             }
@@ -581,11 +584,11 @@ public final class PolicySuggestionChanges {
      */
     private static Optional<String> nestedTestsProblem(Assignments assignments, String testClass, @Nullable String nestedPolicy, boolean wholeClass) {
         if (assignments.testCasesOf(testClass).stream().anyMatch(testCase -> !Objects.equals(assignments.pathOf(testCase), nestedPolicy))) {
-            return Optional.of("The test class " + testClass + " has tests in nested classes, e.g. jqwik groups, which use the policy of its class annotation, and its "
+            return Optional.of(TEST_CLASS + testClass + " has tests in nested classes, e.g. jqwik groups, which use the policy of its class annotation, and its "
                     + "test methods use other policies, so that policy would not be kept for the nested tests. Change the class in the policy editor.");
         }
         if (!wholeClass) {
-            return Optional.of("The test class " + testClass + " has tests in nested classes, e.g. jqwik groups, which use the policy of its class annotation, and its "
+            return Optional.of(TEST_CLASS + testClass + " has tests in nested classes, e.g. jqwik groups, which use the policy of its class annotation, and its "
                     + "test methods would end up with different policies, so it cannot be changed without taking that policy from the nested tests. Name the test "
                     + "class as a whole, with what all of its tests need.");
         }
