@@ -285,6 +285,7 @@ jobs:
               - 'supporting_scripts/liquibase/test_spring_ai_session_migration.py'
               - 'src/main/resources/config/liquibase/changelog/20261124081403_changelog.xml'
             migration_exam_user_unique:
+              - 'supporting_scripts/liquibase/review-duplicate-student-exams.mjs'
               - 'supporting_scripts/liquibase/test_exam_user_unique_migration.py'
               - 'src/main/resources/config/liquibase/changelog/20261204145202_changelog.xml'
               - 'src/main/resources/config/liquibase/changelog/20261220200932_changelog.xml'

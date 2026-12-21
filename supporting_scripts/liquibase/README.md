@@ -57,18 +57,22 @@ It uses disposable containers on ports 15900 and 15901. It verifies that every c
 one session, that the messages keep the order of the old sequence and their text, that system and tool rows are left behind and that
 the old table is not touched. The Liquibase workflow runs it on both supported databases.
 
-Run the exam registration and student exam migrations against populated databases with Docker available.
+Run the exam registration and student exam migrations against populated databases with Docker and Node.js available.
 
 ```bash
 python3 test_exam_user_unique_migration.py
+node --test review-duplicate-student-exams.test.mjs
 ```
 
 It uses disposable containers on ports 16400 and 16401. It verifies that, of the duplicate registrations of a student, the one with the
 most attendance data survives (a signed or fully checked one before one with some checks or an actual seat, before one with only a
 photo, before one with a planned seat, and otherwise the oldest), that other students, other exams and registrations without a student are untouched,
 and that a new duplicate is refused. For student exams, it checks that existing duplicates stop the migration before any schema change,
-that each attempt gets the mode of its exam, and that practice attempts and instructor test runs can still repeat. The Liquibase workflow
+that the recovery script refuses ambiguous pairs, that each attempt gets the mode of its exam, and that practice attempts and instructor test runs can still repeat. The Liquibase workflow
 runs it on both supported databases.
+
+For an upgrade blocked by duplicate real attempts, see the [upgrade guide](../../documentation/docs/admin/upgrade-guide.mdx#check-for-duplicate-student-exams-before-upgrading-to-1011).
+Running `node review-duplicate-student-exams.mjs` prints a read-only query. It never connects to a database.
 
 The migration that limits a quiz participation to one open submission has a populated-data regression test as well. The migration is
 PostgreSQL only, so the test is too. It is written in JavaScript and needs Node and Docker:
