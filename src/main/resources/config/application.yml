@@ -188,6 +188,7 @@ artemis:
             final-state-reserved-bytes: 32768 # 32 KiB: held back so the final state is always included
         batch:
             max-participations-per-run: 5000
+            page-size: 200
             max-window-days: 31
 
     weaviate:
