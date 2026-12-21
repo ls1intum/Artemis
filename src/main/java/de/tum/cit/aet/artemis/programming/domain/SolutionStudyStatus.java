@@ -1,6 +1,6 @@
 package de.tum.cit.aet.artemis.programming.domain;
 
-/** Only a running study exercise has a status; every other exercise has none. Exporting the data ends the study. */
+/** Only study exercises have a status: ACTIVE while the study runs, ENDED afterwards, also once its data is deleted. Every other exercise has none. */
 public enum SolutionStudyStatus {
-    ACTIVE
+    ACTIVE, ENDED
 }

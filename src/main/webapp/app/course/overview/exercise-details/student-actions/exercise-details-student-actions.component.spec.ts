@@ -585,17 +585,18 @@ describe('ExerciseDetailsStudentActionsComponent', () => {
     );
 
     it.each([
-        { inStudy: true, isAtLeastTutor: false, disabled: true },
-        { inStudy: false, isAtLeastTutor: false, disabled: false },
-        { inStudy: true, isAtLeastTutor: true, disabled: false },
-    ])('disables the start of an Iris solution study exercise for a student only: %o', async ({ inStudy, isAtLeastTutor, disabled }) => {
+        { status: 'ACTIVE', isAtLeastTutor: false, disabled: true },
+        { status: undefined, isAtLeastTutor: false, disabled: false },
+        { status: 'ENDED', isAtLeastTutor: false, disabled: false },
+        { status: 'ACTIVE', isAtLeastTutor: true, disabled: false },
+    ] as const)('disables the start of a running Iris solution study exercise for a student only: %o', async ({ status, isAtLeastTutor, disabled }) => {
         fixture.componentRef.setInput('courseId', 1);
         fixture.componentRef.setInput('exercise', {
             id: 7,
             type: ExerciseType.PROGRAMMING,
             course: { id: 1 },
             isAtLeastTutor,
-            solutionStudyStatus: inStudy ? 'ACTIVE' : undefined,
+            solutionStudyStatus: status,
             allowOnlineEditor: true,
         } as ProgrammingExercise);
         TestBed.tick();

@@ -11,8 +11,8 @@
             </ng-container>
         </jhi-exercise-detail-header>
         <jhi-hyperion-run-link [exercise]="exercise" />
-        @if (exercise.isAtLeastInstructor && exercise.course) {
-            <jhi-iris-solution-study-end [exerciseId]="exercise.id!" [running]="!!exercise.solutionStudyStatus" />
+        @if (exercise.isAtLeastInstructor && exercise.solutionStudyStatus) {
+            <jhi-iris-solution-study-end [exerciseId]="exercise.id!" [running]="exercise.solutionStudyStatus === 'ACTIVE'" />
         }
         <jhi-exercise-detail-actions>
             <ng-container detailNavigationActions>

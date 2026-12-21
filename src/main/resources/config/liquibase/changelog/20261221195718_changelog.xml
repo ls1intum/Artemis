@@ -3,8 +3,8 @@
                    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
                    xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
 
-    <!-- Whether a programming exercise is part of a running Iris solution study: ACTIVE while the study runs, NULL for every other exercise
-         and once the instructor ended the study. -->
+    <!-- Whether a programming exercise is part of the Iris solution study: ACTIVE while the study runs, ENDED afterwards, also once its data is
+         deleted, and NULL for every other exercise. -->
     <changeSet id="20261221195718-01-add-programming-exercise-solution-study-status" author="vivienxr">
         <addColumn tableName="programming_exercise_details">
             <column name="solution_study_status" type="varchar(16)"/>

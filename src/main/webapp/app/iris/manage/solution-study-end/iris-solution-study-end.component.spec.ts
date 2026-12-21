@@ -4,7 +4,6 @@ import { TranslateService } from '@ngx-translate/core';
 import { TumAetUiConfirmationService } from '@tumaet/ui-angular/confirm-dialog';
 import dayjs from 'dayjs/esm';
 import { of, throwError } from 'rxjs';
-import { ProfileService } from 'app/core/layouts/profiles/shared/profile.service';
 import { AlertService } from 'app/foundation/service/alert.service';
 import { downloadFile } from 'app/foundation/util/download.util';
 import { IrisSolutionStudyService } from 'app/iris/manage/solution-study/iris-solution-study.service';
@@ -33,7 +32,6 @@ describe('IrisSolutionStudyEndComponent', () => {
             imports: [IrisSolutionStudyEndComponent, MockJhiTranslateDirective],
             providers: [
                 { provide: IrisSolutionStudyService, useValue: study },
-                { provide: ProfileService, useValue: { isModuleFeatureActive: () => true } },
                 { provide: TranslateService, useClass: MockTranslateService },
                 { provide: AlertService, useValue: alert },
             ],
@@ -55,10 +53,11 @@ describe('IrisSolutionStudyEndComponent', () => {
 
     beforeEach(() => vi.clearAllMocks());
 
-    it('shows nothing and asks once for an exercise without a study', () => {
+    it('still says that an ended study with deleted data was a study', () => {
         render(false);
         expect(study.hasData).toHaveBeenCalledExactlyOnceWith(7);
-        expect(element('iris-solution-study-end-section')).toBeNull();
+        expect(element('iris-solution-study-deleted')).not.toBeNull();
+        expect(element('iris-solution-study-export')).toBeNull();
     });
 
     it('ends a running study without asking for data, then offers export and deletion', () => {
@@ -85,11 +84,12 @@ describe('IrisSolutionStudyEndComponent', () => {
         expect(element('iris-solution-study-end-section')).not.toBeNull();
     });
 
-    it('deletes the data of an ended study and hides the box', () => {
+    it('deletes the data of an ended study and keeps saying that it was a study', () => {
         render(false, true);
         clickAndConfirm('iris-solution-study-delete');
         expect(study.deleteData).toHaveBeenCalledExactlyOnceWith(7);
-        expect(element('iris-solution-study-end-section')).toBeNull();
+        expect(element('iris-solution-study-delete')).toBeNull();
+        expect(element('iris-solution-study-deleted')).not.toBeNull();
     });
 
     it('keeps the data and reports a failed request', () => {

@@ -74,7 +74,7 @@ export abstract class StudentExerciseActionsDirective {
     readonly uninitializedQuiz = this._uninitializedQuiz.asReadonly();
     /** A student cannot start an exercise of the Iris solution study, a tutor starts it for them after a questionnaire. */
     readonly startedByTutor = computed(
-        () => !this.exercise().isAtLeastTutor && this.exercise().type === ExerciseType.PROGRAMMING && !!this.programmingExercise()?.solutionStudyStatus,
+        () => !this.exercise().isAtLeastTutor && this.exercise().type === ExerciseType.PROGRAMMING && this.programmingExercise()?.solutionStudyStatus === 'ACTIVE',
     );
     readonly quizNotStarted = this._quizNotStarted.asReadonly();
     readonly gradedParticipation = this._gradedParticipation.asReadonly();
@@ -161,7 +161,7 @@ export abstract class StudentExerciseActionsDirective {
     isStartPracticeAvailable(): boolean {
         return (
             !this.examMode() &&
-            !this.programmingExercise()?.solutionStudyStatus &&
+            this.programmingExercise()?.solutionStudyStatus !== 'ACTIVE' &&
             isStartPracticeAvailable(this.exercise(), this._practiceParticipation(), this._gradedParticipation())
         );
     }

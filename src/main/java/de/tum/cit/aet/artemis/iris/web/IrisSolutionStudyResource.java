@@ -26,6 +26,7 @@ import de.tum.cit.aet.artemis.exercise.repository.ExerciseRepository;
 import de.tum.cit.aet.artemis.iris.config.IrisEnabled;
 import de.tum.cit.aet.artemis.iris.service.solutionstudy.IrisSolutionStudyService;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
+import de.tum.cit.aet.artemis.programming.domain.SolutionStudyStatus;
 
 /**
  * The Iris solution study of an exercise: an instructor adds an exercise they create or import, ends the study, exports its data and deletes it.
@@ -71,7 +72,7 @@ public class IrisSolutionStudyResource {
     @EnforceAtLeastInstructorInExercise
     public ResponseEntity<Void> end(@PathVariable long exerciseId) {
         var exercise = programmingExerciseElseThrow(exerciseId);
-        if (exercise.getSolutionStudyStatus() == null) {
+        if (exercise.getSolutionStudyStatus() != SolutionStudyStatus.ACTIVE) {
             throw new BadRequestAlertException("The exercise is not part of the solution study.", ENTITY_NAME, "notAStudyExercise");
         }
         irisSolutionStudyService.end(exercise.getCourseViaExerciseGroupOrCourseMemberElseThrow().getId(), exerciseId);
@@ -107,7 +108,7 @@ public class IrisSolutionStudyResource {
     @DeleteMapping("exercises/{exerciseId}/solution-study")
     @EnforceAtLeastInstructorInExercise
     public ResponseEntity<Void> deleteData(@PathVariable long exerciseId) {
-        if (programmingExerciseElseThrow(exerciseId).getSolutionStudyStatus() != null) {
+        if (programmingExerciseElseThrow(exerciseId).getSolutionStudyStatus() == SolutionStudyStatus.ACTIVE) {
             throw new BadRequestAlertException("End the study before deleting its data.", ENTITY_NAME, "studyStillRunning");
         }
         irisSolutionStudyService.deleteData(exerciseId);

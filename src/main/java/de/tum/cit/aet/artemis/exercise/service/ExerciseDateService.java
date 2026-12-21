@@ -25,6 +25,7 @@ import de.tum.cit.aet.artemis.exercise.domain.participation.StudentParticipation
 import de.tum.cit.aet.artemis.exercise.dto.StudentParticipationSubmitTargetDTO;
 import de.tum.cit.aet.artemis.exercise.repository.ParticipationRepository;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
+import de.tum.cit.aet.artemis.programming.domain.SolutionStudyStatus;
 import de.tum.cit.aet.artemis.programming.dto.GitRepositoryAccessDTO;
 import de.tum.cit.aet.artemis.quiz.domain.QuizExercise;
 
@@ -102,7 +103,7 @@ public class ExerciseDateService {
      * @param exercise the programming exercise being practiced
      */
     public static void checkProgrammingPracticeOpenElseThrow(ProgrammingExercise exercise) {
-        if (exercise.getSolutionStudyStatus() != null) {
+        if (exercise.getSolutionStudyStatus() == SolutionStudyStatus.ACTIVE) {
             throw new AccessForbiddenException("Programming practice is closed during the solution study");
         }
         if (isCourseEnded(exercise.getCourseViaExerciseGroupOrCourseMemberElseThrow().getEndDate())) {

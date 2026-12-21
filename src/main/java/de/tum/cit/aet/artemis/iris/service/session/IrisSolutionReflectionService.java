@@ -30,6 +30,7 @@ import de.tum.cit.aet.artemis.iris.service.settings.IrisSettingsService;
 import de.tum.cit.aet.artemis.iris.service.solutionstudy.IrisSolutionStudyService;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExerciseStudentParticipation;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingSubmission;
+import de.tum.cit.aet.artemis.programming.domain.SolutionStudyStatus;
 
 /** Check for a matching push independently of the legacy build triggers. Failure must not interrupt result handling. */
 @Lazy
@@ -85,7 +86,7 @@ public class IrisSolutionReflectionService {
             return;
         }
         var exercise = participation.getProgrammingExercise();
-        if (exercise == null || exercise.getSolutionStudyStatus() == null) {
+        if (exercise == null || exercise.getSolutionStudyStatus() != SolutionStudyStatus.ACTIVE) {
             return;
         }
         var user = participation.getStudent().orElse(null);

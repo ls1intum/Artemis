@@ -27,7 +27,7 @@ public interface IrisSolutionStudyParticipantRepository extends ArtemisJpaReposi
             SELECT participant.group
             FROM IrisSolutionStudyParticipant participant, ProgrammingExercise study
             WHERE participant.exerciseId = study.id
-                AND study.id = :exerciseId AND study.solutionStudyStatus IS NOT NULL
+                AND study.id = :exerciseId AND study.solutionStudyStatus = de.tum.cit.aet.artemis.programming.domain.SolutionStudyStatus.ACTIVE
                 AND participant.userId = :userId
             """)
     Optional<IrisSolutionGroup> findGroup(@Param("exerciseId") long exerciseId, @Param("userId") long userId);
@@ -75,11 +75,11 @@ public interface IrisSolutionStudyParticipantRepository extends ArtemisJpaReposi
     @Modifying
     @Query("""
             UPDATE ProgrammingExercise e
-            SET e.solutionStudyStatus = NULL
+            SET e.solutionStudyStatus = de.tum.cit.aet.artemis.programming.domain.SolutionStudyStatus.ENDED
             WHERE e.id = :exerciseId
-                AND e.solutionStudyStatus IS NOT NULL
+                AND e.solutionStudyStatus = de.tum.cit.aet.artemis.programming.domain.SolutionStudyStatus.ACTIVE
             """)
-    int clearStatus(@Param("exerciseId") long exerciseId);
+    int markEnded(@Param("exerciseId") long exerciseId);
 
     @Transactional // ok because of delete
     @Modifying

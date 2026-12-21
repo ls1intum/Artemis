@@ -43,6 +43,7 @@ import de.tum.cit.aet.artemis.iris.repository.IrisSessionRepository;
 import de.tum.cit.aet.artemis.iris.service.IrisMessageService;
 import de.tum.cit.aet.artemis.iris.util.IrisChatSessionFactory;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingLanguage;
+import de.tum.cit.aet.artemis.programming.domain.SolutionStudyStatus;
 import de.tum.cit.aet.artemis.programming.util.RepositoryExportTestUtil;
 
 /**
@@ -200,7 +201,7 @@ class IrisSolutionStudyParticipationIntegrationTest extends AbstractIrisChatSess
         request.delete(studyUrl(programmingExercise.getId()), HttpStatus.BAD_REQUEST);
         request.postWithoutResponseBody(studyUrl(programmingExercise.getId()) + "/end", null, HttpStatus.NO_CONTENT);
         // After the end, Iris tutors as usual and nobody can be started for the study, but the groups stay for the export.
-        assertThat(programmingExerciseRepository.findByIdElseThrow(programmingExercise.getId()).getSolutionStudyStatus()).isNull();
+        assertThat(programmingExerciseRepository.findByIdElseThrow(programmingExercise.getId()).getSolutionStudyStatus()).isEqualTo(SolutionStudyStatus.ENDED);
         assertThat(irisSolutionStudyService.groupOf(programmingExercise.getId(), student.getId())).isNull();
         assertThat(IrisSolutionOffer.read(irisMessageRepository.findByIdElseThrow(pending.getId())).orElseThrow().response().via()).isEqualTo(IrisSolutionResponseVia.STUDY_END);
         assertThat(request.get(studyUrl(programmingExercise.getId()), HttpStatus.OK, Boolean.class)).isTrue();
@@ -218,6 +219,9 @@ class IrisSolutionStudyParticipationIntegrationTest extends AbstractIrisChatSess
         assertThat(request.get(studyUrl(programmingExercise.getId()), HttpStatus.OK, Boolean.class)).isFalse();
         request.post(studyUrl(programmingExercise.getId()) + "/export?until=" + Instant.now(), null, HttpStatus.BAD_REQUEST);
         assertThat(irisMessageRepository.findAllBySessionIdOrderBySentAtAscIdAsc(session.getId())).hasSize(3);
+        // The exercise stays marked as a former study exercise, and the end cannot be repeated.
+        assertThat(programmingExerciseRepository.findByIdElseThrow(programmingExercise.getId()).getSolutionStudyStatus()).isEqualTo(SolutionStudyStatus.ENDED);
+        request.post(studyUrl(programmingExercise.getId()) + "/end", null, HttpStatus.BAD_REQUEST);
 
         // After the end, a student who was not started for the study starts the exercise like any other.
         userUtilService.changeUser(TEST_PREFIX + "student3");

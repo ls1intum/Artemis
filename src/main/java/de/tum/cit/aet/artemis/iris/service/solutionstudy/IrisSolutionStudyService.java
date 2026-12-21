@@ -128,7 +128,7 @@ public class IrisSolutionStudyService {
 
     /** Ends the study: Iris tutors as usual and every student can start the exercise; the groups stay for the export until they are deleted. */
     public void end(long courseId, long exerciseId) {
-        if (participantRepository.clearStatus(exerciseId) == 0) {
+        if (participantRepository.markEnded(exerciseId) == 0) {
             // A concurrent or repeated end found the study ended already.
             return;
         }

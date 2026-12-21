@@ -63,6 +63,7 @@ import de.tum.cit.aet.artemis.lecture.config.LectureApiNotPresentException;
 import de.tum.cit.aet.artemis.lecture.domain.AttachmentVideoUnit;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingSubmission;
+import de.tum.cit.aet.artemis.programming.domain.SolutionStudyStatus;
 import de.tum.cit.aet.artemis.programming.repository.ProgrammingExerciseRepository;
 import de.tum.cit.aet.artemis.programming.repository.ProgrammingExerciseStudentParticipationRepository;
 import de.tum.cit.aet.artemis.programming.repository.ProgrammingSubmissionRepository;
@@ -189,7 +190,7 @@ public class IrisChatPipelineExecutionService {
             if (exercise.isExamExercise()) {
                 throw new ConflictException("Iris is not supported for exam exercises", "Iris", "irisExamExercise");
             }
-            if (exercise instanceof ProgrammingExercise programming && programming.getSolutionStudyStatus() != null) {
+            if (exercise instanceof ProgrammingExercise programming && programming.getSolutionStudyStatus() == SolutionStudyStatus.ACTIVE) {
                 group = irisSolutionStudyService.groupOf(chatSession);
             }
         }

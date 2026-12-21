@@ -9,6 +9,7 @@
                 "teamExercise": "Nur Einzelaufgaben können Teil der Studie sein, weil Gruppen und Start pro Person gelten.",
                 "runningHint": "Die Studie läuft. Beende sie erst, wenn alle fertig sind: Danach antwortet Iris allen wie gewohnt und alle können die Aufgabe selbst starten. Die Gruppenzuordnungen bleiben für den Export erhalten.",
                 "endedHint": "Die Studie ist beendet. Die Gruppenzuordnungen bleiben erhalten, bis du sie löschst. Exportiere die Daten vorher.",
+                "deletedHint": "Diese Aufgabe war Teil der Lösungsstudie. Die Studie ist beendet und ihre Daten sind gelöscht; die Aufgabe ist eine ganz normale Aufgabe.",
                 "until": "Chatverlauf bis einschließlich (Ortszeit)",
                 "end": "Studie beenden",
                 "endConfirm": "Du beendest die Studie für alle: Iris antwortet wieder wie gewohnt und alle können die Aufgabe selbst starten. Das lässt sich nicht rückgängig machen. Die Gruppenzuordnungen bleiben für den Export erhalten.",

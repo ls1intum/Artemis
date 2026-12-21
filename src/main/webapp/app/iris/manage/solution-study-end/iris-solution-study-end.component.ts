@@ -5,8 +5,6 @@ import { TumAetUiConfirmDialogComponent, TumAetUiConfirmationService } from '@tu
 import { TumAetUiDatePickerComponent } from '@tumaet/ui-angular/date-picker';
 import dayjs from 'dayjs/esm';
 import { Observable } from 'rxjs';
-import { MODULE_FEATURE_IRIS } from 'app/app.constants';
-import { ProfileService } from 'app/core/layouts/profiles/shared/profile.service';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
 import { AlertService } from 'app/foundation/service/alert.service';
 import { downloadFile } from 'app/foundation/util/download.util';
@@ -14,29 +12,31 @@ import { IrisSolutionStudyService } from 'app/iris/manage/solution-study/iris-so
 
 /**
  * The solution study of an exercise on its detail page: end it, export its data as often as needed, and delete the data.
- * Ending makes the exercise ordinary again; the groups stay for the export until they are deleted.
+ * Ending makes the exercise ordinary again; the groups stay for the export until they are deleted, and the box keeps saying that it was a study.
  */
 @Component({
     selector: 'jhi-iris-solution-study-end',
     template: `
-        @if (active() || hasData()) {
-            <section class="mb-8 rounded-md border border-(--border-color) p-6" data-testid="iris-solution-study-end-section">
-                <h3 jhiTranslate="artemisApp.iris.solutionStudySetting.title"></h3>
-                @if (active()) {
-                    <p jhiTranslate="artemisApp.iris.solutionStudySetting.runningHint"></p>
-                    <button
-                        type="button"
-                        tumAetUiButton
-                        severity="danger"
-                        class="mb-6"
-                        data-testid="iris-solution-study-end"
-                        [disabled]="busy()"
-                        (click)="confirmEnd()"
-                        jhiTranslate="artemisApp.iris.solutionStudySetting.end"
-                    ></button>
-                } @else {
-                    <p jhiTranslate="artemisApp.iris.solutionStudySetting.endedHint"></p>
-                }
+        <section class="mb-8 rounded-md border border-(--border-color) p-6" data-testid="iris-solution-study-end-section">
+            <h3 jhiTranslate="artemisApp.iris.solutionStudySetting.title"></h3>
+            @if (active()) {
+                <p jhiTranslate="artemisApp.iris.solutionStudySetting.runningHint"></p>
+                <button
+                    type="button"
+                    tumAetUiButton
+                    severity="danger"
+                    class="mb-6"
+                    data-testid="iris-solution-study-end"
+                    [disabled]="busy()"
+                    (click)="confirmEnd()"
+                    jhiTranslate="artemisApp.iris.solutionStudySetting.end"
+                ></button>
+            } @else if (hasData()) {
+                <p jhiTranslate="artemisApp.iris.solutionStudySetting.endedHint"></p>
+            } @else if (hasData() === false) {
+                <p class="mb-0" data-testid="iris-solution-study-deleted" jhiTranslate="artemisApp.iris.solutionStudySetting.deletedHint"></p>
+            }
+            @if (active() || hasData()) {
                 <div class="flex flex-wrap items-end gap-4">
                     <tumaet-ui-date-picker
                         inputId="iris-solution-study-until"
@@ -68,9 +68,9 @@ import { IrisSolutionStudyService } from 'app/iris/manage/solution-study/iris-so
                         ></button>
                     }
                 </div>
-            </section>
-            <tumaet-ui-confirm-dialog />
-        }
+            }
+        </section>
+        <tumaet-ui-confirm-dialog />
     `,
     imports: [TumAetUiButtonDirective, TumAetUiConfirmDialogComponent, TumAetUiDatePickerComponent, TranslateDirective],
     providers: [TumAetUiConfirmationService],
@@ -78,24 +78,24 @@ import { IrisSolutionStudyService } from 'app/iris/manage/solution-study/iris-so
 })
 export class IrisSolutionStudyEndComponent implements OnInit {
     private readonly irisSolutionStudyService = inject(IrisSolutionStudyService);
-    private readonly profileService = inject(ProfileService);
     private readonly confirmation = inject(TumAetUiConfirmationService);
     private readonly translate = inject(TranslateService);
     private readonly alertService = inject(AlertService);
 
     readonly exerciseId = input.required<number>();
-    /** Whether the study is running, from the loaded exercise. */
+    /** Whether the study is running, from the loaded exercise; otherwise it has ended. */
     readonly running = input(false);
 
     protected readonly active = signal(false);
-    protected readonly hasData = signal(false);
+    /** Undefined until an ended study has asked whether its data still exists. */
+    protected readonly hasData = signal<boolean | undefined>(undefined);
     protected readonly until = signal<dayjs.Dayjs | undefined>(undefined);
     protected readonly busy = signal(false);
 
     ngOnInit(): void {
         this.active.set(this.running());
         // An ended study shows its data until it is deleted; only that needs a request.
-        if (!this.running() && this.profileService.isModuleFeatureActive(MODULE_FEATURE_IRIS)) {
+        if (!this.running()) {
             this.irisSolutionStudyService.hasData(this.exerciseId()).subscribe((hasData) => this.hasData.set(hasData));
         }
     }

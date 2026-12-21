@@ -165,7 +165,7 @@ public class ParticipationResource {
             throw new AccessForbiddenAlertException("Assignment repositories are not allowed for exam exercises. Please use the Test Run feature instead.", ENTITY_NAME,
                     "assignmentRepositoryNotAllowed");
         }
-        if (exercise instanceof ProgrammingExercise programming && programming.getSolutionStudyStatus() != null
+        if (exercise instanceof ProgrammingExercise programming && programming.getSolutionStudyStatus() == SolutionStudyStatus.ACTIVE
                 && authCheckService.isOnlyStudentInCourse(exercise.getCourseViaExerciseGroupOrCourseMemberElseThrow(), user)) {
             throw new AccessForbiddenAlertException("A tutor starts this exercise for you.", ENTITY_NAME, "startedByTutor");
         }

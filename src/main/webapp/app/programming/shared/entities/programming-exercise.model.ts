@@ -49,7 +49,7 @@ export class ProgrammingExercise extends Exercise {
     public templateParticipation?: TemplateProgrammingExerciseParticipation;
     public solutionParticipation?: SolutionProgrammingExerciseParticipation;
     public testRepositoryUri?: string;
-    public solutionStudyStatus?: 'ACTIVE';
+    public solutionStudyStatus?: 'ACTIVE' | 'ENDED';
     public startSolutionStudy?: boolean;
     public allowOnlineEditor?: boolean;
     public staticCodeAnalysisEnabled?: boolean;
