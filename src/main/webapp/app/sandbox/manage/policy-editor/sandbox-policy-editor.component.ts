@@ -363,27 +363,32 @@ export class SandboxPolicyEditorComponent {
 
     constructor() {
         // The card settles on a new configuration after each of its changes, which may have changed the policies, so they are read again; unsaved changes stay.
+        // A configuration that arrives while a save runs is read once the save is over and its changes are gone: the save may fail, e.g. because of the very
+        // change the configuration comes from, and the next changes have to start from the policies of that change.
         effect(() => {
             const exerciseId = this.exerciseId();
             const configuration = this.configuration();
             untracked(() => {
                 const ownSave = configuration !== undefined && configuration === this.savedConfiguration;
-                if (exerciseId === undefined || ownSave || this.isSaving()) {
+                if (exerciseId === undefined || ownSave) {
                     return;
                 }
-                if (!this.loaded() || this.totalChanges() === 0) {
+                if (this.isSaving()) {
+                    this.reloadDeferred = true;
+                } else if (!this.loaded() || this.totalChanges() === 0) {
                     this.load(exerciseId);
                 } else {
                     this.reloadDeferred = true;
                 }
             });
         });
-        // A change of the card that was not read because of unsaved changes is read once they are gone, e.g. after Discard, so new changes start from it.
+        // A change of the card that was not read because of unsaved changes or a running save is read once they are gone, e.g. after Discard or once the
+        // save is over, so new changes start from it.
         effect(() => {
-            const clean = this.totalChanges() === 0;
+            const clean = this.totalChanges() === 0 && !this.isSaving();
             untracked(() => {
                 const exerciseId = this.exerciseId();
-                if (clean && this.reloadDeferred && exerciseId !== undefined && !this.isSaving()) {
+                if (clean && this.reloadDeferred && exerciseId !== undefined) {
                     this.load(exerciseId);
                 }
             });

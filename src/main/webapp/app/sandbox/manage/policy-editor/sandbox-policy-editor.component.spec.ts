@@ -786,6 +786,57 @@ describe('SandboxPolicyEditorComponent', () => {
         expect(api.getPolicies).toHaveBeenCalledOnce();
     });
 
+    it('reads a configuration that arrives during a save once the refused save is discarded, so new saves start from it', () => {
+        create();
+        editFirstPolicy();
+        const pending = new Subject<SandboxPolicySaveResult>();
+        api.savePolicies.mockReturnValueOnce(pending);
+        handlers.save();
+        expect(comp.isSaving()).toBe(true);
+
+        // The card settles on the configuration of a change that someone else committed meanwhile, e.g. a change of the Ares version.
+        fixture.componentRef.setInput('configuration', configured('3.3.0'));
+        fixture.detectChanges();
+        expect(api.getPolicies).toHaveBeenCalledOnce();
+
+        // The save is refused because of that change, and its changes stay.
+        pending.error(new HttpErrorResponse({ status: 409, error: { message: 'error.sandboxPolicyChanged' } }));
+        fixture.detectChanges();
+        expect(comp.banner()?.kind).toBe('failed');
+        expect(comp.totalChanges()).toBeGreaterThan(0);
+        expect(api.getPolicies).toHaveBeenCalledOnce();
+
+        api.getPolicies.mockReturnValue(of(loaded('d'.repeat(40))));
+        handlers.discard();
+        fixture.detectChanges();
+        expect(api.getPolicies).toHaveBeenCalledTimes(2);
+        expect(comp.loaded()?.baseCommitHash).toBe('d'.repeat(40));
+
+        editFirstPolicy();
+        answerSaves();
+        handlers.save();
+        expect(sent().baseCommitHash).toBe('d'.repeat(40));
+    });
+
+    it('reads a configuration that arrives during a save once the save succeeded', () => {
+        create();
+        editFirstPolicy();
+        const pending = new Subject<SandboxPolicySaveResult>();
+        api.savePolicies.mockReturnValueOnce(pending);
+        handlers.save();
+
+        fixture.componentRef.setInput('configuration', configured('3.3.0'));
+        fixture.detectChanges();
+        expect(api.getPolicies).toHaveBeenCalledOnce();
+
+        api.getPolicies.mockReturnValue(of(loaded('d'.repeat(40))));
+        pending.next({ policies: { baseCommitHash: 'b'.repeat(40), lastCommit: { hash: 'b'.repeat(40) }, policies: [] } });
+        pending.complete();
+        fixture.detectChanges();
+        expect(api.getPolicies).toHaveBeenCalledTimes(2);
+        expect(comp.loaded()?.baseCommitHash).toBe('d'.repeat(40));
+    });
+
     it('drops the answers that arrive after the editor is destroyed', () => {
         const pending = new Subject<SandboxPolicySaveResult>();
         api.savePolicies.mockReturnValue(pending);
