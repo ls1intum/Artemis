@@ -231,15 +231,9 @@ public class PyrisDTOService {
     public List<PyrisMessageDTO> toPyrisMessageDTOListForStruggle(List<IrisMessage> allMessages, @Nullable String currentEpisodeId) {
         // Summaries are hidden from the student. Left in, one between a hint and the student's reply would hide the reply.
         var messages = allMessages.stream().filter(message -> message.getSender() != IrisMessageSender.SUMMARY).toList();
-        // One reverse pass instead of a forward scan per proactive message: "superseded" only asks whether a LATER
-        // proactive message exists, so the index of the last one answers it for every message at once.
-        int lastProactiveIndex = -1;
-        for (int i = messages.size() - 1; i >= 0; i--) {
-            if (messages.get(i).getOrigin() == IrisMessageOrigin.PROACTIVE_STRUGGLE) {
-                lastProactiveIndex = i;
-                break;
-            }
-        }
+        // A later hint supersedes an earlier one even when the sending nodes' clocks disagree.
+        // Keep the transcript and reply checks in display order.
+        long latestHintId = messages.stream().filter(message -> message.getOrigin() == IrisMessageOrigin.PROACTIVE_STRUGGLE).mapToLong(IrisMessage::getId).max().orElse(0);
         var out = new ArrayList<PyrisMessageDTO>(messages.size());
         for (int i = 0; i < messages.size(); i++) {
             var m = messages.get(i);
@@ -247,7 +241,7 @@ public class PyrisDTOService {
                 out.add(PyrisMessageDTO.of(m));
             }
             else {
-                out.add(annotatedProactiveDTO(m, proactiveOutcomeTag(m, messages, i, i < lastProactiveIndex, currentEpisodeId)));
+                out.add(annotatedProactiveDTO(m, proactiveOutcomeTag(m, messages, i, m.getId() < latestHintId, currentEpisodeId)));
             }
         }
         return out;

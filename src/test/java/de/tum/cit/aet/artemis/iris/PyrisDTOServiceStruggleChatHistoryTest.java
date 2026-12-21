@@ -29,16 +29,13 @@ class PyrisDTOServiceStruggleChatHistoryTest {
     private static final ZonedDateTime BASE = ZonedDateTime.parse("2026-01-01T00:00:00Z");
 
     private static IrisMessage msg(IrisMessageSender sender, IrisMessageOrigin origin, IrisProactiveOutcome outcome, Boolean helpful, String text, int secondsAfterBase) {
-        return msg(sender, origin, outcome, helpful, text, BASE.plusSeconds(secondsAfterBase));
-    }
-
-    private static IrisMessage msg(IrisMessageSender sender, IrisMessageOrigin origin, IrisProactiveOutcome outcome, Boolean helpful, String text, ZonedDateTime sentAt) {
         var m = new IrisMessage();
+        m.setId(1L + secondsAfterBase);
         m.setSender(sender);
         m.setOrigin(origin);
         m.setProactiveOutcome(outcome);
         m.setHelpful(helpful);
-        m.setSentAt(sentAt);
+        m.setSentAt(BASE.plusSeconds(secondsAfterBase));
         m.addContent(new IrisTextMessageContent(text));
         return m;
     }
@@ -86,6 +83,16 @@ class PyrisDTOServiceStruggleChatHistoryTest {
 
         assertThat(firstText(out.get(0))).isEqualTo("(proactive hint, ignored) first hint");
         assertThat(firstText(out.get(1))).isEqualTo("(proactive hint) second hint");
+    }
+
+    @Test
+    void supersessionUsesTheLatestHintIdWhileKeepingDisplayOrder() {
+        var newer = msg(IrisMessageSender.LLM, IrisMessageOrigin.PROACTIVE_STRUGGLE, null, null, "second hint", 0);
+        newer.setId(12L);
+        var older = msg(IrisMessageSender.LLM, IrisMessageOrigin.PROACTIVE_STRUGGLE, null, null, "first hint", 1);
+        older.setId(11L);
+
+        assertThat(tagsFor(List.of(newer, older), null)).containsExactly("(proactive hint) second hint", "(proactive hint, ignored) first hint");
     }
 
     @Test
