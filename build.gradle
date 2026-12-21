@@ -383,6 +383,17 @@ repositories {
     }
 }
 
+// The Node.js distribution (org.nodejs:node, resolved by the node plugin for `nodeSetup`) is not a Maven artifact: the plugin
+// serves it from its own Ivy repository for nodejs.org. Gradle asks the repositories in declaration order, so without this
+// every resolution of it first probes the Maven repositories above, and Maven Central answers such a probe with
+// `429 Too Many Requests` under load. That is a hard error, not a miss, so the build fails before it reaches nodejs.org.
+// The Ivy repository of the plugin is not a Maven repository and stays untouched.
+repositories.withType(MavenArtifactRepository).configureEach { repository ->
+    repository.content {
+        excludeGroup "org.nodejs"
+    }
+}
+
 configurations.configureEach {
     exclude group: "org.dom4j", module: "dom4j"
     exclude group: "org.xmlpull", module: "pull-parser"
