@@ -639,6 +639,8 @@ public class FileUploadExerciseResource {
      */
     @DeleteMapping("file-upload-exercises/{exerciseId}")
     @EnforceAtLeastInstructorInExercise
+    @ApiResponse(responseCode = "202", description = "The deletion was accepted and runs in the background")
+    @ApiResponse(responseCode = "409", description = "The exercise, or its exam or exercise group, is already being deleted")
     public ResponseEntity<Void> deleteFileUploadExercise(@PathVariable Long exerciseId) {
         log.info("REST request to delete FileUploadExercise : {}", exerciseId);
         var exercise = fileUploadExerciseRepository.findByIdElseThrow(exerciseId);

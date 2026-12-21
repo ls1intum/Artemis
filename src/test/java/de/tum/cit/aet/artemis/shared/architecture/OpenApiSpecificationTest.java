@@ -27,6 +27,8 @@ class OpenApiSpecificationTest {
 
     private static final String FILE_UPLOAD_SEARCH = "/api/fileupload/file-upload-exercises";
 
+    private static final String FILE_UPLOAD_EXERCISE = "/api/fileupload/file-upload-exercises/{exerciseId}";
+
     private static final String FILE_UPLOAD_SUBMISSION_WITHOUT_ASSESSMENT = "/api/fileupload/exercises/{exerciseId}/file-upload-submission-without-assessment";
 
     private static final String FILE_UPLOAD_SUBMISSION_CREATION = "/api/fileupload/exercises/{exerciseId}/file-upload-submissions";
@@ -76,6 +78,16 @@ class OpenApiSpecificationTest {
         List<String> parameters = new ArrayList<>();
         specification.path("paths").path(FILE_UPLOAD_SEARCH).path("get").path("parameters").forEach(parameter -> parameters.add(parameter.path("name").asString()));
         assertThat(parameters).containsExactlyInAnyOrder("page", "pageSize", "sortingOrder", "sortedColumn", "searchTerm", "isCourseFilter", "isExamFilter");
+    }
+
+    /**
+     * The server accepts a deletion with {@code 202} and runs it in the background, and refuses a second one with {@code 409} while the first runs.
+     */
+    @Test
+    void fileUploadExerciseDeletionIsAcceptedOrConflicts() {
+        List<String> statuses = new ArrayList<>();
+        specification.path("paths").path(FILE_UPLOAD_EXERCISE).path("delete").path("responses").properties().forEach(response -> statuses.add(response.getKey()));
+        assertThat(statuses).containsExactlyInAnyOrder("202", "409");
     }
 
     /**

@@ -861,7 +861,9 @@ paths:
         required: true
         schema: {type: integer, format: int64}
       responses:
-        '200': {description: OK}
+        '202': {description: The deletion was accepted and runs in the background}
+        '409': {description: 'The exercise, or its exam or exercise group, is already
+            being deleted'}
   /api/fileupload/file-upload-exercises/{exerciseId}/re-evaluate:
     put:
       tags: [file-upload-exercise]

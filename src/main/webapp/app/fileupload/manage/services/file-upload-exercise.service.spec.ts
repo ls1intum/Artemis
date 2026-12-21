@@ -210,7 +210,8 @@ describe('FileUploadExerciseService', () => {
             });
 
             const req = httpMock.expectOne({ method: 'DELETE', url: `${resourceUrl}/456` });
-            req.flush(null);
+            // The server accepts the deletion and runs it in the background
+            req.flush(null, { status: 202, statusText: 'Accepted' });
 
             await resultPromise;
             expect(next).toHaveBeenCalledOnce();
