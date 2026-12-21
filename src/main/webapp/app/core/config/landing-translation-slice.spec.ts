@@ -25,6 +25,8 @@ const SHELL_FILES = [
     'app/core/user-nudges/setup-passkey/setup-passkey-nudge-dialog.component.html',
     'app/core/user-nudges/personal-vcs-access-token/personal-vcs-access-token-nudge.component.html',
     'app/account/user/settings/credentials/passkey-settings/webauthn.service.ts',
+    // a page that the landing or the sign-in page links to can fail to load, which this reports before the full catalog has loaded
+    'app/core/navigation/lazy-route-recovery.service.ts',
 ];
 
 function deepMerge(target: Catalog, source: Catalog): Catalog {

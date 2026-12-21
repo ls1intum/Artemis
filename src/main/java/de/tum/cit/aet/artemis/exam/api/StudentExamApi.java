@@ -1,5 +1,6 @@
 package de.tum.cit.aet.artemis.exam.api;
 
+import java.time.ZonedDateTime;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
@@ -113,6 +114,6 @@ public class StudentExamApi extends AbstractExamApi {
     }
 
     public Set<Long> findAssignedExamExerciseIdsByUserIdAndCourseIds(long userId, Collection<Long> courseIds) {
-        return studentExamRepository.findAssignedExamExerciseIdsByUserIdAndCourseIds(userId, courseIds);
+        return studentExamRepository.findAssignedExamExerciseIdsByUserIdAndCourseIds(userId, courseIds, ZonedDateTime.now());
     }
 }

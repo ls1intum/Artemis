@@ -82,16 +82,14 @@ describe('Programming Exercise Group Cell Component', () => {
         fixture.componentRef.setInput('displayEditorMode', true);
         fixture.detectChanges();
 
-        const div0 = fixture.debugElement.query(By.css('div > div > div:first-child'));
-        expect(div0).not.toBeNull();
-        expect(div0.nativeElement.textContent?.trim()).toBe('artemisApp.programmingExercise.offlineIdeartemisApp.exercise.yes');
-
-        const div1 = fixture.debugElement.query(By.css('div > div > div:nth-child(2)'));
-        expect(div1).not.toBeNull();
-        expect(div1.nativeElement.textContent?.trim()).toBe('artemisApp.programmingExercise.onlineEditorartemisApp.exercise.yes');
-
-        const div2 = fixture.debugElement.query(By.css('div > div > div:nth-child(3)'));
-        expect(div2).not.toBeNull();
-        expect(div2.nativeElement.textContent?.trim()).toBe('artemisApp.programmingExercise.onlineIdeartemisApp.exercise.no');
+        const labelsAndValues = fixture.debugElement.queryAll(By.css('span')).map((span) => span.nativeElement.textContent.trim());
+        expect(labelsAndValues).toEqual([
+            'artemisApp.programmingExercise.offlineIde',
+            'artemisApp.exercise.yes',
+            'artemisApp.programmingExercise.onlineEditor',
+            'artemisApp.exercise.yes',
+            'artemisApp.programmingExercise.onlineIde',
+            'artemisApp.exercise.no',
+        ]);
     });
 });

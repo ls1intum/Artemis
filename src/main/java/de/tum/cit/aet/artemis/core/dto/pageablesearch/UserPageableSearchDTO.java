@@ -29,7 +29,7 @@ public class UserPageableSearchDTO extends SearchTermPageableSearchDTO<String> {
     /**
      * Set of registrationNumbers users need to match
      */
-    private Set<String> registrationNumbers;
+    private Set<String> registrationNumbers = new HashSet<>();
 
     public Set<String> getAuthorities() {
         return authorities;
