@@ -10,6 +10,7 @@ import java.util.Collection;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ThreadLocalRandom;
@@ -454,9 +455,7 @@ public class SubmissionService {
         Result previousRoundResult = submission.getResultForCorrectionRound(correctionRound - 1);
         if (previousRoundResult != null) {
             // The copies are saved together with the result through its cascade, so nothing is written before the round is known to be free.
-            if (previousRoundResult.getFeedbacks() != null) {
-                previousRoundResult.getFeedbacks().forEach(feedback -> newResult.addFeedback(feedbackService.copyFeedback(feedback)));
-            }
+            previousRoundResult.getFeedbacks().forEach(feedback -> newResult.addFeedback(feedbackService.copyFeedback(feedback)));
             feedbackService.copyTypedFeedbackToResult(newResult, previousRoundResult);
             newResult.setScore(previousRoundResult.getScore());
             newResult.setRated(previousRoundResult.isRated());
@@ -646,6 +645,7 @@ public class SubmissionService {
      * the client will not allow tutors to assess a submission when an assessor is already assigned. If no result exists for this submission we create one first, atomically,
      * so that two tutors who open the submission at the same time do not both create a result for the round.
      * A completed assessment of a course team exercise is returned unchanged, so that its tutor can reopen it without claiming it.
+     * An unfinished draft of another assessor is also returned unchanged.
      *
      * @param submission      the submission to lock
      * @param correctionRound the correction round to lock the submission for, must not be negative
@@ -658,6 +658,12 @@ public class SubmissionService {
         Result result = submission.getResultForCorrectionRound(correctionRound);
         teamAssessmentService.checkCanAssessElseThrow(submission, result == null || result.getAssessmentType() == null);
         if (result != null && result.getCompletionDate() != null && submission.getParticipation().getExercise().isTeamMode()) {
+            return result;
+        }
+        if (result != null && result.getCompletionDate() == null && result.getAssessor() != null
+                && !Objects.equals(result.getAssessor().getId(), userRepository.getUser().getId())) {
+            // The draft belongs to another assessor, who may be saving or submitting it right now. Opening it only reads it, and writing back the copy loaded here could
+            // overwrite their changes with stale values.
             return result;
         }
         if (result == null) {

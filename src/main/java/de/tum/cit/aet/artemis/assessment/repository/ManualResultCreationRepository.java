@@ -79,6 +79,10 @@ public interface ManualResultCreationRepository extends ArtemisJpaRepository<Res
      */
     @Transactional // ok because the lock only makes the check and the insert atomic if both are one transaction
     default Optional<Result> saveManualResultIfCorrectionRoundIsFree(long submissionId, int correctionRound, Result newResult) {
+        return saveManualResultUnderSubmissionLock(submissionId, correctionRound, newResult);
+    }
+
+    private Optional<Result> saveManualResultUnderSubmissionLock(long submissionId, int correctionRound, Result newResult) {
         lockSubmissionForManualResultCreation(submissionId);
         if (existsNonAutomaticResultForCorrectionRound(submissionId, correctionRound)) {
             return Optional.empty();
@@ -136,7 +140,7 @@ public interface ManualResultCreationRepository extends ArtemisJpaRepository<Res
      */
     @Transactional
     default Optional<Result> saveExamResultIfCorrectionRoundIsFree(long submissionId, int correctionRound, Result newResult) {
-        var savedResult = saveManualResultIfCorrectionRoundIsFree(submissionId, correctionRound, newResult);
+        var savedResult = saveManualResultUnderSubmissionLock(submissionId, correctionRound, newResult);
         markExamSubmissionSubmitted(submissionId);
         return savedResult;
     }

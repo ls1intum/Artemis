@@ -200,7 +200,8 @@ public class TextSubmissionService extends SubmissionService {
     }
 
     /**
-     * Opens the result for a submission already loaded by the caller. An existing draft is checked again under the submission lock.
+     * Opens the result for a submission already loaded by the caller. Another assessor's draft opens read-only. A draft that can be claimed is checked again under the
+     * submission lock.
      *
      * @param textSubmission  the submission to lock
      * @param correctionRound the round to lock
@@ -211,6 +212,10 @@ public class TextSubmissionService extends SubmissionService {
             teamAssessmentService.checkCanAssessElseThrow(textSubmission, existingResult.getAssessmentType() == null);
             var exercise = textSubmission.getParticipation().getExercise();
             User requester = userRepository.getUserWithAuthorities();
+            User assessor = existingResult.getAssessor();
+            if (existingResult.getCompletionDate() == null && assessor != null && !assessor.getId().equals(requester.getId())) {
+                return;
+            }
             boolean mayOpenOtherDrafts = authCheckService.isAtLeastInstructorForExercise(exercise, requester);
             var claimedResult = manualResultCreationRepository.claimExistingManualResult(textSubmission.getId(), existingResult.getId(), requester, mayOpenOtherDrafts,
                     exercise.isTeamMode());
