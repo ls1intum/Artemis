@@ -18,6 +18,7 @@ import java.util.stream.Collectors;
 import org.hibernate.Hibernate;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springdoc.core.annotations.ParameterObject;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Conditional;
 import org.springframework.context.annotation.Lazy;
@@ -46,7 +47,6 @@ import de.tum.cit.aet.artemis.atlas.api.CompetencyProgressApi;
 import de.tum.cit.aet.artemis.communication.repository.conversation.ChannelRepository;
 import de.tum.cit.aet.artemis.communication.service.conversation.ChannelService;
 import de.tum.cit.aet.artemis.core.dto.SearchResultPageDTO;
-import de.tum.cit.aet.artemis.core.dto.SortingOrder;
 import de.tum.cit.aet.artemis.core.dto.pageablesearch.SearchTermPageableSearchDTO;
 import de.tum.cit.aet.artemis.core.exception.AccessForbiddenException;
 import de.tum.cit.aet.artemis.core.exception.BadRequestAlertException;
@@ -92,6 +92,8 @@ import de.tum.cit.aet.artemis.fileupload.service.FileUploadSubmissionExportServi
 import de.tum.cit.aet.artemis.lecture.api.SlideApi;
 import de.tum.cit.aet.artemis.notification.service.notifications.GroupNotificationScheduleService;
 import de.tum.cit.aet.artemis.plagiarism.domain.PlagiarismDetectionConfigHelper;
+import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.enums.ParameterIn;
 import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
@@ -354,27 +356,19 @@ public class FileUploadExerciseResource {
      * result is pageable since there
      * might be hundreds of exercises in the DB.
      *
-     * @param page           the zero-based page number
-     * @param pageSize       the maximum number of exercises on one page
-     * @param sortingOrder   the sort direction
-     * @param sortedColumn   the exercise field used for sorting
-     * @param searchTerm     the title or id fragment to find
+     * @param search         the page, counted from 1, the page size, the sorted column (such as {@code ID}), the sorting order (descending when left out) and the
+     *                           search term
      * @param isCourseFilter whether to include course exercises
      * @param isExamFilter   whether to include exam exercises
      * @return The desired page, sorted and matching the given query
      */
+    // The generic sort column of the search object is not documented by springdoc on its own.
+    @Parameter(name = "sortedColumn", in = ParameterIn.QUERY, required = true, schema = @Schema(type = "string"))
     @GetMapping("file-upload-exercises")
     @EnforceAtLeastStudent
     @ManualConfig
-    public ResponseEntity<SearchResultPageDTO<FileUploadExerciseDTO>> getAllFileUploadExercisesOnPage(@RequestParam int page, @RequestParam int pageSize,
-            @RequestParam SortingOrder sortingOrder, @RequestParam String sortedColumn, @RequestParam(defaultValue = "") String searchTerm,
+    public ResponseEntity<SearchResultPageDTO<FileUploadExerciseDTO>> getAllFileUploadExercisesOnPage(@ParameterObject SearchTermPageableSearchDTO<String> search,
             @RequestParam(defaultValue = "true") boolean isCourseFilter, @RequestParam(defaultValue = "true") boolean isExamFilter) {
-        SearchTermPageableSearchDTO<String> search = new SearchTermPageableSearchDTO<>();
-        search.setPage(page);
-        search.setPageSize(pageSize);
-        search.setSortingOrder(sortingOrder);
-        search.setSortedColumn(sortedColumn);
-        search.setSearchTerm(searchTerm);
         final var user = userRepository.getUserWithAuthorities();
         var result = fileUploadExerciseService.getAllOnPageWithSize(search, isCourseFilter, isExamFilter, user);
         List<FileUploadExerciseDTO> exercises = result.getResultsOnPage().stream().map(FileUploadExerciseDTO::forSearch).toList();

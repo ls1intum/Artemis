@@ -68,8 +68,11 @@ class OpenApiSpecificationTest {
         assertThat(List.of("CourseContext", "ExerciseGroupContext", "ExamContext", "CourseManagementExercise")).noneMatch(schemas::has);
     }
 
+    /**
+     * Springdoc leaves the generic sorted column of the search object out on its own, see the hand-declared parameter on the handler.
+     */
     @Test
-    void fileUploadSearchTakesExplicitPagingParameters() {
+    void fileUploadSearchDocumentsEveryPagingParameter() {
         List<String> parameters = new ArrayList<>();
         specification.path("paths").path(FILE_UPLOAD_SEARCH).path("get").path("parameters").forEach(parameter -> parameters.add(parameter.path("name").asString()));
         assertThat(parameters).containsExactlyInAnyOrder("page", "pageSize", "sortingOrder", "sortedColumn", "searchTerm", "isCourseFilter", "isExamFilter");

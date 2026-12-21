@@ -75,24 +75,24 @@ export class FileUploadExerciseApi {
     /**
      *
      *
+     * @param searchTerm
+     * @param sortedColumn
      * @param page
      * @param pageSize
      * @param sortingOrder
-     * @param sortedColumn
-     * @param searchTerm
      * @param isCourseFilter
      * @param isExamFilter
      * @param options the HttpContext and extra headers of this request; a declared header parameter overrides a header of the same name
      */
-    getAllFileUploadExercisesOnPage(page: number, pageSize: number, sortingOrder: 'ASCENDING' | 'DESCENDING', sortedColumn: string, searchTerm?: string, isCourseFilter?: boolean, isExamFilter?: boolean, options?: import('./request-options').RequestOptions): Observable<SearchResultPageDTOFileUploadExercise> {
+    getAllFileUploadExercisesOnPage(searchTerm: string, sortedColumn: string, page?: number, pageSize?: number, sortingOrder?: 'ASCENDING' | 'DESCENDING', isCourseFilter?: boolean, isExamFilter?: boolean, options?: import('./request-options').RequestOptions): Observable<SearchResultPageDTOFileUploadExercise> {
         const queryParams = new URLSearchParams();
+        appendQueryParam(queryParams, 'searchTerm', searchTerm);
         appendQueryParam(queryParams, 'page', page);
         appendQueryParam(queryParams, 'pageSize', pageSize);
         appendQueryParam(queryParams, 'sortingOrder', sortingOrder);
-        appendQueryParam(queryParams, 'sortedColumn', sortedColumn);
-        appendQueryParam(queryParams, 'searchTerm', searchTerm);
         appendQueryParam(queryParams, 'isCourseFilter', isCourseFilter);
         appendQueryParam(queryParams, 'isExamFilter', isExamFilter);
+        appendQueryParam(queryParams, 'sortedColumn', sortedColumn);
         const queryString = queryParams.toString();
         const url = `${this.basePath}/api/fileupload/file-upload-exercises${queryString ? `?${queryString}` : ''}`;
         return this.http.get<SearchResultPageDTOFileUploadExercise>(url, options && { ...(options.context !== undefined && { context: options.context }), ...(options.headers !== undefined && { headers: options.headers }) });

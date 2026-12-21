@@ -20,11 +20,11 @@ export class FileUploadExercisePagingService extends PagingService<FileUploadExe
     public override search(pageable: SearchTermPageableSearch, options: { isCourseFilter: boolean; isExamFilter: boolean }): Observable<SearchResult<FileUploadExercise>> {
         return this.fileUploadExerciseApi
             .getAllFileUploadExercisesOnPage(
+                pageable.searchTerm,
+                pageable.sortedColumn,
                 pageable.page,
                 pageable.pageSize,
                 pageable.sortingOrder,
-                pageable.sortedColumn,
-                pageable.searchTerm,
                 options.isCourseFilter,
                 options.isExamFilter,
             )
