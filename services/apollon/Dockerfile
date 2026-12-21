@@ -1,50 +1,37 @@
 # syntax=docker/dockerfile:1
-# Use the upstream headless renderer, model migrations and Inter fonts together.
-# This is the merged Apollon #936. Its temporary sha-* images are garbage collected.
+ARG GO=golang:1.26-bookworm@sha256:d82c8c8dab5c865232fec0667bc1d1e7796800739ec1cac0c9ba88dd744adeb0
 ARG NODE=node:26.15.1-slim@sha256:a74d637856659a6f5bb7e8e815a0c9c0be1901711ae0d0279c1e8a53e8d0c27e
-FROM ${NODE} AS build
+FROM --platform=$BUILDPLATFORM ${GO} AS build
 WORKDIR /src
-ADD --checksum=sha256:2423d5d7ba11beb9d2f864f5b12932ce7af0f3a4815dce0391bccce252397642 \
-    https://codeload.github.com/ls1intum/Apollon/tar.gz/bf486c993992b2d08cadc8f185a62e99eb85c27a /tmp/apollon.tar.gz
-RUN tar -xzf /tmp/apollon.tar.gz --strip-components=1 && npm install -g pnpm@12.25.1
-RUN --mount=type=cache,target=/pnpm/store \
-    pnpm config set store-dir /pnpm/store && \
-    pnpm install --frozen-lockfile --ignore-scripts --filter @tumaet/server... && \
-    pnpm --filter @tumaet/apollon run build && \
-    pnpm --filter @tumaet/server run build && \
-    pnpm deploy --filter @tumaet/server --prod /renderer
+COPY go.mod go.sum ./
+RUN go mod download && go mod verify && \
+    dir="$(go list -m -f '{{.Dir}}' github.com/ls1intum/Apollon/go-renderer)" && \
+    mkdir /licenses && cp "$dir/LICENSE" /licenses/Apollon && cp "$dir/fonts/LICENSE-InterFont" /licenses/
+COPY *.go ./
+RUN --network=none go test -count=1 ./...
+ARG TARGETARCH
+RUN --network=none CGO_ENABLED=0 GOARCH="$TARGETARCH" go build -trimpath -ldflags="-s -w" -o /converter .
 
-FROM ${NODE} AS runtime
-RUN apt-get update && apt-get install -y --no-install-recommends tini librsvg2-bin fontconfig \
-    && rm -rf /var/lib/apt/lists/*
+# Run the HTTP and independent PDF checks on the target architecture. Only the
+# tested binary, selected fonts and licenses enter the runtime image.
+FROM ${NODE} AS test
+RUN apt-get update && apt-get install -y --no-install-recommends poppler-utils fonts-noto-core && \
+    mkdir /fonts && cd /usr/share/fonts/truetype/noto && \
+    cp NotoSansArabic-Regular.ttf NotoSansHebrew-Regular.ttf NotoSansDevanagari-Regular.ttf \
+       NotoSansThai-Regular.ttf NotoSansSymbols2-Regular.ttf NotoSansMath-Regular.ttf /fonts/
 WORKDIR /app
-COPY --from=build /renderer/node_modules ./node_modules
-COPY --from=build /renderer/dist ./dist
-COPY --from=build /renderer/package.json /src/LICENSE ./
-COPY --from=build /renderer/dist/assets/fonts /usr/local/share/fonts/inter
-RUN fc-cache -f && fc-match Inter | grep -q 'Inter-Regular'
-ENV NODE_ENV=production CONVERTER_WORKER_PATH=/app/worker.mjs
-COPY server.mjs worker.mjs ./
-USER node
-EXPOSE 8000
-HEALTHCHECK --interval=30s --timeout=4s --start-period=10s CMD ["node", "-e", "fetch('http://127.0.0.1:8000/health').then(r=>process.exit(r.ok?0:1))"]
-ENTRYPOINT ["/usr/bin/tini","--"]
-CMD ["node","server.mjs"]
-
-FROM runtime AS test
-USER root
-RUN apt-get update && apt-get install -y --no-install-recommends poppler-utils && rm -rf /var/lib/apt/lists/*
+COPY --from=build /converter /converter
 COPY test ./test
-USER node
-# Cross-platform builds run Node and the worker pool under QEMU. Give the
-# offline tests more time to start workers there. Runtime limits stay unchanged.
-ARG BUILDPLATFORM
-ARG TARGETPLATFORM
-RUN --network=none if [ "$BUILDPLATFORM" != "$TARGETPLATFORM" ]; then \
-        export CONVERTER_POOL_MAX=2 CONVERTER_MAX_QUEUE_WAIT_MS=90000 \
-            CONVERTER_TIMEOUT_SVG_MS=90000 CONVERTER_TIMEOUT_PDF_MS=90000 \
-            TEST_REQUEST_TIMEOUT_MS=180000; \
-    fi && node --test test/*.test.mjs && touch /tmp/passed
+USER 65532:65532
+RUN --network=none node --test test/*.test.mjs
 
-FROM runtime
-COPY --from=test /tmp/passed /app/tested
+FROM scratch
+COPY --from=build /licenses /licenses
+COPY --from=test /usr/share/doc/fonts-noto-core/copyright /licenses/Noto
+COPY --from=test /fonts /fonts
+COPY --from=test /converter /converter
+USER 65532:65532
+ENV GOMEMLIMIT=512MiB
+EXPOSE 8000
+HEALTHCHECK --interval=30s --timeout=4s --start-period=10s CMD ["/converter", "health"]
+ENTRYPOINT ["/converter"]

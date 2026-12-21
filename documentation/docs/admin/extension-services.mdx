@@ -168,8 +168,9 @@ info:
 
 Artemis can export modeling exercise example solutions and modeling submissions in a personal data export as PDFs.
 The converter does not authenticate requests. Restrict access to the Artemis cores and keep the service off public ingress.
-The image includes Apollon's headless editor and a native librsvg/Cairo PDF renderer. It runs without a public
-Apollon site, database or broker. It processes each model in memory and keeps no result cache.
+The private Go service converts Apollon v2, v3 and v4 models to SVG and searchable PDF. It reads older
+diagrams in memory without modifying saved submissions. It runs without a public Apollon site, database
+or broker and keeps no result cache.
 If conversion fails, personal data exports include the raw model instead.
 
 #### Docker Compose

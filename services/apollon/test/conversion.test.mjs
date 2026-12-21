@@ -1,24 +1,21 @@
 import assert from 'node:assert/strict';
-import { execFileSync, fork } from 'node:child_process';
-import { once } from 'node:events';
+import { execFileSync, spawn } from 'node:child_process';
+import { setTimeout as delay } from 'node:timers/promises';
 import { after, before, test } from 'node:test';
 import { classDiagram, activityDiagram } from './examples.mjs';
 
 let child;
-let base;
-before(
-    async () => {
-        child = fork(new URL('../server.mjs', import.meta.url), [], { env: { ...process.env, PORT: '0' } });
-        const [port] = await Promise.race([
-            once(child, 'message'),
-            once(child, 'exit').then(() => {
-                throw Error('server exited during startup');
-            }),
-        ]);
-        base = 'http://127.0.0.1:' + port;
-    },
-    { timeout: 20000 },
-);
+const base = 'http://127.0.0.1:8000';
+before(async () => {
+    child = spawn('/converter', [], { stdio: 'inherit' });
+    for (let attempt = 0; attempt < 100; attempt++) {
+        if (child.exitCode != null) throw Error('converter exited during startup');
+        const response = await fetch(base + '/health').catch(() => undefined);
+        if (response?.ok) return;
+        await delay(100);
+    }
+    throw Error('converter did not start');
+});
 after(() => child?.kill());
 
 function request(path, body, headers = {}) {
@@ -99,7 +96,7 @@ for (const diagram of [classDiagram(20), classDiagram(35), classDiagram(50), act
         }
         if (diagram.type === 'ClassDiagram') {
             assert.equal(text.match(/validate\(\)/g)?.length, diagram.nodes.length);
-            assert.equal((svg.match(/class="react-flow__edge-path"/g) ?? []).length, diagram.edges.length);
+            for (const edge of diagram.edges) assert.ok(svg.includes('<path id="' + edge.id + '"'));
             // At 72 dpi the first two 215 px boxes start at x=60 and x=370.
             // Verify that the connector survives PDF generation, away from text.
             const image = execFileSync('pdftoppm', ['-singlefile', '-r', '72', '-gray', '-'], { input, maxBuffer: 4 * 1024 * 1024 });
@@ -124,4 +121,62 @@ test('keeps concurrent SVG and PDF exports separate', async () => {
         assert.deepEqual(text.match(/Concurrent\d+/g), [label]);
     });
     await Promise.all(jobs);
+});
+
+test('embeds Inter by default and rejects unsupported font options', async () => {
+    const raw = JSON.stringify({ model: activityDiagram });
+    const output = await request('/api/converter/svg', raw);
+    assert.equal(output.status, 200);
+    assert.equal(((await output.text()).match(/@font-face/g) ?? []).length, 4);
+    assert.equal((await request('/api/converter/svg?embedFonts=invalid', raw)).status, 400);
+});
+
+test('legacy v2 and v3 render the same documents as v4 without modifying the source', async () => {
+    const elements = activityDiagram.nodes.map(({ id, position, width, height, data }) => ({
+        id,
+        name: data.name,
+        type: 'Activity',
+        bounds: { ...position, width, height },
+    }));
+    const flow = {
+        id: 'flow',
+        name: '',
+        type: 'ActivityControlFlow',
+        source: { element: 'action-0', direction: 'Right' },
+        target: { element: 'action-1', direction: 'Left' },
+        path: [],
+        bounds: { x: 0, y: 0 },
+    };
+    const v2 = {
+        type: 'ActivityDiagram',
+        version: '2.0.0',
+        elements,
+        relationships: [flow],
+        size: { width: 500, height: 200 },
+        interactive: { elements: [], relationships: [] },
+        assessments: [],
+    };
+    const v3 = { type: 'ActivityDiagram', version: '3.0.0', elements: Object.fromEntries(elements.map((n) => [n.id, n])), relationships: { flow } };
+    for (const format of ['svg?embedFonts=false', 'pdf']) {
+        const render = async (model) => {
+            const response = await request('/api/converter/' + format, JSON.stringify({ model: JSON.stringify(model) }));
+            assert.equal(response.status, 200);
+            return Buffer.from(await response.arrayBuffer());
+        };
+        const expected = await render(activityDiagram);
+        for (const input of [v2, v3]) assert.ok((await render(input)).equals(expected), input.version + ' ' + format);
+    }
+});
+
+test('PDF includes fallback glyphs and rejects missing glyphs without logging model data', async () => {
+    const diagram = structuredClone(activityDiagram);
+    diagram.nodes[0].data.name = 'مرحبا';
+    const response = await request('/api/converter/pdf', JSON.stringify(diagram));
+    assert.equal(response.status, 200);
+    const input = Buffer.from(await response.arrayBuffer());
+    assert.match(execFileSync('pdffonts', ['-'], { input, encoding: 'utf8' }), /NotoSansArabic/);
+    diagram.nodes[0].data.name = 'PrivateLabel\u{10ffff}';
+    const rejected = await request('/api/converter/pdf', JSON.stringify(diagram));
+    assert.equal(rejected.status, 422);
+    assert.doesNotMatch(await rejected.text(), /PrivateLabel/);
 });
