@@ -7726,13 +7726,17 @@ components:
       description: An instructor's edit of one quiz question pool item; the question
         keeps its type
       properties:
-        title: {type: string, description: Question title}
-        questionText: {type: string, description: Question text in Markdown}
+        title: {type: string, description: Question title, maxLength: 249, minLength: 0}
+        questionText: {type: string, description: Question text in Markdown, maxLength: 5000,
+          minLength: 0}
         options:
           type: array
           description: The answer options in the order the question shows them
           items: {$ref: '#/components/schemas/QuizQuestionPoolEditOption'}
-        explanation: {type: string, description: Explanation of the question}
+          maxItems: 4
+          minItems: 0
+        explanation: {type: string, description: Explanation of the question, maxLength: 2000,
+          minLength: 0}
         version: {type: integer, format: int64, description: 'The version of the item
             the edit was made on, as the item named it; the edit is refused when the
             item changed since'}
@@ -7742,9 +7746,10 @@ components:
       description: One answer option of an instructor's edit of a quiz question pool
         item
       properties:
-        text: {type: string, description: Answer option text}
+        text: {type: string, description: Answer option text, maxLength: 2000, minLength: 0}
         correct: {type: boolean, description: Whether this option is correct}
-        explanation: {type: string, description: Why the option is correct or wrong}
+        explanation: {type: string, description: Why the option is correct or wrong,
+          maxLength: 2000, minLength: 0}
       required: [correct, text]
     GradingInstruction:
       type: object

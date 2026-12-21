@@ -930,9 +930,8 @@ public interface QuizQuestionPoolItemRepository extends ArtemisJpaRepository<Qui
     /**
      * Restores the question as generated and accepted in place of an instructor's edit, unless another write changed the item since the caller
      * read it, and forgets the edit with its editor. The restored question is marked as written for earlier material exactly when its original
-     * is ({@code originalMaterialChanged}), also when an edit or a review had confirmed the edited question for the current material. The mark
-     * that the question is reviewed stays as it is, since creating an edit creates no review and reverting one removes none, unless the restored
-     * question is marked as written for earlier material: no review vouches for a question against that material.
+     * is ({@code originalMaterialChanged}), also when an edit or a review had confirmed the edited question for the current material. It also
+     * loses the mark that it is reviewed: saving the edit cleared every earlier mark, so a mark left was given to the edited question.
      *
      * @param itemId           the item
      * @param version          the item's version as the caller read it
@@ -945,9 +944,7 @@ public interface QuizQuestionPoolItemRepository extends ArtemisJpaRepository<Qui
     @Query("""
             UPDATE QuizQuestionPoolItem item
             SET item.question = :originalQuestion, item.originalQuestion = NULL, item.editedAt = NULL, item.editorId = NULL,
-                item.materialChanged = item.originalMaterialChanged,
-                item.reviewerId = CASE WHEN item.originalMaterialChanged = TRUE THEN NULL ELSE item.reviewerId END,
-                item.reviewedAt = CASE WHEN item.originalMaterialChanged = TRUE THEN NULL ELSE item.reviewedAt END, item.updatedAt = :now,
+                item.materialChanged = item.originalMaterialChanged, item.reviewerId = NULL, item.reviewedAt = NULL, item.updatedAt = :now,
                 item.version = item.version + 1
             WHERE item.id = :itemId AND item.version = :version
             """)

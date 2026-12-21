@@ -83,7 +83,7 @@
                     "explanationsEnabled": "Show explanations to students",
                     "explanationsHelp": "Students see the explanations of each question and its options in quizzes and practice. Off by default, since a wrong explanation teaches something false.",
                     "onlyReviewedQuestions": "Only give students reviewed questions",
-                    "onlyReviewedQuestionsHelp": "While this is on, questions nobody marked as reviewed are held back from practice and from quizzes created from the pool. Excluding or editing a question removes its mark. While it is on, student practice opens only when you turn it on by hand.",
+                    "onlyReviewedQuestionsHelp": "While this is on, questions nobody marked as reviewed are held back from practice and from quizzes created from the pool. Excluding or editing a question, or reverting an edit, removes its mark. While it is on, student practice opens only when you turn it on by hand.",
                     "transcriptsEnabled": "Add lecture transcripts to the material",
                     "transcriptsHelp": "Adds what the lecturer says in the lecture video to the material of units with slides. It doubles each request to the language model and did not yield more usable questions in our tests.",
                     "visualAnalysisEnabled": "Describe the figures on slides",
@@ -124,13 +124,6 @@
                     "or": "or",
                     "competencyCount": "any of {{ count }} competencies",
                     "lectureUnitCount": "{{ count }} lecture units"
-                },
-                "searchableMultiSelect": {
-                    "search": "Search",
-                    "clearSearch": "Clear search",
-                    "noMatches": "No matches",
-                    "empty": "No options",
-                    "selected": "{{ count }} selected"
                 },
                 "createQuiz": {
                     "button": "Create quiz from pool",
@@ -211,7 +204,7 @@
                     "editedOn": "Edited on {{ date }} at {{ time }}",
                     "revert": "Revert to original",
                     "revertConfirmHeader": "Revert to the original question?",
-                    "revertConfirmMessage": "The edit is discarded and the question returns to the version the pool generated.",
+                    "revertConfirmMessage": "The edit is discarded and the question returns to the version the pool generated. If it is marked as reviewed, the mark is removed.",
                     "reverted": "The original question is restored.",
                     "errors": {
                         "notAccepted": "Only questions the filter accepted can be edited.",

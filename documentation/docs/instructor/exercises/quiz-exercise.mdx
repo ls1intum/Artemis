@@ -311,8 +311,8 @@ Each question shows the competencies it assesses as tags, together with **Built 
 sentence of a figure description.
 
 The **Competencies** and **Lecture units** filters above the list show only the questions that assess any of the chosen
-competencies, only the questions of any of the chosen lecture units, or both. Tick the options in a filter's list, or type part of
-a name into the search field at the top of the list to find an option; untick them all to show everything again. The lecture unit filter offers the lecture units that have questions, and while competencies are
+competencies, only the questions of any of the chosen lecture units, or both. Tick the options in a filter's list; untick them all to show
+everything again. The lecture unit filter offers the lecture units that have questions, and while competencies are
 chosen only those linked to one of them; the competency filter likewise follows the chosen lecture units.
 
 Choose **Exclude** on a question that should not be used, in quizzes created from the pool or in student practice.
@@ -323,9 +323,9 @@ Beside **Exclude**, tick **Reviewed** once you have checked a question; untick i
 to see who reviewed the question and when, such as "Reviewed by Ada Lovelace on 08.12.2026 at 10:30". A review whose reviewer
 is unknown, such as an approval from an earlier version of Smart Quizzes or one whose reviewer's account was deleted, shows
 only the date and time. A reviewed question also carries the tag **Reviewed** in its folded title line, with the same text
-when you hover over it. A review is always a deliberate tick: excluding a question, saving an edit of it and a change of
-its lecture unit's material remove the tick, and the box is disabled while the question is excluded. **Revert to original** keeps the tick, since an edit is no
-review and undoing one removes none, unless it restores an original written for earlier slides (see below). If someone else edited the question
+when you hover over it. A review is always a deliberate tick: excluding a question, saving an edit of it, **Revert to original** and a change of
+its lecture unit's material remove the tick, and the box is disabled while the question is excluded. Saving an edit already removed any earlier tick, so a tick on
+an edited question vouches only for the edited text, not for the original that a revert brings back. If someone else edited the question
 after your page loaded it, the tick is refused and the page loads the current version, so that you review what students
 would get. The mark only matters while **Only give students reviewed questions** is on.
 
@@ -339,7 +339,8 @@ an option such as "all of the above", and shows at the form what to fix; **Cance
 its type and the competencies it assesses, and quizzes created from the pool and student practice use the edited version
 from then on. An edited question carries the tag **Edited**, also in its folded title line; hover over the
 tag to see who saved the last edit and when, such as "Edited by Ada Lovelace on 08.12.2026 at 10:30". An edit whose editor's
-account was deleted shows only the date and time. **Revert to original** restores the question as the pool generated it, after a confirmation.
+account was deleted shows only the date and time. **Revert to original** restores the question as the pool generated it, after a confirmation,
+and removes its **Reviewed** tick.
 
 When the material of a lecture unit changes, the next build deletes the unit's questions, the excluded ones included, and
 generates new ones from the current material. Questions you edited or marked as **Reviewed** are kept, so your work survives
@@ -350,7 +351,7 @@ get it until you review it again. Check such a question against the current slid
 removes the tag, or exclude or delete it. A question with the tag is also kept when the slides change again, until you
 review, edit or delete it. Removing the tick again does not bring the tag back. **Revert to original** is still
 offered, but the original was generated from the earlier material, so the restored question carries the tag again, also when
-an edit or a review had removed it, and loses its **Reviewed** mark. Reviewing a question you have not edited confirms the
+an edit or a review had removed it, and like every revert it loses its **Reviewed** mark. Reviewing a question you have not edited confirms the
 original itself. Edited and reviewed
 questions are not kept, however, when their lecture unit is no longer linked to
 any of the competencies they assess, for example because it moved to other competencies, or when none of the competencies a

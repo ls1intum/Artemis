@@ -7,6 +7,7 @@ import { TumAetUiCardComponent } from '@tumaet/ui-angular/card';
 import { TumAetUiConfirmDialogComponent, TumAetUiConfirmationService } from '@tumaet/ui-angular/confirm-dialog';
 import { TumAetUiEmptyStateActionsDirective, TumAetUiEmptyStateComponent } from '@tumaet/ui-angular/empty-state';
 import { TumAetUiMessageComponent } from '@tumaet/ui-angular/message';
+import { TumAetUiMultiSelectComponent } from '@tumaet/ui-angular/multi-select';
 import { TumAetUiPanelComponent } from '@tumaet/ui-angular/panel';
 import { TumAetUiProgressBarComponent } from '@tumaet/ui-angular/progress-bar';
 import { TumAetUiTagComponent } from '@tumaet/ui-angular/tag';
@@ -43,7 +44,6 @@ import { TranslateDirective } from 'app/foundation/language/translate.directive'
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
 import { ArtemisDatePipe } from 'app/foundation/pipes/artemis-date.pipe';
 import { HelpIconComponent } from 'app/shared-ui/components/help-icon/help-icon.component';
-import { SearchableMultiSelectComponent } from 'app/hyperion/manage/quiz-question-pool/searchable-multi-select/searchable-multi-select.component';
 import { EnabledToggleComponent } from 'app/shared-ui/enabled-toggle/enabled-toggle.component';
 import { CourseTitleBarTitleComponent } from 'app/course/shared/course-title-bar-title/course-title-bar-title.component';
 import { CourseTitleBarTitleDirective } from 'app/course/shared/directives/course-title-bar-title.directive';
@@ -120,9 +120,9 @@ const POLL_TIMEOUT_MS = 10000;
         TumAetUiEmptyStateActionsDirective,
         TumAetUiEmptyStateComponent,
         TumAetUiMessageComponent,
+        TumAetUiMultiSelectComponent,
         TumAetUiPanelComponent,
         TumAetUiProgressBarComponent,
-        SearchableMultiSelectComponent,
         TumAetUiTagComponent,
         EnabledToggleComponent,
         TumAetUiTooltipDirective,
@@ -1561,6 +1561,8 @@ export class QuizQuestionPoolComponent implements OnInit, OnDestroy {
                     if (this.isCurrent(courseId)) {
                         this.replaceQuestion(updated);
                         this.alertService.success('artemisApp.hyperion.quizQuestionPool.edit.reverted');
+                        // a revert removes the review, so the slide coverage is loaded again as after a change of the review
+                        this.reloadCoverageAfterReviewChange(courseId);
                     }
                 },
                 error: (error: HttpErrorResponse) => this.alertService.error(this.revertErrorKey(error)),

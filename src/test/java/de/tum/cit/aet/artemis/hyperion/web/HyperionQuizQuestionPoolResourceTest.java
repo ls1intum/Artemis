@@ -5,6 +5,7 @@ import static de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionGenerationType.SIN
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
 import static org.awaitility.Awaitility.await;
+import static org.hamcrest.Matchers.contains;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
@@ -64,6 +65,7 @@ import tools.jackson.databind.json.JsonMapper;
 import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.atlas.competency.util.CompetencyUtilService;
 import de.tum.cit.aet.artemis.atlas.domain.competency.Competency;
+import de.tum.cit.aet.artemis.core.config.Constants;
 import de.tum.cit.aet.artemis.core.domain.CourseRole;
 import de.tum.cit.aet.artemis.core.service.distributed.api.DistributedDataProvider;
 import de.tum.cit.aet.artemis.core.service.distributed.api.map.DistributedMap;
@@ -119,6 +121,7 @@ import de.tum.cit.aet.artemis.hyperion.repository.QuizQuestionPoolFigureDescript
 import de.tum.cit.aet.artemis.hyperion.repository.QuizQuestionPoolItemRepository;
 import de.tum.cit.aet.artemis.hyperion.repository.QuizQuestionPoolLectureUnitRepository;
 import de.tum.cit.aet.artemis.hyperion.service.HyperionCourseSettingsService;
+import de.tum.cit.aet.artemis.hyperion.service.HyperionQuizQuestionChecks;
 import de.tum.cit.aet.artemis.hyperion.service.HyperionQuizQuestionPoolBuildService;
 import de.tum.cit.aet.artemis.hyperion.service.HyperionQuizQuestionPoolScheduleService;
 import de.tum.cit.aet.artemis.hyperion.service.HyperionQuizQuestionPoolService;
@@ -1998,6 +2001,89 @@ class HyperionQuizQuestionPoolResourceTest extends AbstractSpringIntegrationLoca
     }
 
     @Test
+    @WithMockUser(username = TEST_PREFIX + "editor1", roles = "USER")
+    void shouldRefuseTheWritesOfTheCourseToAnInstructorOfAnotherCourse() throws Exception {
+        // an edited question, so that a revert would change it as well
+        userUtilService.changeUser(TEST_PREFIX + "editor1");
+        QuizQuestionPoolItem item = saveAcceptedQuestion(SINGLE_CHOICE, QuizQuestionReviewState.PENDING);
+        putEdit(item.getId(), edit("While loops", 0));
+        QuizQuestionPoolItem before = itemRepository.findByIdElseThrow(item.getId());
+        HyperionCourseSettingsDTO settingsBefore = settingsService.getManagementSettings(courseId);
+
+        // course roles do not carry over: an instructor of another course holds no role in the test course
+        User outsider = userUtilService.createAndSaveUser(TEST_PREFIX + "otherinstructor");
+        Course other = CourseFactory.generateMinimalCourse();
+        other.setTitle("Hyperion Pool Outsider Course");
+        other = courseRepository.save(other);
+        userUtilService.enrollUserInCourse(outsider, other, CourseRole.INSTRUCTOR);
+        userUtilService.changeUser(TEST_PREFIX + "otherinstructor");
+
+        request.putWithResponseBody(questionPath(item.getId()) + "/reviewed", new QuizQuestionPoolReviewedDTO(true, before.getVersion()), QuizQuestionPoolItemDTO.class,
+                HttpStatus.FORBIDDEN);
+        request.putWithResponseBody(questionPath(item.getId()), onStoredVersion(item.getId(), edit("Do-while loops", 1)), QuizQuestionPoolItemDTO.class, HttpStatus.FORBIDDEN);
+        request.post(questionPath(item.getId()) + "/revert", new QuizQuestionPoolRevertDTO(before.getVersion()), HttpStatus.FORBIDDEN);
+        request.putWithResponseBody(pool() + "/student-practice", new QuizQuestionPoolStudentPracticeDTO(true, null), HyperionCourseSettingsDTO.class, HttpStatus.FORBIDDEN);
+
+        QuizQuestionPoolItem after = itemRepository.findByIdElseThrow(item.getId());
+        assertThat(after.getVersion()).isEqualTo(before.getVersion());
+        assertThat(after.getQuestion()).isEqualTo(before.getQuestion());
+        assertThat(after.getOriginalQuestion()).isEqualTo(before.getOriginalQuestion());
+        assertThat(after.getEditorId()).isEqualTo(before.getEditorId());
+        assertThat(after.getReviewerId()).isNull();
+        assertThat(after.getReviewedAt()).isNull();
+        assertThat(settingsService.getManagementSettings(courseId)).isEqualTo(settingsBefore);
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "editor1", roles = "USER")
+    void shouldRefuseAnEditWithTooLongTextsOrTooManyOptionsBeforeCheckingIt() throws Exception {
+        userUtilService.changeUser(TEST_PREFIX + "editor1");
+        QuizQuestionPoolItem item = saveAcceptedQuestion(SINGLE_CHOICE, QuizQuestionReviewState.PENDING);
+        long version = storedVersion(item.getId());
+        QuizQuestionPoolEditDTO valid = edit("While loops", 0);
+        List<QuizQuestionPoolEditOptionDTO> options = valid.options();
+        String tooLongExplanation = "y".repeat(Constants.MAX_QUIZ_EXPLANATION_LENGTH + 1);
+
+        expectInvalidBody(item, new QuizQuestionPoolEditDTO("T".repeat(HyperionQuizQuestionChecks.MAX_QUESTION_TITLE_LENGTH + 1), EDITED_TEXT, options, null, ANY_VERSION),
+                "title");
+        expectInvalidBody(item, new QuizQuestionPoolEditDTO("While loops", "x".repeat(HyperionQuizQuestionChecks.MAX_QUESTION_TEXT_LENGTH + 1), options, null, ANY_VERSION),
+                "questionText");
+        expectInvalidBody(item,
+                new QuizQuestionPoolEditDTO("While loops", EDITED_TEXT,
+                        List.of(options.get(0), options.get(1), options.get(2),
+                                new QuizQuestionPoolEditOptionDTO("z".repeat(HyperionQuizQuestionChecks.MAX_OPTION_TEXT_LENGTH + 1), false, null)),
+                        null, ANY_VERSION),
+                "options[3].text");
+        expectInvalidBody(item, new QuizQuestionPoolEditDTO("While loops", EDITED_TEXT,
+                List.of(options.get(0), options.get(1), options.get(2), new QuizQuestionPoolEditOptionDTO(options.get(3).text(), false, tooLongExplanation)), null, ANY_VERSION),
+                "options[3].explanation");
+        expectInvalidBody(item, new QuizQuestionPoolEditDTO("While loops", EDITED_TEXT, options, tooLongExplanation, ANY_VERSION), "explanation");
+        List<QuizQuestionPoolEditOptionDTO> fiveOptions = new ArrayList<>(options);
+        fiveOptions.add(new QuizQuestionPoolEditOptionDTO("It ends the program", false, null));
+        expectInvalidBody(item, new QuizQuestionPoolEditDTO("While loops", EDITED_TEXT, fiveOptions, null, ANY_VERSION), "options");
+
+        // none of the refused edits stored anything
+        QuizQuestionPoolItem stored = itemRepository.findByIdElseThrow(item.getId());
+        assertThat(stored.getVersion()).isEqualTo(version);
+        assertThat(stored.getQuestion()).isEqualTo(item.getQuestion());
+        assertThat(stored.getOriginalQuestion()).isNull();
+        assertThat(stored.getEditedAt()).isNull();
+
+        // the bounds refuse nothing the checks accept: an edit at every limit is stored
+        String title = "T".repeat(HyperionQuizQuestionChecks.MAX_QUESTION_TITLE_LENGTH);
+        String text = EDITED_TEXT + " " + "x".repeat(HyperionQuizQuestionChecks.MAX_QUESTION_TEXT_LENGTH - EDITED_TEXT.length() - 1);
+        String optionText = options.getFirst().text() + " " + "z".repeat(HyperionQuizQuestionChecks.MAX_OPTION_TEXT_LENGTH - options.getFirst().text().length() - 1);
+        String explanation = "y".repeat(Constants.MAX_QUIZ_EXPLANATION_LENGTH);
+        List<QuizQuestionPoolEditOptionDTO> atLimit = List.of(new QuizQuestionPoolEditOptionDTO(optionText, true, explanation), options.get(1), options.get(2), options.get(3));
+        GeneratedQuizQuestionDTO edited = putEdit(item.getId(), new QuizQuestionPoolEditDTO(title, text, atLimit, explanation, ANY_VERSION)).question();
+        assertThat(edited.title()).isEqualTo(title);
+        assertThat(edited.questionText()).isEqualTo(text);
+        assertThat(edited.options().getFirst().text()).isEqualTo(optionText);
+        assertThat(edited.options().getFirst().explanation()).isEqualTo(explanation);
+        assertThat(edited.explanation()).isEqualTo(explanation);
+    }
+
+    @Test
     @WithMockUser(username = TEST_PREFIX + "tutor1", roles = "USER")
     void shouldReturnForbiddenForTutorOnEditAndRevert() throws Exception {
         userUtilService.changeUser(TEST_PREFIX + "tutor1");
@@ -2098,7 +2184,7 @@ class HyperionQuizQuestionPoolResourceTest extends AbstractSpringIntegrationLoca
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "editor1", roles = "USER")
-    void shouldRemoveTheReviewWhenTheQuestionIsExcludedOrEditedButKeepItWhenAnEditIsReverted() throws Exception {
+    void shouldRemoveTheReviewWhenTheQuestionIsExcludedOrEditedOrAnEditIsReverted() throws Exception {
         userUtilService.changeUser(TEST_PREFIX + "editor1");
         QuizQuestionPoolItem item = saveAcceptedQuestion(SINGLE_CHOICE, QuizQuestionReviewState.PENDING);
         GeneratedQuizQuestionDTO generated = item.getQuestion();
@@ -2125,17 +2211,17 @@ class HyperionQuizQuestionPoolResourceTest extends AbstractSpringIntegrationLoca
         assertThat(stored.getReviewerId()).isNull();
         assertThat(stored.getReviewedAt()).isNull();
 
-        // creating an edit creates no review, so reverting one removes none
-        User editor = userUtilService.getUserByLogin(TEST_PREFIX + "editor1");
+        // the edit removed every earlier review, so a review of the edited question vouches for the edited text only: reverting the edit restores a
+        // text nobody reviewed in that form and removes the review
         assertThat(markReviewed(item.getId(), true).reviewedAt()).isNotNull();
         QuizQuestionPoolItemDTO reverted = revert(item.getId());
         assertThat(reverted.question()).isEqualTo(generated);
         assertThat(reverted.editedAt()).isNull();
-        assertThat(reverted.reviewedAt()).isNotNull();
-        assertThat(reverted.reviewerName()).isEqualTo(editor.getName());
+        assertThat(reverted.reviewedAt()).isNull();
+        assertThat(reverted.reviewerName()).isNull();
         stored = itemRepository.findByIdElseThrow(item.getId());
-        assertThat(stored.getReviewerId()).isEqualTo(editor.getId());
-        assertThat(stored.getReviewedAt()).isNotNull();
+        assertThat(stored.getReviewerId()).isNull();
+        assertThat(stored.getReviewedAt()).isNull();
     }
 
     @Test
@@ -2750,6 +2836,14 @@ class HyperionQuizQuestionPoolResourceTest extends AbstractSpringIntegrationLoca
                 .performMvcRequest(
                         put(questionPath(item.getId())).contentType(MediaType.APPLICATION_JSON).content(jsonMapper.writeValueAsString(onStoredVersion(item.getId(), edit))))
                 .andExpect(status().isBadRequest()).andExpect(jsonPath("$.errorKey").value("invalidQuestion")).andExpect(jsonPath("$.params.defect").value(defect));
+    }
+
+    /** Sends the edit and expects its body to be refused, before any check, for exceeding the bound of the given field alone. */
+    private void expectInvalidBody(QuizQuestionPoolItem item, QuizQuestionPoolEditDTO edit, String field) throws Exception {
+        request.performMvcRequest(
+                put(questionPath(item.getId())).contentType(MediaType.APPLICATION_JSON).content(jsonMapper.writeValueAsString(onStoredVersion(item.getId(), edit))))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.message").value("error.validation")).andExpect(jsonPath("$.fieldErrors[*].field").value(contains(field)))
+                .andExpect(jsonPath("$.fieldErrors[0].message").value("Size"));
     }
 
     /** A question of the given course that the filter accepted. */

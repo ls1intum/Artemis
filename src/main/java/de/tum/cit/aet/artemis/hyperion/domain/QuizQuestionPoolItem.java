@@ -101,7 +101,8 @@ public class QuizQuestionPoolItem extends DomainObject {
 
     /**
      * When an instructor marked the question as reviewed; {@code null} while it is not marked. A question is reviewed exactly when this is set,
-     * whether or not its reviewer is still known. Excluding the question, saving an edit of it and a change of its unit's material clear the mark.
+     * whether or not its reviewer is still known. Excluding the question, saving an edit of it, reverting an edit and a change of its unit's
+     * material clear the mark.
      */
     @Column(name = "reviewed_at")
     @Nullable

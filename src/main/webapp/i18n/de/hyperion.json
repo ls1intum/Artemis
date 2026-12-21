@@ -83,7 +83,7 @@
                     "explanationsEnabled": "Erklärungen für Studierende anzeigen",
                     "explanationsHelp": "Studierende sehen die Erklärungen jeder Frage und ihrer Optionen in Quizzen und beim Üben. Standardmäßig aus, weil eine falsche Erklärung etwas Falsches lehrt.",
                     "onlyReviewedQuestions": "Studierenden nur geprüfte Fragen geben",
-                    "onlyReviewedQuestionsHelp": "Solange dies aktiv ist, werden Fragen, die niemand als geprüft markiert hat, beim Üben und in Quizzen aus dem Pool zurückgehalten. Wenn du eine Frage ausschließt oder bearbeitest, wird ihre Markierung entfernt. Solange dies aktiv ist, öffnen die Übungsquizze nur, wenn du sie von Hand einschaltest.",
+                    "onlyReviewedQuestionsHelp": "Solange dies aktiv ist, werden Fragen, die niemand als geprüft markiert hat, beim Üben und in Quizzen aus dem Pool zurückgehalten. Wenn du eine Frage ausschließt, bearbeitest oder ihr Original wiederherstellst, wird ihre Markierung entfernt. Solange dies aktiv ist, öffnen die Übungsquizze nur, wenn du sie von Hand einschaltest.",
                     "transcriptsEnabled": "Vorlesungstranskripte zum Material hinzufügen",
                     "transcriptsHelp": "Ergänzt das Material von Einheiten mit Folien um das, was die Lehrperson im Vorlesungsvideo sagt. Das verdoppelt jede Anfrage an das Sprachmodell und brachte in unseren Tests keine zusätzlichen brauchbaren Fragen.",
                     "visualAnalysisEnabled": "Abbildungen auf Folien beschreiben",
@@ -124,13 +124,6 @@
                     "or": "oder",
                     "competencyCount": "eine von {{ count }} Kompetenzen",
                     "lectureUnitCount": "{{ count }} Vorlesungseinheiten"
-                },
-                "searchableMultiSelect": {
-                    "search": "Suchen",
-                    "clearSearch": "Suche leeren",
-                    "noMatches": "Keine Treffer",
-                    "empty": "Keine Optionen",
-                    "selected": "{{ count }} ausgewählt"
                 },
                 "createQuiz": {
                     "button": "Quiz aus dem Pool erstellen",
@@ -211,7 +204,7 @@
                     "editedOn": "Bearbeitet am {{ date }} um {{ time }}",
                     "revert": "Original wiederherstellen",
                     "revertConfirmHeader": "Die ursprüngliche Frage wiederherstellen?",
-                    "revertConfirmMessage": "Die Bearbeitung wird verworfen und die Frage kehrt zu der Fassung zurück, die der Pool generiert hat.",
+                    "revertConfirmMessage": "Die Bearbeitung wird verworfen und die Frage kehrt zu der Fassung zurück, die der Pool generiert hat. Ist sie als geprüft markiert, wird die Markierung entfernt.",
                     "reverted": "Die ursprüngliche Frage ist wiederhergestellt.",
                     "errors": {
                         "notAccepted": "Nur Fragen, die der Filter angenommen hat, können bearbeitet werden.",

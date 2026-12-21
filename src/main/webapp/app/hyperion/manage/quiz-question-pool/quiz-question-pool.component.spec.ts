@@ -656,7 +656,7 @@ describe('QuizQuestionPoolComponent', () => {
                 .queryAll(By.directive(QuizQuestionPoolItemListComponent))
                 .map((list) => [...(list.componentInstance as QuizQuestionPoolItemListComponent).collapsedIds()].sort());
 
-        expect(toolbar.querySelector('jhi-searchable-multi-select')).not.toBeNull();
+        expect(toolbar.querySelector('tumaet-ui-multi-select')).not.toBeNull();
         expect(toolbar.contains(toggleAll())).toBe(true);
         expect(collapsedIds()).toEqual([1, 2, 3]);
         expect(component.allQuestionsCollapsed()).toBe(true);
@@ -2621,23 +2621,36 @@ describe('QuizQuestionPoolComponent', () => {
             expect(unitsSpy.mock.calls).toHaveLength(unitCallsBefore + 1);
         });
 
-        it('should keep the review and the slide coverage when an edit is reverted', () => {
+        it('should show the removed review and reload the slide coverage when an edit is reverted, unless the course uses every question', () => {
             setup({ isAtLeastEditor: true, isAtLeastInstructor: true });
             vi.spyOn(alertService, 'success');
             component.settings.set({ ...settings, onlyReviewedQuestions: true });
             const editedAndReviewed: PoolQuestion = { ...reviewed(), editedAt: '2026-12-08T09:00:00Z' };
             component.questions.update((questions) => questions.map((item) => (item.id === 1 ? editedAndReviewed : item)));
-            vi.spyOn(poolService, 'revertQuestion').mockReturnValue(of({ ...reviewed(), version: 3 }));
+            // the server removes the review, which vouched for the edited text only
+            const revertSpy = vi.spyOn(poolService, 'revertQuestion').mockReturnValue(of({ ...question(1, 9, 'Arrays'), version: 3 }));
             const unitsSpy = vi.mocked(poolService.getLectureUnits);
-            const unitCallsBefore = unitsSpy.mock.calls.length;
+            let unitCallsBefore = unitsSpy.mock.calls.length;
 
             component.confirmRevertQuestion(1);
             acceptConfirmation();
 
             const reverted = component.questions().find((item) => item.id === 1)!;
             expect(reverted.editedAt).toBeUndefined();
-            expect(reverted.reviewedAt).toBe('2026-12-08T10:30:00Z');
-            expect(reverted.reviewerName).toBe('Ada Lovelace');
+            expect(reverted.reviewedAt).toBeUndefined();
+            expect(reverted.reviewerName).toBeUndefined();
+            expect(unitsSpy.mock.calls).toHaveLength(unitCallsBefore + 1);
+
+            // a course that uses every question keeps its coverage, so nothing loads again
+            component.settings.set({ ...settings, onlyReviewedQuestions: false });
+            component.questions.update((questions) => questions.map((item) => (item.id === 1 ? { ...editedAndReviewed, version: 4 } : item)));
+            revertSpy.mockReturnValue(of({ ...question(1, 9, 'Arrays'), version: 5 }));
+            unitCallsBefore = unitsSpy.mock.calls.length;
+
+            component.confirmRevertQuestion(1);
+            acceptConfirmation();
+
+            expect(revertSpy).toHaveBeenLastCalledWith(1, 1, 4);
             expect(unitsSpy.mock.calls).toHaveLength(unitCallsBefore);
         });
 
@@ -2741,7 +2754,7 @@ describe('QuizQuestionPoolComponent', () => {
 
         /** The rows of the open select panel's options, which the overlay renders outside the fixture. */
         function optionRows(): HTMLElement[] {
-            return Array.from(document.querySelectorAll('[data-testid="searchable-multi-select-option"]'));
+            return Array.from(document.querySelectorAll<HTMLElement>('.cdk-overlay-container li[role="option"]'));
         }
 
         /** The labels of the open select panel's options. */
@@ -2768,10 +2781,7 @@ describe('QuizQuestionPoolComponent', () => {
         it('should name both filter fields for screen readers by their filter', () => {
             setupWithUnits();
 
-            const names = ['#pool-competency-filter', '#pool-lecture-unit-filter'].map((selector) => {
-                const nameId = element(selector).getAttribute('aria-labelledby')?.split(' ')[0] ?? '';
-                return document.getElementById(nameId)?.textContent?.trim();
-            });
+            const names = ['#pool-competency-filter', '#pool-lecture-unit-filter'].map((selector) => element(selector).getAttribute('aria-label'));
 
             expect(names).toEqual(['artemisApp.hyperion.quizQuestionPool.filter.competency', 'artemisApp.hyperion.quizQuestionPool.filter.lectureUnit']);
         });
@@ -2885,36 +2895,22 @@ describe('QuizQuestionPoolComponent', () => {
         it.each([
             ['pool-competency-filter', 'selectCompetencies', ['Arrays', 'Loops'], [9, 10]],
             ['pool-lecture-unit-filter', 'selectLectureUnits', ['Unit 9 (Week 1)', 'Unit 10 (Week 2)'], [90, 100]],
-        ] as const)('should let the instructor choose several options of %s with their checkboxes', (filterId, method, labels, ids) => {
+        ] as const)('should let the instructor choose several options of %s', (filterId, method, labels, ids) => {
             setupWithUnits();
             const selectSpy = vi.spyOn(component, method);
             const trigger = element(`#${filterId}`);
-            expect(trigger.tagName).toBe('BUTTON');
+            expect(trigger.getAttribute('role')).toBe('combobox');
 
             trigger.click();
             fixture.detectChanges();
             expect(optionLabels()).toEqual(labels);
-            const checkboxes = () => optionRows().map((option) => option.querySelector('input[type="checkbox"]') as HTMLInputElement);
-            checkboxes()[0].click();
+            optionRows()[0].click();
             fixture.detectChanges();
-            checkboxes()[1].click();
+            optionRows()[1].click();
             fixture.detectChanges();
 
             expect(selectSpy).toHaveBeenLastCalledWith([...ids]);
-            expect(checkboxes().map((checkbox) => checkbox.checked)).toEqual([true, true]);
-        });
-
-        it('should let the instructor search the lecture unit filter by name', () => {
-            setupWithUnits();
-            element('#pool-lecture-unit-filter').click();
-            fixture.detectChanges();
-            const search = document.querySelector('[data-testid="searchable-multi-select-search"]') as HTMLInputElement;
-
-            search.value = 'week 2';
-            search.dispatchEvent(new Event('input'));
-            fixture.detectChanges();
-
-            expect(optionLabels()).toEqual(['Unit 10 (Week 2)']);
+            expect(optionRows().map((option) => option.getAttribute('aria-selected'))).toEqual(['true', 'true']);
         });
 
         it.each([
