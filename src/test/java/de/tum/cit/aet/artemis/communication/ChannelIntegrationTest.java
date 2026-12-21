@@ -984,7 +984,8 @@ class ChannelIntegrationTest extends AbstractConversationTest {
 
         var tutor = userUtilService.getUserByLogin(TEST_PREFIX + "tutor1");
         var group = tutorialGroupUtilService.createTutorialGroup(exampleCourseId, "Tutorial A", "Overview", 10, false, "Garching", Language.ENGLISH.name(), tutor, Set.of());
-        var channel = tutorialGroupChannelManagementService.createChannelForTutorialGroup(tutorialGroupRepository.findByIdWithTeachingAssistantAndCourseElseThrow(group.getId()));
+        var channel = tutorialGroupChannelManagementService.createChannelForTutorialGroup(tutorialGroupRepository.findByIdWithTeachingAssistantAndCourseElseThrow(group.getId()),
+                true);
         var channels = assertThatDb(() -> request.getList(path, HttpStatus.OK, ChannelDTO.class)).hasBeenCalledAtMostTimesExcludingLtiOriginRefresh(7);
         assertThat(channels).singleElement().satisfies(dto -> {
             assertThat(dto.getId()).isEqualTo(channel.getId());

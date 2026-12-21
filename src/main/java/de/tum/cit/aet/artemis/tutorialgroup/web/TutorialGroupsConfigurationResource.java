@@ -124,7 +124,7 @@ public class TutorialGroupsConfigurationResource {
                 .orElseThrow(() -> new EntityNotFoundException("TutorialGroupsConfiguration", courseId));
 
         if (persistedConfiguration.getUseTutorialGroupChannels()) {
-            tutorialGroupChannelManagementService.createTutorialGroupsChannelsForAllTutorialGroupsOfCourse(course);
+            tutorialGroupChannelManagementService.configureTutorialGroupChannels(persistedConfiguration);
         }
 
         return ResponseEntity.created(new URI("/api/tutorialgroup/courses/" + courseId + "/tutorial-groups-configurations/" + persistedConfiguration.getId()))
@@ -175,20 +175,11 @@ public class TutorialGroupsConfigurationResource {
                 updatedTutorialGroupConfigurationDto.usePublicTutorialGroupChannels());
         var persistedConfiguration = configurationFromDatabase;
 
-        if (useTutorialGroupChannelSettingChanged) {
-            log.debug("Tutorial group channel setting changed, updating tutorial group channels for course: {}", persistedConfiguration.getCourse().getId());
-            if (persistedConfiguration.getUseTutorialGroupChannels()) {
-                tutorialGroupChannelManagementService.createTutorialGroupsChannelsForAllTutorialGroupsOfCourse(persistedConfiguration.getCourse());
-            }
-            else {
-                tutorialGroupChannelManagementService.removeTutorialGroupChannelsForCourse(persistedConfiguration.getCourse());
-            }
+        if (persistedConfiguration.getUseTutorialGroupChannels() && (useTutorialGroupChannelSettingChanged || usePublicChannelSettingChanged)) {
+            tutorialGroupChannelManagementService.configureTutorialGroupChannels(persistedConfiguration);
         }
-        if (usePublicChannelSettingChanged) {
-            log.debug("Tutorial group channel public setting changed, updating tutorial group channels for course: {}", persistedConfiguration.getCourse().getId());
-            if (persistedConfiguration.getUseTutorialGroupChannels()) {
-                tutorialGroupChannelManagementService.changeChannelModeForCourse(persistedConfiguration.getCourse(), persistedConfiguration.getUsePublicTutorialGroupChannels());
-            }
+        else if (useTutorialGroupChannelSettingChanged) {
+            tutorialGroupChannelManagementService.removeTutorialGroupChannelsForCourse(course);
         }
         return ResponseEntity.ok(TutorialGroupConfigurationDTO.of(persistedConfiguration));
     }
