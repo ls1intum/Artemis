@@ -5,7 +5,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FeatureToggle, FeatureToggleService } from 'app/foundation/feature-toggle/feature-toggle.service';
 import { AlertService } from 'app/foundation/service/alert.service';
 import { onError } from 'app/foundation/util/global.utils';
-import { faExternalLinkAlt } from '@fortawesome/free-solid-svg-icons';
+import { faExternalLinkAlt } from '@fortawesome/free-solid-svg-icons/faExternalLinkAlt';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
@@ -192,7 +192,7 @@ export class AdminFeatureToggleComponent implements OnInit {
         [MODULE_FEATURE_LTI]: 'https://docs.artemis.tum.de/instructor/integrations/lti-configuration',
         [MODULE_FEATURE_ATHENA]: 'https://docs.artemis.tum.de/admin/extensions-setup#athena-service',
         [MODULE_FEATURE_APOLLON]: 'https://docs.artemis.tum.de/instructor/exercises/modeling-exercise',
-        [MODULE_FEATURE_LDAP]: 'https://docs.artemis.tum.de/admin/production-setup/security#ldap-authentication',
+        [MODULE_FEATURE_LDAP]: 'https://docs.artemis.tum.de/admin/production-setup/security#ldap-user-synchronization',
         [MODULE_FEATURE_SAML2]: 'https://docs.artemis.tum.de/admin/saml2-login-registration',
         [MODULE_FEATURE_PASSKEY]: 'https://docs.artemis.tum.de/admin/production-setup/security#passkey-authentication',
         [MODULE_FEATURE_PASSKEY_REQUIRE_ADMIN]: 'https://docs.artemis.tum.de/admin/production-setup/security#passkey-authentication',

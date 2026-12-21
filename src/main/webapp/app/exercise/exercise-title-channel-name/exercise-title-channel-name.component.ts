@@ -25,8 +25,9 @@ export class ExerciseTitleChannelNameComponent {
     readonly courseId = input<number>();
 
     readonly exercise = input<Exercise>(emptyExercisePlaceholder as Exercise);
-    readonly titlePattern = input<string>();
+    readonly titlePattern = input<RegExp>();
     readonly minTitleLength = input<number>();
+    readonly simpleMode = input(false);
     readonly isExamMode = input<boolean>(false);
     readonly isImport = input<boolean>(false);
     readonly hideTitleLabel = input<boolean>(false);

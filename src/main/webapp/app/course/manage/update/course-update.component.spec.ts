@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { HttpErrorResponse, HttpResponse, provideHttpClient } from '@angular/common/http';
+import { ApplicationRef } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { FormControl, FormGroup, FormsModule, ReactiveFormsModule } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
@@ -25,6 +26,7 @@ import { MockAccountService } from 'test/helpers/mocks/service/mock-account.serv
 import { By } from '@angular/platform-browser';
 import { typeIntoInputNumber } from 'src/test/javascript/spec/helpers/input-number-test-helpers';
 import { EventManager } from 'app/foundation/service/event-manager.service';
+import { AlertService, AlertType } from 'app/foundation/service/alert.service';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ImageCropperModalComponent } from 'app/course/manage/image-cropper-modal/image-cropper-modal.component';
 import { FeatureToggle, FeatureToggleService } from 'app/foundation/feature-toggle/feature-toggle.service';
@@ -210,6 +212,21 @@ describe('Course Management Update Component', () => {
     });
 
     describe('previousState', () => {
+        it('keeps canceled enrollment edits out of the resolved course used by the management shell', () => {
+            vi.spyOn(organizationService, 'getOrganizationsByCourse').mockReturnValue(of([]));
+            vi.spyOn(navigationUtilService, 'navigateBackWithOptional').mockImplementation(() => undefined);
+            comp.ngOnInit();
+            comp.changeOnlineCourse();
+            comp.changeEnrollmentEnabled();
+            expect(comp.course.onlineCourse).toBe(false);
+            expect(comp.course.enrollmentEnabled).toBe(false);
+
+            comp.previousState();
+
+            expect(course.onlineCourse).toBe(true);
+            expect(course.enrollmentEnabled).toBe(true);
+        });
+
         it('should fall back to the management page when editing an existing course', () => {
             const navigateBackSpy = vi.spyOn(navigationUtilService, 'navigateBackWithOptional').mockImplementation(() => undefined);
 
@@ -352,8 +369,8 @@ describe('Course Management Update Component', () => {
             expect(comp.courseForm.get(['id'])?.value).toBe(course.id);
             expect(comp.courseForm.get(['title'])?.value).toBe(course.title);
             expect(comp.shortName.value).toBe(course.shortName);
-            expect(comp.courseForm.get(['startDate'])?.value).toBe(course.startDate);
-            expect(comp.courseForm.get(['endDate'])?.value).toBe(course.endDate);
+            expect(comp.courseForm.get(['startDate'])?.value).toEqual(course.startDate);
+            expect(comp.courseForm.get(['endDate'])?.value).toEqual(course.endDate);
             expect(comp.courseForm.get(['semester'])?.value).toBe(course.semester);
             expect(comp.courseForm.get(['defaultProgrammingLanguage'])?.value).toBe(course.defaultProgrammingLanguage);
             expect(comp.courseForm.get(['testCourse'])?.value).toBe(course.testCourse);
@@ -1922,6 +1939,25 @@ describe('Course Management Update Component', () => {
             expect(fixture.nativeElement.querySelector('[data-testid="course-form-issues"]').textContent).toContain('artemisApp.course.title');
         });
 
+        it('shows the missing fields when the blocked Save button receives keyboard focus', () => {
+            course.title = undefined;
+            course.semester = undefined;
+            fixture.detectChanges();
+            vi.useFakeTimers();
+            try {
+                const button = fixture.nativeElement.querySelector('#save-entity');
+                button.dispatchEvent(new FocusEvent('focusin', { bubbles: true }));
+                vi.advanceTimersByTime(300);
+                TestBed.inject(ApplicationRef).tick();
+
+                const reasons = Array.from(document.querySelectorAll('[role="tooltip"] li'), (item) => item.textContent?.trim());
+                expect(reasons).toEqual(['artemisApp.course.title', 'artemisApp.course.semester']);
+                expect(button.getAttribute('aria-describedby')).toBe('course-form-status');
+            } finally {
+                vi.useRealTimers();
+            }
+        });
+
         it('shows the required legend instead of issues when the course can be saved', () => {
             fixture.detectChanges();
 
@@ -2047,6 +2083,26 @@ describe('Course Management Update Component', () => {
             expect(fixture.nativeElement.querySelector('#field_dataRetentionHold')).not.toBeNull();
             expect(comp.courseForm.get('gradeRelevant')!.value).toBe(false);
             expect(comp.courseForm.get('dataRetentionHold')!.value).toBe(true);
+        });
+    });
+
+    describe('save errors', () => {
+        it('shows the translated message when the server rejects removing the time zone', async () => {
+            const alertService = TestBed.inject(AlertService);
+            const addAlertSpy = vi.spyOn(alertService, 'addAlert');
+            vi.spyOn(courseManagementService, 'update').mockReturnValue(
+                throwError(() => new HttpErrorResponse({ status: 400, error: { errorKey: 'timeZoneCannotBeRemoved', title: 'You can not remove the time zone of a course' } })),
+            );
+            comp.ngOnInit();
+            fixture.detectChanges();
+
+            comp.save();
+            await Promise.resolve();
+
+            expect(addAlertSpy).toHaveBeenCalledExactlyOnceWith({ type: AlertType.DANGER, message: 'error.timeZoneCannotBeRemoved' });
+            expect(alertService.alerts()).toHaveLength(1);
+            expect(alertService.alerts()[0].type).toBe(AlertType.DANGER);
+            expect(comp.isSaving()).toBe(false);
         });
     });
 

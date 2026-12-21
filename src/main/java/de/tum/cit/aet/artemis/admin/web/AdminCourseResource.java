@@ -4,7 +4,6 @@ import static de.tum.cit.aet.artemis.core.config.Constants.PROFILE_CORE;
 
 import java.net.URI;
 import java.net.URISyntaxException;
-import java.nio.file.Path;
 import java.util.List;
 import java.util.Optional;
 
@@ -36,7 +35,6 @@ import org.springframework.web.multipart.MultipartFile;
 import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.account.repository.UserRepository;
 import de.tum.cit.aet.artemis.communication.service.conversation.ChannelService;
-import de.tum.cit.aet.artemis.core.FilePathType;
 import de.tum.cit.aet.artemis.core.config.Constants;
 import de.tum.cit.aet.artemis.core.dto.DomainObjectDTO;
 import de.tum.cit.aet.artemis.core.exception.BadRequestAlertException;
@@ -44,8 +42,7 @@ import de.tum.cit.aet.artemis.core.exception.EntityNotFoundException;
 import de.tum.cit.aet.artemis.core.security.annotations.EnforceAdmin;
 import de.tum.cit.aet.artemis.core.service.featureusage.FeatureUsage;
 import de.tum.cit.aet.artemis.core.service.featureusage.UserFeature;
-import de.tum.cit.aet.artemis.core.util.FilePathConverter;
-import de.tum.cit.aet.artemis.core.util.FileUtil;
+import de.tum.cit.aet.artemis.core.service.file.FileUploadService;
 import de.tum.cit.aet.artemis.core.util.HeaderUtil;
 import de.tum.cit.aet.artemis.course.domain.Course;
 import de.tum.cit.aet.artemis.course.dto.CourseCreateDTO;
@@ -116,9 +113,11 @@ public class AdminCourseResource {
 
     private final Optional<SearchableEntityWeaviateService> searchableEntityWeaviateService;
 
+    private final FileUploadService fileUploadService;
+
     public AdminCourseResource(UserRepository userRepository, CourseAdminService courseAdminService, CourseRepository courseRepository, AuditEventRepository auditEventRepository,
             ChannelService channelService, CourseDeletionService courseDeletionService, CourseResetService courseResetService, CourseOperationProgressService progressService,
-            Optional<SearchableEntityWeaviateService> searchableEntityWeaviateService) {
+            Optional<SearchableEntityWeaviateService> searchableEntityWeaviateService, FileUploadService fileUploadService) {
         this.courseAdminService = courseAdminService;
         this.courseRepository = courseRepository;
         this.auditEventRepository = auditEventRepository;
@@ -128,6 +127,7 @@ public class AdminCourseResource {
         this.courseResetService = courseResetService;
         this.progressService = progressService;
         this.searchableEntityWeaviateService = searchableEntityWeaviateService;
+        this.fileUploadService = fileUploadService;
     }
 
     /**
@@ -184,8 +184,7 @@ public class AdminCourseResource {
 
         // Stored before the course, so a rejected icon leaves no course behind
         if (file != null) {
-            Path savePath = FileUtil.saveImageFile(file, FilePathConverter.getCourseIconFilePath(), FilePathType.COURSE_ICON);
-            course.setCourseIcon(savePath.getFileName().toString());
+            course.setCourseIcon(fileUploadService.saveCourseIcon(file));
         }
 
         Course createdCourse = courseRepository.saveWithDefaultConfigurations(course);

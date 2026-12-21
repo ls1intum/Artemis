@@ -21,7 +21,7 @@ set -Eeuo pipefail
 #                       Playwright browsers of this machine, which is faster but renders text slightly differently.
 #                       NOTE: in `container` mode the client listens on all network interfaces during the run; `host` does not.
 #   --threshold <share> Share of changed pixels that counts as a difference, default 0.01.
-#   --skip-install      Do not run pnpm install and the build of the UI kit (use when the dependencies are current).
+#   --skip-install      Do not run pnpm install (use when the dependencies are current).
 #   --keep              Leave the database, server and client running (stop them with --stop).
 #   --stop              Stop what a previous run with --keep left, then exit.
 #   --help              Show this text.
@@ -75,7 +75,7 @@ CLIENT_PORT="${DOCS_SHOTS_CLIENT_PORT:-19000}"
 SSH_PORT="${DOCS_SHOTS_SSH_PORT:-17921}"
 DB_PORT="${DOCS_SHOTS_DB_PORT:-15432}"
 READY_TIMEOUT="${SERVER_READY_TIMEOUT:-900}"
-PLAYWRIGHT_IMAGE="${PLAYWRIGHT_IMAGE:-mcr.microsoft.com/playwright:v1.65.0-noble}"
+PLAYWRIGHT_IMAGE="${PLAYWRIGHT_IMAGE:-mcr.microsoft.com/playwright:v1.66.1-noble}"
 DB_CONTAINER="${DOCS_SHOTS_DB_CONTAINER:-docs-shots-pg}"
 STATE_DIR="$ROOT/build/docs-screenshots-stack"
 OUTPUT_DIR="build/docs-screenshots"
@@ -157,10 +157,9 @@ fi
 
 # -----------------------------------------------------------------------------
 if [ "$SKIP_INSTALL" = false ]; then
-    log "Installing dependencies and building the UI kit"
+    log "Installing dependencies"
     pnpm install --frozen-lockfile
     (cd src/test/playwright && pnpm install --frozen-lockfile)
-    pnpm run tum-aet-ui:build
 fi
 pnpm run prebuild -- --develop
 
@@ -223,7 +222,6 @@ log "Starting the server on port $SERVER_PORT (log: build/docs-screenshots-stack
     export ARTEMIS_REPODOWNLOADCLONEPATH="$REPO_DIR/repos-download"
     export ARTEMIS_CHECKEDOUTREPOSPATH="$REPO_DIR/checked-out-repos"
     export SERVER_URL="http://localhost:${SERVER_PORT}"
-    export EUREKA_CLIENT_ENABLED="false"
     export INFO_TESTSERVER="true"
     exec ./gradlew bootRun -x webapp
 ) > "$STATE_DIR/server.log" 2>&1 &
@@ -233,7 +231,7 @@ echo $! > "$STATE_DIR/gradle.pid"
 cat > "$STATE_DIR/proxy.conf.mjs" <<EOF
 export default [
     {
-        context: ['/api/', '/services/', '/management/', '^/management\$', '/swagger-resources/', '/v3/api-docs/', '/h2-console/', '/auth/', '/health/', '/public/', '/.well-known/', '/webauthn/', '/login/webauthn', '/saml2/', '/login/saml2/', '/oauth2/', '/login/oauth2/'],
+        context: ['/api/', '/services/', '/management/', '^/management\$', '/swagger-resources/', '/v3/api-docs/', '/auth/', '/health/', '/public/', '/.well-known/', '/webauthn/', '/login/webauthn', '/saml2/', '/login/saml2/', '/oauth2/', '/login/oauth2/'],
         target: 'http://localhost:${SERVER_PORT}',
         secure: false,
         // The browser of the container reaches the client as host.docker.internal. The server sees the request as the one of a browser on its own

@@ -2,7 +2,7 @@
 id: quiz-exercise
 title: Quiz Exercise
 sidebar_label: Quiz Exercise
-last_reviewed: 2026-11-06
+last_reviewed: 2026-12-06
 ---
 
 import Callout from "../../../src/components/Callout/Callout";
@@ -12,6 +12,8 @@ import TumLiveVideo from "../../../src/components/TumLiveVideo/TumLiveVideo";
 
 import manageExercisesDialog from './assets/general/manage-exercises-dialog.png';
 import createAQuizForm from './assets/quiz/create-a-quiz-form.png';
+import smartQuizzesCourseAccess from './assets/quiz/smart-quizzes-course-access.png';
+import smartQuizzesGenerationSettings from './assets/quiz/smart-quizzes-generation-settings.png';
 import exerciseInList from './assets/quiz/course-dashboard-exercise-quiz.png';
 import exerciseDetailsQuiz from './assets/quiz/exercise-details-quiz.png';
 import multipleChoiceQuestion from './assets/quiz/multiple-choice-question.png';
@@ -52,10 +54,13 @@ than something you set.
 
 <Image src={createAQuizForm} alt="Quiz Settings card of the quiz editor" size={ImageSize.large} caption="Quiz Settings" />
 
-**General** carries the **Title**, the **Channel Name** of the communication channel Artemis opens for the quiz, and
-its **Categories**, alongside three choices:
+In **Simple** mode, enter a **Title**, choose how the quiz counts toward the course score, set the schedule and add
+questions. The footer lets you switch to **Advanced** to edit the **Channel Name**, **Categories** and **Difficulty**
+or link the quiz to course competencies. Switching modes keeps your edits. When you return to Simple, **Active
+advanced settings** lists the configured options. Exam quizzes open the full exam form.
 
-- **Difficulty** — **No Level**, **Easy**, **Medium** or **Hard**.
+Both course editor modes include the following quiz settings.
+
 - **Include in Course Score Calculation** — **Yes** counts the points toward the course score, **Bonus** counts
   them as bonus points, **No** leaves them out.
 - **Present Questions in Random Order** — whether every student sees the questions in the same order.
@@ -206,6 +211,90 @@ This kind of question is composed of a statement and spots to fill them out by t
 - **Text View**: Enables the text editor to write and edit the question statement
 - **Visual View**: Enables the student view
 
+## Open Smart Quizzes for student practice
+
+Smart Quizzes gives students ungraded practice questions based on the course's lecture material. Open
+**Course management → Smart Quizzes** to see how many questions the first build plans to generate.
+Link a lecture unit with text, PDF material or a transcript to a competency if the course has no eligible material yet.
+
+Choose **Set up Smart Quizzes** to start generation immediately, keep the pool up to date overnight, and open the
+**Smart Quizzes** tab to students, or **Customize generation** to adjust the settings first.
+
+<Image src={smartQuizzesCourseAccess} alt="First Smart Quizzes setup with 48 questions planned across four lecture units" size={ImageSize.large} caption="Check the first build estimate before starting generation." />
+
+Students can start an ungraded quiz once the pool contains eligible questions from released lecture units.
+Questions need no approval: every question the automated review accepts is used unless you exclude it, and a question
+the review rejects is never used. Students who open
+the tab before questions are ready see a waiting message. For attachment units, students can practice once both the unit and the
+attachment are available. Practice withholds questions from the entire unit while any slide is hidden or the attachment
+has a separate student PDF, because the pool uses the original PDF to generate questions.
+
+After setup, **Student practice** and **Overnight generation** sit beside the status card; their **Enabled** and **Disabled**
+buttons change student access and the overnight builds independently, and the help icon after each title explains the option.
+**Enabled** opens practice at once. **Disabled** closes practice after a confirmation. To look through the first questions privately, choose **Disabled** for **Student practice** right after setup
+and **Enabled** once you have excluded what you do not want students to see.
+While overnight generation is on and the pool still misses questions, the status card shows when the next overnight build
+starts; during the overnight build it shows how many courses are ahead of yours. Choosing **Disabled** during the night lets the questions
+being generated at that moment finish; your course then gets no further questions that night.
+
+Choose **Customize generation** to change the question types, the number of questions per 10 slides or the difficulty before a build.
+The dialog shows the single-choice questions per 10 slides, the switch for multiple-choice questions and, while it is on, the
+multiple-choice questions per 10 slides. Every other setting is under **Advanced settings**, which opens on its own when one of its
+fields is invalid. The help icon after each setting explains it.
+The number of questions per 10 slides is an average, a whole number between 1 and 50, ten by default, so a long slide deck
+receives more questions than a short one. Each included lecture unit receives its slides times this number divided by 10,
+rounded up to the next multiple of ten: a unit with 20 slides and 20 questions per 10 slides receives 40 questions, one with
+47 slides and 30 questions per 10 slides 150. The paragraphs of a text unit count as its slides, so for a text unit the number
+is per 10 paragraphs. A unit receives its questions once, however many competencies it is
+linked to. Each question names the competencies of its lecture unit that it assesses, and a question can assess several of them.
+Saving a lower number keeps questions that have already been generated from unchanged material.
+A build works through the lecture units in the order of the course, the earliest lecture first, and through each unit from its
+first slide to its last, so a build that stops early, such as a cancelled one, leaves the later slides to the next build. Each
+question counts for the slides it tests, so after you raise the number, the next build adds the new questions where a lecture unit
+has the fewest for its slides, and the questions stay spread over the whole deck.
+
+<Image src={smartQuizzesGenerationSettings} alt="Generation settings with question targets, optional multiple-choice questions and a difficulty mix" size={ImageSize.large} caption="The questions per 10 slides apply to each included lecture unit." />
+
+The advanced settings also hold two switches, both off by default:
+
+- **Add lecture transcripts to the material**: for a lecture unit with slides and a completed transcription, what the
+  lecturer says in the lecture video is added to the slide it is most similar to, about one line per minute of speech,
+  so questions can also test what was only said. A lecture unit without slides always uses its transcript.
+- **Describe the figures on slides**: a language model describes what the figure on each slide shows beyond its text,
+  so questions can also test what only a diagram, chart or screenshot shows. As its info button says, image analysis
+  can produce occasional inaccuracies, so check the questions built on a description against the slide. Slides whose
+  PDF holds no text at all, such as scanned slides, are not described; a lecture unit with such slides uses its
+  transcript if it has one.
+
+The two material switches apply to the material that the next build reads, and switching them deletes no question.
+
+On the **Smart Quizzes** page, questions are grouped by lecture unit and shown folded to their title; **Expand all**
+or the arrow before a title unfolds them. An unfolded question looks as it does to a student after answering in practice:
+its correct options are marked, and hovering over **Explanation** shows an explanation. The points and the request to
+choose an answer that students see are left out. The list shows the questions of the pool: those the automated review accepted.
+Questions the review rejected and questions still being generated or checked are not listed; the status card counts them.
+Each question shows the competencies it assesses as tags, together with **Built on a figure description** when it tests a
+sentence of a figure description.
+
+Choose **Exclude** on a question that should not be used, in quizzes created from the pool or in student practice.
+An excluded question stays in its place in the list, dimmed and tagged **Excluded**, and **Include again** puts it back
+into use. Instructors can also delete a question; the next build generates a new question for its place.
+
+When the material of a lecture unit changes, the next build deletes the unit's questions, the excluded ones included, and
+generates new ones from the current material.
+
+The **Lecture units** panel lists the lecture units under each competency and shows for a lecture unit with slides how many
+of its slides with something to test have questions in use, as "*n* of *m* slides with questions (*p* %)". Slides that only repeat an earlier slide, title slides, outlines and similar
+slides without content to test do not count. Excluding a lecture unit there deletes its questions
+and skips it in later builds until you include it again. Neither is possible while a build runs.
+
+Instructors delete every question of the course with **Delete** above the list and type the course title to confirm; the
+confirmation says how many questions the list shows. Questions the list does not show, such as rejected ones, are deleted as well. The next build generates the deleted questions anew. To remove every question of a lecture unit for
+good, exclude the unit in the **Lecture units** panel instead. Nothing can be deleted while a build runs.
+
+To withdraw access, choose **Disabled** for **Student practice** and confirm. Students lose access to ongoing quizzes and
+their history. Re-enabling practice restores access to saved attempts. Your question pool and scheduled builds are kept.
+
 ## Manage Quizzes
 
 ### Refine Multiple-Choice Questions with AI
@@ -240,7 +329,8 @@ It shows the question the way students see it. **Add This Question** in the prev
 ### Errors and Warnings
 
 The footer of the creation form collects everything that would stop the quiz working: errors that prevent saving,
-and warnings about questions that will save but probably do not do what you meant.
+and warnings about questions that will save but probably do not do what you meant. While **Save** is blocked, rest
+the pointer on it to list the errors. The **Warning** label next to the mode switch opens the list of warnings in the same way. In a window narrower than about 640 pixels the label is hidden, so widen the window to read the warnings.
 
 <Image src={footer} alt="Footer of the quiz creation form showing errors and warnings" size={ImageSize.medium} caption="Errors and warnings on the creation form" />
 

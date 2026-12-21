@@ -268,14 +268,14 @@ class CourseHomeWelcomeServiceTest {
     @MethodSource("boundedFailures")
     void boundedProviderFailureReturnsFallback(Exception failure) throws Exception {
         var future = pendingBoundedWelcome();
-        when(future.get(3500, TimeUnit.MILLISECONDS)).thenThrow(failure);
+        when(future.get(4500, TimeUnit.MILLISECONDS)).thenThrow(failure);
         assertFallback(service.generateBounded(42, user, new CourseHomeWelcomeRequestDTO(FP, "en"), NOW));
     }
 
     @Test
     void boundedInterruptionPreservesTheInterruptAndReturnsFallback() throws Exception {
         var future = pendingBoundedWelcome();
-        when(future.get(3500, TimeUnit.MILLISECONDS)).thenThrow(new InterruptedException("request interrupted"));
+        when(future.get(4500, TimeUnit.MILLISECONDS)).thenThrow(new InterruptedException("request interrupted"));
         try {
             assertFallback(service.generateBounded(42, user, new CourseHomeWelcomeRequestDTO(FP, "en"), NOW));
             assertThat(Thread.currentThread().isInterrupted()).isTrue();
@@ -322,7 +322,7 @@ class CourseHomeWelcomeServiceTest {
         var chat = new IrisCourseHomeSessionsDTO.ItemDTO(21, "private session", "COURSE_CHAT", 42, null, NOW);
         return new CourseHomeDTO(NOW, new CourseHomeDTO.VisitDTO(true, null, NOW, 0, NOW.minusSeconds(86400)),
                 new CourseHomeDTO.CourseInfoDTO(42, "Published course", description, "en", null, null, learningApproach),
-                new CourseAvailableTabsDTO(true, false, false, false, true, true, false, true, false), new CourseHomeDTO.ProgressDTO(3, 1, 0, 0),
+                new CourseAvailableTabsDTO(true, false, false, false, true, true, false, true, false, false), new CourseHomeDTO.ProgressDTO(3, 1, 0, 0),
                 new CourseHomeWelcomeDTO(privateTarget ? CourseHomeWelcomeCase.UNREAD_REPLY : CourseHomeWelcomeCase.NEW_EXERCISE, variant,
                         Map.of("courseTitle", "Published course"), FP, true),
                 primary, List.of(), null, List.of(), new CourseHomeTeachingTeamDTO(List.of(), false, 0),

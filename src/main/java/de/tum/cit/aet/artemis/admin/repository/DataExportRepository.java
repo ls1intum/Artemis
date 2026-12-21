@@ -83,7 +83,7 @@ public interface DataExportRepository extends ArtemisJpaRepository<DataExport, L
     @Query("""
             SELECT dataExport
             FROM DataExport dataExport
-            LEFT JOIN FETCH dataExport.user
+                LEFT JOIN FETCH dataExport.user
             ORDER BY dataExport.createdDate DESC
             """)
     List<DataExport> findAllWithUserOrderByCreatedDateDesc();
@@ -98,7 +98,7 @@ public interface DataExportRepository extends ArtemisJpaRepository<DataExport, L
     @Query(value = """
             SELECT dataExport
             FROM DataExport dataExport
-            LEFT JOIN FETCH dataExport.user
+                LEFT JOIN FETCH dataExport.user
             ORDER BY dataExport.createdDate DESC
             """, countQuery = """
             SELECT COUNT(dataExport)
@@ -115,7 +115,7 @@ public interface DataExportRepository extends ArtemisJpaRepository<DataExport, L
     @Query("""
             SELECT dataExport
             FROM DataExport dataExport
-            LEFT JOIN FETCH dataExport.user
+                LEFT JOIN FETCH dataExport.user
             WHERE dataExport.id = :dataExportId
             """)
     Optional<DataExport> findByIdWithUser(@Param("dataExportId") long dataExportId);

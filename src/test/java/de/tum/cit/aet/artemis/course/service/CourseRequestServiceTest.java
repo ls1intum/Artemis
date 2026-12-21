@@ -2,6 +2,7 @@ package de.tum.cit.aet.artemis.course.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
@@ -11,7 +12,9 @@ import static org.mockito.Mockito.when;
 import java.nio.charset.StandardCharsets;
 import java.time.ZonedDateTime;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.atomic.AtomicLong;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -74,6 +77,9 @@ class CourseRequestServiceTest {
 
     @Captor
     private ArgumentCaptor<MailRecipientDTO> mailRecipientCaptor;
+
+    @Captor
+    private ArgumentCaptor<Map<String, Object>> modelCaptor;
 
     @BeforeEach
     void setUp() {
@@ -167,6 +173,35 @@ class CourseRequestServiceTest {
         assertThat(mailRecipientCaptor.getValue()).isEqualTo(MailRecipientDTO.from(requester));
     }
 
+    @Test
+    void acceptRequestWithAdditionalTestCourseShouldPassTheTestCourseToTheEmail() {
+        User requester = createRequester();
+        CourseRequest pendingRequest = createPendingRequest(requester);
+        pendingRequest.setAdditionalTestCourse(true);
+
+        when(courseRequestRepository.findOneWithEagerRelationshipsById(1L)).thenReturn(Optional.of(pendingRequest));
+        when(courseRepository.existsByShortNameIgnoreCase(anyString())).thenReturn(false);
+        when(courseRequestRepository.findOneByShortNameIgnoreCase(anyString())).thenReturn(Optional.empty());
+        AtomicLong nextCourseId = new AtomicLong(22L);
+        when(courseRepository.saveAllWithDefaultConfigurations(anyList())).thenAnswer(invocation -> {
+            List<Course> courses = invocation.getArgument(0);
+            courses.forEach(course -> course.setId(nextCourseId.getAndIncrement()));
+            return courses;
+        });
+        when(userRepository.findByIdWithAuthoritiesElseThrow(7L)).thenReturn(requester);
+        when(courseRequestRepository.save(any(CourseRequest.class))).thenAnswer(invocation -> invocation.getArgument(0));
+        when(resourceLoaderService.getResource(any())).thenReturn(new ByteArrayResource("code of conduct".getBytes(StandardCharsets.UTF_8)));
+
+        courseRequestService.acceptRequest(1L);
+
+        verify(mailSendingService).buildAndSendAsync(any(MailRecipientDTO.class), anyString(), eq("mail/courseRequestAcceptedEmail"), modelCaptor.capture());
+        Map<String, Object> model = modelCaptor.getValue();
+        assertThat(((Course) model.get("course")).getId()).isEqualTo(22L);
+        Course testCourse = (Course) model.get("testCourse");
+        assertThat(testCourse.getId()).isEqualTo(23L);
+        assertThat(testCourse.getShortName()).isEqualTo("testNEW123");
+    }
+
     /**
      * Same regression test as above, but for the reject flow.
      */
@@ -210,7 +245,7 @@ class CourseRequestServiceTest {
         when(courseRequestRepository.findOneByShortNameIgnoreCase("NEW123")).thenReturn(Optional.empty());
 
         // save() returns a new entity without requester (simulates merge behavior for defensive testing)
-        when(courseRequestRepository.saveWithPendingLimit(any(CourseRequest.class), eq(5))).thenAnswer(invocation -> {
+        when(courseRequestRepository.savePendingWithReservedNames(any(CourseRequest.class), eq(5))).thenAnswer(invocation -> {
             CourseRequest original = invocation.getArgument(0);
             CourseRequest saved = new CourseRequest();
             saved.setId(42L);
@@ -235,8 +270,8 @@ class CourseRequestServiceTest {
             return Optional.of(refetched);
         });
 
-        var createDTO = new CourseRequestCreateDTO("New Course", "NEW123", "WS25", ZonedDateTime.now().minusDays(1), ZonedDateTime.now().plusDays(10), false, null,
-                "Need a course");
+        var createDTO = new CourseRequestCreateDTO("New Course", "NEW123", "WS25", ZonedDateTime.now().minusDays(1), ZonedDateTime.now().plusDays(10), false, null, "Need a course",
+                false);
         courseRequestService.createCourseRequest(createDTO);
 
         // Verify received email was sent with the original requester, not from the saved entity

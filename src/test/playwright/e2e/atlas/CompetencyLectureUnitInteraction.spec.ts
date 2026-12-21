@@ -92,7 +92,7 @@ test.describe('Competency Lecture Unit Linking', { tag: '@fast' }, () => {
             const contentEditor = page.locator('#content');
             await setMonacoEditorContentByLocator(page, contentEditor, 'Content created through UI');
 
-            await page.getByRole('checkbox', { name: 'UI Link ' + uid }).check();
+            await competencyManagement.setRelevance('UI Link ' + uid, 'medium');
 
             await page.click('#submitButton');
             await page.waitForLoadState('domcontentloaded');
@@ -127,7 +127,7 @@ test.describe('Competency Lecture Unit Linking', { tag: '@fast' }, () => {
             await expect(page.getByRole('heading', { name: 'Text Unit' })).toBeVisible();
 
             // Anchor on the edit form's submit button before interacting with the competency
-            // checkboxes. Under heavy multi-node CI load the text-unit edit page's lazy
+            // choices. Under heavy multi-node CI load the text-unit edit page's lazy
             // chunk occasionally fails to load — leaving the form unrendered or redirecting
             // to /courses. Retry the navigation once if the submit button does not appear.
             const editUrl = `/course-management/${course.id}/lectures/${lecture.id}/unit-management/text-units/${textUnit.id}/edit`;
@@ -143,10 +143,8 @@ test.describe('Competency Lecture Unit Linking', { tag: '@fast' }, () => {
                 await page.waitForLoadState('domcontentloaded');
                 await submitButton.waitFor({ state: 'visible', timeout: 30_000 });
             }
-            await page.getByRole('checkbox', { name: 'Comp A ' + uid }).waitFor({ state: 'visible', timeout: 30_000 });
-
-            await page.getByRole('checkbox', { name: 'Comp A ' + uid }).uncheck();
-            await page.getByRole('checkbox', { name: 'Comp B ' + uid }).check();
+            await competencyManagement.setRelevance('Comp A ' + uid, 'notLinked');
+            await competencyManagement.setRelevance('Comp B ' + uid, 'medium');
 
             await page.click('#submitButton');
             await page.waitForLoadState('domcontentloaded');
@@ -183,7 +181,7 @@ test.describe('Competency Lecture Unit Linking', { tag: '@fast' }, () => {
             await page.goto(`/course-management/${course.id}/lectures/${lecture.id}/unit-management/text-units/${textUnit.id}/edit`);
             await page.waitForLoadState('domcontentloaded');
 
-            await page.getByRole('checkbox', { name: title }).uncheck();
+            await competencyManagement.setRelevance(title, 'notLinked');
 
             await page.click('#submitButton');
             await page.waitForLoadState('domcontentloaded');

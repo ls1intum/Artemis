@@ -41,9 +41,8 @@ public enum RateLimitType {
      * Kept in its own bucket rather than sharing {@link #AUTHENTICATION}. A lecture hall can sit behind one NAT address, and
      * the students there push close to a deadline. With one shared bucket those pushes used up the allowance that the
      * logins of everyone on the same address depend on, so a student who had just pushed could not log in. The limit is
-     * not raised, because git over HTTP can verify a password like a login does, and a separate bucket should not make
-     * guessing passwords through git easier than it was; an installation that serves large rooms raises it
-     * deliberately.
+     * not raised, because a separate bucket should not make guessing the credentials of git easier than it was; an installation
+     * that serves large rooms raises it deliberately.
      * <p>
      * Default: 30 requests per minute per client, overridable with
      * {@code artemis.rate-limiting.git-authentication-requests-per-minute}.
@@ -63,6 +62,24 @@ public enum RateLimitType {
      * Default: 30 requests per minute per client.
      */
     LOGIN_OPTIONS(30),
+
+    /**
+     * Rate limit for unauthenticated OIDC authorization initialization requests via {@code /oauth2/authorization/**}.
+     * <p>
+     * Kept in its own bucket to ensure that initiating an OpenID Connect login flow does not exhaust the budget for
+     * subsequent {@link #AUTHENTICATION} or independent {@link #LOGIN_OPTIONS} lookups.
+     * <p>
+     * While the web client requests login options before redirecting, external integrations like the VS Code extension
+     * and mobile applications (iOS and Android) bypass that step and hit the OIDC authorization endpoint directly.
+     * <p>
+     * Every valid request here allocates and stores a pending authorization request in the distributed data provider's
+     * {@code oidcAuthorizationRequests} map for 10 minutes, making this endpoint a high-risk target for memory-filling DoS attacks.
+     * To protect the cluster's memory without blocking legitimate users—such as an entire campus network initiating an exam
+     * simultaneously from behind a single NAT address—this limit is configured to be significantly higher than standard authentication limits.
+     * <p>
+     * Default: 60 requests per minute per client.
+     */
+    OIDC_AUTHORIZATION(60),
 
     /**
      * Rate limit for the stateless problem-statement rendering endpoint.
@@ -211,7 +228,7 @@ public enum RateLimitType {
     QUIZ_BATCH_JOIN(10),
 
     /**
-     * Rate limit for the manual build of a programming exercise participation, which each time starts a build job.
+     * Rate limit for the manual build of a programming exercise participation and for commits of the online code editor, which each time start a build job.
      * It is counted per signed-in user, so users on one network address do not share it.
      * <p>
      * Default: 10 requests per minute per user, overridable with

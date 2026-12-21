@@ -48,15 +48,6 @@ public interface CourseCompetencyRepository extends ArtemisJpaRepository<CourseC
     @Query("""
             SELECT c
             FROM CourseCompetency c
-                LEFT JOIN FETCH c.lectureUnitLinks lul
-                LEFT JOIN FETCH lul.lectureUnit lu
-            WHERE c.id = :competencyId
-            """)
-    Optional<CourseCompetency> findByIdWithLectureUnits(@Param("competencyId") long competencyId);
-
-    @Query("""
-            SELECT c
-            FROM CourseCompetency c
             WHERE c.course.id = :courseId
             """)
     Set<CourseCompetency> findAllForCourse(@Param("courseId") long courseId);
@@ -145,9 +136,9 @@ public interface CourseCompetencyRepository extends ArtemisJpaRepository<CourseC
      */
     @Query("""
             SELECT new de.tum.cit.aet.artemis.atlas.dto.metrics.CompetencyLectureUnitMasteryCalculationDTO(
-               lu.id,
-               CASE WHEN u IS NOT NULL THEN TRUE ELSE FALSE END,
-               lul.weight
+                lu.id,
+                CASE WHEN u IS NOT NULL THEN TRUE ELSE FALSE END,
+                lul.weight
             )
             FROM CourseCompetency c
                 LEFT JOIN c.lectureUnitLinks lul
@@ -270,18 +261,42 @@ public interface CourseCompetencyRepository extends ArtemisJpaRepository<CourseC
             """)
     Optional<CourseCompetency> findByIdWithLectureUnitsAndExercises(@Param("competencyId") long competencyId);
 
-    @Query("""
-            SELECT c
-            FROM CourseCompetency c
-                LEFT JOIN FETCH c.exerciseLinks el
-                LEFT JOIN FETCH el.exercise
-            WHERE c.course.id = :courseId
-            """)
-    List<CourseCompetency> findByCourseIdWithExercises(@Param("courseId") long courseId);
-
-    default CourseCompetency findByIdWithLectureUnitsElseThrow(long competencyId) {
-        return getValueElseThrow(findByIdWithLectureUnits(competencyId), competencyId);
+    record ProgressCounts(long competencyId, long students, long mastered) {
     }
+
+    /**
+     * Keep competencies without progress and apply each competency's own mastery threshold.
+     *
+     * @param courseId the course to summarize
+     * @return the student and mastery counts per competency
+     */
+    @Query("""
+            SELECT c.id, COUNT(cp.id.userId), SUM(CASE WHEN cp.progress * cp.confidence >= c.masteryThreshold THEN 1 ELSE 0 END)
+            FROM CourseCompetency c
+                LEFT JOIN c.userProgress cp
+            WHERE c.course.id = :courseId
+            GROUP BY c.id
+            """)
+    List<ProgressCounts> findProgressCounts(@Param("courseId") long courseId);
+
+    record ExerciseAverage(long competencyId, double score) {
+    }
+
+    /**
+     * One row per scored exercise and competency, independent of how many students attempted it.
+     *
+     * @param courseId the course to summarize
+     * @return the exercise averages grouped by competency and exercise
+     */
+    @Query("""
+            SELECT c.id, AVG(s.lastScore)
+            FROM CourseCompetency c
+                JOIN c.exerciseLinks link
+                JOIN ParticipantScore s ON s.exercise.id = link.exercise.id
+            WHERE c.course.id = :courseId AND s.lastScore IS NOT NULL
+            GROUP BY c.id, link.exercise.id
+            """)
+    List<ExerciseAverage> findExerciseAverages(@Param("courseId") long courseId);
 
     default CourseCompetency findByIdWithExercisesAndLectureUnitsElseThrow(long competencyId) {
         return getValueElseThrow(findByIdWithExercisesAndLectureUnits(competencyId), competencyId);

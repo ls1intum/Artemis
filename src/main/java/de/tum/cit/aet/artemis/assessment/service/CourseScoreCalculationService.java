@@ -48,7 +48,6 @@ import de.tum.cit.aet.artemis.exercise.dto.ParticipationResultDTO;
 import de.tum.cit.aet.artemis.exercise.repository.ExerciseRepository;
 import de.tum.cit.aet.artemis.exercise.repository.StudentParticipationRepository;
 import de.tum.cit.aet.artemis.exercise.service.ExerciseDateService;
-import de.tum.cit.aet.artemis.notification.repository.UserCourseNotificationStatusRepository;
 import de.tum.cit.aet.artemis.plagiarism.api.PlagiarismCaseApi;
 import de.tum.cit.aet.artemis.plagiarism.api.dtos.PlagiarismMapping;
 import de.tum.cit.aet.artemis.plagiarism.domain.PlagiarismCase;
@@ -75,26 +74,18 @@ public class CourseScoreCalculationService {
 
     private final PresentationPointsCalculationService presentationPointsCalculationService;
 
-    private final UserCourseNotificationStatusRepository userCourseNotificationStatusRepository;
-
     public CourseScoreCalculationService(StudentParticipationRepository studentParticipationRepository, ExerciseRepository exerciseRepository,
-            Optional<PlagiarismCaseApi> plagiarismCaseApi, PresentationPointsCalculationService presentationPointsCalculationService,
-            UserCourseNotificationStatusRepository userCourseNotificationStatusRepository) {
+            Optional<PlagiarismCaseApi> plagiarismCaseApi, PresentationPointsCalculationService presentationPointsCalculationService) {
         this.studentParticipationRepository = studentParticipationRepository;
         this.exerciseRepository = exerciseRepository;
         this.plagiarismCaseApi = plagiarismCaseApi;
         this.presentationPointsCalculationService = presentationPointsCalculationService;
-        this.userCourseNotificationStatusRepository = userCourseNotificationStatusRepository;
     }
 
     /**
      * Calculates max and reachable max points for the given exercises. Also calculates the reachable presentation points for the course, if a grading scale with course is given.
-     * Max points are the sum of the points for all included (see {@link #includeIntoScoreCalculation(ExerciseCourseScoreDTO)}) exercises, whose due date is over or unset or who
-     * are automatically assessed and the buildAndTestStudentSubmissionsAfterDueDate is in the past.
-     * Reachable max points contain only those points where the exercise's assessmentDueDate is in the past. (see {@link #isAssessmentDone(ExerciseCourseScoreDTO)}).
-     * Example: An exercise that is not automatically assessed (e.g. text exercise), that has the dueDate in the past but the assessmentDueDate set in the future is included in
-     * the max points calculation,
-     * but not in the reachable max points calculation.
+     * Every fully included exercise contributes to the maximum. Reachable points also require the scoring window to
+     * have opened and assessment to be complete. Variant groups cap both totals independently.
      *
      * @param gradingScale the gradingScale for which the reachable presentation points should be calculated. Null if no reachable presentation points should be calculated.
      * @param exercises    the exercises which are included into max points calculation
@@ -112,18 +103,12 @@ public class CourseScoreCalculationService {
 
         // Non-variant exercises are summed individually.
         for (var exercise : exercises) {
-            if (isExerciseVariant(exercise)) {
+            if (isExerciseVariant(exercise) || exercise.includedInOverallScore() != IncludedInOverallScore.INCLUDED_COMPLETELY) {
                 continue;
             }
-            if (!includeIntoScoreCalculation(exercise)) {
-                continue;
-            }
-            var maxPointsReachableInExercise = exercise.maxPoints();
-            if (exercise.includedInOverallScore() == IncludedInOverallScore.INCLUDED_COMPLETELY) {
-                maxPoints += maxPointsReachableInExercise;
-                if (isAssessmentDone(exercise)) {
-                    reachableMaxPoints += maxPointsReachableInExercise;
-                }
+            maxPoints += exercise.maxPoints();
+            if (includeIntoScoreCalculation(exercise) && isAssessmentDone(exercise)) {
+                reachableMaxPoints += exercise.maxPoints();
             }
         }
 
@@ -154,14 +139,12 @@ public class CourseScoreCalculationService {
         var reachableMaxPointsPerGroup = new VariantGroupCappedSum();
 
         for (var exercise : exercises) {
-            if (!isExerciseVariant(exercise) || !includeIntoScoreCalculation(exercise)) {
+            if (!isExerciseVariant(exercise) || exercise.includedInOverallScore() != IncludedInOverallScore.INCLUDED_COMPLETELY) {
                 continue;
             }
-            if (exercise.includedInOverallScore() == IncludedInOverallScore.INCLUDED_COMPLETELY) {
-                maxPointsPerGroup.add(exercise.variantGroupId(), exercise.variantGroupMaxPoints(), exercise.maxPoints());
-                if (isAssessmentDone(exercise)) {
-                    reachableMaxPointsPerGroup.add(exercise.variantGroupId(), exercise.variantGroupMaxPoints(), exercise.maxPoints());
-                }
+            maxPointsPerGroup.add(exercise.variantGroupId(), exercise.variantGroupMaxPoints(), exercise.maxPoints());
+            if (includeIntoScoreCalculation(exercise) && isAssessmentDone(exercise)) {
+                reachableMaxPointsPerGroup.add(exercise.variantGroupId(), exercise.variantGroupMaxPoints(), exercise.maxPoints());
             }
         }
 
@@ -254,10 +237,11 @@ public class CourseScoreCalculationService {
      *
      * @param course       the course to calculate the items for.
      * @param gradingScale the grading scale with the presentation configuration to use for calculating the presentation points.
+     * @param unseenCount  unseen notifications for this course and user
      * @param userId       the id of the students whose scores in the course will be calculated.
      * @return the CourseForDashboardDTO containing all the mentioned items.
      */
-    public CourseForDashboardDTO getScoresAndParticipationResults(Course course, @Nullable GradingScale gradingScale, long userId) {
+    public CourseForDashboardDTO getScoresAndParticipationResults(Course course, @Nullable GradingScale gradingScale, long userId, long unseenCount) {
         Set<StudentParticipation> gradedStudentParticipations = new HashSet<>();
         for (Exercise exercise : course.getExercises()) {
             exercise.setCourse(course);
@@ -315,8 +299,7 @@ public class CourseScoreCalculationService {
 
         return new CourseForDashboardDTO(CourseDashboardDTO.of(course), totalScores, scoresPerExerciseType.get(ExerciseType.TEXT),
                 scoresPerExerciseType.get(ExerciseType.PROGRAMMING), scoresPerExerciseType.get(ExerciseType.MODELING), scoresPerExerciseType.get(ExerciseType.FILE_UPLOAD),
-                scoresPerExerciseType.get(ExerciseType.QUIZ), participationResults,
-                userCourseNotificationStatusRepository.countUnseenCourseNotificationsForUserInCourse(userId, course.getId()), achievedPointsPerVariantGroup);
+                scoresPerExerciseType.get(ExerciseType.QUIZ), participationResults, unseenCount, achievedPointsPerVariantGroup);
     }
 
     /**
@@ -638,16 +621,8 @@ public class CourseScoreCalculationService {
     }
 
     /**
-     * Determines whether a given exercise will be included into course score calculation
-     * <p>
-     * The requirement that has to be fulfilled for every exercise: It has to be included in score.
-     * The base case: An exercise that is not an automatically assessed programming exercise
-     * -> include in maxPointsInCourse after due date.
-     * Edge case 1: An automatically assessed programming exercise without test runs after the due date
-     * -> include in maxPointsInCourse directly after release because the student can achieve points immediately.
-     * Edge case 2: An automatically assessed programming exercise with test runs after the due date
-     * -> include in maxPointsInCourse after the final test run is over, not immediately after release because
-     * the test run after due date is important for the final course score (hidden tests).
+     * Determines whether results from the exercise can count towards the achieved score. The course maximum
+     * already includes fully weighted exercises before this scoring window opens.
      *
      * @param exercise the exercise whose involvement should be determined
      */

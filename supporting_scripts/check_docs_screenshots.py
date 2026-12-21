@@ -187,7 +187,7 @@ def validate(manifest: dict, repo_root: Path, docs_root: Path) -> list[str]:
     return problems
 
 
-STEP_FIELDS = {"fill": ("selector", "value"), "select": ("selector", "label"), "click": None, "clickIfPresent": None, "check": None, "upload": ("selector", "file"), "waitFor": None}
+STEP_FIELDS = {"fill": ("selector", "value"), "select": ("selector", "label"), "click": None, "clickIfPresent": None, "hover": None, "check": None, "upload": ("selector", "file"), "waitFor": None}
 
 
 def step_problems(step: object) -> list[str]:
@@ -512,7 +512,7 @@ def self_test() -> None:
         assert any("source `gone` does not exist" in problem for problem in broken(source=["gone"]))
         assert broken(steps=[{"fill": {"selector": "#title", "value": "Demo"}}, {"click": "text=Save"}, {"select": {"selector": "select", "label": "WS26/27"}}, {"waitFor": "main"}]) == []
         assert any("step 1 needs exactly one" in problem for problem in broken(steps=[{"click": "a", "waitFor": "b"}])), "a step does two things"
-        assert any("step 1 needs exactly one" in problem for problem in broken(steps=[{"hover": "a"}])), "an unknown action is a problem"
+        assert any("step 1 needs exactly one" in problem for problem in broken(steps=[{"drag": "a"}])), "an unknown action is a problem"
         assert any("step 2 `fill` needs" in problem for problem in broken(steps=[{"click": "a"}, {"fill": {"selector": "a"}}])), "a fill without a value"
         assert any("`steps` must be a list" in problem for problem in broken(steps="click"))
         assert any("uploads `gone.png`" in problem for problem in broken(steps=[{"upload": {"selector": "input", "file": "gone.png"}}]))

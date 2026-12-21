@@ -9,8 +9,8 @@ import { ActivatedRouteSnapshot, Resolve, Router } from '@angular/router';
 import { Service, inject } from '@angular/core';
 import { HttpResponse } from '@angular/common/http';
 import { filter, map } from 'rxjs/operators';
-import { of } from 'rxjs';
-import { UMLDiagramType } from '@tumaet/apollon';
+import { Observable, of } from 'rxjs';
+import { UMLDiagramType } from '@tumaet/apollon/model';
 
 @Service()
 export class ModelingExerciseResolver implements Resolve<ModelingExercise> {
@@ -19,7 +19,7 @@ export class ModelingExerciseResolver implements Resolve<ModelingExercise> {
     private courseService = inject(CourseManagementService);
     private exerciseGroupService = inject(ExerciseGroupService);
 
-    resolve(route: ActivatedRouteSnapshot) {
+    resolve(route: ActivatedRouteSnapshot): Observable<ModelingExercise> {
         if (route.params['exerciseId']) {
             return this.modelingExerciseService.find(route.params['exerciseId']).pipe(
                 filter((res) => !!res.body),
@@ -32,7 +32,7 @@ export class ModelingExerciseResolver implements Resolve<ModelingExercise> {
                     map(
                         (exerciseGroup: HttpResponse<ExerciseGroup>) =>
                             exerciseForImportFromFile<ModelingExercise>(this.router, undefined, exerciseGroup.body!) ??
-                            new ModelingExercise(UMLDiagramType.ClassDiagram, undefined, exerciseGroup.body || undefined),
+                            new ModelingExercise(UMLDiagramType.ClassDiagram, undefined, exerciseGroup.body!),
                     ),
                 );
             } else {
@@ -41,7 +41,7 @@ export class ModelingExerciseResolver implements Resolve<ModelingExercise> {
                     map(
                         (course: HttpResponse<Course>) =>
                             exerciseForImportFromFile<ModelingExercise>(this.router, course.body!, undefined) ??
-                            new ModelingExercise(UMLDiagramType.ClassDiagram, course.body || undefined, undefined),
+                            new ModelingExercise(UMLDiagramType.ClassDiagram, course.body!, undefined),
                     ),
                 );
             }

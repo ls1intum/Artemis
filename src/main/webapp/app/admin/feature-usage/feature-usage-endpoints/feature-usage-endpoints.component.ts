@@ -1,18 +1,19 @@
-import { ChangeDetectionStrategy, Component, computed, input, linkedSignal, output, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, input, linkedSignal, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { faChartLine } from '@fortawesome/free-solid-svg-icons';
+import { faChartLine } from '@fortawesome/free-solid-svg-icons/faChartLine';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
 import { TumAetUiButtonDirective } from '@tumaet/ui-angular/button';
 import { TumAetUiSelectComponent } from '@tumaet/ui-angular/select';
 import { TumAetUiTableDirective, TumAetUiTableSortEvent, TumAetUiTableSortableColumnComponent } from '@tumaet/ui-angular/table-directive';
 import { TumAetUiTableLayoutComponent } from '@tumaet/ui-angular/table-layout';
-import { TumAetUiTagComponent, TumAetUiTagSeverity } from '@tumaet/ui-angular/tag';
+import { TumAetUiTagComponent } from '@tumaet/ui-angular/tag';
 
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
 
-import { FeatureInteraction, FeatureUsageEndpoint } from '../feature-usage.model';
-import { featureTranslationKey, pathOf, verbOf } from '../feature-usage.util';
+import { FeatureUsageEndpoint } from '../feature-usage.model';
+import { featureTranslationKey, interactionSeverity, pathOf, verbOf } from '../feature-usage.util';
+import { FeatureUsageTrendComponent } from '../feature-usage-trend/feature-usage-trend.component';
 
 type SortField = 'identifier' | 'interaction' | 'featureLabel' | 'callCount' | 'activeDays' | 'errorRate' | 'meanDurationMs' | 'durationMaxMs' | 'lastUsedDay';
 
@@ -24,13 +25,6 @@ interface EndpointRow {
 }
 
 const ALL_MODULES = '';
-
-const INTERACTION_SEVERITY: Record<FeatureInteraction, TumAetUiTagSeverity> = {
-    [FeatureInteraction.ACTION]: 'info',
-    [FeatureInteraction.VIEW]: 'secondary',
-    [FeatureInteraction.AUTOMATIC]: 'contrast',
-    [FeatureInteraction.SYSTEM]: 'contrast',
-};
 
 /**
  * Every inventory entry, as a flat sortable list: the technical view for developers, who think in controllers and paths
@@ -52,6 +46,7 @@ const INTERACTION_SEVERITY: Record<FeatureInteraction, TumAetUiTagSeverity> = {
         TumAetUiTableDirective,
         TumAetUiTableSortableColumnComponent,
         TumAetUiTagComponent,
+        FeatureUsageTrendComponent,
     ],
 })
 export class FeatureUsageEndpointsComponent {
@@ -60,10 +55,17 @@ export class FeatureUsageEndpointsComponent {
     readonly knownFeatures = input.required<ReadonlySet<string>>();
     readonly allModulesLabel = input<string>('');
 
-    readonly trendRequested = output<FeatureUsageEndpoint>();
+    /** The window the counters cover, which the trend chart of an opened row has to cover as well. */
+    readonly days = input.required<number>();
+    readonly from = input.required<string>();
+    readonly callerRole = input<string>();
+
+    /** The inventory rows whose chart is open under them. */
+    readonly expandedEndpoints = signal<ReadonlySet<number>>(new Set());
 
     protected readonly faChartLine = faChartLine;
     protected readonly featureTranslationKey = featureTranslationKey;
+    protected readonly interactionSeverity = interactionSeverity;
     protected readonly verbOf = verbOf;
     protected readonly pathOf = pathOf;
 
@@ -98,8 +100,14 @@ export class FeatureUsageEndpointsComponent {
         return rows.sort(this.comparator());
     });
 
-    interactionSeverity(interaction: FeatureInteraction): TumAetUiTagSeverity {
-        return INTERACTION_SEVERITY[interaction];
+    toggleTrend(featureId: number): void {
+        this.expandedEndpoints.update((expanded) => {
+            const next = new Set(expanded);
+            if (!next.delete(featureId)) {
+                next.add(featureId);
+            }
+            return next;
+        });
     }
 
     onSort(event: TumAetUiTableSortEvent): void {

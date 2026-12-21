@@ -16,6 +16,8 @@ export enum FeedbackHighlightColor {
     GREEN = 'rgba(40, 167, 69, 0.6)',
 }
 
+export type FeedbackSeverity = 'high' | 'medium' | 'low';
+
 /** The bound the server enforces on the points of a feedback the assessor gives. */
 export const MAX_MANUAL_CREDITS = 100;
 
@@ -78,6 +80,7 @@ export class Feedback implements BaseEntity {
     public hasLongFeedbackText?: boolean;
     public reference?: string;
     public credits?: number;
+    public severity?: FeedbackSeverity;
     public type?: FeedbackType;
     public result?: Result;
     public positive?: boolean;
@@ -102,11 +105,23 @@ export class Feedback implements BaseEntity {
         this.credits = 0;
     }
 
+    /** Automatic programming feedback can represent a test even when the result has no linked test case. */
     public static isTestCaseFeedback(feedback: Feedback): boolean {
-        if (feedback.type !== FeedbackType.AUTOMATIC) {
-            return false;
+        return (
+            feedback.type === FeedbackType.AUTOMATIC &&
+            !Feedback.isSubmissionPolicyFeedback(feedback) &&
+            !Feedback.isStaticCodeAnalysisFeedback(feedback) &&
+            !Feedback.isFeedbackSuggestion(feedback) &&
+            !Feedback.isNonGradedFeedbackSuggestion(feedback)
+        );
+    }
+
+    /** Older results may only carry the credits. An explicit outcome also covers zero-point passes and partial credit on failures. */
+    public static testCasePassed(feedback: Pick<Feedback, 'positive' | 'credits'>): boolean | undefined {
+        if (feedback.positive !== undefined) {
+            return feedback.positive;
         }
-        return !!feedback.testCase;
+        return feedback.credits === undefined ? undefined : feedback.credits > 0;
     }
 
     public static isStaticCodeAnalysisFeedback(that: Feedback): boolean {

@@ -2,6 +2,10 @@
     "global": {
         "title": "Artemis",
         "browsehappy": "You are using an <strong>outdated</strong> browser. Please <a href=\"https://browsehappy.com/?locale=en\">update your browser</a> to improve your experience.",
+        "inputNumber": {
+            "increment": "Increase value",
+            "decrement": "Decrease value"
+        },
         "generic": {
             "yes": "Yes",
             "no": "No",
@@ -108,7 +112,7 @@
                     "file-upload": "File Upload Exercise",
                     "exercise": "Exercise",
                     "exam": "Exam",
-                    "test-exam": "Practice Exam",
+                    "practice-exam": "Practice Exam",
                     "lecture": "Lecture",
                     "lecture-unit": "Lecture Unit",
                     "faq": "FAQ",
@@ -319,6 +323,7 @@
                     "buildQueue": "Build Overview",
                     "cleanup": "Cleanup",
                     "features": "Features",
+                    "exerciseStyles": "Exercise styles",
                     "imprint": "Imprint",
                     "privacy": "Privacy",
                     "notifications": "Notifications",
@@ -442,6 +447,7 @@
             "nextMonth": "Next month: {{ month }}",
             "clear": "Clear",
             "done": "Done",
+            "now": "Now",
             "time": "Time",
             "hour": "Hour",
             "minute": "Minute",
@@ -639,6 +645,7 @@
         "lectures": "Lectures",
         "competencies": "Competencies",
         "learningPath": "Learning Path",
+        "smartQuizzes": "Smart Quizzes",
         "tutorialGroups": "Tutorial Groups",
         "iris": "Iris",
         "exercise": "Exercise details",

@@ -26,11 +26,14 @@ import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
 
+import de.tum.cit.aet.artemis.assessment.domain.AssessmentType;
 import de.tum.cit.aet.artemis.buildagent.dto.BuildJobResultCountDTO;
 import de.tum.cit.aet.artemis.buildagent.dto.DockerImageBuild;
 import de.tum.cit.aet.artemis.buildagent.dto.ResultBuildJob;
 import de.tum.cit.aet.artemis.core.domain.DomainObject_;
 import de.tum.cit.aet.artemis.core.repository.base.ArtemisJpaRepository;
+import de.tum.cit.aet.artemis.exercise.domain.InitializationState;
+import de.tum.cit.aet.artemis.exercise.domain.SubmissionType;
 import de.tum.cit.aet.artemis.localci.domain.BuildJob;
 import de.tum.cit.aet.artemis.localci.dto.BuildJobStatisticsDTO;
 import de.tum.cit.aet.artemis.programming.domain.build.BuildStatus;
@@ -40,8 +43,37 @@ import de.tum.cit.aet.artemis.programming.domain.build.BuildStatus;
 @Repository
 public interface BuildJobRepository extends ArtemisJpaRepository<BuildJob, Long>, JpaSpecificationExecutor<BuildJob> {
 
-    @EntityGraph(type = LOAD, attributePaths = { "result", "result.submission", "result.submission.participation", "result.submission.participation.exercise" })
-    List<BuildJob> findWithDataByIdIn(List<Long> ids);
+    /** The job itself has no eager associations. Project only the fields displayed for its optional result. */
+    record FinishedJobRow(BuildJob job, Long resultId, ZonedDateTime completionDate, Boolean successful, Double score, Boolean rated, AssessmentType assessmentType,
+            Integer testCaseCount, Integer passedTestCaseCount, Integer codeIssueCount, Long submissionId, Boolean submitted, SubmissionType submissionType,
+            Boolean exampleSubmission, ZonedDateTime submissionDate, String commitHash, Boolean buildFailed, Long participationId, Boolean testRun, String participationType,
+            InitializationState state, Long exerciseId, AssessmentType exerciseAssessmentType, ZonedDateTime dueDate, ZonedDateTime assessmentDueDate, Double maxPoints,
+            Long courseId, Integer accuracyOfScores) {
+    }
+
+    /**
+     * Use the result's exercise id for student, template and solution jobs. Only student participations store a direct exercise reference.
+     *
+     * @param ids the ids in this page of finished jobs
+     * @return the jobs with their result summaries in database order
+     */
+    @Query("""
+            SELECT job, r.id, r.completionDate, r.successful, r.score, r.rated, r.assessmentType, r.testCaseCount, r.passedTestCaseCount, r.codeIssueCount,
+                s.id, s.submitted, s.type, s.exampleSubmission, s.submissionDate, s.commitHash, s.buildFailed,
+                p.id, p.testRun, CASE TYPE(p) WHEN TemplateProgrammingExerciseParticipation THEN 'template'
+                    WHEN SolutionProgrammingExerciseParticipation THEN 'solution' ELSE 'programming' END, p.initializationState,
+                e.id, e.assessmentType, e.dueDate, e.assessmentDueDate, e.maxPoints, c.id, c.accuracyOfScores
+            FROM BuildJob job
+                LEFT JOIN job.result r
+                LEFT JOIN ProgrammingSubmission s ON s.id = r.submission.id
+                LEFT JOIN s.participation p
+                LEFT JOIN ProgrammingExercise e ON e.id = r.exerciseId
+                LEFT JOIN e.exerciseGroup g
+                LEFT JOIN g.exam exam
+                LEFT JOIN Course c ON c.id = COALESCE(e.course.id, exam.course.id)
+            WHERE job.id IN :ids
+            """)
+    List<FinishedJobRow> findWithDataByIdIn(@Param("ids") List<Long> ids);
 
     /**
      * Retrieves all build job ids that were submitted before the given date.
@@ -65,7 +97,7 @@ public interface BuildJobRepository extends ArtemisJpaRepository<BuildJob, Long>
      * With {@link BuildJobSpecs} an absent filter contributes no SQL at all, so the optimizer sees a real {@code course_id = ?} and can use {@code idx_build_job_course_id}.
      * <p>
      * Uses {@code findBy(...).slice(...)} rather than {@code findAll(spec, pageable)} because the latter returns a {@code Page} and issues an additional {@code COUNT(*)} over
-     * the filtered set, which on a 1.8 M-row table would be a new slow query. Only the id is projected; callers load the entities via {@link #findWithDataByIdIn(List)}.
+     * the filtered set, which on a 1.8 M-row table would be a new slow query. Only the id is projected; callers load the job summaries via {@link #findWithDataByIdIn(List)}.
      *
      * @param buildStatus       filter by build status, or null
      * @param buildAgentAddress filter by build agent address, or null
@@ -99,6 +131,32 @@ public interface BuildJobRepository extends ArtemisJpaRepository<BuildJob, Long>
             GROUP BY b.dockerImage
             """)
     Set<DockerImageBuild> findAllLastBuildDatesForDockerImages();
+
+    // The next three queries walk idx_build_job_docker_image_build_start_date one image at a time. Neither PostgreSQL nor MySQL
+    // skips ahead to the next distinct value in a grouped scan on its own, but both answer a MIN above a value and a MAX for one value
+    // with a single index probe, however many build jobs there are.
+    @Query("""
+            SELECT MIN(b.dockerImage)
+            FROM BuildJob b
+            """)
+    @Nullable
+    String findFirstDockerImage();
+
+    @Query("""
+            SELECT MIN(b.dockerImage)
+            FROM BuildJob b
+            WHERE b.dockerImage > :dockerImage
+            """)
+    @Nullable
+    String findNextDockerImage(@Param("dockerImage") String dockerImage);
+
+    @Query("""
+            SELECT MAX(b.buildStartDate)
+            FROM BuildJob b
+            WHERE b.dockerImage = :dockerImage
+            """)
+    @Nullable
+    ZonedDateTime findLastBuildStartDate(@Param("dockerImage") String dockerImage);
 
     @Query("""
             SELECT new de.tum.cit.aet.artemis.buildagent.dto.ResultBuildJob(
@@ -195,10 +253,11 @@ public interface BuildJobRepository extends ArtemisJpaRepository<BuildJob, Long>
             """)
     long countBuildJobsByExerciseIds(@Param("exerciseIds") Collection<Long> exerciseIds);
 
+    // COUNT(*) can use the covering index for this aggregate because it does not read the primary key.
     @Query("""
             SELECT new de.tum.cit.aet.artemis.localci.dto.BuildJobStatisticsDTO(
                 ROUND(AVG((b.buildCompletionDate - b.buildStartDate) BY SECOND)),
-                COUNT(b),
+                COUNT(*),
                 b.exerciseId
             )
             FROM BuildJob b
@@ -257,12 +316,12 @@ public interface BuildJobRepository extends ArtemisJpaRepository<BuildJob, Long>
             SELECT b
             FROM BuildJob b
             WHERE b.buildStatus = de.tum.cit.aet.artemis.programming.domain.build.BuildStatus.MISSING
-              AND b.buildSubmissionDate >= :startTime
-              AND b.buildSubmissionDate <= :endTime
-              AND NOT EXISTS (
-                  SELECT 1
-                  FROM BuildJob b2
-                  WHERE b2.participationId = b.participationId
+                AND b.buildSubmissionDate >= :startTime
+                AND b.buildSubmissionDate <= :endTime
+                AND NOT EXISTS (
+                    SELECT 1
+                    FROM BuildJob b2
+                    WHERE b2.participationId = b.participationId
                     AND b2.buildSubmissionDate > b.buildSubmissionDate
               )
             ORDER BY b.buildSubmissionDate DESC

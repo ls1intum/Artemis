@@ -15,7 +15,9 @@
                 "result": "Build-Ergebnis",
                 "resultsLoading": "Build-Ergebnis wird geladen…",
                 "checkoutLoading": "Checkout-Verzeichnisse werden geladen…",
-                "checkoutUnavailable": "Checkout-Verzeichnisse konnten nicht geladen werden."
+                "checkoutUnavailable": "Checkout-Verzeichnisse konnten nicht geladen werden.",
+                "viewCode": "Code ansehen",
+                "download": "Herunterladen"
             },
             "home": {
                 "title": "Programmieraufgabe",
@@ -24,7 +26,7 @@
                 "importLabel": "Programmieraufgabe importieren",
                 "linkLabel": "Neue Programmieraufgabe verlinken",
                 "switchToSimpleMode": "Zum einfachen Modus wechseln",
-                "simpleModeTooltip": "Der einfache Modus reduziert die Ansicht auf Konfigurationsoptionen die für eine grundlegende Programmieraufgabe benötigt werden. Änderungen aus dem erweiterten Modus werden beim Speichern übernommen.",
+                "simpleModeTooltip": "Der einfache Modus reduziert die Ansicht auf Konfigurationsoptionen die für eine einfache Aufgabe benötigt werden. Änderungen aus dem erweiterten Modus werden beim Speichern übernommen.",
                 "switchToAdvancedMode": "Zum erweiterten Modus wechseln",
                 "advancedModeTooltip": "Der erweiterte Modus bietet erweiterte Konfigurationsmöglichkeiten."
             },

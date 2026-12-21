@@ -141,6 +141,32 @@ describe('ParticipationComponent', () => {
         expect(search).toHaveBeenCalledWith(1, expect.anything(), 'exam');
     });
 
+    describe('topics of a programming exercise', () => {
+        const examGroup = { id: 8, exam: { id: 9, course } };
+
+        it.each([
+            ['a tutor of a course exercise', { isAtLeastTutor: true }, true, true],
+            ['a tutor of an exam exercise', { exerciseGroup: examGroup, course: undefined, isAtLeastTutor: true }, false, false],
+            ['an editor of an exam exercise', { exerciseGroup: examGroup, course: undefined, isAtLeastTutor: true, isAtLeastEditor: true }, true, false],
+            [
+                'an instructor of an exam exercise',
+                { exerciseGroup: examGroup, course: undefined, isAtLeastTutor: true, isAtLeastEditor: true, isAtLeastInstructor: true },
+                true,
+                true,
+            ],
+        ])('should only open the topics that the server sends to %s', (_, access: Partial<Exercise>, submissions: boolean, results: boolean) => {
+            vi.spyOn(exerciseService, 'findForStaff').mockReturnValue(of(new HttpResponse({ body: { ...exercise, ...access, type: ExerciseType.PROGRAMMING } })));
+            vi.spyOn(participationService, 'searchParticipations').mockReturnValue(of({ content: [], totalElements: 0 }));
+            const subscribe = vi.spyOn(TestBed.inject(WebsocketService), 'subscribe');
+
+            componentFixture.detectChanges();
+
+            const topics = subscribe.mock.calls.map(([topic]) => topic);
+            expect(topics.includes('/topic/exercise/1/newSubmissions')).toBe(submissions);
+            expect(topics.includes('/topic/exercise/1/newResults')).toBe(results);
+        });
+    });
+
     describe('Initialization', () => {
         it('should initialize with exerciseId from route', () => {
             const exerciseFindStub = vi.spyOn(exerciseService, 'findForStaff').mockReturnValue(of(new HttpResponse({ body: exercise })));

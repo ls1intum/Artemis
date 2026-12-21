@@ -87,7 +87,7 @@ class AccountSecurityNotificationServiceTest {
         AuditEvent event = captureAuditEvent();
         assertThat(event.getType()).isEqualTo(Constants.ADMIN_CHANGE_USER_PASSWORD);
         assertThat(event.getData()).containsEntry("user", "affected-user").containsEntry("revokedPasskeys", true).containsEntry("revokedSshKeys", true)
-                .containsEntry("revokedVcsAccessTokens", true);
+                .containsEntry("revokedGitTokens", true);
     }
 
     @Test

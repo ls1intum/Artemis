@@ -1,9 +1,10 @@
 import { TumAetUiMessageComponent } from '@tumaet/ui-angular/message';
 import { isExamExerciseRoute } from 'app/exercise/util/exercise-detail-route-context';
 import { Location, NgClass, NgTemplateOutlet } from '@angular/common';
-import { Component, OnDestroy, OnInit, ViewEncapsulation, computed, inject, signal, viewChild } from '@angular/core';
+import { Component, DestroyRef, OnDestroy, OnInit, ViewEncapsulation, computed, inject, signal, viewChild } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router } from '@angular/router';
-import { faSquare } from '@fortawesome/free-solid-svg-icons';
+import { faSquare } from '@fortawesome/free-solid-svg-icons/faSquare';
 import { TranslateService } from '@ngx-translate/core';
 import { AlertService } from 'app/foundation/service/alert.service';
 import { BaseEntity } from 'app/foundation/model/base-entity';
@@ -112,6 +113,7 @@ export type Table = 'testCases' | 'codeAnalysis';
 })
 export class ProgrammingExerciseConfigureGradingComponent implements OnInit, OnDestroy, ComponentCanDeactivate {
     private gradingService = inject(ProgrammingExerciseGradingService);
+    private readonly destroyRef = inject(DestroyRef);
     private programmingExerciseService = inject(ProgrammingExerciseService);
     private programmingExerciseSubmissionPolicyService = inject(SubmissionPolicyService);
     private programmingExerciseWebsocketService = inject(ProgrammingExerciseWebsocketService);
@@ -295,9 +297,10 @@ export class ProgrammingExerciseConfigureGradingComponent implements OnInit, OnD
         this.paramSub = this.route.params.pipe(distinctUntilChanged()).subscribe((params) => {
             this.isLoading.set(true);
             const exerciseId = Number(params['exerciseId']);
-            this.courseManagementService.findForManagement(params['courseId']).subscribe((courseResponse) => {
-                this.course.set(courseResponse.body!);
-            });
+            const loadCourse = this.courseManagementService.findForManagement(params['courseId']).pipe(
+                tap((courseResponse) => this.course.set(courseResponse.body!)),
+                catchError(() => of(null)),
+            );
 
             if (this.programmingExercise == undefined || this.programmingExercise.id !== exerciseId) {
                 this.testCaseSubscription?.unsubscribe();
@@ -328,8 +331,10 @@ export class ProgrammingExerciseConfigureGradingComponent implements OnInit, OnD
 
                 this.loadStatistics(exerciseId);
 
-                zip(loadExercise, loadExerciseTestCaseState)
-                    .pipe(take(1))
+                // The points of the test cases are rounded as the course specifies, so the course is loaded before the test cases are shown
+                // A page left before everything loaded must not subscribe to the updates afterwards, as nothing would unsubscribe them again
+                zip(loadExercise, loadExerciseTestCaseState, loadCourse)
+                    .pipe(take(1), takeUntilDestroyed(this.destroyRef))
                     .subscribe(() => {
                         // This subscription e.g. adds new tests to the table that were just created.
                         this.subscribeForTestCaseUpdates();
@@ -338,6 +343,7 @@ export class ProgrammingExerciseConfigureGradingComponent implements OnInit, OnD
                         this.isLoading.set(false);
                     });
             } else {
+                loadCourse.subscribe();
                 this.isLoading.set(false);
             }
 

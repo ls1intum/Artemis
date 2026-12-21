@@ -9,8 +9,10 @@ import { Exercise, ExerciseType, getCourseFromExercise } from 'app/exercise/shar
 import { Result } from 'app/exercise/shared/entities/result/result.model';
 import { StudentParticipation } from 'app/exercise/shared/entities/participation/student-participation.model';
 
-import { faAngleDown, faRobot } from '@fortawesome/free-solid-svg-icons';
-import { faClock, faQuestionCircle } from '@fortawesome/free-regular-svg-icons';
+import { faAngleDown } from '@fortawesome/free-solid-svg-icons/faAngleDown';
+import { faRobot } from '@fortawesome/free-solid-svg-icons/faRobot';
+import { faClock } from '@fortawesome/free-regular-svg-icons/faClock';
+import { faQuestionCircle } from '@fortawesome/free-regular-svg-icons/faQuestionCircle';
 import { type AnimationProp, FaIconComponent } from '@fortawesome/angular-fontawesome';
 import { ArtemisDatePipe } from 'app/foundation/pipes/artemis-date.pipe';
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
@@ -245,6 +247,9 @@ export class ResultHistoryDropdownComponent {
             if (result.successful === undefined) {
                 return this.translateService.instant('artemisApp.result.resultString.automaticAIFeedbackInProgress');
             }
+            if (this.exercise().type === ExerciseType.PROGRAMMING && result.successful === true) {
+                return this.translateService.instant('artemisApp.result.resultString.automaticAIFeedbackSuccessful');
+            }
         }
 
         const submission = result.submission;
@@ -260,10 +265,12 @@ export class ResultHistoryDropdownComponent {
         const sortedResults = this.sortedHistoryResults();
         const currentResultIndex = sortedResults.indexOf(result);
 
-        if (currentResultIndex === sortedResults.length - 1) {
+        const compareOfficialScores = this.exercise().type === ExerciseType.PROGRAMMING && !isAthenaAIResult(result);
+        const previousResult = sortedResults.slice(currentResultIndex + 1).find((candidate) => !compareOfficialScores || !isAthenaAIResult(candidate));
+        if (!previousResult) {
             return this.translateService.instant(currentScore > 0 ? 'artemisApp.result.progressString.niceProgress' : 'artemisApp.result.progressString.stuck');
         }
-        const previousScore = sortedResults[currentResultIndex + 1].score ?? 0;
+        const previousScore = previousResult.score ?? 0;
         if (currentScore > previousScore) {
             return this.translateService.instant('artemisApp.result.progressString.niceProgress');
         } else if (currentScore < previousScore) {

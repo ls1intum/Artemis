@@ -171,12 +171,10 @@ public class ConversationMessageResource {
             posts = conversationMessagingService.getMessages(pageable, postContextFilter, requestingUser, course.getId());
         }
         else {
-            throw new BadRequestAlertException("Messages must be associated with at least one conversion", conversationMessagingService.getEntityName(), "conversationMissing");
+            throw new BadRequestAlertException("Messages must be associated with at least one conversation", conversationMessagingService.getEntityName(), "conversationMissing");
         }
 
-        // PostResponseDTO is the cycle-free DTO that does this trimming structurally. preparePostForBroadcast
-        // still enriches transient fields (isSaved, authorRole) that the DTO reads.
-        posts.getContent().forEach(conversationMessagingService::preparePostForBroadcast);
+        conversationMessagingService.setSavedFlags(posts.getContent(), requestingUser);
         final var headers = PaginationUtil.generatePaginationHttpHeaders(ServletUriComponentsBuilder.fromCurrentRequest(), posts);
         logDuration(posts.getContent(), principal, timeNanoStart);
         List<PostResponseDTO> body = posts.getContent().stream().map(PostResponseDTO::from).toList();

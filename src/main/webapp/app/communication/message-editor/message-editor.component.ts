@@ -18,24 +18,22 @@ import { NgTemplateOutlet } from '@angular/common';
 import { CdkConnectedOverlay, ConnectedPosition } from '@angular/cdk/overlay';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
 import { IconDefinition } from '@fortawesome/fontawesome-svg-core';
-import {
-    faAt,
-    faBold,
-    faChevronUp,
-    faCircleQuestion,
-    faCode,
-    faEllipsis,
-    faFileCode,
-    faHashtag,
-    faItalic,
-    faLink,
-    faListOl,
-    faListUl,
-    faQuoteLeft,
-    faStrikethrough,
-    faUnderline,
-    faXmark,
-} from '@fortawesome/free-solid-svg-icons';
+import { faAt } from '@fortawesome/free-solid-svg-icons/faAt';
+import { faBold } from '@fortawesome/free-solid-svg-icons/faBold';
+import { faChevronUp } from '@fortawesome/free-solid-svg-icons/faChevronUp';
+import { faCircleQuestion } from '@fortawesome/free-solid-svg-icons/faCircleQuestion';
+import { faCode } from '@fortawesome/free-solid-svg-icons/faCode';
+import { faEllipsis } from '@fortawesome/free-solid-svg-icons/faEllipsis';
+import { faFileCode } from '@fortawesome/free-solid-svg-icons/faFileCode';
+import { faHashtag } from '@fortawesome/free-solid-svg-icons/faHashtag';
+import { faItalic } from '@fortawesome/free-solid-svg-icons/faItalic';
+import { faLink } from '@fortawesome/free-solid-svg-icons/faLink';
+import { faListOl } from '@fortawesome/free-solid-svg-icons/faListOl';
+import { faListUl } from '@fortawesome/free-solid-svg-icons/faListUl';
+import { faQuoteLeft } from '@fortawesome/free-solid-svg-icons/faQuoteLeft';
+import { faStrikethrough } from '@fortawesome/free-solid-svg-icons/faStrikethrough';
+import { faUnderline } from '@fortawesome/free-solid-svg-icons/faUnderline';
+import { faXmark } from '@fortawesome/free-solid-svg-icons/faXmark';
 import { TumAetUiButtonDirective } from '@tumaet/ui-angular/button';
 import { TumAetUiInputDirective } from '@tumaet/ui-angular/input';
 import { TumAetUiTooltipDirective } from '@tumaet/ui-angular/tooltip';
@@ -54,6 +52,10 @@ type FormatTag = 'strong' | 'em' | 'ins' | 's' | 'code';
 /** A button of the toolbar line. The ones that do not fit the line are shown in the bar of further options instead. */
 type ToolbarItem = { id: string; kind: 'format'; tag: FormatTag; icon: IconDefinition; label: string } | { id: string; kind: 'link' | 'mention' | 'reference' };
 
+/** The width in pixels that the button to remove a selected reference needs at most, used to keep it inside the editor area. */
+const REMOVE_BUTTON_WIDTH = 96;
+const REMOVE_BUTTON_HEIGHT = 34;
+
 @Component({
     selector: 'jhi-message-editor',
     templateUrl: './message-editor.component.html',
@@ -70,7 +72,7 @@ type ToolbarItem = { id: string; kind: 'format'; tag: FormatTag; icon: IconDefin
     ],
     providers: [MessageEditorSuggestions],
     encapsulation: ViewEncapsulation.None,
-    host: { '(keydown)': 'toolbarKeydown($event)', '(document:selectionchange)': 'updateSelectionState()', '(window:resize)': 'dismissSuggestions()' },
+    host: { '(keydown)': 'toolbarKeydown($event)', '(document:selectionchange)': 'updateSelectionState()', '(window:resize)': 'windowResized()' },
     changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class MessageEditorComponent {
@@ -95,6 +97,7 @@ export class MessageEditorComponent {
     /** Reports pending attachment work so the parent form can block submission. */
     readonly uploadingChange = output<boolean>();
     private readonly editable = viewChild<ElementRef<HTMLElement>>('editable');
+    private readonly editorArea = viewChild<ElementRef<HTMLElement>>('editorArea');
     private readonly toolbar = viewChild('toolbar', { read: ElementRef<HTMLElement> });
     private readonly advancedBar = viewChild('advancedBar', { read: ElementRef<HTMLElement> });
     private readonly toolbarRow = viewChild('toolbarRow', { read: ElementRef<HTMLElement> });
@@ -119,6 +122,8 @@ export class MessageEditorComponent {
     protected readonly linkComposing = signal(false);
     readonly activeFormatting = signal<string[]>([]);
     readonly linkAllowed = signal(true);
+    /** Where the button that removes the selected reference floats, relative to the editor area; undefined while no reference is selected. */
+    protected readonly removeButtonPosition = signal<{ top: number; left: number } | undefined>(undefined);
     protected readonly completionOrigin = signal({ x: 0, y: 0, width: 0, height: 0 });
 
     private readonly toolbarDisclosure = signal<'collapsed' | 'selection' | 'manual'>('collapsed');
@@ -200,10 +205,18 @@ export class MessageEditorComponent {
             if (element && (event.target === element.ownerDocument || (event.target instanceof Element && event.target.contains(element)))) {
                 this.dismissSuggestions();
                 this.placeBar();
+                this.updateRemoveButton();
             }
         };
         // A viewport-point origin cannot follow ancestor scrolling, and neither can the place of an open bar above the toolbar. Scrolling the popup itself must remain possible.
         document.addEventListener('scroll', dismissOnAncestorScroll, true);
+        // An image that finishes loading changes the layout without any input, scrolling or resizing, and load events do not bubble, so they are captured.
+        const updateOnImageLoad = (event: Event) => {
+            if (event.target instanceof Element && this.editable()?.nativeElement.contains(event.target)) {
+                this.updateRemoveButton();
+            }
+        };
+        document.addEventListener('load', updateOnImageLoad, true);
         effect(() => {
             const element = this.editable()?.nativeElement;
             const content = this.content();
@@ -222,6 +235,7 @@ export class MessageEditorComponent {
                     this.empty.set(this.editor?.isBlank(value) ?? value === '');
                     this.contentChange.emit(value);
                     this.refreshFormatState();
+                    this.updateRemoveButton();
                 });
                 if (changedContext || content !== this.lastValue) {
                     this.editor.load(content);
@@ -257,6 +271,7 @@ export class MessageEditorComponent {
         });
         this.destroyRef.onDestroy(() => {
             document.removeEventListener('scroll', dismissOnAncestorScroll, true);
+            document.removeEventListener('load', updateOnImageLoad, true);
             this.toolbarObserver?.disconnect();
             clearTimeout(this.searchTimer);
             this.request++;
@@ -383,7 +398,7 @@ export class MessageEditorComponent {
             return;
         }
         if (event.key.startsWith('Arrow') || ['Home', 'End', 'Escape', 'Tab'].includes(event.key) || (command && event.key.toLowerCase() === 'a')) {
-            this.editor?.clearItemHighlight();
+            this.clearItemHighlight();
         }
         if (command && ['z', 'y', 'b', 'i', 'u', 'k'].includes(event.key.toLowerCase())) {
             event.preventDefault();
@@ -608,8 +623,104 @@ export class MessageEditorComponent {
         this.scheduleSuggestions();
     }
 
-    protected clearItemHighlight(): void {
+    /**
+     * A press on a reference that is part of the selection keeps that selection until the click selects the reference: WebKit would otherwise
+     * clear it after the click, which hides the remove button, for example when a reference is clicked again or lies inside a selected line.
+     * Dropping into the editor is already prevented, so nothing is lost by suppressing the native drag of a selected reference.
+     * A press anywhere else moves the caret natively, so the highlight and the button go away. Shift and triple clicks keep their native selection.
+     */
+    protected mousePressed(event: MouseEvent): void {
+        const reference = event.target instanceof Element ? event.target.closest('[data-message-reference]') : undefined;
+        const selection = this.editable()?.nativeElement.ownerDocument.getSelection();
+        if (reference && !event.shiftKey && event.detail < 3 && selection?.containsNode(reference, true)) {
+            event.preventDefault();
+            return;
+        }
+        this.clearItemHighlight();
+    }
+
+    private clearItemHighlight(): void {
         this.editor?.clearItemHighlight();
+        this.removeButtonPosition.set(undefined);
+    }
+
+    protected editorBlurred(): void {
+        this.dismissSuggestions();
+        this.removeButtonPosition.set(undefined);
+    }
+
+    protected editorScrolled(): void {
+        this.dismissSuggestions();
+        this.updateRemoveButton();
+    }
+
+    protected windowResized(): void {
+        this.dismissSuggestions();
+        this.updateRemoveButton();
+    }
+
+    /** Removes the selected reference as one undoable edit, as Backspace would, and returns focus to the editor. */
+    protected removeSelectedReference(): void {
+        this.dismissSuggestions();
+        this.editor?.deleteItem(true);
+        this.removeButtonPosition.set(undefined);
+        this.focus();
+    }
+
+    /**
+     * Shows the button that removes the selected reference below it while the editor has the focus and the reference is visible in the scrolled editor.
+     * The position is relative to the editor area, so the button is no child of the editable DOM and never becomes part of the message.
+     */
+    protected updateRemoveButton(): void {
+        const element = this.editable()?.nativeElement;
+        const area = this.editorArea()?.nativeElement;
+        const selected = element?.querySelector('[data-message-reference][data-message-selected]');
+        if (!element || !area || !selected || element.ownerDocument.activeElement !== element) {
+            this.removeButtonPosition.set(undefined);
+            return;
+        }
+        const token = selected.getBoundingClientRect();
+        const editor = element.getBoundingClientRect();
+        // the token must be visible in the editor and in every ancestor that clips or scrolls it, such as the message list that holds the mobile composer
+        const visible = this.visibleVerticalBounds(element, editor);
+        if (token.bottom < visible.top || token.top > visible.bottom) {
+            this.removeButtonPosition.set(undefined);
+            return;
+        }
+        const origin = area.getBoundingClientRect();
+        // keep the button inside the editor area on both sides, so that a reference at the right edge does not push it out of the composer
+        const left = Math.min(Math.max(token.left - origin.left, 0), Math.max(origin.width - REMOVE_BUTTON_WIDTH, 0));
+        const bottom = Math.min(token.bottom, visible.bottom) - origin.top;
+        const top = Math.max(token.top, visible.top) - origin.top;
+        // The hint line sits right below the editor area. A reference on the last line gets the button above it instead; a tall image that fills
+        // the editor gets it on its lower edge. A small reference with no room on either side keeps the button below it.
+        // Only the part of the editor area that no ancestor clips counts, so that a button next to a reference at the clipping edge is not cut off.
+        const limitTop = Math.max(visible.top - origin.top, 0);
+        const limitBottom = Math.min(visible.bottom - origin.top, origin.height);
+        let buttonTop = bottom + 4;
+        if (buttonTop + REMOVE_BUTTON_HEIGHT > limitBottom) {
+            if (top - REMOVE_BUTTON_HEIGHT - 4 >= limitTop) {
+                buttonTop = top - REMOVE_BUTTON_HEIGHT - 4;
+            } else if (bottom - top >= 2 * REMOVE_BUTTON_HEIGHT) {
+                buttonTop = bottom - REMOVE_BUTTON_HEIGHT - 4;
+            }
+        }
+        this.removeButtonPosition.set({ top: buttonTop, left });
+    }
+
+    /** The vertical range of the element that no ancestor clips or scrolls away. */
+    private visibleVerticalBounds(element: HTMLElement, rect: DOMRect): { top: number; bottom: number } {
+        let top = rect.top;
+        let bottom = rect.bottom;
+        const view = element.ownerDocument.defaultView;
+        for (let ancestor = element.parentElement; ancestor && ancestor !== element.ownerDocument.body; ancestor = ancestor.parentElement) {
+            if (view?.getComputedStyle(ancestor).overflowY !== 'visible') {
+                const ancestorRect = ancestor.getBoundingClientRect();
+                top = Math.max(top, ancestorRect.top);
+                bottom = Math.min(bottom, ancestorRect.bottom);
+            }
+        }
+        return { top, bottom };
     }
 
     protected clicked(event: MouseEvent): void {
@@ -617,6 +728,12 @@ export class MessageEditorComponent {
         if (link instanceof HTMLAnchorElement) {
             event.preventDefault();
             this.openLink(link);
+        } else if (!event.shiftKey && event.detail < 3 && this.editor?.selectReference(event.target)) {
+            // A click or double click on an attached image or mention selects it as a whole; Backspace or Delete then removes it.
+            // A double click would otherwise select only one word of a mention in Firefox. Shift and triple clicks keep their native selection.
+            this.dismissSuggestions();
+            this.focus();
+            this.updateRemoveButton();
         }
     }
 
@@ -686,7 +803,9 @@ export class MessageEditorComponent {
         const selection = element?.ownerDocument.getSelection();
         if (selection?.anchorNode && element?.contains(selection.anchorNode)) {
             const range = selection.rangeCount ? selection.getRangeAt(0) : undefined;
-            if (range && !range.collapsed) {
+            // the highlight is only meant for the item that is the whole selection, not after the selection was extended into the text next to it or moved to another item
+            this.editor?.syncItemHighlight(range);
+            if (range && !range.collapsed && !this.editor?.selectsReference(range)) {
                 const previous = this.disclosedSelection;
                 if (
                     !previous ||
@@ -713,7 +832,9 @@ export class MessageEditorComponent {
                 }
             }
             this.refreshFormatState();
+            this.updateRemoveButton();
         } else {
+            this.removeButtonPosition.set(undefined);
             const activeElement = element?.ownerDocument.activeElement;
             const focusedControl = activeElement !== element && this.host.nativeElement.contains(activeElement ?? null);
             // Picker overlays live outside the composer host; moving focus to their inputs must retain the editing selection.

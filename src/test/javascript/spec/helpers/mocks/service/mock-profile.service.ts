@@ -34,4 +34,6 @@ export class MockProfileService {
     public isProduction = (): boolean => this.isProfileActive(PROFILE_PROD) ?? false;
 
     public isTestServer = (): boolean => this.getProfileInfo().testServer ?? false;
+
+    public isSeasonalFeaturesEnabled = (): boolean => this.getProfileInfo().seasonalFeaturesEnabled === true;
 }

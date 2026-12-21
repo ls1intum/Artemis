@@ -13,13 +13,13 @@
             "running": "Laufend:",
             "version": "Version:",
             "started": "Gestartet:",
-            "noBuildAgents": "Keine Build Agents gemeldet."
+            "noBuildAgents": "Keine Build Agents gemeldet.",
+            "product": "Produkt",
+            "versionLabel": "Version",
+            "url": "Adresse",
+            "responseTime": "Antwortzeit"
         },
         "indicator": {
-            "clientConfigServer": "Client Config Server",
-            "discoveryComposite": "Discovery Composite",
-            "configServer": "Microservice Config Server",
-            "hystrix": "Hystrix",
             "diskSpace": "Festplattenspeicher",
             "mail": "E-Mail",
             "db": "Datenbank",
@@ -28,8 +28,6 @@
             "readinessState": "Bereitschaft",
             "continuousIntegrationServer": "Kontinuierlicher Integrationsserver",
             "versionControlServer": "Versionskontrollserver",
-            "hazelcast": "Hazelcast",
-            "JHipsterRegistry": "JHipsterRegistry (Eureka Service Registry)",
             "websocketBroker": "Websocket Broker (Server -> Broker)",
             "athena": "Athena",
             "apollon": "Apollon Conversion Server",
@@ -37,19 +35,67 @@
             "ssl": "SSL",
             "hermes": "Hermes Push Notifications",
             "sharing": "Sharing Plattform Connector",
-            "redis": "Redis",
+            "redis": "Middleware",
             "weaviate": "Weaviate",
-            "reactiveDiscoveryClients": "Reactive Discovery Clients"
+            "websocketClient": "Websocket-Verbindung (dieser Browser zum Server)",
+            "hyperionGenerationCapacity": "Worker für die Aufgabengenerierung"
         },
         "table": {
             "service": "Dienst Name",
-            "status": "Status"
+            "status": "Status",
+            "history": "Letzte 30 Minuten"
         },
         "status": {
             "UNKNOWN": "UNKNOWN",
             "UP": "UP",
             "DOWN": "DOWN",
-            "DEGRADED": "DEGRADED"
+            "DEGRADED": "DEGRADED",
+            "NO_DATA": "Keine Daten"
+        },
+        "loadFailed": "Der Zustand der Dienste konnte nicht geladen werden. Möglicherweise ist der Server nicht erreichbar, versuche es gleich noch einmal.",
+        "checkedAt": "Geprüft um {{ time }}",
+        "snapshotAge": "{{ seconds }} s alt",
+        "updating": "Wird aktualisiert…",
+        "autoRefresh": "Aktualisiert sich jede Minute",
+        "overall": {
+            "UP": "Alle Systeme funktionieren",
+            "DEGRADED": "Teilweise eingeschränkt",
+            "DOWN": "Schwerwiegende Störung",
+            "affected": "Benötigt Aufmerksamkeit:",
+            "summary": {
+                "unknown": "Es wurde kein Problem gefunden, aber der Zustand von {{ unknown }} von {{ total }} Diensten ist unbekannt.",
+                "allUp": "Alle {{ total }} Dienste funktionieren.",
+                "issues": "{{ down }} ausgefallen, {{ degraded }} eingeschränkt, von {{ total }} Diensten."
+            }
+        },
+        "group": {
+            "infrastructure": "Kerninfrastruktur",
+            "build": "Build-System",
+            "intelligence": "KI- und Lerndienste",
+            "integrations": "Integrationen und Kommunikation",
+            "other": "Weitere Dienste",
+            "client": "Dieser Browser",
+            "operational": "{{ up }} von {{ total }} in Betrieb"
+        },
+        "metric": {
+            "buildAgents": "Build Agents online",
+            "buildJobs": "Jobs laufen",
+            "queuedJobs": "Jobs in der Warteschlange",
+            "diskSpace": "Speicher belegt",
+            "connectedNodes": "Verbundene Knoten",
+            "generationWorkers": "Worker verfügbar"
+        },
+        "history": {
+            "summary": "Letzte 30 Minuten: {{ up }} Minuten verfügbar, {{ degraded }} eingeschränkt, {{ down }} ausgefallen, {{ noData }} ohne Ergebnis",
+            "now": "jetzt",
+            "minutesAgo": "vor {{ minutes }} Min."
+        },
+        "footer": {
+            "services": "{{ total }} Dienste",
+            "up": "{{ count }} in Betrieb",
+            "degraded": "{{ count }} eingeschränkt",
+            "down": "{{ count }} ausgefallen",
+            "legend": "Jeder Balken ist eine Minute, der neueste rechts. Eingeschränkt heißt, dass ein optionales externes System nicht erreichbar ist."
         }
     }
 }

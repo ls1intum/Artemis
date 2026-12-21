@@ -1,3 +1,4 @@
+import { User } from 'app/account/user/user.model';
 import dayjs from 'dayjs/esm';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { TestBed } from '@angular/core/testing';
@@ -130,6 +131,36 @@ describe('CommunicationService', () => {
                 }),
             ),
         );
+    });
+
+    it('switches the notification topic when another user signs in', () => {
+        const authentication = new Subject<User | undefined>();
+        vi.spyOn(TestBed.inject(AccountService), 'getAuthenticationState').mockReturnValue(authentication.asObservable());
+        const messages = new Subject<PostBroadcastDTO>();
+        const subscribe = vi.spyOn(websocketService, 'subscribe').mockReturnValue(messages.asObservable());
+        const service = TestBed.runInInjectionContext(() => new CommunicationService());
+        subscribe.mockClear();
+        authentication.next({ id: 41 } as User);
+        expect(messages.observed).toBe(true);
+        authentication.next(undefined);
+        expect(messages.observed).toBe(false);
+        authentication.next({ id: 42 } as User);
+        expect(subscribe.mock.calls.map(([topic]) => topic)).toEqual(['/topic/user/41/notifications/conversations', '/topic/user/42/notifications/conversations']);
+        service.ngOnDestroy();
+        expect(messages.observed).toBe(false);
+    });
+
+    it('releases the pending sign-in subscription when the service is destroyed', () => {
+        const authentication = new Subject<User>();
+        vi.spyOn(TestBed.inject(AccountService), 'getAuthenticationState').mockReturnValue(authentication.asObservable());
+        const subscribe = vi.spyOn(websocketService, 'subscribe');
+        const service = TestBed.runInInjectionContext(() => new CommunicationService());
+        subscribe.mockClear();
+
+        service.ngOnDestroy();
+        authentication.next({ id: 42 } as User);
+
+        expect(subscribe).not.toHaveBeenCalled();
     });
 
     afterEach(() => {
@@ -1883,6 +1914,21 @@ describe('CommunicationService', () => {
             expect(spyPostsNext).toHaveBeenCalledWith([]);
             expect(communicationService['cachedTotalNumberOfPosts']).toBe(0);
             expect(spyNumberOfPostsNext).toHaveBeenCalledWith(0);
+        });
+
+        it('should not publish the response of a request that was pending when the cached posts were reset', () => {
+            vi.spyOn(communicationService, 'createSubscriptionFromPostContextFilter').mockImplementation(() => {});
+            const pendingResponse = new Subject<HttpResponse<Post[]>>();
+            vi.spyOn(postService, 'getPosts').mockReturnValue(pendingResponse);
+            communicationService.getFilteredPosts({ courseId: course.id, conversationIds: [7], page: 0 }, true);
+
+            communicationService.resetCachedPosts();
+            const spyPostsNext = vi.spyOn(communicationService['posts$'], 'next');
+            pendingResponse.next(new HttpResponse({ body: [post], headers: new HttpHeaders({ 'X-Total-Count': '1' }) }));
+
+            expect(spyPostsNext).not.toHaveBeenCalled();
+            expect(communicationService['cachedPosts']).toEqual([]);
+            expect(communicationService['cachedTotalNumberOfPosts']).toBe(0);
         });
 
         it('should remove pinned post from pinnedPosts$ when WebSocket DELETE action is received', () => {

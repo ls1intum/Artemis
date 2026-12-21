@@ -7,10 +7,11 @@ import { ModelingEditorComponent } from 'app/modeling/shared/modeling-editor/mod
 import { ExamSubmissionComponent } from 'app/exam/overview/exercises/exam-submission.component';
 import { Submission } from 'app/exercise/shared/entities/submission/submission.model';
 import { Exercise, ExerciseType } from 'app/exercise/shared/entities/exercise/exercise.model';
-import { faListAlt } from '@fortawesome/free-regular-svg-icons';
+import { faListAlt } from '@fortawesome/free-regular-svg-icons/faListAlt';
 import { SubmissionVersion } from 'app/exam/shared/entities/submission-version.model';
 import { ExamParticipationService } from 'app/exam/overview/services/exam-participation.service';
 import { SafeHtml } from '@angular/platform-browser';
+import { ExerciseStatementStylesDirective } from 'app/foundation/directives/exercise-statement-styles.directive';
 import { ArtemisMarkdownService } from 'app/foundation/service/markdown.service';
 import { parseJson } from 'app/foundation/util/json.util';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
@@ -29,6 +30,7 @@ import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pip
     // change deactivation must be triggered manually
     changeDetection: ChangeDetectionStrategy.OnPush,
     imports: [
+        ExerciseStatementStylesDirective,
         TranslateDirective,
         ExamExerciseHeaderComponent,
         ExerciseSaveButtonComponent,

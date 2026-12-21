@@ -2,6 +2,7 @@
     [isLoading]="isLoading()"
     [isTeamMode]="exercise()?.teamMode || false"
     [isAssessor]="isAssessor()"
+    [(lockLost)]="lockLost"
     [isTestRun]="isTestRun()"
     [exerciseDashboardLink]="exerciseDashboardLink()"
     [canOverride]="canOverride"
@@ -71,6 +72,7 @@
                     [gradingCriteria]="exercise()?.gradingCriteria ?? []"
                     [allFeedbacks]="assessments"
                     [maxPoints]="getTotalMaxPoints(exercise())"
+                    [course]="course()"
                 />
             }
         </div>

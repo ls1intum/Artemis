@@ -15,8 +15,8 @@ import org.springframework.ai.chat.model.ChatModel;
 import org.springframework.ai.chat.prompt.ChatOptions;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.context.annotation.Import;
 import org.springframework.http.HttpStatus;
-import org.springframework.security.ldap.SpringSecurityLdapTemplate;
 import org.springframework.test.context.bean.override.mockito.MockReset;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
@@ -32,6 +32,8 @@ import de.tum.cit.aet.artemis.atlas.service.competency.CompetencyProgressService
 import de.tum.cit.aet.artemis.buildagent.BuildAgentConfiguration;
 import de.tum.cit.aet.artemis.core.service.ResourceLoaderService;
 import de.tum.cit.aet.artemis.exam.service.ExamLiveEventsService;
+import de.tum.cit.aet.artemis.globalsearch.service.IngestionBrowserService;
+import de.tum.cit.aet.artemis.globalsearch.service.IngestionBrowserWeaviateReadService;
 import de.tum.cit.aet.artemis.hyperion.service.HyperionQuizQuestionPoolModelService;
 import de.tum.cit.aet.artemis.iris.api.PyrisFaqApi;
 import de.tum.cit.aet.artemis.iris.service.IrisCitationService;
@@ -49,7 +51,7 @@ import de.tum.cit.aet.artemis.localci.test_repository.BuildJobTestRepository;
 import de.tum.cit.aet.artemis.localvc.service.BareGitRepositoryService;
 import de.tum.cit.aet.artemis.localvc.service.GitService;
 import de.tum.cit.aet.artemis.localvc.service.LocalVCService;
-import de.tum.cit.aet.artemis.localvc.service.RepositoryVcsAccessTokenService;
+import de.tum.cit.aet.artemis.localvc.service.StaffGitTokenService;
 import de.tum.cit.aet.artemis.programming.domain.AbstractBaseProgrammingExerciseParticipation;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExerciseStudentParticipation;
@@ -62,6 +64,7 @@ import de.tum.cit.aet.artemis.programming.test_repository.ProgrammingExerciseStu
 import de.tum.cit.aet.artemis.programming.test_repository.ProgrammingExerciseTestRepository;
 import de.tum.cit.aet.artemis.programming.test_repository.TemplateProgrammingExerciseParticipationTestRepository;
 import de.tum.cit.aet.artemis.programming.util.ProgrammingExerciseFactory;
+import de.tum.cit.aet.artemis.shared.IngestionBrowserTestConfiguration;
 import de.tum.cit.aet.artemis.shared.WeaviateTestContainerFactory;
 
 /**
@@ -70,12 +73,12 @@ import de.tum.cit.aet.artemis.shared.WeaviateTestContainerFactory;
  * <p>
  * Two contexts extend it, so that the classes of this topology run in two lanes rather than one. A bucket holds an
  * exclusive lock and therefore runs one class at a time however idle the machine is, so a second bucket is the only way
- * to give the topology a second lane. What has to differ per context - the ports it binds, the paths it writes to, its
- * Hazelcast instance and its Weaviate collection - stays in the subclasses.
+ * to give the topology a second lane. What has to differ per context - the ports it binds, the paths it writes to, its Weaviate collection - stays in the subclasses.
  *
  * @see AbstractSpringIntegrationLocalCILocalVCTest
  * @see AbstractSpringIntegrationLocalCILocalVCBatchTest
  */
+@Import(IngestionBrowserTestConfiguration.class)
 public abstract class AbstractSpringIntegrationLocalCILocalVCTestBase extends AbstractArtemisIntegrationTest {
 
     // Shared by both contexts: one container, but each context gets its own collection prefix (see the subclasses),
@@ -95,7 +98,7 @@ public abstract class AbstractSpringIntegrationLocalCILocalVCTestBase extends Ab
     // Spy is only used for hooking into the deletion of a programming exercise, between the point where its participations are cleaned up and the point where the
     // exercise row is removed, to force the interleaving with a build result. Please use the real bean otherwise.
     @MockitoSpyBean
-    protected RepositoryVcsAccessTokenService repositoryVcsAccessTokenService;
+    protected StaffGitTokenService staffGitTokenService;
 
     @Autowired
     protected LocalVCLocalCITestService localVCLocalCITestService;
@@ -129,9 +132,6 @@ public abstract class AbstractSpringIntegrationLocalCILocalVCTestBase extends Ab
 
     @MockitoSpyBean
     protected LdapUserService ldapUserService;
-
-    @MockitoSpyBean
-    protected SpringSecurityLdapTemplate ldapTemplate;
 
     @Autowired
     protected LocalVCService versionControlService;
@@ -187,6 +187,13 @@ public abstract class AbstractSpringIntegrationLocalCILocalVCTestBase extends Ab
 
     @MockitoSpyBean
     protected PyrisFaqApi pyrisFaqApi;
+
+    // The shared configuration wraps these only when Weaviate is enabled; no fallback beans are created.
+    @Autowired
+    private Optional<IngestionBrowserService> ingestionBrowserServiceSpy;
+
+    @Autowired
+    private Optional<IngestionBrowserWeaviateReadService> ingestionBrowserReadServiceSpy;
 
     // every LLM preset answers through this mock (see MockChatModelLlmConfiguration), so no test reaches a provider
     @MockitoBean
@@ -248,21 +255,17 @@ public abstract class AbstractSpringIntegrationLocalCILocalVCTestBase extends Ab
     }
 
     /**
-     * Puts the two LDAP spies into a known state before every test.
+     * Puts the LDAP spy into a known state before every test.
      * <p>
-     * They spy on beans that talk to a directory server which does not exist here, so what they do is decided
-     * entirely by stubbing - and resetting them after each test, as the suite must, would otherwise leave the next
-     * test calling the real thing. Rejecting by default is the safe baseline: a test that needs LDAP to accept says
-     * so itself, and its own {@code @BeforeEach} runs after this one, so the more specific stub wins.
-     * <p>
-     * Without this, whatever the previous test stubbed decided the outcome. {@code LocalVCLocalCIIntegrationTest}
-     * sorts before every {@code localvc} class and stubs {@code compare} to accept any password, which is how tests
-     * asserting that a deactivated account cannot authenticate saw it authenticate anyway.
+     * It spies on a bean that talks to a directory server which does not exist here, so what it does is decided
+     * entirely by stubbing - and resetting it after each test, as the suite must, would otherwise leave the next
+     * test calling the real thing. A directory that has no user for a login is the safe baseline: a test that needs a user
+     * from the directory says so itself, and its own {@code @BeforeEach} runs after this one, so the more
+     * specific stub wins.
      */
     @BeforeEach
-    void rejectLdapAuthenticationByDefault() {
+    void stubDirectoryWithoutUsers() {
         Mockito.doReturn(Optional.empty()).when(ldapUserService).findByLogin(ArgumentMatchers.anyString());
-        Mockito.doReturn(false).when(ldapTemplate).compare(ArgumentMatchers.anyString(), ArgumentMatchers.anyString(), ArgumentMatchers.any());
     }
 
     @AfterEach
@@ -270,8 +273,9 @@ public abstract class AbstractSpringIntegrationLocalCILocalVCTestBase extends Ab
     protected void resetSpyBeans() {
         Mockito.reset(gitServiceSpy, bareGitRepositoryServiceSpy, continuousIntegrationService, localCITriggerService, resourceLoaderService, programmingMessagingService,
                 competencyProgressService, competencyProgressApi, irisCitationService, irisChatSessionService, irisSessionPresenceService, pyrisPipelineService, pyrisEventService,
-                ldapUserService, ldapTemplate, examLiveEventsService, pyrisFaqApi, azureOpenAiChatModel, quizQuestionPoolModelService, repositoryVcsAccessTokenService,
-                fallbackBuildLogEntryService);
+                ldapUserService, examLiveEventsService, pyrisFaqApi, azureOpenAiChatModel, quizQuestionPoolModelService, staffGitTokenService, fallbackBuildLogEntryService);
+        ingestionBrowserServiceSpy.ifPresent(Mockito::reset);
+        ingestionBrowserReadServiceSpy.ifPresent(Mockito::reset);
         buildAgentConfigurationOverrides.reset();
         // Preserve startup answers while discarding calls recorded by scheduled and build threads.
         Mockito.clearInvocations(buildAgentConfiguration);

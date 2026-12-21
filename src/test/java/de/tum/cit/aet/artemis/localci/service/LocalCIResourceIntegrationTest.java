@@ -37,7 +37,9 @@ import org.junit.jupiter.api.parallel.Execution;
 import org.junit.jupiter.api.parallel.ExecutionMode;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -238,6 +240,12 @@ class LocalCIResourceIntegrationTest extends AbstractProgrammingIntegrationLocal
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "admin", roles = "ADMIN")
+    void testGetQueuedResults_returnsEmptyQueue() throws Exception {
+        assertThat(request.get("/api/admin/queued-results", HttpStatus.OK, List.class)).isEmpty();
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "admin", roles = "ADMIN")
     void testGetRunningBuildJobs_returnsJobs() throws Exception {
         var retrievedJobs = request.get("/api/admin/running-jobs", HttpStatus.OK, List.class);
         assertThat(retrievedJobs).hasSize(2);
@@ -281,31 +289,7 @@ class LocalCIResourceIntegrationTest extends AbstractProgrammingIntegrationLocal
     }
 
     /**
-     * The admin view has to show what actually authorizes a clone, which is the union of both sources: the addresses
-     * core nodes observed, and the ones the agents measured for themselves. Returning only the observed half would show
-     * an empty <i>Connects from</i> everywhere the middleware cannot observe an origin - every Redis installation -
-     * while the binding is in force, which is exactly the state an admin needs to be able to see.
-     */
-    @Test
-    @WithMockUser(username = TEST_PREFIX + "admin", roles = "ADMIN")
-    void testGetBuildAgentAddresses_mergesObservedAndReported() throws Exception {
-        String agentName = agent1.buildAgent().name();
-        distributedDataAccessService.getDistributedBuildAgentAddresses().put(agentName, new BuildAgentAddressInfo(agentName, Set.of("10.0.0.5"), ZonedDateTime.now(), true));
-        distributedDataAccessService.getDistributedBuildAgentReportedAddresses().put(agentName,
-                new BuildAgentAddressInfo(agentName, Set.of("192.168.1.7"), ZonedDateTime.now(), true));
-        try {
-            var addresses = request.getList("/api/admin/build-agent-addresses", HttpStatus.OK, BuildAgentAddressInfo.class);
-
-            assertThat(addresses).singleElement().satisfies(info -> assertThat(info.addresses()).containsExactlyInAnyOrder("10.0.0.5", "192.168.1.7"));
-        }
-        finally {
-            distributedDataAccessService.getDistributedBuildAgentAddresses().remove(agentName);
-            distributedDataAccessService.getDistributedBuildAgentReportedAddresses().remove(agentName);
-        }
-    }
-
-    /**
-     * An agent known only from its own report - the Redis shape, where nothing can be observed - must still appear.
+     * The admin view includes the addresses measured on the git path.
      */
     @Test
     @WithMockUser(username = TEST_PREFIX + "admin", roles = "ADMIN")
@@ -475,16 +459,78 @@ class LocalCIResourceIntegrationTest extends AbstractProgrammingIntegrationLocal
         assertThat(result.getFirst().id()).isEqualTo(failedFinishedJob.getBuildJobId());
     }
 
+    @ParameterizedTest
+    @NullSource
+    @EnumSource(value = AssessmentType.class, names = "SEMI_AUTOMATIC")
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void finishedExamJobIncludesTheCourseOfItsExerciseGroup(AssessmentType storedType) throws Exception {
+        var examExercise = programmingExerciseUtilService.addProgrammingExerciseToExam(examUtilService.addExamWithExerciseGroup(course, true), 0);
+        examExercise.setAssessmentType(storedType);
+        programmingExerciseRepository.save(examExercise);
+        finishedJob1.setExerciseId(examExercise.getId());
+        finishedJob1.setResult(
+                programmingExerciseUtilService.addProgrammingSubmissionWithResult(examExercise, ParticipationFactory.generateProgrammingSubmission(true), student2Login));
+        buildJobRepository.save(finishedJob1);
+
+        var params = pageableSearchUtilService.searchMapping(pageableSearchUtilService.configureFinishedJobsSearchDTO(), "pageable");
+        var jobs = assertThatDb(() -> request.getList("/api/localci/courses/" + course.getId() + "/finished-jobs", HttpStatus.OK, CourseFinishedBuildJobDTO.class, params))
+                .hasBeenCalledAtMostTimesExcludingLtiOriginRefresh(3);
+        assertThat(jobs).singleElement().satisfies(job -> {
+            var exercise = job.submissionResult().participation().exercise();
+            assertThat(exercise.id()).isEqualTo(examExercise.getId());
+            assertThat(exercise.assessmentType()).isEqualTo(storedType == null ? AssessmentType.AUTOMATIC : storedType);
+            assertThat(exercise.course().id()).isEqualTo(course.getId());
+            assertThat(exercise.course().accuracyOfScores()).isEqualTo(course.getAccuracyOfScores());
+        });
+        assertJobDetailsMatch(jobs);
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void finishedCourseJobsIncludeTemplateAndSolutionResultsAndJobsWithoutResults() throws Exception {
+        var template = programmingExercise.getTemplateParticipation();
+        var solution = programmingExercise.getSolutionParticipation();
+        finishedJob1.setResult(participationUtilService.addResultToSubmission(template, programmingExerciseUtilService.createProgrammingSubmission(template, false)));
+        finishedJob3.setCourseId(course.getId());
+        finishedJob3.setResult(participationUtilService.addResultToSubmission(solution, programmingExerciseUtilService.createProgrammingSubmission(solution, false)));
+        finishedJobForLogs.setResult(null);
+        buildJobRepository.saveAll(List.of(finishedJob1, finishedJob3, finishedJobForLogs));
+
+        var params = pageableSearchUtilService.searchMapping(pageableSearchUtilService.configureFinishedJobsSearchDTO(), "pageable");
+        var jobs = assertThatDb(() -> request.getList("/api/localci/courses/" + course.getId() + "/finished-jobs", HttpStatus.OK, CourseFinishedBuildJobDTO.class, params))
+                .hasBeenCalledAtMostTimesExcludingLtiOriginRefresh(3);
+        assertThat(jobs).hasSize(3).filteredOn(job -> job.submissionResult() == null).extracting(CourseFinishedBuildJobDTO::id).containsExactly(finishedJobForLogs.getBuildJobId());
+        var results = jobs.stream().map(CourseFinishedBuildJobDTO::submissionResult).filter(java.util.Objects::nonNull).toList();
+        assertThat(results).extracting(result -> result.participation().type()).containsExactlyInAnyOrder("template", "solution");
+        assertJobDetailsMatch(jobs);
+    }
+
     @Test
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void testGetFinishedBuildJobsForCourse_returnsJobs() throws Exception {
-        buildJobRepository.save(finishedJob1);
-        buildJobRepository.save(finishedJob2);
+        finishedJob3.setCourseId(course.getId());
+        finishedJob3.setResult(
+                programmingExerciseUtilService.addProgrammingSubmissionWithResult(programmingExercise, ParticipationFactory.generateProgrammingSubmission(true), student2Login));
+        finishedJobForLogs.setResult(programmingExerciseUtilService.addProgrammingSubmissionWithResult(programmingExercise,
+                ParticipationFactory.generateProgrammingSubmission(true), TEST_PREFIX + "instructor1"));
+        buildJobRepository.saveAll(List.of(finishedJob1, finishedJob2, finishedJob3, finishedJobForLogs));
         PageableSearchDTO<String> pageableSearchDTO = pageableSearchUtilService.configureFinishedJobsSearchDTO();
-        var result = request.getList("/api/localci/courses/" + course.getId() + "/finished-jobs", HttpStatus.OK, CourseFinishedBuildJobDTO.class,
-                pageableSearchUtilService.searchMapping(pageableSearchDTO, "pageable"));
-        assertThat(result).hasSize(1);
+        var result = assertThatDb(() -> request.getList("/api/localci/courses/" + course.getId() + "/finished-jobs", HttpStatus.OK, CourseFinishedBuildJobDTO.class,
+                pageableSearchUtilService.searchMapping(pageableSearchDTO, "pageable"))).hasBeenCalledAtMostTimesExcludingLtiOriginRefresh(3);
+        assertThat(result).extracting(CourseFinishedBuildJobDTO::id).containsExactlyInAnyOrder(finishedJob1.getBuildJobId(), finishedJob3.getBuildJobId(),
+                finishedJobForLogs.getBuildJobId());
         assertThat(result.getFirst().id()).isEqualTo(finishedJob1.getBuildJobId());
+        assertThat(result).extracting(job -> job.submissionResult().id()).containsExactlyInAnyOrder(finishedJob1.getResult().getId(), finishedJob3.getResult().getId(),
+                finishedJobForLogs.getResult().getId());
+        assertJobDetailsMatch(result);
+    }
+
+    private void assertJobDetailsMatch(List<CourseFinishedBuildJobDTO> jobs) throws Exception {
+        // Compare every nested field of the projection with the entity-based single-job endpoint, outside the page's query budget.
+        for (var job : jobs) {
+            var detail = request.get("/api/localci/courses/" + course.getId() + "/build-jobs/" + job.id(), HttpStatus.OK, CourseFinishedBuildJobDTO.class);
+            assertThat(job).isEqualTo(detail);
+        }
     }
 
     @Test

@@ -2,7 +2,7 @@
 id: security
 title: Security
 sidebar_label: Security
-last_reviewed: 2026-11-19
+last_reviewed: 2026-12-18
 ---
 
 import Callout from "../../../src/components/Callout/Callout";
@@ -30,9 +30,7 @@ jhipster:
         authentication:
             jwt:
                 base64-secret: ""
-    registry:
-        password: "change-me"
-   ```
+```
 
 <Callout variant={CalloutVariant.warning}>
     Always replace default credentials before deploying. Failing to do so exposes your system to serious security risks.
@@ -56,7 +54,7 @@ jhipster:
 
 Under the `prod` profile, Artemis refuses to start when one of these properties still holds a value that is published in this repository: the JWT signing key, the internal admin password (this includes a password identical to the username), and the build-agent git password. The startup error names the property and how to supply a value.
 
-The build-agent git password is exempt when `artemis.version-control.build-agent-use-ssh` is `true`, because the core nodes then stop granting that credential pair read access to every repository, which is the access this check exists to protect. The pair is not rejected everywhere: it still runs through ordinary Basic authentication afterwards, where it opens exactly what the named account may access - nothing at all for `buildjob_user`, which is not an Artemis account. The check runs on every startup, so it applies again on the first start after the property goes back to `false`.
+The build-agent git password is exempt when `artemis.version-control.build-agent-use-ssh` is `true`, because the core nodes then stop granting that credential pair read access to every repository, which is the access this check exists to protect. The pair is not rejected everywhere, but it opens nothing: Git over HTTPS does not accept an account password, so a client that sends the pair anywhere else is refused like any other password. The check runs on every startup, so it applies again on the first start after the property goes back to `false`.
 
 The signing key is checked through both `jhipster.security.authentication.jwt.base64-secret` and the plain `jhipster.security.authentication.jwt.secret`, because either one can be the key that is actually used. It is also rejected when it is absent altogether, and when it decodes to fewer than 64 bytes, which is the minimum HS512 accepts. The comparison happens on the decoded key as well as on the configured spelling, so re-encoding a published value - different padding, an added line break - does not get past it. Generate a key with:
 
@@ -85,10 +83,17 @@ Build agents clone repositories from the core nodes. A clone is only served when
 <Callout variant={CalloutVariant.info}>
     **1. SSH keys — recommended, self-configuring.** Set `artemis.version-control.build-agent-use-ssh: true` on the
     build agents *and* on every core node, plus `ssh-template-clone-url` and `ssh-private-key-folder-path` on the
-    agents. Each agent then generates a 4096-bit RSA key pair at startup, creating the key folder if it does not exist,
-    keeps the private key on its own disk and publishes only the public key to the cluster. There is nothing to
-    distribute, rotate or keep in sync: an agent that is replaced generates a new pair and the old one stops being
-    accepted the moment the agent leaves the cluster.
+    agents. Each agent then generates an ECDSA key pair on the curve P-521 at startup, creates the key folder if needed
+    and writes its private key to `artemis-build-agent-ecdsa-p521` in that folder. It uses this identity for Git and
+    publishes only the public key to the cluster. Restrict the key folder to the account running the agent, including
+    inherited permissions on Windows. A replacement agent generates its own pair. The cluster stops accepting the old
+    public key when the old agent leaves.
+
+    Versions up to 10.8 wrote an RSA key to `id_rsa`, and builds from the development of 10.9 wrote an Ed25519 key to
+    `artemis-build-agent-ed25519`. An agent leaves such a file in the key folder and does not use it, so you can
+    delete it after the upgrade. A core node accepts the key that an agent registered, whatever its type. This also
+    holds for core nodes of earlier versions, so the type of the key does not restrict the order in which you upgrade
+    agents and core nodes.
 
     **2. Build job clone tokens — the automatic fallback, also self-configuring.** Used over HTTPS whenever
     `build-agent-use-ssh` is `false`. **Requires no configuration whatsoever.** A token is minted when a build job is
@@ -144,10 +149,6 @@ Every build agent is registered at the address it reaches the core nodes from, a
     A host cannot know how it appears on the far side of a NAT, which is why `BuildAgentDTO.memberAddress` is not used
     for this: it is the agent's view of its own socket, and it is forgeable.
 
-    Where an agent legitimately reaches core nodes from more than one address — a multi-homed host routing the cluster
-    connection and the git connection over different interfaces — both are registered and both authorize it, provided
-    each has been measured. Under Hazelcast the cluster path is observed and the git path is reported by the agent, so
-    both are.
 </Callout>
 
 Optionally, bound which hosts may act as a build agent at all:
@@ -192,22 +193,10 @@ artemis:
     Several agents on one host share a source address, which is normal behind NAT and fully supported. The allowlist
     bounds hosts, not individual agents.
 
-    **The binding works on both providers, by two routes.** It compares where an agent was seen with where its clone
-    arrives, so the two have to be measurements of the same network path.
-
-    - **Hazelcast** clients connect to the cluster members, which are the nodes that serve git, so a core node observes
-      the agent's origin directly and no agent has to be trusted for it.
-    - **Redis** is a separate service: an agent's connection to it says nothing about its route to a core node. There
-      the agent measures its own origin instead, by asking a core node over the git base URL which address the request
-      arrived from — the same resolution the origin check itself performs. It republishes every minute, and the entry
-      expires if it stops, so a crashed agent unregisters itself.
-
-    Where both are available the agent is bound to either, which is what keeps it working when a gateway sits on the
-    git path but not the cluster path.
-
-    An agent that has neither — one that has not reported yet, or one sharing a JVM with a core node under Hazelcast
-    before it reports — is unconstrained rather than refused, because refusing an agent whose origin nothing has
-    established yet would fail its first clones. **`allowed-ranges` and the per-build-job scoping apply on every
+    The agent asks a core node over the git base URL which address its request arrived from, using the same address
+    resolution as the clone itself. It republishes that address every minute. Its entry expires when it stops reporting.
+    An agent that has not reported yet can make its first clone.
+    **`allowed-ranges` and the per-build-job scoping apply on every
     provider regardless**, since both are checked against the address of the request itself.
 </Callout>
 
@@ -309,6 +298,12 @@ uses. Docker applies a subnet only when it creates a network, so run `docker com
     the credential pair stays, because Jenkins is not an Artemis build agent and has neither a key nor a build job.
 </Callout>
 
+#### Key types of users
+
+Users can add ECDSA keys on the curves P-384 and P-521 and RSA keys with at least 3072 bits. Artemis refuses every other key, for example Ed25519 keys, ECDSA keys on P-256, shorter RSA keys, DSA keys and security keys (`sk-...`). It also refuses certificates, whatever key they name: a user can only authenticate with a public key, so the holder of a certificate adds the public key itself. The settings page tells users to create an ECDSA key on P-521 with `ssh-keygen -t ecdsa -b 521 -f ~/.ssh/id_ecdsa_artemis`. Keys of other types that users added earlier keep working, so that nobody loses access without a reason.
+
+If you want to stop these earlier keys, switch off the feature toggle **Git over SSH with key types that can no longer be added** under Administration > Feature Toggles. It is on by default. While it is off, a user whose SSH key could no longer be added cannot authenticate over SSH and uses HTTPS with a token instead, or adds a key of an accepted type. Artemis sends the SSH client a notice with a link to the credentials settings. The client can still offer another key in the same connection. Keys of the accepted types are never affected. The toggle is read for every SSH authentication, so it takes effect on all nodes at once and needs no restart. Sessions that are already open are not closed. It does not apply to build agents, whose keys are managed as described above.
+
 #### Host key of the SSH server
 
 A build agent that clones over SSH checks the host key of the core node. It reads the SHA-256 fingerprints that the core node publishes at `api/localvc/public/ssh-fingerprints` (the same values that users see on the page for SSH keys) and compares the fingerprint of the key it is shown with them. The agent reaches the endpoint at `artemis.version-control.url`, below the path of that URL if it has one. It reads the fingerprints only over `https`: with an `http` URL it does not ask for them at all, as fingerprints from an unprotected channel would prove nothing, and treats them as not readable (see the table below). It keeps the fingerprints for five minutes and reads them again before it refuses a key, so a host key that you replaced on the core nodes is accepted without restarting the agents. The endpoint lists every host key of the core node, also several keys of one algorithm, so you can add the new key before you remove the old one. A core node keeps what it has read from its key files for 30 seconds, so a key that you add or remove is published within that time. Whether the SSH server itself presents a changed key without a restart depends on the setting: with a directory as `ssh-host-key-path` it reads the key files for every SSH session, with a single key file it keeps that key until it restarts, so restart the core node after you replace that file. An agent that cannot read the fingerprints does not ask again for 30 seconds and logs one warning in that time.
@@ -324,6 +319,20 @@ If the fingerprint is none of the published ones, the clone fails and the log of
 
 The table applies when the agent has no fingerprints cached. Fingerprints that the agent read before stay valid when a later refresh fails, also after the five minutes: while the core node cannot be reached, a key from the cached list is still accepted in both modes, and another key is refused in both modes. Use `required` once every agent reaches the endpoint over `https`. With several core nodes behind a load balancer, give all of them the same host key (`artemis.version-control.ssh-host-key-path`), otherwise the agent sees fingerprints of different nodes.
 
+#### Key exchange methods of the SSH server
+
+The SSH server offers a fixed list of key exchange methods. Of the methods that a client and the server both support, the one that the client lists first is used. The list is part of the server and has no setting.
+
+| Kind | Methods |
+|------|---------|
+| Hybrid: ML-KEM or sntrup761 combined with an elliptic curve | `mlkem768x25519-sha256`, `sntrup761x25519-sha512`, `sntrup761x25519-sha512@openssh.com`, `mlkem1024nistp384-sha384`, `mlkem768nistp256-sha256` |
+| Elliptic-curve Diffie-Hellman on P-384 and P-521 | `ecdh-sha2-nistp384`, `ecdh-sha2-nistp521` |
+| Diffie-Hellman with 3072 bits or more | `diffie-hellman-group15-sha512`, `diffie-hellman-group16-sha512`, `diffie-hellman-group17-sha512`, `diffie-hellman-group18-sha512` |
+
+OpenSSH 9.0 or newer uses a hybrid method without any setting, and so do the build agents. An older OpenSSH client uses `ecdh-sha2-nistp384`. The server does not offer `curve25519-sha256`, `curve448-sha512`, `ecdh-sha2-nistp256`, `diffie-hellman-group14-sha256` and `diffie-hellman-group-exchange-sha256`.
+
+A client that supports none of the listed methods cannot connect and reports that it found no matching key exchange method. This also happens when the SSH configuration of a user allows only a method that the server does not offer. The user then updates the client or removes that restriction, or uses HTTPS with a token instead. To see which method a client uses, connect with `ssh -v` and look for the line that starts with `kex: algorithm`.
+
 ### Database Credentials
 
 The database services used by `deployment/docker/artemis-prod-postgres.yml` and `deployment/docker/artemis-prod-mysql.yml` extend the shared `deployment/docker/postgres.yml`/`deployment/docker/mysql.yml` service definitions, which default to `deployment/docker/postgres/default.env` and `deployment/docker/mysql/default.env` for local development and testing. Those default env files intentionally use no real authentication (Postgres `POSTGRES_HOST_AUTH_METHOD=trust`, MySQL `MYSQL_ALLOW_EMPTY_PASSWORD=yes` with an empty root password) so a fresh local setup works without any configuration.
@@ -332,22 +341,22 @@ The database services used by `deployment/docker/artemis-prod-postgres.yml` and 
     Never run a production deployment with the default database env files. Override the database service's `env_file` with your own file that sets a real `POSTGRES_PASSWORD` (Postgres) or `MYSQL_ROOT_PASSWORD`/a dedicated application user and password (MySQL) before exposing the deployment to any network the database container is reachable from.
 </Callout>
 
-## LDAP Authentication
+## LDAP User Synchronization
 
-Artemis supports authenticating users against an external LDAP (Lightweight Directory Access Protocol) server. When enabled, users can log in using their institutional credentials, and Artemis will automatically retrieve user information such as name, email, and registration number from the LDAP directory.
+Artemis can read user details from an external LDAP (Lightweight Directory Access Protocol) server. Artemis only reads from the directory and never checks a password against it. Users sign in with OpenID Connect, SAML2, a passkey, or an internal account, see the <a href="../user-registration">user registration</a> guide.
 
 ### How It Works
 
-When a user attempts to log in with LDAP authentication enabled:
+When LDAP is enabled, Artemis queries the directory to:
 
-1. Artemis queries the LDAP server to find the user by their login or email
-2. The user's password is verified against the LDAP server
-3. If authentication succeeds, Artemis creates or updates the local user record with information from LDAP
-4. The user is granted access to Artemis
+1. Create the accounts of users that are imported, for example the students of an exam, and fill in their name, email address, and registration number
+2. Refresh the details of a user when an administrator triggers the synchronization of that account
+3. Find the registration number of a user whose account is created at the first OpenID Connect login, when the identity provider does not send one
+4. Find the login that belongs to an email address, including a secondary address that Artemis does not store, when someone launches an exercise through LTI, and, for a trusted LTI platform, create the account of a person that the directory knows but Artemis does not
 
 ### Configuring LDAP
 
-To enable LDAP authentication, set the module-feature flag and configure the LDAP connection settings in your `application-artemis.yml`:
+To enable the synchronization, set the module-feature flag and configure the LDAP connection settings in your `application-artemis.yml`:
 
 #### Enable LDAP
 
@@ -374,7 +383,7 @@ artemis:
 **Configuration Options:**
 
 - `artemis.user-management.ldap.url`: The URL of your LDAP server (use `ldaps://` for secure connections)
-- `artemis.user-management.ldap.user-dn`: The distinguished name (DN) of the service account used to bind to the LDAP server
+- `artemis.user-management.ldap.user-dn`: The distinguished name (DN) of the service account used to bind to the LDAP server. It only needs read access
 - `artemis.user-management.ldap.password`: The password for the service account
 - `artemis.user-management.ldap.base`: The base DN where user searches will be performed
 - `artemis.user-management.ldap.allowed-username-pattern`: A regex pattern to validate usernames (optional)
@@ -384,7 +393,7 @@ artemis:
 </Callout>
 
 <Callout variant={CalloutVariant.info}>
-    LDAP authentication can be used alongside SAML2 authentication. See the <a href="../saml2-login-registration">SAML2 documentation</a> for configuring single sign-on.
+    The directory is used for user details only. See the <a href="../saml2-login-registration">SAML2 documentation</a> for configuring single sign-on.
 </Callout>
 
 ## Passkey Authentication
@@ -558,7 +567,7 @@ The setting is empty by default, which allows every host. Once it holds a host, 
 
 ## Rate Limiting
 
-Artemis provides **cluster-wide rate limiting** powered by [Bucket4j](https://bucket4j.com) (token buckets). The bucket state lives in the configured distributed data provider (Hazelcast, Redis or Valkey), or in the process itself with the `Local` provider.
+Artemis provides **cluster-wide rate limiting** powered by [Bucket4j](https://bucket4j.com) (token buckets). The bucket state lives in the configured distributed data provider (Redis or Valkey) for a multi-node installation, or in process memory with the default `Local` provider.
 It helps protect authentication and account management endpoints from brute-force attempts and other types of abusive traffic.
 
 ### What It Does
@@ -609,17 +618,17 @@ artemis:
   guessing is held to that rate however many addresses it comes from. Successful logins spend nothing. Because the check does not depend on the address, addresses in `exempt-addresses` are subject to it as well
 - WebAuthn authentication
 - Git over SSH and HTTP operations, in a bucket of their own, `git-authentication-requests-per-minute`. What consumes it:
-    - **HTTP:** the `/info/refs` request that starts a clone, fetch or push, when it carries credentials. The requests that follow it, `git-upload-pack` and `git-receive-pack`, are authenticated too. A password is charged one token before it is checked and receives it back when it is correct, for the `/info/refs` request as well as for the requests that follow it. A regular clone or push with the correct password is therefore not charged, and it completes even where the limit is a single request. Wrong passwords keep their token.
+    - **HTTP:** the `/info/refs` request that starts a clone, fetch or push, when it carries credentials. The requests that follow it, `git-upload-pack` and `git-receive-pack`, are authenticated too, but an accepted transfer request costs nothing, and a refused one costs one token. A regular clone, fetch or push therefore costs one token, for its handshake, and so does a refused credential, such as an account password that a client still sends. An accepted agent token gets its token back.
     - **SSH:** the user authentication with a key that is recognized and has not expired.
 
   The bucket is separate from the login so that students who push from a lecture hall behind one address cannot use up the logins of everyone else on it. Raise it where many students share one address,
-  for example behind a campus NAT. It starts at the same 30 as the login, and git over HTTP can verify a password like a login does, so raise it deliberately and not to an arbitrary value.
+  for example behind a campus NAT. It starts at the same 30 as the login, so raise it deliberately and not to an arbitrary value.
   **When you upgrade:** git used to share `authentication-requests-per-minute`, and with the defaults one address could make 30 requests of both kinds in total. Now it can make up to 30 logins and up to 30 git authentications.
   With a login limit of your own, the git limit is a separate 30 on top of it.
   Review the git setting on every installation, whether you raised, lowered or never set the login limit, see [10.7 in the Upgrade Guide](/admin/upgrade-guide#107-rate-limit-of-git-operations).
 - Re-evaluation of all results of a programming exercise and the update of an exercise with a re-evaluation, in one bucket of their own, `re-evaluation-requests-per-minute`. It is counted per signed-in user and not per client address, so instructors who share an address do not draw on each other's budget. The default is 6 per minute, which is far above what an instructor needs, because the request recalculates and saves every latest result of the exercise.
 - [Client error reports](/admin/client-error-reports) of clients that are not signed in
-- Requests of signed-in users that start a comparatively expensive operation, counted per user instead of per client address, each in a bucket of its own: the conversion of a modeling diagram to a PDF document (`apollon-conversion-requests-per-minute`), joining a quiz batch with its password (`quiz-batch-join-requests-per-minute`, every attempt counts), the manual build of a programming exercise participation (`programming-build-trigger-requests-per-minute`) and sending a course request (`course-request-requests-per-minute`)
+- Requests of signed-in users that start a comparatively expensive operation, counted per user instead of per client address, each in a bucket of its own: the conversion of a modeling diagram to a PDF document (`apollon-conversion-requests-per-minute`), joining a quiz batch with its password (`quiz-batch-join-requests-per-minute`, every attempt counts), the manual build of a programming exercise participation and commits in the online code editor, which share one bucket (`programming-build-trigger-requests-per-minute`) and sending a course request (`course-request-requests-per-minute`)
 - Failed checks of the shared secrets that Athena, Pyris and the sharing platform present to Artemis, in a bucket of their own, `service-credential-failure-requests-per-minute`. Only a failed check spends a token, so a service with the right secret is never limited. Once an address has used up its tokens, Artemis refuses its further requests with 429 without comparing the secret.
 
 We plan to add the rate-limit to more endpoints (like Oauth2) in the future.

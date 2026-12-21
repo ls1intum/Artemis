@@ -2,7 +2,7 @@
 id: glossary
 title: Glossary
 sidebar_label: Glossary
-last_reviewed: 2026-11-05
+last_reviewed: 2026-12-01
 ---
 
 import Callout from "../../src/components/Callout/Callout";
@@ -92,6 +92,7 @@ that appear in the code, the user interface, and the documentation, so that one 
 | Exercise group | A set of alternative exercises of an exam. Each student gets one of them. | |
 | Student exam | The individual instance of an exam that one student receives: the chosen exercises in the student's order. | |
 | Working time | The time that a student has to work on a student exam. | |
+| Practice exam | An exam that students start on their own and can repeat within a working window, without registration. Its results are published right away. The exam modes are `PRACTICE` and `PRACTICE_WITH_SUPERVISED_SESSION`. Their former names `TEST` and `TEST_WITH_SUPERVISED_SESSION` are no longer accepted by the REST API. The REST API still accepts the former path `test-exams-per-user`, which is deprecated. | `Test exam` |
 | Test run | A trial run of an exam that an instructor does to check it before it is released. | |
 
 ## Lectures and communication
@@ -114,14 +115,14 @@ that appear in the code, the user interface, and the documentation, so that one 
 | Server | The Spring Boot application in `src/main/java`. | |
 | Core node | A server instance that serves the client and the REST API and runs the scheduled tasks. A cluster has one or more core nodes. | |
 | Module | A package of the server below `de.tum.cit.aet.artemis`, such as `exercise`, `exam`, or `localci`, with its own API for the other modules. | |
-| Distributed data provider | The abstraction `DistributedDataProvider` that holds the state that nodes share (caches, queues, locks, maps). Hazelcast, Redis, and a local implementation are its **providers**. See [Distributed Data](guidelines/distributed-data.mdx). | `distributed cache provider` |
+| Distributed data provider | The abstraction `DistributedDataProvider` that holds the state that nodes share (caches, queues, locks, maps). Its **providers** are Local (one JVM) and Redis (a shared Redis or Valkey store). See [Distributed Data](guidelines/distributed-data.mdx). | `distributed cache provider` |
 | Provider | A swappable implementation of the distributed data provider. Its glue code is an **adapter**. | |
 | Websocket topic | A declared destination that the server sends messages to and that the client subscribes to. Every topic is a constant: a broadcast topic has an access rule for its subscribers, a per-user topic reaches only the user that the server addresses. See [Websocket](guidelines/websocket.mdx). | `web socket` |
 | Spring profile | A switch that enables parts of the server, such as `core`, `buildagent`, `localvc`, `localci`, `scheduling`, or `dev`. | |
 | Feature toggle | A switch that an administrator turns on or off at run time to enable a feature without a deployment. | |
 | Liquibase changeset | One step of the database migration. A changed schema always needs a new changeset. | |
 | DTO | A data transfer object: a Java record (or TypeScript interface) that carries data across the REST API, so that entities never leave the server. | |
-| TUM AET UI | The component library of the client in `packages/tum-aet-ui`. | |
+| TUM AET UI | The component library of the client, developed in [ls1intum/tum-aet-ui-angular](https://github.com/ls1intum/tum-aet-ui-angular) and installed as the npm package `@tumaet/ui-angular`. | |
 | Telemetry | The report about the configuration of an installation that Artemis sends to the maintainers. An administrator disables it with `artemis.telemetry.enabled: false`. See [Telemetry](/admin/telemetry). | |
 
 ## Artificial intelligence and external services
@@ -129,8 +130,8 @@ that appear in the code, the user interface, and the documentation, so that one 
 | Term | Meaning | Avoid |
 | --- | --- | --- |
 | Iris | The virtual tutor in Artemis that students ask about exercises and lectures. It is backed by Pyris. | |
-| Pyris | The service of the EduTelligence suite behind Iris. | |
-| EduTelligence | The suite of AI services that extend Artemis, among them Pyris and Athena. | |
+| Pyris | The service behind the Iris virtual tutor. | |
+| EduTelligence | The former shared repository for AI services including Pyris and Athena. | |
 | Athena | The service that suggests feedback for manual assessment. | |
 | Hyperion | The AI assisted authoring of exercises: consistency checks, rewriting, and variant generation. It runs inside Artemis and Spring AI. | |
 | Atlas | The module for competencies and learning paths. | |

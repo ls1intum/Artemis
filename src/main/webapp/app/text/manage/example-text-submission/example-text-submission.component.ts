@@ -24,8 +24,9 @@ import { filter, mergeMap, switchMap, tap } from 'rxjs/operators';
 import { ExampleSubmissionAssessCommand, FeedbackMarker } from 'app/exercise/example-submission/example-submission-assess-command';
 import { getCourseFromExercise } from 'app/exercise/shared/entities/exercise/exercise.model';
 import { getTotalMaxPoints } from 'app/exercise/util/exercise.utils';
-import { faEdit, faSave } from '@fortawesome/free-solid-svg-icons';
-import { faListAlt } from '@fortawesome/free-regular-svg-icons';
+import { faEdit } from '@fortawesome/free-solid-svg-icons/faEdit';
+import { faSave } from '@fortawesome/free-solid-svg-icons/faSave';
+import { faListAlt } from '@fortawesome/free-regular-svg-icons/faListAlt';
 import { Observable, of } from 'rxjs';
 import { ArtemisNavigationUtilService } from 'app/foundation/util/navigation.utils';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
@@ -178,6 +179,10 @@ export class ExampleTextSubmissionComponent extends TextAssessmentBaseComponent 
             : this.exerciseService.findForStaff(this.exerciseId);
         exerciseSource.subscribe((exerciseResponse: HttpResponse<TextExercise>) => {
             this.exercise = exerciseResponse.body!;
+            // The feedback can arrive first. Apply the exercise's point limits once they are available.
+            if (this.result()) {
+                this.validateFeedback();
+            }
         });
 
         if (this.isNewSubmission()) {

@@ -2,7 +2,7 @@
 id: extensions-setup
 title: Setup of Extension Services
 sidebar_label: Extensions Setup
-last_reviewed: 2026-11-28
+last_reviewed: 2026-12-15
 ---
 
 import { CalloutVariant } from '../../src/components/Callout/Callout.types';
@@ -18,10 +18,10 @@ This section describes the required setup for various extension services that ca
 Extension services are optional. When one of them is not available, the core of Artemis (courses, exercises, exams, repositories, builds) keeps working, and only the feature that uses the service stops.
 Artemis therefore distinguishes two kinds of components on `/management/health` and in **Administration → Monitoring → Health**:
 
-| Component                                                                                                                                                                       | Status when it fails | HTTP status of `/management/health` |
-| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------- | ----------------------------------- |
-| Critical components: database, distributed data provider (Hazelcast, Redis), websocket broker, service registry, continuous integration server (LocalCI or Jenkins), disk space | `DOWN`               | 503                                 |
-| Optional external systems: Athena, Iris (Pyris), Hermes, Apollon, Weaviate, the sharing platform, Hyperion workers                                                              | `DEGRADED`           | 200                                 |
+| Component                                                                                                                                                          | Status when it fails | HTTP status of `/management/health` |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------- | ----------------------------------- |
+| Critical components: database, distributed data store (when Redis is configured), websocket broker, continuous integration server (LocalCI or Jenkins), disk space | `DOWN`               | 503                                 |
+| Optional external systems: Athena, Iris (Pyris), Hermes, Apollon, Weaviate, the sharing platform, Hyperion workers                                                 | `DEGRADED`           | 200                                 |
 
 The status of the whole instance is the most severe status of its components: `DOWN` before `OUT_OF_SERVICE` before `DEGRADED` before `UP`.
 An instance with a failing optional system reports `DEGRADED` and keeps answering with HTTP 200, so a container health check, a load balancer or a deployment check that only looks at the HTTP status does not restart or remove an instance because a service it does not need is in maintenance.
@@ -32,17 +32,42 @@ Use the following endpoints for automation:
 - `/management/health/readiness` and `/management/health/liveness` answer whether this Artemis instance runs and can take traffic. Base restart and routing decisions on them.
 - `/management/health` is the complete picture for monitoring. A check that compares the status with `UP`, whether by the HTTP status or by matching `"status":"UP"` in the body, must also accept `DEGRADED`, if an unavailable optional system should not fail it.
 
-## EduTelligence Suite
+### The health page
 
-EduTelligence is a comprehensive suite of AI-powered microservices designed to enhance Artemis with intelligent features. Some of the AI-powered services that integrate with Artemis are now part of this unified suite.
+**Administration → Monitoring → Health** opens with the status of the whole instance (`UP`, `DEGRADED` or `DOWN`) and, if it is not `UP`, how many components are affected and which ones.
+The components are grouped (core infrastructure, build system, AI and learning services, integrations and communication), and every row shows what is running behind it: the product, its version, the address Artemis uses to reach it, and a few figures that matter at a glance.
+The continuous integration server, for example, shows the build agents that are online, the jobs that run against their capacity and the jobs that wait in the queue.
+When Redis is configured, it is shown as **Middleware**. The local provider of a single node has no such row.
 
-**Compatibility**: EduTelligence maintains compatibility with different versions of Artemis. Please refer to the <a href="https://github.com/ls1intum/edutelligence#-artemis-compatibility">compatibility matrix</a> to ensure you're using compatible versions for optimal integration and functionality.
+The bars next to every component show its status for each of the last 30 minutes, one bar per minute, the newest on the right. A grey bar means that no sample exists for that minute.
+One node with the `scheduling` profile checks every component once a minute and records the result in the distributed data, so every core node shows the same recorded history. In a live check, the newest bar shows the worse of the latest recorded result and the current check. It never shows a better status than the one next to it, but it can still show a failure of the same minute after the component has recovered. A page that shows a stored result merges that result into the newest bar only if it was checked in the current minute. Every node adds its own check to the newest bar, so the newest bars of two nodes can differ for a minute if the component fails on only one of them.
+The services that describe only the node that answers (disk space, the websocket broker, SSL, ping, liveness and readiness) show no history, because another node recorded it.
+Results expire after 35 minutes. With Redis, the history survives a restart of a node and of the whole cluster. With the local provider of a single node, it starts empty after a restart. Set `artemis.health.sampling-enabled: false` to stop recording.
 
-**Repository**: <a href="https://github.com/ls1intum/edutelligence">github.com/ls1intum/edutelligence</a>
+The page loads its data from `/api/core/admin/health`, which only administrators can call, and loads it again every minute while the tab is visible. The checks run side by side. A component that does not answer within 10 seconds is shown as `DOWN`, an optional external system as `DEGRADED`, so one unreachable system does not stall the page.
 
-## EduTelligence / Iris
+An unreachable system can still make a check take as long as that limit, so the page does not wait for one. Every minute the node that records the history also stores the complete result of the check for the cluster, with the status, version, figures and details of every component, and every live check stores its result as well. The page shows the stored result at once, with the time of the check and its age. If the result is 15 seconds old or older, the page checks live in the background and replaces what it shows when the check is finished, and the page says that it is updating. If the live check fails, the stored result stays visible. The refresh button always checks live. `GET /api/core/admin/health?live=true` does the same for other clients, and the request without `live` checks live only if no result is stored. A stored result expires after 5 minutes. Storing the result is best effort: the live result is shown even if it cannot be stored, and a check that finished late never replaces the result of a check that was made after it. A result that cannot be read, is incomplete, has an implausible time (more than a few seconds ahead of the clock of this node, or older than the expiry) or groups a service differently is not shown, and neither is one that lacks a service of this node or contains a service that this node does not have. The services are checked live instead. All core nodes that share the distributed data should have the same health components enabled, because nodes with different sets would replace each other's stored result and check live more often. The age on the page keeps counting while a result stays visible. The distributed data are waited for no longer than one check may take, so an unreachable Redis cannot hold the page back for longer than that. With `artemis.health.sampling-enabled: false`, only live checks store a result, so a page opened 15 seconds or more after the last live check checks live again.
+The services that describe only the node that answers are always checked on every request, because their result would otherwise come from another node.
+Secrets are kept out of the page: the user name and password and the parameters of an address are removed, and so are the user name and password of an address and the values of parameters whose name contains `password`, `secret`, `token`, `key`, `auth`, `signature` or `credential` in the text of an error message. Other text of an error message is shown as it is, so a secret that does not follow this pattern can still appear there.
 
-Iris is the AI-powered virtual tutor integrated into Artemis. It is backed by **Pyris**, a FastAPI service from the <a href="https://github.com/ls1intum/edutelligence">EduTelligence</a> suite. The Artemis-side configuration below is all that is required in this file; full Pyris deployment instructions live in the Iris admin documentation.
+The page shows a version only when the component reports one. Artemis reads the version from the health response of the component:
+
+| Component         | Where the version comes from                                                                    |
+| ----------------- | ----------------------------------------------------------------------------------------------- |
+| Database          | the JDBC driver, for example `PostgreSQL 18.7`                                                  |
+| Redis             | `INFO server`                                                                                   |
+| Jenkins           | the `X-Jenkins` response header                                                                 |
+| Hermes            | `versionNumber` in the health response                                                          |
+| Athena, Pyris     | a top-level `version` (or `versionNumber`) in the health response                               |
+| Apollon converter | `version` in the status response of the converter, reported by Apollon servers newer than 5.6.0 |
+| Weaviate          | the `version` of the instance metadata (`/v1/meta`)                                             |
+
+An extension service that should appear with its version only needs to add a top-level `version` string to the JSON of its health endpoint, for example `{"status": "ok", "version": "2.1.0"}`.
+Artemis ignores empty values and values longer than 64 characters. A component that reports nothing is shown without a version.
+
+## Iris and Pyris {/* #edutelligence--iris */}
+
+Iris is the AI-powered virtual tutor in Artemis. The [Pyris service](https://github.com/ls1intum/Pyris) powers it. Check the [Pyris compatibility matrix](https://github.com/ls1intum/Pyris#artemis-compatibility) before selecting a release.
 
 ### Configure Artemis
 
@@ -71,7 +96,7 @@ artemis:
 
 ### Deploying Pyris and managing Iris
 
-For Pyris deployment and configuration, refer to the <a href="https://ls1intum.github.io/edutelligence/iris/">Iris admin documentation</a>. For the Artemis request, callback, WebSocket, ingestion, search, and memory boundaries, see the [AI Pipelines catalog](../developer/ai-pipelines#iris-and-pyris); service-owned execution and retrieval details are documented in the [Iris pipeline system](https://ls1intum.github.io/edutelligence/iris/docs/developer/pipeline-system) and [Iris RAG pipeline](https://ls1intum.github.io/edutelligence/iris/docs/developer/rag-pipeline).
+The [Pyris deployment guide](https://ls1intum.github.io/Pyris/docs/admin/deployment) explains how to set up Pyris using its `compose/` profiles. The [AI Pipelines catalog](/developer/ai-pipelines#iris-and-pyris) describes Artemis requests, callbacks, WebSocket updates, ingestion, search, and memory. For the service internals, see the [Iris pipeline system](https://ls1intum.github.io/Pyris/docs/developer/pipeline-system) and the [Iris RAG pipeline](https://ls1intum.github.io/Pyris/docs/developer/rag-pipeline).
 
 ### Global search (Weaviate)
 
@@ -79,13 +104,7 @@ Artemis's keyword and semantic search feature (global search) uses Weaviate inde
 
 ## Athena Service
 
-Athena is an EduTelligence assessment service that Artemis uses for configured feedback-suggestion modules and related assessment workflows. To enable Athena, special configuration is required. The [AI Pipelines catalog](../developer/ai-pipelines#athena) describes the Artemis-side selection, forwarding, scheduling, and repository-export boundaries; the [Athena module structure](https://ls1intum.github.io/edutelligence/athena/docs/dev/module/structure/) documents the service-owned module contract.
-
-<Callout variant={CalloutVariant.info}>
-
-Athena is now part of the EduTelligence suite. Please check the <a href="https://github.com/ls1intum/edutelligence#-artemis-compatibility">compatibility matrix</a> to ensure you're using compatible versions of Artemis and EduTelligence.
-
-</Callout>
+[Athena](https://github.com/ls1intum/Athena) provides feedback suggestions for assessment in Artemis. Check the [Athena compatibility matrix](https://github.com/ls1intum/Athena#artemis-compatibility) before following the [Athena Docker setup guide](https://ls1intum.github.io/Athena/docs/dev/run/docker). The [AI Pipelines catalog](/developer/ai-pipelines#athena) describes how Artemis selects modules, forwards requests, schedules work, and exports repository data.
 
 ### Enable Athena
 
@@ -112,7 +131,15 @@ Use a deployment-managed shared secret that is unique to your installation, for 
 Without a secret, Artemis neither sends requests to Athena nor answers its repository requests.
 Under the `prod` profile, Artemis refuses to start with the Athena module enabled when the secret is empty, is one of the example values shipped with Artemis, or starts with `CHANGE_ME`.
 The example environment files under `deployment/docker/artemis/config` carry such a placeholder on purpose.
-For the service-side module layout and decorator contracts, refer to the [Athena module structure](https://ls1intum.github.io/edutelligence/athena/docs/dev/module/structure/).
+For the service-side module layout and decorator contracts, see the [Athena module structure](https://ls1intum.github.io/Athena/docs/dev/module/structure/).
+
+### Local AI for Athena
+
+Athena applies the AI Experience of the user who triggers a feedback request: the student for preliminary feedback, and the tutor or instructor for grading suggestions. Users who chose Cloud AI get Athena's default model. Both preliminary feedback and grading suggestions require an accepted AI choice: Artemis rejects requests from users who have no recorded choice or declined AI, so no feedback is generated for them. Users who chose Local AI get a local model, but only if the Athena modules have one configured in their `LLM_LOCAL_MODEL` environment variable. Without it, Athena answers these requests with an error (HTTP 503) and no feedback is generated.
+
+Artemis does not ask Athena whether a local model exists. The AI Experience dialog offers On-premise whenever `info.localLLMDeploymentEnabled` is `true`, a deployment-wide setting that also covers the other AI services. If you enable it for those, also set `LLM_LOCAL_MODEL` for the Athena modules, or users who choose On-premise will not receive Athena feedback.
+
+Requests that only transfer data to Athena, such as sending submissions at the due date or sending submitted tutor feedback, carry no AI selection.
 
 ## Other Extension Services
 

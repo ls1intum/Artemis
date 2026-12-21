@@ -25,6 +25,11 @@ public class SshConstants {
 
     public static final AttributeRepository.AttributeKey<User> USER_KEY = new AttributeRepository.AttributeKey<>();
 
+    /**
+     * Set once the client of this session was told that one of its keys is of a type that is no longer accepted, so that it is told only once.
+     */
+    public static final AttributeRepository.AttributeKey<Boolean> LEGACY_KEY_NOTICE_SENT_KEY = new AttributeRepository.AttributeKey<>();
+
     public static final AttributeRepository.AttributeKey<ProgrammingExercise> REPOSITORY_EXERCISE_KEY = new AttributeRepository.AttributeKey<>();
 
     public static final AttributeRepository.AttributeKey<AccessLogSubject> ACCESS_LOG_SUBJECT_KEY = new AttributeRepository.AttributeKey<>();

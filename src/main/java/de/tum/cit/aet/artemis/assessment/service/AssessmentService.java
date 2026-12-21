@@ -12,6 +12,7 @@ import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
+import org.jspecify.annotations.Nullable;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.context.annotation.Profile;
 import org.springframework.stereotype.Service;
@@ -249,7 +250,27 @@ public class AssessmentService {
         if (resultToCancel == null || resultToCancel.isAutomatic() || resultToCancel.isAthenaBased()) {
             return;
         }
+        Long previousAssessorId = resultToCancel.getAssessor() != null ? resultToCancel.getAssessor().getId() : null;
+        Long cancelledResultId = resultToCancel.getId();
         resultService.deleteResult(resultToCancel, true);
+        notifyAssessorWhoLostTheLock(previousAssessorId, userRepository.getUser(), submission.getId(), cancelledResultId);
+    }
+
+    /**
+     * Tells the assessor who held the lock of an assessment that someone else has released or taken it over, so that the editor they have open does not keep offering changes
+     * which the server refuses. Nothing is sent if there was no assessor or the current user is the assessor.
+     *
+     * @param previousAssessorId the id of the user who held the lock before, {@code null} if nobody did
+     * @param actingUser         the user who released or took over the assessment
+     * @param submissionId       the submission of the assessment
+     * @param resultId           the result that was released or taken over
+     */
+    protected void notifyAssessorWhoLostTheLock(@Nullable Long previousAssessorId, User actingUser, long submissionId, @Nullable Long resultId) {
+        if (previousAssessorId == null || previousAssessorId.equals(actingUser.getId())) {
+            return;
+        }
+        // the assessor of a loaded result can be a lazy proxy, whose login is not readable outside of the loading transaction
+        userRepository.findById(previousAssessorId).ifPresent(assessor -> resultWebsocketService.notifyAssessmentLockLost(assessor.getLogin(), submissionId, resultId));
     }
 
     /**
@@ -266,8 +287,9 @@ public class AssessmentService {
             return participation.getTeam().get().isOwner(user);
         }
         else if (result != null) {
-            // for individual exercises a tutor can be the assessor if they already are the assessor or if there is no assessor yet
-            return result.getAssessor() == null || user.equals(result.getAssessor());
+            // for individual exercises a tutor can be the assessor if they already are the assessor or if there is no assessor yet.
+            // Compare the ids: the assessor can be a lazy Hibernate proxy, which DomainObject.equals never treats as equal to the loaded user.
+            return result.getAssessor() == null || (user.getId() != null && user.getId().equals(result.getAssessor().getId()));
         }
         else {
             return true;
@@ -354,6 +376,7 @@ public class AssessmentService {
         result.setExampleResult(submission.isExampleSubmission());
         result.setAssessmentType(AssessmentType.MANUAL);
         User user = userRepository.getUser();
+        Long previousAssessorId = result.getAssessor() != null ? result.getAssessor().getId() : null;
         result.setAssessor(user);
 
         // long feedback text is deleted as it otherwise causes duplicate entries errors and will be saved again with {@link resultRepository.save}
@@ -378,6 +401,8 @@ public class AssessmentService {
         var assessor = result.getAssessor();
         result = resultRepository.save(result);
         result.setAssessor(assessor);
+        // saving over the draft of another assessor takes the lock over (an instructor may do that), and the editor of the previous assessor has to learn about it
+        notifyAssessorWhoLostTheLock(previousAssessorId, user, submission.getId(), result.getId());
         return result;
     }
 

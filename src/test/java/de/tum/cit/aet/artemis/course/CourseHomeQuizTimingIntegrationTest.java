@@ -90,6 +90,7 @@ class CourseHomeQuizTimingIntegrationTest extends AbstractSpringIntegrationIndep
 
         var grace = learning.load(course.getId(), student, deadline.toInstant(), now.minusDays(2).toInstant());
         assertThat(grace.candidates()).anyMatch(c -> c.welcomeCase() == CourseHomeWelcomeCase.IN_PROGRESS);
+        assertThat(grace.candidates()).anyMatch(c -> c.welcomeCase() == CourseHomeWelcomeCase.DEADLINE_SOON && c.item().dueAt().equals(deadline.toInstant()));
         assertThat(grace.nextRefreshAt()).isEqualTo(deadline.plusSeconds(QUIZ_GRACE_PERIOD_IN_SECONDS).toInstant());
 
         var expired = learning.load(course.getId(), student, deadline.plusSeconds(QUIZ_GRACE_PERIOD_IN_SECONDS).toInstant(), now.minusDays(2).toInstant());
@@ -114,6 +115,16 @@ class CourseHomeQuizTimingIntegrationTest extends AbstractSpringIntegrationIndep
         var snapshot = learning.load(course.getId(), student, now.toInstant(), now.minusDays(2).toInstant());
         assertThat(snapshot.candidates()).isNotEmpty().allSatisfy(c -> assertThat(c.item().dueAt()).isEqualTo(batch.getStartTime().plusSeconds(600).toInstant()));
         assertThat(snapshot.nextRefreshAt()).isEqualTo(batch.getStartTime().plusSeconds(600).toInstant());
+    }
+
+    @Test
+    void futureBatchDeadlineDoesNotReopenAnExpiredSynchronizedBatch() {
+        var quiz = quiz(QuizMode.SYNCHRONIZED, now.plusDays(1));
+        batch(quiz, now.minusHours(1));
+        batch(quiz, now.plusHours(1));
+
+        var snapshot = learning.load(course.getId(), student, now.toInstant(), now.minusDays(2).toInstant());
+        assertThat(snapshot.candidates()).noneMatch(candidate -> candidate.welcomeCase() == CourseHomeWelcomeCase.DEADLINE_SOON);
     }
 
     @Test

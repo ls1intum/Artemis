@@ -15,6 +15,7 @@ import { TranslateService } from '@ngx-translate/core';
 import { UnreferencedFeedbackDetailComponent } from 'app/assessment/manage/unreferenced-feedback-detail/unreferenced-feedback-detail.component';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
 import { provideHttpClient } from '@angular/common/http';
+import { Course } from 'app/course/shared/entities/course.model';
 import { GradingCriterion } from 'app/exercise/structured-grading-criterion/grading-criterion.model';
 import { GradingInstruction } from 'app/exercise/structured-grading-criterion/grading-instruction.model';
 import { GradingInstructionSelectionService } from 'app/exercise/structured-grading-criterion/grading-instruction-selection.service';
@@ -38,6 +39,22 @@ describe('UnreferencedFeedbackComponent', () => {
         fixture = TestBed.createComponent(UnreferencedFeedbackComponent);
         comp = fixture.componentInstance;
         sgiService = TestBed.inject(StructuredGradingCriterionService);
+    });
+
+    it('shows the overall score with only diagram feedback and after its removal', () => {
+        const translate = vi.spyOn(TestBed.inject(TranslateService), 'instant');
+        fixture.componentRef.setInput('maxPoints', 10);
+        fixture.componentRef.setInput('allFeedbacks', [{ type: FeedbackType.MANUAL, reference: 'Class:1', credits: 3 }]);
+        fixture.detectChanges();
+
+        expect(fixture.nativeElement.querySelector('dl')).toBeTruthy();
+        expect(translate).toHaveBeenCalledWith('artemisApp.assessment.detail.pointsOfShort', { points: 3, maxPoints: 10 });
+
+        fixture.componentRef.setInput('allFeedbacks', []);
+        fixture.detectChanges();
+
+        expect(fixture.nativeElement.querySelector('dl')).toBeTruthy();
+        expect(translate).toHaveBeenCalledWith('artemisApp.assessment.detail.pointsOfShort', { points: 0, maxPoints: 10 });
     });
 
     it('should validate feedback', () => {
@@ -118,6 +135,7 @@ describe('UnreferencedFeedbackComponent', () => {
         vi.spyOn(sgiService, 'updateFeedbackWithStructuredGradingInstructionEvent').mockImplementation((feedback) => {
             feedback.gradingInstruction = instruction;
             feedback.credits = instruction.credits;
+            return true;
         });
 
         // Call spy function with empty event
@@ -127,8 +145,15 @@ describe('UnreferencedFeedbackComponent', () => {
         expect(comp.unreferencedFeedback[0].credits).toBe(instruction.credits);
     });
 
+    it('should not add feedback when the dropped instruction cannot be linked', () => {
+        comp.unreferencedFeedback = [];
+        vi.spyOn(sgiService, 'updateFeedbackWithStructuredGradingInstructionEvent').mockReturnValue(false);
+        comp.createAssessmentOnDrop(new Event(''));
+        expect(comp.unreferencedFeedback).toHaveLength(0);
+    });
+
     it('should only replace feedback on drop, not add another one', () => {
-        vi.spyOn(sgiService, 'updateFeedbackWithStructuredGradingInstructionEvent').mockImplementation(() => {});
+        vi.spyOn(sgiService, 'updateFeedbackWithStructuredGradingInstructionEvent').mockReturnValue(true);
         comp.createAssessmentOnDrop(new Event(''));
         fixture.changeDetectorRef.detectChanges();
 
@@ -187,6 +212,18 @@ describe('UnreferencedFeedbackComponent', () => {
             expect(comp.appliedInstructionIds()).toEqual(new Set([1]));
         });
 
+        it('removes one application and keeps Add feedback beside the Other feedback group', () => {
+            comp.applyInstruction(documentationInstruction);
+            comp.applyInstruction(documentationInstruction);
+            const first = comp.unreferencedFeedback[0];
+            comp.addUnreferencedFeedback();
+            fixture.detectChanges();
+            expect(comp.placeAddButtonWithOtherGroup()).toBe(true);
+            expect(fixture.nativeElement.querySelector('.unreferenced-feedback__group-actions .add-unreferenced-feedback')).not.toBeNull();
+            comp.unapplyOneInstruction(documentationInstruction);
+            expect(comp.unreferencedFeedback.filter((feedback) => feedback.gradingInstruction?.id === documentationInstruction.id)).toEqual([first]);
+        });
+
         it('should remove every feedback of the instruction when it is un-applied', () => {
             comp.applyInstruction(documentationInstruction);
             comp.applyInstruction(documentationInstruction);
@@ -219,6 +256,20 @@ describe('UnreferencedFeedbackComponent', () => {
             expect(comp.showGroupHeaders()).toBe(true);
         });
 
+        it('keeps criterion group keys when criteria are reloaded', () => {
+            comp.applyInstruction(documentationInstruction);
+            comp.addUnreferencedFeedback();
+            const keys = comp.feedbackGroups().map((group) => group.key);
+
+            fixture.componentRef.setInput(
+                'gradingCriteria',
+                comp.gradingCriteria().map((criterion) => ({ ...criterion })),
+            );
+
+            expect(comp.feedbackGroups().map((group) => group.key)).toEqual(keys);
+            expect(keys).toEqual([comp.gradingCriteria()[0].id, 'other']);
+        });
+
         it('should not show a group header for a single uncategorized block', () => {
             fixture.componentRef.setInput('gradingCriteria', []);
             comp.addUnreferencedFeedback();
@@ -232,6 +283,66 @@ describe('UnreferencedFeedbackComponent', () => {
             comp.applyInstruction(cameraInstruction);
 
             expect(comp.pointsSummary()).toEqual({ awarded: 4, deducted: -2, total: 2 });
+        });
+
+        it('should show sums of decimal credits without floating point noise', () => {
+            const first = { id: 5, credits: 0.1, feedback: 'first', usageCount: 0 } as GradingInstruction;
+            const second = { id: 6, credits: 0.2, feedback: 'second', usageCount: 0 } as GradingInstruction;
+            fixture.componentRef.setInput('gradingCriteria', [{ id: 4, title: 'Decimals', structuredGradingInstructions: [first, second] } as GradingCriterion]);
+
+            comp.applyInstruction(first);
+            comp.applyInstruction(second);
+
+            // 0.1 + 0.2 is 0.30000000000000004 in floating point arithmetic
+            expect(comp.feedbackGroups()[0].points).toBe(0.3);
+            expect(comp.pointsSummary().awarded).toBe(0.3);
+        });
+
+        it.each([
+            [1, [0.26, 0.27], 0.5],
+            [2, [0.26, 0.27], 0.53],
+            [1, [-0.15, -0.1], -0.3],
+            [1, [0.12346, 0], 0.1],
+            [1, [0.149, 0], 0.1],
+            [3, [0.124, 0], 0.124],
+            [0, [0.4, 0.4], 1],
+        ])('should round the sums to the score accuracy %s of the course: %j sum to %s', (accuracy, credits, expected) => {
+            const instructions = credits.map((value, index) => ({ id: 10 + index, credits: value, feedback: `credit ${index}`, usageCount: 0 }) as GradingInstruction);
+            fixture.componentRef.setInput('course', { accuracyOfScores: accuracy } as Course);
+            fixture.componentRef.setInput('gradingCriteria', [{ id: 9, title: 'Rounded', structuredGradingInstructions: instructions } as GradingCriterion]);
+
+            instructions.forEach((instruction) => comp.applyInstruction(instruction));
+
+            expect(comp.feedbackGroups()[0].points).toBe(expected);
+            expect(comp.pointsSummary().total).toBe(Math.max(0, expected));
+        });
+
+        it('should round the points of a criterion the same way with or without a preceding subtotal', () => {
+            const whole = { id: 14, credits: 1, feedback: 'whole', usageCount: 0 } as GradingInstruction;
+            const fraction = { id: 15, credits: 0.15, feedback: 'fraction', usageCount: 0 } as GradingInstruction;
+            fixture.componentRef.setInput('course', { accuracyOfScores: 1 } as Course);
+            fixture.componentRef.setInput('gradingCriteria', [
+                { id: 12, title: 'First', structuredGradingInstructions: [whole] } as GradingCriterion,
+                { id: 13, title: 'Second', structuredGradingInstructions: [fraction] } as GradingCriterion,
+            ]);
+
+            comp.applyInstruction(whole);
+            comp.applyInstruction(fraction);
+
+            // the running score after the first criterion is 1, and 1.15 - 1 is 0.1499999999999999, which would round to 0.1
+            expect(comp.feedbackGroups().map((group) => group.points)).toEqual([1, 0.2]);
+        });
+
+        it('should round the summary to the score accuracy of the course', () => {
+            const first = { id: 12, credits: 0.26, feedback: 'first', usageCount: 0 } as GradingInstruction;
+            const second = { id: 13, credits: 0.27, feedback: 'second', usageCount: 0 } as GradingInstruction;
+            fixture.componentRef.setInput('course', { accuracyOfScores: 1 } as Course);
+            fixture.componentRef.setInput('gradingCriteria', [{ id: 11, title: 'Summary', structuredGradingInstructions: [first, second] } as GradingCriterion]);
+
+            comp.applyInstruction(first);
+            comp.applyInstruction(second);
+
+            expect(comp.pointsSummary()).toEqual({ awarded: 0.5, deducted: 0, total: 0.5 });
         });
 
         it('should ignore structured-instruction credits beyond usageCount', () => {
@@ -327,5 +438,54 @@ describe('UnreferencedFeedbackComponent', () => {
 
             expect(comp.pointsSummary()).toEqual({ awarded: 12, deducted: -2, total: 10 });
         });
+    });
+});
+
+describe('Applying instructions with real feedback cards', () => {
+    it.each([
+        { count: 1, points: 0, linked: true, text: false },
+        { count: 2, points: 0, linked: false, text: false },
+        { count: 1, points: 1, linked: false, text: false },
+        { count: 1, points: 0, linked: false, text: false },
+        { count: 1, points: 0, linked: false, text: true },
+    ])('applies immediately for $count manual cards, points=$points, linked=$linked, text=$text', async ({ count, points, linked, text }) => {
+        await TestBed.configureTestingModule({
+            imports: [UnreferencedFeedbackComponent],
+            providers: [{ provide: TranslateService, useClass: MockTranslateService }, provideHttpClient()],
+        }).compileComponents();
+        const fixture = TestBed.createComponent(UnreferencedFeedbackComponent);
+        const instruction: GradingInstruction = { id: 1, credits: 0, gradingScale: 'Scale', instructionDescription: 'Instruction', feedback: 'Rubric feedback' };
+        const feedbacks = Array.from({ length: count }, () => {
+            const feedback = new Feedback();
+            feedback.type = FeedbackType.MANUAL_UNREFERENCED;
+            feedback.credits = points;
+            if (text) {
+                feedback.text = 'Manual title';
+                feedback.detailText = 'Manual comment';
+            }
+            return feedback;
+        });
+        if (linked) {
+            const feedback = new Feedback();
+            feedback.type = FeedbackType.MANUAL_UNREFERENCED;
+            feedback.gradingInstruction = instruction;
+            feedbacks.push(feedback);
+        }
+        fixture.componentRef.setInput('gradingCriteria', [{ id: 1, title: 'Criterion', structuredGradingInstructions: [instruction] }]);
+        fixture.componentRef.setInput('feedbacks', feedbacks);
+        fixture.componentRef.setInput('readOnly', false);
+        fixture.componentRef.setInput('resultId', 1);
+        await fixture.whenStable();
+        TestBed.inject(GradingInstructionSelectionService).toggleArmedInstruction(instruction);
+        await fixture.whenStable();
+        const target = fixture.debugElement.queryAll(By.directive(UnreferencedFeedbackDetailComponent)).find((card) => card.componentInstance.feedback() === feedbacks[0])!;
+        (target.nativeElement.querySelector('.assessment-apply-instruction') as HTMLButtonElement).click();
+        await fixture.whenStable();
+        expect(fixture.nativeElement.querySelectorAll('.unified-feedback-assessment-criterion')).toHaveLength(linked ? 2 : 1);
+        await vi.waitFor(() => {
+            fixture.detectChanges();
+            expect(fixture.nativeElement.querySelector('.unified-feedback-assessment-criterion')?.textContent).toContain('Instruction');
+        });
+        expect(fixture.componentInstance.unreferencedFeedback).toHaveLength(feedbacks.length);
     });
 });

@@ -1,4 +1,6 @@
+import org.cyclonedx.gradle.CyclonedxDirectTask
 import org.cyclonedx.model.Component
+import org.springframework.boot.gradle.tasks.bundling.BootWar
 
 buildscript {
     // Force the patched Handlebars onto the build-script / plugin classpath. The
@@ -9,22 +11,22 @@ buildscript {
         resolutionStrategy {
             // Plugin dependencies resolve independently of the application constraint below.
             // Guava < 33.7.2 is affected by CVE-2026-102554 (deserialization memory exhaustion).
-            force "com.google.guava:guava:33.7.2-jre"
-            force "com.github.jknack:handlebars:4.5.7"
+            force "com.google.guava:guava:33.8.0-jre"
+            force "com.github.jknack:handlebars:4.6.1"
             // Force the patched Apache HttpComponents onto the build-script / plugin classpath too. The
             // org.owasp.dependencycheck and org.springframework.boot plugins drag in httpclient5 5.6.1 /
             // httpcore5 5.4.2 / httpcore5-h2 5.4, which the GitHub dependency graph reports and Dependabot flags
             // (GHSA-hjcp-jmpx-g3qm, GHSA-hf6x-8p5f-cgmf, GHSA-v3jc-474w-2wm6) even though the shipped WAR only ever
             // contains the patched versions pinned in the dependencies block below. Build-time only, not shipped.
             // Same reasoning as the jackson-bom enforcedPlatform further down. Note the two trains are versioned
-            // independently and must not be collapsed onto one number: client5 tracks 5.6.x and core5 tracks 5.4.x,
+            // independently and must not be collapsed onto one number: client5 tracks 5.7.x and core5 tracks 5.5.x,
             // because every httpclient5-parent POM declares the core5 version it expects. Before bumping either
             // train, read <httpcore.version> from httpclient5-parent-<version>.pom and pin core5 to exactly that.
             // Keep each force equal to that module's project-level pin in the dependencies block below.
-            force "org.apache.httpcomponents.client5:httpclient5:5.6.5"
-            force "org.apache.httpcomponents.client5:httpclient5-cache:5.6.5"
-            force "org.apache.httpcomponents.core5:httpcore5:5.4.4"
-            force "org.apache.httpcomponents.core5:httpcore5-h2:5.4.4"
+            force "org.apache.httpcomponents.client5:httpclient5:5.7"
+            force "org.apache.httpcomponents.client5:httpclient5-cache:5.7"
+            force "org.apache.httpcomponents.core5:httpcore5:5.5.1"
+            force "org.apache.httpcomponents.core5:httpcore5-h2:5.5.1"
             // Force the patched jsoup onto the build-script / plugin classpath as well. org.owasp.dependencycheck
             // (dependency-check-core 13.0.0) resolves jsoup 1.23.1 there, which is affected by CVE-2026-75140 and is
             // reported by the GitHub dependency graph even though the shipped WAR declares 1.24.1 directly. Build-time
@@ -36,7 +38,7 @@ buildscript {
             // resource exhaustion in JSONTokener (fixed in 20260719) and reported by the GitHub dependency graph via
             // settings.gradle. Build-time only, not shipped; the test classpath pins its own version below. Keep equal
             // to the minimum in gradle/dependency-families.gradle (verifyBuildscriptClasspathPins).
-            force "org.json:json:20260814"
+            force "org.json:json:20261213"
         }
     }
     // The custom OpenAPI generator (generatorName "angular22", https://github.com/ls1intum/openapi-generator-angular22)
@@ -70,8 +72,8 @@ buildscript {
         // shipped WAR only ever contains the patched versions. enforcedPlatform applies each jackson-bom's
         // authoritative per-module versions, so no version is invented. Build-time only, not shipped. Keep
         // both versions in sync with the project-level jackson-bom imports below.
-        classpath enforcedPlatform("tools.jackson:jackson-bom:3.3.0")
-        classpath enforcedPlatform("com.fasterxml.jackson:jackson-bom:2.23.0")
+        classpath enforcedPlatform("tools.jackson:jackson-bom:3.3.1")
+        classpath enforcedPlatform("com.fasterxml.jackson:jackson-bom:2.23.1")
         classpath "com.diffplug.spotless:spotless-plugin-gradle:${spotless_plugin_version}"
         // This is required so that the latest version of the liquibase gradle plugin works
         classpath("org.liquibase:liquibase-core:${liquibase_version}") {
@@ -90,12 +92,12 @@ plugins {
     id "com.github.andygoossens.modernizer" version "${modernizer_plugin_version}"
     id "io.github.ben-manes.versions" version "0.67.0"
     id "com.github.node-gradle.node" version "${gradle_node_plugin_version}"
-    id "com.google.cloud.tools.jib" version "3.5.4"
-    id "com.gorylenko.gradle-git-properties" version "4.0.1"
+    id "com.google.cloud.tools.jib" version "3.5.6"
+    id "com.gorylenko.gradle-git-properties" version "4.0.2"
     id "io.spring.dependency-management" version "1.1.7"
-    id "nebula.lint" version "21.4.1"
+    id "nebula.lint" version "21.4.3"
     id "org.liquibase.gradle" version "${liquibase_plugin_version}"
-    id "org.owasp.dependencycheck" version "13.0.0"
+    id "org.owasp.dependencycheck" version "13.1.0"
     id "org.sonarqube" version "${sonarqube_plugin_version}"
     id "org.springframework.boot" version "${spring_boot_version}"
     id "org.springdoc.openapi-gradle-plugin" version "2.1.0"
@@ -110,7 +112,7 @@ plugins {
     // difference is `{ [key: string]: any }` becoming `{ [key: string]: any | null }` for free-form maps, which is
     // the same type in TypeScript. 7.25.0 -> 7.27.0 was checked the same way and produced an identical client apart
     // from .openapi-generator/VERSION.
-    id "org.openapi.generator" version "7.27.0"
+    id "org.openapi.generator" version "7.28.0"
     id "com.google.osdetector" version "1.7.3"
     id "org.cyclonedx.bom" version "3.6.1"
 }
@@ -123,7 +125,7 @@ envProperties.each { key, value ->
 }
 
 group = "de.tum.cit.aet.artemis"
-version = "10.9"
+version = "10.10"
 description = "Interactive Learning with Individual Feedback"
 
 java {
@@ -133,7 +135,7 @@ java {
 }
 
 wrapper {
-    gradleVersion = "9.9.2"
+    gradleVersion = "9.9.4"
 }
 
 node {
@@ -142,16 +144,12 @@ node {
     pnpmVersion = "${pnpm_version}"
 }
 
-ext.tumAetUiRuntimeSources = fileTree("packages/tum-aet-ui/src") {
-    include "**/*.html", "**/*.css", "**/*.ts"
-    exclude "**/*.spec.ts", "**/*.stories.ts"
-}
-
 apply from: "gradle/liquibase.gradle"
 apply from: "gradle/spotless.gradle"
 apply from: "gradle/sbom.gradle"
 apply from: "gradle/dependency-families.gradle"
 apply from: "gradle/dependency-hygiene.gradle"
+apply from: "gradle/icu4j.gradle"
 apply from: "gradle/sonar.gradle"
 
 // The rest of the SBOM configuration lives in gradle/sbom.gradle. Only this one property has to be set here:
@@ -169,6 +167,81 @@ if (project.hasProperty("prod")) {
 
 if (project.hasProperty("war")) {
     apply from: "gradle/war.gradle"
+    ext.registerRoleWar = { String taskName, String role, String entryPoint, SourceSet sources ->
+        def runtime = configurations.named(sources.runtimeClasspathConfigurationName)
+        def includeSbom = project.hasProperty("prod") && project.hasProperty("sbom")
+        def repeatableBuild = project.hasProperty("reproducible")
+        def roleBom = tasks.register("${role}ServerSbom", CyclonedxDirectTask) {
+            includeConfigs = [sources.runtimeClasspathConfigurationName]
+            projectType = Component.Type.APPLICATION
+            includeBomSerialNumber = !repeatableBuild
+            if (repeatableBuild) {
+                includeBuildSystem = false
+                // The standalone workers can build on hosts with only a JDK. Normalize
+                // the CycloneDX generator timestamp without starting a Node toolchain.
+                doLast {
+                    def output = jsonOutput.get().asFile
+                    def bom = new groovy.json.JsonSlurper().parse(output)
+                    bom.metadata?.remove("timestamp")
+                    output.setText(groovy.json.JsonOutput.prettyPrint(groovy.json.JsonOutput.toJson(bom)) + "\n", "UTF-8")
+                }
+            }
+            inputs.property("reproducible", repeatableBuild)
+            includeLicenseText = false
+            jsonOutput = layout.buildDirectory.file("reports/role-sbom/${role}/server-sbom.json")
+            xmlOutput.unsetConvention()
+        }
+        def familyCheck = registerDependencyFamilyCheck("verify${role.capitalize()}DependencyFamilies", sources.runtimeClasspathConfigurationName)
+        def hygieneCheck = registerClasspathHygieneCheck("verify${role.capitalize()}ClasspathHygiene", sources.runtimeClasspathConfigurationName)
+        tasks.named("verifyRoleDependencies") { dependsOn familyCheck, hygieneCheck }
+        def archive = tasks.register(taskName, BootWar) {
+            group = "build"
+            description = "Build the executable ${role} WAR"
+            destinationDirectory = layout.buildDirectory.dir("role-wars")
+            archiveFileName = "Artemis-${role}.war"
+            mainClass = entryPoint
+            targetJavaVersion = JavaVersion.toVersion(java.toolchain.languageVersion.get().asInt())
+            setDependsOn([])
+            // Keep the War plugin's main webapp and main runtime out of this archive.
+            webAppDirectory = layout.projectDirectory.dir("src/${role}/webapp")
+            classpath = files(sources.output, runtime)
+            providedClasspath = files()
+            resolvedArtifacts(runtime.get().incoming.artifacts.resolvedArtifacts)
+            metaInf { from("src/main/webapp/META-INF/NOTICE") }
+            manifest.attributes("Implementation-Title": "Artemis ${role}", "Implementation-Version": project.version)
+            duplicatesStrategy = DuplicatesStrategy.FAIL
+            if (includeSbom) {
+                from(roleBom.flatMap { it.jsonOutput }) { into "WEB-INF/classes/sbom" }
+            }
+        }
+        tasks.named("roleWars") { dependsOn archive }
+    }
+    ext.verifyWorkerWarResources = { SourceSet worker, String warTask, String checkClass ->
+        def checks = sourceSets.create(worker.name + 'Test')
+        checks.compileClasspath += files(worker.output.classesDirs, worker.compileClasspath)
+        def archive = tasks.named(warTask).flatMap { it.archiveFile }
+        def verify = tasks.register(warTask.replace('boot', 'verify') + 'Resources', JavaExec) {
+            group = 'verification'
+            description = "Check packaged resources with the executable ${worker.name} WAR classloader"
+            dependsOn tasks.named(checks.classesTaskName)
+            classpath = files(archive)
+            inputs.files(checks.output.classesDirs)
+            mainClass = 'org.springframework.boot.loader.launch.PropertiesLauncher'
+            doFirst { workingDir = temporaryDir }
+            systemProperty 'loader.main', checkClass
+            systemProperty 'loader.path', "WEB-INF/classes/,WEB-INF/lib/,${checks.output.classesDirs.asPath}"
+        }
+        tasks.named('roleWars') { dependsOn verify }
+    }
+    tasks.register("verifyRoleDependencies") { group = "verification" }
+    tasks.register("roleWars") {
+        group = "build"
+        description = "Build the dedicated Artemis node WARs"
+    }
+    apply from: "gradle/core.gradle"
+    apply from: "gradle/worker-provider.gradle"
+    apply from: "gradle/aiworker.gradle"
+    apply from: "gradle/buildagent.gradle"
 }
 
 defaultTasks "bootRun"
@@ -245,19 +318,17 @@ tasks.named('generateGitProperties') {
 // configurations.configureEach excludes below. The GitHub dependency graph reports those resolutions although no
 // classpath contains them, so a vulnerable managed version raises an alert even when the dependency is pinned higher
 // in the dependencies block. The artifact below is declared explicitly, so this override only changes what the graph
-// sees. Hazelcast (5.7.0) no longer needs an override: the Spring Boot 4.2 BOM manages that version.
+// sees.
 // testcontainers-redis: 2.2.4 imports spring-boot-dependencies 3.4.2, which reaches artemis-project 2.37.0
 //         (GHSA-pm4j-p7pm-fpvx) in the GitHub dependency graph. 3.0.0 imports spring-boot-dependencies 4.1.1, the minor
 //         before the BOM this build uses today; after a Spring Boot bump the graph walks 4.1.1's imports as well.
 ext["testcontainers-redis-module.version"] = testcontainers_redis_version
-// Logback and Tomcat: the Spring Boot 4.2.0 BOM manages logback 1.6.6 and Tomcat 11.0.27, these are newer patch releases.
+// Logback: the Spring Boot 4.2.1 BOM manages 1.6.8, this is a newer patch release.
 // An override replaces what the BOM manages, also when a later Boot patch release manages something newer. Compare both
 // with the BOM on every Spring Boot bump and delete an override that the BOM has caught up with.
 ext["logback.version"] = logback_version
-ext["tomcat.version"] = tomcat_version
-// Hibernate: the Spring Boot 4.2.0 BOM manages 7.4.15.Final, this is a newer patch release. The override applies to hibernate-core, hibernate-envers and the
-// annotation processors, which all read hibernate.version. Compare with the BOM on every Spring Boot bump.
-ext["hibernate.version"] = hibernate_version
+// Gson: the Spring Boot 4.2.1 BOM manages 2.14.0, JGit 8 asks for 2.15.0. Compare with the BOM on every Spring Boot bump.
+ext["gson.version"] = "2.15.0"
 
 // Pin the entire Jackson 2.x and 3.x families to releases outside every known jackson-databind vulnerable
 // range. Spring Boot / Spring AI manage older jackson BOMs as dependency-management constraints, which beat
@@ -277,15 +348,15 @@ ext["hibernate.version"] = hibernate_version
 // com.fasterxml.jackson.core:jackson-annotations (that artifact never moved to the tools.jackson group) at a
 // version trailing the Jackson 2 line, and io.spring.dependency-management lets a later import override an
 // earlier one. Keeping the Jackson 2 BOM last is what stops it from dragging jackson-annotations backwards.
-// OpenTelemetry is pinned the same way. Spring Boot 4.2.0 manages 1.68.0, which equals opentelemetry_version, but an
+// OpenTelemetry is pinned the same way. Spring Boot 4.2.1 manages 1.68.0, one minor below opentelemetry_version, and an
 // older line (1.62.0 in Boot 4.1) is reported by the GitHub dependency graph (GHSA-ccrj-gw8r-854m, fixed in 1.67.0),
 // so the import stays as a floor for the Boot patch releases that follow, and the resolutionStrategy force above
 // already puts every runtime configuration on ${opentelemetry_version}.
 dependencyManagement {
     imports {
         mavenBom "io.opentelemetry:opentelemetry-bom:${opentelemetry_version}"
-        mavenBom "tools.jackson:jackson-bom:3.3.0"
-        mavenBom "com.fasterxml.jackson:jackson-bom:2.23.0"
+        mavenBom "tools.jackson:jackson-bom:3.3.1"
+        mavenBom "com.fasterxml.jackson:jackson-bom:2.23.1"
     }
 }
 
@@ -309,6 +380,17 @@ repositories {
     // required for org.opensaml:* dependencies
     maven {
         url = "https://build.shibboleth.net/maven/releases"
+    }
+}
+
+// The Node.js distribution (org.nodejs:node, resolved by the node plugin for `nodeSetup`) is not a Maven artifact: the plugin
+// serves it from its own Ivy repository for nodejs.org. Gradle asks the repositories in declaration order, so without this
+// every resolution of it first probes the Maven repositories above, and Maven Central answers such a probe with
+// `429 Too Many Requests` under load. That is a hard error, not a miss, so the build fails before it reaches nodejs.org.
+// The Ivy repository of the plugin is not a Maven repository and stays untouched.
+repositories.withType(MavenArtifactRepository).configureEach { repository ->
+    repository.content {
+        excludeGroup "org.nodejs"
     }
 }
 
@@ -347,8 +429,12 @@ configurations.configureEach {
 
     exclude group: "org.jasypt", module: "jasypt"
 
-    // required by eureka client, but not used in this project
-    exclude group: "com.thoughtworks.xstream", module: "xstream"
+    // Redisson declares RxJava for its RxJava API (RedissonClient.rxJava()), which Artemis does not use
+    exclude group: "io.reactivex.rxjava3", module: "rxjava"
+    // grpc-protobuf (Weaviate client) declares the Google API protos for io.grpc.protobuf.StatusProto, which neither the
+    // Weaviate client nor Artemis calls
+    exclude group: "com.google.api.grpc", module: "proto-google-common-protos"
+
     // required by JPlag, but not used in this project
     exclude group: "xerces", module: "xercesImpl"
     // required by JPlag, but not used in this project
@@ -356,9 +442,6 @@ configurations.configureEach {
     // required by JPlag, but not used in this project
     exclude group: "xalan", module: "serializer"
 
-    // Note: kotlin-stdlib used to be excluded here ("we do not really use kotlin libraries"), but the
-    // official OpenAI Java SDK (com.openai:openai-java, pulled in by spring-ai-openai since 2.0.0-M6)
-    // is written in Kotlin and fails at runtime without it (NoClassDefFoundError: kotlin.jvm.internal.Intrinsics).
     // Keep compile-time annotation marker jars out of the runtime artifact.
     exclude group: "com.google.android", module: "annotations"
     exclude group: "com.google.code.findbugs", module: "annotations"
@@ -381,50 +464,27 @@ configurations.configureEach {
 }
 
 dependencies {
-    // commons-configuration 1.10 and commons-lang 2.6, which only it brings in, have no patched release
-    // (GHSA-pvp8-3xj6-8c6x, GHSA-j288-q9x7-2f5v). The excludes above keep both off every classpath, but not out of the
-    // copies that io.spring.dependency-management resolves (see the note above the ext overrides), so the declaration
-    // is removed from the two modules that make it: eureka-client and archaius-core, which eureka-client pulls in.
-    // The application has always run without the library because of the excludes above.
-    components {
-        withModule("com.netflix.eureka:eureka-client") {
-            allVariants {
-                withDependencies {
-                    removeAll { it.group == "commons-configuration" }
-                }
-            }
-        }
-        withModule("com.netflix.archaius:archaius-core") {
-            allVariants {
-                withDependencies {
-                    removeAll { it.group == "commons-configuration" }
-                }
-            }
-        }
-    }
-
-    // Required by Spring cloud.
-    // The client5 and core5 trains must be bumped together: httpclient5 5.6.x declares httpcore5 5.4.x. PR #12652 moved
-    // httpclient5 to 5.6.1 while leaving httpcore5 on 5.3.6 and had to be reverted because Hazelcast cluster formation
-    // broke on that mismatched pair. Keeping both explicit pins in sync avoids a repeat.
-    // Stay at or above httpclient5 5.6.3 / httpcore5 5.4.3, which close (httpclient5) a connection leak on
-    // Content-Encoding decode error leading to pool exhaustion, (httpcore5) HTTP/1 header parsing memory
-    // exhaustion, and (httpcore5-h2) an unbounded HPackDecoder header list before SETTINGS ACK. httpcore5-h2 is
-    // declared explicitly so the transitive request from httpclient5 cannot resolve down to a vulnerable 5.3.x.
-    // core5 (5.4.4) is exactly the version that the httpclient5 5.6.5 parent POM declares as httpcore.version. Earlier it
-    // was deliberately one patch above the 5.4.3 that the 5.6.4 parent POM declared (same 5.4 train; Eureka discovery and
-    // Hazelcast cluster formation were verified on that pair with the multi-node end-to-end run). If cluster formation
-    // ever breaks after a bump, go back to the version the parent POM declares first.
-    implementation "org.apache.httpcomponents.client5:httpclient5:5.6.5"
+    // Keep the HTTP client and core on the versions expected by the client POM.
+    implementation "org.apache.httpcomponents.client5:httpclient5:5.7"
     // httpclient5-cache reaches the runtime classpath transitively (webauthn4j, helios-status-spring-starter) and
     // would otherwise sit at an older patch than httpclient5. Pinned so the whole family stays on one version.
-    implementation "org.apache.httpcomponents.client5:httpclient5-cache:5.6.5"
-    implementation "org.apache.httpcomponents.core5:httpcore5:5.4.4"
-    implementation "org.apache.httpcomponents.core5:httpcore5-h2:5.4.4"
+    implementation "org.apache.httpcomponents.client5:httpclient5-cache:5.7"
+    implementation "org.apache.httpcomponents.core5:httpcore5:5.5.1"
+    implementation "org.apache.httpcomponents.core5:httpcore5-h2:5.5.1"
 
     implementation "jakarta.ws.rs:jakarta.ws.rs-api:4.0.0"
     implementation "org.glassfish.jersey.core:jersey-common:4.0.3"
 
+    // JPlag uses ICU core for detection. Java 25 supplies the decoders for the repository encodings we support.
+    components {
+        withModule("de.jplag:language-api") {
+            allVariants {
+                withDependencies {
+                    removeAll { it.group == "com.ibm.icu" && it.name == "icu4j-charset" }
+                }
+            }
+        }
+    }
     implementation "de.jplag:jplag:${jplag_version}"
 
     implementation "de.jplag:c:${jplag_version}"
@@ -457,18 +517,15 @@ dependencies {
     // Align all Spring AI modules to the same version, pinned to a release addressing
     // GHSA-q62f-h9x2-gcqc (ChatMemory DEFAULT_CONVERSATION_ID cross-user leakage).
     // Artemis was not exposed (explicit per-(course,user) conversation ids), but the scanner flags the range.
-    implementation platform("org.springframework.ai:spring-ai-bom:2.1.0")
+    implementation platform("org.springframework.ai:spring-ai-bom:2.1.1")
     // Session memory of the Atlas chat agent, which replaces the chat memory that Spring AI 2.1 deprecated for removal in 3.0. Artemis declares
     // the beans itself (SpringAIConfiguration), so the modules are used without the starter and its auto-configuration.
     implementation "org.springframework.ai:spring-ai-session"
     implementation "org.springframework.ai:spring-ai-session-jdbc"
-    // OpenAI module (official com.openai SDK). Since 2.0.0-M5/M6 this single module serves both
-    // Azure OpenAI / Microsoft Foundry (prod) and OpenAI-compatible local servers (dev) —
-    // the former spring-ai-starter-model-azure-openai module was removed upstream.
-    implementation("org.springframework.ai:spring-ai-starter-model-openai") {
-        // OpenAI's Java SDK pulls in legacy annotations that duplicate springdoc's Jakarta Schema class.
-        exclude group: "io.swagger.core.v3", module: "swagger-annotations"
-    }
+    // Artemis implements the provider protocol. Keep the chat client used by advisors and tool callbacks.
+    implementation "org.springframework.ai:spring-ai-client-chat"
+    runtimeOnly "org.springframework.ai:spring-ai-autoconfigure-model-chat-observation"
+    implementation "org.springframework.boot:spring-boot-starter-restclient"
     // Spring Boot 4's OTLP tracing auto-configuration is not supplied by the exporter alone.
     // The starter also supplies the tracing bridge, so do not declare that bridge again below.
     implementation "org.springframework.boot:spring-boot-starter-opentelemetry"
@@ -507,7 +564,7 @@ dependencies {
     implementation "org.apache.logging.log4j:log4j-api:2.26.1"
 
     // Used for LTI (e.g. Moodle --> Artemis)
-    implementation("uk.ac.ox.ctl:spring-security-lti13:0.3.7") {
+    implementation("uk.ac.ox.ctl:spring-security-lti13:0.4.0") {
         // Exclude jakartaee-api:10 which contains old jakarta.persistence 3.1 classes that conflict with 3.2 required by Hibernate 7
         exclude group: "jakarta.platform", module: "jakarta.jakartaee-api"
     }
@@ -530,7 +587,7 @@ dependencies {
     implementation "org.apache.sshd:sshd-sftp:${sshd_version}"
 
     // Allows generating UML diagrams from text descriptions in problem statement markdown files for programming exercises
-    implementation "net.sourceforge.plantuml:plantuml-mit:1.2026.10"
+    implementation "net.sourceforge.plantuml:plantuml-mit-light:1.2026.10"
 
     implementation "me.xdrop:fuzzywuzzy:1.4.0"
     implementation("org.yaml:snakeyaml") {
@@ -546,16 +603,18 @@ dependencies {
     implementation "ch.qos.logback:logback-core"
 
     implementation "org.jsoup:jsoup:1.24.1"
-    // Shibboleth 9.2.3 decodes all Base64 with a STRICT 76-column codec. Since commons-codec 1.23.0,
-    // this rejects valid SAML metadata certificates and SAML messages with different whitespace.
-    // Update commons-codec to 1.23.0 once the OpenSAML dependency brings in shib-support 9.3.0 with the fix for
-    // https://shibboleth.atlassian.net/browse/JSSH-84, and run SAML2MetadataCompatibilityTest to verify compatibility.
+    // Shibboleth decodes all Base64 with a STRICT 76-column codec. Since commons-codec 1.23.0, this rejects valid SAML
+    // metadata certificates and SAML messages with different whitespace ("Strict decoding: Invalid line separator or line
+    // length"). shib-support 9.3.0, which OpenSAML 5.3.0 brings, removes the whitespace first when the system property
+    // net.shibboleth.shared.codec.base64.sanitizeWhitespace is true. ArtemisApp sets it at startup and gradle/test.gradle
+    // sets it for the tests; SAML2MetadataCompatibilityTest guards the combination. Do not lower OpenSAML below 5.3.0
+    // while commons-codec is 1.23.0 or newer.
     implementation("commons-codec:commons-codec") {
-        version { strictly "1.22.1" }
-        because "Shibboleth's strict chunked Base64 decoder is incompatible with commons-codec 1.23.0"
+        version { strictly "1.23.0" }
+        because "JGit 8 asks for 1.23.0; the strict pin keeps the version that was tested with Shibboleth's Base64 decoding"
     }
 
-    implementation "org.semver4j:semver4j:6.0.0"
+    implementation "org.semver4j:semver4j:6.2.0"
 
     implementation "com.github.docker-java:docker-java-core:${docker_java_version}"
     // Note: we explicitly use docker-java-transport-zerodep, because docker-java-transport-httpclient5 uses an outdated http5 version which is not compatible with Spring Boot >= 3.4.0
@@ -586,7 +645,10 @@ dependencies {
     // Prometheus needs protobuf-java transitively; declare it directly to force the latest version (avoids CVEs).
     // A constraint is insufficient here: a competing enforced platform pins protobuf-java to an older 4.34.x, and
     // only a direct dependency reliably wins the version conflict.
-    implementation "com.google.protobuf:protobuf-java:4.36.2"
+    implementation "com.google.protobuf:protobuf-java:4.37.1"
+    // protobuf-java-util reaches the classpath through the Weaviate client and is managed by the Spring Boot BOM on the
+    // older line; declared directly so that it stays on the version of protobuf-java above.
+    implementation "com.google.protobuf:protobuf-java-util:4.37.1"
 
     // The Jackson annotations, which never moved to the tools.jackson group and are the one part of Jackson 2 that
     // Artemis still writes against. Version supplied by the jackson-bom override (dependencyManagement block above).
@@ -606,9 +668,6 @@ dependencies {
     // server for every other operation. Version is managed by the Spring Boot BOM.
     implementation "com.github.ben-manes.caffeine:caffeine"
 
-    implementation "com.hazelcast:hazelcast:${hazelcast_version}"
-    implementation "com.hazelcast:hazelcast-spring:${hazelcast_version}"
-    // alternative for Hazelcast
     implementation "org.redisson:redisson:${redisson_version}"
     implementation "org.redisson:redisson-spring-boot-starter:${redisson_version}"
 
@@ -657,17 +716,6 @@ dependencies {
     implementation "org.springframework.data:spring-data-ldap"
     implementation "org.springframework.ldap:spring-ldap-core"
 
-    // Spring Cloud (Paddington 2026.0.x; the exact train is spring_cloud_version in gradle.properties) —
-    // these starters and the commons module are pinned individually instead of being resolved from the train.
-    // Each Boot minor needs the matching train: 2025.1.x accepted Boot 4.0.x and 4.1.x, 2026.0.x is built for
-    // Boot 4.2.x. A mismatch is not a startup failure; the compatibility verifier shuts the application down
-    // shortly after the "Started" banner.
-    // Keep each version equal to the spring-cloud-netflix, spring-cloud-config and spring-cloud-commons version
-    // that the spring-cloud-dependencies BOM of the train lists as its property.
-    implementation "org.springframework.cloud:spring-cloud-starter-netflix-eureka-client:5.1.0"
-    implementation "org.springframework.cloud:spring-cloud-starter-config:5.1.0"
-    implementation "org.springframework.cloud:spring-cloud-commons:5.1.0"
-
     // required by the Websocket Broker Connection in WebsocketConfiguration (due to multi node setup support).
     // Version managed by the Spring Boot BOM.
     implementation "io.projectreactor.netty:reactor-netty-core"
@@ -682,12 +730,11 @@ dependencies {
     implementation("com.webauthn4j:webauthn4j-spring-security-core:0.12.0.RELEASE") {
         exclude group: "jakarta.servlet", module: "jakarta.servlet-api"
     }
-    implementation "com.webauthn4j:webauthn4j-core:0.32.0.RELEASE"
+    implementation "com.webauthn4j:webauthn4j-core:0.32.1.RELEASE"
 
     implementation "org.springframework.security:spring-security-messaging"
-    implementation "org.springframework.security:spring-security-ldap"
     // use newest version of nimbus-jose-jwt to avoid security issues through outdated dependencies
-    implementation "com.nimbusds:nimbus-jose-jwt:10.10"
+    implementation "com.nimbusds:nimbus-jose-jwt:10.11.1"
 
     // Nullable annotations for improved static analysis
     implementation "org.jspecify:jspecify:1.0.1"
@@ -696,8 +743,6 @@ dependencies {
     implementation "de.tum.cit.aet:helios-status-spring-starter:${helios_status_version}"
 
     implementation "com.bucket4j:bucket4j_jdk17-core:${bucket4j_version}"
-    implementation "com.bucket4j:bucket4j_jdk17-hazelcast:${bucket4j_version}"
-    // Rate-limit bucket storage for the Redis provider; the Hazelcast module above covers the Hazelcast provider.
     implementation "com.bucket4j:bucket4j_jdk17-redisson:${bucket4j_version}"
 
     // Weaviate vector database client for semantic search
@@ -708,27 +753,20 @@ dependencies {
     // Token counting that bounds each global search embedding input (also used by Spring AI)
     implementation "com.knuddels:jtokkit:${jtokkit_version}"
     constraints {
-        implementation("com.google.code.gson:gson:2.14.0") {
-            because("Required by Weaviate client v6 for JSON serialization")
-        }
         // Security hardening for transitive-only dependencies. Artemis does not use these directly; each is
         // pulled in transitively, and the constraint forces a known-good version wherever it appears without
         // declaring a spurious direct dependency.
         implementation("com.google.guava:guava") {
-            version { strictly("33.7.2-jre") }
+            version { strictly("33.8.0-jre") }
             because("Force the newest guava across its many transitive users to avoid outdated-dependency CVEs")
         }
         checkstyle("com.google.guava:guava") {
-            version { strictly("33.7.2-jre") }
+            version { strictly("33.8.0-jre") }
             because("Checkstyle has a separate classpath; patch CVE-2026-102554 there as well")
         }
         implementation("org.apache.santuario:xmlsec") {
             version { strictly("4.0.4") }
             because("Pulled transitively by OpenSAML (SAML2); force the newest version to avoid CVEs")
-        }
-        implementation("org.apache.httpcomponents:httpclient") {
-            version { strictly("4.5.14") }
-            because("Only the Eureka client still needs the HttpClient 4 line (it asks for 4.5.3); keep it on the last 4.x release instead of a version with known CVEs")
         }
     }
 
@@ -757,11 +795,10 @@ dependencies {
     // required for database connections
     // REMOVE_IN_ARTEMIS_11 (MySQL): remove the driver once MySQL support is removed
     implementation "com.mysql:mysql-connector-j:${mysql_connector_version}"
-    implementation "org.postgresql:postgresql:42.7.14"
+    implementation "org.postgresql:postgresql:42.7.15"
 
-    // Required by JPlag
-    implementation "com.ibm.icu:icu4j-charset:79.1"
-    // Normalizes host names the way a browser does (UTS #46, not the older IDNA2003 of java.net.IDN), for the image host policy. Kept in step with icu4j-charset above.
+    // Charset detection for repository files and JPlag, and browser-compatible UTS #46 normalization for the image host policy.
+    // The runtime classpaths get this jar without its locale data: see gradle/icu4j.gradle before using another ICU4J API.
     implementation "com.ibm.icu:icu4j:79.1"
     // Required by exam session service
     implementation "com.github.seancfoley:ipaddress:5.6.2"
@@ -769,9 +806,9 @@ dependencies {
     // used for testing and Java Template Upgrade Service
     implementation "org.apache.pdfbox:pdfbox:3.0.8"
     implementation "org.apache.commons:commons-csv:1.14.1"
-    implementation "org.commonmark:commonmark:0.32.0"
-    implementation "org.commonmark:commonmark-ext-gfm-tables:0.32.0"
-    implementation "org.commonmark:commonmark-ext-gfm-strikethrough:0.32.0"
+    implementation "org.commonmark:commonmark:0.33.0"
+    implementation "org.commonmark:commonmark-ext-gfm-tables:0.33.0"
+    implementation "org.commonmark:commonmark-ext-gfm-strikethrough:0.33.0"
 
     implementation "commons-fileupload:commons-fileupload:1.6.0"
 
@@ -800,16 +837,16 @@ dependencies {
     annotationProcessor "org.glassfish.jaxb:jaxb-runtime:${jaxb_runtime_version}"
     annotationProcessor "org.springframework.boot:spring-boot-configuration-processor:${spring_boot_version}"
 
-    implementation "org.mnode.ical4j:ical4j:4.4.0"
+    implementation "org.mnode.ical4j:ical4j:4.5.1"
 
 
     // ---- CHECKSTYLE DEPENDENCIES ----
 
     // use newest version of plexus to avoid security issues through outdated dependencies
     checkstyle "org.codehaus.plexus:plexus-container-default:2.1.1"
-    checkstyle "org.codehaus.plexus:plexus-classworlds:2.12.1"
+    checkstyle "org.codehaus.plexus:plexus-classworlds:2.12.3"
     // Override plexus-utils to fix Zip Slip vulnerability (GHSA-6fmv-xxpf-w3cw)
-    checkstyle "org.codehaus.plexus:plexus-utils:4.2.0"
+    checkstyle "org.codehaus.plexus:plexus-utils:4.3.0"
     checkstyle "com.puppycrawl.tools:checkstyle:${checkstyle_version}"
 
 
@@ -831,29 +868,20 @@ dependencies {
     }
     testImplementation "org.mockito:mockito-junit-jupiter:${mockito_version}"
 
-    testImplementation "io.github.classgraph:classgraph:6.0.2"
-    testImplementation "org.awaitility:awaitility:4.3.0"
+    testImplementation "io.github.classgraph:classgraph:6.0.3"
+    testImplementation "org.awaitility:awaitility:4.4.1"
     testImplementation "org.apache.maven.shared:maven-invoker:3.3.0"
-    testImplementation "org.gradle:gradle-tooling-api:9.9.2"
-    testImplementation "org.apache.maven.surefire:surefire-report-parser:3.6.1"
+    testImplementation "org.gradle:gradle-tooling-api:9.9.4"
+    testImplementation "org.apache.maven.surefire:surefire-report-parser:3.7.0"
     testImplementation "io.zonky.test:embedded-database-spring-test:2.8.0"
     testImplementation "com.redis:testcontainers-redis:${testcontainers_redis_version}"
     testImplementation "org.testcontainers:testcontainers-weaviate:${testcontainers_version}"
-    testImplementation "com.icegreen:greenmail-junit5:2.1.15"
+    testImplementation "com.icegreen:greenmail-junit5:2.1.18"
     testImplementation "com.tngtech.archunit:archunit:1.5.1"
 
-    // H2 is only needed where Artemis runs without an external database: local development (bootRun), the tests, the OpenAPI
-    // generation and the bean instantiation check, which starts a plain bootJar against an in-memory H2. The production
-    // artifact (-Pprod, the WAR and the Docker image) always uses MySQL or PostgreSQL and no longer ships the 2.7 MB driver.
-    if (project.hasProperty("prod")) {
-        testRuntimeOnly "com.h2database:h2:2.5.252"
-    } else {
-        runtimeOnly "com.h2database:h2:2.5.252"
-    }
-
     // Lightweight JSON library needed for the internals of the MockRestServiceServer
-    testImplementation "org.json:json:20260814"
-    structuralOracleGrader("de.tum.cit.ase:ares:2.2.1") {
+    testImplementation "org.json:json:20261213"
+    structuralOracleGrader("de.tum.cit.ase:ares:2.2.2") {
         transitive = false
     }
 
@@ -878,11 +906,30 @@ tasks.withType(Test).configureEach {
         systemProperty "artemis.test.structuralOracleGraderJar", configurations.structuralOracleGrader.singleFile.absolutePath
     }
 }
+
+// Precompute HQL metadata for production archives. Use -PqueryIndex for focused release-equivalence tests.
+// Hibernate still validates each rendered query during repository initialization.
+def queryGenerator = file("supporting_scripts/build/GenerateQueryIndex.java")
+def queryClasses = tasks.named("compileJava", JavaCompile).flatMap { it.destinationDirectory }
+def queryIndex = layout.buildDirectory.file("generated/query-index/static-queries.csv")
+def generateQueryIndex = tasks.register("generateQueryIndex", JavaExec) {
+    classpath = files(queryClasses) + configurations.runtimeClasspath
+    mainClass = queryGenerator.absolutePath
+    inputs.file(queryGenerator).withPathSensitivity(PathSensitivity.RELATIVE)
+    outputs.file(queryIndex)
+    args queryClasses.get().asFile, queryIndex.get().asFile
+}
+if (project.hasProperty("prod") || project.hasProperty("queryIndex")) {
+    tasks.named("processResources") {
+        from(generateQueryIndex) { into "META-INF/artemis" }
+    }
+    tasks.withType(Test).configureEach { systemProperty "artemis.test.queryIndex", "true" }
+}
+
 apply from: "gradle/openapi.gradle"
 
 dependencyManagement {
     imports {
-        mavenBom "org.springframework.cloud:spring-cloud-dependencies:${spring_cloud_version}"
         // BOM uses 3-part versions (e.g. 18.1.0); POSTGRES_VERSION from .env may be 2-part (e.g. 18.1)
         def pgVersion = findProperty('postgres_version') ?: '18.7'
         def bomVersion = pgVersion.count('.') < 2 ? "${pgVersion}.0" : pgVersion
@@ -919,7 +966,8 @@ configurations.matching { it.name != 'mockitoAgent' }.configureEach {
 // versions exist, on every resolution. A single range therefore makes the whole build depend on Maven Central being
 // reachable, even when every artifact it needs is already cached - which is how one transitive webjar dependency took
 // the server tests down on develop. Failing here points at the offending dependency instead.
-configurations.matching { it.name in ["compileClasspath", "runtimeClasspath", "testCompileClasspath", "testRuntimeClasspath"] }.configureEach {
+configurations.matching { it.name in ["compileClasspath", "runtimeClasspath", "testCompileClasspath", "testRuntimeClasspath",
+                                    "coreCompileClasspath", "coreRuntimeClasspath", "buildagentCompileClasspath", "buildagentRuntimeClasspath", "aiworkerCompileClasspath", "aiworkerRuntimeClasspath"] }.configureEach {
     resolutionStrategy.failOnDynamicVersions()
 }
 
@@ -967,7 +1015,13 @@ checkstyle {
 // Test sources get their own configuration rather than config/checkstyle/checkstyle.xml, which requires Javadoc on public methods and
 // would therefore demand a comment on every test method. config/checkstyle/checkstyle-test.xml carries only the rules that apply to
 // test code; see the note at the top of that file.
+checkstyleMain {
+    source fileTree('src/core/java'), fileTree('src/buildagent/java'), fileTree('src/aiworker/java')
+}
 checkstyleTest {
+    source fileTree('src/aiworkerTest/java'), fileTree('src/buildagentTest/java')
+}
+tasks.withType(Checkstyle).matching { it.name.endsWith('Test') }.configureEach {
     configFile = file("config/checkstyle/checkstyle-test.xml")
 }
 
@@ -999,7 +1053,6 @@ tasks.named("dependencyUpdates").configure {
 // 1) Build production:                             ./gradlew -Pprod -Pwar clean bootWar
 // 2) Execute tests (PostgreSQL, Docker required):  ./gradlew test -x webapp
 // 2a) Execute tests with coverage report:          ./gradlew test jacocoTestReport -x webapp
-// 2b) Execute tests with H2 (no Docker needed):    ./gradlew test -x webapp -Dzonky.test.database.type=H2
 // REMOVE_IN_ARTEMIS_11 (MySQL): remove the testMysql task and this line
 // 2c) Execute tests with MySQL test container:     ./gradlew testMysql -x webapp  (requires Docker)
 // 2d) Run a single test:                           ./gradlew test --tests ExamIntegrationTest -x webapp or ./gradlew test --tests ExamIntegrationTest.testGetExamScore -x webapp

@@ -26,7 +26,10 @@ import { ComplaintService } from 'app/assessment/shared/services/complaint.servi
 import { MockRepositoryFileService } from 'test/helpers/mocks/service/mock-repository-file.service';
 
 import { CodeEditorTutorAssessmentContainerComponent } from 'app/programming/manage/assess/code-editor-tutor-assessment-container/code-editor-tutor-assessment-container.component';
+import { canLeaveCodeEditorTutorAssessmentContainer } from 'app/programming/manage/assess/code-editor-tutor-assessment-container/code-editor-tutor-assessment-container.guard';
 import { Result } from 'app/exercise/shared/entities/result/result.model';
+import { ResultComponent } from 'app/exercise/result/result.component';
+import { Visibility } from 'app/programming/shared/entities/programming-exercise-test-case.model';
 import { AssessmentType } from 'app/assessment/shared/entities/assessment-type.model';
 import { ProgrammingExerciseStudentParticipation } from 'app/exercise/shared/entities/participation/programming-exercise-student-participation.model';
 import { AssessmentLayoutComponent } from 'app/assessment/manage/assessment-layout/assessment-layout.component';
@@ -34,7 +37,7 @@ import { HttpErrorResponse, HttpResponse, provideHttpClient } from '@angular/com
 import { Course } from 'app/course/shared/entities/course.model';
 import { ProgrammingSubmissionService } from 'app/programming/shared/services/programming-submission.service';
 import { ComplaintResponse } from 'app/assessment/shared/entities/complaint-response.model';
-import { ActivatedRoute, ParamMap, Router, UrlTree, convertToParamMap, provideRouter } from '@angular/router';
+import { ActivatedRoute, ActivatedRouteSnapshot, ParamMap, Router, RouterStateSnapshot, UrlTree, convertToParamMap, provideRouter } from '@angular/router';
 import { ProgrammingExerciseService } from 'app/programming/manage/services/programming-exercise.service';
 import { CodeEditorRepositoryFileService } from 'app/programming/shared/code-editor/services/code-editor-repository.service';
 import { CodeEditorFileBrowserComponent } from 'app/programming/manage/code-editor/file-browser/code-editor-file-browser.component';
@@ -47,6 +50,8 @@ import { TreeViewItem } from 'app/programming/shared/code-editor/treeview/models
 import { AlertService } from 'app/foundation/service/alert.service';
 import { ASSESSMENT_NOT_POSSIBLE_EXAM_RUNNING } from 'app/assessment/shared/util/assessment-availability.util';
 import { ProfileService } from 'app/core/layouts/profiles/shared/profile.service';
+import { ProfileInfo } from 'app/core/layouts/profiles/profile-info.model';
+import { MODULE_FEATURE_ATHENA } from 'app/app.constants';
 import { MockAthenaService } from 'test/helpers/mocks/service/mock-athena.service';
 import { AthenaService } from 'app/assessment/shared/services/athena.service';
 import { MockResizeObserver } from 'test/helpers/mocks/service/mock-resize-observer';
@@ -60,6 +65,9 @@ import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { MockRouter } from 'test/helpers/mocks/mock-router';
 import { ComplaintDTO } from 'app/assessment/shared/entities/complaint-dto.model';
 import { FeedbackSuggestionsBannerComponent } from 'app/assessment/manage/feedback-suggestions-banner/feedback-suggestions-banner.component';
+import { AiExperienceOptInService } from 'app/logos/ai-experience-opt-in.service';
+import { LLMSelectionDecision } from 'app/account/user/shared/dto/updateLLMSelectionDecision.dto';
+import { cloneWith } from 'app/foundation/util/deep-clone.util';
 
 /**
  * Typed view onto the component's private members and methods the spec needs to reach,
@@ -255,10 +263,150 @@ describe('CodeEditorTutorAssessmentContainerComponent', () => {
         // Mock the ResizeObserver, which is not available in the test environment. Assign the mock class directly:
         // a vi.fn().mockImplementation returning a new instance is not usable as a constructor under vitest.
         global.ResizeObserver = MockResizeObserver as unknown as typeof ResizeObserver;
+        // Athena active by default; the "module inactive" case is covered explicitly below.
+        vi.spyOn(TestBed.inject(ProfileService), 'getProfileInfo').mockReturnValue({ activeModuleFeatures: [MODULE_FEATURE_ATHENA] } as ProfileInfo);
+        // AccountService is not mocked in this spec (individual methods are spied as needed), so without this,
+        // refreshAiExperience()'s real HTTP call would hang forever waiting for a response nothing ever flushes.
+        vi.spyOn(TestBed.inject(AiExperienceOptInService), 'refreshAiExperience').mockReturnValue(of(undefined));
     });
 
     afterEach(() => {
         vi.restoreAllMocks();
+    });
+
+    it.each([false, true])('reports the edits inline cards still debounce before it saves or submits (%s)', async (submit) => {
+        const feedback = { id: 405, type: FeedbackType.MANUAL, reference: 'file:file1.java_line:1', detailText: 'Saved', credits: 0 } as Feedback;
+        result.feedbacks = [feedback];
+        comp.participation.set(participation);
+        comp.exercise.set(exercise);
+        comp.submission.set(submission);
+        comp.manualResult.set(result);
+        // A card that was still waiting for its debounce reports its last change on flush.
+        const flush = vi.fn(() => {
+            feedback.credits = 2;
+            comp.onUpdateFeedback([feedback]);
+            return true;
+        });
+        vi.spyOn(comp, 'codeEditorContainer').mockReturnValue({ flushInlineFeedback: flush } as unknown as CodeEditorContainerComponent);
+        const save = vi.spyOn(programmingAssessmentManualResultService, 'saveAssessment').mockReturnValue(new Subject<HttpResponse<Result>>());
+
+        if (submit) {
+            await comp.submit();
+        } else {
+            comp.save();
+        }
+
+        expect(flush).toHaveBeenCalledOnce();
+        expect(flush.mock.invocationCallOrder[0]).toBeLessThan(save.mock.invocationCallOrder[0]);
+        expect(save.mock.calls[0][1].feedbacks?.[0].credits).toBe(2);
+    });
+
+    it.each([false, true])('does not send an assessment that the edit a card reports on flush leaves invalid (%s)', async (submit) => {
+        // The header enabled Save and Submit, for example for Ctrl+S, before the card reported that the tutor cleared the points.
+        const feedback = { id: 406, type: FeedbackType.MANUAL, reference: 'file:file1.java_line:1', detailText: 'Comment', credits: 1 } as Feedback;
+        result.feedbacks = [feedback];
+        comp.participation.set(participation);
+        comp.exercise.set(exercise);
+        comp.submission.set(submission);
+        comp.manualResult.set(result);
+        comp.onUpdateFeedback([feedback]);
+        expect(comp.assessmentsAreValid()).toBe(true);
+        const flush = vi.fn(() => {
+            feedback.credits = undefined;
+            comp.onUpdateFeedback([feedback]);
+            return true;
+        });
+        vi.spyOn(comp, 'codeEditorContainer').mockReturnValue({ flushInlineFeedback: flush } as unknown as CodeEditorContainerComponent);
+        const save = vi.spyOn(programmingAssessmentManualResultService, 'saveAssessment').mockReturnValue(new Subject<HttpResponse<Result>>());
+        const errorSpy = vi.spyOn(TestBed.inject(AlertService), 'error');
+
+        if (submit) {
+            await comp.submit();
+        } else {
+            comp.save();
+        }
+
+        expect(save).not.toHaveBeenCalled();
+        expect(errorSpy).toHaveBeenCalledExactlyOnceWith('artemisApp.programmingAssessment.invalidAssessments');
+        expect(comp.saveBusy()).toBe(false);
+        expect(comp.submitBusy()).toBe(false);
+    });
+
+    it('still saves incomplete feedback with an assessment note, like the Save button', () => {
+        const feedback = { id: 407, type: FeedbackType.MANUAL, reference: 'file:file1.java_line:1', detailText: 'Comment', credits: 1 } as Feedback;
+        result.feedbacks = [feedback];
+        result.assessmentNote = { note: 'Check this again' };
+        comp.participation.set(participation);
+        comp.exercise.set(exercise);
+        comp.submission.set(submission);
+        comp.manualResult.set(result);
+        const flush = vi.fn(() => {
+            feedback.credits = undefined;
+            comp.onUpdateFeedback([feedback]);
+            return true;
+        });
+        vi.spyOn(comp, 'codeEditorContainer').mockReturnValue({ flushInlineFeedback: flush } as unknown as CodeEditorContainerComponent);
+        const save = vi.spyOn(programmingAssessmentManualResultService, 'saveAssessment').mockReturnValue(new Subject<HttpResponse<Result>>());
+
+        comp.save();
+
+        expect(comp.assessmentsAreValid()).toBe(false);
+        expect(save).toHaveBeenCalledOnce();
+    });
+
+    it('lets the tutor leave without a prompt when nothing changed', () => {
+        const confirmSpy = vi.spyOn(window, 'confirm');
+        comp.submission.set(submission);
+        const canLeave = () =>
+            TestBed.runInInjectionContext(() =>
+                canLeaveCodeEditorTutorAssessmentContainer(comp, {} as ActivatedRouteSnapshot, {} as RouterStateSnapshot, {} as RouterStateSnapshot),
+            );
+
+        expect(canLeave()).toBe(true);
+        comp.hasPendingChanges = true;
+        confirmSpy.mockReturnValue(false);
+        expect(canLeave()).toBe(false);
+        expect(confirmSpy).toHaveBeenCalledOnce();
+    });
+
+    it.each([false, true])('preserves live result references when a save or submit fails (%s)', async (submit) => {
+        const feedback = { id: 404, type: FeedbackType.MANUAL, reference: 'file:file1.java_line:1', detailText: 'Saved', result } as Feedback;
+        result.submission = submission;
+        result.feedbacks = [feedback];
+        submission.results = [result];
+        const liveResults = submission.results;
+        comp.participation.set(participation);
+        comp.exercise.set(exercise);
+        comp.submission.set(submission);
+        comp.manualResult.set(result);
+        comp.isAssessor.set(true);
+        const response = new Subject<HttpResponse<Result>>();
+        const save = vi.spyOn(programmingAssessmentManualResultService, 'saveAssessment').mockReturnValue(response);
+
+        if (submit) {
+            await comp.submit();
+        } else {
+            comp.save();
+        }
+
+        const request = save.mock.calls[0][1];
+        expect(request).not.toBe(result);
+        expect(request.submission).not.toBe(submission);
+        expect(request.submission?.results).toEqual([]);
+        expect(request.feedbacks?.[0]).not.toBe(feedback);
+        expect(request.feedbacks?.[0].result).toBeUndefined();
+        expect(comp.inlineFeedbackReadOnly()).toBe(true);
+        expect(submission.results).toBe(liveResults);
+        expect(feedback.result).toBe(result);
+
+        response.error(new HttpErrorResponse({ status: 500, error: { errorKey: 'saveFailed' } }));
+        await flushMicrotasks();
+
+        expect(comp.manualResult()).toBe(result);
+        expect(submission.results).toBe(liveResults);
+        expect(result.feedbacks).toEqual([feedback]);
+        expect(feedback.result).toBe(result);
+        expect(comp.inlineFeedbackReadOnly()).toBe(false);
     });
 
     it('should highlight lines that were changed', async () => {
@@ -662,6 +810,37 @@ describe('CodeEditorTutorAssessmentContainerComponent', () => {
         addFeedbackAndValidateScore(comp, 5, 100);
     });
 
+    it('previews all tutor-visible tests and updates the score when a grading instruction is applied', async () => {
+        result.testCaseCount = 1;
+        result.passedTestCaseCount = 0;
+        result.feedbacks = [
+            { type: FeedbackType.AUTOMATIC, testCase: { visibility: Visibility.Always }, positive: false, credits: 0 },
+            { type: FeedbackType.AUTOMATIC, testCase: { visibility: Visibility.AfterDueDate }, positive: true, credits: 1 },
+            { type: FeedbackType.AUTOMATIC, testCase: { testName: 'zero-point pass' }, positive: true, credits: 0 },
+            { type: FeedbackType.AUTOMATIC, testCase: { testName: 'partial credit' }, positive: false, credits: 0.5 },
+            { type: FeedbackType.AUTOMATIC, text: 'legacyTest', positive: true, credits: 0 },
+            { type: FeedbackType.AUTOMATIC, text: 'SubPolFeedbackIdentifier:No penalty', credits: 0 },
+            { type: FeedbackType.AUTOMATIC, text: 'SCAFeedbackIdentifier:Style', detailText: '{"rule":"Indentation","message":"Check indentation"}', credits: 0 },
+            { type: FeedbackType.AUTOMATIC, text: 'FeedbackSuggestion:Reviewer note', credits: 0 },
+            { type: FeedbackType.AUTOMATIC, text: 'NonGradedFeedbackSuggestion:File detail', credits: 0 },
+        ];
+        exercise.type = ExerciseType.PROGRAMMING;
+        fixture.detectChanges();
+        await flushMicrotasks();
+        fixture.detectChanges();
+
+        const badge: ResultComponent = debugElement.query(By.directive(ResultComponent)).componentInstance;
+        expect(badge.result()).toMatchObject({ score: 1.5, testCaseCount: 5, passedTestCaseCount: 3 });
+
+        const firstPreview = badge.result();
+        const instruction = { id: 1, credits: 2, gradingScale: 'Good', instructionDescription: 'Clear structure', feedback: 'Well structured' };
+        comp.validateUpdatedFeedback([{ type: FeedbackType.MANUAL_UNREFERENCED, gradingInstruction: instruction, credits: 2 }]);
+        fixture.detectChanges();
+        expect(badge.result()).not.toBe(firstPreview);
+        expect(badge.result()).toMatchObject({ score: expect.closeTo(3.5), testCaseCount: 5, passedTestCaseCount: 3 });
+        expect(result.testCaseCount).toBe(1);
+    });
+
     it('should calculate score for result of submission', async () => {
         // When score is undefined
         result.score = undefined;
@@ -765,12 +944,22 @@ describe('CodeEditorTutorAssessmentContainerComponent', () => {
     it('should show a message if no more unassessed submissions are present', () => {
         comp.exercise.set(exercise);
         comp.ngOnInit();
+        comp.isAssessor.set(true);
+        comp.manualResult.set({ id: 1 } as Result);
+        comp.automaticFeedback.set([{ text: 'automatic' }]);
+        comp.hasAcceptedFeedbackSuggestions.set(true);
 
         getProgrammingSubmissionForExerciseWithoutAssessmentStub.mockReturnValue(of(undefined));
         comp.nextSubmission();
 
         expect(getProgrammingSubmissionForExerciseWithoutAssessmentStub).toHaveBeenCalledOnce();
         expect(comp.submission()).toBeUndefined();
+        // Regression: stale assessor/result/feedback state from the previous submission must not keep the opt-in
+        // banner alive, and loadFeedbackSuggestions() must no longer be callable with an undefined submission.
+        expect(comp.isAssessor()).toBe(false);
+        expect(comp.manualResult()).toBeUndefined();
+        expect(comp.automaticFeedback()).toEqual([]);
+        expect(comp.hasAcceptedFeedbackSuggestions()).toBe(false);
     });
 
     it.each([undefined, 'genericErrorKey', 'complaintLock'])('should update assessment after complaint, errorKeyFromServer=%s', async (errorKeyFromServer: string | undefined) => {
@@ -878,6 +1067,29 @@ describe('CodeEditorTutorAssessmentContainerComponent', () => {
         expect(sentFeedbacks.some((feedback) => feedback.detailText === 'STALE')).toBe(false);
     });
 
+    it('reports the edits inline cards still debounce before it updates the assessment after a complaint', async () => {
+        comp.ngOnInit();
+        await flushMicrotasks();
+        const feedback = { detailText: 'Before', credits: 1, reference: 'file:1', type: FeedbackType.MANUAL } as Feedback;
+        comp.referencedFeedback.set([feedback]);
+        const validateSpy = vi.spyOn(comp, 'validateFeedback').mockImplementation(() => comp.assessmentsAreValid.set(true));
+        // A card that was still waiting for its debounce reports its last change on flush.
+        const flush = vi.fn(() => {
+            feedback.detailText = 'After';
+            comp.onUpdateFeedback([feedback]);
+            return true;
+        });
+        vi.spyOn(comp, 'codeEditorContainer').mockReturnValue({ flushInlineFeedback: flush } as unknown as CodeEditorContainerComponent);
+
+        comp.onUpdateAssessmentAfterComplaint({ complaintResponse: new ComplaintResponse(), onSuccess: () => {}, onError: () => {} });
+
+        expect(flush).toHaveBeenCalledOnce();
+        expect(flush.mock.invocationCallOrder[0]).toBeLessThan(validateSpy.mock.invocationCallOrder.at(-1)!);
+        expect(updateAfterComplaintStub).toHaveBeenCalledOnce();
+        const sentFeedbacks: Feedback[] = updateAfterComplaintStub.mock.calls[0][0] as Feedback[];
+        expect(sentFeedbacks.map((sent) => sent.detailText)).toContain('After');
+    });
+
     it('should validate assessments after submission is received during component init', async () => {
         // make assessment valid
         submission.results![0].feedbacks = [
@@ -890,6 +1102,140 @@ describe('CodeEditorTutorAssessmentContainerComponent', () => {
 
         await internals(comp).onSubmissionReceived('123', submission);
         expect(comp.assessmentsAreValid()).toBe(true);
+    });
+
+    describe('automatic feedback suggestion loading on submission received', () => {
+        const buildNewAssessmentSubmission = (): ProgrammingSubmission => {
+            const guardExercise = { id: 55, maxPoints: 100, course: { athenaGradingFeedbackEnabled: true } } as unknown as ProgrammingExercise;
+            const guardParticipation = new ProgrammingExerciseStudentParticipation();
+            guardParticipation.exercise = guardExercise;
+            guardParticipation.id = 555;
+            const guardSubmission = new ProgrammingSubmission();
+            guardSubmission.id = 557;
+            const guardResult: Result = { id: 556, feedbacks: [], submission: guardSubmission } as Result;
+            guardSubmission.results = [guardResult];
+            guardSubmission.latestResult = guardResult;
+            guardSubmission.participation = guardParticipation;
+            guardParticipation.submissions = [guardSubmission];
+            return guardSubmission;
+        };
+
+        it('should not automatically fetch feedback suggestions when the assessor has not accepted AI usage', async () => {
+            vi.spyOn(TestBed.inject(AiExperienceOptInService), 'hasAcceptedAiUsage').mockReturnValue(false);
+            const suggestionsSpy = vi.spyOn(comp['athenaService'], 'getProgrammingFeedbackSuggestions');
+
+            await internals(comp).onSubmissionReceived('557', buildNewAssessmentSubmission());
+
+            expect(suggestionsSpy).not.toHaveBeenCalled();
+        });
+
+        it('should automatically fetch feedback suggestions once Athena is active and the assessor has accepted AI usage', async () => {
+            vi.spyOn(TestBed.inject(AiExperienceOptInService), 'hasAcceptedAiUsage').mockReturnValue(true);
+            const suggestionsSpy = vi.spyOn(comp['athenaService'], 'getProgrammingFeedbackSuggestions').mockReturnValue(of([]));
+
+            await internals(comp).onSubmissionReceived('557', buildNewAssessmentSubmission());
+
+            expect(suggestionsSpy).toHaveBeenCalled();
+        });
+
+        it('clears accepted-suggestions and loading state when the next submission does not start a new load', async () => {
+            vi.spyOn(TestBed.inject(AiExperienceOptInService), 'hasAcceptedAiUsage').mockReturnValue(true);
+            vi.spyOn(comp['athenaService'], 'getProgrammingFeedbackSuggestions').mockReturnValue(of([{ id: 1, detailText: 'stale' } as Feedback]));
+
+            await internals(comp).onSubmissionReceived('557', buildNewAssessmentSubmission());
+            expect(comp.hasAcceptedFeedbackSuggestions()).toBe(true);
+
+            const nextSubmission = buildNewAssessmentSubmission();
+            (nextSubmission.participation!.exercise as ProgrammingExercise).course = { athenaGradingFeedbackEnabled: false } as Course;
+            await internals(comp).onSubmissionReceived('557', nextSubmission);
+
+            expect(comp.hasAcceptedFeedbackSuggestions()).toBe(false);
+            expect(comp.loadingFeedbackSuggestions()).toBe(false);
+        });
+
+        it('discards an in-flight request and clears the loading state when the next submission does not start a new load', async () => {
+            vi.spyOn(TestBed.inject(AiExperienceOptInService), 'hasAcceptedAiUsage').mockReturnValue(true);
+            const pendingResponse = new Subject<Feedback[]>();
+            const suggestionsSpy = vi.spyOn(comp['athenaService'], 'getProgrammingFeedbackSuggestions').mockReturnValue(pendingResponse.asObservable());
+
+            const firstLoad = internals(comp).onSubmissionReceived('557', buildNewAssessmentSubmission());
+            await Promise.resolve();
+            expect(comp.loadingFeedbackSuggestions()).toBe(true);
+
+            // A different id, so the still-pending request above is recognisable as stale once it resolves.
+            const nextSubmission = buildNewAssessmentSubmission();
+            nextSubmission.id = 558;
+            (nextSubmission.participation!.exercise as ProgrammingExercise).course = { athenaGradingFeedbackEnabled: false } as Course;
+            await internals(comp).onSubmissionReceived('558', nextSubmission);
+
+            expect(comp.loadingFeedbackSuggestions()).toBe(false);
+            expect(comp.hasAcceptedFeedbackSuggestions()).toBe(false);
+
+            pendingResponse.next([{ id: 1, detailText: 'stale' } as Feedback]);
+            pendingResponse.complete();
+            await firstLoad;
+
+            expect(suggestionsSpy).toHaveBeenCalledOnce();
+            expect(comp.hasAcceptedFeedbackSuggestions()).toBe(false);
+            expect(comp.loadingFeedbackSuggestions()).toBe(false);
+        });
+
+        it('should re-check the AI Experience choice before auto-fetching, so a No AI choice made in another tab is honored', async () => {
+            // Regression test: the assessor accepted AI usage earlier, but switched to No AI in another tab since;
+            // this tab's cached AiExperienceOptInService state is still stale until refreshed.
+            const refreshSpy = vi.spyOn(TestBed.inject(AiExperienceOptInService), 'refreshAiExperience').mockImplementation(() => {
+                vi.spyOn(TestBed.inject(AiExperienceOptInService), 'hasAcceptedAiUsage').mockReturnValue(false);
+                return of(LLMSelectionDecision.NO_AI);
+            });
+            const suggestionsSpy = vi.spyOn(comp['athenaService'], 'getProgrammingFeedbackSuggestions');
+
+            await internals(comp).onSubmissionReceived('557', buildNewAssessmentSubmission());
+
+            expect(refreshSpy).toHaveBeenCalled();
+            expect(suggestionsSpy).not.toHaveBeenCalled();
+        });
+
+        it('should not fetch suggestions for a later submission loaded into the reused component while the AI Experience refresh is pending', async () => {
+            // Regression test: "Assess next" reuses this component. The pending refresh continuation of the first
+            // submission must not fetch on behalf of the second, which ran (and here failed) its own eligibility check.
+            vi.spyOn(TestBed.inject(AiExperienceOptInService), 'hasAcceptedAiUsage').mockReturnValue(true);
+            const pendingRefresh = new Subject<LLMSelectionDecision | undefined>();
+            vi.spyOn(TestBed.inject(AiExperienceOptInService), 'refreshAiExperience').mockReturnValue(pendingRefresh.asObservable());
+            const suggestionsSpy = vi.spyOn(comp['athenaService'], 'getProgrammingFeedbackSuggestions').mockReturnValue(of([]));
+
+            const firstLoad = internals(comp).onSubmissionReceived('557', buildNewAssessmentSubmission());
+            await Promise.resolve();
+
+            const nextSubmission = buildNewAssessmentSubmission();
+            nextSubmission.id = 558;
+            (nextSubmission.participation!.exercise as ProgrammingExercise).course = { athenaGradingFeedbackEnabled: false } as Course;
+            await internals(comp).onSubmissionReceived('558', nextSubmission);
+
+            pendingRefresh.next(LLMSelectionDecision.CLOUD_AI);
+            pendingRefresh.complete();
+            await firstLoad;
+
+            expect(suggestionsSpy).not.toHaveBeenCalled();
+            expect(comp.loadingFeedbackSuggestions()).toBe(false);
+        });
+
+        it('should refresh the AI Experience choice and skip the generic alert when the server rejects a stale-accepted suggestion request', async () => {
+            // Regression test: the server rejects the request with errorKey "llmSelectionRequired" when the assessor's
+            // AI Experience turns out (on the server, freshly) to be No AI, even though this tab thought it was enabled.
+            vi.spyOn(TestBed.inject(AiExperienceOptInService), 'hasAcceptedAiUsage').mockReturnValue(true);
+            const refreshSpy = vi.spyOn(TestBed.inject(AiExperienceOptInService), 'refreshAiExperience').mockReturnValue(of(LLMSelectionDecision.NO_AI));
+            vi.spyOn(comp['athenaService'], 'getProgrammingFeedbackSuggestions').mockReturnValue(
+                throwError(() => ({ error: { errorKey: 'llmSelectionRequired' } }) as HttpErrorResponse),
+            );
+            const errorSpy = vi.spyOn(TestBed.inject(AlertService), 'error');
+
+            await internals(comp).onSubmissionReceived('557', buildNewAssessmentSubmission());
+
+            expect(refreshSpy).toHaveBeenCalled();
+            expect(errorSpy).not.toHaveBeenCalled();
+            expect(comp.hasAcceptedFeedbackSuggestions()).toBe(false);
+            expect(comp.loadingFeedbackSuggestions()).toBe(false);
+        });
     });
 
     it('should keep the exam route and query parameters when replacing new with the loaded submission id', async () => {
@@ -1113,13 +1459,92 @@ describe('CodeEditorTutorAssessmentContainerComponent', () => {
     });
 
     it('should return true for isFeedbackSuggestionsEnabled when athenaGradingFeedbackEnabled is set on course', () => {
-        comp.exercise.set(Object.assign({}, exercise, { course: { athenaGradingFeedbackEnabled: true } }) as unknown as ProgrammingExercise);
+        comp.exercise.set(cloneWith(exercise, { course: { athenaGradingFeedbackEnabled: true } }) as unknown as ProgrammingExercise);
         expect(comp.isFeedbackSuggestionsEnabled()).toBe(true);
     });
 
     it('should return false for isFeedbackSuggestionsEnabled when athenaGradingFeedbackEnabled is absent', () => {
-        comp.exercise.set(Object.assign({}, exercise, { course: { athenaGradingFeedbackEnabled: false } }) as unknown as ProgrammingExercise);
+        comp.exercise.set(cloneWith(exercise, { course: { athenaGradingFeedbackEnabled: false } }) as unknown as ProgrammingExercise);
         expect(comp.isFeedbackSuggestionsEnabled()).toBe(false);
+    });
+
+    it('should return false for isFeedbackSuggestionsEnabled when the Athena module is inactive, even if the course flag is set', () => {
+        vi.spyOn(TestBed.inject(ProfileService), 'getProfileInfo').mockReturnValue({ activeModuleFeatures: [] } as unknown as ProfileInfo);
+        comp.exercise.set(cloneWith(exercise, { course: { athenaGradingFeedbackEnabled: true } }) as unknown as ProgrammingExercise);
+        expect(comp.isFeedbackSuggestionsEnabled()).toBe(false);
+    });
+
+    describe('assessor AI Experience opt-in hint', () => {
+        let aiExperienceOptInService: AiExperienceOptInService;
+
+        beforeEach(() => {
+            aiExperienceOptInService = TestBed.inject(AiExperienceOptInService);
+            comp.exercise.set(cloneWith(exercise, { course: { athenaGradingFeedbackEnabled: true } }) as unknown as ProgrammingExercise);
+        });
+
+        it('should require opt-in when the assessor has not accepted AI usage', () => {
+            vi.spyOn(aiExperienceOptInService, 'hasAcceptedAiUsage').mockReturnValue(false);
+            expect(comp.requiresAiExperienceOptIn()).toBe(true);
+        });
+
+        it('should not require opt-in when the assessor has accepted AI usage', () => {
+            vi.spyOn(aiExperienceOptInService, 'hasAcceptedAiUsage').mockReturnValue(true);
+            expect(comp.requiresAiExperienceOptIn()).toBe(false);
+        });
+
+        it('should fetch feedback suggestions once the assessor opts in via the hint', () => {
+            const suggestionsSpy = vi.spyOn(comp['athenaService'], 'getProgrammingFeedbackSuggestions').mockReturnValue(of([]));
+            vi.spyOn(aiExperienceOptInService, 'promptForAiUsage').mockImplementation((onAccepted) => onAccepted());
+            comp.submission.set({ id: 42 } as ProgrammingSubmission);
+
+            comp.onOptInToAiFeedbackSuggestions();
+
+            expect(aiExperienceOptInService.promptForAiUsage).toHaveBeenCalled();
+            expect(suggestionsSpy).toHaveBeenCalled();
+        });
+
+        it('should enable submitting once the suggestions loaded via the hint make the empty assessment valid', async () => {
+            const suggestion = { type: FeedbackType.MANUAL, reference: 'file:src/Main.java_line:3', credits: 2, text: 'Suggested feedback' } as Feedback;
+            vi.spyOn(comp['athenaService'], 'getProgrammingFeedbackSuggestions').mockReturnValue(of([suggestion]));
+            vi.spyOn(aiExperienceOptInService, 'promptForAiUsage').mockImplementation((onAccepted) => onAccepted());
+            comp.submission.set({ id: 42 } as ProgrammingSubmission);
+            comp.manualResult.set({ id: 7, feedbacks: [] } as Result);
+            comp.validateFeedback();
+            expect(comp.assessmentsAreValid()).toBe(false);
+
+            const loadSpy = vi.spyOn(internals(comp), 'loadFeedbackSuggestions');
+
+            comp.onOptInToAiFeedbackSuggestions();
+            // Await the load directly: waiting for a macrotask would let the pending initial change detection reset the result.
+            await loadSpy.mock.results[0].value;
+
+            expect(comp.referencedFeedback()).toEqual([suggestion]);
+            expect(comp.assessmentsAreValid()).toBe(true);
+        });
+
+        it('should not fetch feedback suggestions for another submission loaded while the opt-in prompt was open', () => {
+            const suggestionsSpy = vi.spyOn(comp['athenaService'], 'getProgrammingFeedbackSuggestions').mockReturnValue(of([]));
+            let onAccepted: () => void = () => {};
+            vi.spyOn(aiExperienceOptInService, 'promptForAiUsage').mockImplementation((callback) => (onAccepted = callback));
+            comp.submission.set({ id: 42 } as ProgrammingSubmission);
+
+            comp.onOptInToAiFeedbackSuggestions();
+            comp.submission.set({ id: 43 } as ProgrammingSubmission);
+            onAccepted();
+
+            expect(suggestionsSpy).not.toHaveBeenCalled();
+        });
+
+        it('should not fetch feedback suggestions once the assessor has already added feedback', () => {
+            const suggestionsSpy = vi.spyOn(comp['athenaService'], 'getProgrammingFeedbackSuggestions').mockReturnValue(of([]));
+            vi.spyOn(aiExperienceOptInService, 'promptForAiUsage').mockImplementation((onAccepted) => onAccepted());
+            comp.submission.set({ id: 42 } as ProgrammingSubmission);
+            comp.unreferencedFeedback.set([{ type: FeedbackType.MANUAL_UNREFERENCED, credits: 1, detailText: 'manual' } as Feedback]);
+
+            comp.onOptInToAiFeedbackSuggestions();
+
+            expect(suggestionsSpy).not.toHaveBeenCalled();
+        });
     });
 
     it('should set loadingFeedbackSuggestions to true while fetching and false after', async () => {

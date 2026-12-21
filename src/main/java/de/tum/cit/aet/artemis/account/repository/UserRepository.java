@@ -44,6 +44,7 @@ import org.springframework.util.StringUtils;
 import de.tum.cit.aet.artemis.account.domain.Organization;
 import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.account.domain.User_;
+import de.tum.cit.aet.artemis.assessment.dto.UserNameAndLoginDTO;
 import de.tum.cit.aet.artemis.communication.domain.ConversationNotificationRecipientSummary;
 import de.tum.cit.aet.artemis.core.domain.CourseRole;
 import de.tum.cit.aet.artemis.core.domain.DomainObject;
@@ -53,6 +54,7 @@ import de.tum.cit.aet.artemis.core.dto.SortingOrder;
 import de.tum.cit.aet.artemis.core.dto.UserDTO;
 import de.tum.cit.aet.artemis.core.dto.UserRoleDTO;
 import de.tum.cit.aet.artemis.core.dto.pageablesearch.UserPageableSearchDTO;
+import de.tum.cit.aet.artemis.core.exception.BadRequestAlertException;
 import de.tum.cit.aet.artemis.core.exception.EntityNotFoundException;
 import de.tum.cit.aet.artemis.core.repository.base.ArtemisJpaRepository;
 import de.tum.cit.aet.artemis.core.security.Role;
@@ -75,7 +77,12 @@ import de.tum.cit.aet.artemis.exercise.dto.StudentDTO;
 @Repository
 public interface UserRepository extends ArtemisJpaRepository<User, Long>, JpaSpecificationExecutor<User> {
 
-    @Query("SELECT DISTINCT user FROM User user LEFT JOIN FETCH user.authorities WHERE user.id = :userId")
+    @Query("""
+            SELECT DISTINCT user
+            FROM User user
+                LEFT JOIN FETCH user.authorities
+            WHERE user.id = :userId
+            """)
     Optional<User> findByIdForDeletion(@Param("userId") long userId);
 
     /**
@@ -87,12 +94,19 @@ public interface UserRepository extends ArtemisJpaRepository<User, Long>, JpaSpe
      */
     @Transactional // ok because of modifying query
     @Modifying(clearAutomatically = true, flushAutomatically = true)
-    @Query("UPDATE User user SET user.activated = FALSE WHERE user.id = :userId")
+    @Query("""
+            UPDATE User user
+            SET user.activated = FALSE
+            WHERE user.id = :userId
+            """)
     int deactivateForDeletion(@Param("userId") long userId);
 
     @Transactional // ok because of delete
     @Modifying(clearAutomatically = true, flushAutomatically = true)
-    @Query(value = "DELETE FROM jhi_user WHERE id = :userId", nativeQuery = true)
+    @Query(value = """
+            DELETE FROM jhi_user
+            WHERE id = :userId
+            """, nativeQuery = true)
     int deleteUserRow(@Param("userId") long userId);
 
     /**
@@ -101,7 +115,11 @@ public interface UserRepository extends ArtemisJpaRepository<User, Long>, JpaSpe
      *
      * @return the ids of the tombstones
      */
-    @Query("SELECT user.id FROM User user WHERE user.deleted = TRUE")
+    @Query("""
+            SELECT user.id
+            FROM User user
+            WHERE user.deleted = TRUE
+            """)
     List<Long> findLegacyDeletedUserIds();
 
     String FILTER_INTERNAL = "INTERNAL";
@@ -115,6 +133,12 @@ public interface UserRepository extends ArtemisJpaRepository<User, Long>, JpaSpe
     String FILTER_WITH_REG_NO = "WITH_REG_NO";
 
     String FILTER_WITHOUT_REG_NO = "WITHOUT_REG_NO";
+
+    /**
+     * The user attributes the administration user list can be sorted by, i.e. the sortable columns of the user table.
+     */
+    Set<String> SORTABLE_USER_COLUMNS = Set.of("id", "login", "email", "registrationNumber", "firstName", "lastName", "langKey", "internal", "activated", "createdDate",
+            "lastModifiedBy", "lastModifiedDate");
 
     Optional<User> findOneByEmailIgnoreCase(String email);
 
@@ -211,7 +235,8 @@ public interface UserRepository extends ArtemisJpaRepository<User, Long>, JpaSpe
     Optional<User> findOneWithCourseRolesAndAuthoritiesAndOrganizationsByLogin(String login);
 
     @Query("""
-            SELECT u FROM User u
+            SELECT u
+            FROM User u
                 JOIN u.courseRoles ucr
             WHERE u.login = :login
                 AND u.deleted = FALSE
@@ -265,7 +290,7 @@ public interface UserRepository extends ArtemisJpaRepository<User, Long>, JpaSpe
     @Query("""
             SELECT user
             FROM User user
-            JOIN user.organizations organization
+                JOIN user.organizations organization
             WHERE organization.id = :organizationId
             """)
     Set<User> findAllByOrganizationId(@Param("organizationId") Long organizationId);
@@ -347,7 +372,7 @@ public interface UserRepository extends ArtemisJpaRepository<User, Long>, JpaSpe
             )
             FROM User user
                 JOIN user.courseRoles staffRole ON staffRole.course.id = :courseId
-                    AND staffRole.role IN (de.tum.cit.aet.artemis.core.domain.CourseRole.TEACHING_ASSISTANT,
+                AND staffRole.role IN (de.tum.cit.aet.artemis.core.domain.CourseRole.TEACHING_ASSISTANT,
                         de.tum.cit.aet.artemis.core.domain.CourseRole.EDITOR,
                         de.tum.cit.aet.artemis.core.domain.CourseRole.INSTRUCTOR)
                 LEFT JOIN ConversationParticipant cp ON cp.user = user AND cp.conversation.id = :conversationId
@@ -367,7 +392,7 @@ public interface UserRepository extends ArtemisJpaRepository<User, Long>, JpaSpe
     @Query("""
             SELECT DISTINCT user
             FROM User user
-            JOIN UserCourseRole ucr ON ucr.user.id = user.id
+                JOIN UserCourseRole ucr ON ucr.user.id = user.id
                 AND ucr.course.id = :courseId
                 AND ucr.role = :role
             WHERE user.deleted = FALSE
@@ -567,6 +592,53 @@ public interface UserRepository extends ArtemisJpaRepository<User, Long>, JpaSpe
                 AND user.deleted = FALSE
             """)
     List<User> findAllByCourseIdAndRoleAndLoginIn(@Param("courseId") long courseId, @Param("role") CourseRole role, @Param("logins") Set<String> logins);
+
+    /**
+     * Finds the non-deleted user with the given login if they have any of the given roles in the course.
+     *
+     * @param courseId the ID of the course
+     * @param roles    the course roles to filter by
+     * @param login    the login of the user
+     * @return the matching user, or empty if they have none of the roles in the course
+     */
+    @Query("""
+            SELECT DISTINCT user
+            FROM User user
+                JOIN user.courseRoles ucr
+            WHERE ucr.course.id = :courseId
+                AND ucr.role IN :roles
+                AND user.login = :login
+                AND user.deleted = FALSE
+            """)
+    Optional<User> findOneByCourseIdAndCourseRolesInAndLogin(@Param("courseId") long courseId, @Param("roles") Set<CourseRole> roles, @Param("login") String login);
+
+    /**
+     * Searches the non-deleted users with any of the given roles in the course by login or full name.
+     * Selects only the name and login so that no further personal data leaves the database.
+     *
+     * @param courseId      the ID of the course
+     * @param roles         the course roles to filter by
+     * @param searchPattern the prepared LIKE pattern
+     * @param pageable      limits the number of results
+     * @return the matching users ordered by name
+     */
+    @Query("""
+            SELECT new de.tum.cit.aet.artemis.assessment.dto.UserNameAndLoginDTO(user.login, user.firstName, user.lastName)
+            FROM User user
+            WHERE user.deleted = FALSE
+                AND EXISTS (
+                    SELECT 1
+                    FROM UserCourseRole ucr
+                    WHERE ucr.user.id = user.id AND ucr.course.id = :courseId AND ucr.role IN :roles
+                )
+                AND (
+                    LOWER(user.login) LIKE LOWER(:searchPattern) ESCAPE '\\'
+                    OR LOWER(TRIM(CONCAT(COALESCE(user.firstName, ''), ' ', COALESCE(user.lastName, '')))) LIKE LOWER(:searchPattern) ESCAPE '\\'
+                )
+            ORDER BY user.firstName, user.lastName, user.login
+            """)
+    List<UserNameAndLoginDTO> searchNameAndLoginByLoginOrNameInCourseWithRoles(@Param("courseId") long courseId, @Param("roles") Set<CourseRole> roles,
+            @Param("searchPattern") String searchPattern, Pageable pageable);
 
     /**
      * Finds all non-deleted users with one of the given roles in a course whose id is in the given set.
@@ -798,7 +870,12 @@ public interface UserRepository extends ArtemisJpaRepository<User, Long>, JpaSpe
      * @param logins the logins to look up
      * @return list of matching users with organizations initialized
      */
-    @Query("SELECT DISTINCT u FROM User u LEFT JOIN FETCH u.organizations WHERE u.deleted = FALSE AND u.login IN :logins")
+    @Query("""
+            SELECT DISTINCT u
+            FROM User u
+                LEFT JOIN FETCH u.organizations
+            WHERE u.deleted = FALSE AND u.login IN :logins
+            """)
     List<User> findAllByLoginsWithOrganizations(@Param("logins") Collection<String> logins);
 
     @Query("""
@@ -820,7 +897,7 @@ public interface UserRepository extends ArtemisJpaRepository<User, Long>, JpaSpe
     @Query("""
             SELECT COUNT(DISTINCT user)
             FROM User user
-            JOIN UserCourseRole ucr ON ucr.user.id = user.id AND ucr.course.id = :courseId
+                JOIN UserCourseRole ucr ON ucr.user.id = user.id AND ucr.course.id = :courseId
             WHERE user.deleted = FALSE
                 AND (
                     LOWER(user.login) LIKE CONCAT(LOWER(CAST(:loginOrName AS string)), '%')
@@ -868,7 +945,7 @@ public interface UserRepository extends ArtemisJpaRepository<User, Long>, JpaSpe
     @Query("""
             SELECT COUNT(DISTINCT user)
             FROM User user
-            JOIN UserCourseRole ucr ON ucr.user.id = user.id
+                JOIN UserCourseRole ucr ON ucr.user.id = user.id
                 AND ucr.course.id = :courseId
                 AND ucr.role IN :roles
             WHERE user.deleted = FALSE
@@ -940,7 +1017,7 @@ public interface UserRepository extends ArtemisJpaRepository<User, Long>, JpaSpe
     @Query("""
             SELECT COUNT(DISTINCT user)
             FROM User user
-            JOIN UserCourseRole ucr ON ucr.user.id = user.id
+                JOIN UserCourseRole ucr ON ucr.user.id = user.id
                 AND ucr.course.id = :courseId
                 AND ucr.role IN :roles
             WHERE user.deleted = FALSE
@@ -1211,11 +1288,18 @@ public interface UserRepository extends ArtemisJpaRepository<User, Long>, JpaSpe
      *
      * @param userSearch used to find users
      * @return all users
+     * @throws BadRequestAlertException if the page or page size is out of range or the sorted column is missing or not sortable
      */
     // Reviewed false positive (Sonar S7186): the page index, page size and sort are part of the search DTO, and the Pageable is built inside from them.
     default Page<UserDTO> getAllManagedUsers(UserPageableSearchDTO userSearch) { // NOSONAR
         // Prepare filter
         final var searchTerm = userSearch.getSearchTerm();
+        if (userSearch.getPage() < 0 || userSearch.getPageSize() < 1) {
+            throw new BadRequestAlertException("The page must not be negative and the page size must be at least 1", "userManagement", "invalidPage");
+        }
+        if (userSearch.getSortedColumn() == null || !SORTABLE_USER_COLUMNS.contains(userSearch.getSortedColumn())) {
+            throw new BadRequestAlertException("The sorted column of a user search is missing or not supported", "userManagement", "invalidSortedColumn");
+        }
         var sorting = Sort.by(userSearch.getSortedColumn());
         sorting = userSearch.getSortingOrder() == SortingOrder.ASCENDING ? sorting.ascending() : sorting.descending();
         final var sorted = PageRequest.of(userSearch.getPage(), userSearch.getPageSize(), sorting);

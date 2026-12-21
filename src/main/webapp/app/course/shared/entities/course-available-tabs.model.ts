@@ -18,4 +18,5 @@ export interface CourseAvailableTabs {
     learningPaths: boolean;
     communication: boolean;
     training: boolean;
+    smartQuizzes: boolean;
 }

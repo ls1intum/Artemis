@@ -2,7 +2,7 @@
 id: deimos
 title: Deimos Malicious Participation Analysis
 sidebar_label: Deimos Setup
-last_reviewed: 2026-11-20
+last_reviewed: 2026-12-20
 ---
 
 import {CalloutVariant} from "../../src/components/Callout/Callout.types";
@@ -12,8 +12,8 @@ Deimos is an instructor-facing tool that screens programming exercise participat
 against the CI infrastructure, such as code execution exploits, resource abuse, data exfiltration, sandbox escape, and
 shell injection. An instructor triggers a batch manually from the assessment dashboard (course scope) or a programming
 exercise detail page (exercise scope). Artemis reconstructs each selected participation's observed submission snapshot
-history, asks a dedicated LLM to classify it, and emails the initiator a summary with deep links to every flagged
-participation.
+history, asks a dedicated LLM to classify it, and emails the initiator a summary with IDs of flagged participations
+and links to the individual submissions and exercise scores.
 
 <Callout variant={CalloutVariant.warning}>
     Deimos sends student source code to the LLM endpoint you configure. There is deliberately no default endpoint.
@@ -61,7 +61,7 @@ appear collapsed into a single snapshot.
 ## Prerequisites
 
 - A running Artemis instance that loads the `core` profile.
-- Network access to an OpenAI-compatible chat completions endpoint that you are permitted to send student code to.
+- Network access to an OpenAI-compatible Responses endpoint that you are permitted to send student code to.
 - Programming exercises with student participations and submissions.
 
 ## Enable the Deimos module
@@ -90,16 +90,17 @@ artemis:
     batch:
       max-participations-per-run: 5000
       max-window-days: 31
+      page-size: 200
   llm:
     endpoints:
       selfhosted:
-        base-url: https://llm.example.com/api   # the SDK appends /chat/completions
+        base-url: https://llm.example.com/api   # Artemis appends /responses
         api-key: "${DEIMOS_LLM_API_KEY:}"        # leave empty for an endpoint without authentication
     presets:
       deimos:
         endpoint: selfhosted
         model: openai/gpt-oss-120b
-        api: chat-completions
+        api: responses
         temperature: 0
         timeout: 90s
 ```
@@ -114,9 +115,10 @@ artemis:
 | `artemis.deimos.payload.max-payload-bytes` | no | Hard bound on the submission history sent to the model for one participation, diff headers and omission notices included. The fixed instructions around it come on top. Defaults to `131072` (128 KiB). |
 | `artemis.deimos.payload.final-state-reserved-bytes` | no | Part of the payload held back for the final state. Must be smaller than `max-payload-bytes`. Defaults to `32768` (32 KiB). |
 | `artemis.deimos.batch.max-participations-per-run` | no | Largest number of participations one run may contain. Defaults to `5000`. |
+| `artemis.deimos.batch.page-size` | no | Number of participation IDs fetched per query. Defaults to `200`. Choose a positive integer below 2,147,483,647. |
 | `artemis.deimos.batch.max-window-days` | no | Longest analysis window an instructor may select, in days. Defaults to `31`. |
 
-Every byte limit must be at least `1024`, and both batch limits must be greater than `0`. If the module is enabled
+Every byte limit must be at least `1024`, and all three batch limits must be greater than `0`. If the module is enabled
 without a valid preset, or with any of these limits outside its bounds, Artemis refuses to start and reports which key
 is wrong. This is deliberate: a misconfigured endpoint would mean student code being sent somewhere you did not intend,
 and a misconfigured limit would let a payload or a run grow unbounded.
@@ -127,9 +129,8 @@ choice for an OpenAI-compatible endpoint without authentication. If the key is m
 participation, and the instructor's email reports the participations as *Analysis model rejected the API key (missing
 or wrong)*.
 
-Earlier releases configured Deimos under `artemis.deimos.llm` with a separate `completions-path`. The OpenAI SDK
-appends `/chat/completions` to the endpoint's `base-url`, so an endpoint that served `/api/chat/completions` now has
-the `base-url` `https://<host>/api`.
+Set the endpoint's `base-url` to the prefix before `/responses`. For an endpoint at
+`https://<host>/v1/responses`, use `https://<host>/v1`.
 
 ### Runtime feature toggle
 
@@ -240,7 +241,7 @@ from what they report to what you should check:
 | *Analysis model rate limit reached* | Endpoint concurrency limits against `max-pool-size`. This is usually an executor sizing problem, not a model problem. |
 | *Analysis model rejected the API key (missing or wrong)* | The `api-key` of the preset's endpoint. The endpoint answered `401` or `403`, so the key is missing, wrong, or not authorised for the configured model. The run stopped at the first such answer. |
 | *Analysis model returned an unusable answer* | The model itself. A model that will not emit a plain JSON object with `malicious` and `rationale` is the wrong model for this feature. |
-| *Analysis model could not be reached* | Endpoint address and network path. Also check that the endpoint `base-url` ends where the SDK can append `/chat/completions`. |
+| *Analysis model could not be reached* | Endpoint address and network path. Also check that the endpoint `base-url` ends where Artemis can append `/responses`. |
 | *Other failure* | Server log. The instructor's email carries the technical reason per participation. |
 
 Ask the instructor for the technical reason lines in the *Failure details* block; they carry the exception type and

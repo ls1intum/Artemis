@@ -20,16 +20,17 @@ import de.tum.cit.aet.artemis.core.repository.base.ArtemisJpaRepository;
 public interface CompetencyExerciseLinkRepository extends ArtemisJpaRepository<CompetencyExerciseLink, Long> {
 
     @Query("""
-                SELECT cel FROM CompetencyExerciseLink cel
+            SELECT cel
+            FROM CompetencyExerciseLink cel
                 LEFT JOIN FETCH cel.competency
-                WHERE cel.exercise.id = :exerciseId
+            WHERE cel.exercise.id = :exerciseId
             """)
     List<CompetencyExerciseLink> findByExerciseIdWithCompetency(@Param("exerciseId") long exerciseId);
 
     @Query("""
             SELECT cel
             FROM CompetencyExerciseLink cel
-            LEFT JOIN FETCH cel.competency
+                LEFT JOIN FETCH cel.competency
             WHERE cel.exercise.id IN :exerciseIds
             """)
     Set<CompetencyExerciseLink> findByExerciseIdInWithCompetency(@Param("exerciseIds") Set<Long> exerciseIds);

@@ -141,6 +141,24 @@ describe('ExerciseUtils', () => {
         });
 
         it.each([
+            { type: ExerciseType.PROGRAMMING, courseEndDate: dayjs().subtract(1, 'minute'), startPracticeAvailable: false },
+            { type: ExerciseType.PROGRAMMING, courseEndDate: dayjs().add(1, 'day'), startPracticeAvailable: true },
+            { type: ExerciseType.PROGRAMMING, courseEndDate: undefined, startPracticeAvailable: true },
+            { type: ExerciseType.TEXT, courseEndDate: dayjs().subtract(1, 'minute'), startPracticeAvailable: true },
+        ])('should close practice of a $type exercise at the course end only for programming', ({ type, courseEndDate, startPracticeAvailable }) => {
+            const exercise: Exercise = {
+                numberOfAssessmentsOfCorrectionRounds: [],
+                secondCorrectionEnabled: false,
+                studentAssignedTeamIdComputed: false,
+                type,
+                dueDate: dayjs().subtract(2, 'day'),
+                course: { endDate: courseEndDate },
+            };
+
+            expect(isStartPracticeAvailable(exercise)).toBe(startPracticeAvailable);
+        });
+
+        it.each([
             { type: ExerciseType.PROGRAMMING, teamMode: false },
             { type: ExerciseType.PROGRAMMING, teamMode: true },
             { type: ExerciseType.TEXT, teamMode: false },
@@ -287,6 +305,18 @@ describe('ExerciseUtils', () => {
     });
 
     describe('isResumeExerciseAvailable()', () => {
+        it('closes programming practice at the course end and keeps the graded participation on its own deadline', () => {
+            const course = { endDate: dayjs().subtract(1, 'day') };
+            const exercise = new ProgrammingExercise(course, undefined);
+            exercise.dueDate = dayjs().subtract(2, 'days');
+
+            expect(isResumeExerciseAvailable(exercise, { testRun: true })).toBe(false);
+            expect(isResumeExerciseAvailable(exercise, { individualDueDate: dayjs().add(1, 'day') })).toBe(true);
+
+            course.endDate = dayjs().add(1, 'day');
+            expect(isResumeExerciseAvailable(exercise, { testRun: true })).toBe(true);
+        });
+
         it.each([
             [{ dueDate: undefined } as Exercise, {}, true],
             [{ dueDate: dayjs().add(1, 'hour') } as Exercise, {}, true],
@@ -449,12 +479,18 @@ describe('ExerciseUtils', () => {
             expect(next).not.toHaveBeenCalled();
         });
 
-        it('should import the exercise', () => {
-            const { command, service } = createCommand(EditType.IMPORT);
+        it('should check the import for immediate release without comparing the source rubric', async () => {
+            const warning = createWarning();
+            const { command, service, popupService } = createCommand(EditType.IMPORT, true, warning);
 
             command.save(exercise, false).subscribe();
+            await flushPromises(popupService);
 
+            expect(popupService.checkExerciseBeforeUpdate).toHaveBeenCalledWith(exercise, undefined, false);
+            expect(service.import).not.toHaveBeenCalled();
+            warning.confirmed.next();
             expect(service.import).toHaveBeenCalledOnce();
+            expect(service.reevaluateAndUpdate).not.toHaveBeenCalled();
             expect(service.create).not.toHaveBeenCalled();
         });
 
@@ -531,11 +567,11 @@ describe('ExerciseUtils', () => {
         it.each([
             { totalScore: -3, maxPoints: 10, expected: 0 },
             { totalScore: 12.5, maxPoints: 10, expected: 10 },
-            { totalScore: 3.14159, maxPoints: 10, expected: 3.14 },
-            // rounding to two decimal places must not lift a total above a maximum with three decimal places
+            { totalScore: 3.14159, maxPoints: 10, expected: 3.14159 },
+            { totalScore: 0.1 + 0.2, maxPoints: 10, expected: 0.3 },
             { totalScore: 10.006, maxPoints: 10.006, expected: 10.006 },
             { totalScore: 12, maxPoints: 10.006, expected: 10.006 },
-            { totalScore: 10.004, maxPoints: 10.006, expected: 10 },
+            { totalScore: 10.004, maxPoints: 10.006, expected: 10.004 },
         ])('should return $expected for the score $totalScore and the maximum $maxPoints', ({ totalScore, maxPoints, expected }) => {
             expect(getPositiveAndCappedTotalScore(totalScore, maxPoints)).toBe(expected);
         });

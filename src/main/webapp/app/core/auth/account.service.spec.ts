@@ -4,7 +4,7 @@ import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { SessionStorageService } from 'app/foundation/service/session-storage.service';
-import { of } from 'rxjs';
+import { lastValueFrom, of } from 'rxjs';
 import dayjs from 'dayjs/esm';
 import { MockService } from 'ng-mocks';
 import { WebsocketService } from 'app/foundation/service/websocket.service';
@@ -22,7 +22,6 @@ import { Exercise } from 'app/exercise/shared/entities/exercise/exercise.model';
 import { Participation } from 'app/exercise/shared/entities/participation/participation.model';
 import { Team } from 'app/exercise/shared/entities/team/team.model';
 import { provideHttpClient } from '@angular/common/http';
-import { UserSshPublicKey } from 'app/programming/shared/entities/user-ssh-public-key.model';
 import { StudentParticipation } from 'app/exercise/shared/entities/participation/student-participation.model';
 import { PendingEmailChangeDTO, UpdateBasicInformationResponseDTO } from 'app/account/user/shared/dto/pending-email-change.dto';
 import { LLMSelectionDecision } from 'app/account/user/shared/dto/updateLLMSelectionDecision.dto';
@@ -92,15 +91,6 @@ describe('AccountService', () => {
         expect(userReceived).toEqual(user);
         expect(accountService.userIdentity()).toEqual(user);
         expect(accountService.isAuthenticated()).toBe(true);
-    });
-
-    it('should handle user SSH public key correctly', () => {
-        const sshKey = new UserSshPublicKey();
-        sshKey.id = 123;
-        sshKey.label = 'test-label';
-
-        expect(sshKey.id).toBe(123);
-        expect(sshKey.label).toBe('test-label');
     });
 
     it('should fetch the user on identity if the userIdentity is defined yet (force=true)', async () => {
@@ -528,6 +518,43 @@ describe('AccountService', () => {
         });
     });
 
+    describe('test the access to the exercise-wide websocket topics', () => {
+        const courseExercise = { id: 5, course } as Exercise;
+        const examExerciseWithId = { id: 6, exerciseGroup: { exam: { course } } } as Exercise;
+        const inCourse = (role: string) => ({ id: 10, courseRoles: [{ courseId: 1, roles: [role] }], authorities: [Authority.STUDENT] }) as User;
+
+        it.each([
+            ['STUDENT', false, false, false, false],
+            ['TEACHING_ASSISTANT', true, false, true, false],
+            ['EDITOR', true, false, true, true],
+            ['INSTRUCTOR', true, true, true, true],
+        ])('should follow the server rules for a %s', (role: string, courseResults: boolean, examResults: boolean, courseSubmissions: boolean, examSubmissions: boolean) => {
+            accountService.userIdentity.set(inCourse(role));
+
+            expect(accountService.mayReceiveAllResultsOfExercise(courseExercise)).toBe(courseResults);
+            expect(accountService.mayReceiveAllResultsOfExercise(examExerciseWithId)).toBe(examResults);
+            expect(accountService.mayReceiveAllSubmissionsOfExercise(courseExercise)).toBe(courseSubmissions);
+            expect(accountService.mayReceiveAllSubmissionsOfExercise(examExerciseWithId)).toBe(examSubmissions);
+        });
+
+        it('should use the access flags of an exercise that does not reference its course', () => {
+            accountService.userIdentity.set(user2);
+
+            expect(accountService.mayReceiveAllResultsOfExercise({ id: 5, isAtLeastTutor: true } as Exercise)).toBe(true);
+            expect(accountService.mayReceiveAllResultsOfExercise({ id: 6, exerciseGroup: {}, isAtLeastTutor: true, isAtLeastEditor: true } as Exercise)).toBe(false);
+            expect(accountService.mayReceiveAllResultsOfExercise({ id: 6, exerciseGroup: {}, isAtLeastInstructor: true } as Exercise)).toBe(true);
+            expect(accountService.mayReceiveAllSubmissionsOfExercise({ id: 6, exerciseGroup: {}, isAtLeastTutor: true } as Exercise)).toBe(false);
+            expect(accountService.mayReceiveAllSubmissionsOfExercise({ id: 6, exerciseGroup: {}, isAtLeastEditor: true } as Exercise)).toBe(true);
+        });
+
+        it('should refuse an exercise without id', () => {
+            accountService.userIdentity.set(inCourse('INSTRUCTOR'));
+
+            expect(accountService.mayReceiveAllResultsOfExercise({ course } as Exercise)).toBe(false);
+            expect(accountService.mayReceiveAllSubmissionsOfExercise(undefined)).toBe(false);
+        });
+    });
+
     describe('test isAdmin', () => {
         it('should return false if user is not admin', () => {
             accountService.userIdentity.set(user2);
@@ -825,25 +852,25 @@ describe('AccountService', () => {
             req.flush(null);
         });
 
-        it('should get VCS access token for a participation', () => {
+        it('should get student git token for a participation', () => {
             const participationId = 1;
             const token = 'vcs-token';
 
-            accountService.getVcsAccessToken(participationId).subscribe((response) => {
+            accountService.getStudentGitToken(participationId).subscribe((response) => {
                 expect(response.body).toEqual(token);
             });
 
-            const req = httpMock.expectOne({ method: 'GET', url: `api/account/participation-vcs-access-token?participationId=${participationId}` });
+            const req = httpMock.expectOne({ method: 'GET', url: `api/account/student-git-token?participationId=${participationId}` });
             req.flush(token);
         });
 
-        it('should create VCS access token for a participation', () => {
+        it('should create student git token for a participation', () => {
             const participationId = 1;
             const token = 'vcs-token';
 
-            accountService.createVcsAccessToken(participationId).subscribe(() => {});
+            accountService.createStudentGitToken(participationId).subscribe(() => {});
 
-            const req = httpMock.expectOne({ method: 'PUT', url: `api/account/participation-vcs-access-token?participationId=${participationId}` });
+            const req = httpMock.expectOne({ method: 'PUT', url: `api/account/student-git-token?participationId=${participationId}` });
             req.flush(token);
         });
     });
@@ -1011,6 +1038,52 @@ describe('AccountService', () => {
             accountService.setUserLLMSelectionDecision(LLMSelectionDecision.NO_AI);
             expect(accountService.userIdentity()?.selectedLLMUsage).toBe(LLMSelectionDecision.NO_AI);
         });
+
+        describe('refreshSelectedLLMUsage', () => {
+            it('should patch selectedLLMUsage and timestamp from a freshly fetched account', async () => {
+                accountService.userIdentity.set({ id: 1, selectedLLMUsage: LLMSelectionDecision.CLOUD_AI } as User);
+
+                const resultPromise = lastValueFrom(accountService.refreshSelectedLLMUsage());
+
+                const req = httpMock.expectOne({ method: 'GET', url: getUserUrl });
+                req.flush({ id: 1, selectedLLMUsage: LLMSelectionDecision.NO_AI, selectedLLMUsageTimestamp: '2025-11-27' } as unknown as User);
+
+                expect(await resultPromise).toBe(LLMSelectionDecision.NO_AI);
+                expect(accountService.userIdentity()?.selectedLLMUsage).toBe(LLMSelectionDecision.NO_AI);
+                expect(accountService.userIdentity()?.selectedLLMUsageTimestamp?.format('YYYY-MM-DD')).toBe('2025-11-27');
+            });
+
+            it('should preserve unrelated user properties while patching', async () => {
+                accountService.userIdentity.set({ id: 1, login: 'testuser', selectedLLMUsage: LLMSelectionDecision.CLOUD_AI } as User);
+
+                const resultPromise = lastValueFrom(accountService.refreshSelectedLLMUsage());
+                httpMock.expectOne({ method: 'GET', url: getUserUrl }).flush({ id: 1, selectedLLMUsage: LLMSelectionDecision.LOCAL_AI } as User);
+                await resultPromise;
+
+                expect(accountService.userIdentity()?.id).toBe(1);
+                expect(accountService.userIdentity()?.login).toBe('testuser');
+            });
+
+            it('should not create an identity when there was none cached, but still resolve with the fetched selection', async () => {
+                accountService.userIdentity.set(undefined);
+
+                const resultPromise = lastValueFrom(accountService.refreshSelectedLLMUsage());
+                httpMock.expectOne({ method: 'GET', url: getUserUrl }).flush({ id: 1, selectedLLMUsage: LLMSelectionDecision.CLOUD_AI } as User);
+
+                expect(await resultPromise).toBe(LLMSelectionDecision.CLOUD_AI);
+                expect(accountService.userIdentity()).toBeUndefined();
+            });
+
+            it('should propagate a failed refresh request and keep the cached selection', async () => {
+                accountService.userIdentity.set({ id: 1, selectedLLMUsage: LLMSelectionDecision.LOCAL_AI } as User);
+
+                const resultPromise = lastValueFrom(accountService.refreshSelectedLLMUsage());
+                httpMock.expectOne({ method: 'GET', url: getUserUrl }).error(new ProgressEvent('network error'));
+
+                await expect(resultPromise).rejects.toBeDefined();
+                expect(accountService.userIdentity()?.selectedLLMUsage).toBe(LLMSelectionDecision.LOCAL_AI);
+            });
+        });
     });
 
     describe('test save', () => {
@@ -1106,6 +1179,20 @@ describe('AccountService', () => {
     });
 
     describe('test getAuthenticationState', () => {
+        it('connects the websocket before notifying synchronous sign-in subscribers', () => {
+            const connect = vi.spyOn(TestBed.inject(WebsocketService), 'connect');
+            const connectedAtSignIn: boolean[] = [];
+            const subscription = accountService.getAuthenticationState().subscribe((identity) => {
+                if (identity) {
+                    connectedAtSignIn.push(connect.mock.calls.length > 0);
+                }
+            });
+            accountService.authenticate(user);
+            TestBed.tick();
+            subscription.unsubscribe();
+            expect(connectedAtSignIn).toEqual([true]);
+        });
+
         it('should return observable of user', () => {
             accountService.userIdentity.set(user);
             // In zoneless mode, effects are deferred; flush them so the BehaviorSubject is updated

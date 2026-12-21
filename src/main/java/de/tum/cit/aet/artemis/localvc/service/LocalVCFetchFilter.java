@@ -11,9 +11,6 @@ import jakarta.servlet.http.HttpServletResponse;
 import org.jspecify.annotations.NonNull;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.http.HttpHeaders;
-import org.springframework.http.HttpStatus;
-import org.springframework.security.core.AuthenticationException;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 import de.tum.cit.aet.artemis.core.exception.RateLimitExceededException;
@@ -61,23 +58,12 @@ public class LocalVCFetchFilter extends OncePerRequestFilter {
                 log.warn("LocalVC fetch rejected for {} -> HTTP {} ({}: {})", servletRequest.getRequestURI(), status, e.getClass().getSimpleName(), e.getMessage());
             }
             servletResponse.setStatus(status);
+            GitAuthenticationRejection.explain(servletResponse, e);
             return;
         }
         catch (RateLimitExceededException e) {
-            // The git servlet runs outside Spring MVC, so the ExceptionTranslator never sees this exception: answered
-            // here, or it leaves the servlet uncaught and the client gets a generic error instead of 429. The rate limit
-            // service has already logged the rejection with the client address.
-            log.debug("LocalVC fetch rate limited for {}, retry after {} seconds", servletRequest.getRequestURI(), e.getRetryAfterSeconds());
-            servletResponse.setStatus(HttpStatus.TOO_MANY_REQUESTS.value());
-            if (e.getRetryAfterSeconds() > 0) {
-                servletResponse.setHeader(HttpHeaders.RETRY_AFTER, String.valueOf(e.getRetryAfterSeconds()));
-            }
+            GitRequestRetryLater.answer(servletRequest, servletResponse, e);
             return;
-        }
-        catch (AuthenticationException e) {
-            // the failed attempt itself was written to the VCS access log where the credentials were checked
-            log.warn("LocalVC fetch authentication failed for {} ({}: {})", servletRequest.getRequestURI(), e.getClass().getSimpleName(), e.getMessage());
-            throw e;
         }
 
         long startNanos = System.nanoTime();

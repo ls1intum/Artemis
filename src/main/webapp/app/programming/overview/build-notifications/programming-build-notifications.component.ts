@@ -1,7 +1,8 @@
 import { DOCUMENT } from '@angular/common';
 import { Component, DestroyRef, computed, effect, inject, input, signal, untracked } from '@angular/core';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
-import { faBell, faBellSlash } from '@fortawesome/free-solid-svg-icons';
+import { faBell } from '@fortawesome/free-solid-svg-icons/faBell';
+import { faBellSlash } from '@fortawesome/free-solid-svg-icons/faBellSlash';
 import { TranslateService } from '@ngx-translate/core';
 import { TumAetUiButtonDirective } from '@tumaet/ui-angular/button';
 import { TumAetUiTooltipDirective } from '@tumaet/ui-angular/tooltip';
@@ -85,7 +86,7 @@ export class ProgrammingBuildNotificationsComponent {
                 let initialResult = true;
                 let hasNoPendingSubmission = false;
                 let latestResultIsAthena = false;
-                const resultSubscription = this.participationWebsocketService.subscribeForLatestResultOfParticipation(participationId, true, exerciseId).subscribe((result) => {
+                const resultSubscription = this.participationWebsocketService.subscribeForLatestResultOfParticipation(participationId, true).subscribe((result) => {
                     latestResultIsAthena = result?.assessmentType === AssessmentType.AUTOMATIC_ATHENA;
                     if (initialResult) {
                         // This BehaviorSubject immediately replays its previous result. It is the
@@ -108,7 +109,7 @@ export class ProgrammingBuildNotificationsComponent {
                     this.onResult(result);
                 });
                 const submissionSubscription = this.submissionService
-                    .getLatestPendingSubmissionByParticipationId(participationId, exerciseId, true)
+                    .getLatestPendingSubmissionByParticipationId(participationId, this.exercise(), true)
                     .subscribe(({ submissionState, submission, buildTimingInfo }) => {
                         hasNoPendingSubmission = submissionState === ProgrammingSubmissionState.HAS_NO_PENDING_SUBMISSION;
                         if (submissionState === ProgrammingSubmissionState.IS_QUEUED || submissionState === ProgrammingSubmissionState.IS_BUILDING_PENDING_SUBMISSION) {

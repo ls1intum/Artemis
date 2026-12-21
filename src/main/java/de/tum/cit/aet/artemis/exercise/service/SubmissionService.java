@@ -10,6 +10,7 @@ import java.util.Collection;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ThreadLocalRandom;
@@ -59,6 +60,7 @@ import de.tum.cit.aet.artemis.exercise.dto.SubmissionWithComplaintDTO;
 import de.tum.cit.aet.artemis.exercise.repository.ParticipationRepository;
 import de.tum.cit.aet.artemis.exercise.repository.StudentParticipationRepository;
 import de.tum.cit.aet.artemis.exercise.repository.SubmissionRepository;
+import de.tum.cit.aet.artemis.exercise.service.team.TeamAssessmentService;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingSubmission;
 import de.tum.cit.aet.artemis.text.domain.TextSubmission;
@@ -101,11 +103,13 @@ public class SubmissionService {
 
     private final ScaFeedbackRepository scaFeedbackRepository;
 
+    protected final TeamAssessmentService teamAssessmentService;
+
     public SubmissionService(SubmissionRepository submissionRepository, UserRepository userRepository, AuthorizationCheckService authCheckService,
             ResultRepository resultRepository, StudentParticipationRepository studentParticipationRepository, ParticipationService participationService,
             FeedbackRepository feedbackRepository, ExerciseDateService exerciseDateService, ParticipationRepository participationRepository,
             ComplaintRepository complaintRepository, FeedbackService feedbackService, Optional<AthenaApi> athenaApi, TestCaseFeedbackRepository testCaseFeedbackRepository,
-            ScaFeedbackRepository scaFeedbackRepository) {
+            ScaFeedbackRepository scaFeedbackRepository, TeamAssessmentService teamAssessmentService) {
         this.submissionRepository = submissionRepository;
         this.userRepository = userRepository;
         this.authCheckService = authCheckService;
@@ -120,6 +124,7 @@ public class SubmissionService {
         this.athenaApi = athenaApi;
         this.testCaseFeedbackRepository = testCaseFeedbackRepository;
         this.scaFeedbackRepository = scaFeedbackRepository;
+        this.teamAssessmentService = teamAssessmentService;
     }
 
     /**
@@ -611,10 +616,8 @@ public class SubmissionService {
             Submission submission = new ProgrammingSubmission();
             submission.setSubmissionDate(ZonedDateTime.now());
             submission.setType(SubmissionType.INSTRUCTOR);
-            submission = submissionRepository.save(submission);
-            studentParticipation.setSubmissions(Set.of(submission));
             submission.setParticipation(studentParticipation);
-            participationRepository.save(studentParticipation);
+            studentParticipation.setSubmissions(Set.of(submissionRepository.save(submission)));
         }
     }
 
@@ -669,6 +672,9 @@ public class SubmissionService {
     /**
      * Soft locks the submission to prevent other tutors from receiving and assessing it. We set the assessor and save the result to soft lock the assessment in the client, i.e.
      * the client will not allow tutors to assess a submission when an assessor is already assigned. If no result exists for this submission we create one first.
+     * A completed assessment of a course team exercise is returned unchanged, so that its tutor can reopen it without claiming it. The same holds for the unfinished draft of
+     * another
+     * assessor, which stays with them.
      *
      * @param submission      the submission to lock
      * @param correctionRound the correction round to lock the submission for, must not be negative
@@ -678,6 +684,16 @@ public class SubmissionService {
     protected Result lockSubmission(Submission submission, int correctionRound) {
         checkCorrectionRoundIsNotNegativeElseThrow(correctionRound);
         Result result = submission.getResultForCorrectionRound(correctionRound);
+        teamAssessmentService.checkCanAssessElseThrow(submission, result == null || result.getAssessmentType() == null);
+        if (result != null && result.getCompletionDate() != null && submission.getParticipation().getExercise().isTeamMode()) {
+            return result;
+        }
+        if (result != null && result.getCompletionDate() == null && result.getAssessor() != null
+                && !Objects.equals(result.getAssessor().getId(), userRepository.getUser().getId())) {
+            // The draft belongs to another assessor, who may be saving or submitting it right now. Opening it only reads it, and writing back the copy loaded here could
+            // overwrite their changes with stale values.
+            return result;
+        }
         if (result == null && correctionRound > 0) {
             // copy the result of the previous correction round
             result = copyResultFromPreviousRoundAndSave(submission, submission.getResultForCorrectionRound(correctionRound - 1));
@@ -826,7 +842,7 @@ public class SubmissionService {
      * <p>
      * NOTE: the check is exam-wide, i.e. based on the latest individual end date of all student exams, not on the
      * individual student behind the given participation. Granting one student more working time therefore postpones
-     * assessment of the whole exercise. For test exams the latest individual end date is derived from the start of the
+     * assessment of the whole exercise. For practice exams the latest individual end date is derived from the start of the
      * availability window rather than from each attempt, so the gate opens earlier than the last attempt can end; test
      * exams cannot be assessed anyway, as they are validated to zero correction rounds.
      *

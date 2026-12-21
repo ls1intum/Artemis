@@ -39,6 +39,11 @@ artemis:
     feature-usage:
         enabled: false
 
+    # Off in tests: a sample would use up the health requests that the tests of the external systems expect from their mock servers. The tests of the history call the
+    # service directly.
+    health:
+        sampling-enabled: false
+
     push-notification-relay: https://hermes-staging.artemis.cit.tum.de
     sharing:
         enabled: true
@@ -158,9 +163,6 @@ spring:
         hikari:
             auto-commit: false
             pool-name: Hikari
-    h2:
-        console:
-            enabled: false
     data:
         jpa:
             repositories:
@@ -239,25 +241,11 @@ spring:
                 size: 8
     thymeleaf:
         mode: HTML
-    sleuth:
-        sampler:
-            probability: 1 # report 100% of traces
-    cloud:
-        discovery:
-            enabled: false
-        config:
-            discovery:
-                enabled: false
-            enabled: false
-            import-check:
-                enabled: false
     websocket:
         broker:
             username: guest
             password: guest
             addresses: ""
-    hazelcast:
-        interface: "127.0.0.1"
 
 zonky:
     test:
@@ -265,7 +253,6 @@ zonky:
             prefetching:
                 concurrency: 1
             # Default: PostgreSQL via Testcontainers (Docker required).
-            # Override: -Dzonky.test.database.type=H2 for in-process H2 (no Docker).
             # Connection pooling for Testcontainers is handled by TestDataSourcePoolConfig.
             type: POSTGRES
             postgres:
@@ -387,10 +374,3 @@ jhipster:
                 # Token is valid 24 hours
                 token-validity-in-seconds: 86400
                 token-validity-in-seconds-for-remember-me: 604800 # 7 days, matching what dev and prod ship, so the tests exercise the real value
-
-# Eureka configuration
-eureka:
-    client:
-        enabled: false
-        service-url:
-            defaultZone: http://admin:admin@localhost:8761/eureka/

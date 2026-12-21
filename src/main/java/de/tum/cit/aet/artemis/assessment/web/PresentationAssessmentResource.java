@@ -36,12 +36,15 @@ import de.tum.cit.aet.artemis.assessment.dto.PresentationAssessmentStatisticsDTO
 import de.tum.cit.aet.artemis.assessment.dto.PresentationAssessmentStudentRowDTO;
 import de.tum.cit.aet.artemis.assessment.dto.PresentationRubricDTO;
 import de.tum.cit.aet.artemis.assessment.dto.PresentationRubricRatingDTO;
+import de.tum.cit.aet.artemis.assessment.dto.StudentPresentationAssessmentDTO;
+import de.tum.cit.aet.artemis.assessment.dto.UserNameAndLoginDTO;
 import de.tum.cit.aet.artemis.assessment.repository.PresentationAssessmentRepository;
 import de.tum.cit.aet.artemis.assessment.service.PresentationAssessmentService;
 import de.tum.cit.aet.artemis.assessment.service.PresentationRubricService;
 import de.tum.cit.aet.artemis.core.exception.BadRequestAlertException;
 import de.tum.cit.aet.artemis.core.security.annotations.enforceRoleInCourse.EnforceAtLeastEditorInCourse;
 import de.tum.cit.aet.artemis.core.security.annotations.enforceRoleInCourse.EnforceAtLeastInstructorInCourse;
+import de.tum.cit.aet.artemis.core.security.annotations.enforceRoleInCourse.EnforceAtLeastStudentInCourse;
 import de.tum.cit.aet.artemis.core.security.annotations.enforceRoleInCourse.EnforceAtLeastTutorInCourse;
 import de.tum.cit.aet.artemis.core.service.feature.Feature;
 import de.tum.cit.aet.artemis.core.service.feature.FeatureToggle;
@@ -91,6 +94,19 @@ public class PresentationAssessmentResource {
     }
 
     /**
+     * GET /api/assessment/courses/{courseId}/presentation-assessments/for-student : get the presentations of the requesting user in a course.
+     *
+     * @param courseId the course id
+     * @return the ResponseEntity with status 200 (OK) and the presentations of the user, earliest first
+     */
+    @GetMapping("courses/{courseId}/presentation-assessments/for-student")
+    @EnforceAtLeastStudentInCourse
+    public ResponseEntity<List<StudentPresentationAssessmentDTO>> getPresentationsForStudent(@PathVariable long courseId) {
+        log.debug("REST request to get the presentations of the requesting student in course {}", courseId);
+        return ResponseEntity.ok(presentationAssessmentService.getPresentationsForStudent(courseId));
+    }
+
+    /**
      * Gets a filtered page of individual presentation assessment rows.
      *
      * @param courseId         the course id
@@ -126,6 +142,19 @@ public class PresentationAssessmentResource {
     @EnforceAtLeastTutorInCourse
     public ResponseEntity<PresentationAssessmentStatisticsDTO> getPresentationAssessmentStatistics(@PathVariable long courseId) {
         return ResponseEntity.ok(presentationAssessmentService.getStatistics(courseId));
+    }
+
+    /**
+     * Searches the course staff that can be chosen as the assessor of a presentation by login or full name.
+     *
+     * @param courseId   the course id
+     * @param searchTerm the search term, at least three characters long
+     * @return the name and login of the matching tutors, editors and instructors, at most 25
+     */
+    @GetMapping("courses/{courseId}/presentation-assessments/assessors")
+    @EnforceAtLeastInstructorInCourse
+    public ResponseEntity<List<UserNameAndLoginDTO>> searchPresentationAssessors(@PathVariable long courseId, @RequestParam String searchTerm) {
+        return ResponseEntity.ok(presentationAssessmentService.searchAssessorOptions(courseId, searchTerm));
     }
 
     /**

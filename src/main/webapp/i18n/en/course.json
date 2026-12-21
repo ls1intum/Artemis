@@ -150,6 +150,7 @@
                 "tutorialGroups": "Tutorial Groups",
                 "faqs": "FAQs",
                 "success": "Successfully imported course material",
+                "noneImported": "No course material was imported.",
                 "partialSuccess": "Course material was imported, but some items failed: {{ errors }}",
                 "noOptionsSelected": "Please select at least one option to import"
             },
@@ -253,7 +254,7 @@
                     "enabledLabel": "Formative feedback requests are enabled",
                     "disabledLabel": "Formative feedback requests are disabled",
                     "enabledHint": "Students can request preliminary AI feedback on their submissions before the due date.",
-                    "disabledHint": "Students cannot request preliminary AI feedback in this course."
+                    "disabledHint": "Students cannot request preliminary AI feedback in this course. Once enabled, you can optionally set a feedback style for text exercises."
                 },
                 "gradingFeedbackEnabled": {
                     "label": "Grading feedback suggestions",
@@ -261,6 +262,25 @@
                     "disabledLabel": "Grading feedback suggestions are disabled",
                     "enabledHint": "Tutors see Athena feedback suggestions while assessing text, programming, and modeling submissions.",
                     "disabledHint": "Tutors assess submissions in this course without Athena feedback suggestions."
+                },
+                "feedbackStyle": {
+                    "title": "Preliminary Feedback Style for Text Exercises",
+                    "hint": "Applies to students' preliminary feedback requests on text exercises if they have not set their own feedback preference. Grading suggestions for tutors are not affected."
+                },
+                "exampleFeedbackLabel": "Example Feedback",
+                "defaultFeedbackDetail": {
+                    "label": "Feedback Detail",
+                    "tooltip": "Choose whether your students get brief and straight to the point feedback or detailed feedback with explanations and examples.",
+                    "brief": "Brief",
+                    "neutral": "Neutral",
+                    "detailed": "Detailed"
+                },
+                "defaultFeedbackFormality": {
+                    "label": "Feedback Formality",
+                    "tooltip": "Choose whether your students get formal and professional feedback or friendly and approachable feedback.",
+                    "formal": "Formal",
+                    "neutral": "Neutral",
+                    "friendly": "Friendly"
                 },
                 "settingsPage": {
                     "title": "Athena Settings",
@@ -493,6 +513,43 @@
             "quickActions": {
                 "title": "Quick Actions",
                 "description": "Manage your course content and participants at a glance."
+            },
+            "preparation": {
+                "title": "Prepare your first class",
+                "dismiss": "Show course overview",
+                "share": "Upload PDFs",
+                "create": "Create an assignment or quiz",
+                "reuse": "Import course material",
+                "settings": "Course settings",
+                "wizard": "Setup wizard",
+                "loading": "Checking course content…",
+                "loadError": "Course content could not be loaded.",
+                "retry": "Try again",
+                "noUnits": "This lecture has no materials yet. Open it to add content.",
+                "scheduled": "Scheduled for {{ date }}.",
+                "released": "Released to enrolled students.",
+                "releasedInArtemis": "Released in Artemis.",
+                "releasedVariant": "Released in its variant group. Students can choose this version.",
+                "releasedLti": "Released in Artemis. Share the launch link in your learning platform.",
+                "hidden": "Hidden from students.",
+                "courseStarts": "The course appears on student dashboards from {{ date }}.",
+                "importedMaterial": "Imported course material",
+                "itemUnavailable": "This item is no longer available.",
+                "uploadedPdfs": "Uploaded PDFs",
+                "checkAccess": "Student access",
+                "manageStudents": "Manage students",
+                "checkLti": "Review LTI settings",
+                "registrationLink": "Student enrollment link",
+                "checkEnrollment": "Enrollment settings",
+                "access": {
+                    "staff": "Course staff enroll students.",
+                    "lti": "Students join through links in your learning platform.",
+                    "ltiUnconfigured": "Connect a learning platform to share LTI launch links.",
+                    "ltiUnavailable": "LTI is unavailable. Contact your Artemis administrator or choose another enrollment option.",
+                    "selfOpen": "Self-enrollment is open for eligible students.",
+                    "selfScheduled": "Self-enrollment opens on {{ start }}.",
+                    "selfClosed": "Self-enrollment closed on {{ end }}."
+                }
             },
             "onboarding": {
                 "title": "Course Setup Wizard",

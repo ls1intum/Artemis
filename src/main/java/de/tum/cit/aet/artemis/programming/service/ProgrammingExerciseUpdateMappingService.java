@@ -62,7 +62,7 @@ public class ProgrammingExerciseUpdateMappingService {
     }
 
     /**
-     * The settings of a programming exercise that cannot be changed by an update, as they were before the update was applied.
+     * The stored settings used to validate an update, captured before the request is applied.
      *
      * @param shortName              the short name
      * @param staticCodeAnalysis     whether static code analysis was enabled
@@ -70,12 +70,14 @@ public class ProgrammingExerciseUpdateMappingService {
      * @param solutionCheckoutPath   the checkout path of the solution repository
      * @param testCheckoutPath       the checkout path of the test repository
      * @param courseId               the id of the course of the exercise
+     * @param maxPoints              the stored maximum points
+     * @param bonusPoints            the stored bonus points
      */
-    public record OriginalSettings(String shortName, Boolean staticCodeAnalysis, String assignmentCheckoutPath, String solutionCheckoutPath, String testCheckoutPath,
-            Long courseId) {
+    public record OriginalSettings(String shortName, Boolean staticCodeAnalysis, String assignmentCheckoutPath, String solutionCheckoutPath, String testCheckoutPath, Long courseId,
+            Double maxPoints, Double bonusPoints) {
 
         /**
-         * Reads the settings of an exercise that an update cannot change.
+         * Captures the original settings used to check the update.
          *
          * @param exercise    the exercise before the update is applied
          * @param buildConfig the build configuration of the exercise before the update is applied
@@ -84,7 +86,8 @@ public class ProgrammingExerciseUpdateMappingService {
         public static OriginalSettings of(ProgrammingExercise exercise, ProgrammingExerciseBuildConfig buildConfig) {
             return new OriginalSettings(exercise.getShortName(), exercise.isStaticCodeAnalysisEnabled(), buildConfig.getAssignmentCheckoutPath(),
                     buildConfig.getSolutionCheckoutPath(), buildConfig.getTestCheckoutPath(),
-                    exercise.getCourseViaExerciseGroupOrCourseMember() != null ? exercise.getCourseViaExerciseGroupOrCourseMember().getId() : null);
+                    exercise.getCourseViaExerciseGroupOrCourseMember() != null ? exercise.getCourseViaExerciseGroupOrCourseMember().getId() : null, exercise.getMaxPoints(),
+                    exercise.getBonusPoints());
         }
     }
 
@@ -95,7 +98,7 @@ public class ProgrammingExerciseUpdateMappingService {
      * @param updateDTO                  the update that was applied
      * @param updatedProgrammingExercise the exercise with the update applied
      * @param buildConfig                the build configuration with the update applied
-     * @param original                   the settings that cannot be changed, as they were before the update
+     * @param original                   the original settings before the update
      * @param checkReferences            whether the references to the template and solution repositories and build plans are checked as well, which the re-evaluation does not
      *                                       touch
      */
@@ -109,7 +112,8 @@ public class ProgrammingExerciseUpdateMappingService {
         programmingExerciseValidationService.validateStaticCodeAnalysisSettings(updatedProgrammingExercise, buildConfig);
 
         // Initialize the course of the entity reloaded under the mutation lease.
-        courseService.retrieveCourseOfLoadedExercise(updatedProgrammingExercise);
+        var course = courseService.retrieveCourseOfLoadedExercise(updatedProgrammingExercise);
+        updatedProgrammingExercise.validatePointPrecision(course, original.maxPoints(), original.bonusPoints());
 
         programmingExerciseValidationService.validateBuildPhaseNames(buildConfig);
         programmingExerciseValidationService.validateAutomaticAssessmentTestWeights(updatedProgrammingExercise);

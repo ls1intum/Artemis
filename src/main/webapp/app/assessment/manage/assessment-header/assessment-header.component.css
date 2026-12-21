@@ -11,4 +11,13 @@
 .row-container {
     display: flex;
     align-items: center;
+    flex-wrap: wrap;
+}
+
+.assessment-disabled-tooltip-control {
+    display: inline-flex;
+}
+
+.assessment-disabled-tooltip-control button:disabled {
+    pointer-events: none;
 }

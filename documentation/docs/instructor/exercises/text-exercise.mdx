@@ -2,7 +2,7 @@
 id: text-exercise
 title: Text Exercise
 sidebar_label: Text Exercise
-last_reviewed: 2026-11-05
+last_reviewed: 2026-12-20
 ---
 
 import Callout from "../../../src/components/Callout/Callout";
@@ -14,6 +14,7 @@ import createFormGrading from './assets/text/create-form-grading.png';
 import manageExercisesDialog from './assets/general/manage-exercises-dialog.png';
 import createExerciseFormHint from './assets/general/create-exercise-form-hint.png';
 import hintIcon from './assets/general/hint-icon.png';
+import importedExampleScore from './assets/text/imported-example-score.png';
 import importTextExerciseModal from './assets/text/import-text-exercise-modal.png';
 import courseDashboardExerciseText from './assets/text/course-dashboard-exercise-text.png';
 import exerciseDetailsText from './assets/text/exercise-details-text.png';
@@ -32,7 +33,17 @@ passages that resemble ones already graded.
 
 <Image src={manageExercisesDialog} alt="Manage Exercises dialog listing the exercise types" size={ImageSize.medium} caption="Choosing what to create" />
 
-The form is the same five sections for every exercise type:
+The course editor opens in **Simple** mode the first time you use it. Enter a title and instructions, choose when
+students can see the exercise and when it is due, and set the points and how they count toward the course score.
+Students type their answers directly in Artemis.
+
+Choose **Switch to advanced mode** in the footer to set up teams, add a rubric or example solution, or adjust the other dates. You can switch
+while editing and keep what you entered. When you return to Simple, the editor lists the advanced settings in use.
+Artemis remembers your choice for both exercise types in this browser.
+
+<Image src={createFormGeneral} alt="Simple mode in the text exercise editor" size={ImageSize.large} caption="Creating an exercise in Simple mode" />
+
+The full form includes these sections:
 
 - **General** — the **Title**, the **Channel Name** of the communication channel Artemis opens for the exercise, and
   the **Categories** it is filed under.
@@ -45,9 +56,6 @@ The form is the same five sections for every exercise type:
   feedback, and **Example Solution Publication Date** releases the solution; leave that last one empty and the
   solution stays with the tutors. **Points** and **Bonus Points** set the value, **Include this exercise in the course score
   calculation** takes **Yes**, **Bonus** or **No**, and **Assessment Instructions** are the rubric assessors work from.
-
-
-<Image src={createFormGeneral} alt="General and Mode sections of the text exercise form" size={ImageSize.large} caption="General and Mode" />
 
 <Callout variant={CalloutVariant.danger}>
 
@@ -73,7 +81,7 @@ several people marking the same way.
 <Image src={createFormGrading} alt="Grading section of the text exercise form, with the dates, points and assessment instructions" size={ImageSize.large} caption="Grading" />
 
 Whether this exercise gets AI feedback is not set here. It follows the course, which switches
-[Athena](https://github.com/ls1intum/edutelligence/tree/main/athena) on for every eligible exercise at once — see
+[Athena](https://github.com/ls1intum/Athena) on for every eligible exercise at once — see
 [AI-Assisted Feedback](/instructor/assessment-grading/ai-feedback).
 
 ### Import an Existing Exercise
@@ -83,6 +91,16 @@ form. Pick the type, then the exercise, and Artemis opens the creation form with
 ready to adjust.
 
 <Image src={importTextExerciseModal} alt="Dialog listing the text exercises available to import" size={ImageSize.medium} caption="Choosing an exercise to import" />
+
+Artemis copies the example submissions and their assessments. If you change the maximum points or the
+credits of a grading instruction during import, Artemis calculates the copied scores using those settings.
+Open **Example Submissions** and select an assessed example to check the points above the submitted text.
+Re-evaluating the original exercise later leaves the copy unchanged.
+
+<Image src={importedExampleScore} alt="The assessment header above an example answer shows 1.25 out of 5 points" size={ImageSize.medium} caption="The example score uses the receiving course's precision" />
+
+Check the release date before you import. If you leave it blank in a regular course, Artemis asks you to
+confirm immediate publication. Choose **Cancel** to set a future release date or **Save** to publish now.
 
 ## Manage the Exercise
 

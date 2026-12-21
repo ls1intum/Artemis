@@ -2,13 +2,13 @@
 id: hyperion
 title: Hyperion Service
 sidebar_label: Hyperion Setup
-last_reviewed: 2026-11-20
+last_reviewed: 2026-12-05
 ---
 
 import { CalloutVariant } from '../../src/components/Callout/Callout.types';
 import Callout from '../../src/components/Callout/Callout';
 
-Hyperion extends Artemis with AI-assisted authoring features. For programming exercises, it offers consistency checks for problem statements and exercise artifacts and can rewrite instructions with the help of generative AI. For programming exercises and quizzes (except quizzes with drag-and-drop questions) it can generate a verified [exercise variant](/instructor/exercises/variant-generation) from an existing exercise. Programming variants are limited to courses; quiz variants are also available in exams. A programming variant is verified with real template and solution builds, a quiz variant by checking that the generated questions are valid. For quiz exercises, it generates Multiple-Choice questions from a topic or, in courses with competencies, from the course's competencies and linked lecture content ([see here](/instructor/exercises/quiz-exercise#generate-multiple-choice-questions-with-ai)), and it can refine existing Multiple-Choice questions from a natural-language instruction, either individually or in bulk ([see here](/instructor/exercises/quiz-exercise#refine-multiple-choice-questions-with-ai)). The functionality is provided by Artemis and Spring AI, so no EduTelligence service needs to be deployed. Competency-grounded quiz generation additionally requires the Atlas module to be enabled. Pyris is used only for semantic lecture search when it is deployed, and quiz generation falls back gracefully to the other context sources if Pyris is not available.
+Hyperion extends Artemis with AI-assisted authoring features. For programming exercises, it offers consistency checks for problem statements and exercise artifacts and can rewrite instructions with the help of generative AI. For programming exercises and quizzes (except quizzes with drag-and-drop questions) it can generate a verified [exercise variant](/instructor/exercises/variant-generation) from an existing exercise. Programming variants are limited to courses; quiz variants are also available in exams. A programming variant is verified with real template and solution builds, a quiz variant by checking that the generated questions are valid. For quiz exercises, it generates Multiple-Choice questions from a topic or, in courses with competencies, from the course's competencies and linked lecture content ([see here](/instructor/exercises/quiz-exercise#generate-multiple-choice-questions-with-ai)), and it can refine existing Multiple-Choice questions from a natural-language instruction, either individually or in bulk ([see here](/instructor/exercises/quiz-exercise#refine-multiple-choice-questions-with-ai)). Hyperion runs inside Artemis and calls the model through Spring AI. Competency-grounded quiz generation additionally requires the Atlas module to be enabled. Pyris is used only for semantic lecture search when it is deployed, and quiz generation falls back gracefully to the other context sources if Pyris is not available.
 
 <Callout variant={CalloutVariant.info}>
     For local development setups using LM Studio, refer to the [Spring AI Development Guide](/developer/spring-ai) in the Developer documentation.
@@ -23,6 +23,8 @@ Hyperion extends Artemis with AI-assisted authoring features. For programming ex
 ## Enable the Hyperion module
 
 Hyperion is disabled by default. Set `artemis.hyperion.enabled=true` on a core node to enable AI help for problem statements, quizzes, FAQs, and quiz variants. This does not enable programming exercise generation. That workflow also needs `artemis.hyperion.exercise-generation.enabled=true`, LocalCI, LocalVC, and an AI Worker. When generation is enabled anywhere in a deployment, all writer nodes must enable cluster fencing through the selected distributed provider. Default-off deployments do not claim generation slots.
+
+Generating template, solution, or test code for an existing programming exercise requires an active LocalCI or Jenkins profile to build the generated code. Other authoring features, such as FAQ rewriting and quiz-question generation, also run on a core node without a CI provider.
 
 ```yaml
 artemis:
@@ -170,22 +172,40 @@ management:
 
 ## Configure the quiz question pool
 
-Hyperion can pre-generate a pool of multiple-choice questions per course, competency and linked lecture unit, each grounded in that unit's slides, transcript or text and judged by a second model call before an instructor reviews them. Instructors do not choose models; on the pool page they choose the question types, how many questions each lecture unit receives and the mix of difficulties.
+Hyperion can pre-generate a pool of multiple-choice questions per course and lecture unit. Each question is grounded in the unit's slides, transcript or text, assesses one or several of the competencies linked to the unit, and is checked by a second model call before an instructor reviews it. Instructors do not choose models; on the pool page they choose the question types, how many questions each lecture unit receives per slide, the mix of difficulties, and whether lecture transcripts and descriptions of slide figures are added to the material.
 
-Smart Quizzes requires Hyperion and Atlas and is off by default. Enable **Smart Quizzes** under **Administration → Configuration → Features**. The switch takes effect without restarting Artemis. Turning it off removes the course sidebar link, blocks access to the pool, and prevents new manual and scheduled builds. Builds already underway can finish. Stored questions and course settings are available again when the switch is turned back on.
+Smart Quizzes requires Hyperion and Atlas. On a new installation it starts off by default. To enable it at startup, set
+`artemis.hyperion.quiz-pool.enabled-on-startup` to `true` on every core node. Set it to `false` to start with the
+feature off. Each core node applies the configured value to the shared toggle when it starts, including during a
+rolling restart.
+
+When you omit the setting, Artemis reuses the toggle value saved in Redis or Valkey. If there is no saved value,
+Smart Quizzes starts off. The Local provider starts with an empty store on every restart.
+
+Administrators can switch **Smart Quizzes** on or off under **Administration → Configuration → Features** while
+Artemis is running. Switching it on makes the course management tab available to editors and instructors. Student
+practice starts off in every course, including courses with existing pools or overnight builds. Instructors open access
+under **Course management → Smart Quizzes → Enable student practice**.
+
+Switching off the platform feature closes access to both the pool and student practice and prevents new manual and
+scheduled builds. Builds already underway can finish. Switching it back on restores each course's saved access and
+generation settings, question pool and saved attempts.
 
 ```yaml
 artemis:
   hyperion:
     quiz-pool:
-      generator-llm-preset: selfhosted # preset that generates pool questions
-      judge-llm-preset: selfhosted # preset that judges generated questions
-      generation-batch-size: 8 # questions requested per generation call
+      generator-llm-preset: selfhosted # preset that generates pool questions and, for courses with visual analysis, describes slide figures
+      judge-llm-preset: selfhosted # preset that screens lecture material and checks generated questions
+      generation-batch-size: 10 # questions requested per generation call; a lecture unit's questions of a type, its slides times the course's questions per 10 slides divided by 10 (a text unit counts its paragraphs as slides), are rounded up to whole calls, and the unit is cut into one page range per call
       stale-claim-minutes: 30 # a claim older than this counts as abandoned by a dead node and is released at the next build
-      max-material-characters: 60000 # characters of a lecture unit's text that a generation prompt receives at most
-      schedule-cron: "0 0 0 * * *" # when the overnight run over the courses that enabled overnight generation starts, on the node with the scheduling profile
-      schedule-window-hours: 7 # how long the overnight run lasts at most (1-23); a build still running at the end stops after its current unit of work
-      build-lease-minutes: 10 # a build that stops renewing its lease for this long counts as dead and frees the course for the next build; keep it longer than the longest model call
+      max-material-characters: 60000 # characters of a lecture unit's numbered material that a prompt receives at most
+      schedule-cron: "0 0 22 * * *" # when the overnight run over the courses that enabled overnight generation starts, on the node with the scheduling profile
+      schedule-window-hours: 7 # how long the overnight run lasts at most (1-23); builds still running at the end stop after their current unit of work
+      schedule-lanes: 2 # how many courses the overnight run builds at the same time (1-8); each lane sends one model call at a time
+      schedule-questions-per-turn: 12 # questions a course generates per turn before the next course in the queue gets a turn
+      schedule-generator-pause: PT5M # how long every lane waits after the generator stopped answering, for example while the model server restarts
+      build-lease-minutes: 20 # a build that stops renewing its lease for this long counts as dead and frees the course for the next build; keep it longer than one model call
 ```
 
 <Callout variant={CalloutVariant.warning}>
@@ -195,19 +215,60 @@ artemis:
 Set both presets or neither; they are defined under `artemis.llm.presets` like every other preset (see
 [LLM configuration](./llm-configuration)). Without them the pool is off: the pool page tells instructors that no
 language models are assigned, and builds are refused. If only one of the two is set, the server does not start and
-names the missing key.
+names the missing key. The generator preset writes the questions, ten per call by default, and in courses with visual
+analysis describes the figure on every slide page. The judge preset screens every lecture unit's material once for
+parts without content to test, such as a title page or an outline, evens out the option lengths of questions whose
+correct and wrong options differ clearly in length, so that the length of an option does not give the answer away, and checks the generated
+questions, up to ten per call, accepting, repairing or rejecting each of them. Both keys can name the same preset. The pool asks the endpoint to
+constrain every answer to a JSON schema; an endpoint that refuses the schema receives the calls without it.
 
-An institution without its own model gateway can host a model on an OpenAI-compatible server and point an endpoint at
-it. With [vLLM](https://docs.vllm.ai/), `vllm serve Qwen/Qwen3.8-27B` serves the model under the name
-`Qwen/Qwen3.8-27B` at `http://<host>:8000/v1`; at 16-bit precision it needs a GPU with about 80 GB of memory. Use
-`api: chat-completions` for such servers and set `max-tokens` if the server needs an output limit.
+**Use `Qwen/Qwen4-35B-A3B` for both presets.** Smart Quizzes was developed and evaluated with this model, served on
+Logos: the generator at temperature 0.7 and the judge at 0.6, as in the example below. With it, nearly all generated questions were usable,
+while the older `Qwen/Qwen3.8-27B` produced clearly more questions with a wrong answer key. Other models are untested.
 
-Every generation and filter call is recorded in the LLM token usage tracking. Add the models to the price list of
-their endpoint if the endpoint does not report the cost itself.
+An institution without its own model gateway can host the model on an OpenAI-compatible server and point an endpoint
+at it. With [vLLM](https://docs.vllm.ai/), `vllm serve Qwen/Qwen4-35B-A3B` serves the model under the name
+`Qwen/Qwen4-35B-A3B` at `http://<host>:8000/v1`. Take the GPU memory the model needs, and the server settings for your
+hardware, from its [model card](https://huggingface.co/Qwen/Qwen4-35B-A3B). Use `api: responses` and verify that the
+server version supports `POST /v1/responses`.
 
-Overnight generation runs only for courses whose instructors enabled it on the pool page, and only while the course has not ended. The run starts at `schedule-cron` (default midnight) on the node that carries the `scheduling` profile and builds one course after another on the pool's own build executor, so manual builds keep a thread of their own. It ends after `schedule-window-hours` (default 7, so at seven in the morning): it then starts no further course, and the build still running stops after its current unit of work and keeps its remaining questions for the next night. Courses whose last completed build is oldest come first, and courses that never completed a build before them, so a course the window cut off continues early the next night. Expect a few minutes per course with new or changed lecture material; filling the pools of many courses for the first time can take several nights. One build per course runs at a time across the cluster.
+`Qwen/Qwen4-35B-A3B` is a reasoning model: it spends part of its output on reasoning before it writes ten questions
+with their explanations. Give its presets a large output limit and a long timeout, and the judge preset a temperature
+of about 0.6: at temperature 0, a reasoning model can go round in circles on a hard length repair, such as options
+that are formulas or code, until it reaches the output limit, while its verdicts on the questions are the same at 0 and 0.6:
 
-Every server log line of the pool starts with `Quiz question pool`, so `grep "Quiz question pool"` shows its activity. A build logs one line when it starts (course, user, new questions, settings and models) and one when it ends (duration, and how many questions were generated, accepted, rejected, regenerated after a rejection, and failed, with the failure reasons such as `CALL_FAILED` or `NO_MATERIAL`). Refused builds, cancel requests, deletions and settings changes are logged with the user who made them; failed model calls and lecture units without usable material are logged as warnings.
+```yaml
+artemis:
+  llm:
+    endpoints:
+      vllm: { base-url: "http://<host>:8000/v1" }
+    presets:
+      quizpool: { endpoint: vllm, model: Qwen/Qwen4-35B-A3B, api: responses, temperature: 0.7, max-completion-tokens: 65536, timeout: 900s, max-retries: 0 }
+      quizpool-judge: { endpoint: vllm, model: Qwen/Qwen4-35B-A3B, api: responses, temperature: 0.6, max-completion-tokens: 65536, timeout: 900s, max-retries: 0 }
+  hyperion:
+    quiz-pool:
+      generator-llm-preset: quizpool
+      judge-llm-preset: quizpool-judge
+```
+
+A generation answer that is empty or stops at the output limit is asked for once more. Keep `build-lease-minutes`
+longer than one call: the build renews its lease after every call, and the default of 20 minutes covers a timeout of
+900 seconds. A preset's `max-retries`, three by default, repeats a request that failed or timed out within the same
+call, so that call can last up to `max-retries` + 1 times the timeout and the waits between them, longer than the lease. The example therefore
+sets `max-retries: 0`: the pool retries failed questions itself, within the build and in the next build.
+
+Visual analysis sends each slide page as an image in the user message of a Responses API call to the generator preset,
+so its model and endpoint must accept image input. When three pages of a lecture unit in a row get no description, the
+build leaves the remaining pages of the unit and logs that the generator model may not accept images. A later build
+describes the pages left when it prepares the unit's material again, which it does only when it has questions of that
+unit to generate or check; a build that finds the unit's questions complete describes none.
+
+Every screening, generation, figure description and filter call is recorded in the LLM token usage tracking. Add the
+models to the price list of their endpoint if the endpoint does not report the cost itself.
+
+Overnight generation runs only for courses whose instructors enabled it on the pool page, and only while the course has not ended. When instructors turn it off during the night, their course's current turn finishes and the course gets no further turn that night. The run starts at `schedule-cron` (default 22:00) on the node that carries the `scheduling` profile and ends after `schedule-window-hours` (default 7, so at five in the morning). When that node is not running at the start, for example because it restarts, it starts the run once it is up again within the window: it checks a minute after it started and every 15 minutes, and that run still ends at the end of the window. It builds `schedule-lanes` courses at the same time (default 2), in turns: a course generates `schedule-questions-per-turn` questions (default 12), the filter checks them, and a course with questions left goes to the back of the queue, so every course receives questions early in the night and a large course does not hold up the others. Failed calls do not count towards a turn. When the generator stops answering, for example while the model server restarts, every lane pauses for `schedule-generator-pause` (default five minutes) and the course is tried again later; after six such turns of one course in a row, the course waits for the next night. At the end of the window the run starts no further turn, and the running builds stop after their current unit of work and keep their remaining questions for the next night. Courses whose last completed build is oldest come first, and courses that never completed a build before them. Each lane sends one model call at a time, so `schedule-lanes` is the number of requests the run sends to the model server at once. The pool's build executor keeps one thread per lane and one more, so manual builds keep a thread of their own. One build per course runs at a time across the cluster. Filling the pools of many courses for the first time can take several nights.
+
+Every server log line of the pool starts with `Quiz question pool`, so `grep "Quiz question pool"` shows its activity. A build logs one line when it starts (course, user, new questions, settings and models) and one when it ends (duration, and how many questions were generated, accepted and among them repaired, rejected, rejected and generated again, and failed, with the failure reasons such as `CALL_FAILED`, `NO_MATERIAL` or `NO_VALID_QUESTION:CONSPICUOUS_LENGTH`). Refused builds, cancel requests, deletions and settings changes are logged with the user who made them; failed model calls, lecture units without usable material, screenings and figure descriptions without a usable answer, and an endpoint that refuses structured output are logged as warnings.
 
 ## Verifying the integration
 
@@ -241,9 +302,7 @@ artemis:
         ids: [worker-1]
 ```
 
-Core and worker use the same selected distributed-data provider. A standalone
-worker connects as a Hazelcast client or to Redis/Valkey; it does not join the
-core Hazelcast cluster as a member. Worker IDs must match the configured pool. A missing capable worker returns `503 generationCapacityUnavailable`;
+Core and worker connect to the same Redis or Valkey store. Worker IDs must match the configured pool. A missing capable worker returns `503 generationCapacityUnavailable`;
 starting a supervisor process is not evidence that generation is available.
 
 Generation and adaptation accept mutable Java exercises built with Gradle
@@ -516,35 +575,13 @@ live operations, then update all writers before enabling generation. There is no
 separate fencing-enabled setting, writer-role announcement, or Redis client-list
 requirement for generation.
 
-For Hazelcast, set `jhipster.cache.hazelcast.expected-data-member-count` to the
-fixed number of data members on every member. Set the same count and the same
-`artemis.hyperion.exercise-generation.enabled` value on every non-lite Hazelcast
-data member, including members that do not serve generation. The default count
-`1` is for a single-node installation. Worker clients do not count. The generation
-flag alone does not expose the API on an ineligible member; the Hyperion flag and
-`core,localci,localvc` profiles are still required. Generation job and live-operation maps
-require exactly the configured number of data members for reads and writes;
-missing or unexpected extra members stop coordinated operations. A two-member deployment
-stops coordinated operations if one member is unavailable; a three-member deployment
-also stops them if only two remain. Do not lower the count to bypass an outage.
-Drain operations and restart the cluster together before changing its configured
-size. This feature does not provide automatic failover, automatic replacement, or
-autoscaling while authoring is active. An exact member count does not prove that
-missing old processes have stopped: a replacement cluster can have the same count
-with different processes. Stop the missing old core processes before starting
-replacements or recovering reservations. If all copies of a job or live-operation
-record are lost, replacements cannot reconstruct it; stop writers and reconcile
-interrupted operations before reopening admission. Never infer process death from
-cluster membership.
-
 A save in progress is not automatically handed to another process after a
 heartbeat timeout or disconnect. After a crash, stop the old core and worker
 executions and reconcile repository heads, exercise metadata, and grading before
 releasing their reservations. Job and live-operation records are operational
 state, not a durable SQL recovery journal. Do not flush or replace that state
 while writers run. After complete state loss, stop writers and reconcile
-interrupted operations before reopening writes. These requirements also apply to
-Redis/Valkey; asynchronous provider failover is not certified as lossless ownership.
+interrupted operations before reopening writes. Asynchronous Redis or Valkey failover can lose ownership records.
 
 ### Authoring history and version restoration
 
@@ -615,8 +652,7 @@ Budget RAM for all simultaneously active sandboxes plus the worker JVM and host
 services. Sandbox CPU, RAM and PID limits remain per execution. Slots are a bounded
 concurrency setting, not automatic host scaling. Keep generation outside the core
 JVM: a single-host installation can run a separate isolated worker, while a
-multi-host installation uses the same selected provider. The worker requires
-neither database access nor Hazelcast cluster membership; it connects as a client.
+multi-host installation uses the same selected provider. The worker connects to Redis or Valkey and has no database access.
 Deploy matching core and worker protocol versions together after draining runs.
 Protocol version 7 uses the shared AI Worker envelope, explicit workload schema/profile, the names
 of the LLM preset and the optional repair preset, and review findings that carry a location; core
@@ -624,7 +660,7 @@ and worker must be upgraded together after draining.
 
 ### Toolchains and deployment placement
 
-The standalone process uses the normal Artemis entry point with the `aiworker` profile. Its execution infrastructure has no Hyperion
+The standalone process runs `Artemis-aiworker.war` with the `aiworker` profile. Its execution infrastructure has no Hyperion
 imports. Hyperion supplies `HyperionWorkloadService`, which validates and decodes its
 bounded assignment, selects a qualified toolchain and returns typed generation evidence.
 The generic transport does not interpret briefs, tests, quality findings or exercise IDs.
@@ -644,7 +680,7 @@ See [AI Worker operations](/admin/aiworker) for infrastructure configuration.
 
 The supervisor's Docker socket is host-level authority even when the supervisor
 container is unprivileged. Provision outbound access only to the configured
-distributed-data provider, Eureka when Hazelcast is used, the approved model
+Redis or Valkey store, the approved model
 provider, image registry and approved telemetry endpoint.
 Deny access to databases, repository/NFS services, core management interfaces and
 cloud metadata. Generated-code containers retain network isolation and receive
@@ -704,7 +740,7 @@ coordinated upgrade when the distributed-data schema number is unchanged; do not
 
     This also removes the reconciled legacy reservations whose conditional recovery failed in step 3. Do not clear it
     while any writer is running or any external mutation remains unresolved. Preserve the generation baselines, job maps, build queues and results;
-    they are not part of this cleanup. A fully stopped Hazelcast cluster has no retained coordination map.
+    they are not part of this cleanup.
 
 6. Start all replacement processes with the same application release, verify a controlled save/copy/undo workflow,
    then reopen admission. Keep the old application stopped; rollback requires the same drain and reconciliation.
@@ -768,8 +804,8 @@ retried with a bounded backoff of up to five retries over about five minutes.
 Presets of exercise generation (`artemis.hyperion.agent.llm-preset`,
 `artemis.hyperion.agent.repair-llm-preset` and their `profiles.<name>` overrides) must have `max-retries: 0`, on
 the preset or on its endpoint. The server refuses another value at startup, and the
-worker refuses it when a run starts, because an SDK retry sends a request that
-Hyperion cannot count. This setting changes SDK retries, not Hyperion's bounded
+worker refuses it when a run starts, because an HTTP client retry sends a request that
+Hyperion cannot count. This setting changes HTTP client retries, not Hyperion's bounded
 retries for requests that provably produced no completion. Core does not send these
 model requests, so retries of other core AI features stay unaffected.
 
@@ -851,11 +887,9 @@ only when `artemis.hyperion.exercise-generation.enabled=true`, even if its
 generation card is inactive. Set this flag on every writer before admitting
 generation on any node.
 
-The standalone worker is a separate process of the normal Artemis WAR, not an additional core
-profile. It uses the normal Artemis component scan, with profiles and feature
-conditions selecting worker services. It starts without an HTTP server. Provision access to the selected provider, an immutable sandbox image and positive
-resource limits. An
-unconfigured worker fails startup; a transport-only worker without a generation
+The standalone worker runs the dedicated AI Worker WAR or the universal WAR with
+`prod,aiworker`. It starts without an HTTP server. Provision access to the Redis or Valkey store shared with core, an immutable sandbox image and positive
+resource limits. An unconfigured worker fails startup; a transport-only worker without a generation
 engine does not advertise usable capacity. Core module flags do not stop a
 worker process. Drain active runs before changing profiles, disabling
 coordination, or replacing either artifact.
@@ -869,11 +903,11 @@ continuation of interrupted runs.
 
 ### Build-agent and worker deployment boundaries
 
-| Process                               | Application contents    | Activation and exclusions                                                                                                                                                                          |
-| ------------------------------------- | ----------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Standalone LocalCI build agent        | Artemis server artifact | `buildagent` disables feature modules and excludes database auto-configuration. Hyperion server services require `core` even if an external setting enables their flag.                            |
-| Combined core and LocalCI build agent | Artemis server artifact | Place `buildagent` before `core`; the core profile restores database configuration. Hyperion generation still needs both opt-ins and `localci,localvc`.                                            |
-| Hyperion generation worker            | Normal Artemis WAR      | The `aiworker` profile loads worker services and the selected Hyperion workload, not core or database services. It uses the distributed-data provider as a client and has no incoming HTTP server. |
+| Process | Application contents | Activation and exclusions |
+| --- | --- | --- |
+| Standalone LocalCI build agent | Build Agent WAR or universal WAR | The `buildagent` profile disables feature modules and excludes database auto-configuration. Hyperion server services require `core`. |
+| Combined core and LocalCI build agent | Universal WAR | Place `buildagent` before `core` so the core profile restores database configuration. Hyperion generation also requires both opt-ins and `localci,localvc`. |
+| Hyperion generation worker | AI Worker WAR or universal WAR | The `aiworker` profile starts worker services, the selected workload and the Redis client. It runs without a database connection or incoming HTTP server. |
 
 The generation worker uses chat models only; its bundled configuration excludes
 OpenAI embedding, image, speech, transcription, and moderation auto-configuration.

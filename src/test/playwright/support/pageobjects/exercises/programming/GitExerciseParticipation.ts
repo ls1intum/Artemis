@@ -16,25 +16,13 @@ export class GitExerciseParticipation {
         student: UserCredentials,
         submission: any,
         commitMessage: string,
-        cloneMethod: GitCloneMethod = GitCloneMethod.https,
-        sshAlgorithm: SshEncryptionAlgorithm = SshEncryptionAlgorithm.ed25519,
+        cloneMethod: GitCloneMethod = GitCloneMethod.httpsWithToken,
+        sshAlgorithm: SshEncryptionAlgorithm = SshEncryptionAlgorithm.ecdsa,
     ) {
         await programmingExerciseOverview.openCloneMenu(cloneMethod);
-        let repoUrl = await programmingExerciseOverview.copyCloneUrl(cloneMethod);
+        const repoUrl = await programmingExerciseOverview.copyCloneUrl(cloneMethod);
         await programmingExerciseOverview.closeCloneMenu();
 
-        if (cloneMethod === GitCloneMethod.https) {
-            // Force username + password into the URL userinfo deterministically. The scraped clone URL may
-            // already carry a VCS-access-token userinfo: the code button embeds `login:token@` whenever the
-            // "with token" toggle is (or was) active, and under the popover's async re-render the plain-HTTPS
-            // URL is occasionally read mid-toggle. A naive `replace(username, username:password)` would then
-            // mangle the credential into `login:password:token@`, so the password clone sends a token, which
-            // LocalVC rejects as "Invalid password". Overwriting the whole userinfo guarantees password auth.
-            const parsedUrl = new URL(repoUrl);
-            parsedUrl.username = student.username!;
-            parsedUrl.password = student.password!;
-            repoUrl = parsedUrl.toString();
-        }
         // Mask the embedded credentials when logging the clone URL.
         console.log(`Cloning repository from ${repoUrl.replace(/\/\/[^@/]*@/, '//<credentials>@')}`);
         const urlParts = repoUrl.split('/');
@@ -54,18 +42,25 @@ export class GitExerciseParticipation {
         }
     }
 
+    /**
+     * Reads the public key of the test key pair for the given algorithm.
+     */
+    static async readSshPublicKey(sshAlgorithm: SshEncryptionAlgorithm) {
+        return fs.readFile(path.join(SSH_KEYS_PATH, `${SSH_KEY_NAMES[sshAlgorithm]}.pub`), 'utf8');
+    }
+
     static async setupSSHCredentials(context: BrowserContext, sshAlgorithm: SshEncryptionAlgorithm) {
         console.log(`Setting up SSH credentials with key ${SSH_KEY_NAMES[sshAlgorithm]}`);
         const page = await context.newPage();
-        const sshKeyPath = path.join(SSH_KEYS_PATH, `${SSH_KEY_NAMES[sshAlgorithm]}.pub`);
-        const sshKey = await fs.readFile(sshKeyPath, 'utf8');
+        const sshKey = await GitExerciseParticipation.readSshPublicKey(sshAlgorithm);
         await page.goto('/user-settings/credentials');
         await page.getByTestId('addNewSshKeyButton').click();
-        await page.getByTestId('sshKeyField').fill(sshKey!);
+        await page.getByTestId('sshKeyField').fill(sshKey);
         const responsePromise = page.waitForResponse(`${BASE_API}/programming/ssh-settings/public-keys`);
         await page.getByTestId('saveSshKeyButton').click();
-        await responsePromise;
+        const response = await responsePromise;
         await page.close();
+        return response.status();
     }
 
     /**

@@ -69,8 +69,7 @@ import de.tum.cit.aet.artemis.programming.dto.ProgrammingAssessmentUpdateDTO;
 import de.tum.cit.aet.artemis.programming.dto.ProgrammingManualResultRequestDTO;
 import de.tum.cit.aet.artemis.programming.dto.ProgrammingManualResultRequestDTO.ProgrammingManualFeedbackDTO;
 import de.tum.cit.aet.artemis.programming.dto.ProgrammingSubmissionForTutorAssessmentDTO;
-import de.tum.cit.aet.artemis.programming.dto.ResultDTO;
-import de.tum.cit.aet.artemis.programming.service.ProgrammingSubmissionService;
+import de.tum.cit.aet.artemis.programming.dto.ResultResponseDTO;
 import de.tum.cit.aet.artemis.programming.util.ProgrammingExerciseFactory;
 import de.tum.cit.aet.artemis.text.domain.TextSubmission;
 import de.tum.cit.aet.artemis.text.util.TextExerciseFactory;
@@ -97,9 +96,6 @@ class ProgrammingAssessmentIntegrationTest extends AbstractProgrammingIntegratio
 
     @Autowired
     private AssessmentNoteRepository assessmentNoteRepository;
-
-    @Autowired
-    private ProgrammingSubmissionService programmingSubmissionService;
 
     @ParameterizedTest
     @ValueSource(booleans = { false, true })
@@ -1109,7 +1105,7 @@ class ProgrammingAssessmentIntegrationTest extends AbstractProgrammingIntegratio
         participationUtilService.addFeedbackToResult(otherFeedback, otherResult);
 
         var feedbackOfOtherResult = new ProgrammingManualFeedbackDTO(otherFeedback.getId(), "text", "detail", false, null, 1.0, true, FeedbackType.MANUAL_UNREFERENCED, null, null,
-                null);
+                null, null);
         var body = new ProgrammingManualResultRequestDTO(null, 50.0, null, true, List.of(feedbackOfOtherResult), null);
         request.put("/api/programming/participations/" + programmingExerciseStudentParticipation.getId() + "/manual-results", body, HttpStatus.BAD_REQUEST);
 
@@ -1119,18 +1115,17 @@ class ProgrammingAssessmentIntegrationTest extends AbstractProgrammingIntegratio
     }
 
     /**
-     * A submission can hold several manual results, e.g. after two overlapping lock requests. The editor loads the one with the lowest id and posts its feedback,
-     * including the automatic submission policy feedback copied by the lock, so the save has to write the loaded result and not the most recent one.
+     * A submission can hold several manual results, e.g. left behind by two overlapping lock requests. The lock itself no longer creates a second result for a correction
+     * round that is taken, but such results exist in the database. The editor loads the one with the lowest id and posts its feedback, including the automatic submission
+     * policy feedback copied by the lock, so the save has to write the loaded result and not the most recent one.
      */
     @Test
     @WithMockUser(username = TEST_PREFIX + "tutor1", roles = "USER")
     void submitLoadedAssessmentWhenTheSubmissionHasSeveralManualResults() throws Exception {
         var submission = createSubmissionWithAutomaticPolicyFeedback();
-        // what an overlapping second lock request read before the first one created its manual result
-        var submissionBeforeLock = programmingSubmissionRepository.findByIdWithResultsFeedbacksAssessor(submission.getId());
 
         Result loadedResult = lockAndGetManualResult(submission.getId());
-        Result concurrentResult = programmingSubmissionService.lockSubmission(submissionBeforeLock, 0);
+        Result concurrentResult = addSecondManualResultWithPolicyFeedback(submission);
         assertThat(concurrentResult.getId()).isGreaterThan(loadedResult.getId());
 
         // opening the assessment again loads the same result
@@ -1183,18 +1178,17 @@ class ProgrammingAssessmentIntegrationTest extends AbstractProgrammingIntegratio
     @WithMockUser(username = TEST_PREFIX + "tutor1", roles = "USER")
     void submitLoadedAssessmentRejectsFeedbackAndResultsItDoesNotOwn() throws Exception {
         var submission = createSubmissionWithAutomaticPolicyFeedback();
-        var submissionBeforeLock = programmingSubmissionRepository.findByIdWithResultsFeedbacksAssessor(submission.getId());
         Result loadedResult = lockAndGetManualResult(submission.getId());
-        Result concurrentResult = programmingSubmissionService.lockSubmission(submissionBeforeLock, 0);
+        Result concurrentResult = addSecondManualResultWithPolicyFeedback(submission);
         Long foreignFeedbackId = concurrentResult.getFeedbacks().iterator().next().getId();
         long participationId = submission.getParticipation().getId();
         String url = "/api/programming/participations/" + participationId + "/manual-results?submit=true";
 
         var feedbackOfOtherResult = new ProgrammingManualFeedbackDTO(foreignFeedbackId, "text", "detail", false, null, 1.0, true, FeedbackType.MANUAL_UNREFERENCED, null, null,
-                null);
+                null, null);
         request.put(url, new ProgrammingManualResultRequestDTO(loadedResult.getId(), 1.0, null, true, List.of(feedbackOfOtherResult), null), HttpStatus.BAD_REQUEST);
 
-        var newFeedback = new ProgrammingManualFeedbackDTO(null, null, "detail", false, null, 1.0, true, FeedbackType.MANUAL_UNREFERENCED, null, null, null);
+        var newFeedback = new ProgrammingManualFeedbackDTO(null, null, "detail", false, null, 1.0, true, FeedbackType.MANUAL_UNREFERENCED, null, null, null, null);
         long resultOfOtherParticipation = programmingExerciseUtilService.addProgrammingSubmissionWithResultAndAssessor(programmingExercise,
                 ParticipationFactory.generateProgrammingSubmission(true), TEST_PREFIX + "student3", TEST_PREFIX + "tutor1", AssessmentType.SEMI_AUTOMATIC, false).getLatestResult()
                 .getId();
@@ -1213,6 +1207,16 @@ class ProgrammingAssessmentIntegrationTest extends AbstractProgrammingIntegratio
         var automaticResult = participationUtilService.addResultToSubmission(AssessmentType.AUTOMATIC, ZonedDateTime.now().minusHours(2), submission);
         participationUtilService.addFeedbackToResult(policyFeedback(-1.0), automaticResult);
         return submission;
+    }
+
+    /**
+     * Adds the manual result that an overlapping second lock request used to leave behind: an unfinished result of the next correction round with a copy of the automatic
+     * policy feedback. The lock no longer creates it, so the test has to.
+     */
+    private Result addSecondManualResultWithPolicyFeedback(ProgrammingSubmission submission) {
+        Result secondResult = participationUtilService.addResultToSubmission(AssessmentType.SEMI_AUTOMATIC, null, submission, TEST_PREFIX + "tutor1",
+                List.of(policyFeedback(-1.0)));
+        return resultRepository.findByIdWithEagerFeedbacksElseThrow(secondResult.getId());
     }
 
     private static Feedback policyFeedback(double credits) {
@@ -1289,7 +1293,7 @@ class ProgrammingAssessmentIntegrationTest extends AbstractProgrammingIntegratio
     @WithMockUser(username = TEST_PREFIX + "tutor1", roles = "USER")
     void creatingALongManualFeedbackStoresExactlyOneLongFeedbackRow(boolean submit) throws Exception {
         var longText = "abc".repeat(Constants.FEEDBACK_DETAIL_TEXT_SOFT_MAX_LENGTH);
-        var newFeedback = new ProgrammingManualFeedbackDTO(null, null, longText, false, null, 0.0, null, FeedbackType.MANUAL_UNREFERENCED, null, null, null);
+        var newFeedback = new ProgrammingManualFeedbackDTO(null, null, longText, false, null, 0.0, null, FeedbackType.MANUAL_UNREFERENCED, null, null, null, null);
         var body = new ProgrammingManualResultRequestDTO(null, 0.0, null, true, List.of(newFeedback), null);
 
         String url = "/api/programming/participations/" + programmingExerciseStudentParticipation.getId() + "/manual-results";
@@ -1484,6 +1488,14 @@ class ProgrammingAssessmentIntegrationTest extends AbstractProgrammingIntegratio
                 ProgrammingSubmission.class, paramsSecondCorrectionWithoutLock);
         assertThat(unlockedSubmissionForSecondRound).isEqualTo(submissionWithoutFirstAssessment);
 
+        // An older submission link for round two must reopen the current commit with the feedback of round one.
+        var roundTwoFromOlderLink = request.get("/api/programming/programming-submissions/" + firstSubmission.getId() + "/lock?correction-round=1", HttpStatus.OK,
+                ProgrammingSubmission.class);
+        assertThat(roundTwoFromOlderLink.getId()).isEqualTo(thirdSubmission.getId());
+        var secondRoundDraft = roundTwoFromOlderLink.getLatestResult();
+        assertThat(secondRoundDraft.getFeedbacks()).extracting(Feedback::getDetailText).contains("Good work here", "correction round failure message");
+        request.put("/api/programming/programming-submissions/" + thirdSubmission.getId() + "/cancel-assessment?resultId=" + secondRoundDraft.getId(), null, HttpStatus.OK);
+
         // SECOND ROUND OF CORRECTION
         LinkedMultiValueMap<String, String> paramsSecondCorrection = new LinkedMultiValueMap<>();
         paramsSecondCorrection.add("lock", "true");
@@ -1555,7 +1567,7 @@ class ProgrammingAssessmentIntegrationTest extends AbstractProgrammingIntegratio
         assertThat(assessedSubmissionList).isEmpty();
 
         // Student should not have received a result over WebSocket as manual correction is ongoing
-        verify(websocketMessagingService, never()).sendMessageToUser(notNull(), userTopic("/topic/newResults"), isA(ResultDTO.class));
+        verify(websocketMessagingService, never()).sendMessageToUser(notNull(), userTopic("/topic/newResults"), isA(ResultResponseDTO.class));
     }
 
     @Test
@@ -1803,7 +1815,7 @@ class ProgrammingAssessmentIntegrationTest extends AbstractProgrammingIntegratio
         List<ProgrammingManualFeedbackDTO> feedbackDTOs = feedbacks.stream()
                 .map(feedback -> new ProgrammingManualFeedbackDTO(feedback.getId(), feedback.getText(), feedback.getDetailText(), feedback.getHasLongFeedbackText(),
                         feedback.getReference(), feedback.getCredits(), feedback.isPositive(), feedback.getType(), feedback.getVisibility(), null,
-                        feedback.getTestCase() == null ? null : new ProgrammingManualResultRequestDTO.TestCaseRefDTO(feedback.getTestCase().getId())))
+                        feedback.getTestCase() == null ? null : new ProgrammingManualResultRequestDTO.TestCaseRefDTO(feedback.getTestCase().getId()), feedback.getSeverity()))
                 .toList();
         var complaint = complaintResponse.getComplaint();
         var complaintResponseDTO = new ProgrammingAssessmentUpdateDTO.ComplaintResponseDTO(complaintResponse.getId(), complaintResponse.getResponseText(),

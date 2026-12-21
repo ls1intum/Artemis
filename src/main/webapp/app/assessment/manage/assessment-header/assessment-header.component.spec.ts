@@ -1,3 +1,4 @@
+import { By } from '@angular/platform-browser';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import dayjs from 'dayjs/esm';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
@@ -107,6 +108,80 @@ describe('AssessmentHeaderComponent', () => {
         expect(saveSpy).toHaveBeenCalled();
     });
 
+    it.each([
+        ['Ctrl+S', 'save', (c: AssessmentHeaderComponent, e: Event) => c.saveOnControlAndS(e)],
+        ['Ctrl+Enter', 'onSubmit', (c: AssessmentHeaderComponent, e: Event) => c.submitOnControlAndEnter(e)],
+    ] as const)('should leave a focused input before the %s shortcut emits, so that typed points are rounded first', (_name, output, press) => {
+        const input = document.createElement('input');
+        document.body.appendChild(input);
+        input.focus();
+        const order: string[] = [];
+        input.addEventListener('focusout', () => order.push('focusout'));
+        vi.spyOn(component[output], 'emit').mockImplementation(() => order.push('emit'));
+        fixture.componentRef.setInput('isAssessor', true);
+        fixture.componentRef.setInput('assessmentsAreValid', true);
+        fixture.detectChanges();
+
+        press(component, new KeyboardEvent('keydown', { ctrlKey: true }));
+
+        expect(order).toEqual(['focusout', 'emit']);
+        expect(document.activeElement).toBe(input);
+        input.remove();
+    });
+
+    describe('when the assessment lock was lost', () => {
+        beforeEach(() => {
+            fixture.componentRef.setInput('isAssessor', true);
+            fixture.componentRef.setInput('assessmentsAreValid', true);
+            fixture.componentRef.setInput('result', new Result());
+            fixture.componentRef.setInput('lockLost', true);
+            fixture.detectChanges();
+        });
+
+        it('refuses to save, submit and cancel, although the user is still the assessor of the result they loaded', () => {
+            expect(component.saveDisabled).toBe(true);
+            expect(component.submitDisabled).toBe(true);
+            expect(fixture.nativeElement.querySelector('button#submit').disabled).toBe(true);
+            expect(fixture.nativeElement.querySelector('button#cancel').disabled).toBe(true);
+        });
+
+        it('shows the notice instead of claiming that the user has the lock', () => {
+            expect(fixture.nativeElement.querySelector('[data-testid="assessmentLockLost"]')).not.toBeNull();
+            expect(fixture.nativeElement.querySelector('[data-testid="assessmentLockedCurrentUser"]')).toBeNull();
+        });
+
+        it('does not emit save or submit for the keyboard shortcuts', () => {
+            const saveSpy = vi.spyOn(component.save, 'emit');
+            const submitSpy = vi.spyOn(component.onSubmit, 'emit');
+            const event = new KeyboardEvent('keydown', { ctrlKey: true });
+
+            component.saveOnControlAndS(event);
+            component.submitOnControlAndEnter(event);
+
+            expect(saveSpy).not.toHaveBeenCalled();
+            expect(submitSpy).not.toHaveBeenCalled();
+        });
+
+        it('refuses to override a submitted assessment', () => {
+            const submitted = new Result();
+            submitted.completionDate = dayjs();
+            fixture.componentRef.setInput('result', submitted);
+            fixture.componentRef.setInput('canOverride', true);
+            fixture.detectChanges();
+
+            expect(component.overrideVisible).toBeTruthy();
+            expect(component.overrideDisabled).toBe(true);
+        });
+    });
+
+    it('does not show the lost-lock notice while the user holds the lock', () => {
+        fixture.componentRef.setInput('result', new Result());
+        fixture.detectChanges();
+
+        expect(fixture.nativeElement.querySelector('[data-testid="assessmentLockLost"]')).toBeNull();
+        expect(fixture.nativeElement.querySelector('[data-testid="assessmentLockedCurrentUser"]')).not.toBeNull();
+    });
+
     it('should toggle highlightDifferences', () => {
         expect(component.highlightDifferences()).toBe(false);
         component.toggleHighlightDifferences();
@@ -141,6 +216,26 @@ describe('AssessmentHeaderComponent', () => {
 
             expect(component.saveDisabled).toBe(true);
         });
+    });
+
+    it('explains incomplete feedback on the disabled Submit wrapper and restores the shortcut when valid', () => {
+        vi.spyOn(TestBed.inject(ArtemisTranslatePipe), 'transform').mockImplementation((key) => key ?? '');
+        fixture.componentRef.setInput('isAssessor', true);
+        fixture.componentRef.setInput('assessmentsAreValid', false);
+        fixture.detectChanges();
+        const wrapper = fixture.debugElement.query(By.css('[data-testid="assessment-submit-control"]'));
+        const tooltip = wrapper.injector.get(TumAetUiTooltipDirective);
+        expect(tooltip.content()).toBe('artemisApp.assessment.messages.incompleteFeedback');
+        expect(wrapper.nativeElement.tabIndex).toBe(0);
+        expect(wrapper.nativeElement.getAttribute('role')).toBe('button');
+        expect(wrapper.nativeElement.getAttribute('aria-disabled')).toBe('true');
+        expect(wrapper.nativeElement.querySelector('#submit').disabled).toBe(true);
+        fixture.componentRef.setInput('assessmentsAreValid', true);
+        fixture.detectChanges();
+        expect(tooltip.content()).toContain(' + Enter');
+        expect(wrapper.nativeElement.getAttribute('tabindex')).toBeNull();
+        expect(wrapper.nativeElement.getAttribute('role')).toBeNull();
+        expect(wrapper.nativeElement.querySelector('#submit').disabled).toBe(false);
     });
 
     describe('submitDisabled', () => {

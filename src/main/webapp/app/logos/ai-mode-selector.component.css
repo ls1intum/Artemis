@@ -170,7 +170,6 @@
     color: var(--body-color);
 }
 
-.badge-experimental,
 .badge-recommended {
     padding: 4px 12px;
     border-radius: 20px;
@@ -178,10 +177,6 @@
     font-weight: 600;
     color: var(--white);
     white-space: nowrap;
-}
-
-.badge-experimental {
-    background: var(--warning);
 }
 
 .badge-recommended {

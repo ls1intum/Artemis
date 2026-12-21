@@ -2,12 +2,14 @@ package de.tum.cit.aet.artemis.communication.repository.conversation;
 
 import static de.tum.cit.aet.artemis.core.config.Constants.PROFILE_CORE;
 
+import java.time.ZonedDateTime;
 import java.util.Collection;
 import java.util.List;
 import java.util.Set;
 
 import org.springframework.context.annotation.Lazy;
 import org.springframework.context.annotation.Profile;
+import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
@@ -21,13 +23,39 @@ import de.tum.cit.aet.artemis.core.repository.base.ArtemisJpaRepository;
 @Repository
 public interface ChannelRepository extends ArtemisJpaRepository<Channel, Long> {
 
+    record Overview(long channelId, Long participantId, Boolean moderator, Boolean favorite, Boolean hidden, Boolean muted, ZonedDateTime lastRead, Long unread, long members) {
+    }
+
+    /**
+     * Fetch the viewer's settings even when a channel has no other members. Course-wide membership is counted once per course.
+     *
+     * @param channelIds the channels in the overview
+     * @param userId     the viewer
+     * @return one row per channel with nullable settings for non-members
+     */
+    @Query("""
+            SELECT c.id, viewer.id, viewer.isModerator, viewer.isFavorite, viewer.isHidden, viewer.isMuted, viewer.lastRead, viewer.unreadMessagesCount, COUNT(participant.id)
+            FROM Channel c
+                LEFT JOIN c.conversationParticipants viewer ON viewer.user.id = :userId
+                LEFT JOIN c.conversationParticipants participant ON c.isCourseWide = FALSE
+            WHERE c.id IN :channelIds
+            GROUP BY c.id, viewer.id, viewer.isModerator, viewer.isFavorite, viewer.isHidden, viewer.isMuted, viewer.lastRead, viewer.unreadMessagesCount
+            """)
+    List<Overview> findOverview(@Param("channelIds") Set<Long> channelIds, @Param("userId") long userId);
+
     @Query("""
             SELECT DISTINCT channel
             FROM Channel channel
+                LEFT JOIN FETCH channel.creator
+                JOIN FETCH channel.course
             WHERE channel.course.id = :courseId
             ORDER BY channel.name
             """)
     List<Channel> findChannelsByCourseId(@Param("courseId") Long courseId);
+
+    // Staff do not need the associated exercises, lectures or exams for student visibility checks.
+    @EntityGraph(attributePaths = { "creator", "course" })
+    List<Channel> findAllByCourseIdOrderByNameAsc(long courseId);
 
     @Query("""
             SELECT channel
@@ -110,7 +138,7 @@ public interface ChannelRepository extends ArtemisJpaRepository<Channel, Long> {
             FROM Channel channel
                 LEFT JOIN ConversationParticipant conversationParticipant
                     ON conversationParticipant.conversation.id = channel.id
-                    AND conversationParticipant.user.id = :userId
+                AND conversationParticipant.user.id = :userId
                 LEFT JOIN FETCH channel.course
                 LEFT JOIN FETCH channel.creator
             WHERE channel.course.id = :courseId

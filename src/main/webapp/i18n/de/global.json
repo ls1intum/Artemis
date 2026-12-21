@@ -2,6 +2,10 @@
     "global": {
         "title": "Artemis",
         "browsehappy": "Du benutzt einen <strong>veralteten</strong> Browser. Bitte <a href=\"https://browsehappy.com/?locale=de/\">aktualisiere deinen Browser</a>, um die Bedienbarkeit zu verbessern.",
+        "inputNumber": {
+            "increment": "Wert erhöhen",
+            "decrement": "Wert verringern"
+        },
         "generic": {
             "yes": "Ja",
             "no": "Nein",
@@ -108,7 +112,7 @@
                     "file-upload": "Datei-Upload-Aufgabe",
                     "exercise": "Aufgabe",
                     "exam": "Klausur",
-                    "test-exam": "Übungsklausur",
+                    "practice-exam": "Übungsklausur",
                     "lecture": "Vorlesung",
                     "lecture-unit": "Vorlesungseinheit",
                     "faq": "FAQ",
@@ -319,6 +323,7 @@
                     "buildQueue": "Build Übersicht",
                     "cleanup": "Aufräumen",
                     "features": "Features",
+                    "exerciseStyles": "Aufgabenstile",
                     "imprint": "Impressum",
                     "privacy": "Datenschutz",
                     "notifications": "Mitteilungen",
@@ -442,6 +447,7 @@
             "nextMonth": "Nächster Monat: {{ month }}",
             "clear": "Löschen",
             "done": "Fertig",
+            "now": "Jetzt",
             "time": "Uhrzeit",
             "hour": "Stunde",
             "minute": "Minute",
@@ -641,6 +647,7 @@
         "lectures": "Vorlesungen",
         "competencies": "Kompetenzen",
         "learningPath": "Lernpfad",
+        "smartQuizzes": "Smart Quizzes",
         "iris": "Iris",
         "tutorialGroups": "Übungsgruppen",
         "statistics": "Kursstatistiken",

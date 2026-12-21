@@ -34,15 +34,10 @@ test.describe('Learning Path Management', { tag: '@fast' }, () => {
         await expect(page.getByTestId('learning-paths-analytics-container')).toBeVisible({ timeout: 30000 });
     });
 
-    test('Instructor enables learning paths via course settings', async ({ page }) => {
+    test('Instructor enables learning paths via course settings', async ({ page, courseManagement }) => {
         // Arrange: course initially without learning paths enabled
         await Commands.gotoAndEnsureRendered(page, `/course-management/${course.id}`);
-        // domcontentloaded fires before Angular bootstraps the route component, so the Settings
-        // tab is not yet in the DOM. Wait for the course-detail tab strip to render before
-        // clicking, otherwise the click auto-wait runs the full 60s test timeout under load.
-        const settings = page.getByRole('link', { name: 'Settings' });
-        await settings.waitFor({ state: 'visible', timeout: 30_000 });
-        await settings.click();
+        await courseManagement.openCourseSettings();
 
         const lpCheckbox = page.locator('#field_learningPathsEnabled');
         await expect(lpCheckbox).toBeVisible({ timeout: 15000 });
@@ -71,16 +66,14 @@ test.describe('Learning Path Management', { tag: '@fast' }, () => {
         await expect(page.getByTestId('learning-paths-analytics-container')).toBeVisible({ timeout: 30000 });
     });
 
-    test('Instructor disables learning paths via course settings', async ({ page }) => {
+    test('Instructor disables learning paths via course settings', async ({ page, courseManagement }) => {
         // Two gotoAndEnsureRendered navigations + a settings PUT + waiting on two independent
         // learning-path spinners + a reload-once recovery on the activation card routinely
         // exceeds the 60s @fast budget under multi-node CI load. test.slow() lifts the per-
         // test timeout to 180s which comfortably covers the ~140s worst case observed.
         test.slow();
         await Commands.gotoAndEnsureRendered(page, `/course-management/${course.id}`);
-        const settings = page.getByRole('link', { name: 'Settings' });
-        await settings.waitFor({ state: 'visible', timeout: 30_000 });
-        await settings.click();
+        await courseManagement.openCourseSettings();
 
         // Toggle checkbox off and save. A fresh course defaults to LP disabled, so the toggle
         // is typically a no-op — the save still issues a PUT we wait for so the LP management

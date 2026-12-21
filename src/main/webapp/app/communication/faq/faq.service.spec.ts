@@ -276,7 +276,7 @@ describe('Faq Service', () => {
         const copy = FaqService.convertCreateFaqFromClient(original);
 
         expect(original.categories).toBe(originalRef);
-        expect((original.categories?.[0] as any).category).toBe('category1');
+        expect((original.categories![0] as any).category).toBe('category1');
         expect(typeof (copy.categories?.[0] as unknown as string)).toBe('string');
         const parsed = JSON.parse(copy.categories?.[0] as unknown as string);
         expect(parsed).toEqual({ category: 'category1', color: '#6ae8ac' });
@@ -291,7 +291,7 @@ describe('Faq Service', () => {
         expect(original.categories).toBe(originalRef);
         expect(typeof (copy.categories?.[0] as unknown as string)).toBe('string');
         expect(JSON.parse(copy.categories?.[0] as unknown as string)).toEqual({ category: 'category1', color: '#6ae8ac' });
-        expect((original.categories?.[0] as any).category).toBe('category1');
+        expect((original.categories![0] as any).category).toBe('category1');
     });
 
     it('should return undefined when DTO has no categories', () => {

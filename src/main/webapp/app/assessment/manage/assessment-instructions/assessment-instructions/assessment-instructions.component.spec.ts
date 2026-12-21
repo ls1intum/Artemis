@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { ComponentFixture, DeferBlockBehavior, DeferBlockState, TestBed } from '@angular/core/testing';
+import { By } from '@angular/platform-browser';
 import { AssessmentInstructionsComponent } from 'app/assessment/manage/assessment-instructions/assessment-instructions/assessment-instructions.component';
 import { MockComponent, MockDirective, MockProvider } from 'ng-mocks';
 import { ExpandableSectionComponent } from 'app/assessment/manage/assessment-instructions/expandable-section/expandable-section.component';
@@ -10,7 +11,7 @@ import { TextExercise } from 'app/text/shared/entities/text-exercise.model';
 import { FileUploadExercise } from 'app/fileupload/shared/entities/file-upload-exercise.model';
 import { ExerciseType } from 'app/exercise/shared/entities/exercise/exercise.model';
 import { ModelingEditorComponent } from 'app/modeling/shared/modeling-editor/modeling-editor.component';
-import { UMLDiagramType } from '@tumaet/apollon';
+import { UMLDiagramType } from '@tumaet/apollon/model';
 import { ProgrammingExercise } from 'app/programming/shared/entities/programming-exercise.model';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
 import { SecureLinkDirective } from 'app/assessment/manage/secure-link.directive';
@@ -57,6 +58,8 @@ describe('AssessmentInstructionsComponent', () => {
     beforeEach(() => {
         TestBed.configureTestingModule({
             providers: [MockProvider(ArtemisMarkdownService), { provide: TranslateService, useClass: MockTranslateService }],
+            // The sample solution diagram sits in a deferred block (it brings the diagram editor), which a test renders explicitly.
+            deferBlockBehavior: DeferBlockBehavior.Manual,
         })
             .overrideComponent(AssessmentInstructionsComponent, {
                 remove: {
@@ -105,6 +108,28 @@ describe('AssessmentInstructionsComponent', () => {
         expect(comp.sampleSolutionModel()).toBeDefined();
         expect(comp.sampleSolutionDiagramType()).toBeDefined();
         expect(comp.sampleSolutionExplanation()).toBeDefined();
+    });
+
+    it('renders the editor of the sample solution diagram only when its deferred block is loaded', async () => {
+        const modelingExercise = {
+            id: 1,
+            exampleSolutionModel: '{"version": "3.0.0", "elements": {}, "relationships": {}}',
+            diagramType: UMLDiagramType.ClassDiagram,
+            type: ExerciseType.MODELING,
+        } as ModelingExercise;
+        vi.spyOn(markdownService, 'safeHtmlForMarkdown').mockReturnValue('sample text');
+        fixture.componentRef.setInput('exercise', modelingExercise);
+        fixture.detectChanges();
+
+        // Until the block is loaded, the page does not need the editor: an exercise that never reaches this block never downloads it.
+        expect(fixture.nativeElement.querySelector('jhi-modeling-editor')).toBeNull();
+
+        for (const deferBlock of await fixture.getDeferBlocks()) {
+            await deferBlock.render(DeferBlockState.Complete);
+        }
+        fixture.detectChanges();
+
+        expect(fixture.nativeElement.querySelector('jhi-modeling-editor')).not.toBeNull();
     });
 
     it('should initialize exercise input for text exercise', () => {
@@ -169,6 +194,18 @@ describe('AssessmentInstructionsComponent', () => {
             fixture.componentRef.setInput('exercise', { id: 1, type: ExerciseType.PROGRAMMING, gradingCriteria: criteria } as ProgrammingExercise);
         });
 
+        it('disables arming for modeling while keeping it enabled for programming', () => {
+            fixture.detectChanges();
+            const layout = () =>
+                fixture.debugElement.query(By.directive(StructuredGradingInstructionsAssessmentLayoutComponent))
+                    .componentInstance as StructuredGradingInstructionsAssessmentLayoutComponent;
+            expect(layout().allowArming()).toBe(true);
+
+            fixture.componentRef.setInput('exercise', { id: 1, type: ExerciseType.MODELING, gradingCriteria: criteria } as ModelingExercise);
+            fixture.detectChanges();
+            expect(layout().allowArming()).toBe(false);
+        });
+
         it('should not be selectable, and count nothing as applied, without a registered feedback list', () => {
             fixture.detectChanges();
 
@@ -182,6 +219,7 @@ describe('AssessmentInstructionsComponent', () => {
                 appliedInstructionCounts: signal(new Map([[1, 1]])),
                 removableInstructionIds: signal(new Set([1])),
                 applyInstruction: vi.fn(),
+                unapplyOneInstruction: vi.fn(),
                 unapplyInstruction: vi.fn(),
             };
             TestBed.inject(GradingInstructionSelectionService).register(host);
@@ -197,6 +235,7 @@ describe('AssessmentInstructionsComponent', () => {
                 appliedInstructionCounts: signal(new Map()),
                 removableInstructionIds: signal(new Set()),
                 applyInstruction: vi.fn(),
+                unapplyOneInstruction: vi.fn(),
                 unapplyInstruction: vi.fn(),
             });
             fixture.componentRef.setInput('readOnly', true);

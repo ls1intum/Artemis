@@ -6,7 +6,15 @@ import { AbstractExerciseCreationPage } from '../AbstractExerciseCreationPage';
 const TIMELINE_DATE_FORMAT = 'DD.MM.YYYY HH:mm';
 
 export class ModelingExerciseCreationPage extends AbstractExerciseCreationPage {
+    private async openAdvancedMode() {
+        const switcher = this.page.getByTestId('switch-edit-mode-button').getByRole('button', { name: 'Switch to advanced mode' });
+        if (await switcher.isVisible()) {
+            await switcher.click();
+        }
+    }
+
     async addCategories(categories: string[]) {
+        await this.openAdvancedMode();
         for (const category of categories) {
             const categoriesField = this.page.locator('#field_categories');
             await categoriesField.fill(category);
@@ -41,6 +49,7 @@ export class ModelingExerciseCreationPage extends AbstractExerciseCreationPage {
     }
 
     async setStartDate(date: Dayjs) {
+        await this.openAdvancedMode();
         await this.setTimelineDate('Start Date', date);
     }
 
@@ -49,6 +58,7 @@ export class ModelingExerciseCreationPage extends AbstractExerciseCreationPage {
     }
 
     override async setAssessmentDueDate(date: Dayjs) {
+        await this.openAdvancedMode();
         await this.setTimelineDate('Assessment Due Date', date);
     }
 
@@ -60,7 +70,8 @@ export class ModelingExerciseCreationPage extends AbstractExerciseCreationPage {
     }
 
     async pickDifficulty(options: { hard?: boolean; medium?: boolean; easy?: boolean }) {
-        const difficultyBar = this.page.locator('[data-testid="modeling-difficulty-picker"]');
+        await this.openAdvancedMode();
+        const difficultyBar = this.page.getByTestId('difficulty-picker');
         if (options.hard) {
             await difficultyBar.getByTestId('picker-option').filter({ hasText: 'Hard' }).click();
         } else if (options.medium) {

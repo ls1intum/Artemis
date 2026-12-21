@@ -19,7 +19,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { RouterLink } from '@angular/router';
 import { NgTemplateOutlet } from '@angular/common';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
-import { faEllipsis } from '@fortawesome/free-solid-svg-icons';
+import { faEllipsis } from '@fortawesome/free-solid-svg-icons/faEllipsis';
 import { TranslateService } from '@ngx-translate/core';
 import { TumAetUiButtonDirective } from '@tumaet/ui-angular/button';
 import { TumAetUiPopoverComponent, TumAetUiPopoverTriggerDirective } from '@tumaet/ui-angular/popover';
@@ -283,7 +283,11 @@ export class ExerciseActionBarComponent {
         const countHidden = this.countHiddenIds();
         const actions = this.orderedItems().filter((action) => !countHidden.has(action.id));
         const widths = this.buttonWidths();
-        if (actions.length === 0 || actions.some((action) => !widths.has(this.signatureOf(action)))) {
+        // A menu-only row has no inline buttons to measure. Reporting zero would let the actions column take the full table width.
+        if (actions.length === 0) {
+            return countHidden.size > 0 ? ELLIPSIS_WIDTH_PX : undefined;
+        }
+        if (actions.some((action) => !widths.has(this.signatureOf(action)))) {
             return undefined;
         }
         const buttons = actions.reduce((sum, action) => sum + (widths.get(this.signatureOf(action)) ?? 0), 0) + (actions.length - 1) * GAP_PX;

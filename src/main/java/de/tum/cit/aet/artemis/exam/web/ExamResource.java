@@ -28,6 +28,7 @@ import jakarta.validation.Valid;
 import jakarta.ws.rs.BadRequestException;
 
 import org.jspecify.annotations.NonNull;
+import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
@@ -282,6 +283,7 @@ public class ExamResource {
         exam.setCourse(course);
 
         checkForExamConflictsElseThrow(courseId, exam);
+        checkExamEndsBeforeCourseEndElseThrow(exam);
 
         // New exams don't have exercise groups, so no need to check
 
@@ -319,6 +321,7 @@ public class ExamResource {
         ZonedDateTime originalStartDate = originalExam.getStartDate();
         ZonedDateTime originalEndDate = originalExam.getEndDate();
         Integer originalGracePeriod = originalExam.getGracePeriod();
+        ZonedDateTime originalExampleSolutionPublicationDate = originalExam.getExampleSolutionPublicationDate();
         ZonedDateTime originalLatestEndDate = automaticAfterDueDateService.map(service -> service.getLatestExamEndDateWithGrace(originalExam)).orElse(null);
 
         // The Exam Mode cannot be changed after creation -> Compare request with version in the database
@@ -336,9 +339,13 @@ public class ExamResource {
 
         // Validate the updated exam
         checkForExamConflictsElseThrow(courseId, originalExam);
+        // An exam that already ends after its course stays editable, only moving its end date is checked, so that old exams do not get stuck
+        if (originalEndDate == null || !originalEndDate.isEqual(originalExam.getEndDate())) {
+            checkExamEndsBeforeCourseEndElseThrow(originalExam);
+        }
         // Separate from the generic conflict checks because it needs the pre-update duration: a duration change rescales
         // the individual working time extensions further down, so the invariant has to hold for the PROJECTED state.
-        checkExamSummaryPublicationDateAfterIndividualEndDatesElseThrow(originalExam, originalExamDuration);
+        checkExamSummaryPublicationDateAfterIndividualEndDatesElseThrow(originalExam, originalExamDuration, originalExampleSolutionPublicationDate);
 
         Channel updatedChannel = channelService.updateExamChannel(originalExam);
 
@@ -375,7 +382,7 @@ public class ExamResource {
             ZonedDateTime now = now();
             boolean withinConductionWindow = originalStartDate != null && savedExam.getEndDate() != null
                     && now.isAfter(originalStartDate.minusMinutes(EXAM_START_WAIT_TIME_MINUTES)) && now.isBefore(savedExam.getEndDate());
-            // Test exams have no instructor-controlled pre-start countdown and their clients do not subscribe to these
+            // Practice exams have no instructor-controlled pre-start countdown and their clients do not subscribe to these
             // updates, so skip them to avoid persisting unused events.
             if ((startDateChanged || endDateChanged) && withinConductionWindow && savedExam.getExamMode().isReal()) {
                 Exam examWithStudentExams = examRepository.findOneWithEagerExercisesGroupsAndStudentExams(savedExam.getId());
@@ -451,7 +458,7 @@ public class ExamResource {
             checkExamWorkingTimeLimitElseThrow(newDuration);
         }
 
-        // Test exams have an availability window independent of their regular working time.
+        // Practice exams have an availability window independent of their regular working time.
         int originalRegularWorkingTime = exam.getExamMode().isReal() ? originalExamDuration : originalWorkingTime;
         // Validate every student projection before saving the exam, so overflow cannot leave a partial update.
         try {
@@ -466,12 +473,13 @@ public class ExamResource {
         // 1. Update the end date & working time of the exam
         exam.setEndDate(exam.getEndDate().plusSeconds(workingTimeChange));
         exam.setWorkingTime((int) newWorkingTime);
+        checkExamEndsBeforeCourseEndElseThrow(exam);
 
         // The submission overview must never become visible while a student is still writing, so validate against the
         // PROJECTED latest individual end date: step 2 rescales the existing individual extensions by the same duration
         // change, so checking only the new nominal end date would miss an extended student crossing the publication
         // date. Safe to validate after mutating: the exam is detached here, and throwing skips the save below.
-        checkExamSummaryPublicationDateAfterIndividualEndDatesElseThrow(exam, originalExamDuration);
+        checkExamSummaryPublicationDateAfterIndividualEndDatesElseThrow(exam, originalExamDuration, exam.getExampleSolutionPublicationDate());
         checkExamForWorkingTimeConflictsElseThrow(exam);
         examRepository.save(exam);
 
@@ -556,6 +564,7 @@ public class ExamResource {
 
         // Validate the Exam dates and configuration
         checkForExamConflictsElseThrow(courseId, examToBeImported);
+        checkExamEndsBeforeCourseEndElseThrow(examToBeImported);
 
         // Import Exam with Exercises and create a channel for the exam. When the client supplies an importId, live progress
         // is reported to the importing user over a websocket so the UI can show a progress dialog while this request runs.
@@ -709,29 +718,55 @@ public class ExamResource {
     }
 
     /**
-     * Checks that the submission overview would not become visible while a student with an individual working time extension is still writing.
+     * Checks that the exam ends no later than its course. The template, solution, tests and auxiliary repositories of the programming exercises of an exam are read-only after the
+     * course end, so an exam that ends later could no longer be fixed while it is running or being corrected.
+     *
+     * @param exam the exam to be checked, with its course and its dates set
+     */
+    private void checkExamEndsBeforeCourseEndElseThrow(Exam exam) {
+        if (exam.getEndDate().isAfter(exam.getCourse().getEndDate())) {
+            throw new BadRequestAlertException("The exam cannot end after the end date of its course.", ENTITY_NAME, "examEndAfterCourseEnd");
+        }
+    }
+
+    /**
+     * Checks that neither the submission overview nor the example solutions would become visible while a student with an individual working time extension is still writing.
      * <p>
      * {@link #checkExamForDatesConflictsElseThrow} only compares against the nominal end date, but individual extensions can push a student exam past it. When the update also
      * changes the exam duration, {@link ExamService#updateStudentExamsAndRescheduleExercises} rescales those extensions proportionally AFTER this validation runs, so the check
      * has to look at the PROJECTED working times: an extension that is still below the publication date today can cross it once recalculated. Skipped for exams that do not
      * exist yet (creation, so no student exams) and for exams without a configured publication date.
      *
-     * @param exam                 the exam to be checked, already carrying the new dates
-     * @param originalExamDuration the exam duration in seconds before this update
+     * <p>
+     * Example solutions that are already published stay out of the check unless their date changes: their content cannot be withheld any more, and older exams whose
+     * extensions reached past that date must stay editable.
+     *
+     * @param exam                                   the exam to be checked, already carrying the new dates
+     * @param originalExamDuration                   the exam duration in seconds before this update
+     * @param originalExampleSolutionPublicationDate the publication date of the example solutions before this update
      */
-    private void checkExamSummaryPublicationDateAfterIndividualEndDatesElseThrow(Exam exam, int originalExamDuration) {
-        if (exam.getId() == null || exam.getExamSummaryPublicationDate() == null || !exam.getExamMode().isReal()) {
+    private void checkExamSummaryPublicationDateAfterIndividualEndDatesElseThrow(Exam exam, int originalExamDuration,
+            @Nullable ZonedDateTime originalExampleSolutionPublicationDate) {
+        if (exam.getId() == null || !exam.getExamMode().isReal() || exam.getExamSummaryPublicationDate() == null && exam.getExampleSolutionPublicationDate() == null) {
             return;
         }
         ZonedDateTime latestIndividualExamEndDate = examDateService.getLatestIndividualExamEndDateAfterDurationChange(exam, originalExamDuration);
-        if (!exam.getExamSummaryPublicationDate().isAfter(latestIndividualExamEndDate)) {
+        if (exam.getExamSummaryPublicationDate() != null && !exam.getExamSummaryPublicationDate().isAfter(latestIndividualExamEndDate)) {
             throw new BadRequestAlertException("The exam summary must be published after the individual end date of every student, including working time extensions.", ENTITY_NAME,
                     "examSummaryPublicationDateBeforeIndividualEnd");
+        }
+        // the same holds for the example solutions, which are compared with the nominal end date only in the check of the dates
+        ZonedDateTime exampleSolutionPublicationDate = exam.getExampleSolutionPublicationDate();
+        boolean exampleSolutionPublicationPending = exampleSolutionPublicationDate != null && (exampleSolutionPublicationDate.isAfter(now())
+                || originalExampleSolutionPublicationDate == null || !exampleSolutionPublicationDate.isEqual(originalExampleSolutionPublicationDate));
+        if (exampleSolutionPublicationPending && exampleSolutionPublicationDate.isBefore(latestIndividualExamEndDate)) {
+            throw new BadRequestAlertException("Example solutions cannot be published before the individual end date of every student, including working time extensions.",
+                    ENTITY_NAME, "exampleSolutionPublicationDateBeforeIndividualEnd");
         }
     }
 
     /**
-     * Validates the working time, which should be equal (real exams) or smaller / equal (test exam) to the
+     * Validates the working time, which should be equal (real exams) or smaller / equal (practice exam) to the
      * difference between start- and endDate.
      *
      * @param exam the exam to be checked
@@ -741,7 +776,8 @@ public class ExamResource {
 
         if (!exam.getExamMode().isReal()) {
             if (exam.getWorkingTime() > examDuration || exam.getWorkingTime() < 1) {
-                throw new BadRequestAlertException("For TestExams, the working time must be at least 1 and at most the duration of the working window.", ENTITY_NAME, "examTimes");
+                throw new BadRequestAlertException("For practice exams, the working time must be at least 1 and at most the duration of the working window.", ENTITY_NAME,
+                        "examTimes");
             }
         }
         else if (exam.getWorkingTime() != examDuration) {
@@ -764,7 +800,7 @@ public class ExamResource {
         }
 
         if (!exam.getExamMode().isReal() && exam.getNumberOfCorrectionRoundsInExam() != 0) {
-            throw new BadRequestAlertException("A testExam has to have 0 correction rounds", ENTITY_NAME, "correctionRoundViolation");
+            throw new BadRequestAlertException("A practiceExam has to have 0 correction rounds", ENTITY_NAME, "correctionRoundViolation");
         }
 
         if (exam.getExamMode().isReal() && (exam.getNumberOfCorrectionRoundsInExam() <= 0 || exam.getNumberOfCorrectionRoundsInExam() > 2)) {
@@ -773,13 +809,13 @@ public class ExamResource {
     }
 
     /**
-     * Checks if the test exam doesn't have attendance check turned on
+     * Checks if the practice exam doesn't have attendance check turned on
      *
      * @param exam the exam to be checked
      */
     private void checkExamAttendanceCheckSettings(Exam exam) {
         if (!exam.getExamMode().isReal() && exam.isExamWithAttendanceCheck()) {
-            throw new BadRequestAlertException("A test exam cannot have attendance check turned on", ENTITY_NAME, "attendanceCheckViolation");
+            throw new BadRequestAlertException("A practice exam cannot have attendance check turned on", ENTITY_NAME, "attendanceCheckViolation");
         }
     }
 
@@ -1205,7 +1241,7 @@ public class ExamResource {
         // and, through its eager user association, a select per student on top.
         final Exam exam = examRepository.findWithExerciseGroupsAndExercisesByIdOrElseThrow(examId);
 
-        if (exam.getExamMode() == ExamMode.TEST || exam.getExamMode() == ExamMode.TEST_WITH_SUPERVISED_SESSION && !ZonedDateTime.now().isBefore(exam.getStartDate())) {
+        if (exam.getExamMode() == ExamMode.PRACTICE || exam.getExamMode() == ExamMode.PRACTICE_WITH_SUPERVISED_SESSION && !ZonedDateTime.now().isBefore(exam.getStartDate())) {
             throw new BadRequestAlertException("Generate student exams is only allowed for real exams", ENTITY_NAME, "generateStudentExamsOnlyForRealExams");
         }
 
@@ -1413,7 +1449,7 @@ public class ExamResource {
      * GET /courses/{courseId}/exams-for-overview : Get the exams of a course that are visible to the requesting user.
      * <p>
      * Projected to what the sidebar renders. The visibility rules are unchanged: an exam is returned once its visible
-     * date has passed and the user is registered for it, is at least a tutor in the course, or it is a test exam.
+     * date has passed and the user is registered for it, is at least a tutor in the course, or it is a practice exam.
      *
      * @param courseId the id of the course
      * @return the ResponseEntity with status 200 (OK) and the exams visible to the user as body

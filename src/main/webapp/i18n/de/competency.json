@@ -122,10 +122,26 @@
             },
             "link": {
                 "title": "Verbundene Kompetenzen",
-                "lectureUnit": "Verbinde diese Vorlesungsinhalte wahlweise mit einer oder mehreren Kompetenzen.",
-                "exercise": "Verbinde diese Übung wahlweise mit einer oder mehreren Kompetenzen.",
-                "weightTooltip": "Die Relevanz dieses Lernobjektes für die Kompetenz.",
+                "lectureUnit": "Studierende finden verknüpfte Einheiten auf den Kompetenzseiten. Der Abschluss zählt für den Fortschritt und die Kompetenzbeherrschung.",
+                "exercise": "Die erreichten Punkte zählen zum Fortschritt in den verknüpften Kompetenzen. Die Kompetenzbeherrschung hilft dir zu entscheiden, was du wiederholen möchtest.",
+                "search": "Kompetenzen suchen",
+                "searchHint": "Titel oder Beschreibung",
+                "level": "Lernstufe",
+                "allLevels": "Alle Lernstufen",
+                "linkedTotal": "Insgesamt {{ count }} verknüpft",
+                "linkedOnly": "Nur verknüpfte",
+                "noMatches": "Keine Kompetenz passt zu diesen Filtern.",
+                "clearFilters": "Filter zurücksetzen",
+                "pages": "Kompetenzseiten",
+                "relevance": "Relevanz",
+                "relevanceForMastery": "Relevanz für die Kompetenzbeherrschung",
+                "weightHints": {
+                    "low": "am Rande erwähnt",
+                    "medium": "unterstützt das Hauptthema",
+                    "high": "steht im Mittelpunkt"
+                },
                 "weightLabels": {
+                    "notLinked": "Nicht verknüpft",
                     "low": "Niedrig",
                     "medium": "Mittel",
                     "high": "Hoch"

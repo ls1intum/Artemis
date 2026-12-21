@@ -4,6 +4,7 @@ import static de.tum.cit.aet.artemis.core.config.Constants.PROFILE_CORE;
 
 import java.time.ZonedDateTime;
 import java.util.List;
+import java.util.Optional;
 
 import org.springframework.context.annotation.Lazy;
 import org.springframework.context.annotation.Profile;
@@ -20,14 +21,14 @@ import de.tum.cit.aet.artemis.core.repository.base.ArtemisJpaRepository;
 @Repository
 public interface FileUploadRepository extends ArtemisJpaRepository<FileUpload, Long> {
 
-    /***
-     * Get a single file upload entity by its path
-     *
-     * @param path path of the file upload
-     *
-     * @return The file upload if exists, null otherwise.
-     */
-    FileUpload findFileUploadByPath(String path);
+    @Query("""
+            SELECT f
+            FROM FileUpload f
+            WHERE f.path IN :paths AND (f.entityId = :conversationId OR f.entityId IS NULL)
+            ORDER BY CASE WHEN f.entityId IS NOT NULL AND f.entityType IS NOT NULL THEN 0 ELSE 1 END, f.id DESC
+            LIMIT 1
+            """)
+    Optional<FileUpload> findConversationUpload(@Param("conversationId") long conversationId, @Param("paths") List<String> paths);
 
     /***
      * The value "f.entityType = 0" represents a conversation, given by the enum {{@link FileUploadEntityType}}
@@ -39,6 +40,7 @@ public interface FileUploadRepository extends ArtemisJpaRepository<FileUpload, L
             FROM FileUpload f
                 LEFT JOIN Conversation c ON f.entityId = c.id
             WHERE f.entityType = 0
+                AND f.entityId IS NOT NULL
                 AND c.id IS NULL
             """)
     List<FileUpload> findOrphanedConversationReferences();
