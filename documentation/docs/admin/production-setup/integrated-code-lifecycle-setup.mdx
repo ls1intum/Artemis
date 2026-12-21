@@ -151,7 +151,7 @@ A repository without an applicable date is never archived. The default margin is
 | `enabled`                                                     | `true`        | Switches the nightly job on or off                                     |
 | `margin`                                                      | `P30D`        | How long after the applicable date a repository is archived            |
 | `cron`                                                        | `0 0 2 * * *` | When the job runs                                                      |
-| `zone`                                                        | `UTC`         | The time zone of `cron`                                                |
+| `zone`                                                        | Scheduler zone | Use the scheduling node’s local time zone or set an explicit zone such as `UTC` |
 | `max-duration`                                                | `PT4H`        | Time budget of one run; the next night continues where it stopped      |
 | `dry-run`                                                     | `false`       | Only log which repositories would be archived                          |
 | `reopen-threads`                                              | `8`           | Number of parallel threads that restore repositories for an instructor |

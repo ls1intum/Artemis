@@ -84,8 +84,8 @@ public class RepositoryArchiveScheduleService {
     @Bean
     static SchedulingConfigurer repositoryArchiveSchedule(Environment environment, ObjectProvider<RepositoryArchiveScheduleService> service) {
         String cron = environment.getProperty("artemis.version-control.repository-archive.cron", "0 0 2 * * *");
-        String zone = environment.getProperty("artemis.version-control.repository-archive.zone", "UTC");
-        CronTrigger trigger = new CronTrigger(cron, ZoneId.of(zone));
+        String zone = environment.getProperty("artemis.version-control.repository-archive.zone");
+        CronTrigger trigger = zone == null || zone.isBlank() ? new CronTrigger(cron) : new CronTrigger(cron, ZoneId.of(zone));
         return tasks -> tasks.addCronTask(new CronTask(() -> service.getObject().archiveIdleRepositories(), trigger));
     }
 
