@@ -1260,10 +1260,21 @@ class FileUploadExerciseIntegrationTest extends AbstractFileUploadIntegrationTes
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "editor1", roles = "USER")
-    void testGetAllExercisesOnPageWithoutSortingOrderIsBadRequest() throws Exception {
-        var params = pageableSearchUtilService.searchMapping(pageableSearchUtilService.configureSearch(TEST_PREFIX + "noSortingOrder"));
+    void testGetAllExercisesOnPageWithoutSortingOrderSortsDescending() throws Exception {
+        String title = TEST_PREFIX + "searchWithoutSortingOrder";
+        final Course course = courseUtilService.addEnrolledEmptyCourse(TEST_PREFIX);
+        final var now = ZonedDateTime.now();
+        FileUploadExercise first = FileUploadExerciseFactory.generateFileUploadExercise(now.minusDays(1), now.minusHours(2), now.minusHours(1), "pdf", course);
+        first.setTitle(title + "-first");
+        first = fileUploadExerciseRepository.save(first);
+        FileUploadExercise second = FileUploadExerciseFactory.generateFileUploadExercise(now.minusDays(1), now.minusHours(2), now.minusHours(1), "pdf", course);
+        second.setTitle(title + "-second");
+        second = fileUploadExerciseRepository.save(second);
+
+        var params = pageableSearchUtilService.searchMapping(pageableSearchUtilService.configureSearch(title));
         params.remove("sortingOrder");
-        request.getSearchResult("/api/fileupload/file-upload-exercises", HttpStatus.BAD_REQUEST, FileUploadExerciseDTO.class, params);
+        SearchResultPageDTO<FileUploadExerciseDTO> result = request.getSearchResult("/api/fileupload/file-upload-exercises", HttpStatus.OK, FileUploadExerciseDTO.class, params);
+        assertThat(result.getResultsOnPage()).extracting(FileUploadExerciseDTO::id).containsExactly(second.getId(), first.getId());
     }
 
     @Test
