@@ -632,16 +632,28 @@ The verifier enables optional modules, forces query validation and checks the re
 against the names in the main compilation output. A missing repository or an invalid derived query,
 JPQL query or page count query fails the build.
 
-To check a packaged WAR locally, run these commands from the repository root with Java 25.
-Replace the WAR path with `build/role-wars/Artemis-core.war` to check the dedicated core archive.
+To check both packaged WARs locally, run this Bash block from the repository root with Java 25.
+It stops on the first failure and removes the extracted files on exit.
 
 ```bash
+bash <<'BASH'
+set -euo pipefail
+shopt -s nullglob
 ./gradlew -Pprod -Pwar bootWar bootCoreWar -x webapp
+wars=(build/libs/Artemis-*.war)
+if [ "${#wars[@]}" -ne 1 ]; then
+    echo "Expected exactly one Artemis WAR in build/libs, found ${#wars[@]}." >&2
+    exit 1
+fi
 root=$(mktemp -d)
-unzip -q build/libs/Artemis-*.war 'WEB-INF/classes/*' 'WEB-INF/lib/*' -d "$root"
-java -Xmx1g -cp "$root/WEB-INF/classes:$root/WEB-INF/lib/*" \
-  src/test/java/de/tum/cit/aet/artemis/core/config/PackagedRepositoryVerifier.java build/classes/java/main
-rm -rf "$root"
+trap 'rm -rf "$root"' EXIT
+for war in "${wars[0]}" build/role-wars/Artemis-core.war; do
+    dest="$root/$(basename "$war")"
+    unzip -q "$war" 'WEB-INF/classes/*' 'WEB-INF/lib/*' -d "$dest"
+    java -Xmx1g -cp "$dest/WEB-INF/classes:$dest/WEB-INF/lib/*" \
+        src/test/java/de/tum/cit/aet/artemis/core/config/PackagedRepositoryVerifier.java build/classes/java/main
+done
+BASH
 ```
 
 The verifier creates the Hibernate metamodel offline with the PostgreSQL dialect. Keep integration tests
