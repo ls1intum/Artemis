@@ -83,14 +83,6 @@ public interface AnswerPostRepository extends ArtemisJpaRepository<AnswerPost, L
     void incrementUnreadMessagesCountOfParticipantsIn(@Param("conversationId") Long conversationId, @Param("userIds") Collection<Long> userIds);
 
     /**
-     * Finds all {@link AnswerPost} entities authored by the given user ID.
-     *
-     * @param authorId the ID of the author
-     * @return a set of answer posts created by the author
-     */
-    Set<AnswerPost> findAnswerPostsByAuthorId(long authorId);
-
-    /**
      * Deletes all answer posts associated with the given course ID via conversations.
      * This should be called before deleting posts to handle the cascade properly.
      *

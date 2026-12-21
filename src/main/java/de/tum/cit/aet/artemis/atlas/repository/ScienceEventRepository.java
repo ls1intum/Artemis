@@ -31,6 +31,7 @@ import de.tum.cit.aet.artemis.atlas.config.AtlasEnabled;
 import de.tum.cit.aet.artemis.atlas.domain.science.ScienceEvent;
 import de.tum.cit.aet.artemis.atlas.domain.science.ScienceEventType;
 import de.tum.cit.aet.artemis.atlas.domain.science.ScienceEvent_;
+import de.tum.cit.aet.artemis.atlas.dto.export.ScienceEventExportDTO;
 import de.tum.cit.aet.artemis.core.domain.DomainObject;
 import de.tum.cit.aet.artemis.core.domain.DomainObject_;
 import de.tum.cit.aet.artemis.core.repository.base.ArtemisJpaRepository;
@@ -52,7 +53,8 @@ public interface ScienceEventRepository extends ArtemisJpaRepository<ScienceEven
             """)
     void renameIdentity(@Param("oldIdentity") String oldIdentity, @Param("newIdentity") String newIdentity);
 
-    Set<ScienceEvent> findAllByIdentity(String identity);
+    /** Keep one row per recorded event, including events with identical exported fields. */
+    List<ScienceEventExportDTO> findAllForExportByIdentity(String identity);
 
     @Transactional // ok because of modifying query
     @Modifying

@@ -19,8 +19,8 @@ import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.communication.domain.Post;
 import de.tum.cit.aet.artemis.communication.domain.conversation.Channel;
 import de.tum.cit.aet.artemis.communication.dto.PostBroadcastDTO;
-import de.tum.cit.aet.artemis.communication.repository.AnswerPostRepository;
 import de.tum.cit.aet.artemis.communication.repository.ConversationMessageRepository;
+import de.tum.cit.aet.artemis.communication.test_repository.AnswerPostTestRepository;
 import de.tum.cit.aet.artemis.communication.test_repository.ConversationParticipantTestRepository;
 import de.tum.cit.aet.artemis.communication.util.ConversationUtilService;
 import de.tum.cit.aet.artemis.core.security.websocket.WebsocketDestination;
@@ -47,7 +47,7 @@ class AutonomousTutorServiceIntegrationTest extends AbstractIrisIntegrationTest 
     private ConversationUtilService conversationUtilService;
 
     @Autowired
-    private AnswerPostRepository answerPostRepository;
+    private AnswerPostTestRepository answerPostRepository;
 
     @Autowired
     private ConversationParticipantTestRepository conversationParticipantRepository;

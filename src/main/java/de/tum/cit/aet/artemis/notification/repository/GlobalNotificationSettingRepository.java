@@ -2,8 +2,8 @@ package de.tum.cit.aet.artemis.notification.repository;
 
 import static de.tum.cit.aet.artemis.core.config.Constants.PROFILE_CORE;
 
+import java.util.List;
 import java.util.Optional;
-import java.util.Set;
 
 import org.jspecify.annotations.NonNull;
 import org.springframework.context.annotation.Lazy;
@@ -17,18 +17,15 @@ import org.springframework.transaction.annotation.Transactional;
 import de.tum.cit.aet.artemis.core.repository.base.ArtemisJpaRepository;
 import de.tum.cit.aet.artemis.notification.domain.GlobalNotificationSetting;
 import de.tum.cit.aet.artemis.notification.domain.GlobalNotificationType;
+import de.tum.cit.aet.artemis.notification.dto.GlobalNotificationPreferenceDTO;
 
 @Profile(PROFILE_CORE)
 @Repository
 @Lazy
 public interface GlobalNotificationSettingRepository extends ArtemisJpaRepository<GlobalNotificationSetting, Long> {
 
-    @Query("""
-            SELECT setting
-            FROM GlobalNotificationSetting setting
-            WHERE setting.userId = :userId
-            """)
-    Set<GlobalNotificationSetting> findByUserId(@Param("userId") long userId);
+    /** Reads only explicitly configured preferences for the settings page and personal export. */
+    List<GlobalNotificationPreferenceDTO> findByUserId(long userId);
 
     @Query("""
             SELECT setting

@@ -24,6 +24,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import de.tum.cit.aet.artemis.communication.domain.ConversationParticipant;
 import de.tum.cit.aet.artemis.communication.dto.ConversationMentionCandidateDTO;
+import de.tum.cit.aet.artemis.communication.dto.ConversationParticipationExportDTO;
 import de.tum.cit.aet.artemis.core.exception.AccessForbiddenException;
 import de.tum.cit.aet.artemis.core.repository.base.ArtemisJpaRepository;
 
@@ -350,14 +351,27 @@ public interface ConversationParticipantRepository extends ArtemisJpaRepository<
      * @return list of all conversation participations for the user
      */
     @Query("""
-            SELECT cp
+            SELECT course.title,
+                CASE TYPE(c)
+                    WHEN Channel THEN 'Channel'
+                    WHEN GroupChat THEN 'Group Chat'
+                    WHEN OneToOneChat THEN 'Direct Message'
+                    ELSE 'Unknown'
+                END,
+                CASE TYPE(c)
+                    WHEN Channel THEN COALESCE(TREAT(c AS Channel).name, '')
+                    WHEN GroupChat THEN COALESCE(TREAT(c AS GroupChat).name, CONCAT('Group Chat #', c.id))
+                    WHEN OneToOneChat THEN CONCAT('Direct Message #', c.id)
+                    ELSE ''
+                END,
+                cp.isModerator, cp.isMuted, cp.isHidden, cp.isFavorite, cp.lastRead
             FROM ConversationParticipant cp
-                LEFT JOIN FETCH cp.conversation c
-                LEFT JOIN FETCH c.course
+                JOIN cp.conversation c
+                JOIN c.course course
             WHERE cp.user.id = :userId
-            ORDER BY c.course.title, c.creationDate DESC
+            ORDER BY course.title, c.creationDate DESC
             """)
-    List<ConversationParticipant> findAllByUserIdWithConversationAndCourse(@Param("userId") Long userId);
+    List<ConversationParticipationExportDTO> findParticipationsForExportByUserId(@Param("userId") long userId);
 
     @Query("""
             SELECT DISTINCT conversationParticipant
