@@ -6,7 +6,6 @@ import static org.springframework.data.jpa.repository.EntityGraph.EntityGraphTyp
 
 import java.time.Instant;
 import java.time.ZonedDateTime;
-import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
@@ -25,7 +24,6 @@ import org.springframework.transaction.annotation.Transactional;
 
 import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.assessment.domain.AssessmentType;
-import de.tum.cit.aet.artemis.assessment.domain.ExampleSubmission;
 import de.tum.cit.aet.artemis.assessment.domain.Feedback;
 import de.tum.cit.aet.artemis.assessment.domain.Result;
 import de.tum.cit.aet.artemis.assessment.dto.tutor.TutorLeaderboardAssessmentsDTO;
@@ -33,7 +31,6 @@ import de.tum.cit.aet.artemis.core.domain.DomainObject;
 import de.tum.cit.aet.artemis.core.dto.DueDateStat;
 import de.tum.cit.aet.artemis.core.repository.base.ArtemisJpaRepository;
 import de.tum.cit.aet.artemis.exercise.domain.Exercise;
-import de.tum.cit.aet.artemis.exercise.domain.Submission;
 import de.tum.cit.aet.artemis.exercise.dto.CorrectionRoundResultDTO;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
 
@@ -754,10 +751,7 @@ public interface ResultRepository extends ArtemisJpaRepository<Result, Long> {
      * @return the saved result
      */
     default Result submitResult(Result result, Exercise exercise) {
-        double maxPoints = exercise.getMaxPoints();
-        double bonusPoints = Objects.requireNonNullElse(exercise.getBonusPoints(), 0.0);
-
-        // Exam results and manual results of programming exercises and example submissions are always to rated
+        // Exam results, manual programming results and example submissions are always rated.
         if (exercise.isExamExercise() || exercise instanceof ProgrammingExercise || Boolean.TRUE.equals(result.isExampleResult())) {
             result.setRated(true);
         }
@@ -766,16 +760,26 @@ public interface ResultRepository extends ArtemisJpaRepository<Result, Long> {
         }
 
         result.setCompletionDate(ZonedDateTime.now());
-        // Take bonus points into account to achieve a result score > 100%
-        double calculatedPoints = calculateTotalPoints(result.getFeedbacks());
-        double totalPoints = constrainToRange(calculatedPoints, maxPoints + bonusPoints);
-        // Set score according to maxPoints, to establish results with score > 100%
-        result.setScore(totalPoints, maxPoints, exercise.getCourseViaExerciseGroupOrCourseMember());
+        calculateScoreFromFeedback(result, exercise);
 
         Result savedResult = save(result);
         // Workaround to prevent the assessor or participant turning into a proxy object after saving
         savedResult.setAssessor(result.getAssessor());
         return savedResult;
+    }
+
+    /**
+     * Calculates the score without submitting the result or changing its completion date.
+     *
+     * @param result   the result with its feedback and grading instructions
+     * @param exercise the exercise whose point limits and course rounding apply
+     */
+    default void calculateScoreFromFeedback(Result result, Exercise exercise) {
+        double maxPoints = exercise.getMaxPoints();
+        double bonusPoints = Objects.requireNonNullElse(exercise.getBonusPoints(), 0.0);
+        double totalPoints = constrainToRange(calculateTotalPoints(result.getFeedbacks()), maxPoints + bonusPoints);
+        // Bonus points raise the cap, but only the regular points count towards the denominator.
+        result.setScore(totalPoints, maxPoints, exercise.getCourseViaExerciseGroupOrCourseMember());
     }
 
     /**
@@ -886,24 +890,6 @@ public interface ResultRepository extends ArtemisJpaRepository<Result, Long> {
      */
     default Result findByIdWithEagerFeedbacksElseThrow(long resultId) {
         return getValueElseThrow(findByIdWithEagerFeedbacks(resultId), resultId);
-    }
-
-    /**
-     * Given the example submission list, it returns the results of the linked submission, if any
-     *
-     * @param exampleSubmissions list of the example submission we want to retrieve
-     * @return list of result for example submissions
-     */
-    default List<Result> getResultForExampleSubmissions(Set<ExampleSubmission> exampleSubmissions) {
-        List<Result> results = new ArrayList<>();
-        for (ExampleSubmission exampleSubmission : exampleSubmissions) {
-            Submission submission = exampleSubmission.getSubmission();
-            if (!submission.isEmpty() && submission.getLatestResult() != null) {
-                Result result = findWithSubmissionAndFeedbackAndTeamStudentsByIdElseThrow(submission.getLatestResult().getId());
-                results.add(result);
-            }
-        }
-        return results;
     }
 
     @Query("""

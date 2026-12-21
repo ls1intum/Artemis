@@ -606,13 +606,8 @@ public class ExerciseService {
         exercise.getGradingCriteria().clear();
         exercise.getGradingCriteria().addAll(savedCriteria);
 
+        // This includes imported example results. Loading them again would reapply feedback changes to a stale copy.
         List<Result> results = resultRepository.findWithEagerSubmissionAndFeedbackByExerciseId(exercise.getId());
-
-        // Add the example submission results that the query above missed: an imported example result keeps the exercise id of its source.
-        // A second copy of a loaded result would still list the feedback that saving the first copy deletes, and its own save would fail.
-        if (!exercise.getExampleSubmissions().isEmpty()) {
-            resultRepository.getResultForExampleSubmissions(exercise.getExampleSubmissions()).stream().filter(result -> !results.contains(result)).forEach(results::add);
-        }
 
         // programming results need their (lazy) typed automatic feedback for the score re-calculation below
         if (exercise instanceof ProgrammingExercise) {

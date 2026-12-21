@@ -458,12 +458,18 @@ describe('ExerciseUtils', () => {
             expect(result).toBe(savedExercise);
         });
 
-        it('should import the exercise', () => {
-            const { command, service } = createCommand(EditType.IMPORT);
+        it('should check the import for immediate release without comparing the source rubric', async () => {
+            const warning = createWarning();
+            const { command, service, popupService } = createCommand(EditType.IMPORT, true, warning);
 
             command.save(exercise, false).subscribe();
+            await flushPromises(popupService);
 
+            expect(popupService.checkExerciseBeforeUpdate).toHaveBeenCalledWith(exercise, undefined, false);
+            expect(service.import).not.toHaveBeenCalled();
+            warning.confirmed.next();
             expect(service.import).toHaveBeenCalledOnce();
+            expect(service.reevaluateAndUpdate).not.toHaveBeenCalled();
             expect(service.create).not.toHaveBeenCalled();
         });
 
