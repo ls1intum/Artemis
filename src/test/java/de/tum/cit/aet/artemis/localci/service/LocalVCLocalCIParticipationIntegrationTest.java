@@ -79,9 +79,9 @@ class LocalVCLocalCIParticipationIntegrationTest extends AbstractProgrammingInte
                 projectKey.toLowerCase(Locale.ROOT) + "-" + TEST_PREFIX + "student1");
         assertThat(studentAssignmentRepositoryUri.getLocalRepositoryPath(localVCBasePath)).exists();
 
-        var vcsAccessToken = request.get("/api/account/participation-vcs-access-token?participationId=" + participation.id(), HttpStatus.OK, String.class);
-        assertThat(vcsAccessToken).isNotNull();
-        assertThat(vcsAccessToken).startsWith("vcpat");
+        var studentGitToken = request.get("/api/account/student-git-token?participationId=" + participation.id(), HttpStatus.OK, String.class);
+        assertThat(studentGitToken).isNotNull();
+        assertThat(studentGitToken).startsWith("vcpat");
 
         templateRepository.deleteWorkingCopy();
     }

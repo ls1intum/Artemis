@@ -11,7 +11,7 @@ import { faUmbrellaBeach } from '@fortawesome/free-solid-svg-icons/faUmbrellaBea
 import { faUsers } from '@fortawesome/free-solid-svg-icons/faUsers';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
 import { TumAetUiButtonDirective } from '@tumaet/ui-angular/button';
-import { TumAetUiEmptyStateComponent } from '@tumaet/ui-angular/empty-state';
+import { TumAetUiEmptyStateActionsDirective, TumAetUiEmptyStateComponent } from '@tumaet/ui-angular/empty-state';
 import { TumAetUiSearchFieldComponent } from '@tumaet/ui-angular/search-field';
 import { CellTemplateRef, ColumnDef, TumAetUiTableComponent, TumAetUiTableQueryEvent } from '@tumaet/ui-angular/table';
 import { TumAetUiTooltipDirective } from '@tumaet/ui-angular/tooltip';
@@ -126,6 +126,7 @@ function compareRows(a: TutorialGroupRow, b: TutorialGroupRow, field: SortableFi
         CourseTitleBarActionsDirective,
         TumAetUiTableComponent,
         TumAetUiButtonDirective,
+        TumAetUiEmptyStateActionsDirective,
         TumAetUiEmptyStateComponent,
         TumAetUiSearchFieldComponent,
         TumAetUiTooltipDirective,

@@ -2,7 +2,7 @@
 id: assessment
 title: Assessment and Grading
 sidebar_label: Assessment and Grading
-last_reviewed: 2026-12-06
+last_reviewed: 2026-12-19
 ---
 
 import Callout from "../../../src/components/Callout/Callout";
@@ -45,6 +45,14 @@ points as you apply manual grading instructions.
 
 <Image src={programmingScorePreview} alt="Programming assessment showing one of seven tests passed and three points after applying a two-point instruction" size={ImageSize.medium} />
 
+Points typed into a feedback item are rounded to the number of decimal places that the course sets under **Decimal
+Places for Score Calculations**, which defaults to 1, so with the default 0.4 stays 0.4 and 0.26 becomes 0.3. The
+arrow keys and the plus and minus buttons of the field change the points by 0.5, or by 1 when the course uses 0
+decimal places. A value in between, such as 0.4, stays as typed and is only moved to the next step when you use the
+arrows or buttons. Halves are rounded away from zero, so -0.25 becomes -0.3, like in the calculation of the score.
+In the example submissions of the assessment training, points are kept as typed, so that a reviewer can enter the
+points of the reference assessment exactly.
+
 <Callout variant={CalloutVariant.info}>
 
   A reviewer may hold at most ten unfinished assessments in a course at once. The eleventh request is refused until
@@ -78,9 +86,13 @@ training material, the queue, and **Start new assessment**, which locks the next
 
 <Image src={exerciseDashboard} alt="Exercise assessment dashboard with the queue and the training material" size={ImageSize.large} caption="A single exercise, as its reviewers see it" />
 
-The dashboard of a [team exercise](/instructor/exercises/team-exercise) has no **Start new assessment** that picks the
-next submission. Its assessments start from the page of a team, which the dashboard links to, see
-[Assess a Team Exercise](/instructor/exercises/team-exercise#assess-a-team-exercise).
+The dashboard of a [team exercise](/instructor/exercises/team-exercise) lists one row per team instead of picking the
+next submission: a tutor sees the teams they are the tutor of, an instructor sees all teams. A team whose assessment has
+started always has a row. A team without one only gets a row once its submission can be assessed, meaning it has
+submitted and its due date, if one is set, has passed. For a programming exercise, manual results must also be allowed,
+and if the exercise builds and tests the submissions after the due date, the build-and-test date has to pass as well. An assessment
+can also be
+started from the page of a team, see [Assess a Team Exercise](/instructor/exercises/team-exercise#assess-a-team-exercise).
 
 ## Structured Assessment Criteria
 

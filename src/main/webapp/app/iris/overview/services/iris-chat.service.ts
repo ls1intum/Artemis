@@ -585,13 +585,18 @@ export class IrisChatService implements OnDestroy {
             .pipe(finalize(() => this.savingLLMUsageConsent.set(false)))
             .subscribe({
                 next: () => {
+                    // A message may have failed while consent was being saved. Clear only the consent error.
+                    if (this.error.getValue() === IrisErrorMessageKey.TECHNICAL_ERROR_RESPONSE) {
+                        this.error.next(undefined);
+                    }
                     this.lastConfirmedDecision = undefined;
                     this.hasJustAcceptedLLMUsage = true;
                     // Only start the session that could not be created before the user opted in (the server rejects
                     // session creation without consent). If one is already established — the chat was reopened right
                     // after the choice and start() succeeded on its own — leave it alone: closing it here would drop
                     // the websocket subscription and discard the response to a message the user already sent.
-                    if (!this.sessionId) {
+                    // Without a page context there is no chat to start a session for, as on the settings page.
+                    if (!this.sessionId && this.contextService.page()) {
                         this.closeAndStart();
                     }
                 },

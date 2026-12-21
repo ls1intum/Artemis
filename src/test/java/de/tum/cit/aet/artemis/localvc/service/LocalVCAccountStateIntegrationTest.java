@@ -1,7 +1,5 @@
 package de.tum.cit.aet.artemis.localvc.service;
 
-import static de.tum.cit.aet.artemis.account.util.UserFactory.USER_PASSWORD;
-
 import java.io.IOException;
 import java.time.ZonedDateTime;
 
@@ -113,7 +111,8 @@ class LocalVCAccountStateIntegrationTest extends AbstractProgrammingIntegrationL
         student1.setActivated(false);
         userTestRepository.save(student1);
 
-        localVCLocalCITestService.testFetchReturnsError(assignmentRepository.workingCopy(), student1Login, USER_PASSWORD, projectKey1, assignmentRepositorySlug, NOT_AUTHORIZED);
+        localVCLocalCITestService.testFetchReturnsError(assignmentRepository.workingCopy(), student1Login, localVCLocalCITestService.credentialsOf(student1Login), projectKey1,
+                assignmentRepositorySlug, NOT_AUTHORIZED);
     }
 
     /**
@@ -127,10 +126,12 @@ class LocalVCAccountStateIntegrationTest extends AbstractProgrammingIntegrationL
         student1.setDeleted(true);
         userTestRepository.save(student1);
 
-        localVCLocalCITestService.testFetchReturnsError(assignmentRepository.workingCopy(), student1Login, USER_PASSWORD, projectKey1, assignmentRepositorySlug, NOT_AUTHORIZED);
+        localVCLocalCITestService.testFetchReturnsError(assignmentRepository.workingCopy(), student1Login, localVCLocalCITestService.credentialsOf(student1Login), projectKey1,
+                assignmentRepositorySlug, NOT_AUTHORIZED);
 
         student1.setDeleted(false);
         userTestRepository.save(student1);
-        localVCLocalCITestService.testFetchSuccessful(assignmentRepository.workingCopy(), student1Login, USER_PASSWORD, projectKey1, assignmentRepositorySlug);
+        localVCLocalCITestService.testFetchSuccessful(assignmentRepository.workingCopy(), student1Login, localVCLocalCITestService.credentialsOf(student1Login), projectKey1,
+                assignmentRepositorySlug);
     }
 }

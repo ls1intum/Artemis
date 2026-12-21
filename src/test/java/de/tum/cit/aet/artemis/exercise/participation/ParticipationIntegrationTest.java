@@ -114,8 +114,8 @@ import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExerciseStudentParticipation;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingSubmission;
 import de.tum.cit.aet.artemis.programming.exception.VersionControlException;
-import de.tum.cit.aet.artemis.programming.repository.ParticipationVCSAccessTokenRepository;
 import de.tum.cit.aet.artemis.programming.repository.ProgrammingExerciseBuildConfigRepository;
+import de.tum.cit.aet.artemis.programming.repository.StudentGitTokenRepository;
 import de.tum.cit.aet.artemis.programming.util.ProgrammingExerciseFactory;
 import de.tum.cit.aet.artemis.programming.util.ProgrammingExerciseParticipationUtilService;
 import de.tum.cit.aet.artemis.programming.util.ProgrammingExerciseTestService;
@@ -168,7 +168,7 @@ class ParticipationIntegrationTest extends AbstractAthenaTest {
     private ParticipationService participationService;
 
     @Autowired
-    private ParticipationVCSAccessTokenRepository participationVCSAccessTokenRepository;
+    private StudentGitTokenRepository studentGitTokenRepository;
 
     @Autowired
     private ParticipationDeletionService participationDeletionService;
@@ -692,9 +692,8 @@ class ParticipationIntegrationTest extends AbstractAthenaTest {
         assertTeamParticipationUnchanged(teamParticipation.getId(), teamParticipationState);
 
         // the student pushes to the practice repository with a token of the practice participation, and the practice participation is the only one with a token of the student
-        assertThat(participationVCSAccessTokenRepository.findByUserIdAndParticipationId(user.getId(), participation.id())).as("a token is created for the practice participation")
-                .isPresent();
-        assertThat(participationVCSAccessTokenRepository.findByUserIdAndParticipationId(user.getId(), teamParticipation.getId()))
+        assertThat(studentGitTokenRepository.findByUserIdAndParticipationId(user.getId(), participation.id())).as("a token is created for the practice participation").isPresent();
+        assertThat(studentGitTokenRepository.findByUserIdAndParticipationId(user.getId(), teamParticipation.getId()))
                 .as("practice does not create a token for the team's participation").isEmpty();
         assertThat(participation.repositoryUri()).as("the practice repository is not the team's repository").isNotEqualTo(teamParticipation.getRepositoryUri());
     }
@@ -1281,14 +1280,15 @@ class ParticipationIntegrationTest extends AbstractAthenaTest {
 
         verify(programmingMessagingService, timeout(2000).times(2)).notifyUserAboutNewResult(resultCaptor.capture(), any());
 
-        Result invokedResult = resultCaptor.getAllValues().getFirst();
+        Result invokedResult = resultCaptor.getAllValues().getLast();
         assertThat(invokedResult).isNotNull();
         assertThat(invokedResult.getId()).isNotNull();
         assertThat(invokedResult.isSuccessful()).isTrue();
         assertThat(invokedResult.isAthenaBased()).isTrue();
         assertThat(invokedResult.getFeedbacks()).hasSize(1);
         assertThat(invokedResult.getFeedbacks().iterator().next().getReference()).isEqualTo("file:client.cpp_line:3-4");
-        assertThat(invokedResult.getScore()).isEqualTo(100.0);
+        // Athena supplies -1 credit for an exercise worth 5 points; this score is independent of the build result.
+        assertThat(invokedResult.getScore()).isEqualTo(-20.0);
     }
 
     @Test
@@ -1351,13 +1351,14 @@ class ParticipationIntegrationTest extends AbstractAthenaTest {
 
         verify(programmingMessagingService, timeout(2000).times(2)).notifyUserAboutNewResult(resultCaptor.capture(), any());
 
-        Result invokedResult = resultCaptor.getAllValues().getFirst();
+        Result invokedResult = resultCaptor.getAllValues().getLast();
         assertThat(invokedResult).isNotNull();
         assertThat(invokedResult.getId()).isNotNull();
         assertThat(invokedResult.isSuccessful()).isTrue();
         assertThat(invokedResult.isAthenaBased()).isTrue();
         assertThat(invokedResult.getFeedbacks()).hasSize(1);
-        assertThat(invokedResult.getScore()).isEqualTo(100.0);
+        // Athena supplies -1 credit for an exercise worth 5 points; this score is independent of the build result.
+        assertThat(invokedResult.getScore()).isEqualTo(-20.0);
     }
 
     @Test
@@ -1387,7 +1388,8 @@ class ParticipationIntegrationTest extends AbstractAthenaTest {
         assertThat(invokedResult.isSuccessful()).isTrue();
         assertThat(invokedResult.isAthenaBased()).isTrue();
         assertThat(invokedResult.getFeedbacks()).hasSize(1);
-        assertThat(invokedResult.getScore()).isZero();
+        // Athena supplies -1 credit for an exercise worth 5 points; this score is independent of the build result.
+        assertThat(invokedResult.getScore()).isEqualTo(-20.0);
     }
 
     @Test
@@ -1522,13 +1524,14 @@ class ParticipationIntegrationTest extends AbstractAthenaTest {
 
         verify(programmingMessagingService, timeout(2000).times(2)).notifyUserAboutNewResult(resultCaptor.capture(), any());
 
-        Result invokedResult = resultCaptor.getAllValues().getFirst();
+        Result invokedResult = resultCaptor.getAllValues().getLast();
         assertThat(invokedResult).isNotNull();
         assertThat(invokedResult.getId()).isNotNull();
         assertThat(invokedResult.isSuccessful()).isTrue();
         assertThat(invokedResult.isAthenaBased()).isTrue();
         assertThat(invokedResult.getFeedbacks()).hasSize(1);
-        assertThat(invokedResult.getScore()).isEqualTo(100.0);
+        // Athena supplies -1 credit for an exercise worth 5 points; this score is independent of the build result.
+        assertThat(invokedResult.getScore()).isEqualTo(-20.0);
     }
 
     @Test

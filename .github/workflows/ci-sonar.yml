@@ -103,14 +103,14 @@ jobs:
 
       - name: Setup Java
         if: steps.analysis.outputs.scan == 'true'
-        uses: actions/setup-java@77dd5b2ce225ea11469928ac317850245a74ae78 # v6.2.0
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: 'temurin'
           java-version: '${{ env.java }}'
 
       - name: Setup Gradle
         if: steps.analysis.outputs.scan == 'true'
-        uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+        uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
 
       # Before Setup Node.js, so that its `cache: 'pnpm'` finds the package manager it keys on.
       - name: Setup pnpm
@@ -125,7 +125,7 @@ jobs:
       # other job in this repo pins Node rather than inheriting it.
       - name: Setup Node.js
         if: steps.analysis.outputs.scan == 'true'
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '${{ env.node }}'
           cache: 'pnpm'
@@ -138,18 +138,6 @@ jobs:
       - name: Install client dependencies
         if: steps.analysis.outputs.scan == 'true'
         run: pnpm install --frozen-lockfile
-
-      # And this is required for the same reason again. `tsconfig.json` maps `@tumaet/ui-angular` to
-      # `packages/tum-aet-ui/dist`, which is a build output: it is not tracked and `pnpm install` does not
-      # create it. Without it the ~240 application imports of the alias fall back to the package
-      # sources through its `.` export, so the scan would not analyze the declarations the client
-      # is built against. Only the library build is
-      # run, not the full `prebuild`: the rest of that script writes an angular.json file replacement
-      # no source imports and runs a vite version check that would fail this job for a reason
-      # unrelated to the scan.
-      - name: Build the TUM AET UI package the client imports
-        if: steps.analysis.outputs.scan == 'true'
-        run: pnpm run tum-aet-ui:build
 
       # Match the checked-out source revision, which can differ from the workflow ref in recovery
       # mode. Complete tests and artifacts establish coverage; an unrelated CI failure does not

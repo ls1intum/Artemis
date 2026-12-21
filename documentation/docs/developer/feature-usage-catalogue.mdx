@@ -22,7 +22,7 @@ system, and neither of the last two counts as use. The interaction follows from 
 `@UsageInteraction` overrides it; every override is listed at the end. See
 [Feature Usage Analysis](/developer/feature-usage) for how the tracking works.
 
-Currently 20 product areas, 153 features, 1215 REST endpoints in 30 modules, and 78 interaction overrides.
+Currently 20 product areas, 154 features, 1222 REST endpoints in 30 modules, and 79 interaction overrides.
 
 ## Courses
 
@@ -210,7 +210,7 @@ Currently 20 product areas, 153 features, 1215 REST endpoints in 30 modules, and
 
 | Module | Resource | Actions | Views | Automatic | System |
 |--------|----------|--------:|------:|----------:|-------:|
-| exercise | `TeamResource` | 5 | 6 | 0 | 0 |
+| exercise | `TeamResource` | 5 | 7 | 0 | 0 |
 
 ### Exercise variant groups
 
@@ -621,7 +621,7 @@ Also recorded outside REST by `LocalVCUsageTrackingService`.
 
 | Module | Resource | Actions | Views | Automatic | System |
 |--------|----------|--------:|------:|----------:|-------:|
-| assessment | `PresentationAssessmentResource` | 6 | 5 | 0 | 0 |
+| assessment | `PresentationAssessmentResource` | 6 | 7 | 0 | 0 |
 
 ## Exams
 
@@ -1271,17 +1271,17 @@ Also recorded outside REST by `ContinuousPlagiarismControlService`.
 |--------|----------|--------:|------:|----------:|-------:|
 | account | `PasskeyResource` | 3 | 2 | 0 | 0 |
 
-### SSH keys and access tokens
+### SSH keys and Git tokens
 
-`GIT_CREDENTIALS`: SSH keys and personal access tokens for Git.
+`GIT_CREDENTIALS`: SSH keys, Git tokens and personal VCS tokens.
 
 | Module | Resource | Actions | Views | Automatic | System |
 |--------|----------|--------:|------:|----------:|-------:|
 | account | `AccountResource` | 2 | 1 | 0 | 0 |
 | localvc | `SshFingerprintsProviderResource` | 0 | 1 | 0 | 0 |
-| programming | `RepositoryVcsAccessTokenResource` | 1 | 1 | 0 | 0 |
+| programming | `GitTokenOverviewResource` | 1 | 1 | 0 | 0 |
 | programming | `SshPublicKeysResource` | 2 | 2 | 0 | 0 |
-| programming | `VcsAccessTokenOverviewResource` | 1 | 1 | 0 | 0 |
+| programming | `StaffGitTokenResource` | 1 | 1 | 0 | 0 |
 
 ### Personal data export
 
@@ -1291,14 +1291,14 @@ Also recorded outside REST by `ContinuousPlagiarismControlService`.
 |--------|----------|--------:|------:|----------:|-------:|
 | core | `DataExportResource` | 1 | 4 | 0 | 0 |
 
-### Agent access tokens
+### Agent tokens
 
-`AGENT_ACCESS`: Creating and revoking personal access tokens that let coding agents act on one's behalf.
+`AGENT_ACCESS`: Creating and revoking agent tokens.
 
 | Module | Resource | Actions | Views | Automatic | System |
 |--------|----------|--------:|------:|----------:|-------:|
-| account | `AdminPersonalAccessTokenResource` | 1 | 1 | 0 | 0 |
-| account | `PersonalAccessTokenResource` | 2 | 2 | 0 | 0 |
+| account | `AdminAgentTokenResource` | 1 | 1 | 0 | 0 |
+| account | `AgentTokenResource` | 2 | 2 | 0 | 0 |
 | core | `AgentMcpResource` | 1 | 0 | 0 | 0 |
 
 ## Integrations
@@ -1410,6 +1410,7 @@ Also recorded outside REST by `ContinuousPlagiarismControlService`.
 | admin | `AdminScheduleResource` | 0 | 2 | 0 | 0 |
 | admin | `AdminWebsocketResource` | 1 | 0 | 1 | 0 |
 | core | `AdminErrorAnalysisResource` | 0 | 1 | 0 | 0 |
+| core | `AdminHealthResource` | 0 | 1 | 0 | 0 |
 | core | `PublicClientErrorResource` | 0 | 0 | 1 | 0 |
 
 ### Usage statistics
@@ -1455,6 +1456,7 @@ Also recorded outside REST by `ContinuousPlagiarismControlService`.
 | admin | `AdminPrivacyStatementResource` | 1 | 1 | 0 | 0 |
 | core | `PublicImprintResource` | 0 | 1 | 0 | 0 |
 | core | `PublicPrivacyStatementResource` | 0 | 1 | 0 | 0 |
+| core | `PublicSecurityTxtResource` | 0 | 0 | 0 | 1 |
 
 ### Dependencies and vulnerabilities
 
@@ -1497,6 +1499,14 @@ Also recorded outside REST by `ContinuousPlagiarismControlService`.
 | Module | Resource | Actions | Views | Automatic | System |
 |--------|----------|--------:|------:|----------:|-------:|
 | atlas | `AdminScienceResource` | 3 | 3 | 0 | 0 |
+
+### Exercise statement stylesheet
+
+`EXERCISE_STATEMENT_STYLESHEET`: Viewing and editing the CSS file for exercise statements.
+
+| Module | Resource | Actions | Views | Automatic | System |
+|--------|----------|--------:|------:|----------:|-------:|
+| admin | `AdminExerciseStatementStylesheetResource` | 1 | 1 | 0 | 0 |
 
 ## Interaction overrides
 
@@ -1584,6 +1594,7 @@ The endpoints whose calls do not count the way their HTTP verb suggests, grouped
 * `GET .well-known/apple-app-site-association` (`MOBILE_APPS`)
 * `GET .well-known/assetlinks.json` (`MOBILE_APPS`)
 * `GET .well-known/jwks.json` (`LTI`)
+* `GET .well-known/security.txt` (`LEGAL_PAGES`)
 * `GET api/core/sharing/config` (`SHARING_PLATFORM`)
 * `GET api/core/sharing/config/is-enabled` (`SHARING_PLATFORM`)
 * `GET api/localci/public/programming-exercises/{exerciseId}/build-plan` (`PROGRAMMING_BUILD_CONFIGURATION`)

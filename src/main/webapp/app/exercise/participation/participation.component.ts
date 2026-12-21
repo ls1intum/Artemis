@@ -449,8 +449,8 @@ export class ParticipationComponent implements OnInit, OnDestroy {
             this.newManualResultAllowed.set(areManualResultsAllowed(ex));
             this.loadGradingScale(ex.course?.id);
             if (ex.type === ExerciseType.PROGRAMMING) {
-                this.loadSubmissionState(exerciseId);
-                this.setupFailedFilterWebsocket(exerciseId);
+                this.loadSubmissionState(ex);
+                this.setupFailedFilterWebsocket(ex);
             }
             this.isLoading.set(false);
         });
@@ -466,22 +466,28 @@ export class ParticipationComponent implements OnInit, OnDestroy {
         }
     }
 
-    private loadSubmissionState(exerciseId: number) {
+    private loadSubmissionState(exercise: Exercise) {
         this.programmingSubmissionService
-            .getSubmissionStateOfExercise(exerciseId)
+            .getSubmissionStateOfExercise(exercise)
             .pipe()
             .subscribe(() => this.hasLoadedPendingSubmissions.set(true));
     }
 
-    private setupFailedFilterWebsocket(exerciseId: number) {
+    /**
+     * Only the topics that the server sends to the user are opened: it silently drops any other subscription, and the client repeats it on every reconnect.
+     */
+    private setupFailedFilterWebsocket(exercise: Exercise) {
         const reloadIfFailedFilterActive = () => {
             if (this.activeFilters().includes(FilterProp.FAILED)) {
                 this.loadPage();
             }
         };
-        const submissionSub = this.websocketService.subscribe(`/topic/exercise/${exerciseId}/newSubmissions`).subscribe(() => reloadIfFailedFilterActive());
-        const resultSub = this.websocketService.subscribe(`/topic/exercise/${exerciseId}/newResults`).subscribe(() => reloadIfFailedFilterActive());
-        this.websocketSubscriptions.push(submissionSub, resultSub);
+        if (this.accountService.mayReceiveAllSubmissionsOfExercise(exercise)) {
+            this.websocketSubscriptions.push(this.websocketService.subscribe(`/topic/exercise/${exercise.id}/newSubmissions`).subscribe(() => reloadIfFailedFilterActive()));
+        }
+        if (this.accountService.mayReceiveAllResultsOfExercise(exercise)) {
+            this.websocketSubscriptions.push(this.websocketService.subscribe(`/topic/exercise/${exercise.id}/newResults`).subscribe(() => reloadIfFailedFilterActive()));
+        }
     }
 
     onSearchChange(searchTerm: string) {

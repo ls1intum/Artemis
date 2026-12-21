@@ -71,7 +71,21 @@ public record ProgrammingExerciseListItemDTO(Long id, String type, String title,
             return null;
         }
 
-        ProgrammingExerciseCourseDTO course = ProgrammingExerciseCourseDTO.ofCourseExercise(exercise);
+        return of(exercise, ProgrammingExerciseCourseDTO.ofCourseExercise(exercise), TemplateSolutionParticipationDTO.ofTemplate(exercise.getTemplateParticipation()),
+                TemplateSolutionParticipationDTO.ofSolution(exercise.getSolutionParticipation()));
+    }
+
+    /**
+     * Map the list item with the course and participations selected by the caller.
+     *
+     * @param exercise the exercise to display
+     * @param course   the course summary, omitted for a known course
+     * @param template the template participation if present
+     * @param solution the solution participation if present
+     * @return the exercise list entry
+     */
+    public static ProgrammingExerciseListItemDTO of(ProgrammingExercise exercise, ProgrammingExerciseCourseDTO course, TemplateSolutionParticipationDTO template,
+            TemplateSolutionParticipationDTO solution) {
         ProgrammingExerciseExamGroupDTO exerciseGroup = ProgrammingExerciseExamGroupDTO.ofExamExercise(exercise);
         Set<String> categories = ProgrammingExerciseResponseDTO.copyCategories(exercise);
 
@@ -80,7 +94,6 @@ public record ProgrammingExerciseListItemDTO(Long id, String type, String title,
                 exercise.getExampleSolutionPublicationDate(), exercise.getBuildAndTestStudentSubmissionsAfterDueDate(), exercise.getAssessmentType(), exercise.getMaxPoints(),
                 exercise.getBonusPoints(), exercise.getIncludedInOverallScore(), exercise.getPresentationScoreEnabled(), exercise.getMode(), exercise.isTeamMode(),
                 exercise.getTestCasesChanged(), exercise.isAllowOfflineIde(), exercise.isAllowOnlineEditor(), exercise.isAllowOnlineIde(), exercise.getProjectKey(), course,
-                exerciseGroup, TemplateSolutionParticipationDTO.ofTemplate(exercise.getTemplateParticipation()),
-                TemplateSolutionParticipationDTO.ofSolution(exercise.getSolutionParticipation()), ExerciseVariantGroupReferenceDTO.ofNullable(exercise.getExerciseVariantGroup()));
+                exerciseGroup, template, solution, ExerciseVariantGroupReferenceDTO.ofNullable(exercise.getExerciseVariantGroup()));
     }
 }
