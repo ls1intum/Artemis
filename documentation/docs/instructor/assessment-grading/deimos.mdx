@@ -2,7 +2,7 @@
 id: deimos
 title: Malicious participation analysis (Deimos)
 sidebar_label: Malicious participation analysis
-last_reviewed: 2026-11-03
+last_reviewed: 2026-12-20
 ---
 
 import Callout from "../../../src/components/Callout/Callout";
@@ -109,11 +109,12 @@ to examine more closely.
 
 | Limit | Default | What happens when you exceed it |
 | --- | --- | --- |
+| End date | Now | Choose an end date and time in the past or present. |
 | Length of the window | 31 days | **Submit** stays disabled, with an inline message naming the limit. A request sent anyway is rejected. |
 | Participations per run | 5000 | The request is rejected before anything is analysed. Narrow the window or use exercise scope. |
 | Start after end | not allowed | **Submit** stays disabled. |
 
-Your administrator can change the first two limits. The dialog always applies the value the server enforces.
+Your administrator can change the maximum window length and the participation limit. The dialog always applies the value the server enforces.
 
 If the background queue is saturated because other runs are still executing, the trigger fails and asks you to try
 again shortly. Nothing is queued in that case, so you have to repeat the request yourself.
@@ -201,9 +202,13 @@ qualified while they were being collected than the participation limit allows, t
 candidates seen up to that point, which for the participation limit is at least one more than the limit. Either way,
 nothing in such a run is clean: repeat it for the affected window.
 
+If an exercise disappears during a course-wide run, the totals still include its findings. The email says how many
+participations lack details and omits their links and explanations. If you ran the analysis for just that exercise and
+it has since been deleted, the summary email gives only the run ID and the numbers of analyzed and failed participations.
+
 ### Manipulation attempts
 
-For each participation containing an imitated fence marker, the email contains a deep link into its submissions view
+For each participation containing an imitated fence marker, the email contains its ID, links to the exercise scores and its submissions
 and the places where the marker was found: file, line and the snapshot in which it first appeared, or *File path* when
 the file name itself contains it. Up to ten places are listed, followed by how many more there are. Beyond 10,000
 distinct places, the email only says that there are at least that many. Markers that the exercise template already
@@ -218,8 +223,8 @@ infrastructure.
 
 ### Flagged participations
 
-For each participation classified as malicious, the email contains a deep link into the submissions view of that
-participation, plus the model's rationale. This is the part you act on.
+For each participation classified as malicious, the email contains its ID, links to the exercise scores and its submissions and
+the model's rationale. Artemis requests the rationale in German if that is your language setting and in English otherwise.
 
 A flagged participation without a working link can happen if the participation could not be resolved to an exercise.
 The entry is then omitted from the link list, which is logged on the server.
@@ -237,7 +242,7 @@ describes the limits.
 
 Never act on a classification alone. For each flagged participation:
 
-1. Follow the link from the email into the submissions view.
+1. Open the participation’s submissions directly from the email. Use **Exercise scores** to compare results across the exercise.
 2. Read the rationale and locate the commits it refers to.
 3. Inspect the actual diffs yourself. Ask whether the code plausibly serves the exercise, and whether the pattern the
    model describes is really there.
@@ -370,10 +375,11 @@ between raters and between institutions, so the rates above should be read as in
 | Symptom | Likely cause |
 | --- | --- |
 | No analysis button on the assessment dashboard | Module not loaded, feature toggle off, you are not an instructor in this course, or you are on the assessment dashboard of an exam rather than of the course. |
-| Submit stays disabled | Both dates not set, start after end, or the window exceeds the configured maximum (31 days by default). The inline message says which. |
+| Submit stays disabled | A date is missing, the start is after the end, the end is in the future, or the window exceeds the configured maximum (31 days by default). The inline message says which. |
 | The request is rejected with a limit error | The window contains more participations than the configured limit (5000 by default). Narrow it, or switch to exercise scope. |
 | The trigger fails with a queue message | The background executor is saturated. Wait, then trigger again; nothing was queued. |
-| No email arrives | The run may still be executing. If it never arrives, the course or exercise could not be resolved for the email, or mail delivery is broken. Ask your administrator to check the server log for the run. |
+| Only the run ID and counts arrive | Artemis could no longer find the course or exercise. The email omits participation details and links. |
+| No email arrives | The run may still be executing. If it never arrives, check mail delivery. Ask your administrator to check the server log for the run. |
 | Everything failed with one category | See the failure table above. Anything other than *Nothing to analyze* means the run must be repeated. |
 | Almost everything failed with *Analysis model rejected the API key* | The API key is missing or wrong. The run stopped early; ask your administrator to fix the key, then repeat it. |
 | An implausible share of participations is flagged | Most likely an over-sensitive model. Report it to your administrator with the numbers from the email; see [How reliable is it](#how-reliable-is-it). |

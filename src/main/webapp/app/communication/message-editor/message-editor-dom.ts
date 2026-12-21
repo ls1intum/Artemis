@@ -192,6 +192,22 @@ export class MessageEditorDom {
         return undefined;
     }
 
+    /**
+     * Removes a highlight that no longer matches the native selection. The highlight belongs to the item that is the whole selection, a link or an attached image,
+     * mention or post reference. It is dropped when the selection became a caret, text or another item, so that nothing acts on a different item than the one shown.
+     */
+    syncItemHighlight(range: Range | undefined): void {
+        const marked = this.element.querySelector('[data-message-selected]');
+        if (marked && (!range || range.collapsed || this.selectedItem(range) !== marked)) {
+            marked.removeAttribute('data-message-selected');
+        }
+    }
+
+    /** Whether the range is exactly one attached image, mention or post reference, which has no text to format. */
+    selectsReference(range: Range): boolean {
+        return this.selectedItem(range)?.matches('[data-message-reference]') ?? false;
+    }
+
     private highlightItem(range: Range): void {
         this.clearItemHighlight();
         this.selectedItem(range)?.setAttribute('data-message-selected', '');
@@ -748,6 +764,22 @@ export class MessageEditorDom {
             return false;
         }
         range.selectNode(item);
+        this.select(range);
+        return true;
+    }
+
+    /**
+     * Selects the whole reference (mention, image, post link) under a pointer click, so that one Backspace or Delete removes it.
+     * Browsers do not place a caret inside or next to a non-editable token reliably (Firefox does not at all), and otherwise
+     * a token with no editable position next to it, such as a trailing image, cannot be reached from the keyboard.
+     */
+    selectReference(target: EventTarget | null): boolean {
+        const reference = target instanceof Element ? target.closest('[data-message-reference]') : null;
+        if (!reference || !this.element.contains(reference)) {
+            return false;
+        }
+        const range = this.element.ownerDocument.createRange();
+        range.selectNode(reference);
         this.select(range);
         return true;
     }

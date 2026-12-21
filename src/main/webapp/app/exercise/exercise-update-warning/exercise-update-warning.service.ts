@@ -46,16 +46,18 @@ export class ExerciseUpdateWarningService {
      * check if there might be unwanted changes and inform the instructor by opening warning modal before updating the exercise
      *
      * @param exercise the exercise for which the modal should be shown
-     * @param backupExercise the copy of exercise for which the modal should be shown
+     * @param backupExercise the previous version of the exercise, absent for creation and import
      * @param isExamMode flag that indicates if the exercise is part of an exam
      */
-    checkExerciseBeforeUpdate(exercise: Exercise, backupExercise: Exercise, isExamMode: boolean): Promise<TumAetUiDialogRef<void, ExerciseUpdateWarningComponent>> {
+    checkExerciseBeforeUpdate(exercise: Exercise, backupExercise: Exercise | undefined, isExamMode: boolean): Promise<TumAetUiDialogRef<void, ExerciseUpdateWarningComponent>> {
         if (exercise.course?.testCourse) {
             return new Promise<TumAetUiDialogRef<void, ExerciseUpdateWarningComponent>>((resolve) => resolve(this.dialogRef));
         }
 
         this.initializeVariables(isExamMode);
-        this.loadExercise(exercise, backupExercise);
+        if (backupExercise) {
+            this.loadExercise(exercise, backupExercise);
+        }
         this.checkImmediateRelease(exercise, backupExercise);
         return new Promise<TumAetUiDialogRef<void, ExerciseUpdateWarningComponent>>((resolve) => {
             if (this.creditChanged || this.instructionDeleted || this.usageCountChanged || this.immediateReleaseWarning) {
@@ -85,7 +87,7 @@ export class ExerciseUpdateWarningService {
      *          - usage count is changed
      *
      * @param exercise the exercise for which the modal should be shown
-     * @param backupExercise the copy of exercise for which the modal should be shown
+     * @param backupExercise the previous version of the exercise
      */
     loadExercise(exercise: Exercise, backupExercise: Exercise): void {
         // check each grading criterion
@@ -129,9 +131,9 @@ export class ExerciseUpdateWarningService {
      * @param exercise the updated exercise
      * @param backupExercise the optional exercise before the update that might already be released
      */
-    checkImmediateRelease(exercise: Exercise, backupExercise: Exercise) {
+    checkImmediateRelease(exercise: Exercise, backupExercise: Exercise | undefined) {
         const noReleaseDate = !exercise.releaseDate || !dayjs(exercise.releaseDate).isValid();
-        const creationOrReleaseDateBefore = !exercise.id || (backupExercise.releaseDate && dayjs(backupExercise.releaseDate).isValid());
+        const creationOrReleaseDateBefore = !backupExercise || !exercise.id || (backupExercise.releaseDate && dayjs(backupExercise.releaseDate).isValid());
         if (noReleaseDate && !this.isExamMode && creationOrReleaseDateBefore) {
             this.immediateReleaseWarning = exercise.startDate ? 'artemisApp.exercise.noReleaseDateWarning' : 'artemisApp.exercise.noReleaseAndStartDateWarning';
         }

@@ -332,18 +332,19 @@ script uses instead of adding a dependency. Details:
 
 ## Importing Apollon
 
-The root `@tumaet/apollon` is the whole modeling editor (about 1.3 MB raw). Import `importDiagram`, the Y.Doc helpers and the `UMLModel`
-type from `@tumaet/apollon/model`; `no-restricted-imports` fails the lint run on the values from the root. Only code that creates or
-renders an editor imports from the root. A component that uses `ModelingEditorComponent` in its template outside a `@defer` block loads
-the editor with every route that imports it. Inside `@defer` the import is lazy only if the editor component is standalone and the file
-references it nowhere else, such as in a query (`viewChild`) or in the class body. Details:
+The root `@tumaet/apollon` is the whole modeling editor (about 1.3 MB raw). Import `importDiagram`, `UMLDiagramType`,
+`getAssessmentNameForArtemis`, the Y.Doc helpers and the `UMLModel` type from `@tumaet/apollon/model`.
+`no-restricted-imports` rejects those values from the root. Only code that creates or renders an editor imports from the root.
+A component that uses `ModelingEditorComponent` outside a `@defer` block loads the editor with every route that imports it.
+Inside `@defer` the import is lazy only if the editor component is standalone and the file references it nowhere else, such as
+in a query (`viewChild`) or in the class body. Details:
 [Importing Apollon](../../documentation/docs/developer/guidelines/client-development.mdx#importing-apollon).
 
 ## Loading the diagram editor
 
 A page that does not show a diagram must not download the Apollon editor (about 330 KB compressed). Put
 `<jhi-modeling-editor>` and components that create it in `@defer (on idle)` (`on immediate` where it is needed at once), load
-`ApollonEditor` or `UMLDiagramType` with `import()` where code only sometimes needs it, and use `import type` for types. An exam
+`ApollonEditor` with `import()` where code only sometimes needs it, and use `import type` for types. An exam
 prefetches the deferred modeling submission when it starts (best effort: a failure is ignored and the block loads the chunk itself), and
 every deferred block of an exam page has an `@error` block. Code that continues after an `import()` checks that its component still
 exists. In a spec use `DeferBlockBehavior.Manual`. Details:

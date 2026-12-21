@@ -15,12 +15,12 @@
 export interface HyperionCourseSettings {
     /** Whether to generate the pool overnight. Omit on update to keep the current preference. */
     poolGenerationEnabled?: boolean;
-    /** Single-choice questions the pool holds per lecture unit and competency */
-    singleChoiceQuestionsPerLectureUnit: number;
+    /** Single-choice questions the pool holds per 10 slides of a lecture unit, on average, from 1 to 50; a text unit counts its paragraphs as slides. A unit\'s target is its slides times this number divided by 10, rounded up to whole generation calls */
+    singleChoiceQuestionsPerTenSlides: number;
     /** Whether the pool also holds multiple-choice questions */
     multipleChoiceEnabled: boolean;
-    /** Multiple-choice questions the pool holds per lecture unit and competency while they are enabled */
-    multipleChoiceQuestionsPerLectureUnit: number;
+    /** Multiple-choice questions the pool holds per 10 slides of a lecture unit, on average, from 1 to 50, while they are enabled; a text unit counts its paragraphs as slides. A unit\'s target is its slides times this number divided by 10, rounded up to whole generation calls */
+    multipleChoiceQuestionsPerTenSlides: number;
     /** The fewest answer options a multiple-choice question marks correct */
     multipleChoiceMinCorrectOptions: number;
     /** The most answer options a multiple-choice question marks correct; not below the fewest */
@@ -35,6 +35,6 @@ export interface HyperionCourseSettings {
     transcriptsEnabled?: boolean;
     /** Whether the material of a lecture unit with slides also holds what the figure on each slide page shows beyond the page\'s text, as the pool\'s generator model describes it from the rendered page. A description is now and then wrong, so instructors should check questions built on one against the slide. Applies to material numbered from then on and keeps the existing questions. Omit on update to keep the current value. */
     visualAnalysisEnabled?: boolean;
-    /** Whether students may use Smart Quizzes in this course. Absent from generation snapshots. */
+    /** Whether students may use Smart Quizzes in this course; ignored on update. */
     studentPracticeEnabled?: boolean;
 }

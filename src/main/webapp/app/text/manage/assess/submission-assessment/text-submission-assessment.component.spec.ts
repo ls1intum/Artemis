@@ -27,6 +27,7 @@ import { ParticipationType } from 'app/exercise/shared/entities/participation/pa
 import { getLatestSubmissionResult } from 'app/exercise/shared/entities/submission/submission.model';
 import { TextSubmission } from 'app/text/shared/entities/text-submission.model';
 import { Result } from 'app/exercise/shared/entities/result/result.model';
+import { User } from 'app/account/user/user.model';
 import dayjs from 'dayjs/esm';
 import { StudentParticipation } from 'app/exercise/shared/entities/participation/student-participation.model';
 import { ActivatedRoute, ParamMap, Router, convertToParamMap, provideRouter } from '@angular/router';
@@ -291,6 +292,20 @@ describe('TextSubmissionAssessmentComponent', () => {
             await fixture.whenStable();
 
             expect(suggestionsSpy).toHaveBeenCalled();
+        });
+
+        it('should not load feedback suggestions into the draft of another tutor', async () => {
+            vi.spyOn(TestBed.inject(AiExperienceOptInService), 'hasAcceptedAiUsage').mockReturnValue(true);
+            vi.spyOn(TestBed.inject(AiExperienceOptInService), 'refreshAiExperience').mockReturnValue(of(LLMSelectionDecision.CLOUD_AI));
+            const suggestionsSpy = vi.spyOn(athenaService, 'getTextFeedbackSuggestions').mockReturnValue(of([]));
+            const participation = buildNewAssessmentParticipation();
+            participation.submissions![0].results![0].assessor = { id: 424242 } as User;
+
+            component['setPropertiesFromServerResponse']({ participation, correctionRound: 0 });
+            await fixture.whenStable();
+
+            expect(component.readOnly).toBe(true);
+            expect(suggestionsSpy).not.toHaveBeenCalled();
         });
 
         it('should re-check the AI Experience choice before auto-fetching, so a No AI choice made in another tab is honored', async () => {
