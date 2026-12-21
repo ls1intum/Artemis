@@ -12,5 +12,5 @@ import type { FeedbackDetail } from './feedback-detail';
 
 export interface SearchResultPageDTOFeedbackDetail {
     resultsOnPage?: Array<FeedbackDetail>;
-    numberOfPages?: number;
+    numberOfPages: number;
 }

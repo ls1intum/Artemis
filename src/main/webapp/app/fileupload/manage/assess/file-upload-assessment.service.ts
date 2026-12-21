@@ -33,7 +33,7 @@ export class FileUploadAssessmentService {
     }
 
     cancelAssessment(submissionId: number, resultId?: number): Observable<void> {
-        return this.fileUploadAssessmentApi.cancelAssessment(submissionId, resultId);
+        return this.fileUploadAssessmentApi.cancelFileUploadAssessment(submissionId, resultId);
     }
 
     /**
@@ -43,7 +43,7 @@ export class FileUploadAssessmentService {
      * @param resultId     id of the result which is deleted
      */
     deleteAssessment(participationId: number, submissionId: number, resultId: number): Observable<void> {
-        return this.fileUploadAssessmentApi.deleteAssessment(participationId, submissionId, resultId);
+        return this.fileUploadAssessmentApi.deleteFileUploadAssessment(participationId, submissionId, resultId);
     }
 
     private convertResultFromServer(dto: FileUploadResult): Result {

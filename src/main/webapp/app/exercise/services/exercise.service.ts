@@ -147,7 +147,7 @@ export class ExerciseService {
             if (exercise.id === undefined) {
                 return throwError(() => new Error('Cannot export a file upload exercise without an ID'));
             }
-            return this.fileUploadExerciseApi.exportExercise(exercise.id);
+            return this.fileUploadExerciseApi.exportFileUploadExercise(exercise.id);
         }
         const url =
             exercise.type === ExerciseType.PROGRAMMING

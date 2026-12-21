@@ -29,7 +29,7 @@ export class SubmissionExportService {
      */
     exportSubmissions(exerciseId: number, exerciseType: ExerciseType, repositoryExportOptions: SubmissionExportOptions): Observable<HttpResponse<Blob>> {
         if (exerciseType === ExerciseType.FILE_UPLOAD) {
-            return this.fileUploadExerciseApi.exportSubmissions(exerciseId, toSubmissionExportOptionsRequest(repositoryExportOptions));
+            return this.fileUploadExerciseApi.exportFileUploadSubmissions(exerciseId, toSubmissionExportOptionsRequest(repositoryExportOptions));
         }
         return this.http.post(`${this.resourceUrl}/${this.getExerciseUrl(exerciseType, exerciseId)}/export-submissions`, repositoryExportOptions, {
             observe: 'response',
