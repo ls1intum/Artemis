@@ -217,14 +217,22 @@ public class DeimosBatchService {
     }
 
     private void sendManualRunFinishedNotification(DeimosBatchScope scope, long scopeId, DeimosBatchSummaryDTO summary, User triggerUser) {
-        Optional<EmailScope> emailScope = resolveEmailScope(scope, scopeId);
-        if (emailScope.isEmpty()) {
-            // The course or exercise may have been deleted during the run. Do not include student details or broken links.
+        Optional<DeimosAnalysisCompleteEmailDTO> email;
+        try {
+            email = resolveEmailScope(scope, scopeId).map(emailScope -> buildCompletionEmail(emailScope, summary));
+        }
+        catch (RuntimeException ex) {
+            log.warn("Could not prepare report links for Deimos run {}. Sending only the analysis and failure counts.", summary.runId(), ex);
+            email = Optional.empty();
+        }
+
+        if (email.isEmpty()) {
+            // Omit student details and links when we cannot verify the course and exercise information.
             mailSendingService.buildAndSendAsync(MailRecipientDTO.from(triggerUser), DEIMOS_ANALYSIS_COMPLETE_EMAIL_SUBJECT, "mail/deimos/deimosAnalysisSummaryEmail",
                     Map.of("runId", summary.runId(), "analyzed", summary.analyzed(), "failed", summary.failed()));
             return;
         }
-        var emailData = buildCompletionEmail(emailScope.get(), summary);
+        var emailData = email.get();
         mailSendingService.buildAndSendAsync(MailRecipientDTO.from(triggerUser), DEIMOS_ANALYSIS_COMPLETE_EMAIL_SUBJECT, DEIMOS_ANALYSIS_COMPLETE_EMAIL_TEMPLATE,
                 Map.of("analysis", emailData, "notificationUrl", emailData.notificationUrl()));
     }

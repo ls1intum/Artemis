@@ -218,6 +218,49 @@ class DeimosBatchServiceTest {
                 eq(Map.of("runId", "run-4", "analyzed", 0L, "failed", 0L)));
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = { "course", "exercise routes" })
+    void sendsOnlyCountsWhenCompletionLookupFails(String lookup) {
+        var request = prepareCompletedCourseBatch();
+        var failure = new IllegalStateException("Lookup failed");
+        if ("course".equals(lookup)) {
+            when(courseRepository.getCourseTitle(7L)).thenThrow(failure);
+        }
+        else {
+            when(programmingExerciseRepository.findDeimosExerciseRoutes(7L, Set.of(55L))).thenThrow(failure);
+        }
+
+        var response = deimosBatchService.triggerCourseBatch(7L, request, createTriggerUser());
+
+        assertThat(response.status()).isEqualTo("ACCEPTED");
+        verify(mailSendingService).buildAndSendAsync(any(), eq("email.deimos.analysisComplete.title"), eq("mail/deimos/deimosAnalysisSummaryEmail"),
+                eq(Map.of("runId", "completed-run", "analyzed", 1L, "failed", 0L)));
+        Mockito.verifyNoMoreInteractions(mailSendingService);
+    }
+
+    @Test
+    void doesNotSendAnotherEmailWhenDeliveryFails() {
+        var request = prepareCompletedCourseBatch();
+        var failure = new IllegalStateException("Could not enqueue mail");
+        Mockito.doThrow(failure).when(mailSendingService).buildAndSendAsync(any(), any(), any(), any());
+
+        assertThatThrownBy(() -> deimosBatchService.triggerCourseBatch(7L, request, createTriggerUser())).isSameAs(failure);
+        verify(mailSendingService).buildAndSendAsync(any(), any(), eq("mail/deimos/deimosAnalysisCompleteEmail"), any());
+        Mockito.verifyNoMoreInteractions(mailSendingService);
+    }
+
+    private DeimosBatchRequestDTO prepareCompletedCourseBatch() {
+        var from = FIXED_NOW.minusHours(8);
+        var summary = new DeimosBatchSummaryDTO("completed-run", "MANUAL", "COURSE", from, FIXED_NOW, 1, 1, 0, 1, 0, 0, 0,
+                List.of(analysis(101L, DeimosVerdict.MALICIOUS, true, "private finding")), List.of());
+        when(deimosBatchParticipationRepository.findParticipationIdsForCourseInRange(eq(7L), eq(from), eq(FIXED_NOW), any(Pageable.class)))
+                .thenReturn(new SliceImpl<>(List.of(101L)));
+        when(deimosAnalysisService.analyze(any(), eq(DeimosTriggerType.MANUAL), eq(DeimosBatchScope.COURSE), eq(from), eq(FIXED_NOW), eq("en"), eq(List.of(101L))))
+                .thenReturn(summary);
+        when(courseRepository.getCourseTitle(7L)).thenReturn("Course 7");
+        return new DeimosBatchRequestDTO(from, FIXED_NOW);
+    }
+
     @Test
     void triggerCourseBatchSendsFailureNotificationWhenAnalysisThrows() {
         ZonedDateTime from = FIXED_NOW.minusHours(8);

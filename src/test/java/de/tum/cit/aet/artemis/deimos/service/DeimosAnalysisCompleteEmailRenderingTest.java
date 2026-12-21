@@ -104,7 +104,7 @@ class DeimosAnalysisCompleteEmailRenderingTest {
 
             String html = templateEngine.process("mail/deimos/deimosAnalysisSummaryEmail", context);
 
-            assertThat(html).contains("run-1", ">42</span>", ">3</span>", locale.equals(Locale.GERMAN) ? "nicht mehr verfügbar" : "no longer available").doesNotContain("??",
+            assertThat(html).contains("run-1", ">42</span>", ">3</span>", locale.equals(Locale.GERMAN) ? "nicht verfügbar" : "details are unavailable").doesNotContain("??",
                     "/participations");
         }
     }
