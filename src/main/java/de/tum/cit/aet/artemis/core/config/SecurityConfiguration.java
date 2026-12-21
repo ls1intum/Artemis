@@ -27,6 +27,7 @@ import org.springframework.context.annotation.Lazy;
 import org.springframework.context.annotation.Primary;
 import org.springframework.context.annotation.Profile;
 import org.springframework.context.event.EventListener;
+import org.springframework.core.io.ClassPathResource;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.access.hierarchicalroles.RoleHierarchy;
 import org.springframework.security.access.hierarchicalroles.RoleHierarchyImpl;
@@ -147,6 +148,9 @@ public class SecurityConfiguration {
 
     @Nullable
     private final AtomicReference<CachedContentSecurityPolicy> cachedContentSecurityPolicy = new AtomicReference<>();
+
+    /** The inline scripts that the client build leaves in the packaged index.html, as hash sources. Empty while the client is served by its development server. */
+    private final List<String> inlineScriptSources = IndexHtmlInlineScripts.hashSourcesOf(new ClassPathResource("static/index.html"));
 
     /** One origin of {@code artemis.security.frame-ancestors}, optionally with a leading wildcard host label and a port. */
     private static final Pattern FRAME_ANCESTOR_ORIGIN = Pattern.compile("https?://(\\*\\.)?[A-Za-z0-9.-]+(:[0-9]{1,5})?");
@@ -287,14 +291,21 @@ public class SecurityConfiguration {
      * </p>
      *
      * <p>
+     * Scripts may come from the application itself and from the YouTube IFrame API. Only the inline scripts of the packaged client are allowed by hash.
+     * Event handler attributes are blocked. The VS Code callback page sets a separate policy with a per-response nonce.
+     * There is no {@code 'unsafe-eval'} either, because the production client never calls {@code eval} or {@code new Function}; {@code 'wasm-unsafe-eval'} only
+     * allows compiling WebAssembly, which the PDF viewer needs. {@code object-src 'none'} forbids plugin content, which the client does not use.
+     * </p>
+     *
+     * <p>
      * NOTE: Additional origins required by the YouTube IFrame API (e.g. {@code s.ytimg.com}) should be verified during manual testing (Task 18) and added here if
      * the browser blocks them.
      * </p>
      */
-    static final String CSP_POLICY_DIRECTIVES = "script-src 'self' 'unsafe-inline' 'unsafe-eval' https://www.youtube.com; worker-src 'self' blob:; base-uri 'self'";
+    static final String CSP_POLICY_DIRECTIVES = "object-src 'none'; script-src 'self' 'wasm-unsafe-eval' https://www.youtube.com; worker-src 'self' blob:; base-uri 'self'";
 
     /**
-     * Builds the Content Security Policy of the application: {@link #CSP_POLICY_DIRECTIVES} and the framing restriction.
+     * Builds the Content Security Policy of the application: {@link #CSP_POLICY_DIRECTIVES} with the hashes of the inline scripts of the client, and the framing restriction.
      * <p>
      * The LTI module lets learning management systems embed the client, so the {@code X-Frame-Options} header is dropped by the LTI configuration when that module is enabled.
      * The origins of the configured LTI platforms may embed the client, and together with the origins of {@code artemis.security.frame-ancestors} they form the
@@ -318,18 +329,21 @@ public class SecurityConfiguration {
             }
         }
         origins.addAll(configuredFrameAncestors());
+        String directives = inlineScriptSources.isEmpty() ? CSP_POLICY_DIRECTIVES
+                : CSP_POLICY_DIRECTIVES.replace("script-src 'self'", "script-src 'self' " + String.join(" ", inlineScriptSources));
         if (!origins.isEmpty()) {
-            return CSP_POLICY_DIRECTIVES + "; frame-ancestors 'self' " + String.join(" ", origins);
+            return directives + "; frame-ancestors 'self' " + String.join(" ", origins);
         }
-        return ltiEnabled ? CSP_POLICY_DIRECTIVES : CSP_POLICY_DIRECTIVES + "; frame-ancestors 'none'";
+        return ltiEnabled ? directives : directives + "; frame-ancestors 'none'";
     }
 
     /**
      * Writes the Content Security Policy of the response. The LTI platforms that may embed the client can change while the server is running, so the policy follows the
      * origins that the LTI configuration caches for a short time. The policy is built again only when those origins or the LTI module state change, so that a response
      * neither queries the database nor builds a string, and an origin that cannot be used is reported once per change instead of once per response.
+     * The OIDC callback runs in a separate filter chain. In this chain only the subsequent uploaded-file writer may override the policy.
      */
-    private void writeContentSecurityPolicy(HttpServletRequest request, HttpServletResponse response) {
+    void writeContentSecurityPolicy(HttpServletRequest request, HttpServletResponse response) {
         response.setHeader("Content-Security-Policy", currentContentSecurityPolicy());
     }
 
@@ -480,6 +494,7 @@ public class SecurityConfiguration {
                     .requestMatchers("/.well-known/jwks.json").permitAll()
                     .requestMatchers("/.well-known/assetlinks.json").permitAll()
                     .requestMatchers("/.well-known/apple-app-site-association").permitAll()
+                    .requestMatchers("/.well-known/security.txt").permitAll()
                     // Prometheus endpoint protected by IP address. spring.prometheus.monitoringIp holds addresses and CIDR blocks.
                     .requestMatchers("/management/prometheus/**").access((_, context) -> new AuthorizationDecision(monitoringAccessPolicy.isAllowed(context.getRequest().getRemoteAddr())))
                     // The remaining /management/** paths are administrative. The public exceptions (info, health) and

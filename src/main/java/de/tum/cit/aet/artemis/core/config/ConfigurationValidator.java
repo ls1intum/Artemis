@@ -10,6 +10,7 @@ import static de.tum.cit.aet.artemis.deimos.config.DeimosLimits.DEFAULT_MAX_FILE
 import static de.tum.cit.aet.artemis.deimos.config.DeimosLimits.DEFAULT_MAX_PARTICIPATIONS_PER_RUN;
 import static de.tum.cit.aet.artemis.deimos.config.DeimosLimits.DEFAULT_MAX_PAYLOAD_BYTES;
 import static de.tum.cit.aet.artemis.deimos.config.DeimosLimits.DEFAULT_MAX_WINDOW_DAYS;
+import static de.tum.cit.aet.artemis.deimos.config.DeimosLimits.DEFAULT_PAGE_SIZE;
 import static de.tum.cit.aet.artemis.deimos.config.DeimosLimits.FINAL_STATE_RESERVED_BYTES_PROPERTY;
 import static de.tum.cit.aet.artemis.deimos.config.DeimosLimits.MAX_FILE_DIFF_BYTES_PROPERTY;
 import static de.tum.cit.aet.artemis.deimos.config.DeimosLimits.MAX_FILE_INPUT_BYTES_PROPERTY;
@@ -17,6 +18,7 @@ import static de.tum.cit.aet.artemis.deimos.config.DeimosLimits.MAX_PARTICIPATIO
 import static de.tum.cit.aet.artemis.deimos.config.DeimosLimits.MAX_PAYLOAD_BYTES_PROPERTY;
 import static de.tum.cit.aet.artemis.deimos.config.DeimosLimits.MAX_WINDOW_DAYS_PROPERTY;
 import static de.tum.cit.aet.artemis.deimos.config.DeimosLimits.MIN_BYTE_LIMIT;
+import static de.tum.cit.aet.artemis.deimos.config.DeimosLimits.PAGE_SIZE_PROPERTY;
 
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
@@ -275,6 +277,7 @@ public class ConfigurationValidator {
         int maxPayloadBytes = environment.getProperty(MAX_PAYLOAD_BYTES_PROPERTY, Integer.class, DEFAULT_MAX_PAYLOAD_BYTES);
         int finalStateReservedBytes = environment.getProperty(FINAL_STATE_RESERVED_BYTES_PROPERTY, Integer.class, DEFAULT_FINAL_STATE_RESERVED_BYTES);
         long maxParticipationsPerRun = environment.getProperty(MAX_PARTICIPATIONS_PER_RUN_PROPERTY, Long.class, DEFAULT_MAX_PARTICIPATIONS_PER_RUN);
+        int pageSize = environment.getProperty(PAGE_SIZE_PROPERTY, Integer.class, DEFAULT_PAGE_SIZE);
         long maxWindowDays = environment.getProperty(MAX_WINDOW_DAYS_PROPERTY, Long.class, DEFAULT_MAX_WINDOW_DAYS);
 
         Map<String, Integer> byteLimits = new LinkedHashMap<>();
@@ -298,6 +301,10 @@ public class ConfigurationValidator {
         }
         if (maxParticipationsPerRun <= 0) {
             missingOrInvalidProperties.add("%s (must be positive, got %d)".formatted(MAX_PARTICIPATIONS_PER_RUN_PROPERTY, maxParticipationsPerRun));
+        }
+        if (pageSize <= 0 || pageSize == Integer.MAX_VALUE) {
+            // Spring Data reads one extra record to determine whether there is another slice.
+            missingOrInvalidProperties.add("%s (must be positive and below %d, got %d)".formatted(PAGE_SIZE_PROPERTY, Integer.MAX_VALUE, pageSize));
         }
         if (maxWindowDays <= 0) {
             missingOrInvalidProperties.add("%s (must be positive, got %d)".formatted(MAX_WINDOW_DAYS_PROPERTY, maxWindowDays));

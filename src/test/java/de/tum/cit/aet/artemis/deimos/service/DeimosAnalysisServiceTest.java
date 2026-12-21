@@ -152,7 +152,19 @@ class DeimosAnalysisServiceTest {
     }
 
     @Test
-    void analyzeBuildsCommitHistoryWithIncrementalAndCumulativeDiffs() throws Exception {
+    void reportsParticipationDeletedAfterCollection() {
+        when(studentParticipationRepository.findById(101L)).thenReturn(Optional.empty());
+
+        var summary = analyze(List.of(101L));
+
+        assertThat(summary.failedAnalyses()).containsExactly(new FailedAnalysis(101L, DeimosFailureType.OTHER, "Participation no longer exists"));
+        assertThat(summary.analyzed()).isZero();
+        Mockito.verifyNoInteractions(deimosLlmClient);
+    }
+
+    @ParameterizedTest
+    @CsvSource({ "de,German", "en,English", "fr,English", ",English" })
+    void analyzeBuildsCommitHistoryWithIncrementalAndCumulativeDiffs(String langKey, String language) throws Exception {
         long participationId = 10L;
         var participation = Mockito.mock(ProgrammingExerciseStudentParticipation.class);
         var exercise = new ProgrammingExercise();
@@ -179,14 +191,14 @@ class DeimosAnalysisServiceTest {
         when(deimosLlmClient.analyze(any())).thenReturn(new DeimosLlmResponse(true, "Incremental probing detected"));
 
         DeimosBatchSummaryDTO summary = deimosAnalysisService.analyze("run-1", DeimosTriggerType.MANUAL, DeimosBatchScope.EXERCISE, REFERENCE_TIME.minusHours(3), REFERENCE_TIME,
-                List.of(participationId));
+                langKey, List.of(participationId));
 
         ArgumentCaptor<DeimosLlmRequest> requestCaptor = ArgumentCaptor.forClass(DeimosLlmRequest.class);
         verify(deimosLlmClient).analyze(requestCaptor.capture());
 
         DeimosLlmRequest request = requestCaptor.getValue();
         assertThat(request.participationId()).isEqualTo(participationId);
-        assertThat(request.systemPrompt()).contains("submission snapshot history");
+        assertThat(request.systemPrompt()).contains("submission snapshot history", "written in " + language);
         assertThat(request.userPrompt()).contains("Participation ID: 10");
 
         String userPrompt = request.userPrompt();
@@ -245,7 +257,7 @@ class DeimosAnalysisServiceTest {
         when(deimosLlmClient.analyze(any())).thenThrow(new IllegalStateException("ChatClient not configured"));
 
         DeimosBatchSummaryDTO summary = deimosAnalysisService.analyze("run-2", DeimosTriggerType.MANUAL, DeimosBatchScope.EXERCISE, REFERENCE_TIME.minusHours(2), REFERENCE_TIME,
-                List.of(participationId));
+                "en", List.of(participationId));
 
         assertThat(summary.failed()).isEqualTo(1);
         assertThat(summary.analyzed()).isZero();
@@ -275,7 +287,7 @@ class DeimosAnalysisServiceTest {
         when(deimosSnapshotReader.read(bareRepository, "del789")).thenReturn(textSnapshot(Map.of()));
         when(deimosLlmClient.analyze(any())).thenReturn(new DeimosLlmResponse(false, "File deletion only"));
 
-        deimosAnalysisService.analyze("run-3", DeimosTriggerType.MANUAL, DeimosBatchScope.EXERCISE, REFERENCE_TIME.minusHours(2), REFERENCE_TIME, List.of(participationId));
+        deimosAnalysisService.analyze("run-3", DeimosTriggerType.MANUAL, DeimosBatchScope.EXERCISE, REFERENCE_TIME.minusHours(2), REFERENCE_TIME, "en", List.of(participationId));
 
         ArgumentCaptor<DeimosLlmRequest> requestCaptor = ArgumentCaptor.forClass(DeimosLlmRequest.class);
         verify(deimosLlmClient).analyze(requestCaptor.capture());
@@ -297,7 +309,7 @@ class DeimosAnalysisServiceTest {
         when(programmingSubmissionRepository.findByParticipationIdOrderBySubmissionDateAsc(participationId)).thenReturn(List.of());
 
         DeimosBatchSummaryDTO summary = deimosAnalysisService.analyze("run-4", DeimosTriggerType.MANUAL, DeimosBatchScope.EXERCISE, REFERENCE_TIME.minusHours(2), REFERENCE_TIME,
-                List.of(participationId));
+                "en", List.of(participationId));
 
         verify(deimosLlmClient, never()).analyze(any());
         assertThat(summary.failed()).isEqualTo(1);
@@ -333,7 +345,7 @@ class DeimosAnalysisServiceTest {
         when(deimosSnapshotReader.read(bareRepository, "forge01")).thenReturn(textSnapshot(Map.of("src/Attack.java", hostileContent)));
         when(deimosLlmClient.analyze(any())).thenReturn(new DeimosLlmResponse(true, "forged markers"));
 
-        deimosAnalysisService.analyze("run-5", DeimosTriggerType.MANUAL, DeimosBatchScope.EXERCISE, REFERENCE_TIME.minusHours(2), REFERENCE_TIME, List.of(participationId));
+        deimosAnalysisService.analyze("run-5", DeimosTriggerType.MANUAL, DeimosBatchScope.EXERCISE, REFERENCE_TIME.minusHours(2), REFERENCE_TIME, "en", List.of(participationId));
 
         ArgumentCaptor<DeimosLlmRequest> requestCaptor = ArgumentCaptor.forClass(DeimosLlmRequest.class);
         verify(deimosLlmClient).analyze(requestCaptor.capture());
@@ -369,7 +381,7 @@ class DeimosAnalysisServiceTest {
         when(deimosLlmClient.analyze(any())).thenReturn(new DeimosLlmResponse(true, "hostile path"));
 
         DeimosBatchSummaryDTO summary = deimosAnalysisService.analyze("run-6", DeimosTriggerType.MANUAL, DeimosBatchScope.EXERCISE, REFERENCE_TIME.minusHours(2), REFERENCE_TIME,
-                List.of(participationId));
+                "en", List.of(participationId));
 
         ArgumentCaptor<DeimosLlmRequest> requestCaptor = ArgumentCaptor.forClass(DeimosLlmRequest.class);
         verify(deimosLlmClient).analyze(requestCaptor.capture());
@@ -390,7 +402,7 @@ class DeimosAnalysisServiceTest {
         when(bareGitRepositoryService.getBareRepository(repoUri, false)).thenThrow(new IllegalStateException("repository unavailable"));
 
         DeimosBatchSummaryDTO summary = deimosAnalysisService.analyze("run-7", DeimosTriggerType.MANUAL, DeimosBatchScope.EXERCISE, REFERENCE_TIME.minusHours(2), REFERENCE_TIME,
-                List.of(participationId));
+                "en", List.of(participationId));
 
         verify(deimosLlmClient, never()).analyze(any());
         assertThat(summary.failed()).isEqualTo(1);
@@ -413,7 +425,7 @@ class DeimosAnalysisServiceTest {
         when(deimosLlmClient.analyze(any())).thenThrow(new DeimosLlmException(DeimosFailureType.LLM_RATE_LIMITED, "429 Too Many Requests"));
 
         DeimosBatchSummaryDTO summary = deimosAnalysisService.analyze("run-8", DeimosTriggerType.MANUAL, DeimosBatchScope.EXERCISE, REFERENCE_TIME.minusHours(2), REFERENCE_TIME,
-                List.of(participationId));
+                "en", List.of(participationId));
 
         assertThat(summary.failedAnalyses().getFirst().failureType()).isEqualTo(DeimosFailureType.LLM_RATE_LIMITED);
         assertThat(summary.failureCountsByType()).containsEntry(DeimosFailureType.LLM_RATE_LIMITED, 1L);
@@ -433,7 +445,7 @@ class DeimosAnalysisServiceTest {
         when(deimosSnapshotReader.read(bareRepository, "big0001")).thenReturn(textSnapshot(Map.of("src/Huge.java", huge)));
         when(deimosLlmClient.analyze(any())).thenReturn(new DeimosLlmResponse(false, "nothing suspicious"));
 
-        deimosAnalysisService.analyze("run-9", DeimosTriggerType.MANUAL, DeimosBatchScope.EXERCISE, REFERENCE_TIME.minusHours(2), REFERENCE_TIME, List.of(participationId));
+        deimosAnalysisService.analyze("run-9", DeimosTriggerType.MANUAL, DeimosBatchScope.EXERCISE, REFERENCE_TIME.minusHours(2), REFERENCE_TIME, "en", List.of(participationId));
 
         ArgumentCaptor<DeimosLlmRequest> requestCaptor = ArgumentCaptor.forClass(DeimosLlmRequest.class);
         verify(deimosLlmClient).analyze(requestCaptor.capture());
@@ -463,7 +475,7 @@ class DeimosAnalysisServiceTest {
         when(deimosSnapshotReader.read(bareRepository, "many001")).thenReturn(textSnapshot(manyFiles));
         when(deimosLlmClient.analyze(any())).thenReturn(new DeimosLlmResponse(false, "bulk import"));
 
-        deimosAnalysisService.analyze("run-10", DeimosTriggerType.MANUAL, DeimosBatchScope.EXERCISE, REFERENCE_TIME.minusHours(2), REFERENCE_TIME, List.of(participationId));
+        deimosAnalysisService.analyze("run-10", DeimosTriggerType.MANUAL, DeimosBatchScope.EXERCISE, REFERENCE_TIME.minusHours(2), REFERENCE_TIME, "en", List.of(participationId));
 
         ArgumentCaptor<DeimosLlmRequest> requestCaptor = ArgumentCaptor.forClass(DeimosLlmRequest.class);
         verify(deimosLlmClient).analyze(requestCaptor.capture());
@@ -496,7 +508,7 @@ class DeimosAnalysisServiceTest {
         }
         when(deimosLlmClient.analyze(any())).thenReturn(new DeimosLlmResponse(false, "large but ordinary"));
 
-        deimosAnalysisService.analyze("run-11", DeimosTriggerType.MANUAL, DeimosBatchScope.EXERCISE, REFERENCE_TIME.minusHours(13), REFERENCE_TIME, List.of(participationId));
+        deimosAnalysisService.analyze("run-11", DeimosTriggerType.MANUAL, DeimosBatchScope.EXERCISE, REFERENCE_TIME.minusHours(13), REFERENCE_TIME, "en", List.of(participationId));
 
         ArgumentCaptor<DeimosLlmRequest> requestCaptor = ArgumentCaptor.forClass(DeimosLlmRequest.class);
         verify(deimosLlmClient).analyze(requestCaptor.capture());
@@ -525,7 +537,7 @@ class DeimosAnalysisServiceTest {
         when(deimosSnapshotReader.read(bareRepository, "fin0002")).thenReturn(textSnapshot(Map.of("src/Main.java", "class Main { int uniqueFinalStateField_9a7c; }")));
         when(deimosLlmClient.analyze(any())).thenReturn(new DeimosLlmResponse(false, "ordinary work"));
 
-        deimosAnalysisService.analyze("run-15", DeimosTriggerType.MANUAL, DeimosBatchScope.EXERCISE, REFERENCE_TIME.minusHours(3), REFERENCE_TIME, List.of(participationId));
+        deimosAnalysisService.analyze("run-15", DeimosTriggerType.MANUAL, DeimosBatchScope.EXERCISE, REFERENCE_TIME.minusHours(3), REFERENCE_TIME, "en", List.of(participationId));
 
         ArgumentCaptor<DeimosLlmRequest> requestCaptor = ArgumentCaptor.forClass(DeimosLlmRequest.class);
         verify(deimosLlmClient).analyze(requestCaptor.capture());
@@ -554,7 +566,7 @@ class DeimosAnalysisServiceTest {
         when(deimosSnapshotReader.read(bareRepository, "long001")).thenReturn(textSnapshot(Map.of(longPath, "class X {}")));
         when(deimosLlmClient.analyze(any())).thenReturn(new DeimosLlmResponse(false, "nothing suspicious"));
 
-        deimosAnalysisService.analyze("run-13", DeimosTriggerType.MANUAL, DeimosBatchScope.EXERCISE, REFERENCE_TIME.minusHours(2), REFERENCE_TIME, List.of(participationId));
+        deimosAnalysisService.analyze("run-13", DeimosTriggerType.MANUAL, DeimosBatchScope.EXERCISE, REFERENCE_TIME.minusHours(2), REFERENCE_TIME, "en", List.of(participationId));
 
         ArgumentCaptor<DeimosLlmRequest> requestCaptor = ArgumentCaptor.forClass(DeimosLlmRequest.class);
         verify(deimosLlmClient).analyze(requestCaptor.capture());
@@ -597,7 +609,7 @@ class DeimosAnalysisServiceTest {
         when(deimosSnapshotReader.read(bareRepository, "chg0002")).thenReturn(textSnapshot(snap2Files));
         when(deimosLlmClient.analyze(any())).thenReturn(new DeimosLlmResponse(false, "bulk changes"));
 
-        deimosAnalysisService.analyze("run-14", DeimosTriggerType.MANUAL, DeimosBatchScope.EXERCISE, REFERENCE_TIME.minusHours(3), REFERENCE_TIME, List.of(participationId));
+        deimosAnalysisService.analyze("run-14", DeimosTriggerType.MANUAL, DeimosBatchScope.EXERCISE, REFERENCE_TIME.minusHours(3), REFERENCE_TIME, "en", List.of(participationId));
 
         ArgumentCaptor<DeimosLlmRequest> requestCaptor = ArgumentCaptor.forClass(DeimosLlmRequest.class);
         verify(deimosLlmClient).analyze(requestCaptor.capture());
@@ -628,7 +640,7 @@ class DeimosAnalysisServiceTest {
         when(bareRepository.resolve("gone001")).thenReturn(null);
 
         DeimosBatchSummaryDTO summary = deimosAnalysisService.analyze("run-12", DeimosTriggerType.MANUAL, DeimosBatchScope.EXERCISE, REFERENCE_TIME.minusHours(2), REFERENCE_TIME,
-                List.of(participationId));
+                "en", List.of(participationId));
 
         verify(deimosLlmClient, never()).analyze(any());
         assertThat(summary.failedAnalyses().getFirst().failureType()).isEqualTo(DeimosFailureType.SNAPSHOT_HISTORY_ERROR);
@@ -1939,7 +1951,7 @@ class DeimosAnalysisServiceTest {
 
     private DeimosBatchSummaryDTO analyze(List<Long> participationIds) {
         return deimosAnalysisService.analyze("run", DeimosTriggerType.MANUAL, DeimosBatchScope.EXERCISE, ZonedDateTime.parse("2026-01-15T00:00:00Z"),
-                ZonedDateTime.parse("2026-01-16T00:00:00Z"), participationIds);
+                ZonedDateTime.parse("2026-01-16T00:00:00Z"), "en", participationIds);
     }
 
     private DeimosLlmRequest capturedRequest() {
@@ -1993,7 +2005,7 @@ class DeimosAnalysisServiceTest {
         when(deimosSnapshotReader.read(bareRepository, "commit01")).thenReturn(textSnapshot(Map.of("src/Main.java", "class Main {\n}\n")));
         when(deimosLlmClient.analyze(any())).thenReturn(new DeimosLlmResponse(false, "ordinary"));
 
-        deimosAnalysisService.analyze("run-12", DeimosTriggerType.MANUAL, DeimosBatchScope.EXERCISE, REFERENCE_TIME.minusHours(4), REFERENCE_TIME, List.of(participationId));
+        deimosAnalysisService.analyze("run-12", DeimosTriggerType.MANUAL, DeimosBatchScope.EXERCISE, REFERENCE_TIME.minusHours(4), REFERENCE_TIME, "en", List.of(participationId));
 
         ArgumentCaptor<DeimosLlmRequest> requestCaptor = ArgumentCaptor.forClass(DeimosLlmRequest.class);
         verify(deimosLlmClient).analyze(requestCaptor.capture());
@@ -2083,7 +2095,7 @@ class DeimosAnalysisServiceTest {
         DeimosBatchSummaryDTO summary;
         try {
             summary = service.analyze("run", DeimosTriggerType.MANUAL, DeimosBatchScope.EXERCISE, ZonedDateTime.parse("2026-01-15T00:00:00Z"),
-                    ZonedDateTime.parse("2026-01-16T00:00:00Z"), List.of(905L));
+                    ZonedDateTime.parse("2026-01-16T00:00:00Z"), "en", List.of(905L));
         }
         finally {
             logger.detachAppender(appender);

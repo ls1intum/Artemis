@@ -373,6 +373,10 @@ public class FileResource {
     public ResponseEntity<byte[]> getCourseIcon(@PathVariable Long courseId) {
         log.debug("REST request to get icon for course : {}", courseId);
         Course course = courseRepository.findByIdElseThrow(courseId);
+        // A course without an icon has no file to serve; building the location from a null filename would end in a 500 instead of a 404.
+        if (course.getCourseIcon() == null) {
+            throw new EntityNotFoundException("CourseIcon", courseId);
+        }
         // NOTE: we do not enforce a check if the user is a student in the course here, because the course icon is not criticial and we do not want to waste resources
         return responseEntityForFilePath(new FileSystemLocation.CourseIcon(course.getCourseIcon()).path());
     }

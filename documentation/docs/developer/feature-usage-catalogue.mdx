@@ -22,7 +22,7 @@ system, and neither of the last two counts as use. The interaction follows from 
 `@UsageInteraction` overrides it; every override is listed at the end. See
 [Feature Usage Analysis](/developer/feature-usage) for how the tracking works.
 
-Currently 20 product areas, 154 features, 1221 REST endpoints in 30 modules, and 78 interaction overrides.
+Currently 20 product areas, 154 features, 1222 REST endpoints in 30 modules, and 79 interaction overrides.
 
 ## Courses
 
@@ -1456,6 +1456,7 @@ Also recorded outside REST by `ContinuousPlagiarismControlService`.
 | admin | `AdminPrivacyStatementResource` | 1 | 1 | 0 | 0 |
 | core | `PublicImprintResource` | 0 | 1 | 0 | 0 |
 | core | `PublicPrivacyStatementResource` | 0 | 1 | 0 | 0 |
+| core | `PublicSecurityTxtResource` | 0 | 0 | 0 | 1 |
 
 ### Dependencies and vulnerabilities
 
@@ -1593,6 +1594,7 @@ The endpoints whose calls do not count the way their HTTP verb suggests, grouped
 * `GET .well-known/apple-app-site-association` (`MOBILE_APPS`)
 * `GET .well-known/assetlinks.json` (`MOBILE_APPS`)
 * `GET .well-known/jwks.json` (`LTI`)
+* `GET .well-known/security.txt` (`LEGAL_PAGES`)
 * `GET api/core/sharing/config` (`SHARING_PLATFORM`)
 * `GET api/core/sharing/config/is-enabled` (`SHARING_PLATFORM`)
 * `GET api/localci/public/programming-exercises/{exerciseId}/build-plan` (`PROGRAMMING_BUILD_CONFIGURATION`)
