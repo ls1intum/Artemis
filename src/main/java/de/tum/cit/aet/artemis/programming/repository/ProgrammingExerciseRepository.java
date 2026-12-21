@@ -296,7 +296,7 @@ public interface ProgrammingExerciseRepository extends DynamicSpecificationRepos
             FROM ProgrammingExercise e
             WHERE e.course.id = :courseId
             """)
-    List<Long> findIdsByCourseId(@Param("courseId") long courseId);
+    List<Long> findIdsByCourseId(long courseId);
 
     @EntityGraph(attributePaths = { "categories", "exerciseVariantGroup" })
     List<ProgrammingExercise> findAllWithCategoriesByCourseId(Long courseId);

@@ -65,7 +65,7 @@ class CourseCompetencyIntegrationTest extends AbstractCompetencyPrerequisiteInte
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
-    void findUsersWithProgress_readsOnlyTheSelectedCompetencyInOneQuery() {
+    void findUserIdsWithProgress_readsOnlyTheSelectedCompetencyInOneQuery() {
         var student1 = userUtilService.getUserByLogin(TEST_PREFIX + "student1");
         var student2 = userUtilService.getUserByLogin(TEST_PREFIX + "student2");
         competencyProgressUtilService.createCompetencyProgress(courseCompetency, student1, 0, 1);
@@ -73,10 +73,10 @@ class CourseCompetencyIntegrationTest extends AbstractCompetencyPrerequisiteInte
         var otherCompetency = competencyUtilService.createCompetency(course, "other");
         competencyProgressUtilService.createCompetencyProgress(otherCompetency, student1, 50, 1);
 
-        var users = assertThatDb(() -> competencyProgressRepository.findUsersWithProgressByCompetencyId(courseCompetency.getId())).hasBeenCalledTimes(1);
+        var userIds = assertThatDb(() -> competencyProgressRepository.findUserIdsWithProgressByCompetencyId(courseCompetency.getId())).hasBeenCalledTimes(1);
 
-        assertThat(users).extracting(User::getLogin).containsExactlyInAnyOrder(student1.getLogin(), student2.getLogin());
-        assertThat(competencyProgressRepository.findUsersWithProgressByCompetencyId(otherCompetency.getId())).containsExactly(student1);
+        assertThat(userIds).containsExactlyInAnyOrder(student1.getId(), student2.getId());
+        assertThat(competencyProgressRepository.findUserIdsWithProgressByCompetencyId(otherCompetency.getId())).containsExactly(student1.getId());
     }
 
     private Result createExerciseParticipationSubmissionAndResult(Exercise exercise, StudentParticipation studentParticipation, double pointsOfExercise,

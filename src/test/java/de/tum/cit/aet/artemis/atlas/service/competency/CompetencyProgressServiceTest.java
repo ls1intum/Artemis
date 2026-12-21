@@ -21,16 +21,19 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.security.core.context.SecurityContextHolder;
 
 import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.assessment.service.ParticipantScoreService;
 import de.tum.cit.aet.artemis.atlas.domain.competency.Competency;
+import de.tum.cit.aet.artemis.atlas.domain.competency.CompetencyExerciseLink;
 import de.tum.cit.aet.artemis.atlas.domain.competency.CompetencyProgress;
 import de.tum.cit.aet.artemis.atlas.repository.CourseCompetencyRepository;
 import de.tum.cit.aet.artemis.atlas.service.learningpath.LearningPathService;
 import de.tum.cit.aet.artemis.atlas.test_repository.CompetencyProgressTestRepository;
 import de.tum.cit.aet.artemis.course.domain.Course;
 import de.tum.cit.aet.artemis.lecture.api.LectureUnitRepositoryApi;
+import de.tum.cit.aet.artemis.text.domain.TextExercise;
 
 /**
  * Unit tests for the concurrency handling in {@link CompetencyProgressService#updateCompetencyProgress}.
@@ -88,11 +91,42 @@ class CompetencyProgressServiceTest {
         user.setId(USER_ID);
         user.setLogin("student1");
 
-        // Arrange the create path: the competency exists, there is no activity yet, and no existing progress row
-        // (both racing threads reach this state), so updateCompetencyProgress attempts an INSERT.
         when(courseCompetencyRepository.findById(COMPETENCY_ID)).thenReturn(Optional.of(competency));
         when(courseCompetencyRepository.findAllExerciseInfoByCompetencyIdAndUser(anyLong(), any(User.class))).thenReturn(Set.of());
         when(courseCompetencyRepository.findAllLectureUnitInfoByCompetencyIdAndUser(anyLong(), any(User.class))).thenReturn(Set.of());
+    }
+
+    @Test
+    void refreshesExistingProgressAndNewParticipantsOnceAndSkipsDeletedRows() {
+        var exercise = new TextExercise();
+        exercise.setId(123L);
+        exercise.setCompetencyLinks(Set.of(new CompetencyExerciseLink(competency, exercise, 1)));
+        var newParticipant = new User(102L);
+        long deletedUserId = 103L;
+        var progress = new CompetencyProgress();
+        progress.setUser(user);
+        progress.setCompetency(competency);
+        when(participantScoreService.getAllParticipatedUsersInExercise(exercise)).thenReturn(Set.of(user, newParticipant));
+        when(competencyProgressRepository.findUserIdsWithProgressByCompetencyId(COMPETENCY_ID)).thenReturn(Set.of(USER_ID, deletedUserId));
+        when(competencyProgressRepository.findByCompetencyIdAndUserId(COMPETENCY_ID, USER_ID)).thenReturn(Optional.of(progress));
+        when(competencyProgressRepository.findByCompetencyIdAndUserId(COMPETENCY_ID, deletedUserId)).thenReturn(Optional.empty());
+
+        try {
+            competencyProgressService.updateProgressForUpdatedLearningObjectAsyncWithOriginalCompetencyIds(Set.of(), exercise);
+        }
+        finally {
+            SecurityContextHolder.clearContext();
+        }
+
+        var saved = ArgumentCaptor.forClass(CompetencyProgress.class);
+        verify(competencyProgressRepository, times(2)).save(saved.capture());
+        assertThat(saved.getAllValues()).extracting(CompetencyProgress::getUser).containsExactlyInAnyOrder(user, newParticipant);
+        verify(courseCompetencyRepository).findById(COMPETENCY_ID);
+        verify(competencyProgressRepository).findByCompetencyIdAndUserId(COMPETENCY_ID, USER_ID);
+        verify(learningPathService, never()).updateLearningPathProgress(COURSE_ID, deletedUserId);
+    }
+
+    private void simulateConcurrentCreation() {
         when(competencyProgressRepository.findByCompetencyIdAndUserId(COMPETENCY_ID, USER_ID)).thenReturn(Optional.empty());
         // Our own INSERT loses the race with a concurrent creator -> unique-constraint violation.
         doThrow(new DataIntegrityViolationException("duplicate key value violates unique constraint \"competency_user_pkey\"")).when(competencyProgressRepository)
@@ -101,6 +135,7 @@ class CompetencyProgressServiceTest {
 
     @Test
     void shouldReconcileConcurrentProgressCreationWithoutDroppingTheUpdate() {
+        simulateConcurrentCreation();
         // The reconcile UPDATE finds the row the winning thread created and updates it.
         when(competencyProgressRepository.updateProgressAndConfidence(eq(COMPETENCY_ID), eq(USER_ID), any(), any(), any(), any())).thenReturn(1);
 
@@ -128,6 +163,7 @@ class CompetencyProgressServiceTest {
 
     @Test
     void shouldSkipPersistenceWhenTheRowVanishedDuringReconciliation() {
+        simulateConcurrentCreation();
         // The row the winner created was deleted again before the reconcile UPDATE -> zero rows affected.
         when(competencyProgressRepository.updateProgressAndConfidence(eq(COMPETENCY_ID), eq(USER_ID), any(), any(), any(), any())).thenReturn(0);
 

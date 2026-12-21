@@ -85,21 +85,21 @@ public interface StudentParticipationRepository extends ArtemisJpaRepository<Stu
     Set<StudentParticipation> findByExerciseId(long exerciseId);
 
     @Query("""
-            SELECT new de.tum.cit.aet.artemis.assessment.dto.UserNameAndLoginDTO(s.login, s.firstName, s.lastName)
+            SELECT s.login, s.firstName, s.lastName
             FROM StudentParticipation p
                 JOIN p.student s
             WHERE p.exercise.id = :exerciseId
             """)
-    List<UserNameAndLoginDTO> findStudentNamesByExerciseId(@Param("exerciseId") long exerciseId);
+    List<UserNameAndLoginDTO> findStudentNamesByExerciseId(long exerciseId);
 
     @Query("""
-            SELECT new de.tum.cit.aet.artemis.exercise.dto.TeamParticipationNameRowDTO(p.id, t.name, t.shortName, s.firstName, s.lastName, s.login)
+            SELECT p.id, t.name, t.shortName, s.firstName, s.lastName, s.login
             FROM StudentParticipation p
                 JOIN p.team t
                 LEFT JOIN t.students s
             WHERE p.exercise.id = :exerciseId
             """)
-    List<TeamParticipationNameRowDTO> findTeamNamesByExerciseId(@Param("exerciseId") long exerciseId);
+    List<TeamParticipationNameRowDTO> findTeamNamesByExerciseId(long exerciseId);
 
     // NOTE: we have an edge case for quizzes where we need to take the first submission and not the last one
     @Query("""
