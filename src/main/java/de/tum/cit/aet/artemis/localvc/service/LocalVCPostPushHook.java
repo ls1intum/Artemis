@@ -4,7 +4,6 @@ import java.util.Collection;
 import java.util.Iterator;
 import java.util.Optional;
 import java.util.function.Consumer;
-import java.util.function.Supplier;
 
 import org.apache.sshd.server.session.ServerSession;
 import org.eclipse.jgit.lib.Repository;
@@ -16,7 +15,6 @@ import org.jspecify.annotations.NonNull;
 import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.localci.exception.LocalCIException;
 import de.tum.cit.aet.artemis.localvc.service.ssh.SshConstants;
-import de.tum.cit.aet.artemis.programming.domain.AuthenticationMechanism;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExerciseParticipation;
 import de.tum.cit.aet.artemis.programming.exception.BuildOutsideTimeWindowException;
@@ -31,15 +29,11 @@ public class LocalVCPostPushHook implements PostReceiveHook {
 
     private final LocalVCPushProcessingService pushProcessingService;
 
-    private final PasswordAuthenticationNoticeService passwordAuthenticationNoticeService;
-
     private final ProgrammingExerciseParticipation participation;
 
     private final ProgrammingExercise exercise;
 
     private final User user;
-
-    private final Supplier<AuthenticationMechanism> authenticationMechanism;
 
     private final Consumer<String> pushedCommitRecorder;
 
@@ -48,33 +42,26 @@ public class LocalVCPostPushHook implements PostReceiveHook {
      *
      * @param audit collects the commit of the push for the access log entry of the command
      */
-    public LocalVCPostPushHook(LocalVCServletService localVCServletService, LocalVCPushProcessingService pushProcessingService,
-            PasswordAuthenticationNoticeService passwordAuthenticationNoticeService, ServerSession serverSession, @NonNull User user, GitOperationAudit audit) {
+    public LocalVCPostPushHook(LocalVCServletService localVCServletService, LocalVCPushProcessingService pushProcessingService, ServerSession serverSession, @NonNull User user,
+            GitOperationAudit audit) {
         this.localVCServletService = localVCServletService;
         this.pushProcessingService = pushProcessingService;
-        this.passwordAuthenticationNoticeService = passwordAuthenticationNoticeService;
         this.participation = serverSession.getAttribute(SshConstants.PARTICIPATION_KEY);
         this.exercise = serverSession.getAttribute(SshConstants.REPOSITORY_EXERCISE_KEY);
         this.user = user;
-        this.authenticationMechanism = () -> AuthenticationMechanism.SSH;
         this.pushedCommitRecorder = audit::onPushAccepted;
     }
 
     /**
      * Creates the hook of a push over HTTPS.
      *
-     * @param authenticationMechanism reads how the push authenticated. JGit creates the hook before the push filter authorizes the request, so the value is only read when the hook
-     *                                    runs.
-     * @param pushedCommitRecorder    passes the commit hash of the accepted push to the audit of the request
+     * @param pushedCommitRecorder passes the commit hash of the accepted push to the audit of the request
      */
-    public LocalVCPostPushHook(LocalVCServletService localVCServletService, LocalVCPushProcessingService pushProcessingService,
-            PasswordAuthenticationNoticeService passwordAuthenticationNoticeService, @NonNull User user, Supplier<AuthenticationMechanism> authenticationMechanism,
+    public LocalVCPostPushHook(LocalVCServletService localVCServletService, LocalVCPushProcessingService pushProcessingService, @NonNull User user,
             Consumer<String> pushedCommitRecorder) {
         this.localVCServletService = localVCServletService;
         this.pushProcessingService = pushProcessingService;
-        this.passwordAuthenticationNoticeService = passwordAuthenticationNoticeService;
         this.user = user;
-        this.authenticationMechanism = authenticationMechanism;
         this.pushedCommitRecorder = pushedCommitRecorder;
         // JGit constructs this hook before HTTPS authorization. Resolve the participation and exercise when processing the accepted push.
         this.participation = null;
@@ -89,11 +76,6 @@ public class LocalVCPostPushHook implements PostReceiveHook {
      */
     @Override
     public void onPostReceive(ReceivePack receivePack, Collection<ReceiveCommand> commands) {
-
-        // Said before anything else, so that a push that updates nothing or is rejected below still tells the user.
-        if (authenticationMechanism.get() == AuthenticationMechanism.PASSWORD) {
-            receivePack.sendMessage(passwordAuthenticationNoticeService.getPasswordAuthenticationPushNotice());
-        }
 
         // The PreReceiveHook already checked that there is exactly one command and rejects the push otherwise.
         Iterator<ReceiveCommand> iterator = commands.iterator();

@@ -9,6 +9,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.context.annotation.Profile;
+import org.springframework.security.authentication.AuthenticationProvider;
 import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.Authentication;
@@ -24,7 +25,7 @@ import de.tum.cit.aet.artemis.core.security.SecurityUtils;
 @Profile(PROFILE_CORE)
 @Component
 @Lazy
-public class ArtemisInternalAuthenticationProvider implements ArtemisAuthenticationProvider {
+public class ArtemisInternalAuthenticationProvider implements AuthenticationProvider {
 
     private static final Logger log = LoggerFactory.getLogger(ArtemisInternalAuthenticationProvider.class);
 
@@ -54,14 +55,14 @@ public class ArtemisInternalAuthenticationProvider implements ArtemisAuthenticat
             optionalUser = userRepository.findOneWithAuthoritiesByLoginAndInternal(lowercaseLoginOrEmail, true);
         }
         if (optionalUser.isEmpty()) {
-            log.warn("User {} was not found in the database", lowercaseLoginOrEmail);
-            // Internal user not found in the database. Skipping internal authentication.
+            log.warn("No internal account for {}. An account that is managed by an external identity provider cannot sign in with a password.", lowercaseLoginOrEmail);
+            // No internal account: nothing here can authenticate the request.
             return null;
         }
         final var user = optionalUser.get();
         if (user.isBot()) {
             // A refusal, not a system problem: AuthenticationServiceException means the request could not be processed, and
-            // the login endpoint answers that with a 500 on purpose.
+            // the login endpoint would answer that as a server error.
             throw new BadCredentialsException("Bot users cannot authenticate interactively");
         }
         if (!user.getActivated()) {
@@ -76,11 +77,6 @@ public class ArtemisInternalAuthenticationProvider implements ArtemisAuthenticat
             throw new BadCredentialsException("Invalid credentials");
         }
         return new UsernamePasswordAuthenticationToken(user.getLogin(), user.getPassword(), user.getGrantedAuthorities());
-    }
-
-    @Override
-    public Optional<String> getUsernameForEmail(String email) {
-        return userRepository.findOneByEmailIgnoreCase(email).flatMap(user -> Optional.of(user.getLogin()));
     }
 
     @Override

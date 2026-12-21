@@ -164,7 +164,7 @@ public class TutorialGroupDemoService {
                 course.getEndDate().withZoneSameInstant(timeZone).toLocalDate().toString(), true, true);
         TutorialGroupsConfiguration configuration = tutorialGroupsConfigurationRepository.findByCourseId(course.getId())
                 .orElseThrow(() -> new EntityNotFoundException("TutorialGroupsConfiguration", course.getId()));
-        tutorialGroupChannelManagementService.createTutorialGroupsChannelsForAllTutorialGroupsOfCourse(course);
+        tutorialGroupChannelManagementService.configureTutorialGroupChannels(configuration);
         log.info("Created the tutorial groups configuration of the demo course with id {}", configuration.getId());
         return configuration;
     }
@@ -203,7 +203,7 @@ public class TutorialGroupDemoService {
         // Saving the group again when its channel is created would otherwise remove the schedule as an orphan.
         tutorialGroup.setTutorialGroupSchedule(schedule);
         if (configuration.getUseTutorialGroupChannels()) {
-            tutorialGroupChannelManagementService.createChannelForTutorialGroup(tutorialGroup);
+            tutorialGroupChannelManagementService.createChannelForTutorialGroup(tutorialGroup, configuration.getUsePublicTutorialGroupChannels());
         }
         if (!creator.equals(tutor)) {
             courseNotificationService.sendCourseNotification(new TutorialGroupAssignedNotification(course.getId(), course.getTitle(), course.getCourseIcon(),

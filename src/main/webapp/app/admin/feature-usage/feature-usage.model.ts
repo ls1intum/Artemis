@@ -72,6 +72,10 @@ export interface UserFeatureUsage {
     modules?: string[];
     endpointCount: number;
     hasActionEndpoints: boolean;
+    /** Actions and views over the equally long window before this one. */
+    previousUseCount: number;
+    /** Actions and views over the window as a few evenly sized slices, oldest first. Absent for a feature nobody used. */
+    trend?: number[];
 }
 
 /** Actions and views over the window from callers of one role. */
@@ -97,6 +101,14 @@ export interface FeatureUsageOverview {
     viewCount: number;
     automaticCount: number;
     systemCount: number;
+    /** Actions and views across all catalogue features in the equally long window before this one. */
+    previousUseCount: number;
+    /** Of the features offered now, how many saw an action or a view in that earlier window. */
+    previousUsedFeatures: number;
+    /** Actions and views of the whole catalogue per slice of the window, oldest first, at most 30 slices. */
+    useTrend: number[];
+    /** The same for the window before, slice for slice, so that both can be drawn on one axis. */
+    previousUseTrend: number[];
     inventoryRefreshedAt?: string;
     /** When this deployment started recording, so the report cannot imply more evidence than it has. */
     recordingSince?: string;
@@ -124,45 +136,37 @@ export interface FeatureAdoption {
     total: number;
 }
 
-/** A row of the feature tree: a product area, a feature, the module and resource behind it, or a single endpoint. */
-export interface FeatureTreeRow {
-    key: string;
-    level: 0 | 1 | 2 | 3;
-    kind: 'area' | 'feature' | 'resource' | 'endpoint';
-    /** For an area or a feature, the catalogue constant; for a resource, `module · Resource`; for an endpoint, its path. */
-    name: string;
-    hasChildren: boolean;
-    expanded: boolean;
-    actionCount: number;
-    viewCount: number;
-    automaticCount: number;
-    systemCount: number;
-    errorCount: number;
-    durationSumMs: number;
-    /** Undefined where distinct days cannot be derived, which is an area: summing its features would double count days. */
-    activeDays?: number;
-    lastUsedDay?: string;
-    /** Set on feature rows. */
-    feature?: UserFeatureUsage;
-    /** Set on endpoint rows. */
-    endpoint?: FeatureUsageEndpoint;
-    /** Set on resource rows, which name git and background entries by their kind rather than a controller. */
-    featureKind?: FeatureKind;
-    /** Set on area rows: how many of its offered features were used. */
-    usedFeatures?: number;
-    availableFeatures?: number;
-    /** Set on feature rows that have adoption data. */
-    adoption?: FeatureAdoption[];
+/** Which features the table lists, by what became of them in the window. */
+export enum FeatureStatusFilter {
+    ALL = 'ALL',
+    USED = 'USED',
+    /** Offered, but not a single action or view. Includes the ones that only received automatic or system calls. */
+    NOT_USED = 'NOT_USED',
+    /** Viewed, but never acted on, although the feature has endpoints that act. */
+    ONLY_VIEWED = 'ONLY_VIEWED',
 }
 
-/** The endpoints of a feature as the tree groups them: by module and serving controller. */
-export interface FeatureResourceGroup {
+/** The columns the feature table can be sorted by. */
+export type FeatureSortField = 'name' | 'uses' | 'change';
+
+/** A row of the feature table: an area heading, the heading of the not used features, a feature, or the detail panel opened under a feature. */
+export interface FeatureTableRow {
     key: string;
-    module: string;
-    /** The controller, or undefined for git and background entries, which are shown by their kind instead. */
-    resource?: string;
-    featureKind: FeatureKind;
-    endpoints: FeatureUsageEndpoint[];
+    kind: 'area' | 'section' | 'feature' | 'detail';
+    /** The catalogue area the row belongs to. */
+    area: string;
+    /** Set on feature and detail rows. */
+    feature?: UserFeatureUsage;
+    /** Set on area rows: its features that were used, offered, and the uses of all of them. */
+    usedFeatures?: number;
+    availableFeatures?: number;
+    useCount?: number;
+    /** Set on section rows: how many features the section holds. */
+    count?: number;
+    /** Set on area rows: whether its features are hidden. */
+    collapsed?: boolean;
+    /** Set on feature rows: whether the detail panel is open under it. */
+    expanded?: boolean;
 }
 
 /** The windows the admin page offers, in days. The server rejects anything else. */
@@ -194,3 +198,22 @@ export const PRODUCT_AREAS = [
     'BUILD_SYSTEM',
     'ADMINISTRATION',
 ];
+
+/** Why a feature counts as not used, which decides how it is described. */
+export enum NotUsedReason {
+    /** Used in the period before, not at all in this one: the finding that most needs a reaction. */
+    STOPPED = 'STOPPED',
+    /** Received automatic or system calls, but nobody used it. */
+    ONLY_AUTOMATIC = 'ONLY_AUTOMATIC',
+    /** Neither used nor called in this period. */
+    NOT_USED = 'NOT_USED',
+}
+
+/** One product area's features, used and offered, and its use against the period before. */
+export interface AreaSummary {
+    area: string;
+    usedFeatures: number;
+    availableFeatures: number;
+    useCount: number;
+    previousUseCount: number;
+}

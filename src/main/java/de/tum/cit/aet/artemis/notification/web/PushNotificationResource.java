@@ -2,16 +2,11 @@ package de.tum.cit.aet.artemis.notification.web;
 
 import static de.tum.cit.aet.artemis.core.config.Constants.PROFILE_CORE;
 
-import java.security.NoSuchAlgorithmException;
-import java.security.SecureRandom;
 import java.util.Base64;
 import java.util.Date;
 import java.util.regex.Pattern;
 
 import jakarta.validation.Valid;
-
-import javax.crypto.KeyGenerator;
-import javax.crypto.SecretKey;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -29,7 +24,6 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
-import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.account.repository.UserRepository;
 import de.tum.cit.aet.artemis.core.config.Constants;
 import de.tum.cit.aet.artemis.core.security.annotations.EnforceAtLeastStudent;
@@ -37,13 +31,13 @@ import de.tum.cit.aet.artemis.core.security.jwt.TokenProvider;
 import de.tum.cit.aet.artemis.core.service.featureusage.FeatureUsage;
 import de.tum.cit.aet.artemis.core.service.featureusage.UserFeature;
 import de.tum.cit.aet.artemis.notification.domain.push_notification.PushNotificationApiType;
-import de.tum.cit.aet.artemis.notification.domain.push_notification.PushNotificationDeviceConfiguration;
 import de.tum.cit.aet.artemis.notification.domain.push_notification.PushNotificationDeviceConfigurationId;
 import de.tum.cit.aet.artemis.notification.domain.push_notification.PushNotificationDeviceType;
 import de.tum.cit.aet.artemis.notification.dto.PushNotificationRegisterBodyDTO;
 import de.tum.cit.aet.artemis.notification.dto.PushNotificationRegisterDTO;
 import de.tum.cit.aet.artemis.notification.dto.PushNotificationUnregisterRequestDTO;
 import de.tum.cit.aet.artemis.notification.repository.PushNotificationDeviceConfigurationRepository;
+import de.tum.cit.aet.artemis.notification.service.PushNotificationRegistrationService;
 import io.jsonwebtoken.ExpiredJwtException;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
@@ -63,35 +57,30 @@ public class PushNotificationResource {
 
     private static final Logger log = LoggerFactory.getLogger(PushNotificationResource.class);
 
-    private static final KeyGenerator aesKeyGenerator;
-
     private static final Pattern VERSION_CODE_PATTERN = Pattern.compile("^\\d+\\.\\d+\\.\\d+$");
 
     private final TokenProvider tokenProvider;
 
-    static {
-        try {
-            aesKeyGenerator = KeyGenerator.getInstance("AES");
-            aesKeyGenerator.init(256, new SecureRandom());
-        }
-        catch (NoSuchAlgorithmException e) {
-            throw new RuntimeException(e);
-        }
-    }
-
     private final PushNotificationDeviceConfigurationRepository pushNotificationDeviceConfigurationRepository;
+
+    private final PushNotificationRegistrationService pushNotificationRegistrationService;
 
     private final UserRepository userRepository;
 
     public PushNotificationResource(TokenProvider tokenProvider, PushNotificationDeviceConfigurationRepository pushNotificationDeviceConfigurationRepository,
-            UserRepository userRepository) {
+            PushNotificationRegistrationService pushNotificationRegistrationService, UserRepository userRepository) {
         this.tokenProvider = tokenProvider;
         this.pushNotificationDeviceConfigurationRepository = pushNotificationDeviceConfigurationRepository;
+        this.pushNotificationRegistrationService = pushNotificationRegistrationService;
         this.userRepository = userRepository;
     }
 
     /**
-     * API Endpoint which native clients use to register with their device token to enable push notification support
+     * API Endpoint which native clients use to register with their device token to enable push notification support.
+     * <p>
+     * Registering is idempotent per user and device token: a repeated registration (app launch, token refresh, a retry after a lost response) returns the key that is already
+     * stored instead of generating a new one. A new key on every call would make the key held by the device and the key held by the server diverge whenever a response is lost
+     * or two registrations overlap, and every notification encrypted with the server's key would then be undecryptable on the device.
      *
      * @param pushNotificationRegisterBody contains all information required to store the device token for a specific user
      * @return an DTO containing information about the encryption
@@ -104,8 +93,6 @@ public class PushNotificationResource {
     @PostMapping("register")
     @EnforceAtLeastStudent
     public ResponseEntity<PushNotificationRegisterDTO> register(@Valid @RequestBody PushNotificationRegisterBodyDTO pushNotificationRegisterBody) {
-        var newKey = aesKeyGenerator.generateKey();
-
         String token = getToken();
 
         Date expirationDate;
@@ -127,24 +114,12 @@ public class PushNotificationResource {
             throw new IllegalArgumentException("Version code is not valid");
         }
 
-        final var deviceConfiguration = getPushNotificationDeviceConfiguration(pushNotificationRegisterBody, expirationDate, newKey);
-        pushNotificationDeviceConfigurationRepository.save(deviceConfiguration);
-
-        var encodedKey = Base64.getEncoder().encodeToString(newKey.getEncoded());
+        PushNotificationApiType apiType = pushNotificationRegisterBody.apiType() != null ? pushNotificationRegisterBody.apiType() : PushNotificationApiType.DEFAULT;
+        final byte[] secretKey = pushNotificationRegistrationService.registerDevice(userRepository.getUser(), pushNotificationRegisterBody.token(),
+                pushNotificationRegisterBody.deviceType(), apiType, pushNotificationRegisterBody.versionCode(), expirationDate);
+        var encodedKey = Base64.getEncoder().encodeToString(secretKey);
 
         return ResponseEntity.ok(new PushNotificationRegisterDTO(encodedKey, Constants.PUSH_NOTIFICATION_ENCRYPTION_ALGORITHM));
-    }
-
-    private PushNotificationDeviceConfiguration getPushNotificationDeviceConfiguration(PushNotificationRegisterBodyDTO pushNotificationRegisterBody, Date expirationDate,
-            SecretKey newKey) {
-        PushNotificationApiType apiType = pushNotificationRegisterBody.apiType() != null ? pushNotificationRegisterBody.apiType() : PushNotificationApiType.DEFAULT;
-
-        User user = userRepository.getUser();
-        // Use getReferenceById to get a managed entity reference (required by Hibernate 7 for @IdClass entities)
-        User managedUser = userRepository.getReferenceById(user.getId());
-
-        return new PushNotificationDeviceConfiguration(pushNotificationRegisterBody.token(), pushNotificationRegisterBody.deviceType(), expirationDate, newKey.getEncoded(),
-                managedUser, apiType, pushNotificationRegisterBody.versionCode());
     }
 
     /**

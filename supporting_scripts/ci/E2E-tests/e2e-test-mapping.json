@@ -86,8 +86,7 @@
             "sourcePaths": [
                 "src/main/webapp/app/course/overview/course-home/",
                 "src/main/java/de/tum/cit/aet/artemis/course/service/home/",
-                "src/main/java/de/tum/cit/aet/artemis/course/dto/home/",
-                "packages/tum-aet-ui/src/lib/avatar/"
+                "src/main/java/de/tum/cit/aet/artemis/course/dto/home/"
             ]
         }
     },
@@ -115,7 +114,6 @@
         "src/main/webapp/app/shared-ui/",
         "src/main/webapp/app/editor/",
         "src/main/webapp/app/openapi/",
-        "packages/tum-aet-ui/",
         "src/main/webapp/content/",
         "package.json",
         "pnpm-lock.yaml",
@@ -156,6 +154,7 @@
         "e2e/Logout.spec.ts": ["assessment", "atlas", "communication", "core", "course", "exam", "exercise", "text"],
         "e2e/Passkey.spec.ts": ["account", "core"],
         "e2e/PasskeyReminderPersistence.spec.ts": ["account", "core"],
+        "e2e/Startup.spec.ts": ["core"],
         "e2e/SystemHealth.spec.ts": ["core"],
         "e2e/admin/ClusterFormation.spec.ts": ["account", "core"],
         "e2e/admin/DataExport.spec.ts": ["account", "assessment", "communication", "core", "course", "exercise", "programming"],
@@ -1301,6 +1300,9 @@
         ".agents/",
         "skills/",
         "eslint.config.mjs",
+        "oxlint.config.mts",
+        "config/eslint/client-lint-settings.mjs",
+        "src/tsconfig.json",
         "config/stylelint/stylelint.config.json",
         "config/stylelint/stylelint.config.js"
     ],

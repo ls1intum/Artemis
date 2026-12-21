@@ -2,7 +2,7 @@
 id: course-configuration
 title: Course Configuration
 sidebar_label: Course Configuration
-last_reviewed: 2026-11-08
+last_reviewed: 2026-12-20
 ---
 
 import Callout from "../../../src/components/Callout/Callout";
@@ -15,9 +15,12 @@ import additionalFeatures from './assets/course-configuration/additional-feature
 import studentEnrollment from './assets/course-configuration/student-enrollment.png';
 
 Once a course exists — from a [course request](/instructor/course-management/course-requests) or from an
-administrator — **Settings** at the foot of the course sidebar opens everything you can change about it. The page is
-one long form in four sections: general information, exercises and grading, additional course features, and student
-enrollment.
+administrator — instructors can open **Settings** at the foot of the management sidebar to edit the course.
+The form covers general information, exercises and grading, additional course features, and student enrollment.
+
+For tutors and editors without instructor access, **Settings** in the management sidebar opens their personal
+[course notification preferences](/student/getting-started/courses#course-settings). Instructors can reach their own
+notification preferences through **Settings** in the student view.
 
 <Callout variant={CalloutVariant.info}>
 
@@ -112,7 +115,8 @@ form of an existing course. It is not shown while a course is created, so it sta
 It does not itself decide anyone's grade — that comes from the exercise points and the key.
 
 **Decimal Places for Score Calculations** is the precision scores are calculated to, from 0 to 5 places, and defaults
-to 1.
+to 1. It is also the precision to which points typed in a
+[manual assessment](/instructor/assessment-grading/assessment#how-a-manual-assessment-runs) are rounded.
 
 **Default Programming Language** pre-selects the language on the programming exercise form. It is a convenience only
 and can be changed per exercise.
@@ -205,6 +209,14 @@ offers the same two independent switches.
 **Formative feedback requests** lets students ask Athena for preliminary feedback on a draft *before* the due date. It
 is feedback to learn from rather than a mark, and it does not replace the assessment that follows. With it off,
 students in the course no longer see the button to request AI feedback.
+
+While formative feedback requests are on, the settings page also shows **Preliminary Feedback Style for Text
+Exercises**: a course default for how detailed and how formal the feedback reads. It applies to students' own requests
+on text exercises, and only to students who have not chosen a feedback style in their own preferences; a student's own
+choice always wins. Until you pick a level, students get the neutral style, which is what both sliders show. Pick a
+level by clicking it, or focus a slider and use the arrow keys. Grading suggestions, and modeling and programming
+feedback, are not affected. Turning formative feedback requests off hides the section but keeps the defaults for when
+you turn it on again.
 
 **Grading feedback suggestions** offers Athena's suggestions to tutors while they mark submissions. A suggestion is a
 starting point a person accepts, edits or ignores; nothing reaches a student without a reviewer submitting it. For

@@ -1,5 +1,11 @@
 {
     "error": {
+        "titleInvalid": "Der Titel ist ungültig. Verwende nur Buchstaben, Ziffern, Leerzeichen, Bindestriche und Unterstriche.",
+        "titlePatternInvalid": "Der Titel enthält Zeichen, die nicht erlaubt sind.",
+        "titleLengthInvalid": "Der Titel ist nicht gesetzt oder zu kurz.",
+        "checkoutDirectoriesInvalid": "Das Checkout-Verzeichnis eines Repositorys enthält Zeichen, die nicht erlaubt sind.",
+        "lifetimeTooLong": "Der Token ist länger gültig als erlaubt. Wähle eine kürzere Gültigkeitsdauer.",
+        "tooManyTokens": "Du hast die maximale Anzahl an Tokens erreicht. Widerrufe zuerst einen Token, den du nicht mehr verwendest.",
         "invalidKeyFormat": "SSH-Schlüssel konnte nicht gespeichert werden. Stelle sicher, dass es ein gültiger und unterstützter Schlüssel im richtigen Format ist.",
         "keyNotAccepted": "SSH-Schlüssel konnte nicht gespeichert werden. Der Schlüssel kann nicht hinzugefügt werden. Möglicherweise hast du ihn bereits hinzugefügt, andernfalls verwende einen anderen Schlüssel.",
         "keyLabelTooLong": "SSH-Schlüssel konnte nicht gespeichert werden. Das Label darf maximal 50 Zeichen besitzen.",
@@ -23,6 +29,7 @@
         "courseRequestTestCourseTitleTooLong": "Der Titel des zusätzlichen Testkurses ist zu lang. Bitte kürze den Titel, da \"Test: \" davor gesetzt wird, oder wähle den zusätzlichen Testkurs ab.",
         "courseRequestTooManyPending": "Du hast bereits die maximale Anzahl an Kursanfragen, die auf eine Entscheidung warten. Bitte warte auf eine Entscheidung, bevor du eine weitere Anfrage sendest.",
         "tumLiveNotConnected": "Der Kurs ist nicht mit TUM.Live verbunden.",
+        "timeZoneCannotBeRemoved": "Ein Kurs behält seine Zeitzone, sobald eine festgelegt ist. Lade die Seite neu, um die aktuelle Zeitzone zu sehen, und speichere erneut.",
         "registrationClosed": "Die Anmeldung ist geschlossen, da die Prüfung beendet ist.",
         "attendanceCorrectionNotAllowed": "Die Anwesenheit kann erst nach dem Ende einer echten Prüfung korrigiert werden.",
         "exerciseGenerationCancellationUnavailable": "Der Abbruch konnte nicht bestätigt werden. Prüfe den aktuellen Status des Laufs und versuche es erneut.",
@@ -119,6 +126,9 @@
         "concurrentModification": "Die Präsentation wurde geändert, während deine Änderung geprüft wurde. Bitte lade die Seite neu und versuche es erneut.",
         "studentNotInCourse": "Die ausgewählte Person ist keine Studentin oder kein Student dieses Kurses.",
         "maxPointsBelowExistingResult": "Die maximale Punktzahl darf nicht unter einem bereits eingetragenen Ergebnis liegen.",
+        "assessorNotInCourse": "Wer bewertet, muss in diesem Kurs mindestens Tutor:in sein.",
+        "assessorMissing": "Eine bewertete Präsentation braucht eine Person, die bewertet.",
+        "searchTermTooShort": "Der Suchbegriff muss mindestens drei Zeichen lang sein.",
         "pointPrecisionExceeded": "Die Maximalpunkte und Bonuspunkte müssen der im Kurs eingestellten Anzahl an Nachkommastellen entsprechen.",
         "maxScoreInvalid": "Die maximale Punktzahl einer Aufgabe muss größer als 0 sein.",
         "resultPointsExceedMaxPoints": "Die erreichten Punkte dürfen die maximale Punktzahl nicht überschreiten.",
@@ -134,6 +144,7 @@
         "levelsDoNotMatchScale": "Die Anzahl der Stufen eines Kriteriums muss zu seiner Bewertungsskala passen.",
         "resultDoesNotMatchGradingMethod": "Das Ergebnis passt nicht zur Bewertungsmethode der Präsentation. Bitte lade die Seite neu und versuche es erneut.",
         "resultCannotBeRemoved": "Ein gespeichertes Ergebnis kann geändert, aber nicht entfernt werden.",
+        "assessedBeforePresentation": "Eine Präsentation kann erst bewertet werden, wenn sie stattgefunden hat.",
         "rubricRatingsIncomplete": "Bewerte entweder alle Kriterien der Rubrik oder keines.",
         "rubricLevelInvalid": "Eine gewählte Stufe gehört nicht zu ihrem Kriterium. Die Rubrik wurde vielleicht geändert, bitte lade die Seite neu und versuche es erneut.",
         "invalidOrganizationReference": "Eine oder mehrere ausgewählte Organisationen sind ungültig oder nicht mehr vorhanden.",
@@ -305,10 +316,6 @@
             "competencyMissing": "Der Kompetenzlink muss eine Kompetenz referenzieren.",
             "courseMissing": "Die referenzierte Kompetenz ist keinem Kurs zugeordnet."
         },
-        "Exercise": {
-            "titleLengthInvalid": "Der Titel ist nicht gesetzt oder zu kurz.",
-            "titlePatternInvalid": "Der Titel ist ungültig."
-        },
         "ModelingExercise": {
             "isNull": "Es wurde keine Modellierungsaufgabe übermittelt.",
             "idMissing": "Die Modellierungsaufgabe muss gespeichert werden, bevor sie umgewandelt werden kann.",
@@ -376,6 +383,8 @@
         "examSummaryPublicationDateAfterEnd": "Die Abgabenübersicht muss nach dem Ende der Klausur sichtbar werden.",
         "examSummaryPublicationDateEndMissing": "Lege zuerst das Ende der Klausur fest. Die Abgabenübersicht muss danach sichtbar werden.",
         "examSummaryPublicationDateBeforeRelease": "Die Abgabenübersicht darf nicht nach der Veröffentlichung der Ergebnisse sichtbar werden.",
+        "exampleSolutionPublicationDateBeforeIndividualEnd": "Die Beispiellösungen können nicht vor dem individuellen Ende aller Studierenden sichtbar werden, einschließlich Arbeitszeitverlängerungen. Verschiebe zuerst ihr Datum.",
+        "exampleSolutionPublicationDateConflict": "Die Arbeitszeit kann nicht über das Datum hinaus verlängert werden, an dem die Beispiellösungen sichtbar werden. Verschiebe zuerst dieses Datum.",
         "examStudentReviewStartAfterRelease": "Der Beginn der Klausureinsicht muss nach der Veröffentlichung der Ergebnisse liegen.",
         "examStudentReviewStartReleaseMissing": "Lege zuerst die Veröffentlichung der Ergebnisse fest. Die Klausureinsicht muss danach beginnen.",
         "examExampleSolutionPublicationDateAfterEnd": "Das Veröffentlichungsdatum der Beispiellösung darf nicht vor dem Ende der Klausur liegen.",

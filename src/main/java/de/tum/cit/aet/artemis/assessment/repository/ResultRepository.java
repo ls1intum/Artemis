@@ -6,7 +6,6 @@ import static org.springframework.data.jpa.repository.EntityGraph.EntityGraphTyp
 
 import java.time.Instant;
 import java.time.ZonedDateTime;
-import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
@@ -25,7 +24,6 @@ import org.springframework.transaction.annotation.Transactional;
 
 import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.assessment.domain.AssessmentType;
-import de.tum.cit.aet.artemis.assessment.domain.ExampleSubmission;
 import de.tum.cit.aet.artemis.assessment.domain.Feedback;
 import de.tum.cit.aet.artemis.assessment.domain.Result;
 import de.tum.cit.aet.artemis.assessment.dto.tutor.TutorLeaderboardAssessmentsDTO;
@@ -33,7 +31,6 @@ import de.tum.cit.aet.artemis.core.domain.DomainObject;
 import de.tum.cit.aet.artemis.core.dto.DueDateStat;
 import de.tum.cit.aet.artemis.core.repository.base.ArtemisJpaRepository;
 import de.tum.cit.aet.artemis.exercise.domain.Exercise;
-import de.tum.cit.aet.artemis.exercise.domain.Submission;
 import de.tum.cit.aet.artemis.exercise.dto.CorrectionRoundResultDTO;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
 
@@ -415,8 +412,8 @@ public interface ResultRepository extends ArtemisJpaRepository<Result, Long> {
                 JOIN s.results r
             WHERE e.id = :exerciseId
                 AND p.student.id = :studentId
+                AND (r.assessmentType IS NULL OR r.assessmentType <> de.tum.cit.aet.artemis.assessment.domain.AssessmentType.AUTOMATIC_ATHENA OR (TYPE(r.submission.participation.exercise) <> ProgrammingExercise AND r.successful = TRUE))
                 AND r.score IS NOT NULL
-                AND (r.assessmentType IS NULL OR r.assessmentType <> de.tum.cit.aet.artemis.assessment.domain.AssessmentType.AUTOMATIC_ATHENA OR r.successful = TRUE)
                 AND r.completionDate IS NOT NULL
             ORDER BY p.id DESC, s.id DESC, r.id DESC
             """)
@@ -430,8 +427,8 @@ public interface ResultRepository extends ArtemisJpaRepository<Result, Long> {
                 JOIN s.results r
             WHERE e.id = :exerciseId
                 AND p.team.id = :teamId
+                AND (r.assessmentType IS NULL OR r.assessmentType <> de.tum.cit.aet.artemis.assessment.domain.AssessmentType.AUTOMATIC_ATHENA OR (TYPE(r.submission.participation.exercise) <> ProgrammingExercise AND r.successful = TRUE))
                 AND r.score IS NOT NULL
-                AND (r.assessmentType IS NULL OR r.assessmentType <> de.tum.cit.aet.artemis.assessment.domain.AssessmentType.AUTOMATIC_ATHENA OR r.successful = TRUE)
                 AND r.completionDate IS NOT NULL
             ORDER BY p.id DESC, s.id DESC, r.id DESC
             """)
@@ -445,8 +442,8 @@ public interface ResultRepository extends ArtemisJpaRepository<Result, Long> {
                 JOIN s.results r
             WHERE e.id = :exerciseId
                 AND p.student.id = :studentId
+                AND (r.assessmentType IS NULL OR r.assessmentType <> de.tum.cit.aet.artemis.assessment.domain.AssessmentType.AUTOMATIC_ATHENA OR (TYPE(r.submission.participation.exercise) <> ProgrammingExercise AND r.successful = TRUE))
                 AND r.score IS NOT NULL
-                AND (r.assessmentType IS NULL OR r.assessmentType <> de.tum.cit.aet.artemis.assessment.domain.AssessmentType.AUTOMATIC_ATHENA OR r.successful = TRUE)
                 AND r.completionDate IS NOT NULL
                 AND r.rated = TRUE
             ORDER BY p.id DESC, s.id DESC, r.id DESC
@@ -461,8 +458,8 @@ public interface ResultRepository extends ArtemisJpaRepository<Result, Long> {
                 JOIN s.results r
             WHERE e.id = :exerciseId
                 AND p.team.id = :teamId
+                AND (r.assessmentType IS NULL OR r.assessmentType <> de.tum.cit.aet.artemis.assessment.domain.AssessmentType.AUTOMATIC_ATHENA OR (TYPE(r.submission.participation.exercise) <> ProgrammingExercise AND r.successful = TRUE))
                 AND r.score IS NOT NULL
-                AND (r.assessmentType IS NULL OR r.assessmentType <> de.tum.cit.aet.artemis.assessment.domain.AssessmentType.AUTOMATIC_ATHENA OR r.successful = TRUE)
                 AND r.completionDate IS NOT NULL
                 AND r.rated = TRUE
             ORDER BY p.id DESC, s.id DESC, r.id DESC
@@ -754,10 +751,7 @@ public interface ResultRepository extends ArtemisJpaRepository<Result, Long> {
      * @return the saved result
      */
     default Result submitResult(Result result, Exercise exercise) {
-        double maxPoints = exercise.getMaxPoints();
-        double bonusPoints = Objects.requireNonNullElse(exercise.getBonusPoints(), 0.0);
-
-        // Exam results and manual results of programming exercises and example submissions are always to rated
+        // Exam results, manual programming results and example submissions are always rated.
         if (exercise.isExamExercise() || exercise instanceof ProgrammingExercise || Boolean.TRUE.equals(result.isExampleResult())) {
             result.setRated(true);
         }
@@ -766,16 +760,26 @@ public interface ResultRepository extends ArtemisJpaRepository<Result, Long> {
         }
 
         result.setCompletionDate(ZonedDateTime.now());
-        // Take bonus points into account to achieve a result score > 100%
-        double calculatedPoints = calculateTotalPoints(result.getFeedbacks());
-        double totalPoints = constrainToRange(calculatedPoints, maxPoints + bonusPoints);
-        // Set score according to maxPoints, to establish results with score > 100%
-        result.setScore(totalPoints, maxPoints, exercise.getCourseViaExerciseGroupOrCourseMember());
+        calculateScoreFromFeedback(result, exercise);
 
         Result savedResult = save(result);
         // Workaround to prevent the assessor or participant turning into a proxy object after saving
         savedResult.setAssessor(result.getAssessor());
         return savedResult;
+    }
+
+    /**
+     * Calculates the score without submitting the result or changing its completion date.
+     *
+     * @param result   the result with its feedback and grading instructions
+     * @param exercise the exercise whose point limits and course rounding apply
+     */
+    default void calculateScoreFromFeedback(Result result, Exercise exercise) {
+        double maxPoints = exercise.getMaxPoints();
+        double bonusPoints = Objects.requireNonNullElse(exercise.getBonusPoints(), 0.0);
+        double totalPoints = constrainToRange(calculateTotalPoints(result.getFeedbacks()), maxPoints + bonusPoints);
+        // Bonus points raise the cap, but only the regular points count towards the denominator.
+        result.setScore(totalPoints, maxPoints, exercise.getCourseViaExerciseGroupOrCourseMember());
     }
 
     /**
@@ -816,11 +820,9 @@ public interface ResultRepository extends ArtemisJpaRepository<Result, Long> {
     }
 
     /**
-     * Finds the id of the latest result a student may see for a participation (the highest visible result id), or empty if none is visible. A result is visible when it is
-     * automatic
-     * (including Athena) or a completed manual assessment whose assessment due date is unset or has passed, mirroring {@link #findLatestResultWithFeedbacksBySubmissionId}.
-     * Selecting
-     * only the id avoids materializing the discarded result history; exam hiding is applied by the caller beforehand.
+     * Finds the highest visible result id for a participation. Automatic results (including Athena) are visible, as are completed manual
+     * assessments after the assessment due date or when no due date is set.
+     * Selecting only the id avoids loading the result history. The caller applies exam masking.
      *
      * @param participationId the participation to load the latest visible result id for
      * @param dateTime        the reference time compared against the assessment due date (usually now)
@@ -890,24 +892,6 @@ public interface ResultRepository extends ArtemisJpaRepository<Result, Long> {
         return getValueElseThrow(findByIdWithEagerFeedbacks(resultId), resultId);
     }
 
-    /**
-     * Given the example submission list, it returns the results of the linked submission, if any
-     *
-     * @param exampleSubmissions list of the example submission we want to retrieve
-     * @return list of result for example submissions
-     */
-    default List<Result> getResultForExampleSubmissions(Set<ExampleSubmission> exampleSubmissions) {
-        List<Result> results = new ArrayList<>();
-        for (ExampleSubmission exampleSubmission : exampleSubmissions) {
-            Submission submission = exampleSubmission.getSubmission();
-            if (!submission.isEmpty() && submission.getLatestResult() != null) {
-                Result result = findWithSubmissionAndFeedbackAndTeamStudentsByIdElseThrow(submission.getLatestResult().getId());
-                results.add(result);
-            }
-        }
-        return results;
-    }
-
     @Query("""
             SELECT r
             FROM Result r
@@ -920,18 +904,6 @@ public interface ResultRepository extends ArtemisJpaRepository<Result, Long> {
                )
             """)
     Optional<Result> findLatestResultWithFeedbacksForSubmission(@Param("submissionId") long submissionId);
-
-    @Query("""
-            SELECT r
-            FROM Result r
-            WHERE r.submission.id IN :submissionIds
-                AND r.id = (
-                    SELECT MAX(r2.id)
-                    FROM Result r2
-                    WHERE r2.submission.id = r.submission.id
-               )
-            """)
-    Set<Result> findLatestResultsBySubmissionIds(@Param("submissionIds") Set<Long> submissionIds);
 
     /**
      * Finds the latest results for the given submission IDs, including the assessment note.
@@ -959,25 +931,27 @@ public interface ResultRepository extends ArtemisJpaRepository<Result, Long> {
                 JOIN s.results r
                 LEFT JOIN FETCH r.feedbacks f
             WHERE s.id = :submissionId
-                AND r.id = (
+                AND r.id IN (
                     SELECT MAX(r2.id)
                     FROM Submission s2
-                    JOIN s2.results r2
+                        JOIN s2.results r2
                     WHERE s2.id = :submissionId
-                    AND (
-                        r2.assessmentType = de.tum.cit.aet.artemis.assessment.domain.AssessmentType.AUTOMATIC
-                        OR r2.assessmentType = de.tum.cit.aet.artemis.assessment.domain.AssessmentType.AUTOMATIC_ATHENA
-                        OR (
-                            r2.completionDate IS NOT NULL
-                            AND (
-                                s2.participation.exercise.assessmentDueDate IS NULL
-                                OR s2.participation.exercise.assessmentDueDate < :dateTime
+                        AND (
+                            r2.assessmentType = de.tum.cit.aet.artemis.assessment.domain.AssessmentType.AUTOMATIC
+                            OR r2.assessmentType = de.tum.cit.aet.artemis.assessment.domain.AssessmentType.AUTOMATIC_ATHENA
+                            OR (
+                                r2.completionDate IS NOT NULL
+                                AND (
+                                    s2.participation.exercise.assessmentDueDate IS NULL
+                                    OR s2.participation.exercise.assessmentDueDate < :dateTime
+                                )
+                            )
                         )
-                      )
-                    )
+                    GROUP BY CASE WHEN r2.assessmentType = de.tum.cit.aet.artemis.assessment.domain.AssessmentType.AUTOMATIC_ATHENA THEN 1 ELSE 0 END
                 )
+            ORDER BY CASE WHEN r.assessmentType = de.tum.cit.aet.artemis.assessment.domain.AssessmentType.AUTOMATIC_ATHENA THEN 1 ELSE 0 END
             """)
-    Optional<Result> findLatestResultWithFeedbacksBySubmissionId(@Param("submissionId") long submissionId, @Param("dateTime") ZonedDateTime dateTime);
+    List<Result> findLatestOfficialAndAthenaResultsWithFeedbacksBySubmissionId(@Param("submissionId") long submissionId, @Param("dateTime") ZonedDateTime dateTime);
 
     /**
      * Find the latest results for the given participation IDs.

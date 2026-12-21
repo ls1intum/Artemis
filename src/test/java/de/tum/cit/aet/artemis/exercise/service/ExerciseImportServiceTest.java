@@ -17,6 +17,7 @@ import de.tum.cit.aet.artemis.assessment.domain.TutorParticipation;
 import de.tum.cit.aet.artemis.atlas.domain.competency.Competency;
 import de.tum.cit.aet.artemis.atlas.domain.competency.CompetencyExerciseLink;
 import de.tum.cit.aet.artemis.course.domain.Course;
+import de.tum.cit.aet.artemis.exam.domain.Exam;
 import de.tum.cit.aet.artemis.exam.domain.ExerciseGroup;
 import de.tum.cit.aet.artemis.exercise.domain.DifficultyLevel;
 import de.tum.cit.aet.artemis.exercise.domain.Exercise;
@@ -106,6 +107,27 @@ class ExerciseImportServiceTest {
         assertThat(newExercise.getDifficulty()).isEqualTo(DifficultyLevel.EASY);
         assertThat(newExercise.getAssessmentType()).isEqualTo(AssessmentType.SEMI_AUTOMATIC);
         assertThat(newExercise.getGradingInstructions()).isEqualTo("Source grading instructions");
+    }
+
+    @Test
+    void reusesTheResolvedExamCourseWhenTheMergeReturnsOnlyAGroupReference() {
+        var course = new Course();
+        var exam = new Exam();
+        exam.setCourse(course);
+        var group = new ExerciseGroup();
+        group.setId(42L);
+        group.setExam(exam);
+        var firstSave = new TextExercise();
+        firstSave.setExerciseGroup(group);
+
+        var merged = new TextExercise();
+        var groupReference = new ExerciseGroup();
+        groupReference.setId(group.getId());
+        merged.setExerciseGroup(groupReference);
+
+        service.restoreAfterCompetencyLinkMerge(firstSave, merged);
+
+        assertThat(merged.getCourseViaExerciseGroupOrCourseMember()).isSameAs(course);
     }
 
     @Test
