@@ -13,12 +13,12 @@
         <div class="flex"><fa-icon [icon]="faSpinner" animation="spin" /></div>
     } @else {
         <div class="grid gap-6 lg:grid-cols-2">
-            <section class="flex flex-col gap-4">
+            <section class="flex min-w-0 flex-col gap-4">
                 <h3 class="m-0 text-base leading-none font-medium text-[var(--tumaet-ui-text-color)]">
                     {{ 'artemisApp.userSettings.idePreferencesPage.default' | artemisTranslate }}:
                 </h3>
                 <div
-                    class="grid grid-cols-3 gap-3 max-[640px]:grid-cols-2"
+                    class="grid grid-cols-3 gap-3 max-[460px]:grid-cols-2"
                     role="group"
                     [attr.aria-label]="'artemisApp.userSettings.idePreferencesPage.default' | artemisTranslate"
                 >
@@ -37,13 +37,13 @@
                     }
                 </div>
             </section>
-            <section class="flex flex-col gap-4">
+            <section class="flex min-w-0 flex-col gap-4">
                 <h3 class="m-0 text-base leading-none font-medium text-[var(--tumaet-ui-text-color)]">
                     {{ 'artemisApp.userSettings.idePreferencesPage.languageSpecific' | artemisTranslate }}:
                 </h3>
                 <div class="flex min-h-[12.75rem] flex-col gap-4">
-                    <div class="overflow-x-auto rounded-[var(--tumaet-ui-radius-md)] border border-[var(--tumaet-ui-border-color)]">
-                        <table tumAetUiTable class="w-full table-fixed rounded-none border-0 max-sm:min-w-[36rem]">
+                    <div class="overflow-x-auto">
+                        <table tumAetUiTable class="w-full table-fixed max-sm:min-w-[36rem]">
                             <colgroup>
                                 <col class="w-[36.25%]" />
                                 <col class="w-[36.25%]" />
