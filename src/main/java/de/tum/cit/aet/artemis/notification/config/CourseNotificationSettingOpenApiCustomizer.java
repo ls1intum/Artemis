@@ -22,38 +22,56 @@ import io.swagger.v3.oas.models.media.Schema;
 @Lazy
 public class CourseNotificationSettingOpenApiCustomizer implements OpenApiCustomizer {
 
+    private static final String TYPE_ID_KEYS = "Notification type ids (decimal Short values) as JSON object keys";
+
+    private static final List<ChannelMap> CHANNEL_MAPS = List.of(new ChannelMap("CourseNotificationSettingInfo", "notificationTypeChannels", TYPE_ID_KEYS, Flags.ALL),
+            new ChannelMap("CourseNotificationSettingSpecificationRequest", "notificationTypeChannels", TYPE_ID_KEYS, Flags.PARTIAL),
+            new ChannelMap("UserCourseNotificationSettingPreset", "presetMap", "Readable notification type names as JSON object keys", Flags.ALL));
+
     @Override
     public void customise(OpenAPI openApi) {
-        if (openApi.getComponents() == null || openApi.getComponents().getSchemas() == null) {
-            return;
-        }
-        // Support either side of the shared DTO-suffix transformation without ordering assumptions.
-        for (String name : List.of("CourseNotificationSettingInfoDTO", "CourseNotificationSettingInfo", "CourseNotificationSettingSpecificationRequestDTO",
-                "CourseNotificationSettingSpecificationRequest", "UserCourseNotificationSettingPresetDTO", "UserCourseNotificationSettingPreset")) {
-            Schema<?> schema = openApi.getComponents().getSchemas().get(name);
-            if (schema != null && schema.getProperties() != null) {
-                boolean preset = name.startsWith("UserCourseNotificationSettingPreset");
-                Schema<?> settings = schema.getProperties().get(preset ? "presetMap" : "notificationTypeChannels");
-                if (settings != null) {
-                    boolean response = preset || name.startsWith("CourseNotificationSettingInfo");
-                    var channels = new ObjectSchema();
-                    channels.setAdditionalProperties(false);
-                    channels.setDescription(response ? "All effective channel flags" : "Partial channel overrides; omitted or null values leave existing flags unchanged");
-                    for (NotificationChannelOption option : NotificationChannelOption.values()) {
-                        Schema<?> flag = new BooleanSchema();
-                        if (response) {
-                            channels.addRequiredItem(option.name());
-                        }
-                        else {
-                            flag.setType(null);
-                            flag.setTypes(Set.of("boolean", "null"));
-                        }
-                        channels.addProperty(option.name(), flag);
-                    }
-                    settings.setDescription(preset ? "Readable notification type names as JSON object keys" : "Notification type ids (decimal Short values) as JSON object keys");
-                    settings.setAdditionalProperties(channels);
-                }
+        for (ChannelMap map : CHANNEL_MAPS) {
+            for (Schema<?> settings : NotificationOpenApiSchemas.properties(openApi, map.schemaName(), map.property())) {
+                settings.setDescription(map.keyDescription());
+                settings.setAdditionalProperties(channels(map.flags()));
             }
         }
+    }
+
+    private static Schema<?> channels(Flags flags) {
+        var channels = new ObjectSchema();
+        channels.setAdditionalProperties(false);
+        channels.setDescription(flags.description);
+        for (NotificationChannelOption option : NotificationChannelOption.values()) {
+            Schema<?> flag = new BooleanSchema();
+            if (flags == Flags.ALL) {
+                channels.addRequiredItem(option.name());
+            }
+            else {
+                flag.setType(null);
+                flag.setTypes(Set.of("boolean", "null"));
+            }
+            channels.addProperty(option.name(), flag);
+        }
+        return channels;
+    }
+
+    /** Which channel flags a map value carries. */
+    private enum Flags {
+
+        /** Responses carry every flag. */
+        ALL("All effective channel flags"),
+        /** Partial writes carry only the flags to change. */
+        PARTIAL("Partial channel overrides; omitted or null values leave existing flags unchanged");
+
+        private final String description;
+
+        Flags(String description) {
+            this.description = description;
+        }
+    }
+
+    /** A schema property that maps notification types to channel flags. */
+    private record ChannelMap(String schemaName, String property, String keyDescription, Flags flags) {
     }
 }

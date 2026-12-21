@@ -35,6 +35,8 @@ public final class CourseNotificationOpenApiSchema {
 
     private static final String ROOT = "CourseNotificationDTO";
 
+    private static final String NOTIFICATION_TYPE = "notificationType";
+
     private static final String NULLABLE = "NullableCourseNotificationDTO";
 
     private static final String REF_PREFIX = "#/components/schemas/";
@@ -72,7 +74,7 @@ public final class CourseNotificationOpenApiSchema {
         var variants = discoverVariants();
         Schema<Object> union = new Schema<>();
         Schema<Object> nullableUnion = new Schema<>();
-        var discriminator = new Discriminator().propertyName("notificationType");
+        var discriminator = new Discriminator().propertyName(NOTIFICATION_TYPE);
         Map<String, String> mappings = new LinkedHashMap<>();
         for (Variant variant : variants) {
             var branch = new ObjectSchema();
@@ -80,8 +82,8 @@ public final class CourseNotificationOpenApiSchema {
             branch.setRequired(envelope.getRequired() == null ? new ArrayList<>() : new ArrayList<>(envelope.getRequired()));
             var type = new StringSchema();
             type.setEnum(List.of(variant.notificationType()));
-            branch.addProperty("notificationType", type);
-            branch.addRequiredItem("notificationType");
+            branch.addProperty(NOTIFICATION_TYPE, type);
+            branch.addRequiredItem(NOTIFICATION_TYPE);
             branch.addProperty("payload", reference(variant.payloadType().getSimpleName()));
             var parameters = new MapSchema();
             parameters.setAdditionalProperties(reference("CourseNotificationParameterDTO"));
@@ -134,12 +136,16 @@ public final class CourseNotificationOpenApiSchema {
         Map<Integer, Variant> variants = new TreeMap<>();
         Set<Class<?>> payloads = new HashSet<>();
         for (var definition : scanner.findCandidateComponents(CourseNotification.class.getPackageName())) {
-            Class<?> notification = ClassUtils.resolveClassName(definition.getBeanClassName(), CourseNotification.class.getClassLoader());
+            String className = definition.getBeanClassName();
+            if (className == null) {
+                throw new IllegalStateException("Scanned course notification has no class name");
+            }
+            Class<?> notification = ClassUtils.resolveClassName(className, CourseNotification.class.getClassLoader());
             try {
                 Class<?> payload = notification.getMethod("payload").getReturnType();
                 String simpleName = notification.getSimpleName();
                 String readable = Character.toLowerCase(simpleName.charAt(0)) + simpleName.substring(1);
-                String schemaName = simpleName.substring(0, simpleName.length() - "Notification".length()) + "CourseNotificationDTO";
+                String schemaName = simpleName.substring(0, simpleName.length() - "Notification".length()) + ROOT;
                 int id = notification.getAnnotation(CourseNotificationType.class).value();
                 if (variants.putIfAbsent(id, new Variant(schemaName, readable, payload)) != null) {
                     throw new IllegalStateException("Duplicate course notification id " + id);

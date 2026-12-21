@@ -13,7 +13,7 @@ export class SystemNotificationManagementResolve implements Resolve<SystemNotifi
      */
     resolve(route: ActivatedRouteSnapshot) {
         if (route.params['id']) {
-            return this.service.find(parseInt(route.params['id'], 10));
+            return this.service.find(Number.parseInt(route.params['id'], 10));
         }
         return new SystemNotification();
     }

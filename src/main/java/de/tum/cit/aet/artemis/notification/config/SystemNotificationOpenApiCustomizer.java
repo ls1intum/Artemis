@@ -11,13 +11,18 @@ import org.springframework.context.annotation.Profile;
 import org.springframework.stereotype.Component;
 
 import io.swagger.v3.oas.models.OpenAPI;
-import io.swagger.v3.oas.models.media.Schema;
+import io.swagger.v3.oas.models.headers.Header;
+import io.swagger.v3.oas.models.responses.ApiResponse;
 
 /** Completes system notification schema metadata that cannot be expressed by static annotations alone. */
 @Component
 @Profile(PROFILE_CORE)
 @Lazy
 public class SystemNotificationOpenApiCustomizer implements OpenApiCustomizer {
+
+    private static final String ADMIN_PATH = "/api/notification/admin/system-notifications";
+
+    private static final List<String> ALERT_HEADER_SUFFIXES = List.of("alert", "params");
 
     private final String applicationName;
 
@@ -27,39 +32,22 @@ public class SystemNotificationOpenApiCustomizer implements OpenApiCustomizer {
 
     @Override
     public void customise(OpenAPI openApi) {
-        if (openApi.getComponents() != null && openApi.getComponents().getSchemas() != null) {
-            // Work before or after the shared DTO-suffix transformation; both retain the same schema objects.
-            for (String name : List.of("SystemNotificationUpdateDTO", "SystemNotificationUpdate")) {
-                Schema<?> input = openApi.getComponents().getSchemas().get(name);
-                if (input != null && input.getProperties() != null) {
-                    Schema<?> type = input.getProperties().get("type");
-                    // OpenAPI 3.1 requires null in the enum as well as in the type union to permit explicit null.
-                    if (type != null && type.getTypes() != null && type.getTypes().contains("null") && type.getEnum() != null && !type.getEnum().contains(null)) {
-                        type.addEnumItemObject(null);
-                    }
-                }
-            }
-        }
+        NotificationOpenApiSchemas.properties(openApi, "SystemNotificationUpdate", "type").forEach(NotificationOpenApiSchemas::allowNullInEnum);
         if (openApi.getPaths() == null) {
             return;
         }
-        openApi.getPaths().forEach((path, item) -> {
-            if (path.equals("/api/notification/admin/system-notifications") || path.startsWith("/api/notification/admin/system-notifications/")) {
-                item.readOperations().forEach(operation -> {
-                    if (operation.getResponses() != null) {
-                        operation.getResponses().values().forEach(response -> {
-                            if (response.getHeaders() != null) {
-                                for (String suffix : List.of("alert", "params")) {
-                                    var header = response.getHeaders().remove("X-artemisApp-" + suffix);
-                                    if (header != null) {
-                                        response.addHeaderObject("X-" + applicationName + "-" + suffix, header);
-                                    }
-                                }
-                            }
-                        });
-                    }
-                });
+        openApi.getPaths().entrySet().stream().filter(entry -> entry.getKey().equals(ADMIN_PATH) || entry.getKey().startsWith(ADMIN_PATH + "/"))
+                .flatMap(entry -> entry.getValue().readOperations().stream()).filter(operation -> operation.getResponses() != null)
+                .flatMap(operation -> operation.getResponses().values().stream()).filter(response -> response.getHeaders() != null).forEach(this::renameAlertHeaders);
+    }
+
+    /** Replaces the alert header names of the static annotations with the ones of the configured application name. */
+    private void renameAlertHeaders(ApiResponse response) {
+        for (String suffix : ALERT_HEADER_SUFFIXES) {
+            Header header = response.getHeaders().remove("X-artemisApp-" + suffix);
+            if (header != null) {
+                response.addHeaderObject("X-" + applicationName + "-" + suffix, header);
             }
-        });
+        }
     }
 }
