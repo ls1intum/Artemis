@@ -91,6 +91,7 @@ describe('CourseMaterialImportDialogComponent', () => {
                         FaIconComponent,
                         MockComponent(TumAetUiCheckboxComponent),
                         MockComponent(TumAetUiProgressSpinnerComponent),
+                        MockComponent(TumAetUiTagComponent),
                         MockComponent(TumAetUiTableLayoutComponent),
                         MockComponent(TumAetUiPaginatorComponent),
                         MockDirective(TranslateDirective),

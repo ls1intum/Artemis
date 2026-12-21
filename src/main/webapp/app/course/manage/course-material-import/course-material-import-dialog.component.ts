@@ -24,7 +24,7 @@ import {
     createDefaultImportOptions,
     importedCourseSections,
 } from './course-material-import.model';
-import { CourseForImportDTO } from 'app/course/shared/entities/course.model';
+import { CourseForImportDTO, CourseRelation } from 'app/course/shared/entities/course.model';
 import { CourseForImportDTOPagingService } from 'app/course/shared/services/course-for-import-dto-paging-service';
 import { SearchTermPageableSearch, SortingOrder } from 'app/foundation/pagination/pageable-table';
 import { AlertService } from 'app/foundation/service/alert.service';
