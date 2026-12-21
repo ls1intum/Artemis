@@ -258,19 +258,19 @@ export class FileUploadExerciseUpdateComponent implements OnInit {
         const command = new SaveExerciseCommand(this.modalService, this.popupService, this.fileUploadExerciseService, this.backupExercise(), this.editType());
 
         try {
-            // save() returns Observable. Convert to Promise.
-            const exercise = await firstValueFrom(command.save(this.fileUploadExercise(), this.isExamMode(), this.notificationText()));
-            this.onSaveSuccess(exercise);
+            // Canceling the warning completes the command without emitting an exercise.
+            const exercise = await firstValueFrom(command.save(this.fileUploadExercise(), this.isExamMode(), this.notificationText()), { defaultValue: undefined });
+            if (exercise) {
+                this.onSaveSuccess(exercise);
+            }
         } catch (error: unknown) {
             this.onSaveError(error as HttpErrorResponse);
         } finally {
-            // complete logic handled? no, finally handles cleanup
-            // this.isSaving.set(false) done in success/error
+            this.isSaving.set(false);
         }
     }
 
     private onSaveSuccess(exercise: Exercise) {
-        this.isSaving.set(false);
         this.calendarService.reloadEvents();
         this.navigationUtilService.navigateForwardFromExerciseUpdateOrCreation(exercise);
     }
@@ -285,6 +285,5 @@ export class FileUploadExerciseUpdateComponent implements OnInit {
             message: errorMessage,
             disableTranslation: true,
         });
-        this.isSaving.set(false);
     }
 }

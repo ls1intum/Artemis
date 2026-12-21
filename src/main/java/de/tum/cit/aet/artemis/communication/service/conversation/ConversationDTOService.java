@@ -163,23 +163,46 @@ public class ConversationDTOService {
      */
     @NonNull
     public ChannelDTO convertChannelToDTO(User requestingUser, Channel channel) {
-        var channelDTO = new ChannelDTO(channel);
-        channelDTO.setIsChannelModerator(channelAuthorizationService.isChannelModerator(channel.getId(), requestingUser.getId()));
-        channelDTO.setHasChannelModerationRights(channelAuthorizationService.hasChannelModerationRights(channel.getId(), requestingUser));
-        var participantOptional = conversationParticipantRepository.findConversationParticipantByConversationIdAndUserId(channel.getId(), requestingUser.getId());
-        setDTOPropertiesBasedOnParticipant(channelDTO, participantOptional);
-        channelDTO.setIsMember(channelDTO.getIsMember() || channel.getIsCourseWide());
-        setDTOCreatorProperty(requestingUser, channel, channelDTO);
-        channelDTO.setNumberOfMembers(channel.getIsCourseWide() ? courseRepository.countCourseMembers(channel.getCourse().getId())
-                : conversationParticipantRepository.countByConversationId(channel.getId()));
-        if (tutorialGroupCommunicationApi.isPresent()) {
-            var tutorialGroupCommunicationDetails = tutorialGroupCommunicationApi.get().getTutorialGroupCommunicationDetails(channel.getId());
-            if (tutorialGroupCommunicationDetails != null) {
-                channelDTO.setTutorialGroupId(tutorialGroupCommunicationDetails.getFirst());
-                channelDTO.setTutorialGroupTitle(tutorialGroupCommunicationDetails.getSecond());
-            }
+        return convertChannelsToDTOs(requestingUser, List.of(channel)).getFirst();
+    }
+
+    /**
+     * Build the overview for channels of one course, including public channels the viewer has not joined.
+     *
+     * @param requestingUser the viewer with course roles
+     * @param channels       the channels in the course
+     * @return the channels in input order
+     */
+    public List<ChannelDTO> convertChannelsToDTOs(User requestingUser, List<Channel> channels) {
+        if (channels.isEmpty()) {
+            return List.of();
         }
-        return channelDTO;
+        var ids = channels.stream().map(Channel::getId).collect(Collectors.toSet());
+        var settings = channelRepository.findOverview(ids, requestingUser.getId()).stream().collect(Collectors.toMap(ChannelRepository.Overview::channelId, Function.identity()));
+        var groups = tutorialGroupCommunicationApi.map(api -> api.getTutorialGroupCommunicationDetails(ids)).orElseGet(Map::of);
+        int courseMembers = channels.stream().anyMatch(Channel::getIsCourseWide) ? courseRepository.countCourseMembers(channels.getFirst().getCourse().getId()) : 0;
+        return channels.stream().map(channel -> {
+            var dto = new ChannelDTO(channel);
+            var row = settings.get(channel.getId());
+            var participant = Optional.ofNullable(row.participantId())
+                    .map(id -> new ConversationParticipantSettingsView(id, row.moderator(), row.favorite(), row.hidden(), row.muted(), row.lastRead()));
+            dto.setIsChannelModerator(Boolean.TRUE.equals(row.moderator()));
+            dto.setHasChannelModerationRights(channelAuthorizationService.hasChannelModerationRights(channel, requestingUser, participant));
+            dto.setIsMember(channelAuthorizationService.isMember(channel, participant));
+            dto.setIsFavorite(Boolean.TRUE.equals(row.favorite()));
+            dto.setIsHidden(Boolean.TRUE.equals(row.hidden()));
+            dto.setIsMuted(Boolean.TRUE.equals(row.muted()));
+            dto.setLastReadDate(row.lastRead());
+            dto.setUnreadMessagesCount(row.unread());
+            setDTOCreatorProperty(requestingUser, channel, dto);
+            dto.setNumberOfMembers(channel.getIsCourseWide() ? courseMembers : Math.toIntExact(row.members()));
+            var group = groups.get(channel.getId());
+            if (group != null) {
+                dto.setTutorialGroupId(group.getFirst());
+                dto.setTutorialGroupTitle(group.getSecond());
+            }
+            return dto;
+        }).toList();
     }
 
     /**

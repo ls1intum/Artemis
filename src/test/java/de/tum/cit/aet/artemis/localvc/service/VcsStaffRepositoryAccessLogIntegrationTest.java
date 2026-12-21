@@ -3,9 +3,6 @@ package de.tum.cit.aet.artemis.localvc.service;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.awaitility.Awaitility.await;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyString;
-import static org.mockito.Mockito.doReturn;
 
 import java.io.IOException;
 import java.net.URISyntaxException;
@@ -15,10 +12,6 @@ import java.time.ZonedDateTime;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
-import java.util.Optional;
-
-import javax.naming.InvalidNameException;
-import javax.naming.ldap.LdapName;
 
 import org.apache.commons.io.FileUtils;
 import org.eclipse.jgit.api.Git;
@@ -30,7 +23,6 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.test.context.support.WithMockUser;
 
-import de.tum.cit.aet.artemis.account.service.ldap.LdapUserDto;
 import de.tum.cit.aet.artemis.core.service.TempFileUtilService;
 import de.tum.cit.aet.artemis.localci.service.LocalVCLocalCITestService;
 import de.tum.cit.aet.artemis.localvc.util.LocalVCTestRepository;
@@ -81,14 +73,8 @@ class VcsStaffRepositoryAccessLogIntegrationTest extends AbstractProgrammingInte
     }
 
     @BeforeEach
-    void initRepositories() throws GitAPIException, IOException, URISyntaxException, InvalidNameException {
+    void initRepositories() throws GitAPIException, IOException, URISyntaxException {
         testsRepository = localVCLocalCITestService.createRepositoryWithWorkingCopy(projectKey1, testsRepositorySlug);
-        for (String login : List.of(instructor1Login, student1Login)) {
-            var user = new LdapUserDto().login(login);
-            user.setUid(new LdapName("cn=" + login + ",ou=test,o=lab"));
-            doReturn(Optional.of(user)).when(ldapUserService).findByLogin(login);
-        }
-        doReturn(true).when(ldapTemplate).compare(anyString(), anyString(), any());
         dockerClientTestService.mockInspectImage(dockerClient);
         vcsAccessLogRepository.deleteAll();
         staffRepositoryAccessLogRepository.deleteAll();
@@ -153,7 +139,7 @@ class VcsStaffRepositoryAccessLogIntegrationTest extends AbstractProgrammingInte
                 assertThat(entry.getRepositoryType()).isEqualTo(RepositoryType.TESTS);
                 assertThat(entry.getAuxiliaryRepository()).isNull();
                 assertThat(entry.getUser().getLogin()).isEqualTo(instructor1Login);
-                assertThat(entry.getAuthenticationMechanism()).isEqualTo(AuthenticationMechanism.PASSWORD);
+                assertThat(entry.getAuthenticationMechanism()).isEqualTo(AuthenticationMechanism.USER_VCS_ACCESS_TOKEN);
                 assertThat(entry.getCommitHash()).isEqualTo(head);
                 assertThat(entry.getExercise().getId()).isEqualTo(programmingExercise.getId());
             });

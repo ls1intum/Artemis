@@ -70,7 +70,7 @@ import { NgForm } from '@angular/forms';
 import { provideHttpClient } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { ActivatedRoute, Data, Params, UrlSegment, provideRouter } from '@angular/router';
-import { BehaviorSubject, Subject, of, throwError } from 'rxjs';
+import { BehaviorSubject, NEVER, Subject, of, throwError } from 'rxjs';
 import { HttpErrorResponse, HttpResponse } from '@angular/common/http';
 import { provideTranslateService } from '@ngx-translate/core';
 import { MockComponent, MockDirective } from 'ng-mocks';
@@ -175,6 +175,7 @@ describe('FileUploadExerciseUpdateComponent', () => {
     let alertService: AlertService;
     let navigationService: ArtemisNavigationUtilService;
     let calendarService: CalendarService;
+    const checkExerciseBeforeUpdate = vi.fn().mockResolvedValue(undefined);
 
     let routeData$: BehaviorSubject<Data>;
     let routeUrl$: BehaviorSubject<UrlSegment[]>;
@@ -253,7 +254,7 @@ describe('FileUploadExerciseUpdateComponent', () => {
                     provide: ExerciseUpdateWarningService,
                     useValue: {
                         checkForExerciseUpdateWarning: vi.fn().mockReturnValue(of(undefined)),
-                        checkExerciseBeforeUpdate: vi.fn().mockResolvedValue(undefined),
+                        checkExerciseBeforeUpdate,
                     },
                 },
                 {
@@ -842,6 +843,22 @@ describe('FileUploadExerciseUpdateComponent', () => {
             component = fixture.componentInstance;
             fixture.detectChanges();
             await fixture.whenStable();
+        });
+
+        it('silently cancels the import when the instructor dismisses the immediate release warning', async () => {
+            vi.mocked(TestBed.inject(TumAetUiDialogService).hasOpenDialogs).mockReturnValue(true);
+            checkExerciseBeforeUpdate.mockResolvedValueOnce({ componentInstance: { canceled: of(undefined), confirmed: NEVER, reEvaluated: NEVER } });
+            const submit = vi.spyOn(fileUploadExerciseService, 'import');
+            const alert = vi.spyOn(alertService, 'addAlert');
+
+            await component.save();
+
+            expect(checkExerciseBeforeUpdate).toHaveBeenCalledWith(component.fileUploadExercise(), undefined, false);
+            expect(submit).not.toHaveBeenCalled();
+            expect(alert).not.toHaveBeenCalled();
+            expect(navigationService.navigateForwardFromExerciseUpdateOrCreation).not.toHaveBeenCalled();
+            expect(calendarService.reloadEvents).not.toHaveBeenCalled();
+            expect(component.isSaving()).toBe(false);
         });
 
         it('should call import service for import', async () => {

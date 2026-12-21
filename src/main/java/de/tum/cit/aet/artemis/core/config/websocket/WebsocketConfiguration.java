@@ -423,7 +423,12 @@ public class WebsocketConfiguration extends DelegatingWebSocketMessageBrokerConf
                         attributes.put(IP_ADDRESS, servletRequest.getRemoteAddress());
 
                         JwtWithSource jwtWithSource = JWTFilter.extractValidJwt(servletRequest.getServletRequest(), tokenProvider);
-                        return jwtWithSource != null;
+                        if (jwtWithSource == null) {
+                            // Answered explicitly, so that a client can tell a missing or ended session from a server problem and stop retrying with the same token.
+                            response.setStatusCode(HttpStatus.UNAUTHORIZED);
+                            return false;
+                        }
+                        return true;
                     }
                     catch (IllegalArgumentException e) {
                         response.setStatusCode(HttpStatusCode.valueOf(400));

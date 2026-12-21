@@ -10,6 +10,7 @@ import static de.tum.cit.aet.artemis.deimos.config.DeimosLimits.DEFAULT_MAX_FILE
 import static de.tum.cit.aet.artemis.deimos.config.DeimosLimits.DEFAULT_MAX_PARTICIPATIONS_PER_RUN;
 import static de.tum.cit.aet.artemis.deimos.config.DeimosLimits.DEFAULT_MAX_PAYLOAD_BYTES;
 import static de.tum.cit.aet.artemis.deimos.config.DeimosLimits.DEFAULT_MAX_WINDOW_DAYS;
+import static de.tum.cit.aet.artemis.deimos.config.DeimosLimits.DEFAULT_PAGE_SIZE;
 import static de.tum.cit.aet.artemis.deimos.config.DeimosLimits.FINAL_STATE_RESERVED_BYTES_PROPERTY;
 import static de.tum.cit.aet.artemis.deimos.config.DeimosLimits.MAX_FILE_DIFF_BYTES_PROPERTY;
 import static de.tum.cit.aet.artemis.deimos.config.DeimosLimits.MAX_FILE_INPUT_BYTES_PROPERTY;
@@ -17,6 +18,7 @@ import static de.tum.cit.aet.artemis.deimos.config.DeimosLimits.MAX_PARTICIPATIO
 import static de.tum.cit.aet.artemis.deimos.config.DeimosLimits.MAX_PAYLOAD_BYTES_PROPERTY;
 import static de.tum.cit.aet.artemis.deimos.config.DeimosLimits.MAX_WINDOW_DAYS_PROPERTY;
 import static de.tum.cit.aet.artemis.deimos.config.DeimosLimits.MIN_BYTE_LIMIT;
+import static de.tum.cit.aet.artemis.deimos.config.DeimosLimits.PAGE_SIZE_PROPERTY;
 
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
@@ -211,6 +213,28 @@ public class ConfigurationValidator {
         validateNoShippedDefaultCredentials();
         validateWeaviateConfiguration();
         validateDeimosConfiguration();
+        warnAboutDirectoryWithoutIdentityProvider();
+    }
+
+    /**
+     * Warns when users can come from an LDAP directory but nothing lets them sign in.
+     * <p>
+     * Artemis never checks a password against the directory. An account that is created from it, for example by an import, is an external account, and only OpenID Connect or SAML2
+     * can sign it in with an identity provider on the web. Without either, those users can only use a passkey that they registered before, and every password is refused with the
+     * same message as for a wrong one.
+     */
+    private void warnAboutDirectoryWithoutIdentityProvider() {
+        if (isDirectoryWithoutIdentityProvider()) {
+            log.warn("LDAP is enabled, but neither OpenID Connect nor SAML2 is. Artemis only reads user details from the directory and never checks a password against it, so the "
+                    + "accounts that are created from it cannot sign in with a password, only with a passkey they registered before. Enable artemis.user-management.oidc or artemis.user-management.saml2, see the upgrade guide.");
+        }
+    }
+
+    boolean isDirectoryWithoutIdentityProvider() {
+        boolean ldapEnabled = Boolean.TRUE.equals(environment.getProperty(Constants.LDAP_ENABLED_PROPERTY_NAME, Boolean.class));
+        boolean saml2Enabled = Boolean.TRUE.equals(environment.getProperty(Constants.SAML2_ENABLED_PROPERTY_NAME, Boolean.class));
+        boolean oidcEnabled = Boolean.TRUE.equals(environment.getProperty(Constants.OIDC_ENABLED_PROPERTY_NAME, Boolean.class));
+        return ldapEnabled && !saml2Enabled && !oidcEnabled;
     }
 
     /**
@@ -253,6 +277,7 @@ public class ConfigurationValidator {
         int maxPayloadBytes = environment.getProperty(MAX_PAYLOAD_BYTES_PROPERTY, Integer.class, DEFAULT_MAX_PAYLOAD_BYTES);
         int finalStateReservedBytes = environment.getProperty(FINAL_STATE_RESERVED_BYTES_PROPERTY, Integer.class, DEFAULT_FINAL_STATE_RESERVED_BYTES);
         long maxParticipationsPerRun = environment.getProperty(MAX_PARTICIPATIONS_PER_RUN_PROPERTY, Long.class, DEFAULT_MAX_PARTICIPATIONS_PER_RUN);
+        int pageSize = environment.getProperty(PAGE_SIZE_PROPERTY, Integer.class, DEFAULT_PAGE_SIZE);
         long maxWindowDays = environment.getProperty(MAX_WINDOW_DAYS_PROPERTY, Long.class, DEFAULT_MAX_WINDOW_DAYS);
 
         Map<String, Integer> byteLimits = new LinkedHashMap<>();
@@ -276,6 +301,10 @@ public class ConfigurationValidator {
         }
         if (maxParticipationsPerRun <= 0) {
             missingOrInvalidProperties.add("%s (must be positive, got %d)".formatted(MAX_PARTICIPATIONS_PER_RUN_PROPERTY, maxParticipationsPerRun));
+        }
+        if (pageSize <= 0 || pageSize == Integer.MAX_VALUE) {
+            // Spring Data reads one extra record to determine whether there is another slice.
+            missingOrInvalidProperties.add("%s (must be positive and below %d, got %d)".formatted(PAGE_SIZE_PROPERTY, Integer.MAX_VALUE, pageSize));
         }
         if (maxWindowDays <= 0) {
             missingOrInvalidProperties.add("%s (must be positive, got %d)".formatted(MAX_WINDOW_DAYS_PROPERTY, maxWindowDays));

@@ -101,6 +101,7 @@ public interface ExamUserRepository extends ArtemisJpaRepository<ExamUser, Long>
             SELECT eu.user.id
             FROM ExamUser eu
             WHERE eu.exam.id = :examId
+                AND eu.user.id IS NOT NULL
             """)
     Set<Long> findUserIdsByExamId(@Param("examId") long examId);
 

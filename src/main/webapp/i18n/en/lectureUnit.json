@@ -1,6 +1,7 @@
 {
     "artemisApp": {
         "lectureUnit": {
+            "notReleasedTooltip": "This content is not yet visible to students. Release date:",
             "deleted": "Content deleted",
             "deepLink": {
                 "unitGone": "The linked lecture content no longer exists, so only the lecture is opened."
@@ -57,7 +58,6 @@
             "backToLecture": "Back to lecture",
             "notFound": "This text content does not exist or is not available to you.",
             "originalVersion": "Original Version",
-            "notReleasedTooltip": "Text only visible to teaching assistants and instructors. Release date:",
             "cachedMarkdown": "Artemis found some unsaved markdown in the local storage. Do you want to load it? Save Date:",
             "createTextUnit": {
                 "title": "Create Text Content",
