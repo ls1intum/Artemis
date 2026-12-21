@@ -115,7 +115,6 @@ import de.tum.cit.aet.artemis.exam.repository.ExamUserRepository;
 import de.tum.cit.aet.artemis.exam.service.ExamLiveEventsService;
 import de.tum.cit.aet.artemis.exam.service.ExamQuizService;
 import de.tum.cit.aet.artemis.exam.service.ExamService;
-import de.tum.cit.aet.artemis.exam.service.StudentExamService;
 import de.tum.cit.aet.artemis.exam.test_repository.ExamLiveEventTestRepository;
 import de.tum.cit.aet.artemis.exam.test_repository.ExamTestRepository;
 import de.tum.cit.aet.artemis.exam.test_repository.StudentExamTestRepository;
@@ -231,9 +230,6 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
 
     @Autowired
     private ParticipationDeletionService participationDeletionService;
-
-    @Autowired
-    private StudentExamService studentExamService;
 
     @Autowired
     private GradingScaleRepository gradingScaleRepository;
@@ -1604,10 +1600,11 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
     @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
     void liveEventHistoryUsesTheSupervisedOrPersonalStart(boolean insideSupervisedSession) throws Exception {
         var start = ZonedDateTime.now().minusHours(2).withNano(0);
-        practiceExam1.setExamMode(ExamMode.PRACTICE_WITH_SUPERVISED_SESSION);
+        practiceExam1 = examUtilService.addPracticeExamWithSupervisedSession(course1);
         practiceExam1.setStartDate(start);
         practiceExam1.setWorkingTime(3600);
         examRepository.save(practiceExam1);
+        studentExamForPracticeExam1 = examUtilService.addStudentExamForPracticeExam(practiceExam1, student1);
         var personalStart = insideSupervisedSession ? start.plusMinutes(10) : start.plusHours(1);
         studentExamForPracticeExam1.setStartedAndStartDate(personalStart);
         studentExamForPracticeExam1.setWorkingTime(5400);
@@ -1965,6 +1962,11 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
                 StudentExam.class);
     }
 
+    private List<StudentParticipation> findNonQuizParticipations(StudentExam attempt) {
+        var exercises = attempt.getExercises().stream().filter(exercise -> !(exercise instanceof QuizExercise)).toList();
+        return studentParticipationRepository.findByStudentIdAndIndividualExercisesWithEagerLatestSubmissionResultIgnoreTestRuns(attempt.getUser().getId(), exercises);
+    }
+
     @Test
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void testAssessUnsubmittedStudentExams() throws Exception {
@@ -1981,11 +1983,8 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
                 Optional.empty(), HttpStatus.OK, null);
         userUtilService.changeUser(TEST_PREFIX + "instructor1");
         Set<StudentExam> unsubmittedStudentExams = studentExamRepository.findAllUnsubmittedWithExercisesByExamId(exam2.getId());
-        Map<User, List<Exercise>> exercisesOfUser = studentExamService.getExercisesOfUserMap(unsubmittedStudentExams);
-        for (final var user : exercisesOfUser.keySet()) {
-            final var studentParticipations = studentParticipationRepository.findByStudentIdAndIndividualExercisesWithEagerLatestSubmissionResultIgnoreTestRuns(user.getId(),
-                    exercisesOfUser.get(user));
-            for (final var studentParticipation : studentParticipations) {
+        for (var studentExam : unsubmittedStudentExams) {
+            for (var studentParticipation : findNonQuizParticipations(studentExam)) {
                 if (studentParticipation.findLatestSubmission().isPresent()) {
                     var result = studentParticipation.findLatestSubmission().get().getLatestResult();
                     assertThat(result).isNotNull();
@@ -2015,11 +2014,8 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
                 Optional.empty(), HttpStatus.OK, null);
         userUtilService.changeUser(TEST_PREFIX + "instructor1");
         Set<StudentExam> unsubmittedStudentExams = studentExamRepository.findAllUnsubmittedWithExercisesByExamId(exam2.getId());
-        Map<User, List<Exercise>> exercisesOfUser = studentExamService.getExercisesOfUserMap(unsubmittedStudentExams);
-        for (final var user : exercisesOfUser.keySet()) {
-            final var studentParticipations = studentParticipationRepository.findByStudentIdAndIndividualExercisesWithEagerLatestSubmissionResultIgnoreTestRuns(user.getId(),
-                    exercisesOfUser.get(user));
-            for (final var studentParticipation : studentParticipations) {
+        for (var studentExam : unsubmittedStudentExams) {
+            for (var studentParticipation : findNonQuizParticipations(studentExam)) {
                 if (studentParticipation.findLatestSubmission().isPresent()) {
                     assertThat(studentParticipation.findLatestSubmission().get().getResults()).isNotNull().hasSize(exam2.getNumberOfCorrectionRoundsInExam());
                     for (var result : studentParticipation.findLatestSubmission().get().getResults()) {
@@ -2057,11 +2053,8 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
         request.postWithoutLocation("/api/exam/courses/" + course2.getId() + "/exams/" + exam2.getId() + "/student-exams/assess-unsubmitted-and-empty-student-exams",
                 Optional.empty(), HttpStatus.OK, null);
         userUtilService.changeUser(TEST_PREFIX + "instructor1");
-        Map<User, List<Exercise>> exercisesOfUser = studentExamService.getExercisesOfUserMap(new HashSet<>(studentExams));
-        for (final var user : exercisesOfUser.keySet()) {
-            final var studentParticipations = studentParticipationRepository.findByStudentIdAndIndividualExercisesWithEagerLatestSubmissionResultIgnoreTestRuns(user.getId(),
-                    exercisesOfUser.get(user));
-            for (final var studentParticipation : studentParticipations) {
+        for (var studentExam : studentExams) {
+            for (var studentParticipation : findNonQuizParticipations(studentExam)) {
                 if (studentParticipation.findLatestSubmission().isPresent()) {
                     var result = studentParticipation.findLatestSubmission().get().getLatestResult();
                     assertThat(result).isNotNull();
@@ -2097,11 +2090,8 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
         request.postWithoutLocation("/api/exam/courses/" + course2.getId() + "/exams/" + exam2.getId() + "/student-exams/assess-unsubmitted-and-empty-student-exams",
                 Optional.empty(), HttpStatus.OK, null);
         userUtilService.changeUser(TEST_PREFIX + "instructor1");
-        Map<User, List<Exercise>> exercisesOfUser = studentExamService.getExercisesOfUserMap(new HashSet<>(studentExams));
-        for (final var user : exercisesOfUser.keySet()) {
-            final var studentParticipations = studentParticipationRepository.findByStudentIdAndIndividualExercisesWithEagerLatestSubmissionResultIgnoreTestRuns(user.getId(),
-                    exercisesOfUser.get(user));
-            for (final var studentParticipation : studentParticipations) {
+        for (var studentExam : studentExams) {
+            for (var studentParticipation : findNonQuizParticipations(studentExam)) {
                 if (studentParticipation.findLatestSubmission().isPresent()) {
                     assertThat(studentParticipation.findLatestSubmission().get().getResults()).isNotNull().hasSize(exam2.getNumberOfCorrectionRoundsInExam());
                     for (var result : studentParticipation.findLatestSubmission().get().getResults()) {
@@ -4778,10 +4768,7 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
         QuizExercise quizExercise = (QuizExercise) studentExamForConduction.getExercises().get(2);
         assertThat(quizExercise.getQuizQuestions()).hasSize(3);
 
-        Map<User, List<Exercise>> exercisesOfUser = studentExamService.getExercisesOfUserMap(Set.of(studentExamForConduction));
-        final var studentParticipations = studentParticipationRepository.findByStudentIdAndIndividualExercisesWithEagerLatestSubmissionResultIgnoreTestRuns(student1.getId(),
-                exercisesOfUser.get(student1));
-        for (StudentParticipation studentParticipation : studentParticipations) {
+        for (var studentParticipation : findNonQuizParticipations(studentExamForConduction)) {
             // Acceptance range, initialization Date is to be set to now()
             assertThat(ZonedDateTime.now().minusSeconds(10).isBefore(studentParticipation.getInitializationDate())).isTrue();
             assertThat(ZonedDateTime.now().plusSeconds(10).isAfter(studentParticipation.getInitializationDate())).isTrue();
