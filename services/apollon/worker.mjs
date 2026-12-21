@@ -13,12 +13,13 @@ const maxBytes = 16 * 1024 * 1024;
 // non-model JSON as a client error before rendering. The route has already
 // bounded nesting depth, including legacy wrappers.
 function checkModelShape(model) {
-    let data = model;
-    while (data?.model != null) data = data.model;
-    const version = typeof data?.version === 'string' ? data.version : '';
-    if (version.startsWith('4.') && Array.isArray(data.nodes) && Array.isArray(data.edges)) return;
-    if (version.startsWith('3.') && data.elements && data.relationships && typeof data.elements === 'object' && typeof data.relationships === 'object') return;
-    if (version.startsWith('2.') && Array.isArray(data.elements) && Array.isArray(data.relationships)) return;
+    // Match the importer by checking each diagram before unwrapping a legacy model.
+    for (let data = model; data != null; data = data.model) {
+        const version = typeof data.version === 'string' ? data.version : '';
+        if (version.startsWith('4.') && Array.isArray(data.nodes) && Array.isArray(data.edges)) return;
+        if (version.startsWith('3.') && data.elements && data.relationships && typeof data.elements === 'object' && typeof data.relationships === 'object') return;
+        if (version.startsWith('2.') && Array.isArray(data.elements) && Array.isArray(data.relationships)) return;
+    }
     throw new InvalidModelGeometryError('Unsupported diagram format');
 }
 

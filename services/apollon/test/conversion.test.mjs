@@ -40,6 +40,14 @@ test('private routes and health', async () => {
     for (const path of ['/api/diagrams', '/api/converter/png', '/embed/example', '/ws']) assert.equal((await request(path, '{}')).status, 404);
 });
 
+test('prefers a valid outer diagram over an incidental model field', async () => {
+    const diagram = classDiagram(20);
+    diagram.model = {};
+    const response = await request('/api/converter/svg?embedFonts=false', JSON.stringify({ model: JSON.stringify(diagram) }));
+    assert.equal(response.status, 200);
+    assert.match(await response.text(), /<path\b/);
+});
+
 test('rejects invalid requests and excessive geometry', async () => {
     const post = (body, headers) => request('/api/converter/pdf', body, headers);
     assert.equal((await post('{')).status, 400);
