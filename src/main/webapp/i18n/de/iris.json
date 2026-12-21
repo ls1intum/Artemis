@@ -8,8 +8,11 @@
                 "help": "In dieser Aufgabe ist Iris Teil der Lösungsstudie: Jede:r Studierende kommt in die Angebotsgruppe, in der Iris die vollständige Lösung anbieten kann, oder in die Kontrollgruppe, in der Iris ablehnt. Studierende können die Aufgabe nicht selbst starten; ein Tutor startet sie für jede:n auf der Seite der Teilnahmen. Das lässt sich nur beim Erstellen oder Importieren der Aufgabe festlegen, weil Studierende sie sonst schon selbst gestartet haben könnten."
             },
             "solutionStudyStart": {
-                "login": "Login der Studierenden",
-                "start": "Für Studierende starten",
+                "title": "Aufgabe für Studienteilnehmende starten",
+                "search": "Studierende nach Name oder Login suchen (mindestens 3 Zeichen)",
+                "start": "Starten",
+                "started": "Gestartet",
+                "noMatches": "Keine Studierenden des Kurses gefunden.",
                 "success": "Die Aufgabe wurde für {{ login }} gestartet."
             },
             "solutionChoice": {

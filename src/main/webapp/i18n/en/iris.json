@@ -8,8 +8,11 @@
                 "help": "In this exercise, Iris is part of the solution study: each student is assigned to the offer group, in which Iris can offer the complete solution, or to the control group, in which it refuses. Students cannot start the exercise themselves; a tutor starts it for each student on the participations page. It can only be set when the exercise is created or imported, since students could otherwise already have started it."
             },
             "solutionStudyStart": {
-                "login": "Student login",
-                "start": "Start for student",
+                "title": "Start the exercise for a study participant",
+                "search": "Search a student by name or login (at least 3 characters)",
+                "start": "Start",
+                "started": "Started",
+                "noMatches": "No student of the course matches.",
                 "success": "Started the exercise for {{ login }}."
             },
             "solutionChoice": {

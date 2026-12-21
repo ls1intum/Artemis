@@ -1,8 +1,11 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { HttpResponse } from '@angular/common/http';
 import { MockPipe, MockProvider } from 'ng-mocks';
 import { of } from 'rxjs';
+import { User } from 'app/account/user/user.model';
 import { ProfileService } from 'app/core/layouts/profiles/shared/profile.service';
+import { CourseManagementService } from 'app/course/manage/services/course-management.service';
 import { CourseExerciseService } from 'app/exercise/course-exercises/course-exercise.service';
 import { Exercise } from 'app/exercise/shared/entities/exercise/exercise.model';
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
@@ -15,6 +18,7 @@ import { MockJhiTranslateDirective } from 'test/helpers/mocks/directive/mock-jhi
 describe('IrisSolutionStudyStartComponent', () => {
     let fixture: ComponentFixture<IrisSolutionStudyStartComponent>;
     const startExerciseForStudent = vi.fn().mockReturnValue(of(undefined));
+    const searchStudents = vi.fn().mockReturnValue(of(new HttpResponse({ body: [{ id: 3, login: 'student1', name: 'Student One' } as User] })));
 
     const settings = (solutionStudyExerciseIds: number[]) =>
         ({
@@ -30,6 +34,7 @@ describe('IrisSolutionStudyStartComponent', () => {
             providers: [
                 { provide: ProfileService, useValue: { isModuleFeatureActive: () => true } },
                 { provide: IrisSettingsService, useValue: { getCourseSettingsWithRateLimit: () => of(settings(studyExerciseIds)) } },
+                { provide: CourseManagementService, useValue: { searchStudents } },
                 { provide: CourseExerciseService, useValue: { startExerciseForStudent } },
                 MockProvider(AlertService),
             ],
@@ -39,26 +44,38 @@ describe('IrisSolutionStudyStartComponent', () => {
         fixture.detectChanges();
     }
 
-    beforeEach(() => startExerciseForStudent.mockClear());
+    const element = (testId: string) => fixture.nativeElement.querySelector(`[data-testid="${testId}"]`);
+
+    beforeEach(() => {
+        vi.useFakeTimers();
+        startExerciseForStudent.mockClear();
+        searchStudents.mockClear();
+    });
+
+    afterEach(() => vi.useRealTimers());
 
     it('renders nothing for an exercise outside the study', () => {
         render([7]);
-        expect(fixture.nativeElement.querySelector('[data-testid="iris-solution-study-start"]')).toBeNull();
+        expect(element('iris-solution-study-search')).toBeNull();
     });
 
-    it('starts the exercise for the entered student and reports it', async () => {
+    it('finds a student and starts the exercise for them', () => {
         render([5]);
         const started = vi.fn();
         fixture.componentInstance.started.subscribe(started);
-        const input = fixture.nativeElement.querySelector('[data-testid="iris-solution-study-login"]') as HTMLInputElement;
-        input.value = ' student1 ';
-        input.dispatchEvent(new Event('input'));
-        fixture.detectChanges();
-        await fixture.whenStable();
 
-        (fixture.nativeElement.querySelector('[data-testid="iris-solution-study-start"]') as HTMLButtonElement).click();
+        const input = element('iris-solution-study-search') as HTMLInputElement;
+        input.value = 'stu';
+        input.dispatchEvent(new Event('input'));
+        vi.advanceTimersByTime(200);
+        fixture.detectChanges();
+        expect(searchStudents).toHaveBeenCalledExactlyOnceWith(1, 'stu', 0, 25);
+
+        (element('iris-solution-study-start-student1') as HTMLButtonElement).click();
+        fixture.detectChanges();
 
         expect(startExerciseForStudent).toHaveBeenCalledExactlyOnceWith(5, 'student1');
         expect(started).toHaveBeenCalledOnce();
+        expect(element('iris-solution-study-start-student1')).toBeNull();
     });
 });
