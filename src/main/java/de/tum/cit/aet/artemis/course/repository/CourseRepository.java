@@ -2,10 +2,13 @@ package de.tum.cit.aet.artemis.course.repository;
 
 import static de.tum.cit.aet.artemis.assessment.domain.AssessmentType.AUTOMATIC;
 import static de.tum.cit.aet.artemis.core.config.Constants.PROFILE_CORE;
+import static de.tum.cit.aet.artemis.core.domain.DomainObject_.ID;
+import static de.tum.cit.aet.artemis.core.domain.UserCourseAssociation_.USER;
 import static org.springframework.data.jpa.repository.EntityGraph.EntityGraphType.LOAD;
 
 import java.time.ZonedDateTime;
 import java.util.Collection;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
@@ -17,6 +20,7 @@ import org.springframework.context.annotation.Lazy;
 import org.springframework.context.annotation.Profile;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.jpa.domain.Specification;
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 import org.springframework.data.jpa.repository.Query;
@@ -34,9 +38,11 @@ import de.tum.cit.aet.artemis.core.repository.base.ArtemisJpaRepository;
 import de.tum.cit.aet.artemis.core.util.StringUtil;
 import de.tum.cit.aet.artemis.course.domain.Course;
 import de.tum.cit.aet.artemis.course.domain.CourseInformationSharingConfiguration;
+import de.tum.cit.aet.artemis.course.domain.Course_;
 import de.tum.cit.aet.artemis.course.dto.ActiveCourseDTO;
 import de.tum.cit.aet.artemis.course.dto.CourseContentAvailabilityDTO;
 import de.tum.cit.aet.artemis.course.dto.CourseForArchiveDTO;
+import de.tum.cit.aet.artemis.course.dto.CourseForImportDTO;
 import de.tum.cit.aet.artemis.course.dto.CourseForOverviewDTO;
 import de.tum.cit.aet.artemis.course.dto.CourseForRoleAssignmentDTO;
 import de.tum.cit.aet.artemis.course.dto.CourseForSearchFilterDTO;
@@ -168,14 +174,6 @@ public interface CourseRepository extends ArtemisJpaRepository<Course, Long>, Jp
             """)
     boolean informationSharingConfigurationIsOneOf(@Param("courseId") long courseId, @Param("values") Set<CourseInformationSharingConfiguration> values);
 
-    @Query("""
-            SELECT c
-            FROM Course c
-            WHERE c.startDate <= :now
-                AND c.endDate >= :now
-            """)
-    List<Course> findAllActive(@Param("now") ZonedDateTime now);
-
     /**
      * Finds all courses that ended before the given date. Used by the data-privacy retention cleanup to determine which
      * old courses are due for a student-data reset. The course configuration is not part of the result: the cleanup
@@ -210,23 +208,29 @@ public interface CourseRepository extends ArtemisJpaRepository<Course, Long>, Jp
     List<Course> findAllWithResetWarningSent();
 
     /**
-     * Returns the active courses in which the given user holds any role. For an active course (already started, not yet
-     * finished) holding any role is exactly the course visibility condition for a non-admin, so this lets the
-     * dashboard/dropdown load only the user's own courses via an indexed join instead of loading all active courses and
-     * filtering them in memory.
+     * The dropdown and notification subscriptions share the same active window and membership rules.
+     * A user can have multiple roles in a course.
      *
-     * @param userId the id of the user
-     * @param now    the current time used to determine whether a course is active
-     * @return the list of active courses the (non-admin) user can see
+     * @param userId     the requesting user
+     * @param admin      whether administrator access is active
+     * @param now        the instant at which the course must be active
+     * @param projection the fields needed by the caller
+     * @param <T>        the result record type
+     * @return the visible active courses
      */
-    @Query("""
-            SELECT DISTINCT c
-            FROM Course c
-                JOIN UserCourseRole ucr ON ucr.course = c AND ucr.user.id = :userId
-            WHERE c.startDate <= :now
-                AND c.endDate >= :now
-            """)
-    List<Course> findAllActiveWhereUserHasAnyRole(@Param("userId") long userId, @Param("now") ZonedDateTime now);
+    default <T> Set<T> findActiveForUser(long userId, boolean admin, ZonedDateTime now, Class<T> projection) {
+        Specification<Course> visible = (course, query, builder) -> {
+            var active = builder.and(builder.lessThanOrEqualTo(course.get(Course_.START_DATE), now), builder.greaterThanOrEqualTo(course.get(Course_.END_DATE), now));
+            if (admin) {
+                return active;
+            }
+            query.distinct(true);
+            var role = course.join(Course_.COURSE_ROLES);
+            return builder.and(active, builder.equal(role.get(USER).get(ID), userId));
+        };
+        List<T> courses = findBy(visible, query -> query.as(projection).all());
+        return new HashSet<>(courses);
+    }
 
     /**
      * Returns all courses for the consolidated course dashboard. Active courses are included for every enrolled role;
@@ -252,7 +256,7 @@ public interface CourseRepository extends ArtemisJpaRepository<Course, Long>, Jp
 
     /**
      * Returns the active courses with learning paths enabled in which the given user holds any role. Equivalent to
-     * {@link #findAllActiveWhereUserHasAnyRole} with the additional {@code learningPathsEnabled} filter, so callers
+     * {@link #findActiveForUser} with the additional {@code learningPathsEnabled} filter, so callers
      * that need learning-path courses for a specific user avoid loading all such courses and filtering in memory.
      *
      * @param userId the id of the user
@@ -546,7 +550,7 @@ public interface CourseRepository extends ArtemisJpaRepository<Course, Long>, Jp
      * @return Page with course results
      */
     @Query("""
-            SELECT c
+            SELECT c.id, c.title, c.shortName, c.semester
             FROM Course c
             WHERE (LOWER(c.title) LIKE CONCAT('%', LOWER(CAST(:partialTitle AS string)), '%'))
                 AND EXISTS (
@@ -556,7 +560,7 @@ public interface CourseRepository extends ArtemisJpaRepository<Course, Long>, Jp
                                      de.tum.cit.aet.artemis.core.domain.CourseRole.INSTRUCTOR)
                 )
             """)
-    Page<Course> findByTitleInCoursesWhereInstructorOrEditor(@Param("partialTitle") String partialTitle, @Param("userId") Long userId, Pageable pageable);
+    Page<CourseForImportDTO> findByTitleInCoursesWhereInstructorOrEditor(@Param("partialTitle") String partialTitle, @Param("userId") Long userId, Pageable pageable);
 
     /**
      * Searches all courses by a part of their title or short name, ignoring case. A blank term finds nothing. The wildcards of the term are matched literally.
@@ -684,6 +688,8 @@ public interface CourseRepository extends ArtemisJpaRepository<Course, Long>, Jp
     }
 
     Page<Course> findByTitleIgnoreCaseContaining(String partialTitle, Pageable pageable);
+
+    Page<CourseForImportDTO> findForImportByTitleIgnoreCaseContaining(String partialTitle, Pageable pageable);
 
     /**
      * Checks if the messaging feature is enabled for a course.

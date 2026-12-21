@@ -21,6 +21,7 @@ import de.tum.cit.aet.artemis.core.repository.base.ArtemisJpaRepository;
 import de.tum.cit.aet.artemis.lecture.config.LectureEnabled;
 import de.tum.cit.aet.artemis.lecture.domain.Lecture;
 import de.tum.cit.aet.artemis.lecture.dto.LectureForOverviewDTO;
+import de.tum.cit.aet.artemis.lecture.dto.LectureListEntryDTO;
 
 /**
  * Spring Data repository for the Lecture entity.
@@ -90,13 +91,21 @@ public interface LectureRepository extends ArtemisJpaRepository<Lecture, Long> {
             """)
     Set<Lecture> findAllByCourseIdWithEagerLectureUnits(@Param("courseId") long courseId);
 
+    /**
+     * Start from the one course so PostgreSQL can read its labels once even when a generic plan underestimates the lecture count.
+     *
+     * @param courseId      the course to list
+     * @param tutorialsOnly whether to restrict the result to tutorial lectures
+     * @return the lectures with their course labels
+     */
     @Query("""
-            SELECT lecture
-            FROM Lecture lecture
-            WHERE lecture.course.id = :courseId
-                AND lecture.isTutorialLecture
+            SELECT l.id, l.title, l.description, l.startDate, l.endDate, l.isTutorialLecture, c.id, c.title, c.shortName, c.semester
+            FROM Course c
+                JOIN c.lectures l
+            WHERE c.id = :courseId
+                AND (:tutorialsOnly = FALSE OR l.isTutorialLecture)
             """)
-    Set<Lecture> findAllTutorialLecturesByCourseId(@Param("courseId") Long courseId);
+    List<LectureListEntryDTO> findListEntriesByCourseId(@Param("courseId") long courseId, @Param("tutorialsOnly") boolean tutorialsOnly);
 
     /**
      * Loads the lectures of a course as the course overview sidebar needs them: title, dates and the tutorial flag.
@@ -176,26 +185,22 @@ public interface LectureRepository extends ArtemisJpaRepository<Lecture, Long> {
     }
 
     @SuppressWarnings("PMD.MethodNamingConventions")
-    Page<Lecture> findByTitleIgnoreCaseContainingOrCourse_TitleIgnoreCaseContaining(String partialTitle, String partialCourseTitle, Pageable pageable);
+    Page<LectureListEntryDTO> findByTitleIgnoreCaseContainingOrCourse_TitleIgnoreCaseContaining(String partialTitle, String partialCourseTitle, Pageable pageable);
 
-    /**
-     * Query which fetches all lectures for which the user is editor or instructor in the course and
-     * matching the search criteria.
-     *
-     * @param partialTitle       lecture title search term
-     * @param partialCourseTitle course title search term
-     * @param userId             id of the user
-     * @param pageable           Pageable
-     * @return Page with search results
-     */
     @Query("""
-            SELECT lecture
-            FROM Lecture lecture
-            WHERE EXISTS (SELECT ucr FROM UserCourseRole ucr WHERE ucr.user.id = :userId AND ucr.course.id = lecture.course.id AND ucr.role IN (de.tum.cit.aet.artemis.core.domain.CourseRole.INSTRUCTOR, de.tum.cit.aet.artemis.core.domain.CourseRole.EDITOR))
-                AND (LOWER(lecture.title) LIKE CONCAT('%', LOWER(CAST(:partialTitle AS string)), '%') OR LOWER(lecture.course.title) LIKE CONCAT('%', LOWER(CAST(:partialCourseTitle AS string)), '%'))
+            SELECT l.id, l.title, l.description, l.startDate, l.endDate, l.isTutorialLecture, c.id, c.title, c.shortName, c.semester
+            FROM Lecture l
+                JOIN l.course c
+            WHERE EXISTS (
+                SELECT 1
+                FROM UserCourseRole r
+                WHERE r.user.id = :userId AND r.course = c
+                    AND r.role IN (de.tum.cit.aet.artemis.core.domain.CourseRole.INSTRUCTOR, de.tum.cit.aet.artemis.core.domain.CourseRole.EDITOR)
+            )
+                AND (LOWER(l.title) LIKE CONCAT('%', LOWER(CAST(:searchTerm AS string)), '%')
+                    OR LOWER(c.title) LIKE CONCAT('%', LOWER(CAST(:searchTerm AS string)), '%'))
             """)
-    Page<Lecture> findByTitleInLectureOrCourseAndUserHasAccessToCourse(@Param("partialTitle") String partialTitle, @Param("partialCourseTitle") String partialCourseTitle,
-            @Param("userId") long userId, Pageable pageable);
+    Page<LectureListEntryDTO> findForImportByEditorOrInstructor(@Param("searchTerm") String searchTerm, @Param("userId") long userId, Pageable pageable);
 
     /**
      * Returns the title of the lecture with the given id.

@@ -1004,6 +1004,13 @@ class QuizExerciseIntegrationTest extends AbstractQuizExerciseIntegrationTest {
         quizExerciseUtilService.renameAndSaveQuiz(examQuizExercise, searchTerm + "-Morpork");
 
         exerciseIntegrationTestService.testCourseAndExamFilters("/api/quiz/quiz-exercises", searchTerm);
+
+        long userId = userUtilService.getUserByLogin(TEST_PREFIX + "instructor1").getId();
+        var search = pageableSearchUtilService.configureSearch(searchTerm);
+        search.setPageSize(2);
+        var page = assertThatDb(() -> quizExerciseService.getAllOnPageWithSize(search, true, true, userId)).hasBeenCalledAtMostTimes(2);
+        assertThat(page.getResultsOnPage()).extracting(QuizExerciseForSearchDTO::id).containsExactlyInAnyOrder(quizExercise.getId(), examQuizExercise.getId());
+        assertThat(page.getNumberOfPages()).isOne();
     }
 
     @Test

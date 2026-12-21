@@ -138,10 +138,7 @@ public class CourseManagementResource {
     @ManualConfig
     public ResponseEntity<SearchResultPageDTO<CourseForImportDTO>> getCoursesForImport(SearchTermPageableSearchDTO<String> search) {
         log.debug("REST request to get a list of courses for import.");
-        User user = userRepository.getUserWithAuthorities();
-        var coursePage = courseService.getAllOnPageWithSize(search, user);
-        var resultsOnPage = coursePage.getResultsOnPage().stream().map(CourseForImportDTO::new).toList();
-        return ResponseEntity.ok(new SearchResultPageDTO<>(resultsOnPage, coursePage.getNumberOfPages()));
+        return ResponseEntity.ok(courseService.getAllOnPageWithSize(search, userRepository.getUserIdElseThrow()));
     }
 
     /**
