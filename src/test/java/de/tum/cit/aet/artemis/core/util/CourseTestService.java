@@ -891,7 +891,7 @@ public class CourseTestService {
 
         // Verify tutorial group registrations exist before reset
         tutorialGroupRegistrationRepository.ifPresent(repo -> {
-            var registrations = repo.findAllByTutorialGroupCourseId(courseId);
+            var registrations = repo.findRegistrationsForCourseExport(courseId);
             assertThat(registrations).as("Tutorial group has registrations before reset").isNotEmpty();
         });
 
@@ -926,7 +926,7 @@ public class CourseTestService {
         });
 
         tutorialGroupRegistrationRepository.ifPresent(repo -> {
-            var registrations = repo.findAllByTutorialGroupCourseId(courseId);
+            var registrations = repo.findRegistrationsForCourseExport(courseId);
             assertThat(registrations).as("Tutorial group registrations are deleted after reset").isEmpty();
         });
 

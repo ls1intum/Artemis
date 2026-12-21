@@ -25,6 +25,7 @@ import de.tum.cit.aet.artemis.communication.domain.conversation.Channel;
 import de.tum.cit.aet.artemis.communication.domain.conversation.Conversation;
 import de.tum.cit.aet.artemis.communication.domain.conversation.GroupChat;
 import de.tum.cit.aet.artemis.communication.domain.conversation.OneToOneChat;
+import de.tum.cit.aet.artemis.communication.dto.CoursePostExportDTO;
 import de.tum.cit.aet.artemis.core.exception.AccessForbiddenException;
 import de.tum.cit.aet.artemis.core.repository.base.ArtemisJpaRepository;
 
@@ -227,19 +228,16 @@ public interface AnswerPostRepository extends ArtemisJpaRepository<AnswerPost, L
     long countAnswerPostsByCourseId(@Param("courseId") long courseId);
 
     /**
-     * Finds all answer posts related to a specific course via conversations.
-     *
-     * @param courseId ID of the course
-     * @return list of answer posts associated with the course
+     * @param courseId course being archived
+     * @return replies with their author login and parent post ID, including replies without an author
      */
     @Query("""
-            SELECT a
+            SELECT a.id, author.login, a.creationDate, a.content, NULL, a.post.id
             FROM AnswerPost a
-                LEFT JOIN FETCH a.author
-                LEFT JOIN FETCH a.post
+                LEFT JOIN a.author author
             WHERE a.post.conversation.course.id = :courseId
             """)
-    List<AnswerPost> findAllByCourseId(@Param("courseId") long courseId);
+    List<CoursePostExportDTO> findAnswersForCourseExport(@Param("courseId") long courseId);
 
     /**
      * Counts the number of distinct {@link AnswerPost} entities in a specific conversation.
