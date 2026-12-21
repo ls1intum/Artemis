@@ -1,6 +1,12 @@
 {
     "artemisApp": {
         "iris": {
+            "solutionStudySetting": {
+                "title": "Iris-Lösungsstudie",
+                "message": "Lege fest, ob diese Aufgabe Teil der Studie ist, wie Iris auf die Bitte um die vollständige Lösung antwortet.",
+                "label": "Teil der Lösungsstudie",
+                "help": "In dieser Aufgabe ist Iris Teil der Lösungsstudie: Jede:r Studierende kommt in die Angebotsgruppe, in der Iris die vollständige Lösung anbieten kann, oder in die Kontrollgruppe, in der Iris ablehnt. Studierende können die Aufgabe nicht selbst starten; ein Tutor startet sie für jede:n auf der Seite der Teilnahmen. Das lässt sich nur beim Erstellen oder Importieren der Aufgabe festlegen, weil Studierende sie sonst schon selbst gestartet haben könnten."
+            },
             "solutionStudyStart": {
                 "login": "Login der Studierenden",
                 "start": "Für Studierende starten",
@@ -50,9 +56,6 @@
                 "adminOnly": "Nur Administratoren können diese Einstellungen sehen und ändern.",
                 "variant": "Pipeline-Variante",
                 "variantHelp": "Wähle die KI-Pipeline-Variante für diesen Kurs.",
-                "solutionStudy": "Lösungsstudie",
-                "solutionStudyHelp": "In den ausgewählten Aufgaben ist Iris Teil der Lösungsstudie: Jede:r Studierende kommt in die Angebotsgruppe, in der Iris die vollständige Lösung anbieten kann, oder in die Kontrollgruppe, in der Iris ablehnt. Studierende können diese Aufgaben nicht selbst starten; ein Tutor startet sie für jede:n auf der Seite der Teilnahmen.",
-                "solutionStudyNoExercises": "Dieser Kurs hat keine Programmier- oder Textaufgaben.",
                 "proactiveHelp": "Proaktive Hilfe",
                 "proactiveStruggle": "Proaktive Schwierigkeitserkennung",
                 "proactiveStruggleHelp": "Wenn aktiviert, erkennt Iris in diesem Kurs von sich aus, wenn Studierende nicht weiterkommen, und bietet einen Hinweis an. Standardmäßig aus.",

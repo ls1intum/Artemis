@@ -222,27 +222,6 @@
                                     }
                                 </div>
 
-                                <!-- Solution study card -->
-                                <div class="iris-card">
-                                    <h6 class="iris-card-title mb-1" jhiTranslate="artemisApp.iris.settings.solutionStudy"></h6>
-                                    <small class="iris-card-subtitle mb-4 block text-muted-color" jhiTranslate="artemisApp.iris.settings.solutionStudyHelp"></small>
-                                    @for (exercise of studyExerciseCandidates(); track exercise.id) {
-                                        <div class="mb-3 iris-toggle-line">
-                                            <tumaet-ui-toggle-switch
-                                                class="shrink-0"
-                                                [inputId]="'solutionStudyExercise' + exercise.id"
-                                                [attr.data-testid]="'iris-settings-solution-study-' + exercise.id"
-                                                [ngModel]="isSolutionStudyExercise(exercise.id!)"
-                                                (ngModelChange)="updateSolutionStudyExercise(exercise.id!, $event)"
-                                                [ariaLabel]="exercise.title ?? ''"
-                                            />
-                                            <label [for]="'solutionStudyExercise' + exercise.id">{{ exercise.title }}</label>
-                                        </div>
-                                    } @empty {
-                                        <small class="text-muted-color" jhiTranslate="artemisApp.iris.settings.solutionStudyNoExercises"></small>
-                                    }
-                                </div>
-
                                 <!-- Global restriction banner -->
                                 <div class="iris-info-banner" role="note">
                                     <fa-icon [icon]="faLightbulb" />

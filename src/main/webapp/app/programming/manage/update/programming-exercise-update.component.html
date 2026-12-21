@@ -105,6 +105,14 @@
                     <jhi-exercise-update-plagiarism [(exercise)]="programmingExercise" />
                 </jhi-feature-overlay>
             }
+            <!-- Hidden instead of removed in the simple mode, so a change survives a switch of the mode until saving -->
+            @if (!isExamMode()) {
+                <jhi-iris-solution-study-setting
+                    [hidden]="isSimpleMode()"
+                    [exerciseId]="importing() ? undefined : programmingExercise.id"
+                    [courseId]="programmingExercise.course?.id"
+                />
+            }
             @if (programmingExercise.id && !importing()) {
                 <div class="mb-4 flex flex-wrap items-start gap-2" data-testid="programming-settings-ai-actions">
                     <jhi-create-variant-with-ai-button
