@@ -2,6 +2,7 @@ package de.tum.cit.aet.artemis.core.config;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.springframework.test.web.client.match.MockRestRequestMatchers.headerDoesNotExist;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.requestTo;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
 
@@ -26,20 +27,20 @@ class RestClientConfigurationTest {
     private final RestClientConfiguration configuration = new RestClientConfiguration();
 
     @Test
-    void apollonCredentialsAreOptionalAndUsedForBothClients() {
-        checkApollonAuthorization(configuration.apollonRestClient(RestClient.builder(), ""), null);
-        checkApollonAuthorization(configuration.shortTimeoutApollonRestClient(RestClient.builder(), ""), null);
-        checkApollonAuthorization(configuration.apollonRestClient(RestClient.builder(), "private-test-token"), "Bearer private-test-token");
-        checkApollonAuthorization(configuration.shortTimeoutApollonRestClient(RestClient.builder(), "private-test-token"), "Bearer private-test-token");
-    }
+    void apollonClientsSendRequestsWithoutCredentials() {
+        var conversion = configuration.apollonRestClient(RestClient.builder()).mutate();
+        var converter = MockRestServiceServer.bindTo(conversion).build();
+        String pdfUrl = "http://apollon:8000/api/converter/pdf";
+        converter.expect(requestTo(pdfUrl)).andExpect(headerDoesNotExist(HttpHeaders.AUTHORIZATION)).andRespond(withSuccess());
+        conversion.build().post().uri(pdfUrl).retrieve().toBodilessEntity();
+        converter.verify();
 
-    private static void checkApollonAuthorization(RestClient client, String expected) {
-        RestClient.Builder builder = client.mutate();
-        var server = MockRestServiceServer.bindTo(builder).build();
-        server.expect(requestTo("http://apollon:8000/api/converter/status"))
-                .andExpect(request -> assertThat(request.getHeaders().getFirst(HttpHeaders.AUTHORIZATION)).isEqualTo(expected)).andRespond(withSuccess());
-        builder.build().get().uri("http://apollon:8000/api/converter/status").retrieve().toBodilessEntity();
-        server.verify();
+        var health = configuration.shortTimeoutApollonRestClient(RestClient.builder()).mutate();
+        var probe = MockRestServiceServer.bindTo(health).build();
+        String statusUrl = "http://apollon:8000/api/converter/status";
+        probe.expect(requestTo(statusUrl)).andExpect(headerDoesNotExist(HttpHeaders.AUTHORIZATION)).andRespond(withSuccess());
+        health.build().get().uri(statusUrl).retrieve().toBodilessEntity();
+        probe.verify();
     }
 
     @Test

@@ -5,7 +5,6 @@ services:
         environment:
             ARTEMIS_APOLLON_ENABLED: 'true'
             ARTEMIS_APOLLON_CONVERSIONSERVICEURL: http://apollon:8000
-            ARTEMIS_APOLLON_TOKEN: ${ARTEMIS_APOLLON_TOKEN:-}
         networks:
             - apollon-private
     artemis-app-apollon:
@@ -19,8 +18,6 @@ services:
         cpus: 2
         mem_limit: 2g
         pids_limit: 128
-        environment:
-            ARTEMIS_APOLLON_TOKEN: ${ARTEMIS_APOLLON_TOKEN:-}
         networks:
             apollon-private:
                 aliases: [apollon]

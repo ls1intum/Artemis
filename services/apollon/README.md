@@ -25,10 +25,9 @@ The benchmark requests SVG without embedded fonts. The default SVG embeds Inter.
 
 ## Contract
 
-Only the Artemis core needs access to TCP 8000. The optional `ARTEMIS_APOLLON_TOKEN` requires
-`Authorization: Bearer <token>` on every API operation. The core uses the same environment variable.
-Use a dedicated internal network or restrict a private listener to the core addresses. Keep the service
-off public ingress. Deployment instructions are in [Extension services](../../documentation/docs/admin/extension-services.mdx#apollon-service).
+The converter does not authenticate requests. Restrict TCP 8000 to the Artemis core using a dedicated
+internal network or a network policy. Keep the service off public ingress. Deployment instructions
+are in [Extension services](../../documentation/docs/admin/extension-services.mdx#apollon-service).
 
 | Method and path | Result |
 | --- | --- |

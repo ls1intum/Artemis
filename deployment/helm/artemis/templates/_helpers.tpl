@@ -245,11 +245,6 @@ containers:
         value: "true"
       - name: ARTEMIS_APOLLON_CONVERSIONSERVICEURL
         value: "http://{{ include "artemis.fullname" $ }}-apollon:8000"
-      {{- if $.Values.apollon.tokenSecret }}
-      - name: ARTEMIS_APOLLON_TOKEN
-        valueFrom:
-          secretKeyRef: {name: {{ $.Values.apollon.tokenSecret | quote }}, key: token}
-      {{- end }}
       {{- end }}
       - name: ARTEMIS_JAVA_OPTS
         value: {{ $.Values.artemis.javaOpts | quote }}

@@ -167,9 +167,10 @@ info:
 ### Apollon Service
 
 Artemis can export modeling exercise example solutions and modeling submissions in a personal data export as PDFs.
-Run the optional converter on a private network. The image contains Apollon's headless editor and a native
-librsvg/Cairo PDF renderer. It needs no public Apollon site, database or broker at runtime. It processes each model
-in memory and keeps no result cache. If conversion fails, personal data exports include the raw model instead.
+The converter does not authenticate requests. Restrict access to the Artemis cores and keep the service off public ingress.
+The image includes Apollon's headless editor and a native librsvg/Cairo PDF renderer. It runs without a public
+Apollon site, database or broker. It processes each model in memory and keeps no result cache.
+If conversion fails, personal data exports include the raw model instead.
 
 #### Docker Compose
 
@@ -182,15 +183,13 @@ docker compose -f artemis-prod-postgres.yml -f apollon.yml up -d
 
 The overlay enables the integration, connects only the core and the converter to the internal network and
 publishes no port. The base URL is `http://apollon:8000`. Set `ARTEMIS_DOCKER_TAG` to select the matching
-converter image, or build `artemis-app-apollon` locally. Set `ARTEMIS_APOLLON_TOKEN` to the same nonempty,
-random bearer token on both services to require authentication. Keep the token out of source control.
+converter image, or build `artemis-app-apollon` locally.
 
 #### Multiple cores and Kubernetes
 
 Run one or more replicas of `ghcr.io/ls1intum/artemis-apollon` on a private services host. Restrict its HTTP
 listener to the Artemis cores and use encrypted transport between machines, for example WireGuard.
-Configure each core in its deployment override and supply the shared token through the environment.
-Use the base URL without an API suffix.
+Set the converter base URL in the deployment override for each core. Omit the API suffix.
 
 ```yaml
 artemis:
@@ -200,9 +199,8 @@ artemis:
 ```
 
 In the Artemis Helm chart, set `apollon.enabled=true` and select the image with `apollon.tag`.
-Set `apollon.tokenSecret` to the name of an existing Secret containing the key `token`.
 The chart creates a ClusterIP service and a NetworkPolicy that allows connections from this release's core pods
-and denies converter egress. Use a network plugin that enforces these policies. Restart both workloads after rotating the token.
+and denies converter egress. Use a network plugin that enforces these policies.
 
 #### Verification
 

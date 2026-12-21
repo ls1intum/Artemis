@@ -2,10 +2,9 @@ import assert from 'node:assert/strict';
 import { writeFile } from 'node:fs/promises';
 import { classDiagram } from './examples.mjs';
 
-// Run against an isolated instance. Intentionally refuse to send a token to a public service.
+// Run against the isolated converter on loopback.
 const base = 'http://127.0.0.1:8000';
 const headers = { 'Content-Type': 'application/json' };
-if (process.env.ARTEMIS_APOLLON_TOKEN) headers.Authorization = 'Bearer ' + process.env.ARTEMIS_APOLLON_TOKEN;
 for (const size of [20, 35, 50]) {
     const model = JSON.stringify(classDiagram(size));
     const body = JSON.stringify({ model });

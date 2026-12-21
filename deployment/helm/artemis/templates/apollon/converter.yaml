@@ -40,12 +40,6 @@ spec:
             readOnlyRootFilesystem: true
             capabilities:
               drop: [ALL]
-          {{- if .Values.apollon.tokenSecret }}
-          env:
-            - name: ARTEMIS_APOLLON_TOKEN
-              valueFrom:
-                secretKeyRef: {name: {{ .Values.apollon.tokenSecret | quote }}, key: token}
-          {{- end }}
           ports:
             - name: http
               containerPort: 8000

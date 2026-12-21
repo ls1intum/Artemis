@@ -4,12 +4,11 @@ import { once } from 'node:events';
 import { after, before, test } from 'node:test';
 import { classDiagram, activityDiagram } from './examples.mjs';
 
-const token = 'only-for-the-isolated-test';
 let child;
 let base;
 before(
     async () => {
-        child = fork(new URL('../server.mjs', import.meta.url), [], { env: { ...process.env, PORT: '0', ARTEMIS_APOLLON_TOKEN: token } });
+        child = fork(new URL('../server.mjs', import.meta.url), [], { env: { ...process.env, PORT: '0' } });
         const [port] = await Promise.race([
             once(child, 'message'),
             once(child, 'exit').then(() => {
@@ -25,7 +24,7 @@ after(() => child?.kill());
 function request(path, body, headers = {}) {
     return fetch(base + path, {
         method: body === undefined ? 'GET' : 'POST',
-        headers: { authorization: 'Bearer ' + token, 'content-type': 'application/json', ...headers },
+        headers: { 'content-type': 'application/json', ...headers },
         body,
         signal: AbortSignal.timeout(Number(process.env.TEST_REQUEST_TIMEOUT_MS ?? 45000)),
     });
@@ -33,11 +32,11 @@ function request(path, body, headers = {}) {
 
 test('private routes and health', async () => {
     assert.equal((await fetch(base + '/health')).status, 200);
-    const status = await (await request('/api/converter/status')).json();
+    const response = await request('/api/converter/status');
+    assert.equal(response.status, 200);
+    const status = await response.json();
     assert.equal(status.status, 'OK');
     assert.match(status.version, /^\d+\.\d+\.\d+/);
-    assert.equal((await request('/api/converter/pdf', '{}', { authorization: 'Bearer wrong' })).status, 401);
-    assert.equal((await fetch(base + '/api/converter/status')).status, 401);
     for (const path of ['/api/diagrams', '/api/converter/png', '/embed/example', '/ws']) assert.equal((await request(path, '{}')).status, 404);
 });
 
