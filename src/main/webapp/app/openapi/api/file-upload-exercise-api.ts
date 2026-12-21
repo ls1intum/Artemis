@@ -75,24 +75,24 @@ export class FileUploadExerciseApi {
     /**
      *
      *
-     * @param searchTerm
-     * @param sortedColumn
      * @param page
      * @param pageSize
-     * @param sortingOrder
+     * @param sortedColumn
      * @param isCourseFilter
      * @param isExamFilter
+     * @param sortingOrder
+     * @param searchTerm
      * @param options the HttpContext and extra headers of this request; a declared header parameter overrides a header of the same name
      */
-    getAllFileUploadExercisesOnPage(searchTerm: string, sortedColumn: string, page?: number, pageSize?: number, sortingOrder?: 'ASCENDING' | 'DESCENDING', isCourseFilter?: boolean, isExamFilter?: boolean, options?: import('./request-options').RequestOptions): Observable<SearchResultPageDTOFileUploadExercise> {
+    getAllFileUploadExercisesOnPage(page: number, pageSize: number, sortedColumn: string, isCourseFilter?: boolean, isExamFilter?: boolean, sortingOrder?: 'ASCENDING' | 'DESCENDING', searchTerm?: string, options?: import('./request-options').RequestOptions): Observable<SearchResultPageDTOFileUploadExercise> {
         const queryParams = new URLSearchParams();
-        appendQueryParam(queryParams, 'searchTerm', searchTerm);
-        appendQueryParam(queryParams, 'page', page);
-        appendQueryParam(queryParams, 'pageSize', pageSize);
-        appendQueryParam(queryParams, 'sortingOrder', sortingOrder);
         appendQueryParam(queryParams, 'isCourseFilter', isCourseFilter);
         appendQueryParam(queryParams, 'isExamFilter', isExamFilter);
+        appendQueryParam(queryParams, 'page', page);
+        appendQueryParam(queryParams, 'pageSize', pageSize);
         appendQueryParam(queryParams, 'sortedColumn', sortedColumn);
+        appendQueryParam(queryParams, 'sortingOrder', sortingOrder);
+        appendQueryParam(queryParams, 'searchTerm', searchTerm);
         const queryString = queryParams.toString();
         const url = `${this.basePath}/api/fileupload/file-upload-exercises${queryString ? `?${queryString}` : ''}`;
         return this.http.get<SearchResultPageDTOFileUploadExercise>(url, options && { ...(options.context !== undefined && { context: options.context }), ...(options.headers !== undefined && { headers: options.headers }) });

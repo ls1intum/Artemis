@@ -18,7 +18,6 @@ import java.util.stream.Collectors;
 import org.hibernate.Hibernate;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springdoc.core.annotations.ParameterObject;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Conditional;
 import org.springframework.context.annotation.Lazy;
@@ -47,6 +46,7 @@ import de.tum.cit.aet.artemis.atlas.api.CompetencyProgressApi;
 import de.tum.cit.aet.artemis.communication.repository.conversation.ChannelRepository;
 import de.tum.cit.aet.artemis.communication.service.conversation.ChannelService;
 import de.tum.cit.aet.artemis.core.dto.SearchResultPageDTO;
+import de.tum.cit.aet.artemis.core.dto.SortingOrder;
 import de.tum.cit.aet.artemis.core.dto.pageablesearch.SearchTermPageableSearchDTO;
 import de.tum.cit.aet.artemis.core.exception.AccessForbiddenException;
 import de.tum.cit.aet.artemis.core.exception.BadRequestAlertException;
@@ -362,12 +362,17 @@ public class FileUploadExerciseResource {
      * @param isExamFilter   whether to include exam exercises
      * @return The desired page, sorted and matching the given query
      */
-    // The generic sort column of the search object is not documented by springdoc on its own.
+    // Spring still binds the search object, but springdoc would leave out its generic sort column, call the paging optional and the defaulted search term
+    // required. The parameters are declared as PageUtil checks them instead.
+    @Parameter(name = "page", in = ParameterIn.QUERY, required = true, schema = @Schema(type = "integer", format = "int32", minimum = "1"))
+    @Parameter(name = "pageSize", in = ParameterIn.QUERY, required = true, schema = @Schema(type = "integer", format = "int32", minimum = "1"))
     @Parameter(name = "sortedColumn", in = ParameterIn.QUERY, required = true, schema = @Schema(type = "string"))
+    @Parameter(name = "sortingOrder", in = ParameterIn.QUERY, schema = @Schema(implementation = SortingOrder.class))
+    @Parameter(name = "searchTerm", in = ParameterIn.QUERY, schema = @Schema(type = "string"))
     @GetMapping("file-upload-exercises")
     @EnforceAtLeastStudent
     @ManualConfig
-    public ResponseEntity<SearchResultPageDTO<FileUploadExerciseDTO>> getAllFileUploadExercisesOnPage(@ParameterObject SearchTermPageableSearchDTO<String> search,
+    public ResponseEntity<SearchResultPageDTO<FileUploadExerciseDTO>> getAllFileUploadExercisesOnPage(@Parameter(hidden = true) SearchTermPageableSearchDTO<String> search,
             @RequestParam(defaultValue = "true") boolean isCourseFilter, @RequestParam(defaultValue = "true") boolean isExamFilter) {
         final var user = userRepository.getUserWithAuthorities();
         var result = fileUploadExerciseService.getAllOnPageWithSize(search, isCourseFilter, isExamFilter, user);

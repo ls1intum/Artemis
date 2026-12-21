@@ -2458,24 +2458,6 @@ paths:
       tags: [file-upload-exercise]
       operationId: getAllFileUploadExercisesOnPage
       parameters:
-      - name: searchTerm
-        in: query
-        required: true
-        schema: {type: string}
-      - name: page
-        in: query
-        required: false
-        schema: {type: integer, format: int32}
-      - name: pageSize
-        in: query
-        required: false
-        schema: {type: integer, format: int32}
-      - name: sortingOrder
-        in: query
-        required: false
-        schema:
-          type: string
-          enum: [ASCENDING, DESCENDING]
       - name: isCourseFilter
         in: query
         required: false
@@ -2484,9 +2466,25 @@ paths:
         in: query
         required: false
         schema: {type: boolean, default: true}
+      - name: page
+        in: query
+        required: true
+        schema: {type: integer, format: int32, minimum: 1}
+      - name: pageSize
+        in: query
+        required: true
+        schema: {type: integer, format: int32, minimum: 1}
       - name: sortedColumn
         in: query
         required: true
+        schema: {type: string}
+      - name: sortingOrder
+        in: query
+        schema:
+          type: string
+          enum: [ASCENDING, DESCENDING]
+      - name: searchTerm
+        in: query
         schema: {type: string}
       responses:
         '200':

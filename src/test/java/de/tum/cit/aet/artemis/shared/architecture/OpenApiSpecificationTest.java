@@ -71,13 +71,23 @@ class OpenApiSpecificationTest {
     }
 
     /**
-     * Springdoc leaves the generic sorted column of the search object out on its own, see the hand-declared parameter on the handler.
+     * The search documents its parameters as {@code PageUtil} checks them: a page and a page size of at least 1 and a sorted column are required, a missing
+     * sorting order means descending, a missing search term means "", and both filters default to true. A parameter listed twice fails as well.
      */
     @Test
-    void fileUploadSearchDocumentsEveryPagingParameter() {
+    void fileUploadSearchDocumentsWhatTheServerAccepts() {
         List<String> parameters = new ArrayList<>();
-        specification.path("paths").path(FILE_UPLOAD_SEARCH).path("get").path("parameters").forEach(parameter -> parameters.add(parameter.path("name").asString()));
-        assertThat(parameters).containsExactlyInAnyOrder("page", "pageSize", "sortingOrder", "sortedColumn", "searchTerm", "isCourseFilter", "isExamFilter");
+        specification.path("paths").path(FILE_UPLOAD_SEARCH).path("get").path("parameters").forEach(parameter -> {
+            JsonNode schema = parameter.path("schema");
+            List<String> enumValues = new ArrayList<>();
+            schema.path("enum").forEach(value -> enumValues.add(value.asString()));
+            parameters.add(parameter.path("name").asString() + " required=" + parameter.path("required").asBoolean(false) + " type=" + schema.path("type").asString() + " minimum="
+                    + schema.path("minimum").asString("-") + " default=" + schema.path("default").asString("-") + " enum=" + enumValues);
+        });
+        assertThat(parameters).containsExactlyInAnyOrder("page required=true type=integer minimum=1 default=- enum=[]",
+                "pageSize required=true type=integer minimum=1 default=- enum=[]", "sortedColumn required=true type=string minimum=- default=- enum=[]",
+                "sortingOrder required=false type=string minimum=- default=- enum=[ASCENDING, DESCENDING]", "searchTerm required=false type=string minimum=- default=- enum=[]",
+                "isCourseFilter required=false type=boolean minimum=- default=true enum=[]", "isExamFilter required=false type=boolean minimum=- default=true enum=[]");
     }
 
     /**
