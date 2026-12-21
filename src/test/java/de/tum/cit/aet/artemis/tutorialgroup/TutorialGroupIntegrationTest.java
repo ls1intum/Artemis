@@ -1552,6 +1552,31 @@ class TutorialGroupIntegrationTest extends AbstractTutorialGroupIntegrationTest 
 
         @Test
         @WithMockUser(username = FIRST_COURSE_INSTRUCTOR1_LOGIN, roles = "USER")
+        void jsonExportOnlyReadsRegistrationsWhenRequested() {
+            tutorialGroupUtilService.createAndSaveTutorialGroup(exampleCourseId, "Empty", null, 10, false, null, "ENGLISH", firstCourseTutor1, Set.of());
+            var groups = assertThatDb(() -> tutorialGroupService.exportTutorialGroupInformation(exampleCourseId, List.of("Title", "Day of Week", "Location")))
+                    .hasBeenCalledTimes(1);
+            assertThat(groups).extracting(TutorialGroupExportDataDTO::title).containsExactly("Empty", "TG Mo 13", "TG Tue 13");
+            assertThat(groups).allSatisfy(group -> {
+                assertThat(group.students()).isNull();
+                assertThat(group.id()).isNull();
+            });
+            assertThat(groups.get(1).dayOfWeek()).isEqualTo("Monday");
+            assertThat(groups.get(1).location()).isEqualTo("01.05.13");
+            assertThat(groups.getLast().dayOfWeek()).isEqualTo("None");
+            assertThat(groups.getLast().location()).isEmpty();
+
+            var withStudents = assertThatDb(() -> tutorialGroupService.exportTutorialGroupInformation(exampleCourseId, List.of("Title", "Students"))).hasBeenCalledTimes(2);
+            assertThat(withStudents.getFirst().students()).isEmpty();
+            assertThat(withStudents.get(1).students()).singleElement().satisfies(student -> {
+                assertThat(student.firstName()).isEqualTo(firstCourseStudent1.getFirstName());
+                assertThat(student.lastName()).isEqualTo(firstCourseStudent1.getLastName());
+            });
+            assertThat(withStudents.getLast().students()).singleElement().satisfies(student -> assertThat(student.firstName()).isEqualTo(firstCourseStudent2.getFirstName()));
+        }
+
+        @Test
+        @WithMockUser(username = FIRST_COURSE_INSTRUCTOR1_LOGIN, roles = "USER")
         void importTutorialGroupsWithRegistrations_shouldWorkAsExpected() throws Exception {
             assertUserIsRegisteredInTutorialWithTitle(firstCourseTutorialGroup1.getTitle(), firstCourseStudent1);
             assertUserIsRegisteredInTutorialWithTitle(firstCourseTutorialGroup2.getTitle(), firstCourseStudent2);

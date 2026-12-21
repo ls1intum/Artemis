@@ -262,6 +262,15 @@ public interface StudentExamRepository extends ArtemisJpaRepository<StudentExam,
     Set<StudentExam> findByExamIdWithSessions(@Param("examId") long examId);
 
     @Query("""
+            SELECT se.id, se.workingTime, se.started, se.startedDate, se.submitted, se.submissionDate
+            FROM StudentExam se
+                JOIN se.user u
+            WHERE se.exam.id = :examId
+                AND se.testRun IS NOT TRUE
+            """)
+    List<StudentExamDTO> findStudentExamSummariesByExamId(@Param("examId") long examId);
+
+    @Query("""
             SELECT new de.tum.cit.aet.artemis.exam.dto.ExamStudentDTO$StudentExamSummaryDTO(
                 se.user.id, se.id, se.workingTime, se.started, se.submitted,
                 se.startedDate, se.submissionDate, COUNT(sess.id)

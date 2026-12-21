@@ -15,6 +15,7 @@ import de.tum.cit.aet.artemis.core.repository.base.ArtemisJpaRepository;
 import de.tum.cit.aet.artemis.course.domain.Course;
 import de.tum.cit.aet.artemis.tutorialgroup.config.TutorialGroupEnabled;
 import de.tum.cit.aet.artemis.tutorialgroup.domain.TutorialGroup;
+import de.tum.cit.aet.artemis.tutorialgroup.dto.TutorialGroupExportRowDTO;
 import de.tum.cit.aet.artemis.tutorialgroup.dto.TutorialGroupStudentDTO;
 import de.tum.cit.aet.artemis.tutorialgroup.util.RawTutorialGroupDTO;
 
@@ -22,6 +23,15 @@ import de.tum.cit.aet.artemis.tutorialgroup.util.RawTutorialGroupDTO;
 @Lazy
 @Repository
 public interface TutorialGroupRepository extends ArtemisJpaRepository<TutorialGroup, Long> {
+
+    @Query("""
+            SELECT g.id, g.title, s.dayOfWeek, s.startTime, s.endTime, s.location, g.campus, g.language, g.additionalInformation, g.capacity, g.isOnline
+            FROM TutorialGroup g
+                LEFT JOIN g.tutorialGroupSchedule s
+            WHERE g.course.id = :courseId
+            ORDER BY g.title
+            """)
+    List<TutorialGroupExportRowDTO> findExportRowsByCourseId(@Param("courseId") long courseId);
 
     /**
      * @param courseIds the courses

@@ -27,6 +27,7 @@ import jakarta.ws.rs.BadRequestException;
 import org.apache.commons.csv.CSVFormat;
 import org.apache.commons.csv.CSVPrinter;
 import org.jspecify.annotations.NonNull;
+import org.jspecify.annotations.Nullable;
 import org.springframework.context.annotation.Conditional;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Service;
@@ -738,25 +739,27 @@ public class TutorialGroupService {
      * @return a list of tutorial group DTOs with selectively populated fields
      */
     public List<TutorialGroupExportDataDTO> exportTutorialGroupInformation(Long courseId, List<String> selectedFields) {
-        Set<TutorialGroup> tutorialGroups = tutorialGroupRepository.findAllByCourseIdWithTeachingAssistantRegistrationsAndSchedule(courseId);
+        var tutorialGroups = tutorialGroupRepository.findExportRowsByCourseId(courseId);
+        boolean includeStudents = selectedFields.contains("Students");
+        Map<Long, List<StudentExportDTO>> studentsByGroup = includeStudents && !tutorialGroups.isEmpty() ? getStudentsForExport(courseId) : Map.of();
 
         List<TutorialGroupExportDataDTO> exportData = new ArrayList<>();
-        for (TutorialGroup group : tutorialGroups) {
+        for (var group : tutorialGroups) {
             // NOTE: fields must be identical as defined in tutorial-groups-export-button.component.ts
             // @formatter:off
             TutorialGroupExportDataDTO tutorialGroupExportDataDTO = new TutorialGroupExportDataDTO(
-                selectedFields.contains("ID") ? group.getId() : null,
-                selectedFields.contains("Title") ? getCSVInput(group, "Title") : null,
-                selectedFields.contains("Day of Week") ? getCSVInput(group, "Day of Week") : null,
-                selectedFields.contains("Start Time") ? getCSVInput(group, "Start Time") : null,
-                selectedFields.contains("End Time") ? getCSVInput(group, "End Time") : null,
-                selectedFields.contains("Location") ? getCSVInput(group, "Location") : null,
-                selectedFields.contains("Campus") ? getCSVInput(group, "Campus") : null,
-                selectedFields.contains("Language") ? getCSVInput(group, "Language") : null,
-                selectedFields.contains("Additional Information") ? getCSVInput(group, "Additional Information") : null,
-                selectedFields.contains("Capacity") ? group.getCapacity() : null,
-                selectedFields.contains("Is Online") ? group.getIsOnline() : null,
-                selectedFields.contains("Students") ? convertStudents(group) : null
+                selectedFields.contains("ID") ? group.id() : null,
+                selectedFields.contains("Title") ? getValueOrDefault(group.title()) : null,
+                selectedFields.contains("Day of Week") ? getDayOfWeekString(group.dayOfWeek()) : null,
+                selectedFields.contains("Start Time") ? getValueOrDefault(group.startTime()) : null,
+                selectedFields.contains("End Time") ? getValueOrDefault(group.endTime()) : null,
+                selectedFields.contains("Location") ? getValueOrDefault(group.location()) : null,
+                selectedFields.contains("Campus") ? getValueOrDefault(group.campus()) : null,
+                selectedFields.contains("Language") ? getValueOrDefault(group.language()) : null,
+                selectedFields.contains("Additional Information") ? getValueOrDefault(group.additionalInformation()) : null,
+                selectedFields.contains("Capacity") ? group.capacity() : null,
+                selectedFields.contains("Is Online") ? group.isOnline() : null,
+                includeStudents ? studentsByGroup.getOrDefault(group.id(), List.of()) : null
             );
             // @formatter:on
             exportData.add(tutorialGroupExportDataDTO);
@@ -765,25 +768,13 @@ public class TutorialGroupService {
         return exportData;
     }
 
-    /**
-     * Converts the student registrations of the given tutorial group into a list of {@link StudentExportDTO}s.
-     * <p>
-     * Returns an empty list if there are no student registrations.
-     * Each student is mapped with their registration number, first name, and last name,
-     * using a fallback for {@code null} values via {@code getValueOrDefault}.
-     *
-     * @param group the tutorial group whose student registrations should be converted
-     * @return a list of student export DTOs; empty if no students are registered
-     */
-    private List<StudentExportDTO> convertStudents(TutorialGroup group) {
-        if (group.getRegistrations() == null || group.getRegistrations().isEmpty()) {
-            return List.of();
+    private Map<Long, List<StudentExportDTO>> getStudentsForExport(long courseId) {
+        Map<Long, List<StudentExportDTO>> studentsByGroup = new HashMap<>();
+        for (var row : tutorialGroupRegistrationRepository.findStudentExportRowsByCourseId(courseId)) {
+            var student = new StudentExportDTO(getValueOrDefault(row.registrationNumber()), getValueOrDefault(row.firstName()), getValueOrDefault(row.lastName()));
+            studentsByGroup.computeIfAbsent(row.tutorialGroupId(), id -> new ArrayList<>()).add(student);
         }
-
-        return group.getRegistrations().stream().map(registration -> {
-            var student = registration.getStudent();
-            return new StudentExportDTO(getValueOrDefault(student.getRegistrationNumber()), getValueOrDefault(student.getFirstName()), getValueOrDefault(student.getLastName()));
-        }).toList();
+        return studentsByGroup;
     }
 
     private String getValueOrDefault(Object value) {
@@ -795,10 +786,8 @@ public class TutorialGroupService {
      * If the schedule or day of the week is null, returns the default day of "None".
      */
     private String getDayOfWeek(TutorialGroup tutorialGroup) {
-        if (tutorialGroup.getTutorialGroupSchedule() != null && tutorialGroup.getTutorialGroupSchedule().getDayOfWeek() != null) {
-            return getDayOfWeekString(tutorialGroup.getTutorialGroupSchedule().getDayOfWeek());
-        }
-        return getDayOfWeekString(8); // Default to "None"
+        var schedule = tutorialGroup.getTutorialGroupSchedule();
+        return getDayOfWeekString(schedule == null ? null : schedule.getDayOfWeek());
     }
 
     /**
@@ -851,20 +840,14 @@ public class TutorialGroupService {
         REGISTRATION_NUMBER, FIRST_NAME, LAST_NAME
     }
 
-    /**
-     * Converts a numeric representation of a day of the week to its corresponding String name.
-     * This method is used primarily for CSV export purposes.
-     *
-     * @param dayOfWeek the numeric representation of the day of the week, where Monday = 1 and Sunday = 7. 8 is a default value which will be applied if a tutorial group schedule
-     *                      is not created yet.
-     * @return a String representing the name of the corresponding day of the week.
-     * @throws IllegalArgumentException if the provided dayOfWeek is not within the range 1 to 8.
-     */
-    public String getDayOfWeekString(int dayOfWeek) {
-        if (dayOfWeek < 1 || dayOfWeek > 8) {
+    private String getDayOfWeekString(@Nullable Integer dayOfWeek) {
+        if (dayOfWeek == null || dayOfWeek == 8) {
+            return "None";
+        }
+        if (dayOfWeek < 1 || dayOfWeek > 7) {
             throw new IllegalArgumentException("Invalid day of the week: " + dayOfWeek);
         }
-        String[] days = { "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday", "None" };
+        String[] days = { "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday" };
         return days[dayOfWeek - 1];
     }
 

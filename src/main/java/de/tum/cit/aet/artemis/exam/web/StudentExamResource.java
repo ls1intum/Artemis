@@ -175,10 +175,7 @@ public class StudentExamResource {
         log.debug("REST request to get all student exams for exam : {}", examId);
 
         examAccessService.checkCourseAndExamAccessForInstructorElseThrow(courseId, examId);
-        var studentExams = studentExamRepository.findByExamIdWithSessions(examId);
-        // reduce payload: the nested exam is intentionally omitted (see StudentExamDTO#of)
-        List<StudentExamDTO> studentExamDTOs = studentExams.stream().map(StudentExamDTO::of).toList();
-        return ResponseEntity.ok(studentExamDTOs);
+        return ResponseEntity.ok(studentExamRepository.findStudentExamSummariesByExamId(examId));
     }
 
     /**

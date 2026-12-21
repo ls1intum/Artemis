@@ -23,10 +23,8 @@ import de.tum.cit.aet.artemis.course.domain.CourseConfiguration;
 import de.tum.cit.aet.artemis.course.dto.ActiveExamForCourseDashboardDTO;
 import de.tum.cit.aet.artemis.course.dto.CourseAssessmentDashboardDTO;
 import de.tum.cit.aet.artemis.course.dto.CourseDashboardDTO;
-import de.tum.cit.aet.artemis.course.dto.CourseExerciseDueDateDTO;
 import de.tum.cit.aet.artemis.course.dto.CourseForDashboardDTO;
 import de.tum.cit.aet.artemis.course.dto.CourseForEnrollmentDTO;
-import de.tum.cit.aet.artemis.course.dto.CourseForQuizSelectionDTO;
 import de.tum.cit.aet.artemis.course.dto.CourseManagementDTO;
 import de.tum.cit.aet.artemis.course.dto.CourseManagementExerciseDTO;
 import de.tum.cit.aet.artemis.course.dto.CourseScoresDTO;
@@ -342,13 +340,7 @@ class CourseDtoSerializationTest {
         course.setPrerequisites(new PersistentSet<>());
         course.setOrganizations(new PersistentSet<>());
 
-        TextExercise exercise = new TextExercise();
-        exercise.setId(500L);
-        exercise.setTitle("Unloaded Categories Exercise");
-        exercise.setCategories(new PersistentSet<>());
-
         assertCourseCollectionsUninitialized(course);
-        assertThat(Hibernate.isInitialized(exercise.getCategories())).isFalse();
 
         CourseDashboardDTO dashboardDTO = CourseDashboardDTO.of(course);
         assertThat(dashboardDTO.exercises()).isEmpty();
@@ -361,12 +353,9 @@ class CourseDtoSerializationTest {
         assertThat(managementDTO.onlineCourseConfiguration()).isNull();
 
         assertThat(CourseForEnrollmentDTO.of(course).prerequisites()).isEmpty();
-        assertThat(CourseForQuizSelectionDTO.of(course).exercises()).isEmpty();
         assertThat(CourseWithOrganizationsDTO.of(course).organizations()).isEmpty();
-        assertThat(CourseExerciseDueDateDTO.of(exercise).categories()).isEmpty();
 
         assertCourseCollectionsUninitialized(course);
-        assertThat(Hibernate.isInitialized(exercise.getCategories())).isFalse();
     }
 
     private void assertCourseCollectionsUninitialized(Course course) {

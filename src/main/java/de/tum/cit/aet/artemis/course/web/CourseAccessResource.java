@@ -205,8 +205,7 @@ public class CourseAccessResource {
     @EnforceAtLeastInstructorInCourse
     public ResponseEntity<Set<CourseMemberDTO>> getStudentsInCourse(@PathVariable Long courseId) {
         log.debug("REST request to get all students in course : {}", courseId);
-        Course course = courseRepository.findByIdElseThrow(courseId);
-        return ResponseEntity.ok(courseAccessService.getUsersWithRole(course, CourseRole.STUDENT).stream().map(CourseMemberDTO::of).collect(Collectors.toSet()));
+        return ResponseEntity.ok(courseAccessService.getUsersWithRole(courseId, CourseRole.STUDENT));
     }
 
     /**
@@ -298,8 +297,7 @@ public class CourseAccessResource {
     @EnforceAtLeastEditorInCourse
     public ResponseEntity<Set<CourseMemberDTO>> getTutorsInCourse(@PathVariable Long courseId) {
         log.debug("REST request to get all tutors in course : {}", courseId);
-        Course course = courseRepository.findByIdElseThrow(courseId);
-        return ResponseEntity.ok(courseAccessService.getUsersWithRole(course, CourseRole.TEACHING_ASSISTANT).stream().map(CourseMemberDTO::of).collect(Collectors.toSet()));
+        return ResponseEntity.ok(courseAccessService.getUsersWithRole(courseId, CourseRole.TEACHING_ASSISTANT));
     }
 
     /**
@@ -312,8 +310,7 @@ public class CourseAccessResource {
     @EnforceAtLeastInstructorInCourse
     public ResponseEntity<Set<CourseMemberDTO>> getEditorsInCourse(@PathVariable Long courseId) {
         log.debug("REST request to get all editors in course : {}", courseId);
-        Course course = courseRepository.findByIdElseThrow(courseId);
-        return ResponseEntity.ok(courseAccessService.getUsersWithRole(course, CourseRole.EDITOR).stream().map(CourseMemberDTO::of).collect(Collectors.toSet()));
+        return ResponseEntity.ok(courseAccessService.getUsersWithRole(courseId, CourseRole.EDITOR));
     }
 
     /**
@@ -326,8 +323,7 @@ public class CourseAccessResource {
     @EnforceAtLeastInstructorInCourse
     public ResponseEntity<Set<CourseMemberDTO>> getInstructorsInCourse(@PathVariable Long courseId) {
         log.debug("REST request to get all instructors in course : {}", courseId);
-        Course course = courseRepository.findByIdElseThrow(courseId);
-        return ResponseEntity.ok(courseAccessService.getUsersWithRole(course, CourseRole.INSTRUCTOR).stream().map(CourseMemberDTO::of).collect(Collectors.toSet()));
+        return ResponseEntity.ok(courseAccessService.getUsersWithRole(courseId, CourseRole.INSTRUCTOR));
     }
 
     /**
