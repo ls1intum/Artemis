@@ -40,6 +40,7 @@ import de.tum.cit.aet.artemis.course.dto.CourseForArchiveDTO;
 import de.tum.cit.aet.artemis.course.dto.CourseForOverviewDTO;
 import de.tum.cit.aet.artemis.course.dto.CourseForRoleAssignmentDTO;
 import de.tum.cit.aet.artemis.course.dto.CourseForSearchFilterDTO;
+import de.tum.cit.aet.artemis.course.dto.CourseManagementOverviewDTO;
 import de.tum.cit.aet.artemis.course.dto.CourseRequestInstructorCourseRowDTO;
 import de.tum.cit.aet.artemis.exercise.domain.Exercise;
 import de.tum.cit.aet.artemis.fileupload.domain.FileUploadExercise;
@@ -484,44 +485,29 @@ public interface CourseRepository extends ArtemisJpaRepository<Course, Long>, Jp
     List<Course> findAllNotEnded(@Param("now") ZonedDateTime now);
 
     /**
-     * Get all courses where the user has a management role (TA, editor, or instructor).
+     * Management also includes upcoming courses. Only the end date matters for the active filter.
      *
-     * @param userId the id of the user
-     * @return a list of courses where the user has a management role
+     * @param userId     the requesting user
+     * @param admin      whether administrator access is active
+     * @param onlyActive whether to exclude courses whose end date has passed
+     * @param now        the instant used to check the end date
+     * @return one overview row per visible course
      */
     @Query("""
-            SELECT c
+            SELECT c.id, c.title, c.shortName, c.description, c.startDate, c.endDate, c.semester,
+                c.testCourse, c.color, c.courseIcon, c.timeZone, c.courseInformationSharingConfiguration
             FROM Course c
-            WHERE EXISTS (
-                SELECT ucr FROM UserCourseRole ucr
-                WHERE ucr.course.id = c.id AND ucr.user.id = :userId
-                AND ucr.role IN (de.tum.cit.aet.artemis.core.domain.CourseRole.TEACHING_ASSISTANT,
-                                 de.tum.cit.aet.artemis.core.domain.CourseRole.EDITOR,
-                                 de.tum.cit.aet.artemis.core.domain.CourseRole.INSTRUCTOR)
-            )
+            WHERE (:onlyActive = FALSE OR c.endDate >= :now)
+                AND (:admin = TRUE OR EXISTS (
+                    SELECT 1
+                    FROM UserCourseRole r
+                    WHERE r.course = c AND r.user.id = :userId
+                        AND r.role IN (de.tum.cit.aet.artemis.core.domain.CourseRole.TEACHING_ASSISTANT,
+                            de.tum.cit.aet.artemis.core.domain.CourseRole.EDITOR, de.tum.cit.aet.artemis.core.domain.CourseRole.INSTRUCTOR)
+                ))
             """)
-    List<Course> findAllCoursesByManagementRole(@Param("userId") Long userId);
-
-    /**
-     * Get all courses that are not ended yet where the user has a management role (TA, editor, or instructor).
-     *
-     * @param now    the current time
-     * @param userId the id of the user
-     * @return a list of active courses where the user has a management role
-     */
-    @Query("""
-            SELECT c
-            FROM Course c
-            WHERE c.endDate >= :now
-                AND EXISTS (
-                    SELECT ucr FROM UserCourseRole ucr
-                    WHERE ucr.course.id = c.id AND ucr.user.id = :userId
-                    AND ucr.role IN (de.tum.cit.aet.artemis.core.domain.CourseRole.TEACHING_ASSISTANT,
-                                 de.tum.cit.aet.artemis.core.domain.CourseRole.EDITOR,
-                                 de.tum.cit.aet.artemis.core.domain.CourseRole.INSTRUCTOR)
-            )
-            """)
-    List<Course> findAllNotEndedCoursesByManagementRole(@Param("now") ZonedDateTime now, @Param("userId") Long userId);
+    List<CourseManagementOverviewDTO> findForManagementOverview(@Param("userId") long userId, @Param("admin") boolean admin, @Param("onlyActive") boolean onlyActive,
+            @Param("now") ZonedDateTime now);
 
     /**
      * Counts the number of members of a course across all roles.

@@ -30,6 +30,22 @@ import de.tum.cit.aet.artemis.lecture.dto.LectureForOverviewDTO;
 @Repository
 public interface LectureRepository extends ArtemisJpaRepository<Lecture, Long> {
 
+    @Query("""
+            SELECT l.course IS NOT NULL
+            FROM Lecture l
+            WHERE l.id = :lectureId
+            """)
+    Optional<Boolean> hasCourse(@Param("lectureId") long lectureId);
+
+    /**
+     * @param lectureId the lecture to check
+     * @return whether the lecture belongs to a course
+     * @throws de.tum.cit.aet.artemis.core.exception.EntityNotFoundException if the lecture does not exist
+     */
+    default boolean hasCourseElseThrow(long lectureId) {
+        return getArbitraryValueElseThrow(hasCourse(lectureId), Long.toString(lectureId));
+    }
+
     /**
      * @param entityIds the ids to check
      * @return the subset that exists

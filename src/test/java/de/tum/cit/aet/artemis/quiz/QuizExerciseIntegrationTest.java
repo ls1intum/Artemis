@@ -110,6 +110,7 @@ import de.tum.cit.aet.artemis.quiz.dto.exercise.QuizExerciseForSearchDTO;
 import de.tum.cit.aet.artemis.quiz.dto.exercise.QuizExerciseWithQuestionsDTO;
 import de.tum.cit.aet.artemis.quiz.dto.exercise.QuizExerciseWithSolutionDTO;
 import de.tum.cit.aet.artemis.quiz.dto.exercise.QuizExerciseWithoutQuestionsDTO;
+import de.tum.cit.aet.artemis.quiz.repository.QuizBatchRepository;
 import de.tum.cit.aet.artemis.quiz.repository.QuizQuestionRepository;
 import de.tum.cit.aet.artemis.quiz.test_repository.QuizSubmissionTestRepository;
 import de.tum.cit.aet.artemis.quiz.util.QuizExerciseFactory;
@@ -139,6 +140,9 @@ class QuizExerciseIntegrationTest extends AbstractQuizExerciseIntegrationTest {
 
     @Autowired
     private QuizSubmissionTestRepository quizSubmissionTestRepository;
+
+    @Autowired
+    private QuizBatchRepository quizBatchRepository;
 
     @Autowired
 
@@ -893,8 +897,53 @@ class QuizExerciseIntegrationTest extends AbstractQuizExerciseIntegrationTest {
                 .getList("/api/quiz/courses/" + quizExercise.getCourseViaExerciseGroupOrCourseMember().getId() + "/quiz-exercises", OK, QuizExerciseForCourseDTO.class);
         assertThat(allQuizExercisesForCourse).hasSize(1);
         QuizExerciseForCourseDTO fromServer = allQuizExercisesForCourse.getFirst();
-        assertThat(fromServer)
-                .isEqualTo(QuizExerciseForCourseDTO.of(quizExerciseGet, true, quizExerciseGet.getQuizQuestions().stream().anyMatch(DragAndDropQuestion.class::isInstance)));
+        assertThat(fromServer.id()).isEqualTo(quizExerciseGet.getId());
+        assertThat(fromServer.title()).isEqualTo(quizExerciseGet.getTitle());
+        assertThat(fromServer.quizMode()).isEqualTo(quizMode);
+        assertThat(fromServer.duration()).isEqualTo(quizExerciseGet.getDuration());
+        assertThat(fromServer.maxPoints()).isEqualTo(quizExerciseGet.getMaxPoints());
+        assertThat(fromServer.releaseDate()).isEqualTo(quizExerciseGet.getReleaseDate());
+        assertThat(fromServer.isEditable()).isTrue();
+        assertThat(fromServer.includedInOverallScore()).isEqualTo(quizExerciseGet.getIncludedInOverallScore());
+        assertThat(fromServer.startDate()).isEqualTo(quizExerciseGet.getStartDate());
+        assertThat(fromServer.dueDate()).isEqualTo(quizExerciseGet.getDueDate());
+        assertThat(fromServer.quizStarted()).isEqualTo(quizExerciseGet.isQuizStarted());
+        assertThat(fromServer.quizEnded()).isEqualTo(quizExerciseGet.isQuizEnded());
+        assertThat(fromServer.hasDragAndDropQuestions()).isEqualTo(quizExerciseGet.getQuizQuestions().stream().anyMatch(DragAndDropQuestion.class::isInstance));
+        if (quizMode == QuizMode.SYNCHRONIZED) {
+            assertThat(fromServer.quizBatches()).hasSameSizeAs(quizExerciseGet.getQuizBatches());
+        }
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void testCourseListRespectsBatchOwnershipAndGlobalEditability() throws Exception {
+        var quiz = quizExerciseUtilService.createAndSaveEnrolledQuiz(TEST_PREFIX, ZonedDateTime.now().plusHours(5), null, QuizMode.BATCHED);
+        long courseId = quiz.getCourseViaExerciseGroupOrCourseMember().getId();
+        long userId = userUtilService.getUserByLogin(TEST_PREFIX + "instructor1").getId();
+        var own = new QuizBatch();
+        own.setQuizExercise(quiz);
+        own.setCreator(userId);
+        own.setPassword("visible");
+        own.setStartTime(ZonedDateTime.now().plusMinutes(15));
+        var other = new QuizBatch();
+        other.setQuizExercise(quiz);
+        other.setCreator(userUtilService.getUserByLogin(TEST_PREFIX + "tutor1").getId());
+        other.setStartTime(ZonedDateTime.now().minusMinutes(1));
+        other.setPassword("hidden");
+        quizBatchRepository.saveAll(List.of(own, other));
+
+        var rows = assertThatDb(() -> quizExerciseTestRepository.findCourseListRows(courseId, ZonedDateTime.now())).hasBeenCalledTimes(1);
+        assertThat(rows).allMatch(QuizExerciseForCourseDTO.QuizRowDTO::hasStartedBatch);
+        var visible = assertThatDb(() -> quizBatchRepository.findVisibleForCourseList(courseId, userId)).hasBeenCalledTimes(1);
+        assertThat(visible).extracting(QuizExerciseForCourseDTO.BatchRowDTO::password).containsExactly("visible");
+        var item = request.get("/api/quiz/courses/" + courseId + "/quiz-exercises", OK, JsonNode.class).get(0);
+        assertThat(item.path("isEditable").asBoolean(true)).isFalse();
+        assertThat(item.path("quizBatches").size()).isOne();
+        var batch = item.path("quizBatches").get(0);
+        assertThat(batch.path("password").asString()).isEqualTo("visible");
+        assertThat(batch.path("started").asBoolean(true)).isFalse();
+        assertThat(batch.path("ended").asBoolean(true)).isFalse();
     }
 
     @ParameterizedTest(name = "{displayName} [{index}] {argumentsWithNames}")
@@ -962,10 +1011,19 @@ class QuizExerciseIntegrationTest extends AbstractQuizExerciseIntegrationTest {
     void testGetQuizExercisesForExam() throws Exception {
         QuizExercise quizExercise = quizExerciseUtilService.createAndSaveEnrolledExamQuiz(TEST_PREFIX, ZonedDateTime.now().minusHours(4), ZonedDateTime.now().plusHours(4));
         long examId = quizExercise.getExerciseGroup().getExam().getId();
+        quizExercise.setCategories(Set.of("course-only"));
+        quizExerciseTestRepository.save(quizExercise);
 
         List<QuizExerciseForCourseDTO> quizExercises = request.getList("/api/quiz/exams/" + examId + "/quiz-exercises", OK, QuizExerciseForCourseDTO.class);
         assertThat(quizExercises).as("Quiz exercise was retrieved").hasSize(1);
         assertThat(quizExercise.getId()).as("Quiz exercise with the right id was retrieved").isEqualTo(quizExercises.getFirst().id());
+        var item = quizExercises.getFirst();
+        assertThat(item.isEditable()).isFalse();
+        assertThat(item.quizStarted()).isFalse();
+        assertThat(item.quizBatches()).isNull();
+        assertThat(item.categories()).isNullOrEmpty();
+        assertThat(assertThatDb(() -> quizExerciseTestRepository.findExamListRows(examId)).hasBeenCalledTimes(1)).extracting(QuizExerciseForCourseDTO.QuizRowDTO::id)
+                .containsOnly(quizExercise.getId());
     }
 
     @Test

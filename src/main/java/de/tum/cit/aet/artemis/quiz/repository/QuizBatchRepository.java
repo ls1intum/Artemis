@@ -3,6 +3,7 @@ package de.tum.cit.aet.artemis.quiz.repository;
 import static de.tum.cit.aet.artemis.core.config.Constants.PROFILE_CORE;
 
 import java.time.ZonedDateTime;
+import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 
@@ -17,6 +18,7 @@ import org.springframework.transaction.annotation.Transactional;
 import de.tum.cit.aet.artemis.core.repository.base.ArtemisJpaRepository;
 import de.tum.cit.aet.artemis.quiz.domain.QuizBatch;
 import de.tum.cit.aet.artemis.quiz.domain.QuizExercise;
+import de.tum.cit.aet.artemis.quiz.dto.exercise.QuizExerciseForCourseDTO;
 
 /**
  * Spring Data JPA repository for the QuizBatch entity.
@@ -25,6 +27,16 @@ import de.tum.cit.aet.artemis.quiz.domain.QuizExercise;
 @Lazy
 @Repository
 public interface QuizBatchRepository extends ArtemisJpaRepository<QuizBatch, Long> {
+
+    @Query("""
+            SELECT q.id, b.id, b.password, b.startTime
+            FROM QuizBatch b
+                JOIN b.quizExercise q
+            WHERE q.course.id = :courseId
+                AND (q.quizMode = de.tum.cit.aet.artemis.quiz.domain.QuizMode.SYNCHRONIZED
+                    OR (q.quizMode = de.tum.cit.aet.artemis.quiz.domain.QuizMode.BATCHED AND b.creator = :userId))
+            """)
+    List<QuizExerciseForCourseDTO.BatchRowDTO> findVisibleForCourseList(@Param("courseId") long courseId, @Param("userId") long userId);
 
     Set<QuizBatch> findAllByQuizExercise(QuizExercise quizExercise);
 
