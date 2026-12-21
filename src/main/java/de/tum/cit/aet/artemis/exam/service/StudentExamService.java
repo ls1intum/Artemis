@@ -398,9 +398,10 @@ public class StudentExamService {
      * @return returns the set of unsubmitted StudentExams, the participations of which were assessed
      */
     public Set<StudentExam> assessUnsubmittedStudentExams(final Exam exam, final User assessor) {
-        Set<StudentExam> unsubmittedStudentExams = studentExamRepository.findAllUnsubmittedWithExercisesByExamId(exam.getId());
+        var unsubmittedStudentExams = studentExamRepository.findAllUnsubmittedWithExercisesByExamId(exam.getId());
+        var studentsWithRetakes = studentsWithRetakes(exam);
         for (var studentExam : unsubmittedStudentExams) {
-            for (var studentParticipation : findParticipationsForAssessment(studentExam, !exam.getExamMode().isReal())) {
+            for (var studentParticipation : findParticipationsForAssessment(studentExam, studentsWithRetakes)) {
                 var latestSubmission = studentParticipation.findLatestSubmission();
                 latestSubmission = prepareProgrammingSubmission(latestSubmission, studentParticipation);
                 if (latestSubmission.isPresent()) {
@@ -466,13 +467,10 @@ public class StudentExamService {
      */
     public Set<StudentExam> assessEmptySubmissionsOfStudentExams(final Exam exam, final User assessor, final Set<StudentExam> excludeStudentExams) {
         Set<StudentExam> studentExams = studentExamRepository.findAllWithoutTestRunsWithExercisesByExamId(exam.getId());
-        // Count before excluding unsubmitted attempts. An unfinished retake must never be treated as part of a submitted one.
-        var attemptsPerStudent = exam.getExamMode().isReal() ? Map.<Long, Long>of()
-                : studentExams.stream().collect(Collectors.groupingBy(attempt -> attempt.getUser().getId(), Collectors.counting()));
+        var studentsWithRetakes = studentsWithRetakes(exam);
         studentExams = studentExams.stream().filter(studentExam -> !excludeStudentExams.contains(studentExam)).collect(Collectors.toSet());
         for (var studentExam : studentExams) {
-            boolean hasRetakes = attemptsPerStudent.getOrDefault(studentExam.getUser().getId(), 1L) > 1;
-            for (var studentParticipation : findParticipationsForAssessment(studentExam, hasRetakes)) {
+            for (var studentParticipation : findParticipationsForAssessment(studentExam, studentsWithRetakes)) {
                 // even if the student did not submit anything for a specific exercise (the InitializationState is therefore only INITIALIZED)
                 // we want to set it to FINISHED as the exam was handed in.
                 if (studentParticipation.getInitializationState().equals(InitializationState.INITIALIZED)) {
@@ -497,10 +495,15 @@ public class StudentExamService {
         return studentExams;
     }
 
-    private List<StudentParticipation> findParticipationsForAssessment(StudentExam studentExam, boolean requireAttemptLink) {
+    private Set<Long> studentsWithRetakes(Exam exam) {
+        // Count all regular attempts, including those excluded from the current assessment pass.
+        return exam.getExamMode().isReal() ? Set.of() : studentExamRepository.findUserIdsWithRetakes(exam.getId(), null);
+    }
+
+    private List<StudentParticipation> findParticipationsForAssessment(StudentExam studentExam, Set<Long> studentsWithRetakes) {
         // Quizzes are assessed separately. A student can repeat the same exercise in different practice attempts.
         var exercises = studentExam.getExercises().stream().filter(Objects::nonNull).filter(exercise -> !(exercise instanceof QuizExercise)).toList();
-        if (!requireAttemptLink) {
+        if (!studentsWithRetakes.contains(studentExam.getUser().getId())) {
             // With a single attempt this also finds work saved before preparation could persist the participation link.
             return studentParticipationRepository.findByStudentIdAndIndividualExercisesWithEagerLatestSubmissionResultIgnoreTestRuns(studentExam.getUser().getId(), exercises);
         }
@@ -629,31 +632,27 @@ public class StudentExamService {
     private void setUpExerciseParticipationsAndSubmissions(StudentExam studentExam, List<StudentParticipation> generatedParticipations, boolean failFast) {
         User student = studentExam.getUser();
         List<Exercise> exercises = studentExam.getExercises();
-        // A single student exam is a handful of exercises, so asking per exercise is cheap here. The bulk preparation in
-        // startExercises asks for a whole cohort at once instead.
         boolean createNewParticipations = studentExam.getExam().isTestOrPractice(ZonedDateTime.now());
-        Set<Long> startedExerciseIds = createNewParticipations ? Set.of()
-                : exercises.stream().filter(exercise -> hasInitializedParticipation(exercise.getId(), student, studentExam.isTestRun())).map(Exercise::getId)
-                        .collect(Collectors.toSet());
+        Set<Long> startedExerciseIds = Set.of();
+        if (!createNewParticipations) {
+            startedExerciseIds = initializedExerciseIds(studentExam);
+        }
         setUpExerciseParticipationsAndSubmissions(studentExam.getId(), student, exercises, createNewParticipations, studentExam.isTestRun(), startedExerciseIds,
                 generatedParticipations, failFast);
     }
 
-    /**
-     * Whether the student already has a participation for the exercise that reached {@link InitializationState#INITIALIZED}.
-     * <p>
-     * Only participations on the same side of the test run divide count. A test run reads back exactly its own
-     * participations, so an instructor's graded participation must not make the test run skip creating one, and the
-     * other way round: the exercise would then be conducted without a participation to submit to.
-     *
-     * @param exerciseId the id of the exercise
-     * @param student    the student
-     * @param testRun    whether the participation is being set up for a test run
-     * @return true if such a participation exists
-     */
-    private boolean hasInitializedParticipation(long exerciseId, User student, boolean testRun) {
-        return studentParticipationRepository.existsByExerciseIdAndStudentIdAndTestRunAndInitializationStateIn(exerciseId, student.getId(), testRun,
-                InitializationState.statesThatCompleted(InitializationState.INITIALIZED));
+    private Set<Long> initializedExerciseIds(StudentExam studentExam) {
+        var userId = studentExam.getUser().getId();
+        // An earlier hand-in must not suppress setup of the same exercise for a new supervised attempt.
+        if (!studentExam.isTestRun() && !studentExam.getExamMode().isReal() && !studentExamRepository.findUserIdsWithRetakes(studentExam.getExam().getId(), userId).isEmpty()) {
+            return studentExamRepository.findByIdWithExercisesAndStudentParticipationsElseThrow(studentExam.getId()).getStudentParticipations().stream()
+                    .filter(StudentParticipation::isAtLeastInitialized).map(participation -> participation.getExercise().getId()).collect(Collectors.toSet());
+        }
+        // Keep instructor test runs separate from the user's graded participations.
+        var states = InitializationState.statesThatCompleted(InitializationState.INITIALIZED);
+        return studentExam.getExercises().stream().map(Exercise::getId)
+                .filter(id -> studentParticipationRepository.existsByExerciseIdAndStudentIdAndTestRunAndInitializationStateIn(id, userId, studentExam.isTestRun(), states))
+                .collect(Collectors.toSet());
     }
 
     /**

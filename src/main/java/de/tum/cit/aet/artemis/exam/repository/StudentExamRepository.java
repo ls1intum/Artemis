@@ -164,6 +164,50 @@ public interface StudentExamRepository extends ArtemisJpaRepository<StudentExam,
     List<StudentExamSubmissionGateDTO> findSubmissionGatesByUserIdAndExamId(@Param("userId") long userId, @Param("examId") long examId, @Param("exerciseId") long exerciseId,
             @Param("practice") boolean practice);
 
+    /**
+     * Resolves competing supervised attempts using the same latest participation as the practice submission write.
+     *
+     * @param userId     the student
+     * @param examId     the exam being conducted
+     * @param exerciseId the exercise being saved
+     * @return the attempts linked to the student's latest participation, or none before preparation
+     */
+    @Query("""
+            SELECT se.id
+            FROM StudentExam se
+                JOIN se.studentParticipations p
+            WHERE se.exam.id = :examId
+                AND se.user.id = :userId
+                AND p.id = (
+                    SELECT target.id
+                    FROM StudentParticipation target
+                    WHERE target.exercise.id = :exerciseId
+                        AND target.student.id = :userId
+                    ORDER BY target.initializationDate DESC, target.id DESC
+                    LIMIT 1
+                )
+            """)
+    Set<Long> findAttemptIdsForLatestParticipation(@Param("userId") long userId, @Param("examId") long examId, @Param("exerciseId") long exerciseId);
+
+    /**
+     * Finds students with multiple regular attempts, including unsubmitted attempts.
+     *
+     * @param examId the practice exam
+     * @param userId the student to check, or null for the whole exam
+     * @return students whose participations must be resolved by attempt instead of by student and exercise
+     */
+    @Query("""
+            SELECT se.user.id
+            FROM StudentExam se
+            WHERE se.exam.id = :examId
+                AND se.testRun IS NOT TRUE
+                AND se.user IS NOT NULL
+                AND (:userId IS NULL OR se.user.id = :userId)
+            GROUP BY se.user.id
+            HAVING COUNT(se.id) > 1
+            """)
+    Set<Long> findUserIdsWithRetakes(@Param("examId") long examId, @Param("userId") Long userId);
+
     @Query("""
             SELECT DISTINCT se
             FROM StudentExam se
