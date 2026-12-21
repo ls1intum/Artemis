@@ -255,6 +255,51 @@ class ExamRegistrationIntegrationTest extends AbstractSpringIntegrationLocalCILo
 
     @ParameterizedTest
     @ValueSource(booleans = { false, true })
+    @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
+    void supervisedAutosaveAllowsTheOpenAttemptContainingTheExercise(boolean firstSubmitted) {
+        var exam = examUtilService.addTextModelingProgrammingExercisesToExam(practiceExamWithSupervisedSession1, false, false);
+        var exercise = exam.getExerciseGroups().getFirst().getExercises().iterator().next();
+        var first = studentExamRepository.findByExamIdAndUserId(exam.getId(), student1.getId()).orElseThrow();
+        first.setSubmitted(firstSubmitted);
+        var open = ExamFactory.generateStudentExamForPracticeExam(exam);
+        open.setUser(student1);
+        open.setSubmitted(false);
+        open.addExercise(exercise);
+        var other = ExamFactory.generateStudentExamForPracticeExam(exam);
+        other.setUser(student1);
+        other.setSubmitted(false);
+        studentExamRepository.saveAll(List.of(first, open, other));
+
+        assertThat(examSubmissionService.findSubmissionGateForUser(student1, exam, exercise.getId())).hasValueSatisfying(gate -> {
+            assertThat(gate.studentExamId()).isEqualTo(open.getId());
+            assertThat(gate.isHandedIn()).isFalse();
+            assertThat(gate.containsRequestedExercise()).isTrue();
+        });
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void assessmentFinishesTheOnlySupervisedAttemptWhenTheParticipationLinkIsMissing() {
+        var exam = examUtilService.addTextModelingProgrammingExercisesToExam(practiceExamWithSupervisedSession1, false, false);
+        var exercise = (TextExercise) exam.getExerciseGroups().getFirst().getExercises().iterator().next();
+        var attempt = studentExamRepository.findByExamIdAndUserId(exam.getId(), student1.getId()).orElseThrow();
+        attempt.setSubmitted(true);
+        attempt.setExercises(List.of(exercise));
+        studentExamRepository.save(attempt);
+        // Preparation can stop after the participation and submission were saved, before linking them to the attempt.
+        var participation = ParticipationFactory.generateStudentParticipation(InitializationState.INITIALIZED, exercise, student1);
+        studentParticipationRepository.save(participation);
+        var answer = ParticipationFactory.generateTextSubmission("", Language.ENGLISH, false);
+        answer.setParticipation(participation);
+        textSubmissionRepository.save(answer);
+
+        var instructor = userUtilService.getUserByLogin(TEST_PREFIX + "instructor1");
+        assertThat(studentExamService.assessEmptySubmissionsOfStudentExams(exam, instructor, Set.of())).containsExactly(attempt);
+        assertThat(studentParticipationRepository.findByIdElseThrow(participation.getId()).getInitializationState()).isEqualTo(InitializationState.FINISHED);
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = { false, true })
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void practiceAssessmentKeepsRetakesOfTheSameExerciseSeparate(boolean submitted) {
         var practice = examUtilService.addTextModelingProgrammingExercisesToExam(practiceExam1, false, false);

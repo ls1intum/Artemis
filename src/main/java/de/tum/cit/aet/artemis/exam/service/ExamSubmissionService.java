@@ -131,11 +131,15 @@ public class ExamSubmissionService {
     public Optional<StudentExamSubmissionGateDTO> findSubmissionGateForUser(User user, Exam exam, long exerciseId) {
         boolean practice = exam.isTestOrPractice(ZonedDateTime.now());
         var submissionGates = studentExamRepository.findSubmissionGatesByUserIdAndExamId(user.getId(), exam.getId(), exerciseId, practice);
+        if (exam.getExamMode().isReal()) {
+            return submissionGates.stream().findFirst();
+        }
         if (practice) {
             return submissionGates.stream().filter(submissionGate -> !submissionGate.isHandedIn()).findFirst();
         }
-        // Real exams have one attempt. During a supervised session access selects the earliest attempt.
-        return submissionGates.isEmpty() ? Optional.empty() : Optional.of(submissionGates.getLast());
+        // Supervised attempts can also be opened directly by ID. Prefer the newest open attempt containing this exercise.
+        // Keep a nonmatching gate for the caller's access check if no such attempt exists.
+        return submissionGates.stream().filter(gate -> !gate.isHandedIn() && gate.containsRequestedExercise()).findFirst().or(() -> submissionGates.stream().findFirst());
     }
 
     /**
