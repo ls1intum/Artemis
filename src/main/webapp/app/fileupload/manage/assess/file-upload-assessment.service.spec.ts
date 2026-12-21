@@ -93,8 +93,8 @@ describe('FileUploadAssessmentService', () => {
                 service.saveAssessment(feedbacks, submissionId, assessmentNoteText, false).subscribe((resp) => resolve(resp));
             });
 
-            // submit=false is the server's default, which the generated client sends explicitly
-            const req = httpMock.expectOne({ url: `${feedbackUrl(submissionId)}?submit=false`, method: 'PUT' });
+            // the server reads a missing submit flag as false, and the client leaves it out then
+            const req = httpMock.expectOne({ url: feedbackUrl(submissionId), method: 'PUT' });
             expect(req.request.body).toEqual({
                 feedbacks: feedbacks.map(expectedFeedbackInput),
                 assessmentNote: assessmentNoteText,
@@ -133,7 +133,7 @@ describe('FileUploadAssessmentService', () => {
                 service.saveAssessment(feedbacks, submissionId, undefined).subscribe((resp) => resolve(resp));
             });
 
-            const req = httpMock.expectOne({ url: `${feedbackUrl(submissionId)}?submit=false`, method: 'PUT' });
+            const req = httpMock.expectOne({ url: feedbackUrl(submissionId), method: 'PUT' });
             expect(req.request.body).toEqual({
                 feedbacks: feedbacks.map(expectedFeedbackInput),
                 assessmentNote: undefined,

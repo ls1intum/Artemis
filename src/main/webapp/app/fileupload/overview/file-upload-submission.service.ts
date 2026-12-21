@@ -96,7 +96,7 @@ export class FileUploadSubmissionService {
      */
     getSubmissionWithoutAssessment(exerciseId: number, lock?: boolean, correctionRound = 0): Observable<FileUploadSubmission | undefined> {
         return this.fileUploadSubmissionApi
-            .getFileUploadSubmissionWithoutAssessment(exerciseId, lock, correctionRound)
+            .getFileUploadSubmissionWithoutAssessment(exerciseId, lock || undefined, sentCorrectionRound(correctionRound))
             .pipe(map((submission) => (submission ? this.convertFileSubmissionFromServer(submission) : undefined)));
     }
 

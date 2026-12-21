@@ -290,10 +290,10 @@ describe('FileUploadSubmissionService', () => {
                 service.getSubmissionWithoutAssessment(123).subscribe((resp) => resolve(resp));
             });
 
-            // correction round 0 is the server's default, which the generated client sends explicitly
+            // the server reads a missing correction round as 0, and the client leaves it out then
             const req = httpMock.expectOne({
                 method: 'GET',
-                url: '/api/fileupload/exercises/123/file-upload-submission-without-assessment?correction-round=0',
+                url: '/api/fileupload/exercises/123/file-upload-submission-without-assessment',
             });
 
             req.flush(createSubmissionDTO(5));
@@ -310,7 +310,7 @@ describe('FileUploadSubmissionService', () => {
 
             const req = httpMock.expectOne({
                 method: 'GET',
-                url: '/api/fileupload/exercises/123/file-upload-submission-without-assessment?correction-round=0',
+                url: '/api/fileupload/exercises/123/file-upload-submission-without-assessment',
             });
 
             // The server answers 200 with an empty body when no submission is left to assess
@@ -334,7 +334,11 @@ describe('FileUploadSubmissionService', () => {
             service.getSubmissionWithoutAssessment(123, false, 2).subscribe();
 
             const req = httpMock.expectOne((r) => {
-                return path(r.url) === '/api/fileupload/exercises/123/file-upload-submission-without-assessment' && searchParams(r.url).get('correction-round') === '2';
+                return (
+                    path(r.url) === '/api/fileupload/exercises/123/file-upload-submission-without-assessment' &&
+                    searchParams(r.url).get('correction-round') === '2' &&
+                    !searchParams(r.url).has('lock')
+                );
             });
 
             req.flush(createSubmissionDTO(5));

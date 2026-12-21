@@ -20,7 +20,7 @@ export class FileUploadAssessmentService {
 
     saveAssessment(feedbacks: Feedback[], submissionId: number, assessmentNote: string | undefined, submit = false): Observable<Result> {
         const body = { feedbacks: feedbacks.map((feedback) => this.toFeedbackInputDTO(feedback)), assessmentNote };
-        return this.fileUploadAssessmentApi.saveFileUploadAssessment(submissionId, body, submit).pipe(map((result) => this.convertResultFromServer(result)));
+        return this.fileUploadAssessmentApi.saveFileUploadAssessment(submissionId, body, submit || undefined).pipe(map((result) => this.convertResultFromServer(result)));
     }
 
     updateAssessmentAfterComplaint(feedbacks: Feedback[], complaintResponse: ComplaintResponse, submissionId: number, assessmentNote?: string): Observable<Result> {
