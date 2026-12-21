@@ -33,6 +33,7 @@ import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.dao.QueryTimeoutException;
 
 import tools.jackson.databind.json.JsonMapper;
 
@@ -173,6 +174,24 @@ class CourseStudentDataExportServiceCsvTest {
         CsvData csv = readCsv(outputDirectory.resolve("student-data/course-scores.csv"));
         assertThat(csv.headers()).contains(exportedTitle + " Points", exportedTitle + " Score");
         assertThat(csv.row("Ada Lovelace")).containsExactly("Ada Lovelace", "student", "", "", "50.0", "50.0", "50.0", "50.0", "100.0");
+    }
+
+    @Test
+    void shouldExportBothReportsWhenTheFirstScoreQueryTimesOut() throws IOException {
+        mockCourseScores("Exercise");
+        when(studentParticipationRepository.findGradeScoresForAllExercisesForCourse(COURSE_ID)).thenThrow(new QueryTimeoutException("Temporary timeout"))
+                .thenReturn(Set.of(new CourseGradeScoreDTO(2L, 1L, 7L, 50.0, true, null, ExerciseType.TEXT)));
+        var scale = gradingScale();
+        when(gradingScaleRepository.findByCourseId(COURSE_ID)).thenReturn(Optional.of(scale));
+        when(gradingScaleRepository.matchPercentageToGradeStep(50.0, scale)).thenCallRealMethod();
+
+        var files = exportCourseData();
+
+        assertThat(files).containsExactlyInAnyOrder(outputDirectory.resolve("student-data/course-scores.csv"),
+                outputDirectory.resolve("student-data/course-grade-distribution.csv"));
+        assertThat(readCsv(outputDirectory.resolve("student-data/course-scores.csv")).value("Ada Lovelace", "Exercise Points")).isEqualTo("50.0");
+        assertThat(readCsv(outputDirectory.resolve("student-data/course-grade-distribution.csv")).rows()).filteredOn(row -> row.getFirst().equals("GRADE"))
+                .extracting(row -> row.get(5)).containsExactly("1", "0");
     }
 
     private void mockCourseScores(String title) {

@@ -29,6 +29,8 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.context.annotation.Profile;
+import org.springframework.dao.TransientDataAccessException;
+import org.springframework.retry.support.RetryTemplate;
 import org.springframework.stereotype.Service;
 
 import tools.jackson.databind.json.JsonMapper;
@@ -91,6 +93,9 @@ public class CourseStudentDataExportService {
     private static final Pattern UNSAFE_TITLE_CHARACTER = Pattern.compile("[^a-zA-Z0-9-_]");
 
     private static final DateTimeFormatter DATE_FORMATTER = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
+
+    // Before the reports shared their input, the distribution had an independent chance to read scores after a transient failure.
+    private static final RetryTemplate SCORE_READ = RetryTemplate.builder().maxAttempts(2).retryOn(TransientDataAccessException.class).noBackoff().build();
 
     private final ParticipationRepository participationRepository;
 
@@ -489,26 +494,34 @@ public class CourseStudentDataExportService {
             Optional<GradingScale> gradingScale) {
     }
 
+    private Optional<CourseScoreData> loadCourseScoreData(long courseId) {
+        var gradeScores = studentParticipationRepository.findGradeScoresForAllExercisesForCourse(courseId);
+        if (gradeScores.isEmpty()) {
+            return Optional.empty();
+        }
+
+        var course = courseRepository.findByIdElseThrow(courseId);
+        var exercises = courseRepository.findScoreColumnsForExport(courseId).stream()
+                .sorted(Comparator.comparing((CourseScoreColumnDTO e) -> e.type().name()).thenComparing(CourseScoreColumnDTO::title)).toList();
+        Map<Long, Map<Long, Double>> scores = new HashMap<>();
+        Map<Long, Double> presentationScores = new HashMap<>();
+        for (var score : gradeScores) {
+            scores.computeIfAbsent(score.userId(), _ -> new HashMap<>()).put(score.exerciseId(), score.score());
+            if (score.presentationScore() != null && score.presentationScore() > 0) {
+                presentationScores.merge(score.userId(), 1.0, Double::sum);
+            }
+        }
+        return Optional.of(new CourseScoreData(course, exercises, scores, presentationScores, gradingScaleRepository.findByCourseId(courseId)));
+    }
+
     private void exportCourseScoresAndGrades(long courseId, Path outputDir, List<String> errors, List<Path> exportedFiles) {
         CourseScoreData data;
         try {
-            var gradeScores = studentParticipationRepository.findGradeScoresForAllExercisesForCourse(courseId);
-            if (gradeScores.isEmpty()) {
+            var scores = SCORE_READ.execute(_ -> loadCourseScoreData(courseId));
+            if (scores.isEmpty()) {
                 return;
             }
-
-            var course = courseRepository.findByIdElseThrow(courseId);
-            var exercises = courseRepository.findScoreColumnsForExport(courseId).stream()
-                    .sorted(Comparator.comparing((CourseScoreColumnDTO e) -> e.type().name()).thenComparing(CourseScoreColumnDTO::title)).toList();
-            Map<Long, Map<Long, Double>> scores = new HashMap<>();
-            Map<Long, Double> presentationScores = new HashMap<>();
-            for (var score : gradeScores) {
-                scores.computeIfAbsent(score.userId(), _ -> new HashMap<>()).put(score.exerciseId(), score.score());
-                if (score.presentationScore() != null && score.presentationScore() > 0) {
-                    presentationScores.merge(score.userId(), 1.0, Double::sum);
-                }
-            }
-            data = new CourseScoreData(course, exercises, scores, presentationScores, gradingScaleRepository.findByCourseId(courseId));
+            data = scores.get();
         }
         catch (Exception e) {
             String message = "Failed to export course scores for course " + courseId;
