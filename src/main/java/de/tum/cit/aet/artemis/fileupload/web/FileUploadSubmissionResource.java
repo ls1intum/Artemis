@@ -290,8 +290,8 @@ public class FileUploadSubmissionResource extends AbstractSubmissionResource {
      * @param exerciseId      of the exercise
      * @param correctionRound for which we want to find the submission
      * @param lockSubmission  specifies if the submission should be locked for assessor
-     * @return the ResponseEntity with status 200 (OK) and the {@link FileUploadSubmissionDTO} in body, or with status 200 (OK) and an empty body when no submission is
-     *         eligible for assessment
+     * @return the ResponseEntity with status 200 (OK) and the {@link FileUploadSubmissionDTO} in body; when no submission is eligible for assessment, status 200
+     *         (OK) with an empty body if {@code lock} is false, or status 404 (Not Found) if {@code lock} is true
      */
     @FeatureUsage(UserFeature.MANUAL_ASSESSMENT)
     @GetMapping("exercises/{exerciseId}/file-upload-submission-without-assessment")
