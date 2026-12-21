@@ -206,6 +206,8 @@ Artemis now allows only one regular attempt per student in a real exam. Practice
 
 Run this query before scheduling the upgrade and again after stopping all instances. The migration stops if the query returns any rows.
 Different attempts may contain different exercises or submissions, so the migration leaves them intact.
+On older schemas without `exam.exam_mode`, replace `e.exam_mode = 'REAL'` with `e.test_exam IS NOT TRUE` in this query.
+This matches how the earlier migration converts the old flag.
 
 ```sql
 SELECT se.exam_id, se.user_id, COUNT(*) AS attempts
@@ -220,6 +222,8 @@ HAVING COUNT(*) > 1;
 Leave all Artemis instances and other writers stopped. Take a restorable backup before changing any data.
 If startup already stopped with `Duplicate real student exams`, the check ran before this migration changed the schema.
 Earlier migrations may already have run.
+The recovery script requires `exam.exam_mode`. If you are upgrading from a schema without it, rehearse the upgrade
+on a restored copy and run the script after Liquibase reaches this check.
 
 From the source directory of the target release, use Node.js to generate a read-only report.
 Use your connection options and database name in the PostgreSQL or MySQL command below.
