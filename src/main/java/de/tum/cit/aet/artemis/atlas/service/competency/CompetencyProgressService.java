@@ -4,6 +4,7 @@ import static de.tum.cit.aet.artemis.core.config.Constants.MIN_SCORE_GREEN;
 import static de.tum.cit.aet.artemis.core.util.TimeUtil.toRelativeTime;
 
 import java.time.Instant;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -106,14 +107,7 @@ public class CompetencyProgressService {
     @Async
     public void updateProgressByLearningObjectAsync(LearningObject learningObject) {
         SecurityUtils.setAuthorizationObject(); // Stands in only if no caller context reached this thread; a real user's identity is kept.
-        Set<Long> competencyIds = courseCompetencyRepository.findAllIdsByLearningObject(learningObject);
-
-        for (long competencyId : competencyIds) {
-            Set<User> users = competencyProgressRepository.findAllByCompetencyId(competencyId).stream().map(CompetencyProgress::getUser).collect(Collectors.toSet());
-            log.debug("Updating competency progress for {} users.", users.size());
-
-            users.forEach(user -> updateCompetencyProgress(competencyId, user));
-        }
+        updateProgressByCompetencyIds(courseCompetencyRepository.findAllIdsByLearningObject(learningObject));
     }
 
     /**
@@ -138,9 +132,7 @@ public class CompetencyProgressService {
             log.debug("Competency was deleted before async progress update could run, skipping.");
             return;
         }
-        List<CompetencyProgress> existingProgress = competencyProgressRepository.findAllByCompetencyId(competencyId);
-        log.debug("Updating competency progress for {} users.", existingProgress.size());
-        existingProgress.stream().map(CompetencyProgress::getUser).forEach(user -> updateCompetencyProgress(competencyId, user));
+        updateProgressByCompetencyId(competencyId);
     }
 
     /**
@@ -183,18 +175,19 @@ public class CompetencyProgressService {
     }
 
     private void updateProgressByCompetencyIds(Set<Long> competencyIds) {
-        for (long competencyId : competencyIds) {
-            List<CompetencyProgress> existingProgress = competencyProgressRepository.findAllByCompetencyId(competencyId);
-            log.debug("Updating competency progress for {} users.", existingProgress.size());
-            existingProgress.stream().map(CompetencyProgress::getUser).forEach(user -> updateCompetencyProgress(competencyId, user));
-        }
+        competencyIds.forEach(this::updateProgressByCompetencyId);
+    }
+
+    private void updateProgressByCompetencyId(long competencyId) {
+        List<User> users = competencyProgressRepository.findUsersWithProgressByCompetencyId(competencyId);
+        log.debug("Updating competency progress for {} users.", users.size());
+        users.forEach(user -> updateCompetencyProgress(competencyId, user));
     }
 
     private void updateProgressByCompetencyIdsAndLearningObject(Set<Long> competencyIds, LearningObject learningObject) {
         LectureUnitRepositoryApi api = lectureUnitRepositoryApi.orElseThrow(() -> new LectureApiNotPresentException(LectureUnitRepositoryApi.class));
         for (long competencyId : competencyIds) {
-            Set<User> existingCompetencyUsers = competencyProgressRepository.findAllByCompetencyId(competencyId).stream().map(CompetencyProgress::getUser)
-                    .collect(Collectors.toSet());
+            Set<User> existingCompetencyUsers = new HashSet<>(competencyProgressRepository.findUsersWithProgressByCompetencyId(competencyId));
             Set<User> existingLearningObjectUsers = switch (learningObject) {
                 case Exercise exercise -> participantScoreService.getAllParticipatedUsersInExercise(exercise);
                 case LectureUnit lectureUnit -> api.findCompletedUsersForLectureUnit(lectureUnit);

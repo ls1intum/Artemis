@@ -287,6 +287,17 @@ public interface ProgrammingExerciseRepository extends DynamicSpecificationRepos
 
     List<ProgrammingExercise> findAllByProjectKey(String projectKey);
 
+    /**
+     * @param courseId the course whose staff tokens are being cleaned up
+     * @return IDs of programming exercises directly assigned to the course, excluding exam exercises
+     */
+    @Query("""
+            SELECT e.id
+            FROM ProgrammingExercise e
+            WHERE e.course.id = :courseId
+            """)
+    List<Long> findIdsByCourseId(@Param("courseId") long courseId);
+
     @EntityGraph(attributePaths = { "categories", "exerciseVariantGroup" })
     List<ProgrammingExercise> findAllWithCategoriesByCourseId(Long courseId);
 

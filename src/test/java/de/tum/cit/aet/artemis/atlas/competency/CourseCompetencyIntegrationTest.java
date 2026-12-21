@@ -63,6 +63,22 @@ class CourseCompetencyIntegrationTest extends AbstractCompetencyPrerequisiteInte
         super.setupTestScenario(TEST_PREFIX, OTHER_PREFIX, course -> competencyUtilService.createCompetency(course, "penguin"));
     }
 
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void findUsersWithProgress_readsOnlyTheSelectedCompetencyInOneQuery() {
+        var student1 = userUtilService.getUserByLogin(TEST_PREFIX + "student1");
+        var student2 = userUtilService.getUserByLogin(TEST_PREFIX + "student2");
+        competencyProgressUtilService.createCompetencyProgress(courseCompetency, student1, 0, 1);
+        competencyProgressUtilService.createCompetencyProgress(courseCompetency, student2, 80, 1);
+        var otherCompetency = competencyUtilService.createCompetency(course, "other");
+        competencyProgressUtilService.createCompetencyProgress(otherCompetency, student1, 50, 1);
+
+        var users = assertThatDb(() -> competencyProgressRepository.findUsersWithProgressByCompetencyId(courseCompetency.getId())).hasBeenCalledTimes(1);
+
+        assertThat(users).extracting(User::getLogin).containsExactlyInAnyOrder(student1.getLogin(), student2.getLogin());
+        assertThat(competencyProgressRepository.findUsersWithProgressByCompetencyId(otherCompetency.getId())).containsExactly(student1);
+    }
+
     private Result createExerciseParticipationSubmissionAndResult(Exercise exercise, StudentParticipation studentParticipation, double pointsOfExercise,
             double bonusPointsOfExercise, long scoreAwarded, boolean rated, Supplier<Submission> submissionConstructor, int numberOfSubmissions) {
         if (!exercise.getMaxPoints().equals(pointsOfExercise)) {

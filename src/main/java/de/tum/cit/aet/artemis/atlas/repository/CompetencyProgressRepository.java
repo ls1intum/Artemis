@@ -36,7 +36,18 @@ public interface CompetencyProgressRepository extends ArtemisJpaRepository<Compe
             """)
     void deleteAllByCompetencyId(@Param("competencyId") long competencyId);
 
-    List<CompetencyProgress> findAllByCompetencyId(long competencyId);
+    /**
+     * Select the users directly so recalculation does not load a progress entity and resolve its eager associations for every student.
+     *
+     * @param competencyId the competency whose existing progress is being recalculated
+     * @return the users with a progress row for this competency, including those with zero progress
+     */
+    @Query("""
+            SELECT cp.user
+            FROM CompetencyProgress cp
+            WHERE cp.competency.id = :competencyId
+            """)
+    List<User> findUsersWithProgressByCompetencyId(@Param("competencyId") long competencyId);
 
     @Query("""
             SELECT cp
