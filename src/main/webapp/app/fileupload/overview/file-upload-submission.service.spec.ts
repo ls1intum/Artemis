@@ -314,7 +314,7 @@ describe('FileUploadSubmissionService', () => {
             });
 
             // The server answers 200 with an empty body when no submission is left to assess
-            req.flush(null);
+            req.flush(null, { status: 200, statusText: 'OK' });
 
             const result = await resultPromise;
             expect(result).toBeUndefined();

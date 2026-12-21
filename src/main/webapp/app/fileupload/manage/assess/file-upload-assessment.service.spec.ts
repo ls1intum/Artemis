@@ -274,7 +274,7 @@ describe('FileUploadAssessmentService', () => {
 
             const req = httpMock.expectOne({ url: `/api/fileupload/file-upload-submissions/${submissionId}/cancel-assessment`, method: 'PUT' });
             expect(req.request.body).toBeNull();
-            req.flush(null);
+            req.flush(null, { status: 200, statusText: 'OK' });
 
             await resultPromise;
         });
@@ -284,7 +284,7 @@ describe('FileUploadAssessmentService', () => {
                 service.cancelAssessment(187, 42).subscribe({ complete: () => resolve() });
             });
 
-            httpMock.expectOne({ url: '/api/fileupload/file-upload-submissions/187/cancel-assessment?resultId=42', method: 'PUT' }).flush(null);
+            httpMock.expectOne({ url: '/api/fileupload/file-upload-submissions/187/cancel-assessment?resultId=42', method: 'PUT' }).flush(null, { status: 200, statusText: 'OK' });
 
             await resultPromise;
         });
@@ -302,7 +302,7 @@ describe('FileUploadAssessmentService', () => {
 
             httpMock
                 .expectOne({ url: `/api/fileupload/participations/${participationId}/file-upload-submissions/${submissionId}/results/${resultId}`, method: 'DELETE' })
-                .flush(null);
+                .flush(null, { status: 200, statusText: 'OK' });
 
             await resultPromise;
         });
