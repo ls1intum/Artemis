@@ -74,7 +74,7 @@ export function getExerciseProblemDetailSection(formattedProblemStatement: SafeH
         {
             title: hasCompetencies ? 'artemisApp.exercise.problemStatement' : undefined,
             type: DetailType.Markdown,
-            data: { innerHtml: formattedProblemStatement },
+            data: { innerHtml: formattedProblemStatement, isExerciseStatement: true },
         },
     ];
 

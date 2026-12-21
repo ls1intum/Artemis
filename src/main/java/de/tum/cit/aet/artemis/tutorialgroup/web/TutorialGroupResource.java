@@ -303,7 +303,7 @@ public class TutorialGroupResource {
         }
 
         if (configuration.getUseTutorialGroupChannels()) {
-            tutorialGroupChannelManagementService.createChannelForTutorialGroup(tutorialGroup);
+            tutorialGroupChannelManagementService.createChannelForTutorialGroup(tutorialGroup, configuration.getUsePublicTutorialGroupChannels());
         }
 
         if (!user.equals(teachingAssistant)) {
