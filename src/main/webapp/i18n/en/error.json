@@ -222,6 +222,9 @@
         "teamExercise": {
             "cannotStart": "Team exercise cannot be started without assigned team."
         },
+        "startedByTutor": "This exercise is part of a study. A tutor starts it for you once you have answered the questionnaire.",
+        "notAStudyExercise": "Only exercises of the Iris solution study can be started for students.",
+        "notAStudent": "This user is not a student of the course.",
         "assignmentRepositoryNotAllowed": "Assignment repositories are not supported for exam exercises. Please use the test run feature instead to try out the exercise.",
         "assessmentUpload": {
             "fileEmpty": "The uploaded file is empty",

@@ -19,6 +19,9 @@ import { MockAccountService } from 'test/helpers/mocks/service/mock-account.serv
 import { FeatureToggleService } from 'app/foundation/feature-toggle/feature-toggle.service';
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
 import { ActivatedRoute, Params } from '@angular/router';
+import { CourseManagementService } from 'app/course/manage/services/course-management.service';
+import { Course } from 'app/course/shared/entities/course.model';
+import { Exercise, ExerciseType } from 'app/exercise/shared/entities/exercise/exercise.model';
 
 describe('IrisSettingsUpdateComponent', () => {
     let component: IrisSettingsUpdateComponent;
@@ -45,6 +48,12 @@ describe('IrisSettingsUpdateComponent', () => {
         applicationRateLimitDefaults: { requests: 50, timeframeHours: 12 },
     };
 
+    const exerciseOfType = (id: number, type: ExerciseType) => ({ id, type, title: `Exercise ${id}` }) as Exercise;
+    const courseWithExercises = {
+        id: 1,
+        exercises: [exerciseOfType(1, ExerciseType.PROGRAMMING), exerciseOfType(2, ExerciseType.TEXT), exerciseOfType(3, ExerciseType.MODELING)],
+    } as Course;
+
     beforeEach(() => {
         TestBed.configureTestingModule({
             imports: [MockJhiTranslateDirective, IrisSettingsUpdateComponent, FaIconComponent, MockPipe(ArtemisTranslatePipe), MockComponent(IrisLogoComponent)],
@@ -62,6 +71,7 @@ describe('IrisSettingsUpdateComponent', () => {
                 { provide: TranslateService, useClass: MockTranslateService },
                 { provide: AccountService, useClass: MockAccountService },
                 { provide: ActivatedRoute, useValue: { params: routeParamsSubject.asObservable() } },
+                { provide: CourseManagementService, useValue: { findWithExercises: vi.fn().mockReturnValue(of(new HttpResponse({ body: courseWithExercises }))) } },
             ],
         }).compileComponents();
 
@@ -481,6 +491,25 @@ describe('IrisSettingsUpdateComponent', () => {
             const savedSettings = updateSpy.mock.calls[0][1] as IrisCourseSettingsDTO;
             expect(savedSettings.rateLimit).toEqual({ requests: 100, timeframeHours: 24 });
             expect(savedSettings.enabled).toBe(false);
+        });
+    });
+
+    describe('solution study', () => {
+        it('offers the programming and text exercises and toggles them without a change of order counting as one', async () => {
+            component.ngOnInit();
+            await fixture.whenStable();
+            expect(component.studyExerciseCandidates().map((exercise) => exercise.id)).toEqual([1, 2]);
+
+            component.updateSolutionStudyExercise(2, true);
+            component.updateSolutionStudyExercise(1, true);
+            expect(component.settings()?.solutionStudyExerciseIds).toEqual([2, 1]);
+            expect(component.isDirty()).toBe(true);
+
+            component.updateSolutionStudyExercise(2, false);
+            component.updateSolutionStudyExercise(1, false);
+            expect(component.settings()?.solutionStudyExerciseIds).toEqual([]);
+            // The server omits an empty list, so the cleared list equals the loaded settings.
+            expect(component.isDirty()).toBe(false);
         });
     });
 

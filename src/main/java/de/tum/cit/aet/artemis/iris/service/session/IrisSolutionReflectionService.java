@@ -18,9 +18,8 @@ import org.springframework.stereotype.Service;
 import de.tum.cit.aet.artemis.account.service.UserAiPreferenceService;
 import de.tum.cit.aet.artemis.assessment.domain.AssessmentType;
 import de.tum.cit.aet.artemis.assessment.domain.Result;
-import de.tum.cit.aet.artemis.core.service.feature.Feature;
-import de.tum.cit.aet.artemis.core.service.feature.FeatureToggleService;
 import de.tum.cit.aet.artemis.iris.config.IrisEnabled;
+import de.tum.cit.aet.artemis.iris.domain.message.IrisSolutionGroup;
 import de.tum.cit.aet.artemis.iris.exception.IrisRateLimitExceededException;
 import de.tum.cit.aet.artemis.iris.repository.IrisChatSessionRepository;
 import de.tum.cit.aet.artemis.iris.service.IrisRateLimitService;
@@ -42,8 +41,6 @@ public class IrisSolutionReflectionService {
 
     private static final Logger log = LoggerFactory.getLogger(IrisSolutionReflectionService.class);
 
-    private final FeatureToggleService featureToggleService;
-
     private final UserAiPreferenceService userAiPreferenceService;
 
     private final IrisChatSessionRepository irisChatSessionRepository;
@@ -54,10 +51,8 @@ public class IrisSolutionReflectionService {
 
     private final IrisChatPipelineExecutionService chatPipelineExecutionService;
 
-    public IrisSolutionReflectionService(FeatureToggleService featureToggleService, UserAiPreferenceService userAiPreferenceService,
-            IrisChatSessionRepository irisChatSessionRepository, IrisSettingsService irisSettingsService, IrisRateLimitService rateLimitService,
-            IrisChatPipelineExecutionService chatPipelineExecutionService) {
-        this.featureToggleService = featureToggleService;
+    public IrisSolutionReflectionService(UserAiPreferenceService userAiPreferenceService, IrisChatSessionRepository irisChatSessionRepository,
+            IrisSettingsService irisSettingsService, IrisRateLimitService rateLimitService, IrisChatPipelineExecutionService chatPipelineExecutionService) {
         this.userAiPreferenceService = userAiPreferenceService;
         this.irisChatSessionRepository = irisChatSessionRepository;
         this.irisSettingsService = irisSettingsService;
@@ -84,9 +79,6 @@ public class IrisSolutionReflectionService {
     }
 
     private void checkForAppliedSolution(Result result) {
-        if (!featureToggleService.isFeatureEnabled(Feature.IrisSolutionChoice) || !featureToggleService.isFeatureEnabled(Feature.IrisSolutionOfferGroup)) {
-            return;
-        }
         // Athena feedback copies or zeroes the score; only test results show what the push changed.
         if (result.getAssessmentType() != AssessmentType.AUTOMATIC || result.getScore() == null || !(result.getSubmission() instanceof ProgrammingSubmission submission)
                 || submission.isBuildFailed()) {
@@ -101,7 +93,7 @@ public class IrisSolutionReflectionService {
             return;
         }
         var settings = irisSettingsService.getSettingsForCourse(exercise.getCourseViaExerciseGroupOrCourseMemberElseThrow());
-        if (!settings.enabled()) {
+        if (!settings.enabled() || settings.solutionStudyGroup(exercise.getId(), user.getLogin()) != IrisSolutionGroup.OFFER) {
             return;
         }
         // The session that is about this exercise now; a delivered solution in a session that moved on is not followed up.

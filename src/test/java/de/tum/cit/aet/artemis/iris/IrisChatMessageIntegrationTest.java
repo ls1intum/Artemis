@@ -55,8 +55,6 @@ import tools.jackson.databind.node.ObjectNode;
 
 import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.core.config.Constants;
-import de.tum.cit.aet.artemis.core.service.feature.Feature;
-import de.tum.cit.aet.artemis.core.service.feature.FeatureToggleService;
 import de.tum.cit.aet.artemis.core.util.JsonObjectMapper;
 import de.tum.cit.aet.artemis.exercise.domain.ExerciseMode;
 import de.tum.cit.aet.artemis.exercise.domain.Team;
@@ -77,6 +75,7 @@ import de.tum.cit.aet.artemis.iris.domain.message.IrisSolutionResponseVia;
 import de.tum.cit.aet.artemis.iris.domain.message.IrisTextMessageContent;
 import de.tum.cit.aet.artemis.iris.domain.session.IrisChatMode;
 import de.tum.cit.aet.artemis.iris.domain.session.IrisChatSession;
+import de.tum.cit.aet.artemis.iris.domain.settings.IrisCourseSettings;
 import de.tum.cit.aet.artemis.iris.dto.IrisChatWebsocketDTO;
 import de.tum.cit.aet.artemis.iris.dto.IrisCombinedViewContextDTO;
 import de.tum.cit.aet.artemis.iris.dto.IrisMcqResponseDTO;
@@ -163,9 +162,6 @@ class IrisChatMessageIntegrationTest extends AbstractIrisChatSessionTest {
     @Autowired
     private PyrisJobService pyrisJobService;
 
-    @Autowired
-    private FeatureToggleService featureToggleService;
-
     private AtomicBoolean pipelineDone;
 
     @Override
@@ -176,6 +172,9 @@ class IrisChatMessageIntegrationTest extends AbstractIrisChatSessionTest {
     @BeforeEach
     void initMessageTestState() {
         pipelineDone = new AtomicBoolean(false);
+        // The login of student1 puts them in the offer group, the one of student2 in the control group.
+        addToSolutionStudy(programmingExercise);
+        addToSolutionStudy(textExercise);
     }
 
     @ParameterizedTest
@@ -301,32 +300,40 @@ class IrisChatMessageIntegrationTest extends AbstractIrisChatSessionTest {
         assertThat(irisSessionRepository.appendSolutionReflection(session.getId(), duplicate, reflection)).isNull();
     }
 
-    /** Outside the offer group of an enabled workflow, a reply is an ordinary message: with the workflow off, and in the control group. */
+    /** Outside the offer group of a study exercise, a reply is an ordinary message: in an exercise outside the study, and for a student of the control group. */
     @ParameterizedTest
-    @CsvSource({ "IrisSolutionChoice, ", "IrisSolutionOfferGroup, CONTROL" })
-    @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
-    void solutionReply_isAnOrdinaryMessageOutsideTheOfferGroup(Feature disabled, IrisSolutionGroup group) throws Exception {
-        var session = createSessionForUser(IrisChatMode.PROGRAMMING_EXERCISE_CHAT, "student1");
-        var savedOffer = saveOffer(session, IrisChatMode.PROGRAMMING_EXERCISE_CHAT, session.getEntityId(), SOLUTION_CHOICES);
+    @CsvSource({ "false, student1, ", "true, student2, CONTROL" })
+    void solutionReply_isAnOrdinaryMessageOutsideTheOfferGroup(boolean studyExercise, String student, IrisSolutionGroup group) throws Exception {
+        if (!studyExercise) {
+            var current = irisSettingsService.getSettingsForCourse(course);
+            irisSettingsService.updateCourseSettings(course.getId(), new IrisCourseSettings(current.enabled(), current.customInstructions(), current.variant(),
+                    current.supportLevel(), current.rateLimit(), current.proactiveStruggleEnabled(), current.legacyBuildTriggersEnabled(), Set.of()), true);
+        }
+        userUtilService.changeUser(TEST_PREFIX + student);
+        var session = createSessionForUser(IrisChatMode.PROGRAMMING_EXERCISE_CHAT, student);
+        saveOffer(session, IrisChatMode.PROGRAMMING_EXERCISE_CHAT, session.getEntityId(), SOLUTION_CHOICES);
         mockChatResponse(dto -> {
             assertThat(dto.answeredOffer()).isNull();
             assertThat(dto.solutionChoice()).isNull();
+            assertThat(dto.solutionChoiceEnabled()).isEqualTo(studyExercise);
             assertThat(dto.solutionArm()).isEqualTo(group);
             pipelineDone.set(true);
         });
-        boolean previouslyEnabled = featureToggleService.isFeatureEnabled(disabled);
-        featureToggleService.disableFeature(disabled);
-        try {
-            request.postWithoutResponseBody(messagesUrl(session), textRequest("yes please"), HttpStatus.CREATED);
-            await().until(pipelineDone::get);
-        }
-        finally {
-            if (previouslyEnabled) {
-                featureToggleService.enableFeature(disabled);
-            }
-        }
+        request.postWithoutResponseBody(messagesUrl(session), textRequest("yes please"), HttpStatus.CREATED);
+        await().until(pipelineDone::get);
         var userMessage = irisMessageRepository.findAllBySessionIdOrderBySentAtAscIdAsc(session.getId()).getLast();
         assertThat(userMessage.getContent()).singleElement().isInstanceOf(IrisTextMessageContent.class);
+    }
+
+    /** A click is refused outside the offer group, even on an offer stored earlier. */
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "student2", roles = "USER")
+    void solutionChoice_isRefusedInTheControlGroup() throws Exception {
+        var session = createSessionForUser(IrisChatMode.PROGRAMMING_EXERCISE_CHAT, "student2");
+        var savedOffer = saveOffer(session, IrisChatMode.PROGRAMMING_EXERCISE_CHAT, session.getEntityId(), SOLUTION_CHOICES);
+        request.postWithoutResponseBody(messagesUrl(session) + "/" + savedOffer.getId() + "/solution-choice",
+                new IrisSolutionChoiceRequestDTO(IrisSolutionChoice.SHOW_SOLUTION, null), HttpStatus.BAD_REQUEST);
+        assertThat(IrisSolutionOfferDTO.in(irisMessageRepository.findByIdElseThrow(savedOffer.getId())).orElseThrow().response()).isNull();
     }
 
     /** An offer of another session, an offer bound to another exercise, a choice the offer does not make, and an offer the student wrote past. */

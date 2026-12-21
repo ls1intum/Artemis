@@ -84,6 +84,15 @@ export class CourseExerciseService {
     }
 
     /**
+     * Starts an exercise of the Iris solution study for a student, which students cannot start themselves.
+     * @param exerciseId the exercise of the study
+     * @param studentLogin the student to start it for
+     */
+    startExerciseForStudent(exerciseId: number, studentLogin: string): Observable<void> {
+        return this.http.post<unknown>(`api/exercise/exercises/${exerciseId}/students/${encodeURIComponent(studentLogin)}/participations`, {}).pipe(map(() => undefined));
+    }
+
+    /**
      * starts the exercise with the identifier exerciseId
      * @param exerciseId - the unique identifier of the exercise
      * @param exercise - the complete exercise already loaded by the caller

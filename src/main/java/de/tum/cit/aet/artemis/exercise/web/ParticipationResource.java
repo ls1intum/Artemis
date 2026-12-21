@@ -37,6 +37,7 @@ import de.tum.cit.aet.artemis.core.security.allowedTools.AllowedTools;
 import de.tum.cit.aet.artemis.core.security.allowedTools.ToolTokenType;
 import de.tum.cit.aet.artemis.core.security.annotations.EnforceAtLeastStudent;
 import de.tum.cit.aet.artemis.core.security.annotations.enforceRoleInExercise.EnforceAtLeastStudentInExercise;
+import de.tum.cit.aet.artemis.core.security.annotations.enforceRoleInExercise.EnforceAtLeastTutorInExercise;
 import de.tum.cit.aet.artemis.core.service.AuthorizationCheckService;
 import de.tum.cit.aet.artemis.core.service.ModuleFeatureService;
 import de.tum.cit.aet.artemis.core.service.feature.Feature;
@@ -61,6 +62,7 @@ import de.tum.cit.aet.artemis.exercise.service.FeedbackRequestService;
 import de.tum.cit.aet.artemis.exercise.service.ParticipationAuthorizationService;
 import de.tum.cit.aet.artemis.exercise.service.ParticipationService;
 import de.tum.cit.aet.artemis.fileupload.domain.FileUploadExercise;
+import de.tum.cit.aet.artemis.iris.api.IrisSettingsApi;
 import de.tum.cit.aet.artemis.modeling.domain.ModelingExercise;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
 import de.tum.cit.aet.artemis.programming.exception.VersionControlException;
@@ -113,13 +115,16 @@ public class ParticipationResource {
 
     private final FeedbackRequestService feedbackRequestService;
 
+    private final Optional<IrisSettingsApi> irisSettingsApi;
+
     public ParticipationResource(ParticipationService participationService, ExerciseRepository exerciseRepository, ProgrammingExerciseRepository programmingExerciseRepository,
             AuthorizationCheckService authCheckService, UserRepository userRepository, StudentParticipationRepository studentParticipationRepository,
             FeatureToggleService featureToggleService, ProgrammingExerciseStudentParticipationRepository programmingExerciseStudentParticipationRepository,
             SubmissionRepository submissionRepository, ExerciseDateService exerciseDateService, ParticipationAuthorizationService participationAuthorizationService,
             Optional<ExamSubmissionApi> examSubmissionApi, ModuleFeatureService moduleFeatureService, FeedbackRequestService feedbackRequestService,
-            CourseAthenaConfigRepository courseAthenaConfigRepository) {
+            CourseAthenaConfigRepository courseAthenaConfigRepository, Optional<IrisSettingsApi> irisSettingsApi) {
         this.courseAthenaConfigRepository = courseAthenaConfigRepository;
+        this.irisSettingsApi = irisSettingsApi;
         this.participationService = participationService;
         this.exerciseRepository = exerciseRepository;
         this.programmingExerciseRepository = programmingExerciseRepository;
@@ -156,6 +161,41 @@ public class ParticipationResource {
             throw new AccessForbiddenAlertException("Assignment repositories are not allowed for exam exercises. Please use the Test Run feature instead.", ENTITY_NAME,
                     "assignmentRepositoryNotAllowed");
         }
+        if (isSolutionStudyExercise(exercise) && authCheckService.isOnlyStudentInCourse(exercise.getCourseViaExerciseGroupOrCourseMemberElseThrow(), user)) {
+            throw new AccessForbiddenAlertException("A tutor starts this exercise for you.", ENTITY_NAME, "startedByTutor");
+        }
+        return startParticipationFor(exercise, user);
+    }
+
+    /**
+     * POST /exercises/:exerciseId/students/:studentLogin/participations : start an exercise of the Iris solution study for a student. In the study, students
+     * answer a questionnaire before they work on the exercise, so a tutor starts it for each of them; the participation's start then marks the beginning.
+     *
+     * @param exerciseId   the exercise of the study
+     * @param studentLogin the student to start it for
+     * @return the ResponseEntity with status 201 (Created) and the participation within the body
+     * @throws URISyntaxException If the URI for the created participation could not be created
+     */
+    @PostMapping("exercises/{exerciseId}/students/{studentLogin}/participations")
+    @EnforceAtLeastTutorInExercise
+    public ResponseEntity<StudentParticipationDTO> startParticipationForStudent(@PathVariable long exerciseId, @PathVariable String studentLogin) throws URISyntaxException {
+        log.debug("REST request to start exercise {} for student {}", exerciseId, studentLogin);
+        Exercise exercise = exerciseRepository.findByIdElseThrow(exerciseId);
+        if (exercise.isExamExercise() || !isSolutionStudyExercise(exercise)) {
+            throw new BadRequestAlertException("Only exercises of the Iris solution study are started for students.", ENTITY_NAME, "notAStudyExercise");
+        }
+        User student = userRepository.getUserWithAuthorities(studentLogin);
+        if (!authCheckService.isOnlyStudentInCourse(exercise.getCourseViaExerciseGroupOrCourseMemberElseThrow(), student)) {
+            throw new BadRequestAlertException("The user is not a student of this course.", ENTITY_NAME, "notAStudent");
+        }
+        return startParticipationFor(exercise, student);
+    }
+
+    private boolean isSolutionStudyExercise(Exercise exercise) {
+        return irisSettingsApi.map(api -> api.isSolutionStudyExercise(exercise.getCourseViaExerciseGroupOrCourseMemberElseThrow().getId(), exercise.getId())).orElse(false);
+    }
+
+    private ResponseEntity<StudentParticipationDTO> startParticipationFor(Exercise exercise, User user) throws URISyntaxException {
         checkIfParticipationCanBeStartedElseThrow(exercise, user);
 
         // for a team-based exercise this is the team the user belongs to, otherwise the user
@@ -172,12 +212,12 @@ public class ParticipationResource {
                 throw new InternalServerErrorException("Failed to start exercise because repository contains files that are too large. Please contact your instructor.");
             }
             else if (e instanceof VersionControlException) {
-                log.error("Failed to start exercise participation for exercise {} and user {}", exerciseId, user.getLogin(), e);
+                log.error("Failed to start exercise participation for exercise {} and user {}", exercise.getId(), user.getLogin(), e);
                 throw new InternalServerErrorException(
                         "Failed to start exercise participation because the exercise repositories are not accessible. Please try again later or contact your instructor.");
             }
             else {
-                log.error("Failed to start exercise participation for exercise {} and user {}", exerciseId, user.getLogin(), e);
+                log.error("Failed to start exercise participation for exercise {} and user {}", exercise.getId(), user.getLogin(), e);
                 throw new InternalServerErrorException("Failed to start exercise participation.");
             }
         }

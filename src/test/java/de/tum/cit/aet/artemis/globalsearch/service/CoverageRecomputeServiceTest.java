@@ -119,7 +119,7 @@ class CoverageRecomputeServiceTest extends AbstractProgrammingIntegrationLocalCI
     private void disableIrisForCourse(long courseId) {
         IrisCourseSettingsEntity settings = new IrisCourseSettingsEntity();
         settings.setCourseId(courseId);
-        settings.setSettings(new IrisCourseSettings(false, null, IrisPipelineVariant.DEFAULT, IrisSupportLevel.MODERATE, null, null, null));
+        settings.setSettings(new IrisCourseSettings(false, null, IrisPipelineVariant.DEFAULT, IrisSupportLevel.MODERATE, null, null, null, null));
         irisCourseSettingsRepository.save(settings);
     }
 

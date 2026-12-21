@@ -1,6 +1,11 @@
 {
     "artemisApp": {
         "iris": {
+            "solutionStudyStart": {
+                "login": "Login der Studierenden",
+                "start": "Für Studierende starten",
+                "success": "Die Aufgabe wurde für {{ login }} gestartet."
+            },
             "solutionChoice": {
                 "tryMyself": "Selbst mit Hilfe probieren",
                 "showSolution": "Vollständige Lösung zeigen",
@@ -45,6 +50,9 @@
                 "adminOnly": "Nur Administratoren können diese Einstellungen sehen und ändern.",
                 "variant": "Pipeline-Variante",
                 "variantHelp": "Wähle die KI-Pipeline-Variante für diesen Kurs.",
+                "solutionStudy": "Lösungsstudie",
+                "solutionStudyHelp": "In den ausgewählten Aufgaben ist Iris Teil der Lösungsstudie: Jede:r Studierende kommt in die Angebotsgruppe, in der Iris die vollständige Lösung anbieten kann, oder in die Kontrollgruppe, in der Iris ablehnt. Studierende können diese Aufgaben nicht selbst starten; ein Tutor startet sie für jede:n auf der Seite der Teilnahmen.",
+                "solutionStudyNoExercises": "Dieser Kurs hat keine Programmier- oder Textaufgaben.",
                 "proactiveHelp": "Proaktive Hilfe",
                 "proactiveStruggle": "Proaktive Schwierigkeitserkennung",
                 "proactiveStruggleHelp": "Wenn aktiviert, erkennt Iris in diesem Kurs von sich aus, wenn Studierende nicht weiterkommen, und bietet einen Hinweis an. Standardmäßig aus.",

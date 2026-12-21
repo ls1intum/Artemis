@@ -44,6 +44,8 @@ import { TumAetUiTagComponent } from '@tumaet/ui-angular/tag';
 import { TumAetUiToggleSwitchComponent } from '@tumaet/ui-angular/toggle-switch';
 import { IrisLogoComponent } from 'app/iris/overview/iris-logo/iris-logo.component';
 import { cloneWith, deepClone } from 'app/foundation/util/deep-clone.util';
+import { CourseManagementService } from 'app/course/manage/services/course-management.service';
+import { Exercise, ExerciseType } from 'app/exercise/shared/entities/exercise/exercise.model';
 
 interface SaveSettingsOptions {
     keepPersistedRateLimit?: boolean;
@@ -89,6 +91,7 @@ export class IrisSettingsUpdateComponent implements OnInit, ComponentCanDeactiva
     private accountService = inject(AccountService);
     private featureToggleService = inject(FeatureToggleService);
     private translateService = inject(TranslateService);
+    private courseManagementService = inject(CourseManagementService);
 
     public courseId?: number;
 
@@ -271,7 +274,34 @@ export class IrisSettingsUpdateComponent implements OnInit, ComponentCanDeactiva
         this.route.params.pipe(takeUntilDestroyed(this.destroyRef)).subscribe((params) => {
             this.courseId = Number(params['courseId']);
             this.loadSettings();
+            this.loadStudyExerciseCandidates();
         });
+    }
+
+    /** The exercises Iris chats about, which are the ones that can be part of the solution study. */
+    readonly studyExerciseCandidates = signal<Exercise[]>([]);
+
+    private loadStudyExerciseCandidates(): void {
+        this.courseManagementService
+            .findWithExercises(this.courseId!)
+            .pipe(takeUntilDestroyed(this.destroyRef))
+            .subscribe((response) => {
+                const exercises = response.body?.exercises ?? [];
+                this.studyExerciseCandidates.set(exercises.filter((exercise) => exercise.type === ExerciseType.PROGRAMMING || exercise.type === ExerciseType.TEXT));
+            });
+    }
+
+    protected isSolutionStudyExercise(exerciseId: number): boolean {
+        return !!this.settings()?.solutionStudyExerciseIds?.includes(exerciseId);
+    }
+
+    /** Adds the exercise to the solution study or removes it (saved via the Save button). */
+    updateSolutionStudyExercise(exerciseId: number, included: boolean): void {
+        const currentSettings = this.settings();
+        if (currentSettings) {
+            const others = (currentSettings.solutionStudyExerciseIds ?? []).filter((id) => id !== exerciseId);
+            this.settings.set(cloneWith(currentSettings, { solutionStudyExerciseIds: included ? [...others, exerciseId] : others }));
+        }
     }
 
     /**
@@ -311,6 +341,8 @@ export class IrisSettingsUpdateComponent implements OnInit, ComponentCanDeactiva
             // A never-opted-in course loads the flag as `false` (or absent, on a row predating the field). Coerce to
             // a boolean so an unchanged off-course is not falsely flagged dirty against an explicit `false`.
             proactiveStruggleEnabled: !!settings.proactiveStruggleEnabled,
+            // The server omits an empty list, and the order of the toggles must not count as a change.
+            solutionStudyExerciseIds: [...(settings.solutionStudyExerciseIds ?? [])].sort((a, b) => a - b),
         });
     }
 

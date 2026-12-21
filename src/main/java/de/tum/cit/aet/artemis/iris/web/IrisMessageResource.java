@@ -36,8 +36,6 @@ import de.tum.cit.aet.artemis.core.security.allowedTools.AllowedTools;
 import de.tum.cit.aet.artemis.core.security.allowedTools.ToolTokenType;
 import de.tum.cit.aet.artemis.core.security.annotations.EnforceAtLeastStudent;
 import de.tum.cit.aet.artemis.core.security.annotations.ManualConfig;
-import de.tum.cit.aet.artemis.core.service.feature.Feature;
-import de.tum.cit.aet.artemis.core.service.feature.FeatureToggleService;
 import de.tum.cit.aet.artemis.core.service.featureusage.FeatureUsage;
 import de.tum.cit.aet.artemis.core.service.featureusage.UsageInteraction;
 import de.tum.cit.aet.artemis.core.service.featureusage.UserFeature;
@@ -50,6 +48,7 @@ import de.tum.cit.aet.artemis.iris.domain.message.IrisMessageOrigin;
 import de.tum.cit.aet.artemis.iris.domain.message.IrisMessageSender;
 import de.tum.cit.aet.artemis.iris.domain.message.IrisProactiveOutcome;
 import de.tum.cit.aet.artemis.iris.domain.message.IrisSolutionChoice;
+import de.tum.cit.aet.artemis.iris.domain.message.IrisSolutionGroup;
 import de.tum.cit.aet.artemis.iris.domain.message.IrisSolutionOutcome;
 import de.tum.cit.aet.artemis.iris.domain.message.IrisSolutionResponseVia;
 import de.tum.cit.aet.artemis.iris.domain.session.IrisChatSession;
@@ -73,6 +72,8 @@ import de.tum.cit.aet.artemis.iris.service.IrisMessageService;
 import de.tum.cit.aet.artemis.iris.service.IrisSessionService;
 import de.tum.cit.aet.artemis.iris.service.session.IrisChatSessionService;
 import de.tum.cit.aet.artemis.iris.service.session.IrisProactiveEpisodeService;
+import de.tum.cit.aet.artemis.iris.service.session.IrisSolutionWorkflow;
+import de.tum.cit.aet.artemis.iris.service.settings.IrisSettingsService;
 
 /**
  * REST controller for managing {@link IrisMessage}.
@@ -100,11 +101,11 @@ public class IrisMessageResource {
 
     private final IrisProactiveEpisodeService irisProactiveEpisodeService;
 
-    private final FeatureToggleService featureToggleService;
+    private final IrisSettingsService irisSettingsService;
 
     public IrisMessageResource(IrisSessionRepository irisSessionRepository, IrisSessionService irisSessionService, IrisChatSessionService irisChatSessionService,
             IrisMessageService irisMessageService, IrisMessageRepository irisMessageRepository, UserRepository userRepository,
-            IrisProactiveEpisodeService irisProactiveEpisodeService, FeatureToggleService featureToggleService) {
+            IrisProactiveEpisodeService irisProactiveEpisodeService, IrisSettingsService irisSettingsService) {
         this.irisSessionRepository = irisSessionRepository;
         this.irisSessionService = irisSessionService;
         this.irisChatSessionService = irisChatSessionService;
@@ -112,7 +113,7 @@ public class IrisMessageResource {
         this.irisMessageRepository = irisMessageRepository;
         this.userRepository = userRepository;
         this.irisProactiveEpisodeService = irisProactiveEpisodeService;
-        this.featureToggleService = featureToggleService;
+        this.irisSettingsService = irisSettingsService;
     }
 
     /**
@@ -223,8 +224,8 @@ public class IrisMessageResource {
         irisSessionService.checkIsIrisActivated(session);
         var user = userRepository.getUser();
         irisSessionService.checkHasAccessToIrisSession(session, user);
-        if (!(session instanceof IrisChatSession chat) || !featureToggleService.isFeatureEnabled(Feature.IrisSolutionChoice)
-                || !featureToggleService.isFeatureEnabled(Feature.IrisSolutionOfferGroup)) {
+        if (!(session instanceof IrisChatSession chat)
+                || IrisSolutionWorkflow.studyGroup(irisSettingsService.getSettingsForCourse(chat.getCourseId()), chat, user.getLogin()) != IrisSolutionGroup.OFFER) {
             throw new BadRequestException("Solution offers are disabled");
         }
         var choice = request.choice();

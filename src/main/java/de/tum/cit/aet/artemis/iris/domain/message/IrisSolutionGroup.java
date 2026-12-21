@@ -1,6 +1,6 @@
 package de.tum.cit.aet.artemis.iris.domain.message;
 
-/** The group of the solution study a run belongs to, set by the feature toggles while the solution workflow is enabled. */
+/** The group of the solution study a student is in for a study exercise, see {@code IrisCourseSettings#solutionStudyGroup}. */
 public enum IrisSolutionGroup {
     /** Iris gives its reasoning for a solution request and lets the student choose the complete solution. */
     OFFER,

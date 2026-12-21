@@ -276,6 +276,8 @@ class PyrisEventSystemIntegrationTest extends AbstractIrisIntegrationTest {
     @CsvSource({ "true, 80, true", "true, 40, true", "false, 80, false" })
     @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
     void testSolutionAppliedCheckRunsAfterADeliveredSolution(boolean solutionDelivered, int newScore, boolean checked) {
+        // The login of student1 puts them in the offer group of the study.
+        addToSolutionStudy(exercise);
         IrisChatSession irisSession = irisChatSessionUtilService.createAndSaveProgrammingExerciseChatSessionForUser(exercise,
                 userUtilService.getUserByLogin(TEST_PREFIX + "student1"));
         var offer = new IrisMessage();

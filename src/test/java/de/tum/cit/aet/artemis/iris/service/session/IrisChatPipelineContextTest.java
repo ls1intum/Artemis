@@ -30,9 +30,8 @@ import org.mockito.ArgumentCaptor;
 import tools.jackson.databind.json.JsonMapper;
 
 import de.tum.cit.aet.artemis.account.domain.User;
+import de.tum.cit.aet.artemis.account.repository.UserRepository;
 import de.tum.cit.aet.artemis.core.service.AuthorizationCheckService;
-import de.tum.cit.aet.artemis.core.service.feature.Feature;
-import de.tum.cit.aet.artemis.core.service.feature.FeatureToggleService;
 import de.tum.cit.aet.artemis.core.test_repository.CourseTestRepository;
 import de.tum.cit.aet.artemis.course.domain.Course;
 import de.tum.cit.aet.artemis.exercise.repository.ExerciseTestRepository;
@@ -48,6 +47,8 @@ import de.tum.cit.aet.artemis.iris.domain.session.IrisChatMode;
 import de.tum.cit.aet.artemis.iris.domain.session.IrisChatSession;
 import de.tum.cit.aet.artemis.iris.domain.session.IrisTutorSuggestionSession;
 import de.tum.cit.aet.artemis.iris.domain.settings.IrisCourseSettings;
+import de.tum.cit.aet.artemis.iris.domain.settings.IrisPipelineVariant;
+import de.tum.cit.aet.artemis.iris.domain.settings.IrisSupportLevel;
 import de.tum.cit.aet.artemis.iris.dto.IrisCombinedViewContextDTO;
 import de.tum.cit.aet.artemis.iris.dto.IrisMessageContextDTO;
 import de.tum.cit.aet.artemis.iris.dto.IrisSlidesContextDTO;
@@ -74,6 +75,11 @@ import de.tum.cit.aet.artemis.text.domain.TextExercise;
 
 class IrisChatPipelineContextTest {
 
+    /** A login whose student the hash puts in the offer group, see {@link IrisCourseSettings#solutionStudyGroup}. */
+    private static final String OFFER_GROUP_LOGIN = "alice";
+
+    private static final String CONTROL_GROUP_LOGIN = "student3";
+
     private IrisSessionRepository sessions;
 
     private CourseTestRepository courses;
@@ -90,7 +96,8 @@ class IrisChatPipelineContextTest {
 
     private AuthorizationCheckService authCheck;
 
-    private FeatureToggleService features;
+    /** The course settings of every run; the programming (20) and text (30) exercises are part of the study. */
+    private IrisCourseSettings settings;
 
     private IrisChatPipelineExecutionService service;
 
@@ -120,16 +127,17 @@ class IrisChatPipelineContextTest {
             return message;
         });
         when(pipelines.executeChatPipeline(any(), any(), any(), any(), any(), any(), any())).thenReturn(true);
-        features = mock(FeatureToggleService.class);
-        when(features.isFeatureEnabled(Feature.IrisSolutionChoice)).thenReturn(true);
-        when(features.isFeatureEnabled(Feature.IrisSolutionOfferGroup)).thenReturn(true);
+        settings = new IrisCourseSettings(true, null, IrisPipelineVariant.DEFAULT, IrisSupportLevel.MODERATE, null, null, null, Set.of(20L, 30L));
+        var users = mock(UserRepository.class);
         service = new IrisChatPipelineExecutionService(sessions, courses, exercises, programmingExercises, mock(ProgrammingExerciseStudentParticipationRepository.class),
                 mock(ProgrammingSubmissionRepository.class), mock(StudentParticipationRepository.class), Optional.of(texts), Optional.of(lectures), null, dtoService, pipelines,
-                authCheck, features);
+                authCheck, users);
         course = new Course();
         course.setId(1L);
         user = new User();
         user.setId(2L);
+        user.setLogin(OFFER_GROUP_LOGIN);
+        when(users.findByIdElseThrow(2L)).thenReturn(user);
         var lecture = new Lecture();
         lecture.setId(3L);
         lecture.setCourse(course);
@@ -161,7 +169,7 @@ class IrisChatPipelineContextTest {
         List<IrisMessageContextDTO> context = List.of(slides, videoContext, onlySlides, onlyVideo, both, new IrisVideoContextDTO(99L, 0.0), new IrisSlidesContextDTO(99L, 1),
                 new IrisCombinedViewContextDTO(null, null), new IrisCombinedViewContextDTO(slides, videoContext),
                 new IrisCombinedViewContextDTO(new IrisSlidesContextDTO(99L, 1), null), new IrisCombinedViewContextDTO(null, new IrisVideoContextDTO(99L, 0.0)));
-        service.execute(session, Optional.empty(), Optional.of(IrisCourseSettings.defaultSettings()), Optional.empty(), Map.of(), context, "tab", null, null);
+        service.execute(session, Optional.empty(), Optional.of(settings), Optional.empty(), Map.of(), context, "tab", null, null);
         var builder = ArgumentCaptor.forClass(PyrisPipelineService.ChatPipelineDTOBuilder.class);
         verify(pipelines).executeChatPipeline(any(), any(), any(), any(), any(), any(), builder.capture());
         var dto = builder.getValue().apply(new PyrisPipelineExecutionDTO(null), user, null);
@@ -227,7 +235,7 @@ class IrisChatPipelineContextTest {
         when(dtoService.toPyrisProgrammingExerciseMetadataDTO(exercise))
                 .thenReturn(new PyrisProgrammingExerciseDTO(20L, "title", null, Map.of(), Map.of(), Map.of(), "", null, null));
 
-        service.execute(programmingSession, Optional.empty(), Optional.of(IrisCourseSettings.defaultSettings()), Optional.empty(), Map.of(), List.of(), "tab", null, null);
+        service.execute(programmingSession, Optional.empty(), Optional.of(settings), Optional.empty(), Map.of(), List.of(), "tab", null, null);
         var builder = ArgumentCaptor.forClass(PyrisPipelineService.ChatPipelineDTOBuilder.class);
         verify(pipelines).executeChatPipeline(any(), any(), any(), any(), any(), any(), builder.capture());
         builder.getValue().apply(new PyrisPipelineExecutionDTO(null), user, null);
@@ -244,8 +252,7 @@ class IrisChatPipelineContextTest {
     }
 
     private PyrisChatPipelineExecutionDTO runChatPipeline(Optional<String> event, @Nullable IrisMessage userMessage) {
-        service.execute(session, event, Optional.of(IrisCourseSettings.defaultSettings()), Optional.empty(), Map.of(), List.of(), "tab",
-                userMessage == null ? null : userMessage.getId(), clickedChoice);
+        service.execute(session, event, Optional.of(settings), Optional.empty(), Map.of(), List.of(), "tab", userMessage == null ? null : userMessage.getId(), clickedChoice);
         var builder = ArgumentCaptor.forClass(PyrisPipelineService.ChatPipelineDTOBuilder.class);
         verify(pipelines, atLeastOnce()).executeChatPipeline(any(), any(), any(), any(), any(), any(), builder.capture());
         return builder.getValue().apply(new PyrisPipelineExecutionDTO(null), user, null);
@@ -269,10 +276,10 @@ class IrisChatPipelineContextTest {
     }
 
     @Test
-    void disabledSolutionChoiceSendsNoChoiceAndNoReference() {
+    void exerciseOutsideTheStudySendsNoChoiceAndNoReference() {
         prepareProgrammingReferenceContext();
         appendTypedReply(SOLUTION_CHOICES);
-        when(features.isFeatureEnabled(Feature.IrisSolutionChoice)).thenReturn(false);
+        settings = IrisCourseSettings.defaultSettings();
         var dto = runChatPipeline();
         assertThat(dto.solutionChoiceEnabled()).isFalse();
         assertThat(dto.solutionArm()).isNull();
@@ -284,10 +291,10 @@ class IrisChatPipelineContextTest {
     }
 
     @Test
-    void rejectsClickWhenOfferGroupWasDisabledBeforeRunStarts() {
+    void rejectsClickOfAStudentInTheControlGroup() {
         prepareProgrammingReferenceContext();
         appendClick(IrisSolutionChoice.SHOW_SOLUTION);
-        when(features.isFeatureEnabled(Feature.IrisSolutionOfferGroup)).thenReturn(false);
+        user.setLogin(CONTROL_GROUP_LOGIN);
         assertThatThrownBy(this::runChatPipeline).hasMessageContaining("no longer available in this context");
         verify(dtoService, never()).toPyrisProgrammingExerciseWithSolutionDTO(any());
     }
@@ -313,7 +320,7 @@ class IrisChatPipelineContextTest {
             session.getMessages().add(acknowledgement);
         }
         if ("CONTROL_GROUP".equals(situation)) {
-            when(features.isFeatureEnabled(Feature.IrisSolutionOfferGroup)).thenReturn(false);
+            user.setLogin(CONTROL_GROUP_LOGIN);
         }
         if (named) {
             var dto = runChatPipeline(Optional.of(IrisSolutionWorkflow.SOLUTION_APPLIED_EVENT), null);
@@ -321,8 +328,7 @@ class IrisChatPipelineContextTest {
             assertThat(dto.programmingExercise().solutionRepository()).isEmpty();
         }
         else {
-            service.execute(session, Optional.of(IrisSolutionWorkflow.SOLUTION_APPLIED_EVENT), Optional.of(IrisCourseSettings.defaultSettings()), Optional.empty(), Map.of(),
-                    List.of());
+            service.execute(session, Optional.of(IrisSolutionWorkflow.SOLUTION_APPLIED_EVENT), Optional.of(settings), Optional.empty(), Map.of(), List.of());
             verify(pipelines, never()).executeChatPipeline(any(), any(), any(), any(), any(), any(), any());
         }
     }

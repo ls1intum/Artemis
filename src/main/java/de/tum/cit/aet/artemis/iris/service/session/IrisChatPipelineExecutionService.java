@@ -19,11 +19,10 @@ import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Service;
 
 import de.tum.cit.aet.artemis.account.domain.User;
+import de.tum.cit.aet.artemis.account.repository.UserRepository;
 import de.tum.cit.aet.artemis.core.exception.ConflictException;
 import de.tum.cit.aet.artemis.core.exception.EntityNotFoundException;
 import de.tum.cit.aet.artemis.core.service.AuthorizationCheckService;
-import de.tum.cit.aet.artemis.core.service.feature.Feature;
-import de.tum.cit.aet.artemis.core.service.feature.FeatureToggleService;
 import de.tum.cit.aet.artemis.course.domain.Course;
 import de.tum.cit.aet.artemis.course.repository.CourseRepository;
 import de.tum.cit.aet.artemis.exam.domain.Exam;
@@ -113,13 +112,13 @@ public class IrisChatPipelineExecutionService {
 
     private final AuthorizationCheckService authCheckService;
 
-    private final FeatureToggleService featureToggleService;
+    private final UserRepository userRepository;
 
     public IrisChatPipelineExecutionService(IrisSessionRepository irisSessionRepository, CourseRepository courseRepository, ExerciseRepository exerciseRepository,
             ProgrammingExerciseRepository programmingExerciseRepository, ProgrammingExerciseStudentParticipationRepository programmingExerciseStudentParticipationRepository,
             ProgrammingSubmissionRepository programmingSubmissionRepository, StudentParticipationRepository studentParticipationRepository,
             Optional<TextRepositoryApi> textRepositoryApi, Optional<LectureRepositoryApi> lectureRepositoryApi, IrisSettingsService irisSettingsService,
-            PyrisDTOService pyrisDTOService, PyrisPipelineService pyrisPipelineService, AuthorizationCheckService authCheckService, FeatureToggleService featureToggleService) {
+            PyrisDTOService pyrisDTOService, PyrisPipelineService pyrisPipelineService, AuthorizationCheckService authCheckService, UserRepository userRepository) {
         this.irisSessionRepository = irisSessionRepository;
         this.courseRepository = courseRepository;
         this.exerciseRepository = exerciseRepository;
@@ -133,7 +132,7 @@ public class IrisChatPipelineExecutionService {
         this.pyrisDTOService = pyrisDTOService;
         this.pyrisPipelineService = pyrisPipelineService;
         this.authCheckService = authCheckService;
-        this.featureToggleService = featureToggleService;
+        this.userRepository = userRepository;
     }
 
     /**
@@ -198,9 +197,8 @@ public class IrisChatPipelineExecutionService {
         var runMessageId = event.isEmpty() ? userMessageId : null;
         int runMessage = runMessageId == null ? -1 : indexOf(chatSession.getMessages(), runMessageId);
         var history = runMessage < 0 ? chatSession.getMessages() : chatSession.getMessages().subList(0, runMessage + 1);
-        boolean solutionChoiceEnabled = featureToggleService.isFeatureEnabled(Feature.IrisSolutionChoice);
-        // The second toggle picks the group of the study; only the offer group has offers, replies and the steps after them.
-        var group = !solutionChoiceEnabled ? null : featureToggleService.isFeatureEnabled(Feature.IrisSolutionOfferGroup) ? IrisSolutionGroup.OFFER : IrisSolutionGroup.CONTROL;
+        // Only a study exercise has a group; only the offer group has offers, replies and the steps after them.
+        var group = IrisSolutionWorkflow.studyGroup(actualSettings, chatSession, userRepository.findByIdElseThrow(chatSession.getUserId()).getLogin());
         // The run after a successful build checks whether the push applied the delivered solution; Iris compares the push with that answer.
         var deliveredSolutionMessageId = group == IrisSolutionGroup.OFFER && solutionReflection
                 ? IrisSolutionWorkflow.pendingSolution(chatSession).map(IrisMessage::getId).orElse(null)
@@ -234,8 +232,7 @@ public class IrisChatPipelineExecutionService {
         }
         boolean explainsSolution = continuesWorkflow && runChoice == null && IrisSolutionWorkflow.explainsSolution(history, chatSession.getMode(), chatSession.getEntityId());
         boolean includeSolutionReference = answeredOffer.filter(offer -> offer.offers(IrisSolutionChoice.SHOW_SOLUTION)).isPresent() && runChoice != IrisSolutionChoice.TRY_MYSELF;
-        var solutionTurn = new SolutionTurn(answeredOffer.orElse(null), runChoice, explainsSolution, includeSolutionReference, solutionChoiceEnabled, group,
-                deliveredSolutionMessageId);
+        var solutionTurn = new SolutionTurn(answeredOffer.orElse(null), runChoice, explainsSolution, includeSolutionReference, group, deliveredSolutionMessageId);
         boolean accepted = false;
         try {
             accepted = pyrisPipelineService.executeChatPipeline(actualSettings.variant().jsonValue(), actualSettings.supportLevel().jsonValue(), chatSession, event, clientId,
@@ -345,7 +342,7 @@ public class IrisChatPipelineExecutionService {
 
         return new PyrisChatPipelineExecutionDTO(chatMode, messages, executionDto.settings(), session.getTitle(), pyrisUser, customInstructions, courseDto, programmingExercise,
                 textExercise, lectureDto, lectureUnitId, progSubmission, textSubmission, safeContext.isEmpty() ? null : safeContext, solutionTurn.answeredOffer(),
-                solutionTurn.choice(), solutionTurn.explainsSolution(), solutionTurn.enabled(), solutionTurn.group(), solutionTurn.deliveredSolutionMessageId());
+                solutionTurn.choice(), solutionTurn.explainsSolution(), solutionTurn.group() != null, solutionTurn.group(), solutionTurn.deliveredSolutionMessageId());
     }
 
     /**
@@ -355,12 +352,11 @@ public class IrisChatPipelineExecutionService {
      * @param choice                     the clicked button, if it is one of that offer
      * @param explainsSolution           whether the message follows the request to summarize the solution in the student's own words
      * @param includeSolutionReference   whether the instructor solution goes to Iris for this run
-     * @param enabled                    whether the solution workflow is enabled at all
-     * @param group                      the group of the study while it is enabled
+     * @param group                      the student's group when the exercise is part of the study, which enables the solution workflow; null otherwise
      * @param deliveredSolutionMessageId the answer that delivered the solution, for the run that checks whether a push applied it
      */
     private record SolutionTurn(@Nullable IrisSolutionOfferDTO answeredOffer, @Nullable IrisSolutionChoice choice, boolean explainsSolution, boolean includeSolutionReference,
-            boolean enabled, @Nullable IrisSolutionGroup group, @Nullable Long deliveredSolutionMessageId) {
+            @Nullable IrisSolutionGroup group, @Nullable Long deliveredSolutionMessageId) {
     }
 
     private static int indexOf(List<IrisMessage> messages, long id) {

@@ -59,6 +59,17 @@ public class IrisSettingsApi extends AbstractIrisApi {
     }
 
     /**
+     * Whether an exercise is part of the Iris solution study, whose participations tutors start instead of the students.
+     *
+     * @param courseId   the course of the exercise
+     * @param exerciseId the exercise
+     * @return whether the exercise is a study exercise
+     */
+    public boolean isSolutionStudyExercise(long courseId, long exerciseId) {
+        return irisSettingsService.getSettingsForCourse(courseId).isSolutionStudyExercise(exerciseId);
+    }
+
+    /**
      * Deletes the Iris course settings for a given course.
      *
      * @param courseId the ID of the course

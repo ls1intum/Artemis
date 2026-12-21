@@ -11,6 +11,9 @@ import static org.mockito.Mockito.verify;
 import java.time.ZonedDateTime;
 import java.time.temporal.ChronoUnit;
 import java.util.Arrays;
+import java.util.HashSet;
+import java.util.Objects;
+import java.util.Set;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -158,6 +161,21 @@ public abstract class AbstractIrisIntegrationTest extends AbstractSpringIntegrat
         var current = irisSettingsService.getSettingsForCourse(course);
         irisSettingsService.updateCourseSettings(course.getId(), IrisCourseSettings.of(current.enabled(), current.customInstructions(), current.variant(), current.supportLevel(),
                 current.rateLimit(), current.proactiveStruggleEnabled(), enabled), true);
+    }
+
+    /**
+     * Makes the exercise part of the Iris solution study, carrying every other setting through unchanged. Which group a student is in follows from
+     * the login, see {@link IrisCourseSettings#solutionStudyGroup}.
+     *
+     * @param exercise the exercise to add to the study
+     */
+    protected void addToSolutionStudy(Exercise exercise) {
+        var course = exercise.getCourseViaExerciseGroupOrCourseMember();
+        var current = irisSettingsService.getSettingsForCourse(course);
+        var exerciseIds = new HashSet<>(Objects.requireNonNullElse(current.solutionStudyExerciseIds(), Set.of()));
+        exerciseIds.add(exercise.getId());
+        irisSettingsService.updateCourseSettings(course.getId(), new IrisCourseSettings(current.enabled(), current.customInstructions(), current.variant(), current.supportLevel(),
+                current.rateLimit(), current.proactiveStruggleEnabled(), current.legacyBuildTriggersEnabled(), exerciseIds), true);
     }
 
     /**

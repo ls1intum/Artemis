@@ -15,11 +15,10 @@ import { faPenToSquare } from '@fortawesome/free-solid-svg-icons/faPenToSquare';
 import { faThumbsDown } from '@fortawesome/free-solid-svg-icons/faThumbsDown';
 import { faThumbsUp } from '@fortawesome/free-solid-svg-icons/faThumbsUp';
 import { faXmark } from '@fortawesome/free-solid-svg-icons/faXmark';
-import { FeatureToggle, FeatureToggleService } from 'app/foundation/feature-toggle/feature-toggle.service';
 import { AlertService } from 'app/foundation/service/alert.service';
 import { AfterViewInit, ChangeDetectionStrategy, Component, DestroyRef, ElementRef, computed, effect, inject, input, output, signal, untracked, viewChild } from '@angular/core';
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
-import { combineLatest, finalize, map } from 'rxjs';
+import { finalize } from 'rxjs';
 import { Clipboard } from '@angular/cdk/clipboard';
 import { IrisAssistantMessage, IrisMessage, IrisSender } from 'app/iris/shared/entities/iris-message.model';
 import { IrisErrorMessageKey } from 'app/iris/shared/entities/iris-errors.model';
@@ -153,7 +152,6 @@ const LIVE_DRAFT_CATCH_UP_MS = 400;
     changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class IrisBaseChatbotComponent implements AfterViewInit {
-    private readonly featureToggleService = inject(FeatureToggleService);
     protected accountService = inject(AccountService);
     protected translateService = inject(TranslateService);
     private readonly alertService = inject(AlertService);
@@ -234,15 +232,6 @@ export class IrisBaseChatbotComponent implements AfterViewInit {
     readonly active = toSignal(this.statusService.getActiveStatus(), { initialValue: true });
     readonly citationInfo = toSignal(this.chatService.currentCitationInfo(), { initialValue: [] as IrisCitationMetaDTO[] });
 
-    /** Offers exist only in the offer group of an enabled solution workflow; the control group has none. */
-    readonly solutionChoiceEnabled = toSignal(
-        combineLatest([
-            this.featureToggleService.getFeatureToggleActive(FeatureToggle.IrisSolutionChoice),
-            this.featureToggleService.getFeatureToggleActive(FeatureToggle.IrisSolutionOfferGroup),
-        ]).pipe(map(([enabled, offerGroup]) => enabled && offerGroup)),
-        { initialValue: false },
-    );
-
     // Messages with processing
     private readonly rawMessages = toSignal(this.chatService.currentMessages(), { initialValue: [] as IrisMessage[] });
     readonly messages = computed(() => deepClone(this.rawMessages()));
@@ -261,7 +250,7 @@ export class IrisBaseChatbotComponent implements AfterViewInit {
 
     /** Disabled buttons emit no choice. */
     protected onSolutionChoice(message: IrisMessage, choice: IrisSolutionChoice): void {
-        if (!this.solutionChoiceEnabled() || message.id === undefined) return;
+        if (message.id === undefined) return;
         this.isLoading.set(true);
         this.chatService
             .chooseSolution(message.id, choice)
@@ -347,12 +336,12 @@ export class IrisBaseChatbotComponent implements AfterViewInit {
             !this.awaitingAnswer() &&
             !this.offerIsOpen(),
     );
-    /** While an offer waits for the student's choice, its buttons are the next step; the suggestions of a solution appear once the summary is declined. */
+    /**
+     * While an offer waits for the student's choice, its buttons are the next step; the suggestions of a solution appear once the summary is declined.
+     * Offers exist only in the offer group of a study exercise; the control group and every other chat have none.
+     */
     private readonly offerIsOpen = computed(
-        () =>
-            this.solutionChoiceEnabled() &&
-            this.latestOffer()?.content.some((content) => isSolutionOffer(content) && offeredChoices(content).length > 0) &&
-            !solutionResponse(this.latestOffer()),
+        () => this.latestOffer()?.content.some((content) => isSolutionOffer(content) && offeredChoices(content).length > 0) && !solutionResponse(this.latestOffer()),
     );
     readonly isScrolledToBottom = signal(true);
     readonly exchangeSpacerPx = signal(0);
