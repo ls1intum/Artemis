@@ -420,9 +420,7 @@ public class ExamImportService {
         // A group whose exercises all failed to import is intentionally left in place (empty), not deleted: the failed
         // exercises are reported to the instructor via the skipped/incomplete lists, and an empty exercise group is rejected
         // later with a clear message by ExamService.validateForStudentExamGeneration ("all exercise groups must have at
-        // least one exercise") when the instructor generates student exams. Deleting the group here is both unnecessary and
-        // unsafe: Exam.exerciseGroups is an @OrderColumn list, so removing a non-last element mid-import can leave a gap in
-        // the order column that Hibernate reloads as a null element, corrupting the exam.
+        // least one exercise") when the instructor generates student exams.
     }
 
     /**

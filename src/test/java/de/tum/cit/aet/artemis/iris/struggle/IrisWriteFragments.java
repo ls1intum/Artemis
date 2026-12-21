@@ -43,11 +43,6 @@ final class IrisWriteFragments {
         lenient().when(sessions.appendProactiveMessage(anyLong(), anyLong(), any(), nullable(String.class)))
                 .thenAnswer(call -> sessionFragment.appendProactiveMessage(call.getArgument(0), call.getArgument(1), call.getArgument(2), call.getArgument(3)));
         lenient().doAnswer(call -> {
-            sessionFragment.deleteSupersededProactiveMessageAndCompact(call.getArgument(0), call.getArgument(1));
-            return null;
-        }).when(sessions).deleteSupersededProactiveMessageAndCompact(anyLong(), anyLong());
-
-        lenient().doAnswer(call -> {
             episodeFragment.registerOrTouchInNewTransaction(call.getArgument(0), call.getArgument(1), call.getArgument(2));
             return null;
         }).when(episodes).registerOrTouchInNewTransaction(anyLong(), anyLong(), any());

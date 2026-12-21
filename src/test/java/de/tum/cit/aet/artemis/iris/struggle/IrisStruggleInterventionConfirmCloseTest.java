@@ -2,7 +2,6 @@ package de.tum.cit.aet.artemis.iris.struggle;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
@@ -30,7 +29,6 @@ import de.tum.cit.aet.artemis.account.test_repository.UserTestRepository;
 import de.tum.cit.aet.artemis.admin.service.LLMTokenUsageService;
 import de.tum.cit.aet.artemis.course.domain.Course;
 import de.tum.cit.aet.artemis.iris.config.IrisProactiveProperties;
-import de.tum.cit.aet.artemis.iris.dao.IrisSessionContextDAO;
 import de.tum.cit.aet.artemis.iris.domain.message.IrisMessage;
 import de.tum.cit.aet.artemis.iris.domain.message.IrisMessageOrigin;
 import de.tum.cit.aet.artemis.iris.domain.message.IrisProactiveEpisode;
@@ -102,7 +100,7 @@ class IrisStruggleInterventionConfirmCloseTest {
         // these tests exercise actually runs instead of the mocks answering null.
         IrisWriteFragments.attachTo(irisSessionRepository, irisMessageRepository, irisProactiveEpisodeRepository);
         episodeService = new IrisProactiveEpisodeService(irisProactiveEpisodeRepository, irisMessageRepository);
-        service = new IrisStruggleInterventionService(userRepository, irisChatSessionService, irisChatWebsocketService, irisSessionRepository, irisProactiveEpisodeRepository,
+        service = new IrisStruggleInterventionService(userRepository, irisChatSessionService, irisChatWebsocketService, irisMessageRepository, irisProactiveEpisodeRepository,
                 episodeService, llmTokenUsageService, new IrisProactiveProperties());
         when(userRepository.findByIdElseThrow(3L)).thenReturn(user);
     }
@@ -112,25 +110,13 @@ class IrisStruggleInterventionConfirmCloseTest {
     /** The proactive message the append fragment built and cascaded, or {@code null} when nothing was appended. */
     private IrisMessage appendedMessage;
 
-    // The append seam: the write fragment locks the session, re-reads its context and inserts the row through the
-    // message repository, so a test stubs those three and inspects the message the fragment built.
     private void stubProactiveAppend(IrisChatSession session, @Nullable Long assignedId) {
-        when(irisSessionRepository.findByIdWithWriteLockElseThrow(session.getId())).thenReturn(session);
-        stubSessionContext(session);
-        when(irisMessageRepository.findHighestListIndexForUpdate(session.getId())).thenReturn(Optional.empty());
-        when(irisMessageRepository.saveAndFlush(any(IrisMessage.class))).thenAnswer(call -> {
+        when(irisSessionRepository.getReferenceById(session.getId())).thenReturn(session);
+        when(irisMessageRepository.save(any(IrisMessage.class))).thenAnswer(call -> {
             appendedMessage = call.getArgument(0);
-            // The index update names the id the insert assigned, so the stub always assigns one.
             appendedMessage.setId(assignedId == null ? 1L : assignedId);
             return appendedMessage;
         });
-        when(irisMessageRepository.setListIndex(anyLong(), anyInt())).thenReturn(1);
-    }
-
-    // What the binding re-check under the lock reads instead of the locked instance.
-    private void stubSessionContext(IrisChatSession session) {
-        lenient().when(irisSessionRepository.findContextById(session.getId()))
-                .thenReturn(Optional.of(new IrisSessionContextDAO(session.getMode(), session.getEntityId(), session.getCourseId())));
     }
 
     @Test
@@ -156,16 +142,13 @@ class IrisStruggleInterventionConfirmCloseTest {
         // Persist, outcome, broadcast. The row is inserted before its outcome, so a close never gates away its own
         // row, and the broadcast trails both, closing the window a concurrent dismiss used to slip through.
         InOrder order = inOrder(irisSessionRepository, irisMessageRepository, irisChatWebsocketService);
-        order.verify(irisMessageRepository).saveAndFlush(any(IrisMessage.class));
+        order.verify(irisMessageRepository).save(any(IrisMessage.class));
         order.verify(irisMessageRepository).setProactiveOutcomeIfNull(anyLong(), eq(IrisProactiveOutcome.RECOVERED));
         order.verify(irisChatWebsocketService).sendMessage(eq(session), any(), any(), any());
     }
 
     @Test
-    void confirmClose_unregisteredEpisode_decidesTerminalUnderTheSessionLockBeforeAppending() {
-        // The registered branch decides under the registry write lock. An unregistered episode falls back to its
-        // message rows, read plainly and only once the session lock is held, because locking them first deadlocks
-        // with the superseded-message delete.
+    void confirmClose_unregisteredEpisode_checksMessageOutcomesBeforeAppending() {
         var session = exerciseSession(42L);
         when(irisChatSessionService.getCurrentSessionOrCreateIfNotExists(eq(IrisChatMode.PROGRAMMING_EXERCISE_CHAT), eq(42L), any())).thenReturn(session);
         when(irisMessageRepository.findEpisodeOutcomes("ep-cc", 3L, 42L)).thenReturn(List.of());
@@ -175,10 +158,10 @@ class IrisStruggleInterventionConfirmCloseTest {
 
         service.handleConfirmClose(progressJob, closeUpdate(true, "Closing", "Done", null));
 
-        InOrder order = inOrder(irisSessionRepository, irisMessageRepository);
-        order.verify(irisSessionRepository).findByIdWithWriteLockElseThrow(session.getId());
+        InOrder order = inOrder(irisProactiveEpisodeRepository, irisMessageRepository);
+        order.verify(irisProactiveEpisodeRepository).findForUpdate(3L, 42L, "ep-cc");
         order.verify(irisMessageRepository).findEpisodeOutcomes("ep-cc", 3L, 42L);
-        order.verify(irisMessageRepository).saveAndFlush(any(IrisMessage.class));
+        order.verify(irisMessageRepository).save(any(IrisMessage.class));
     }
 
     @Test
@@ -323,9 +306,8 @@ class IrisStruggleInterventionConfirmCloseTest {
         var session = exerciseSession(42L);
         when(irisChatSessionService.getCurrentSessionOrCreateIfNotExists(eq(IrisChatMode.PROGRAMMING_EXERCISE_CHAT), eq(42L), any())).thenReturn(session);
         when(irisMessageRepository.findEpisodeOutcomes("ep-cc", 3L, 42L)).thenReturn(List.of());
-        when(irisSessionRepository.findByIdWithWriteLockElseThrow(session.getId())).thenReturn(session);
-        stubSessionContext(session);
-        when(irisMessageRepository.saveAndFlush(any(IrisMessage.class))).thenThrow(new DataIntegrityViolationException("persist failed"));
+        when(irisSessionRepository.getReferenceById(session.getId())).thenReturn(session);
+        when(irisMessageRepository.save(any(IrisMessage.class))).thenThrow(new DataIntegrityViolationException("persist failed"));
         var update = closeUpdate(true, "Closing", "Done", null);
 
         service.handleConfirmClose(progressJob, update);   // must not throw
@@ -345,12 +327,8 @@ class IrisStruggleInterventionConfirmCloseTest {
         exercise.setCourse(course);
         var session = new IrisChatSession(exercise, user, IrisChatMode.PROGRAMMING_EXERCISE_CHAT);
         session.setId(99L);
-        // The append re-reads the session under a write lock, so hand the same instance back. Lenient because the
-        // paths that never persist do not reach it.
-        lenient().when(irisSessionRepository.findByIdWithWriteLockElseThrow(session.getId())).thenReturn(session);
-        // The projection has to move with the locked instance, so a test re-stubbing this helper for another
-        // exercise moves both.
-        stubSessionContext(session);
+        lenient().when(irisSessionRepository.findMatchingExerciseSession(eq(session.getId()), anyLong()))
+                .thenAnswer(call -> session.getEntityId() == (long) call.getArgument(1) ? Optional.of(session.getId()) : Optional.empty());
         return session;
     }
 

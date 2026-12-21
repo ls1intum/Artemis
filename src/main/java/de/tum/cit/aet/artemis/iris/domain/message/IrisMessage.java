@@ -1,8 +1,9 @@
 package de.tum.cit.aet.artemis.iris.domain.message;
 
 import java.time.ZonedDateTime;
-import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Set;
 
 import jakarta.persistence.CascadeType;
 import jakarta.persistence.Column;
@@ -14,7 +15,7 @@ import jakarta.persistence.FetchType;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.OneToMany;
-import jakarta.persistence.OrderColumn;
+import jakarta.persistence.OrderBy;
 import jakarta.persistence.Table;
 import jakarta.persistence.Transient;
 
@@ -90,9 +91,9 @@ public class IrisMessage extends DomainObject {
     @Column(name = "proactive_exercise_id")
     private Long proactiveExerciseId;
 
-    @OrderColumn(name = "iris_message_content_order")
+    @OrderBy("sortOrder ASC, id ASC")
     @OneToMany(mappedBy = "message", fetch = FetchType.EAGER, cascade = CascadeType.ALL, orphanRemoval = true)
-    private List<IrisMessageContent> content = new ArrayList<>();
+    private Set<IrisMessageContent> content = new LinkedHashSet<>();
 
     /**
      * Deliberately not annotated {@code @Lob}. The column is plain text on both databases - Liquibase {@code clob}
@@ -193,17 +194,22 @@ public class IrisMessage extends DomainObject {
     }
 
     public List<IrisMessageContent> getContent() {
-        return content;
+        return List.copyOf(content);
     }
 
-    public void setContent(List<IrisMessageContent> content) {
-        this.content = content;
+    public void setContent(@Nullable List<IrisMessageContent> content) {
+        this.content.clear();
+        if (content != null) {
+            content.forEach(this::addContent);
+        }
     }
 
     public void addContent(IrisMessageContent... content) {
-        for (IrisMessageContent messageContent : content) {
-            messageContent.setMessage(this);
-            this.content.add(messageContent);
+        for (IrisMessageContent part : content) {
+            if (this.content.add(part)) {
+                part.setMessage(this);
+                part.setSortOrder(this.content.size() - 1);
+            }
         }
     }
 

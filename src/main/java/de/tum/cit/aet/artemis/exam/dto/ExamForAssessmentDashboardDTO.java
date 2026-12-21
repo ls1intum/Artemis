@@ -79,9 +79,7 @@ public record ExamForAssessmentDashboardDTO(long id, @Nullable String title, @Nu
      */
     public static ExamForAssessmentDashboardDTO of(Exam exam) {
         var groups = exam.getExerciseGroups();
-        List<ExerciseGroupForAssessmentDashboardDTO> groupDTOs = Hibernate.isInitialized(groups) && groups != null
-                ? groups.stream().map(ExerciseGroupForAssessmentDashboardDTO::of).toList()
-                : null;
+        List<ExerciseGroupForAssessmentDashboardDTO> groupDTOs = groups != null ? groups.stream().map(ExerciseGroupForAssessmentDashboardDTO::of).toList() : null;
         return new ExamForAssessmentDashboardDTO(exam.getId(), exam.getTitle(), exam.getEndDate(), exam.getPublishResultsDate(), exam.getNumberOfCorrectionRoundsInExam(),
                 CourseForAssessmentDashboardDTO.of(exam.getCourse()), groupDTOs);
     }

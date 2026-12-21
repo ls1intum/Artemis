@@ -2,8 +2,8 @@ package de.tum.cit.aet.artemis.exam.domain;
 
 import java.time.Duration;
 import java.time.ZonedDateTime;
-import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -17,10 +17,11 @@ import jakarta.persistence.FetchType;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.OneToMany;
-import jakarta.persistence.OrderColumn;
+import jakarta.persistence.OrderBy;
 import jakarta.persistence.Table;
 import jakarta.persistence.Transient;
 
+import org.hibernate.Hibernate;
 import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 
@@ -156,9 +157,9 @@ public class Exam extends DomainObject {
     private Course course;
 
     @OneToMany(mappedBy = "exam", cascade = CascadeType.ALL, orphanRemoval = true, fetch = FetchType.LAZY)
-    @OrderColumn(name = "exercise_group_order")
+    @OrderBy("sortOrder ASC, id ASC")
     @JsonIgnoreProperties(value = "exam", allowSetters = true)
-    private List<ExerciseGroup> exerciseGroups = new ArrayList<>();
+    private Set<ExerciseGroup> exerciseGroups = new LinkedHashSet<>();
 
     @OneToMany(mappedBy = "exam", cascade = CascadeType.REMOVE, orphanRemoval = true, fetch = FetchType.LAZY)
     @JsonIgnoreProperties("exam")
@@ -391,22 +392,42 @@ public class Exam extends DomainObject {
         this.course = course;
     }
 
+    /** @return an ordered snapshot, or {@code null} if the query omitted the groups */
     public List<ExerciseGroup> getExerciseGroups() {
-        return exerciseGroups;
+        return Hibernate.isInitialized(exerciseGroups) ? List.copyOf(exerciseGroups) : null;
     }
 
-    public void setExerciseGroups(List<ExerciseGroup> exerciseGroups) {
-        this.exerciseGroups = exerciseGroups;
+    public void setExerciseGroups(@Nullable List<ExerciseGroup> groups) {
+        if (!Hibernate.isInitialized(exerciseGroups)) {
+            exerciseGroups = new LinkedHashSet<>();
+        }
+        else {
+            exerciseGroups.clear();
+        }
+        if (groups != null) {
+            exerciseGroups.addAll(groups);
+            updateExerciseGroupOrder();
+        }
     }
 
     public void addExerciseGroup(ExerciseGroup exerciseGroup) {
-        this.exerciseGroups.add(exerciseGroup);
-        exerciseGroup.setExam(this);
+        exerciseGroups.add(exerciseGroup);
+        updateExerciseGroupOrder();
     }
 
     public void removeExerciseGroup(ExerciseGroup exerciseGroup) {
-        this.exerciseGroups.remove(exerciseGroup);
-        exerciseGroup.setExam(null);
+        if (exerciseGroups.remove(exerciseGroup)) {
+            exerciseGroup.setExam(null);
+            updateExerciseGroupOrder();
+        }
+    }
+
+    private void updateExerciseGroupOrder() {
+        int position = 0;
+        for (ExerciseGroup group : exerciseGroups) {
+            group.setExam(this);
+            group.setSortOrder(position++);
+        }
     }
 
     public Set<StudentExam> getStudentExams() {

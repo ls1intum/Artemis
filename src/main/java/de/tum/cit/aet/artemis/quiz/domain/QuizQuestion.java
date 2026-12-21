@@ -49,6 +49,10 @@ import de.tum.cit.aet.artemis.quiz.domain.scoring.ScoringStrategy;
 @JsonInclude(JsonInclude.Include.NON_EMPTY)
 public abstract class QuizQuestion extends DomainObject {
 
+    @JsonIgnore
+    @Column(name = "quiz_questions_order")
+    private Integer sortOrder;
+
     @Column(name = "title")
     private String title;
 
@@ -88,6 +92,16 @@ public abstract class QuizQuestion extends DomainObject {
     @Column(name = "content")
     @JsonIgnore
     private QuizQuestionContent content;
+
+    void setSortOrder(int sortOrder) {
+        this.sortOrder = sortOrder;
+    }
+
+    // The parent adds transient children to a set before their database IDs are assigned.
+    @Override
+    public int hashCode() {
+        return QuizQuestion.class.hashCode();
+    }
 
     @JsonProperty("exerciseId")
     public Long getExerciseId() {

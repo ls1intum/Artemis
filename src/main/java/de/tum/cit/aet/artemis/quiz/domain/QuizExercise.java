@@ -3,8 +3,8 @@ package de.tum.cit.aet.artemis.quiz.domain;
 import static de.tum.cit.aet.artemis.exercise.domain.ExerciseType.QUIZ;
 
 import java.time.ZonedDateTime;
-import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
 
@@ -16,9 +16,7 @@ import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
 import jakarta.persistence.FetchType;
 import jakarta.persistence.OneToMany;
-import jakarta.persistence.OrderColumn;
-import jakarta.persistence.PrePersist;
-import jakarta.persistence.PreUpdate;
+import jakarta.persistence.OrderBy;
 import jakarta.persistence.Transient;
 
 import org.hibernate.Hibernate;
@@ -65,13 +63,9 @@ public class QuizExercise extends Exercise implements QuizConfiguration {
     @Column(name = "duration")
     private Integer duration;
 
-    // Bidirectional mapping: QuizQuestion.exercise owns the exercise_id FK, so a parent saveAndFlush issues targeted
-    // UPDATEs on the order column instead of the DELETE+INSERT cascade that produced #12584.
-    // See documentation/docs/developer/guidelines/database.mdx → "Ordered Collection with Duplicates (List)" for the
-    // mandatory rules — any new @OrderColumn relationship must follow them, or pick the Set + @OrderBy alternative.
     @OneToMany(mappedBy = "exercise", cascade = CascadeType.ALL, orphanRemoval = true)
-    @OrderColumn(name = "quiz_questions_order")
-    private List<QuizQuestion> quizQuestions = new ArrayList<>();
+    @OrderBy("sortOrder ASC, id ASC")
+    private Set<QuizQuestion> quizQuestions = new LinkedHashSet<>();
 
     @OneToMany(mappedBy = "quizExercise", cascade = CascadeType.ALL, orphanRemoval = true, fetch = FetchType.LAZY)
     private Set<QuizBatch> quizBatches = new HashSet<>();
@@ -184,10 +178,10 @@ public class QuizExercise extends Exercise implements QuizConfiguration {
         }
 
         // check quizQuestions
-        if (getQuizQuestions() == null || getQuizQuestions().isEmpty()) {
+        if (!Hibernate.isInitialized(quizQuestions) || quizQuestions.isEmpty()) {
             return false;
         }
-        for (QuizQuestion quizQuestion : getQuizQuestions()) {
+        for (QuizQuestion quizQuestion : quizQuestions) {
             if (!quizQuestion.isValid()) {
                 return false;
             }
@@ -197,48 +191,31 @@ public class QuizExercise extends Exercise implements QuizConfiguration {
         return true;
     }
 
+    /** @return an ordered snapshot, or {@code null} if the query omitted the questions */
     @Override
     public List<QuizQuestion> getQuizQuestions() {
-        return quizQuestions;
+        return Hibernate.isInitialized(quizQuestions) ? List.copyOf(quizQuestions) : null;
     }
 
-    public void setQuizQuestions(List<QuizQuestion> quizQuestions) {
-        // Direct field assignment so callers like filterSensitiveInformation can replace a lazy-initialized PersistentList
-        // without triggering session-less initialization. Back-references are set defensively in
-        // ensureQuizQuestionBackReferences via @PrePersist / @PreUpdate.
-        this.quizQuestions = quizQuestions;
+    public void setQuizQuestions(@Nullable List<QuizQuestion> questions) {
+        // Filtering a detached quiz must not initialize its lazy collection.
+        if (!Hibernate.isInitialized(quizQuestions)) {
+            quizQuestions = new LinkedHashSet<>();
+        }
+        else {
+            quizQuestions.clear();
+        }
+        if (questions != null) {
+            questions.forEach(this::addQuestion);
+        }
     }
 
-    /**
-     * Adds a single quiz question and maintains the bidirectional back-reference required by the {@code mappedBy} mapping.
-     *
-     * @param quizQuestion the question to add
-     */
-    public void addQuestion(QuizQuestion quizQuestion) {
-        if (this.quizQuestions == null) {
-            this.quizQuestions = new ArrayList<>();
+    public void addQuestion(QuizQuestion question) {
+        if (!quizQuestions.add(question)) {
+            throw new BadRequestAlertException("A quiz cannot contain the same question twice", "quizExercise", "duplicateQuestion");
         }
-        this.quizQuestions.add(quizQuestion);
-        quizQuestion.setExercise(this);
-    }
-
-    /**
-     * Defensive back-reference fixup: with bidirectional mappedBy the child @ManyToOne owns the FK, so any QuizQuestion
-     * added via {@code getQuizQuestions().add(...)} (bypassing {@link #addQuestion}) would otherwise INSERT with
-     * {@code exercise_id = NULL}. Guarded by {@code Hibernate.isInitialized} so the hook does not force a lazy
-     * load on flush of an unrelated change (mirrors {@link de.tum.cit.aet.artemis.lecture.domain.Lecture#updateLectureUnitOrder}).
-     */
-    @PrePersist
-    @PreUpdate
-    private void ensureQuizQuestionBackReferences() {
-        if (quizQuestions == null || !Hibernate.isInitialized(quizQuestions)) {
-            return;
-        }
-        for (QuizQuestion question : quizQuestions) {
-            if (question != null && question.getExercise() != this) {
-                question.setExercise(this);
-            }
-        }
+        question.setExercise(this);
+        question.setSortOrder(quizQuestions.size() - 1);
     }
 
     /**
@@ -263,7 +240,7 @@ public class QuizExercise extends Exercise implements QuizConfiguration {
      */
     @Override
     public void filterSensitiveInformation() {
-        setQuizQuestions(new ArrayList<>());
+        setQuizQuestions(List.of());
         super.filterSensitiveInformation();
     }
 
@@ -338,8 +315,8 @@ public class QuizExercise extends Exercise implements QuizConfiguration {
     public Double getOverallQuizPoints() {
         double maxPoints = 0.0;
         // iterate through all quizQuestions of this quiz and add up the score
-        if (quizQuestions != null && Hibernate.isInitialized(quizQuestions)) {
-            for (QuizQuestion quizQuestion : getQuizQuestions()) {
+        if (Hibernate.isInitialized(quizQuestions)) {
+            for (QuizQuestion quizQuestion : quizQuestions) {
                 maxPoints += quizQuestion.getPoints();
             }
         }
@@ -353,7 +330,7 @@ public class QuizExercise extends Exercise implements QuizConfiguration {
         if (score != null) {
             return score;
         }
-        else if (quizQuestions != null && Hibernate.isInitialized(quizQuestions)) {
+        else if (Hibernate.isInitialized(quizQuestions)) {
             return getOverallQuizPoints();
         }
         return null;

@@ -44,10 +44,8 @@ import de.tum.cit.aet.artemis.quiz.domain.ShortAnswerQuestion;
  * and programming build-plan ids attached by {@code populate*}); {@link #ofReset(Exam)} maps the lighter reset graph
  * ({@code withDetails=false}), which hydrates neither quiz questions nor programming participations, so those are left
  * out — reset renders the exam-detail screen, which reads only {@code exercise.type} and
- * {@code exercise.numberOfParticipations}, both present via {@code setExamProperties}. Every lazy sub-relation the
- * factories touch — the exercise groups, each group's exercises, quiz questions and programming participations — is read
- * behind the same {@code Hibernate.isInitialized(x) && x != null} guard, so a factory never forces a load outside the
- * transaction.
+ * {@code exercise.numberOfParticipations}, both present via {@code setExamProperties}. The group and question getters return {@code null} for unloaded
+ * collections. The factories check initialization of exercises and programming participations before accessing them.
  * <p>
  * TODO (accepted follow-up, tracked separately): the detailed fetch still over-fetches the full quiz-question and
  * programming-participation graphs that only feed the slim {@link ExamQuizQuestionDTO} / {@link ExamProgrammingParticipationDTO}
@@ -176,8 +174,7 @@ public record ExamWithExerciseGroupsDTO(long id, @Nullable String title, ExamMod
         // reads the scalar entity getters. channelName (ExamDTO-only) is dropped; started and numberOfExamUsers are added.
         ExamDTO core = ExamDTO.of(exam);
         var exerciseGroups = exam.getExerciseGroups();
-        List<ExerciseGroupWithExercisesDTO> groups = Hibernate.isInitialized(exerciseGroups) && exerciseGroups != null
-                ? exerciseGroups.stream().map(group -> ExerciseGroupWithExercisesDTO.of(group, withDetails)).toList()
+        List<ExerciseGroupWithExercisesDTO> groups = exerciseGroups != null ? exerciseGroups.stream().map(group -> ExerciseGroupWithExercisesDTO.of(group, withDetails)).toList()
                 : null;
         // isStarted() dereferences startDate, so guard the null case: a not-yet-scheduled exam reads as not started.
         boolean started = exam.getStartDate() != null && exam.isStarted();
@@ -300,7 +297,7 @@ public record ExamWithExerciseGroupsDTO(long id, @Nullable String title, ExamMod
                 case QuizExercise quizExercise -> {
                     if (withDetails) {
                         var questions = quizExercise.getQuizQuestions();
-                        if (Hibernate.isInitialized(questions) && questions != null) {
+                        if (questions != null) {
                             quizQuestions = questions.stream().map(ExamQuizQuestionDTO::of).toList();
                         }
                         // Scalars the group-import echo needs (see class-level comment above); every quiz column, no entity graph.

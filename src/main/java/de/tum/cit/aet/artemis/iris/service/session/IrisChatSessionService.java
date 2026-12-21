@@ -571,27 +571,17 @@ public class IrisChatSessionService extends AbstractIrisChatSessionService<IrisC
      * @param user        the requesting user
      */
     public void applyContextChange(IrisChatSession session, IrisChatMode newMode, long newEntityId, User user) {
-        // No pre-check on the caller's copy: it can be stale in both directions, so a switch to A while another
-        // request has moved the session to B would return early and leave it on B. Only the check under the lock
-        // decides. This one depends on the target and the user alone, so it stays outside that lock.
+        // A caller can hold a stale session. The repository checks the stored context before recording a transition.
         var resolved = resolveAndAuthorize(newMode, newEntityId, user);
 
-        // Marker append and context update under one session write lock, in the repository. If the append were the
-        // only holder it would release the lock on its own commit, and the context update would cascade-merge a
-        // stale message list that orphanRemoval then prunes.
         IrisMessage savedMarker = irisSessionRepository.switchContextAndAppendMarker(session.getId(), newMode, newEntityId, resolved.course().getId(), resolved.entityName());
 
-        if (savedMarker == null) {
-            // Lost the race to an identical switch, so mirror the context and stay quiet.
-            session.setMode(newMode);
-            session.setEntityId(newEntityId);
-            return;
-        }
-
-        // Callers read the mode straight after this call, and the locked instance they never see is the updated one.
+        // A bulk update bypasses the caller's session instance.
         session.setMode(newMode);
         session.setEntityId(newEntityId);
-        sendOverWebsocket(session, savedMarker);
+        if (savedMarker != null) {
+            sendOverWebsocket(session, savedMarker);
+        }
     }
 
     /**
@@ -670,8 +660,7 @@ public class IrisChatSessionService extends AbstractIrisChatSessionService<IrisC
         var course = resolveAndAuthorize(IrisChatMode.COURSE_CHAT, handoff.courseId(), user).course();
         var context = handoff.context();
         if (context != null) {
-            // Validated before the session exists, so a rejected handoff leaves no empty chat behind. The same course is checked like the context switch below checks it
-            // under the session lock.
+            // Validate before creating the session so a rejected handoff leaves no empty chat behind.
             var target = resolveAndAuthorize(context.mode(), context.entityId(), user);
             if (!course.getId().equals(target.course().getId())) {
                 throw new ConflictException("New context must belong to the same course as the session", "Iris", "irisCourseMismatch");

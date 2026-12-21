@@ -2,8 +2,6 @@ package de.tum.cit.aet.artemis.exam.dto.conduction;
 
 import java.util.List;
 
-import org.hibernate.Hibernate;
-
 import com.fasterxml.jackson.annotation.JsonInclude;
 
 import tools.jackson.databind.annotation.JsonDeserialize;
@@ -40,7 +38,7 @@ public record QuizExerciseForConductionDTO(Integer allowedNumberOfAttempts, Inte
      */
     public static QuizExerciseForConductionDTO of(QuizExercise quizExercise, boolean includeSolutions) {
         var entityQuestions = quizExercise.getQuizQuestions();
-        List<QuizQuestionForExamDTO> quizQuestions = (entityQuestions == null || !Hibernate.isInitialized(entityQuestions)) ? null
+        List<QuizQuestionForExamDTO> quizQuestions = entityQuestions == null ? null
                 : entityQuestions.stream()
                         .<QuizQuestionForExamDTO>map(question -> includeSolutions ? QuizQuestionWithSolutionDTO.of(question) : QuizQuestionWithoutSolutionDTO.of(question))
                         .toList();

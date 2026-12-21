@@ -562,24 +562,25 @@ public class QuizExerciseService extends QuizService<QuizExercise> {
     private static boolean applyQuizQuestionsFromDTOAndCheckIfChanged(QuizExerciseReEvaluateDTO reEvaluateDTO, QuizExercise originalQuizExercise) {
         List<QuizQuestion> newQuestions = new ArrayList<>();
         boolean questionsChanged = false;
+        var originalQuestions = originalQuizExercise.getQuizQuestions();
         for (var questionDTO : reEvaluateDTO.quizQuestions()) {
             switch (questionDTO) {
                 case DragAndDropQuestionReEvaluateDTO dragAndDropQuestionReEvaluateDTO -> {
-                    DragAndDropQuestion originalQuestion = (DragAndDropQuestion) originalQuizExercise.getQuizQuestions().stream()
-                            .filter(q -> q.getId().equals(dragAndDropQuestionReEvaluateDTO.id())).findFirst()
+                    DragAndDropQuestion originalQuestion = (DragAndDropQuestion) originalQuestions.stream().filter(q -> q.getId().equals(dragAndDropQuestionReEvaluateDTO.id()))
+                            .findFirst()
                             .orElseThrow(() -> new BadRequestException("The drag and drop question with id " + dragAndDropQuestionReEvaluateDTO.id() + " does not exist"));
                     questionsChanged = applyDragAndDropQuestionFromDTO(dragAndDropQuestionReEvaluateDTO, originalQuestion) || questionsChanged;
                     newQuestions.add(originalQuestion);
                 }
                 case ShortAnswerQuestionReEvaluateDTO shortAnswerQuestionReEvaluateDTO -> {
-                    ShortAnswerQuestion originalQuestion = (ShortAnswerQuestion) originalQuizExercise.getQuizQuestions().stream()
-                            .filter(q -> q.getId().equals(shortAnswerQuestionReEvaluateDTO.id())).findFirst()
+                    ShortAnswerQuestion originalQuestion = (ShortAnswerQuestion) originalQuestions.stream().filter(q -> q.getId().equals(shortAnswerQuestionReEvaluateDTO.id()))
+                            .findFirst()
                             .orElseThrow(() -> new BadRequestException("The short answer question with id " + shortAnswerQuestionReEvaluateDTO.id() + " does not exist"));
                     questionsChanged = applyShortAnswerQuestionFromDTO(shortAnswerQuestionReEvaluateDTO, originalQuestion) || questionsChanged;
                     newQuestions.add(originalQuestion);
                 }
                 case MultipleChoiceQuestionReEvaluateDTO multipleChoiceQuestionReEvaluateDTO -> {
-                    MultipleChoiceQuestion originalQuestion = (MultipleChoiceQuestion) originalQuizExercise.getQuizQuestions().stream()
+                    MultipleChoiceQuestion originalQuestion = (MultipleChoiceQuestion) originalQuestions.stream()
                             .filter(q -> q.getId().equals(multipleChoiceQuestionReEvaluateDTO.id())).findFirst()
                             .orElseThrow(() -> new BadRequestException("The multiple choice question with id " + multipleChoiceQuestionReEvaluateDTO.id() + " does not exist"));
                     questionsChanged = applyMultipleChoiceQuestionFromDTO(multipleChoiceQuestionReEvaluateDTO, originalQuestion) || questionsChanged;
@@ -587,7 +588,7 @@ public class QuizExerciseService extends QuizService<QuizExercise> {
                 }
             }
         }
-        if (originalQuizExercise.getQuizQuestions().size() != newQuestions.size()) {
+        if (originalQuestions.size() != newQuestions.size()) {
             questionsChanged = true;
         }
         originalQuizExercise.setQuizQuestions(newQuestions);
@@ -605,13 +606,14 @@ public class QuizExerciseService extends QuizService<QuizExercise> {
         log.info("Found {} results to update for quiz re-evaluate", results.size());
         List<QuizSubmission> submissions = new ArrayList<>();
         Map<Long, StudentParticipation> affectedParticipations = new LinkedHashMap<>();
+        var questions = quizExercise.getQuizQuestions();
         for (Result result : results) {
             QuizSubmission quizSubmission = quizSubmissionRepository.findWithEagerSubmittedAnswersById(result.getSubmission().getId());
             result.setSubmission(quizSubmission);
             removeOutdatedAnswerReferences(quizSubmission, quizExercise);
 
             // recalculate existing score
-            quizSubmission.calculateAndUpdateScores(quizExercise.getQuizQuestions());
+            quizSubmission.calculateAndUpdateScores(questions);
             // update Successful-Flag in Result
             Double scoreBeforeReevaluation = result.getScore();
             StudentParticipation studentParticipation = (StudentParticipation) result.getSubmission().getParticipation();
@@ -627,7 +629,7 @@ public class QuizExerciseService extends QuizService<QuizExercise> {
         // They have to be updated as well, otherwise removing an answered question violates the foreign key of the answers.
         for (QuizSubmission quizSubmission : quizSubmissionRepository.findWithEagerSubmittedAnswersWithoutResultsByExerciseId(quizExercise.getId())) {
             removeOutdatedAnswerReferences(quizSubmission, quizExercise);
-            quizSubmission.calculateAndUpdateScores(quizExercise.getQuizQuestions());
+            quizSubmission.calculateAndUpdateScores(questions);
             submissions.add(quizSubmission);
         }
         // save the updated submissions and results
@@ -645,10 +647,11 @@ public class QuizExerciseService extends QuizService<QuizExercise> {
      */
     private static void removeOutdatedAnswerReferences(QuizSubmission quizSubmission, QuizExercise quizExercise) {
         Set<SubmittedAnswer> submittedAnswersToDelete = new HashSet<>();
+        var questions = quizExercise.getQuizQuestions();
         for (SubmittedAnswer submittedAnswer : quizSubmission.getSubmittedAnswers()) {
             // Delete all references to question and question-elements if the question was changed
             submittedAnswer.checkAndDeleteReferences(quizExercise);
-            if (!quizExercise.getQuizQuestions().contains(submittedAnswer.getQuizQuestion())) {
+            if (!questions.contains(submittedAnswer.getQuizQuestion())) {
                 submittedAnswersToDelete.add(submittedAnswer);
             }
         }
@@ -1268,11 +1271,11 @@ public class QuizExerciseService extends QuizService<QuizExercise> {
 
         if (updateQuizExerciseDTO.quizQuestions() != null) {
             // Convert DTOs to new entities to avoid detached entity issues.
-            List<QuizQuestion> newQuestions = new ArrayList<>(updateQuizExerciseDTO.quizQuestions().stream().map(dto -> dto.toDomainObject()).toList());
+            List<QuizQuestion> newQuestions = updateQuizExerciseDTO.quizQuestions().stream().map(dto -> dto.toDomainObject()).toList();
             quizExercise.setQuizQuestions(newQuestions);
         }
         else {
-            quizExercise.getQuizQuestions().clear();
+            quizExercise.setQuizQuestions(List.of());
         }
 
         competencyExerciseLinkService.updateCompetencyLinks(updateQuizExerciseDTO, quizExercise);
@@ -1292,7 +1295,6 @@ public class QuizExerciseService extends QuizService<QuizExercise> {
             copy.setCourse(quizExercise.getCourseViaExerciseGroupOrCourseMember());
         }
         copy.setExerciseGroup(quizExercise.getExerciseGroup());
-        copy.setQuizQuestions(new ArrayList<>(quizExercise.getQuizQuestions()));
         copy.setCompetencyLinks(new HashSet<>(quizExercise.getCompetencyLinks()));
         copy.setQuizBatches(new HashSet<>(quizExercise.getQuizBatches()));
         copy.setGradingCriteria(new HashSet<>(quizExercise.getGradingCriteria()));
@@ -1420,10 +1422,6 @@ public class QuizExerciseService extends QuizService<QuizExercise> {
         exerciseConfigurationService.initialize(savedExercise);
 
         // Add competency links after the initial save (they need the exercise ID for @MapsId).
-        // IMPORTANT: Do NOT re-save the exercise (neither via QuizService.save() nor via
-        // quizExerciseRepository.saveAndFlush()). Re-saving causes Hibernate's @OrderColumn
-        // management to null out the exercise_id FK on quiz_question rows.
-        // Instead, save the competency links directly via their own repository.
         if (competencyLinks != null && !competencyLinks.isEmpty()) {
             competencyExerciseLinkService.updateCompetencyLinks(() -> competencyLinks, savedExercise);
             competencyExerciseLinkService.saveAll(savedExercise.getCompetencyLinks());

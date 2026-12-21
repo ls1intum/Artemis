@@ -114,9 +114,7 @@ class PyrisPipelineServiceTest {
         session.setUserId(7L);
         // An event-triggered run starts without a new user message, after a turn whose compaction was stored last. It carries no user message id, so neither the summary
         // nor an earlier message counts as the run's user message.
-        session.getMessages().add(message(10L, IrisMessageSender.USER));
-        session.getMessages().add(message(11L, IrisMessageSender.LLM));
-        session.getMessages().add(message(12L, IrisMessageSender.SUMMARY));
+        session.setMessages(List.of(message(10L, IrisMessageSender.USER), message(11L, IrisMessageSender.LLM), message(12L, IrisMessageSender.SUMMARY)));
 
         service.executeChatPipeline("default", "moderate", session, Optional.of("build_failed"), null,
                 (executionDto, ignoredUser, ignoredPyrisUser) -> new PyrisChatPipelineExecutionDTO(null, List.of(), executionDto.settings(), null, ignoredPyrisUser, null, null,

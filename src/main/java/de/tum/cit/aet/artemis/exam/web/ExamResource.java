@@ -1504,13 +1504,14 @@ public class ExamResource {
         Exam exam = examRepository.findByIdWithExerciseGroupsElseThrow(examId);
 
         // Ensure that exactly as many exercise groups have been received as are currently related to the exam
-        if (orderedExerciseGroupIds.size() != exam.getExerciseGroups().size()) {
+        var groups = exam.getExerciseGroups();
+        if (orderedExerciseGroupIds.size() != groups.size()) {
             throw new BadRequestAlertException("The number of exercise groups changed", ENTITY_NAME, "numberExerciseGroupsChanged");
         }
 
         // Build a map from ID to managed exercise group for reordering
         var managedGroupsById = new HashMap<Long, ExerciseGroup>();
-        for (ExerciseGroup managedGroup : exam.getExerciseGroups()) {
+        for (ExerciseGroup managedGroup : groups) {
             managedGroupsById.put(managedGroup.getId(), managedGroup);
         }
 
@@ -1527,10 +1528,7 @@ public class ExamResource {
             reorderedManagedGroups.add(managedGroup);
         }
 
-        // Clear and re-add managed entities in the new order to avoid Hibernate 7 dirty-checking NPE
-        // on unmanaged entities with null collection snapshots
-        exam.getExerciseGroups().clear();
-        exam.getExerciseGroups().addAll(reorderedManagedGroups);
+        exam.setExerciseGroups(reorderedManagedGroups);
         examRepository.save(exam);
 
         return ResponseEntity.ok().build();
