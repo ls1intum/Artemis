@@ -26,7 +26,7 @@ describe('FileUploadExercisePagingService', () => {
     it('adapts paged response DTOs to file upload exercise models', async () => {
         const resultPromise = firstValueFrom(
             service.search(
-                { page: 0, pageSize: 10, sortingOrder: SortingOrder.ASCENDING, sortedColumn: 'id', searchTerm: 'upload' },
+                { page: 1, pageSize: 10, sortingOrder: SortingOrder.ASCENDING, sortedColumn: 'ID', searchTerm: 'upload' },
                 { isCourseFilter: false, isExamFilter: true },
             ),
         );
@@ -34,10 +34,10 @@ describe('FileUploadExercisePagingService', () => {
         const request = httpMock.expectOne((req) => req.method === 'GET' && path(req.url) === '/api/fileupload/file-upload-exercises');
         const params = searchParams(request.request.url);
         expect(Object.fromEntries(params.entries())).toEqual({
-            page: '0',
+            page: '1',
             pageSize: '10',
             sortingOrder: 'ASCENDING',
-            sortedColumn: 'id',
+            sortedColumn: 'ID',
             searchTerm: 'upload',
             isCourseFilter: 'false',
             isExamFilter: 'true',
@@ -69,7 +69,7 @@ describe('FileUploadExercisePagingService', () => {
     it('normalizes an omitted empty result page to an empty array', async () => {
         const resultPromise = firstValueFrom(
             service.search(
-                { page: 0, pageSize: 10, sortingOrder: SortingOrder.ASCENDING, sortedColumn: 'id', searchTerm: 'missing' },
+                { page: 1, pageSize: 10, sortingOrder: SortingOrder.ASCENDING, sortedColumn: 'ID', searchTerm: 'missing' },
                 { isCourseFilter: true, isExamFilter: true },
             ),
         );
