@@ -86,7 +86,7 @@ public class PushNotificationResource {
      * @return an DTO containing information about the encryption
      */
     @Operation(operationId = "registerPushNotificationDevice", summary = "Register a native push device")
-    @ApiResponse(responseCode = "200", description = "Registration stored; generated encryption key and algorithm")
+    @ApiResponse(responseCode = "200", description = "Registration stored; the encryption key for this device, newly generated or kept from an earlier registration, and its algorithm")
     @ApiResponse(responseCode = "401", description = "Authentication credentials could not be parsed or have expired", content = @Content)
     @ApiResponse(responseCode = "400", description = "Malformed JSON or an unknown enum value", content = @Content(mediaType = "application/problem+json", schema = @Schema(type = "object")))
     @ApiResponse(responseCode = "500", description = "Invalid nonnull version format currently reaches the generic server error handler", content = @Content(mediaType = "application/problem+json", schema = @Schema(type = "object")))

@@ -1806,7 +1806,8 @@ paths:
         required: true
       responses:
         '200':
-          description: Registration stored; generated encryption key and algorithm
+          description: Registration stored; the encryption key for this device, newly
+            generated or kept from an earlier registration, and its algorithm
           content:
             application/json:
               schema: {$ref: '#/components/schemas/PushNotificationRegister'}
