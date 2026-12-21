@@ -129,14 +129,13 @@ public class ExamSubmissionService {
      * @return the projection of the user's relevant student exam, if one exists
      */
     public Optional<StudentExamSubmissionGateDTO> findSubmissionGateForUser(User user, Exam exam, long exerciseId) {
-        // The query returns the newest student exam first.
-        List<StudentExamSubmissionGateDTO> submissionGates = studentExamRepository.findSubmissionGatesByUserIdAndExamId(user.getId(), exam.getId(), exerciseId, false);
-        if (!exam.getExamMode().isReal()) {
-            // Since multiple student exams for a practice exam might exist, find the latest unsubmitted student exam based on the created date
+        boolean practice = exam.isTestOrPractice(ZonedDateTime.now());
+        var submissionGates = studentExamRepository.findSubmissionGatesByUserIdAndExamId(user.getId(), exam.getId(), exerciseId, practice);
+        if (practice) {
             return submissionGates.stream().filter(submissionGate -> !submissionGate.isHandedIn()).findFirst();
         }
-        // for real exams, there's only one student exam per exam
-        return submissionGates.stream().findFirst();
+        // Real exams have one attempt. During a supervised session access selects the earliest attempt.
+        return submissionGates.isEmpty() ? Optional.empty() : Optional.of(submissionGates.getLast());
     }
 
     /**

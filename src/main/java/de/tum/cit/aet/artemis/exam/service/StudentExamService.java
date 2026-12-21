@@ -399,13 +399,8 @@ public class StudentExamService {
      */
     public Set<StudentExam> assessUnsubmittedStudentExams(final Exam exam, final User assessor) {
         Set<StudentExam> unsubmittedStudentExams = studentExamRepository.findAllUnsubmittedWithExercisesByExamId(exam.getId());
-        Map<User, List<Exercise>> exercisesOfUser = getExercisesOfUserMap(unsubmittedStudentExams);
-        for (final var user : exercisesOfUser.keySet()) {
-            // fetch all studentParticipations of a user, with latest submission and results eagerly loaded
-            final var studentParticipations = studentParticipationRepository.findByStudentIdAndIndividualExercisesWithEagerLatestSubmissionResultIgnoreTestRuns(user.getId(),
-                    exercisesOfUser.get(user));
-
-            for (final var studentParticipation : studentParticipations) {
+        for (var studentExam : unsubmittedStudentExams) {
+            for (var studentParticipation : findParticipationsForAssessment(studentExam)) {
                 var latestSubmission = studentParticipation.findLatestSubmission();
                 latestSubmission = prepareProgrammingSubmission(latestSubmission, studentParticipation);
                 if (latestSubmission.isPresent()) {
@@ -473,11 +468,8 @@ public class StudentExamService {
         Set<StudentExam> studentExams = studentExamRepository.findAllWithoutTestRunsWithExercisesByExamId(exam.getId());
         // remove student exams which should be excluded
         studentExams = studentExams.stream().filter(studentExam -> !excludeStudentExams.contains(studentExam)).collect(Collectors.toSet());
-        Map<User, List<Exercise>> exercisesOfUser = getExercisesOfUserMap(studentExams);
-        for (final var user : exercisesOfUser.keySet()) {
-            final var studentParticipations = studentParticipationRepository.findByStudentIdAndIndividualExercisesWithEagerLatestSubmissionResultIgnoreTestRuns(user.getId(),
-                    exercisesOfUser.get(user));
-            for (var studentParticipation : studentParticipations) {
+        for (var studentExam : studentExams) {
+            for (var studentParticipation : findParticipationsForAssessment(studentExam)) {
                 // even if the student did not submit anything for a specific exercise (the InitializationState is therefore only INITIALIZED)
                 // we want to set it to FINISHED as the exam was handed in.
                 if (studentParticipation.getInitializationState().equals(InitializationState.INITIALIZED)) {
@@ -502,15 +494,15 @@ public class StudentExamService {
         return studentExams;
     }
 
-    /**
-     * Helper method to return a map for each user to their exercises. Filters out quiz exercises as they are assessed differently.
-     *
-     * @param studentExams the student exams of the users containing the exercises
-     * @return a map of the User as key, and a list of the users exercises as value
-     */
-    public Map<User, List<Exercise>> getExercisesOfUserMap(Set<StudentExam> studentExams) {
-        return studentExams.stream().collect(
-                Collectors.toMap(StudentExam::getUser, studentExam -> studentExam.getExercises().stream().filter(exercise -> !(exercise instanceof QuizExercise)).toList()));
+    private List<StudentParticipation> findParticipationsForAssessment(StudentExam studentExam) {
+        // Quizzes are assessed separately. A student can repeat the same exercise in different practice attempts.
+        var exercises = studentExam.getExercises().stream().filter(Objects::nonNull).filter(exercise -> !(exercise instanceof QuizExercise)).toList();
+        if (studentExam.getExamMode().isReal()) {
+            return studentParticipationRepository.findByStudentIdAndIndividualExercisesWithEagerLatestSubmissionResultIgnoreTestRuns(studentExam.getUser().getId(), exercises);
+        }
+        var exerciseIds = exercises.stream().map(Exercise::getId).collect(Collectors.toSet());
+        return studentParticipationRepository.findByStudentExamWithEagerLatestSubmissionResult(studentExam, false).stream()
+                .filter(participation -> exerciseIds.contains(participation.getExercise().getId())).toList();
     }
 
     /**

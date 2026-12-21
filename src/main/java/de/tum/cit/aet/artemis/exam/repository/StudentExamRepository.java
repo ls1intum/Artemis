@@ -118,11 +118,14 @@ public interface StudentExamRepository extends ArtemisJpaRepository<StudentExam,
             """)
     Optional<StudentExam> findWithExercisesSubmissionPolicySessionsAndStudentParticipationsById(@Param("studentExamId") long studentExamId);
 
+    // A real exam can have only one regular attempt. Keep the existing explicit flag for singular practice lookups,
+    // where a legacy row can coexist with the current attempt.
     @Query("""
             SELECT DISTINCT se
             FROM StudentExam se
                 LEFT JOIN FETCH se.exercises e
-            WHERE COALESCE(se.testRun, FALSE) = :isTestRun
+            WHERE (se.testRun = :isTestRun
+                OR (:isTestRun = FALSE AND se.testRun IS NULL AND se.examMode = de.tum.cit.aet.artemis.exam.domain.ExamMode.REAL))
                 AND se.exam.id = :examId
                 AND se.user.id = :userId
             """)
@@ -133,14 +136,13 @@ public interface StudentExamRepository extends ArtemisJpaRepository<StudentExam,
      * exercise belongs to it. Replaces loading the student exam with its whole (polymorphic) exercise collection on a
      * path that runs on every autosave.
      * <p>
-     * Returns one row per matching student exam, newest first, so a practice exam with several attempts can be resolved by
-     * taking the first element. An empty result means the user has no student exam for this exam at all, which the
-     * caller distinguishes from "the exercise is not part of the student exam".
+     * Returns the same candidates as exam access. Practice resumption requires an explicit false test-run flag.
+     * Real exams and active supervised sessions also admit legacy attempts with no flag.
      *
      * @param userId     the id of the student
      * @param examId     the id of the exam
      * @param exerciseId the id of the exercise the student wants to submit for
-     * @param isTestRun  whether test-run student exams should be considered
+     * @param practice   whether the exam currently allows practice attempts
      * @return the submission gate projections, newest first
      */
     @Query("""
@@ -154,13 +156,13 @@ public interface StudentExamRepository extends ArtemisJpaRepository<StudentExam,
                 (SELECT COUNT(e.id) FROM se.exercises e WHERE e.id = :exerciseId)
             )
             FROM StudentExam se
-            WHERE COALESCE(se.testRun, FALSE) = :isTestRun
+            WHERE (se.testRun = FALSE OR (:practice = FALSE AND se.testRun IS NULL))
                 AND se.exam.id = :examId
                 AND se.user.id = :userId
-            ORDER BY se.createdDate DESC
+            ORDER BY se.createdDate DESC, se.id DESC
             """)
     List<StudentExamSubmissionGateDTO> findSubmissionGatesByUserIdAndExamId(@Param("userId") long userId, @Param("examId") long examId, @Param("exerciseId") long exerciseId,
-            @Param("isTestRun") boolean isTestRun);
+            @Param("practice") boolean practice);
 
     @Query("""
             SELECT DISTINCT se
@@ -655,7 +657,7 @@ public interface StudentExamRepository extends ArtemisJpaRepository<StudentExam,
             SELECT DISTINCT se
             FROM StudentExam se
                 LEFT JOIN FETCH se.exercises e
-            WHERE se.testRun IS NOT TRUE
+            WHERE (se.testRun = FALSE OR (se.testRun IS NULL AND se.examMode = de.tum.cit.aet.artemis.exam.domain.ExamMode.REAL))
                 AND e.id = :exerciseId
                 AND se.user.id = :userId
             """)
