@@ -626,6 +626,27 @@ To exercise the production metadata locally when changing repository queries or 
 ./gradlew -PqueryIndex test --tests '*StaticQueryEnhancerSelectorTest' -x webapp
 ```
 
+CI also initializes every Spring Data JPA repository in the universal and core production WARs.
+Each run uses the classes, Hibernate mappings, query index and libraries extracted from one archive.
+The verifier enables optional modules, forces query validation and checks the registered repositories
+against the names in the main compilation output. A missing repository or an invalid derived query,
+JPQL query or page count query fails the build.
+
+To check a packaged WAR locally, run these commands from the repository root with Java 25.
+Replace the WAR path with `build/role-wars/Artemis-core.war` to check the dedicated core archive.
+
+```bash
+./gradlew -Pprod -Pwar bootWar bootCoreWar -x webapp
+root=$(mktemp -d)
+unzip -q build/libs/Artemis-*.war 'WEB-INF/classes/*' 'WEB-INF/lib/*' -d "$root"
+java -Xmx1g -cp "$root/WEB-INF/classes:$root/WEB-INF/lib/*" \
+  src/test/java/de/tum/cit/aet/artemis/core/config/PackagedRepositoryVerifier.java build/classes/java/main
+rm -rf "$root"
+```
+
+The verifier creates the Hibernate metamodel offline with the PostgreSQL dialect. Keep integration tests
+for native SQL, parameter binding, projection results and other behavior that requires executing a query.
+
 ### Choosing Collection Types
 
 If you want to create a `@OneToMany` relationship or `@ManyToMany` relationship, first think about if it is important for the association to be ordered. If you do not need the association to be ordered, then always go for a `Set` instead of `List`. If you are unsure, start with a `Set`.

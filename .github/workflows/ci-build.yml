@@ -203,6 +203,15 @@ jobs:
           fi
 
           unzip -p "${wars[0]}" WEB-INF/classes/META-INF/artemis/static-queries.csv | cmp - build/generated/query-index/static-queries.csv
+          root=$(mktemp -d)
+          trap 'rm -rf "$root"' EXIT
+          for war in "${wars[0]}" build/role-wars/Artemis-core.war; do
+            echo "Validating Spring Data JPA repositories in $war"
+            dest="$root/$(basename "$war")"
+            unzip -q "$war" 'WEB-INF/classes/*' 'WEB-INF/lib/*' -d "$dest"
+            java -Xmx1g -cp "$dest/WEB-INF/classes:$dest/WEB-INF/lib/*" \
+              src/test/java/de/tum/cit/aet/artemis/core/config/PackagedRepositoryVerifier.java build/classes/java/main
+          done
           ./gradlew -PqueryIndex test --tests '*StaticQueryEnhancerSelectorTest' --tests '*ExerciseHomeQueryPerformanceTest' -x webapp
           node .github/scripts/verify-war-client.mjs "${wars[0]}"
           node .github/scripts/verify-war-client.mjs build/role-wars/Artemis-core.war
