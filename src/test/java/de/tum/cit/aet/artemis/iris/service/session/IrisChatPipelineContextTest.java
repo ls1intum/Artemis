@@ -101,7 +101,7 @@ class IrisChatPipelineContextTest {
     }
 
     @Test
-    void transcriptEndsAtTheAcceptedMessageEvenIfAnotherSendHasAlreadyCommitted() {
+    void aConcurrentSwitchDoesNotChangeTheLectureOrPromptOfAnAcceptedMessage() {
         var marker = new IrisMessage();
         marker.setId(8L);
         var accepted = new IrisMessage();
@@ -109,8 +109,21 @@ class IrisChatPipelineContextTest {
         var concurrent = new IrisMessage();
         concurrent.setId(10L);
 
-        var trigger = new IrisChatTrigger(accepted.getId(), "tab");
-        assertThat(trigger.historyThroughMessage(List.of(accepted, concurrent, marker))).containsExactly(marker, accepted);
+        // Another tab switched to course chat. The node that wrote the marker had a faster clock.
+        var reloaded = new IrisChatSession(course, user);
+        reloaded.setId(session.getId());
+        reloaded.setMessages(List.of(accepted, concurrent, marker));
+        when(sessions.findByIdWithMessagesAndContents(4L)).thenReturn(reloaded);
+        when(courses.findByIdElseThrow(1L)).thenReturn(course);
+        when(pipelines.loadCourseWithParticipationOfStudent(1L, 2L)).thenReturn(course);
+        var lecture = new Lecture();
+        lecture.setId(3L);
+        when(lectures.findByIdWithLectureUnitsElseThrow(3L)).thenReturn(lecture);
+
+        var dto = runChatPipeline(accepted.getId());
+        assertThat(dto.lecture()).isNotNull();
+        assertThat(dto.lecture().id()).isEqualTo(3L);
+        verify(dtoService).toPyrisMessageDTOList(List.of(marker, accepted));
     }
 
     @Test
@@ -162,10 +175,10 @@ class IrisChatPipelineContextTest {
         lecture.setLectureUnits(List.of(released, unreleased));
         when(lectures.findByIdWithLectureUnitsElseThrow(3L)).thenReturn(lecture);
 
-        assertThat(runChatPipeline().lecture().units()).extracting(unit -> unit.lectureUnitId()).containsExactly(5L);
+        assertThat(runChatPipeline(1L).lecture().units()).extracting(unit -> unit.lectureUnitId()).containsExactly(5L);
 
         when(authCheck.isAtLeastTeachingAssistantInCourse(course, user)).thenReturn(true);
-        assertThat(runChatPipeline().lecture().units()).extracting(unit -> unit.lectureUnitId()).containsExactly(5L, 6L);
+        assertThat(runChatPipeline(1L).lecture().units()).extracting(unit -> unit.lectureUnitId()).containsExactly(5L, 6L);
     }
 
     @Test
@@ -185,7 +198,7 @@ class IrisChatPipelineContextTest {
         lecture.setLectureUnits(List.of());
         when(lectures.findByIdWithLectureUnitsElseThrow(3L)).thenReturn(lecture);
 
-        assertThat(runChatPipeline().course().exercises()).extracting(exercise -> exercise.id()).containsExactly(10L);
+        assertThat(runChatPipeline(1L).course().exercises()).extracting(exercise -> exercise.id()).containsExactly(10L);
     }
 
     @Test
@@ -213,8 +226,8 @@ class IrisChatPipelineContextTest {
         verify(dtoService, never()).toPyrisProgrammingExerciseDTO(any());
     }
 
-    private PyrisChatPipelineExecutionDTO runChatPipeline() {
-        service.execute(session, Optional.empty(), Optional.of(IrisCourseSettings.defaultSettings()), Optional.empty(), Map.of(), List.of(), new IrisChatTrigger(1L, "tab"));
+    private PyrisChatPipelineExecutionDTO runChatPipeline(long messageId) {
+        service.execute(session, Optional.empty(), Optional.of(IrisCourseSettings.defaultSettings()), Optional.empty(), Map.of(), List.of(), new IrisChatTrigger(messageId, "tab"));
         var builder = ArgumentCaptor.forClass(PyrisPipelineService.ChatPipelineDTOBuilder.class);
         verify(pipelines, atLeastOnce()).executeChatPipeline(any(), any(), any(), any(), any(), builder.capture());
         return builder.getValue().apply(new PyrisPipelineExecutionDTO(null), user, null);

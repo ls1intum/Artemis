@@ -28,6 +28,7 @@ import de.tum.cit.aet.artemis.exercise.domain.Submission;
 import de.tum.cit.aet.artemis.exercise.repository.ExerciseRepository;
 import de.tum.cit.aet.artemis.exercise.repository.StudentParticipationRepository;
 import de.tum.cit.aet.artemis.iris.config.IrisEnabled;
+import de.tum.cit.aet.artemis.iris.domain.message.IrisMessage;
 import de.tum.cit.aet.artemis.iris.domain.session.IrisChatMode;
 import de.tum.cit.aet.artemis.iris.domain.session.IrisChatSession;
 import de.tum.cit.aet.artemis.iris.domain.session.IrisSession;
@@ -154,9 +155,12 @@ public class IrisChatPipelineExecutionService {
         if (loadedSession == null) {
             throw new EntityNotFoundException("IrisSession", session.getId());
         }
-        if (!(loadedSession instanceof IrisChatSession chatSession)) {
+        if (!(loadedSession instanceof IrisChatSession reloaded)) {
             throw new IllegalStateException("Expected IrisChatSession for session id " + session.getId() + " but got " + loadedSession.getClass().getSimpleName());
         }
+        // A later send may already have switched context. Keep the authorized context of the
+        // accepted request, and only reload its transcript. Events use the current session.
+        var chatSession = trigger == null ? reloaded : session;
         var course = courseRepository.findByIdElseThrow(chatSession.getCourseId());
         var actualSettings = settings.orElseGet(() -> irisSettingsService.getSettingsForCourse(course));
         if (!actualSettings.enabled()) {
@@ -171,9 +175,11 @@ public class IrisChatPipelineExecutionService {
             }
         }
 
+        var history = reloaded.getMessages();
+        var transcript = trigger == null ? history : trigger.historyThroughMessage(history);
         pyrisPipelineService.executeChatPipeline(actualSettings.variant().jsonValue(), actualSettings.supportLevel().jsonValue(), chatSession, event, trigger,
-                (executionDto, user, pyrisUser) -> buildChatDTO(chatSession.getMode(), chatSession, executionDto, actualSettings.customInstructions(), course, user, pyrisUser,
-                        latestSubmission, uncommittedFiles, context, trigger));
+                (executionDto, user, pyrisUser) -> buildChatDTO(chatSession, executionDto, actualSettings.customInstructions(), course, user, pyrisUser, latestSubmission,
+                        uncommittedFiles, context, transcript));
     }
 
     /**
@@ -182,11 +188,11 @@ public class IrisChatPipelineExecutionService {
      *
      * @param context Optional list of context objects providing information about what the user is viewing (not persisted, only sent to Pyris)
      */
-    private PyrisChatPipelineExecutionDTO buildChatDTO(IrisChatMode chatMode, IrisChatSession session, PyrisPipelineExecutionDTO executionDto, String customInstructions,
-            Course course, User user, PyrisUserDTO pyrisUser, Optional<ProgrammingSubmission> latestSubmission, Map<String, String> uncommittedFiles,
-            List<IrisMessageContextDTO> context, @Nullable IrisChatTrigger trigger) {
-        var history = session.getMessages();
-        var messages = pyrisDTOService.toPyrisMessageDTOList(trigger == null ? history : trigger.historyThroughMessage(history));
+    private PyrisChatPipelineExecutionDTO buildChatDTO(IrisChatSession session, PyrisPipelineExecutionDTO executionDto, String customInstructions, Course course, User user,
+            PyrisUserDTO pyrisUser, Optional<ProgrammingSubmission> latestSubmission, Map<String, String> uncommittedFiles, List<IrisMessageContextDTO> context,
+            List<IrisMessage> transcript) {
+        var chatMode = session.getMode();
+        var messages = pyrisDTOService.toPyrisMessageDTOList(transcript);
 
         // Base data shared across all chat modes (course chat is the baseline)
         long courseLoadStart = System.nanoTime();
