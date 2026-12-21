@@ -71,7 +71,7 @@ and that a new duplicate is refused. For student exams, it checks that existing 
 that the recovery script refuses ambiguous pairs, that each attempt gets the mode of its exam, and that practice attempts and instructor test runs can still repeat. The Liquibase workflow
 runs it on both supported databases.
 
-For an upgrade blocked by duplicate real attempts, see the [upgrade guide](../../documentation/docs/admin/upgrade-guide.mdx#check-for-duplicate-student-exams).
+For an upgrade blocked by duplicate real attempts, see the [upgrade guide](../../documentation/docs/admin/upgrade-guide.mdx#1010-check-for-duplicate-student-exams-before-upgrading).
 Running `node review-duplicate-student-exams.mjs` prints a read-only query. It never connects to a database.
 
 The migration that limits a quiz participation to one open submission has a populated-data regression test as well. The migration is
