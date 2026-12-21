@@ -103,6 +103,12 @@ public abstract class QuizQuestion extends DomainObject {
         return QuizQuestion.class.hashCode();
     }
 
+    /** Keep DomainObject's ID-based equality paired with a hash that stays stable during persistence. */
+    @Override
+    public boolean equals(Object obj) {
+        return super.equals(obj);
+    }
+
     @JsonProperty("exerciseId")
     public Long getExerciseId() {
         return exercise != null ? exercise.getId() : null;

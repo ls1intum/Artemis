@@ -16,6 +16,8 @@ import de.tum.cit.aet.artemis.iris.domain.message.IrisMessageOrigin;
 import de.tum.cit.aet.artemis.iris.domain.message.IrisMessageSender;
 import de.tum.cit.aet.artemis.iris.domain.message.IrisTextMessageContent;
 import de.tum.cit.aet.artemis.iris.domain.session.IrisChatMode;
+import de.tum.cit.aet.artemis.iris.domain.session.IrisChatSession;
+import de.tum.cit.aet.artemis.iris.domain.session.IrisSession;
 
 /**
  * Insert messages through the owning side. Merging a stale session could orphan messages added by another writer.
@@ -35,7 +37,20 @@ public class IrisSessionWriteRepositoryImpl implements IrisSessionWriteRepositor
     }
 
     @Override
-    public IrisMessage appendMessage(long sessionId, IrisMessage message, IrisMessageSender sender) {
+    public IrisMessage appendMessage(IrisSession session, IrisMessage message, IrisMessageSender sender) {
+        var saved = insertMessage(session.getId(), message, sender);
+        if (sender == IrisMessageSender.USER && session instanceof IrisChatSession chat) {
+            // Validate after the identity insert so a switch committed before the append rolls back
+            // this prompt. A later switch cannot change the context passed to the pipeline.
+            var expected = new IrisSessionContextDAO(chat.getMode(), chat.getEntityId(), chat.getCourseId());
+            if (irisSessionRepository.getObject().findContextById(chat.getId()).filter(expected::equals).isEmpty()) {
+                throw new ConflictException("The chat context changed concurrently", "Iris", "irisContextChanged");
+            }
+        }
+        return saved;
+    }
+
+    private IrisMessage insertMessage(long sessionId, IrisMessage message, IrisMessageSender sender) {
         message.setSession(irisSessionRepository.getObject().getReferenceById(sessionId));
         message.setSender(sender);
         message.setSentAt(ZonedDateTime.now());
@@ -44,8 +59,8 @@ public class IrisSessionWriteRepositoryImpl implements IrisSessionWriteRepositor
 
     @Override
     public void appendQuestionAndAnswer(long sessionId, IrisMessage question, IrisMessage answer) {
-        appendMessage(sessionId, question, IrisMessageSender.USER);
-        appendMessage(sessionId, answer, IrisMessageSender.LLM);
+        insertMessage(sessionId, question, IrisMessageSender.USER);
+        insertMessage(sessionId, answer, IrisMessageSender.LLM);
     }
 
     @Override
@@ -70,7 +85,7 @@ public class IrisSessionWriteRepositoryImpl implements IrisSessionWriteRepositor
         var marker = IrisContextSwitchMarker.forSwitch(context.chatMode(), newMode, newEntityId, entityName);
         IrisMessage markerMessage = new IrisMessage();
         markerMessage.addContent(IrisJsonMessageContent.of(marker));
-        return appendMessage(sessionId, markerMessage, IrisMessageSender.CTXSWAP);
+        return insertMessage(sessionId, markerMessage, IrisMessageSender.CTXSWAP);
     }
 
     @Override
@@ -89,6 +104,6 @@ public class IrisSessionWriteRepositoryImpl implements IrisSessionWriteRepositor
         if (episodeId != null) {
             message.setProactiveEpisodeId(episodeId);
         }
-        return appendMessage(sessionId, message, IrisMessageSender.LLM);
+        return insertMessage(sessionId, message, IrisMessageSender.LLM);
     }
 }

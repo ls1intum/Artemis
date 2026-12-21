@@ -37,7 +37,7 @@ public record QuizExerciseForConductionDTO(Integer allowedNumberOfAttempts, Inte
      * @return the quiz-specific fields
      */
     public static QuizExerciseForConductionDTO of(QuizExercise quizExercise, boolean includeSolutions) {
-        var entityQuestions = quizExercise.getQuizQuestions();
+        var entityQuestions = quizExercise.quizQuestionsIfLoaded();
         List<QuizQuestionForExamDTO> quizQuestions = entityQuestions == null ? null
                 : entityQuestions.stream()
                         .<QuizQuestionForExamDTO>map(question -> includeSolutions ? QuizQuestionWithSolutionDTO.of(question) : QuizQuestionWithoutSolutionDTO.of(question))

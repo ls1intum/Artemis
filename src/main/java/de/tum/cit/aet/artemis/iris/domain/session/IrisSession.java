@@ -20,7 +20,9 @@ import jakarta.persistence.Transient;
 
 import org.hibernate.Hibernate;
 import org.hibernate.annotations.ConcreteProxy;
+import org.jspecify.annotations.Nullable;
 
+import com.fasterxml.jackson.annotation.JsonGetter;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.annotation.JsonSubTypes;
@@ -99,9 +101,15 @@ public abstract class IrisSession extends DomainObject {
         return creationDate;
     }
 
-    /** @return an ordered snapshot, or {@code null} if the query omitted the history */
+    /** @return the ordered messages for a query that fetched them */
     public List<IrisMessage> getMessages() {
-        return Hibernate.isInitialized(messages) ? List.copyOf(messages) : null;
+        return List.copyOf(messages);
+    }
+
+    /** @return the messages for serialization, or null if the query omitted them */
+    @JsonGetter("messages")
+    public @Nullable List<IrisMessage> messagesIfLoaded() {
+        return Hibernate.isInitialized(messages) ? getMessages() : null;
     }
 
     /**

@@ -44,7 +44,7 @@ import de.tum.cit.aet.artemis.quiz.domain.ShortAnswerQuestion;
  * and programming build-plan ids attached by {@code populate*}); {@link #ofReset(Exam)} maps the lighter reset graph
  * ({@code withDetails=false}), which hydrates neither quiz questions nor programming participations, so those are left
  * out — reset renders the exam-detail screen, which reads only {@code exercise.type} and
- * {@code exercise.numberOfParticipations}, both present via {@code setExamProperties}. The group and question getters return {@code null} for unloaded
+ * {@code exercise.numberOfParticipations}, both present via {@code setExamProperties}. The optional group and question accessors return {@code null} for unloaded
  * collections. The factories check initialization of exercises and programming participations before accessing them.
  * <p>
  * TODO (accepted follow-up, tracked separately): the detailed fetch still over-fetches the full quiz-question and
@@ -173,7 +173,7 @@ public record ExamWithExerciseGroupsDTO(long id, @Nullable String title, ExamMod
         // Single source for the shared scalar core: build the plain ExamDTO once and copy its accessors, so only ExamDTO.of
         // reads the scalar entity getters. channelName (ExamDTO-only) is dropped; started and numberOfExamUsers are added.
         ExamDTO core = ExamDTO.of(exam);
-        var exerciseGroups = exam.getExerciseGroups();
+        var exerciseGroups = exam.exerciseGroupsIfLoaded();
         List<ExerciseGroupWithExercisesDTO> groups = exerciseGroups != null ? exerciseGroups.stream().map(group -> ExerciseGroupWithExercisesDTO.of(group, withDetails)).toList()
                 : null;
         // isStarted() dereferences startDate, so guard the null case: a not-yet-scheduled exam reads as not started.
@@ -296,7 +296,7 @@ public record ExamWithExerciseGroupsDTO(long id, @Nullable String title, ExamMod
                 case FileUploadExercise fileUploadExercise -> filePattern = fileUploadExercise.getFilePattern();
                 case QuizExercise quizExercise -> {
                     if (withDetails) {
-                        var questions = quizExercise.getQuizQuestions();
+                        var questions = quizExercise.quizQuestionsIfLoaded();
                         if (questions != null) {
                             quizQuestions = questions.stream().map(ExamQuizQuestionDTO::of).toList();
                         }

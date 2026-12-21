@@ -36,7 +36,7 @@ final class IrisWriteFragments {
         var sessionFragment = new IrisSessionWriteRepositoryImpl(providerOf(sessions), messages);
         var episodeFragment = new IrisProactiveEpisodeWriteRepositoryImpl(providerOf(episodes), messages, providerOf(sessions));
 
-        lenient().when(sessions.appendMessage(anyLong(), any(), any(IrisMessageSender.class)))
+        lenient().when(sessions.appendMessage(any(), any(), any(IrisMessageSender.class)))
                 .thenAnswer(call -> sessionFragment.appendMessage(call.getArgument(0), call.getArgument(1), call.getArgument(2)));
         lenient().when(sessions.switchContextAndAppendMarker(anyLong(), any(IrisChatMode.class), anyLong(), anyLong(), any())).thenAnswer(
                 call -> sessionFragment.switchContextAndAppendMarker(call.getArgument(0), call.getArgument(1), call.getArgument(2), call.getArgument(3), call.getArgument(4)));

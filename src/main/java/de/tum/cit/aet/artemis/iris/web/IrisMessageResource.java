@@ -3,6 +3,7 @@ package de.tum.cit.aet.artemis.iris.web;
 import java.net.URI;
 import java.net.URISyntaxException;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -214,9 +215,10 @@ public class IrisMessageResource {
         irisSessionService.checkRateLimit(session, user);
 
         var message = irisMessageRepository.findByIdElseThrow(messageId);
-        // A stored conversation summary can follow the user message whose run failed. Clients do not show it, so it does not count as the last message.
-        var displayedMessages = session.getMessages().stream().filter(sessionMessage -> sessionMessage.getSender() != IrisMessageSender.SUMMARY).toList();
-        if (displayedMessages.isEmpty() || !displayedMessages.getLast().equals(message)) {
+        // A failed run can still write a summary. Retry the last visible append even if application clocks disagree.
+        var history = session.getMessages();
+        var lastMessage = history.stream().filter(entry -> entry.getSender() != IrisMessageSender.SUMMARY).max(Comparator.comparing(IrisMessage::getId));
+        if (lastMessage.filter(message::equals).isEmpty()) {
             throw new BadRequestException("Only the last message can be resent");
         }
         if (message.getSender() != IrisMessageSender.USER) {
@@ -226,7 +228,8 @@ public class IrisMessageResource {
         var clientEnvironment = HttpRequestUtils.getClientEnvironment(request);
         message.setSenderOrigin(clientEnvironment != null ? clientEnvironment.artemisApp() : null);
         irisMessageRepository.save(message);
-        irisSessionService.requestMessageFromIris(session, Map.of(), List.of(), new IrisChatTrigger(messageId, clientId));
+        long historyEndId = history.stream().mapToLong(IrisMessage::getId).max().orElseThrow();
+        irisSessionService.requestMessageFromIris(session, Map.of(), List.of(), new IrisChatTrigger(messageId, clientId, historyEndId));
 
         return ResponseEntity.ok(IrisMessageResponseDTO.of(message));
     }

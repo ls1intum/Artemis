@@ -313,6 +313,19 @@ class QuizExerciseIntegrationTest extends AbstractQuizExerciseIntegrationTest {
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void omittedQuestionsStayAbsentWhenSerializingADetachedQuiz() throws Exception {
+        var quiz = createQuizOnServer(ZonedDateTime.now().plusHours(5), null, QuizMode.SYNCHRONIZED);
+        var detached = quizExerciseTestRepository.findByIdElseThrow(quiz.getId());
+        assertThat(detached.quizQuestionsIfLoaded()).isNull();
+        assertThat(objectMapper.writeValueAsString(detached)).doesNotContain("\"quizQuestions\"");
+        assertThat(detached.quizQuestionsIfLoaded()).isNull();
+        var loaded = quizExerciseTestRepository.findByIdWithQuestionsElseThrow(quiz.getId());
+        assertThat(loaded.quizQuestionsIfLoaded()).containsExactlyElementsOf(quiz.getQuizQuestions());
+        assertThat(objectMapper.writeValueAsString(loaded)).contains("\"quizQuestions\"").doesNotContain("\"sortOrder\"");
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void reorderQuestionsPreservesIdsAndBulkLoadOrder() throws Exception {
         var quiz = createQuizOnServer(ZonedDateTime.now().plusHours(5), null, QuizMode.SYNCHRONIZED);
         var reordered = quiz.getQuizQuestions().reversed();

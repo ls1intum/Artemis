@@ -78,7 +78,7 @@ public record ExamForAssessmentDashboardDTO(long id, @Nullable String title, @Nu
      * @return the assessment-dashboard DTO
      */
     public static ExamForAssessmentDashboardDTO of(Exam exam) {
-        var groups = exam.getExerciseGroups();
+        var groups = exam.exerciseGroupsIfLoaded();
         List<ExerciseGroupForAssessmentDashboardDTO> groupDTOs = groups != null ? groups.stream().map(ExerciseGroupForAssessmentDashboardDTO::of).toList() : null;
         return new ExamForAssessmentDashboardDTO(exam.getId(), exam.getTitle(), exam.getEndDate(), exam.getPublishResultsDate(), exam.getNumberOfCorrectionRoundsInExam(),
                 CourseForAssessmentDashboardDTO.of(exam.getCourse()), groupDTOs);

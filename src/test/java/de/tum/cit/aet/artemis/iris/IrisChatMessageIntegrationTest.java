@@ -8,6 +8,7 @@ import static de.tum.cit.aet.artemis.iris.util.IrisChatWebsocketMatchers.statusD
 import static de.tum.cit.aet.artemis.iris.util.IrisChatWebsocketMatchers.suggestionsDTO;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatNoException;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.awaitility.Awaitility.await;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
@@ -50,6 +51,7 @@ import tools.jackson.databind.node.ObjectNode;
 
 import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.core.config.Constants;
+import de.tum.cit.aet.artemis.core.exception.ConflictException;
 import de.tum.cit.aet.artemis.core.util.JsonObjectMapper;
 import de.tum.cit.aet.artemis.exercise.domain.ExerciseMode;
 import de.tum.cit.aet.artemis.exercise.domain.Team;
@@ -389,7 +391,7 @@ class IrisChatMessageIntegrationTest extends AbstractIrisChatSessionTest {
         var message = new IrisMessage();
         message.addContent(new IrisTextMessageContent("private question"));
 
-        var saved = irisSessionRepository.appendMessage(session.getId(), message, IrisMessageSender.USER);
+        var saved = irisSessionRepository.appendMessage(session, message, IrisMessageSender.USER);
 
         assertThat(saved.toString()).contains("id=" + saved.getId()).doesNotContain("private question");
     }
@@ -490,7 +492,7 @@ class IrisChatMessageIntegrationTest extends AbstractIrisChatSessionTest {
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
-    void contextSwitchPreservesConcurrentMessages() throws Exception {
+    void contextSwitchPreservesConcurrentReplies() throws Exception {
         IrisChatSession session = createSessionForUser(IrisChatMode.COURSE_CHAT, "student1");
         User user = userUtilService.getUserByLogin(TEST_PREFIX + "student1");
 
@@ -502,7 +504,7 @@ class IrisChatMessageIntegrationTest extends AbstractIrisChatSessionTest {
             var appendsDone = appender.submit(() -> {
                 for (int i = 0; i < appends; i++) {
                     var ownSession = irisSessionRepository.findByIdWithMessagesElseThrow(session.getId());
-                    irisMessageService.saveMessage(IrisMessageFactory.createIrisMessageForSessionWithContent(ownSession), ownSession, IrisMessageSender.USER);
+                    irisMessageService.saveMessage(IrisMessageFactory.createIrisMessageForSessionWithContent(ownSession), ownSession, IrisMessageSender.LLM);
                 }
                 return null;
             });
@@ -730,12 +732,43 @@ class IrisChatMessageIntegrationTest extends AbstractIrisChatSessionTest {
         irisMessageService.saveMessage(summary, session, IrisMessageSender.SUMMARY);
 
         mockChatResponse(dto -> {
+            assertThat(dto.chatHistory()).extracting(message -> message.id()).containsExactly(userMessage.getId(), summary.getId());
             assertThatNoException().isThrownBy(() -> sendStatus(dto.settings().authenticationToken(), "Hello World", FINISHED, null, null));
             pipelineDone.set(true);
         });
 
         request.postWithoutResponseBody(messagesUrl(session) + "/" + userMessage.getId() + "/resend", null, HttpStatus.OK);
         await().until(() -> irisSessionRepository.findByIdWithMessagesElseThrow(session.getId()).getMessages().size() == 3);
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
+    void resendMessage_recoversTheLastAppendEvenWhenAnOlderMessageHasALaterTimestamp() throws Exception {
+        var session = createSessionForUser(IrisChatMode.COURSE_CHAT, "student1");
+        var earlier = IrisMessageFactory.createIrisMessageForSessionWithContent(session);
+        earlier.setSender(IrisMessageSender.USER);
+        earlier.setSentAt(ZonedDateTime.now().plusMinutes(1));
+        irisMessageRepository.saveAndFlush(earlier);
+        var question = irisMessageService.saveMessage(IrisMessageFactory.createIrisMessageForSessionWithContent(session), session, IrisMessageSender.USER);
+
+        request.postWithoutResponseBody(messagesUrl(session) + "/" + earlier.getId() + "/resend", null, HttpStatus.BAD_REQUEST);
+        mockChatResponse(dto -> {
+            assertThat(dto.chatHistory()).extracting(message -> message.id()).containsExactly(earlier.getId(), question.getId());
+            assertThatNoException().isThrownBy(() -> sendStatus(dto.settings().authenticationToken(), "Recovered", FINISHED, null, null));
+            pipelineDone.set(true);
+        });
+        request.postWithoutResponseBody(messagesUrl(session) + "/" + question.getId() + "/resend", null, HttpStatus.OK);
+        await().untilTrue(pipelineDone);
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
+    void aSwitchBeforeTheUserAppendRejectsTheStaleContextAndRollsBackTheMessage() {
+        var stale = createSessionForUser(IrisChatMode.COURSE_CHAT, "student1");
+        irisSessionRepository.switchContextAndAppendMarker(stale.getId(), IrisChatMode.TEXT_EXERCISE_CHAT, textExercise.getId(), course.getId(), textExercise.getTitle());
+        var message = IrisMessageFactory.createIrisMessageForSessionWithContent(stale);
+        assertThatThrownBy(() -> irisMessageService.saveMessage(message, stale, IrisMessageSender.USER)).isInstanceOf(ConflictException.class);
+        assertThat(irisSessionRepository.findByIdWithMessagesElseThrow(stale.getId()).getMessages()).extracting(IrisMessage::getSender).containsExactly(IrisMessageSender.CTXSWAP);
     }
 
     @Test

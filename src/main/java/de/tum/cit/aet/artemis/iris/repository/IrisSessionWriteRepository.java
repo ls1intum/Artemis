@@ -11,6 +11,7 @@ import de.tum.cit.aet.artemis.iris.config.IrisEnabled;
 import de.tum.cit.aet.artemis.iris.domain.message.IrisMessage;
 import de.tum.cit.aet.artemis.iris.domain.message.IrisMessageSender;
 import de.tum.cit.aet.artemis.iris.domain.session.IrisChatMode;
+import de.tum.cit.aet.artemis.iris.domain.session.IrisSession;
 
 /**
  * Transactional writes to a session without merging its message history.
@@ -23,13 +24,13 @@ public interface IrisSessionWriteRepository {
     /**
      * Insert a message. The history is ordered by timestamp and message ID.
      *
-     * @param sessionId the session to append to
-     * @param message   the message to append; its sender, timestamp and session are set here
-     * @param sender    the sender to stamp on the message
+     * @param session the authorized session, including the expected context for a user message
+     * @param message the message to append; its sender, timestamp and session are set here
+     * @param sender  the sender to stamp on the message
      * @return the saved message, deliberately not the session: the caller's own instance is left untouched
      */
-    @Transactional // ok: resolve the session reference and persist the message together
-    IrisMessage appendMessage(long sessionId, IrisMessage message, IrisMessageSender sender);
+    @Transactional(isolation = Isolation.READ_COMMITTED) // ok: roll back a user message if another tab switched context before the insert
+    IrisMessage appendMessage(IrisSession session, IrisMessage message, IrisMessageSender sender);
 
     /**
      * Append a question and the answer to it in one transaction, so a session never holds the question without its answer.

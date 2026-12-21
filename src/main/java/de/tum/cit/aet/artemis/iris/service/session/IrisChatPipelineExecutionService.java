@@ -176,23 +176,22 @@ public class IrisChatPipelineExecutionService {
         }
 
         var history = reloaded.getMessages();
-        var transcript = trigger == null ? history : trigger.historyThroughMessage(history);
+        var input = new ChatInput(trigger == null ? history : trigger.historyThroughMessage(history), latestSubmission, uncommittedFiles, context);
         pyrisPipelineService.executeChatPipeline(actualSettings.variant().jsonValue(), actualSettings.supportLevel().jsonValue(), chatSession, event, trigger,
-                (executionDto, user, pyrisUser) -> buildChatDTO(chatSession, executionDto, actualSettings.customInstructions(), course, user, pyrisUser, latestSubmission,
-                        uncommittedFiles, context, transcript));
+                (executionDto, user, pyrisUser) -> buildChatDTO(chatSession, executionDto, actualSettings.customInstructions(), course, user, pyrisUser, input));
+    }
+
+    private record ChatInput(List<IrisMessage> transcript, Optional<ProgrammingSubmission> latestSubmission, Map<String, String> uncommittedFiles,
+            List<IrisMessageContextDTO> context) {
     }
 
     /**
-     * Builds the {@link PyrisChatPipelineExecutionDTO} for the given chat context.
-     * Loads mode-specific data (exercise, lecture, submission) on top of the shared course and metrics base.
-     *
-     * @param context Optional list of context objects providing information about what the user is viewing (not persisted, only sent to Pyris)
+     * Build the chat payload from the accepted transcript and the mode-specific exercise or lecture data.
      */
     private PyrisChatPipelineExecutionDTO buildChatDTO(IrisChatSession session, PyrisPipelineExecutionDTO executionDto, String customInstructions, Course course, User user,
-            PyrisUserDTO pyrisUser, Optional<ProgrammingSubmission> latestSubmission, Map<String, String> uncommittedFiles, List<IrisMessageContextDTO> context,
-            List<IrisMessage> transcript) {
+            PyrisUserDTO pyrisUser, ChatInput input) {
         var chatMode = session.getMode();
-        var messages = pyrisDTOService.toPyrisMessageDTOList(transcript);
+        var messages = pyrisDTOService.toPyrisMessageDTOList(input.transcript());
 
         // Base data shared across all chat modes (course chat is the baseline)
         long courseLoadStart = System.nanoTime();
@@ -224,9 +223,9 @@ public class IrisChatPipelineExecutionService {
                 // Reload via the eager graph instead of trusting the caller-supplied entity: latestSubmission may be an event
                 // payload handed off across a thread boundary (e.g. CompletableFuture.runAsync) with no Hibernate session,
                 // so its lazy buildLogEntries/results associations would throw LazyInitializationException otherwise.
-                var actualSubmission = latestSubmission.flatMap(s -> programmingSubmissionRepository.findWithEagerResultsAndFeedbacksAndBuildLogsById(s.getId()))
+                var actualSubmission = input.latestSubmission().flatMap(s -> programmingSubmissionRepository.findWithEagerResultsAndFeedbacksAndBuildLogsById(s.getId()))
                         .or(() -> getLatestSubmissionIfExists(progExercise, user));
-                progSubmission = actualSubmission.map(s -> pyrisDTOService.toPyrisSubmissionDTO(s, uncommittedFiles)).orElse(null);
+                progSubmission = actualSubmission.map(s -> pyrisDTOService.toPyrisSubmissionDTO(s, input.uncommittedFiles())).orElse(null);
             }
             case TEXT_EXERCISE_CHAT -> {
                 var exercise = textRepositoryApi.orElseThrow(() -> new TextApiNotPresentException(TextApi.class)).findByIdElseThrow(session.getEntityId());
@@ -255,7 +254,7 @@ public class IrisChatPipelineExecutionService {
 
                 // Only forward context whose lectureUnitId belongs to this session's lecture.
                 Set<Long> validUnitIds = lectureUnits.stream().map(PyrisLectureUnitDTO::lectureUnitId).collect(Collectors.toSet());
-                safeContext = context.stream().filter(ctx -> switch (ctx) {
+                safeContext = input.context().stream().filter(ctx -> switch (ctx) {
                     case IrisVideoContextDTO v -> validUnitIds.contains(v.lectureUnitId());
                     case IrisSlidesContextDTO s -> validUnitIds.contains(s.lectureUnitId());
                     case IrisCombinedViewContextDTO f -> isValidCombinedViewContext(f, validUnitIds);

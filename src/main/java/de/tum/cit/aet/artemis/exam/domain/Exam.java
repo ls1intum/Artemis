@@ -25,6 +25,7 @@ import org.hibernate.Hibernate;
 import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 
+import com.fasterxml.jackson.annotation.JsonGetter;
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonInclude;
@@ -392,9 +393,15 @@ public class Exam extends DomainObject {
         this.course = course;
     }
 
-    /** @return an ordered snapshot, or {@code null} if the query omitted the groups */
+    /** @return the ordered exercise groups for a query that fetched them */
     public List<ExerciseGroup> getExerciseGroups() {
-        return Hibernate.isInitialized(exerciseGroups) ? List.copyOf(exerciseGroups) : null;
+        return List.copyOf(exerciseGroups);
+    }
+
+    /** @return the exercise groups for serialization, or null if the query omitted them */
+    @JsonGetter("exerciseGroups")
+    public @Nullable List<ExerciseGroup> exerciseGroupsIfLoaded() {
+        return Hibernate.isInitialized(exerciseGroups) ? getExerciseGroups() : null;
     }
 
     /**

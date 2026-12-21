@@ -22,6 +22,7 @@ import jakarta.persistence.Transient;
 import org.hibernate.Hibernate;
 import org.jspecify.annotations.Nullable;
 
+import com.fasterxml.jackson.annotation.JsonGetter;
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonProperty;
@@ -191,10 +192,16 @@ public class QuizExercise extends Exercise implements QuizConfiguration {
         return true;
     }
 
-    /** @return an ordered snapshot, or {@code null} if the query omitted the questions */
+    /** @return the ordered quiz questions for a query that fetched them */
     @Override
     public List<QuizQuestion> getQuizQuestions() {
-        return Hibernate.isInitialized(quizQuestions) ? List.copyOf(quizQuestions) : null;
+        return List.copyOf(quizQuestions);
+    }
+
+    /** @return the quiz questions for serialization, or null if the query omitted them */
+    @JsonGetter("quizQuestions")
+    public @Nullable List<QuizQuestion> quizQuestionsIfLoaded() {
+        return Hibernate.isInitialized(quizQuestions) ? getQuizQuestions() : null;
     }
 
     /**

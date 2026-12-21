@@ -26,6 +26,7 @@ import de.tum.cit.aet.artemis.core.test_repository.CourseTestRepository;
 import de.tum.cit.aet.artemis.course.domain.Course;
 import de.tum.cit.aet.artemis.exercise.repository.ExerciseTestRepository;
 import de.tum.cit.aet.artemis.iris.domain.message.IrisMessage;
+import de.tum.cit.aet.artemis.iris.domain.message.IrisMessageSender;
 import de.tum.cit.aet.artemis.iris.domain.session.IrisChatMode;
 import de.tum.cit.aet.artemis.iris.domain.session.IrisChatSession;
 import de.tum.cit.aet.artemis.iris.domain.session.IrisTutorSuggestionSession;
@@ -98,6 +99,9 @@ class IrisChatPipelineContextTest {
         lecture.setCourse(course);
         session = new IrisChatSession(lecture, user);
         session.setId(4L);
+        var question = new IrisMessage();
+        question.setId(1L);
+        session.setMessages(List.of(question));
     }
 
     @Test
@@ -124,6 +128,37 @@ class IrisChatPipelineContextTest {
         assertThat(dto.lecture()).isNotNull();
         assertThat(dto.lecture().id()).isEqualTo(3L);
         verify(dtoService).toPyrisMessageDTOList(List.of(marker, accepted));
+    }
+
+    @Test
+    void earlierMessagesKeepDisplayOrderAndLaterSendsCannotBecomeThePrompt() {
+        var firstByTime = new IrisMessage();
+        firstByTime.setId(7L);
+        var secondByTime = new IrisMessage();
+        secondByTime.setId(6L);
+        var prompt = new IrisMessage();
+        prompt.setId(8L);
+        var subsequentSend = new IrisMessage();
+        subsequentSend.setId(9L);
+
+        var transcript = new IrisChatTrigger(8L, "tab").historyThroughMessage(List.of(firstByTime, subsequentSend, secondByTime, prompt));
+        assertThat(transcript).containsExactly(firstByTime, secondByTime, prompt);
+    }
+
+    @Test
+    void onlyARetryIncludesSummariesAlreadySavedWhenItWasAccepted() {
+        var prompt = session.getMessages().getFirst();
+        var summary = new IrisMessage();
+        summary.setId(2L);
+        summary.setSender(IrisMessageSender.SUMMARY);
+        var laterSummary = new IrisMessage();
+        laterSummary.setId(3L);
+        laterSummary.setSender(IrisMessageSender.SUMMARY);
+        var history = List.of(laterSummary, prompt, summary);
+
+        assertThat(new IrisChatTrigger(1L, "tab").historyThroughMessage(history)).containsExactly(prompt);
+        assertThat(new IrisChatTrigger(1L, "tab", 2L).historyThroughMessage(history)).containsExactly(prompt, summary);
+        assertThatThrownBy(() -> new IrisChatTrigger(4L, "tab").historyThroughMessage(history)).isInstanceOf(IllegalStateException.class);
     }
 
     @Test
@@ -208,6 +243,7 @@ class IrisChatPipelineContextTest {
         exercise.setCourse(course);
         var programmingSession = new IrisChatSession(exercise, user, IrisChatMode.PROGRAMMING_EXERCISE_CHAT);
         programmingSession.setId(4L);
+        programmingSession.setMessages(session.getMessages());
         when(sessions.findByIdWithMessagesAndContents(4L)).thenReturn(programmingSession);
         when(courses.findByIdElseThrow(1L)).thenReturn(course);
         when(pipelines.loadCourseWithParticipationOfStudent(1L, 2L)).thenReturn(course);

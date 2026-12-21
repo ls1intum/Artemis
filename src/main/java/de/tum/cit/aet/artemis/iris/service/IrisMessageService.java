@@ -41,6 +41,6 @@ public class IrisMessageService {
         }
 
         // Persist the message directly so an older copy of the session cannot overwrite a concurrent append.
-        return irisSessionRepository.appendMessage(session.getId(), message, sender);
+        return irisSessionRepository.appendMessage(session, message, sender);
     }
 }

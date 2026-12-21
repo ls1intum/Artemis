@@ -196,7 +196,7 @@ public class IrisCitationService {
      * @param session the session to enrich with citation info
      */
     public void enrichSessionWithCitationInfo(IrisSession session) {
-        List<IrisMessage> messages = session.getMessages();
+        List<IrisMessage> messages = session.messagesIfLoaded();
         if (messages == null) {
             IrisSession sessionWithContents = irisSessionRepository.findByIdWithMessagesAndContents(session.getId());
             messages = sessionWithContents.getMessages();
