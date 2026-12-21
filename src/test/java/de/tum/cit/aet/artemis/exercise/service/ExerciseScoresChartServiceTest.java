@@ -74,6 +74,16 @@ class ExerciseScoresChartServiceTest {
     }
 
     @Test
+    void shouldRejectAmbiguousTeamScoresForTheSameExercise() {
+        var exercise = individualExerciseInCourse();
+        exercise.setMode(ExerciseMode.TEAM);
+        var user = new User();
+        when(teamScoreRepository.findChartScores(Set.of(exercise), user)).thenReturn(List.of(new OwnExerciseScoreDTO(7L, 20.0), new OwnExerciseScoreDTO(7L, 80.0)));
+
+        assertThatThrownBy(() -> exerciseScoresChartService.getExerciseScores(Set.of(exercise), user)).isInstanceOf(IllegalStateException.class).hasMessageContaining("7");
+    }
+
+    @Test
     void getExerciseScores_withoutAggregatedInformationOrScore_returnsZeros() {
         var exercise = individualExerciseInCourse();
 

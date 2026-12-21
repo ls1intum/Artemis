@@ -16,6 +16,7 @@ import org.springframework.context.annotation.Profile;
 import org.springframework.stereotype.Service;
 
 import de.tum.cit.aet.artemis.account.domain.User;
+import de.tum.cit.aet.artemis.assessment.dto.score.OwnExerciseScoreDTO;
 import de.tum.cit.aet.artemis.assessment.dto.score.PeerExerciseAverageDTO;
 import de.tum.cit.aet.artemis.assessment.dto.score.StudentScoreAverageDTO;
 import de.tum.cit.aet.artemis.assessment.repository.ParticipantScoreRepository;
@@ -77,13 +78,15 @@ public class ExerciseScoresChartService {
         var byTeamMode = exercises.stream().collect(Collectors.partitioningBy(Exercise::isTeamMode, Collectors.toSet()));
         var individual = byTeamMode.get(false);
         var teams = byTeamMode.get(true);
-        Map<Long, Double> ownScores = new HashMap<>();
+        var scores = new ArrayList<OwnExerciseScoreDTO>(exercises.size());
         if (!individual.isEmpty()) {
-            studentScoreRepository.findChartScores(individual, user).forEach(score -> ownScores.put(score.exerciseId(), score.score()));
+            scores.addAll(studentScoreRepository.findChartScores(individual, user));
         }
         if (!teams.isEmpty()) {
-            teamScoreRepository.findChartScores(teams, user).forEach(score -> ownScores.put(score.exerciseId(), score.score()));
+            scores.addAll(teamScoreRepository.findChartScores(teams, user));
         }
+        // Reject ambiguous team memberships instead of choosing a score by query order.
+        var ownScores = scores.stream().collect(Collectors.toMap(OwnExerciseScoreDTO::exerciseId, OwnExerciseScoreDTO::score));
         // Getting the average and max scores in the exercise
         Map<Long, ExerciseScoresAggregatedInformation> exerciseIdToAggregatedInformation = participantScoreRepository.getAggregatedExerciseScoresInformation(exercises).stream()
                 .collect(Collectors.toMap(ExerciseScoresAggregatedInformation::exerciseId, exerciseScoresAggregatedInformation -> exerciseScoresAggregatedInformation));
