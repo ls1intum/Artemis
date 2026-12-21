@@ -38,6 +38,7 @@ import de.tum.cit.aet.artemis.deimos.dto.DeimosExerciseScopeInfoDTO;
 import de.tum.cit.aet.artemis.exercise.domain.Exercise_;
 import de.tum.cit.aet.artemis.exercise.domain.InitializationState;
 import de.tum.cit.aet.artemis.exercise.domain.SubmissionType;
+import de.tum.cit.aet.artemis.programming.domain.BuildDownloadsWarning;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExerciseParticipation;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExerciseStudentParticipation;
@@ -290,8 +291,8 @@ public interface ProgrammingExerciseRepository extends DynamicSpecificationRepos
     @EntityGraph(attributePaths = { "categories", "exerciseVariantGroup" })
     List<ProgrammingExercise> findAllWithCategoriesByCourseId(Long courseId);
 
-    record ListParticipations(long exerciseId, Long templateId, String templateUri, String templatePlan, InitializationState templateState, Long solutionId, String solutionUri,
-            String solutionPlan, InitializationState solutionState) {
+    record ListParticipations(long exerciseId, Long templateId, String templateUri, String templatePlan, InitializationState templateState, BuildDownloadsWarning templateDownloads,
+            Long solutionId, String solutionUri, String solutionPlan, InitializationState solutionState, BuildDownloadsWarning solutionDownloads) {
     }
 
     /**
@@ -301,7 +302,8 @@ public interface ProgrammingExerciseRepository extends DynamicSpecificationRepos
      * @return the template and solution metadata per exercise
      */
     @Query("""
-            SELECT e.id, t.id, t.repositoryUri, t.buildPlanId, t.initializationState, s.id, s.repositoryUri, s.buildPlanId, s.initializationState
+            SELECT e.id, t.id, t.repositoryUri, t.buildPlanId, t.initializationState, t.buildDownloads,
+                s.id, s.repositoryUri, s.buildPlanId, s.initializationState, s.buildDownloads
             FROM ProgrammingExercise e
                 LEFT JOIN e.templateParticipation t
                 LEFT JOIN e.solutionParticipation s
