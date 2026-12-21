@@ -228,7 +228,7 @@ class ExamServiceTest extends AbstractSpringIntegrationIndependentTest {
     @WithMockUser(username = "admin", roles = "ADMIN")
     void getChecklistStatsEmpty() {
         // check if general method works. More sophisticated test are within the ExamIntegrationTests
-        ExamChecklistDTO examChecklistDTO = examService.getStatsForChecklist(exam1, true);
+        ExamChecklistDTO examChecklistDTO = examService.getStatsForChecklist(exam1.getId(), true);
         assertThat(examChecklistDTO).isNotNull();
         assertThat(examChecklistDTO.numberOfTestRuns()).isZero();
         assertThat(examChecklistDTO.numberOfGeneratedStudentExams()).isZero();

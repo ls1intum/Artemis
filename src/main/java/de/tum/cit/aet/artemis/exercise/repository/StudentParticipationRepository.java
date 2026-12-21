@@ -2371,35 +2371,29 @@ public interface StudentParticipationRepository extends ArtemisJpaRepository<Stu
                 JOIN StudentExam se ON p.student.id = se.user.id
                 JOIN se.exercises e
             WHERE se.exam.id = :examId
+                AND e.exerciseGroup.exam.id = :examId
                 AND e.id = p.exercise.id
                 AND p.testRun = FALSE
             """)
     boolean existsParticipationByExamIdIgnoreTestRuns(@Param("examId") long examId);
 
     /**
-     * Counts the number of unique, active students who have an initialized participation
-     * for a specific exercise and are explicitly assigned this exact exercise variant
-     * in their current exam.
-     * <p>
-     * Should be used for exam dashboard to ignore test run submissions
+     * Counts each student once per assigned exercise variant, even after re-registration.
      *
-     * @param exerciseId the exercise id we are interested in
-     * @param examId     the exam id we are interested in
-     * @return the total number of students who currently participate in given exam and in given exercise
-     *
+     * @param examId the exam whose assignments to check
+     * @return the number of initialized or finished student-exercise pairs
      */
     @Query("""
-            SELECT COUNT(DISTINCT p.student.id)
+            SELECT COUNT(DISTINCT (p.exercise.id, p.student.id))
             FROM StudentParticipation p
                 JOIN StudentExam se ON p.student.id = se.user.id
                 JOIN se.exercises e
-            WHERE p.exercise.id = :exerciseId
-                AND se.exam.id = :examId
-                AND e.id = :exerciseId
+            WHERE se.exam.id = :examId
+                AND e.exerciseGroup.exam.id = :examId
+                AND e.id = p.exercise.id
                 AND p.testRun = FALSE
-                AND(p.initializationState = de.tum.cit.aet.artemis.exercise.domain.InitializationState.INITIALIZED
+                AND (p.initializationState = de.tum.cit.aet.artemis.exercise.domain.InitializationState.INITIALIZED
                     OR p.initializationState = de.tum.cit.aet.artemis.exercise.domain.InitializationState.FINISHED)
             """)
-    long countInitializedParticipationsByExerciseIdAndExamIdIgnoreTestRuns(@Param("exerciseId") long exerciseId, @Param("examId") long examId);
-
+    long countInitializedParticipationsForExamIgnoreTestRuns(@Param("examId") long examId);
 }

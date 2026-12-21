@@ -37,6 +37,7 @@ import de.tum.cit.aet.artemis.exam.dto.AssignedExamExerciseTimingDTO;
 import de.tum.cit.aet.artemis.exam.dto.ExamConductionCountsDTO;
 import de.tum.cit.aet.artemis.exam.dto.ExamStudentDTO;
 import de.tum.cit.aet.artemis.exam.dto.StudentExamDTO;
+import de.tum.cit.aet.artemis.exam.dto.StudentExamDTO.PracticeAttemptDTO;
 import de.tum.cit.aet.artemis.exam.dto.StudentExamExerciseStartDTO;
 import de.tum.cit.aet.artemis.exam.dto.StudentExamSubmissionGateDTO;
 import de.tum.cit.aet.artemis.exam.dto.StudentExamWorkingPeriodDTO;
@@ -754,14 +755,15 @@ public interface StudentExamRepository extends ArtemisJpaRepository<StudentExam,
     List<StudentExam> findAllByExamId_AndTestRunIsTrue(Long examId);
 
     @Query("""
-            SELECT DISTINCT se
+            SELECT se.id, se.workingTime, se.started, se.startedDate, se.submitted, se.submissionDate, e.id, e.title, e.examMode, e.workingTime
             FROM StudentExam se
+                JOIN se.exam e
             WHERE se.user.id = :userId
-                AND se.exam.course.id = :courseId
-                AND se.exam.examMode <> de.tum.cit.aet.artemis.exam.domain.ExamMode.REAL
+                AND e.course.id = :courseId
+                AND e.examMode <> de.tum.cit.aet.artemis.exam.domain.ExamMode.REAL
                 AND se.testRun = FALSE
             """)
-    List<StudentExam> findStudentExamsForPracticeExamsByUserIdAndCourseId(@Param("userId") Long userId, @Param("courseId") Long courseId);
+    List<PracticeAttemptDTO> findPracticeAttempts(@Param("userId") long userId, @Param("courseId") long courseId);
 
     @Query("""
             SELECT DISTINCT se

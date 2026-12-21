@@ -41,6 +41,8 @@ import org.springframework.util.ResourceUtils;
 
 import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.admin.repository.ApplicationAuditEventRepository;
+import de.tum.cit.aet.artemis.core.dto.PagedSearchDTO;
+import de.tum.cit.aet.artemis.core.dto.SortingOrder;
 import de.tum.cit.aet.artemis.core.dto.UserForRegistrationDTO;
 import de.tum.cit.aet.artemis.course.domain.Course;
 import de.tum.cit.aet.artemis.exam.domain.Exam;
@@ -57,6 +59,7 @@ import de.tum.cit.aet.artemis.exam.dto.ExamUsersNotFoundDTO;
 import de.tum.cit.aet.artemis.exam.dto.ExportExamUserDTO;
 import de.tum.cit.aet.artemis.exam.repository.ExamSessionRepository;
 import de.tum.cit.aet.artemis.exam.repository.ExamUserRepository;
+import de.tum.cit.aet.artemis.exam.service.ExamUserService;
 import de.tum.cit.aet.artemis.localvc.util.LocalVCTestRepository;
 import de.tum.cit.aet.artemis.programming.AbstractProgrammingIntegrationLocalCILocalVCTest;
 
@@ -66,6 +69,9 @@ class ExamUserIntegrationTest extends AbstractProgrammingIntegrationLocalCILocal
 
     @Autowired
     private ExamUserRepository examUserRepository;
+
+    @Autowired
+    private ExamUserService examUserService;
 
     @Autowired
     private ExamSessionRepository examSessionRepository;
@@ -607,6 +613,38 @@ class ExamUserIntegrationTest extends AbstractProgrammingIntegrationLocalCILocal
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void pagedStudentsReadOnlyRegistrationsAndSummaries() {
+        var exam = createPaginationPracticeExam();
+        var search = new PagedSearchDTO(0, 3, SortingOrder.ASCENDING, "login", "", null);
+        var page = assertThatDb(() -> examUserService.findExamStudentsForExamPaged(exam.getId(), search)).hasBeenCalledAtMostTimes(3);
+        assertThat(page.getTotalElements()).isEqualTo(4);
+        var first = page.getContent().getFirst();
+        assertThat(first.login()).isEqualTo(TEST_PREFIX + "student1");
+        assertThat(first.signingImagePath()).isEqualTo("exam-users/" + first.id() + "/signatures/student1.png");
+        assertThat(first.didExamUserAttendExam()).isTrue();
+        assertThat(first.progress()).isEqualTo(ExamStudentDTO.PROGRESS_SUBMITTED);
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void registrationSearchIncludesFlagsInThePageQuery() {
+        var page = assertThatDb(() -> examUserService.searchStudentsForExamRegistration(course1.getId(), exam1.getId(), TEST_PREFIX + "student", 0, 3)).hasBeenCalledAtMostTimes(2);
+        assertThat(page.getTotalElements()).isEqualTo(4);
+        assertThat(page.getContent()).filteredOn(UserForRegistrationDTO::isRegistered).extracting(UserForRegistrationDTO::login).containsExactly(TEST_PREFIX + "student2");
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void registrationSearchExcludesStaffAndTreatsLikeWildcardsLiterally() {
+        var students = examUserService.searchStudentsForExamRegistration(course1.getId(), exam1.getId(), TEST_PREFIX, 0, 20);
+        assertThat(students.getContent()).extracting(UserForRegistrationDTO::login).doesNotContain(TEST_PREFIX + "instructor1", TEST_PREFIX + "tutor1")
+                .contains(TEST_PREFIX + "student1");
+        assertThat(examUserService.searchStudentsForExamRegistration(course1.getId(), exam1.getId(), TEST_PREFIX + "student_", 0, 20)).isEmpty();
+        assertThat(examUserService.searchStudentsForExamRegistration(course1.getId(), exam1.getId(), TEST_PREFIX + "%", 0, 20)).isEmpty();
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void testGetExamStudentsPaged_returnsAllRegisteredStudents() throws Exception {
         var paginationExam = createPaginationPracticeExam();
         var params = pageParams("");
@@ -1092,6 +1130,8 @@ class ExamUserIntegrationTest extends AbstractProgrammingIntegrationLocalCILocal
 
         assertThat(user.room()).isNotNull();
         assertThat(user.seat()).isNotNull();
+        assertThat(user.fullLocation()).isEqualTo(user.room());
+        assertThatDb(() -> examUserService.exportStudents(exam1.getId())).hasBeenCalledAtMostTimes(2);
     }
 
 }

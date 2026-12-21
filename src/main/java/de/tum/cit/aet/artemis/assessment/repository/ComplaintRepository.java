@@ -220,6 +220,15 @@ public interface ComplaintRepository extends ArtemisJpaRepository<Complaint, Lon
             """)
     long countByResultParticipationExerciseIdAndComplaintTypeIgnoreTestRuns(@Param("exerciseId") Long exerciseId, @Param("complaintType") ComplaintType complaintType);
 
+    @Query("""
+            SELECT COUNT(c)
+            FROM Complaint c
+            WHERE c.complaintType = :complaintType
+                AND c.result.submission.participation.testRun = FALSE
+                AND c.exerciseId IN :exerciseIds
+            """)
+    long countByExerciseIdsAndComplaintTypeIgnoreTestRuns(@Param("exerciseIds") Set<Long> exerciseIds, @Param("complaintType") ComplaintType complaintType);
+
     /**
      * Delete all complaints that belong to the given result.
      * <p>

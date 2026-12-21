@@ -803,53 +803,6 @@ public interface UserRepository extends ArtemisJpaRepository<User, Long>, JpaSpe
     Page<User> findAllByLoginOrNameOrEmailOrRegistrationNumber(Pageable page, @Param("searchTerm") String searchTerm);
 
     /**
-     * Searches for users whose login, full name, email or registration number contains the search term, excluding users
-     * who hold a staff role (teaching assistant, editor, instructor) in the given course or have
-     * admin/super-admin authority.
-     * Escapes LIKE wildcard characters ({@code %}, {@code _}, {@code \}) in {@code searchTerm} before querying.
-     *
-     * @param page       Pageable controlling page index and size
-     * @param searchTerm the search string entered by the user
-     * @param courseId   the id of the course whose staff members should be excluded
-     * @return a page of matching non-staff users
-     */
-    default Page<User> searchNonStaffByLoginOrNameOrEmailOrRegistrationNumber(Pageable page, String searchTerm, long courseId) {
-        if (!StringUtils.hasText(searchTerm)) {
-            return Page.empty(page);
-        }
-        String escaped = StringUtil.escapeForLikeLowerCase(searchTerm);
-        Pageable stablePage = withStableOrder(page);
-        return findAllNonStaffByLoginOrNameOrEmailOrRegistrationNumber(stablePage, escaped, courseId);
-    }
-
-    @Query("""
-            SELECT user
-            FROM User user
-            WHERE user.deleted = FALSE
-                AND (
-                    LOWER(user.login) LIKE %:#{#searchTerm}% ESCAPE '\\'
-                    OR LOWER(CONCAT(COALESCE(user.firstName, ''), ' ', COALESCE(user.lastName, ''))) LIKE %:#{#searchTerm}% ESCAPE '\\'
-                    OR LOWER(user.email) LIKE %:#{#searchTerm}% ESCAPE '\\'
-                    OR LOWER(user.registrationNumber) LIKE %:#{#searchTerm}% ESCAPE '\\'
-                )
-                AND NOT EXISTS (
-                    SELECT 1 FROM UserCourseRole ucr
-                    WHERE ucr.user.id = user.id AND ucr.course.id = :courseId
-                        AND ucr.role IN (de.tum.cit.aet.artemis.core.domain.CourseRole.TEACHING_ASSISTANT,
-                            de.tum.cit.aet.artemis.core.domain.CourseRole.EDITOR,
-                            de.tum.cit.aet.artemis.core.domain.CourseRole.INSTRUCTOR)
-                )
-                AND NOT EXISTS (
-                    SELECT 1 FROM User u JOIN u.authorities a
-                    WHERE u.id = user.id AND a IN (
-                        :#{T(de.tum.cit.aet.artemis.account.domain.Authority).ADMIN_AUTHORITY},
-                        :#{T(de.tum.cit.aet.artemis.account.domain.Authority).SUPER_ADMIN_AUTHORITY}
-                    )
-                )
-            """)
-    Page<User> findAllNonStaffByLoginOrNameOrEmailOrRegistrationNumber(Pageable page, @Param("searchTerm") String searchTerm, @Param("courseId") long courseId);
-
-    /**
      * Appends the id to whatever order the caller asked for, so that the order is total. Two rows a query cannot tell apart are free to swap places between two executions, and
      * a page window cut by such an order can show one of them twice and the other never. The caller's own order is kept ahead of the id, which is what lets a search page
      * alphabetically rather than by id.

@@ -6,6 +6,7 @@ import com.fasterxml.jackson.annotation.JsonInclude;
 
 import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.core.dto.UserNameDTO;
+import de.tum.cit.aet.artemis.exam.domain.ExamMode;
 import de.tum.cit.aet.artemis.exam.domain.StudentExam;
 
 /**
@@ -72,5 +73,20 @@ public record StudentExamDTO(long id, Integer workingTime, Boolean started, Zone
         return new StudentExamDTO(studentExam.getId(), studentExam.getWorkingTime(), studentExam.isStarted(), studentExam.getStartedDate(), studentExam.isSubmitted(),
                 studentExam.getSubmissionDate(), studentExam.isTestRun(), includeUser ? UserNameDTO.of(studentExam.getUser()) : null,
                 includeExam ? ExamForStudentExamDTO.of(studentExam.getExam()) : null);
+    }
+
+    /** All attempts in a practice history share the course already loaded for authorization. */
+    @JsonInclude(JsonInclude.Include.NON_EMPTY)
+    public record PracticeAttemptDTO(long id, Integer workingTime, Boolean started, ZonedDateTime startedDate, Boolean submitted, ZonedDateTime submissionDate, long examId,
+            String title, ExamMode examMode, int examWorkingTime) {
+
+        /**
+         * @param course the authorized course shared by the practice exams
+         * @return the attempt with the exam and course details shown to the student
+         */
+        public StudentExamDTO withCourse(CourseForStudentExamDTO course) {
+            return new StudentExamDTO(id, workingTime, started, startedDate, submitted, submissionDate, false, null,
+                    new ExamForStudentExamDTO(examId, title, examMode, examWorkingTime, course));
+        }
     }
 }

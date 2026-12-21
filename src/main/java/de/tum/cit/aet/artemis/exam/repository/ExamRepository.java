@@ -29,7 +29,9 @@ import de.tum.cit.aet.artemis.exam.config.ExamEnabled;
 import de.tum.cit.aet.artemis.exam.domain.Exam;
 import de.tum.cit.aet.artemis.exam.domain.ExerciseGroup;
 import de.tum.cit.aet.artemis.exam.dto.ActiveExamDTO;
+import de.tum.cit.aet.artemis.exam.dto.ExamChecklistDTO;
 import de.tum.cit.aet.artemis.exam.dto.ExamDeletionInfoDTO;
+import de.tum.cit.aet.artemis.exam.dto.ExamForImportListDTO;
 import de.tum.cit.aet.artemis.exam.dto.ExamForOverviewDTO;
 import de.tum.cit.aet.artemis.exam.dto.ExamScheduleDTO;
 import de.tum.cit.aet.artemis.exam.dto.ExamSidebarDataDTO;
@@ -43,6 +45,13 @@ import de.tum.cit.aet.artemis.exercise.domain.Exercise;
 @Lazy
 @Repository
 public interface ExamRepository extends ArtemisJpaRepository<Exam, Long> {
+
+    @Query("""
+            SELECT COALESCE(e.numberOfCorrectionRoundsInExam, 1), e.numberOfExercisesInExam
+            FROM Exam e
+            WHERE e.id = :examId
+            """)
+    Optional<ExamChecklistDTO.SettingsDTO> findChecklistSettings(@Param("examId") long examId);
 
     /**
      * Counts the real exams of the given courses for the public usage dashboard. Practice exams (the practice format for students) and exams whose title starts
@@ -343,83 +352,36 @@ public interface ExamRepository extends ArtemisJpaRepository<Exam, Long> {
             """)
     List<Exam> findAllWithQuizExercisesWithEagerExerciseGroupsAndExercises();
 
-    /**
-     * Query which fetches all the exams for which the user is instructor in the course and matching the search criteria.
-     *
-     * @param searchTerm search term
-     * @param userId     id of the user
-     * @param pageable   Pageable
-     * @return Page with search results
-     */
     @Query("""
-            SELECT e
+            SELECT e.id, e.title, e.examMode, c.id, c.title, c.testCourse
             FROM Exam e
-            WHERE EXISTS (SELECT ucr FROM UserCourseRole ucr WHERE ucr.user.id = :userId AND ucr.course.id = e.course.id AND ucr.role = de.tum.cit.aet.artemis.core.domain.CourseRole.INSTRUCTOR)
+                JOIN e.course c
+            WHERE (:withExercises = FALSE OR e.exerciseGroups IS NOT EMPTY)
+                AND EXISTS (
+                    SELECT 1 FROM UserCourseRole r
+                    WHERE r.user.id = :userId AND r.course = c AND r.role = de.tum.cit.aet.artemis.core.domain.CourseRole.INSTRUCTOR
+                )
                 AND (
                     CONCAT(e.id, '') = :searchTerm
                     OR LOWER(e.title) LIKE CONCAT('%', LOWER(CAST(:searchTerm AS string)), '%')
-                    OR LOWER(e.course.title) LIKE CONCAT('%', LOWER(CAST(:searchTerm AS string)), '%')
+                    OR LOWER(c.title) LIKE CONCAT('%', LOWER(CAST(:searchTerm AS string)), '%')
                 )
             """)
-    Page<Exam> queryBySearchTermInCoursesWhereInstructor(@Param("searchTerm") String searchTerm, @Param("userId") long userId, Pageable pageable);
+    Page<ExamForImportListDTO> findForImportByInstructor(@Param("searchTerm") String searchTerm, @Param("withExercises") boolean withExercises, @Param("userId") long userId,
+            Pageable pageable);
 
-    /**
-     * Query which fetches all the exams with at least one exercise group for which the user is instructor in the course and matching the search criteria.
-     *
-     * @param searchTerm search term
-     * @param userId     id of the user
-     * @param pageable   Pageable
-     * @return Page with search results
-     */
     @Query("""
-            SELECT e
+            SELECT e.id, e.title, e.examMode, c.id, c.title, c.testCourse
             FROM Exam e
-            WHERE EXISTS (SELECT ucr FROM UserCourseRole ucr WHERE ucr.user.id = :userId AND ucr.course.id = e.course.id AND ucr.role = de.tum.cit.aet.artemis.core.domain.CourseRole.INSTRUCTOR)
-                AND e.exerciseGroups IS NOT EMPTY
+                JOIN e.course c
+            WHERE (:withExercises = FALSE OR e.exerciseGroups IS NOT EMPTY)
                 AND (
                     CONCAT(e.id, '') = :searchTerm
                     OR LOWER(e.title) LIKE CONCAT('%', LOWER(CAST(:searchTerm AS string)), '%')
-                    OR LOWER(e.course.title) LIKE CONCAT('%', LOWER(CAST(:searchTerm AS string)), '%')
+                    OR LOWER(c.title) LIKE CONCAT('%', LOWER(CAST(:searchTerm AS string)), '%')
                 )
             """)
-    Page<Exam> queryNonEmptyBySearchTermInCoursesWhereInstructor(@Param("searchTerm") String searchTerm, @Param("userId") long userId, Pageable pageable);
-
-    /**
-     * Query which fetches all the exams for an admin and matching the search criteria.
-     *
-     * @param searchTerm search term
-     * @param pageable   Pageable
-     * @return Page with search results
-     */
-    @Query("""
-            SELECT e
-            FROM Exam e
-            WHERE (
-                CONCAT(e.id, '') = :searchTerm
-                OR LOWER(e.title) LIKE CONCAT('%', LOWER(CAST(:searchTerm AS string)), '%')
-                OR LOWER(e.course.title) LIKE CONCAT('%', LOWER(CAST(:searchTerm AS string)), '%')
-            )
-            """)
-    Page<Exam> queryBySearchTermInAllCourses(@Param("searchTerm") String searchTerm, Pageable pageable);
-
-    /**
-     * Query which fetches all the exams with at least one exercise Group for an admin and matching the search criteria.
-     *
-     * @param searchTerm search term
-     * @param pageable   Pageable
-     * @return Page with search results
-     */
-    @Query("""
-            SELECT e
-            FROM Exam e
-            WHERE e.exerciseGroups IS NOT EMPTY
-                AND (
-                    CONCAT(e.id, '') = :searchTerm
-                    OR LOWER(e.title) LIKE CONCAT('%', LOWER(CAST(:searchTerm AS string)), '%')
-                    OR LOWER(e.course.title) LIKE CONCAT('%', LOWER(CAST(:searchTerm AS string)), '%')
-                )
-            """)
-    Page<Exam> queryNonEmptyBySearchTermInAllCourses(@Param("searchTerm") String searchTerm, Pageable pageable);
+    Page<ExamForImportListDTO> findAllForImport(@Param("searchTerm") String searchTerm, @Param("withExercises") boolean withExercises, Pageable pageable);
 
     // IMPORTANT: NEVER use the following EntityGraph because it will lead to crashes for exams with many users
     // The problem is that 2000 student Exams with 10 exercises and 2000 existing participations would load 2000*10*2000 = 40 mio objects
