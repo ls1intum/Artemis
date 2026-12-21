@@ -51,6 +51,7 @@ import de.tum.cit.aet.artemis.course.repository.CourseRepository;
 import de.tum.cit.aet.artemis.exercise.domain.IncludedInOverallScore;
 import de.tum.cit.aet.artemis.exercise.dto.ExercisePointsDTO;
 import de.tum.cit.aet.artemis.exercise.repository.ExerciseRepository;
+import de.tum.cit.aet.artemis.exercise.repository.ExerciseScoringRepository;
 import de.tum.cit.aet.artemis.exercise.repository.StudentParticipationRepository;
 import de.tum.cit.aet.artemis.exercise.repository.SubmissionRepository;
 import de.tum.cit.aet.artemis.programming.repository.ProgrammingExerciseRepository;
@@ -73,6 +74,8 @@ public class CourseStatsService {
     private final UserRepository userRepository;
 
     private final ExerciseRepository exerciseRepository;
+
+    private final ExerciseScoringRepository exerciseScoringRepository;
 
     private final ResultRepository resultRepository;
 
@@ -99,14 +102,16 @@ public class CourseStatsService {
     private final LLMTokenUsageTraceRepository llmTokenUsageTraceRepository;
 
     public CourseStatsService(CourseRepository courseRepository, StatisticsRepository statisticsRepository, UserRepository userRepository, ExerciseRepository exerciseRepository,
-            ResultRepository resultRepository, SubmissionRepository submissionRepository, PresentationPointsCalculationService presentationPointsCalculationService,
-            ComplaintService complaintService, TutorLeaderboardService tutorLeaderboardService, ParticipantScoreRepository participantScoreRepository,
-            StudentParticipationRepository studentParticipationRepository, ComplaintRepository complaintRepository, ComplaintResponseRepository complaintResponseRepository,
-            ProgrammingExerciseRepository programmingExerciseRepository, RatingRepository ratingRepository, LLMTokenUsageTraceRepository llmTokenUsageTraceRepository) {
+            ExerciseScoringRepository exerciseScoringRepository, ResultRepository resultRepository, SubmissionRepository submissionRepository,
+            PresentationPointsCalculationService presentationPointsCalculationService, ComplaintService complaintService, TutorLeaderboardService tutorLeaderboardService,
+            ParticipantScoreRepository participantScoreRepository, StudentParticipationRepository studentParticipationRepository, ComplaintRepository complaintRepository,
+            ComplaintResponseRepository complaintResponseRepository, ProgrammingExerciseRepository programmingExerciseRepository, RatingRepository ratingRepository,
+            LLMTokenUsageTraceRepository llmTokenUsageTraceRepository) {
         this.courseRepository = courseRepository;
         this.statisticsRepository = statisticsRepository;
         this.userRepository = userRepository;
         this.exerciseRepository = exerciseRepository;
+        this.exerciseScoringRepository = exerciseScoringRepository;
         this.resultRepository = resultRepository;
         this.submissionRepository = submissionRepository;
         this.presentationPointsCalculationService = presentationPointsCalculationService;
@@ -214,8 +219,8 @@ public class CourseStatsService {
         double currentTotalLlmCostInUsd = llmTokenUsageTraceRepository.calculateTotalLlmCostInUsdForCourse(course.getId());
         long unpricedLlmRequestCount = llmTokenUsageTraceRepository.countUnpricedRequestsForCourse(course.getId());
         long start = System.currentTimeMillis();
-        var courseExercises = exerciseRepository.findExercisePointsByCourseId(course.getId());
-        log.debug("exerciseRepository.findExercisePointsByCourseId took {} ms for course with id {}", System.currentTimeMillis() - start, course.getId());
+        var courseExercises = exerciseScoringRepository.findExercisePointsByCourseId(course.getId());
+        log.debug("exerciseScoringRepository.findExercisePointsByCourseId took {} ms for course with id {}", System.currentTimeMillis() - start, course.getId());
         if (courseExercises.isEmpty()) {
             return new CourseManagementDetailViewDTO(0.0, 0L, 0L, 0.0, 0L, 0L, 0.0, 0L, 0L, 0.0, 0.0, 0.0, currentTotalLlmCostInUsd, unpricedLlmRequestCount);
         }

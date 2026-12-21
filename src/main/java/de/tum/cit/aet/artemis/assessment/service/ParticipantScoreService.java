@@ -32,7 +32,7 @@ import de.tum.cit.aet.artemis.exercise.domain.Exercise;
 import de.tum.cit.aet.artemis.exercise.domain.ExerciseMode;
 import de.tum.cit.aet.artemis.exercise.domain.IncludedInOverallScore;
 import de.tum.cit.aet.artemis.exercise.dto.ExerciseScoringDTO;
-import de.tum.cit.aet.artemis.exercise.repository.ExerciseRepository;
+import de.tum.cit.aet.artemis.exercise.repository.ExerciseScoringRepository;
 
 @Profile(PROFILE_CORE)
 @Lazy
@@ -49,19 +49,19 @@ public class ParticipantScoreService {
 
     private final PresentationPointsCalculationService presentationPointsCalculationService;
 
-    private final ExerciseRepository exerciseRepository;
+    private final ExerciseScoringRepository exerciseScoringRepository;
 
     private final ParticipantScoreRepository participantScoreRepository;
 
     public ParticipantScoreService(UserRepository userRepository, StudentScoreRepository studentScoreRepository, TeamScoreRepository teamScoreRepository,
-            GradingScaleService gradingScaleService, PresentationPointsCalculationService presentationPointsCalculationService, ExerciseRepository exerciseRepository,
+            GradingScaleService gradingScaleService, PresentationPointsCalculationService presentationPointsCalculationService, ExerciseScoringRepository exerciseScoringRepository,
             ParticipantScoreRepository participantScoreRepository) {
         this.userRepository = userRepository;
         this.studentScoreRepository = studentScoreRepository;
         this.teamScoreRepository = teamScoreRepository;
         this.gradingScaleService = gradingScaleService;
         this.presentationPointsCalculationService = presentationPointsCalculationService;
-        this.exerciseRepository = exerciseRepository;
+        this.exerciseScoringRepository = exerciseScoringRepository;
         this.participantScoreRepository = participantScoreRepository;
     }
 
@@ -74,7 +74,7 @@ public class ParticipantScoreService {
         if (exam.getExamMaxPoints() == 0 || participants.isEmpty()) {
             return List.of();
         }
-        var exercises = exerciseRepository.findScoredExamExercises(exam.getId());
+        var exercises = exerciseScoringRepository.findScoredExamExercises(exam.getId());
         return calculateScores(exam.getCourse(), exercises, participants, exam.getExamMaxPoints(), 0.0, null);
     }
 
@@ -83,7 +83,7 @@ public class ParticipantScoreService {
      * @return one score for each eligible course member, including those with no participation
      */
     public List<ScoreDTO> calculateCourseScores(Course course) {
-        var exercises = exerciseRepository.findScoredCourseExercises(course.getId(), ZonedDateTime.now());
+        var exercises = exerciseScoringRepository.findScoredCourseExercises(course.getId(), ZonedDateTime.now());
         double regularPoints = exercises.stream().filter(exercise -> exercise.includedInOverallScore() == IncludedInOverallScore.INCLUDED_COMPLETELY)
                 .mapToDouble(ExerciseScoringDTO::maxPoints).sum();
         GradingScale gradingScale = gradingScaleService.findGradingScaleByCourseId(course.getId()).orElse(null);
