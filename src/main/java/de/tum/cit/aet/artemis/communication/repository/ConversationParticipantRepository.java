@@ -345,13 +345,13 @@ public interface ConversationParticipantRepository extends ArtemisJpaRepository<
     Optional<ConversationParticipant> findConversationParticipantByConversationIdAndUserId(Long conversationId, Long userId);
 
     /**
-     * Finds all conversation participations for a user for GDPR data export.
+     * Finds all conversation participations for a user for GDPR data export. Legacy conversations without a course retain a blank course title.
      *
      * @param userId the ID of the user
      * @return list of all conversation participations for the user
      */
     @Query("""
-            SELECT course.title,
+            SELECT COALESCE(course.title, ''),
                 CASE TYPE(c)
                     WHEN Channel THEN 'Channel'
                     WHEN GroupChat THEN 'Group Chat'
@@ -367,7 +367,7 @@ public interface ConversationParticipantRepository extends ArtemisJpaRepository<
                 cp.isModerator, cp.isMuted, cp.isHidden, cp.isFavorite, cp.lastRead
             FROM ConversationParticipant cp
                 JOIN cp.conversation c
-                JOIN c.course course
+                LEFT JOIN c.course course
             WHERE cp.user.id = :userId
             ORDER BY course.title, c.creationDate DESC
             """)

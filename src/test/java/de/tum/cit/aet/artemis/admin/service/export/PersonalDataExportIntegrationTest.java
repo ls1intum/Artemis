@@ -117,6 +117,8 @@ class PersonalDataExportIntegrationTest extends AbstractSpringIntegrationIndepen
             communicationExport.createCommunicationDataExport(student.getId(), directory);
             return null;
         }).hasBeenCalledAtMostTimes(6);
+        // The current schema requires a course, but the migration skips the constraint on installations with orphaned conversations.
+        assertThat(queryInterceptor.getStatements()).filteredOn(sql -> sql.contains("from conversation_participant ")).singleElement().asString().contains("left join course ");
 
         var messages = readCsv("course_" + course.getShortName() + "/messages_posts_reactions.csv");
         assertThat(messages).hasSize(23).filteredOn(row -> row.size() == 1).extracting(row -> row.get(0)).containsExactly("Messages/Posts", "Thread replies", "Reactions");
