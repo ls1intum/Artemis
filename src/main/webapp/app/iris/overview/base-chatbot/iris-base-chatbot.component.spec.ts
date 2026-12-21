@@ -201,7 +201,6 @@ describe('IrisBaseChatbotComponent', () => {
         });
         chatService.messages.next([question, answeredOffer]);
         fixture.detectChanges();
-        expect(fixture.nativeElement.textContent).not.toContain('Button label');
         const selected = fixture.nativeElement.querySelector(`[data-testid="${testId}"]`) as HTMLButtonElement;
         expect(selected.getAttribute('aria-pressed')).toBe('true');
         expect(selected.disabled).toBe(true);
@@ -224,19 +223,6 @@ describe('IrisBaseChatbotComponent', () => {
         component.newMessageTextContent.set('yes please');
         component.onSend();
         expect(send).toHaveBeenCalledExactlyOnceWith('yes please', {}, undefined);
-    });
-
-    it('keeps suggestions visible when a solution offer has no choices', () => {
-        chatService.messages.next([
-            cloneWith(mockServerMessage, {
-                id: 10,
-                content: [new IrisJsonMessageContent({ type: 'solution-offer', choices: [] })],
-            }),
-        ]);
-        chatService.suggestions.next(['Explain the loop']);
-        fixture.detectChanges();
-
-        expect(component.canShowSuggestions()).toBe(true);
     });
 
     it('keeps the skip button available at the response limit', () => {

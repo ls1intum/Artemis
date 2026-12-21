@@ -2,13 +2,11 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { MockPipe, MockProvider } from 'ng-mocks';
 import { of } from 'rxjs';
-import { ProfileService } from 'app/core/layouts/profiles/shared/profile.service';
 import { CourseExerciseService } from 'app/exercise/course-exercises/course-exercise.service';
 import { Exercise } from 'app/exercise/shared/entities/exercise/exercise.model';
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
 import { AlertService } from 'app/foundation/service/alert.service';
 import { IrisSettingsService } from 'app/iris/manage/settings/shared/iris-settings.service';
-import { IrisCourseSettingsWithRateLimitDTO } from 'app/iris/shared/entities/settings/iris-course-settings.model';
 import { IrisSolutionStudyStartComponent } from 'app/iris/manage/solution-study-start/iris-solution-study-start.component';
 import { MockJhiTranslateDirective } from 'test/helpers/mocks/directive/mock-jhi-translate-directive.directive';
 
@@ -22,20 +20,11 @@ describe('IrisSolutionStudyStartComponent', () => {
         ]),
     );
 
-    const settings = (solutionStudyExerciseIds: number[]) =>
-        ({
-            courseId: 1,
-            settings: { enabled: true, variant: 'default', solutionStudyExerciseIds },
-            effectiveRateLimit: {},
-            applicationRateLimitDefaults: {},
-        }) as IrisCourseSettingsWithRateLimitDTO;
-
     function render(studyExerciseIds: number[]) {
         TestBed.configureTestingModule({
             imports: [IrisSolutionStudyStartComponent, MockPipe(ArtemisTranslatePipe), MockJhiTranslateDirective],
             providers: [
-                { provide: ProfileService, useValue: { isModuleFeatureActive: () => true } },
-                { provide: IrisSettingsService, useValue: { getCourseSettingsWithRateLimit: () => of(settings(studyExerciseIds)) } },
+                { provide: IrisSettingsService, useValue: { isSolutionStudyExercise: (_courseId: number, exerciseId: number) => of(studyExerciseIds.includes(exerciseId)) } },
                 { provide: CourseExerciseService, useValue: { startExerciseForStudent, getStudentsWithoutParticipation } },
                 MockProvider(AlertService),
             ],

@@ -110,7 +110,8 @@
                 <jhi-iris-solution-study-setting
                     [hidden]="isSimpleMode()"
                     [exerciseId]="importing() ? undefined : programmingExercise.id"
-                    [courseId]="programmingExercise.course?.id"
+                    [courseId]="courseId()"
+                    [exerciseMode]="programmingExercise.mode"
                 />
             }
             @if (programmingExercise.id && !importing()) {

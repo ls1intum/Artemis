@@ -28,7 +28,6 @@ import de.tum.cit.aet.artemis.iris.domain.message.IrisMessage;
 import de.tum.cit.aet.artemis.iris.domain.message.IrisMessageContent;
 import de.tum.cit.aet.artemis.iris.domain.message.IrisMessageSender;
 import de.tum.cit.aet.artemis.iris.domain.message.IrisSolutionOutcome;
-import de.tum.cit.aet.artemis.iris.domain.message.IrisSolutionResponseVia;
 import de.tum.cit.aet.artemis.iris.domain.message.IrisTextMessageContent;
 import de.tum.cit.aet.artemis.iris.domain.session.IrisChatSession;
 import de.tum.cit.aet.artemis.iris.domain.session.IrisSession;
@@ -36,7 +35,6 @@ import de.tum.cit.aet.artemis.iris.dto.IrisMcqContentDTO;
 import de.tum.cit.aet.artemis.iris.dto.IrisMcqOptionDTO;
 import de.tum.cit.aet.artemis.iris.dto.IrisMcqQuestionDTO;
 import de.tum.cit.aet.artemis.iris.dto.IrisSolutionOfferDTO;
-import de.tum.cit.aet.artemis.iris.dto.IrisSolutionOfferResponseDTO;
 import de.tum.cit.aet.artemis.iris.repository.IrisMessageRepository;
 import de.tum.cit.aet.artemis.iris.repository.IrisSessionRepository;
 import de.tum.cit.aet.artemis.iris.service.IrisCitationService;
@@ -69,7 +67,7 @@ public abstract class AbstractIrisChatSessionService<S extends IrisSession> impl
 
     protected final IrisMessageService irisMessageService;
 
-    protected final IrisMessageRepository irisMessageRepository;
+    private final IrisMessageRepository irisMessageRepository;
 
     private final IrisChatWebsocketService irisChatWebsocketService;
 
@@ -306,7 +304,7 @@ public abstract class AbstractIrisChatSessionService<S extends IrisSession> impl
             if (savedMessage == null) {
                 return recordTokenUsage(session, trackedJob, statusUpdate, null);
             }
-            updateSolutionOffer(session, session.getMessages(), trackedJob, statusUpdate.solutionChoice(), savedMessage.getId());
+            updateSolutionOffer(session, session.getMessages(), trackedJob, statusUpdate.solutionOutcome(), savedMessage.getId());
             var updatedJob = trackedJob.withAssistantMessageId(savedMessage.getId());
             pyrisJobService.updateJob(updatedJob);
             irisChatWebsocketService.sendMessage(session, savedMessage, PyrisRunState.RUNNING, statusUpdate.error(), sessionTitle, citationInfo, job.jobId(),
@@ -326,9 +324,7 @@ public abstract class AbstractIrisChatSessionService<S extends IrisSession> impl
         IrisSolutionWorkflow.offerAwaitingAnswer(messages, job.userMessageId()).ifPresent(message -> {
             var offer = IrisSolutionOfferDTO.in(message).orElseThrow();
             var response = offer.response();
-            var updated = answerId != null ? response.answeredBy(outcome != null ? outcome : IrisSolutionOutcome.UNCLASSIFIED, answerId)
-                    : response.via() == IrisSolutionResponseVia.CLICK ? null
-                            : new IrisSolutionOfferResponseDTO(response.via(), IrisSolutionOutcome.UNCLASSIFIED, response.answeredAt(), response.replyMessageId(), null);
+            var updated = answerId != null ? response.answeredBy(outcome != null ? outcome : IrisSolutionOutcome.UNCLASSIFIED, answerId) : response.afterFailedRun();
             var changed = irisSessionRepository.updateSolutionOfferResponse(session.getId(), message.getId(), response, updated);
             if (changed != null) {
                 irisChatWebsocketService.sendMessage(session, changed, null, null);

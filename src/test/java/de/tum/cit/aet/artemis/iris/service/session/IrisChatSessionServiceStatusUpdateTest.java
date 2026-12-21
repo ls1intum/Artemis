@@ -418,7 +418,7 @@ class IrisChatSessionServiceStatusUpdateTest {
         });
         var statusUpdate = new PyrisChatStatusUpdateDTO("Here is the solution.", PyrisRunState.RUNNING, null, null, null, null, null, null, null, null, true, null, null, null,
                 null, de.tum.cit.aet.artemis.iris.domain.message.IrisSolutionOutcome.SHOW_SOLUTION, new de.tum.cit.aet.artemis.iris.dto.IrisSolutionRequestDTO(
-                        de.tum.cit.aet.artemis.iris.domain.message.IrisSolutionGroup.OFFER, IrisChatMode.PROGRAMMING_EXERCISE_CHAT, 3L));
+                        de.tum.cit.aet.artemis.iris.dto.IrisSolutionRequestDTO.TYPE, IrisChatMode.PROGRAMMING_EXERCISE_CHAT, 3L));
 
         irisChatSessionService.handleStatusUpdate(job, statusUpdate);
 
@@ -428,8 +428,8 @@ class IrisChatSessionServiceStatusUpdateTest {
                 .map(content -> ((IrisJsonMessageContent) content).getContentAsString().replaceAll("\\s", "")).toList();
         verify(irisSessionRepository).updateSolutionOfferResponse(2L, 10L, storedResponse,
                 storedResponse.answeredBy(de.tum.cit.aet.artemis.iris.domain.message.IrisSolutionOutcome.SHOW_SOLUTION, 12L));
-        assertThat(markers).anyMatch(
-                marker -> marker.contains("\"type\":\"solution-request\"") && marker.contains("\"chatMode\":\"PROGRAMMING_EXERCISE_CHAT\"") && marker.contains("\"entityId\":3"));
+        assertThat(markers).anyMatch(marker -> marker.contains("\"type\":\"solution-request\"") && marker.contains("\"chatMode\":\"PROGRAMMING_EXERCISE_CHAT\"")
+                && marker.contains("\"entityId\":3") && !marker.contains("group"));
     }
 
     /** A failed run is invalidated before its clicked offer reopens, so a late result of that run cannot answer the offer a retry claims. */

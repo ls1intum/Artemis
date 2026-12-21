@@ -10,7 +10,7 @@ import { finalize } from 'rxjs/operators';
 import { ParticipationService } from 'app/exercise/participation/participation.service';
 import dayjs from 'dayjs/esm';
 import { QuizExercise } from 'app/quiz/shared/entities/quiz-exercise.model';
-import { MODULE_FEATURE_ATHENA, MODULE_FEATURE_IRIS } from 'app/app.constants';
+import { MODULE_FEATURE_ATHENA } from 'app/app.constants';
 import { IrisSettingsService } from 'app/iris/manage/settings/shared/iris-settings.service';
 import { AssessmentType } from 'app/assessment/shared/entities/assessment-type.model';
 import { CourseExerciseService } from 'app/exercise/course-exercises/course-exercise.service';
@@ -74,10 +74,11 @@ export abstract class StudentExerciseActionsDirective {
     protected readonly _numberOfGradedParticipationResults = signal(0);
     protected readonly _isLoading = signal(false);
     protected readonly _studentParticipations = signal<StudentParticipation[]>([]);
-    /** A student cannot start an exercise of the Iris solution study, a tutor starts it for them after a questionnaire. */
-    readonly startedByTutor = signal(false);
+    protected readonly _startedByTutor = signal(false);
 
     readonly uninitializedQuiz = this._uninitializedQuiz.asReadonly();
+    /** A student cannot start an exercise of the Iris solution study, a tutor starts it for them after a questionnaire. */
+    readonly startedByTutor = this._startedByTutor.asReadonly();
     readonly quizNotStarted = this._quizNotStarted.asReadonly();
     readonly gradedParticipation = this._gradedParticipation.asReadonly();
     readonly practiceParticipation = this._practiceParticipation.asReadonly();
@@ -240,15 +241,16 @@ export abstract class StudentExerciseActionsDirective {
     }
 
     private loadStartedByTutor(exercise: Exercise): void {
-        this.startedByTutor.set(false);
+        this._startedByTutor.set(false);
         const courseId = exercise.course?.id;
-        if (!courseId || exercise.isAtLeastTutor || !this.profileService.isModuleFeatureActive(MODULE_FEATURE_IRIS)) {
+        if (!courseId || exercise.isAtLeastTutor) {
             return;
         }
         this.irisSettingsService
-            .getCourseSettingsWithRateLimit(courseId)
+            .isSolutionStudyExercise(courseId, exercise.id)
             .pipe(takeUntilDestroyed(this.destroyRef))
-            .subscribe((response) => this.startedByTutor.set(!!response?.settings?.solutionStudyExerciseIds?.includes(exercise.id!)));
+            // A late answer for an exercise the input has left since must not set the state of the current one
+            .subscribe((inStudy) => this._startedByTutor.set(inStudy && this.exercise().id === exercise.id));
     }
 
     get isBeforeStartDateAndStudent(): boolean {

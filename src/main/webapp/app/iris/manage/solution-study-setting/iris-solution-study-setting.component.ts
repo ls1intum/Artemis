@@ -1,9 +1,10 @@
-import { ChangeDetectionStrategy, Component, DestroyRef, effect, inject, input, signal, untracked } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, computed, effect, inject, input, numberAttribute, signal, untracked } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { TumAetUiCheckboxComponent } from '@tumaet/ui-angular/checkbox';
 import { MODULE_FEATURE_IRIS } from 'app/app.constants';
 import { AccountService } from 'app/core/auth/account.service';
+import { ExerciseMode } from 'app/exercise/shared/entities/exercise/exercise.model';
 import { ProfileService } from 'app/core/layouts/profiles/shared/profile.service';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
 import { cloneWith } from 'app/foundation/util/deep-clone.util';
@@ -29,12 +30,15 @@ import { HelpIconComponent } from 'app/shared-ui/components/help-icon/help-icon.
                         name="irisSolutionStudy"
                         inputId="field_irisSolutionStudy"
                         data-testid="iris-solution-study-setting"
-                        [disabled]="!!exerciseId()"
+                        [disabled]="!!exerciseId() || teamExercise()"
                         [(ngModel)]="included"
                     />
                     <label class="mb-0" for="field_irisSolutionStudy" jhiTranslate="artemisApp.iris.solutionStudySetting.label"></label>
                     <jhi-help-icon text="artemisApp.iris.solutionStudySetting.help" />
                 </div>
+                @if (teamExercise()) {
+                    <p class="text-muted-color" data-testid="iris-solution-study-team-hint" jhiTranslate="artemisApp.iris.solutionStudySetting.teamExercise"></p>
+                }
             </section>
         }
     `,
@@ -49,13 +53,23 @@ export class IrisSolutionStudySettingComponent {
 
     /** The id of the saved exercise being edited; absent while it is created or imported. */
     readonly exerciseId = input<number>();
-    /** Arrives after the exercise in the programming exercise form, which loads the course on its own. */
-    readonly courseId = input<number>();
+    /** The course the exercise is saved in; the programming exercise form takes it from the route, which holds it as text on an import. */
+    readonly courseId = input<number | undefined, number | string | undefined>(undefined, { transform: numberAttribute });
+    /** The mode chosen in the form: the groups and the start are per student, so a team exercise cannot be part of the study. */
+    readonly exerciseMode = input<ExerciseMode>();
+
+    protected readonly teamExercise = computed(() => this.exerciseMode() === ExerciseMode.TEAM);
 
     protected readonly settings = signal<IrisCourseSettingsDTO | undefined>(undefined);
     protected readonly included = signal(false);
 
     constructor() {
+        // A box checked before the mode was switched to team would otherwise stay checked, though it is not saved.
+        effect(() => {
+            if (this.teamExercise()) {
+                untracked(() => this.included.set(false));
+            }
+        });
         effect(() => {
             const courseId = this.courseId();
             if (!courseId || !this.profileService.isModuleFeatureActive(MODULE_FEATURE_IRIS) || !this.accountService.isAtLeastInstructorInCourseWithId(courseId)) {
@@ -77,7 +91,7 @@ export class IrisSolutionStudySettingComponent {
     /** Adds the exercise just created or imported to the study if the box is checked. Not bound to this component, so leaving the form does not cancel it. */
     addIfChecked(savedExerciseId: number): void {
         const settings = this.settings();
-        if (!settings || this.exerciseId() || !this.included()) {
+        if (!settings || this.exerciseId() || this.teamExercise() || !this.included()) {
             return;
         }
         this.irisSettingsService

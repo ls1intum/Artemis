@@ -34,13 +34,12 @@ import de.tum.cit.aet.artemis.iris.config.IrisEnabled;
 import de.tum.cit.aet.artemis.iris.domain.message.IrisMessage;
 import de.tum.cit.aet.artemis.iris.domain.message.IrisMessageSender;
 import de.tum.cit.aet.artemis.iris.domain.message.IrisSolutionChoice;
-import de.tum.cit.aet.artemis.iris.domain.message.IrisSolutionGroup;
-import de.tum.cit.aet.artemis.iris.domain.message.IrisSolutionOutcome;
 import de.tum.cit.aet.artemis.iris.domain.message.IrisSolutionResponseVia;
 import de.tum.cit.aet.artemis.iris.domain.session.IrisChatMode;
 import de.tum.cit.aet.artemis.iris.domain.session.IrisChatSession;
 import de.tum.cit.aet.artemis.iris.domain.session.IrisSession;
 import de.tum.cit.aet.artemis.iris.domain.settings.IrisCourseSettings;
+import de.tum.cit.aet.artemis.iris.domain.settings.IrisSolutionGroup;
 import de.tum.cit.aet.artemis.iris.dto.IrisCombinedViewContextDTO;
 import de.tum.cit.aet.artemis.iris.dto.IrisMessageContextDTO;
 import de.tum.cit.aet.artemis.iris.dto.IrisSlidesContextDTO;
@@ -198,7 +197,7 @@ public class IrisChatPipelineExecutionService {
         int runMessage = runMessageId == null ? -1 : indexOf(chatSession.getMessages(), runMessageId);
         var history = runMessage < 0 ? chatSession.getMessages() : chatSession.getMessages().subList(0, runMessage + 1);
         // Only a study exercise has a group; only the offer group has offers, replies and the steps after them.
-        var group = IrisSolutionWorkflow.studyGroup(actualSettings, chatSession, userRepository.findByIdElseThrow(chatSession.getUserId()).getLogin());
+        var group = IrisSolutionWorkflow.studyGroup(actualSettings, chatSession, () -> userRepository.findByIdElseThrow(chatSession.getUserId()).getLogin());
         // The run after a successful build checks whether the push applied the delivered solution; Iris compares the push with that answer.
         var deliveredSolutionMessageId = group == IrisSolutionGroup.OFFER && solutionReflection
                 ? IrisSolutionWorkflow.pendingSolution(chatSession).map(IrisMessage::getId).orElse(null)
@@ -243,8 +242,7 @@ public class IrisChatPipelineExecutionService {
             if (!accepted && reservedOfferMessage != null) {
                 var offer = answeredOffer.orElseThrow();
                 var response = offer.response();
-                irisSessionRepository.updateSolutionOfferResponse(chatSession.getId(), reservedOfferMessage.getId(), response,
-                        new IrisSolutionOfferResponseDTO(response.via(), IrisSolutionOutcome.UNCLASSIFIED, response.answeredAt(), response.replyMessageId(), null));
+                irisSessionRepository.updateSolutionOfferResponse(chatSession.getId(), reservedOfferMessage.getId(), response, response.afterFailedRun());
             }
         }
         if (!accepted && runChoice != null) {
@@ -342,7 +340,7 @@ public class IrisChatPipelineExecutionService {
 
         return new PyrisChatPipelineExecutionDTO(chatMode, messages, executionDto.settings(), session.getTitle(), pyrisUser, customInstructions, courseDto, programmingExercise,
                 textExercise, lectureDto, lectureUnitId, progSubmission, textSubmission, safeContext.isEmpty() ? null : safeContext, solutionTurn.answeredOffer(),
-                solutionTurn.choice(), solutionTurn.explainsSolution(), solutionTurn.group() != null, solutionTurn.group(), solutionTurn.deliveredSolutionMessageId());
+                solutionTurn.choice(), solutionTurn.explainsSolution(), solutionTurn.group(), solutionTurn.deliveredSolutionMessageId());
     }
 
     /**

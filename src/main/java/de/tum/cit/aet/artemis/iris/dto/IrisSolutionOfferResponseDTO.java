@@ -32,4 +32,14 @@ public record IrisSolutionOfferResponseDTO(IrisSolutionResponseVia via, @Nullabl
     public IrisSolutionOfferResponseDTO answeredBy(@Nullable IrisSolutionOutcome readOutcome, long answerMessageId) {
         return new IrisSolutionOfferResponseDTO(via, outcome != null ? outcome : readOutcome, answeredAt, replyMessageId, answerMessageId);
     }
+
+    /**
+     * The response after the run that should have carried it out failed: a click reopens the offer, so the student can click again; a typed message
+     * stays the answer, but its meaning was not read.
+     *
+     * @return the response to store, or null to reopen the offer
+     */
+    public @Nullable IrisSolutionOfferResponseDTO afterFailedRun() {
+        return via == IrisSolutionResponseVia.CLICK ? null : new IrisSolutionOfferResponseDTO(via, IrisSolutionOutcome.UNCLASSIFIED, answeredAt, replyMessageId, null);
+    }
 }

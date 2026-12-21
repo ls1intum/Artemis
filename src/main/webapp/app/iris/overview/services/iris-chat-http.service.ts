@@ -1,4 +1,3 @@
-import { IrisSolutionChoice } from 'app/iris/shared/entities/iris-solution-choice.model';
 import { Service, inject } from '@angular/core';
 import { HttpClient, HttpResponse } from '@angular/common/http';
 import { Observable } from 'rxjs';
@@ -6,6 +5,7 @@ import { IrisMessage, IrisUserMessage } from 'app/iris/shared/entities/iris-mess
 import { IrisMessageResponseDTO } from 'app/iris/shared/entities/iris-message-response-dto.model';
 import { map, tap } from 'rxjs/operators';
 import { McqResponseData } from 'app/iris/shared/entities/iris-content-type.model';
+import { IrisSolutionChoice } from 'app/iris/shared/entities/iris-solution-choice.model';
 import dayjs from 'dayjs/esm';
 import { IrisSession } from 'app/iris/shared/entities/iris-session.model';
 import { IrisSessionDTO } from 'app/iris/shared/entities/iris-session-dto.model';

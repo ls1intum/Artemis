@@ -3,6 +3,7 @@ package de.tum.cit.aet.artemis.iris.service.session;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.function.Supplier;
 import java.util.stream.Collectors;
 
 import org.jspecify.annotations.Nullable;
@@ -10,12 +11,12 @@ import org.jspecify.annotations.Nullable;
 import de.tum.cit.aet.artemis.iris.domain.message.IrisMessage;
 import de.tum.cit.aet.artemis.iris.domain.message.IrisMessageSender;
 import de.tum.cit.aet.artemis.iris.domain.message.IrisSolutionChoice;
-import de.tum.cit.aet.artemis.iris.domain.message.IrisSolutionGroup;
 import de.tum.cit.aet.artemis.iris.domain.message.IrisSolutionOutcome;
 import de.tum.cit.aet.artemis.iris.domain.message.IrisSolutionResponseVia;
 import de.tum.cit.aet.artemis.iris.domain.session.IrisChatMode;
 import de.tum.cit.aet.artemis.iris.domain.session.IrisChatSession;
 import de.tum.cit.aet.artemis.iris.domain.settings.IrisCourseSettings;
+import de.tum.cit.aet.artemis.iris.domain.settings.IrisSolutionGroup;
 import de.tum.cit.aet.artemis.iris.dto.IrisSolutionOfferDTO;
 
 /**
@@ -34,12 +35,12 @@ public final class IrisSolutionWorkflow {
      *
      * @param settings the settings of the chat's course
      * @param session  the chat
-     * @param login    the login of the chat's student
+     * @param login    the login of the chat's student, only read for a study exercise
      * @return the group when the chat is about a study exercise, otherwise null and Iris tutors as usual
      */
-    public static @Nullable IrisSolutionGroup studyGroup(IrisCourseSettings settings, IrisChatSession session, String login) {
+    public static @Nullable IrisSolutionGroup studyGroup(IrisCourseSettings settings, IrisChatSession session, Supplier<String> login) {
         boolean exerciseChat = session.getMode() == IrisChatMode.PROGRAMMING_EXERCISE_CHAT || session.getMode() == IrisChatMode.TEXT_EXERCISE_CHAT;
-        return exerciseChat ? settings.solutionStudyGroup(session.getEntityId(), login) : null;
+        return exerciseChat && settings.isSolutionStudyExercise(session.getEntityId()) ? settings.solutionStudyGroup(session.getEntityId(), login.get()) : null;
     }
 
     /**

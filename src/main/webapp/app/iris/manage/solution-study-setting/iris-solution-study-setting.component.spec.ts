@@ -3,6 +3,7 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { HttpResponse } from '@angular/common/http';
 import { of } from 'rxjs';
 import { AccountService } from 'app/core/auth/account.service';
+import { ExerciseMode } from 'app/exercise/shared/entities/exercise/exercise.model';
 import { ProfileService } from 'app/core/layouts/profiles/shared/profile.service';
 import { IrisSettingsService } from 'app/iris/manage/settings/shared/iris-settings.service';
 import { IrisCourseSettingsWithRateLimitDTO } from 'app/iris/shared/entities/settings/iris-course-settings.model';
@@ -64,5 +65,23 @@ describe('IrisSolutionStudySettingComponent', () => {
         expect(fixture.componentInstance['included']()).toBe(true);
         fixture.componentInstance.addIfChecked(7);
         expect(updateCourseSettings).not.toHaveBeenCalled();
+    });
+
+    it('blocks a team exercise and drops a box checked before the switch to team', () => {
+        render(undefined);
+        fixture.componentInstance['included'].set(true);
+        fixture.componentRef.setInput('exerciseMode', ExerciseMode.TEAM);
+        fixture.detectChanges();
+        expect(checkbox().querySelector('input').disabled).toBe(true);
+        expect(fixture.nativeElement.querySelector('[data-testid="iris-solution-study-team-hint"]')).not.toBeNull();
+        fixture.componentInstance.addIfChecked(5);
+        expect(updateCourseSettings).not.toHaveBeenCalled();
+    });
+
+    it('reads the course id of an import route, which arrives as text', () => {
+        render(undefined);
+        fixture.componentRef.setInput('courseId', '3');
+        fixture.detectChanges();
+        expect(fixture.componentInstance.courseId()).toBe(3);
     });
 });

@@ -36,6 +36,7 @@ import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.assessment.domain.AssessmentType;
 import de.tum.cit.aet.artemis.assessment.dto.FeedbackAffectedStudentDTO;
 import de.tum.cit.aet.artemis.assessment.dto.FeedbackDetailDTO;
+import de.tum.cit.aet.artemis.assessment.dto.UserNameAndLoginDTO;
 import de.tum.cit.aet.artemis.core.dto.PagedSearchDTO;
 import de.tum.cit.aet.artemis.core.dto.SortingOrder;
 import de.tum.cit.aet.artemis.core.repository.base.ArtemisJpaRepository;
@@ -963,7 +964,7 @@ public interface StudentParticipationRepository extends ArtemisJpaRepository<Stu
      * @return the students without a participation in the exercise, ordered by login
      */
     @Query("""
-            SELECT ucr.user
+            SELECT new de.tum.cit.aet.artemis.assessment.dto.UserNameAndLoginDTO(ucr.user.login, ucr.user.firstName, ucr.user.lastName)
             FROM UserCourseRole ucr
             WHERE ucr.course.id = :courseId
                 AND ucr.role = de.tum.cit.aet.artemis.core.domain.CourseRole.STUDENT
@@ -983,7 +984,7 @@ public interface StudentParticipationRepository extends ArtemisJpaRepository<Stu
                 )
             ORDER BY ucr.user.login
             """)
-    List<User> findStudentsOfCourseWithoutParticipation(@Param("courseId") long courseId, @Param("exerciseId") long exerciseId);
+    List<UserNameAndLoginDTO> findStudentsOfCourseWithoutParticipation(@Param("courseId") long courseId, @Param("exerciseId") long exerciseId);
 
     /**
      * The student's participations in an exercise, with their submissions and results.

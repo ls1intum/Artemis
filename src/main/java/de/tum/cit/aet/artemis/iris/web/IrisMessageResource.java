@@ -48,12 +48,12 @@ import de.tum.cit.aet.artemis.iris.domain.message.IrisMessageOrigin;
 import de.tum.cit.aet.artemis.iris.domain.message.IrisMessageSender;
 import de.tum.cit.aet.artemis.iris.domain.message.IrisProactiveOutcome;
 import de.tum.cit.aet.artemis.iris.domain.message.IrisSolutionChoice;
-import de.tum.cit.aet.artemis.iris.domain.message.IrisSolutionGroup;
 import de.tum.cit.aet.artemis.iris.domain.message.IrisSolutionOutcome;
 import de.tum.cit.aet.artemis.iris.domain.message.IrisSolutionResponseVia;
 import de.tum.cit.aet.artemis.iris.domain.session.IrisChatSession;
 import de.tum.cit.aet.artemis.iris.domain.session.IrisSession;
 import de.tum.cit.aet.artemis.iris.domain.session.IrisTutorSuggestionSession;
+import de.tum.cit.aet.artemis.iris.domain.settings.IrisSolutionGroup;
 import de.tum.cit.aet.artemis.iris.dto.IrisMcqContentDTO;
 import de.tum.cit.aet.artemis.iris.dto.IrisMcqQuestionDTO;
 import de.tum.cit.aet.artemis.iris.dto.IrisMcqResponseDTO;
@@ -66,6 +66,7 @@ import de.tum.cit.aet.artemis.iris.dto.IrisMessageResponseDTO;
 import de.tum.cit.aet.artemis.iris.dto.IrisSolutionChoiceRequestDTO;
 import de.tum.cit.aet.artemis.iris.dto.IrisSolutionOfferDTO;
 import de.tum.cit.aet.artemis.iris.dto.IrisSolutionOfferResponseDTO;
+import de.tum.cit.aet.artemis.iris.dto.IrisSolutionRequestDTO;
 import de.tum.cit.aet.artemis.iris.repository.IrisMessageRepository;
 import de.tum.cit.aet.artemis.iris.repository.IrisSessionRepository;
 import de.tum.cit.aet.artemis.iris.service.IrisMessageService;
@@ -158,7 +159,7 @@ public class IrisMessageResource {
         List<IrisMessageContent> contentEntities = requestDTO.content().stream().map(IrisMessageContentDTO::toEntity).toList();
         // Offers and choices are written only by the server, on the answers of Iris, so a client must never send one itself.
         // Checked before the context change, so a rejected request does not move the session.
-        if (contentEntities.stream().map(IrisMessageContentTypeDTO::typeOf).anyMatch(type -> type != null && type.startsWith("solution-"))) {
+        if (contentEntities.stream().map(IrisMessageContentTypeDTO::typeOf).anyMatch(type -> IrisSolutionOfferDTO.TYPE.equals(type) || IrisSolutionRequestDTO.TYPE.equals(type))) {
             throw new BadRequestException("Solution workflow content must be created by the server");
         }
         if (pendingContext != null) {
@@ -225,7 +226,7 @@ public class IrisMessageResource {
         var user = userRepository.getUser();
         irisSessionService.checkHasAccessToIrisSession(session, user);
         if (!(session instanceof IrisChatSession chat)
-                || IrisSolutionWorkflow.studyGroup(irisSettingsService.getSettingsForCourse(chat.getCourseId()), chat, user.getLogin()) != IrisSolutionGroup.OFFER) {
+                || IrisSolutionWorkflow.studyGroup(irisSettingsService.getSettingsForCourse(chat.getCourseId()), chat, user::getLogin) != IrisSolutionGroup.OFFER) {
             throw new BadRequestException("Solution offers are disabled");
         }
         var choice = request.choice();
@@ -245,7 +246,7 @@ public class IrisMessageResource {
         }
         catch (RuntimeException exception) {
             var claimed = IrisSolutionOfferDTO.in(message).orElseThrow().response();
-            var reopened = irisSessionRepository.updateSolutionOfferResponse(sessionId, messageId, claimed, null);
+            var reopened = irisSessionRepository.updateSolutionOfferResponse(sessionId, messageId, claimed, claimed.afterFailedRun());
             if (reopened != null) {
                 irisSessionService.sendOverWebsocket(reopened, chat);
             }

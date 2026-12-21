@@ -121,8 +121,8 @@ public abstract class AbstractIrisIntegrationTest extends AbstractSpringIntegrat
      */
     protected void enableIrisFor(Course course) {
         var current = irisSettingsService.getSettingsForCourse(course);
-        irisSettingsService.updateCourseSettings(course.getId(), IrisCourseSettings.of(true, current.customInstructions(), current.variant(), current.supportLevel(),
-                current.rateLimit(), current.proactiveStruggleEnabled(), current.legacyBuildTriggersEnabled()), true);
+        irisSettingsService.updateCourseSettings(course.getId(), new IrisCourseSettings(true, current.customInstructions(), current.variant(), current.supportLevel(),
+                current.rateLimit(), current.proactiveStruggleEnabled(), current.legacyBuildTriggersEnabled(), null), true);
     }
 
     /**
@@ -132,8 +132,8 @@ public abstract class AbstractIrisIntegrationTest extends AbstractSpringIntegrat
      */
     protected void disableIrisFor(Course course) {
         var current = irisSettingsService.getSettingsForCourse(course);
-        irisSettingsService.updateCourseSettings(course.getId(), IrisCourseSettings.of(false, current.customInstructions(), current.variant(), current.supportLevel(),
-                current.rateLimit(), current.proactiveStruggleEnabled(), current.legacyBuildTriggersEnabled()), true);
+        irisSettingsService.updateCourseSettings(course.getId(), new IrisCourseSettings(false, current.customInstructions(), current.variant(), current.supportLevel(),
+                current.rateLimit(), current.proactiveStruggleEnabled(), current.legacyBuildTriggersEnabled(), null), true);
     }
 
     /**
@@ -146,8 +146,8 @@ public abstract class AbstractIrisIntegrationTest extends AbstractSpringIntegrat
      */
     protected void setProactiveStruggleFor(Course course, boolean enabled) {
         var current = irisSettingsService.getSettingsForCourse(course);
-        irisSettingsService.updateCourseSettings(course.getId(), IrisCourseSettings.of(current.enabled(), current.customInstructions(), current.variant(), current.supportLevel(),
-                current.rateLimit(), enabled, current.legacyBuildTriggersEnabled()), true);
+        irisSettingsService.updateCourseSettings(course.getId(), new IrisCourseSettings(current.enabled(), current.customInstructions(), current.variant(), current.supportLevel(),
+                current.rateLimit(), enabled, current.legacyBuildTriggersEnabled(), null), true);
     }
 
     /**
@@ -159,8 +159,8 @@ public abstract class AbstractIrisIntegrationTest extends AbstractSpringIntegrat
      */
     protected void setLegacyBuildTriggersFor(Course course, boolean enabled) {
         var current = irisSettingsService.getSettingsForCourse(course);
-        irisSettingsService.updateCourseSettings(course.getId(), IrisCourseSettings.of(current.enabled(), current.customInstructions(), current.variant(), current.supportLevel(),
-                current.rateLimit(), current.proactiveStruggleEnabled(), enabled), true);
+        irisSettingsService.updateCourseSettings(course.getId(), new IrisCourseSettings(current.enabled(), current.customInstructions(), current.variant(), current.supportLevel(),
+                current.rateLimit(), current.proactiveStruggleEnabled(), enabled, null), true);
     }
 
     /**
@@ -187,8 +187,8 @@ public abstract class AbstractIrisIntegrationTest extends AbstractSpringIntegrat
      */
     protected void configureCourseSettings(Course course, String customInstructions, IrisPipelineVariant variant) {
         var current = irisSettingsService.getSettingsForCourse(course);
-        irisSettingsService.updateCourseSettings(course.getId(), IrisCourseSettings.of(current.enabled(), customInstructions, variant, current.supportLevel(), current.rateLimit(),
-                current.proactiveStruggleEnabled(), current.legacyBuildTriggersEnabled()), true);
+        irisSettingsService.updateCourseSettings(course.getId(), new IrisCourseSettings(current.enabled(), customInstructions, variant, current.supportLevel(), current.rateLimit(),
+                current.proactiveStruggleEnabled(), current.legacyBuildTriggersEnabled(), null), true);
     }
 
     /**
@@ -200,8 +200,8 @@ public abstract class AbstractIrisIntegrationTest extends AbstractSpringIntegrat
      */
     protected void configureCourseRateLimit(Course course, Integer requests, Integer hours) {
         var current = irisSettingsService.getSettingsForCourse(course);
-        irisSettingsService.updateCourseSettings(course.getId(), IrisCourseSettings.of(current.enabled(), current.customInstructions(), current.variant(), current.supportLevel(),
-                new IrisRateLimitConfiguration(requests, hours), current.proactiveStruggleEnabled(), current.legacyBuildTriggersEnabled()), true);
+        irisSettingsService.updateCourseSettings(course.getId(), new IrisCourseSettings(current.enabled(), current.customInstructions(), current.variant(), current.supportLevel(),
+                new IrisRateLimitConfiguration(requests, hours), current.proactiveStruggleEnabled(), current.legacyBuildTriggersEnabled(), null), true);
     }
 
     protected void activateIrisFor(Course course) {

@@ -204,8 +204,7 @@ public class ParticipationResource {
         log.debug("REST request to get the students without a participation in exercise {}", exerciseId);
         Exercise exercise = findSolutionStudyExerciseElseThrow(exerciseId);
         return ResponseEntity
-                .ok(studentParticipationRepository.findStudentsOfCourseWithoutParticipation(exercise.getCourseViaExerciseGroupOrCourseMemberElseThrow().getId(), exerciseId)
-                        .stream().map(UserNameAndLoginDTO::of).toList());
+                .ok(studentParticipationRepository.findStudentsOfCourseWithoutParticipation(exercise.getCourseViaExerciseGroupOrCourseMemberElseThrow().getId(), exerciseId));
     }
 
     private Exercise findSolutionStudyExerciseElseThrow(long exerciseId) {

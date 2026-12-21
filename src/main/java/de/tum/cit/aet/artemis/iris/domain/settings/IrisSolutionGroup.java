@@ -1,4 +1,4 @@
-package de.tum.cit.aet.artemis.iris.domain.message;
+package de.tum.cit.aet.artemis.iris.domain.settings;
 
 /** The group of the solution study a student is in for a study exercise, see {@code IrisCourseSettings#solutionStudyGroup}. */
 public enum IrisSolutionGroup {

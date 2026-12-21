@@ -3,12 +3,14 @@
         "iris": {
             "solutionStudySetting": {
                 "title": "Iris-Lösungsstudie",
-                "message": "Lege fest, ob diese Aufgabe Teil der Studie ist, wie Iris auf die Bitte um die vollständige Lösung antwortet.",
+                "message": "Lege fest, ob diese Aufgabe Teil der Studie ist, die untersucht, wie Iris auf die Bitte um die vollständige Lösung antwortet.",
                 "label": "Teil der Lösungsstudie",
-                "help": "In dieser Aufgabe ist Iris Teil der Lösungsstudie: Jede:r Studierende kommt in die Angebotsgruppe, in der Iris die vollständige Lösung anbieten kann, oder in die Kontrollgruppe, in der Iris ablehnt. Studierende können die Aufgabe nicht selbst starten; ein Tutor startet sie für jede:n auf der Seite der Teilnahmen. Das lässt sich nur beim Erstellen oder Importieren der Aufgabe festlegen, weil Studierende sie sonst schon selbst gestartet haben könnten."
+                "help": "In dieser Aufgabe ist Iris Teil der Lösungsstudie: Die Studierenden werden auf zwei Gruppen verteilt: die Angebotsgruppe, in der Iris die vollständige Lösung anbieten kann, und die Kontrollgruppe, in der Iris ablehnt. Studierende können die Aufgabe nicht selbst starten; Tutor:innen starten sie auf der Seite der Teilnahmen für jede Person einzeln. Das lässt sich nur beim Erstellen oder Importieren der Aufgabe festlegen, weil Studierende sie sonst schon selbst gestartet haben könnten.",
+                "teamExercise": "Nur Einzelaufgaben können Teil der Studie sein, weil Gruppen und Start pro Person gelten."
             },
             "solutionStudyStart": {
-                "startedByTutor": "Ein Tutor startet diese Aufgabe für dich.",
+                "loading": "Studierende werden geladen …",
+                "startedByTutor": "Ein:e Tutor:in startet diese Aufgabe für dich.",
                 "open": "Für Studie starten",
                 "filter": "Nach Name oder Login filtern",
                 "start": "Starten",

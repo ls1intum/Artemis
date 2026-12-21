@@ -54,7 +54,25 @@ class IrisSolutionStudyParticipationIntegrationTest extends AbstractIrisChatSess
     void studentCannotStartAStudyExercise() throws Exception {
         request.post("/api/exercise/exercises/" + textExercise.getId() + "/participations", null, HttpStatus.FORBIDDEN);
         request.post(startUrl(textExercise.getId(), "student2"), null, HttpStatus.FORBIDDEN);
+        request.getList(unstartedUrl(textExercise.getId()), HttpStatus.FORBIDDEN, UserNameAndLoginDTO.class);
         assertThat(hasParticipation("student2")).isFalse();
+    }
+
+    @Test
+    void tutorOfAnotherCourseCannotStartOrListTheStudents() throws Exception {
+        userUtilService.addTeachingAssistantToCourse(TEST_PREFIX + "othertutor", courseUtilService.createCourse());
+        userUtilService.changeUser(TEST_PREFIX + "othertutor");
+        request.post(startUrl(textExercise.getId(), "student2"), null, HttpStatus.FORBIDDEN);
+        request.getList(unstartedUrl(textExercise.getId()), HttpStatus.FORBIDDEN, UserNameAndLoginDTO.class);
+        assertThat(hasParticipation("student2")).isFalse();
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "tutor1", roles = "USER")
+    void tutorCannotStartTheExerciseForAStudentOfAnotherCourse() throws Exception {
+        userUtilService.addStudentToCourse(TEST_PREFIX + "otherstudent", courseUtilService.createCourse());
+        request.post(startUrl(textExercise.getId(), "otherstudent"), null, HttpStatus.BAD_REQUEST);
+        assertThat(hasParticipation("otherstudent")).isFalse();
     }
 
     @Test

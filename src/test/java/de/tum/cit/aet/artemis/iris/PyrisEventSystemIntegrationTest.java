@@ -283,7 +283,7 @@ class PyrisEventSystemIntegrationTest extends AbstractIrisIntegrationTest {
         var offer = new IrisMessage();
         offer.addContent(new IrisTextMessageContent("Choose how to continue"));
         offer.addContent(IrisJsonMessageContent.of(new IrisSolutionOfferDTO(IrisSolutionOfferDTO.TYPE, IrisChatMode.PROGRAMMING_EXERCISE_CHAT, exercise.getId(),
-                List.of(IrisSolutionChoice.TRY_MYSELF, IrisSolutionChoice.SHOW_SOLUTION), null)));
+                List.of(IrisSolutionChoice.TRY_MYSELF, IrisSolutionChoice.SHOW_SOLUTION), null, null)));
         var savedOffer = irisMessageService.saveMessage(offer, irisSession, IrisMessageSender.LLM);
         var solution = new IrisMessage();
         solution.addContent(new IrisTextMessageContent("Here is the solution."));

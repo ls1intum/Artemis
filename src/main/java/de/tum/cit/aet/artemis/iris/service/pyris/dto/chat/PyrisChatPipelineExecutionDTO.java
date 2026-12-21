@@ -7,8 +7,8 @@ import org.jspecify.annotations.Nullable;
 import com.fasterxml.jackson.annotation.JsonInclude;
 
 import de.tum.cit.aet.artemis.iris.domain.message.IrisSolutionChoice;
-import de.tum.cit.aet.artemis.iris.domain.message.IrisSolutionGroup;
 import de.tum.cit.aet.artemis.iris.domain.session.IrisChatMode;
+import de.tum.cit.aet.artemis.iris.domain.settings.IrisSolutionGroup;
 import de.tum.cit.aet.artemis.iris.dto.IrisMessageContextDTO;
 import de.tum.cit.aet.artemis.iris.dto.IrisSolutionOfferDTO;
 import de.tum.cit.aet.artemis.iris.service.pyris.dto.PyrisPipelineExecutionSettingsDTO;
@@ -26,8 +26,8 @@ import de.tum.cit.aet.artemis.iris.service.pyris.dto.data.PyrisUserDTO;
  * @param answeredOffer              the offer the latest message answers, by click or text, or null if it answers none
  * @param solutionChoice             the button the student clicked on that offer, or null for a typed message
  * @param explainsSolution           whether the latest message follows the request to summarize the solution in the student's own words
- * @param solutionChoiceEnabled      whether Pyris may offer and execute the solution workflow for this run
- * @param solutionArm                the group of the study while the workflow is enabled: OFFER lets the student choose the solution, CONTROL refuses with the same reasoning
+ * @param solutionGroup              the group of the study in a study exercise, or null outside the study, where the workflow does not run: OFFER lets the student choose the
+ *                                       solution, CONTROL refuses with the same reasoning
  * @param deliveredSolutionMessageId the answer that delivered the solution, for the run after a push that checks whether the push applied it
  */
 @JsonInclude(JsonInclude.Include.NON_EMPTY)
@@ -35,6 +35,5 @@ public record PyrisChatPipelineExecutionDTO(IrisChatMode chatMode, List<PyrisMes
         PyrisUserDTO user, @Nullable String customInstructions, PyrisCourseDTO course, @Nullable PyrisProgrammingExerciseDTO programmingExercise,
         @Nullable PyrisTextExerciseDTO textExercise, @Nullable PyrisLectureDTO lecture, @Nullable Long lectureUnitId, @Nullable PyrisSubmissionDTO programmingExerciseSubmission,
         @Nullable String textExerciseSubmission, @Nullable List<IrisMessageContextDTO> context, @Nullable IrisSolutionOfferDTO answeredOffer,
-        @Nullable IrisSolutionChoice solutionChoice, boolean explainsSolution, boolean solutionChoiceEnabled, @Nullable IrisSolutionGroup solutionArm,
-        @Nullable Long deliveredSolutionMessageId) {
+        @Nullable IrisSolutionChoice solutionChoice, boolean explainsSolution, @Nullable IrisSolutionGroup solutionGroup, @Nullable Long deliveredSolutionMessageId) {
 }

@@ -183,7 +183,12 @@
                 </div>
             }
             @if (editorMode.advancedOpened() && !isExamMode()) {
-                <jhi-iris-solution-study-setting [hidden]="editorMode.simple()" [exerciseId]="isImport() ? undefined : textExercise.id" [courseId]="textExercise.course?.id" />
+                <jhi-iris-solution-study-setting
+                    [hidden]="editorMode.simple()"
+                    [exerciseId]="isImport() ? undefined : textExercise.id"
+                    [courseId]="textExercise.course?.id"
+                    [exerciseMode]="textExercise.mode"
+                />
             }
         </div>
     </div>

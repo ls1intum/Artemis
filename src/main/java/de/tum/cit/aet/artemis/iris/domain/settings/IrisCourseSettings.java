@@ -17,8 +17,6 @@ import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonProperty;
 
-import de.tum.cit.aet.artemis.iris.domain.message.IrisSolutionGroup;
-
 /**
  * JSON object persisted for Iris course settings.
  */
@@ -147,26 +145,5 @@ public record IrisCourseSettings(boolean enabled, @Size(max = IRIS_CUSTOM_INSTRU
     public static IrisCourseSettings of(boolean enabled, @Nullable String customInstructions, @Nullable IrisPipelineVariant variant, @Nullable IrisSupportLevel supportLevel,
             @Nullable IrisRateLimitConfiguration rateLimit, @Nullable Boolean proactiveStruggleEnabled) {
         return new IrisCourseSettings(enabled, customInstructions, variant, supportLevel, rateLimit, proactiveStruggleEnabled, null, null);
-    }
-
-    /**
-     * Like {@link #of(boolean, String, IrisPipelineVariant, IrisSupportLevel, IrisRateLimitConfiguration, Boolean)}
-     * but carries the legacy-trigger decision as well. Both nullable values pass through unchanged: only the update
-     * path may resolve a null, by merging the persisted value.
-     *
-     * @param enabled                    desired enabled flag
-     * @param customInstructions         optional custom instructions
-     * @param variant                    desired variant (defaults to {@link IrisPipelineVariant#DEFAULT})
-     * @param supportLevel               desired instructional support level (defaults to {@link IrisSupportLevel#MODERATE})
-     * @param rateLimit                  optional rate limit overrides
-     * @param proactiveStruggleEnabled   whether struggle detection is on (null = undecided, see
-     *                                       {@link #proactiveStruggleEffective()})
-     * @param legacyBuildTriggersEnabled whether Artemis' own build-triggered events may fire (null = undecided, see
-     *                                       {@link #legacyBuildTriggersEffective()})
-     * @return sanitized instance
-     */
-    public static IrisCourseSettings of(boolean enabled, @Nullable String customInstructions, @Nullable IrisPipelineVariant variant, @Nullable IrisSupportLevel supportLevel,
-            @Nullable IrisRateLimitConfiguration rateLimit, @Nullable Boolean proactiveStruggleEnabled, @Nullable Boolean legacyBuildTriggersEnabled) {
-        return new IrisCourseSettings(enabled, customInstructions, variant, supportLevel, rateLimit, proactiveStruggleEnabled, legacyBuildTriggersEnabled, null);
     }
 }

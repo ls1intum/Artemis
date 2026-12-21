@@ -39,7 +39,6 @@ import de.tum.cit.aet.artemis.exercise.repository.StudentParticipationRepository
 import de.tum.cit.aet.artemis.iris.domain.message.IrisMessage;
 import de.tum.cit.aet.artemis.iris.domain.message.IrisMessageSender;
 import de.tum.cit.aet.artemis.iris.domain.message.IrisSolutionChoice;
-import de.tum.cit.aet.artemis.iris.domain.message.IrisSolutionGroup;
 import de.tum.cit.aet.artemis.iris.domain.message.IrisSolutionOutcome;
 import de.tum.cit.aet.artemis.iris.domain.message.IrisSolutionResponseVia;
 import de.tum.cit.aet.artemis.iris.domain.message.IrisTextMessageContent;
@@ -48,6 +47,7 @@ import de.tum.cit.aet.artemis.iris.domain.session.IrisChatSession;
 import de.tum.cit.aet.artemis.iris.domain.session.IrisTutorSuggestionSession;
 import de.tum.cit.aet.artemis.iris.domain.settings.IrisCourseSettings;
 import de.tum.cit.aet.artemis.iris.domain.settings.IrisPipelineVariant;
+import de.tum.cit.aet.artemis.iris.domain.settings.IrisSolutionGroup;
 import de.tum.cit.aet.artemis.iris.domain.settings.IrisSupportLevel;
 import de.tum.cit.aet.artemis.iris.dto.IrisCombinedViewContextDTO;
 import de.tum.cit.aet.artemis.iris.dto.IrisMessageContextDTO;
@@ -263,8 +263,7 @@ class IrisChatPipelineContextTest {
         var exercise = prepareProgrammingReferenceContext();
         appendClick(IrisSolutionChoice.SHOW_SOLUTION);
         var dto = runChatPipeline();
-        assertThat(dto.solutionChoiceEnabled()).isTrue();
-        assertThat(dto.solutionArm()).isEqualTo(IrisSolutionGroup.OFFER);
+        assertThat(dto.solutionGroup()).isEqualTo(IrisSolutionGroup.OFFER);
         assertThat(dto.answeredOffer().choices()).isEqualTo(SOLUTION_CHOICES);
         assertThat(dto.solutionChoice()).isEqualTo(IrisSolutionChoice.SHOW_SOLUTION);
         var result = dto.programmingExercise();
@@ -281,9 +280,8 @@ class IrisChatPipelineContextTest {
         appendTypedReply(SOLUTION_CHOICES);
         settings = IrisCourseSettings.defaultSettings();
         var dto = runChatPipeline();
-        assertThat(dto.solutionChoiceEnabled()).isFalse();
-        assertThat(dto.solutionArm()).isNull();
-        assertThat(JsonMapper.builder().build().writeValueAsString(dto)).contains("\"solutionChoiceEnabled\":false");
+        assertThat(dto.solutionGroup()).isNull();
+        assertThat(JsonMapper.builder().build().writeValueAsString(dto)).doesNotContain("solutionGroup");
         assertThat(dto.answeredOffer()).isNull();
         assertThat(dto.solutionChoice()).isNull();
         assertThat(dto.programmingExercise().solutionRepository()).isEmpty();

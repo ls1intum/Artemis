@@ -1,4 +1,3 @@
-import { IrisJsonMessageContent } from 'app/iris/shared/entities/iris-content-type.model';
 import { faAnglesRight } from '@fortawesome/free-solid-svg-icons/faAnglesRight';
 import { faArrowDown } from '@fortawesome/free-solid-svg-icons/faArrowDown';
 import { faCheck } from '@fortawesome/free-solid-svg-icons/faCheck';
@@ -43,6 +42,7 @@ import { TranslateService } from '@ngx-translate/core';
 import { IrisLogoComponent, IrisLogoSize } from 'app/iris/overview/iris-logo/iris-logo.component';
 import { IrisStatusService } from 'app/iris/overview/services/iris-status.service';
 import {
+    IrisJsonMessageContent,
     IrisMessageContent,
     IrisMessageContentType,
     IrisTextMessageContent,
@@ -256,7 +256,7 @@ export class IrisBaseChatbotComponent implements AfterViewInit {
 
     // Messages with processing
     private readonly rawMessages = toSignal(this.chatService.currentMessages(), { initialValue: [] as IrisMessage[] });
-    readonly messages = computed(() => deepClone(this.rawMessages()));
+    readonly messages = computed(() => this.processMessages(this.rawMessages()));
     private readonly latestOffer = computed(() => latestOffer(this.rawMessages()));
     protected readonly isSolutionOffer = isSolutionOffer;
     protected readonly offeredChoices = offeredChoices;
@@ -362,9 +362,7 @@ export class IrisBaseChatbotComponent implements AfterViewInit {
      * While an offer waits for the student's choice, its buttons are the next step; the suggestions of a solution appear once the summary is declined.
      * Offers exist only in the offer group of a study exercise; the control group and every other chat have none.
      */
-    private readonly offerIsOpen = computed(
-        () => this.latestOffer()?.content.some((content) => isSolutionOffer(content) && offeredChoices(content).length > 0) && !solutionResponse(this.latestOffer()),
-    );
+    private readonly offerIsOpen = computed(() => !!this.latestOffer() && !solutionResponse(this.latestOffer()));
     readonly isScrolledToBottom = signal(true);
     readonly exchangeSpacerPx = signal(0);
     private pendingAnchorScroll = false;
@@ -859,6 +857,13 @@ export class IrisBaseChatbotComponent implements AfterViewInit {
         });
     }
 
+    /**
+     * Process messages for display (clone)
+     */
+    private processMessages(rawMessages: IrisMessage[]): IrisMessage[] {
+        return deepClone(rawMessages);
+    }
+
     protected isIntermediateAssistantMessage(message: IrisMessage | undefined): boolean {
         return message?.sender === IrisSender.LLM && message.final === false;
     }
@@ -960,16 +965,17 @@ export class IrisBaseChatbotComponent implements AfterViewInit {
             const provider = this.contextProvider();
             const context = provider ? provider() : undefined;
 
-            const sentContext = context && context.length > 0 ? context : undefined;
-            const sent = this.chatService.sendMessage(content, {}, sentContext);
-            sent.pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
-                next: () => {
-                    this.isLoading.set(false);
-                },
-                error: () => {
-                    this.isLoading.set(false);
-                },
-            });
+            this.chatService
+                .sendMessage(content, {}, context && context.length > 0 ? context : undefined)
+                .pipe(takeUntilDestroyed(this.destroyRef))
+                .subscribe({
+                    next: () => {
+                        this.isLoading.set(false);
+                    },
+                    error: () => {
+                        this.isLoading.set(false);
+                    },
+                });
             this.newMessageTextContent.set('');
             // The echoed user message renders asynchronously; anchor it after the DOM exists.
             this.pendingAnchorScroll = true;

@@ -237,9 +237,11 @@
         "teamExercise": {
             "cannotStart": "Teamübung kann nicht ohne zugewiesenes Team gestartet werden."
         },
-        "startedByTutor": "Diese Aufgabe ist Teil einer Studie. Ein Tutor startet sie für dich, sobald du den Fragebogen beantwortet hast.",
+        "startedByTutor": "Diese Aufgabe ist Teil einer Studie. Ein:e Tutor:in startet sie für dich, sobald du den Fragebogen beantwortet hast.",
         "notAStudyExercise": "Nur Aufgaben der Iris-Lösungsstudie können für Studierende gestartet werden.",
         "notAStudent": "Diese Person gehört nicht zur Studierendengruppe des Kurses.",
+        "irisSolutionContextChanged": "Dieses Lösungsangebot gilt hier nicht mehr. Frag Iris einfach noch einmal.",
+        "irisSolutionRunFailed": "Iris konnte auf deine Auswahl nicht antworten. Bitte versuch es noch einmal.",
         "assignmentRepositoryNotAllowed": "Assignment-Repositories werden für Klausuraufgaben nicht unterstützt. Bitte nutze stattdessen das Testlauf-Feature, um die Aufgabe auszuprobieren.",
         "assessmentUpload": {
             "fileEmpty": "Die hochgeladene Datei enthält keinen Inhalt",

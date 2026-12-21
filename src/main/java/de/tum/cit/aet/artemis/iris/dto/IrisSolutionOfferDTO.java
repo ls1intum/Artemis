@@ -25,6 +25,8 @@ import de.tum.cit.aet.artemis.iris.domain.session.IrisChatMode;
 public record IrisSolutionOfferDTO(String type, IrisChatMode chatMode, long entityId, List<IrisSolutionChoice> choices, @Nullable IrisSolutionOfferResponseDTO response,
         @Nullable Long reflectedSolutionMessageId) {
 
+    public static final String TYPE = "solution-offer";
+
     public IrisSolutionOfferDTO {
         choices = choices == null ? List.of() : List.copyOf(choices);
     }
@@ -34,12 +36,6 @@ public record IrisSolutionOfferDTO(String type, IrisChatMode chatMode, long enti
         message.getContent().stream().filter(content -> TYPE.equals(IrisMessageContentTypeDTO.typeOf(content))).findFirst()
                 .ifPresent(content -> ((IrisJsonMessageContent) content).replaceContent(this));
     }
-
-    public IrisSolutionOfferDTO(String type, IrisChatMode chatMode, long entityId, List<IrisSolutionChoice> choices, @Nullable IrisSolutionOfferResponseDTO response) {
-        this(type, chatMode, entityId, choices, response, null);
-    }
-
-    public static final String TYPE = "solution-offer";
 
     /**
      * Reads the offer a message makes.

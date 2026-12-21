@@ -19,9 +19,9 @@ import { IrisSolutionChoice, SOLUTION_CHOICE_LABEL_KEYS } from 'app/iris/shared/
                     size="small"
                     data-button-intent="workflow"
                     [attr.data-testid]="'iris-choice-' + option"
-                    [disabled]="disabled() || selected() !== undefined || (rateLimited() && option !== 'SKIP_SUMMARY')"
+                    [disabled]="disabled() || (rateLimited() && option !== 'SKIP_SUMMARY')"
                     [attr.aria-pressed]="selected() === option"
-                    (click)="choose(option)"
+                    (click)="choice.emit(option)"
                     [jhiTranslate]="labelKeys[option]"
                 ></button>
             }
@@ -40,8 +40,4 @@ export class IrisSolutionChoiceComponent {
         const selected = this.selected();
         return selected === undefined ? this.choices() : [selected];
     });
-
-    protected choose(choice: IrisSolutionChoice): void {
-        this.choice.emit(choice);
-    }
 }
