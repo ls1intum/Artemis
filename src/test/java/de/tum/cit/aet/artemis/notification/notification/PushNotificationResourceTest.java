@@ -2,6 +2,8 @@ package de.tum.cit.aet.artemis.notification.notification;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.util.Base64;
+import java.util.Date;
 import java.util.Set;
 
 import org.junit.jupiter.api.AfterEach;
@@ -47,13 +49,18 @@ class PushNotificationResourceTest extends AbstractSpringIntegrationIndependentT
 
     private static final String FAKE_FIREBASE_TOKEN = "FakeFirebaseToken";
 
+    private static final String OTHER_USER_LOGIN = "test-other-user";
+
     private User user;
+
+    private User otherUser;
 
     @BeforeEach
     void setup() {
         // make sure the configurations are empty to avoid flaky tests
         pushNotificationDeviceConfigurationRepository.deleteAll();
         user = userUtilService.createAndSaveUser(USER_LOGIN);
+        otherUser = userUtilService.createAndSaveUser(OTHER_USER_LOGIN);
     }
 
     @AfterEach
@@ -61,6 +68,7 @@ class PushNotificationResourceTest extends AbstractSpringIntegrationIndependentT
         // Delete configurations before user to respect FK constraints
         pushNotificationDeviceConfigurationRepository.deleteAll();
         userRepository.delete(user);
+        userRepository.delete(otherUser);
     }
 
     /**
@@ -97,6 +105,66 @@ class PushNotificationResourceTest extends AbstractSpringIntegrationIndependentT
         assertThat(config.getDeviceType()).isEqualTo(PushNotificationDeviceType.FIREBASE);
         assertThat(config.getExpirationDate()).isInTheFuture();
         assertThat(config.getVersionCode()).isNull();
+    }
+
+    @Test
+    @WithMockUser(username = USER_LOGIN, roles = "USER", password = FAKE_TOKEN)
+    void shouldReturnTheStoredKeyWhenRegisteringTheSameDeviceAgain() throws Exception {
+        PushNotificationRegisterBodyDTO body = new PushNotificationRegisterBodyDTO(FAKE_FIREBASE_TOKEN, PushNotificationDeviceType.FIREBASE);
+        PushNotificationRegisterDTO first = request.postWithResponseBody("/api/notification/push_notification/register", body, PushNotificationRegisterDTO.class);
+        PushNotificationRegisterDTO second = request.postWithResponseBody("/api/notification/push_notification/register", body, PushNotificationRegisterDTO.class);
+
+        // A repeated registration (app launch, token refresh, retry after a lost response) must not rotate the key, otherwise device and server would hold different keys
+        assertThat(second.secretKey()).isEqualTo(first.secretKey());
+
+        var deviceConfigurations = pushNotificationDeviceConfigurationRepository.findByUserIdIn(Set.of(user.getId()), PushNotificationDeviceType.FIREBASE);
+        assertThat(deviceConfigurations).hasSize(1);
+        assertThat(Base64.getEncoder().encodeToString(deviceConfigurations.getFirst().getSecretKey())).isEqualTo(first.secretKey());
+    }
+
+    @Test
+    @WithMockUser(username = USER_LOGIN, roles = "USER", password = FAKE_TOKEN)
+    void shouldKeepTheKeyButRefreshTheMetadataWhenRegisteringTheSameDeviceAgain() throws Exception {
+        PushNotificationRegisterBodyDTO firstBody = new PushNotificationRegisterBodyDTO(FAKE_FIREBASE_TOKEN, PushNotificationDeviceType.FIREBASE, PushNotificationApiType.DEFAULT,
+                "1.1.1");
+        PushNotificationRegisterBodyDTO secondBody = new PushNotificationRegisterBodyDTO(FAKE_FIREBASE_TOKEN, PushNotificationDeviceType.FIREBASE, PushNotificationApiType.DEFAULT,
+                "1.2.0");
+        PushNotificationRegisterDTO first = request.postWithResponseBody("/api/notification/push_notification/register", firstBody, PushNotificationRegisterDTO.class);
+        PushNotificationRegisterDTO second = request.postWithResponseBody("/api/notification/push_notification/register", secondBody, PushNotificationRegisterDTO.class);
+
+        assertThat(second.secretKey()).isEqualTo(first.secretKey());
+        var deviceConfigurations = pushNotificationDeviceConfigurationRepository.findByUserIdIn(Set.of(user.getId()), PushNotificationDeviceType.FIREBASE);
+        assertThat(deviceConfigurations).hasSize(1);
+        assertThat(deviceConfigurations.getFirst().getVersionCode()).isEqualTo("1.2.0");
+    }
+
+    @Test
+    @WithMockUser(username = USER_LOGIN, roles = "USER", password = FAKE_TOKEN)
+    void shouldGenerateDifferentKeysForDifferentDevices() throws Exception {
+        PushNotificationRegisterDTO first = request.postWithResponseBody("/api/notification/push_notification/register",
+                new PushNotificationRegisterBodyDTO(FAKE_FIREBASE_TOKEN, PushNotificationDeviceType.FIREBASE), PushNotificationRegisterDTO.class);
+        PushNotificationRegisterDTO second = request.postWithResponseBody("/api/notification/push_notification/register",
+                new PushNotificationRegisterBodyDTO("AnotherFakeFirebaseToken", PushNotificationDeviceType.FIREBASE), PushNotificationRegisterDTO.class);
+
+        assertThat(second.secretKey()).isNotEqualTo(first.secretKey());
+        assertThat(pushNotificationDeviceConfigurationRepository.findByUserIdIn(Set.of(user.getId()), PushNotificationDeviceType.FIREBASE)).hasSize(2);
+    }
+
+    @Test
+    @WithMockUser(username = USER_LOGIN, roles = "USER", password = FAKE_TOKEN)
+    void shouldNotTouchRegistrationsOfOtherUsersForTheSameDeviceToken() throws Exception {
+        // A client-supplied token must never be able to remove the registration of another user
+        var otherUsersConfiguration = new PushNotificationDeviceConfiguration(FAKE_FIREBASE_TOKEN, PushNotificationDeviceType.FIREBASE,
+                new Date(System.currentTimeMillis() + 3_600_000), new byte[32], otherUser, PushNotificationApiType.DEFAULT, null);
+        pushNotificationDeviceConfigurationRepository.save(otherUsersConfiguration);
+
+        PushNotificationRegisterBodyDTO body = new PushNotificationRegisterBodyDTO(FAKE_FIREBASE_TOKEN, PushNotificationDeviceType.FIREBASE);
+        request.postWithResponseBody("/api/notification/push_notification/register", body, PushNotificationRegisterDTO.class);
+
+        assertThat(pushNotificationDeviceConfigurationRepository.findByUserIdIn(Set.of(user.getId()), PushNotificationDeviceType.FIREBASE)).hasSize(1);
+        var otherUsersRows = pushNotificationDeviceConfigurationRepository.findByUserIdIn(Set.of(otherUser.getId()), PushNotificationDeviceType.FIREBASE);
+        assertThat(otherUsersRows).hasSize(1);
+        assertThat(otherUsersRows.getFirst().getSecretKey()).isEqualTo(new byte[32]);
     }
 
     @Test

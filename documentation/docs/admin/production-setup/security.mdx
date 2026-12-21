@@ -2,7 +2,7 @@
 id: security
 title: Security
 sidebar_label: Security
-last_reviewed: 2026-12-06
+last_reviewed: 2026-12-18
 ---
 
 import Callout from "../../../src/components/Callout/Callout";
@@ -54,7 +54,7 @@ jhipster:
 
 Under the `prod` profile, Artemis refuses to start when one of these properties still holds a value that is published in this repository: the JWT signing key, the internal admin password (this includes a password identical to the username), and the build-agent git password. The startup error names the property and how to supply a value.
 
-The build-agent git password is exempt when `artemis.version-control.build-agent-use-ssh` is `true`, because the core nodes then stop granting that credential pair read access to every repository, which is the access this check exists to protect. The pair is not rejected everywhere: it still runs through ordinary Basic authentication afterwards, where it opens exactly what the named account may access - nothing at all for `buildjob_user`, which is not an Artemis account. The check runs on every startup, so it applies again on the first start after the property goes back to `false`.
+The build-agent git password is exempt when `artemis.version-control.build-agent-use-ssh` is `true`, because the core nodes then stop granting that credential pair read access to every repository, which is the access this check exists to protect. The pair is not rejected everywhere, but it opens nothing: Git over HTTPS does not accept an account password, so a client that sends the pair anywhere else is refused like any other password. The check runs on every startup, so it applies again on the first start after the property goes back to `false`.
 
 The signing key is checked through both `jhipster.security.authentication.jwt.base64-secret` and the plain `jhipster.security.authentication.jwt.secret`, because either one can be the key that is actually used. It is also rejected when it is absent altogether, and when it decodes to fewer than 64 bytes, which is the minimum HS512 accepts. The comparison happens on the decoded key as well as on the configured spelling, so re-encoding a published value - different padding, an added line break - does not get past it. Generate a key with:
 
@@ -341,22 +341,22 @@ The database services used by `deployment/docker/artemis-prod-postgres.yml` and 
     Never run a production deployment with the default database env files. Override the database service's `env_file` with your own file that sets a real `POSTGRES_PASSWORD` (Postgres) or `MYSQL_ROOT_PASSWORD`/a dedicated application user and password (MySQL) before exposing the deployment to any network the database container is reachable from.
 </Callout>
 
-## LDAP Authentication
+## LDAP User Synchronization
 
-Artemis supports authenticating users against an external LDAP (Lightweight Directory Access Protocol) server. When enabled, users can log in using their institutional credentials, and Artemis will automatically retrieve user information such as name, email, and registration number from the LDAP directory.
+Artemis can read user details from an external LDAP (Lightweight Directory Access Protocol) server. Artemis only reads from the directory and never checks a password against it. Users sign in with OpenID Connect, SAML2, a passkey, or an internal account, see the <a href="../user-registration">user registration</a> guide.
 
 ### How It Works
 
-When a user attempts to log in with LDAP authentication enabled:
+When LDAP is enabled, Artemis queries the directory to:
 
-1. Artemis queries the LDAP server to find the user by their login or email
-2. The user's password is verified against the LDAP server
-3. If authentication succeeds, Artemis creates or updates the local user record with information from LDAP
-4. The user is granted access to Artemis
+1. Create the accounts of users that are imported, for example the students of an exam, and fill in their name, email address, and registration number
+2. Refresh the details of a user when an administrator triggers the synchronization of that account
+3. Find the registration number of a user whose account is created at the first OpenID Connect login, when the identity provider does not send one
+4. Find the login that belongs to an email address, including a secondary address that Artemis does not store, when someone launches an exercise through LTI, and, for a trusted LTI platform, create the account of a person that the directory knows but Artemis does not
 
 ### Configuring LDAP
 
-To enable LDAP authentication, set the module-feature flag and configure the LDAP connection settings in your `application-artemis.yml`:
+To enable the synchronization, set the module-feature flag and configure the LDAP connection settings in your `application-artemis.yml`:
 
 #### Enable LDAP
 
@@ -383,7 +383,7 @@ artemis:
 **Configuration Options:**
 
 - `artemis.user-management.ldap.url`: The URL of your LDAP server (use `ldaps://` for secure connections)
-- `artemis.user-management.ldap.user-dn`: The distinguished name (DN) of the service account used to bind to the LDAP server
+- `artemis.user-management.ldap.user-dn`: The distinguished name (DN) of the service account used to bind to the LDAP server. It only needs read access
 - `artemis.user-management.ldap.password`: The password for the service account
 - `artemis.user-management.ldap.base`: The base DN where user searches will be performed
 - `artemis.user-management.ldap.allowed-username-pattern`: A regex pattern to validate usernames (optional)
@@ -393,7 +393,7 @@ artemis:
 </Callout>
 
 <Callout variant={CalloutVariant.info}>
-    LDAP authentication can be used alongside SAML2 authentication. See the <a href="../saml2-login-registration">SAML2 documentation</a> for configuring single sign-on.
+    The directory is used for user details only. See the <a href="../saml2-login-registration">SAML2 documentation</a> for configuring single sign-on.
 </Callout>
 
 ## Passkey Authentication
@@ -618,11 +618,11 @@ artemis:
   guessing is held to that rate however many addresses it comes from. Successful logins spend nothing. Because the check does not depend on the address, addresses in `exempt-addresses` are subject to it as well
 - WebAuthn authentication
 - Git over SSH and HTTP operations, in a bucket of their own, `git-authentication-requests-per-minute`. What consumes it:
-    - **HTTP:** the `/info/refs` request that starts a clone, fetch or push, when it carries credentials. The requests that follow it, `git-upload-pack` and `git-receive-pack`, are authenticated too. A password is charged one token before it is checked and receives it back when it is correct, for the `/info/refs` request as well as for the requests that follow it. A regular clone or push with the correct password is therefore not charged, and it completes even where the limit is a single request. Wrong passwords keep their token.
+    - **HTTP:** the `/info/refs` request that starts a clone, fetch or push, when it carries credentials. The requests that follow it, `git-upload-pack` and `git-receive-pack`, are authenticated too, but an accepted transfer request costs nothing, and a refused one costs one token. A regular clone, fetch or push therefore costs one token, for its handshake, and so does a refused credential, such as an account password that a client still sends. An accepted agent token gets its token back.
     - **SSH:** the user authentication with a key that is recognized and has not expired.
 
   The bucket is separate from the login so that students who push from a lecture hall behind one address cannot use up the logins of everyone else on it. Raise it where many students share one address,
-  for example behind a campus NAT. It starts at the same 30 as the login, and git over HTTP can verify a password like a login does, so raise it deliberately and not to an arbitrary value.
+  for example behind a campus NAT. It starts at the same 30 as the login, so raise it deliberately and not to an arbitrary value.
   **When you upgrade:** git used to share `authentication-requests-per-minute`, and with the defaults one address could make 30 requests of both kinds in total. Now it can make up to 30 logins and up to 30 git authentications.
   With a login limit of your own, the git limit is a separate 30 on top of it.
   Review the git setting on every installation, whether you raised, lowered or never set the login limit, see [10.7 in the Upgrade Guide](/admin/upgrade-guide#107-rate-limit-of-git-operations).

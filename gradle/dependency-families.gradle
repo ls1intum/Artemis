@@ -289,7 +289,7 @@ registerDependencyFamilyCheck('verifyDependencyFamilies', 'runtimeClasspath')
 def buildscriptClasspathMinimums = [
     'com.google.guava:guava': '33.7.2-jre',
     'org.jsoup:jsoup': '1.24.1',
-    'org.json:json': '20260814',
+    'org.json:json': '20261213',
 ]
 
 tasks.register('verifyBuildscriptClasspathPins') {

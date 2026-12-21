@@ -9,6 +9,7 @@ import { TumAetUiEmptyStateActionsDirective, TumAetUiEmptyStateComponent } from 
 import { TumAetUiTableDirective } from '@tumaet/ui-angular/table-directive';
 import { TumAetUiTooltipDirective } from '@tumaet/ui-angular/tooltip';
 import { AlertService } from 'app/foundation/service/alert.service';
+import { CopyToClipboardButtonComponent } from 'app/shared-ui/components/buttons/copy-to-clipboard-button/copy-to-clipboard-button.component';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
 import { ArtemisDatePipe } from 'app/foundation/pipes/artemis-date.pipe';
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
@@ -36,6 +37,7 @@ import { ViewAgentTokenDialogComponent } from './view-agent-token-dialog.compone
         ArtemisTranslatePipe,
         CreateAgentTokenDialogComponent,
         ViewAgentTokenDialogComponent,
+        CopyToClipboardButtonComponent,
     ],
 })
 export class AgentTokenSettingsComponent {
@@ -46,6 +48,11 @@ export class AgentTokenSettingsComponent {
     readonly faCircleNotch = faCircleNotch;
     readonly faEye = faEye;
     readonly faTrash = faTrash;
+
+    /** The MCP endpoint of this instance. Keep it in sync with `AgentMcpResource`. */
+    readonly mcpUrl = new URL('api/core/agent/mcp', document.baseURI).href;
+    readonly mcpCommand = `claude mcp add --transport http artemis "${this.mcpUrl}" --header "Authorization: Bearer $ARTEMIS_TOKEN"`;
+    readonly mcpDocumentationUrl = 'https://docs.artemis.tum.de/instructor/integrations/coding-agents#connect-through-mcp';
 
     readonly tokensResource = resource({ loader: () => this.api.getTokens() });
     readonly selectedToken = signal<AgentTokenDTO | undefined>(undefined);
