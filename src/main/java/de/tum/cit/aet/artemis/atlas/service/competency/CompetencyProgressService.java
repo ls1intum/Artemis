@@ -573,7 +573,18 @@ public class CompetencyProgressService {
      * @return The mastery level
      */
     public static double getMastery(@NonNull CompetencyProgress competencyProgress) {
-        return Math.clamp(competencyProgress.getProgress() * competencyProgress.getConfidence(), 0, 100);
+        return calculateMastery(competencyProgress.getProgress(), competencyProgress.getConfidence());
+    }
+
+    /**
+     * Computes mastery from the values stored on a progress row or selected by a projection.
+     *
+     * @param progress   progress percentage, absent when there is no progress row
+     * @param confidence confidence multiplier for the progress
+     * @return mastery between zero and 100, or zero when progress is missing
+     */
+    public static double calculateMastery(@Nullable Double progress, @Nullable Double confidence) {
+        return progress == null || confidence == null ? 0.0 : Math.clamp(progress * confidence, 0, 100);
     }
 
     /**
@@ -583,8 +594,23 @@ public class CompetencyProgressService {
      * @return The progress to the mastery between 0 and 1
      */
     public static double getMasteryProgress(@NonNull CompetencyProgress competencyProgress) {
-        final double mastery = getMastery(competencyProgress);
-        return Math.clamp(mastery / competencyProgress.getCompetency().getMasteryThreshold(), 0, 1);
+        return calculateMasteryProgress(competencyProgress.getProgress(), competencyProgress.getConfidence(), competencyProgress.getCompetency().getMasteryThreshold());
+    }
+
+    /**
+     * Scales capped mastery to the competency threshold for both graph nodes and recommendations.
+     *
+     * @param progress         progress percentage, absent when there is no progress row
+     * @param confidence       confidence multiplier for the progress
+     * @param masteryThreshold mastery required to complete the competency
+     * @return fraction of the threshold reached, or zero when progress is missing
+     */
+    public static double calculateMasteryProgress(@Nullable Double progress, @Nullable Double confidence, int masteryThreshold) {
+        // An unstarted competency contributes zero even if its threshold has not been configured yet.
+        if (progress == null) {
+            return 0.0;
+        }
+        return Math.clamp(calculateMastery(progress, confidence) / masteryThreshold, 0, 1);
     }
 
     /**
