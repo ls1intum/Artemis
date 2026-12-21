@@ -430,6 +430,28 @@ class RepositoryArchiveTest {
     }
 
     @Test
+    void deletionCancelsAnExtractedReopenWithoutRemovingAReader() throws Exception {
+        var live = temp.resolve("reopening.git");
+        createBareRepository(live);
+        RepositoryArchive.archive(live);
+        var reader = RepositoryArchive.extractForReading(live);
+        var deleted = new AtomicBoolean();
+        try (var ignored = mockStatic(Files.class, invocation -> {
+            if (invocation.getMethod().getName().equals("move") && live.equals(invocation.getArgument(1)) && deleted.compareAndSet(false, true)) {
+                // A second node deletes the repository after extraction but before publication.
+                RepositoryArchive.delete(live);
+            }
+            return invocation.callRealMethod();
+        })) {
+            assertThatThrownBy(() -> RepositoryArchive.reopen(live)).isInstanceOf(IOException.class);
+        }
+        assertThat(deleted).isTrue();
+        assertThat(live).doesNotExist();
+        assertThat(RepositoryArchive.zipPath(live)).doesNotExist();
+        assertThat(reader.resolve(RepositoryArchive.HEAD)).isRegularFile();
+    }
+
+    @Test
     void deletionCancelsAStagedZipBeforeItCanBePublished() throws Exception {
         var live = temp.resolve("publishing.git");
         createBareRepository(live);

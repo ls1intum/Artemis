@@ -1497,13 +1497,18 @@ class LocalVCFetchAndPushIntegrationTest extends AbstractProgrammingIntegrationL
 
             Path stale = Files.createDirectory(tests.resolveSibling(tests.getFileName() + ".staging-" + UUID.randomUUID()));
             Path fresh = Files.createDirectory(tests.resolveSibling(tests.getFileName() + ".staging-" + UUID.randomUUID()));
-            Files.setLastModifiedTime(stale, FileTime.from(Instant.now().minus(Duration.ofDays(3))));
+            Path reopening = Files.createDirectory(tests.resolveSibling(tests.getFileName() + ".reopening-" + UUID.randomUUID()));
+            var old = FileTime.from(Instant.now().minus(Duration.ofDays(3)));
+            Files.setLastModifiedTime(stale, old);
+            Files.setLastModifiedTime(reopening, old);
 
             schedule(true).archiveIdleRepositories();
             assertThat(stale).isDirectory();
+            assertThat(reopening).isDirectory();
 
             schedule(false).archiveIdleRepositories();
             assertThat(stale).doesNotExist();
+            assertThat(reopening).doesNotExist();
             assertThat(fresh).isDirectory();
             assertThat(RepositoryArchive.isArchived(tests)).isTrue();
         }

@@ -70,6 +70,8 @@ public final class RepositoryArchive {
 
     private static final String STAGING_INFIX = ".staging-";
 
+    private static final String REOPEN_INFIX = ".reopening-";
+
     /** Marks a repository directory that was moved away and is not compared to its ZIP yet. Unlike a staging directory it can hold the only copy of a push. */
     static final String UNVERIFIED_INFIX = ".unverified-";
 
@@ -77,6 +79,9 @@ public final class RepositoryArchive {
 
     /** The temporary files and directories of an archiving or a reading are named {@code <repository>.git.staging-<uuid>}, which no repository or archive name matches. */
     static final Pattern STAGING_NAME = Pattern.compile("(.+\\.git)\\.staging-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}");
+
+    /** Only a reopen can publish this directory. Temporary readers keep their separate staging names. */
+    static final Pattern REOPEN_NAME = Pattern.compile("(.+\\.git)\\.reopening-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}");
 
     private RepositoryArchive() {
     }
@@ -154,7 +159,7 @@ public final class RepositoryArchive {
             recoverInterruptedArchiving(live);
         }
         if (!Files.exists(live) && Files.exists(zip)) {
-            var staging = live.resolveSibling(live.getFileName() + STAGING_INFIX + UUID.randomUUID());
+            var staging = live.resolveSibling(live.getFileName() + REOPEN_INFIX + UUID.randomUUID());
             try {
                 extract(zip, staging);
                 publishReopened(staging, live);
@@ -267,9 +272,21 @@ public final class RepositoryArchive {
                 }
             }
         }
-        // A recovery can have moved an unverified directory back before the listing or before we claimed it.
-        discard(live, live);
         Files.deleteIfExists(zipPath(live));
+        // A reopen can start during the first listing. Remove its source ZIP before looking for pending publications.
+        // extract creates the directory before opening the ZIP for copying, so a later extraction cannot finish.
+        if (Files.isDirectory(parent)) {
+            try (var siblings = Files.list(parent)) {
+                for (Path sibling : siblings.toList()) {
+                    var reopening = REOPEN_NAME.matcher(sibling.getFileName().toString());
+                    if (reopening.matches() && reopening.group(1).equals(live.getFileName().toString())) {
+                        discard(sibling, live);
+                    }
+                }
+            }
+        }
+        // A recovery or reopen that won its rename before we claimed its source left a live directory.
+        discard(live, live);
     }
 
     /**

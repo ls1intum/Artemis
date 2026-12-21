@@ -191,7 +191,7 @@ public class RepositoryArchiveScheduleService {
         try (var entries = Files.list(projectDirectory)) {
             for (Path entry : entries.toList()) {
                 String name = entry.getFileName().toString();
-                if (RepositoryArchive.STAGING_NAME.matcher(name).matches()) {
+                if (RepositoryArchive.STAGING_NAME.matcher(name).matches() || RepositoryArchive.REOPEN_NAME.matcher(name).matches()) {
                     if (!dryRun && isStale(entry)) {
                         FileUtils.deleteQuietly(entry.toFile());
                     }
