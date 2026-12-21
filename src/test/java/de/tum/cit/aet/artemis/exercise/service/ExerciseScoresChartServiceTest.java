@@ -14,7 +14,7 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import de.tum.cit.aet.artemis.account.domain.User;
-import de.tum.cit.aet.artemis.assessment.domain.StudentScore;
+import de.tum.cit.aet.artemis.assessment.dto.score.OwnExerciseScoreDTO;
 import de.tum.cit.aet.artemis.assessment.repository.ParticipantScoreRepository;
 import de.tum.cit.aet.artemis.assessment.repository.TeamScoreRepository;
 import de.tum.cit.aet.artemis.assessment.test_repository.StudentScoreTestRepository;
@@ -61,10 +61,7 @@ class ExerciseScoresChartServiceTest {
     void getExerciseScores_roundsScoresAccordingToCourseSettings() {
         var exercise = individualExerciseInCourse();
         var user = new User();
-        var studentScore = new StudentScore();
-        studentScore.setExercise(exercise);
-        studentScore.setLastRatedScore(61.26);
-        when(studentScoreRepository.findAllByExerciseAndUserWithEagerExercise(Set.of(exercise), user)).thenReturn(List.of(studentScore));
+        when(studentScoreRepository.findChartScores(Set.of(exercise), user)).thenReturn(List.of(new OwnExerciseScoreDTO(exercise.getId(), 61.26)));
         when(participantScoreRepository.getAggregatedExerciseScoresInformation(Set.of(exercise)))
                 .thenReturn(List.of(new ExerciseScoresAggregatedInformation(exercise.getId(), 40.04, 99.96)));
 

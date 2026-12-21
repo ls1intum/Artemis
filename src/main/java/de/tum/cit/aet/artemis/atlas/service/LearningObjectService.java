@@ -78,7 +78,7 @@ public class LearningObjectService {
             return submissionRepository.existsByExerciseIdAndParticipantIdAndSubmitted(exercise.getId(), user.getId());
         }
         else {
-            return participantScoreService.getStudentAndTeamParticipations(user, Set.of(exercise)).anyMatch(score -> score.getLastScore() >= MIN_SCORE_GREEN);
+            return participantScoreService.hasScoreAtLeast(user.getId(), exercise.getId(), MIN_SCORE_GREEN);
         }
     }
 

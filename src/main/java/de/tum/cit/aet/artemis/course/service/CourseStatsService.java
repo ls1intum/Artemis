@@ -48,8 +48,8 @@ import de.tum.cit.aet.artemis.core.util.TimeUtil;
 import de.tum.cit.aet.artemis.course.domain.Course;
 import de.tum.cit.aet.artemis.course.dto.CourseManagementDetailViewDTO;
 import de.tum.cit.aet.artemis.course.repository.CourseRepository;
-import de.tum.cit.aet.artemis.exercise.domain.Exercise;
 import de.tum.cit.aet.artemis.exercise.domain.IncludedInOverallScore;
+import de.tum.cit.aet.artemis.exercise.dto.ExercisePointsDTO;
 import de.tum.cit.aet.artemis.exercise.repository.ExerciseRepository;
 import de.tum.cit.aet.artemis.exercise.repository.StudentParticipationRepository;
 import de.tum.cit.aet.artemis.exercise.repository.SubmissionRepository;
@@ -214,28 +214,24 @@ public class CourseStatsService {
         double currentTotalLlmCostInUsd = llmTokenUsageTraceRepository.calculateTotalLlmCostInUsdForCourse(course.getId());
         long unpricedLlmRequestCount = llmTokenUsageTraceRepository.countUnpricedRequestsForCourse(course.getId());
         long start = System.currentTimeMillis();
-        Set<Exercise> courseExercises = exerciseRepository.findAllExercisesByCourseId(course.getId());
-        log.debug("exerciseRepository.findAllExercisesByCourseId took {} ms for course with id {}", System.currentTimeMillis() - start, course.getId());
-        start = System.currentTimeMillis();
-        Set<Long> courseExerciseIdsWithManualAssessments = exerciseRepository.findExerciseIdsWithManualAssessmentByCourseId(course.getId());
-        log.debug("exerciseRepository.findExerciseIdsWithManualAssessmentsByCourseId took {} ms for course with id {}", System.currentTimeMillis() - start, course.getId());
-        if (courseExercises == null || courseExercises.isEmpty()) {
+        var courseExercises = exerciseRepository.findExercisePointsByCourseId(course.getId());
+        log.debug("exerciseRepository.findExercisePointsByCourseId took {} ms for course with id {}", System.currentTimeMillis() - start, course.getId());
+        if (courseExercises.isEmpty()) {
             return new CourseManagementDetailViewDTO(0.0, 0L, 0L, 0.0, 0L, 0L, 0.0, 0L, 0L, 0.0, 0.0, 0.0, currentTotalLlmCostInUsd, unpricedLlmRequestCount);
         }
         // For the average score we need to only consider scores which are included completely or as bonus
-        Set<Exercise> includedExercises = courseExercises.stream().filter(Exercise::isCourseExercise)
-                .filter(exercise -> !exercise.getIncludedInOverallScore().equals(IncludedInOverallScore.NOT_INCLUDED)).collect(Collectors.toSet());
+        var includedExercises = courseExercises.stream().filter(exercise -> exercise.includedInOverallScore() != IncludedInOverallScore.NOT_INCLUDED).toList();
+        var includedIds = includedExercises.stream().map(ExercisePointsDTO::id).collect(Collectors.toSet());
         start = System.currentTimeMillis();
-        Double averageScoreForCourse = participantScoreRepository.findAvgRatedScore(includedExercises);
-        log.debug("participantScoreRepository.findAvgRatedScore took {} ms for exercises with ids {}", System.currentTimeMillis() - start,
-                includedExercises.stream().map(Exercise::getId).collect(Collectors.toSet()));
+        Double averageScoreForCourse = includedIds.isEmpty() ? null : participantScoreRepository.findAvgRatedScore(includedIds);
+        log.debug("participantScoreRepository.findAvgRatedScore took {} ms for exercises with ids {}", System.currentTimeMillis() - start, includedIds);
         averageScoreForCourse = averageScoreForCourse != null ? averageScoreForCourse : 0.0;
-        double currentMaxAverageScore = includedExercises.stream().map(Exercise::getMaxPoints).mapToDouble(Double::doubleValue).sum();
+        double currentMaxAverageScore = includedExercises.stream().mapToDouble(ExercisePointsDTO::maxPoints).sum();
 
         // calculate scores taking presentation points into account, if a grading scale is present and set for graded presentations
         if (gradingScale != null && course.equals(gradingScale.getCourse()) && gradingScale.getPresentationsNumber() != null && gradingScale.getPresentationsWeight() != null) {
-            double maxBaseScore = includedExercises.stream().filter(e -> !e.getIncludedInOverallScore().equals(IncludedInOverallScore.INCLUDED_AS_BONUS))
-                    .map(Exercise::getMaxPoints).mapToDouble(Double::doubleValue).sum();
+            double maxBaseScore = includedExercises.stream().filter(e -> e.includedInOverallScore() == IncludedInOverallScore.INCLUDED_COMPLETELY)
+                    .mapToDouble(ExercisePointsDTO::maxPoints).sum();
             start = System.currentTimeMillis();
             currentMaxAverageScore += presentationPointsCalculationService.calculateReachablePresentationPoints(gradingScale, maxBaseScore);
             log.debug("presentationPointsCalculationService.calculateReachablePresentationPoints took {} ms for grading scale with id {}", System.currentTimeMillis() - start,
@@ -247,7 +243,8 @@ public class CourseStatsService {
                     + (100.0 - gradingScale.getPresentationsWeight()) / 100.0 * averageScoreForCourse;
         }
 
-        Set<Long> exerciseIds = courseExercises.stream().map(Exercise::getId).collect(Collectors.toSet());
+        Set<Long> exerciseIds = courseExercises.stream().map(ExercisePointsDTO::id).collect(Collectors.toSet());
+        var courseExerciseIdsWithManualAssessments = courseExercises.stream().filter(ExercisePointsDTO::manualAssessment).map(ExercisePointsDTO::id).collect(Collectors.toSet());
         start = System.currentTimeMillis();
         long numberOfAssessments = resultRepository.countNumberOfAssessments(courseExerciseIdsWithManualAssessments);
         log.debug("resultRepository.countNumberOfAssessments took {} ms for exercises with ids {}", System.currentTimeMillis() - start, courseExerciseIdsWithManualAssessments);
