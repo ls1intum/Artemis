@@ -785,22 +785,19 @@ public interface UserRepository extends ArtemisJpaRepository<User, Long>, JpaSpe
     @Query("""
             SELECT u.login, u.firstName, u.lastName
             FROM User u
-            WHERE u.id IN (
-                SELECT candidate.id
-                FROM User candidate
-                WHERE candidate.deleted = FALSE
-                    AND EXISTS (
-                        SELECT 1
-                        FROM UserCourseRole r
-                        WHERE r.user = candidate AND r.course.id = :courseId
-                    )
-                    AND (
-                        LOWER(candidate.login) LIKE CONCAT(LOWER(CAST(:loginOrName AS string)), '%')
-                        OR LOWER(CONCAT(candidate.firstName, ' ', candidate.lastName)) LIKE CONCAT('%', LOWER(CAST(:loginOrName AS string)), '%')
-                    )
-                ORDER BY candidate.id
-                LIMIT 10
-            )
+                JOIN (
+                    SELECT DISTINCT candidate.id AS userId
+                    FROM UserCourseRole r
+                        JOIN r.user candidate
+                    WHERE r.course.id = :courseId
+                        AND candidate.deleted = FALSE
+                        AND (
+                            LOWER(candidate.login) LIKE CONCAT(LOWER(CAST(:loginOrName AS string)), '%')
+                            OR LOWER(CONCAT(candidate.firstName, ' ', candidate.lastName)) LIKE CONCAT('%', LOWER(CAST(:loginOrName AS string)), '%')
+                        )
+                    ORDER BY candidate.id
+                    LIMIT 10
+                ) selected ON selected.userId = u.id
             ORDER BY u.firstName, u.lastName, u.id
             """)
     List<UserNameAndLoginDTO> findCourseMemberSuggestions(@Param("courseId") long courseId, @Param("loginOrName") String loginOrName);
