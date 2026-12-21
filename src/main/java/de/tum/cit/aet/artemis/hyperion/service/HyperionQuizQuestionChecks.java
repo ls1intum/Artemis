@@ -15,12 +15,14 @@ import de.tum.cit.aet.artemis.hyperion.dto.GeneratedQuizQuestionDTO;
 import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionGenerationType;
 
 /**
- * Deterministic structural checks applied to every question of a filtered generation before the model-based filter judges it.
+ * Deterministic structural checks applied to every question of a filtered generation before the model-based filter judges it. Its length limits
+ * and its option count also bound the request of an instructor's edit of a pool question ({@code QuizQuestionPoolEditDTO}), which these checks
+ * judge as well.
  */
-final class HyperionQuizQuestionChecks {
+public final class HyperionQuizQuestionChecks {
 
     /** Answer options a single-choice or multiple-choice question must carry. */
-    static final int OPTION_COUNT = 4;
+    public static final int OPTION_COUNT = 4;
 
     private static final int TRUE_FALSE_OPTION_COUNT = 2;
 
@@ -40,11 +42,11 @@ final class HyperionQuizQuestionChecks {
      * {@link Constants#MAX_QUIZ_EXPLANATION_LENGTH}, the limit Artemis applies to both; option texts keep the limit of
      * {@code GeneratedQuizAnswerOptionDTO}.
      */
-    private static final int MAX_QUESTION_TITLE_LENGTH = 249;
+    public static final int MAX_QUESTION_TITLE_LENGTH = 249;
 
-    private static final int MAX_QUESTION_TEXT_LENGTH = 5_000;
+    public static final int MAX_QUESTION_TEXT_LENGTH = 5_000;
 
-    private static final int MAX_OPTION_TEXT_LENGTH = 2_000;
+    public static final int MAX_OPTION_TEXT_LENGTH = 2_000;
 
     /**
      * The share of the shortest option of the longer group by which the correct options must all be longer, or all shorter, than the wrong ones

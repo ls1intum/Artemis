@@ -7,6 +7,7 @@ import java.io.StringWriter;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -37,10 +38,12 @@ import de.tum.cit.aet.artemis.atlas.api.CompetencyRelationApi;
 import de.tum.cit.aet.artemis.core.exception.ApiConditionNotPresentException;
 import de.tum.cit.aet.artemis.core.util.FileSystemLocation;
 import de.tum.cit.aet.artemis.hyperion.config.HyperionEnabled;
+import de.tum.cit.aet.artemis.lecture.api.LectureRepositoryApi;
 import de.tum.cit.aet.artemis.lecture.api.LectureTranscriptionsRepositoryApi;
 import de.tum.cit.aet.artemis.lecture.api.LectureUnitApi;
 import de.tum.cit.aet.artemis.lecture.domain.Attachment;
 import de.tum.cit.aet.artemis.lecture.domain.AttachmentVideoUnit;
+import de.tum.cit.aet.artemis.lecture.domain.Lecture;
 import de.tum.cit.aet.artemis.lecture.domain.LectureTranscription;
 import de.tum.cit.aet.artemis.lecture.domain.LectureTranscriptionSegment;
 import de.tum.cit.aet.artemis.lecture.domain.LectureUnit;
@@ -85,6 +88,8 @@ public class HyperionQuizQuestionPoolMaterialService {
 
     private final Optional<LectureTranscriptionsRepositoryApi> transcriptionsApi;
 
+    private final Optional<LectureRepositoryApi> lectureRepositoryApi;
+
     private final int maxMaterialCharacters;
 
     /**
@@ -95,10 +100,12 @@ public class HyperionQuizQuestionPoolMaterialService {
     static final float FIGURE_DPI = 100f;
 
     public HyperionQuizQuestionPoolMaterialService(Optional<CompetencyRelationApi> competencyRelationApi, Optional<LectureUnitApi> lectureUnitApi,
-            Optional<LectureTranscriptionsRepositoryApi> transcriptionsApi, @Value("${artemis.hyperion.quiz-pool.max-material-characters:60000}") int maxMaterialCharacters) {
+            Optional<LectureTranscriptionsRepositoryApi> transcriptionsApi, Optional<LectureRepositoryApi> lectureRepositoryApi,
+            @Value("${artemis.hyperion.quiz-pool.max-material-characters:60000}") int maxMaterialCharacters) {
         this.competencyRelationApi = competencyRelationApi;
         this.lectureUnitApi = lectureUnitApi;
         this.transcriptionsApi = transcriptionsApi;
+        this.lectureRepositoryApi = lectureRepositoryApi;
         if (maxMaterialCharacters < 1) {
             throw new IllegalArgumentException("artemis.hyperion.quiz-pool.max-material-characters must be at least 1, got " + maxMaterialCharacters);
         }
@@ -126,6 +133,20 @@ public class HyperionQuizQuestionPoolMaterialService {
             }
         }
         return result;
+    }
+
+    /**
+     * Lists the groundable lecture units of a course, whether a competency links them or not, in the order of the course: the lectures by their
+     * start date, those without one last, then by id, and the units of a lecture in their order.
+     *
+     * @param courseId the course
+     * @return the groundable units
+     */
+    public List<LectureUnit> findGroundableUnitsOfCourse(long courseId) {
+        LectureRepositoryApi api = lectureRepositoryApi.orElseThrow(() -> new ApiConditionNotPresentException(LectureRepositoryApi.class, "artemis.lecture.enabled"));
+        return api.findAllByCourseIdWithEagerLectureUnits(courseId).stream()
+                .sorted(Comparator.comparing(Lecture::getStartDate, Comparator.nullsLast(Comparator.naturalOrder())).thenComparing(Lecture::getId))
+                .flatMap(lecture -> lecture.getLectureUnits().stream()).filter(unit -> unit != null && isGroundable(unit)).toList();
     }
 
     /**

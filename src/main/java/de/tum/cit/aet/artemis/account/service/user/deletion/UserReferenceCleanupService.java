@@ -80,6 +80,9 @@ public class UserReferenceCleanupService {
         bindings.put(UserDeletionReferencePolicy.COMPLAINT_STUDENT, bind(assessment::countComplaints, assessment::deleteComplaints));
         bindings.put(UserDeletionReferencePolicy.COMPLAINT_REVIEWER, bind(assessment::countReviewedComplaintResponses, assessment::detachReviewedComplaintResponses));
         bindings.put(UserDeletionReferencePolicy.ASSESSMENT_NOTE_CREATOR, bind(assessment::countCreatedAssessmentNotes, assessment::detachCreatedAssessmentNotes));
+        bindings.put(UserDeletionReferencePolicy.QUIZ_QUESTION_POOL_REVIEWER,
+                bind(assessment::countReviewedQuizQuestionPoolItems, assessment::detachReviewedQuizQuestionPoolItems));
+        bindings.put(UserDeletionReferencePolicy.QUIZ_QUESTION_POOL_EDITOR, bind(assessment::countEditedQuizQuestionPoolItems, assessment::detachEditedQuizQuestionPoolItems));
         bindings.put(UserDeletionReferencePolicy.RESULT_ASSESSOR, bind(assessment::countAssessedResults, assessment::detachAssessedResults));
         bindings.put(UserDeletionReferencePolicy.PARTICIPANT_SCORE, bind(assessment::countStudentScores, assessment::deleteStudentScores));
         bindings.put(UserDeletionReferencePolicy.TUTOR_PARTICIPATION, bind(assessment::countTutorParticipations, assessment::deleteTutorParticipations));

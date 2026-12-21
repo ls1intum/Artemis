@@ -33,7 +33,7 @@ describe('QuizQuestionPoolCreateQuizDialogComponent', () => {
     const lectureUnits = [unit(9, 90, 'Unit 9'), unit(10, 100, 'Unit 10'), unit(10, 110, 'Unit 11')];
     const candidates = [candidate(1, 9, 90), candidate(2, 9, 90, { questionType: 'multiple-choice', difficulty: 'HARD' }), candidate(3, 10, 100), candidate(4, 10, 100)];
 
-    function setup(initialCompetencyId?: number): void {
+    function setup(initialCompetencyIds: number[] = []): void {
         TestBed.configureTestingModule({ providers: [{ provide: TranslateService, useClass: MockTranslateService }] });
         fixture = TestBed.createComponent(QuizQuestionPoolCreateQuizDialogComponent);
         component = fixture.componentInstance;
@@ -41,7 +41,7 @@ describe('QuizQuestionPoolCreateQuizDialogComponent', () => {
         fixture.componentRef.setInput('competencies', competencies);
         fixture.componentRef.setInput('lectureUnits', lectureUnits);
         fixture.componentRef.setInput('candidates', candidates);
-        fixture.componentRef.setInput('initialCompetencyId', initialCompetencyId);
+        fixture.componentRef.setInput('initialCompetencyIds', initialCompetencyIds);
         fixture.detectChanges();
     }
 
@@ -65,8 +65,42 @@ describe('QuizQuestionPoolCreateQuizDialogComponent', () => {
         expect(component.availableCount()).toBe(2);
     });
 
-    it('should start from the competency the page filters by', () => {
-        setup(10);
+    it.each([
+        ['pool-quiz-competencies', 'competencies'],
+        ['pool-quiz-lecture-units', 'lectureUnits'],
+        ['pool-quiz-count', 'count'],
+        ['pool-quiz-types', 'questionTypes'],
+        ['pool-quiz-difficulties', 'difficulties'],
+    ])('should label the field %s through a shared form field', (controlId, labelKey) => {
+        setup();
+        const label = document.querySelector(`tumaet-ui-form-field label[for="${controlId}"]`);
+
+        expect(label?.textContent?.trim()).toBe(`artemisApp.hyperion.quizQuestionPool.createQuiz.${labelKey}`);
+    });
+
+    it('should name the question types and difficulties as the AI generation dialog does, in the current language', () => {
+        setup();
+        const translateService = TestBed.inject(TranslateService);
+        vi.spyOn(translateService, 'instant').mockImplementation((key: string | string[]) => `${translateService.getCurrentLang() ?? 'en'}:${key.toString()}`);
+        // A new list of candidates recomputes the labels in the current language.
+        fixture.componentRef.setInput('candidates', [...candidates]);
+        expect(component.typeOptions().map((option) => option.label)).toEqual([
+            'en:artemisApp.quizExercise.aiGeneration.types.single-choice',
+            'en:artemisApp.quizExercise.aiGeneration.types.multiple-choice',
+        ]);
+        expect(component.difficultyOptions().map((option) => option.label)).toEqual([
+            'en:artemisApp.quizExercise.aiGeneration.configuration.difficultyLevels.medium',
+            'en:artemisApp.quizExercise.aiGeneration.configuration.difficultyLevels.hard',
+        ]);
+
+        translateService.use('de');
+
+        expect(component.typeOptions()[0].label).toBe('de:artemisApp.quizExercise.aiGeneration.types.single-choice');
+        expect(component.difficultyOptions()[0].label).toBe('de:artemisApp.quizExercise.aiGeneration.configuration.difficultyLevels.medium');
+    });
+
+    it('should start from the competencies the page filters by that it offers', () => {
+        setup([10, 42]);
 
         expect(component.selectedCompetencyIds()).toEqual([10]);
         expect(component.unitOptions().map((option) => option.value)).toEqual([100, 110]);

@@ -4,6 +4,7 @@ import { HttpRequest, provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, TestRequest, provideHttpClientTesting } from '@angular/common/http/testing';
 import { Observable } from 'rxjs';
 import { QuizQuestionPoolService } from './quiz-question-pool.service';
+import { SKIP_HTTP_ERROR_ALERT } from 'app/core/interceptor/errorhandler.interceptor';
 import { PoolBuildStart, PoolLectureUnit, PoolProgress, PoolQuestionPage, PoolSelection, PoolSelectionCandidate, PoolSettings } from './quiz-question-pool.types';
 
 describe('QuizQuestionPoolService', () => {
@@ -32,6 +33,7 @@ describe('QuizQuestionPoolService', () => {
         reviewState: 'PENDING',
         question: { type: 'single-choice', title: 'Q', questionText: 'Q?', options: [{ text: 'A', correct: true }, { text: 'B' }] },
         updatedAt: '2026-10-13T10:00:00Z',
+        version: 2,
     };
 
     /** Subscribes to the call, answers the one request it sends to the given method and path of the pool, and returns what the call emitted and the request. */
@@ -82,10 +84,24 @@ describe('QuizQuestionPoolService', () => {
         ]);
         expect(result!.items[0].lectureUnitId).toBe(4);
         expect(result!.items[0].lectureUnitName).toBe('Arrays in Java');
+        expect(result!.items[0].version).toBe(2);
     });
 
-    it('should delete every question of the pool', () => {
+    it('should pass the competency and lecture unit filters and the page as query parameters, each selected id once and no empty filter', () => {
+        const empty = { items: [], totalCount: 0, competencies: [] };
+        call(service.getQuestions(7, { competencyIds: [9], lectureUnitIds: [], page: 2, size: 50 }), 'GET', '/questions?competencyIds=9&page=2&size=50', empty);
+        call(
+            service.getQuestions(7, { competencyIds: [9, 10], lectureUnitIds: [4, 6], page: 0, size: 20 }),
+            'GET',
+            '/questions?competencyIds=9&competencyIds=10&lectureUnitIds=4&lectureUnitIds=6&page=0&size=20',
+            empty,
+        );
+    });
+
+    it('should delete the questions of the pool, of competencies or of competencies within lecture units', () => {
         expect(call(service.deleteQuestions(7), 'DELETE', '/questions', { deleted: 10 }).value).toBe(10);
+        expect(call(service.deleteQuestions(7, [9, 10]), 'DELETE', '/questions?competencyIds=9&competencyIds=10', { deleted: 4 }).value).toBe(4);
+        expect(call(service.deleteQuestions(7, [9], [4, 6]), 'DELETE', '/questions?competencyIds=9&lectureUnitIds=4&lectureUnitIds=6', { deleted: 1 }).value).toBe(1);
     });
 
     it('should ask the server to cancel the running build', () => {
@@ -95,6 +111,36 @@ describe('QuizQuestionPoolService', () => {
         httpMock.expectOne((r) => r.method === 'POST' && r.url === '/api/hyperion/courses/7/quiz-question-pool/build/cancel').flush(null, { status: 202, statusText: 'Accepted' });
 
         expect(completed).toBe(true);
+    });
+
+    it('should load what the setup finds in the course, with defaults for omitted fields', () => {
+        const material = call(service.getSetupMaterial(7), 'GET', '/setup-material', {
+            competencyCount: 0,
+            unitsWithMaterial: 2,
+            unlinkedUnits: [{ lectureUnitId: 41, name: 'Loops', lectureTitle: 'Lecture 1', atlasReadable: true }, { lectureUnitId: 42 }],
+        });
+
+        expect(material.value).toEqual({
+            competencyCount: 0,
+            unitsWithMaterial: 2,
+            unlinkedUnits: [
+                { lectureUnitId: 41, name: 'Loops', lectureTitle: 'Lecture 1', atlasReadable: true },
+                { lectureUnitId: 42, name: '', lectureTitle: undefined, atlasReadable: false },
+            ],
+        });
+
+        // the server leaves out an empty list and zero counts
+        expect(call(service.getSetupMaterial(7), 'GET', '/setup-material', {}).value).toEqual({ competencyCount: 0, unitsWithMaterial: 0, unlinkedUnits: [] });
+    });
+
+    it('should run the Atlas orchestrator on one lecture unit without the error alert', () => {
+        let result: unknown;
+        service.linkWithAtlas(41).subscribe((value) => (result = value));
+        const run = httpMock.expectOne({ method: 'POST', url: 'api/atlas/orchestrator/lecture-units/41/run' });
+        expect(run.request.context.get(SKIP_HTTP_ERROR_ALERT)).toBe(true);
+        run.flush({ status: 'SUCCESS' });
+
+        expect(result).toEqual({ status: 'SUCCESS' });
     });
 
     it('should load the plan of the stored settings', () => {
@@ -215,6 +261,7 @@ describe('QuizQuestionPoolService', () => {
     it('should read and update the settings', () => {
         const stored: PoolSettings = {
             studentPracticeEnabled: false,
+            openStudentPracticeWhenComplete: true,
             poolGenerationEnabled: false,
             singleChoiceQuestionsPerTenSlides: 10,
             multipleChoiceEnabled: false,
@@ -224,8 +271,10 @@ describe('QuizQuestionPoolService', () => {
             easyPercent: 20,
             mediumPercent: 50,
             hardPercent: 30,
+            explanationsEnabled: false,
             transcriptsEnabled: false,
             visualAnalysisEnabled: false,
+            onlyReviewedQuestions: false,
         };
         let loaded: PoolSettings | undefined;
         service.getSettings(7).subscribe((settings) => (loaded = settings));
@@ -239,23 +288,75 @@ describe('QuizQuestionPoolService', () => {
             singleChoiceQuestionsPerTenSlides: 25,
             multipleChoiceEnabled: true,
             hardPercent: 30,
+            explanationsEnabled: true,
             transcriptsEnabled: true,
             visualAnalysisEnabled: true,
+            onlyReviewedQuestions: true,
         };
         let updated: PoolSettings | undefined;
         service.updateSettings(7, changed).subscribe((settings) => (updated = settings));
         const req = httpMock.expectOne((r) => r.method === 'PUT' && r.url === '/api/hyperion/courses/7/quiz-question-pool/settings');
-        const { studentPracticeEnabled, poolGenerationEnabled, ...generation } = changed;
+        const { studentPracticeEnabled, openStudentPracticeWhenComplete, poolGenerationEnabled, ...generation } = changed;
         expect(req.request.body).toEqual(generation);
         req.flush(changed);
         expect(updated).toEqual(changed);
     });
 
+    it('should read whether only reviewed questions are used as off when the server omits it', () => {
+        let loaded: PoolSettings | undefined;
+        service.getSettings(7).subscribe((settings) => (loaded = settings));
+        httpMock.expectOne((r) => r.method === 'GET' && r.url === base + '/settings').flush({ singleChoiceQuestionsPerTenSlides: 10 });
+
+        expect(loaded!.onlyReviewedQuestions).toBe(false);
+    });
+
+    it('should leave out whether students see explanations when the update does not set it', () => {
+        const { explanationsEnabled, ...withoutExplanations } = {
+            studentPracticeEnabled: true,
+            openStudentPracticeWhenComplete: false,
+            poolGenerationEnabled: true,
+            singleChoiceQuestionsPerTenSlides: 20,
+            multipleChoiceEnabled: false,
+            multipleChoiceQuestionsPerTenSlides: 10,
+            multipleChoiceMinCorrectOptions: 1,
+            multipleChoiceMaxCorrectOptions: 4,
+            easyPercent: 20,
+            mediumPercent: 50,
+            hardPercent: 30,
+            explanationsEnabled: true,
+            transcriptsEnabled: false,
+            visualAnalysisEnabled: false,
+        };
+
+        service.updateSettings(7, withoutExplanations).subscribe();
+
+        const req = httpMock.expectOne((r) => r.method === 'PUT' && r.url === '/api/hyperion/courses/7/quiz-question-pool/settings');
+        expect(req.request.body).not.toHaveProperty('explanationsEnabled');
+        expect(req.request.body).not.toHaveProperty('studentPracticeEnabled');
+        expect(req.request.body).toEqual(expect.objectContaining({ singleChoiceQuestionsPerTenSlides: 20, transcriptsEnabled: false }));
+        req.flush({ ...withoutExplanations, explanationsEnabled });
+    });
+
     it('should update each course switch independently of the other settings', () => {
-        service.updateStudentPracticeAccess(7, true).subscribe();
+        let stored: PoolSettings | undefined;
+        service.updateStudentPracticeAccess(7, true).subscribe((settings) => (stored = settings));
         const access = httpMock.expectOne({ method: 'PUT', url: '/api/hyperion/courses/7/quiz-question-pool/student-practice' });
-        expect(access.request.body).toEqual({ enabled: true });
-        access.flush(null, { status: 204, statusText: 'No Content' });
+        expect(access.request.body).toEqual({ enabled: true, whenPoolComplete: false });
+        // Without a question in use, the server lets practice wait for the first complete pool.
+        access.flush({ studentPracticeEnabled: false, openStudentPracticeWhenComplete: true, singleChoiceQuestionsPerTenSlides: 10, multipleChoiceQuestionsPerTenSlides: 10 });
+        expect(stored?.studentPracticeEnabled).toBe(false);
+        expect(stored?.openStudentPracticeWhenComplete).toBe(true);
+
+        // setup asks to open practice once the first pool is complete rather than by hand
+        service.updateStudentPracticeAccess(7, true, true).subscribe();
+        const setupRequest = httpMock.expectOne({ method: 'PUT', url: '/api/hyperion/courses/7/quiz-question-pool/student-practice' });
+        expect(setupRequest.request.body).toEqual({ enabled: true, whenPoolComplete: true });
+        setupRequest.flush({
+            studentPracticeEnabled: false,
+            openStudentPracticeWhenComplete: true,
+            singleChoiceQuestionsPerTenSlides: 10,
+            multipleChoiceQuestionsPerTenSlides: 10,
+        });
 
         service.updateOvernightGeneration(7, false).subscribe();
         const overnight = httpMock.expectOne({ method: 'PUT', url: '/api/hyperion/courses/7/quiz-question-pool/overnight-generation' });
@@ -305,5 +406,56 @@ describe('QuizQuestionPoolService', () => {
         expect(review.request.body).toEqual({ reviewState: 'EXCLUDED' });
         expect(review.value!.reviewState).toBe('EXCLUDED');
         expect(review.value!.id).toBe(11);
+    });
+
+    it('should map who reviewed a question and when, and nothing for a question nobody reviewed', () => {
+        const page = call(service.getQuestions(7, { page: 0, size: 20 }), 'GET', '/questions?page=0&size=20', {
+            items: [
+                { ...item, reviewedAt: '2026-12-08T10:30:00Z', reviewerName: 'Ada Lovelace' },
+                { ...item, id: 12, reviewedAt: '2026-12-07T09:00:00Z' },
+                { ...item, id: 13 },
+            ],
+            totalCount: 3,
+        });
+
+        expect(page.value!.items.map((question) => [question.reviewedAt, question.reviewerName])).toEqual([
+            ['2026-12-08T10:30:00Z', 'Ada Lovelace'],
+            ['2026-12-07T09:00:00Z', undefined],
+            [undefined, undefined],
+        ]);
+    });
+
+    it('should mark a question as reviewed on the version shown without the error alert and map the updated item', () => {
+        const response = call(service.markReviewed(7, 11, true, 2), 'PUT', '/questions/11/reviewed', { ...item, reviewedAt: '2026-12-08T10:30:00Z', reviewerName: 'Ada Lovelace' });
+
+        expect(response.request.body).toEqual({ reviewed: true, version: 2 });
+        expect(response.request.context.get(SKIP_HTTP_ERROR_ALERT)).toBe(true);
+        expect(response.value!.reviewedAt).toBe('2026-12-08T10:30:00Z');
+        expect(response.value!.reviewerName).toBe('Ada Lovelace');
+
+        const removed = call(service.markReviewed(7, 11, false, 2), 'PUT', '/questions/11/reviewed', item);
+        expect(removed.request.body).toEqual({ reviewed: false, version: 2 });
+        expect(removed.value!.reviewedAt).toBeUndefined();
+    });
+
+    it('should send an edit with the version it was made on without the error alert and map the edited item', () => {
+        const edit = { title: 'Q', questionText: 'Q?', options: [{ text: 'A', correct: true }], explanation: 'Because.', version: 2 };
+        const response = call(service.editQuestion(7, 11, edit), 'PUT', '/questions/11', { ...item, editedAt: '2026-12-06T12:00:00Z', version: 3 });
+
+        expect(response.request.body).toEqual(edit);
+        expect(response.request.context.get(SKIP_HTTP_ERROR_ALERT)).toBe(true);
+        expect(response.value!.editedAt).toBe('2026-12-06T12:00:00Z');
+        expect(response.value!.materialChanged).toBe(false);
+        expect(response.value!.version).toBe(3);
+    });
+
+    it('should revert an edit without the error alert and map the restored item', () => {
+        const response = call(service.revertQuestion(7, 11, 4), 'POST', '/questions/11/revert', { ...item, materialChanged: false });
+
+        expect(response.request.body).toEqual({ version: 4 });
+
+        expect(response.request.context.get(SKIP_HTTP_ERROR_ALERT)).toBe(true);
+        expect(response.value!.editedAt).toBeUndefined();
+        expect(response.value!.id).toBe(11);
     });
 });

@@ -9,7 +9,7 @@ import com.fasterxml.jackson.annotation.JsonInclude;
 import io.swagger.v3.oas.annotations.media.Schema;
 
 /**
- * DTO carrying one page of the questions of a course's quiz question pool: those the filter accepted, in use or excluded.
+ * DTO carrying one page of the questions of a course's quiz question pool: those the filter accepted, in use or not.
  *
  * @param items        the questions of the requested page, in pool order; absent when the page is empty
  * @param totalCount   how many questions match the request across all pages

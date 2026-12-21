@@ -3,10 +3,13 @@ import { FormsModule } from '@angular/forms';
 import { TranslateService } from '@ngx-translate/core';
 import { TumAetUiButtonDirective } from '@tumaet/ui-angular/button';
 import { TumAetUiDialogComponent } from '@tumaet/ui-angular/dialog';
+import { TumAetUiFormFieldComponent } from '@tumaet/ui-angular/form-field';
 import { TumAetUiInputNumberComponent } from '@tumaet/ui-angular/input-number';
 import { TumAetUiMultiSelectComponent } from '@tumaet/ui-angular/multi-select';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
+import { getCurrentLocaleSignal } from 'app/foundation/util/global.utils';
+import { difficultyLabelKey, questionTypeLabelKey } from 'app/hyperion/manage/quiz-question-pool/quiz-question-pool.labels';
 import { GeneratedQuestionType } from 'app/hyperion/quiz/quiz-ai-generation-modal/quiz-ai-generation.types';
 import { CompetencyOption, PoolDifficulty, PoolLectureUnit, PoolSelectionCandidate, PoolSelectionRequest } from 'app/hyperion/manage/quiz-question-pool/quiz-question-pool.types';
 
@@ -31,19 +34,30 @@ const QUESTION_TYPE_ORDER: GeneratedQuestionType[] = ['single-choice', 'multiple
 @Component({
     selector: 'jhi-quiz-question-pool-create-quiz-dialog',
     templateUrl: './quiz-question-pool-create-quiz-dialog.component.html',
-    styleUrl: './quiz-question-pool-create-quiz-dialog.component.scss',
-    imports: [FormsModule, TumAetUiButtonDirective, TumAetUiDialogComponent, TumAetUiInputNumberComponent, TumAetUiMultiSelectComponent, TranslateDirective, ArtemisTranslatePipe],
+    imports: [
+        FormsModule,
+        TumAetUiButtonDirective,
+        TumAetUiDialogComponent,
+        TumAetUiFormFieldComponent,
+        TumAetUiInputNumberComponent,
+        TumAetUiMultiSelectComponent,
+        TranslateDirective,
+        ArtemisTranslatePipe,
+    ],
     changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class QuizQuestionPoolCreateQuizDialogComponent {
     private translateService = inject(TranslateService);
+    /** The language of the labels, so that they follow a language switch. */
+    private readonly currentLocale = getCurrentLocaleSignal(this.translateService);
 
     visible = model.required<boolean>();
     competencies = input.required<CompetencyOption[]>();
     lectureUnits = input.required<PoolLectureUnit[]>();
     /** The questions a draw may take, counted per cell. */
     candidates = input.required<PoolSelectionCandidate[]>();
-    initialCompetencyId = input<number>();
+    /** The competencies the page filters by, which the dialog starts from. */
+    initialCompetencyIds = input<number[]>([]);
     busy = input(false);
     create = output<PoolSelectionRequest>();
 
@@ -68,17 +82,19 @@ export class QuizQuestionPoolCreateQuizDialogComponent {
         return [...options.values()];
     });
     readonly typeOptions = computed<LabeledOption<GeneratedQuestionType>[]>(() => {
+        this.currentLocale();
         const present = new Set(this.candidates().map((candidate) => candidate.questionType));
         return QUESTION_TYPE_ORDER.filter((type) => present.has(type)).map((type) => ({
             value: type,
-            label: this.translateService.instant(`artemisApp.hyperion.quizQuestionPool.createQuiz.types.${type}`),
+            label: this.translateService.instant(questionTypeLabelKey(type)),
         }));
     });
     readonly difficultyOptions = computed<LabeledOption<PoolDifficulty>[]>(() => {
+        this.currentLocale();
         const present = new Set(this.candidates().map((candidate) => candidate.difficulty));
         return DIFFICULTY_ORDER.filter((difficulty) => present.has(difficulty)).map((difficulty) => ({
             value: difficulty,
-            label: this.translateService.instant(`artemisApp.hyperion.quizQuestionPool.list.difficulty.${difficulty}`),
+            label: this.translateService.instant(difficultyLabelKey(difficulty)),
         }));
     });
     /** How many questions a draw may take under the current choices, each question once however many of the chosen competencies it counts for. */
@@ -106,11 +122,11 @@ export class QuizQuestionPoolCreateQuizDialogComponent {
         });
     }
 
-    /** Starts from the competency the page filters by, or from every competency, with all units, types and difficulties. */
+    /** Starts from the competencies the page filters by that the dialog offers, or from every competency, with all units, types and difficulties. */
     reset(): void {
-        const initial = this.initialCompetencyId();
         const competencyIds = this.competencies().map((competency) => competency.id);
-        this.selectedCompetencyIds.set(initial !== undefined && competencyIds.includes(initial) ? [initial] : competencyIds);
+        const initial = this.initialCompetencyIds().filter((id) => competencyIds.includes(id));
+        this.selectedCompetencyIds.set(initial.length ? initial : competencyIds);
         this.selectedLectureUnitIds.set([]);
         this.selectedTypes.set([]);
         this.selectedDifficulties.set([]);
