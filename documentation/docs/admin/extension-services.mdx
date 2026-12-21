@@ -198,7 +198,12 @@ artemis:
         conversion-service-url: http://apollon:8000
 ```
 
-In the Artemis Helm chart, set `apollon.enabled=true` and select the image with `apollon.tag`.
+Before setting `apollon.enabled=true` in the Artemis Helm chart, verify that your cluster encrypts traffic
+between nodes hosting core and converter pods. The chart uses HTTP for models and PDFs. Its NetworkPolicy
+controls access only. Helm cannot verify or enable transport encryption for your cluster.
+If you cannot verify encryption, leave the bundled converter disabled.
+
+Select the converter image with `apollon.tag`.
 The chart creates a ClusterIP service and a NetworkPolicy that allows connections from this release's core pods
 and denies converter egress. Use a network plugin that enforces these policies.
 

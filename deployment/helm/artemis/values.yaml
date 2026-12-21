@@ -37,6 +37,8 @@ image:
 imagePullSecrets: []
 
 # Private Apollon conversion. Set tag when using a converter built separately.
+# The Service uses HTTP. Before enabling it, verify NetworkPolicy enforcement
+# and encrypted pod traffic between nodes for student models and PDFs.
 apollon:
   enabled: false
   repository: ghcr.io/ls1intum/artemis-apollon
