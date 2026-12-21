@@ -366,7 +366,7 @@ public class FileUploadExerciseResource {
     @GetMapping("file-upload-exercises")
     @EnforceAtLeastStudent
     @ManualConfig
-    public ResponseEntity<SearchResultPageDTO<FileUploadExerciseDTO>> getAllExercisesOnPage(@RequestParam int page, @RequestParam int pageSize,
+    public ResponseEntity<SearchResultPageDTO<FileUploadExerciseDTO>> getAllFileUploadExercisesOnPage(@RequestParam int page, @RequestParam int pageSize,
             @RequestParam SortingOrder sortingOrder, @RequestParam String sortedColumn, @RequestParam(defaultValue = "") String searchTerm,
             @RequestParam(defaultValue = "true") boolean isCourseFilter, @RequestParam(defaultValue = "true") boolean isExamFilter) {
         SearchTermPageableSearchDTO<String> search = new SearchTermPageableSearchDTO<>();
@@ -672,7 +672,7 @@ public class FileUploadExerciseResource {
     @EnforceAtLeastInstructorInExercise
     @FeatureToggle(Feature.Exports)
     @ApiResponse(responseCode = "200", description = "The zip file of the submissions; its name is in the filename header", content = @Content(mediaType = "application/octet-stream", schema = @Schema(type = "string", format = "binary")))
-    public ResponseEntity<Resource> exportSubmissions(@PathVariable long exerciseId, @RequestBody SubmissionExportOptionsDTO submissionExportOptions) {
+    public ResponseEntity<Resource> exportFileUploadSubmissions(@PathVariable long exerciseId, @RequestBody SubmissionExportOptionsDTO submissionExportOptions) {
         Path zipFilePath = fileUploadSubmissionExportService.exportStudentSubmissionsElseThrow(exerciseId, submissionExportOptions);
         return ResponseUtil.ok(zipFilePath);
     }
@@ -687,7 +687,7 @@ public class FileUploadExerciseResource {
     @EnforceAtLeastInstructorInExercise
     @FeatureToggle(Feature.Exports)
     @ApiResponse(responseCode = "200", description = "The zip file of the exercise; its name is in the filename header", content = @Content(mediaType = "application/octet-stream", schema = @Schema(type = "string", format = "binary")))
-    public ResponseEntity<Resource> exportExercise(@PathVariable long exerciseId) {
+    public ResponseEntity<Resource> exportFileUploadExercise(@PathVariable long exerciseId) {
         FileUploadExercise fileUploadExercise = fileUploadExerciseRepository.findWithCategoriesAndGradingCriteriaByIdElseThrow(exerciseId);
         try {
             return ResponseUtil.ok(fileUploadExerciseWithSubmissionsExportService.exportExerciseForDownload(fileUploadExercise));
