@@ -23,8 +23,8 @@ import de.tum.cit.aet.artemis.iris.repository.IrisSessionWriteRepositoryImpl;
  * <p>
  * A plain mock answers {@code recordOutcomeUnderLock} with null, and Mockito cannot compose a mock with a partial
  * real implementation, so each fragment method is stubbed to delegate into the fragment implementation built over
- * the same mocks. The unit tests then exercise the real first-terminal-wins logic, reveal guards and list
- * compaction against stubbed queries. Stubs are lenient because no single test drives all of them.
+ * the same mocks. The unit tests then exercise the real first-terminal-wins logic, reveal guards and message
+ * appends against stubbed queries. Stubs are lenient because no single test drives all of them.
  */
 final class IrisWriteFragments {
 

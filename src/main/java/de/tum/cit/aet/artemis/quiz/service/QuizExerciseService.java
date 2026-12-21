@@ -86,7 +86,6 @@ import de.tum.cit.aet.artemis.quiz.domain.ShortAnswerMapping;
 import de.tum.cit.aet.artemis.quiz.domain.ShortAnswerQuestion;
 import de.tum.cit.aet.artemis.quiz.domain.ShortAnswerSolution;
 import de.tum.cit.aet.artemis.quiz.domain.ShortAnswerSpot;
-import de.tum.cit.aet.artemis.quiz.domain.SubmittedAnswer;
 import de.tum.cit.aet.artemis.quiz.dto.exercise.QuizExerciseForSearchDTO;
 import de.tum.cit.aet.artemis.quiz.dto.exercise.QuizExerciseForStudentResponseDTO;
 import de.tum.cit.aet.artemis.quiz.dto.exercise.QuizExerciseReEvaluateDTO;
@@ -646,16 +645,10 @@ public class QuizExerciseService extends QuizService<QuizExercise> {
      * @param quizExercise   the changed quiz exercise
      */
     private static void removeOutdatedAnswerReferences(QuizSubmission quizSubmission, QuizExercise quizExercise) {
-        Set<SubmittedAnswer> submittedAnswersToDelete = new HashSet<>();
-        var questions = quizExercise.getQuizQuestions();
-        for (SubmittedAnswer submittedAnswer : quizSubmission.getSubmittedAnswers()) {
-            // Delete all references to question and question-elements if the question was changed
-            submittedAnswer.checkAndDeleteReferences(quizExercise);
-            if (!questions.contains(submittedAnswer.getQuizQuestion())) {
-                submittedAnswersToDelete.add(submittedAnswer);
-            }
-        }
-        quizSubmission.getSubmittedAnswers().removeAll(submittedAnswersToDelete);
+        quizSubmission.getSubmittedAnswers().removeIf(answer -> {
+            answer.checkAndDeleteReferences(quizExercise);
+            return answer.getQuizQuestion() == null;
+        });
     }
 
     /**

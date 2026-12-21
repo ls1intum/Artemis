@@ -397,6 +397,11 @@ public class Exam extends DomainObject {
         return Hibernate.isInitialized(exerciseGroups) ? List.copyOf(exerciseGroups) : null;
     }
 
+    /**
+     * Replace the groups and assign positions in the supplied order.
+     *
+     * @param groups the groups in exam order, or null to clear them
+     */
     public void setExerciseGroups(@Nullable List<ExerciseGroup> groups) {
         if (!Hibernate.isInitialized(exerciseGroups)) {
             exerciseGroups = new LinkedHashSet<>();

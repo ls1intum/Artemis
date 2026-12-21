@@ -60,6 +60,7 @@ import de.tum.cit.aet.artemis.iris.repository.IrisSessionRepository;
 import de.tum.cit.aet.artemis.iris.service.IrisMessageService;
 import de.tum.cit.aet.artemis.iris.service.IrisSessionService;
 import de.tum.cit.aet.artemis.iris.service.session.IrisChatSessionService;
+import de.tum.cit.aet.artemis.iris.service.session.IrisChatTrigger;
 import de.tum.cit.aet.artemis.iris.service.session.IrisProactiveEpisodeService;
 
 /**
@@ -159,7 +160,7 @@ public class IrisMessageResource {
         var uncommittedFiles = requestDTO.uncommittedFiles();
         // Extract context information from request (not persisted, only passed to Pyris)
         List<IrisMessageContextDTO> context = requestDTO.context() != null ? requestDTO.context() : List.of();
-        irisSessionService.requestMessageFromIris(session, uncommittedFiles, context, requestDTO.clientId());
+        irisSessionService.requestMessageFromIris(session, uncommittedFiles, context, new IrisChatTrigger(savedMessage.getId(), requestDTO.clientId()));
 
         String uriString = "/api/iris/sessions/" + session.getId() + "/messages/" + savedMessage.getId();
         return ResponseEntity.created(new URI(uriString)).body(IrisMessageResponseDTO.of(savedMessage));
@@ -225,7 +226,7 @@ public class IrisMessageResource {
         var clientEnvironment = HttpRequestUtils.getClientEnvironment(request);
         message.setSenderOrigin(clientEnvironment != null ? clientEnvironment.artemisApp() : null);
         irisMessageRepository.save(message);
-        irisSessionService.requestMessageFromIris(session, Map.of(), List.of(), clientId);
+        irisSessionService.requestMessageFromIris(session, Map.of(), List.of(), new IrisChatTrigger(messageId, clientId));
 
         return ResponseEntity.ok(IrisMessageResponseDTO.of(message));
     }

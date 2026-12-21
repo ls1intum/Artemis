@@ -104,6 +104,11 @@ public abstract class IrisSession extends DomainObject {
         return Hibernate.isInitialized(messages) ? List.copyOf(messages) : null;
     }
 
+    /**
+     * Replace the session history and associate each message with this session.
+     *
+     * @param messages the messages in chronological order
+     */
     public void setMessages(List<IrisMessage> messages) {
         this.messages.clear();
         for (IrisMessage message : messages) {

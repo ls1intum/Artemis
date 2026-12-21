@@ -384,6 +384,18 @@ class IrisChatMessageIntegrationTest extends AbstractIrisChatSessionTest {
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
+    void appendedMessageCanBeLoggedOutsideTheTransaction() {
+        var session = createSessionForUser(IrisChatMode.COURSE_CHAT, "student1");
+        var message = new IrisMessage();
+        message.addContent(new IrisTextMessageContent("private question"));
+
+        var saved = irisSessionRepository.appendMessage(session.getId(), message, IrisMessageSender.USER);
+
+        assertThat(saved.toString()).contains("id=" + saved.getId()).doesNotContain("private question");
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
     void historyOrdersByTimestampThenIdAndKeepsContentInAuthorOrder() {
         var session = createSessionForUser(IrisChatMode.COURSE_CHAT, "student1");
         var timestamp = ZonedDateTime.now().withNano(0);

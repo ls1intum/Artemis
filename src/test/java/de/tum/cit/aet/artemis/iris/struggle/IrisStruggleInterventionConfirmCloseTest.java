@@ -148,17 +148,18 @@ class IrisStruggleInterventionConfirmCloseTest {
     }
 
     @Test
-    void confirmClose_unregisteredEpisode_checksMessageOutcomesBeforeAppending() {
+    void confirmClose_registersLegacyEpisodeBeforeCheckingAndAppending() {
         var session = exerciseSession(42L);
         when(irisChatSessionService.getCurrentSessionOrCreateIfNotExists(eq(IrisChatMode.PROGRAMMING_EXERCISE_CHAT), eq(42L), any())).thenReturn(session);
         when(irisMessageRepository.findEpisodeOutcomes("ep-cc", 3L, 42L)).thenReturn(List.of());
-        when(irisMessageRepository.findEpisodeRowIdsForUserOrderByIdAsc("ep-cc", 3L, 42L)).thenReturn(List.of(204L));
+        when(irisMessageRepository.findEpisodeRowIdsForUserOrderByIdAsc("ep-cc", 3L, 42L)).thenReturn(List.of(), List.of(204L));
         when(irisMessageRepository.setProactiveOutcomeIfNull(204L, IrisProactiveOutcome.RECOVERED)).thenReturn(1);
         stubProactiveAppend(session, 204L);
 
         service.handleConfirmClose(progressJob, closeUpdate(true, "Closing", "Done", null));
 
         InOrder order = inOrder(irisProactiveEpisodeRepository, irisMessageRepository);
+        order.verify(irisProactiveEpisodeRepository).registerOrTouchInNewTransaction(3L, 42L, "ep-cc");
         order.verify(irisProactiveEpisodeRepository).findForUpdate(3L, 42L, "ep-cc");
         order.verify(irisMessageRepository).findEpisodeOutcomes("ep-cc", 3L, 42L);
         order.verify(irisMessageRepository).save(any(IrisMessage.class));

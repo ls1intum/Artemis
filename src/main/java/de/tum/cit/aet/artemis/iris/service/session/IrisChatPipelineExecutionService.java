@@ -9,6 +9,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
 
+import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.annotation.Conditional;
@@ -145,11 +146,10 @@ public class IrisChatPipelineExecutionService {
      * @param latestSubmission optional programming submission already resolved by the caller
      * @param uncommittedFiles uncommitted file changes from the client (empty map when not applicable)
      * @param context          list of context information (e.g. current page, video timestamp, fullscreen mode) sent to Pyris for contextual responses
-     * @param clientId         identifies the browser tab that started the run, so a command Iris issues mid-pipeline is addressed back to that tab instead of all of the user's
-     *                             tabs. Null for runs nobody is waiting in front of, such as the event-triggered ones.
+     * @param trigger          the user message and originating browser tab, or null for a run without a user message
      */
     public void execute(IrisChatSession session, Optional<String> event, Optional<IrisCourseSettings> settings, Optional<ProgrammingSubmission> latestSubmission,
-            Map<String, String> uncommittedFiles, List<IrisMessageContextDTO> context, String clientId) {
+            Map<String, String> uncommittedFiles, List<IrisMessageContextDTO> context, @Nullable IrisChatTrigger trigger) {
         IrisSession loadedSession = irisSessionRepository.findByIdWithMessagesAndContents(session.getId());
         if (loadedSession == null) {
             throw new EntityNotFoundException("IrisSession", session.getId());
@@ -171,9 +171,9 @@ public class IrisChatPipelineExecutionService {
             }
         }
 
-        pyrisPipelineService.executeChatPipeline(actualSettings.variant().jsonValue(), actualSettings.supportLevel().jsonValue(), chatSession, event, clientId,
+        pyrisPipelineService.executeChatPipeline(actualSettings.variant().jsonValue(), actualSettings.supportLevel().jsonValue(), chatSession, event, trigger,
                 (executionDto, user, pyrisUser) -> buildChatDTO(chatSession.getMode(), chatSession, executionDto, actualSettings.customInstructions(), course, user, pyrisUser,
-                        latestSubmission, uncommittedFiles, context));
+                        latestSubmission, uncommittedFiles, context, trigger));
     }
 
     /**
@@ -184,8 +184,9 @@ public class IrisChatPipelineExecutionService {
      */
     private PyrisChatPipelineExecutionDTO buildChatDTO(IrisChatMode chatMode, IrisChatSession session, PyrisPipelineExecutionDTO executionDto, String customInstructions,
             Course course, User user, PyrisUserDTO pyrisUser, Optional<ProgrammingSubmission> latestSubmission, Map<String, String> uncommittedFiles,
-            List<IrisMessageContextDTO> context) {
-        var messages = pyrisDTOService.toPyrisMessageDTOList(session.getMessages());
+            List<IrisMessageContextDTO> context, @Nullable IrisChatTrigger trigger) {
+        var history = session.getMessages();
+        var messages = pyrisDTOService.toPyrisMessageDTOList(trigger == null ? history : trigger.historyThroughMessage(history));
 
         // Base data shared across all chat modes (course chat is the baseline)
         long courseLoadStart = System.nanoTime();

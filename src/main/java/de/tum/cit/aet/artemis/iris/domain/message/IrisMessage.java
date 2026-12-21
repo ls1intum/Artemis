@@ -204,6 +204,11 @@ public class IrisMessage extends DomainObject {
         }
     }
 
+    /**
+     * Append content parts in the order they should appear in the message.
+     *
+     * @param content the parts to associate with this message
+     */
     public void addContent(IrisMessageContent... content) {
         for (IrisMessageContent part : content) {
             if (this.content.add(part)) {
@@ -243,7 +248,7 @@ public class IrisMessage extends DomainObject {
 
     @Override
     public String toString() {
-        return "IrisMessage{" + "id=" + getId() + ", session=" + session + ", sentAt=" + sentAt + ", helpful=" + helpful + ", sender=" + sender + ", content=" + content
-                + ", toolActivity=" + toolActivity + ", intermediate=" + intermediate + ", messageDifferentiator=" + messageDifferentiator + '}';
+        // Logging an appended message must not initialize its detached session or expose chat content.
+        return "IrisMessage{id=" + getId() + ", sentAt=" + sentAt + ", sender=" + sender + '}';
     }
 }

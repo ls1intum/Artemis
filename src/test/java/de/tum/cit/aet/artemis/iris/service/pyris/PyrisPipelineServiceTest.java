@@ -38,6 +38,7 @@ import de.tum.cit.aet.artemis.iris.service.pyris.dto.status.PyrisRunState;
 import de.tum.cit.aet.artemis.iris.service.pyris.dto.status.PyrisStatusErrorDTO;
 import de.tum.cit.aet.artemis.iris.service.pyris.job.ChatJob;
 import de.tum.cit.aet.artemis.iris.service.pyris.job.StruggleInterventionJob;
+import de.tum.cit.aet.artemis.iris.service.session.IrisChatTrigger;
 import de.tum.cit.aet.artemis.iris.service.websocket.IrisChatWebsocketService;
 
 class PyrisPipelineServiceTest {
@@ -66,7 +67,7 @@ class PyrisPipelineServiceTest {
         user.setId(7L);
         user.setLogin("student");
         when(userRepository.findByIdElseThrow(7L)).thenReturn(user);
-        when(pyrisJobService.addChatJob(1L, 2L, 3L, null, null)).thenReturn("run-1");
+        when(pyrisJobService.addChatJob(1L, 2L, 3L, 10L, "tab")).thenReturn("run-1");
         when(pyrisJobService.getJob("run-1")).thenReturn(new ChatJob("run-1", 1L, 2L, 3L, null, null, null));
 
         var materialVersionService = mock(IrisLectureMaterialVersionService.class);
@@ -81,12 +82,18 @@ class PyrisPipelineServiceTest {
         session.setEntityId(3L);
         session.setUserId(7L);
 
-        service.executeChatPipeline("default", "moderate", session, Optional.empty(), null, (executionDto, ignoredUser, ignoredPyrisUser) -> new PyrisChatPipelineExecutionDTO(null,
-                List.of(), executionDto.settings(), null, ignoredPyrisUser, null, null, null, null, null, null, null, null, null));
+        var accepted = message(10L, IrisMessageSender.USER);
+        var earlier = message(9L, IrisMessageSender.CTXSWAP);
+        session.setMessages(List.of(accepted, earlier, message(11L, IrisMessageSender.USER)));
+        var trigger = new IrisChatTrigger(10L, "tab");
+
+        service.executeChatPipeline("default", "moderate", session, Optional.empty(), trigger,
+                (executionDto, ignoredUser, ignoredPyrisUser) -> new PyrisChatPipelineExecutionDTO(null, List.of(), executionDto.settings(), null, ignoredPyrisUser, null, null,
+                        null, null, null, null, null, null, null));
 
         verify(irisChatWebsocketService).sendStatusUpdate(eq(session), eq("run-1"), eq(PyrisRunState.RUNNING), isNull());
         var order = inOrder(pyrisJobService, materialVersionService, pyrisConnectorService);
-        order.verify(pyrisJobService).addChatJob(1L, 2L, 3L, null, null);
+        order.verify(pyrisJobService).addChatJob(1L, 2L, 3L, 10L, "tab");
         order.verify(materialVersionService).capture("run-1", 1L);
         order.verify(pyrisConnectorService).executePipeline(eq("chat"), any(), any());
     }

@@ -197,9 +197,15 @@ public class QuizExercise extends Exercise implements QuizConfiguration {
         return Hibernate.isInitialized(quizQuestions) ? List.copyOf(quizQuestions) : null;
     }
 
+    /**
+     * Replace the questions in editor order. An imported quiz needs a fresh collection because the
+     * detached source collection still tracks the original questions for orphan removal.
+     *
+     * @param questions the ordered questions, or null to clear them
+     */
     public void setQuizQuestions(@Nullable List<QuizQuestion> questions) {
         // Filtering a detached quiz must not initialize its lazy collection.
-        if (!Hibernate.isInitialized(quizQuestions)) {
+        if (getId() == null || !Hibernate.isInitialized(quizQuestions)) {
             quizQuestions = new LinkedHashSet<>();
         }
         else {
@@ -210,6 +216,11 @@ public class QuizExercise extends Exercise implements QuizConfiguration {
         }
     }
 
+    /**
+     * Append a question and set its owning exercise and position.
+     *
+     * @param question a question that is not already part of this quiz
+     */
     public void addQuestion(QuizQuestion question) {
         if (!quizQuestions.add(question)) {
             throw new BadRequestAlertException("A quiz cannot contain the same question twice", "quizExercise", "duplicateQuestion");

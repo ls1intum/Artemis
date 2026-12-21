@@ -25,6 +25,7 @@ import de.tum.cit.aet.artemis.core.service.AuthorizationCheckService;
 import de.tum.cit.aet.artemis.core.test_repository.CourseTestRepository;
 import de.tum.cit.aet.artemis.course.domain.Course;
 import de.tum.cit.aet.artemis.exercise.repository.ExerciseTestRepository;
+import de.tum.cit.aet.artemis.iris.domain.message.IrisMessage;
 import de.tum.cit.aet.artemis.iris.domain.session.IrisChatMode;
 import de.tum.cit.aet.artemis.iris.domain.session.IrisChatSession;
 import de.tum.cit.aet.artemis.iris.domain.session.IrisTutorSuggestionSession;
@@ -100,6 +101,19 @@ class IrisChatPipelineContextTest {
     }
 
     @Test
+    void transcriptEndsAtTheAcceptedMessageEvenIfAnotherSendHasAlreadyCommitted() {
+        var marker = new IrisMessage();
+        marker.setId(8L);
+        var accepted = new IrisMessage();
+        accepted.setId(9L);
+        var concurrent = new IrisMessage();
+        concurrent.setId(10L);
+
+        var trigger = new IrisChatTrigger(accepted.getId(), "tab");
+        assertThat(trigger.historyThroughMessage(List.of(accepted, concurrent, marker))).containsExactly(marker, accepted);
+    }
+
+    @Test
     void lectureContextRejectsUnknownAndMismatchingUnitsAndPreservesValidNestedContext() {
         when(sessions.findByIdWithMessagesAndContents(4L)).thenReturn(session);
         when(courses.findByIdElseThrow(1L)).thenReturn(course);
@@ -123,7 +137,7 @@ class IrisChatPipelineContextTest {
         List<IrisMessageContextDTO> context = List.of(slides, videoContext, onlySlides, onlyVideo, both, new IrisVideoContextDTO(99L, 0.0), new IrisSlidesContextDTO(99L, 1),
                 new IrisCombinedViewContextDTO(null, null), new IrisCombinedViewContextDTO(slides, videoContext),
                 new IrisCombinedViewContextDTO(new IrisSlidesContextDTO(99L, 1), null), new IrisCombinedViewContextDTO(null, new IrisVideoContextDTO(99L, 0.0)));
-        service.execute(session, Optional.empty(), Optional.of(IrisCourseSettings.defaultSettings()), Optional.empty(), Map.of(), context, "tab");
+        service.execute(session, Optional.empty(), Optional.of(IrisCourseSettings.defaultSettings()), Optional.empty(), Map.of(), context, new IrisChatTrigger(1L, "tab"));
         var builder = ArgumentCaptor.forClass(PyrisPipelineService.ChatPipelineDTOBuilder.class);
         verify(pipelines).executeChatPipeline(any(), any(), any(), any(), any(), builder.capture());
         var dto = builder.getValue().apply(new PyrisPipelineExecutionDTO(null), user, null);
@@ -189,7 +203,8 @@ class IrisChatPipelineContextTest {
         when(dtoService.toPyrisProgrammingExerciseMetadataDTO(exercise))
                 .thenReturn(new PyrisProgrammingExerciseDTO(20L, "title", null, Map.of(), Map.of(), Map.of(), "", null, null));
 
-        service.execute(programmingSession, Optional.empty(), Optional.of(IrisCourseSettings.defaultSettings()), Optional.empty(), Map.of(), List.of(), "tab");
+        service.execute(programmingSession, Optional.empty(), Optional.of(IrisCourseSettings.defaultSettings()), Optional.empty(), Map.of(), List.of(),
+                new IrisChatTrigger(1L, "tab"));
         var builder = ArgumentCaptor.forClass(PyrisPipelineService.ChatPipelineDTOBuilder.class);
         verify(pipelines).executeChatPipeline(any(), any(), any(), any(), any(), builder.capture());
         builder.getValue().apply(new PyrisPipelineExecutionDTO(null), user, null);
@@ -199,7 +214,7 @@ class IrisChatPipelineContextTest {
     }
 
     private PyrisChatPipelineExecutionDTO runChatPipeline() {
-        service.execute(session, Optional.empty(), Optional.of(IrisCourseSettings.defaultSettings()), Optional.empty(), Map.of(), List.of(), "tab");
+        service.execute(session, Optional.empty(), Optional.of(IrisCourseSettings.defaultSettings()), Optional.empty(), Map.of(), List.of(), new IrisChatTrigger(1L, "tab"));
         var builder = ArgumentCaptor.forClass(PyrisPipelineService.ChatPipelineDTOBuilder.class);
         verify(pipelines, atLeastOnce()).executeChatPipeline(any(), any(), any(), any(), any(), builder.capture());
         return builder.getValue().apply(new PyrisPipelineExecutionDTO(null), user, null);

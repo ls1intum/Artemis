@@ -412,6 +412,11 @@ public class IrisStruggleInterventionService {
         int maxAttempts = proactiveProperties.getPersistMaxAttempts();
         for (int attempt = 0; attempt < maxAttempts; attempt++) {
             try {
+                // A legacy close may predate registration and have no message row yet. Give competing
+                // callbacks the same episode to coordinate on before either can append a closing message.
+                if (episodeId != null && outcomeOnSuccess != null && irisMessageRepository.findEpisodeRowIdsForUserOrderByIdAsc(episodeId, user.getId(), exerciseId).isEmpty()) {
+                    irisProactiveEpisodeService.registerEpisode(user.getId(), exerciseId, episodeId);
+                }
                 // One repository transaction: registry lock, terminal re-check under it, append, outcome. The
                 // callers' cheap pre-check reads outside any lock, so an outcome can commit between it and this.
                 var appended = irisProactiveEpisodeRepository.appendProactiveMessageWithOutcome(session.getId(), user.getId(), exerciseId, result, episodeId, outcomeOnSuccess);
