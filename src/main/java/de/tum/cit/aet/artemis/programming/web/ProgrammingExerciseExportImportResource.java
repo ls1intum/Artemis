@@ -240,7 +240,10 @@ public class ProgrammingExerciseExportImportResource {
         final User user = userRepository.getUserWithAuthorities();
         Course course = courseService.retrieveCourseOverExerciseGroupOrCourseId(newExercise);
         log.debug("REST request to import programming exercise {} into course {}", sourceExerciseId, course.getId());
-        authCheckService.checkHasAtLeastRoleInCourseElseThrow(Role.EDITOR, course, user);
+        authCheckService.checkHasAtLeastRoleInCourseElseThrow(newExerciseRequest.startSolutionStudy() ? Role.INSTRUCTOR : Role.EDITOR, course, user);
+        if (newExerciseRequest.startSolutionStudy()) {
+            programmingExerciseValidationService.enableSolutionStudy(newExercise);
+        }
 
         // Validate course settings
         newExercise.validatePointPrecision(course, null, null);
@@ -360,6 +363,10 @@ public class ProgrammingExerciseExportImportResource {
         // anyway, and the competency links below need it.
         if (!programmingExercise.isExamExercise()) {
             programmingExercise.setCourse(course);
+        }
+        if (programmingExerciseRequest.startSolutionStudy()) {
+            authCheckService.checkHasAtLeastRoleInCourseElseThrow(Role.INSTRUCTOR, course, user);
+            programmingExerciseValidationService.enableSolutionStudy(programmingExercise);
         }
         // The request record does not bind the competency links itself: they need managed competencies, which only this
         // service resolves. The import runs through the creation pipeline, which reads the links off the exercise,

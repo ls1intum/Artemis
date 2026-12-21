@@ -22,7 +22,7 @@ system, and neither of the last two counts as use. The interaction follows from 
 `@UsageInteraction` overrides it; every override is listed at the end. See
 [Feature Usage Analysis](/developer/feature-usage) for how the tracking works.
 
-Currently 20 product areas, 154 features, 1226 REST endpoints in 30 modules, and 81 interaction overrides.
+Currently 20 product areas, 154 features, 1225 REST endpoints in 30 modules, and 79 interaction overrides.
 
 ## Courses
 
@@ -1005,7 +1005,7 @@ Also recorded outside REST by `CourseNotificationService`.
 | iris | `IrisChatSessionResource` | 4 | 2 | 2 | 0 |
 | iris | `IrisMessageResource` | 6 | 1 | 1 | 0 |
 | iris | `IrisResource` | 0 | 0 | 1 | 0 |
-| iris | `PyrisInternalStatusUpdateResource` | 0 | 0 | 0 | 2 |
+| iris | `PyrisInternalStatusUpdateResource` | 0 | 0 | 0 | 3 |
 
 ### Iris struggle intervention
 
@@ -1032,7 +1032,7 @@ Also recorded outside REST by `CourseNotificationService`.
 | Module | Resource | Actions | Views | Automatic | System |
 |--------|----------|--------:|------:|----------:|-------:|
 | iris | `IrisSettingsResource` | 1 | 0 | 1 | 0 |
-| iris | `IrisSolutionStudyResource` | 3 | 0 | 1 | 0 |
+| iris | `IrisSolutionStudyResource` | 2 | 0 | 0 | 0 |
 
 ### Iris content ingestion
 
@@ -1520,7 +1520,6 @@ The endpoints whose calls do not count the way their HTTP verb suggests, grouped
 * `GET api/exam/courses/{courseId}/exams/{examId}/student-exams/{studentExamId}/conduction/for-instructor` (`EXAM_TAKE`)
 * `GET api/exam/courses/{courseId}/exams/{examId}/test-runs/{testRunId}/conduction` (`EXAM_CONDUCTION_MANAGEMENT`)
 * `GET api/exercise/programming-exercises/{programmingExerciseId}/consistency-check` (`PROGRAMMING_CONSISTENCY_CHECK`)
-* `GET api/iris/exercises/{exerciseId}/solution-study/export` (`IRIS_SETTINGS`)
 * `GET api/programming/programming-exercises/{exerciseId}/check-plagiarism` (`PLAGIARISM_CHECKS`)
 * `GET api/programming/programming-exercises/{exerciseId}/check-plagiarism-jplag-report` (`PLAGIARISM_CHECKS`)
 * `GET api/text/text-exercises/{exerciseId}/check-plagiarism` (`PLAGIARISM_CHECKS`)
@@ -1568,7 +1567,6 @@ The endpoints whose calls do not count the way their HTTP verb suggests, grouped
 * `GET api/iris/chat/courses/{courseId}/sessions/overview` (`IRIS_CHAT`)
 * `GET api/iris/courses/{courseId}/iris-settings` (`IRIS_SETTINGS`)
 * `GET api/iris/courses/{courseId}/status` (`IRIS_CHAT`)
-* `GET api/iris/exercises/{exerciseId}/solution-study` (`IRIS_SETTINGS`)
 * `GET api/lecture/courses/{courseId}/tumlive-upload-availability` (`LECTURE_VIDEO`)
 * `GET api/lecture/courses/{courseId}/tumlive-uploads` (`LECTURE_VIDEO`)
 * `GET api/lecture/lecture-units/{lectureUnitId}/tumlive-upload` (`LECTURE_VIDEO`)

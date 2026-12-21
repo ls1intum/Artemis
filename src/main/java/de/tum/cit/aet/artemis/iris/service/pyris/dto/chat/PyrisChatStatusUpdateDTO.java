@@ -25,7 +25,7 @@ import de.tum.cit.aet.artemis.iris.service.pyris.dto.status.PyrisStatusErrorDTO;
  * {@code solutionOffer} comes with an answer that ends with a choice of the solution workflow; {@code solutionOutcome} with an answer to such an offer, carrying the
  * choice it carried out, whether the student clicked it or Pyris read it from a typed reply; for a typed reply that chose none it is {@code UNRELATED}, and
  * {@code UNCLASSIFIED} when its meaning could not be read.
- * {@code solutionRequest} marks an answer to a message Iris recognized as a request for the complete solution, in both groups of the study.
+ * {@code solutionRequest} records the outcome of checking a message for a solution request in either study group.
  */
 @JsonInclude(JsonInclude.Include.NON_EMPTY)
 public record PyrisChatStatusUpdateDTO(@Nullable String result, PyrisRunState runState, @Nullable PyrisStatusErrorDTO error, @Nullable String sessionTitle,

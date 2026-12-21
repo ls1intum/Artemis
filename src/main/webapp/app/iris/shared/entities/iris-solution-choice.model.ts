@@ -26,8 +26,9 @@ export function offerResponse(offer: IrisJsonMessageContent): { outcome?: string
 }
 
 export function solutionResponse(message: Pick<IrisMessage, 'content'> | undefined): { outcome?: string } | undefined {
-    const offer = message?.content.find(isSolutionOffer);
-    return offer && isSolutionOffer(offer) ? offerResponse(offer) : undefined;
+    const contents: IrisMessageContent[] | undefined = message?.content;
+    const offer = contents?.find(isSolutionOffer);
+    return offer ? offerResponse(offer) : undefined;
 }
 
 /**

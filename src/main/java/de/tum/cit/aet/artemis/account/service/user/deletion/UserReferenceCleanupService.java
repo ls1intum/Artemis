@@ -139,6 +139,7 @@ public class UserReferenceCleanupService {
         bindings.put(UserDeletionReferencePolicy.USER_LTI_IDENTITY, bind(platform::countLtiIdentities, platform::deleteLtiIdentities));
         bindings.put(UserDeletionReferencePolicy.IRIS_SESSION, bind(platform::countIrisSessions, platform::deleteIrisSessions));
         bindings.put(UserDeletionReferencePolicy.IRIS_PROACTIVE_EPISODE, bind(platform::countIrisProactiveEpisodes, platform::deleteIrisProactiveEpisodes));
+        bindings.put(UserDeletionReferencePolicy.IRIS_SOLUTION_STUDY_PARTICIPANT, bind(platform::countIrisStudyParticipants, platform::deleteIrisStudyParticipants));
 
         this.cleanups = bindings;
     }

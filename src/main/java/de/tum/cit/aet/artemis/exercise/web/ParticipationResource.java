@@ -25,9 +25,9 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import de.tum.cit.aet.artemis.account.domain.User;
+import de.tum.cit.aet.artemis.account.dto.UserNameRefDTO;
 import de.tum.cit.aet.artemis.account.repository.UserRepository;
 import de.tum.cit.aet.artemis.assessment.domain.AssessmentType;
-import de.tum.cit.aet.artemis.assessment.dto.UserNameAndLoginDTO;
 import de.tum.cit.aet.artemis.core.exception.AccessForbiddenAlertException;
 import de.tum.cit.aet.artemis.core.exception.AccessForbiddenException;
 import de.tum.cit.aet.artemis.core.exception.BadRequestAlertException;
@@ -68,6 +68,7 @@ import de.tum.cit.aet.artemis.fileupload.domain.FileUploadExercise;
 import de.tum.cit.aet.artemis.iris.api.IrisSolutionStudyApi;
 import de.tum.cit.aet.artemis.modeling.domain.ModelingExercise;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
+import de.tum.cit.aet.artemis.programming.domain.SolutionStudyStatus;
 import de.tum.cit.aet.artemis.programming.exception.VersionControlException;
 import de.tum.cit.aet.artemis.programming.repository.ProgrammingExerciseRepository;
 import de.tum.cit.aet.artemis.programming.repository.ProgrammingExerciseStudentParticipationRepository;
@@ -164,65 +165,10 @@ public class ParticipationResource {
             throw new AccessForbiddenAlertException("Assignment repositories are not allowed for exam exercises. Please use the Test Run feature instead.", ENTITY_NAME,
                     "assignmentRepositoryNotAllowed");
         }
-        if (isSolutionStudyExercise(exercise) && authCheckService.isOnlyStudentInCourse(exercise.getCourseViaExerciseGroupOrCourseMemberElseThrow(), user)) {
+        if (exercise instanceof ProgrammingExercise programming && programming.getSolutionStudyStatus() != null
+                && authCheckService.isOnlyStudentInCourse(exercise.getCourseViaExerciseGroupOrCourseMemberElseThrow(), user)) {
             throw new AccessForbiddenAlertException("A tutor starts this exercise for you.", ENTITY_NAME, "startedByTutor");
         }
-        return startParticipationFor(exercise, user);
-    }
-
-    /**
-     * POST /exercises/:exerciseId/students/:studentLogin/participations : start an exercise of the Iris solution study for a student. In the study, students
-     * answer a questionnaire before they work on the exercise, so a tutor starts it for each of them; the participation's start then marks the beginning.
-     *
-     * @param exerciseId   the exercise of the study
-     * @param studentLogin the student to start it for
-     * @return the ResponseEntity with status 201 (Created) and the participation within the body
-     * @throws URISyntaxException If the URI for the created participation could not be created
-     */
-    @PostMapping("exercises/{exerciseId}/students/{studentLogin}/participations")
-    @EnforceAtLeastTutorInExercise
-    public ResponseEntity<StudentParticipationDTO> startParticipationForStudent(@PathVariable long exerciseId, @PathVariable String studentLogin) throws URISyntaxException {
-        log.debug("REST request to start exercise {} for student {}", exerciseId, studentLogin);
-        Exercise exercise = findSolutionStudyExerciseElseThrow(exerciseId);
-        User student = userRepository.getUserWithAuthorities(studentLogin);
-        if (!authCheckService.isOnlyStudentInCourse(exercise.getCourseViaExerciseGroupOrCourseMemberElseThrow(), student)) {
-            throw new BadRequestAlertException("The user is not a student of this course.", ENTITY_NAME, "notAStudent");
-        }
-        var started = startParticipationFor(exercise, student);
-        // The start marks the beginning of the study for the student: only from now on Iris answers them as their group
-        irisSolutionStudyApi.ifPresent(api -> api.assignGroup(exerciseId, student.getId(), student.getLogin()));
-        return started;
-    }
-
-    /**
-     * GET /exercises/:exerciseId/students-without-participation : the students of the course who have not started an exercise of the Iris solution study yet,
-     * for the tutor who starts it for them.
-     *
-     * @param exerciseId the exercise of the study
-     * @return the ResponseEntity with status 200 (OK) and the students, ordered by login
-     */
-    @GetMapping("exercises/{exerciseId}/students-without-participation")
-    @EnforceAtLeastTutorInExercise
-    public ResponseEntity<List<UserNameAndLoginDTO>> getStudentsWithoutParticipation(@PathVariable long exerciseId) {
-        log.debug("REST request to get the students without a participation in exercise {}", exerciseId);
-        Exercise exercise = findSolutionStudyExerciseElseThrow(exerciseId);
-        return ResponseEntity
-                .ok(studentParticipationRepository.findStudentsOfCourseWithoutParticipation(exercise.getCourseViaExerciseGroupOrCourseMemberElseThrow().getId(), exerciseId));
-    }
-
-    private Exercise findSolutionStudyExerciseElseThrow(long exerciseId) {
-        Exercise exercise = exerciseRepository.findByIdElseThrow(exerciseId);
-        if (exercise.isExamExercise() || !isSolutionStudyExercise(exercise)) {
-            throw new BadRequestAlertException("Only exercises of the Iris solution study are started for students.", ENTITY_NAME, "notAStudyExercise");
-        }
-        return exercise;
-    }
-
-    private boolean isSolutionStudyExercise(Exercise exercise) {
-        return irisSolutionStudyApi.map(api -> api.isStudyExercise(exercise.getId())).orElse(false);
-    }
-
-    private ResponseEntity<StudentParticipationDTO> startParticipationFor(Exercise exercise, User user) throws URISyntaxException {
         checkIfParticipationCanBeStartedElseThrow(exercise, user);
 
         // for a team-based exercise this is the team the user belongs to, otherwise the user
@@ -230,26 +176,75 @@ public class ParticipationResource {
         if (participant == null) {
             throw new BadRequestAlertException("Team exercise cannot be started without assigned team.", "participation", "teamExercise.cannotStart");
         }
-        StudentParticipation participation;
+        var participation = startParticipationFor(exercise, participant);
+        return ResponseEntity.created(new URI("/api/exercise/participations/" + participation.getId())).body(StudentParticipationDTO.ofAfterStart(participation, participant));
+    }
+
+    /**
+     * POST /exercises/:exerciseId/students/:studentId/participations : start an exercise of the Iris solution study for a student. In the study, students
+     * answer a questionnaire before they work on the exercise, so a tutor starts it for each of them; the participation's start then marks the beginning.
+     *
+     * @param exerciseId the exercise of the study
+     * @param studentId  the student to start it for
+     * @return 204 (No Content) once the student has started
+     */
+    @PostMapping("exercises/{exerciseId}/students/{studentId}/participations")
+    @EnforceAtLeastTutorInExercise
+    public ResponseEntity<Void> startParticipationForStudent(@PathVariable long exerciseId, @PathVariable long studentId) {
+        log.debug("REST request to start exercise {} for student {}", exerciseId, studentId);
+        Exercise exercise = findSolutionStudyExerciseElseThrow(exerciseId);
+        User student = userRepository.findByIdWithAuthoritiesElseThrow(studentId);
+        if (!authCheckService.isOnlyStudentInCourse(exercise.getCourseViaExerciseGroupOrCourseMemberElseThrow(), student)) {
+            throw new BadRequestAlertException("The user is not a student of this course.", ENTITY_NAME, "notAStudent");
+        }
+        checkIfParticipationCanBeStartedElseThrow(exercise, student);
+        var participation = startParticipationFor(exercise, student);
+        // The start marks the beginning of the study for the student: only from now on Iris answers them as their group
+        irisSolutionStudyApi.orElseThrow().assignGroup(exerciseId, student.getId(), student.getLogin(), participation.getInitializationDate().toInstant());
+        return ResponseEntity.noContent().build();
+    }
+
+    /**
+     * GET /exercises/:exerciseId/students-without-participation : the students of the course who have not started an exercise of the Iris solution study yet,
+     * for the tutor who starts it for them.
+     *
+     * @param exerciseId the exercise of the study
+     * @return the ResponseEntity with status 200 (OK) and the students, ordered by name
+     */
+    @GetMapping("exercises/{exerciseId}/students-without-participation")
+    @EnforceAtLeastTutorInExercise
+    public ResponseEntity<List<UserNameRefDTO>> getStudentsWithoutParticipation(@PathVariable long exerciseId) {
+        log.debug("REST request to get the students without a participation in exercise {}", exerciseId);
+        Exercise exercise = findSolutionStudyExerciseElseThrow(exerciseId);
+        return ResponseEntity.ok(irisSolutionStudyApi.orElseThrow().findStudentsAwaitingStart(exercise.getCourseViaExerciseGroupOrCourseMemberElseThrow().getId(), exerciseId));
+    }
+
+    private Exercise findSolutionStudyExerciseElseThrow(long exerciseId) {
+        Exercise exercise = exerciseRepository.findByIdElseThrow(exerciseId);
+        if (!(exercise instanceof ProgrammingExercise programming) || programming.getSolutionStudyStatus() != SolutionStudyStatus.ACTIVE || irisSolutionStudyApi.isEmpty()) {
+            throw new BadRequestAlertException("Only exercises of the Iris solution study are started for students.", ENTITY_NAME, "notAStudyExercise");
+        }
+        return exercise;
+    }
+
+    private StudentParticipation startParticipationFor(Exercise exercise, Participant participant) {
         try {
-            participation = participationService.startExercise(exercise, participant, true);
+            return participationService.startExercise(exercise, participant, true);
         }
         catch (Exception e) {
             if (e instanceof VersionControlException && e.getCause() instanceof LargeObjectException) {
                 throw new InternalServerErrorException("Failed to start exercise because repository contains files that are too large. Please contact your instructor.");
             }
             else if (e instanceof VersionControlException) {
-                log.error("Failed to start exercise participation for exercise {} and user {}", exercise.getId(), user.getLogin(), e);
+                log.error("Failed to start exercise participation for exercise {} and user {}", exercise.getId(), participant.getParticipantIdentifier(), e);
                 throw new InternalServerErrorException(
                         "Failed to start exercise participation because the exercise repositories are not accessible. Please try again later or contact your instructor.");
             }
             else {
-                log.error("Failed to start exercise participation for exercise {} and user {}", exercise.getId(), user.getLogin(), e);
+                log.error("Failed to start exercise participation for exercise {} and user {}", exercise.getId(), participant.getParticipantIdentifier(), e);
                 throw new InternalServerErrorException("Failed to start exercise participation.");
             }
         }
-
-        return ResponseEntity.created(new URI("/api/exercise/participations/" + participation.getId())).body(StudentParticipationDTO.ofAfterStart(participation, participant));
     }
 
     /**

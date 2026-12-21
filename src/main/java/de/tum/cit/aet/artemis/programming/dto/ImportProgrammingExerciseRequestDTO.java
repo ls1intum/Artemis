@@ -64,6 +64,7 @@ import de.tum.cit.aet.artemis.programming.domain.TemplateProgrammingExercisePart
  * @param allowComplaintsForAutomaticAssessments     whether complaints are allowed for automatic assessments
  * @param presentationScoreEnabled                   whether the presentation score is enabled
  * @param secondCorrectionEnabled                    whether a second correction round is enabled
+ * @param startSolutionStudy                         whether to create an individual programming exercise for the Iris solution study
  * @param allowOnlineEditor                          whether the online editor is allowed
  * @param allowOfflineIde                            whether the offline IDE is allowed
  * @param allowOnlineIde                             whether the online IDE is allowed
@@ -95,12 +96,13 @@ public record ImportProgrammingExerciseRequestDTO(@Nullable Long id, String titl
         String gradingInstructions, Set<String> categories, DifficultyLevel difficulty, ExerciseMode mode, TeamAssignmentConfigDTO teamAssignmentConfig, Double maxPoints,
         Double bonusPoints, IncludedInOverallScore includedInOverallScore, ZonedDateTime releaseDate, ZonedDateTime startDate, ZonedDateTime dueDate,
         ZonedDateTime assessmentDueDate, ZonedDateTime exampleSolutionPublicationDate, ZonedDateTime buildAndTestStudentSubmissionsAfterDueDate, AssessmentType assessmentType,
-        Boolean allowComplaintsForAutomaticAssessments, Boolean presentationScoreEnabled, Boolean secondCorrectionEnabled, Boolean allowOnlineEditor, Boolean allowOfflineIde,
-        Boolean allowOnlineIde, Boolean staticCodeAnalysisEnabled, Integer maxStaticCodeAnalysisPenalty, Boolean showTestNamesToStudents, Boolean releaseTestsWithExampleSolution,
-        ProgrammingLanguage programmingLanguage, ProjectType projectType, String projectKey, String testRepositoryUri, UpdateProgrammingExerciseBuildConfigDTO buildConfig,
-        List<GradingCriterionDTO> gradingCriteria, Set<CompetencyLinkDTO> competencyLinks, List<AuxiliaryRepositoryDTO> auxiliaryRepositories, SubmissionPolicyDTO submissionPolicy,
-        PlagiarismDetectionConfigDTO plagiarismDetectionConfig, CourseRefDTO course, ExerciseGroupIdDTO exerciseGroup, SourceParticipationRefDTO templateParticipation,
-        SourceParticipationRefDTO solutionParticipation) implements CompetencyLinksHolderDTO, ProgrammingExerciseRequestDTO {
+        Boolean allowComplaintsForAutomaticAssessments, Boolean presentationScoreEnabled, Boolean secondCorrectionEnabled, boolean startSolutionStudy, Boolean allowOnlineEditor,
+        Boolean allowOfflineIde, Boolean allowOnlineIde, Boolean staticCodeAnalysisEnabled, Integer maxStaticCodeAnalysisPenalty, Boolean showTestNamesToStudents,
+        Boolean releaseTestsWithExampleSolution, ProgrammingLanguage programmingLanguage, ProjectType projectType, String projectKey, String testRepositoryUri,
+        UpdateProgrammingExerciseBuildConfigDTO buildConfig, List<GradingCriterionDTO> gradingCriteria, Set<CompetencyLinkDTO> competencyLinks,
+        List<AuxiliaryRepositoryDTO> auxiliaryRepositories, SubmissionPolicyDTO submissionPolicy, PlagiarismDetectionConfigDTO plagiarismDetectionConfig, CourseRefDTO course,
+        ExerciseGroupIdDTO exerciseGroup, SourceParticipationRefDTO templateParticipation, SourceParticipationRefDTO solutionParticipation)
+        implements CompetencyLinksHolderDTO, ProgrammingExerciseRequestDTO {
 
     /**
      * Builds the import request body describing an exercise and the build configuration the import should use. The
@@ -132,7 +134,7 @@ public record ImportProgrammingExerciseRequestDTO(@Nullable Long id, String titl
                 TeamAssignmentConfigDTO.of(exercise.getTeamAssignmentConfig()), exercise.getMaxPoints(), exercise.getBonusPoints(), exercise.getIncludedInOverallScore(),
                 exercise.getReleaseDate(), exercise.getStartDate(), exercise.getDueDate(), exercise.getAssessmentDueDate(), exercise.getExampleSolutionPublicationDate(),
                 exercise.getBuildAndTestStudentSubmissionsAfterDueDate(), exercise.getAssessmentType(), exercise.getAllowComplaintsForAutomaticAssessments(),
-                exercise.getPresentationScoreEnabled(), exercise.getSecondCorrectionEnabled(), exercise.isAllowOnlineEditor(), exercise.isAllowOfflineIde(),
+                exercise.getPresentationScoreEnabled(), exercise.getSecondCorrectionEnabled(), false, exercise.isAllowOnlineEditor(), exercise.isAllowOfflineIde(),
                 exercise.isAllowOnlineIde(), exercise.isStaticCodeAnalysisEnabled(), exercise.getMaxStaticCodeAnalysisPenalty(), exercise.getShowTestNamesToStudents(),
                 exercise.isReleaseTestsWithExampleSolution(), exercise.getProgrammingLanguage(), exercise.getProjectType(), exercise.getProjectKey(),
                 exercise.getTestRepositoryUri(), UpdateProgrammingExerciseBuildConfigDTO.of(buildConfig), gradingCriteria, competencyLinks, auxiliaryRepositories, submissionPolicy,
@@ -149,7 +151,7 @@ public record ImportProgrammingExerciseRequestDTO(@Nullable Long id, String titl
         return new ImportProgrammingExerciseRequestDTO(null, title, shortName, channelName, packageName, problemStatement, gradingInstructions, categories, difficulty, mode,
                 teamAssignmentConfig, maxPoints, bonusPoints, includedInOverallScore, releaseDate, startDate, dueDate, assessmentDueDate, exampleSolutionPublicationDate,
                 buildAndTestStudentSubmissionsAfterDueDate, assessmentType, allowComplaintsForAutomaticAssessments, presentationScoreEnabled, secondCorrectionEnabled,
-                allowOnlineEditor, allowOfflineIde, allowOnlineIde, staticCodeAnalysisEnabled, maxStaticCodeAnalysisPenalty, showTestNamesToStudents,
+                startSolutionStudy, allowOnlineEditor, allowOfflineIde, allowOnlineIde, staticCodeAnalysisEnabled, maxStaticCodeAnalysisPenalty, showTestNamesToStudents,
                 releaseTestsWithExampleSolution, programmingLanguage, projectType, projectKey, testRepositoryUri, buildConfig, gradingCriteria, competencyLinks,
                 auxiliaryRepositories, submissionPolicy, plagiarismDetectionConfig, course, exerciseGroup, templateParticipation, solutionParticipation);
     }

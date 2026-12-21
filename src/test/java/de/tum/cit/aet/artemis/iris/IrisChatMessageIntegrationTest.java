@@ -171,16 +171,13 @@ class IrisChatMessageIntegrationTest extends AbstractIrisChatSessionTest {
     @BeforeEach
     void initMessageTestState() {
         pipelineDone = new AtomicBoolean(false);
-        // A tutor started both study exercises for student1, who is in the offer group, and for student2, who is in the control group.
-        for (var exercise : List.of(programmingExercise, textExercise)) {
-            addToSolutionStudy(exercise);
-            putInSolutionStudyGroup(exercise, userUtilService.getUserByLogin(TEST_PREFIX + "student1"), IrisSolutionGroup.OFFER);
-            putInSolutionStudyGroup(exercise, userUtilService.getUserByLogin(TEST_PREFIX + "student2"), IrisSolutionGroup.CONTROL);
-        }
+        addToSolutionStudy(programmingExercise);
+        putInSolutionStudyGroup(programmingExercise, userUtilService.getUserByLogin(TEST_PREFIX + "student1"), IrisSolutionGroup.OFFER);
+        putInSolutionStudyGroup(programmingExercise, userUtilService.getUserByLogin(TEST_PREFIX + "student2"), IrisSolutionGroup.CONTROL);
     }
 
     @ParameterizedTest
-    @CsvSource({ "PROGRAMMING_EXERCISE_CHAT, SHOW_SOLUTION", "TEXT_EXERCISE_CHAT, TRY_MYSELF", "PROGRAMMING_EXERCISE_CHAT, " })
+    @CsvSource({ "PROGRAMMING_EXERCISE_CHAT, SHOW_SOLUTION", "PROGRAMMING_EXERCISE_CHAT, TRY_MYSELF", "PROGRAMMING_EXERCISE_CHAT, " })
     @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
     void solutionReplyIsForwarded(IrisChatMode mode, IrisSolutionChoice choice) throws Exception {
         var session = createSessionForUser(mode, "student1");
@@ -188,6 +185,12 @@ class IrisChatMessageIntegrationTest extends AbstractIrisChatSessionTest {
         mockChatResponse(dto -> {
             assertThat(dto.answeredOffer()).isNotNull();
             assertThat(dto.solutionChoice()).isEqualTo(choice);
+            if (choice == null) {
+                assertThat(dto.programmingExercise().solutionRepository()).isNullOrEmpty();
+                var callback = pyrisCallbackCredentials(dto.settings().authenticationToken());
+                assertThatNoException().isThrownBy(() -> request.postWithoutResponseBody("/api/iris/internal/pipelines/chat/runs/" + callback.runId() + "/show-solution", null,
+                        HttpStatus.OK, callback.headers()));
+            }
             pipelineDone.set(true);
         });
         // A proactive message of Iris after the offer does not end it; only the student's own message does.
@@ -212,19 +215,19 @@ class IrisChatMessageIntegrationTest extends AbstractIrisChatSessionTest {
     @Test
     @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
     void resendAfterFailedTypedReplyReusesItsOffer() throws Exception {
-        var mode = IrisChatMode.TEXT_EXERCISE_CHAT;
+        var mode = IrisChatMode.PROGRAMMING_EXERCISE_CHAT;
         var session = createSessionForUser(mode, "student1");
         var offer = saveOffer(session, mode, session.getEntityId(), SOLUTION_CHOICES);
         mockChatResponse(dto -> {
             assertThat(dto.answeredOffer()).isNotNull();
-            assertThatNoException().isThrownBy(() -> sendStatus(dto.settings().authenticationToken(), null, FAILED, null, null));
+            assertThatNoException().isThrownBy(() -> sendOfferStatus(dto.settings().authenticationToken(), null, FAILED));
             pipelineDone.set(true);
         });
         var retriedReplyId = new AtomicLong();
         mockChatResponse(dto -> {
             assertThat(dto.answeredOffer().response().outcome()).isNull();
             retriedReplyId.set(dto.answeredOffer().response().replyMessageId());
-            assertThatNoException().isThrownBy(() -> sendStatus(dto.settings().authenticationToken(), "Let’s keep going.", FINISHED, null, null));
+            assertThatNoException().isThrownBy(() -> sendOfferStatus(dto.settings().authenticationToken(), "Let’s keep going.", FINISHED));
         });
         request.postWithoutResponseBody(messagesUrl(session), textRequest("yes please"), HttpStatus.CREATED);
         await().until(pipelineDone::get);
@@ -269,7 +272,7 @@ class IrisChatMessageIntegrationTest extends AbstractIrisChatSessionTest {
     @Test
     @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
     void delayedCloseOnlyClosesTheSpecifiedCurrentOffer() throws Exception {
-        var mode = IrisChatMode.TEXT_EXERCISE_CHAT;
+        var mode = IrisChatMode.PROGRAMMING_EXERCISE_CHAT;
         var session = createSessionForUser(mode, "student1");
         var oldOffer = saveOffer(session, mode, session.getEntityId(), SOLUTION_CHOICES);
         var currentOffer = saveOffer(session, mode, session.getEntityId(), SOLUTION_CHOICES);
@@ -322,6 +325,18 @@ class IrisChatMessageIntegrationTest extends AbstractIrisChatSessionTest {
         await().until(pipelineDone::get);
         var userMessage = irisMessageRepository.findAllBySessionIdOrderBySentAtAscIdAsc(session.getId()).getLast();
         assertThat(userMessage.getContent()).singleElement().isInstanceOf(IrisTextMessageContent.class);
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
+    void returningToTheExerciseDoesNotReopenAnOldOffer() throws Exception {
+        var session = createSessionForUser(IrisChatMode.PROGRAMMING_EXERCISE_CHAT, "student1");
+        var offer = saveOffer(session, session.getMode(), session.getEntityId(), SOLUTION_CHOICES);
+        irisSessionRepository.switchContextAndAppendMarker(session.getId(), IrisChatMode.COURSE_CHAT, course.getId(), course.getId(), course.getTitle());
+        irisSessionRepository.switchContextAndAppendMarker(session.getId(), IrisChatMode.PROGRAMMING_EXERCISE_CHAT, programmingExercise.getId(), course.getId(),
+                programmingExercise.getTitle());
+        request.postWithoutResponseBody(messagesUrl(session) + "/" + offer.getId() + "/solution-choice", new IrisSolutionChoiceRequestDTO(IrisSolutionChoice.SHOW_SOLUTION, null),
+                HttpStatus.BAD_REQUEST);
     }
 
     /** A click is refused outside the offer group, even on an offer stored earlier. */
@@ -2010,6 +2025,13 @@ class IrisChatMessageIntegrationTest extends AbstractIrisChatSessionTest {
     private void mockChatResponse(Consumer<PyrisChatPipelineExecutionDTO> consumer) {
         // All four chat modes hit the same /chat/run Pyris endpoint, so a single mock variant suffices.
         irisRequestMockProvider.mockProgrammingExerciseChatResponse(consumer);
+    }
+
+    private void sendOfferStatus(String token, String result, PyrisRunState state) throws Exception {
+        var callback = pyrisCallbackCredentials(token);
+        var status = new PyrisChatStatusUpdateDTO(result, state, null, null, null, null, null, null, null, null, null, null, null, null, null, IrisSolutionOutcome.UNCLASSIFIED,
+                null);
+        request.postWithoutResponseBody("/api/iris/internal/pipelines/chat/runs/" + callback.runId() + "/status", status, HttpStatus.OK, callback.headers());
     }
 
     private void sendStatus(String jobId, String result, PyrisRunState runState, String sessionTitle, List<String> suggestions) throws Exception {

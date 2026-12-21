@@ -30,6 +30,7 @@ import org.mockito.ArgumentCaptor;
 import tools.jackson.databind.json.JsonMapper;
 
 import de.tum.cit.aet.artemis.account.domain.User;
+import de.tum.cit.aet.artemis.core.exception.AccessForbiddenException;
 import de.tum.cit.aet.artemis.core.service.AuthorizationCheckService;
 import de.tum.cit.aet.artemis.core.test_repository.CourseTestRepository;
 import de.tum.cit.aet.artemis.course.domain.Course;
@@ -60,6 +61,7 @@ import de.tum.cit.aet.artemis.iris.service.pyris.PyrisPipelineService;
 import de.tum.cit.aet.artemis.iris.service.pyris.dto.PyrisPipelineExecutionDTO;
 import de.tum.cit.aet.artemis.iris.service.pyris.dto.chat.PyrisChatPipelineExecutionDTO;
 import de.tum.cit.aet.artemis.iris.service.pyris.dto.data.PyrisProgrammingExerciseDTO;
+import de.tum.cit.aet.artemis.iris.service.pyris.job.ChatJob;
 import de.tum.cit.aet.artemis.iris.service.solutionstudy.IrisSolutionStudyService;
 import de.tum.cit.aet.artemis.lecture.api.LectureRepositoryApi;
 import de.tum.cit.aet.artemis.lecture.domain.Attachment;
@@ -67,6 +69,7 @@ import de.tum.cit.aet.artemis.lecture.domain.AttachmentVideoUnit;
 import de.tum.cit.aet.artemis.lecture.domain.Lecture;
 import de.tum.cit.aet.artemis.lecture.domain.TextUnit;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
+import de.tum.cit.aet.artemis.programming.domain.SolutionStudyStatus;
 import de.tum.cit.aet.artemis.programming.repository.ProgrammingExerciseStudentParticipationRepository;
 import de.tum.cit.aet.artemis.programming.repository.ProgrammingSubmissionRepository;
 import de.tum.cit.aet.artemis.programming.test_repository.ProgrammingExerciseTestRepository;
@@ -94,7 +97,7 @@ class IrisChatPipelineContextTest {
     /** The course settings of every run. */
     private IrisCourseSettings settings;
 
-    /** The group of the student in the study exercises, the programming (20) and the text (30) one; null for a student a tutor has not started. */
+    /** The group of the student in the study exercise (20); null for a student a tutor has not started. */
     private IrisSolutionGroup group;
 
     private IrisChatPipelineExecutionService service;
@@ -128,7 +131,7 @@ class IrisChatPipelineContextTest {
         settings = new IrisCourseSettings(true, null, IrisPipelineVariant.DEFAULT, IrisSupportLevel.MODERATE, null, null, null);
         group = IrisSolutionGroup.OFFER;
         var study = mock(IrisSolutionStudyService.class);
-        when(study.groupOf(any(IrisChatSession.class))).thenAnswer(call -> Set.of(20L, 30L).contains(call.<IrisChatSession>getArgument(0).getEntityId()) ? group : null);
+        when(study.groupOf(any(IrisChatSession.class))).thenAnswer(call -> call.<IrisChatSession>getArgument(0).getEntityId() == 20L ? group : null);
         service = new IrisChatPipelineExecutionService(sessions, courses, exercises, programmingExercises, mock(ProgrammingExerciseStudentParticipationRepository.class),
                 mock(ProgrammingSubmissionRepository.class), mock(StudentParticipationRepository.class), Optional.of(texts), Optional.of(lectures), null, dtoService, pipelines,
                 authCheck, study);
@@ -327,6 +330,8 @@ class IrisChatPipelineContextTest {
             service.execute(session, Optional.of(IrisSolutionWorkflow.SOLUTION_APPLIED_EVENT), Optional.of(settings), Optional.empty(), Map.of(), List.of());
             verify(pipelines, never()).executeChatPipeline(any(), any(), any(), any(), any(), any(), any());
         }
+        session.getMessages().add(reply("Can you adapt this solution?"));
+        assertThat(runChatPipeline().deliveredSolutionMessageId()).isEqualTo(named ? solution.getId() : null);
     }
 
     /** Every click but the one for the solution goes to Iris and keeps the reference back. */
@@ -346,30 +351,8 @@ class IrisChatPipelineContextTest {
     }
 
     @ParameterizedTest
-    @CsvSource({ "SHOW_SOLUTION, INSTRUCTOR TEXT SOLUTION", "TRY_MYSELF, " })
-    void textExampleSolutionIsSentOnlyForTheExplicitSolutionChoice(IrisSolutionChoice choice, String expectedSolution) {
-        var exercise = new TextExercise();
-        exercise.setId(30L);
-        exercise.setCourse(course);
-        exercise.setExampleSolution("INSTRUCTOR TEXT SOLUTION");
-        session = new IrisChatSession(exercise, user, IrisChatMode.TEXT_EXERCISE_CHAT);
-        session.setId(4L);
-        when(sessions.findByIdWithMessagesAndContents(4L)).thenReturn(session);
-        when(courses.findByIdElseThrow(1L)).thenReturn(course);
-        when(pipelines.loadCourseWithParticipationOfStudent(1L, 2L)).thenReturn(course);
-        when(exercises.findByIdElseThrow(30L)).thenReturn(exercise);
-        when(texts.findByIdElseThrow(30L)).thenReturn(exercise);
-        appendClick(choice);
-        assertThat(runChatPipeline().textExercise().exampleSolution()).isEqualTo(Optional.ofNullable(expectedSolution));
-    }
-
-    /**
-     * The offer a message answers is the one its reply marker names, set when it was stored. Iris reads from a typed reply whether it chooses the solution, so only a
-     * reply to the solution offer carries the reference. A proactive message of Iris after the offer does not end it.
-     */
-    @ParameterizedTest
-    @CsvSource({ "SOLUTION, true, INSTRUCTOR SOLUTION", "SOLUTION_THEN_HINT, true, INSTRUCTOR SOLUTION", "SUMMARY, true, ", "UNMARKED, false, " })
-    void typedReplyAnswersTheMarkedOfferAndOnlyTheSolutionOfferSendsTheReference(String offer, boolean answersOffer, String sentSolution) {
+    @CsvSource({ "SOLUTION, true", "SOLUTION_THEN_HINT, true", "SUMMARY, true", "UNMARKED, false" })
+    void typedRepliesWithholdTheReferenceUntilConfirmed(String offer, boolean answersOffer) {
         prepareProgrammingReferenceContext();
         if (!"UNMARKED".equals(offer)) {
             appendOffer("SUMMARY".equals(offer) ? SUMMARY_CHOICES : SOLUTION_CHOICES);
@@ -381,7 +364,14 @@ class IrisChatPipelineContextTest {
         var result = runChatPipeline();
         assertThat(result.answeredOffer() != null).isEqualTo(answersOffer);
         assertThat(result.solutionChoice()).isNull();
-        assertThat(result.programmingExercise().solutionRepository().get("Main.java")).isEqualTo(sentSolution);
+        assertThat(result.programmingExercise().solutionRepository()).isEmpty();
+        verify(dtoService, never()).toPyrisProgrammingExerciseWithSolutionDTO(any());
+        var job = new ChatJob("run", 1L, 4L, 20L, null, session.getMessages().getLast().getId(), null);
+        if (offer.startsWith("SOLUTION")) {
+            assertThat(service.referenceForTypedAcceptance(job)).containsEntry("Main.java", "INSTRUCTOR SOLUTION");
+            group = IrisSolutionGroup.CONTROL;
+        }
+        assertThatThrownBy(() -> service.referenceForTypedAcceptance(job)).isInstanceOf(AccessForbiddenException.class);
     }
 
     @Test
@@ -446,7 +436,7 @@ class IrisChatPipelineContextTest {
         var second = message(IrisMessageSender.USER, "no, I'll try");
         session.getMessages().addAll(List.of(first, second));
         var firstRun = runChatPipeline(Optional.empty(), first);
-        assertThat(firstRun.programmingExercise().solutionRepository().get("Main.java")).isEqualTo("INSTRUCTOR SOLUTION");
+        assertThat(firstRun.programmingExercise().solutionRepository()).isEmpty();
         assertThat(runChatPipeline(Optional.empty(), second).programmingExercise().solutionRepository()).isEmpty();
         // Each run sends the history through its own message, so Iris answers that message and never the other tab's.
         ArgumentCaptor<List<IrisMessage>> histories = ArgumentCaptor.captor();
@@ -468,6 +458,7 @@ class IrisChatPipelineContextTest {
     private ProgrammingExercise prepareProgrammingReferenceContext() {
         var exercise = new ProgrammingExercise();
         exercise.setId(20L);
+        exercise.setSolutionStudyStatus(SolutionStudyStatus.ACTIVE);
         exercise.setCourse(course);
         session = new IrisChatSession(exercise, user, IrisChatMode.PROGRAMMING_EXERCISE_CHAT);
         session.setId(4L);

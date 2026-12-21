@@ -583,9 +583,9 @@ public class IrisChatSessionService extends AbstractIrisChatSessionService<IrisC
         // Marker append and context update under one session write lock, in the repository. If the append were the
         // only holder it would release the lock on its own commit, and the context update would cascade-merge a
         // stale message list that orphanRemoval then prunes.
-        var contextSwitch = irisSessionRepository.switchContextAndAppendMarker(session.getId(), newMode, newEntityId, resolved.course().getId(), resolved.entityName());
+        IrisMessage savedMarker = irisSessionRepository.switchContextAndAppendMarker(session.getId(), newMode, newEntityId, resolved.course().getId(), resolved.entityName());
 
-        if (contextSwitch == null) {
+        if (savedMarker == null) {
             // Lost the race to an identical switch, so mirror the context and stay quiet.
             session.setMode(newMode);
             session.setEntityId(newEntityId);
@@ -595,10 +595,7 @@ public class IrisChatSessionService extends AbstractIrisChatSessionService<IrisC
         // Callers read the mode straight after this call, and the locked instance they never see is the updated one.
         session.setMode(newMode);
         session.setEntityId(newEntityId);
-        if (contextSwitch.closedOffer() != null) {
-            sendOverWebsocket(session, contextSwitch.closedOffer());
-        }
-        sendOverWebsocket(session, contextSwitch.marker());
+        sendOverWebsocket(session, savedMarker);
     }
 
     /**

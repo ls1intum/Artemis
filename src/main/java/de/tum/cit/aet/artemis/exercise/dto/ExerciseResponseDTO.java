@@ -30,6 +30,7 @@ import de.tum.cit.aet.artemis.modeling.domain.ModelingExercise;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingLanguage;
 import de.tum.cit.aet.artemis.programming.domain.ProjectType;
+import de.tum.cit.aet.artemis.programming.domain.SolutionStudyStatus;
 import de.tum.cit.aet.artemis.programming.dto.TemplateSolutionParticipationDTO;
 import de.tum.cit.aet.artemis.quiz.domain.QuizExercise;
 import de.tum.cit.aet.artemis.quiz.domain.QuizMode;
@@ -83,6 +84,7 @@ import de.tum.cit.aet.artemis.text.domain.TextExercise;
  * @param tutorParticipations                        the requesting tutor's participation, on the assessment dashboard only
  * @param latestExamEndDate                          the moment the exam is over for every student, on the assessment dashboard of an exam exercise
  * @param assessmentPossibleFrom                     the moment tutors may start assessing, on the assessment dashboard of an exam exercise
+ * @param solutionStudyStatus                        the status of the solution study, if any
  * @param allowOnlineEditor                          whether the online code editor is allowed, for programming exercises
  * @param allowOfflineIde                            whether working offline is allowed, for programming exercises
  * @param allowOnlineIde                             whether the online IDE is allowed, for programming exercises
@@ -123,8 +125,8 @@ public record ExerciseResponseDTO(long id, String type, ExerciseType exerciseTyp
         @Nullable TeamAssignmentConfigDTO teamAssignmentConfig, @Nullable ExerciseCourseDTO course, @Nullable ExerciseGroupContextDTO exerciseGroup,
         @Nullable ExerciseVariantGroupReferenceDTO exerciseVariantGroup, @Nullable List<GradingCriterionDTO> gradingCriteria,
         @Nullable List<ExampleSubmissionDTO> exampleSubmissions, @Nullable List<ExerciseTutorParticipationDTO> tutorParticipations, @Nullable ZonedDateTime latestExamEndDate,
-        @Nullable ZonedDateTime assessmentPossibleFrom, @Nullable Boolean allowOnlineEditor, @Nullable Boolean allowOfflineIde, @Nullable Boolean allowOnlineIde,
-        @Nullable Boolean staticCodeAnalysisEnabled, @Nullable Integer maxStaticCodeAnalysisPenalty, @Nullable Boolean showTestNamesToStudents,
+        @Nullable ZonedDateTime assessmentPossibleFrom, @Nullable SolutionStudyStatus solutionStudyStatus, @Nullable Boolean allowOnlineEditor, @Nullable Boolean allowOfflineIde,
+        @Nullable Boolean allowOnlineIde, @Nullable Boolean staticCodeAnalysisEnabled, @Nullable Integer maxStaticCodeAnalysisPenalty, @Nullable Boolean showTestNamesToStudents,
         @Nullable ZonedDateTime buildAndTestStudentSubmissionsAfterDueDate, @Nullable Boolean releaseTestsWithExampleSolution, @Nullable ProgrammingLanguage programmingLanguage,
         @Nullable ProjectType projectType, @Nullable String packageName, @Nullable String projectKey, @Nullable String testRepositoryUri, @Nullable Boolean testCasesChanged,
         @Nullable Visibility defaultTestCaseVisibility, @Nullable TemplateSolutionParticipationDTO templateParticipation,
@@ -140,6 +142,7 @@ public record ExerciseResponseDTO(long id, String type, ExerciseType exerciseTyp
      * @return the exercise as the management, assessment and example solution pages read it
      */
     public static ExerciseResponseDTO of(@NonNull Exercise exercise) {
+        SolutionStudyStatus solutionStudyStatus = null;
         Boolean allowOnlineEditor = null;
         Boolean allowOfflineIde = null;
         Boolean allowOnlineIde = null;
@@ -172,6 +175,7 @@ public record ExerciseResponseDTO(long id, String type, ExerciseType exerciseTyp
 
         switch (exercise) {
             case ProgrammingExercise programmingExercise -> {
+                solutionStudyStatus = programmingExercise.getSolutionStudyStatus();
                 allowOnlineEditor = programmingExercise.isAllowOnlineEditor();
                 allowOfflineIde = programmingExercise.isAllowOfflineIde();
                 allowOnlineIde = programmingExercise.isAllowOnlineIde();
@@ -223,7 +227,7 @@ public record ExerciseResponseDTO(long id, String type, ExerciseType exerciseTyp
                 TeamAssignmentConfigDTO.of(initialized(exercise.getTeamAssignmentConfig())), ExerciseCourseDTO.of(courseOfCourseExercise(exercise)),
                 ExerciseGroupContextDTO.of(initialized(exercise.getExerciseGroup())), ExerciseVariantGroupReferenceDTO.ofNullable(exercise.getExerciseVariantGroup()),
                 gradingCriteria(exercise), exampleSubmissions(exercise), tutorParticipations(exercise), exercise.getLatestExamEndDate(), exercise.getAssessmentPossibleFrom(),
-                allowOnlineEditor, allowOfflineIde, allowOnlineIde, staticCodeAnalysisEnabled, maxStaticCodeAnalysisPenalty, showTestNamesToStudents,
+                solutionStudyStatus, allowOnlineEditor, allowOfflineIde, allowOnlineIde, staticCodeAnalysisEnabled, maxStaticCodeAnalysisPenalty, showTestNamesToStudents,
                 buildAndTestStudentSubmissionsAfterDueDate, releaseTestsWithExampleSolution, programmingLanguage, projectType, packageName, projectKey, testRepositoryUri,
                 testCasesChanged, defaultTestCaseVisibility, templateParticipation, solutionParticipation, randomizeQuestionOrder, allowedNumberOfAttempts,
                 remainingNumberOfAttempts, quizMode, duration, quizStarted, quizEnded, exampleSolution, filePattern, diagramType, exampleSolutionModel, exampleSolutionExplanation);

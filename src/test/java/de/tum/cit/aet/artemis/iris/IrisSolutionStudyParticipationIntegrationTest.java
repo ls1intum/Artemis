@@ -5,33 +5,44 @@ import static org.assertj.core.api.Assertions.assertThat;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.time.Instant;
 import java.time.ZonedDateTime;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.zip.ZipInputStream;
 
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.test.context.support.WithMockUser;
 
-import de.tum.cit.aet.artemis.assessment.dto.UserNameAndLoginDTO;
+import de.tum.cit.aet.artemis.account.dto.UserNameRefDTO;
 import de.tum.cit.aet.artemis.core.domain.CourseRole;
 import de.tum.cit.aet.artemis.core.domain.UserCourseRole;
 import de.tum.cit.aet.artemis.core.test_repository.UserCourseRoleTestRepository;
-import de.tum.cit.aet.artemis.exercise.domain.ExerciseMode;
+import de.tum.cit.aet.artemis.exercise.participation.util.ParticipationUtilService;
 import de.tum.cit.aet.artemis.exercise.test_repository.StudentParticipationTestRepository;
+import de.tum.cit.aet.artemis.iris.domain.message.IrisJsonMessageContent;
 import de.tum.cit.aet.artemis.iris.domain.message.IrisMessage;
 import de.tum.cit.aet.artemis.iris.domain.message.IrisMessageSender;
+import de.tum.cit.aet.artemis.iris.domain.message.IrisSolutionChoice;
+import de.tum.cit.aet.artemis.iris.domain.message.IrisSolutionRequestStatus;
+import de.tum.cit.aet.artemis.iris.domain.message.IrisSolutionResponseVia;
 import de.tum.cit.aet.artemis.iris.domain.message.IrisTextMessageContent;
+import de.tum.cit.aet.artemis.iris.domain.session.IrisChatMode;
 import de.tum.cit.aet.artemis.iris.domain.session.IrisChatSession;
+import de.tum.cit.aet.artemis.iris.dto.IrisSolutionOfferDTO;
+import de.tum.cit.aet.artemis.iris.dto.IrisSolutionRequestDTO;
 import de.tum.cit.aet.artemis.iris.repository.IrisChatSessionRepository;
 import de.tum.cit.aet.artemis.iris.repository.IrisMessageRepository;
+import de.tum.cit.aet.artemis.iris.repository.IrisSessionRepository;
 import de.tum.cit.aet.artemis.iris.service.IrisMessageService;
 import de.tum.cit.aet.artemis.iris.util.IrisChatSessionFactory;
-import de.tum.cit.aet.artemis.text.repository.TextExerciseRepository;
-import de.tum.cit.aet.artemis.text.util.TextExerciseUtilService;
+import de.tum.cit.aet.artemis.programming.domain.ProgrammingLanguage;
+import de.tum.cit.aet.artemis.programming.util.RepositoryExportTestUtil;
 
 /**
  * Students answer a questionnaire before they work on an exercise of the Iris solution study, so a tutor starts it for each of them.
@@ -53,13 +64,13 @@ class IrisSolutionStudyParticipationIntegrationTest extends AbstractIrisChatSess
     private IrisMessageRepository irisMessageRepository;
 
     @Autowired
+    private IrisSessionRepository irisSessionRepository;
+
+    @Autowired
     private IrisMessageService irisMessageService;
 
     @Autowired
-    private TextExerciseUtilService textExerciseUtilService;
-
-    @Autowired
-    private TextExerciseRepository textExerciseRepository;
+    private ParticipationUtilService participationUtilService;
 
     @Override
     protected String getTestPrefix() {
@@ -67,12 +78,23 @@ class IrisSolutionStudyParticipationIntegrationTest extends AbstractIrisChatSess
     }
 
     @BeforeEach
-    void addTextExerciseToStudy() {
-        addToSolutionStudy(textExercise);
+    void addProgrammingExerciseToStudy() throws Exception {
+        programmingExercise = programmingExerciseUtilService.addProgrammingExerciseToCourse(course, false, ProgrammingLanguage.JAVA, "Study", "Study",
+                ZonedDateTime.now().plusDays(2));
+        programmingExercise.setReleaseDate(ZonedDateTime.now().minusDays(1));
+        programmingExercise.setStartDate(ZonedDateTime.now().minusDays(1));
+        programmingExercise.setDueDate(ZonedDateTime.now().plusDays(1));
+        RepositoryExportTestUtil.createAndWireBaseRepositories(localVCLocalCITestService, programmingExercise);
+        addToSolutionStudy(programmingExercise);
+    }
+
+    @AfterEach
+    void cleanUpRepositories() {
+        RepositoryExportTestUtil.cleanupTrackedRepositories();
     }
 
     private String startUrl(long exerciseId, String login) {
-        return "/api/exercise/exercises/" + exerciseId + "/students/" + TEST_PREFIX + login + "/participations";
+        return "/api/exercise/exercises/" + exerciseId + "/students/" + userUtilService.getUserByLogin(TEST_PREFIX + login).getId() + "/participations";
     }
 
     private String unstartedUrl(long exerciseId) {
@@ -80,15 +102,15 @@ class IrisSolutionStudyParticipationIntegrationTest extends AbstractIrisChatSess
     }
 
     private boolean hasParticipation(String login) {
-        return !studentParticipationRepository.findByExerciseIdAndStudentId(textExercise.getId(), userUtilService.getUserByLogin(TEST_PREFIX + login).getId()).isEmpty();
+        return !studentParticipationRepository.findByExerciseIdAndStudentId(programmingExercise.getId(), userUtilService.getUserByLogin(TEST_PREFIX + login).getId()).isEmpty();
     }
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "student2", roles = "USER")
     void studentCannotStartAStudyExercise() throws Exception {
-        request.post("/api/exercise/exercises/" + textExercise.getId() + "/participations", null, HttpStatus.FORBIDDEN);
-        request.post(startUrl(textExercise.getId(), "student2"), null, HttpStatus.FORBIDDEN);
-        request.getList(unstartedUrl(textExercise.getId()), HttpStatus.FORBIDDEN, UserNameAndLoginDTO.class);
+        request.post("/api/exercise/exercises/" + programmingExercise.getId() + "/participations", null, HttpStatus.FORBIDDEN);
+        request.post(startUrl(programmingExercise.getId(), "student2"), null, HttpStatus.FORBIDDEN);
+        request.getList(unstartedUrl(programmingExercise.getId()), HttpStatus.FORBIDDEN, UserNameRefDTO.class);
         assertThat(hasParticipation("student2")).isFalse();
     }
 
@@ -96,8 +118,8 @@ class IrisSolutionStudyParticipationIntegrationTest extends AbstractIrisChatSess
     void tutorOfAnotherCourseCannotStartOrListTheStudents() throws Exception {
         userUtilService.addTeachingAssistantToCourse(TEST_PREFIX + "othertutor", courseUtilService.createCourse());
         userUtilService.changeUser(TEST_PREFIX + "othertutor");
-        request.post(startUrl(textExercise.getId(), "student2"), null, HttpStatus.FORBIDDEN);
-        request.getList(unstartedUrl(textExercise.getId()), HttpStatus.FORBIDDEN, UserNameAndLoginDTO.class);
+        request.post(startUrl(programmingExercise.getId(), "student2"), null, HttpStatus.FORBIDDEN);
+        request.getList(unstartedUrl(programmingExercise.getId()), HttpStatus.FORBIDDEN, UserNameRefDTO.class);
         assertThat(hasParticipation("student2")).isFalse();
     }
 
@@ -105,7 +127,7 @@ class IrisSolutionStudyParticipationIntegrationTest extends AbstractIrisChatSess
     @WithMockUser(username = TEST_PREFIX + "tutor1", roles = "USER")
     void tutorCannotStartTheExerciseForAStudentOfAnotherCourse() throws Exception {
         userUtilService.addStudentToCourse(TEST_PREFIX + "otherstudent", courseUtilService.createCourse());
-        request.post(startUrl(textExercise.getId(), "otherstudent"), null, HttpStatus.BAD_REQUEST);
+        request.post(startUrl(programmingExercise.getId(), "otherstudent"), null, HttpStatus.BAD_REQUEST);
         assertThat(hasParticipation("otherstudent")).isFalse();
     }
 
@@ -114,22 +136,34 @@ class IrisSolutionStudyParticipationIntegrationTest extends AbstractIrisChatSess
     void tutorStartsAStudyExerciseForAStudentFromTheUnstartedOnes() throws Exception {
         // A tutor who is also enrolled as a student cannot be started by another tutor, so the list leaves them out
         userCourseRoleRepository.save(new UserCourseRole(userUtilService.getUserByLogin(TEST_PREFIX + "tutor1"), course, CourseRole.STUDENT));
-        assertThat(request.getList(unstartedUrl(textExercise.getId()), HttpStatus.OK, UserNameAndLoginDTO.class)).extracting(UserNameAndLoginDTO::login)
-                .contains(TEST_PREFIX + "student2").doesNotContain(TEST_PREFIX + "tutor1");
+        assertThat(request.getList(unstartedUrl(programmingExercise.getId()), HttpStatus.OK, UserNameRefDTO.class)).extracting(UserNameRefDTO::id)
+                .contains(userUtilService.getUserByLogin(TEST_PREFIX + "student2").getId()).doesNotContain(userUtilService.getUserByLogin(TEST_PREFIX + "tutor1").getId());
 
-        request.post(startUrl(textExercise.getId(), "student2"), null, HttpStatus.CREATED);
+        request.postWithoutResponseBody(startUrl(programmingExercise.getId(), "student2"), null, HttpStatus.NO_CONTENT);
 
         assertThat(hasParticipation("student2")).isTrue();
-        assertThat(request.getList(unstartedUrl(textExercise.getId()), HttpStatus.OK, UserNameAndLoginDTO.class)).extracting(UserNameAndLoginDTO::login)
-                .doesNotContain(TEST_PREFIX + "student2");
+        assertThat(request.getList(unstartedUrl(programmingExercise.getId()), HttpStatus.OK, UserNameRefDTO.class)).extracting(UserNameRefDTO::id)
+                .doesNotContain(userUtilService.getUserByLogin(TEST_PREFIX + "student2").getId());
     }
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "tutor1", roles = "USER")
     void tutorStartsOnlyStudyExercisesAndOnlyForStudents() throws Exception {
-        request.post(startUrl(textExercise.getId(), "tutor1"), null, HttpStatus.BAD_REQUEST);
-        request.post(startUrl(programmingExercise.getId(), "student2"), null, HttpStatus.BAD_REQUEST);
-        request.getList(unstartedUrl(programmingExercise.getId()), HttpStatus.BAD_REQUEST, UserNameAndLoginDTO.class);
+        request.post(startUrl(programmingExercise.getId(), "tutor1"), null, HttpStatus.BAD_REQUEST);
+        request.post(startUrl(textExercise.getId(), "student2"), null, HttpStatus.BAD_REQUEST);
+        request.getList(unstartedUrl(textExercise.getId()), HttpStatus.BAD_REQUEST, UserNameRefDTO.class);
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "tutor1", roles = "USER")
+    void retryCompletesAnExistingParticipationWithoutAGroup() throws Exception {
+        var student = userUtilService.getUserByLogin(TEST_PREFIX + "student1");
+        participationUtilService.addStudentParticipationForProgrammingExercise(programmingExercise, student.getLogin());
+        assertThat(request.getList(unstartedUrl(programmingExercise.getId()), HttpStatus.OK, UserNameRefDTO.class)).extracting(UserNameRefDTO::id).contains(student.getId());
+        request.postWithoutResponseBody(startUrl(programmingExercise.getId(), "student1"), null, HttpStatus.NO_CONTENT);
+        assertThat(irisSolutionStudyService.groupOf(programmingExercise.getId(), student.getId())).isNotNull();
+        assertThat(studentParticipationRepository.findByExerciseIdAndStudentId(programmingExercise.getId(), student.getId())).hasSize(1);
+        assertThat(request.getList(unstartedUrl(programmingExercise.getId()), HttpStatus.OK, UserNameRefDTO.class)).extracting(UserNameRefDTO::id).doesNotContain(student.getId());
     }
 
     private String studyUrl(long exerciseId) {
@@ -137,63 +171,85 @@ class IrisSolutionStudyParticipationIntegrationTest extends AbstractIrisChatSess
     }
 
     @Test
-    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
-    void instructorAddsOnlyAnIndividualExercise() throws Exception {
-        request.put(studyUrl(programmingExercise.getId()), null, HttpStatus.OK);
-        assertThat(irisSolutionStudyService.isStudyExercise(programmingExercise.getId())).isTrue();
-
-        var teamExercise = textExerciseUtilService.createIndividualTextExercise(course, ZonedDateTime.now(), ZonedDateTime.now().plusDays(1), ZonedDateTime.now().plusDays(2));
-        teamExercise.setMode(ExerciseMode.TEAM);
-        textExerciseRepository.save(teamExercise);
-        request.put(studyUrl(teamExercise.getId()), null, HttpStatus.BAD_REQUEST);
-        assertThat(irisSolutionStudyService.isStudyExercise(teamExercise.getId())).isFalse();
-    }
-
-    @Test
     @WithMockUser(username = TEST_PREFIX + "tutor1", roles = "USER")
-    void tutorCannotAddExportOrEndTheStudy() throws Exception {
-        request.put(studyUrl(programmingExercise.getId()), null, HttpStatus.FORBIDDEN);
-        request.get(studyUrl(textExercise.getId()) + "/export", HttpStatus.FORBIDDEN, byte[].class);
-        request.delete(studyUrl(textExercise.getId()), HttpStatus.FORBIDDEN);
-        assertThat(irisSolutionStudyService.isStudyExercise(textExercise.getId())).isTrue();
-    }
-
-    @Test
-    @WithMockUser(username = TEST_PREFIX + "student2", roles = "USER")
-    void studentSeesWhetherTheExerciseIsPartOfTheStudy() throws Exception {
-        assertThat(request.get(studyUrl(textExercise.getId()), HttpStatus.OK, Boolean.class)).isTrue();
-        assertThat(request.get(studyUrl(programmingExercise.getId()), HttpStatus.OK, Boolean.class)).isFalse();
+    void tutorCannotExportOrEndTheStudy() throws Exception {
+        request.post(studyUrl(programmingExercise.getId()) + "/export?until=" + Instant.now(), null, HttpStatus.FORBIDDEN);
+        request.delete(studyUrl(programmingExercise.getId()), HttpStatus.FORBIDDEN);
     }
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "tutor1", roles = "USER")
     void theTutorsStartAssignsTheGroupAndTheEndExportsAndRemovesTheStudy() throws Exception {
         var student = userUtilService.getUserByLogin(TEST_PREFIX + "student2");
-        var session = irisChatSessionRepository.save(IrisChatSessionFactory.createTextExerciseChatSessionForUser(textExercise, student));
+        var session = irisChatSessionRepository.save(new IrisChatSession(programmingExercise, student, IrisChatMode.PROGRAMMING_EXERCISE_CHAT));
         saveMessage(session, "Before the start");
-        assertThat(irisSolutionStudyService.groupOf(textExercise.getId(), student.getId())).isNull();
+        assertThat(irisSolutionStudyService.groupOf(programmingExercise.getId(), student.getId())).isNull();
 
-        request.post(startUrl(textExercise.getId(), "student2"), null, HttpStatus.CREATED);
-        var group = irisSolutionStudyService.groupOf(textExercise.getId(), student.getId());
+        request.postWithoutResponseBody(startUrl(programmingExercise.getId(), "student2"), null, HttpStatus.NO_CONTENT);
+        var group = irisSolutionStudyService.groupOf(programmingExercise.getId(), student.getId());
         assertThat(group).isNotNull();
         saveMessage(session, "After the start");
+        var offer = new IrisMessage();
+        offer.addContent(new IrisTextMessageContent("Want to see it?"), IrisJsonMessageContent.of(new IrisSolutionOfferDTO(IrisSolutionOfferDTO.TYPE,
+                IrisChatMode.PROGRAMMING_EXERCISE_CHAT, programmingExercise.getId(), List.of(IrisSolutionChoice.TRY_MYSELF, IrisSolutionChoice.SHOW_SOLUTION), null, null)));
+        var pending = irisMessageService.saveMessage(offer, session, IrisMessageSender.LLM);
 
         userUtilService.changeUser(TEST_PREFIX + "instructor1");
-        var files = unzip(request.get(studyUrl(textExercise.getId()) + "/export", HttpStatus.OK, byte[].class));
+        request.delete(studyUrl(programmingExercise.getId()), HttpStatus.BAD_REQUEST);
+        var files = unzip(
+                request.postWithoutResponseBody(studyUrl(programmingExercise.getId()) + "/export?until=" + Instant.now(), null, HttpStatus.OK, null).getContentAsByteArray());
+        request.post(startUrl(programmingExercise.getId(), "student3"), null, HttpStatus.BAD_REQUEST);
         assertThat(files.get("groups.csv").lines()).hasSize(2).first().isEqualTo("participant,group,assigned_at");
         assertThat(files.get("groups.csv").lines().toList().getLast()).startsWith("1," + group + ",");
         assertThat(files.get("chats.json")).contains("\"participant\" : 1", "After the start").doesNotContain("Before the start", student.getLogin());
 
-        request.delete(studyUrl(textExercise.getId()), HttpStatus.NO_CONTENT);
-        assertThat(irisSolutionStudyService.isStudyExercise(textExercise.getId())).isFalse();
-        assertThat(irisSolutionStudyService.groupOf(textExercise.getId(), student.getId())).isNull();
-        assertThat(irisMessageRepository.findAllBySessionIdOrderBySentAtAscIdAsc(session.getId())).hasSize(2);
+        request.delete(studyUrl(programmingExercise.getId()), HttpStatus.NO_CONTENT);
+        assertThat(programmingExerciseRepository.findByIdElseThrow(programmingExercise.getId()).getSolutionStudyStatus()).isNull();
+        assertThat(irisSolutionStudyService.groupOf(programmingExercise.getId(), student.getId())).isNull();
+        assertThat(irisMessageRepository.findAllBySessionIdOrderBySentAtAscIdAsc(session.getId())).hasSize(3);
+        assertThat(IrisSolutionOfferDTO.in(irisMessageRepository.findByIdElseThrow(pending.getId())).orElseThrow().response().via()).isEqualTo(IrisSolutionResponseVia.STUDY_END);
     }
 
-    private void saveMessage(IrisChatSession session, String text) {
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "tutor1", roles = "USER")
+    void exportFollowsTheExerciseAcrossSessionsAndSwitchesIncludingSwitchesAfterTheCutoff() throws Exception {
+        var student = userUtilService.getUserByLogin(TEST_PREFIX + "student2");
+        request.postWithoutResponseBody(startUrl(programmingExercise.getId(), "student2"), null, HttpStatus.NO_CONTENT);
+        var first = irisChatSessionRepository.save(new IrisChatSession(programmingExercise, student, IrisChatMode.PROGRAMMING_EXERCISE_CHAT));
+        saveMessage(first, "First study question");
+        irisSessionRepository.switchContextAndAppendMarker(first.getId(), IrisChatMode.COURSE_CHAT, course.getId(), course.getId(), course.getTitle());
+        saveMessage(first, "Private course chat");
+
+        var second = irisChatSessionRepository.save(IrisChatSessionFactory.createTextExerciseChatSessionForUser(textExercise, student));
+        saveMessage(second, "Other exercise");
+        irisSessionRepository.switchContextAndAppendMarker(second.getId(), IrisChatMode.PROGRAMMING_EXERCISE_CHAT, programmingExercise.getId(), course.getId(),
+                programmingExercise.getTitle());
+        saveMessage(second, "Second study question");
+        var summary = new IrisMessage();
+        summary.addContent(new IrisTextMessageContent("Internal summary"));
+        irisMessageService.saveMessage(summary, second, IrisMessageSender.SUMMARY);
+        var answer = new IrisMessage();
+        answer.addContent(new IrisTextMessageContent("Study answer"), IrisJsonMessageContent.of(
+                new IrisSolutionRequestDTO(IrisSolutionRequestDTO.TYPE, IrisChatMode.PROGRAMMING_EXERCISE_CHAT, programmingExercise.getId(), IrisSolutionRequestStatus.FAILED)));
+        var saved = irisMessageService.saveMessage(answer, second, IrisMessageSender.LLM);
+        var until = irisMessageRepository.findByIdElseThrow(saved.getId()).getSentAt().toInstant();
+        var later = saveMessage(second, "After cutoff");
+        later.setSentAt(ZonedDateTime.now().plusMinutes(1));
+        irisMessageRepository.save(later);
+        irisSessionRepository.switchContextAndAppendMarker(second.getId(), IrisChatMode.LECTURE_CHAT, lecture.getId(), course.getId(), lecture.getTitle());
+
+        userUtilService.changeUser(TEST_PREFIX + "instructor1");
+        var files = unzip(request.postWithoutResponseBody(studyUrl(programmingExercise.getId()) + "/export?until=" + until, null, HttpStatus.OK, null).getContentAsByteArray());
+        assertThat(files.get("classifications.csv").lines()).containsExactly("participant,session_id,answer_id,status", "1," + second.getId() + "," + saved.getId() + ",FAILED");
+        var chats = files.get("chats.json");
+        assertThat(chats).contains("First study question", "Second study question", "Study answer").doesNotContain("Private course chat", "Other exercise", "Internal summary",
+                "CTXSWAP", "solution-request", "After cutoff");
+    }
+
+    private IrisMessage saveMessage(IrisChatSession session, String text) {
         var message = new IrisMessage();
         message.addContent(new IrisTextMessageContent(text));
-        irisMessageService.saveMessage(message, session, IrisMessageSender.USER);
+        return irisMessageService.saveMessage(message, session, IrisMessageSender.USER);
     }
 
     private static Map<String, String> unzip(byte[] zip) throws IOException {

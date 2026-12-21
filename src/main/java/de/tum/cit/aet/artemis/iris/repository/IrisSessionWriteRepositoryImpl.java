@@ -121,7 +121,7 @@ public class IrisSessionWriteRepositoryImpl implements IrisSessionWriteRepositor
     }
 
     @Override
-    public @Nullable ContextSwitchResult switchContextAndAppendMarker(long sessionId, IrisChatMode newMode, long newEntityId, long expectedCourseId, String entityName) {
+    public @Nullable IrisMessage switchContextAndAppendMarker(long sessionId, IrisChatMode newMode, long newEntityId, long expectedCourseId, String entityName) {
         var sessions = irisSessionRepository.getObject();
         // Marker append and context update under one session write lock. If the append were the only holder it would
         // release the lock on its own commit, and the context update would then run against a session a concurrent
@@ -140,10 +140,7 @@ public class IrisSessionWriteRepositoryImpl implements IrisSessionWriteRepositor
             throw new ConflictException("New context must belong to the same course as the session", "Iris", "irisCourseMismatch");
         }
 
-        var latestOffer = IrisSolutionOfferDTO.latestIn(sessions.findByIdWithMessagesAndContents(sessionId).getMessages()).orElse(null);
-        var closedOffer = recordOfferResponse(latestOffer, context.chatMode(), context.entityId(),
-                new IrisSolutionOfferResponseDTO(IrisSolutionResponseVia.CONTEXT_SWITCH, IrisSolutionOutcome.CLOSED, ZonedDateTime.now(), null, null));
-        var marker = IrisContextSwitchMarker.forSwitch(context.chatMode(), newMode, newEntityId, entityName);
+        var marker = IrisContextSwitchMarker.forSwitch(context.chatMode(), context.entityId(), newMode, newEntityId, entityName);
         IrisMessage markerMessage = new IrisMessage();
         markerMessage.addContent(IrisJsonMessageContent.of(marker));
         IrisMessage saved = appendInCurrentTransaction(sessionId, markerMessage, IrisMessageSender.CTXSWAP);
@@ -152,7 +149,7 @@ public class IrisSessionWriteRepositoryImpl implements IrisSessionWriteRepositor
         if (updated != 1) {
             throw new IllegalStateException("Context switch did not update session " + sessionId + ", " + updated + " rows changed");
         }
-        return new ContextSwitchResult(saved, closedOffer);
+        return saved;
     }
 
     @Override

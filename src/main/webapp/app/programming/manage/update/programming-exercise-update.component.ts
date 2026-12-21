@@ -984,6 +984,7 @@ export class ProgrammingExerciseUpdateComponent implements AfterViewInit, OnDest
             });
         }
         const externalImport = this.externalImport();
+        this.programmingExercise.startSolutionStudy = this.irisSolutionStudySetting()?.startStudy() || undefined;
         if (this.isImportFromFile) {
             this.subscribeToSaveResponse(this.programmingExerciseService.importFromFile(this.programmingExercise, this.courseId()));
         } else if (externalImport) {
@@ -1095,7 +1096,6 @@ export class ProgrammingExerciseUpdateComponent implements AfterViewInit, OnDest
 
     private onSaveSuccess(exercise: ProgrammingExercise) {
         this.isSaving.set(false);
-        this.irisSolutionStudySetting()?.addIfChecked(exercise.id!);
 
         if (this.goBackAfterSaving) {
             this.navigationUtilService.navigateBack();

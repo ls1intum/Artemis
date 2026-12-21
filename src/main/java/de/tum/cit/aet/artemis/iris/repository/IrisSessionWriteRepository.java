@@ -84,14 +84,12 @@ public interface IrisSessionWriteRepository {
      * @param newEntityId      the entity the new mode points at
      * @param expectedCourseId the course the caller resolved and authorized the new context against
      * @param entityName       the display name of the new entity, for the marker
-     * @return the persisted marker and any offer closed by the switch, or {@code null} if there is no transition
+     * @return the persisted marker message, or {@code null} when the session already carries the target context under
+     *         the lock and there is no transition left to record
      */
     @Transactional // ok: the marker append and the context update must not be separable
     @Nullable
-    ContextSwitchResult switchContextAndAppendMarker(long sessionId, IrisChatMode newMode, long newEntityId, long expectedCourseId, String entityName);
-
-    record ContextSwitchResult(IrisMessage marker, @Nullable IrisMessage closedOffer) {
-    }
+    IrisMessage switchContextAndAppendMarker(long sessionId, IrisChatMode newMode, long newEntityId, long expectedCourseId, String entityName);
 
     /**
      * Updates a response only if it still matches the one this operation observed.

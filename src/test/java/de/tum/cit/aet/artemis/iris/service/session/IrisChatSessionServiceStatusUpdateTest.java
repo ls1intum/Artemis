@@ -49,9 +49,11 @@ import de.tum.cit.aet.artemis.iris.domain.message.IrisJsonMessageContent;
 import de.tum.cit.aet.artemis.iris.domain.message.IrisMessage;
 import de.tum.cit.aet.artemis.iris.domain.message.IrisMessageSender;
 import de.tum.cit.aet.artemis.iris.domain.message.IrisSolutionChoice;
+import de.tum.cit.aet.artemis.iris.domain.message.IrisSolutionRequestStatus;
 import de.tum.cit.aet.artemis.iris.domain.session.IrisChatMode;
 import de.tum.cit.aet.artemis.iris.domain.session.IrisChatSession;
 import de.tum.cit.aet.artemis.iris.dto.IrisMessageResponseDTO;
+import de.tum.cit.aet.artemis.iris.dto.IrisSolutionRequestDTO;
 import de.tum.cit.aet.artemis.iris.repository.IrisChatSessionRepository;
 import de.tum.cit.aet.artemis.iris.repository.IrisMessageRepository;
 import de.tum.cit.aet.artemis.iris.repository.IrisSessionRepository;
@@ -417,8 +419,8 @@ class IrisChatSessionServiceStatusUpdateTest {
             return message;
         });
         var statusUpdate = new PyrisChatStatusUpdateDTO("Here is the solution.", PyrisRunState.RUNNING, null, null, null, null, null, null, null, null, true, null, null, null,
-                null, de.tum.cit.aet.artemis.iris.domain.message.IrisSolutionOutcome.SHOW_SOLUTION, new de.tum.cit.aet.artemis.iris.dto.IrisSolutionRequestDTO(
-                        de.tum.cit.aet.artemis.iris.dto.IrisSolutionRequestDTO.TYPE, IrisChatMode.PROGRAMMING_EXERCISE_CHAT, 3L));
+                null, de.tum.cit.aet.artemis.iris.domain.message.IrisSolutionOutcome.SHOW_SOLUTION,
+                new IrisSolutionRequestDTO(IrisSolutionRequestDTO.TYPE, IrisChatMode.PROGRAMMING_EXERCISE_CHAT, 3L, IrisSolutionRequestStatus.DETECTED));
 
         irisChatSessionService.handleStatusUpdate(job, statusUpdate);
 
@@ -429,10 +431,21 @@ class IrisChatSessionServiceStatusUpdateTest {
         verify(irisSessionRepository).updateSolutionOfferResponse(2L, 10L, storedResponse,
                 storedResponse.answeredBy(de.tum.cit.aet.artemis.iris.domain.message.IrisSolutionOutcome.SHOW_SOLUTION, 12L));
         assertThat(markers).anyMatch(marker -> marker.contains("\"type\":\"solution-request\"") && marker.contains("\"chatMode\":\"PROGRAMMING_EXERCISE_CHAT\"")
-                && marker.contains("\"entityId\":3") && !marker.contains("group"));
+                && marker.contains("\"entityId\":3") && marker.contains("\"status\":\"DETECTED\"") && !marker.contains("group"));
     }
 
     /** A failed run is invalidated before its clicked offer reopens, so a late result of that run cannot answer the offer a retry claims. */
+    @Test
+    void failedOrdinaryChatDoesNotReloadTheHistory() {
+        var session = new IrisChatSession();
+        session.setId(2L);
+        session.setUserId(5L);
+        when(irisSessionRepository.findById(2L)).thenReturn(Optional.of(session));
+        var job = new ChatJob("run-1", 1L, 2L, 3L, null, 10L, null);
+        irisChatSessionService.handleStatusUpdate(job, new PyrisChatStatusUpdateDTO(null, PyrisRunState.FAILED, null, null, null, null));
+        verify(irisSessionRepository, never()).findByIdWithMessagesAndContents(2L);
+    }
+
     @Test
     void failedRunIsInvalidatedBeforeItsOfferReopens() {
         var session = new IrisChatSession();
@@ -453,7 +466,8 @@ class IrisChatSessionServiceStatusUpdateTest {
         current.setId(2L);
         current.setMessages(new ArrayList<>(List.of(offer)));
         when(irisSessionRepository.findByIdWithMessagesAndContents(2L)).thenReturn(current);
-        var statusUpdate = new PyrisChatStatusUpdateDTO(null, PyrisRunState.FAILED, null, null, null, null, null, null, null, null, null);
+        var statusUpdate = new PyrisChatStatusUpdateDTO(null, PyrisRunState.FAILED, null, null, null, null, null, null, null, null, null, null, null, null, null,
+                de.tum.cit.aet.artemis.iris.domain.message.IrisSolutionOutcome.UNCLASSIFIED, null);
 
         irisChatSessionService.handleStatusUpdate(job, statusUpdate);
 
@@ -642,8 +656,7 @@ class IrisChatSessionServiceStatusUpdateTest {
     private IrisMessage stubMarker() {
         var marker = new IrisMessage();
         marker.setId(300L);
-        when(irisSessionRepository.switchContextAndAppendMarker(2L, IrisChatMode.PROGRAMMING_EXERCISE_CHAT, 11L, 1L, "Sorting"))
-                .thenReturn(new de.tum.cit.aet.artemis.iris.repository.IrisSessionWriteRepository.ContextSwitchResult(marker, null));
+        when(irisSessionRepository.switchContextAndAppendMarker(2L, IrisChatMode.PROGRAMMING_EXERCISE_CHAT, 11L, 1L, "Sorting")).thenReturn(marker);
         return marker;
     }
 

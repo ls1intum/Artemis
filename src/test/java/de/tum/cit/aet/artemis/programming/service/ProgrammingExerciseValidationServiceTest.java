@@ -26,13 +26,17 @@ import org.springframework.mock.env.MockEnvironment;
 
 import de.tum.cit.aet.artemis.buildagent.dto.DockerFlagsDTO;
 import de.tum.cit.aet.artemis.core.exception.BadRequestAlertException;
+import de.tum.cit.aet.artemis.core.service.ModuleFeatureService;
 import de.tum.cit.aet.artemis.core.service.ProfileService;
+import de.tum.cit.aet.artemis.course.domain.Course;
 import de.tum.cit.aet.artemis.exam.domain.ExerciseGroup;
+import de.tum.cit.aet.artemis.exercise.domain.ExerciseMode;
 import de.tum.cit.aet.artemis.programming.domain.BuildTimeWindow;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExerciseBuildConfig;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingLanguage;
 import de.tum.cit.aet.artemis.programming.domain.ProjectType;
+import de.tum.cit.aet.artemis.programming.domain.SolutionStudyStatus;
 import de.tum.cit.aet.artemis.programming.repository.ProgrammingExerciseBuildConfigRepository;
 import de.tum.cit.aet.artemis.programming.test_repository.ProgrammingExerciseTestCaseTestRepository;
 import de.tum.cit.aet.artemis.programming.test_repository.ProgrammingExerciseTestRepository;
@@ -74,13 +78,29 @@ class ProgrammingExerciseValidationServiceTest {
     @Mock
     private ProgrammingExerciseBuildConfigRepository programmingExerciseBuildConfigRepository;
 
+    @Mock
+    private ModuleFeatureService moduleFeatureService;
+
     private ProgrammingExerciseValidationService validationService;
 
     @BeforeEach
     void setUp() {
         validationService = new ProgrammingExerciseValidationService(programmingExerciseBuildConfigRepository, auxiliaryRepositoryService, programmingExerciseRepository,
                 submissionPolicyService, Optional.of(programmingLanguageFeatureService), Optional.empty(), programmingExerciseBuildConfigService, Optional.empty(),
-                programmingExerciseTestCaseRepository, profileService, new MockEnvironment());
+                programmingExerciseTestCaseRepository, profileService, new MockEnvironment(), moduleFeatureService);
+    }
+
+    @Test
+    void solutionStudyRequiresAnIndividualCourseExerciseAndIris() {
+        var exercise = new ProgrammingExercise();
+        exercise.setCourse(new Course());
+        assertThatExceptionOfType(BadRequestAlertException.class).isThrownBy(() -> validationService.enableSolutionStudy(exercise));
+        when(moduleFeatureService.isIrisEnabled()).thenReturn(true);
+        exercise.setMode(ExerciseMode.TEAM);
+        assertThatExceptionOfType(BadRequestAlertException.class).isThrownBy(() -> validationService.enableSolutionStudy(exercise));
+        exercise.setMode(ExerciseMode.INDIVIDUAL);
+        validationService.enableSolutionStudy(exercise);
+        assertThat(exercise.getSolutionStudyStatus()).isEqualTo(SolutionStudyStatus.ACTIVE);
     }
 
     /**
@@ -89,7 +109,7 @@ class ProgrammingExerciseValidationServiceTest {
     private ProgrammingExerciseValidationService serviceWithAllowedRegistries(MockEnvironment environment) {
         return new ProgrammingExerciseValidationService(programmingExerciseBuildConfigRepository, auxiliaryRepositoryService, programmingExerciseRepository,
                 submissionPolicyService, Optional.of(programmingLanguageFeatureService), Optional.empty(), programmingExerciseBuildConfigService, Optional.empty(),
-                programmingExerciseTestCaseRepository, profileService, environment);
+                programmingExerciseTestCaseRepository, profileService, environment, moduleFeatureService);
     }
 
     private ProgrammingExerciseValidationService serviceWithAllowedRegistries(String... registries) {

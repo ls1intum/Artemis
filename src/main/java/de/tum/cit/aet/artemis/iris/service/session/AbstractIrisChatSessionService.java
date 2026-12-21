@@ -219,7 +219,8 @@ public abstract class AbstractIrisChatSessionService<S extends IrisSession> impl
             });
         }
         else {
-            if (statusUpdate.runState() == PyrisRunState.FAILED && job.assistantMessageId() == null && job.userMessageId() != null && session instanceof IrisChatSession) {
+            if (statusUpdate.runState() == PyrisRunState.FAILED && statusUpdate.solutionOutcome() != null && job.assistantMessageId() == null && job.userMessageId() != null
+                    && session instanceof IrisChatSession) {
                 pyrisJobService.runWithJobLock(job.jobId(), () -> {
                     if (pyrisJobService.getJob(job.jobId()) instanceof TrackedSessionBasedPyrisJob tracked && tracked.assistantMessageId() == null) {
                         // Invalidated before the offer reopens, so a result of the failed run that arrives before the terminal cleanup can no longer answer it.
@@ -304,7 +305,9 @@ public abstract class AbstractIrisChatSessionService<S extends IrisSession> impl
             if (savedMessage == null) {
                 return recordTokenUsage(session, trackedJob, statusUpdate, null);
             }
-            updateSolutionOffer(session, session.getMessages(), trackedJob, statusUpdate.solutionOutcome(), savedMessage.getId());
+            if (statusUpdate.solutionOutcome() != null) {
+                updateSolutionOffer(session, session.getMessages(), trackedJob, statusUpdate.solutionOutcome(), savedMessage.getId());
+            }
             var updatedJob = trackedJob.withAssistantMessageId(savedMessage.getId());
             pyrisJobService.updateJob(updatedJob);
             irisChatWebsocketService.sendMessage(session, savedMessage, PyrisRunState.RUNNING, statusUpdate.error(), sessionTitle, citationInfo, job.jobId(),
@@ -317,14 +320,14 @@ public abstract class AbstractIrisChatSessionService<S extends IrisSession> impl
         });
     }
 
-    private void updateSolutionOffer(S session, List<IrisMessage> messages, TrackedSessionBasedPyrisJob job, @Nullable IrisSolutionOutcome outcome, @Nullable Long answerId) {
+    private void updateSolutionOffer(S session, List<IrisMessage> messages, TrackedSessionBasedPyrisJob job, IrisSolutionOutcome outcome, @Nullable Long answerId) {
         if (job.userMessageId() == null || !(session instanceof IrisChatSession)) {
             return;
         }
         IrisSolutionWorkflow.offerAwaitingAnswer(messages, job.userMessageId()).ifPresent(message -> {
             var offer = IrisSolutionOfferDTO.in(message).orElseThrow();
             var response = offer.response();
-            var updated = answerId != null ? response.answeredBy(outcome != null ? outcome : IrisSolutionOutcome.UNCLASSIFIED, answerId) : response.afterFailedRun();
+            var updated = answerId != null ? response.answeredBy(outcome, answerId) : response.afterFailedRun();
             var changed = irisSessionRepository.updateSolutionOfferResponse(session.getId(), message.getId(), response, updated);
             if (changed != null) {
                 irisChatWebsocketService.sendMessage(session, changed, null, null);

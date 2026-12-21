@@ -34,12 +34,13 @@ import de.tum.cit.aet.artemis.iris.domain.settings.IrisPipelineVariant;
 import de.tum.cit.aet.artemis.iris.domain.settings.IrisRateLimitConfiguration;
 import de.tum.cit.aet.artemis.iris.domain.solutionstudy.IrisSolutionGroup;
 import de.tum.cit.aet.artemis.iris.domain.solutionstudy.IrisSolutionStudyParticipant;
-import de.tum.cit.aet.artemis.iris.repository.IrisSolutionStudyExerciseRepository;
 import de.tum.cit.aet.artemis.iris.repository.IrisSolutionStudyParticipantRepository;
 import de.tum.cit.aet.artemis.iris.service.pyris.PyrisCallbackTokenService;
 import de.tum.cit.aet.artemis.iris.service.pyris.PyrisJobService;
 import de.tum.cit.aet.artemis.iris.service.settings.IrisSettingsService;
 import de.tum.cit.aet.artemis.iris.service.solutionstudy.IrisSolutionStudyService;
+import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
+import de.tum.cit.aet.artemis.programming.domain.SolutionStudyStatus;
 import de.tum.cit.aet.artemis.programming.test_repository.ProgrammingExerciseTestRepository;
 import de.tum.cit.aet.artemis.programming.util.ProgrammingExerciseUtilService;
 import de.tum.cit.aet.artemis.shared.base.AbstractSpringIntegrationLocalCILocalVCTest;
@@ -70,9 +71,6 @@ public abstract class AbstractIrisIntegrationTest extends AbstractSpringIntegrat
 
     @Autowired
     protected IrisSolutionStudyService irisSolutionStudyService;
-
-    @Autowired
-    private IrisSolutionStudyExerciseRepository irisSolutionStudyExerciseRepository;
 
     @Autowired
     private IrisSolutionStudyParticipantRepository irisSolutionStudyParticipantRepository;
@@ -181,8 +179,9 @@ public abstract class AbstractIrisIntegrationTest extends AbstractSpringIntegrat
      *
      * @param exercise the exercise to add to the study
      */
-    protected void addToSolutionStudy(Exercise exercise) {
-        irisSolutionStudyService.addExercise(exercise.getId());
+    protected void addToSolutionStudy(ProgrammingExercise exercise) {
+        exercise.setSolutionStudyStatus(SolutionStudyStatus.ACTIVE);
+        programmingExerciseRepository.save(exercise);
     }
 
     /**
@@ -193,8 +192,7 @@ public abstract class AbstractIrisIntegrationTest extends AbstractSpringIntegrat
      * @param group    the group
      */
     protected void putInSolutionStudyGroup(Exercise exercise, User user, IrisSolutionGroup group) {
-        var study = irisSolutionStudyExerciseRepository.findByExerciseId(exercise.getId()).orElseThrow();
-        irisSolutionStudyParticipantRepository.save(new IrisSolutionStudyParticipant(study.getId(), user.getId(), group, Instant.now()));
+        irisSolutionStudyParticipantRepository.save(new IrisSolutionStudyParticipant(exercise.getId(), user.getId(), group, Instant.now()));
     }
 
     /**

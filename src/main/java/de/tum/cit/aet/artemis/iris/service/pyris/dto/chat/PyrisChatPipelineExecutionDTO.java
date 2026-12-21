@@ -28,7 +28,7 @@ import de.tum.cit.aet.artemis.iris.service.pyris.dto.data.PyrisUserDTO;
  * @param explainsSolution           whether the latest message follows the request to summarize the solution in the student's own words
  * @param solutionGroup              the group of the study in a study exercise, or null outside the study, where the workflow does not run: OFFER lets the student choose the
  *                                       solution, CONTROL refuses with the same reasoning
- * @param deliveredSolutionMessageId the answer that delivered the solution, for the run after a push that checks whether the push applied it
+ * @param deliveredSolutionMessageId the answer that delivered the solution, for discussion and the push check until the reflection offer
  */
 @JsonInclude(JsonInclude.Include.NON_EMPTY)
 public record PyrisChatPipelineExecutionDTO(IrisChatMode chatMode, List<PyrisMessageDTO> chatHistory, PyrisPipelineExecutionSettingsDTO settings, @Nullable String sessionTitle,

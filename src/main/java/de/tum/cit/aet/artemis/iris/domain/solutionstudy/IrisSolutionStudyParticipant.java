@@ -19,9 +19,9 @@ import de.tum.cit.aet.artemis.core.domain.Parent;
 @Table(name = "iris_solution_study_participant")
 public class IrisSolutionStudyParticipant extends DomainObject {
 
-    @Column(name = "study_exercise_id", nullable = false)
+    @Column(name = "exercise_id", nullable = false)
     @Parent
-    private long studyExerciseId;
+    private long exerciseId;
 
     @Column(name = "user_id", nullable = false)
     private long userId;
@@ -36,15 +36,11 @@ public class IrisSolutionStudyParticipant extends DomainObject {
     public IrisSolutionStudyParticipant() {
     }
 
-    public IrisSolutionStudyParticipant(long studyExerciseId, long userId, IrisSolutionGroup group, Instant assignedAt) {
-        this.studyExerciseId = studyExerciseId;
+    public IrisSolutionStudyParticipant(long exerciseId, long userId, IrisSolutionGroup group, Instant assignedAt) {
+        this.exerciseId = exerciseId;
         this.userId = userId;
         this.group = group;
         this.assignedAt = assignedAt;
-    }
-
-    public long getStudyExerciseId() {
-        return studyExerciseId;
     }
 
     public long getUserId() {

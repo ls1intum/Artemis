@@ -1,5 +1,7 @@
 package de.tum.cit.aet.artemis.iris.web.internal;
 
+import java.util.Map;
+
 import jakarta.servlet.http.HttpServletRequest;
 
 import org.springframework.context.annotation.Conditional;
@@ -39,6 +41,7 @@ import de.tum.cit.aet.artemis.iris.service.pyris.job.LectureIngestionWebhookJob;
 import de.tum.cit.aet.artemis.iris.service.pyris.job.PyrisJob;
 import de.tum.cit.aet.artemis.iris.service.pyris.job.StruggleInterventionJob;
 import de.tum.cit.aet.artemis.iris.service.pyris.job.TutorSuggestionJob;
+import de.tum.cit.aet.artemis.iris.service.session.IrisChatPipelineExecutionService;
 
 /**
  * REST controller for providing Pyris access to Artemis internal data and status updates.
@@ -58,7 +61,11 @@ public class PyrisInternalStatusUpdateResource {
 
     private final IrisCommandService irisCommandService;
 
-    public PyrisInternalStatusUpdateResource(PyrisJobService pyrisJobService, PyrisStatusUpdateService pyrisStatusUpdateService, IrisCommandService irisCommandService) {
+    private final IrisChatPipelineExecutionService chatPipeline;
+
+    public PyrisInternalStatusUpdateResource(PyrisJobService pyrisJobService, PyrisStatusUpdateService pyrisStatusUpdateService, IrisCommandService irisCommandService,
+            IrisChatPipelineExecutionService chatPipeline) {
+        this.chatPipeline = chatPipeline;
         this.pyrisJobService = pyrisJobService;
         this.pyrisStatusUpdateService = pyrisStatusUpdateService;
         this.irisCommandService = irisCommandService;
@@ -84,6 +91,14 @@ public class PyrisInternalStatusUpdateResource {
         pyrisStatusUpdateService.handleStatusUpdate(job, statusUpdateDTO);
 
         return ResponseEntity.ok().build();
+    }
+
+    /** Pyris calls this only after classifying a typed reply as SHOW_SOLUTION. The authenticated run identifies the exercise and reply. */
+    @PostMapping("pipelines/chat/runs/{runId}/show-solution")
+    @Internal
+    public ResponseEntity<Map<String, String>> showSolution(@PathVariable String runId, HttpServletRequest request) {
+        var job = pyrisJobService.getAndAuthenticateJobFromHeaderElseThrow(request, runId, ChatJob.class);
+        return ResponseEntity.ok(chatPipeline.referenceForTypedAcceptance(job));
     }
 
     /**

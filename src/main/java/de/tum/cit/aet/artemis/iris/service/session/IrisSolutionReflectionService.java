@@ -28,6 +28,7 @@ import de.tum.cit.aet.artemis.iris.service.settings.IrisSettingsService;
 import de.tum.cit.aet.artemis.iris.service.solutionstudy.IrisSolutionStudyService;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExerciseStudentParticipation;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingSubmission;
+import de.tum.cit.aet.artemis.programming.domain.SolutionStudyStatus;
 
 /**
  * Starts the reflection after a delivered solution: when a new automatic result arrives while a reflection is pending, Iris checks whether the
@@ -89,12 +90,15 @@ public class IrisSolutionReflectionService {
                 || submission.isBuildFailed()) {
             return;
         }
-        if (!(submission.getParticipation() instanceof ProgrammingExerciseStudentParticipation participation) || participation.getStudent().isEmpty()) {
+        if (!(submission.getParticipation() instanceof ProgrammingExerciseStudentParticipation participation)) {
             return;
         }
         var exercise = participation.getProgrammingExercise();
-        var user = participation.getStudent().get();
-        if (exercise == null || exercise.isExamExercise() || !userAiPreferenceService.hasOptedIntoLlmUsage(user.getId())) {
+        if (exercise == null || exercise.getSolutionStudyStatus() != SolutionStudyStatus.ACTIVE) {
+            return;
+        }
+        var user = participation.getStudent().orElse(null);
+        if (user == null || !userAiPreferenceService.hasOptedIntoLlmUsage(user.getId())) {
             return;
         }
         var settings = irisSettingsService.getSettingsForCourse(exercise.getCourseViaExerciseGroupOrCourseMemberElseThrow());

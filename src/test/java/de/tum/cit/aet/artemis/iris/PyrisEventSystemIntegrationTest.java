@@ -278,6 +278,7 @@ class PyrisEventSystemIntegrationTest extends AbstractIrisIntegrationTest {
     @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
     void testSolutionAppliedCheckRunsAfterADeliveredSolution(boolean solutionDelivered, int newScore, boolean checked) {
         addToSolutionStudy(exercise);
+        studentParticipation.setProgrammingExercise(exercise);
         putInSolutionStudyGroup(exercise, userUtilService.getUserByLogin(TEST_PREFIX + "student1"), IrisSolutionGroup.OFFER);
         IrisChatSession irisSession = irisChatSessionUtilService.createAndSaveProgrammingExerciseChatSessionForUser(exercise,
                 userUtilService.getUserByLogin(TEST_PREFIX + "student1"));

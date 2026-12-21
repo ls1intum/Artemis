@@ -14,6 +14,7 @@ import de.tum.cit.aet.artemis.exercise.domain.Exercise;
 import de.tum.cit.aet.artemis.exercise.domain.ExerciseMode;
 import de.tum.cit.aet.artemis.exercise.domain.ExerciseType;
 import de.tum.cit.aet.artemis.exercise.domain.IncludedInOverallScore;
+import de.tum.cit.aet.artemis.programming.domain.SolutionStudyStatus;
 
 /**
  * Database projection containing the union of exercise fields needed by the course overview response and its score
@@ -24,9 +25,9 @@ import de.tum.cit.aet.artemis.exercise.domain.IncludedInOverallScore;
 public record ExerciseForCourseOverviewDTO(ExerciseType type, Long id, String title, Double maxPoints, @Nullable Double bonusPoints, @Nullable ZonedDateTime releaseDate,
         @Nullable ZonedDateTime startDate, @Nullable ZonedDateTime dueDate, @Nullable ZonedDateTime assessmentDueDate, AssessmentType assessmentType,
         @Nullable DifficultyLevel difficulty, ExerciseMode mode, IncludedInOverallScore includedInOverallScore, @Nullable Boolean presentationScoreEnabled,
-        boolean allowFeedbackRequests, @Nullable Boolean allowOnlineEditor, @Nullable Boolean allowOfflineIde, @Nullable Boolean staticCodeAnalysisEnabled,
-        @Nullable ZonedDateTime buildAndTestStudentSubmissionsAfterDueDate, @Nullable Long variantGroupId, @Nullable String variantGroupTitle,
-        @Nullable Double variantGroupMaxPoints, @Nullable ZonedDateTime variantGroupReleaseDate, @Nullable ZonedDateTime variantGroupStartDate,
+        boolean allowFeedbackRequests, @Nullable SolutionStudyStatus solutionStudyStatus, @Nullable Boolean allowOnlineEditor, @Nullable Boolean allowOfflineIde,
+        @Nullable Boolean staticCodeAnalysisEnabled, @Nullable ZonedDateTime buildAndTestStudentSubmissionsAfterDueDate, @Nullable Long variantGroupId,
+        @Nullable String variantGroupTitle, @Nullable Double variantGroupMaxPoints, @Nullable ZonedDateTime variantGroupReleaseDate, @Nullable ZonedDateTime variantGroupStartDate,
         @Nullable ZonedDateTime variantGroupDueDate, @Nullable ZonedDateTime variantGroupAssessmentDueDate, @Nullable ZonedDateTime variantGroupExampleSolutionPublicationDate) {
 
     /**
@@ -35,13 +36,13 @@ public record ExerciseForCourseOverviewDTO(ExerciseType type, Long id, String ti
     public ExerciseForCourseOverviewDTO(Class<? extends Exercise> type, Long id, String title, Double maxPoints, @Nullable Double bonusPoints, @Nullable ZonedDateTime releaseDate,
             @Nullable ZonedDateTime startDate, @Nullable ZonedDateTime dueDate, @Nullable ZonedDateTime assessmentDueDate, AssessmentType assessmentType,
             @Nullable DifficultyLevel difficulty, ExerciseMode mode, IncludedInOverallScore includedInOverallScore, @Nullable Boolean presentationScoreEnabled,
-            boolean allowFeedbackRequests, @Nullable Boolean allowOnlineEditor, @Nullable Boolean allowOfflineIde, @Nullable Boolean staticCodeAnalysisEnabled,
-            @Nullable ZonedDateTime buildAndTestStudentSubmissionsAfterDueDate, @Nullable Long variantGroupId, @Nullable String variantGroupTitle,
-            @Nullable Double variantGroupMaxPoints, @Nullable ZonedDateTime variantGroupReleaseDate, @Nullable ZonedDateTime variantGroupStartDate,
-            @Nullable ZonedDateTime variantGroupDueDate, @Nullable ZonedDateTime variantGroupAssessmentDueDate,
+            boolean allowFeedbackRequests, @Nullable SolutionStudyStatus solutionStudyStatus, @Nullable Boolean allowOnlineEditor, @Nullable Boolean allowOfflineIde,
+            @Nullable Boolean staticCodeAnalysisEnabled, @Nullable ZonedDateTime buildAndTestStudentSubmissionsAfterDueDate, @Nullable Long variantGroupId,
+            @Nullable String variantGroupTitle, @Nullable Double variantGroupMaxPoints, @Nullable ZonedDateTime variantGroupReleaseDate,
+            @Nullable ZonedDateTime variantGroupStartDate, @Nullable ZonedDateTime variantGroupDueDate, @Nullable ZonedDateTime variantGroupAssessmentDueDate,
             @Nullable ZonedDateTime variantGroupExampleSolutionPublicationDate) {
         this(ExerciseType.getExerciseTypeFromClass(type), id, title, maxPoints, bonusPoints, releaseDate, startDate, dueDate, assessmentDueDate, assessmentType, difficulty, mode,
-                includedInOverallScore, presentationScoreEnabled, allowFeedbackRequests, allowOnlineEditor, allowOfflineIde, staticCodeAnalysisEnabled,
+                includedInOverallScore, presentationScoreEnabled, allowFeedbackRequests, solutionStudyStatus, allowOnlineEditor, allowOfflineIde, staticCodeAnalysisEnabled,
                 buildAndTestStudentSubmissionsAfterDueDate, variantGroupId, variantGroupTitle, variantGroupMaxPoints, variantGroupReleaseDate, variantGroupStartDate,
                 variantGroupDueDate, variantGroupAssessmentDueDate, variantGroupExampleSolutionPublicationDate);
     }
@@ -58,7 +59,8 @@ public record ExerciseForCourseOverviewDTO(ExerciseType type, Long id, String ti
         Boolean quizEnded = type == ExerciseType.QUIZ ? dueDate != null && calculationTime.isAfter(dueDate) : null;
         Set<QuizBatchOverviewDTO> quizBatches = quizBatchStarted ? Set.of(QuizBatchOverviewDTO.STARTED) : Set.of();
         return new ExerciseOverviewDTO(type, id, title, maxPoints, bonusPoints, releaseDate, startDate, dueDate, assessmentDueDate, assessmentType, difficulty, mode, teamMode,
-                includedInOverallScore, categories, presentationScoreEnabled, allowFeedbackRequests, allowOnlineEditor, allowOfflineIde, staticCodeAnalysisEnabled,
+                includedInOverallScore, categories, presentationScoreEnabled, allowFeedbackRequests, solutionStudyStatus, allowOnlineEditor, allowOfflineIde,
+                staticCodeAnalysisEnabled,
                 // the programming configuration stays off the overview wire (see CourseOverviewLoadProfileTest); only lecture exercise units carry it
                 null, null, null, null, null, quizEnded, quizBatches, studentAssignedTeamId, teamMode, variantGroup, studentParticipations);
     }

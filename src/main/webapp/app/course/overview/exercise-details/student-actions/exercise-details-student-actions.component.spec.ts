@@ -39,7 +39,6 @@ import { ProfileInfo } from 'app/core/layouts/profiles/profile-info.model';
 import { MODULE_FEATURE_ATHENA, MODULE_FEATURE_TEXT } from 'app/app.constants';
 import { RequestFeedbackButtonComponent } from 'app/course/overview/exercise-details/request-feedback-button/request-feedback-button.component';
 import { AssessmentType } from 'app/assessment/shared/entities/assessment-type.model';
-import { IrisSolutionStudyService } from 'app/iris/manage/solution-study/iris-solution-study.service';
 
 describe('ExerciseDetailsStudentActionsComponent', () => {
     let comp: ExerciseDetailsStudentActionsComponent;
@@ -574,14 +573,19 @@ describe('ExerciseDetailsStudentActionsComponent', () => {
         { inStudy: false, isAtLeastTutor: false, disabled: false },
         { inStudy: true, isAtLeastTutor: true, disabled: false },
     ])('disables the start of an Iris solution study exercise for a student only: %o', async ({ inStudy, isAtLeastTutor, disabled }) => {
-        const isStudyExercise = vi.spyOn(TestBed.inject(IrisSolutionStudyService), 'isStudyExercise').mockReturnValue(of(inStudy));
         fixture.componentRef.setInput('courseId', 1);
-        fixture.componentRef.setInput('exercise', { id: 7, type: ExerciseType.TEXT, course: { id: 1 }, isAtLeastTutor } as TextExercise);
+        fixture.componentRef.setInput('exercise', {
+            id: 7,
+            type: ExerciseType.PROGRAMMING,
+            course: { id: 1 },
+            isAtLeastTutor,
+            solutionStudyStatus: inStudy ? 'ACTIVE' : undefined,
+            allowOnlineEditor: true,
+        } as ProgrammingExercise);
         TestBed.tick();
         fixture.changeDetectorRef.detectChanges();
         await fixture.whenStable();
 
-        expect(isStudyExercise).toHaveBeenCalledTimes(isAtLeastTutor ? 0 : 1);
         expect(comp.startedByTutor()).toBe(disabled);
         expect(debugElement.query(By.css('button.start-exercise')).componentInstance.forceDisabled()).toBe(disabled);
     });

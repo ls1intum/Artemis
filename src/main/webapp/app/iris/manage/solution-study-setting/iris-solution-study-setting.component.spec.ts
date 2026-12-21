@@ -18,15 +18,11 @@ vi.mock('app/foundation/util/download.util', () => ({ downloadFile: vi.fn() }));
 describe('IrisSolutionStudySettingComponent', () => {
     let fixture: ComponentFixture<IrisSolutionStudySettingComponent>;
     const study = {
-        isStudyExercise: vi.fn(),
-        addExercise: vi.fn(),
         export: vi.fn(),
         end: vi.fn(),
     };
 
-    function render(exerciseId: number | undefined, studyExerciseIds: number[] = [7], isInstructor = true) {
-        study.isStudyExercise.mockImplementation((id: number) => of(studyExerciseIds.includes(id)));
-        study.addExercise.mockReturnValue(of(undefined));
+    function render(exerciseId: number | undefined, isInstructor = true) {
         study.export.mockReturnValue(of(new Blob(['zip'])));
         study.end.mockReturnValue(of(undefined));
         TestBed.configureTestingModule({
@@ -41,6 +37,7 @@ describe('IrisSolutionStudySettingComponent', () => {
         });
         fixture = TestBed.createComponent(IrisSolutionStudySettingComponent);
         fixture.componentRef.setInput('exerciseId', exerciseId);
+        fixture.componentRef.setInput('inStudy', exerciseId === 7);
         fixture.componentRef.setInput('courseId', 1);
         fixture.detectChanges();
     }
@@ -50,25 +47,21 @@ describe('IrisSolutionStudySettingComponent', () => {
     beforeEach(() => vi.clearAllMocks());
 
     it('renders nothing for a user below instructor', () => {
-        render(undefined, [7], false);
+        render(undefined, false);
         expect(element('iris-solution-study-setting')).toBeNull();
     });
 
     it('adds a new exercise to the study only when the box is checked', () => {
         render(undefined);
-        fixture.componentInstance.addIfChecked(5);
-        expect(study.addExercise).not.toHaveBeenCalled();
+        expect(fixture.componentInstance.startStudy()).toBe(false);
         fixture.componentInstance['included'].set(true);
-        fixture.componentInstance.addIfChecked(5);
-        expect(study.addExercise).toHaveBeenCalledExactlyOnceWith(5);
+        expect(fixture.componentInstance.startStudy()).toBe(true);
     });
 
     it('only shows the choice for a saved exercise', () => {
         render(7);
         expect(element('iris-solution-study-setting').querySelector('input').disabled).toBe(true);
         expect(fixture.componentInstance['included']()).toBe(true);
-        fixture.componentInstance.addIfChecked(7);
-        expect(study.addExercise).not.toHaveBeenCalled();
     });
 
     it('blocks a team exercise and drops a box checked before the switch to team', () => {
@@ -78,8 +71,6 @@ describe('IrisSolutionStudySettingComponent', () => {
         fixture.detectChanges();
         expect(element('iris-solution-study-setting').querySelector('input').disabled).toBe(true);
         expect(element('iris-solution-study-team-hint')).not.toBeNull();
-        fixture.componentInstance.addIfChecked(5);
-        expect(study.addExercise).not.toHaveBeenCalled();
     });
 
     it('reads the course id of an import route, which arrives as text', () => {
@@ -93,7 +84,13 @@ describe('IrisSolutionStudySettingComponent', () => {
         render(7);
         expect(element('iris-solution-study-end').disabled).toBe(true);
 
+        expect(element('iris-solution-study-export').disabled).toBe(true);
+        const input = element('iris-solution-study-until');
+        input.value = '2026-12-21T15:00:30';
+        input.dispatchEvent(new Event('input'));
+        fixture.detectChanges();
         element('iris-solution-study-export').click();
+        expect(study.export).toHaveBeenCalledWith(7, new Date('2026-12-21T15:00:30').toISOString());
         fixture.detectChanges();
         expect(downloadFile).toHaveBeenCalledWith(expect.any(Blob), 'iris-solution-study-7.zip');
         expect(element('iris-solution-study-end').disabled).toBe(false);

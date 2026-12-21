@@ -11,7 +11,6 @@ import { ParticipationService } from 'app/exercise/participation/participation.s
 import dayjs from 'dayjs/esm';
 import { QuizExercise } from 'app/quiz/shared/entities/quiz-exercise.model';
 import { MODULE_FEATURE_ATHENA } from 'app/app.constants';
-import { IrisSolutionStudyService } from 'app/iris/manage/solution-study/iris-solution-study.service';
 import { AssessmentType } from 'app/assessment/shared/entities/assessment-type.model';
 import { CourseExerciseService } from 'app/exercise/course-exercises/course-exercise.service';
 import { ProfileService } from 'app/core/layouts/profiles/shared/profile.service';
@@ -19,7 +18,6 @@ import { ArtemisQuizService } from 'app/quiz/shared/service/quiz.service';
 import { HttpErrorResponse } from '@angular/common/http';
 import { getAllResultsOfAllSubmissions } from 'app/exercise/shared/entities/submission/submission.model';
 import { Subscription } from 'rxjs';
-import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 
 /** Shared participation state and student exercise actions used by both exercise action surfaces. */
 @Directive()
@@ -29,7 +27,6 @@ export abstract class StudentExerciseActionsDirective {
     protected participationService = inject(ParticipationService);
     protected readonly profileService = inject(ProfileService);
     private destroyRef = inject(DestroyRef);
-    private readonly irisSolutionStudyService = inject(IrisSolutionStudyService);
 
     private participationAction?: { exerciseId: number; subscription: Subscription };
 
@@ -51,7 +48,6 @@ export abstract class StudentExerciseActionsDirective {
                 this._isTeamAvailable.set(!!(exercise.teamMode && exercise.studentAssignedTeamIdComputed && exercise.studentAssignedTeamId));
                 this.resetExerciseSpecificState();
                 this.initializeExerciseSpecificState(exercise);
-                this.loadStartedByTutor(exercise);
             });
         });
     }
@@ -74,11 +70,12 @@ export abstract class StudentExerciseActionsDirective {
     protected readonly _numberOfGradedParticipationResults = signal(0);
     protected readonly _isLoading = signal(false);
     protected readonly _studentParticipations = signal<StudentParticipation[]>([]);
-    protected readonly _startedByTutor = signal(false);
 
     readonly uninitializedQuiz = this._uninitializedQuiz.asReadonly();
     /** A student cannot start an exercise of the Iris solution study, a tutor starts it for them after a questionnaire. */
-    readonly startedByTutor = this._startedByTutor.asReadonly();
+    readonly startedByTutor = computed(
+        () => !this.exercise().isAtLeastTutor && this.exercise().type === ExerciseType.PROGRAMMING && !!this.programmingExercise()?.solutionStudyStatus,
+    );
     readonly quizNotStarted = this._quizNotStarted.asReadonly();
     readonly gradedParticipation = this._gradedParticipation.asReadonly();
     readonly practiceParticipation = this._practiceParticipation.asReadonly();
@@ -238,18 +235,6 @@ export abstract class StudentExerciseActionsDirective {
                 },
             });
         this.participationAction = { exerciseId, subscription };
-    }
-
-    private loadStartedByTutor(exercise: Exercise): void {
-        this._startedByTutor.set(false);
-        if (!exercise.id || !exercise.course || exercise.isAtLeastTutor) {
-            return;
-        }
-        this.irisSolutionStudyService
-            .isStudyExercise(exercise.id)
-            .pipe(takeUntilDestroyed(this.destroyRef))
-            // A late answer for an exercise the input has left since must not set the state of the current one
-            .subscribe((inStudy) => this._startedByTutor.set(inStudy && this.exercise().id === exercise.id));
     }
 
     get isBeforeStartDateAndStudent(): boolean {

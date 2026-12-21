@@ -110,6 +110,7 @@
                 <jhi-iris-solution-study-setting
                     [hidden]="isSimpleMode()"
                     [exerciseId]="importing() ? undefined : programmingExercise.id"
+                    [inStudy]="!importing() && !!programmingExercise.solutionStudyStatus"
                     [courseId]="courseId()"
                     [exerciseMode]="programmingExercise.mode"
                 />

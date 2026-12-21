@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, DestroyRef, computed, effect, inject, input, output, signal, untracked } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, computed, inject, input, output, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
@@ -6,13 +6,12 @@ import { faPlay } from '@fortawesome/free-solid-svg-icons/faPlay';
 import { TumAetUiButtonDirective } from '@tumaet/ui-angular/button';
 import { TumAetUiInputDirective } from '@tumaet/ui-angular/input';
 import { TumAetUiPopoverComponent, TumAetUiPopoverTriggerDirective } from '@tumaet/ui-angular/popover';
-import { UserNameAndLoginDTO } from 'app/account/user/user.model';
-import { CourseExerciseService } from 'app/exercise/course-exercises/course-exercise.service';
-import { Exercise } from 'app/exercise/shared/entities/exercise/exercise.model';
+import { CourseExerciseService, StudyStudent } from 'app/exercise/course-exercises/course-exercise.service';
+import { ProgrammingExercise } from 'app/programming/shared/entities/programming-exercise.model';
+import { Exercise, ExerciseType } from 'app/exercise/shared/entities/exercise/exercise.model';
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
 import { AlertService } from 'app/foundation/service/alert.service';
-import { IrisSolutionStudyService } from 'app/iris/manage/solution-study/iris-solution-study.service';
 import { finalize } from 'rxjs';
 
 /**
@@ -49,16 +48,16 @@ import { finalize } from 'rxjs';
                         @if (students() === undefined) {
                             <small class="text-muted-color" jhiTranslate="artemisApp.iris.solutionStudyStart.loading"></small>
                         }
-                        @for (student of shownStudents(); track student.login) {
+                        @for (student of shownStudents(); track student.id) {
                             <div class="flex items-center justify-between gap-2">
-                                <span>{{ student.name }} ({{ student.login }})</span>
+                                <span>{{ student.name }}</span>
                                 <button
                                     type="button"
                                     tumAetUiButton
                                     size="small"
-                                    [attr.data-testid]="'iris-solution-study-start-' + student.login"
-                                    [disabled]="isStarting()"
-                                    (click)="start(student.login!)"
+                                    [attr.data-testid]="'iris-solution-study-start-' + student.id"
+                                    [disabled]="isStarting() || !student.name"
+                                    (click)="start(student)"
                                     jhiTranslate="artemisApp.iris.solutionStudyStart.start"
                                 ></button>
                             </div>
@@ -86,7 +85,6 @@ import { finalize } from 'rxjs';
 })
 export class IrisSolutionStudyStartComponent {
     private readonly destroyRef = inject(DestroyRef);
-    private readonly irisSolutionStudyService = inject(IrisSolutionStudyService);
     private readonly courseExerciseService = inject(CourseExerciseService);
     private readonly alertService = inject(AlertService);
 
@@ -94,31 +92,17 @@ export class IrisSolutionStudyStartComponent {
     readonly started = output<void>();
 
     protected readonly faPlay = faPlay;
-    protected readonly isStudyExercise = signal(false);
+    protected readonly isStudyExercise = computed(
+        () => this.exercise().type === ExerciseType.PROGRAMMING && (this.exercise() as ProgrammingExercise).solutionStudyStatus === 'ACTIVE',
+    );
     protected readonly isStarting = signal(false);
     protected readonly filter = signal('');
     /** Undefined while the list loads. */
-    protected readonly students = signal<UserNameAndLoginDTO[] | undefined>(undefined);
+    protected readonly students = signal<StudyStudent[] | undefined>(undefined);
     protected readonly shownStudents = computed(() => {
         const filter = this.filter().trim().toLowerCase();
-        return (this.students() ?? []).filter((student) => `${student.name ?? ''} ${student.login ?? ''}`.toLowerCase().includes(filter));
+        return (this.students() ?? []).filter((student) => (student.name ?? '').toLowerCase().includes(filter));
     });
-
-    constructor() {
-        effect(() => {
-            const exercise = this.exercise();
-            // An exam exercise has no course and is never part of the study
-            if (!exercise.id || !exercise.course) {
-                return;
-            }
-            untracked(() =>
-                this.irisSolutionStudyService
-                    .isStudyExercise(exercise.id!)
-                    .pipe(takeUntilDestroyed(this.destroyRef))
-                    .subscribe((inStudy) => this.isStudyExercise.set(inStudy)),
-            );
-        });
-    }
 
     /** Loads the students on every opening, so students who started elsewhere in the meantime disappear. */
     protected load(): void {
@@ -130,17 +114,17 @@ export class IrisSolutionStudyStartComponent {
             .subscribe((students) => this.students.set(students));
     }
 
-    protected start(login: string): void {
+    protected start(student: StudyStudent): void {
         this.isStarting.set(true);
         this.courseExerciseService
-            .startExerciseForStudent(this.exercise().id!, login)
+            .startExerciseForStudent(this.exercise().id!, student.id)
             .pipe(
                 takeUntilDestroyed(this.destroyRef),
                 finalize(() => this.isStarting.set(false)),
             )
             .subscribe(() => {
-                this.alertService.success('artemisApp.iris.solutionStudyStart.success', { login });
-                this.students.update((students) => students?.filter((student) => student.login !== login));
+                this.alertService.success('artemisApp.iris.solutionStudyStart.success', { name: student.name });
+                this.students.update((students) => students?.filter((entry) => entry.id !== student.id));
                 this.started.emit();
             });
     }

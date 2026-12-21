@@ -1,9 +1,13 @@
 package de.tum.cit.aet.artemis.iris.api;
 
+import java.time.Instant;
+import java.util.List;
+
 import org.springframework.context.annotation.Conditional;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Controller;
 
+import de.tum.cit.aet.artemis.account.dto.UserNameRefDTO;
 import de.tum.cit.aet.artemis.iris.config.IrisEnabled;
 import de.tum.cit.aet.artemis.iris.service.solutionstudy.IrisSolutionStudyService;
 
@@ -21,8 +25,8 @@ public class IrisSolutionStudyApi extends AbstractIrisApi {
         this.irisSolutionStudyService = irisSolutionStudyService;
     }
 
-    public boolean isStudyExercise(long exerciseId) {
-        return irisSolutionStudyService.isStudyExercise(exerciseId);
+    public List<UserNameRefDTO> findStudentsAwaitingStart(long courseId, long exerciseId) {
+        return irisSolutionStudyService.findStudentsAwaitingStart(courseId, exerciseId);
     }
 
     /**
@@ -31,7 +35,7 @@ public class IrisSolutionStudyApi extends AbstractIrisApi {
      * @param exerciseId the study exercise
      * @param userId     the student
      */
-    public void assignGroup(long exerciseId, long userId, String login) {
-        irisSolutionStudyService.assignGroup(exerciseId, userId, login);
+    public void assignGroup(long exerciseId, long userId, String login, Instant startedAt) {
+        irisSolutionStudyService.assignGroup(exerciseId, userId, login, startedAt);
     }
 }

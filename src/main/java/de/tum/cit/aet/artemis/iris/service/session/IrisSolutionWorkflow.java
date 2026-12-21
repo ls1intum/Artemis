@@ -7,6 +7,7 @@ import java.util.stream.Collectors;
 
 import org.jspecify.annotations.Nullable;
 
+import de.tum.cit.aet.artemis.core.exception.ConflictException;
 import de.tum.cit.aet.artemis.iris.domain.message.IrisMessage;
 import de.tum.cit.aet.artemis.iris.domain.message.IrisMessageSender;
 import de.tum.cit.aet.artemis.iris.domain.message.IrisSolutionChoice;
@@ -14,7 +15,10 @@ import de.tum.cit.aet.artemis.iris.domain.message.IrisSolutionOutcome;
 import de.tum.cit.aet.artemis.iris.domain.message.IrisSolutionResponseVia;
 import de.tum.cit.aet.artemis.iris.domain.session.IrisChatMode;
 import de.tum.cit.aet.artemis.iris.domain.session.IrisChatSession;
+import de.tum.cit.aet.artemis.iris.domain.solutionstudy.IrisSolutionGroup;
 import de.tum.cit.aet.artemis.iris.dto.IrisSolutionOfferDTO;
+import de.tum.cit.aet.artemis.iris.dto.IrisSolutionOfferResponseDTO;
+import de.tum.cit.aet.artemis.iris.repository.IrisSessionRepository;
 
 /**
  * The state of the solution workflow, read from the offers stored in a chat: like a quiz, every offer stores its own answer, so the chat needs no other state.
@@ -25,6 +29,39 @@ public final class IrisSolutionWorkflow {
     public static final String SOLUTION_APPLIED_EVENT = "solution_applied";
 
     private IrisSolutionWorkflow() {
+    }
+
+    record SolutionTurn(@Nullable IrisSolutionGroup group, @Nullable IrisSolutionOfferDTO answeredOffer, @Nullable IrisSolutionChoice choice, boolean explainsSolution,
+            @Nullable Long deliveredSolutionMessageId, @Nullable Long reservedOfferId) {
+    }
+
+    /** Resolve the run against its own history. Only a typed reply needs a reservation, since clicks are claimed when they arrive. */
+    static SolutionTurn prepareTurn(IrisChatSession chat, List<IrisMessage> history, @Nullable IrisSolutionGroup group, boolean reflection, int runMessage,
+            @Nullable IrisSolutionChoice choice, IrisSessionRepository sessions) {
+        boolean canReply = group == IrisSolutionGroup.OFFER && runMessage >= 0
+                && chat.getMessages().subList(runMessage + 1, chat.getMessages().size()).stream().noneMatch(message -> message.getSender() == IrisMessageSender.CTXSWAP);
+        if (choice != null) {
+            var clicked = canReply ? IrisSolutionOfferDTO.in(history.getLast()) : Optional.<IrisSolutionOfferDTO>empty();
+            var offer = clicked.filter(candidate -> candidate.isFor(chat.getMode(), chat.getEntityId()) && candidate.offers(choice))
+                    .orElseThrow(() -> new ConflictException("The solution offer is no longer available in this context", "Iris", "irisSolutionContextChanged"));
+            return new SolutionTurn(group, offer, choice, false, null, null);
+        }
+        if (!canReply && !(reflection && group == IrisSolutionGroup.OFFER)) {
+            return new SolutionTurn(group, null, null, false, null, null);
+        }
+        if (canReply) {
+            var reply = history.getLast();
+            var open = offerForReply(history.subList(0, history.size() - 1), chat.getMode(), chat.getEntityId(), reply.getId());
+            if (open.isPresent()) {
+                var response = new IrisSolutionOfferResponseDTO(IrisSolutionResponseVia.TEXT, null, reply.getSentAt(), reply.getId(), null);
+                var claimed = sessions.claimSolutionOffer(chat.getId(), open.get().getId(), response);
+                if (claimed != null) {
+                    return new SolutionTurn(group, IrisSolutionOfferDTO.in(claimed).orElseThrow(), null, false, null, claimed.getId());
+                }
+            }
+        }
+        var delivered = pendingSolution(chat).filter(history::contains).map(IrisMessage::getId).orElse(null);
+        return new SolutionTurn(group, null, null, canReply && explainsSolution(history, chat.getMode(), chat.getEntityId()), delivered, null);
     }
 
     /**

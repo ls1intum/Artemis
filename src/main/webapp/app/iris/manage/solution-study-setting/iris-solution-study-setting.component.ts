@@ -1,10 +1,10 @@
-import { ChangeDetectionStrategy, Component, DestroyRef, computed, effect, inject, input, numberAttribute, signal, untracked } from '@angular/core';
-import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { ChangeDetectionStrategy, Component, computed, effect, inject, input, numberAttribute, signal, untracked } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { TranslateService } from '@ngx-translate/core';
 import { TumAetUiButtonDirective } from '@tumaet/ui-angular/button';
 import { TumAetUiCheckboxComponent } from '@tumaet/ui-angular/checkbox';
 import { TumAetUiConfirmDialogComponent, TumAetUiConfirmationService } from '@tumaet/ui-angular/confirm-dialog';
+import { TumAetUiInputDirective } from '@tumaet/ui-angular/input';
 import { MODULE_FEATURE_IRIS } from 'app/app.constants';
 import { AccountService } from 'app/core/auth/account.service';
 import { ExerciseMode } from 'app/exercise/shared/entities/exercise/exercise.model';
@@ -34,6 +34,7 @@ import { HelpIconComponent } from 'app/shared-ui/components/help-icon/help-icon.
                         inputId="field_irisSolutionStudy"
                         data-testid="iris-solution-study-setting"
                         [disabled]="!!exerciseId() || teamExercise()"
+                        [ngModelOptions]="{ standalone: true }"
                         [(ngModel)]="included"
                     />
                     <label class="mb-0" for="field_irisSolutionStudy" jhiTranslate="artemisApp.iris.solutionStudySetting.label"></label>
@@ -44,12 +45,17 @@ import { HelpIconComponent } from 'app/shared-ui/components/help-icon/help-icon.
                 }
                 @if (exerciseId() && included()) {
                     <p jhiTranslate="artemisApp.iris.solutionStudySetting.endHint"></p>
+                    <label class="mb-4 flex flex-col gap-1">
+                        <span jhiTranslate="artemisApp.iris.solutionStudySetting.until"></span>
+                        <input type="datetime-local" step="1" tumAetUiInput data-testid="iris-solution-study-until" [ngModelOptions]="{ standalone: true }" [(ngModel)]="until" />
+                    </label>
                     <div class="mb-4 flex gap-2">
                         <button
                             type="button"
                             tumAetUiButton
                             severity="secondary"
                             data-testid="iris-solution-study-export"
+                            [disabled]="!until()"
                             (click)="export()"
                             jhiTranslate="artemisApp.iris.solutionStudySetting.export"
                         ></button>
@@ -58,7 +64,7 @@ import { HelpIconComponent } from 'app/shared-ui/components/help-icon/help-icon.
                             tumAetUiButton
                             severity="danger"
                             data-testid="iris-solution-study-end"
-                            [disabled]="!exported()"
+                            [disabled]="!until() || exportedUntil() !== until()"
                             (click)="confirmEnd()"
                             jhiTranslate="artemisApp.iris.solutionStudySetting.end"
                         ></button>
@@ -68,12 +74,11 @@ import { HelpIconComponent } from 'app/shared-ui/components/help-icon/help-icon.
             <tumaet-ui-confirm-dialog />
         }
     `,
-    imports: [FormsModule, TumAetUiButtonDirective, TumAetUiCheckboxComponent, TumAetUiConfirmDialogComponent, TranslateDirective, HelpIconComponent],
+    imports: [FormsModule, TumAetUiInputDirective, TumAetUiButtonDirective, TumAetUiCheckboxComponent, TumAetUiConfirmDialogComponent, TranslateDirective, HelpIconComponent],
     providers: [TumAetUiConfirmationService],
     changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class IrisSolutionStudySettingComponent {
-    private readonly destroyRef = inject(DestroyRef);
     private readonly profileService = inject(ProfileService);
     private readonly accountService = inject(AccountService);
     private readonly irisSolutionStudyService = inject(IrisSolutionStudyService);
@@ -83,6 +88,7 @@ export class IrisSolutionStudySettingComponent {
 
     /** The id of the saved exercise being edited; absent while it is created or imported. */
     readonly exerciseId = input<number>();
+    readonly inStudy = input(false);
     /** The course the exercise is saved in; the programming exercise form takes it from the route, which holds it as text on an import. */
     readonly courseId = input<number | undefined, number | string | undefined>(undefined, { transform: numberAttribute });
     /** The mode chosen in the form: the groups and the start are per student, so a team exercise cannot be part of the study. */
@@ -96,7 +102,8 @@ export class IrisSolutionStudySettingComponent {
     });
     protected readonly included = signal(false);
     /** Ending the study removes its data, so it is only possible once the instructor downloaded the export. */
-    protected readonly exported = signal(false);
+    protected readonly until = signal('');
+    protected readonly exportedUntil = signal('');
 
     constructor() {
         // A box checked before the mode was switched to team would otherwise stay checked, though it is not saved.
@@ -105,34 +112,18 @@ export class IrisSolutionStudySettingComponent {
                 untracked(() => this.included.set(false));
             }
         });
-        effect(() => {
-            const exerciseId = this.exerciseId();
-            if (!exerciseId || !this.visible()) {
-                return;
-            }
-            untracked(() =>
-                this.irisSolutionStudyService
-                    .isStudyExercise(exerciseId)
-                    .pipe(takeUntilDestroyed(this.destroyRef))
-                    .subscribe((inStudy) => this.included.set(inStudy)),
-            );
-        });
+        effect(() => this.included.set(this.inStudy()));
     }
 
-    /** Adds the exercise just created or imported to the study if the box is checked. Not bound to this component, so leaving the form does not cancel it. */
-    addIfChecked(savedExerciseId: number): void {
-        if (!this.visible() || this.exerciseId() || this.teamExercise() || !this.included()) {
-            return;
-        }
-        this.irisSolutionStudyService.addExercise(savedExerciseId).subscribe();
-    }
+    readonly startStudy = computed(() => this.visible() && !this.exerciseId() && !this.teamExercise() && this.included());
 
     protected export(): void {
         const exerciseId = this.exerciseId()!;
-        this.irisSolutionStudyService.export(exerciseId).subscribe({
+        const until = this.until();
+        this.irisSolutionStudyService.export(exerciseId, new Date(until).toISOString()).subscribe({
             next: (zip) => {
                 downloadFile(zip, `iris-solution-study-${exerciseId}.zip`);
-                this.exported.set(true);
+                this.exportedUntil.set(until);
             },
             error: () => this.alertService.error('artemisApp.iris.solutionStudySetting.exportFailed'),
         });

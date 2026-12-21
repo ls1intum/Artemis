@@ -6,8 +6,8 @@ public enum IrisSolutionResponseVia {
     CLICK,
     /** The student typed a message right after it. */
     TEXT,
-    /** The chat switched to another context while it was open. */
-    CONTEXT_SWITCH,
     /** The student left the session while it was open. */
-    SESSION_SWITCH
+    SESSION_SWITCH,
+    /** Data collection for the exercise ended. */
+    STUDY_END
 }

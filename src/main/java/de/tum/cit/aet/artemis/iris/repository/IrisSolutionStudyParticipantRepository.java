@@ -5,14 +5,18 @@ import java.util.Optional;
 
 import org.springframework.context.annotation.Conditional;
 import org.springframework.context.annotation.Lazy;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
+import org.springframework.transaction.annotation.Transactional;
 
+import de.tum.cit.aet.artemis.account.dto.UserNameRefDTO;
 import de.tum.cit.aet.artemis.core.repository.base.ArtemisJpaRepository;
 import de.tum.cit.aet.artemis.iris.config.IrisEnabled;
 import de.tum.cit.aet.artemis.iris.domain.solutionstudy.IrisSolutionGroup;
 import de.tum.cit.aet.artemis.iris.domain.solutionstudy.IrisSolutionStudyParticipant;
+import de.tum.cit.aet.artemis.programming.domain.SolutionStudyStatus;
 
 @Lazy
 @Repository
@@ -21,14 +25,55 @@ public interface IrisSolutionStudyParticipantRepository extends ArtemisJpaReposi
 
     @Query("""
             SELECT participant.group
-            FROM IrisSolutionStudyParticipant participant, IrisSolutionStudyExercise study
-            WHERE participant.studyExerciseId = study.id
-                AND study.exerciseId = :exerciseId
+            FROM IrisSolutionStudyParticipant participant, ProgrammingExercise study
+            WHERE participant.exerciseId = study.id
+                AND study.id = :exerciseId AND study.solutionStudyStatus = de.tum.cit.aet.artemis.programming.domain.SolutionStudyStatus.ACTIVE
                 AND participant.userId = :userId
             """)
     Optional<IrisSolutionGroup> findGroup(@Param("exerciseId") long exerciseId, @Param("userId") long userId);
 
-    boolean existsByStudyExerciseIdAndUserId(long studyExerciseId, long userId);
+    // A partial start remains retryable until both the participation and the assignment exist.
+    @Query("""
+            SELECT new de.tum.cit.aet.artemis.account.dto.UserNameRefDTO(ucr.user.id, ucr.user.firstName, ucr.user.lastName)
+            FROM UserCourseRole ucr
+            WHERE ucr.course.id = :courseId
+                AND ucr.role = de.tum.cit.aet.artemis.core.domain.CourseRole.STUDENT
+                AND ucr.user.deleted = FALSE
+                AND NOT EXISTS (
+                    SELECT staffRole
+                    FROM UserCourseRole staffRole
+                    WHERE staffRole.course.id = :courseId
+                        AND staffRole.user = ucr.user
+                        AND staffRole.role <> de.tum.cit.aet.artemis.core.domain.CourseRole.STUDENT
+                )
+                AND NOT EXISTS (
+                    SELECT participation
+                    FROM StudentParticipation participation, IrisSolutionStudyParticipant assignment
+                    WHERE participation.exercise.id = :exerciseId
+                        AND participation.student = ucr.user
+                        AND assignment.exerciseId = :exerciseId AND assignment.userId = ucr.user.id
+                )
+            ORDER BY ucr.user.lastName, ucr.user.firstName, ucr.user.id
+            """)
+    List<UserNameRefDTO> findStudentsAwaitingStart(@Param("courseId") long courseId, @Param("exerciseId") long exerciseId);
 
-    List<IrisSolutionStudyParticipant> findAllByStudyExerciseIdOrderByIdAsc(long studyExerciseId);
+    boolean existsByExerciseIdAndUserId(long exerciseId, long userId);
+
+    List<IrisSolutionStudyParticipant> findAllByExerciseIdOrderByIdAsc(long exerciseId);
+
+    @Transactional // ok because of update
+    @Modifying
+    @Query("UPDATE ProgrammingExercise e SET e.solutionStudyStatus = :status WHERE e.id = :exerciseId AND e.solutionStudyStatus IS NOT NULL")
+    int updateStatus(@Param("exerciseId") long exerciseId, @Param("status") SolutionStudyStatus status);
+
+    @Modifying
+    @Query("DELETE FROM IrisSolutionStudyParticipant p WHERE p.exerciseId = :exerciseId")
+    void deleteAssignments(@Param("exerciseId") long exerciseId);
+
+    @Transactional // ok because of delete
+    default void endStudy(long exerciseId) {
+        if (updateStatus(exerciseId, null) == 1) {
+            deleteAssignments(exerciseId);
+        }
+    }
 }

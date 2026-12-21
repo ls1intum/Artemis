@@ -1,5 +1,4 @@
 import { ParticipationWebsocketService } from 'app/course/shared/services/participation-websocket.service';
-import { UserNameAndLoginDTO } from 'app/account/user/user.model';
 import { ExerciseService } from 'app/exercise/services/exercise.service';
 import { AccountService } from 'app/core/auth/account.service';
 import { ProgrammingExercise } from 'app/programming/shared/entities/programming-exercise.model';
@@ -18,6 +17,11 @@ import { convertDateFromServer } from 'app/foundation/util/date.utils';
 import { CourseExerciseDueDateDTO, exerciseFromCourseExerciseDueDateDTO } from 'app/course/shared/entities/course-content-response.dto';
 import { StudentParticipationDTO, fromStudentParticipationDTO } from 'app/exercise/shared/entities/participation/student-participation.dto';
 import { cloneWith } from 'app/foundation/util/deep-clone.util';
+
+export interface StudyStudent {
+    id: number;
+    name?: string;
+}
 
 @Service()
 export class CourseExerciseService {
@@ -87,18 +91,18 @@ export class CourseExerciseService {
     /**
      * Starts an exercise of the Iris solution study for a student, which students cannot start themselves.
      * @param exerciseId the exercise of the study
-     * @param studentLogin the student to start it for
+     * @param studentId the student to start it for
      */
-    startExerciseForStudent(exerciseId: number, studentLogin: string): Observable<void> {
-        return this.http.post<unknown>(`api/exercise/exercises/${exerciseId}/students/${encodeURIComponent(studentLogin)}/participations`, {}).pipe(map(() => undefined));
+    startExerciseForStudent(exerciseId: number, studentId: number): Observable<void> {
+        return this.http.post<void>(`api/exercise/exercises/${exerciseId}/students/${studentId}/participations`, null);
     }
 
     /**
      * The students of the course who have not started an exercise of the Iris solution study yet.
      * @param exerciseId the exercise of the study
      */
-    getStudentsWithoutParticipation(exerciseId: number): Observable<UserNameAndLoginDTO[]> {
-        return this.http.get<UserNameAndLoginDTO[]>(`api/exercise/exercises/${exerciseId}/students-without-participation`);
+    getStudentsWithoutParticipation(exerciseId: number): Observable<StudyStudent[]> {
+        return this.http.get<StudyStudent[]>(`api/exercise/exercises/${exerciseId}/students-without-participation`);
     }
 
     /**

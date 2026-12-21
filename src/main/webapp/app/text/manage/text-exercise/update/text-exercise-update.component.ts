@@ -1,5 +1,4 @@
 import { CdkScrollable } from '@angular/cdk/scrolling';
-import { IrisSolutionStudySettingComponent } from 'app/iris/manage/solution-study-setting/iris-solution-study-setting.component';
 import { CourseExerciseGeneralSettingsComponent } from 'app/exercise/course-exercise-editor/course-exercise-general-settings.component';
 import { showAdvancedField } from 'app/shared-ui/form/advanced-field-visibility';
 import { CourseExerciseEditor } from 'app/exercise/course-exercise-editor/course-exercise-editor';
@@ -60,7 +59,6 @@ import { PointsInputComponent } from 'app/shared-ui/tum-aet-ui-integration/point
     styleUrl: '../../../../exercise/shared/exercise-update-grading-layout.css',
     imports: [
         CdkScrollable,
-        IrisSolutionStudySettingComponent,
         FormsModule,
         TranslateDirective,
         DocumentationButtonComponent,
@@ -102,7 +100,6 @@ export class TextExerciseUpdateComponent implements OnInit {
     exerciseUpdatePlagiarismComponent = viewChild(ExerciseUpdatePlagiarismComponent);
     exerciseTitleChannelNameComponent = viewChild(ExerciseTitleChannelNameComponent);
     gradingInstructionsDetails = viewChild(GradingInstructionsDetailsComponent);
-    private readonly irisSolutionStudySetting = viewChild(IrisSolutionStudySettingComponent);
     private readonly markdownEditors = viewChildren<MarkdownEditorMonacoComponent>('assignmentMarkdown');
 
     readonly isExamMode = signal<boolean>(undefined!);
@@ -243,7 +240,6 @@ export class TextExerciseUpdateComponent implements OnInit {
     }
 
     private onSaveSuccess(exercise: TextExercise) {
-        this.irisSolutionStudySetting()?.addIfChecked(exercise.id!);
         this.eventManager.broadcast({ name: 'textExerciseListModification', content: 'OK' });
         this.isSaving.set(false);
 
