@@ -34,7 +34,12 @@ public interface TutorialGroupRepository extends ArtemisJpaRepository<TutorialGr
             """)
     List<TutorialGroupExportRowDTO> findExportRowsByCourseId(@Param("courseId") long courseId);
 
-    /** Read groups and registrations in the same statement so concurrent edits cannot mix two versions of a roster. */
+    /**
+     * Read groups and registrations in the same statement so concurrent edits cannot mix two versions of a roster.
+     *
+     * @param courseId the course whose tutorial groups to export
+     * @return one row per registration and one row with empty student fields for each group without registrations
+     */
     @Query("""
             SELECT g.id, g.title, s.dayOfWeek, s.startTime, s.endTime, s.location, g.campus, g.language, g.additionalInformation, g.capacity, g.isOnline,
                 u.id, u.registrationNumber, u.firstName, u.lastName
