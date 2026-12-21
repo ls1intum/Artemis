@@ -1,6 +1,7 @@
 package de.tum.cit.aet.artemis.core.config;
 
 import java.io.File;
+import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.HashSet;
@@ -12,6 +13,10 @@ import org.slf4j.LoggerFactory;
 import org.springframework.context.annotation.AnnotationConfigApplicationContext;
 import org.springframework.context.annotation.Bean;
 import org.springframework.core.env.MapPropertySource;
+import org.springframework.core.io.FileSystemResource;
+import org.springframework.core.type.classreading.MetadataReader;
+import org.springframework.core.type.classreading.SimpleMetadataReaderFactory;
+import org.springframework.core.type.filter.AssignableTypeFilter;
 import org.springframework.data.jpa.repository.support.JpaRepositoryFactoryBean;
 import org.springframework.data.ldap.repository.LdapRepository;
 import org.springframework.data.repository.NoRepositoryBean;
@@ -35,7 +40,7 @@ public class PackagedRepositoryVerifier {
      * @throws Exception if a repository is missing or fails to initialize
      */
     public static void main(String[] args) throws Exception {
-        Set<Class<?>> expected = expectedRepositories(Path.of(args[0]));
+        Set<String> expected = expectedRepositories(Path.of(args[0]));
         try (var context = new AnnotationConfigApplicationContext()) {
             enableModules(context);
             context.register(DatabaseConfiguration.class, SpringSecurityAuditorAware.class, PackagedRepositoryVerifier.class);
@@ -55,7 +60,7 @@ public class PackagedRepositoryVerifier {
             for (String name : factories.stream().sorted().toList()) {
                 context.getBean(name);
                 var factory = context.getBean("&" + name, RepositoryFactoryInformation.class);
-                expected.remove(factory.getRepositoryInformation().getRepositoryInterface());
+                expected.remove(factory.getRepositoryInformation().getRepositoryInterface().getName());
                 queries += factory.getQueryMethods().size();
             }
             if (!expected.isEmpty() || queries == 0) {
@@ -65,16 +70,26 @@ public class PackagedRepositoryVerifier {
         }
     }
 
-    private static Set<Class<?>> expectedRepositories(Path classes) throws Exception {
-        Set<Class<?>> expected = new HashSet<>();
+    private static Set<String> expectedRepositories(Path classes) throws IOException {
+        // Follow application interfaces in the compilation output even if a whole hierarchy is absent from the WAR.
+        // Resolve external superinterfaces from the packaged libraries. Never load a compiled application class into Spring.
+        var readers = new SimpleMetadataReaderFactory() {
+
+            @Override
+            public MetadataReader getMetadataReader(String className) throws IOException {
+                Path file = classes.resolve(className.replace('.', File.separatorChar) + ".class");
+                return Files.isRegularFile(file) ? getMetadataReader(new FileSystemResource(file)) : super.getMetadataReader(className);
+            }
+        };
+        var repository = new AssignableTypeFilter(Repository.class);
+        var ldap = new AssignableTypeFilter(LdapRepository.class);
+        Set<String> expected = new HashSet<>();
         try (var paths = Files.walk(classes)) {
-            for (Path path : paths.filter(p -> p.toString().endsWith("Repository.class")).toList()) {
-                String name = classes.relativize(path).toString().replace(File.separatorChar, '.');
-                // Resolve each class from the WAR. A packaging omission must also fail the check.
-                Class<?> type = Class.forName(name.substring(0, name.length() - ".class".length()), false, PackagedRepositoryVerifier.class.getClassLoader());
-                if (type.isInterface() && Repository.class.isAssignableFrom(type) && !type.isAnnotationPresent(NoRepositoryBean.class)
-                        && !LdapRepository.class.isAssignableFrom(type)) {
-                    expected.add(type);
+            for (Path path : paths.filter(p -> p.toString().endsWith(".class")).toList()) {
+                var reader = readers.getMetadataReader(new FileSystemResource(path));
+                var metadata = reader.getAnnotationMetadata();
+                if (metadata.isInterface() && !metadata.hasAnnotation(NoRepositoryBean.class.getName()) && repository.match(reader, readers) && !ldap.match(reader, readers)) {
+                    expected.add(metadata.getClassName());
                 }
             }
         }
