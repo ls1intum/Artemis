@@ -101,6 +101,9 @@ public interface QuizExerciseRepository extends ArtemisJpaRepository<QuizExercis
     @EntityGraph(type = LOAD, attributePaths = { "quizBatches" })
     Optional<QuizExercise> findWithEagerBatchesById(Long quizExerciseId);
 
+    @EntityGraph(type = LOAD, attributePaths = { "categories" })
+    Optional<QuizExercise> findWithEagerCategoriesById(Long quizExerciseId);
+
     @Query("""
             SELECT q
             FROM QuizExercise q
@@ -201,6 +204,20 @@ public interface QuizExerciseRepository extends ArtemisJpaRepository<QuizExercis
     @NonNull
     default QuizExercise findByIdWithQuestionsAndBatchesElseThrow(Long quizExerciseId) {
         return getValueElseThrow(findWithEagerQuestionsAndBatchesById(quizExerciseId), quizExerciseId);
+    }
+
+    /**
+     * Replaces the categories of a quiz exercise. Only the category rows change: the exercise is loaded and changed in one transaction, so
+     * no other field is written back and concurrent changes to the exercise are kept.
+     *
+     * @param quizExerciseId the id of the quiz exercise
+     * @param categories     the new categories
+     */
+    @Transactional // ok because the categories are loaded and replaced in one unit, so only the category rows change
+    default void replaceCategories(long quizExerciseId, Set<String> categories) {
+        QuizExercise quizExercise = getValueElseThrow(findWithEagerCategoriesById(quizExerciseId), quizExerciseId);
+        quizExercise.getCategories().clear();
+        quizExercise.getCategories().addAll(categories);
     }
 
     @NonNull

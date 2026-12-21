@@ -22,6 +22,7 @@ import { ShortAnswerMappingReEvaluate } from 'app/openapi/model/short-answer-map
 import { ShortAnswerQuestionReEvaluate } from 'app/openapi/model/short-answer-question-re-evaluate';
 import { ShortAnswerSolutionReEvaluate } from 'app/openapi/model/short-answer-solution-re-evaluate';
 import { ShortAnswerSpotReEvaluate } from 'app/openapi/model/short-answer-spot-re-evaluate';
+import { toCategoryStrings } from 'app/quiz/shared/util/quiz-exercise-creation-request.util';
 
 /**
  * Converts a quiz exercise into the request model of the re-evaluation endpoint.
@@ -31,13 +32,16 @@ import { ShortAnswerSpotReEvaluate } from 'app/openapi/model/short-answer-spot-r
  * to the defaults the editor assigns, as in the update request.
  *
  * @param quizExercise the saved exercise, with the instructor's corrections applied
+ * @param includeCategories whether to send the categories; only for course quizzes, and only if they were changed
  * @returns the request model of the exercise
  */
-export function toQuizExerciseReEvaluate(quizExercise: QuizExercise): QuizExerciseReEvaluate {
+export function toQuizExerciseReEvaluate(quizExercise: QuizExercise, includeCategories: boolean): QuizExerciseReEvaluate {
     return {
         title: quizExercise.title ?? '',
         includedInOverallScore: quizExercise.includedInOverallScore ?? IncludedInOverallScore.INCLUDED_COMPLETELY,
         randomizeQuestionOrder: quizExercise.randomizeQuestionOrder ?? true,
+        // Leaving the categories out keeps the stored ones, so a re-evaluation does not overwrite changes made in the meantime.
+        categories: includeCategories ? (toCategoryStrings(quizExercise.categories) ?? []) : undefined,
         quizQuestions: (quizExercise.quizQuestions ?? []).map((question) => {
             switch (question.type) {
                 case QuizQuestionType.MULTIPLE_CHOICE:

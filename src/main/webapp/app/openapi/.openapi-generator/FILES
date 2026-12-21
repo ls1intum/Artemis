@@ -280,6 +280,7 @@ model/quiz-batch-join.ts
 model/quiz-batch-overview.ts
 model/quiz-batch-with-password.ts
 model/quiz-batch.ts
+model/quiz-exercise-categories.ts
 model/quiz-exercise-create.ts
 model/quiz-exercise-dates.ts
 model/quiz-exercise-details.ts

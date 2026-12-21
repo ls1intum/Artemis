@@ -279,7 +279,8 @@ export class ExerciseActionsComponent {
                 const q2 = ex as QuizExercise;
                 // Prefer the server-supplied isEditable (set by loadQuizBatches); until it arrives, check client-side.
                 const editable = q2.isEditable !== false && (q2.isEditable === true || isQuizEditable(q2));
-                const editDisabled = !editable || !!q2.quizEnded;
+                // After the end the edit page still lets editors change the categories, so the link stays enabled then.
+                const editDisabled = !editable && !q2.quizEnded;
                 items.push({
                     id: 'edit',
                     labelKey: 'entity.action.edit',
@@ -288,13 +289,11 @@ export class ExerciseActionsComponent {
                     kind: 'link',
                     link: ['/course-management', cid, seg, ex.id!, 'edit'],
                     disabled: editDisabled || undefined,
-                    disabledTooltip: q2.quizEnded
-                        ? 'artemisApp.quizExercise.edit.editNotPossibleAfterEnd'
-                        : !editable && q2.status === QuizStatus.ACTIVE
+                    disabledTooltip: !editDisabled
+                        ? undefined
+                        : q2.status === QuizStatus.ACTIVE
                           ? 'artemisApp.quizExercise.editNotPossibleDuringQuiz'
-                          : !editable
-                            ? 'artemisApp.quizExercise.editNotPossibleStudentsStarted'
-                            : undefined,
+                          : 'artemisApp.quizExercise.editNotPossibleStudentsStarted',
                 });
             }
         }

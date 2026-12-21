@@ -15,6 +15,7 @@ export interface QuizExerciseReEvaluate {
     includedInOverallScore: QuizExerciseReEvaluateIncludedInOverallScoreEnum;
     randomizeQuestionOrder: boolean;
     quizQuestions: Array<QuizQuestionReEvaluate>;
+    categories?: Array<string>;
 }
 
 export type QuizExerciseReEvaluateIncludedInOverallScoreEnum = 'INCLUDED_COMPLETELY' | 'INCLUDED_AS_BONUS' | 'NOT_INCLUDED';

@@ -50,6 +50,13 @@
                         </button>
                     </div>
                 </div>
+                @if (isCourseQuiz()) {
+                    <div class="relative mb-6">
+                        <label class="text-base font-bold" for="field_categories">{{ 'artemisApp.exercise.categories' | artemisTranslate }}</label>
+                        <jhi-help-icon text="artemisApp.exercise.categoriesTooltip" />
+                        <jhi-category-selector [categories]="exerciseCategories()" [existingCategories]="existingCategories()" (selectedCategories)="updateCategories($event)" />
+                    </div>
+                }
                 <div class="grid w-full grid-cols-12 gap-x-6">
                     <div class="col-span-12 flex flex-col lg:col-span-7">
                         <div class="mb-6">

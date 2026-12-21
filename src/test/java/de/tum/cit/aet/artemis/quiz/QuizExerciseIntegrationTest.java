@@ -104,6 +104,7 @@ import de.tum.cit.aet.artemis.quiz.domain.ShortAnswerQuestion;
 import de.tum.cit.aet.artemis.quiz.domain.ShortAnswerSolution;
 import de.tum.cit.aet.artemis.quiz.domain.ShortAnswerSpot;
 import de.tum.cit.aet.artemis.quiz.dto.QuizBatchJoinDTO;
+import de.tum.cit.aet.artemis.quiz.dto.exercise.QuizExerciseCategoriesDTO;
 import de.tum.cit.aet.artemis.quiz.dto.exercise.QuizExerciseDatesDTO;
 import de.tum.cit.aet.artemis.quiz.dto.exercise.QuizExerciseForCourseDTO;
 import de.tum.cit.aet.artemis.quiz.dto.exercise.QuizExerciseForSearchDTO;
@@ -2746,5 +2747,67 @@ class QuizExerciseIntegrationTest extends AbstractQuizExerciseIntegrationTest {
     void testExportQuizExercise_asEditor_forbidden() throws Exception {
         QuizExercise quizExercise = quizExerciseUtilService.createAndSaveEnrolledQuiz(TEST_PREFIX, ZonedDateTime.now().plusHours(5), null, QuizMode.SYNCHRONIZED);
         request.getFile("/api/quiz/quiz-exercises/" + quizExercise.getId() + "/export", FORBIDDEN);
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "editor1", roles = "USER")
+    void testUpdateCategoriesAfterEnd() throws Exception {
+        QuizExercise quizExercise = quizExerciseUtilService.createAndSaveEnrolledQuiz(TEST_PREFIX, ZonedDateTime.now().minusHours(5), ZonedDateTime.now().minusHours(2),
+                QuizMode.SYNCHRONIZED);
+        Set<Long> questionIds = quizExercise.getQuizQuestions().stream().map(QuizQuestion::getId).collect(Collectors.toSet());
+        Set<String> categories = Set.of("{\"category\":\"Week 2\",\"color\":\"#6ae8ac\"}", "{\"category\":\"Recap\",\"color\":\"#1b97ca\"}");
+
+        request.put(categoriesUrl(quizExercise), new QuizExerciseCategoriesDTO(categories), OK);
+
+        QuizExercise updatedQuizExercise = quizExerciseTestRepository.findByIdWithQuestionsAndCategoriesAndBatchesElseThrow(quizExercise.getId());
+        assertThat(updatedQuizExercise.getCategories()).containsExactlyInAnyOrderElementsOf(categories);
+        // Saving only the categories must keep the questions, which submissions and statistics refer to by id
+        assertThat(updatedQuizExercise.getQuizQuestions()).extracting(QuizQuestion::getId).containsExactlyInAnyOrderElementsOf(questionIds);
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "editor1", roles = "USER")
+    void testUpdateCategoriesAfterEnd_emptySetRemovesAllCategories() throws Exception {
+        QuizExercise quizExercise = quizExerciseUtilService.createAndSaveEnrolledQuiz(TEST_PREFIX, ZonedDateTime.now().minusHours(5), ZonedDateTime.now().minusHours(2),
+                QuizMode.SYNCHRONIZED);
+        request.put(categoriesUrl(quizExercise), new QuizExerciseCategoriesDTO(Set.of("{\"category\":\"Week 1\"}")), OK);
+
+        request.put(categoriesUrl(quizExercise), new QuizExerciseCategoriesDTO(Set.of()), OK);
+
+        assertThat(quizExerciseTestRepository.findByIdWithQuestionsAndCategoriesAndBatchesElseThrow(quizExercise.getId()).getCategories()).isEmpty();
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "editor1", roles = "USER")
+    void testUpdateCategoriesAfterEnd_quizNotEnded_badRequest() throws Exception {
+        QuizExercise quizExercise = quizExerciseUtilService.createAndSaveEnrolledQuiz(TEST_PREFIX, ZonedDateTime.now().minusHours(1), ZonedDateTime.now().plusHours(1),
+                QuizMode.SYNCHRONIZED);
+        Set<String> originalCategories = quizExerciseTestRepository.findByIdWithQuestionsAndCategoriesAndBatchesElseThrow(quizExercise.getId()).getCategories();
+
+        request.put(categoriesUrl(quizExercise), new QuizExerciseCategoriesDTO(Set.of("{\"category\":\"Week 1\"}")), BAD_REQUEST);
+
+        assertThat(quizExerciseTestRepository.findByIdWithQuestionsAndCategoriesAndBatchesElseThrow(quizExercise.getId()).getCategories())
+                .containsExactlyInAnyOrderElementsOf(originalCategories);
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void testUpdateCategoriesAfterEnd_examQuiz_badRequest() throws Exception {
+        QuizExercise quizExercise = quizExerciseUtilService.createAndSaveEnrolledExamQuiz(TEST_PREFIX, ZonedDateTime.now().minusHours(5), ZonedDateTime.now().minusHours(10));
+
+        request.put(categoriesUrl(quizExercise), new QuizExerciseCategoriesDTO(Set.of("{\"category\":\"Week 1\"}")), BAD_REQUEST);
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "tutor1", roles = "USER")
+    void testUpdateCategoriesAfterEnd_asTutor_forbidden() throws Exception {
+        QuizExercise quizExercise = quizExerciseUtilService.createAndSaveEnrolledQuiz(TEST_PREFIX, ZonedDateTime.now().minusHours(5), ZonedDateTime.now().minusHours(2),
+                QuizMode.SYNCHRONIZED);
+
+        request.put(categoriesUrl(quizExercise), new QuizExerciseCategoriesDTO(Set.of("{\"category\":\"Week 1\"}")), FORBIDDEN);
+    }
+
+    private static String categoriesUrl(QuizExercise quizExercise) {
+        return "/api/quiz/quiz-exercises/" + quizExercise.getId() + "/categories";
     }
 }

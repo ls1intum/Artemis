@@ -186,7 +186,8 @@ public class QuizExerciseService extends QuizService<QuizExercise> {
     }
 
     /**
-     * Apply the base data of a QuizExerciseReEvaluateDTO to a QuizExercise. This includes title, includedInOverallScore and randomizeQuestionOrder.
+     * Apply the base data of a QuizExerciseReEvaluateDTO to a QuizExercise. This includes title, includedInOverallScore, randomizeQuestionOrder and,
+     * for course quizzes, the categories.
      *
      * @param reEvaluateDTO        the DTO containing the new data
      * @param originalQuizExercise the original quiz exercise to apply the data to
@@ -200,6 +201,10 @@ public class QuizExerciseService extends QuizService<QuizExercise> {
             originalQuizExercise.setIncludedInOverallScore(reEvaluateDTO.includedInOverallScore());
         }
         originalQuizExercise.setRandomizeQuestionOrder(reEvaluateDTO.randomizeQuestionOrder());
+        // Categories only label the exercise and do not affect scores or statistics. They are not offered for exam quizzes.
+        if (reEvaluateDTO.categories() != null && originalQuizExercise.isCourseExercise()) {
+            originalQuizExercise.setCategories(new HashSet<>(reEvaluateDTO.categories()));
+        }
         return recalculationNecessary;
     }
 
@@ -1454,6 +1459,26 @@ public class QuizExerciseService extends QuizService<QuizExercise> {
         else {
             return QuizExerciseForStudentResponseDTO.liveQuiz(QuizExerciseWithQuestionsDTO.of(quizExercise));
         }
+    }
+
+    /**
+     * Replaces the categories of a course quiz that has ended. Editing the rest of the quiz stays locked after its end, but the
+     * categories only organize the exercise list and do not affect any submission or result, so they remain editable.
+     * The quiz is loaded without its questions, so saving it neither touches the questions nor recalculates any result.
+     *
+     * @param quizExerciseId the id of the quiz exercise
+     * @param categories     the new categories, each serialized as a JSON document; an empty set removes all categories
+     * @throws BadRequestAlertException if the quiz belongs to an exam or has not ended yet
+     */
+    public void updateCategoriesAfterEnd(long quizExerciseId, Set<String> categories) {
+        QuizExercise quizExercise = quizExerciseRepository.findByIdElseThrow(quizExerciseId);
+        if (quizExercise.isExamExercise()) {
+            throw new BadRequestAlertException("Exam quiz exercises have no categories", ENTITY_NAME, "notAllowedInExam");
+        }
+        if (!quizExercise.isQuizEnded()) {
+            throw new BadRequestAlertException("Before the quiz has ended, change the categories by editing the quiz", ENTITY_NAME, "quizNotEnded");
+        }
+        quizExerciseRepository.replaceCategories(quizExerciseId, categories);
     }
 
     /**

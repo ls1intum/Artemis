@@ -204,7 +204,7 @@ describe('QuizExercise Management Buttons Component', () => {
         comp.ngOnInit();
 
         expect(comp.courseId).toBe(123);
-        expect(comp.isExamMode).toBeFalsy();
+        expect(comp.isExamMode()).toBe(false);
         expect(comp.baseUrl()).toBe('/course-management/123');
     });
 });
@@ -259,7 +259,7 @@ describe('QuizExercise Management Buttons Component - Exam Mode', () => {
 
         expect(comp.courseId).toBe(123);
         expect(comp.examId).toBe(789);
-        expect(comp.isExamMode).toBe(true);
+        expect(comp.isExamMode()).toBe(true);
         expect(comp.baseUrl()).toBe('/course-management/123/exams/789/exercise-groups/111');
     });
 
@@ -637,8 +637,9 @@ describe('QuizExercise Management Buttons Component evaluate button', () => {
         fixture.componentRef.setInput('quizExercise', quiz);
         fixture.componentRef.setInput('isDetailPage', true);
         fixture.detectChanges();
-        const link = fixture.nativeElement.querySelector('[data-testid="exercise-editing-actions"] a') as HTMLAnchorElement;
-        expect(link.getAttribute('aria-label')).toBe(quizEnded ? 'entity.action.re-evaluate' : 'entity.action.edit');
+        const links = Array.from(fixture.nativeElement.querySelectorAll('[data-testid="exercise-editing-actions"] a') as NodeListOf<HTMLAnchorElement>);
+        const labels = links.map((link) => link.getAttribute('aria-label'));
+        expect(labels).toEqual(quizEnded ? ['entity.action.edit', 'entity.action.re-evaluate'] : ['entity.action.edit']);
     });
 
     it('names the compact evaluation button independently of its visible label', () => {
