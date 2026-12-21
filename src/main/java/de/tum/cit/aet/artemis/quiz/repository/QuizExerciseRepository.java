@@ -44,19 +44,24 @@ public interface QuizExerciseRepository extends ArtemisJpaRepository<QuizExercis
 
     @Query("""
             SELECT q.id, q.title, q.duration, q.maxPoints, q.releaseDate, q.startDate, q.dueDate, q.includedInOverallScore, q.quizMode, category,
-                EXISTS (SELECT 1 FROM DragAndDropQuestion d WHERE d.exercise = q),
-                EXISTS (SELECT 1 FROM QuizBatch b WHERE b.quizExercise = q AND b.startTime < :now)
+                COUNT(d.id) > 0, MIN(b.startTime)
             FROM QuizExercise q
                 LEFT JOIN q.categories category
+                LEFT JOIN DragAndDropQuestion d ON d.exercise = q
+                LEFT JOIN q.quizBatches b ON b.startTime IS NOT NULL
             WHERE q.course.id = :courseId
+            GROUP BY q.id, q.title, q.duration, q.maxPoints, q.releaseDate, q.startDate, q.dueDate, q.includedInOverallScore, q.quizMode, category
             """)
-    List<QuizExerciseForCourseDTO.QuizRowDTO> findCourseListRows(@Param("courseId") long courseId, @Param("now") ZonedDateTime now);
+    List<QuizExerciseForCourseDTO.QuizRowDTO> findCourseListRows(@Param("courseId") long courseId);
 
     @Query("""
-            SELECT q.id, q.title, q.duration, q.maxPoints, q.releaseDate, q.startDate, q.dueDate, q.includedInOverallScore, q.quizMode, NULL,
-                EXISTS (SELECT 1 FROM DragAndDropQuestion d WHERE d.exercise = q), FALSE
+            SELECT q.id, q.title, q.duration, q.maxPoints, q.releaseDate, q.startDate, q.dueDate, q.includedInOverallScore, q.quizMode, category,
+                COUNT(d.id) > 0, NULL
             FROM QuizExercise q
+                LEFT JOIN q.categories category
+                LEFT JOIN DragAndDropQuestion d ON d.exercise = q
             WHERE q.exerciseGroup.exam.id = :examId
+            GROUP BY q.id, q.title, q.duration, q.maxPoints, q.releaseDate, q.startDate, q.dueDate, q.includedInOverallScore, q.quizMode, category
             """)
     List<QuizExerciseForCourseDTO.QuizRowDTO> findExamListRows(@Param("examId") long examId);
 

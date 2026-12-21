@@ -2,8 +2,10 @@ package de.tum.cit.aet.artemis.quiz.dto.exercise;
 
 import java.time.ZonedDateTime;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -27,7 +29,7 @@ public record QuizExerciseForCourseDTO(long id, @NotEmpty String title, boolean 
     /** A quiz with a single optional category. Batch visibility is independent of whether any batch has started. */
     @JsonInclude(JsonInclude.Include.NON_EMPTY)
     public record QuizRowDTO(long id, String title, int duration, double maxPoints, ZonedDateTime releaseDate, ZonedDateTime startDate, ZonedDateTime dueDate,
-            IncludedInOverallScore includedInOverallScore, QuizMode quizMode, @Nullable String category, boolean hasDragAndDropQuestions, boolean hasStartedBatch) {
+            IncludedInOverallScore includedInOverallScore, QuizMode quizMode, @Nullable String category, boolean hasDragAndDropQuestions, @Nullable ZonedDateTime firstBatchStart) {
 
         private QuizExerciseForCourseDTO toListItem(Set<String> categories, Set<QuizBatchForCourseDTO> batches, boolean started, boolean ended, boolean editable) {
             return new QuizExerciseForCourseDTO(id, title, started, ended, editable, duration, maxPoints, releaseDate, startDate, dueDate, includedInOverallScore,
@@ -54,26 +56,31 @@ public record QuizExerciseForCourseDTO(long id, @NotEmpty String title, boolean 
      */
     public static List<QuizExerciseForCourseDTO> forCourse(List<QuizRowDTO> rows, List<BatchRowDTO> visibleBatches, ZonedDateTime now) {
         var batches = visibleBatches.stream().collect(Collectors.groupingBy(BatchRowDTO::quizId));
-        var grouped = rows.stream().collect(Collectors.groupingBy(QuizRowDTO::id, LinkedHashMap::new, Collectors.toCollection(ArrayList::new)));
-        return grouped.values().stream().map(group -> {
+        return groupByQuiz(rows).stream().map(group -> {
             var quiz = group.getFirst();
             boolean started = quiz.releaseDate() == null || quiz.releaseDate().isBefore(now);
             boolean ended = quiz.dueDate() != null && quiz.dueDate().isBefore(now);
             var visible = batches.getOrDefault(quiz.id(), List.of()).stream().map(batch -> batch.toBatch(quiz.duration(), now)).collect(Collectors.toSet());
-            return quiz.toListItem(categories(group), visible, started, ended, !ended && !quiz.hasStartedBatch());
+            boolean hasStartedBatch = quiz.firstBatchStart() != null && quiz.firstBatchStart().isBefore(now) || visible.stream().anyMatch(QuizBatchForCourseDTO::started);
+            return quiz.toListItem(categories(group), visible, started, ended, !ended && !hasStartedBatch);
         }).toList();
     }
 
     /**
      * Exam quizzes use the exam's effective end and never expose batches or the course start flag.
      *
-     * @param rows     one row per exam quiz, without course categories
+     * @param rows     the exam quizzes and their optional categories
      * @param editable whether the exam has yet to start
      * @param ended    whether the latest individual exam end has passed
      * @return the quizzes in query order
      */
     public static List<QuizExerciseForCourseDTO> forExam(List<QuizRowDTO> rows, boolean editable, boolean ended) {
-        return rows.stream().map(quiz -> quiz.toListItem(Set.of(), Set.of(), false, ended, editable)).toList();
+        return groupByQuiz(rows).stream().map(group -> group.getFirst().toListItem(categories(group), Set.of(), false, ended, editable)).toList();
+    }
+
+    private static Collection<List<QuizRowDTO>> groupByQuiz(List<QuizRowDTO> rows) {
+        Map<Long, List<QuizRowDTO>> grouped = rows.stream().collect(Collectors.groupingBy(QuizRowDTO::id, LinkedHashMap::new, Collectors.toCollection(ArrayList::new)));
+        return grouped.values();
     }
 
     private static Set<String> categories(List<QuizRowDTO> rows) {

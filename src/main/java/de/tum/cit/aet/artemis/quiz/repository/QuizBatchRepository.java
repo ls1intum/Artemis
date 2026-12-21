@@ -38,6 +38,25 @@ public interface QuizBatchRepository extends ArtemisJpaRepository<QuizBatch, Lon
             """)
     List<QuizExerciseForCourseDTO.BatchRowDTO> findVisibleForCourseList(@Param("courseId") long courseId, @Param("userId") long userId);
 
+    /**
+     * Start a batch once, allowing a scheduled start to be brought forward only if it has not changed since authorization.
+     *
+     * @param batchId       the authorized batch
+     * @param previousStart the observed start time, or null for an unscheduled batch
+     * @param now           the time of the request
+     * @param start         the start time capped by the quiz deadline
+     * @return one if this request started the batch, zero if its start is already effective or changed concurrently
+     */
+    @Transactional
+    @Modifying
+    @Query("""
+            UPDATE QuizBatch b
+            SET b.startTime = :start
+            WHERE b.id = :batchId
+                AND (b.startTime IS NULL OR (b.startTime = :previousStart AND b.startTime > :now))
+            """)
+    int startIfPending(@Param("batchId") long batchId, @Param("previousStart") ZonedDateTime previousStart, @Param("now") ZonedDateTime now, @Param("start") ZonedDateTime start);
+
     Set<QuizBatch> findAllByQuizExercise(QuizExercise quizExercise);
 
     Set<QuizBatch> findAllByQuizExerciseAndCreator(QuizExercise quizExercise, Long creator);

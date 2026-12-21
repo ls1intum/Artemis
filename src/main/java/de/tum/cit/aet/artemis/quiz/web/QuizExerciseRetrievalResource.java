@@ -109,13 +109,12 @@ public class QuizExerciseRetrievalResource {
     public ResponseEntity<List<QuizExerciseForCourseDTO>> getQuizExercisesForCourse(@PathVariable long courseId) {
         log.debug("REST request to get all quiz exercises for the course with id : {}", courseId);
         long userId = userRepository.getUserIdElseThrow();
-        var now = ZonedDateTime.now();
-        var rows = quizExerciseRepository.findCourseListRows(courseId, now);
+        var rows = quizExerciseRepository.findCourseListRows(courseId);
         if (rows.isEmpty()) {
             return ResponseEntity.ok(List.of());
         }
         var batches = quizBatchRepository.findVisibleForCourseList(courseId, userId);
-        return ResponseEntity.ok(QuizExerciseForCourseDTO.forCourse(rows, batches, now));
+        return ResponseEntity.ok(QuizExerciseForCourseDTO.forCourse(rows, batches, ZonedDateTime.now()));
     }
 
     /**

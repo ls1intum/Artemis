@@ -933,8 +933,8 @@ class QuizExerciseIntegrationTest extends AbstractQuizExerciseIntegrationTest {
         other.setPassword("hidden");
         quizBatchRepository.saveAll(List.of(own, other));
 
-        var rows = assertThatDb(() -> quizExerciseTestRepository.findCourseListRows(courseId, ZonedDateTime.now())).hasBeenCalledTimes(1);
-        assertThat(rows).allMatch(QuizExerciseForCourseDTO.QuizRowDTO::hasStartedBatch);
+        var rows = assertThatDb(() -> quizExerciseTestRepository.findCourseListRows(courseId)).hasBeenCalledTimes(1);
+        assertThat(rows).allMatch(row -> row.firstBatchStart().isBefore(ZonedDateTime.now()));
         var visible = assertThatDb(() -> quizBatchRepository.findVisibleForCourseList(courseId, userId)).hasBeenCalledTimes(1);
         assertThat(visible).extracting(QuizExerciseForCourseDTO.BatchRowDTO::password).containsExactly("visible");
         var item = request.get("/api/quiz/courses/" + courseId + "/quiz-exercises", OK, JsonNode.class).get(0);
@@ -1011,7 +1011,7 @@ class QuizExerciseIntegrationTest extends AbstractQuizExerciseIntegrationTest {
     void testGetQuizExercisesForExam() throws Exception {
         QuizExercise quizExercise = quizExerciseUtilService.createAndSaveEnrolledExamQuiz(TEST_PREFIX, ZonedDateTime.now().minusHours(4), ZonedDateTime.now().plusHours(4));
         long examId = quizExercise.getExerciseGroup().getExam().getId();
-        quizExercise.setCategories(Set.of("course-only"));
+        quizExercise.setCategories(Set.of("algebra", "geometry"));
         quizExerciseTestRepository.save(quizExercise);
 
         List<QuizExerciseForCourseDTO> quizExercises = request.getList("/api/quiz/exams/" + examId + "/quiz-exercises", OK, QuizExerciseForCourseDTO.class);
@@ -1021,7 +1021,7 @@ class QuizExerciseIntegrationTest extends AbstractQuizExerciseIntegrationTest {
         assertThat(item.isEditable()).isFalse();
         assertThat(item.quizStarted()).isFalse();
         assertThat(item.quizBatches()).isNull();
-        assertThat(item.categories()).isNullOrEmpty();
+        assertThat(item.categories()).containsExactlyInAnyOrder("algebra", "geometry");
         assertThat(assertThatDb(() -> quizExerciseTestRepository.findExamListRows(examId)).hasBeenCalledTimes(1)).extracting(QuizExerciseForCourseDTO.QuizRowDTO::id)
                 .containsOnly(quizExercise.getId());
     }
@@ -1430,7 +1430,13 @@ class QuizExerciseIntegrationTest extends AbstractQuizExerciseIntegrationTest {
         QuizExercise quizExercise = quizExerciseUtilService.createAndSaveEnrolledQuiz(TEST_PREFIX, ZonedDateTime.now().plusHours(5), null, QuizMode.BATCHED);
 
         QuizBatch batch = request.putWithResponseBody("/api/quiz/quiz-exercises/" + quizExercise.getId() + "/add-batch", null, QuizBatch.class, OK);
-        request.put("/api/quiz/quiz-batches/" + batch.getId() + "/start-batch", null, OK);
+        String startUrl = "/api/quiz/quiz-batches/" + batch.getId() + "/start-batch";
+        request.put(startUrl, null, OK);
+        var started = quizBatchRepository.findByIdElseThrow(batch.getId());
+        assertThat(started.isStarted()).isTrue();
+
+        request.put(startUrl, null, OK);
+        assertThat(quizBatchRepository.findByIdElseThrow(batch.getId()).getStartTime()).isEqualTo(started.getStartTime());
     }
 
     @Test
