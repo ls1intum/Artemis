@@ -13,6 +13,7 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import java.time.Duration;
 import java.time.ZonedDateTime;
 import java.util.List;
 import java.util.Optional;
@@ -223,6 +224,23 @@ class BuildDownloadWarningServiceTest {
 
         verify(groupNotificationService).notifyEditorAndInstructorGroupsAboutBuildDownloads(exercise, IMAGE, 178L, "", "178 MB");
         verify(groupNotificationService).notifyEditorAndInstructorGroupsAboutBuildDownloads(exercise, "other-image", 178L, "", "178 MB");
+    }
+
+    @Test
+    void anotherNodeCanClaimTheWarningWhileTheExerciseIsLoading() {
+        var job = buildJob("job", RepositoryType.TEMPLATE, IMAGE);
+        measured(job, 178_000_000L, List.of());
+        var claims = dataProvider.<String, Long>getExpiringMap("build-download-warnings", Duration.ofHours(24));
+        String key = EXERCISE_ID + ":" + IMAGE;
+        when(programmingExerciseRepository.findWithEagerCourseAndExamById(EXERCISE_ID)).thenAnswer(invocation -> {
+            claims.put(key, 42L);
+            return Optional.of(exercise);
+        });
+
+        service.warnAboutBuildDownloads(job);
+
+        assertThat(claims.get(key)).isEqualTo(42L);
+        verify(groupNotificationService, never()).notifyEditorAndInstructorGroupsAboutBuildDownloads(any(), anyString(), anyLong(), anyString(), anyString());
     }
 
     @Test

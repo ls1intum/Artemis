@@ -117,20 +117,12 @@ public class BuildDownloadWarningService {
             return;
         }
         String key = buildJob.exerciseId() + ":" + dockerImage;
-        if (warnedBuilds.putIfAbsent(key, System.currentTimeMillis()) != null) {
+        if (warnedBuilds.containsKey(key)) {
             return;
         }
-        ProgrammingExercise exercise;
-        try {
-            exercise = programmingExerciseRepository.findWithEagerCourseAndExamById(buildJob.exerciseId()).orElse(null);
-        }
-        catch (RuntimeException e) {
-            // Nothing was sent yet, so the next build may try again instead of waiting for the interval to pass.
-            warnedBuilds.remove(key);
-            throw e;
-        }
-        if (exercise == null) {
-            warnedBuilds.remove(key);
+        // Load first. A slow or failed lookup must neither hold a slot nor remove a newer claim.
+        ProgrammingExercise exercise = programmingExerciseRepository.findWithEagerCourseAndExamById(buildJob.exerciseId()).orElse(null);
+        if (exercise == null || warnedBuilds.putIfAbsent(key, System.currentTimeMillis()) != null) {
             return;
         }
         // From here on the notification may already be saved, and a retry would then notify twice. The warning stays with the participation either way.
