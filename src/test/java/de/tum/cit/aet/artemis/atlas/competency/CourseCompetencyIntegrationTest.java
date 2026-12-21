@@ -313,13 +313,13 @@ class CourseCompetencyIntegrationTest extends AbstractCompetencyPrerequisiteInte
 
             createTextExerciseParticipationSubmissionAndResult(textExercise, instructor1, 10.0, 0.0, 100, true); // will be ignored as not a student
 
-            // Removing the last result can leave a score row without a score. Its exercise must not change the average.
+            await().until(() -> participantScoreScheduleService.isIdle());
+            // Keep the scheduled cleanup from deleting the cleared score before both endpoints have read it.
+            participantScoreScheduleService.shutdown();
             var clearedScore = new StudentScore();
             clearedScore.setExercise(createProgrammingExercise(1, courseCompetency));
             clearedScore.setUser(student1);
             studentScoreDates.save(clearedScore);
-
-            await().until(() -> participantScoreScheduleService.isIdle());
 
             CourseCompetencyProgressDTO courseCompetencyProgress = request.get(
                     "/api/atlas/courses/" + course.getId() + "/course-competencies/" + courseCompetency.getId() + "/course-progress", HttpStatus.OK,
@@ -327,6 +327,7 @@ class CourseCompetencyIntegrationTest extends AbstractCompetencyPrerequisiteInte
 
             assertThat(courseCompetencyProgress.averageStudentScore()).isEqualTo(53.3);
             assertCourseAverageMatchesOverview(courseCompetencyProgress);
+            assertThat(studentScoreDates.findById(clearedScore.getId())).hasValueSatisfying(score -> assertThat(score.getLastScore()).isNull());
         }
 
         private void assertCourseAverageMatchesOverview(CourseCompetencyProgressDTO progress) throws Exception {
