@@ -287,7 +287,10 @@
         [closable]="!isSaving()"
         [closeOnEscape]="!isSaving()"
         [dismissableMask]="false"
-        [header]="(dialogInstance() ? 'artemisApp.presentationAssessment.instance.editLabel' : 'artemisApp.presentationAssessment.instance.createLabel') | artemisTranslate"
+        [header]="
+            (dialogInstance() ? 'artemisApp.presentationAssessment.instance.editLabel' : 'artemisApp.presentationAssessment.instance.createLabel')
+                | artemisTranslate: { title: dialogInstancePresentationAssessment()?.title }
+        "
         [closeButtonAriaLabel]="'entity.action.close' | artemisTranslate"
     >
         @if (instanceDialogVisible() && dialogInstancePresentationAssessment(); as presentationAssessment) {

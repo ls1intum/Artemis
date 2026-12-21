@@ -653,6 +653,8 @@ export class PresentationAssessmentManagementComponent implements OnInit {
 
         request
             .pipe(
+                // A response that arrives after the user left the page must not navigate them back.
+                takeUntilDestroyed(this.destroyRef),
                 finalize(() => {
                     if (generation === this.courseContextGeneration) {
                         this.isSaving.set(false);
@@ -671,6 +673,9 @@ export class PresentationAssessmentManagementComponent implements OnInit {
                         this.presentationAssessments.update((assessments) => [...assessments.filter((assessment) => assessment.id !== savedAssessment.id), savedAssessment]);
                         if (this.selectedPresentationId() === undefined) {
                             this.selectedPresentationId.set(savedAssessment.id);
+                        }
+                        if (!isUpdate) {
+                            this.navigateToPresentation(savedAssessment);
                         }
                     } else {
                         // Saving succeeded, but the response body is missing. Reload the list to recover the saved state.
