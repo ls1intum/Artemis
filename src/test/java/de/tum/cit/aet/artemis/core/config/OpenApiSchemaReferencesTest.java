@@ -123,8 +123,8 @@ class OpenApiSchemaReferencesTest {
 
     @Test
     void twoSchemasWithTheSameNameInTheSpecificationAreRejected() {
-        assertThatThrownBy(() -> OpenApiSchemaReferences.specificationNames(List.of("FooDTOBar", "FooDTOBarDTO"))).isInstanceOf(IllegalStateException.class)
-                .hasMessageContaining("FooDTOBar").hasMessageContaining("FooDTOBarDTO");
+        assertThatThrownBy(() -> OpenApiSchemaReferences.specificationNames(Map.of("FooDTOBar", new ObjectSchema(), "FooDTOBarDTO", new ObjectSchema())))
+                .isInstanceOf(IllegalStateException.class).hasMessageContaining("FooDTOBar").hasMessageContaining("FooDTOBarDTO");
     }
 
     @Test

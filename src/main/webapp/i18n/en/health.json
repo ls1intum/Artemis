@@ -54,6 +54,8 @@
         },
         "loadFailed": "The health of the services could not be loaded. The server may be unreachable, try again in a moment.",
         "checkedAt": "Checked at {{ time }}",
+        "snapshotAge": "{{ seconds }} s old",
+        "updating": "Updating…",
         "autoRefresh": "Refreshes every minute",
         "overall": {
             "UP": "All systems operational",

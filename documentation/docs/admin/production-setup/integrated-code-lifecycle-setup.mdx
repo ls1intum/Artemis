@@ -2,7 +2,7 @@
 id: integrated-code-lifecycle-setup
 title: Integrated Code Lifecycle Setup
 sidebar_label: Integrated Code Lifecycle Setup
-last_reviewed: 2026-11-28
+last_reviewed: 2026-12-18
 ---
 
 import TumLiveVideo from "../../../src/components/TumLiveVideo/TumLiveVideo";
@@ -33,11 +33,11 @@ Create a file `src/main/resources/config/application-local.yml` with the followi
 ```yaml
 artemis:
     user-management:
-        use-external: false # set to true if you want to use ldap as external user management system. For development, this should be false for easy setup.
+        use-external: false # set to true if an external identity provider (for example OpenID Connect) manages the users. For development, this should be false for easy setup.
     version-control:
         url: http://localhost:8080
         # order and supported authentication mechanisms:
-        repository-authentication-mechanisms: token,ssh,password
+        repository-authentication-mechanisms: token,ssh
     continuous-integration:
         # Only necessary on ARM-based systems, the default is amd64 for Intel/AMD systems
         # ARM-based systems include Apple M-series, Raspberry Pi, etc.
@@ -47,19 +47,10 @@ artemis:
 ```
 
 The values configured here are sufficient for a basic Artemis setup that allows for running programming exercises with Integrated Code Lifecycle.
-The `repository-authentication-mechanisms` field configures the repository authentication mechanisms (password, token, or SSH).
+The `repository-authentication-mechanisms` field configures the repository authentication mechanisms (token or SSH) and their order in the Code button.
 
-Users who access a repository with their account password get an email (at most one per day) and a message in the terminal when they push, asking them to switch to a token or an SSH key.
-To tell them by when, set the date on which you plan to stop accepting passwords:
-
-```yaml
-artemis:
-    version-control:
-        password-authentication-end-date: 2027-01-15 # ISO date, empty by default
-```
-
-The date only appears in the email and the push message. Artemis does not reject passwords on that day, so removing `password` from `repository-authentication-mechanisms`
-(which hides it in the Code button) does not stop password authentication either. A malformed date stops Artemis from starting.
+Account passwords are not accepted for Git over HTTPS. A client that sends one is refused with a message that points to repository access tokens, so `password` is not a valid value of
+`repository-authentication-mechanisms` and is ignored if it is still configured. The former property `password-authentication-end-date` is ignored as well and can be removed.
 
 If you are running Artemis on Windows, you also need to add a property `artemis.continuous-integration.docker-connection-uri` with the value `tcp://localhost:2375` as shown above.
 If you are running Artemis inside of a docker container, use `tcp://host.docker.internal:2375` instead.

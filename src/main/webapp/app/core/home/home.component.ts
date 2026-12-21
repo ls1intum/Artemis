@@ -85,7 +85,7 @@ export class HomeComponent implements OnInit, AfterViewChecked, OnDestroy {
     PASSWORD_MIN_LENGTH = PASSWORD_MIN_LENGTH;
     PASSWORD_MAX_LENGTH = PASSWORD_MAX_LENGTH;
     readonly authenticationError = signal(false);
-    /** The server could not check the credentials, for example during an outage of the LDAP directory, so the password may well be right. */
+    /** The server could not check the credentials, for example when a proxy in front of the server answers 503 during an outage, so the password may well be right. */
     readonly authenticationUnavailable = signal(false);
     readonly account = signal<User | undefined>(undefined);
     password = '';

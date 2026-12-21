@@ -8,226 +8,284 @@
 >
     @let draftValue = draft();
     @let difficultyTotal = difficultyPercentSum();
+    @let countRange = { min: minQuestionsPerTenSlides, max: maxQuestionsPerTenSlides };
+    @let correctRange = { min: minCorrectOptions, max: maxCorrectOptions };
+    <!--
+        Each description sits in the tooltip of a help icon after the setting's label. The number fields are also described by a visually
+        hidden copy, which a screen reader reads with the field. Validation errors stay below the fields.
+    -->
     <div class="flex flex-col gap-6" data-testid="pool-settings-dialog">
         <p id="pool-settings-effect" class="m-0" jhiTranslate="artemisApp.hyperion.quizQuestionPool.settings.effect"></p>
-        <div class="flex flex-col gap-1">
-            <label for="pool-single-choice-questions" class="font-semibold">{{
-                'artemisApp.hyperion.quizQuestionPool.settings.singleChoiceQuestionsPerLectureUnit' | artemisTranslate
-            }}</label>
+        <tumaet-ui-form-field
+            [label]="'artemisApp.hyperion.quizQuestionPool.settings.singleChoiceQuestionsPerTenSlides' | artemisTranslate"
+            controlId="pool-single-choice-questions"
+            [invalid]="!validQuestionsPerTenSlides(draftValue.singleChoiceQuestionsPerTenSlides)"
+            [error]="'artemisApp.hyperion.quizQuestionPool.settings.countInvalid' | artemisTranslate: countRange"
+            data-testid="pool-single-choice-field"
+        >
+            <jhi-help-icon tumAetUiFormFieldLabel class="shrink-0" text="artemisApp.hyperion.quizQuestionPool.settings.singleChoiceHelp" data-testid="pool-single-choice-info" />
+            <span id="pool-single-choice-help" class="sr-only" data-testid="pool-single-choice-help">{{
+                'artemisApp.hyperion.quizQuestionPool.settings.singleChoiceHelp' | artemisTranslate
+            }}</span>
             <tumaet-ui-input-number
                 inputId="pool-single-choice-questions"
-                ariaDescribedBy="pool-single-help pool-single-count-hint"
-                [invalid]="!validCount(draftValue.singleChoiceQuestionsPerLectureUnit)"
-                [ngModel]="draftValue.singleChoiceQuestionsPerLectureUnit"
-                (ngModelChange)="setSingleChoiceQuestionsPerLectureUnit($event)"
+                ariaDescribedBy="pool-single-choice-help"
+                [invalid]="!validQuestionsPerTenSlides(draftValue.singleChoiceQuestionsPerTenSlides)"
+                [ngModel]="draftValue.singleChoiceQuestionsPerTenSlides"
+                (ngModelChange)="setSingleChoiceQuestionsPerTenSlides($event)"
                 [disabled]="saving()"
-                [min]="minQuestionsPerLectureUnit"
-                [max]="maxQuestionsPerLectureUnit"
+                [min]="minQuestionsPerTenSlides"
+                [max]="maxQuestionsPerTenSlides"
                 [showButtons]="true"
                 [useGrouping]="false"
                 [step]="1"
                 [fluid]="true"
             />
-            <small id="pool-single-help" class="text-muted-color" jhiTranslate="artemisApp.hyperion.quizQuestionPool.settings.singleChoiceHelp"></small>
-            <small
-                id="pool-single-count-hint"
-                [class]="validCount(draftValue.singleChoiceQuestionsPerLectureUnit) ? 'text-muted-color' : 'text-state-danger'"
-                jhiTranslate="artemisApp.hyperion.quizQuestionPool.settings.countHint"
-                [translateValues]="{ min: minQuestionsPerLectureUnit, max: maxQuestionsPerLectureUnit }"
-            ></small>
-        </div>
-        <div class="flex items-start gap-4">
+        </tumaet-ui-form-field>
+        <!-- The help icon of a switch follows the last word of its label, so that on a phone it wraps with the text instead of taking a line of its own. -->
+        <div class="flex items-center gap-4">
             <tumaet-ui-toggle-switch
                 inputId="pool-multiple-choice-enabled"
                 [ngModel]="draftValue.multipleChoiceEnabled"
                 (ngModelChange)="setMultipleChoiceEnabled($event)"
                 [disabled]="saving()"
             />
-            <label for="pool-multiple-choice-enabled" class="m-0">
-                <span>{{ 'artemisApp.hyperion.quizQuestionPool.settings.multipleChoiceEnabled' | artemisTranslate }}</span>
-                <small class="block text-muted-color">{{ 'artemisApp.hyperion.quizQuestionPool.settings.multipleChoiceHelp' | artemisTranslate }}</small>
-            </label>
+            <div class="min-w-0">
+                <label for="pool-multiple-choice-enabled" class="m-0 inline">{{ 'artemisApp.hyperion.quizQuestionPool.settings.multipleChoiceEnabled' | artemisTranslate }}</label>
+                <jhi-help-icon class="ms-1" text="artemisApp.hyperion.quizQuestionPool.settings.multipleChoiceHelp" data-testid="pool-multiple-choice-info" />
+            </div>
         </div>
         @if (draftValue.multipleChoiceEnabled) {
-            <div class="flex flex-col gap-1">
-                <label for="pool-multiple-choice-questions" class="font-semibold">{{
-                    'artemisApp.hyperion.quizQuestionPool.settings.multipleChoiceQuestionsPerLectureUnit' | artemisTranslate
-                }}</label>
+            <tumaet-ui-form-field
+                [label]="'artemisApp.hyperion.quizQuestionPool.settings.multipleChoiceQuestionsPerTenSlides' | artemisTranslate"
+                controlId="pool-multiple-choice-questions"
+                [invalid]="!validQuestionsPerTenSlides(draftValue.multipleChoiceQuestionsPerTenSlides)"
+                [error]="'artemisApp.hyperion.quizQuestionPool.settings.countInvalid' | artemisTranslate: countRange"
+                data-testid="pool-multiple-choice-per-ten-slides-field"
+            >
+                <jhi-help-icon
+                    tumAetUiFormFieldLabel
+                    class="shrink-0"
+                    text="artemisApp.hyperion.quizQuestionPool.settings.multipleChoiceQuestionsPerTenSlidesHelp"
+                    data-testid="pool-multiple-choice-per-ten-slides-info"
+                />
+                <span id="pool-multiple-choice-per-ten-slides-help" class="sr-only" data-testid="pool-multiple-choice-per-ten-slides-help">{{
+                    'artemisApp.hyperion.quizQuestionPool.settings.multipleChoiceQuestionsPerTenSlidesHelp' | artemisTranslate
+                }}</span>
                 <tumaet-ui-input-number
                     inputId="pool-multiple-choice-questions"
-                    ariaDescribedBy="pool-multiple-count-hint"
-                    [invalid]="!validCount(draftValue.multipleChoiceQuestionsPerLectureUnit)"
-                    [ngModel]="draftValue.multipleChoiceQuestionsPerLectureUnit"
-                    (ngModelChange)="setMultipleChoiceQuestionsPerLectureUnit($event)"
+                    ariaDescribedBy="pool-multiple-choice-per-ten-slides-help"
+                    [invalid]="!validQuestionsPerTenSlides(draftValue.multipleChoiceQuestionsPerTenSlides)"
+                    [ngModel]="draftValue.multipleChoiceQuestionsPerTenSlides"
+                    (ngModelChange)="setMultipleChoiceQuestionsPerTenSlides($event)"
                     [disabled]="saving()"
-                    [min]="minQuestionsPerLectureUnit"
-                    [max]="maxQuestionsPerLectureUnit"
+                    [min]="minQuestionsPerTenSlides"
+                    [max]="maxQuestionsPerTenSlides"
                     [showButtons]="true"
                     [useGrouping]="false"
                     [step]="1"
                     [fluid]="true"
                 />
-                <small
-                    id="pool-multiple-count-hint"
-                    [class]="validCount(draftValue.multipleChoiceQuestionsPerLectureUnit) ? 'text-muted-color' : 'text-state-danger'"
-                    jhiTranslate="artemisApp.hyperion.quizQuestionPool.settings.countHint"
-                    [translateValues]="{ min: minQuestionsPerLectureUnit, max: maxQuestionsPerLectureUnit }"
-                ></small>
-            </div>
-            <fieldset class="m-0 flex flex-col gap-1 border-0 p-0" data-testid="pool-correct-options">
-                <legend class="float-none mb-1 w-auto p-0 text-base font-semibold" jhiTranslate="artemisApp.hyperion.quizQuestionPool.settings.correctOptions"></legend>
-                <div class="flex flex-wrap gap-4">
-                    <div class="flex min-w-24 flex-1 flex-col gap-1">
-                        <label for="pool-min-correct-options" class="text-sm text-muted-color">{{
-                            'artemisApp.hyperion.quizQuestionPool.settings.minCorrectOptions' | artemisTranslate
-                        }}</label>
-                        <tumaet-ui-input-number
-                            inputId="pool-min-correct-options"
-                            ariaDescribedBy="pool-correct-options-help pool-correct-options-feedback"
-                            [invalid]="!correctOptionRangeValid()"
-                            [ngModel]="draftValue.multipleChoiceMinCorrectOptions"
-                            (ngModelChange)="setMultipleChoiceMinCorrectOptions($event)"
-                            [disabled]="saving()"
-                            [min]="minCorrectOptions"
-                            [max]="maxCorrectOptions"
-                            [showButtons]="true"
-                            [useGrouping]="false"
-                            [step]="1"
-                            [fluid]="true"
-                        />
-                    </div>
-                    <div class="flex min-w-24 flex-1 flex-col gap-1">
-                        <label for="pool-max-correct-options" class="text-sm text-muted-color">{{
-                            'artemisApp.hyperion.quizQuestionPool.settings.maxCorrectOptions' | artemisTranslate
-                        }}</label>
-                        <tumaet-ui-input-number
-                            inputId="pool-max-correct-options"
-                            ariaDescribedBy="pool-correct-options-help pool-correct-options-feedback"
-                            [invalid]="!correctOptionRangeValid()"
-                            [ngModel]="draftValue.multipleChoiceMaxCorrectOptions"
-                            (ngModelChange)="setMultipleChoiceMaxCorrectOptions($event)"
-                            [disabled]="saving()"
-                            [min]="minCorrectOptions"
-                            [max]="maxCorrectOptions"
-                            [showButtons]="true"
-                            [useGrouping]="false"
-                            [step]="1"
-                            [fluid]="true"
-                        />
-                    </div>
-                </div>
-                <small
-                    id="pool-correct-options-help"
-                    class="text-muted-color"
-                    jhiTranslate="artemisApp.hyperion.quizQuestionPool.settings.correctOptionsHelp"
-                    [translateValues]="{ min: minCorrectOptions, max: maxCorrectOptions }"
-                ></small>
-                <small id="pool-correct-options-feedback" class="text-state-danger" aria-live="polite">
-                    @if (!correctOptionRangeOrdered()) {
-                        <span data-testid="pool-correct-options-error" jhiTranslate="artemisApp.hyperion.quizQuestionPool.settings.correctOptionsOrder"></span>
-                    }
-                </small>
-            </fieldset>
+            </tumaet-ui-form-field>
         }
-        <fieldset class="m-0 flex flex-col gap-1 border-0 p-0">
-            <legend class="float-none mb-1 w-auto p-0 text-base font-semibold" jhiTranslate="artemisApp.hyperion.quizQuestionPool.settings.difficultyMix"></legend>
-            <div class="flex flex-wrap gap-4">
-                <div class="flex min-w-24 flex-1 flex-col gap-1">
-                    <label for="pool-easy-percent" class="text-sm text-muted-color">{{ 'artemisApp.hyperion.quizQuestionPool.settings.easyPercent' | artemisTranslate }}</label>
-                    <tumaet-ui-input-number
-                        inputId="pool-easy-percent"
-                        ariaDescribedBy="pool-difficulty-help pool-difficulty-feedback"
-                        [invalid]="!difficultyMixValid()"
-                        [ngModel]="draftValue.easyPercent"
-                        (ngModelChange)="setEasyPercent($event)"
-                        [disabled]="saving()"
-                        [min]="minPercent"
-                        [max]="maxPercent"
-                        [showButtons]="true"
-                        [useGrouping]="false"
-                        [step]="5"
-                        [fluid]="true"
-                    />
-                </div>
-                <div class="flex min-w-24 flex-1 flex-col gap-1">
-                    <label for="pool-medium-percent" class="text-sm text-muted-color">{{ 'artemisApp.hyperion.quizQuestionPool.settings.mediumPercent' | artemisTranslate }}</label>
-                    <tumaet-ui-input-number
-                        inputId="pool-medium-percent"
-                        ariaDescribedBy="pool-difficulty-help pool-difficulty-feedback"
-                        [invalid]="!difficultyMixValid()"
-                        [ngModel]="draftValue.mediumPercent"
-                        (ngModelChange)="setMediumPercent($event)"
-                        [disabled]="saving()"
-                        [min]="minPercent"
-                        [max]="maxPercent"
-                        [showButtons]="true"
-                        [useGrouping]="false"
-                        [step]="5"
-                        [fluid]="true"
-                    />
-                </div>
-                <div class="flex min-w-24 flex-1 flex-col gap-1">
-                    <label for="pool-hard-percent" class="text-sm text-muted-color">{{ 'artemisApp.hyperion.quizQuestionPool.settings.hardPercent' | artemisTranslate }}</label>
-                    <tumaet-ui-input-number
-                        inputId="pool-hard-percent"
-                        ariaDescribedBy="pool-difficulty-help pool-difficulty-feedback"
-                        [invalid]="!difficultyMixValid()"
-                        [ngModel]="draftValue.hardPercent"
-                        (ngModelChange)="setHardPercent($event)"
-                        [disabled]="saving()"
-                        [min]="minPercent"
-                        [max]="maxPercent"
-                        [showButtons]="true"
-                        [useGrouping]="false"
-                        [step]="5"
-                        [fluid]="true"
-                    />
-                </div>
-            </div>
-            <small id="pool-difficulty-help" class="text-muted-color" jhiTranslate="artemisApp.hyperion.quizQuestionPool.settings.difficultyMixHelp"></small>
-            <small id="pool-difficulty-feedback" class="text-state-danger" aria-live="polite">
-                @if (difficultyTotal !== 100) {
-                    <span
-                        data-testid="pool-difficulty-mix-error"
-                        [jhiTranslate]="
-                            difficultyTotal < 100
-                                ? 'artemisApp.hyperion.quizQuestionPool.settings.difficultyMixShort'
-                                : 'artemisApp.hyperion.quizQuestionPool.settings.difficultyMixOver'
-                        "
-                        [translateValues]="{ difference: difficultyTotal < 100 ? 100 - difficultyTotal : difficultyTotal - 100 }"
-                    ></span>
+        <!-- The advanced settings start folded; they unfold on their own when one of their fields becomes invalid. -->
+        <tumaet-ui-panel
+            class="[&_.tumaet-ui-panel-header]:cursor-pointer"
+            [toggleable]="true"
+            [(collapsed)]="advancedCollapsed"
+            (click)="toggleAdvancedFromHeader($event)"
+            [header]="'artemisApp.hyperion.quizQuestionPool.settings.advanced' | artemisTranslate"
+            data-testid="pool-advanced-settings"
+        >
+            <div class="flex flex-col gap-6">
+                @if (draftValue.multipleChoiceEnabled) {
+                    <fieldset class="m-0 flex flex-col gap-1 border-0 p-0" aria-describedby="pool-correct-options-help" data-testid="pool-correct-options">
+                        <legend class="float-none mb-1 w-auto p-0 text-base font-semibold">
+                            <span class="inline-flex items-center gap-2">
+                                {{ 'artemisApp.hyperion.quizQuestionPool.settings.correctOptions' | artemisTranslate }}
+                                <jhi-help-icon class="shrink-0" text="artemisApp.hyperion.quizQuestionPool.settings.correctOptionsHelp" data-testid="pool-correct-options-info" />
+                            </span>
+                        </legend>
+                        <span id="pool-correct-options-help" class="sr-only" data-testid="pool-correct-options-help">{{
+                            'artemisApp.hyperion.quizQuestionPool.settings.correctOptionsHelp' | artemisTranslate
+                        }}</span>
+                        <div class="flex flex-wrap gap-4">
+                            <tumaet-ui-form-field
+                                class="min-w-24 flex-1"
+                                [label]="'artemisApp.hyperion.quizQuestionPool.settings.minCorrectOptions' | artemisTranslate"
+                                controlId="pool-min-correct-options"
+                            >
+                                <tumaet-ui-input-number
+                                    inputId="pool-min-correct-options"
+                                    ariaDescribedBy="pool-correct-options-feedback"
+                                    [invalid]="!correctOptionRangeValid()"
+                                    [ngModel]="draftValue.multipleChoiceMinCorrectOptions"
+                                    (ngModelChange)="setMultipleChoiceMinCorrectOptions($event)"
+                                    [disabled]="saving()"
+                                    [min]="minCorrectOptions"
+                                    [max]="maxCorrectOptions"
+                                    [showButtons]="true"
+                                    [useGrouping]="false"
+                                    [step]="1"
+                                    [fluid]="true"
+                                />
+                            </tumaet-ui-form-field>
+                            <tumaet-ui-form-field
+                                class="min-w-24 flex-1"
+                                [label]="'artemisApp.hyperion.quizQuestionPool.settings.maxCorrectOptions' | artemisTranslate"
+                                controlId="pool-max-correct-options"
+                            >
+                                <tumaet-ui-input-number
+                                    inputId="pool-max-correct-options"
+                                    ariaDescribedBy="pool-correct-options-feedback"
+                                    [invalid]="!correctOptionRangeValid()"
+                                    [ngModel]="draftValue.multipleChoiceMaxCorrectOptions"
+                                    (ngModelChange)="setMultipleChoiceMaxCorrectOptions($event)"
+                                    [disabled]="saving()"
+                                    [min]="minCorrectOptions"
+                                    [max]="maxCorrectOptions"
+                                    [showButtons]="true"
+                                    [useGrouping]="false"
+                                    [step]="1"
+                                    [fluid]="true"
+                                />
+                            </tumaet-ui-form-field>
+                        </div>
+                        <small id="pool-correct-options-feedback" class="text-state-danger" aria-live="polite">
+                            @if (!correctOptionRangeOrdered()) {
+                                <span data-testid="pool-correct-options-error" jhiTranslate="artemisApp.hyperion.quizQuestionPool.settings.correctOptionsOrder"></span>
+                            } @else if (!correctOptionRangeValid()) {
+                                <span
+                                    data-testid="pool-correct-options-range-error"
+                                    jhiTranslate="artemisApp.hyperion.quizQuestionPool.settings.correctOptionsRange"
+                                    [translateValues]="correctRange"
+                                ></span>
+                            }
+                        </small>
+                    </fieldset>
                 }
-            </small>
-        </fieldset>
-        <div class="flex flex-col gap-3" data-testid="pool-material-options">
-            <div class="flex items-start gap-4">
-                <tumaet-ui-toggle-switch
-                    inputId="pool-transcripts-enabled"
-                    [ngModel]="draftValue.transcriptsEnabled"
-                    (ngModelChange)="setTranscriptsEnabled($event)"
-                    [disabled]="saving()"
-                />
-                <label for="pool-transcripts-enabled" class="m-0">
-                    <span>{{ 'artemisApp.hyperion.quizQuestionPool.settings.transcriptsEnabled' | artemisTranslate }}</span>
-                    <small class="block text-muted-color">{{ 'artemisApp.hyperion.quizQuestionPool.settings.transcriptsHelp' | artemisTranslate }}</small>
-                </label>
+                <fieldset class="m-0 flex flex-col gap-1 border-0 p-0" aria-describedby="pool-difficulty-help" data-testid="pool-difficulty-mix">
+                    <legend class="float-none mb-1 w-auto p-0 text-base font-semibold">
+                        <span class="inline-flex items-center gap-2">
+                            {{ 'artemisApp.hyperion.quizQuestionPool.settings.difficultyMix' | artemisTranslate }}
+                            <jhi-help-icon class="shrink-0" text="artemisApp.hyperion.quizQuestionPool.settings.difficultyMixHelp" data-testid="pool-difficulty-info" />
+                        </span>
+                    </legend>
+                    <span id="pool-difficulty-help" class="sr-only" data-testid="pool-difficulty-help">{{
+                        'artemisApp.hyperion.quizQuestionPool.settings.difficultyMixHelp' | artemisTranslate
+                    }}</span>
+                    <!-- On a phone the three shares stack, rather than two side by side and the third alone below them. -->
+                    <div class="grid grid-cols-1 gap-4 sm:grid-cols-3">
+                        <tumaet-ui-form-field
+                            class="min-w-0"
+                            [label]="'artemisApp.hyperion.quizQuestionPool.settings.easyPercent' | artemisTranslate"
+                            controlId="pool-easy-percent"
+                        >
+                            <tumaet-ui-input-number
+                                inputId="pool-easy-percent"
+                                ariaDescribedBy="pool-difficulty-feedback"
+                                [invalid]="!difficultyMixValid()"
+                                [ngModel]="draftValue.easyPercent"
+                                (ngModelChange)="setEasyPercent($event)"
+                                [disabled]="saving()"
+                                [min]="minPercent"
+                                [max]="maxPercent"
+                                [showButtons]="true"
+                                [useGrouping]="false"
+                                [step]="5"
+                                [fluid]="true"
+                            />
+                        </tumaet-ui-form-field>
+                        <tumaet-ui-form-field
+                            class="min-w-0"
+                            [label]="'artemisApp.hyperion.quizQuestionPool.settings.mediumPercent' | artemisTranslate"
+                            controlId="pool-medium-percent"
+                        >
+                            <tumaet-ui-input-number
+                                inputId="pool-medium-percent"
+                                ariaDescribedBy="pool-difficulty-feedback"
+                                [invalid]="!difficultyMixValid()"
+                                [ngModel]="draftValue.mediumPercent"
+                                (ngModelChange)="setMediumPercent($event)"
+                                [disabled]="saving()"
+                                [min]="minPercent"
+                                [max]="maxPercent"
+                                [showButtons]="true"
+                                [useGrouping]="false"
+                                [step]="5"
+                                [fluid]="true"
+                            />
+                        </tumaet-ui-form-field>
+                        <tumaet-ui-form-field
+                            class="min-w-0"
+                            [label]="'artemisApp.hyperion.quizQuestionPool.settings.hardPercent' | artemisTranslate"
+                            controlId="pool-hard-percent"
+                        >
+                            <tumaet-ui-input-number
+                                inputId="pool-hard-percent"
+                                ariaDescribedBy="pool-difficulty-feedback"
+                                [invalid]="!difficultyMixValid()"
+                                [ngModel]="draftValue.hardPercent"
+                                (ngModelChange)="setHardPercent($event)"
+                                [disabled]="saving()"
+                                [min]="minPercent"
+                                [max]="maxPercent"
+                                [showButtons]="true"
+                                [useGrouping]="false"
+                                [step]="5"
+                                [fluid]="true"
+                            />
+                        </tumaet-ui-form-field>
+                    </div>
+                    <small id="pool-difficulty-feedback" class="text-state-danger" aria-live="polite">
+                        @if (difficultyTotal !== 100) {
+                            <span
+                                data-testid="pool-difficulty-mix-error"
+                                [jhiTranslate]="
+                                    difficultyTotal < 100
+                                        ? 'artemisApp.hyperion.quizQuestionPool.settings.difficultyMixShort'
+                                        : 'artemisApp.hyperion.quizQuestionPool.settings.difficultyMixOver'
+                                "
+                                [translateValues]="{ difference: difficultyTotal < 100 ? 100 - difficultyTotal : difficultyTotal - 100 }"
+                            ></span>
+                        }
+                    </small>
+                </fieldset>
+                <div class="flex flex-col gap-3" data-testid="pool-material-options">
+                    <div class="flex items-center gap-4">
+                        <tumaet-ui-toggle-switch
+                            inputId="pool-transcripts-enabled"
+                            [ngModel]="draftValue.transcriptsEnabled"
+                            (ngModelChange)="setTranscriptsEnabled($event)"
+                            [disabled]="saving()"
+                        />
+                        <div class="min-w-0">
+                            <label for="pool-transcripts-enabled" class="m-0 inline">{{
+                                'artemisApp.hyperion.quizQuestionPool.settings.transcriptsEnabled' | artemisTranslate
+                            }}</label>
+                            <jhi-help-icon class="ms-1" text="artemisApp.hyperion.quizQuestionPool.settings.transcriptsHelp" data-testid="pool-transcripts-info" />
+                        </div>
+                    </div>
+                    <div class="flex items-center gap-4">
+                        <tumaet-ui-toggle-switch
+                            inputId="pool-visual-analysis-enabled"
+                            [ngModel]="draftValue.visualAnalysisEnabled"
+                            (ngModelChange)="setVisualAnalysisEnabled($event)"
+                            [disabled]="saving()"
+                        />
+                        <div class="min-w-0">
+                            <label for="pool-visual-analysis-enabled" class="m-0 inline">{{
+                                'artemisApp.hyperion.quizQuestionPool.settings.visualAnalysisEnabled' | artemisTranslate
+                            }}</label>
+                            <jhi-help-icon class="ms-1" text="artemisApp.hyperion.quizQuestionPool.settings.visualAnalysisHelp" data-testid="pool-visual-analysis-info" />
+                            <tumaet-ui-tag class="ms-2" severity="warn" size="sm" data-testid="pool-visual-analysis-not-recommended">{{
+                                'artemisApp.hyperion.quizQuestionPool.settings.notRecommended' | artemisTranslate
+                            }}</tumaet-ui-tag>
+                        </div>
+                    </div>
+                </div>
             </div>
-            <div class="flex items-start gap-4">
-                <tumaet-ui-toggle-switch
-                    inputId="pool-visual-analysis-enabled"
-                    [ngModel]="draftValue.visualAnalysisEnabled"
-                    (ngModelChange)="setVisualAnalysisEnabled($event)"
-                    [disabled]="saving()"
-                />
-                <label for="pool-visual-analysis-enabled" class="m-0">
-                    <span>{{ 'artemisApp.hyperion.quizQuestionPool.settings.visualAnalysisEnabled' | artemisTranslate }}</span>
-                    <tumaet-ui-tag class="ms-2" severity="warn" size="sm" data-testid="pool-visual-analysis-not-recommended">{{
-                        'artemisApp.hyperion.quizQuestionPool.settings.notRecommended' | artemisTranslate
-                    }}</tumaet-ui-tag>
-                    <small class="block text-muted-color">{{ 'artemisApp.hyperion.quizQuestionPool.settings.visualAnalysisHelp' | artemisTranslate }}</small>
-                </label>
-            </div>
-        </div>
+        </tumaet-ui-panel>
     </div>
     <ng-template #footer>
         <button tumAetUiButton type="button" severity="secondary" variant="outlined" data-testid="pool-settings-cancel" [disabled]="saving()" (click)="cancel()">

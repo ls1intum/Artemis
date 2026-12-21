@@ -1670,6 +1670,53 @@ class SandboxActivationServiceTest {
     }
 
     @Test
+    void aRetryReturnsTheConfigurationOfTheHeadItProcessedAfterAConcurrentPush() throws Exception {
+        ProgrammingExercise exercise = exercise(ProgrammingLanguage.JAVA);
+        doThrow(new VersionControlException("Build trigger failed")).when(localVCPushProcessingService).processNewPushWithoutVersion(anyString(), any(Repository.class), any());
+        assertThatExceptionOfType(InternalServerErrorAlertException.class).isThrownBy(() -> activationService.deactivate(exercise, user));
+        processingSchedulesTheBuilds();
+        // Right after the retry checked out the repository, someone pins Ares 2.3.0 instead of 2.2.1, and the processing of that push fails, too.
+        afterNextCheckout = () -> {
+            try {
+                pushCheckoutChange(
+                        checkout -> FileUtils.writeStringToFile(checkout.resolve("build.gradle").toFile(), "ext {\n    aresVersion = '2.3.0'\n}\n", StandardCharsets.UTF_8));
+            }
+            catch (Exception e) {
+                throw new IllegalStateException(e);
+            }
+        };
+
+        SandboxConfigurationDTO config = activationService.deactivate(exercise, user);
+        String later = pushedHead();
+
+        // The retry processed the newer head, so it describes that head, not the checkout it started from.
+        verify(localVCPushProcessingService).processNewPushWithoutVersion(eq(later), any(Repository.class), eq(user));
+        assertThat(config.frameworkVersion()).isEqualTo("2.3.0").isEqualTo(configurationService.getConfiguration(exercise).frameworkVersion());
+        assertThat(config.status()).isEqualTo(SandboxStatus.INACTIVE);
+    }
+
+    @Test
+    void aChangeReturnsTheConfigurationOfTheHeadIfSomeonePushedOnTopOfIt() throws Exception {
+        // The server takes the deactivation, and right after, before the change gets the lease of the processing, someone pins Ares 2.3.0 instead of 2.2.1.
+        doAnswer(call -> {
+            String remoteRef = "refs/heads/" + call.getArgument(2, String.class);
+            try (Git git = new Git(call.getArgument(0, Repository.class))) {
+                git.push().setRefSpecs(new RefSpec(call.getArgument(1, String.class) + ":" + remoteRef)).call();
+            }
+            pushCheckoutChange(checkout -> FileUtils.writeStringToFile(checkout.resolve("build.gradle").toFile(), "ext {\n    aresVersion = '2.3.0'\n}\n", StandardCharsets.UTF_8));
+            return null;
+        }).when(gitService).pushCommitWithLease(any(Repository.class), anyString(), anyString(), anyString());
+        ProgrammingExercise exercise = exercise(ProgrammingLanguage.JAVA);
+
+        SandboxConfigurationDTO config = activationService.deactivate(exercise, user);
+
+        // The newer push is processed on its own, and the answer describes the repository as it is now, with the change and the newer pin.
+        verify(localVCPushProcessingService, never()).processNewPushWithoutVersion(any(), any(Repository.class), any());
+        assertThat(config.frameworkVersion()).isEqualTo("2.3.0").isEqualTo(configurationService.getConfiguration(exercise).frameworkVersion());
+        assertThat(config.status()).isEqualTo(SandboxStatus.INACTIVE);
+    }
+
+    @Test
     void aRetryResumesAPendingChangeAlthoughTheProcessingOfALaterCommitSavedItsSubmission() throws Exception {
         ProgrammingExercise exercise = exercise(ProgrammingLanguage.JAVA);
         doThrow(new VersionControlException("Build trigger failed")).when(localVCPushProcessingService).processNewPushWithoutVersion(anyString(), any(Repository.class), any());
