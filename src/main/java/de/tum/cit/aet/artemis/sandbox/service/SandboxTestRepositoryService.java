@@ -188,7 +188,7 @@ public class SandboxTestRepositoryService {
             else if (checkedOutHead != null) {
                 resumeProcessing(exercise, user, branch);
             }
-            return configurationService.getConfiguration(repository.getLocalPath());
+            return configurationAfter(exercise, repository, branch);
         }
         catch (GitAPIException | IOException | UncheckedIOException e) {
             // Writing a file of the checkout throws UncheckedIOException; like a failed push, it leaves nothing pushed.
@@ -203,6 +203,19 @@ public class SandboxTestRepositoryService {
                 log.warn("Could not delete the temporary sandbox checkout {}", temporaryCheckout);
             }
         }
+    }
+
+    /**
+     * The configuration that the change leaves in the repository. If the branch moved past the checkout, e.g. because someone pushed while a retry resumed the
+     * processing, the processing built the newer head, so the configuration of that head is returned instead of the one of the checkout.
+     */
+    private SandboxConfigurationDTO configurationAfter(ProgrammingExercise exercise, Repository repository, String branch) throws IOException {
+        String localHead = gitService.getLocalHeadHash(repository);
+        Optional<String> head = serverHead(exercise, branch);
+        if (head.isPresent() && !head.get().equals(localHead)) {
+            return configurationService.getConfiguration(exercise);
+        }
+        return configurationService.getConfiguration(repository.getLocalPath());
     }
 
     /**

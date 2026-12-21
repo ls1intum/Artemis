@@ -515,9 +515,6 @@ public class ModelingExerciseResource {
         modelingExerciseRepository.save(newModelingExercise);
         exerciseVersionService.createExerciseVersion(newModelingExercise, user);
 
-        // Guarantee exam.course is initialized before mapping: the import service's second save() (competency links)
-        // merges a detached instance whose exerciseGroup can come back an uninitialized proxy.
-        ensureExamCourseInitialized(newModelingExercise);
         return ResponseEntity.created(new URI("/api/modeling/modeling-exercises/" + newModelingExercise.getId())).body(ModelingExerciseResponseDTO.of(newModelingExercise));
     }
 

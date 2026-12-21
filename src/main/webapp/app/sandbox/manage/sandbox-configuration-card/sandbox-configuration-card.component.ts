@@ -307,6 +307,12 @@ export class SandboxConfigurationCardComponent {
      * the sandbox since. Retry then only reads the repository again, so the instructor decides anew, with its confirmation, whether to change it.
      */
     private outcomeUnknown = false;
+    /**
+     * Whether a change was committed but its builds have not started yet. It outlasts a later change that the server refuses before committing anything, e.g.
+     * while the exercise is saved, so that Retry still starts the builds instead of the refused change. A change that succeeds runs the builds of the head,
+     * which contains the committed change, and so ends it.
+     */
+    private buildsPending = false;
 
     constructor() {
         // The route can reuse this card for another exercise. Drop everything that belongs to the previous one, including a failed change that Retry
@@ -357,6 +363,7 @@ export class SandboxConfigurationCardComponent {
         this.failedActivation.set(false);
         this.failedAfterCommit = false;
         this.outcomeUnknown = false;
+        this.buildsPending = false;
         this.state.set({ status: SandboxCardStatus.CONFIGURED });
         this.lastSettledActive.set(true);
         this.loadVersions(exerciseId);
@@ -730,6 +737,7 @@ export class SandboxConfigurationCardComponent {
                 }
                 this.operationCount++;
                 this.pendingOperation = undefined;
+                this.buildsPending = false;
                 this.settle(configuration);
             },
             error: (error: unknown) => {
@@ -738,14 +746,18 @@ export class SandboxConfigurationCardComponent {
                     return;
                 }
                 const operation = ++this.operationCount;
-                // A resume only starts the builds of a committed change, so repeating it changes nothing that another editor may have changed since.
-                this.outcomeUnknown = !resume && isOutcomeUnknown(error);
+                // A resume only starts the builds of a committed change, so repeating it changes nothing that another editor may have changed since. The same
+                // holds while an earlier committed change still waits for its builds: Retry resumes them, which builds whatever the head holds now, and
+                // never sends the failed change again.
+                const resumes = resume || this.buildsPending;
+                this.outcomeUnknown = !resumes && isOutcomeUnknown(error);
                 const errorDetail = this.outcomeUnknown
                     ? this.translateService.instant('artemisApp.sandbox.outcomeUnknown', { detail: this.errorDetailOf(error) })
                     : this.errorDetailOf(error);
                 this.hasFailedOperation.set(true);
                 this.failedActivation.set(activation && !this.outcomeUnknown);
-                this.failedAfterCommit = resume || this.isProcessingFailure(error);
+                this.failedAfterCommit = resumes || this.isProcessingFailure(error);
+                this.buildsPending = this.failedAfterCommit;
                 this.patchState({ status: statusOnFailure, errorDetail, frameworkVersion: versionBefore });
                 if (exerciseId !== undefined) {
                     this.showRepositoryAfterFailure(exerciseId, operation);

@@ -129,14 +129,38 @@ public class ExamSubmissionService {
      * @return the projection of the user's relevant student exam, if one exists
      */
     public Optional<StudentExamSubmissionGateDTO> findSubmissionGateForUser(User user, Exam exam, long exerciseId) {
-        // The query returns the newest student exam first.
-        List<StudentExamSubmissionGateDTO> submissionGates = studentExamRepository.findSubmissionGatesByUserIdAndExamId(user.getId(), exam.getId(), exerciseId, false);
-        if (!exam.getExamMode().isReal()) {
-            // Since multiple student exams for a practice exam might exist, find the latest unsubmitted student exam based on the created date
+        var now = ZonedDateTime.now();
+        boolean practice = exam.isTestOrPractice(now);
+        var submissionGates = studentExamRepository.findSubmissionGatesByUserIdAndExamId(user.getId(), exam.getId(), exerciseId, practice);
+        if (exam.getExamMode().isReal()) {
+            return submissionGates.stream().findFirst();
+        }
+        if (practice) {
             return submissionGates.stream().filter(submissionGate -> !submissionGate.isHandedIn()).findFirst();
         }
-        // for real exams, there's only one student exam per exam
-        return submissionGates.stream().findFirst();
+        if (submissionGates.size() < 2) {
+            return submissionGates.stream().findFirst();
+        }
+
+        // Only overlapping supervised attempts need another read. Check the attempt that owns the actual save target,
+        // even if it is already closed. Another attempt must never authorize a write to that participation.
+        var owners = studentExamRepository.findAttemptIdsForLatestParticipation(user.getId(), exam.getId(), exerciseId);
+        if (!owners.isEmpty()) {
+            if (owners.size() > 1) {
+                throw new AccessForbiddenException("The participation belongs to multiple student exams.");
+            }
+            return submissionGates.stream().filter(gate -> owners.contains(gate.studentExamId())).findFirst();
+        }
+
+        // Late starts have no participation yet. A handed-in attempt with the same exercise makes an unlinked save ambiguous.
+        var matching = submissionGates.stream().filter(StudentExamSubmissionGateDTO::containsRequestedExercise).toList();
+        var closed = matching.stream().filter(StudentExamSubmissionGateDTO::isHandedIn).findFirst();
+        if (closed.isPresent()) {
+            return closed;
+        }
+        // Prefer an active attempt. The caller still enforces the deadline, including any applicable grace period.
+        return matching.stream().filter(gate -> !gate.hasWorkingTime() || StudentExam.individualEndDate(exam, gate.startedDate(), gate.workingTime()).isAfter(now)).findFirst()
+                .or(() -> matching.stream().findFirst()).or(() -> submissionGates.stream().findFirst());
     }
 
     /**
