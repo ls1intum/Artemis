@@ -6,6 +6,7 @@ import java.io.IOException;
 import java.time.Duration;
 import java.time.ZonedDateTime;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -231,20 +232,25 @@ public class PyrisDTOService {
     public List<PyrisMessageDTO> toPyrisMessageDTOListForStruggle(List<IrisMessage> allMessages, @Nullable String currentEpisodeId) {
         // Summaries are hidden from the student. Left in, one between a hint and the student's reply would hide the reply.
         var messages = allMessages.stream().filter(message -> message.getSender() != IrisMessageSender.SUMMARY).toList();
-        // A later hint supersedes an earlier one even when the sending nodes' clocks disagree.
-        // Keep the transcript and reply checks in display order.
-        long latestHintId = messages.stream().filter(message -> message.getOrigin() == IrisMessageOrigin.PROACTIVE_STRUGGLE).mapToLong(IrisMessage::getId).max().orElse(0);
-        var out = new ArrayList<PyrisMessageDTO>(messages.size());
-        for (int i = 0; i < messages.size(); i++) {
-            var m = messages.get(i);
-            if (m.getOrigin() != IrisMessageOrigin.PROACTIVE_STRUGGLE) {
-                out.add(PyrisMessageDTO.of(m));
-            }
-            else {
-                out.add(annotatedProactiveDTO(m, proactiveOutcomeTag(m, messages, i, m.getId() < latestHintId, currentEpisodeId)));
+        if (messages.stream().noneMatch(message -> message.getOrigin() == IrisMessageOrigin.PROACTIVE_STRUGGLE)) {
+            return toPyrisMessageDTOList(messages);
+        }
+
+        // Infer replies and supersession in ID order. Clock skew can put an unrelated turn between a hint
+        // and its reply in the displayed transcript, which keeps its timestamp order.
+        var byId = messages.stream().sorted(Comparator.comparingLong(IrisMessage::getId)).toList();
+        Map<Long, String> hintTags = new HashMap<>();
+        for (int i = byId.size() - 1; i >= 0; i--) {
+            var message = byId.get(i);
+            if (message.getOrigin() == IrisMessageOrigin.PROACTIVE_STRUGGLE) {
+                boolean superseded = !hintTags.isEmpty();
+                hintTags.put(message.getId(), proactiveOutcomeTag(message, byId, i, superseded, currentEpisodeId));
             }
         }
-        return out;
+        return messages.stream().map(message -> {
+            String tag = hintTags.get(message.getId());
+            return tag == null ? PyrisMessageDTO.of(message) : annotatedProactiveDTO(message, tag);
+        }).toList();
     }
 
     // The wire tag for a proactive message based on its persisted outcome, its neighbour, whether a later proactive message exists, and

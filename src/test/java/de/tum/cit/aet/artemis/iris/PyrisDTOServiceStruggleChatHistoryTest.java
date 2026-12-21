@@ -96,6 +96,26 @@ class PyrisDTOServiceStruggleChatHistoryTest {
     }
 
     @Test
+    void laterAssistantMessageCannotHideAnEarlierReplyInDisplayOrder() {
+        var hint = msg(IrisMessageSender.LLM, IrisMessageOrigin.PROACTIVE_STRUGGLE, null, null, "hint", 0);
+        var assistant = msg(IrisMessageSender.LLM, null, null, null, "answer", 1);
+        var reply = msg(IrisMessageSender.USER, null, null, null, "thanks", 2);
+        assistant.setId(4L);
+
+        assertThat(tagsFor(List.of(hint, assistant, reply), null)).containsExactly("(proactive hint, engaged) hint", "answer", "thanks");
+    }
+
+    @Test
+    void interveningAssistantMessageStillBlocksEngagementWhenDisplayedAfterTheReply() {
+        var hint = msg(IrisMessageSender.LLM, IrisMessageOrigin.PROACTIVE_STRUGGLE, null, null, "hint", 0);
+        var reply = msg(IrisMessageSender.USER, null, null, null, "thanks", 1);
+        var assistant = msg(IrisMessageSender.LLM, null, null, null, "answer", 2);
+        reply.setId(4L);
+
+        assertThat(tagsFor(List.of(hint, reply, assistant), null)).containsExactly("(proactive hint) hint", "thanks", "answer");
+    }
+
+    @Test
     void replyOutsideEngagedWindowIsNotEngaged() {
         var hint = msg(IrisMessageSender.LLM, IrisMessageOrigin.PROACTIVE_STRUGGLE, null, null, "early hint", 0);
         var lateReply = msg(IrisMessageSender.USER, null, null, null, "much later", (int) TimeUnit.MINUTES.toSeconds(30));
