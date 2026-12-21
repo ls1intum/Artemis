@@ -912,7 +912,7 @@ describe('FileUploadSubmissionComponent', () => {
         const wireResult = { id: 999, completionDate: '2026-10-25T12:00:00Z', rated: true, score: 80, hasComplaint: true, feedbacks: [feedback] };
         fixture.componentRef.setInput('viewingPurpose', purpose);
         fixture.detectChanges();
-        const editor = http.expectOne(`api/fileupload/participations/111/file-upload-editor${purpose === 'staff-preview' ? '/for-staff' : ''}`);
+        const editor = http.expectOne(`/api/fileupload/participations/111/file-upload-editor${purpose === 'staff-preview' ? '/for-staff' : ''}`);
         editor.flush({
             id: 789,
             submitted: true,
@@ -932,7 +932,7 @@ describe('FileUploadSubmissionComponent', () => {
             },
             results: [{ ...wireResult, assessor: purpose === 'staff-preview' ? assessor : undefined }],
         });
-        const legacyRequests = http.match('api/fileupload/file-upload-submissions/789/result');
+        const legacyRequests = http.match('/api/fileupload/file-upload-submissions/789/result');
         for (const request of legacyRequests) {
             request.flush({ ...wireResult, assessor, submission: { id: 789, submissionDate: '2026-10-25T10:00:00Z' } });
         }
