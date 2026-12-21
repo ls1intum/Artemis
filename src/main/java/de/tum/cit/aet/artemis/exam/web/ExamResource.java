@@ -1126,17 +1126,13 @@ public class ExamResource {
     @EnforceAtLeastStudent
     @ManualConfig
     public ResponseEntity<List<ExamForQuestionPoolDTO>> getExamsWithQuizExercisesForUser(@PathVariable Long courseId) {
-        User user = userRepository.getUserWithAuthorities();
-        final List<Exam> exams;
         if (authCheckService.isCurrentUserAdminAccessEnabled()) {
-            exams = examRepository.findAllWithQuizExercisesWithEagerExerciseGroupsAndExercises();
+            return ResponseEntity.ok(examRepository.findAllQuestionPoolExams());
         }
-        else {
-            Course course = courseRepository.findByIdElseThrow(courseId);
-            authCheckService.checkHasAtLeastRoleInCourseElseThrow(Role.INSTRUCTOR, course, user);
-            exams = examRepository.getExamsWithQuizExercisesForWhichUserHasInstructorAccess(user.getId());
-        }
-        return ResponseEntity.ok(exams.stream().map(ExamForQuestionPoolDTO::of).toList());
+        User user = userRepository.getUserWithAuthorities();
+        Course course = courseRepository.findByIdElseThrow(courseId);
+        authCheckService.checkHasAtLeastRoleInCourseElseThrow(Role.INSTRUCTOR, course, user);
+        return ResponseEntity.ok(examRepository.findQuestionPoolExamsForInstructor(user.getId()));
     }
 
     /**

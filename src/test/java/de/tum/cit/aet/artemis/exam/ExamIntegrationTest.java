@@ -1872,10 +1872,15 @@ class ExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVCBatchTe
         QuizExercise quizExercise = QuizExerciseFactory.createQuizForExam(exerciseGroup);
         exerciseRepository.save(quizExercise);
 
+        exerciseRepository.save(QuizExerciseFactory.createQuizForExam(exerciseGroup));
+        var otherExam = examUtilService.addExamWithExerciseGroup(courseUtilService.createCourse(), true);
+        exerciseRepository.save(QuizExerciseFactory.createQuizForExam(otherExam.getExerciseGroups().getFirst()));
+        var emptyExam = examUtilService.addExamWithExerciseGroup(course1, true);
+
         // The only consumer of this endpoint is the "add existing questions from an exam" quiz picker, which reads
         // exactly id + title off each returned exam (option value + label) and nothing else — pin that wire contract.
         var exams = request.getList("/api/exam/courses/" + course1.getId() + "/exams-for-user", HttpStatus.OK, ExamForQuestionPoolDTO.class);
-        assertThat(exams).isNotEmpty();
+        assertThat(exams).extracting(ExamForQuestionPoolDTO::id).containsOnlyOnce(quizExam.getId()).doesNotContain(otherExam.getId(), emptyExam.getId());
         assertThat(exams).allSatisfy(exam -> {
             assertThat(exam.id()).isPositive();
             assertThat(exam.title()).isNotBlank();
@@ -1884,6 +1889,25 @@ class ExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVCBatchTe
             assertThat(exam.id()).isEqualTo(quizExam.getId());
             assertThat(exam.title()).isEqualTo(quizExam.getTitle());
         });
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
+    void testGetExamsForUser_asStudentForbidden() throws Exception {
+        request.getList("/api/exam/courses/" + course1.getId() + "/exams-for-user", HttpStatus.FORBIDDEN, ExamForQuestionPoolDTO.class);
+    }
+
+    @Test
+    @WithMockUser(username = "admin", roles = "ADMIN")
+    void testGetExamsForUser_asAdminIncludesOtherCourses() throws Exception {
+        var exam = examUtilService.addExamWithExerciseGroup(courseUtilService.createCourse(), true);
+        exerciseRepository.save(QuizExerciseFactory.createQuizForExam(exam.getExerciseGroups().getFirst()));
+        var emptyExam = examUtilService.addExamWithExerciseGroup(course1, true);
+
+        var all = assertThatDb(examRepository::findAllQuestionPoolExams).hasBeenCalledTimes(1);
+        assertThat(all).extracting(ExamForQuestionPoolDTO::id).containsOnlyOnce(exam.getId()).doesNotContain(emptyExam.getId());
+        var exams = request.getList("/api/exam/courses/" + course1.getId() + "/exams-for-user", HttpStatus.OK, ExamForQuestionPoolDTO.class);
+        assertThat(exams).containsExactlyInAnyOrderElementsOf(all);
     }
 
     @Test
@@ -1931,11 +1955,9 @@ class ExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVCBatchTe
         supervisedSessionExam.setExamMode(ExamMode.PRACTICE_WITH_SUPERVISED_SESSION);
         examRepository.save(supervisedSessionExam);
 
-        // Two queries: one resolving the authenticated admin against the database, which @EnforceAdmin does on every
-        // admin request, and one for the exams (the course is fetch-joined). Without the join, each exam row would
-        // trigger a secondary select for its course, so this still guards the data-economy fix rather than just the
-        // response shape.
+        // One query for the authenticated administrator and one for the projected exam and course columns.
         var exams = assertThatDb(() -> request.getList("/api/exam/admin/courses/upcoming-exams", HttpStatus.OK, UpcomingExamDTO.class)).hasBeenCalledAtMostTimes(2);
+        assertThat(exams).extracting(UpcomingExamDTO::startDate).isSorted();
         ZonedDateTime currentDay = now().truncatedTo(ChronoUnit.DAYS);
         for (int i = 0; i < exams.size(); i++) {
             UpcomingExamDTO exam = exams.get(i);

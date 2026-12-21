@@ -4,7 +4,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
 
 import java.time.ZonedDateTime;
-import java.util.List;
 import java.util.Set;
 
 import org.junit.jupiter.api.AfterEach;
@@ -25,6 +24,7 @@ import de.tum.cit.aet.artemis.exam.domain.ExamMode;
 import de.tum.cit.aet.artemis.exam.domain.ExerciseGroup;
 import de.tum.cit.aet.artemis.exam.domain.StudentExam;
 import de.tum.cit.aet.artemis.exam.dto.ExamChecklistDTO;
+import de.tum.cit.aet.artemis.exam.dto.UpcomingExamDTO;
 import de.tum.cit.aet.artemis.exam.test_repository.ExamTestRepository;
 import de.tum.cit.aet.artemis.exam.util.ExamUtilService;
 import de.tum.cit.aet.artemis.exercise.domain.Exercise;
@@ -133,8 +133,8 @@ class ExamServiceTest extends AbstractSpringIntegrationIndependentTest {
     @Test
     @WithMockUser(username = "admin", roles = "ADMIN")
     void testCanGetCurrentAndUpcomingExams() {
-        List<Exam> exams = examRepository.findAllCurrentAndUpcomingExams();
-        assertThat(exams).hasSize(countExamsBeforeTests + 2).contains(exam1, examInTheFuture).doesNotContain(examInThePast);
+        var exams = assertThatDb(examRepository::findAllCurrentAndUpcomingExams).hasBeenCalledTimes(1);
+        assertThat(exams).hasSize(countExamsBeforeTests + 2).extracting(UpcomingExamDTO::id).contains(exam1.getId(), examInTheFuture.getId()).doesNotContain(examInThePast.getId());
     }
 
     @Test
