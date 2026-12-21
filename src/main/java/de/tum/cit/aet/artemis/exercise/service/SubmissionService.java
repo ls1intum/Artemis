@@ -616,10 +616,8 @@ public class SubmissionService {
             Submission submission = new ProgrammingSubmission();
             submission.setSubmissionDate(ZonedDateTime.now());
             submission.setType(SubmissionType.INSTRUCTOR);
-            submission = submissionRepository.save(submission);
-            studentParticipation.setSubmissions(Set.of(submission));
             submission.setParticipation(studentParticipation);
-            participationRepository.save(studentParticipation);
+            studentParticipation.setSubmissions(Set.of(submissionRepository.save(submission)));
         }
     }
 

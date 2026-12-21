@@ -2,7 +2,7 @@
 id: upgrade-guide
 title: Upgrade Guide
 sidebar_label: Upgrade Guide
-last_reviewed: 2026-12-18
+last_reviewed: 2026-12-21
 ---
 
 import Callout from "../../src/components/Callout/Callout";
@@ -199,6 +199,66 @@ Restore the backup taken in step 4 of the upgrade procedure if the cause cannot 
 ## Version-Specific Migration Steps
 
 Some releases change behavior in a way that requires a one-time action on existing data. These steps are additional to the upgrade scenarios above.
+
+### Check for Duplicate Student Exams Before Upgrading to 10.11
+
+Artemis now allows only one regular attempt per student in a real exam. Practice exams, including those with a supervised session, and instructor test runs still allow multiple attempts.
+
+Run this query before scheduling the upgrade and again after stopping all instances. The migration stops if the query returns any rows.
+Different attempts may contain different exercises or submissions, so the migration leaves them intact.
+On older schemas without `exam.exam_mode`, replace `e.exam_mode = 'REAL'` with `e.test_exam IS NOT TRUE` in this query.
+This matches how the earlier migration converts the old flag.
+
+```sql
+SELECT se.exam_id, se.user_id, COUNT(*) AS attempts
+FROM student_exam se JOIN exam e ON e.id = se.exam_id
+WHERE e.exam_mode = 'REAL' AND se.test_run IS NOT TRUE AND se.user_id IS NOT NULL
+GROUP BY se.exam_id, se.user_id
+HAVING COUNT(*) > 1;
+```
+
+#### If the check finds duplicates
+
+Leave all Artemis instances and other writers stopped. Take a restorable backup before changing any data.
+If startup already stopped with `Duplicate real student exams`, the check ran before this migration changed the schema.
+Earlier migrations may already have run.
+The recovery script requires `exam.exam_mode`. If you are upgrading from a schema without it, rehearse the upgrade
+on a restored copy and run the script after Liquibase reaches this check.
+
+From the source directory of the target release, use Node.js to generate a read-only report.
+Use your connection options and database name in the PostgreSQL or MySQL command below.
+
+```bash
+node supporting_scripts/liquibase/review-duplicate-student-exams.mjs | psql -X -v ON_ERROR_STOP=1 -d Artemis
+```
+
+```bash
+node supporting_scripts/liquibase/review-duplicate-student-exams.mjs | mysql --batch Artemis
+```
+
+The report lists each attempt as a possible `remove_id`. For a pair, `keep_id` is the other attempt.
+Review both IDs, exercises, working times, participations, submissions and grades with the instructor.
+`Eligible` means that the candidate has no detected activity, both attempts have the same working time and ordered exercises,
+and no participation for that student and exercise could belong to the candidate. Either direction can be eligible.
+
+For **one confirmed pair** with an eligible unused attempt, substitute the reviewed IDs below. The example keeps student exam
+`101` and removes student exam `102`. Inspect the generated SQL, then run it once in a fresh session with error stopping enabled.
+
+```bash
+node supporting_scripts/liquibase/review-duplicate-student-exams.mjs --apply --keep 101 --remove 102 > reviewed-pair.sql
+```
+
+Use `psql -X -v ON_ERROR_STOP=1 -d Artemis -f reviewed-pair.sql` or `mysql --batch Artemis < reviewed-pair.sql`.
+The transaction rechecks the pair and removes only the unused attempt and its exercise assignments.
+Expect `removed_attempts` to be `1`. A value of `0` means the pair failed the checks. Run the report again.
+
+If there are more than two attempts, different assignments or possible work on the attempt you would remove, leave the records intact.
+Reconcile them with the instructor and a database administrator on a restored copy and verify that the correct work and grades survive.
+Do not regenerate the exam, relabel attempts as test runs or bypass the precondition.
+
+Once the preflight query returns no rows, restart one instance to run the migration and verify startup before starting the others.
+The migration updates every student exam and builds indexes. Allow time and disk space for this step.
+The previous server version cannot populate the new required `student_exam.exam_mode` column. To revert, restore the pre-upgrade backup as well.
 
 ### 10.10: Git Passwords Are Not Accepted Any More
 
