@@ -225,7 +225,7 @@ describe('FileUploadSubmissionService', () => {
 
     describe('getSubmissions', () => {
         it('should get submissions for exercise', async () => {
-            const submissions = [createSubmission(1), createSubmission(2)];
+            const submissions = [createSubmissionDTO(1), createSubmissionDTO(2)];
 
             const resultPromise = new Promise<HttpResponse<FileUploadSubmission[]>>((resolve) => {
                 service.getSubmissions(123, {}).subscribe((resp) => resolve(resp));
@@ -233,20 +233,21 @@ describe('FileUploadSubmissionService', () => {
 
             const req = httpMock.expectOne({
                 method: 'GET',
-                url: 'api/fileupload/exercises/123/file-upload-submissions',
+                url: '/api/fileupload/exercises/123/file-upload-submissions',
             });
 
             req.flush(submissions);
 
             const response = await resultPromise;
             expect(response.body?.length).toBe(2);
+            expect(response.body?.[0]).toBeInstanceOf(FileUploadSubmission);
         });
 
         it('should pass submittedOnly filter', async () => {
             service.getSubmissions(123, { submittedOnly: true }).subscribe();
 
             const req = httpMock.expectOne((r) => {
-                return r.url === 'api/fileupload/exercises/123/file-upload-submissions' && r.params.get('submittedOnly') === 'true';
+                return path(r.url) === '/api/fileupload/exercises/123/file-upload-submissions' && searchParams(r.url).get('submittedOnly') === 'true';
             });
 
             req.flush([]);
@@ -256,7 +257,7 @@ describe('FileUploadSubmissionService', () => {
             service.getSubmissions(123, { assessedByMe: true }).subscribe();
 
             const req = httpMock.expectOne((r) => {
-                return r.url === 'api/fileupload/exercises/123/file-upload-submissions' && r.params.get('assessedByMe') === 'true';
+                return path(r.url) === '/api/fileupload/exercises/123/file-upload-submissions' && searchParams(r.url).get('assessedByMe') === 'true';
             });
 
             req.flush([]);
@@ -266,7 +267,7 @@ describe('FileUploadSubmissionService', () => {
             service.getSubmissions(123, {}, 2).subscribe();
 
             const req = httpMock.expectOne((r) => {
-                return r.url === 'api/fileupload/exercises/123/file-upload-submissions' && r.params.get('correction-round') === '2';
+                return path(r.url) === '/api/fileupload/exercises/123/file-upload-submissions' && searchParams(r.url).get('correction-round') === '2';
             });
 
             req.flush([]);
@@ -276,7 +277,7 @@ describe('FileUploadSubmissionService', () => {
             service.getSubmissions(123, {}, 0).subscribe();
 
             const req = httpMock.expectOne((r) => {
-                return r.url === 'api/fileupload/exercises/123/file-upload-submissions' && !r.params.has('correction-round');
+                return path(r.url) === '/api/fileupload/exercises/123/file-upload-submissions' && !searchParams(r.url).has('correction-round');
             });
 
             req.flush([]);
@@ -447,19 +448,19 @@ describe('FileUploadSubmissionService', () => {
 
     it.each([0, 2])('loads my assessed submissions through the tutor route for round %s', (correctionRound) => {
         service.getMyAssessedSubmissions(123, correctionRound).subscribe((response) => expect(response.body).toEqual([]));
-        const req = httpMock.expectOne((request) => request.url === 'api/fileupload/exercises/123/file-upload-submissions/assessed-by-me');
+        const req = httpMock.expectOne((request) => path(request.url) === '/api/fileupload/exercises/123/file-upload-submissions/assessed-by-me');
         expect(req.request.method).toBe('GET');
-        expect(req.request.params.get('correction-round')).toBe(correctionRound === 0 ? null : '2');
-        expect(req.request.params.has('assessedByTutor')).toBe(false);
+        expect(searchParams(req.request.url).get('correction-round')).toBe(correctionRound === 0 ? null : '2');
+        expect(searchParams(req.request.url).has('assessedByTutor')).toBe(false);
         req.flush([]);
     });
 
     it('keeps the instructor self filter on the instructor route', () => {
         service.getSubmissions(123, { submittedOnly: true, assessedByMe: true }, 2).subscribe();
-        const req = httpMock.expectOne((request) => request.url === 'api/fileupload/exercises/123/file-upload-submissions');
-        expect(req.request.params.get('submittedOnly')).toBe('true');
-        expect(req.request.params.get('assessedByMe')).toBe('true');
-        expect(req.request.params.get('correction-round')).toBe('2');
+        const req = httpMock.expectOne((request) => path(request.url) === '/api/fileupload/exercises/123/file-upload-submissions');
+        expect(searchParams(req.request.url).get('submittedOnly')).toBe('true');
+        expect(searchParams(req.request.url).get('assessedByMe')).toBe('true');
+        expect(searchParams(req.request.url).get('correction-round')).toBe('2');
         req.flush([]);
     });
     it.each(['owner', 'staff-preview'] as const)('selects file editor URL from explicit %s purpose', (purpose) => {

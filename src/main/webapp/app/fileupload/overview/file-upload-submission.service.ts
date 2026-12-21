@@ -4,12 +4,11 @@ import { convertDateStringFromServer } from 'app/foundation/util/date.utils';
 import { EditorViewingPurpose } from 'app/exercise/shared/exercise-submission.interface';
 import { ParticipationType } from 'app/exercise/shared/entities/participation/participation.model';
 import { Service, inject } from '@angular/core';
-import { HttpClient, HttpResponse } from '@angular/common/http';
+import { HttpResponse } from '@angular/common/http';
 import { Observable } from 'rxjs';
 import { map } from 'rxjs/operators';
 
 import { FileUploadParticipation, FileUploadSubmission } from 'app/fileupload/shared/entities/file-upload-submission.model';
-import { createRequestOption } from 'app/foundation/util/request.util';
 import { SubmissionService } from 'app/exercise/submission/submission.service';
 import { addPublicFilePrefix } from 'app/app.constants';
 import { Course } from 'app/course/shared/entities/course.model';
@@ -29,7 +28,6 @@ import { toFeedbackFromServer } from 'app/fileupload/shared/entities/file-upload
 
 @Service()
 export class FileUploadSubmissionService {
-    private http = inject(HttpClient);
     private fileUploadSubmissionApi = inject(FileUploadSubmissionApi);
     private submissionService = inject(SubmissionService);
 
@@ -72,33 +70,21 @@ export class FileUploadSubmissionService {
      * @param correctionRound for which to get the Submissions
      */
     getSubmissions(exerciseId: number, req: { submittedOnly?: boolean; assessedByMe?: boolean }, correctionRound = 0): Observable<HttpResponse<FileUploadSubmission[]>> {
-        return this.getSubmissionList(`api/fileupload/exercises/${exerciseId}/file-upload-submissions`, req, correctionRound);
+        return this.fileUploadSubmissionApi
+            .getAllFileUploadSubmissions(exerciseId, req.submittedOnly, req.assessedByMe, sentCorrectionRound(correctionRound))
+            .pipe(map((submissions) => this.toSubmissionListResponse(submissions)));
     }
 
     /** Lists the authenticated assessor's submissions with anonymous participants, including for instructors. */
     getMyAssessedSubmissions(exerciseId: number, correctionRound = 0): Observable<HttpResponse<FileUploadSubmission[]>> {
-        return this.getSubmissionList(`api/fileupload/exercises/${exerciseId}/file-upload-submissions/assessed-by-me`, undefined, correctionRound);
+        return this.fileUploadSubmissionApi
+            .getMyAssessedFileUploadSubmissions(exerciseId, sentCorrectionRound(correctionRound))
+            .pipe(map((submissions) => this.toSubmissionListResponse(submissions)));
     }
 
-    private getSubmissionList(
-        url: string,
-        req: { submittedOnly?: boolean; assessedByMe?: boolean } | undefined,
-        correctionRound: number,
-    ): Observable<HttpResponse<FileUploadSubmission[]>> {
-        let params = createRequestOption(req);
-        if (correctionRound !== 0) {
-            params = params.set('correction-round', correctionRound.toString());
-        }
-        return this.http
-            .get<FileUploadSubmissionResponse[]>(url, {
-                params,
-                observe: 'response',
-            })
-            .pipe(
-                map((res: HttpResponse<FileUploadSubmissionResponse[]>) =>
-                    res.clone({ body: res.body?.map((submission) => this.convertFileSubmissionFromServer(submission)) ?? null }),
-                ),
-            );
+    /** The assessment dashboard reads the submission lists of every exercise type as a response. */
+    private toSubmissionListResponse(submissions: FileUploadSubmissionResponse[]): HttpResponse<FileUploadSubmission[]> {
+        return new HttpResponse({ body: submissions.map((submission) => this.convertFileSubmissionFromServer(submission)) });
     }
 
     /**
@@ -189,4 +175,9 @@ export class FileUploadSubmissionService {
     private mapCourseDtoToModel(dto: FileUploadCourseContext | undefined): Course | undefined {
         return dto ? hydrate(new Course(), dto) : undefined;
     }
+}
+
+/** The server reads round 0 when the parameter is missing, and the client has always left it out then. */
+function sentCorrectionRound(correctionRound: number): number | undefined {
+    return correctionRound !== 0 ? correctionRound : undefined;
 }
