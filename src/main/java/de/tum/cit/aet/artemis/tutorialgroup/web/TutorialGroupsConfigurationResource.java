@@ -153,35 +153,33 @@ public class TutorialGroupsConfigurationResource {
                     "tutorialGroupConfigurationIdMismatch");
         }
 
-        var configurationFromDatabase = this.tutorialGroupsConfigurationRepository.findByIdWithEagerTutorialGroupFreePeriodsElseThrow(tutorialGroupsConfigurationId);
-        var course = configurationFromDatabase.getCourse();
+        var configuration = this.tutorialGroupsConfigurationRepository.findByIdWithEagerTutorialGroupFreePeriodsElseThrow(tutorialGroupsConfigurationId);
+        var course = configuration.getCourse();
 
         checkCourseTimeZone(course);
-        checkEntityIdMatchesPathIds(configurationFromDatabase, Optional.ofNullable(courseId), Optional.of(tutorialGroupsConfigurationId));
+        checkEntityIdMatchesPathIds(configuration, Optional.ofNullable(courseId), Optional.of(tutorialGroupsConfigurationId));
         validateTutorialGroupConfiguration(updatedTutorialGroupConfigurationDto);
 
-        boolean useTutorialGroupChannelSettingChanged = !Objects.equals(configurationFromDatabase.getUseTutorialGroupChannels(),
-                updatedTutorialGroupConfigurationDto.useTutorialGroupChannels());
-        boolean usePublicChannelSettingChanged = !Objects.equals(configurationFromDatabase.getUsePublicTutorialGroupChannels(),
-                updatedTutorialGroupConfigurationDto.usePublicTutorialGroupChannels());
+        boolean channelsEnabled = updatedTutorialGroupConfigurationDto.useTutorialGroupChannels();
+        boolean publicChannels = updatedTutorialGroupConfigurationDto.usePublicTutorialGroupChannels();
+        boolean channelsChanged = !Objects.equals(configuration.getUseTutorialGroupChannels(), channelsEnabled);
+        boolean visibilityChanged = !Objects.equals(configuration.getUsePublicTutorialGroupChannels(), publicChannels);
 
-        configurationFromDatabase.setTutorialPeriodEndInclusive(updatedTutorialGroupConfigurationDto.tutorialPeriodEndInclusive());
-        configurationFromDatabase.setTutorialPeriodStartInclusive(updatedTutorialGroupConfigurationDto.tutorialPeriodStartInclusive());
-        configurationFromDatabase.setUseTutorialGroupChannels(updatedTutorialGroupConfigurationDto.useTutorialGroupChannels());
-        configurationFromDatabase.setUsePublicTutorialGroupChannels(updatedTutorialGroupConfigurationDto.usePublicTutorialGroupChannels());
+        configuration.setTutorialPeriodEndInclusive(updatedTutorialGroupConfigurationDto.tutorialPeriodEndInclusive());
+        configuration.setTutorialPeriodStartInclusive(updatedTutorialGroupConfigurationDto.tutorialPeriodStartInclusive());
+        configuration.setUseTutorialGroupChannels(channelsEnabled);
+        configuration.setUsePublicTutorialGroupChannels(publicChannels);
 
         tutorialGroupsConfigurationRepository.updateSettings(courseId, updatedTutorialGroupConfigurationDto.tutorialPeriodStartInclusive(),
-                updatedTutorialGroupConfigurationDto.tutorialPeriodEndInclusive(), updatedTutorialGroupConfigurationDto.useTutorialGroupChannels(),
-                updatedTutorialGroupConfigurationDto.usePublicTutorialGroupChannels());
-        var persistedConfiguration = configurationFromDatabase;
+                updatedTutorialGroupConfigurationDto.tutorialPeriodEndInclusive(), channelsEnabled, publicChannels);
 
-        if (persistedConfiguration.getUseTutorialGroupChannels() && (useTutorialGroupChannelSettingChanged || usePublicChannelSettingChanged)) {
-            tutorialGroupChannelManagementService.configureTutorialGroupChannels(persistedConfiguration);
+        if (channelsEnabled && (channelsChanged || visibilityChanged)) {
+            tutorialGroupChannelManagementService.configureTutorialGroupChannels(configuration);
         }
-        else if (useTutorialGroupChannelSettingChanged) {
+        else if (channelsChanged) {
             tutorialGroupChannelManagementService.removeTutorialGroupChannelsForCourse(course);
         }
-        return ResponseEntity.ok(TutorialGroupConfigurationDTO.of(persistedConfiguration));
+        return ResponseEntity.ok(TutorialGroupConfigurationDTO.of(configuration));
     }
 
     private static void validateTutorialGroupConfiguration(TutorialGroupConfigurationDTO tutorialGroupsConfigurationDTO) {
