@@ -8,9 +8,10 @@ import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { By } from '@angular/platform-browser';
 import { ActivatedRoute, Event, NavigationEnd, Router, convertToParamMap } from '@angular/router';
-import { Subject } from 'rxjs';
+import { BehaviorSubject, Subject } from 'rxjs';
 import { Course } from 'app/course/shared/entities/course.model';
 import { Exam } from 'app/exam/shared/entities/exam.model';
+import { FeatureToggleService } from 'app/foundation/feature-toggle/feature-toggle.service';
 import { faFlaskVial } from '@fortawesome/free-solid-svg-icons/faFlaskVial';
 
 describe('ExamManagementNavigationSidebarComponent', () => {
@@ -18,9 +19,11 @@ describe('ExamManagementNavigationSidebarComponent', () => {
     let fixture: ComponentFixture<ExamManagementNavigationSidebarComponent>;
     let routerEventsSubject: Subject<Event>;
     let mockRouterState: any;
+    let featureToggles: BehaviorSubject<boolean>;
 
     beforeEach(async () => {
         routerEventsSubject = new Subject<Event>();
+        featureToggles = new BehaviorSubject(true);
         mockRouterState = {
             root: {
                 snapshot: {
@@ -44,6 +47,7 @@ describe('ExamManagementNavigationSidebarComponent', () => {
                     },
                 },
                 { provide: ActivatedRoute, useValue: { snapshot: {} } },
+                { provide: FeatureToggleService, useValue: { getFeatureToggleActive: () => featureToggles.asObservable() } },
             ],
         }).compileComponents();
 
@@ -237,6 +241,7 @@ describe('ExamManagementNavigationSidebarComponent', () => {
                     'sidebar-subpage-detail',
                     'sidebar-subpage-edit',
                     'sidebar-subpage-exercise-groups',
+                    'sidebar-subpage-supervision',
                     'sidebar-subpage-students',
                     'sidebar-subpage-test-runs',
                     'sidebar-subpage-assessment-dashboard',
@@ -247,7 +252,7 @@ describe('ExamManagementNavigationSidebarComponent', () => {
             {
                 role: 'editor',
                 course: { id: 1, isAtLeastInstructor: false, isAtLeastEditor: true, isAtLeastTutor: true } as Course,
-                expectedSubpages: ['sidebar-subpage-exercise-groups', 'sidebar-subpage-assessment-dashboard'],
+                expectedSubpages: ['sidebar-subpage-exercise-groups', 'sidebar-subpage-supervision', 'sidebar-subpage-assessment-dashboard'],
             },
             {
                 role: 'tutor',
@@ -263,6 +268,20 @@ describe('ExamManagementNavigationSidebarComponent', () => {
 
             expect(new Set(actualSubpages)).toEqual(new Set(expectedSubpages));
             expect(actualSubpages).toEqual(expectedSubpages);
+        });
+
+        it('should hide the supervision item when the exam supervision toggle is off', () => {
+            fixture.componentRef.setInput('course', { id: 1, isAtLeastInstructor: false, isAtLeastEditor: true, isAtLeastTutor: true } as Course);
+            fixture.componentRef.setInput('exams', [{ id: 1, title: 'Exam 1' } as Exam]);
+            fixture.detectChanges();
+
+            featureToggles.next(false);
+            fixture.detectChanges();
+
+            const supervision = fixture.debugElement.queryAll(By.css('jhi-sidebar-subpage-item')).find((element) => element.componentInstance.subpage() === 'supervision');
+
+            expect(supervision).toBeDefined();
+            expect(supervision!.nativeElement.style.display).toBe('none');
         });
 
         it('should not render any subpage items when course has no role flags', () => {
@@ -292,6 +311,7 @@ describe('ExamManagementNavigationSidebarComponent', () => {
                 'sidebar-subpage-detail',
                 'sidebar-subpage-edit',
                 'sidebar-subpage-exercise-groups',
+                'sidebar-subpage-supervision',
                 'sidebar-subpage-students',
                 'sidebar-subpage-test-runs',
                 'sidebar-subpage-scores',

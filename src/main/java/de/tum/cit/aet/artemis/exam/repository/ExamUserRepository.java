@@ -28,6 +28,7 @@ import de.tum.cit.aet.artemis.course.domain.Course;
 import de.tum.cit.aet.artemis.exam.config.ExamEnabled;
 import de.tum.cit.aet.artemis.exam.domain.ExamUser;
 import de.tum.cit.aet.artemis.exam.dto.ExamUserAttendanceCheckDTO;
+import de.tum.cit.aet.artemis.exam.dto.supervision.ExamSupervisionStudentLocationDTO;
 
 @Conditional(ExamEnabled.class)
 @Lazy
@@ -104,6 +105,56 @@ public interface ExamUserRepository extends ArtemisJpaRepository<ExamUser, Long>
                 AND eu.user.id IS NOT NULL
             """)
     Set<Long> findUserIdsByExamId(@Param("examId") long examId);
+
+    /**
+     * Gets the identifiers and the planned and actual room and seat of every student registered for an exam, without loading the entities.
+     *
+     * @param examId the exam to query for
+     * @return one location per registered student
+     */
+    @Query("""
+            SELECT new de.tum.cit.aet.artemis.exam.dto.supervision.ExamSupervisionStudentLocationDTO(
+                u.login,
+                u.firstName,
+                u.lastName,
+                u.registrationNumber,
+                eu.plannedRoom,
+                eu.plannedSeat,
+                eu.actualRoom,
+                eu.actualSeat
+            )
+            FROM ExamUser eu
+                JOIN eu.user u
+            WHERE eu.exam.id = :examId
+            """)
+    List<ExamSupervisionStudentLocationDTO> findSupervisionLocationsByExamId(@Param("examId") long examId);
+
+    /**
+     * Gets the identifiers and the planned and actual room and seat of the students whose planned or actual room of an exam contains the given key, without loading the
+     * entities. The result is a superset of the students seated in that room: SQL trims only spaces, so the caller decides the effective room with the same rule as for
+     * the room counts.
+     *
+     * @param examId      the id of the exam to query for
+     * @param roomPattern the trimmed, lowercased room number between two {@code %}, with {@code \}, {@code %} and {@code _} escaped by a backslash
+     * @return one location per student whose planned or actual room matches the pattern
+     */
+    @Query("""
+            SELECT new de.tum.cit.aet.artemis.exam.dto.supervision.ExamSupervisionStudentLocationDTO(
+                u.login,
+                u.firstName,
+                u.lastName,
+                u.registrationNumber,
+                eu.plannedRoom,
+                eu.plannedSeat,
+                eu.actualRoom,
+                eu.actualSeat
+            )
+            FROM ExamUser eu
+                JOIN eu.user u
+            WHERE eu.exam.id = :examId
+                AND (LOWER(eu.actualRoom) LIKE :roomPattern ESCAPE '\\' OR LOWER(eu.plannedRoom) LIKE :roomPattern ESCAPE '\\')
+            """)
+    List<ExamSupervisionStudentLocationDTO> findSupervisionLocationCandidatesByExamIdAndRoomPattern(@Param("examId") long examId, @Param("roomPattern") String roomPattern);
 
     List<ExamUser> findAllByUserId(long userId);
 

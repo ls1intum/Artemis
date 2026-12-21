@@ -68,6 +68,9 @@
     /* Cards */
     --card-bg: var(--neutral-dark);
     --card-cap-bg: var(--neutral-dark-l-5);
+
+    /* Projector displays */
+    --projector-header-background: var(--neutral-dark-l-5);
     --navbar-breadcrumb-color: var(--primary);
 
     /* === END BOOTSTRAP === */
