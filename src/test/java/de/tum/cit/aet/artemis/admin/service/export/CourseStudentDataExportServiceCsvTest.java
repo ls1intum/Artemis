@@ -183,6 +183,18 @@ class CourseStudentDataExportServiceCsvTest {
                 .thenReturn(Set.of(new CourseGradeScoreDTO(2L, 1L, 7L, 50.0, true, null, ExerciseType.TEXT)));
         var scale = gradingScale();
         when(gradingScaleRepository.findByCourseId(COURSE_ID)).thenReturn(Optional.of(scale));
+        assertBothReportsRecovered(scale);
+    }
+
+    @Test
+    void shouldRecoverBothReportsWhenTheFirstGradingScaleReadFails() throws IOException {
+        mockCourseScores("Exercise");
+        var scale = gradingScale();
+        when(gradingScaleRepository.findByCourseId(COURSE_ID)).thenThrow(new IllegalStateException("Grading scale unavailable")).thenReturn(Optional.of(scale));
+        assertBothReportsRecovered(scale);
+    }
+
+    private void assertBothReportsRecovered(GradingScale scale) throws IOException {
         when(gradingScaleRepository.matchPercentageToGradeStep(50.0, scale)).thenCallRealMethod();
 
         var files = exportCourseData();

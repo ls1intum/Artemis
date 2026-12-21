@@ -29,7 +29,6 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.context.annotation.Profile;
-import org.springframework.dao.TransientDataAccessException;
 import org.springframework.retry.support.RetryTemplate;
 import org.springframework.stereotype.Service;
 
@@ -94,8 +93,9 @@ public class CourseStudentDataExportService {
 
     private static final DateTimeFormatter DATE_FORMATTER = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
 
-    // Before the reports shared their input, the distribution had an independent chance to read scores after a transient failure.
-    private static final RetryTemplate SCORE_READ = RetryTemplate.builder().maxAttempts(2).retryOn(TransientDataAccessException.class).noBackoff().build();
+    // The two reports used to load independently. Keep their two chances to read the inputs even for failures
+    // without a Spring transient classification. Never repeat a file write.
+    private static final RetryTemplate SCORE_READ = RetryTemplate.builder().maxAttempts(2).retryOn(RuntimeException.class).noBackoff().build();
 
     private final ParticipationRepository participationRepository;
 
