@@ -138,7 +138,7 @@
                     color: #f8f9fa;
                 }
             }
-            .app-boot {
+            .app-boot:not([hidden]) {
                 position: fixed;
                 inset: 0;
                 display: flex;
@@ -171,46 +171,52 @@
                     animation-duration: 3s;
                 }
             }
-            /* Angular replaces the innerHTML of <jhi-app> on bootstrap, removing
-               .app-boot automatically. No CSS hide needed. */
         </style>
     </head>
     <body>
         <jhi-app>
-            <div class="app-boot" aria-hidden="true">
+            <div class="app-boot" data-testid="loading-spinner" aria-hidden="true" hidden>
                 <img class="app-boot__logo" src="/public/images/logo.svg" alt="" width="48" height="48" />
                 <!-- Spinner's ARIA role intentionally omitted: parent .app-boot is aria-hidden
                      (boot overlay is transient, Angular replaces it on hydrate). -->
                 <div class="app-boot__spinner"></div>
             </div>
-            <div id="loading-error" hidden>
-                <h1>An error has occurred while loading and displaying the Artemis website :-(</h1>
-                <p>Troubleshooting:</p>
-                <p>1. Try to reload the page</p>
-                <p>
-                    2. Please <a href="https://browsehappy.com">upgrade your browser</a>: the latest version of
-                    <a href="https://www.chromium.org/getting-involved/download-chromium">Chromium</a> based browsers such as Google Chrome or Microsoft Edge is always a good
-                    choice. The latest version of Firefox and Safari is also supported.
-                </p>
-                <p>3. Make sure you have a stable Internet connection.</p>
-                <p>4. Consider to switch to a different computer (try out a desktop/laptop environment, in case you experience problems on a mobile device).</p>
+            <div id="loading-status" data-testid="loading-status" role="status">
+                <h1>Artemis is taking longer than expected to load</h1>
+                <p>Check your internet connection and try reloading the page.</p>
+                <p>If the problem persists, try a different browser or <a href="https://browsehappy.com">upgrade your browser</a>.</p>
             </div>
         </jhi-app>
         <noscript>
-            <h1>You must enable javascript to view this page.</h1>
+            <h1>Enable JavaScript to use Artemis.</h1>
         </noscript>
         <script>
-            // Fallback error surface: show the troubleshooting block if the app hasn't rendered after 8s.
-            window.addEventListener('load', function () {
-                setTimeout(function () {
-                    var root = document.querySelector('jhi-app');
-                    var alreadyRendered = root && root.querySelector(':scope > :not(.app-boot):not(#loading-error)');
-                    if (!alreadyRendered) {
-                        var err = document.getElementById('loading-error');
-                        if (err) err.hidden = false;
+            // Leave the instructions visible if scripts cannot run. Angular replaces both elements on startup.
+            (function () {
+                const spinner = document.querySelector('.app-boot');
+                const status = document.getElementById('loading-status');
+                status.hidden = true;
+                spinner.hidden = false;
+
+                function showHelp() {
+                    spinner.hidden = true;
+                    status.hidden = false;
+                }
+                // A slow download delays window.load, so start the timer as soon as the loading screen exists.
+                const timeout = setTimeout(showHelp, 8000);
+
+                // Resource errors do not bubble. Only a failed application module warrants a failure message.
+                function onScriptError(event) {
+                    const script = event.target;
+                    if (script instanceof HTMLScriptElement && script.type === 'module' && script.src) {
+                        clearTimeout(timeout);
+                        status.querySelector('h1').textContent = 'Artemis could not load';
+                        showHelp();
                     }
-                }, 8000);
-            });
+                }
+                window.addEventListener('error', onScriptError, true);
+                window.addEventListener('load', () => window.removeEventListener('error', onScriptError, true), { once: true });
+            })();
         </script>
     </body>
 </html>

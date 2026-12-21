@@ -457,6 +457,23 @@ describe('UnifiedFeedbackComponent', () => {
         expect(component.inferredAlertClass()).toBe('unified-feedback--success');
     });
 
+    it.each([
+        [1, 0.4, /^\+0[.,]4$/],
+        [4, 0.0004, /^\+0[.,]0004$/],
+        [5, 0.00004, /^\+0[.,]00004$/],
+        [1, 0.00004, /^\+0[.,]00004$/],
+        [1, 0.3, /^\+0[.,]3$/],
+        [1, 0.1234567, /^\+0[.,]1234567$/],
+        [1, 1e-7, /^\+0[.,]0000001$/],
+        [1, 0.1, /^\+0[.,]1$/],
+    ])('shows the credits that the course keeps in the assessment pill (accuracy %s)', (scoreAccuracy, points, expected) => {
+        fixture.componentRef.setInput('assessmentLayout', true);
+        fixture.componentRef.setInput('scoreAccuracy', scoreAccuracy);
+        fixture.componentRef.setInput('points', points);
+        fixture.detectChanges();
+        expect(component.pointsLabel()).toMatch(expected);
+    });
+
     /** An editable card that shows an accepted suggestion, as the assessment page renders it. */
     async function renderAcceptedSuggestion(): Promise<void> {
         fixture.componentRef.setInput('assessmentLayout', true);
@@ -636,41 +653,163 @@ describe('UnifiedFeedbackComponent', () => {
         expect(component.feedbackCredits()).toBe(-0.5);
     });
 
-    it('should snap a typed value onto the half-point grid when the field is left', async () => {
+    it('should keep a typed value that is off the half-point step instead of snapping it', async () => {
         fixture.componentRef.setInput('assessmentLayout', true);
         fixture.componentRef.setInput('editable', true);
+        fixture.componentRef.setInput('scoreAccuracy', 1);
         component.feedbackCredits.set(0);
         await settle();
 
-        typeIntoInputNumber(creditsInputElement(), '0.3', { leave: false });
-        // Not snapped while typing: this would fight the caret.
-        expect(component.feedbackCredits()).toBe(0.3);
-
+        typeIntoInputNumber(creditsInputElement(), '0.4', { leave: false });
         leaveCreditsInput();
         await settle();
-        expect(component.feedbackCredits()).toBe(0.5);
-        expect(creditsInputElement().value).toBe('0.5');
+        expect(component.feedbackCredits()).toBe(0.4);
+        expect(creditsInputElement().value).toBe('0.4');
+
+        typeIntoInputNumber(creditsInputElement(), '0.2');
+        await settle();
+        expect(component.feedbackCredits()).toBe(0.2);
 
         typeIntoInputNumber(creditsInputElement(), '-0.3');
         await settle();
-        expect(component.feedbackCredits()).toBe(-0.5);
-        expect(creditsInputElement().value).toBe('-0.5');
+        expect(component.feedbackCredits()).toBe(-0.3);
+        expect(creditsInputElement().value).toBe('-0.3');
     });
 
-    it('should show the snapped value again when snapping lands on the value the model already held', async () => {
+    it.each([
+        [1, '0.26', 0.3],
+        [1, '0.24', 0.2],
+        [1, '0.4', 0.4],
+        [1, '-0.4', -0.4],
+        [1, '-0.25', -0.3],
+        [1, '-0.04', 0],
+        [3, '0.1236', 0.124],
+        [4, '0.12346', 0.1235],
+        [5, '0.123456', 0.12346],
+        [5, '-0.123455', -0.12346],
+        [2, '0.26', 0.26],
+        [2, '0.264', 0.26],
+        [0, '2.6', 3],
+        [undefined, '0.26', 0.26],
+        [undefined, '0.42', 0.42],
+        [undefined, '0.5', 0.5],
+        [undefined, '0.12345', 0.12345],
+    ])('should round typed credits to the score accuracy %s of the course: %s becomes %s', async (accuracy, typed, expected) => {
         fixture.componentRef.setInput('assessmentLayout', true);
         fixture.componentRef.setInput('editable', true);
+        fixture.componentRef.setInput('scoreAccuracy', accuracy);
+        component.feedbackCredits.set(0);
+        await settle();
+
+        typeIntoInputNumber(creditsInputElement(), typed, { leave: false });
+        // Not rounded while typing: this would fight the caret.
+        expect(component.feedbackCredits()).toBe(Number(typed));
+        // The model reaches the field while the user types, so a rounding back to the previous model value must still be written to it.
+        await settle();
+
+        leaveCreditsInput();
+        await settle();
+        expect(component.feedbackCredits()).toBe(expected);
+        expect(creditsInputElement().value).toBe(String(expected));
+    });
+
+    it('should step in whole points when the course rounds to whole points', async () => {
+        fixture.componentRef.setInput('assessmentLayout', true);
+        fixture.componentRef.setInput('editable', true);
+        fixture.componentRef.setInput('scoreAccuracy', 0);
+        component.feedbackCredits.set(1);
+        await settle();
+
+        pressArrow('ArrowDown');
+        leaveCreditsInput();
+        await settle();
+        expect(component.feedbackCredits()).toBe(0);
+        expect(creditsInputElement().value).toBe('0');
+
+        pressArrow('ArrowDown');
+        leaveCreditsInput();
+        await settle();
+        expect(component.feedbackCredits()).toBe(-1);
+
+        pressArrow('ArrowUp');
+        pressArrow('ArrowUp');
+        leaveCreditsInput();
+        await settle();
+        expect(component.feedbackCredits()).toBe(1);
+        expect(Object.is(component.feedbackCredits(), -0)).toBe(false);
+    });
+
+    it('should show the rounded value again when rounding lands on the value the model already held', async () => {
+        fixture.componentRef.setInput('assessmentLayout', true);
+        fixture.componentRef.setInput('editable', true);
+        fixture.componentRef.setInput('scoreAccuracy', 1);
         component.feedbackCredits.set(1.5);
         await settle();
 
-        typeIntoInputNumber(creditsInputElement(), '1.6', { leave: false });
+        typeIntoInputNumber(creditsInputElement(), '1.54', { leave: false });
         await settle();
-        expect(component.feedbackCredits()).toBe(1.6);
+        expect(component.feedbackCredits()).toBe(1.54);
 
         leaveCreditsInput();
         await settle();
         expect(component.feedbackCredits()).toBe(1.5);
         expect(creditsInputElement().value).toBe('1.5');
+    });
+
+    it('should round typed credits when Enter is pressed', async () => {
+        fixture.componentRef.setInput('assessmentLayout', true);
+        fixture.componentRef.setInput('editable', true);
+        fixture.componentRef.setInput('scoreAccuracy', 1);
+        component.feedbackCredits.set(0);
+        await settle();
+
+        typeIntoInputNumber(creditsInputElement(), '0.26', { leave: false });
+        creditsInputElement().dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+
+        expect(component.feedbackCredits()).toBe(0.3);
+    });
+
+    it('should keep a stored credit with more decimal places than the course keeps when the field is left without a change', async () => {
+        fixture.componentRef.setInput('assessmentLayout', true);
+        fixture.componentRef.setInput('editable', true);
+        fixture.componentRef.setInput('scoreAccuracy', 1);
+        component.feedbackCredits.set(0.00004);
+        await settle();
+
+        leaveCreditsInput();
+        creditsInputElement().dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+        await settle();
+
+        expect(component.feedbackCredits()).toBe(0.00004);
+    });
+
+    it('should show a stored credit with more decimal places than the course keeps in full', async () => {
+        fixture.componentRef.setInput('assessmentLayout', true);
+        fixture.componentRef.setInput('editable', true);
+        fixture.componentRef.setInput('scoreAccuracy', 1);
+        component.feedbackCredits.set(0.12346);
+        await settle();
+
+        expect(creditsInputElement().value).toBe('0.12346');
+    });
+
+    it('should round again after a later edit of a stored credit', async () => {
+        fixture.componentRef.setInput('assessmentLayout', true);
+        fixture.componentRef.setInput('editable', true);
+        fixture.componentRef.setInput('scoreAccuracy', 1);
+        component.feedbackCredits.set(0.00004);
+        await settle();
+
+        typeIntoInputNumber(creditsInputElement(), '0.26', { leave: false });
+        leaveCreditsInput();
+        await settle();
+        expect(component.feedbackCredits()).toBe(0.3);
+
+        // the commit consumed the edit, so a second visit of the field leaves the value alone
+        component.feedbackCredits.set(0.26);
+        leaveCreditsInput();
+        await settle();
+        expect(component.feedbackCredits()).toBe(0.26);
     });
 
     it('should not step the credits when read-only or linked to a grading instruction', async () => {
@@ -883,18 +1022,6 @@ describe('UnifiedFeedbackComponent', () => {
         component.handleDeleteConfirmed();
 
         expect(emitSpy).toHaveBeenCalledOnce();
-    });
-
-    it('should snap a typed points value onto the half-point grid on change', async () => {
-        fixture.componentRef.setInput('assessmentLayout', true);
-        fixture.componentRef.setInput('editable', true);
-        component.feedbackCredits.set(1);
-        await settle();
-
-        typeIntoInputNumber(creditsInputElement(), '2.3');
-        await settle();
-
-        expect(component.feedbackCredits()).toBe(2.5);
     });
 
     it('should clear feedbackCredits to undefined immediately when the points field is emptied, without leaving the field', async () => {

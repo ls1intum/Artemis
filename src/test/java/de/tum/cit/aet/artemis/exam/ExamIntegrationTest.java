@@ -401,6 +401,7 @@ class ExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVCBatchTe
     void testGenerateStudentExamsForSupervisedSessionExam() throws Exception {
         Exam exam = examUtilService.setupExamWithExerciseGroupsExercisesRegisteredStudents(TEST_PREFIX, course1, 2);
         exam.setExamMode(ExamMode.PRACTICE_WITH_SUPERVISED_SESSION);
+        examRepository.save(exam);
 
         generateStudentExams(exam);
 
@@ -427,6 +428,7 @@ class ExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVCBatchTe
     void testGenerateMissingStudentExamsForSupervisedSessionExam() throws Exception {
         Exam exam = examUtilService.setupExamWithExerciseGroupsExercisesRegisteredStudents(TEST_PREFIX, course1, 1);
         exam.setExamMode(ExamMode.PRACTICE_WITH_SUPERVISED_SESSION);
+        examRepository.save(exam);
 
         generateStudentExams(exam);
 
@@ -2437,31 +2439,31 @@ class ExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVCBatchTe
         unopened.setTestRun(false);
         unopened.setSubmitted(null);
         studentExamRepository.save(unopened);
-        StudentExam started = examUtilService.addStudentExamWithUser(exam1, student1);
+        StudentExam started = examUtilService.addStudentExamWithUser(exam1, userUtilService.getUserByLogin(TEST_PREFIX + "student2"));
         started.setTestRun(false);
         started.setStartedAndStartDate(now());
         started.setSubmitted(true);
         studentExamRepository.save(started);
-        StudentExam testRun = examUtilService.addStudentExamWithUser(exam1, student1);
-        testRun.setTestRun(true);
+        StudentExam testRun = ExamFactory.generateExamTestRun(exam1);
+        testRun.setUser(student1);
         testRun.setStartedAndStartDate(now());
         testRun.setSubmitted(true);
         studentExamRepository.save(testRun);
 
         StudentExam unsetTestRun = new StudentExam();
         unsetTestRun.setExam(exam1);
-        unsetTestRun.setUser(student1);
+        unsetTestRun.setUser(userUtilService.getUserByLogin(TEST_PREFIX + "student3"));
         unsetTestRun.setStartedAndStartDate(now());
         unsetTestRun.setSubmitted(true);
         studentExamRepository.save(unsetTestRun);
 
         StudentExam unopenedWithUnsetTestRun = new StudentExam();
         unopenedWithUnsetTestRun.setExam(exam1);
-        unopenedWithUnsetTestRun.setUser(student1);
+        unopenedWithUnsetTestRun.setUser(userUtilService.getUserByLogin(TEST_PREFIX + "student4"));
         studentExamRepository.save(unopenedWithUnsetTestRun);
         StudentExam startedWithUnsetTestRun = new StudentExam();
         startedWithUnsetTestRun.setExam(exam1);
-        startedWithUnsetTestRun.setUser(student1);
+        startedWithUnsetTestRun.setUser(userUtilService.getUserByLogin(TEST_PREFIX + "student42"));
         startedWithUnsetTestRun.setStartedAndStartDate(now());
         startedWithUnsetTestRun.setSubmitted(false);
         studentExamRepository.save(startedWithUnsetTestRun);
@@ -2655,14 +2657,14 @@ class ExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVCBatchTe
 
         final var studentExam2 = new StudentExam();
         studentExam2.setExam(exam);
-        studentExam2.setUser(student1);
+        studentExam2.setUser(userUtilService.getUserByLogin(TEST_PREFIX + "student2"));
         studentExam2.setWorkingTime(120);
         studentExam2.setTestRun(false);
         studentExamRepository.save(studentExam2);
 
         final var studentExam3 = new StudentExam();
         studentExam3.setExam(exam);
-        studentExam3.setUser(student1);
+        studentExam3.setUser(userUtilService.getUserByLogin(TEST_PREFIX + "student3"));
         studentExam3.setWorkingTime(60);
         studentExam3.setTestRun(false);
         studentExamRepository.save(studentExam3);
