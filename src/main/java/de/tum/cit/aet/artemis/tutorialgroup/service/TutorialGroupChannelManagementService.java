@@ -2,6 +2,7 @@ package de.tum.cit.aet.artemis.tutorialgroup.service;
 
 import static jakarta.persistence.Persistence.getPersistenceUtil;
 
+import java.util.Collection;
 import java.util.Locale;
 import java.util.Optional;
 import java.util.Set;
@@ -25,8 +26,10 @@ import de.tum.cit.aet.artemis.tutorialgroup.config.TutorialGroupEnabled;
 import de.tum.cit.aet.artemis.tutorialgroup.domain.TutorialGroup;
 import de.tum.cit.aet.artemis.tutorialgroup.domain.TutorialGroupRegistration;
 import de.tum.cit.aet.artemis.tutorialgroup.domain.TutorialGroup_;
+import de.tum.cit.aet.artemis.tutorialgroup.domain.TutorialGroupsConfiguration;
 import de.tum.cit.aet.artemis.tutorialgroup.repository.TutorialGroupRegistrationRepository;
 import de.tum.cit.aet.artemis.tutorialgroup.repository.TutorialGroupRepository;
+import de.tum.cit.aet.artemis.tutorialgroup.repository.TutorialGroupsConfigurationRepository;
 
 /**
  * Service for managing the channel connected to a tutorial group.
@@ -46,13 +49,17 @@ public class TutorialGroupChannelManagementService {
 
     private final ChannelRepository channelRepository;
 
+    private final TutorialGroupsConfigurationRepository configurationRepository;
+
     private static final Logger log = LoggerFactory.getLogger(TutorialGroupChannelManagementService.class);
 
     /** Any whitespace in a tutorial group title, which the channel name spells as a hyphen. */
     private static final Pattern WHITESPACE = Pattern.compile("\\s");
 
     public TutorialGroupChannelManagementService(ChannelService channelService, ConversationService conversationService, TutorialGroupRepository tutorialGroupRepository,
-            TutorialGroupRegistrationRepository tutorialGroupRegistrationRepository, ChannelRepository channelRepository) {
+            TutorialGroupRegistrationRepository tutorialGroupRegistrationRepository, ChannelRepository channelRepository,
+            TutorialGroupsConfigurationRepository configurationRepository) {
+        this.configurationRepository = configurationRepository;
         this.channelService = channelService;
         this.conversationService = conversationService;
         this.tutorialGroupRepository = tutorialGroupRepository;
@@ -63,12 +70,23 @@ public class TutorialGroupChannelManagementService {
     /**
      * Sets up the channels for all tutorial groups of the given course.
      *
-     * @param course the course for which the channels should be set up
-     * @return the set of channels that were set up
+     * @param configuration the course settings for the new channels
      */
-    public Set<Channel> createTutorialGroupsChannelsForAllTutorialGroupsOfCourse(Course course) {
-        log.debug("Set up tutorial group channels for course with id {}", course.getId());
-        return tutorialGroupRepository.findAllByCourseIdWithChannel(course.getId()).stream().map(this::createChannelForTutorialGroup).collect(Collectors.toSet());
+    public void configureTutorialGroupChannels(TutorialGroupsConfiguration configuration) {
+        boolean publicChannels = configuration.getUsePublicTutorialGroupChannels();
+        var changed = tutorialGroupRepository.findAllByCourseIdWithChannel(configuration.getCourse().getId()).stream()
+                .map(group -> createChannelForTutorialGroup(group, publicChannels)).filter(channel -> channel.getIsPublic() != publicChannels).toList();
+        changed.forEach(channel -> channel.setIsPublic(publicChannels));
+        channelRepository.saveAll(changed);
+    }
+
+    /**
+     * @param course the destination course whose channel settings apply
+     * @param groups the tutorial groups imported into the course
+     */
+    public void createChannelsForImportedGroups(Course course, Collection<TutorialGroup> groups) {
+        configurationRepository.findByCourseId(course.getId()).filter(TutorialGroupsConfiguration::getUseTutorialGroupChannels)
+                .ifPresent(config -> groups.forEach(group -> createChannelForTutorialGroup(group, config.getUsePublicTutorialGroupChannels())));
     }
 
     /**
@@ -90,10 +108,11 @@ public class TutorialGroupChannelManagementService {
      * - Add teaching assistant to channel and make them moderator
      *
      * @param tutorialGroupToSetUp the tutorial group for which the channel should be set up
+     * @param publicChannel        whether a new channel should be public
      * @return the created or existing channel
      */
-    public Channel createChannelForTutorialGroup(TutorialGroup tutorialGroupToSetUp) {
-        var channel = getTutorialGroupChannel(tutorialGroupToSetUp).orElseGet(() -> createTutorialGroupChannel(tutorialGroupToSetUp));
+    public Channel createChannelForTutorialGroup(TutorialGroup tutorialGroupToSetUp, boolean publicChannel) {
+        var channel = getTutorialGroupChannel(tutorialGroupToSetUp).orElseGet(() -> createTutorialGroupChannel(tutorialGroupToSetUp, publicChannel));
         addAllStudentsOfTutorialGroupToChannel(tutorialGroupToSetUp);
         addTeachingAssistantToTutorialGroupChannel(tutorialGroupToSetUp);
         log.debug("Setup channel for tutorial group with id {} with channel id {}", tutorialGroupToSetUp.getId(), channel.getId());
@@ -229,12 +248,13 @@ public class TutorialGroupChannelManagementService {
      * Creates a channel for the given tutorial group in the database.
      *
      * @param tutorialGroup the tutorial group for which the channel should be created
+     * @param publicChannel whether the new channel should be public
      * @return the created channel
      */
-    private Channel createTutorialGroupChannel(TutorialGroup tutorialGroup) {
+    private Channel createTutorialGroupChannel(TutorialGroup tutorialGroup, boolean publicChannel) {
         var tutorialGroupChannel = new Channel();
         tutorialGroupChannel.setName(determineUniqueTutorialGroupChannelName(tutorialGroup, tutorialGroupChannel));
-        tutorialGroupChannel.setIsPublic(true);
+        tutorialGroupChannel.setIsPublic(publicChannel);
         tutorialGroupChannel.setIsAnnouncementChannel(false);
         var persistedChannel = channelService.createChannel(tutorialGroup.getCourse(), tutorialGroupChannel, Optional.empty());
         log.debug("Created channel with id {} for tutorial group with id {}", persistedChannel.getId(), tutorialGroup.getId());
@@ -310,18 +330,5 @@ public class TutorialGroupChannelManagementService {
         else {
             return Optional.ofNullable(tutorialGroupRepository.findByIdWithTeachingAssistantAndCourseElseThrow(tutorialGroup.getId()).getTeachingAssistant());
         }
-    }
-
-    /**
-     * Changes the channel mode for all tutorial group channels of the given course.
-     *
-     * @param course                      the course for which the channel mode should be changed
-     * @param tutorialGroupChannelsPublic the new channel mode
-     */
-    public void changeChannelModeForCourse(Course course, Boolean tutorialGroupChannelsPublic) {
-        var channels = tutorialGroupRepository.findAllByCourseIdWithChannel(course.getId()).stream().map(this::createChannelForTutorialGroup).collect(Collectors.toSet());
-        channels.forEach(channel -> channel.setIsPublic(tutorialGroupChannelsPublic));
-        channelRepository.saveAll(channels);
-        log.debug("Changed public for all tutorial group channels of course with id {} to {}", course.getId(), tutorialGroupChannelsPublic);
     }
 }
