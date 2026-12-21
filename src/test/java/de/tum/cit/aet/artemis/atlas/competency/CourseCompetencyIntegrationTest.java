@@ -20,6 +20,7 @@ import org.springframework.security.test.context.support.WithMockUser;
 
 import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.assessment.domain.Result;
+import de.tum.cit.aet.artemis.assessment.domain.StudentScore;
 import de.tum.cit.aet.artemis.assessment.test_repository.StudentScoreTestRepository;
 import de.tum.cit.aet.artemis.atlas.domain.competency.Competency;
 import de.tum.cit.aet.artemis.atlas.domain.competency.CompetencyExerciseLink;
@@ -311,6 +312,12 @@ class CourseCompetencyIntegrationTest extends AbstractCompetencyPrerequisiteInte
             createTextExerciseParticipationSubmissionAndResult(textExercise, student2, 10.0, 0.0, 10, false);
 
             createTextExerciseParticipationSubmissionAndResult(textExercise, instructor1, 10.0, 0.0, 100, true); // will be ignored as not a student
+
+            // Removing the last result can leave a score row without a score. Its exercise must not change the average.
+            var clearedScore = new StudentScore();
+            clearedScore.setExercise(createProgrammingExercise(1, courseCompetency));
+            clearedScore.setUser(student1);
+            studentScoreDates.save(clearedScore);
 
             await().until(() -> participantScoreScheduleService.isIdle());
 
