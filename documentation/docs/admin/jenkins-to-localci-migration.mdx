@@ -31,7 +31,7 @@ it looks.
 | --- | --- |
 | Git repositories, their URLs and access rules (LocalVC) | Builds run on Artemis build agents in Docker containers, no longer on Jenkins |
 | Users, courses, exercises, participations, results and feedback | How an exercise is built: from the exercise's build phases and Docker image, no longer from a stored Jenkinsfile |
-| Authentication, including LDAP, SAML2 and OIDC | How build agents authenticate to the repositories: per-build clone tokens or SSH keys, no longer a shared username and password |
+| Authentication, including SAML2 and OIDC | How build agents authenticate to the repositories: per-build clone tokens or SSH keys, no longer a shared username and password |
 | Exam and course configuration | Where instructors edit the build: the structured build plan editor, no longer a pipeline script |
 
 Jenkins also kept a copy of the users and a build plan per participation. LocalCI has neither, so there is nothing to synchronize

@@ -41,9 +41,7 @@ class ExamSessionIntegrationTest extends AbstractSpringIntegrationIndependentTes
         Course course1 = courseUtilService.addEnrolledEmptyCourse(TEST_PREFIX);
         var student1 = userUtilService.getUserByLogin(TEST_PREFIX + "student1");
         Exam exam1 = examUtilService.addActiveExamWithRegisteredUser(course1, student1);
-        studentExam1 = examUtilService.addStudentExam(exam1);
-        studentExam1.setUser(student1);
-        studentExamRepository.save(studentExam1);
+        studentExam1 = studentExamRepository.findByExamIdAndUserId(exam1.getId(), student1.getId()).orElseThrow();
     }
 
     @Test

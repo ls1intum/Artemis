@@ -39,6 +39,7 @@ import { OrderedListAction } from 'app/editor/monaco-editor/model/actions/ordere
 import { faGripLines } from '@fortawesome/free-solid-svg-icons/faGripLines';
 import { faQuestionCircle } from '@fortawesome/free-solid-svg-icons/faQuestionCircle';
 import { faSpinner } from '@fortawesome/free-solid-svg-icons/faSpinner';
+import { ExerciseStatementStylesDirective } from 'app/foundation/directives/exercise-statement-styles.directive';
 import { AlertService, AlertType } from 'app/foundation/service/alert.service';
 import { TextEditorActionGroup } from 'app/editor/monaco-editor/model/actions/text-editor-action-group.model';
 import { HeadingAction } from 'app/editor/monaco-editor/model/actions/heading.action';
@@ -119,6 +120,7 @@ const TAB_VISUAL_ID = 'editor_visual';
     styleUrls: ['./markdown-editor-monaco.component.css'],
     changeDetection: ChangeDetectionStrategy.OnPush,
     imports: [
+        ExerciseStatementStylesDirective,
         TumAetUiTabsComponent,
         TumAetUiTabListComponent,
         TumAetUiTabComponent,
@@ -183,6 +185,7 @@ export class MarkdownEditorMonacoComponent implements AfterContentInit, AfterVie
     readonly showPreviewButton = input<boolean>(true);
     readonly showVisualButton = input<boolean>(false);
     readonly showDefaultPreview = input<boolean>(true);
+    readonly exerciseStatementPreview = input(false);
     readonly useDefaultMarkdownEditorOptions = input<boolean>(true);
     readonly showEditButton = input<boolean>(true);
 

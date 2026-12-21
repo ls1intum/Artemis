@@ -114,8 +114,8 @@
                     "description": "Enables the Apollon UML modeling editor for creating and editing diagrams in modeling exercises."
                 },
                 "ldap": {
-                    "name": "LDAP Authentication & Synchronization",
-                    "description": "Enables LDAP-based authentication and user synchronization for verifying credentials and fetching user details from institutional directory services."
+                    "name": "LDAP Synchronization",
+                    "description": "Enables the synchronization of user details, such as the registration number, from institutional directory services. Passwords are never checked against the directory."
                 },
                 "saml2": {
                     "name": "SAML2 Authentication",

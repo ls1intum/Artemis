@@ -73,6 +73,7 @@ import de.tum.cit.aet.artemis.programming.dto.BuildContainerDTO;
 import de.tum.cit.aet.artemis.programming.dto.BuildPhaseDTO;
 import de.tum.cit.aet.artemis.programming.dto.BuildPlanPhasesDTO;
 import de.tum.cit.aet.artemis.programming.dto.ProgrammingSubmissionInfoDTO;
+import de.tum.cit.aet.artemis.programming.repository.ProgrammingExerciseRepository.LatestSubmission;
 import de.tum.cit.aet.artemis.programming.service.BuildLogEntryService;
 import de.tum.cit.aet.artemis.programming.service.FailedBuildLogService;
 import de.tum.cit.aet.artemis.programming.service.ProgrammingExerciseGradingService;
@@ -1379,7 +1380,8 @@ class LocalCIResultServiceIntegrationTest extends AbstractProgrammingIntegration
         assertThat(running.getCompletionDate()).isNull();
 
         assertThat(finishedResultRepository.findLatestResultWithFeedbacksForSubmission(submission.getId())).map(Result::getId).contains(finished.getId());
-        assertThat(finishedResultRepository.findLatestResultsBySubmissionIds(Set.of(submission.getId()))).extracting(Result::getId).containsExactly(finished.getId());
+        assertThat(programmingExerciseRepository.findLatestSubmissions(Set.of(solutionParticipation.getId()))).extracting(LatestSubmission::resultId)
+                .containsExactly(finished.getId());
         assertThat(finishedResultRepository.findLatestResultsByParticipationIds(Set.of(solutionParticipation.getId()))).extracting(Result::getId).containsExactly(finished.getId());
     }
 

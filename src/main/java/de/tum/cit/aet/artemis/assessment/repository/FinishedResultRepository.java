@@ -45,25 +45,6 @@ public interface FinishedResultRepository extends ArtemisJpaRepository<Result, L
     Optional<Result> findLatestResultWithFeedbacksForSubmission(@Param("submissionId") long submissionId);
 
     /**
-     * Finds the latest result of each of the submissions, skipping automatic results whose build is still running.
-     *
-     * @param submissionIds the ids of the submissions
-     * @return the latest result of each submission that has one that is not an unfinished automatic result
-     */
-    @Query("""
-            SELECT r
-            FROM Result r
-            WHERE r.submission.id IN :submissionIds
-                AND r.id = (
-                    SELECT MAX(r2.id)
-                    FROM Result r2
-                    WHERE r2.submission.id = r.submission.id
-                    AND (r2.assessmentType IS NULL OR r2.assessmentType <> de.tum.cit.aet.artemis.assessment.domain.AssessmentType.AUTOMATIC OR r2.completionDate IS NOT NULL)
-                )
-            """)
-    Set<Result> findLatestResultsBySubmissionIds(@Param("submissionIds") Set<Long> submissionIds);
-
-    /**
      * Finds the latest result of each of the participations, skipping automatic results whose build is still running.
      *
      * @param participationIds the ids of the participations

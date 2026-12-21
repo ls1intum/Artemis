@@ -729,7 +729,7 @@ public class ExamService {
             User targetUser = userRepository.findByIdWithAuthoritiesElseThrow(studentId);
             StudentExam studentExam;
             if (!sourceExam.getExamMode().isReal()) {
-                var latest = latestSubmittedPracticeAttempts(studentExamRepository.findStudentExamsForPracticeExamsByUserIdAndExamId(studentId, examId)).get(studentId);
+                var latest = latestSubmittedPracticeAttempts(studentExamRepository.findSubmittedAttemptsForBonus(studentId, examId)).get(studentId);
                 if (latest == null) {
                     return Map.of();
                 }
