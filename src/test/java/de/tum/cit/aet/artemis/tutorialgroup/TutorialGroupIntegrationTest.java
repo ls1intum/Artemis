@@ -1,6 +1,7 @@
 package de.tum.cit.aet.artemis.tutorialgroup;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
 import static org.assertj.core.api.Assertions.tuple;
 import static org.assertj.core.api.Assertions.within;
 
@@ -21,6 +22,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
@@ -1291,6 +1293,45 @@ class TutorialGroupIntegrationTest extends AbstractTutorialGroupIntegrationTest 
             request.delete("/api/tutorialgroup/courses/" + exampleCourse2Id + "/tutorial-groups/" + firstCourseTutorialGroup1.getId(), HttpStatus.FORBIDDEN);
         }
 
+    }
+
+    @Nested
+    class RegistrationUniquenessTests {
+
+        /**
+         * A student that holds a self registration already is registered, whatever the type the request asks for, so
+         * the batch keeps the row it finds instead of adding a second one. Reading only the registrations of the
+         * requested type would add that second row and run into the unique constraint.
+         */
+        @Test
+        @WithMockUser(username = FIRST_COURSE_TUTOR1_LOGIN, roles = "USER")
+        void batchRegister_asTutorOfGroupWithASelfRegisteredStudent_shouldKeepTheExistingRegistration() throws Exception {
+            tutorialGroupRegistrationTestRepository
+                    .save(new TutorialGroupRegistration(firstCourseStudent3, firstCourseTutorialGroup1, TutorialGroupRegistrationType.SELF_REGISTRATION));
+
+            request.postWithoutResponseBody("/api/tutorialgroup/courses/" + exampleCourseId + "/tutorial-groups/" + firstCourseTutorialGroup1.getId() + "/batch-register",
+                    List.of(FIRST_COURSE_STUDENT3_LOGIN), HttpStatus.NO_CONTENT);
+
+            var registrations = tutorialGroupRegistrationTestRepository.findAllByTutorialGroup(firstCourseTutorialGroup1).stream()
+                    .filter(registration -> registration.getStudent().equals(firstCourseStudent3)).collect(Collectors.toSet());
+            assertThat(registrations).hasSize(1);
+            assertThat(registrations.iterator().next().getType()).isEqualTo(TutorialGroupRegistrationType.SELF_REGISTRATION);
+        }
+
+        /**
+         * The database is what keeps a student from holding two registrations for one group: the service reads the
+         * registrations before it writes, so two requests at the same time both consider the student unregistered and
+         * both insert a row. The constraint spans both types, which is why the second row carries the other one.
+         */
+        @Test
+        @WithMockUser(username = FIRST_COURSE_TUTOR1_LOGIN, roles = "USER")
+        void saveASecondRegistrationForTheSameStudentAndGroup_shouldBeRejectedByTheDatabase() {
+            tutorialGroupRegistrationTestRepository
+                    .saveAndFlush(new TutorialGroupRegistration(firstCourseStudent3, firstCourseTutorialGroup1, TutorialGroupRegistrationType.INSTRUCTOR_REGISTRATION));
+            var duplicate = new TutorialGroupRegistration(firstCourseStudent3, firstCourseTutorialGroup1, TutorialGroupRegistrationType.SELF_REGISTRATION);
+
+            assertThatExceptionOfType(DataIntegrityViolationException.class).isThrownBy(() -> tutorialGroupRegistrationTestRepository.saveAndFlush(duplicate));
+        }
     }
 
     @Nested

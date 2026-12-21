@@ -228,8 +228,10 @@ public class TutorialGroupService {
 
     private void registerMultipleStudentsToTutorialGroup(Set<User> students, TutorialGroup tutorialGroup, TutorialGroupRegistrationType registrationType, User responsibleUser,
             boolean sendNotification) {
-        Set<User> registeredStudents = tutorialGroupRegistrationRepository.findAllByTutorialGroupAndType(tutorialGroup, registrationType).stream()
-                .map(TutorialGroupRegistration::getStudent).collect(Collectors.toSet());
+        // Any registration of the student counts, whatever its type, because a student is registered at most once for a tutorial group. Filtering by the requested type
+        // would let a student that holds a registration of the other type through, and the insert would then run into the unique constraint on the group and the student.
+        Set<User> registeredStudents = tutorialGroupRegistrationRepository.findAllByTutorialGroup(tutorialGroup).stream().map(TutorialGroupRegistration::getStudent)
+                .collect(Collectors.toSet());
         Set<User> studentsToRegister = students.stream().filter(student -> !registeredStudents.contains(student)).collect(Collectors.toSet());
         Set<TutorialGroupRegistration> newRegistrations = studentsToRegister.stream().map(student -> new TutorialGroupRegistration(student, tutorialGroup, registrationType))
                 .collect(Collectors.toSet());

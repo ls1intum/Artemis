@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+
+    <!-- A student is registered at most once for a tutorial group. The registration reads the registrations of the group, drops the students it already holds and inserts
+         the rest, which is not atomic, so two requests at the same time both see the student as unregistered and both insert a row. The participant count of a group counts
+         rows, so every duplicate inflates it. Only one row per student and tutorial group is kept, and the unique constraint prevents further ones. -->
+
+    <!-- Keeps the instructor registration of a student where both types exist, because deregistration deletes by student, group and type and always passes
+         INSTRUCTOR_REGISTRATION, so keeping a self registration instead would leave a student that no longer can be deregistered through the user interface.
+         Within one type the oldest row is kept. The ranking is a window function in a derived table, which MySQL materializes, so the DELETE may read the table it
+         deletes from. -->
+    <changeSet id="20261221133000-1-delete-duplicate-tutorial-group-registrations" author="hannesharbeck">
+        <sql>
+            DELETE FROM tutorial_group_registration
+            WHERE id IN (
+                SELECT ranked.id
+                FROM (
+                    SELECT id,
+                           ROW_NUMBER() OVER (
+                               PARTITION BY tutorial_group_id, student_id
+                               ORDER BY CASE WHEN type = 'INSTRUCTOR_REGISTRATION' THEN 0 ELSE 1 END, id
+                           ) AS row_rank
+                    FROM tutorial_group_registration
+                ) ranked
+                WHERE ranked.row_rank &gt; 1
+            )
+        </sql>
+        <rollback>
+            <!-- The deleted rows were duplicates of a kept row and carry no data of their own beyond their type, so there is nothing to restore. Restore the backup that
+                 was taken before the migration if they are needed. -->
+        </rollback>
+    </changeSet>
+
+    <changeSet id="20261221133000-2-unique-tutorial-group-registration" author="hannesharbeck">
+        <addUniqueConstraint tableName="tutorial_group_registration" columnNames="tutorial_group_id, student_id" constraintName="uq_tutorial_group_registration_student"/>
+    </changeSet>
+</databaseChangeLog>

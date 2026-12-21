@@ -31,6 +31,7 @@
         "tumLiveNotConnected": "The course is not connected to TUM.Live.",
         "timeZoneCannotBeRemoved": "A course keeps its time zone once one is set. Reload the page to see the current time zone, then save again.",
         "registrationClosed": "Registration is closed because the exam has ended.",
+        "studentAlreadyRegisteredInTutorialGroup": "The student is already registered for this tutorial group. Reload the page to see the current state.",
         "attendanceCorrectionNotAllowed": "Attendance can only be corrected after a real exam has ended.",
         "exerciseGenerationCancellationUnavailable": "The cancellation could not be confirmed. Check the current run status, then try again.",
         "title": "Error page!",
