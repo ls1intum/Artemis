@@ -146,8 +146,14 @@
                 }
                 @if (!gradedParticipation() && isStartExerciseAvailable()) {
                     <span
-                        [tabindex]="isBeforeStartDateAndStudent ? 0 : -1"
-                        [tumAetUiTooltip]="isBeforeStartDateAndStudent ? ('artemisApp.exerciseActions.startExerciseBeforeStartDate' | artemisTranslate) : ''"
+                        [tabindex]="isBeforeStartDateAndStudent || startedByTutor() ? 0 : -1"
+                        [tumAetUiTooltip]="
+                            isBeforeStartDateAndStudent
+                                ? ('artemisApp.exerciseActions.startExerciseBeforeStartDate' | artemisTranslate)
+                                : startedByTutor()
+                                  ? ('artemisApp.iris.solutionStudyStart.startedByTutor' | artemisTranslate)
+                                  : ''
+                        "
                     >
                         <button
                             type="button"
@@ -159,7 +165,7 @@
                             [buttonLoading]="isLoading()"
                             [smallButton]="smallButtons()"
                             [hideLabelMobile]="false"
-                            [forceDisabled]="isBeforeStartDateAndStudent"
+                            [forceDisabled]="isBeforeStartDateAndStudent || startedByTutor()"
                             (click)="startExercise()"
                         ></button>
                     </span>

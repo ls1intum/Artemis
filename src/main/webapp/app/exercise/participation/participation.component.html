@@ -59,6 +59,9 @@
                     </div>
                 </tumaet-ui-popover>
             }
+            @if (exercise()!.isAtLeastTutor) {
+                <jhi-iris-solution-study-start class="contents" [exercise]="exercise()!" (started)="refresh()" />
+            }
             <button type="button" tumAetUiButton size="small" severity="secondary" (click)="refresh()" [attr.aria-label]="'artemisApp.exercise.refresh' | artemisTranslate">
                 <fa-icon [icon]="faSync" />
                 <span class="hidden md:inline" jhiTranslate="artemisApp.exercise.refresh"></span>
@@ -78,9 +81,6 @@
             </h4>
         }
         <jhi-participation-access-notice [exercise]="exercise()!" />
-        @if (exercise()!.isAtLeastTutor) {
-            <jhi-iris-solution-study-start class="px-2" [exercise]="exercise()!" (started)="refresh()" />
-        }
         <div style="flex: 1; min-height: 0">
             <jhi-table-view
                 [cols]="columns()"

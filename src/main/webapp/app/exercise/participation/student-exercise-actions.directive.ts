@@ -10,7 +10,8 @@ import { finalize } from 'rxjs/operators';
 import { ParticipationService } from 'app/exercise/participation/participation.service';
 import dayjs from 'dayjs/esm';
 import { QuizExercise } from 'app/quiz/shared/entities/quiz-exercise.model';
-import { MODULE_FEATURE_ATHENA } from 'app/app.constants';
+import { MODULE_FEATURE_ATHENA, MODULE_FEATURE_IRIS } from 'app/app.constants';
+import { IrisSettingsService } from 'app/iris/manage/settings/shared/iris-settings.service';
 import { AssessmentType } from 'app/assessment/shared/entities/assessment-type.model';
 import { CourseExerciseService } from 'app/exercise/course-exercises/course-exercise.service';
 import { ProfileService } from 'app/core/layouts/profiles/shared/profile.service';
@@ -18,6 +19,7 @@ import { ArtemisQuizService } from 'app/quiz/shared/service/quiz.service';
 import { HttpErrorResponse } from '@angular/common/http';
 import { getAllResultsOfAllSubmissions } from 'app/exercise/shared/entities/submission/submission.model';
 import { Subscription } from 'rxjs';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 
 /** Shared participation state and student exercise actions used by both exercise action surfaces. */
 @Directive()
@@ -27,6 +29,7 @@ export abstract class StudentExerciseActionsDirective {
     protected participationService = inject(ParticipationService);
     protected readonly profileService = inject(ProfileService);
     private destroyRef = inject(DestroyRef);
+    private readonly irisSettingsService = inject(IrisSettingsService);
 
     private participationAction?: { exerciseId: number; subscription: Subscription };
 
@@ -48,6 +51,7 @@ export abstract class StudentExerciseActionsDirective {
                 this._isTeamAvailable.set(!!(exercise.teamMode && exercise.studentAssignedTeamIdComputed && exercise.studentAssignedTeamId));
                 this.resetExerciseSpecificState();
                 this.initializeExerciseSpecificState(exercise);
+                this.loadStartedByTutor(exercise);
             });
         });
     }
@@ -70,6 +74,8 @@ export abstract class StudentExerciseActionsDirective {
     protected readonly _numberOfGradedParticipationResults = signal(0);
     protected readonly _isLoading = signal(false);
     protected readonly _studentParticipations = signal<StudentParticipation[]>([]);
+    /** A student cannot start an exercise of the Iris solution study, a tutor starts it for them after a questionnaire. */
+    readonly startedByTutor = signal(false);
 
     readonly uninitializedQuiz = this._uninitializedQuiz.asReadonly();
     readonly quizNotStarted = this._quizNotStarted.asReadonly();
@@ -231,6 +237,18 @@ export abstract class StudentExerciseActionsDirective {
                 },
             });
         this.participationAction = { exerciseId, subscription };
+    }
+
+    private loadStartedByTutor(exercise: Exercise): void {
+        this.startedByTutor.set(false);
+        const courseId = exercise.course?.id;
+        if (!courseId || exercise.isAtLeastTutor || !this.profileService.isModuleFeatureActive(MODULE_FEATURE_IRIS)) {
+            return;
+        }
+        this.irisSettingsService
+            .getCourseSettingsWithRateLimit(courseId)
+            .pipe(takeUntilDestroyed(this.destroyRef))
+            .subscribe((response) => this.startedByTutor.set(!!response?.settings?.solutionStudyExerciseIds?.includes(exercise.id!)));
     }
 
     get isBeforeStartDateAndStudent(): boolean {

@@ -1,11 +1,8 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { HttpResponse } from '@angular/common/http';
 import { MockPipe, MockProvider } from 'ng-mocks';
 import { of } from 'rxjs';
-import { User } from 'app/account/user/user.model';
 import { ProfileService } from 'app/core/layouts/profiles/shared/profile.service';
-import { CourseManagementService } from 'app/course/manage/services/course-management.service';
 import { CourseExerciseService } from 'app/exercise/course-exercises/course-exercise.service';
 import { Exercise } from 'app/exercise/shared/entities/exercise/exercise.model';
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
@@ -18,7 +15,12 @@ import { MockJhiTranslateDirective } from 'test/helpers/mocks/directive/mock-jhi
 describe('IrisSolutionStudyStartComponent', () => {
     let fixture: ComponentFixture<IrisSolutionStudyStartComponent>;
     const startExerciseForStudent = vi.fn().mockReturnValue(of(undefined));
-    const searchStudents = vi.fn().mockReturnValue(of(new HttpResponse({ body: [{ id: 3, login: 'student1', name: 'Student One' } as User] })));
+    const getStudentsWithoutParticipation = vi.fn().mockReturnValue(
+        of([
+            { login: 'student1', name: 'Ada Lovelace' },
+            { login: 'student2', name: 'Alan Turing' },
+        ]),
+    );
 
     const settings = (solutionStudyExerciseIds: number[]) =>
         ({
@@ -34,8 +36,7 @@ describe('IrisSolutionStudyStartComponent', () => {
             providers: [
                 { provide: ProfileService, useValue: { isModuleFeatureActive: () => true } },
                 { provide: IrisSettingsService, useValue: { getCourseSettingsWithRateLimit: () => of(settings(studyExerciseIds)) } },
-                { provide: CourseManagementService, useValue: { searchStudents } },
-                { provide: CourseExerciseService, useValue: { startExerciseForStudent } },
+                { provide: CourseExerciseService, useValue: { startExerciseForStudent, getStudentsWithoutParticipation } },
                 MockProvider(AlertService),
             ],
         });
@@ -44,38 +45,38 @@ describe('IrisSolutionStudyStartComponent', () => {
         fixture.detectChanges();
     }
 
-    const element = (testId: string) => fixture.nativeElement.querySelector(`[data-testid="${testId}"]`);
+    const element = (testId: string): HTMLElement | null => document.querySelector(`[data-testid="${testId}"]`);
 
     beforeEach(() => {
-        vi.useFakeTimers();
         startExerciseForStudent.mockClear();
-        searchStudents.mockClear();
+        getStudentsWithoutParticipation.mockClear();
     });
-
-    afterEach(() => vi.useRealTimers());
 
     it('renders nothing for an exercise outside the study', () => {
         render([7]);
-        expect(element('iris-solution-study-search')).toBeNull();
+        expect(element('iris-solution-study-open')).toBeNull();
     });
 
-    it('finds a student and starts the exercise for them', () => {
+    it('lists the students who have not started, filters them and starts one', async () => {
         render([5]);
         const started = vi.fn();
         fixture.componentInstance.started.subscribe(started);
 
-        const input = element('iris-solution-study-search') as HTMLInputElement;
-        input.value = 'stu';
-        input.dispatchEvent(new Event('input'));
-        vi.advanceTimersByTime(200);
+        element('iris-solution-study-open')!.click();
         fixture.detectChanges();
-        expect(searchStudents).toHaveBeenCalledExactlyOnceWith(1, 'stu', 0, 25);
+        await fixture.whenStable();
+        expect(getStudentsWithoutParticipation).toHaveBeenCalledExactlyOnceWith(5);
+        expect(element('iris-solution-study-start-student1')).not.toBeNull();
 
-        (element('iris-solution-study-start-student1') as HTMLButtonElement).click();
+        fixture.componentInstance['filter'].set('turing');
         fixture.detectChanges();
-
-        expect(startExerciseForStudent).toHaveBeenCalledExactlyOnceWith(5, 'student1');
-        expect(started).toHaveBeenCalledOnce();
         expect(element('iris-solution-study-start-student1')).toBeNull();
+
+        element('iris-solution-study-start-student2')!.click();
+        fixture.detectChanges();
+
+        expect(startExerciseForStudent).toHaveBeenCalledExactlyOnceWith(5, 'student2');
+        expect(started).toHaveBeenCalledOnce();
+        expect(element('iris-solution-study-start-student2')).toBeNull();
     });
 });

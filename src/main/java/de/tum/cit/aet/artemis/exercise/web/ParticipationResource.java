@@ -6,6 +6,7 @@ import static java.time.ZonedDateTime.now;
 import java.net.URI;
 import java.net.URISyntaxException;
 import java.time.ZonedDateTime;
+import java.util.List;
 import java.util.Optional;
 
 import org.eclipse.jgit.errors.LargeObjectException;
@@ -15,6 +16,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.context.annotation.Profile;
 import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
@@ -25,6 +27,7 @@ import org.springframework.web.bind.annotation.RestController;
 import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.account.repository.UserRepository;
 import de.tum.cit.aet.artemis.assessment.domain.AssessmentType;
+import de.tum.cit.aet.artemis.assessment.dto.UserNameAndLoginDTO;
 import de.tum.cit.aet.artemis.core.exception.AccessForbiddenAlertException;
 import de.tum.cit.aet.artemis.core.exception.AccessForbiddenException;
 import de.tum.cit.aet.artemis.core.exception.BadRequestAlertException;
@@ -180,15 +183,37 @@ public class ParticipationResource {
     @EnforceAtLeastTutorInExercise
     public ResponseEntity<StudentParticipationDTO> startParticipationForStudent(@PathVariable long exerciseId, @PathVariable String studentLogin) throws URISyntaxException {
         log.debug("REST request to start exercise {} for student {}", exerciseId, studentLogin);
-        Exercise exercise = exerciseRepository.findByIdElseThrow(exerciseId);
-        if (exercise.isExamExercise() || !isSolutionStudyExercise(exercise)) {
-            throw new BadRequestAlertException("Only exercises of the Iris solution study are started for students.", ENTITY_NAME, "notAStudyExercise");
-        }
+        Exercise exercise = findSolutionStudyExerciseElseThrow(exerciseId);
         User student = userRepository.getUserWithAuthorities(studentLogin);
         if (!authCheckService.isOnlyStudentInCourse(exercise.getCourseViaExerciseGroupOrCourseMemberElseThrow(), student)) {
             throw new BadRequestAlertException("The user is not a student of this course.", ENTITY_NAME, "notAStudent");
         }
         return startParticipationFor(exercise, student);
+    }
+
+    /**
+     * GET /exercises/:exerciseId/students-without-participation : the students of the course who have not started an exercise of the Iris solution study yet,
+     * for the tutor who starts it for them.
+     *
+     * @param exerciseId the exercise of the study
+     * @return the ResponseEntity with status 200 (OK) and the students, ordered by login
+     */
+    @GetMapping("exercises/{exerciseId}/students-without-participation")
+    @EnforceAtLeastTutorInExercise
+    public ResponseEntity<List<UserNameAndLoginDTO>> getStudentsWithoutParticipation(@PathVariable long exerciseId) {
+        log.debug("REST request to get the students without a participation in exercise {}", exerciseId);
+        Exercise exercise = findSolutionStudyExerciseElseThrow(exerciseId);
+        return ResponseEntity
+                .ok(studentParticipationRepository.findStudentsOfCourseWithoutParticipation(exercise.getCourseViaExerciseGroupOrCourseMemberElseThrow().getId(), exerciseId)
+                        .stream().map(UserNameAndLoginDTO::of).toList());
+    }
+
+    private Exercise findSolutionStudyExerciseElseThrow(long exerciseId) {
+        Exercise exercise = exerciseRepository.findByIdElseThrow(exerciseId);
+        if (exercise.isExamExercise() || !isSolutionStudyExercise(exercise)) {
+            throw new BadRequestAlertException("Only exercises of the Iris solution study are started for students.", ENTITY_NAME, "notAStudyExercise");
+        }
+        return exercise;
     }
 
     private boolean isSolutionStudyExercise(Exercise exercise) {

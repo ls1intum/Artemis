@@ -948,6 +948,37 @@ public interface StudentParticipationRepository extends ArtemisJpaRepository<Stu
             @Param("initializationStates") Collection<InitializationState> initializationStates);
 
     /**
+     * Finds the students of a course who have not started an exercise yet, e.g. for a tutor who starts it for them. A user who also holds a staff role
+     * in the course is left out, since a tutor cannot start the exercise for them.
+     *
+     * @param courseId   the id of the course
+     * @param exerciseId the id of the exercise
+     * @return the students without a participation in the exercise, ordered by login
+     */
+    @Query("""
+            SELECT ucr.user
+            FROM UserCourseRole ucr
+            WHERE ucr.course.id = :courseId
+                AND ucr.role = de.tum.cit.aet.artemis.core.domain.CourseRole.STUDENT
+                AND ucr.user.deleted = FALSE
+                AND NOT EXISTS (
+                    SELECT staffRole
+                    FROM UserCourseRole staffRole
+                    WHERE staffRole.course.id = :courseId
+                        AND staffRole.user = ucr.user
+                        AND staffRole.role <> de.tum.cit.aet.artemis.core.domain.CourseRole.STUDENT
+                )
+                AND NOT EXISTS (
+                    SELECT participation
+                    FROM StudentParticipation participation
+                    WHERE participation.exercise.id = :exerciseId
+                        AND participation.student = ucr.user
+                )
+            ORDER BY ucr.user.login
+            """)
+    List<User> findStudentsOfCourseWithoutParticipation(@Param("courseId") long courseId, @Param("exerciseId") long exerciseId);
+
+    /**
      * The student's participations in an exercise, with their submissions and results.
      * <p>
      * The collection joins repeat a participation once per submission and result, and there is deliberately no SELECT

@@ -8,6 +8,10 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.test.context.support.WithMockUser;
 
+import de.tum.cit.aet.artemis.assessment.dto.UserNameAndLoginDTO;
+import de.tum.cit.aet.artemis.core.domain.CourseRole;
+import de.tum.cit.aet.artemis.core.domain.UserCourseRole;
+import de.tum.cit.aet.artemis.core.repository.UserCourseRoleRepository;
 import de.tum.cit.aet.artemis.exercise.test_repository.StudentParticipationTestRepository;
 
 /**
@@ -19,6 +23,9 @@ class IrisSolutionStudyParticipationIntegrationTest extends AbstractIrisChatSess
 
     @Autowired
     private StudentParticipationTestRepository studentParticipationRepository;
+
+    @Autowired
+    private UserCourseRoleRepository userCourseRoleRepository;
 
     @Override
     protected String getTestPrefix() {
@@ -32,6 +39,10 @@ class IrisSolutionStudyParticipationIntegrationTest extends AbstractIrisChatSess
 
     private String startUrl(long exerciseId, String login) {
         return "/api/exercise/exercises/" + exerciseId + "/students/" + TEST_PREFIX + login + "/participations";
+    }
+
+    private String unstartedUrl(long exerciseId) {
+        return "/api/exercise/exercises/" + exerciseId + "/students-without-participation";
     }
 
     private boolean hasParticipation(String login) {
@@ -48,9 +59,17 @@ class IrisSolutionStudyParticipationIntegrationTest extends AbstractIrisChatSess
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "tutor1", roles = "USER")
-    void tutorStartsAStudyExerciseForAStudent() throws Exception {
+    void tutorStartsAStudyExerciseForAStudentFromTheUnstartedOnes() throws Exception {
+        // A tutor who is also enrolled as a student cannot be started by another tutor, so the list leaves them out
+        userCourseRoleRepository.save(new UserCourseRole(userUtilService.getUserByLogin(TEST_PREFIX + "tutor1"), course, CourseRole.STUDENT));
+        assertThat(request.getList(unstartedUrl(textExercise.getId()), HttpStatus.OK, UserNameAndLoginDTO.class)).extracting(UserNameAndLoginDTO::login)
+                .contains(TEST_PREFIX + "student2").doesNotContain(TEST_PREFIX + "tutor1");
+
         request.post(startUrl(textExercise.getId(), "student2"), null, HttpStatus.CREATED);
+
         assertThat(hasParticipation("student2")).isTrue();
+        assertThat(request.getList(unstartedUrl(textExercise.getId()), HttpStatus.OK, UserNameAndLoginDTO.class)).extracting(UserNameAndLoginDTO::login)
+                .doesNotContain(TEST_PREFIX + "student2");
     }
 
     @Test
@@ -58,5 +77,6 @@ class IrisSolutionStudyParticipationIntegrationTest extends AbstractIrisChatSess
     void tutorStartsOnlyStudyExercisesAndOnlyForStudents() throws Exception {
         request.post(startUrl(textExercise.getId(), "tutor1"), null, HttpStatus.BAD_REQUEST);
         request.post(startUrl(programmingExercise.getId(), "student2"), null, HttpStatus.BAD_REQUEST);
+        request.getList(unstartedUrl(programmingExercise.getId()), HttpStatus.BAD_REQUEST, UserNameAndLoginDTO.class);
     }
 }

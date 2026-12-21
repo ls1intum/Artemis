@@ -13,8 +13,14 @@
 }
 @if (actions.isStartExerciseAvailable()) {
     <span
-        [tabindex]="startTooltipTabIndex() ?? (actions.isBeforeStartDateAndStudent ? 0 : -1)"
-        [tumAetUiTooltip]="actions.isBeforeStartDateAndStudent ? ('artemisApp.exerciseActions.startExerciseBeforeStartDate' | artemisTranslate) : ''"
+        [tabindex]="startTooltipTabIndex() ?? (actions.isBeforeStartDateAndStudent || actions.startedByTutor() ? 0 : -1)"
+        [tumAetUiTooltip]="
+            actions.isBeforeStartDateAndStudent
+                ? ('artemisApp.exerciseActions.startExerciseBeforeStartDate' | artemisTranslate)
+                : actions.startedByTutor()
+                  ? ('artemisApp.iris.solutionStudyStart.startedByTutor' | artemisTranslate)
+                  : ''
+        "
     >
         <button
             type="button"
@@ -27,7 +33,7 @@
             [buttonLoading]="actions.isLoading()"
             [smallButton]="actions.smallButtons()"
             [hideLabelMobile]="false"
-            [forceDisabled]="actions.isBeforeStartDateAndStudent"
+            [forceDisabled]="actions.isBeforeStartDateAndStudent || actions.startedByTutor()"
             (click)="actions.startExercise()"
         ></button>
     </span>

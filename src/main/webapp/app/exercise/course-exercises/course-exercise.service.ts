@@ -1,4 +1,5 @@
 import { ParticipationWebsocketService } from 'app/course/shared/services/participation-websocket.service';
+import { UserNameAndLoginDTO } from 'app/account/user/user.model';
 import { ExerciseService } from 'app/exercise/services/exercise.service';
 import { AccountService } from 'app/core/auth/account.service';
 import { ProgrammingExercise } from 'app/programming/shared/entities/programming-exercise.model';
@@ -90,6 +91,14 @@ export class CourseExerciseService {
      */
     startExerciseForStudent(exerciseId: number, studentLogin: string): Observable<void> {
         return this.http.post<unknown>(`api/exercise/exercises/${exerciseId}/students/${encodeURIComponent(studentLogin)}/participations`, {}).pipe(map(() => undefined));
+    }
+
+    /**
+     * The students of the course who have not started an exercise of the Iris solution study yet.
+     * @param exerciseId the exercise of the study
+     */
+    getStudentsWithoutParticipation(exerciseId: number): Observable<UserNameAndLoginDTO[]> {
+        return this.http.get<UserNameAndLoginDTO[]>(`api/exercise/exercises/${exerciseId}/students-without-participation`);
     }
 
     /**
