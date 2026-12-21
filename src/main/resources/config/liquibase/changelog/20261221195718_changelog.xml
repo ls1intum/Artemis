@@ -3,16 +3,16 @@
                    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
                    xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
 
-    <!-- Whether a programming exercise is part of the Iris solution study: NULL for every other exercise, ACTIVE while the study runs, and
-         EXPORTED once the instructor exported its data. Ending the study clears it. -->
+    <!-- Whether a programming exercise is part of a running Iris solution study: ACTIVE while the study runs, NULL for every other exercise
+         and once the instructor ended the study. -->
     <changeSet id="20261221195718-01-add-programming-exercise-solution-study-status" author="vivienxr">
         <addColumn tableName="programming_exercise_details">
             <column name="solution_study_status" type="varchar(16)"/>
         </addColumn>
     </changeSet>
 
-    <!-- The group of each student a tutor started a study exercise for, and when the tutor started it. Ending the study deletes the rows of its
-         exercise; deleting the exercise or the user deletes them as well. -->
+    <!-- The group of each student a tutor started a study exercise for, and when the tutor started it. The rows stay after the end for the
+         export until the instructor deletes the study data; deleting the exercise or the user deletes them as well. -->
     <changeSet id="20261221195718-02-create-iris-solution-study-participant" author="vivienxr">
         <createTable tableName="iris_solution_study_participant">
             <column name="id" type="bigint" autoIncrement="true">

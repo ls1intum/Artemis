@@ -16,7 +16,7 @@ import de.tum.cit.aet.artemis.core.repository.base.ArtemisJpaRepository;
 import de.tum.cit.aet.artemis.iris.config.IrisEnabled;
 import de.tum.cit.aet.artemis.iris.domain.solutionstudy.IrisSolutionGroup;
 import de.tum.cit.aet.artemis.iris.domain.solutionstudy.IrisSolutionStudyParticipant;
-import de.tum.cit.aet.artemis.programming.domain.SolutionStudyStatus;
+import de.tum.cit.aet.artemis.iris.dto.export.IrisSolutionStudyExportParticipantDTO;
 
 @Lazy
 @Repository
@@ -59,29 +59,33 @@ public interface IrisSolutionStudyParticipantRepository extends ArtemisJpaReposi
 
     boolean existsByExerciseIdAndUserId(long exerciseId, long userId);
 
-    List<IrisSolutionStudyParticipant> findAllByExerciseIdOrderByIdAsc(long exerciseId);
+    @Query("""
+            SELECT new de.tum.cit.aet.artemis.iris.dto.export.IrisSolutionStudyExportParticipantDTO(participant.userId, participant.group, participant.assignedAt,
+                student.login, student.firstName, student.lastName)
+            FROM IrisSolutionStudyParticipant participant, User student
+            WHERE student.id = participant.userId
+                AND participant.exerciseId = :exerciseId
+            ORDER BY participant.id
+            """)
+    List<IrisSolutionStudyExportParticipantDTO> findAllForExport(@Param("exerciseId") long exerciseId);
+
+    boolean existsByExerciseId(long exerciseId);
 
     @Transactional // ok because of update
     @Modifying
     @Query("""
             UPDATE ProgrammingExercise e
-            SET e.solutionStudyStatus = :status
+            SET e.solutionStudyStatus = NULL
             WHERE e.id = :exerciseId
                 AND e.solutionStudyStatus IS NOT NULL
             """)
-    int updateStatus(@Param("exerciseId") long exerciseId, @Param("status") SolutionStudyStatus status);
+    int clearStatus(@Param("exerciseId") long exerciseId);
 
+    @Transactional // ok because of delete
     @Modifying
     @Query("""
             DELETE FROM IrisSolutionStudyParticipant p
             WHERE p.exerciseId = :exerciseId
             """)
     void deleteAssignments(@Param("exerciseId") long exerciseId);
-
-    @Transactional // ok because of delete
-    default void endStudy(long exerciseId) {
-        if (updateStatus(exerciseId, null) == 1) {
-            deleteAssignments(exerciseId);
-        }
-    }
 }

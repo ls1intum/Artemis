@@ -9,24 +9,26 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+import de.tum.cit.aet.artemis.core.domain.FeatureInteraction;
 import de.tum.cit.aet.artemis.core.exception.BadRequestAlertException;
 import de.tum.cit.aet.artemis.core.security.annotations.enforceRoleInExercise.EnforceAtLeastInstructorInExercise;
 import de.tum.cit.aet.artemis.core.service.featureusage.FeatureUsage;
+import de.tum.cit.aet.artemis.core.service.featureusage.UsageInteraction;
 import de.tum.cit.aet.artemis.core.service.featureusage.UserFeature;
 import de.tum.cit.aet.artemis.exercise.repository.ExerciseRepository;
 import de.tum.cit.aet.artemis.iris.config.IrisEnabled;
 import de.tum.cit.aet.artemis.iris.service.solutionstudy.IrisSolutionStudyService;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
-import de.tum.cit.aet.artemis.programming.domain.SolutionStudyStatus;
 
 /**
- * The Iris solution study of an exercise: an instructor adds an exercise they create or import, and ends the study with an export of its data.
+ * The Iris solution study of an exercise: an instructor adds an exercise they create or import, ends the study, exports its data and deletes it.
  */
 @Conditional(IrisEnabled.class)
 @Lazy
@@ -47,7 +49,37 @@ public class IrisSolutionStudyResource {
     }
 
     /**
-     * Exports the solution study of an exercise for the evaluation, before the instructor ends it.
+     * Whether the exercise still has study data: the groups stay after the end until an instructor deletes them.
+     *
+     * @param exerciseId the exercise
+     * @return true if group assignments exist
+     */
+    @GetMapping("exercises/{exerciseId}/solution-study")
+    @EnforceAtLeastInstructorInExercise
+    @UsageInteraction(FeatureInteraction.AUTOMATIC)
+    public ResponseEntity<Boolean> hasData(@PathVariable long exerciseId) {
+        return ResponseEntity.ok(irisSolutionStudyService.hasData(exerciseId));
+    }
+
+    /**
+     * Ends the solution study of an exercise: Iris tutors as usual and every student can start the exercise. The groups stay for the export.
+     *
+     * @param exerciseId the study exercise
+     * @return 204 (No Content)
+     */
+    @PostMapping("exercises/{exerciseId}/solution-study/end")
+    @EnforceAtLeastInstructorInExercise
+    public ResponseEntity<Void> end(@PathVariable long exerciseId) {
+        var exercise = programmingExerciseElseThrow(exerciseId);
+        if (exercise.getSolutionStudyStatus() == null) {
+            throw new BadRequestAlertException("The exercise is not part of the solution study.", ENTITY_NAME, "notAStudyExercise");
+        }
+        irisSolutionStudyService.end(exercise.getCourseViaExerciseGroupOrCourseMemberElseThrow().getId(), exerciseId);
+        return ResponseEntity.noContent().build();
+    }
+
+    /**
+     * Exports the groups and the Iris chats about the exercise from each student's start through the cutoff. It changes nothing and can be repeated.
      *
      * @param exerciseId the study exercise
      * @param until      inclusive end of the chat export
@@ -56,7 +88,10 @@ public class IrisSolutionStudyResource {
     @PostMapping("exercises/{exerciseId}/solution-study/export")
     @EnforceAtLeastInstructorInExercise
     public ResponseEntity<byte[]> export(@PathVariable long exerciseId, @RequestParam Instant until) {
-        var exercise = findStudyExerciseElseThrow(exerciseId);
+        var exercise = programmingExerciseElseThrow(exerciseId);
+        if (!irisSolutionStudyService.hasData(exerciseId)) {
+            throw new BadRequestAlertException("The exercise has no study data.", ENTITY_NAME, "noStudyData");
+        }
         var headers = new HttpHeaders();
         headers.setContentDisposition(ContentDisposition.attachment().filename("iris-solution-study-" + exerciseId + ".zip").build());
         return ResponseEntity.ok().headers(headers).contentType(MediaType.APPLICATION_OCTET_STREAM)
@@ -64,24 +99,23 @@ public class IrisSolutionStudyResource {
     }
 
     /**
-     * Ends the solution study of an exercise and removes its groups; the exercise is an ordinary exercise afterwards.
+     * Deletes the group assignments of an ended study. The Iris chats stay.
      *
-     * @param exerciseId the study exercise
+     * @param exerciseId the exercise
      * @return 204 (No Content)
      */
     @DeleteMapping("exercises/{exerciseId}/solution-study")
     @EnforceAtLeastInstructorInExercise
-    public ResponseEntity<Void> end(@PathVariable long exerciseId) {
-        if (findStudyExerciseElseThrow(exerciseId).getSolutionStudyStatus() != SolutionStudyStatus.EXPORTED) {
-            throw new BadRequestAlertException("Export the study before ending it.", ENTITY_NAME, "studyExportRequired");
+    public ResponseEntity<Void> deleteData(@PathVariable long exerciseId) {
+        if (programmingExerciseElseThrow(exerciseId).getSolutionStudyStatus() != null) {
+            throw new BadRequestAlertException("End the study before deleting its data.", ENTITY_NAME, "studyStillRunning");
         }
-        irisSolutionStudyService.end(exerciseId);
+        irisSolutionStudyService.deleteData(exerciseId);
         return ResponseEntity.noContent().build();
     }
 
-    private ProgrammingExercise findStudyExerciseElseThrow(long exerciseId) {
-        var exercise = exerciseRepository.findByIdElseThrow(exerciseId);
-        if (!(exercise instanceof ProgrammingExercise programming) || programming.getSolutionStudyStatus() == null) {
+    private ProgrammingExercise programmingExerciseElseThrow(long exerciseId) {
+        if (!(exerciseRepository.findByIdElseThrow(exerciseId) instanceof ProgrammingExercise programming)) {
             throw new BadRequestAlertException("The exercise is not part of the solution study.", ENTITY_NAME, "notAStudyExercise");
         }
         return programming;

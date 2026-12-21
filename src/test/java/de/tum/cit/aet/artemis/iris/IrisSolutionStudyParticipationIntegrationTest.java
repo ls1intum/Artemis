@@ -175,14 +175,16 @@ class IrisSolutionStudyParticipationIntegrationTest extends AbstractIrisChatSess
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "tutor1", roles = "USER")
-    void tutorCannotExportOrEndTheStudy() throws Exception {
+    void tutorCannotEndExportOrDeleteTheStudy() throws Exception {
+        request.get(studyUrl(programmingExercise.getId()), HttpStatus.FORBIDDEN, Boolean.class);
+        request.post(studyUrl(programmingExercise.getId()) + "/end", null, HttpStatus.FORBIDDEN);
         request.post(studyUrl(programmingExercise.getId()) + "/export?until=" + Instant.now(), null, HttpStatus.FORBIDDEN);
         request.delete(studyUrl(programmingExercise.getId()), HttpStatus.FORBIDDEN);
     }
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "tutor1", roles = "USER")
-    void theTutorsStartAssignsTheGroupAndTheEndExportsAndRemovesTheStudy() throws Exception {
+    void theTutorsStartAssignsTheGroupAndTheInstructorEndsExportsAndDeletesTheStudy() throws Exception {
         var student = userUtilService.getUserByLogin(TEST_PREFIX + "student2");
         var session = irisChatSessionRepository.save(new IrisChatSession(programmingExercise, student, IrisChatMode.PROGRAMMING_EXERCISE_CHAT));
         saveMessage(session, "Before the start");
@@ -196,20 +198,31 @@ class IrisSolutionStudyParticipationIntegrationTest extends AbstractIrisChatSess
 
         userUtilService.changeUser(TEST_PREFIX + "instructor1");
         request.delete(studyUrl(programmingExercise.getId()), HttpStatus.BAD_REQUEST);
-        var files = unzip(
-                request.postWithoutResponseBody(studyUrl(programmingExercise.getId()) + "/export?until=" + Instant.now(), null, HttpStatus.OK, null).getContentAsByteArray());
-        request.post(startUrl(programmingExercise.getId(), "student3"), null, HttpStatus.BAD_REQUEST);
-        assertThat(files.get("groups.csv").lines()).hasSize(2).first().isEqualTo("participant,group,assigned_at");
-        assertThat(files.get("groups.csv").lines().toList().getLast()).startsWith("1," + group + ",");
-        assertThat(files.get("chats.json")).contains("\"participant\" : 1", "After the start").doesNotContain("Before the start", student.getLogin());
-
-        assertThat(irisSolutionStudyService.groupOf(programmingExercise.getId(), student.getId())).isEqualTo(group);
-        request.delete(studyUrl(programmingExercise.getId()), HttpStatus.NO_CONTENT);
-        request.post(studyUrl(programmingExercise.getId()) + "/export?until=" + Instant.now(), null, HttpStatus.BAD_REQUEST);
+        request.postWithoutResponseBody(studyUrl(programmingExercise.getId()) + "/end", null, HttpStatus.NO_CONTENT);
+        // After the end, Iris tutors as usual and nobody can be started for the study, but the groups stay for the export.
         assertThat(programmingExerciseRepository.findByIdElseThrow(programmingExercise.getId()).getSolutionStudyStatus()).isNull();
         assertThat(irisSolutionStudyService.groupOf(programmingExercise.getId(), student.getId())).isNull();
-        assertThat(irisMessageRepository.findAllBySessionIdOrderBySentAtAscIdAsc(session.getId())).hasSize(3);
         assertThat(IrisSolutionOffer.read(irisMessageRepository.findByIdElseThrow(pending.getId())).orElseThrow().response().via()).isEqualTo(IrisSolutionResponseVia.STUDY_END);
+        assertThat(request.get(studyUrl(programmingExercise.getId()), HttpStatus.OK, Boolean.class)).isTrue();
+        request.post(startUrl(programmingExercise.getId(), "student3"), null, HttpStatus.BAD_REQUEST);
+
+        var files = unzip(
+                request.postWithoutResponseBody(studyUrl(programmingExercise.getId()) + "/export?until=" + Instant.now(), null, HttpStatus.OK, null).getContentAsByteArray());
+        assertThat(files.get("groups.csv").lines()).hasSize(2).first().isEqualTo("login,name,group,assigned_at");
+        assertThat(files.get("groups.csv").lines().toList().getLast()).startsWith(student.getLogin() + ",\"" + student.getName() + "\"," + group + ",");
+        assertThat(files.get("chats.json")).contains("\"login\" : \"" + student.getLogin() + "\"", "After the start").doesNotContain("Before the start");
+
+        // The export can be repeated until the data is deleted; the chats stay.
+        request.postWithoutResponseBody(studyUrl(programmingExercise.getId()) + "/export?until=" + Instant.now(), null, HttpStatus.OK, null);
+        request.delete(studyUrl(programmingExercise.getId()), HttpStatus.NO_CONTENT);
+        assertThat(request.get(studyUrl(programmingExercise.getId()), HttpStatus.OK, Boolean.class)).isFalse();
+        request.post(studyUrl(programmingExercise.getId()) + "/export?until=" + Instant.now(), null, HttpStatus.BAD_REQUEST);
+        assertThat(irisMessageRepository.findAllBySessionIdOrderBySentAtAscIdAsc(session.getId())).hasSize(3);
+
+        // After the end, a student who was not started for the study starts the exercise like any other.
+        userUtilService.changeUser(TEST_PREFIX + "student3");
+        request.post("/api/exercise/exercises/" + programmingExercise.getId() + "/participations", null, HttpStatus.CREATED);
+        assertThat(hasParticipation("student3")).isTrue();
     }
 
     @Test
@@ -241,13 +254,15 @@ class IrisSolutionStudyParticipationIntegrationTest extends AbstractIrisChatSess
         irisSessionRepository.switchContextAndAppendMarker(second.getId(), IrisChatMode.LECTURE_CHAT, lecture.getId(), course.getId(), lecture.getTitle());
 
         userUtilService.changeUser(TEST_PREFIX + "instructor1");
-        request.delete(studyUrl(programmingExercise.getId()), HttpStatus.BAD_REQUEST);
         var files = unzip(request.postWithoutResponseBody(studyUrl(programmingExercise.getId()) + "/export?until=" + until, null, HttpStatus.OK, null).getContentAsByteArray());
         assertThat(files).containsOnlyKeys("groups.csv", "chats.json");
         assertThat(files.get("chats.json")).contains("\"classification\" : \"FAILED\"");
         var chats = files.get("chats.json");
         assertThat(chats).contains("First study question", "Second study question", "Study answer").doesNotContain("Private course chat", "Other exercise", "Internal summary",
                 "CTXSWAP", "solution-request", "After cutoff");
+        // Only the two student questions carry a classification, and only the Iris answer says whether it contains the solution.
+        assertThat(chats.split("\"classification\"", -1)).hasSize(3);
+        assertThat(chats).containsOnlyOnce("\"containsSolution\" : false");
     }
 
     @Test

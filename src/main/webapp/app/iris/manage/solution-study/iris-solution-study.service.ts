@@ -24,11 +24,20 @@ export class IrisSolutionStudyService {
         return this.http.get<StudyStudent[]>(`api/exercise/exercises/${exerciseId}/students-without-participation`);
     }
 
+    /** Whether group assignments exist; they stay after the end until they are deleted. */
+    hasData(exerciseId: number): Observable<boolean> {
+        return this.http.get<boolean>(this.studyUrl(exerciseId));
+    }
+
+    end(exerciseId: number): Observable<void> {
+        return this.http.post<void>(`${this.studyUrl(exerciseId)}/end`, null);
+    }
+
     export(exerciseId: number, until: string): Observable<Blob> {
         return this.http.post(`${this.studyUrl(exerciseId)}/export`, null, { params: { until }, responseType: 'blob' });
     }
 
-    end(exerciseId: number): Observable<void> {
+    deleteData(exerciseId: number): Observable<void> {
         return this.http.delete<void>(this.studyUrl(exerciseId));
     }
 }

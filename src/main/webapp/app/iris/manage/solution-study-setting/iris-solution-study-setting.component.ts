@@ -1,19 +1,11 @@
-import { ChangeDetectionStrategy, Component, computed, inject, input, linkedSignal, numberAttribute, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, input, linkedSignal, numberAttribute } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { TranslateService } from '@ngx-translate/core';
-import { TumAetUiButtonDirective } from '@tumaet/ui-angular/button';
 import { TumAetUiCheckboxComponent } from '@tumaet/ui-angular/checkbox';
-import { TumAetUiConfirmDialogComponent, TumAetUiConfirmationService } from '@tumaet/ui-angular/confirm-dialog';
-import { TumAetUiInputDirective } from '@tumaet/ui-angular/input';
-import { concatMap } from 'rxjs';
 import { MODULE_FEATURE_IRIS } from 'app/app.constants';
 import { AccountService } from 'app/core/auth/account.service';
 import { ExerciseMode } from 'app/exercise/shared/entities/exercise/exercise.model';
 import { ProfileService } from 'app/core/layouts/profiles/shared/profile.service';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
-import { AlertService } from 'app/foundation/service/alert.service';
-import { downloadFile } from 'app/foundation/util/download.util';
-import { IrisSolutionStudyService } from 'app/iris/manage/solution-study/iris-solution-study.service';
 import { HelpIconComponent } from 'app/shared-ui/components/help-icon/help-icon.component';
 
 /** Existing exercises cannot join a study because students may already have started them. */
@@ -40,41 +32,15 @@ import { HelpIconComponent } from 'app/shared-ui/components/help-icon/help-icon.
                 @if (teamExercise()) {
                     <p class="text-muted-color" data-testid="iris-solution-study-team-hint" jhiTranslate="artemisApp.iris.solutionStudySetting.teamExercise"></p>
                 }
-                @if (exerciseId() && included()) {
-                    <p jhiTranslate="artemisApp.iris.solutionStudySetting.endHint"></p>
-                    <label class="mb-4 flex flex-col gap-1">
-                        <span jhiTranslate="artemisApp.iris.solutionStudySetting.until"></span>
-                        <input type="datetime-local" step="1" tumAetUiInput data-testid="iris-solution-study-until" [ngModelOptions]="{ standalone: true }" [(ngModel)]="until" />
-                    </label>
-                    <div class="mb-4 flex gap-2">
-                        <button
-                            type="button"
-                            tumAetUiButton
-                            severity="danger"
-                            data-button-intent="destructive"
-                            data-button-intent-reason="Export permanently deletes the study group assignments."
-                            data-testid="iris-solution-study-end"
-                            [disabled]="!until() || exporting()"
-                            (click)="confirmEnd()"
-                            jhiTranslate="artemisApp.iris.solutionStudySetting.end"
-                        ></button>
-                    </div>
-                }
             </section>
-            <tumaet-ui-confirm-dialog />
         }
     `,
-    imports: [FormsModule, TumAetUiInputDirective, TumAetUiButtonDirective, TumAetUiCheckboxComponent, TumAetUiConfirmDialogComponent, TranslateDirective, HelpIconComponent],
-    providers: [TumAetUiConfirmationService],
+    imports: [FormsModule, TumAetUiCheckboxComponent, TranslateDirective, HelpIconComponent],
     changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class IrisSolutionStudySettingComponent {
     private readonly profileService = inject(ProfileService);
     private readonly accountService = inject(AccountService);
-    private readonly irisSolutionStudyService = inject(IrisSolutionStudyService);
-    private readonly confirmation = inject(TumAetUiConfirmationService);
-    private readonly translate = inject(TranslateService);
-    private readonly alertService = inject(AlertService);
 
     /** The id of the saved exercise being edited; absent while it is created or imported. */
     readonly exerciseId = input<number>();
@@ -90,38 +56,6 @@ export class IrisSolutionStudySettingComponent {
         return !!courseId && this.profileService.isModuleFeatureActive(MODULE_FEATURE_IRIS) && this.accountService.isAtLeastInstructorInCourseWithId(courseId);
     });
     protected readonly included = linkedSignal(() => !this.teamExercise() && this.inStudy());
-    protected readonly until = signal('');
-    protected readonly exporting = signal(false);
 
     readonly startStudy = computed(() => this.visible() && !this.exerciseId() && !this.teamExercise() && this.included());
-
-    protected confirmEnd(): void {
-        const exerciseId = this.exerciseId()!;
-        const until = this.until();
-        this.confirmation.confirm({
-            header: this.translate.instant('artemisApp.iris.solutionStudySetting.end'),
-            message: this.translate.instant('artemisApp.iris.solutionStudySetting.endConfirm', { until: until.replace('T', ' ') }),
-            acceptLabel: this.translate.instant('artemisApp.iris.solutionStudySetting.end'),
-            rejectLabel: this.translate.instant('entity.action.cancel'),
-            acceptSeverity: 'danger',
-            accept: () => {
-                this.exporting.set(true);
-                this.irisSolutionStudyService
-                    .export(exerciseId, new Date(until).toISOString())
-                    .pipe(
-                        concatMap((zip) => {
-                            downloadFile(zip, `iris-solution-study-${exerciseId}.zip`);
-                            return this.irisSolutionStudyService.end(exerciseId);
-                        }),
-                    )
-                    .subscribe({
-                        next: () => this.included.set(false),
-                        error: () => {
-                            this.exporting.set(false);
-                            this.alertService.error('artemisApp.iris.solutionStudySetting.exportFailed');
-                        },
-                    });
-            },
-        });
-    }
 }

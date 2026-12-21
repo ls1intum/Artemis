@@ -7,11 +7,15 @@
                 "label": "Part of the solution study",
                 "help": "In this exercise, Iris is part of the solution study: students cannot start the exercise themselves; a tutor starts it for each student on the participations page and thereby assigns them to the offer group, in which Iris can offer the complete solution, or to the control group, in which it refuses. Before the start, Iris answers as usual. It can only be set when the exercise is created or imported, since students could otherwise already have started it.",
                 "teamExercise": "Only individual exercises can be part of the study, since the groups and the start are per student.",
-                "endHint": "End the study only after everyone has finished. The ZIP includes the groups and chats about this exercise from each student’s start through the selected time, including classifications and decisions.",
+                "runningHint": "The study is running. End it only after everyone has finished: afterwards, Iris answers everyone as usual and everyone can start the exercise themselves. The group assignments stay for the export.",
+                "endedHint": "The study has ended. The group assignments stay until you delete them. Export the data first.",
                 "until": "Include chat messages through (local time)",
-                "end": "Export data and end study",
-                "endConfirm": "Warning! This ends the study for everyone and permanently deletes group assignments. The ZIP includes chat data only through {{ until }} (local time). You cannot export again. Save the ZIP immediately. Iris chats remain available and the exercise returns to normal.",
-                "exportFailed": "The study could not be confirmed as complete. Keep the ZIP if you received it. Reload the page and try again if the study is still active."
+                "end": "End study",
+                "endConfirm": "This ends the study for everyone: Iris answers as usual again and everyone can start the exercise themselves. This cannot be undone. The group assignments stay for the export.",
+                "export": "Export data",
+                "delete": "Delete study data",
+                "deleteConfirm": "Warning! This permanently deletes the group assignments; afterwards, no export is possible. Iris chats remain available.",
+                "failed": "That did not work. Reload the page and try again."
             },
             "solutionStudyStart": {
                 "loading": "Loading students …",

@@ -312,7 +312,7 @@ class IrisChatMessageIntegrationTest extends AbstractIrisChatSessionTest {
         userUtilService.changeUser(TEST_PREFIX + student);
         var session = studySession(student, active ? expectedGroup : IrisSolutionGroup.OFFER);
         if (!active) {
-            irisSolutionStudyService.end(programmingExercise.getId());
+            irisSolutionStudyService.end(course.getId(), programmingExercise.getId());
         }
         saveOffer(session);
         mockChatResponse(dto -> {

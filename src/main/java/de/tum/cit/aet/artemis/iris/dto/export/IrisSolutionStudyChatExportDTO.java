@@ -16,17 +16,18 @@ import de.tum.cit.aet.artemis.iris.dto.IrisSolutionOfferResponseDTO;
 /**
  * An Iris chat of a study exercise in the export of the solution study, with the messages since the student's start.
  *
- * @param participant the student's number in the export, the same as in the groups
- * @param group       the student's group
- * @param sessionId   the chat
- * @param messages    the messages since the start
+ * @param login     the student's login, the same as in the groups
+ * @param group     the student's group
+ * @param sessionId the chat
+ * @param messages  the messages since the start
  */
 @JsonInclude(JsonInclude.Include.NON_EMPTY)
-public record IrisSolutionStudyChatExportDTO(int participant, IrisSolutionGroup group, long sessionId, List<StudyMessageDTO> messages) {
+public record IrisSolutionStudyChatExportDTO(String login, IrisSolutionGroup group, long sessionId, List<StudyMessageDTO> messages) {
 
-    /** Classification belongs to the student request. A solution is the Iris answer linked to a confirmed SHOW_SOLUTION decision. */
+    /** Only a student message has a classification and only an Iris answer has containsSolution, which marks the answer to a confirmed SHOW_SOLUTION decision. */
     @JsonInclude(JsonInclude.Include.NON_EMPTY)
-    public record StudyMessageDTO(long id, ZonedDateTime sentAt, IrisMessageSender sender, String content, @Nullable Boolean helpful, IrisSolutionRequestStatus classification,
-            boolean containsSolution, List<IrisSolutionChoice> choices, @Nullable IrisSolutionOfferResponseDTO response, @Nullable Long reflectedSolutionMessageId) {
+    public record StudyMessageDTO(long id, ZonedDateTime sentAt, IrisMessageSender sender, String content, @Nullable Boolean helpful,
+            @Nullable IrisSolutionRequestStatus classification, @Nullable Boolean containsSolution, List<IrisSolutionChoice> choices,
+            @Nullable IrisSolutionOfferResponseDTO response, @Nullable Long reflectedSolutionMessageId) {
     }
 }
