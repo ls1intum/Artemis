@@ -4,7 +4,7 @@
  * knip is not a dependency of the project: it is fetched on demand with `pnpm dlx` at the version below, so its packages
  * stay out of every install. All arguments are passed on to knip.
  *
- * Keep this on 6.44.1 until a later release is checked: 6.45.0 to 6.48.0 still report about twenty files as unused that
+ * Keep this on 6.44.1 until a later release is checked: 6.45.0 to 6.56.2 (checked 2026-12-17) still report about twenty files as unused that
  * templates use (for example `safe-url.pipe.ts` and `virtual-scroll.component.ts`). To check a release, run
  * `pnpm dlx knip@<version> --include files`; it must report no unused file.
  */

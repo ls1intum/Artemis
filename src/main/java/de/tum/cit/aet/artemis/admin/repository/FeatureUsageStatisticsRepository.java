@@ -16,7 +16,7 @@ import org.springframework.stereotype.Repository;
 
 import de.tum.cit.aet.artemis.admin.dto.FeatureUsageActiveDaysDTO;
 import de.tum.cit.aet.artemis.admin.dto.FeatureUsageEntryDTO;
-import de.tum.cit.aet.artemis.admin.dto.FeatureUsageLabelCallsDTO;
+import de.tum.cit.aet.artemis.admin.dto.FeatureUsageLabelDayCallsDTO;
 import de.tum.cit.aet.artemis.admin.dto.FeatureUsageRoleShareDTO;
 import de.tum.cit.aet.artemis.admin.dto.FeatureUsageTrendPointDTO;
 import de.tum.cit.aet.artemis.core.domain.TrackedFeature;
@@ -203,26 +203,43 @@ public interface FeatureUsageStatisticsRepository extends ArtemisJpaRepository<T
     List<FeatureUsageRoleShareDTO> findRoleDistributionSince(@Param("from") LocalDate from);
 
     /**
-     * Totals calls per feature label and interaction over a closed day range.
+     * The actions and views of every feature per day, which the report condenses into the trend line of each feature row.
      * <p>
-     * Used by the weekly digest to compare the window against the one before it. An inner join is right here, unlike in the
-     * report: this only supplies the comparison figure, and a feature with no calls in the earlier window simply has nothing
-     * to compare against. Retired entries are included on both sides of the comparison, like in the report, so that an
-     * endpoint removed between the two windows does not read as a drop in use.
+     * Automatic and system calls are left out: the line next to a feature says whether people use it, and a poll that the
+     * client sends on every page load would draw a steady line for a feature nobody touches.
      *
      * @param from the first day to include
-     * @param to   the last day to include
-     * @return one entry per feature label and interaction that saw at least one call in the range
+     * @return one entry per feature label and day that saw an action or a view
      */
     @Query("""
-            SELECT new de.tum.cit.aet.artemis.admin.dto.FeatureUsageLabelCallsDTO(feature.featureLabel, feature.interaction, SUM(bucket.callCount))
+            SELECT new de.tum.cit.aet.artemis.admin.dto.FeatureUsageLabelDayCallsDTO(feature.featureLabel, bucket.usageDay, SUM(bucket.callCount))
             FROM TrackedFeature feature
                 JOIN FeatureUsageDaily bucket ON bucket.featureId = feature.id
-            WHERE bucket.usageDay >= :from
-                AND bucket.usageDay <= :to
-            GROUP BY feature.featureLabel, feature.interaction
+            WHERE feature.featureLabel IS NOT NULL
+                AND bucket.usageDay >= :from
+                AND feature.interaction IN (de.tum.cit.aet.artemis.core.domain.FeatureInteraction.ACTION, de.tum.cit.aet.artemis.core.domain.FeatureInteraction.VIEW)
+            GROUP BY feature.featureLabel, bucket.usageDay
             """)
-    List<FeatureUsageLabelCallsDTO> findFeatureCallsBetween(@Param("from") LocalDate from, @Param("to") LocalDate to);
+    List<FeatureUsageLabelDayCallsDTO> findDailyUsePerFeatureSince(@Param("from") LocalDate from);
+
+    /**
+     * The daily actions and views of every feature, restricted to callers of one role.
+     *
+     * @param from       the first day to include
+     * @param callerRole the role to restrict the totals to
+     * @return one entry per feature label and day that saw an action or a view by this role
+     */
+    @Query("""
+            SELECT new de.tum.cit.aet.artemis.admin.dto.FeatureUsageLabelDayCallsDTO(feature.featureLabel, bucket.usageDay, SUM(bucket.callCount))
+            FROM TrackedFeature feature
+                JOIN FeatureUsageDaily bucket ON bucket.featureId = feature.id
+            WHERE feature.featureLabel IS NOT NULL
+                AND bucket.usageDay >= :from
+                AND bucket.callerRole = :callerRole
+                AND feature.interaction IN (de.tum.cit.aet.artemis.core.domain.FeatureInteraction.ACTION, de.tum.cit.aet.artemis.core.domain.FeatureInteraction.VIEW)
+            GROUP BY feature.featureLabel, bucket.usageDay
+            """)
+    List<FeatureUsageLabelDayCallsDTO> findDailyUsePerFeatureSinceForRole(@Param("from") LocalDate from, @Param("callerRole") Role callerRole);
 
     /**
      * Returns the daily calls of one feature per interaction, for the trend chart. Days without calls are absent.

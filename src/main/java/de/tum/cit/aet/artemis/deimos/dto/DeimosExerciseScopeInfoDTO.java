@@ -1,13 +1,8 @@
 package de.tum.cit.aet.artemis.deimos.dto;
 
-import de.tum.cit.aet.artemis.core.util.ServedFileUrl;
+import com.fasterxml.jackson.annotation.JsonInclude;
 
-public record DeimosExerciseScopeInfoDTO(long exerciseId, String exerciseTitle, Long courseId, String courseTitle, String courseIconUrl) {
-
-    /**
-     * The icon comes out of the column as a filename, so it is turned into the path the client requests it under. The conversion is idempotent.
-     */
-    public DeimosExerciseScopeInfoDTO {
-        courseIconUrl = ServedFileUrl.courseIcon(courseId, courseIconUrl);
-    }
+/** Exercise and owning course details used in the completion email. */
+@JsonInclude(JsonInclude.Include.NON_EMPTY)
+public record DeimosExerciseScopeInfoDTO(String exerciseTitle, Long courseId, String courseTitle) {
 }
