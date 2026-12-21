@@ -74,7 +74,9 @@ class DockerBuildJobRunnerTest {
         when(buildJobContainerService.readAddedPaths("container-id")).thenReturn(List.of("/root/.gradle/wrapper/dists/gradle-9.8.1-bin"));
 
         try (var result = runner.execute(finishedBuildJob(RepositoryType.TEMPLATE), new PreparedBuildJob(null, null, null, List.of()))) {
-            assertThat(result.downloads()).isEqualTo(new BuildDownloadsDTO(178_000_000L, List.of(new DownloadGroupDTO("GRADLE_DISTRIBUTION", 1, List.of("Gradle 9.8.1")))));
+            verify(buildJobContainerService).getArchiveFromContainer(anyString(), anyString(), anyString());
+            verify(buildJobContainerService, never()).readNetworkBytesReceived(anyString());
+            assertThat(result.downloads().get()).isEqualTo(new BuildDownloadsDTO(178_000_000L, List.of(new DownloadGroupDTO("GRADLE_DISTRIBUTION", 1, List.of("Gradle 9.8.1")))));
             verify(buildJobContainerService, never()).stopContainer(anyString());
         }
 
@@ -100,7 +102,7 @@ class DockerBuildJobRunnerTest {
         when(buildJobContainerService.readNetworkBytesReceived("container-id")).thenReturn(Optional.of(10_000L));
 
         try (var result = runner.execute(finishedBuildJob(RepositoryType.SOLUTION), new PreparedBuildJob(null, null, null, List.of()))) {
-            assertThat(result.downloads()).isEqualTo(new BuildDownloadsDTO(10_000L, List.of()));
+            assertThat(result.downloads().get()).isEqualTo(new BuildDownloadsDTO(10_000L, List.of()));
         }
 
         verify(buildJobContainerService, never()).readAddedPaths(anyString());
@@ -111,7 +113,7 @@ class DockerBuildJobRunnerTest {
         when(buildJobContainerService.readNetworkBytesReceived("container-id")).thenReturn(Optional.empty());
 
         try (var result = runner.execute(finishedBuildJob(RepositoryType.TEMPLATE), new PreparedBuildJob(null, null, null, List.of()))) {
-            assertThat(result.downloads()).isNull();
+            assertThat(result.downloads().get()).isNull();
         }
     }
 

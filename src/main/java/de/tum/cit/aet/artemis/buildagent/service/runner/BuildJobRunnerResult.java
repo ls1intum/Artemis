@@ -4,6 +4,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.time.ZonedDateTime;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.Supplier;
 
 import org.jspecify.annotations.Nullable;
 
@@ -22,7 +23,7 @@ public final class BuildJobRunnerResult implements AutoCloseable {
 
     private final Runnable cleanup;
 
-    private final @Nullable BuildDownloadsDTO downloads;
+    private final @Nullable Supplier<@Nullable BuildDownloadsDTO> downloads;
 
     private final AtomicBoolean closed = new AtomicBoolean();
 
@@ -35,9 +36,10 @@ public final class BuildJobRunnerResult implements AutoCloseable {
      * @param exitCode      the exit code of the build script
      * @param completedAt   when the build script finished
      * @param cleanup       releases the execution resource when this result is closed
-     * @param downloads     what the build execution downloaded, or null if the runner cannot tell
+     * @param downloads     optional measurement to run after parsing the archive and before releasing the execution resource
      */
-    public BuildJobRunnerResult(@Nullable InputStream resultArchive, int exitCode, ZonedDateTime completedAt, Runnable cleanup, @Nullable BuildDownloadsDTO downloads) {
+    public BuildJobRunnerResult(@Nullable InputStream resultArchive, int exitCode, ZonedDateTime completedAt, Runnable cleanup,
+            @Nullable Supplier<@Nullable BuildDownloadsDTO> downloads) {
         this.resultArchive = resultArchive;
         this.exitCode = exitCode;
         this.completedAt = completedAt;
@@ -57,7 +59,7 @@ public final class BuildJobRunnerResult implements AutoCloseable {
         return completedAt;
     }
 
-    public @Nullable BuildDownloadsDTO downloads() {
+    public @Nullable Supplier<@Nullable BuildDownloadsDTO> downloads() {
         return downloads;
     }
 

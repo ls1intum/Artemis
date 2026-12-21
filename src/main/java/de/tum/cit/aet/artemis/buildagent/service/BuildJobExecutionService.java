@@ -177,10 +177,11 @@ public class BuildJobExecutionService {
      * Clones the required repositories, delegates isolated execution to the configured runner, and parses the runner-neutral result archive.
      * Queue ordering and time estimation happen before this method and therefore remain independent of the selected runner.
      *
-     * @param buildJob the build job to execute
+     * @param measurement the separate time budget for optional download statistics
+     * @param buildJob    the build job to execute
      * @return the parsed LocalCI result
      */
-    public BuildResult runBuildJob(BuildJobQueueItem buildJob) {
+    BuildResult runBuildJob(BuildDownloadMeasurement measurement, BuildJobQueueItem buildJob) {
         // The id is used as a folder name, so it is validated before the build starts.
         validateBuildJobId(buildJob.id());
         // The repository names and checkout directories end up in folder names, so they are validated as well.
@@ -191,7 +192,7 @@ public class BuildJobExecutionService {
         // be presented for the next job, whose repositories it does not cover.
         buildJobGitService.setCloneTokenForCurrentThread(buildJob.cloneToken());
         try {
-            return runBuildJobWithBoundCloneToken(buildJob);
+            return runBuildJobWithBoundCloneToken(measurement, buildJob);
         }
         finally {
             buildJobGitService.clearCloneTokenForCurrentThread();
@@ -210,7 +211,7 @@ public class BuildJobExecutionService {
         }
     }
 
-    private BuildResult runBuildJobWithBoundCloneToken(BuildJobQueueItem buildJob) {
+    private BuildResult runBuildJobWithBoundCloneToken(BuildDownloadMeasurement measurement, BuildJobQueueItem buildJob) {
         long timeNanoStart = System.nanoTime();
         String startMessage = "~~~~~~~~~~~~~~~~~~~~ Start Build Job " + buildJob.id() + " using " + buildJobRunner.type().displayName() + " ~~~~~~~~~~~~~~~~~~~~";
         buildLogsMap.appendBuildLogEntry(buildJob.id(), startMessage);
@@ -251,7 +252,6 @@ public class BuildJobExecutionService {
 
             PreparedBuildJob preparedBuildJob = new PreparedBuildJob(assignmentRepositoryPath, testRepositoryPath, solutionRepositoryPath, List.of(auxiliaryRepositoryPaths));
             BuildJobRunnerResult runnerResult = buildJobRunner.execute(buildJob, preparedBuildJob);
-            publishDownloads(buildJob, runnerResult.downloads());
             try {
                 if (runnerResult.resultArchive() == null) {
                     String message = "The build execution did not produce a result archive for build job " + buildJob.id();
@@ -266,6 +266,11 @@ public class BuildJobExecutionService {
                     var buildLogs = buildLogsMap.getAndTruncateBuildLogs(buildJob.id());
                     buildResult = parseTestResults(resultArchive, buildJob.buildConfig().branch(), assignmentCommitHash, testCommitHash, runnerResult.completedAt(), buildJob.id(),
                             buildLogs, runnerResult.exitCode());
+                }
+                // The result is complete. Docker still owns the counters until the runner closes.
+                var downloads = runnerResult.downloads();
+                if (downloads != null) {
+                    measurement.run(() -> publishDownloads(buildJob, downloads.get()));
                 }
             }
             catch (IOException | IllegalStateException e) {
@@ -315,7 +320,7 @@ public class BuildJobExecutionService {
      * affect the build, the warning for the instructors is all that is lost.
      */
     private void publishDownloads(BuildJobQueueItem buildJob, @Nullable BuildDownloadsDTO downloads) {
-        if (downloads == null) {
+        if (downloads == null || Thread.currentThread().isInterrupted()) {
             return;
         }
         log.info("The {} build {} received {} MB", buildJob.repositoryInfo().repositoryType(), buildJob.id(), "%.1f".formatted(downloads.receivedBytes() / 1_000_000.0));

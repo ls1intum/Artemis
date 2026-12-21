@@ -123,9 +123,6 @@ public class DockerBuildJobRunner implements BuildJobRunner {
             int exitCode = buildJobContainerService.runScriptInContainer(container.getId(), buildJob.id());
             ZonedDateTime completedAt = ZonedDateTime.now();
             append(buildJob.id(), "~~~~~~~~~~~~~~~~~~~~ Finished executing build script for build job " + buildJob.id() + " ~~~~~~~~~~~~~~~~~~~~");
-            // The container has to be read before the cleanup stops it, because Docker drops the counters with it.
-            BuildDownloadsDTO downloads = measureDownloads(container.getId(), buildJob);
-
             buildJobContainerService.moveResultsToSpecifiedDirectory(container.getId(), buildConfig.resultPaths(),
                     LOCAL_CI_DOCKER_CONTAINER_WORKING_DIRECTORY + LOCAL_CI_RESULTS_DIRECTORY);
             InputStream archive;
@@ -137,7 +134,10 @@ public class DockerBuildJobRunner implements BuildJobRunner {
                 log.warn("No result archive was produced by Docker execution {}", containerName, e);
                 archive = null;
             }
-            BuildJobRunnerResult result = new BuildJobRunnerResult(archive, exitCode, completedAt, () -> buildJobContainerService.stopContainer(containerName), downloads);
+            RepositoryType type = buildJob.repositoryInfo().repositoryType();
+            boolean measure = type == RepositoryType.TEMPLATE || type == RepositoryType.SOLUTION;
+            BuildJobRunnerResult result = new BuildJobRunnerResult(archive, exitCode, completedAt, () -> buildJobContainerService.stopContainer(containerName),
+                    measure ? () -> measureDownloads(container.getId()) : null);
             resultHandedOff = true;
             return result;
         }
@@ -186,11 +186,7 @@ public class DockerBuildJobRunner implements BuildJobRunner {
      * Measures what a template or solution build downloaded, which are the builds that warn the instructors. A student build is not measured: reading the statistics of a
      * container takes a moment, which would be added to every student build, and the template and solution build show the same download.
      */
-    private @Nullable BuildDownloadsDTO measureDownloads(String containerId, BuildJobQueueItem buildJob) {
-        RepositoryType repositoryType = buildJob.repositoryInfo().repositoryType();
-        if (repositoryType != RepositoryType.TEMPLATE && repositoryType != RepositoryType.SOLUTION) {
-            return null;
-        }
+    private @Nullable BuildDownloadsDTO measureDownloads(String containerId) {
         Long receivedBytes = buildJobContainerService.readNetworkBytesReceived(containerId).orElse(null);
         if (receivedBytes == null) {
             return null;
