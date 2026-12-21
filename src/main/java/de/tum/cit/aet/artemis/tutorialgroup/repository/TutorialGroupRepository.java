@@ -25,13 +25,27 @@ import de.tum.cit.aet.artemis.tutorialgroup.util.RawTutorialGroupDTO;
 public interface TutorialGroupRepository extends ArtemisJpaRepository<TutorialGroup, Long> {
 
     @Query("""
-            SELECT g.id, g.title, s.dayOfWeek, s.startTime, s.endTime, s.location, g.campus, g.language, g.additionalInformation, g.capacity, g.isOnline
+            SELECT g.id, g.title, s.dayOfWeek, s.startTime, s.endTime, s.location, g.campus, g.language, g.additionalInformation, g.capacity, g.isOnline,
+                NULL, NULL, NULL, NULL
             FROM TutorialGroup g
                 LEFT JOIN g.tutorialGroupSchedule s
             WHERE g.course.id = :courseId
             ORDER BY g.title
             """)
     List<TutorialGroupExportRowDTO> findExportRowsByCourseId(@Param("courseId") long courseId);
+
+    /** Read groups and registrations in the same statement so concurrent edits cannot mix two versions of a roster. */
+    @Query("""
+            SELECT g.id, g.title, s.dayOfWeek, s.startTime, s.endTime, s.location, g.campus, g.language, g.additionalInformation, g.capacity, g.isOnline,
+                u.id, u.registrationNumber, u.firstName, u.lastName
+            FROM TutorialGroup g
+                LEFT JOIN g.tutorialGroupSchedule s
+                LEFT JOIN g.registrations r
+                LEFT JOIN r.student u
+            WHERE g.course.id = :courseId
+            ORDER BY g.title
+            """)
+    List<TutorialGroupExportRowDTO> findExportRowsWithStudentsByCourseId(@Param("courseId") long courseId);
 
     /**
      * @param courseIds the courses

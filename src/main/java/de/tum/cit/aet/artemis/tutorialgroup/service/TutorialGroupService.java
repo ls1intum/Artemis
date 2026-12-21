@@ -12,6 +12,7 @@ import java.util.Collection;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.LinkedList;
 import java.util.List;
 import java.util.Map;
@@ -57,6 +58,7 @@ import de.tum.cit.aet.artemis.tutorialgroup.domain.TutorialGroupSessionStatus;
 import de.tum.cit.aet.artemis.tutorialgroup.domain.TutorialGroup_;
 import de.tum.cit.aet.artemis.tutorialgroup.dto.TutorialGroupDetailDataDTO;
 import de.tum.cit.aet.artemis.tutorialgroup.dto.TutorialGroupExportDataDTO;
+import de.tum.cit.aet.artemis.tutorialgroup.dto.TutorialGroupExportRowDTO;
 import de.tum.cit.aet.artemis.tutorialgroup.dto.TutorialGroupImportDataDTO;
 import de.tum.cit.aet.artemis.tutorialgroup.dto.TutorialGroupSessionDTO;
 import de.tum.cit.aet.artemis.tutorialgroup.dto.TutorialGroupStudentImportDataDTO;
@@ -739,12 +741,13 @@ public class TutorialGroupService {
      * @return a list of tutorial group DTOs with selectively populated fields
      */
     public List<TutorialGroupExportDataDTO> exportTutorialGroupInformation(Long courseId, List<String> selectedFields) {
-        var tutorialGroups = tutorialGroupRepository.findExportRowsByCourseId(courseId);
         boolean includeStudents = selectedFields.contains("Students");
-        Map<Long, List<StudentExportDTO>> studentsByGroup = includeStudents && !tutorialGroups.isEmpty() ? getStudentsForExport(courseId) : Map.of();
+        var rows = includeStudents ? tutorialGroupRepository.findExportRowsWithStudentsByCourseId(courseId) : tutorialGroupRepository.findExportRowsByCourseId(courseId);
+        var grouped = rows.stream().collect(Collectors.groupingBy(TutorialGroupExportRowDTO::id, LinkedHashMap::new, Collectors.toCollection(ArrayList::new)));
 
         List<TutorialGroupExportDataDTO> exportData = new ArrayList<>();
-        for (var group : tutorialGroups) {
+        for (var groupRows : grouped.values()) {
+            var group = groupRows.getFirst();
             // NOTE: fields must be identical as defined in tutorial-groups-export-button.component.ts
             // @formatter:off
             TutorialGroupExportDataDTO tutorialGroupExportDataDTO = new TutorialGroupExportDataDTO(
@@ -759,7 +762,7 @@ public class TutorialGroupService {
                 selectedFields.contains("Additional Information") ? getValueOrDefault(group.additionalInformation()) : null,
                 selectedFields.contains("Capacity") ? group.capacity() : null,
                 selectedFields.contains("Is Online") ? group.isOnline() : null,
-                includeStudents ? studentsByGroup.getOrDefault(group.id(), List.of()) : null
+                includeStudents ? getStudentsForExport(groupRows) : null
             );
             // @formatter:on
             exportData.add(tutorialGroupExportDataDTO);
@@ -768,13 +771,9 @@ public class TutorialGroupService {
         return exportData;
     }
 
-    private Map<Long, List<StudentExportDTO>> getStudentsForExport(long courseId) {
-        Map<Long, List<StudentExportDTO>> studentsByGroup = new HashMap<>();
-        for (var row : tutorialGroupRegistrationRepository.findStudentExportRowsByCourseId(courseId)) {
-            var student = new StudentExportDTO(getValueOrDefault(row.registrationNumber()), getValueOrDefault(row.firstName()), getValueOrDefault(row.lastName()));
-            studentsByGroup.computeIfAbsent(row.tutorialGroupId(), id -> new ArrayList<>()).add(student);
-        }
-        return studentsByGroup;
+    private List<StudentExportDTO> getStudentsForExport(List<TutorialGroupExportRowDTO> rows) {
+        return rows.stream().filter(row -> row.studentId() != null)
+                .map(row -> new StudentExportDTO(getValueOrDefault(row.registrationNumber()), getValueOrDefault(row.firstName()), getValueOrDefault(row.lastName()))).toList();
     }
 
     private String getValueOrDefault(Object value) {

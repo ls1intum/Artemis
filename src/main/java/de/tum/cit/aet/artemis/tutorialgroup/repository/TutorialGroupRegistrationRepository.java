@@ -21,21 +21,11 @@ import de.tum.cit.aet.artemis.tutorialgroup.domain.TutorialGroup;
 import de.tum.cit.aet.artemis.tutorialgroup.domain.TutorialGroupRegistration;
 import de.tum.cit.aet.artemis.tutorialgroup.domain.TutorialGroupRegistrationType;
 import de.tum.cit.aet.artemis.tutorialgroup.dto.TutorialGroupStudentDTO;
-import de.tum.cit.aet.artemis.tutorialgroup.dto.TutorialGroupStudentExportRowDTO;
 
 @Conditional(TutorialGroupEnabled.class)
 @Lazy
 @Repository
 public interface TutorialGroupRegistrationRepository extends ArtemisJpaRepository<TutorialGroupRegistration, Long> {
-
-    @Query("""
-            SELECT g.id, u.registrationNumber, u.firstName, u.lastName
-            FROM TutorialGroupRegistration r
-                JOIN r.tutorialGroup g
-                JOIN r.student u
-            WHERE g.course.id = :courseId
-            """)
-    List<TutorialGroupStudentExportRowDTO> findStudentExportRowsByCourseId(@Param("courseId") long courseId);
 
     Optional<TutorialGroupRegistration> findTutorialGroupRegistrationByTutorialGroupAndStudentAndType(TutorialGroup tutorialGroup, User student,
             TutorialGroupRegistrationType type);
