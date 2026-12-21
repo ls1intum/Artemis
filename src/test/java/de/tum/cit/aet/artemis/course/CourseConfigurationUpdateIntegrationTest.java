@@ -2,6 +2,7 @@ package de.tum.cit.aet.artemis.course;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.within;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import java.sql.SQLException;
@@ -213,6 +214,29 @@ class CourseConfigurationUpdateIntegrationTest extends AbstractSpringIntegration
         var persisted = courseRepository.findByIdElseThrow(course.getId());
         assertThat(persisted.getTitle()).isEqualTo(originalTitle);
         assertThat(persisted.getShortName()).isEqualTo(originalShortName);
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = { true, false })
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void removingTheTimeZoneIsRejectedWithBadRequestAndKeepsTheStoredOne(boolean explicitNull) throws Exception {
+        course.setTimeZone("Europe/Berlin");
+        courseRepository.save(course);
+        var loaded = request.get("/api/course/courses/" + course.getId() + "/for-instructor", HttpStatus.OK, CourseManagementDTO.class);
+        ObjectNode update = request.getObjectMapper().valueToTree(loaded);
+        update.put("title", "Must not be saved");
+        if (explicitNull) {
+            update.putNull("timeZone");
+        }
+        else {
+            update.remove("timeZone");
+        }
+        var part = new MockMultipartFile("course", "", MediaType.APPLICATION_JSON_VALUE, request.getObjectMapper().writeValueAsBytes(update));
+        request.performMvcRequest(MockMvcRequestBuilders.multipart(HttpMethod.PUT, "/api/course/courses/" + course.getId()).file(part)).andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errorKey").value("timeZoneCannotBeRemoved"));
+        var persisted = courseRepository.findByIdElseThrow(course.getId());
+        assertThat(persisted.getTimeZone()).isEqualTo("Europe/Berlin");
+        assertThat(persisted.getTitle()).isNotEqualTo("Must not be saved");
     }
 
     @Test

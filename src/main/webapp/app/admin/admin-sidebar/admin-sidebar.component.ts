@@ -18,6 +18,7 @@ import { faKey } from '@fortawesome/free-solid-svg-icons/faKey';
 import { faList } from '@fortawesome/free-solid-svg-icons/faList';
 import { faLock } from '@fortawesome/free-solid-svg-icons/faLock';
 import { faMagnifyingGlassChart } from '@fortawesome/free-solid-svg-icons/faMagnifyingGlassChart';
+import { faPalette } from '@fortawesome/free-solid-svg-icons/faPalette';
 import { faPlug } from '@fortawesome/free-solid-svg-icons/faPlug';
 import { faPuzzlePiece } from '@fortawesome/free-solid-svg-icons/faPuzzlePiece';
 import { faRobot } from '@fortawesome/free-solid-svg-icons/faRobot';
@@ -328,6 +329,13 @@ export class AdminSidebarComponent {
                 title: 'Features',
                 translation: 'global.menu.admin.sidebar.features',
                 testId: 'admin-features',
+            },
+            {
+                routerLink: '/admin/exercise-statement-stylesheet',
+                icon: faPalette,
+                title: 'Exercise statement stylesheet',
+                translation: 'global.menu.admin.sidebar.exerciseStyles',
+                testId: 'admin-exercise-statement-stylesheet',
             },
             {
                 routerLink: '/admin/imprint',

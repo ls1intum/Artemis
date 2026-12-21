@@ -14,6 +14,7 @@ import { typeIntoInputNumber } from 'src/test/javascript/spec/helpers/input-numb
         [step]="0.5"
         [snapToStep]="snapToStep()"
         [scoreAccuracy]="accuracy()"
+        [maxFractionDigits]="maxFractionDigits()"
         [previousValue]="previousValue()"
         [min]="min"
         [max]="max"
@@ -26,6 +27,7 @@ class ReactiveHostComponent {
     max: number | undefined = 100;
     readonly snapToStep = signal(false);
     readonly accuracy = signal<number | undefined>(undefined);
+    readonly maxFractionDigits = signal<number | undefined>(undefined);
     readonly previousValue = signal<number | undefined>(undefined);
     readonly control = new FormControl<number | undefined>(undefined);
 }
@@ -82,6 +84,16 @@ describe('PointsInputComponent', () => {
 
             expect(host.control.value).toBe(5.555);
             expect(input().value).toBe('5.555');
+        });
+
+        it('should take more fraction digits when asked to, without validating a course precision', async () => {
+            host.maxFractionDigits.set(5);
+            await settle();
+            typeIntoInputNumber(input(), '5.55555');
+            await settle();
+
+            expect(host.control.value).toBe(5.55555);
+            expect(host.control.hasError('scorePrecision')).toBe(false);
         });
 
         it.each([
