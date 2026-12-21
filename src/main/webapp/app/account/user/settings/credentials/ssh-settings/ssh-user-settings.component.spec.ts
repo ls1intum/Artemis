@@ -184,6 +184,9 @@ describe('SshUserSettingsComponent', () => {
             const keyField = dialog.querySelector<HTMLTextAreaElement>('[data-testid="sshKeyField"]')!;
             expect(keyField.value).toBe('');
             expect(keyField.readOnly).toBe(false);
+            const keyLabel = document.getElementById(keyField.getAttribute('aria-labelledby')!);
+            expect(keyLabel?.textContent).toBe(TestBed.inject(TranslateService).instant('artemisApp.userSettings.sshSettingsPage.dialog.publicKey'));
+            expect(keyLabel?.closest('label')?.control).toBe(keyField);
 
             const save = () => dialog.querySelector<HTMLButtonElement>('.tumaet-ui-dialog-footer [data-testid="saveSshKeyButton"] button')!;
             keyField.value = mockKey.padEnd(1001, 'x');
