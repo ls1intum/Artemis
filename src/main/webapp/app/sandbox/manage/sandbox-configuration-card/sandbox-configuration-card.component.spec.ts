@@ -772,6 +772,61 @@ describe('SandboxConfigurationCardComponent', () => {
             expect(comp.hasFailedOperation()).toBe(false);
         });
 
+        it.each([
+            ['refuses it', new HttpErrorResponse({ status: 409, error: { message: 'error.exerciseSaveRunning' } })],
+            ['does not answer', new HttpErrorResponse({ status: 0 })],
+        ])('keeps resuming the builds of a saved change when the server %s for a later change, also when the card is shown again', (_, laterFailure) => {
+            initEdit(configuredConfig());
+            api.deactivate.mockReturnValueOnce(throwError(() => processingFailed()));
+            api.getConfiguration.mockReturnValue(of(inactiveConfig()));
+            deactivateConfirmed();
+            expect(comp.isToggleOn()).toBe(false);
+
+            // The instructor activates again before resuming the builds; the request fails before anything is committed.
+            api.activate.mockReturnValueOnce(throwError(() => laterFailure));
+            activateConfirmed();
+            hideAndShow();
+
+            expect(comp.status()).toBe(SandboxCardStatus.ERROR);
+            expect(comp.hasFailedOperation()).toBe(true);
+            api.resumeProcessing.mockReturnValue(of(inactiveConfig()));
+            comp.onRetry();
+
+            // Retry starts the builds of the saved deactivation exactly once and sends neither change again.
+            expect(api.resumeProcessing).toHaveBeenCalledExactlyOnceWith(42);
+            expect(api.activate).toHaveBeenCalledOnce();
+            expect(api.deactivate).toHaveBeenCalledOnce();
+            expect(comp.status()).toBe(SandboxCardStatus.INACTIVE);
+            expect(comp.hasFailedOperation()).toBe(false);
+
+            // Once the builds started, a later refused change is retried as itself again.
+            api.activate.mockReturnValueOnce(throwError(() => new HttpErrorResponse({ status: 409, error: { message: 'error.exerciseSaveRunning' } })));
+            activateConfirmed();
+            api.activate.mockReturnValueOnce(of(configuredConfig()));
+            comp.onRetry();
+            expect(api.activate).toHaveBeenCalledTimes(3);
+            expect(api.resumeProcessing).toHaveBeenCalledOnce();
+        });
+
+        it('ends the wait for the builds of a saved change when a later change succeeds, which builds the head', () => {
+            initEdit(configuredConfig());
+            api.deactivate.mockReturnValueOnce(throwError(() => processingFailed()));
+            api.getConfiguration.mockReturnValue(of(inactiveConfig()));
+            deactivateConfirmed();
+            api.activate.mockReturnValueOnce(of(configuredConfig()));
+            activateConfirmed();
+
+            // A refused change after that is retried as itself.
+            api.deactivate.mockReturnValueOnce(throwError(() => new HttpErrorResponse({ status: 409, error: { message: 'error.exerciseSaveRunning' } })));
+            deactivateConfirmed();
+            api.deactivate.mockReturnValueOnce(of(inactiveConfig()));
+            comp.onRetry();
+
+            expect(api.deactivate).toHaveBeenCalledTimes(3);
+            expect(api.resumeProcessing).not.toHaveBeenCalled();
+            expect(comp.status()).toBe(SandboxCardStatus.INACTIVE);
+        });
+
         it('keeps resuming the builds of a saved change after a resume was refused, also when the card is shown again', () => {
             initEdit(configuredConfig());
             api.deactivate.mockReturnValueOnce(throwError(() => processingFailed()));
