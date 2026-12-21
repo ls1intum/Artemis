@@ -344,7 +344,8 @@ export class TextSubmissionAssessmentComponent extends TextAssessmentBaseCompone
      * confusing generic error instead of the opt-in hint.
      */
     private async maybeAutoFetchFeedbackSuggestions(): Promise<void> {
-        if (!this.isFeedbackSuggestionsEnabled()) {
+        // The draft of another tutor is only read, suggestions must not be loaded into it
+        if (!this.isFeedbackSuggestionsEnabled() || this.readOnly) {
             return;
         }
         // The router can reuse this component for another submission while the refresh is pending; that
@@ -352,7 +353,7 @@ export class TextSubmissionAssessmentComponent extends TextAssessmentBaseCompone
         const submissionAtStart = this.submission;
         const resultAtStart = this.result();
         await firstValueFrom(this.aiExperienceOptInService.refreshAiExperience());
-        if (this.submission !== submissionAtStart || this.result() !== resultAtStart || this.requiresAiExperienceOptIn()) {
+        if (this.submission !== submissionAtStart || this.result() !== resultAtStart || this.requiresAiExperienceOptIn() || this.readOnly) {
             return;
         }
         this.loadFeedbackSuggestions();
@@ -713,7 +714,8 @@ export class TextSubmissionAssessmentComponent extends TextAssessmentBaseCompone
 
     get readOnly(): boolean {
         return (
-            this.lockLost() || !isAllowedToModifyFeedback(this.isTestRun(), this.isAssessor(), this.hasAssessmentDueDatePassed(), this.result(), this.complaint(), this.exercise)
+            this.lockLost() ||
+            !isAllowedToModifyFeedback(this.isTestRun(), this.isAssessor(), this.hasAssessmentDueDatePassed(), this.result(), this.complaint(), this.exercise, this.participation)
         );
     }
 

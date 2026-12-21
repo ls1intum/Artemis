@@ -287,8 +287,9 @@ public class AssessmentService {
             return participation.getTeam().get().isOwner(user);
         }
         else if (result != null) {
-            // for individual exercises a tutor can be the assessor if they already are the assessor or if there is no assessor yet
-            return result.getAssessor() == null || user.equals(result.getAssessor());
+            // for individual exercises a tutor can be the assessor if they already are the assessor or if there is no assessor yet.
+            // Compare the ids: the assessor can be a lazy Hibernate proxy, which DomainObject.equals never treats as equal to the loaded user.
+            return result.getAssessor() == null || (user.getId() != null && user.getId().equals(result.getAssessor().getId()));
         }
         else {
             return true;

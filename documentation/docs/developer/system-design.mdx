@@ -2,7 +2,7 @@
 id: system-design
 title: System Design
 sidebar_label: System Design
-last_reviewed: 2026-11-28
+last_reviewed: 2026-12-18
 ---
 
 import Callout from "../../src/components/Callout/Callout";
@@ -59,7 +59,7 @@ The apps are separate products with their own code bases and release cycle, see 
 | Build Agent | Takes build jobs from the queue, clones the repositories from LocalVC and runs each job in a Docker container. Can run inside a core node or as a separate node. | Requires Git and Distributed Data |
 | Distributed Data Provider | Holds the state that all nodes of an installation share, for example the build job queue. Local in a single JVM, Redis or Valkey across processes. | Provides Distributed Data |
 | PostgreSQL | Persistent data, accessed with Hibernate. MySQL is still supported until Artemis 11, see the callout below. | Provides JDBC |
-| User Management | Optional external user management such as LDAP, SAML2 or OIDC. | Provides Authentication |
+| User Management | Optional external user management such as SAML2 or OIDC, with LDAP as a read-only source of user details. | Provides Authentication |
 | Optional AI Services | Iris, Athena, Hyperion, Weaviate and further services that extend the core. | Provide Service APIs |
 
 <Callout variant={CalloutVariant.warning}>
@@ -87,7 +87,7 @@ It describes the intent behind the architecture. The decisions are not independe
 | **A `DistributedDataProvider` abstraction** (drivers 2, 5) | Core nodes and build agents share the job queue, feature toggles and caches through one interface. An architecture test confines Redis client dependencies to provider adapters. | Local keeps state only for the lifetime of its JVM. Redis or Valkey adds a service to operate and a versioned data schema to maintain. |
 | **An external STOMP broker for several core nodes** (driver 2) | A websocket message has to reach the clients that are connected to any node. A single node uses an in-memory broker. | One more component to run, only needed with several core nodes. |
 | **One relational database, migrated with Liquibase at startup** (drivers 1, 5) | There is one source of truth, and an upgrade needs no separate migration step. Supporting only PostgreSQL after Artemis 11 removes the need to write queries that behave the same on two engines, and one database from the test matrix. | Existing MySQL installations have to migrate. |
-| **Optional modules and integrations behind configuration** (driver 4) | An institution enables what it needs, for example with `artemis.iris.enabled`, and delegates authentication to LDAP, SAML2 or OIDC. | Every combination is a configuration that has to be tested. |
+| **Optional modules and integrations behind configuration** (driver 4) | An institution enables what it needs, for example with `artemis.iris.enabled`, and delegates authentication to SAML2 or OIDC. | Every combination is a configuration that has to be tested. |
 | **A single-page client that talks to the server through REST and WebSocket** (driver 5) | The server API is the only coupling between client and server. For DTO-only endpoints, the client models are generated from OpenAPI specifications, see [OpenAPI](/developer/openapi). | Two code bases that evolve together. |
 | **Native mobile apps next to the web client, on the same API** (drivers 4, 5) | Students expect to read learning material and follow communication on their phone, and they expect push notifications and the look of their platform. A native app delivers that, and it reuses the API, so the server has no second interface to maintain. The apps live in their own repositories and are released independently. The server can demand a minimum app version, so an old app is asked to update when the API has moved on. | An API change has to be compatible with the app versions that are in use. The apps do not cover every feature of the web application. |
 | **Hibernate with Spring Data repositories as the only access to the database** (drivers 1, 5) | An object-relational mapper keeps the domain model in code and the schema in Liquibase changelogs, so one model serves all feature modules. Repositories are the only place where queries and transactions live. A transaction in a service would hold its locks across every repository call, remote request and file write inside it and block other users, so the guidelines place transactions in repositories. Lazy fetching is the rule, because loading the relationships of an entity costs far more than selecting the entity. | The mapper hides what a query costs. Fetching and transaction rules are needed, and checked by architecture tests, see the [database guidelines](/developer/guidelines/database). |

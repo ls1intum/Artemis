@@ -1,3 +1,6 @@
+import { CourseLectureDetailsComponent } from 'app/lecture/overview/course-lectures/details/course-lecture-details.component';
+import { BreakpointObserver } from '@angular/cdk/layout';
+import { signal } from '@angular/core';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { ActivatedRoute, Router } from '@angular/router';
@@ -20,11 +23,15 @@ describe('CourseLecturesComponent', () => {
     let courseOverviewService: CourseOverviewService;
     let lectureService: LectureService;
 
+    let narrow: BehaviorSubject<{ matches: boolean }>;
+
     beforeEach(() => {
+        narrow = new BehaviorSubject<{ matches: boolean }>({ matches: false });
         TestBed.configureTestingModule({
             imports: [CourseLecturesComponent],
             declarations: [],
             providers: [
+                { provide: BreakpointObserver, useValue: { observe: () => narrow.asObservable() } },
                 LtiService,
                 MockProvider(CourseStorageService, {
                     getCourse: () => ({ id: 1, lectures: [] }) as Course,
@@ -224,6 +231,40 @@ describe('CourseLecturesComponent', () => {
 
         expect(processSpy).not.toHaveBeenCalled();
         expect(component.sidebarData()).toBeUndefined();
+    });
+
+    it('shows the selected lecture on narrow screens and restores the desktop sidebar after resizing', () => {
+        const persist = vi.spyOn(courseOverviewService, 'setSidebarCollapseState');
+        const details = Object.create(CourseLectureDetailsComponent.prototype) as CourseLectureDetailsComponent;
+        const lecture = signal<Lecture | undefined>({ id: 1 });
+        Object.defineProperty(details, 'lecture', { value: lecture });
+        details.setSidebarToggle = vi.fn();
+        component.onSubRouteActivate(details);
+
+        expect(component.isCollapsed()).toBe(false);
+        narrow.next({ matches: true });
+        expect(component.isCollapsed()).toBe(true);
+        component.toggleSidebar();
+        expect(component.isCollapsed()).toBe(false);
+        lecture.set({ id: 2 });
+        expect(component.isCollapsed()).toBe(true);
+        // Detail loading failed. There is no toggle in the empty detail pane to get back to the list.
+        lecture.set(undefined);
+        expect(component.isCollapsed()).toBe(false);
+        component.toggleSidebar();
+        expect(component.isCollapsed()).toBe(false);
+        narrow.next({ matches: false });
+        expect(component.isCollapsed()).toBe(false);
+        expect(persist).not.toHaveBeenCalled();
+    });
+
+    it('keeps the lecture list available when a narrow screen has no selected lecture', () => {
+        component.lectureSelected.set(false);
+        narrow.next({ matches: true });
+        expect(component.isCollapsed()).toBe(false);
+        component.lectureSelected.set(true);
+        component.toggleSidebar();
+        expect(component.isCollapsed()).toBe(false);
     });
 
     it('should update the page title and persist both sidebar collapse states', () => {

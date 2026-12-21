@@ -24,7 +24,7 @@ artemis:
             # properties and drive the job themselves.
             enabled: false
     user-management:
-        use-external: true # enables external user management (actual LDAP authentication requires artemis.user-management.ldap.enabled=true)
+        use-external: true # the users are managed by an external identity provider
         ldap:
             enabled: false # opt-in per test class via @TestPropertySource(properties = "artemis.user-management.ldap.enabled=true")
             url: https://ldap.fake.fake
@@ -116,6 +116,9 @@ artemis:
             default: testchat
         agent:
             llm-preset: testgeneration
+        quiz-pool:
+            # no overnight run inside the tests: the schedule and its check every 15 minutes would start builds during tests that run at night
+            schedule-cron: "-"
     deimos:
         llm-preset: testchat
     sandbox:
