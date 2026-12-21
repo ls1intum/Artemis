@@ -22,6 +22,7 @@ import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
 import de.tum.cit.aet.artemis.calendar.dto.ExamCalendarEventDTO;
+import de.tum.cit.aet.artemis.core.dto.ContentTitleDTO;
 import de.tum.cit.aet.artemis.core.dto.CourseEntityIdDTO;
 import de.tum.cit.aet.artemis.core.exception.EntityNotFoundException;
 import de.tum.cit.aet.artemis.core.repository.base.ArtemisJpaRepository;
@@ -32,6 +33,7 @@ import de.tum.cit.aet.artemis.exam.dto.ActiveExamDTO;
 import de.tum.cit.aet.artemis.exam.dto.ExamDeletionInfoDTO;
 import de.tum.cit.aet.artemis.exam.dto.ExamForOverviewDTO;
 import de.tum.cit.aet.artemis.exam.dto.ExamScheduleDTO;
+import de.tum.cit.aet.artemis.exam.dto.ExamSearchMetadataDTO;
 import de.tum.cit.aet.artemis.exam.dto.ExamSidebarDataDTO;
 import de.tum.cit.aet.artemis.exam.dto.ExamStudentCountDTO;
 import de.tum.cit.aet.artemis.exercise.domain.Exercise;
@@ -781,4 +783,26 @@ public interface ExamRepository extends ArtemisJpaRepository<Exam, Long> {
             WHERE exam.id = :examId
             """)
     Optional<Long> findCourseIdById(@Param("examId") long examId);
+
+    /**
+     * @param ids items to label
+     * @return exam labels for the requested ids
+     */
+    @Query("""
+            SELECT item.id, item.title
+            FROM Exam item
+            WHERE item.id IN :ids
+            """)
+    List<ContentTitleDTO> findExamTitles(@Param("ids") Collection<Long> ids);
+
+    /**
+     * @param examId item to index
+     * @return current metadata if the item exists
+     */
+    @Query("""
+            SELECT e.id, e.course.id, e.title, e.startText, e.endText, e.visibleDate, e.startDate, e.endDate, e.examMode
+            FROM Exam e
+            WHERE e.id = :examId
+            """)
+    Optional<ExamSearchMetadataDTO> findExamForIndex(@Param("examId") long examId);
 }

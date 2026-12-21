@@ -20,15 +20,12 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
-import de.tum.cit.aet.artemis.course.domain.Course;
 import de.tum.cit.aet.artemis.iris.domain.message.IrisMessage;
 import de.tum.cit.aet.artemis.iris.domain.message.IrisTextMessageContent;
 import de.tum.cit.aet.artemis.iris.dto.IrisCitationMetaDTO;
 import de.tum.cit.aet.artemis.iris.repository.IrisSessionRepository;
 import de.tum.cit.aet.artemis.lecture.api.LectureUnitRepositoryApi;
-import de.tum.cit.aet.artemis.lecture.domain.Lecture;
-import de.tum.cit.aet.artemis.lecture.domain.LectureUnit;
-import de.tum.cit.aet.artemis.lecture.domain.TextUnit;
+import de.tum.cit.aet.artemis.lecture.dto.LectureUnitCitationDTO;
 import de.tum.cit.aet.artemis.lecture.dto.LectureUnitIngestedVersionsDTO;
 
 @ExtendWith(MockitoExtension.class)
@@ -85,7 +82,7 @@ class IrisCitationServiceTest {
         var firstUnit = lectureUnit(LECTURE_UNIT_ID, LECTURE_ID, COURSE_ID, "Intro Lecture", "Basics");
         var secondUnit = lectureUnit(SECOND_LECTURE_UNIT_ID, SECOND_LECTURE_ID, COURSE_ID, "Advanced Lecture", "Deep Dive");
 
-        when(lectureUnitRepositoryApi.findAllByIdsWithLecture(anyCollection())).thenReturn(List.of(firstUnit, secondUnit));
+        when(lectureUnitRepositoryApi.findCitationMetadata(anyCollection())).thenReturn(List.of(secondUnit, firstUnit));
 
         var text = "First [cite:L:42:::::] again [cite:L:42:::::] then [cite:L:7:::::].";
 
@@ -94,39 +91,39 @@ class IrisCitationServiceTest {
         assertThat(resolved).extracting(IrisCitationMetaDTO::entityId, IrisCitationMetaDTO::lectureTitle, IrisCitationMetaDTO::lectureUnitTitle, IrisCitationMetaDTO::lectureId,
                 IrisCitationMetaDTO::courseId).containsExactly(tuple(LECTURE_UNIT_ID, "Intro Lecture", "Basics", LECTURE_ID, COURSE_ID),
                         tuple(SECOND_LECTURE_UNIT_ID, "Advanced Lecture", "Deep Dive", SECOND_LECTURE_ID, COURSE_ID));
-        verify(lectureUnitRepositoryApi).findAllByIdsWithLecture(anyCollection());
+        verify(lectureUnitRepositoryApi).findCitationMetadata(anyCollection());
     }
 
     @Test
     void resolveCitationInfo_skipsWhenLectureTitleMissing() {
         var unit = lectureUnit(LECTURE_UNIT_ID, LECTURE_ID, COURSE_ID, "  ", "Unit Title");
-        when(lectureUnitRepositoryApi.findAllByIdsWithLecture(anyCollection())).thenReturn(List.of(unit));
+        when(lectureUnitRepositoryApi.findCitationMetadata(anyCollection())).thenReturn(List.of(unit));
 
         assertThat(citationService.resolveCitationInfo("[cite:L:42:::::]")).isEmpty();
-        verify(lectureUnitRepositoryApi).findAllByIdsWithLecture(anyCollection());
+        verify(lectureUnitRepositoryApi).findCitationMetadata(anyCollection());
     }
 
     @Test
     void resolveCitationInfo_skipsWhenLectureUnitTitleMissing() {
         var unit = lectureUnit(LECTURE_UNIT_ID, LECTURE_ID, COURSE_ID, "Lecture Title", "   ");
-        when(lectureUnitRepositoryApi.findAllByIdsWithLecture(anyCollection())).thenReturn(List.of(unit));
+        when(lectureUnitRepositoryApi.findCitationMetadata(anyCollection())).thenReturn(List.of(unit));
 
         assertThat(citationService.resolveCitationInfo("[cite:L:42:::::]")).isEmpty();
-        verify(lectureUnitRepositoryApi).findAllByIdsWithLecture(anyCollection());
+        verify(lectureUnitRepositoryApi).findCitationMetadata(anyCollection());
     }
 
     @Test
     void resolveCitationInfo_returnsEmptyWhenLectureUnitNotFound() {
-        when(lectureUnitRepositoryApi.findAllByIdsWithLecture(anyCollection())).thenReturn(List.of());
+        when(lectureUnitRepositoryApi.findCitationMetadata(anyCollection())).thenReturn(List.of());
 
         assertThat(citationService.resolveCitationInfo("[cite:L:42:::::]")).isEmpty();
-        verify(lectureUnitRepositoryApi).findAllByIdsWithLecture(anyCollection());
+        verify(lectureUnitRepositoryApi).findCitationMetadata(anyCollection());
     }
 
     @Test
     void resolveCitationInfoFromMessages_aggregatesMessageContents() {
         var unit = lectureUnit(LECTURE_UNIT_ID, LECTURE_ID, COURSE_ID, "Lecture Title", "Unit Title");
-        when(lectureUnitRepositoryApi.findAllByIdsWithLecture(anyCollection())).thenReturn(List.of(unit));
+        when(lectureUnitRepositoryApi.findCitationMetadata(anyCollection())).thenReturn(List.of(unit));
 
         var messageWithCitation = new IrisMessage();
         messageWithCitation.addContent(new IrisTextMessageContent("Answer [cite:L:42:::::]"));
@@ -330,20 +327,8 @@ class IrisCitationServiceTest {
         assertThat(citationService.stampCitationVersions(text, "job")).isEqualTo(text.replace("]", text.contains(":120:") ? ":vt0]" : ":va0]"));
     }
 
-    private static LectureUnit lectureUnit(long id, long lectureId, long courseId, String lectureTitle, String unitTitle) {
-        var course = new Course();
-        course.setId(courseId);
-
-        var lecture = new Lecture();
-        lecture.setId(lectureId);
-        lecture.setTitle(lectureTitle);
-        lecture.setCourse(course);
-
-        var unit = new TextUnit();
-        unit.setId(id);
-        unit.setLecture(lecture);
-        unit.setName(unitTitle);
-        return unit;
+    private static LectureUnitCitationDTO lectureUnit(long id, long lectureId, Long courseId, String lectureTitle, String unitTitle) {
+        return new LectureUnitCitationDTO(id, lectureTitle, unitTitle, lectureId, courseId);
     }
 
     private static Map<Long, LectureUnitIngestedVersionsDTO> snapshot(LectureUnitIngestedVersionsDTO... versions) {
@@ -355,21 +340,18 @@ class IrisCitationServiceTest {
     }
 
     @org.junit.jupiter.params.ParameterizedTest
-    @org.junit.jupiter.params.provider.ValueSource(strings = { "lecture", "lectureTitle", "blankLectureTitle", "unitTitle", "blankUnitTitle", "course", "courseId" })
+    @org.junit.jupiter.params.provider.ValueSource(strings = { "lectureTitle", "blankLectureTitle", "unitTitle", "blankUnitTitle", "courseId" })
     void incompleteLectureMetadataIsSkippedWithoutDiscardingValidCitations(String missingField) {
-        var incomplete = lectureUnit(42L, 1L, 1L, "Lecture", "Unit");
-        switch (missingField) {
-            case "lecture" -> incomplete.setLecture(null);
-            case "lectureTitle" -> incomplete.getLecture().setTitle(null);
-            case "blankLectureTitle" -> incomplete.getLecture().setTitle(" ");
-            case "unitTitle" -> incomplete.setName(null);
-            case "blankUnitTitle" -> incomplete.setName(" ");
-            case "course" -> incomplete.getLecture().setCourse(null);
-            case "courseId" -> incomplete.getLecture().getCourse().setId(null);
+        var incomplete = switch (missingField) {
+            case "lectureTitle" -> lectureUnit(42L, 1L, 1L, null, "Unit");
+            case "blankLectureTitle" -> lectureUnit(42L, 1L, 1L, " ", "Unit");
+            case "unitTitle" -> lectureUnit(42L, 1L, 1L, "Lecture", null);
+            case "blankUnitTitle" -> lectureUnit(42L, 1L, 1L, "Lecture", " ");
+            case "courseId" -> lectureUnit(42L, 1L, null, "Lecture", "Unit");
             default -> throw new IllegalArgumentException(missingField);
-        }
+        };
         var valid = lectureUnit(7L, 2L, 1L, "Valid lecture", "Valid unit");
-        when(lectureUnitRepositoryApi.findAllByIdsWithLecture(anyCollection())).thenReturn(List.of(incomplete, valid));
+        when(lectureUnitRepositoryApi.findCitationMetadata(anyCollection())).thenReturn(List.of(incomplete, valid));
         assertThat(citationService.resolveCitationInfo("[cite:L:42:::::] [cite:L:7:::::] [cite:L:999:::::]"))
                 .containsExactly(new IrisCitationMetaDTO(7L, "Valid lecture", "Valid unit", 2L, 1L));
     }
@@ -395,7 +377,7 @@ class IrisCitationServiceTest {
         message.addContent(new IrisTextMessageContent("[cite:L:42:::::]"));
         loaded.setMessages(List.of(message));
         when(irisSessionRepository.findByIdWithMessagesAndContents(12L)).thenReturn(loaded);
-        when(lectureUnitRepositoryApi.findAllByIdsWithLecture(anyCollection())).thenReturn(List.of(lectureUnit(42L, 1L, 1L, "Lecture", "Unit")));
+        when(lectureUnitRepositoryApi.findCitationMetadata(anyCollection())).thenReturn(List.of(lectureUnit(42L, 1L, 1L, "Lecture", "Unit")));
         citationService.enrichSessionWithCitationInfo(original);
         assertThat(original.getCitationInfo()).containsExactly(new IrisCitationMetaDTO(42L, "Lecture", "Unit", 1L, 1L));
         verify(irisSessionRepository).findByIdWithMessagesAndContents(12L);
