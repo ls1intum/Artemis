@@ -5,7 +5,6 @@ import { DomSanitizer } from '@angular/platform-browser';
 import { provideRouter } from '@angular/router';
 import { TranslateService } from '@ngx-translate/core';
 import { TumAetUiMenuTriggerDirective } from '@tumaet/ui-angular/menu';
-import { TumAetUiTooltipDirective } from '@tumaet/ui-angular/tooltip';
 import { Ide } from 'app/account/user/settings/exercises/ide-preferences/ide.model';
 import { ProfileInfo } from 'app/core/layouts/profiles/profile-info.model';
 import { ProfileService } from 'app/core/layouts/profiles/shared/profile.service';
@@ -30,7 +29,6 @@ describe('CodeButtonPopoverContentComponent', () => {
     const versionControlUrl = 'https://vcs.example.com';
     const tokenUrl = 'https://student:secret-token@vcs.example.com/course/exercise.git';
     const maskedTokenUrl = 'https://student:**********@vcs.example.com/course/exercise.git';
-    const passwordUrl = 'https://student@vcs.example.com/course/exercise.git';
     const sshUrl = 'ssh://git@vcs.example.com:7999/course/exercise.git';
     const preferredIde: Ide = { name: 'IntelliJ IDEA', deepLink: 'jetbrains://idea/checkout?url={cloneUrl}' };
     const theiaLinkData: TheiaLinkData = {
@@ -41,7 +39,6 @@ describe('CodeButtonPopoverContentComponent', () => {
         userEmail: 'student@example.com',
     };
     const tokenAuthenticationMethodData: AuthenticationMethodData = { authenticationMethod: RepositoryAuthenticationMethod.Token, url: tokenUrl };
-    const passwordAuthenticationMethodData: AuthenticationMethodData = { authenticationMethod: RepositoryAuthenticationMethod.Password, url: passwordUrl };
     const sshAuthenticationMethodData: AuthenticationMethodData = {
         authenticationMethod: RepositoryAuthenticationMethod.SSH,
         url: sshUrl,
@@ -123,11 +120,11 @@ describe('CodeButtonPopoverContentComponent', () => {
 
     describe('authentication method rendering and selection', () => {
         it('should render every authentication method and select one from the menu', async () => {
-            renderComponent([passwordAuthenticationMethodData, tokenAuthenticationMethodData, sshAuthenticationMethodData]);
-            expectSelectedAuthenticationMethod('HTTPS', passwordUrl);
+            renderComponent([tokenAuthenticationMethodData, sshAuthenticationMethodData]);
+            expectSelectedAuthenticationMethod('Token', maskedTokenUrl);
 
             const menuItems = await openAuthenticationMenu();
-            expect(menuItems.map((item) => item.textContent?.trim())).toEqual(['HTTPS', 'Token', 'SSH']);
+            expect(menuItems.map((item) => item.textContent?.trim())).toEqual(['Token', 'SSH']);
 
             const sshMenuItem = menuItems.find((item) => item.textContent?.trim() === 'SSH');
             expect(sshMenuItem).toBeDefined();
@@ -143,38 +140,24 @@ describe('CodeButtonPopoverContentComponent', () => {
         it.each([
             {
                 description: 'SSH was stored and remains available',
-                storedAuthenticationMethod: RepositoryAuthenticationMethod.SSH,
-                authenticationMethodData: [passwordAuthenticationMethodData, tokenAuthenticationMethodData, sshAuthenticationMethodData] as const,
+                storedAuthenticationMethod: 'ssh',
+                authenticationMethodData: [tokenAuthenticationMethodData, sshAuthenticationMethodData] as const,
                 expectedLabel: 'SSH',
                 expectedUrl: sshUrl,
-            },
-            {
-                description: 'password was stored and token authentication is available',
-                storedAuthenticationMethod: RepositoryAuthenticationMethod.Password,
-                authenticationMethodData: [passwordAuthenticationMethodData, tokenAuthenticationMethodData, sshAuthenticationMethodData] as const,
-                expectedLabel: 'Token',
-                expectedUrl: maskedTokenUrl,
             },
             {
                 description: 'the stored SSH method is unavailable',
-                storedAuthenticationMethod: RepositoryAuthenticationMethod.SSH,
-                authenticationMethodData: [tokenAuthenticationMethodData, passwordAuthenticationMethodData] as const,
+                storedAuthenticationMethod: 'ssh',
+                authenticationMethodData: [tokenAuthenticationMethodData] as const,
                 expectedLabel: 'Token',
                 expectedUrl: maskedTokenUrl,
             },
             {
-                description: 'password was stored and token authentication is unavailable',
-                storedAuthenticationMethod: RepositoryAuthenticationMethod.Password,
-                authenticationMethodData: [sshAuthenticationMethodData, passwordAuthenticationMethodData] as const,
-                expectedLabel: 'HTTPS',
-                expectedUrl: passwordUrl,
-            },
-            {
-                description: 'password was stored but neither password nor token authentication is available',
-                storedAuthenticationMethod: RepositoryAuthenticationMethod.Password,
-                authenticationMethodData: [sshAuthenticationMethodData] as const,
-                expectedLabel: 'SSH',
-                expectedUrl: sshUrl,
+                description: 'the stored method no longer exists, as the password does not',
+                storedAuthenticationMethod: 'password',
+                authenticationMethodData: [tokenAuthenticationMethodData, sshAuthenticationMethodData] as const,
+                expectedLabel: 'Token',
+                expectedUrl: maskedTokenUrl,
             },
         ])('should render the correct initial selection when $description', ({ storedAuthenticationMethod, authenticationMethodData, expectedLabel, expectedUrl }) => {
             localStorageService.retrieve.mockReturnValue(storedAuthenticationMethod);
@@ -192,10 +175,10 @@ describe('CodeButtonPopoverContentComponent', () => {
             await fixture.whenStable();
             expectSelectedAuthenticationMethod('SSH', sshUrl);
 
-            fixture.componentRef.setInput('authenticationMethodData', [passwordAuthenticationMethodData]);
+            fixture.componentRef.setInput('authenticationMethodData', [tokenAuthenticationMethodData]);
             fixture.detectChanges();
 
-            expectSelectedAuthenticationMethod('HTTPS', passwordUrl);
+            expectSelectedAuthenticationMethod('Token', maskedTokenUrl);
         });
     });
 
@@ -209,16 +192,13 @@ describe('CodeButtonPopoverContentComponent', () => {
             expect(clipboard.copy).toHaveBeenCalledWith(tokenUrl);
         });
 
-        it.each([
-            { description: 'password', authenticationMethodData: passwordAuthenticationMethodData, expectedUrl: passwordUrl },
-            { description: 'SSH', authenticationMethodData: sshAuthenticationMethodData, expectedUrl: sshUrl },
-        ])('should display and copy the unchanged $description URL', ({ authenticationMethodData, expectedUrl }) => {
-            renderComponent([authenticationMethodData]);
+        it('should display and copy the unchanged SSH URL', () => {
+            renderComponent([sshAuthenticationMethodData]);
 
-            expect(repositoryUrlElement().textContent.trim()).toBe(expectedUrl);
+            expect(repositoryUrlElement().textContent.trim()).toBe(sshUrl);
             copyButton().click();
 
-            expect(clipboard.copy).toHaveBeenCalledWith(expectedUrl);
+            expect(clipboard.copy).toHaveBeenCalledWith(sshUrl);
         });
 
         it('should show temporary feedback only after a successful copy', () => {
@@ -280,31 +260,6 @@ describe('CodeButtonPopoverContentComponent', () => {
             expect(translatedElement('artemisApp.exerciseActions.codePopoverSshKeyTip')).toBeNull();
             expect(translatedElement('artemisApp.exerciseActions.codePopoverSshKeyExpiredTip')).toBeNull();
         });
-
-        it.each([
-            { description: 'token authentication', alternativeAuthenticationMethodData: tokenAuthenticationMethodData },
-            { description: 'SSH authentication', alternativeAuthenticationMethodData: sshAuthenticationMethodData },
-        ])('should render the password warning when $description is available', ({ alternativeAuthenticationMethodData }) => {
-            renderComponent([passwordAuthenticationMethodData, alternativeAuthenticationMethodData]);
-            expect(translatedElement('artemisApp.exerciseActions.passwordAuthenticationWarning')).not.toBeNull();
-            const tooltipElement = fixture.debugElement.query(By.directive(TumAetUiTooltipDirective));
-            const tooltip = tooltipElement.injector.get(TumAetUiTooltipDirective);
-            expect(tooltip.content()).toBe('artemisApp.exerciseActions.passwordAuthenticationWarningTooltip');
-            expect(tooltip.placement()).toBe('left');
-        });
-
-        it('should render no password warning when no alternative authentication method is available', () => {
-            renderComponent([passwordAuthenticationMethodData]);
-            expect(translatedElement('artemisApp.exerciseActions.passwordAuthenticationWarning')).toBeNull();
-        });
-
-        it.each([
-            { description: 'Token', authenticationMethodData: tokenAuthenticationMethodData },
-            { description: 'SSH', authenticationMethodData: sshAuthenticationMethodData },
-        ])('should render no password warning when $description is selected', ({ authenticationMethodData }) => {
-            renderComponent([authenticationMethodData, passwordAuthenticationMethodData]);
-            expect(translatedElement('artemisApp.exerciseActions.passwordAuthenticationWarning')).toBeNull();
-        });
     });
 
     describe('alternative actions', () => {
@@ -351,7 +306,7 @@ describe('CodeButtonPopoverContentComponent', () => {
             externalCloningService.buildSourceTreeUrl.mockReturnValue('sourcetree://cloneRepo?cloneUrl=repository');
             sanitizer.sanitize.mockReturnValue(sanitizedUrl);
 
-            renderComponent([passwordAuthenticationMethodData]);
+            renderComponent([tokenAuthenticationMethodData]);
 
             expect(translatedElement('artemisApp.exerciseActions.showAlternatives')).toBeNull();
             expect(translatedElement('artemisApp.exerciseActions.openInSourceTree.button')).toBeNull();
@@ -361,7 +316,7 @@ describe('CodeButtonPopoverContentComponent', () => {
             const sourceTreeUrl = 'sourcetree://cloneRepo?cloneUrl=repository';
             externalCloningService.buildSourceTreeUrl.mockReturnValue(sourceTreeUrl);
             sanitizer.sanitize.mockReturnValue(sourceTreeUrl);
-            renderComponent([passwordAuthenticationMethodData]);
+            renderComponent([tokenAuthenticationMethodData]);
 
             (translatedElement('artemisApp.exerciseActions.showAlternatives') as HTMLButtonElement).click();
             fixture.detectChanges();

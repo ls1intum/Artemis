@@ -14,6 +14,7 @@ import java.net.URISyntaxException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.time.ZonedDateTime;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -43,6 +44,8 @@ import org.springframework.util.StringUtils;
 import org.springframework.web.util.UriComponentsBuilder;
 
 import de.tum.cit.aet.artemis.account.domain.User;
+import de.tum.cit.aet.artemis.account.test_repository.UserTestRepository;
+import de.tum.cit.aet.artemis.account.util.UserUtilService;
 import de.tum.cit.aet.artemis.assessment.domain.Result;
 import de.tum.cit.aet.artemis.assessment.domain.Visibility;
 import de.tum.cit.aet.artemis.assessment.service.ParticipantScoreScheduleService;
@@ -50,8 +53,10 @@ import de.tum.cit.aet.artemis.assessment.test_repository.ResultTestRepository;
 import de.tum.cit.aet.artemis.core.service.TempFileUtilService;
 import de.tum.cit.aet.artemis.exercise.participation.util.ParticipationUtilService;
 import de.tum.cit.aet.artemis.localvc.service.GitService;
+import de.tum.cit.aet.artemis.localvc.service.GitTokenGenerationService;
 import de.tum.cit.aet.artemis.localvc.service.LocalVCRepositoryUri;
 import de.tum.cit.aet.artemis.localvc.service.StudentGitTokenService;
+import de.tum.cit.aet.artemis.localvc.service.UserVcsAccessTokenService;
 import de.tum.cit.aet.artemis.localvc.util.LocalVCRepositoryTestService;
 import de.tum.cit.aet.artemis.localvc.util.LocalVCTestRepository;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
@@ -59,6 +64,7 @@ import de.tum.cit.aet.artemis.programming.domain.ProgrammingExerciseStudentParti
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExerciseTestCase;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingSubmission;
 import de.tum.cit.aet.artemis.programming.domain.StudentGitToken;
+import de.tum.cit.aet.artemis.programming.domain.UserVCSAccessToken;
 import de.tum.cit.aet.artemis.programming.test_repository.ProgrammingExerciseStudentParticipationTestRepository;
 import de.tum.cit.aet.artemis.programming.test_repository.ProgrammingExerciseTestCaseTestRepository;
 import de.tum.cit.aet.artemis.programming.test_repository.ProgrammingSubmissionTestRepository;
@@ -85,6 +91,15 @@ public class LocalVCLocalCITestService {
 
     @Autowired
     private StudentGitTokenService studentGitTokenService;
+
+    @Autowired
+    private UserTestRepository userTestRepository;
+
+    @Autowired
+    private UserUtilService userUtilService;
+
+    @Autowired
+    private UserVcsAccessTokenService userVcsAccessTokenService;
 
     @Autowired
     private ParticipantScoreScheduleService participantScoreScheduleService;
@@ -264,7 +279,27 @@ public class LocalVCLocalCITestService {
      * @return the URL as string to the repository.
      */
     public String buildLocalVCUri(String username, String projectKey, String repositorySlug) {
-        return buildLocalVCUri(username, USER_PASSWORD, projectKey, repositorySlug);
+        return buildLocalVCUri(username, credentialsOf(username), projectKey, repositorySlug);
+    }
+
+    /**
+     * The credential that lets a git client act as the user on every repository the user may reach, which is what the account password used to do.
+     * <p>
+     * Artemis does not accept an account password for Git any more, so a test authenticates with the personal access token of the account. Such a token cannot be created by
+     * the product any more, so the test seeds it, once per user. A login that no account has gets the plain password, which is refused like an unknown user anyway.
+     *
+     * @param username the login of the user
+     * @return the personal token of the user
+     */
+    public String credentialsOf(String username) {
+        return userTestRepository.findOneByLogin(username).map(user -> {
+            // A test that checked how an expired token is treated leaves one behind, so only a token that still works is reused
+            return userVcsAccessTokenService.findUsableToken(user.getId()).map(UserVCSAccessToken::getToken).orElseGet(() -> {
+                String token = GitTokenGenerationService.generateSecureGitToken();
+                userUtilService.setUserVcsAccessTokenAndExpiryDateAndSave(user, token, ZonedDateTime.now().plusDays(30));
+                return token;
+            });
+        }).orElse(USER_PASSWORD);
     }
 
     /**
@@ -328,7 +363,7 @@ public class LocalVCLocalCITestService {
      * @param repositorySlug   the repository slug of the repository.
      */
     public void testFetchSuccessful(Git repositoryHandle, String username, String projectKey, String repositorySlug) {
-        testFetchSuccessful(repositoryHandle, username, USER_PASSWORD, projectKey, repositorySlug);
+        testFetchSuccessful(repositoryHandle, username, credentialsOf(username), projectKey, repositorySlug);
     }
 
     /**
@@ -359,7 +394,7 @@ public class LocalVCLocalCITestService {
      * @param expectedMessage  the expected message of the exception.
      */
     public void testFetchReturnsError(Git repositoryHandle, String username, String projectKey, String repositorySlug, String expectedMessage) {
-        testFetchReturnsError(repositoryHandle, username, USER_PASSWORD, projectKey, repositorySlug, expectedMessage);
+        testFetchReturnsError(repositoryHandle, username, credentialsOf(username), projectKey, repositorySlug, expectedMessage);
     }
 
     /**
@@ -443,7 +478,7 @@ public class LocalVCLocalCITestService {
      * @param repositorySlug   the repository slug of the repository.
      */
     public void testPushSuccessful(Git repositoryHandle, String username, String projectKey, String repositorySlug) {
-        testPushSuccessful(repositoryHandle, username, USER_PASSWORD, projectKey, repositorySlug);
+        testPushSuccessful(repositoryHandle, username, credentialsOf(username), projectKey, repositorySlug);
     }
 
     /**
@@ -533,7 +568,7 @@ public class LocalVCLocalCITestService {
      * @param expectedMessage  the expected message of the exception.
      */
     public void testPushReturnsError(Git repositoryHandle, String username, String projectKey, String repositorySlug, String expectedMessage) {
-        testPushReturnsError(repositoryHandle, username, USER_PASSWORD, projectKey, repositorySlug, expectedMessage);
+        testPushReturnsError(repositoryHandle, username, credentialsOf(username), projectKey, repositorySlug, expectedMessage);
     }
 
     /**

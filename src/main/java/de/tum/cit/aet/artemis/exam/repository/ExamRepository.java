@@ -113,7 +113,7 @@ public interface ExamRepository extends ArtemisJpaRepository<Exam, Long> {
                 ex.course.id
             )
             FROM Exam ex
-                JOIN StudentExam se ON se.exam.id = ex.id AND se.testRun = FALSE
+                JOIN StudentExam se ON se.exam.id = ex.id AND se.testRun IS NOT TRUE
             WHERE ex.course.id IN :courseIds
             GROUP BY ex.id, ex.title, ex.course.id
             """)
@@ -463,7 +463,7 @@ public interface ExamRepository extends ArtemisJpaRepository<Exam, Long> {
     @Query("""
             SELECT COUNT(studentExam)
             FROM StudentExam studentExam
-            WHERE studentExam.testRun = FALSE
+            WHERE studentExam.testRun IS NOT TRUE
                 AND studentExam.exam.id = :examId
             """)
     long countGeneratedStudentExamsByExamWithoutTestRuns(@Param("examId") long examId);
@@ -627,7 +627,7 @@ public interface ExamRepository extends ArtemisJpaRepository<Exam, Long> {
                 JOIN exam.studentExams se
             WHERE exam.course.id = :courseId
                 AND se.user.id  = :studentId
-                AND se.testRun = FALSE
+                AND se.testRun IS NOT TRUE
                 AND exam.examMode = de.tum.cit.aet.artemis.exam.domain.ExamMode.REAL
                 AND exam.visibleDate <= :now
             """)
