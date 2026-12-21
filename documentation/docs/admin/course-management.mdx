@@ -2,7 +2,7 @@
 id: course-management
 title: Course Management
 sidebar_label: Course Management
-last_reviewed: 2026-11-03
+last_reviewed: 2026-12-15
 ---
 
 This guide covers administrative operations for course management, including course reset and course archiving functionality. These operations are only available to system administrators.
@@ -97,7 +97,6 @@ course-archive.zip
 │   ├── competency-progress.csv
 │   ├── learner-profiles.csv
 │   ├── tutorial-group-registrations.csv
-│   ├── iris-sessions.json
 │   └── llm-token-usage.csv
 ├── report.csv
 └── exportErrors.txt
@@ -128,8 +127,7 @@ Every repository of a programming exercise is stored as its own ZIP inside the e
 | | `student-data/competency-progress.csv` | Student competency progress records |
 | | `student-data/learner-profiles.csv` | Course learner profile data |
 | | `student-data/tutorial-group-registrations.csv` | Student registrations to tutorial groups |
-| | `student-data/iris-sessions.json` | Iris AI tutor chat sessions (if Iris enabled) |
-| | `student-data/llm-token-usage.csv` | LLM token usage traces (if Iris enabled) |
+| | `student-data/llm-token-usage.csv` | LLM token usage traces when available |
 | **Reports** | `report.csv` | Export statistics per exercise |
 | | `exportErrors.txt` | Any errors encountered during export |
 
@@ -143,7 +141,7 @@ Every repository of a programming exercise is stored as its own ZIP inside the e
 | | Competency definitions | Can be recreated; only progress is archived |
 | | Tutorial group definitions | Can be recreated; only registrations are archived |
 | **Communication** | Reactions | Derived from posts; not separately archived |
-| | Private messages | Privacy considerations |
+| **Iris** | Chat sessions, messages and session metadata | Instructors do not need students' private questions or the tutor's replies to archive the course. |
 | **System Data** | Notifications | Ephemeral; not needed for records |
 | | Notification settings | User preferences; not student work |
 | | Audit logs | Managed separately by system |
@@ -247,29 +245,6 @@ Contains student registrations to tutorial groups:
 | StudentLogin | Student's login username |
 | StudentName | Student's display name |
 | RegistrationType | Type of registration (e.g., STUDENT) |
-
-#### iris-sessions.json
-
-Contains Iris AI tutor chat sessions (JSON format):
-
-```json
-[
-  {
-    "id": 123,
-    "userId": 456,
-    "creationDate": "2024-01-15T10:30:00Z",
-    "messages": [
-      {
-        "id": 789,
-        "sentAt": "2024-01-15T10:30:05Z",
-        "sender": "USER",
-        "content": "How do I implement a binary search?",
-        "helpful": true
-      }
-    ]
-  }
-]
-```
 
 #### llm-token-usage.csv
 
