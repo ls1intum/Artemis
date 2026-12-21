@@ -1248,17 +1248,16 @@ describe('ParticipationComponent', () => {
             expect(resultServiceStub).toHaveBeenCalledExactlyOnceWith(['participantName'], 'results-names.csv');
         });
 
-        it('should export names with team students format', () => {
-            const exportDto: ParticipationNameExportDTO = { participantName: 'Team A', participantIdentifier: 'team-a', teamStudentNames: ['Alice', 'Bob'] };
-            vi.spyOn(participationService, 'getParticipationNamesForExport').mockReturnValue(of([exportDto]));
+        it('should include the team header and short names when the first team has no members', () => {
+            component.exercise.set({ ...exercise, teamMode: true });
+            const emptyTeam: ParticipationNameExportDTO = { participantName: 'Empty', participantIdentifier: 'empty' };
+            const team: ParticipationNameExportDTO = { participantName: 'Team A', participantIdentifier: 'team-a', teamStudentNames: ['Alice', 'Bob'] };
+            vi.spyOn(participationService, 'getParticipationNamesForExport').mockReturnValue(of([emptyTeam, team]));
             const resultServiceStub = vi.spyOn(resultService, 'triggerDownloadCSV');
 
             component.exportNames();
 
-            const rows: string[] = resultServiceStub.mock.calls[0][0];
-            expect(rows[0]).toBe('Team Name,Team Short Name,Students');
-            expect(rows[1]).toContain('Team A');
-            expect(rows[1]).toContain('Alice');
+            expect(resultServiceStub).toHaveBeenCalledExactlyOnceWith(['Team Name,Team Short Name,Students', 'Empty,empty,""', 'Team A,team-a,"Alice, Bob"'], 'results-names.csv');
         });
 
         it('should not export when participant list is empty', () => {

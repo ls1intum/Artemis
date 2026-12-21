@@ -573,17 +573,14 @@ export class ParticipationComponent implements OnInit, OnDestroy {
         this.participationService.getParticipationNamesForExport(ex.id).subscribe({
             next: (participations) => {
                 if (!participations.length) return;
-                const rows: string[] = [];
-                participations.forEach((dto, index) => {
-                    if (dto.teamStudentNames !== undefined) {
-                        if (index === 0) {
-                            rows.push('Team Name,Team Short Name,Students');
-                        }
-                        rows.push(`${dto.participantName ?? ''},${dto.participantIdentifier ?? ''},"${dto.teamStudentNames.join(', ')}"`);
+                const rows = ex.teamMode ? ['Team Name,Team Short Name,Students'] : [];
+                for (const dto of participations) {
+                    if (ex.teamMode) {
+                        rows.push(`${dto.participantName ?? ''},${dto.participantIdentifier ?? ''},"${dto.teamStudentNames?.join(', ') ?? ''}"`);
                     } else {
                         rows.push(dto.participantName ?? '');
                     }
-                });
+                }
                 this.resultService.triggerDownloadCSV(rows, 'results-names.csv');
             },
             error: (error: HttpErrorResponse) => onError(this.alertService, error),
