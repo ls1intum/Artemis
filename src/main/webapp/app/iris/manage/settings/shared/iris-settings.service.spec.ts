@@ -3,14 +3,12 @@ import { TestBed } from '@angular/core/testing';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { take } from 'rxjs/operators';
 import { IrisSettingsService } from 'app/iris/manage/settings/shared/iris-settings.service';
-import { ProfileService } from 'app/core/layouts/profiles/shared/profile.service';
 import { provideHttpClient } from '@angular/common/http';
 import { IrisCourseSettingsDTO, IrisCourseSettingsWithRateLimitDTO } from 'app/iris/shared/entities/settings/iris-course-settings.model';
 
 describe('Iris Settings Service', () => {
     let service: IrisSettingsService;
     let httpMock: HttpTestingController;
-    let irisActive = true;
 
     const mockCourseSettings: IrisCourseSettingsWithRateLimitDTO = {
         courseId: 1,
@@ -33,7 +31,7 @@ describe('Iris Settings Service', () => {
 
     beforeEach(() => {
         TestBed.configureTestingModule({
-            providers: [provideHttpClient(), provideHttpClientTesting(), IrisSettingsService, { provide: ProfileService, useValue: { isModuleFeatureActive: () => irisActive } }],
+            providers: [provideHttpClient(), provideHttpClientTesting(), IrisSettingsService],
         });
         service = TestBed.inject(IrisSettingsService);
         httpMock = TestBed.inject(HttpTestingController);
@@ -148,31 +146,6 @@ describe('Iris Settings Service', () => {
             req.flush(null, { status: 200, statusText: 'Ok' });
 
             expect(result).toBeUndefined();
-        });
-    });
-
-    describe('isSolutionStudyExercise', () => {
-        afterEach(() => (irisActive = true));
-
-        it.each([
-            [5, true],
-            [6, false],
-            [undefined, false],
-        ])('tells whether exercise %s is part of the study', (exerciseId, expected) => {
-            let inStudy: boolean | undefined;
-            service.isSolutionStudyExercise(1, exerciseId).subscribe((value) => (inStudy = value));
-            httpMock
-                .expectOne({ method: 'GET' })
-                .flush({ ...mockCourseSettings, settings: { ...mockCourseSettings.settings, solutionStudyExerciseIds: [5] } }, { status: 200, statusText: 'Ok' });
-            expect(inStudy).toBe(expected);
-        });
-
-        it('is false without the Iris module and loads nothing', () => {
-            irisActive = false;
-            let inStudy: boolean | undefined;
-            service.isSolutionStudyExercise(1, 5).subscribe((value) => (inStudy = value));
-            httpMock.expectNone({ method: 'GET' });
-            expect(inStudy).toBe(false);
         });
     });
 

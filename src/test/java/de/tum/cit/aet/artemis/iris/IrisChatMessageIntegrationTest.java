@@ -74,8 +74,7 @@ import de.tum.cit.aet.artemis.iris.domain.message.IrisSolutionResponseVia;
 import de.tum.cit.aet.artemis.iris.domain.message.IrisTextMessageContent;
 import de.tum.cit.aet.artemis.iris.domain.session.IrisChatMode;
 import de.tum.cit.aet.artemis.iris.domain.session.IrisChatSession;
-import de.tum.cit.aet.artemis.iris.domain.settings.IrisCourseSettings;
-import de.tum.cit.aet.artemis.iris.domain.settings.IrisSolutionGroup;
+import de.tum.cit.aet.artemis.iris.domain.solutionstudy.IrisSolutionGroup;
 import de.tum.cit.aet.artemis.iris.dto.IrisChatWebsocketDTO;
 import de.tum.cit.aet.artemis.iris.dto.IrisCombinedViewContextDTO;
 import de.tum.cit.aet.artemis.iris.dto.IrisMcqResponseDTO;
@@ -172,9 +171,12 @@ class IrisChatMessageIntegrationTest extends AbstractIrisChatSessionTest {
     @BeforeEach
     void initMessageTestState() {
         pipelineDone = new AtomicBoolean(false);
-        // The login of student1 puts them in the offer group, the one of student2 in the control group.
-        addToSolutionStudy(programmingExercise);
-        addToSolutionStudy(textExercise);
+        // A tutor started both study exercises for student1, who is in the offer group, and for student2, who is in the control group.
+        for (var exercise : List.of(programmingExercise, textExercise)) {
+            addToSolutionStudy(exercise);
+            putInSolutionStudyGroup(exercise, userUtilService.getUserByLogin(TEST_PREFIX + "student1"), IrisSolutionGroup.OFFER);
+            putInSolutionStudyGroup(exercise, userUtilService.getUserByLogin(TEST_PREFIX + "student2"), IrisSolutionGroup.CONTROL);
+        }
     }
 
     @ParameterizedTest
@@ -305,9 +307,7 @@ class IrisChatMessageIntegrationTest extends AbstractIrisChatSessionTest {
     @CsvSource({ "false, student1, ", "true, student2, CONTROL" })
     void solutionReply_isAnOrdinaryMessageOutsideTheOfferGroup(boolean studyExercise, String student, IrisSolutionGroup group) throws Exception {
         if (!studyExercise) {
-            var current = irisSettingsService.getSettingsForCourse(course);
-            irisSettingsService.updateCourseSettings(course.getId(), new IrisCourseSettings(current.enabled(), current.customInstructions(), current.variant(),
-                    current.supportLevel(), current.rateLimit(), current.proactiveStruggleEnabled(), current.legacyBuildTriggersEnabled(), Set.of()), true);
+            irisSolutionStudyService.end(programmingExercise.getId());
         }
         userUtilService.changeUser(TEST_PREFIX + student);
         var session = createSessionForUser(IrisChatMode.PROGRAMMING_EXERCISE_CHAT, student);

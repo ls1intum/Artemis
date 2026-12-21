@@ -11,7 +11,7 @@ import { ParticipationService } from 'app/exercise/participation/participation.s
 import dayjs from 'dayjs/esm';
 import { QuizExercise } from 'app/quiz/shared/entities/quiz-exercise.model';
 import { MODULE_FEATURE_ATHENA } from 'app/app.constants';
-import { IrisSettingsService } from 'app/iris/manage/settings/shared/iris-settings.service';
+import { IrisSolutionStudyService } from 'app/iris/manage/solution-study/iris-solution-study.service';
 import { AssessmentType } from 'app/assessment/shared/entities/assessment-type.model';
 import { CourseExerciseService } from 'app/exercise/course-exercises/course-exercise.service';
 import { ProfileService } from 'app/core/layouts/profiles/shared/profile.service';
@@ -29,7 +29,7 @@ export abstract class StudentExerciseActionsDirective {
     protected participationService = inject(ParticipationService);
     protected readonly profileService = inject(ProfileService);
     private destroyRef = inject(DestroyRef);
-    private readonly irisSettingsService = inject(IrisSettingsService);
+    private readonly irisSolutionStudyService = inject(IrisSolutionStudyService);
 
     private participationAction?: { exerciseId: number; subscription: Subscription };
 
@@ -242,12 +242,11 @@ export abstract class StudentExerciseActionsDirective {
 
     private loadStartedByTutor(exercise: Exercise): void {
         this._startedByTutor.set(false);
-        const courseId = exercise.course?.id;
-        if (!courseId || exercise.isAtLeastTutor) {
+        if (!exercise.id || !exercise.course || exercise.isAtLeastTutor) {
             return;
         }
-        this.irisSettingsService
-            .isSolutionStudyExercise(courseId, exercise.id)
+        this.irisSolutionStudyService
+            .isStudyExercise(exercise.id)
             .pipe(takeUntilDestroyed(this.destroyRef))
             // A late answer for an exercise the input has left since must not set the state of the current one
             .subscribe((inStudy) => this._startedByTutor.set(inStudy && this.exercise().id === exercise.id));

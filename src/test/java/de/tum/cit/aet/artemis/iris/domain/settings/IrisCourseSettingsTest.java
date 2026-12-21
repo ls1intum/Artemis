@@ -67,7 +67,7 @@ class IrisCourseSettingsTest {
 
     @Test
     void legacyBuildTriggers_explicitFalseSurvivesARoundTrip() throws JacksonException {
-        var off = new IrisCourseSettings(true, null, null, null, null, false, false, null);
+        var off = IrisCourseSettings.of(true, null, null, null, null, false, false);
 
         var json = objectMapper.writeValueAsString(off);
         // The value has to reach the JSON: NON_EMPTY drops a null, and dropping an explicit false would turn the
@@ -81,7 +81,7 @@ class IrisCourseSettingsTest {
 
     @Test
     void legacyBuildTriggers_undecidedIsNotSerialized() throws JacksonException {
-        var undecided = new IrisCourseSettings(true, null, null, null, null, false, null, null);
+        var undecided = IrisCourseSettings.of(true, null, null, null, null, false, null);
 
         assertThat(objectMapper.writeValueAsString(undecided)).doesNotContain("legacyBuildTriggersEnabled");
     }

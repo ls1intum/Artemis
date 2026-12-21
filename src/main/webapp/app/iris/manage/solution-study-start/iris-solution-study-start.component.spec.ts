@@ -6,7 +6,7 @@ import { CourseExerciseService } from 'app/exercise/course-exercises/course-exer
 import { Exercise } from 'app/exercise/shared/entities/exercise/exercise.model';
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
 import { AlertService } from 'app/foundation/service/alert.service';
-import { IrisSettingsService } from 'app/iris/manage/settings/shared/iris-settings.service';
+import { IrisSolutionStudyService } from 'app/iris/manage/solution-study/iris-solution-study.service';
 import { IrisSolutionStudyStartComponent } from 'app/iris/manage/solution-study-start/iris-solution-study-start.component';
 import { MockJhiTranslateDirective } from 'test/helpers/mocks/directive/mock-jhi-translate-directive.directive';
 
@@ -24,7 +24,7 @@ describe('IrisSolutionStudyStartComponent', () => {
         TestBed.configureTestingModule({
             imports: [IrisSolutionStudyStartComponent, MockPipe(ArtemisTranslatePipe), MockJhiTranslateDirective],
             providers: [
-                { provide: IrisSettingsService, useValue: { isSolutionStudyExercise: (_courseId: number, exerciseId: number) => of(studyExerciseIds.includes(exerciseId)) } },
+                { provide: IrisSolutionStudyService, useValue: { isStudyExercise: (exerciseId: number) => of(studyExerciseIds.includes(exerciseId)) } },
                 { provide: CourseExerciseService, useValue: { startExerciseForStudent, getStudentsWithoutParticipation } },
                 MockProvider(AlertService),
             ],

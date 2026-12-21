@@ -5,8 +5,14 @@
                 "title": "Iris Solution Study",
                 "message": "Decide whether this exercise is part of the study on how Iris answers a request for the complete solution.",
                 "label": "Part of the solution study",
-                "help": "In this exercise, Iris is part of the solution study: each student is assigned to the offer group, in which Iris can offer the complete solution, or to the control group, in which it refuses. Students cannot start the exercise themselves; a tutor starts it for each student on the participations page. It can only be set when the exercise is created or imported, since students could otherwise already have started it.",
-                "teamExercise": "Only individual exercises can be part of the study, since the groups and the start are per student."
+                "help": "In this exercise, Iris is part of the solution study: students cannot start the exercise themselves; a tutor starts it for each student on the participations page and thereby assigns them to the offer group, in which Iris can offer the complete solution, or to the control group, in which it refuses. Before the start, Iris answers as usual. It can only be set when the exercise is created or imported, since students could otherwise already have started it.",
+                "teamExercise": "Only individual exercises can be part of the study, since the groups and the start are per student.",
+                "endHint": "When the study is over, download its data first: the groups and the Iris chats of this exercise since each student's start, with a number instead of the student's name. Ending the study then removes the groups; the exercise becomes an ordinary exercise.",
+                "export": "Download study data",
+                "end": "End study",
+                "endConfirm": "The groups of the study are removed and cannot be restored. Students can then start the exercise themselves and get the usual Iris. The Iris chats stay.",
+                "exportFailed": "The study data could not be downloaded.",
+                "endFailed": "The study could not be ended."
             },
             "solutionStudyStart": {
                 "loading": "Loading students …",

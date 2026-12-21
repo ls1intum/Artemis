@@ -3,8 +3,6 @@ import { HttpClient, HttpResponse } from '@angular/common/http';
 import { Observable, of } from 'rxjs';
 import { finalize, map, shareReplay, tap } from 'rxjs/operators';
 import { IrisCourseSettingsDTO, IrisCourseSettingsWithRateLimitDTO } from 'app/iris/shared/entities/settings/iris-course-settings.model';
-import { MODULE_FEATURE_IRIS } from 'app/app.constants';
-import { ProfileService } from 'app/core/layouts/profiles/shared/profile.service';
 
 /**
  * Service for managing Iris course-level settings.
@@ -13,7 +11,6 @@ import { ProfileService } from 'app/core/layouts/profiles/shared/profile.service
 @Service()
 export class IrisSettingsService {
     private http = inject(HttpClient);
-    private profileService = inject(ProfileService);
 
     public resourceUrl = 'api/iris';
 
@@ -58,20 +55,6 @@ export class IrisSettingsService {
 
         this.pendingCourseRequests.set(courseId, request$);
         return request$;
-    }
-
-    /**
-     * Whether an exercise is part of the Iris solution study of its course. False without the Iris module, for an exercise without id and while the
-     * settings cannot be loaded.
-     *
-     * @param courseId the id of the course
-     * @param exerciseId the id of the exercise, absent for one that is still being created
-     */
-    isSolutionStudyExercise(courseId: number, exerciseId: number | undefined): Observable<boolean> {
-        if (!this.profileService.isModuleFeatureActive(MODULE_FEATURE_IRIS)) {
-            return of(false);
-        }
-        return this.getCourseSettingsWithRateLimit(courseId).pipe(map((response) => !!exerciseId && !!response?.settings.solutionStudyExerciseIds?.includes(exerciseId)));
     }
 
     /**

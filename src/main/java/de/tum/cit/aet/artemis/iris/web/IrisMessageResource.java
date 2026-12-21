@@ -53,7 +53,7 @@ import de.tum.cit.aet.artemis.iris.domain.message.IrisSolutionResponseVia;
 import de.tum.cit.aet.artemis.iris.domain.session.IrisChatSession;
 import de.tum.cit.aet.artemis.iris.domain.session.IrisSession;
 import de.tum.cit.aet.artemis.iris.domain.session.IrisTutorSuggestionSession;
-import de.tum.cit.aet.artemis.iris.domain.settings.IrisSolutionGroup;
+import de.tum.cit.aet.artemis.iris.domain.solutionstudy.IrisSolutionGroup;
 import de.tum.cit.aet.artemis.iris.dto.IrisMcqContentDTO;
 import de.tum.cit.aet.artemis.iris.dto.IrisMcqQuestionDTO;
 import de.tum.cit.aet.artemis.iris.dto.IrisMcqResponseDTO;
@@ -73,8 +73,7 @@ import de.tum.cit.aet.artemis.iris.service.IrisMessageService;
 import de.tum.cit.aet.artemis.iris.service.IrisSessionService;
 import de.tum.cit.aet.artemis.iris.service.session.IrisChatSessionService;
 import de.tum.cit.aet.artemis.iris.service.session.IrisProactiveEpisodeService;
-import de.tum.cit.aet.artemis.iris.service.session.IrisSolutionWorkflow;
-import de.tum.cit.aet.artemis.iris.service.settings.IrisSettingsService;
+import de.tum.cit.aet.artemis.iris.service.solutionstudy.IrisSolutionStudyService;
 
 /**
  * REST controller for managing {@link IrisMessage}.
@@ -102,11 +101,11 @@ public class IrisMessageResource {
 
     private final IrisProactiveEpisodeService irisProactiveEpisodeService;
 
-    private final IrisSettingsService irisSettingsService;
+    private final IrisSolutionStudyService irisSolutionStudyService;
 
     public IrisMessageResource(IrisSessionRepository irisSessionRepository, IrisSessionService irisSessionService, IrisChatSessionService irisChatSessionService,
             IrisMessageService irisMessageService, IrisMessageRepository irisMessageRepository, UserRepository userRepository,
-            IrisProactiveEpisodeService irisProactiveEpisodeService, IrisSettingsService irisSettingsService) {
+            IrisProactiveEpisodeService irisProactiveEpisodeService, IrisSolutionStudyService irisSolutionStudyService) {
         this.irisSessionRepository = irisSessionRepository;
         this.irisSessionService = irisSessionService;
         this.irisChatSessionService = irisChatSessionService;
@@ -114,7 +113,7 @@ public class IrisMessageResource {
         this.irisMessageRepository = irisMessageRepository;
         this.userRepository = userRepository;
         this.irisProactiveEpisodeService = irisProactiveEpisodeService;
-        this.irisSettingsService = irisSettingsService;
+        this.irisSolutionStudyService = irisSolutionStudyService;
     }
 
     /**
@@ -225,8 +224,7 @@ public class IrisMessageResource {
         irisSessionService.checkIsIrisActivated(session);
         var user = userRepository.getUser();
         irisSessionService.checkHasAccessToIrisSession(session, user);
-        if (!(session instanceof IrisChatSession chat)
-                || IrisSolutionWorkflow.studyGroup(irisSettingsService.getSettingsForCourse(chat.getCourseId()), chat, user::getLogin) != IrisSolutionGroup.OFFER) {
+        if (!(session instanceof IrisChatSession chat) || irisSolutionStudyService.groupOf(chat) != IrisSolutionGroup.OFFER) {
             throw new BadRequestException("Solution offers are disabled");
         }
         var choice = request.choice();

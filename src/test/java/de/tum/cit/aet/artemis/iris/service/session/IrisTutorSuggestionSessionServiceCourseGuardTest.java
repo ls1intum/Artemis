@@ -125,7 +125,7 @@ class IrisTutorSuggestionSessionServiceCourseGuardTest {
     void requestAndHandleResponseResolvesTheCourseAndFailsIfIrisIsDisabled() {
         var course = stubPostWithCourse();
         when(sessionRepository.findByIdWithMessagesAndContents(3L)).thenReturn(session);
-        when(settingsService.getSettingsForCourse(course)).thenReturn(new IrisCourseSettings(false, null, null, null, null, null, null, null));
+        when(settingsService.getSettingsForCourse(course)).thenReturn(new IrisCourseSettings(false, null, null, null, null, null, null));
 
         assertThatExceptionOfType(ConflictException.class).isThrownBy(() -> service.requestAndHandleResponse(session, Optional.empty()));
     }

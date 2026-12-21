@@ -116,10 +116,9 @@ public class IrisSettingsService {
         // A full PUT cannot tell "this was cleared" from "the client does not know this field": both arrive as null.
         // Merging the persisted value is what keeps a decision alive across a save from any of the three clients
         // that write these settings, only one of which edits the two proactive flags.
-        request = new IrisCourseSettings(request.enabled(), request.customInstructions(), request.variant(), request.supportLevel(), request.rateLimit(),
+        request = IrisCourseSettings.of(request.enabled(), request.customInstructions(), request.variant(), request.supportLevel(), request.rateLimit(),
                 mergeOmitted(request.proactiveStruggleEnabled(), current.proactiveStruggleEnabled()),
-                mergeOmitted(request.legacyBuildTriggersEnabled(), current.legacyBuildTriggersEnabled()),
-                request.solutionStudyExerciseIds() != null ? request.solutionStudyExerciseIds() : current.solutionStudyExerciseIds());
+                mergeOmitted(request.legacyBuildTriggersEnabled(), current.legacyBuildTriggersEnabled()));
         var sanitizedRequest = sanitizePayload(request);
         var sanitizedCurrent = sanitizePayload(current);
 
@@ -266,8 +265,8 @@ public class IrisSettingsService {
         var sanitizedRateLimit = sanitizeRateLimit(payload.rateLimit());
         // The raw nullable value, not the effective one: collapsing null to true here would destroy the
         // "undecided" state before updateCourseSettings gets to merge it.
-        return new IrisCourseSettings(payload.enabled(), payload.customInstructions(), payload.variant(), payload.supportLevel(), sanitizedRateLimit,
-                payload.proactiveStruggleEnabled(), payload.legacyBuildTriggersEnabled(), payload.solutionStudyExerciseIds());
+        return IrisCourseSettings.of(payload.enabled(), payload.customInstructions(), payload.variant(), payload.supportLevel(), sanitizedRateLimit,
+                payload.proactiveStruggleEnabled(), payload.legacyBuildTriggersEnabled());
     }
 
     private IrisRateLimitConfiguration sanitizeRateLimit(IrisRateLimitConfiguration rateLimit) {

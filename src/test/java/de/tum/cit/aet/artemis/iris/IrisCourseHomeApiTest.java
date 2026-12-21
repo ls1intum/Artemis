@@ -105,8 +105,8 @@ class IrisCourseHomeApiTest extends AbstractSpringIntegrationIndependentTest {
 
     private void setEnabled(boolean enabled) {
         var current = settings.getSettingsForCourse(course);
-        settings.updateCourseSettings(course.getId(), new IrisCourseSettings(enabled, current.customInstructions(), current.variant(), current.supportLevel(), current.rateLimit(),
-                current.proactiveStruggleEnabled(), current.legacyBuildTriggersEnabled(), null), true);
+        settings.updateCourseSettings(course.getId(), IrisCourseSettings.of(enabled, current.customInstructions(), current.variant(), current.supportLevel(), current.rateLimit(),
+                current.proactiveStruggleEnabled(), current.legacyBuildTriggersEnabled()), true);
     }
 
     private IrisChatSession session(Course owner, User user, ZonedDateTime at) {

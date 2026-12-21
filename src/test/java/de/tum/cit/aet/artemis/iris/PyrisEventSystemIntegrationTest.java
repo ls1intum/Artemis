@@ -52,6 +52,7 @@ import de.tum.cit.aet.artemis.iris.domain.message.IrisTextMessageContent;
 import de.tum.cit.aet.artemis.iris.domain.session.IrisChatMode;
 import de.tum.cit.aet.artemis.iris.domain.session.IrisChatSession;
 import de.tum.cit.aet.artemis.iris.domain.settings.IrisPipelineVariant;
+import de.tum.cit.aet.artemis.iris.domain.solutionstudy.IrisSolutionGroup;
 import de.tum.cit.aet.artemis.iris.dto.IrisSolutionOfferDTO;
 import de.tum.cit.aet.artemis.iris.dto.IrisSolutionOfferResponseDTO;
 import de.tum.cit.aet.artemis.iris.repository.IrisMessageRepository;
@@ -276,8 +277,8 @@ class PyrisEventSystemIntegrationTest extends AbstractIrisIntegrationTest {
     @CsvSource({ "true, 80, true", "true, 40, true", "false, 80, false" })
     @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
     void testSolutionAppliedCheckRunsAfterADeliveredSolution(boolean solutionDelivered, int newScore, boolean checked) {
-        // The login of student1 puts them in the offer group of the study.
         addToSolutionStudy(exercise);
+        putInSolutionStudyGroup(exercise, userUtilService.getUserByLogin(TEST_PREFIX + "student1"), IrisSolutionGroup.OFFER);
         IrisChatSession irisSession = irisChatSessionUtilService.createAndSaveProgrammingExerciseChatSessionForUser(exercise,
                 userUtilService.getUserByLogin(TEST_PREFIX + "student1"));
         var offer = new IrisMessage();

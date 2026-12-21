@@ -19,7 +19,6 @@ import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Service;
 
 import de.tum.cit.aet.artemis.account.domain.User;
-import de.tum.cit.aet.artemis.account.repository.UserRepository;
 import de.tum.cit.aet.artemis.core.exception.ConflictException;
 import de.tum.cit.aet.artemis.core.exception.EntityNotFoundException;
 import de.tum.cit.aet.artemis.core.service.AuthorizationCheckService;
@@ -39,7 +38,7 @@ import de.tum.cit.aet.artemis.iris.domain.session.IrisChatMode;
 import de.tum.cit.aet.artemis.iris.domain.session.IrisChatSession;
 import de.tum.cit.aet.artemis.iris.domain.session.IrisSession;
 import de.tum.cit.aet.artemis.iris.domain.settings.IrisCourseSettings;
-import de.tum.cit.aet.artemis.iris.domain.settings.IrisSolutionGroup;
+import de.tum.cit.aet.artemis.iris.domain.solutionstudy.IrisSolutionGroup;
 import de.tum.cit.aet.artemis.iris.dto.IrisCombinedViewContextDTO;
 import de.tum.cit.aet.artemis.iris.dto.IrisMessageContextDTO;
 import de.tum.cit.aet.artemis.iris.dto.IrisSlidesContextDTO;
@@ -59,6 +58,7 @@ import de.tum.cit.aet.artemis.iris.service.pyris.dto.data.PyrisSubmissionDTO;
 import de.tum.cit.aet.artemis.iris.service.pyris.dto.data.PyrisTextExerciseDTO;
 import de.tum.cit.aet.artemis.iris.service.pyris.dto.data.PyrisUserDTO;
 import de.tum.cit.aet.artemis.iris.service.settings.IrisSettingsService;
+import de.tum.cit.aet.artemis.iris.service.solutionstudy.IrisSolutionStudyService;
 import de.tum.cit.aet.artemis.lecture.api.LectureRepositoryApi;
 import de.tum.cit.aet.artemis.lecture.config.LectureApiNotPresentException;
 import de.tum.cit.aet.artemis.lecture.domain.AttachmentVideoUnit;
@@ -111,13 +111,14 @@ public class IrisChatPipelineExecutionService {
 
     private final AuthorizationCheckService authCheckService;
 
-    private final UserRepository userRepository;
+    private final IrisSolutionStudyService irisSolutionStudyService;
 
     public IrisChatPipelineExecutionService(IrisSessionRepository irisSessionRepository, CourseRepository courseRepository, ExerciseRepository exerciseRepository,
             ProgrammingExerciseRepository programmingExerciseRepository, ProgrammingExerciseStudentParticipationRepository programmingExerciseStudentParticipationRepository,
             ProgrammingSubmissionRepository programmingSubmissionRepository, StudentParticipationRepository studentParticipationRepository,
             Optional<TextRepositoryApi> textRepositoryApi, Optional<LectureRepositoryApi> lectureRepositoryApi, IrisSettingsService irisSettingsService,
-            PyrisDTOService pyrisDTOService, PyrisPipelineService pyrisPipelineService, AuthorizationCheckService authCheckService, UserRepository userRepository) {
+            PyrisDTOService pyrisDTOService, PyrisPipelineService pyrisPipelineService, AuthorizationCheckService authCheckService,
+            IrisSolutionStudyService irisSolutionStudyService) {
         this.irisSessionRepository = irisSessionRepository;
         this.courseRepository = courseRepository;
         this.exerciseRepository = exerciseRepository;
@@ -131,7 +132,7 @@ public class IrisChatPipelineExecutionService {
         this.pyrisDTOService = pyrisDTOService;
         this.pyrisPipelineService = pyrisPipelineService;
         this.authCheckService = authCheckService;
-        this.userRepository = userRepository;
+        this.irisSolutionStudyService = irisSolutionStudyService;
     }
 
     /**
@@ -197,7 +198,7 @@ public class IrisChatPipelineExecutionService {
         int runMessage = runMessageId == null ? -1 : indexOf(chatSession.getMessages(), runMessageId);
         var history = runMessage < 0 ? chatSession.getMessages() : chatSession.getMessages().subList(0, runMessage + 1);
         // Only a study exercise has a group; only the offer group has offers, replies and the steps after them.
-        var group = IrisSolutionWorkflow.studyGroup(actualSettings, chatSession, () -> userRepository.findByIdElseThrow(chatSession.getUserId()).getLogin());
+        var group = irisSolutionStudyService.groupOf(chatSession);
         // The run after a successful build checks whether the push applied the delivered solution; Iris compares the push with that answer.
         var deliveredSolutionMessageId = group == IrisSolutionGroup.OFFER && solutionReflection
                 ? IrisSolutionWorkflow.pendingSolution(chatSession).map(IrisMessage::getId).orElse(null)

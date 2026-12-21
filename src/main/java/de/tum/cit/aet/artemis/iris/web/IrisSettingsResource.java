@@ -73,8 +73,7 @@ public class IrisSettingsResource {
     private static IrisCourseSettingsWithRateLimitDTO withoutConfiguration(IrisCourseSettingsWithRateLimitDTO settings) {
         IrisCourseSettings current = settings.settings();
         IrisCourseSettings reduced = current == null ? null
-                : new IrisCourseSettings(current.enabled(), null, IrisPipelineVariant.DEFAULT, IrisSupportLevel.MODERATE, null, current.proactiveStruggleEnabled(), null,
-                        current.solutionStudyExerciseIds());
+                : new IrisCourseSettings(current.enabled(), null, IrisPipelineVariant.DEFAULT, IrisSupportLevel.MODERATE, null, current.proactiveStruggleEnabled(), null);
         return new IrisCourseSettingsWithRateLimitDTO(settings.courseId(), reduced, settings.effectiveRateLimit(), settings.applicationRateLimitDefaults());
     }
 

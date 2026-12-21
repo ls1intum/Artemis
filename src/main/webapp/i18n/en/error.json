@@ -240,6 +240,7 @@
         "startedByTutor": "This exercise is part of a study. A tutor starts it for you once you have answered the questionnaire.",
         "notAStudyExercise": "Only exercises of the Iris solution study can be started for students.",
         "notAStudent": "This user is not a student of the course.",
+        "notASolutionStudyExercise": "Only an individual programming or text exercise of a course can be part of the solution study.",
         "irisSolutionContextChanged": "This solution offer no longer applies here. Just ask Iris again.",
         "irisSolutionRunFailed": "Iris could not answer your choice. Please try again.",
         "assignmentRepositoryNotAllowed": "Assignment repositories are not supported for exam exercises. Please use the test run feature instead to try out the exercise.",

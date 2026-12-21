@@ -77,11 +77,6 @@ export interface IrisCourseSettingsDTO {
      * Normalize it with `?? true`, never `!!` — unlike `proactiveStruggleEnabled`, absent does NOT mean off here.
      */
     legacyBuildTriggersEnabled?: boolean | null;
-    /**
-     * The exercises of the Iris solution study. In them, each student is assigned to the offer or control group, and tutors start the participations.
-     * Absent means the client did not edit the field, so the server keeps what is stored; send an empty list to clear it.
-     */
-    solutionStudyExerciseIds?: number[];
 }
 
 /**

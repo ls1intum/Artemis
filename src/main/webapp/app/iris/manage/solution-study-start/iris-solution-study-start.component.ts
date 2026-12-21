@@ -12,7 +12,7 @@ import { Exercise } from 'app/exercise/shared/entities/exercise/exercise.model';
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
 import { AlertService } from 'app/foundation/service/alert.service';
-import { IrisSettingsService } from 'app/iris/manage/settings/shared/iris-settings.service';
+import { IrisSolutionStudyService } from 'app/iris/manage/solution-study/iris-solution-study.service';
 import { finalize } from 'rxjs';
 
 /**
@@ -86,7 +86,7 @@ import { finalize } from 'rxjs';
 })
 export class IrisSolutionStudyStartComponent {
     private readonly destroyRef = inject(DestroyRef);
-    private readonly irisSettingsService = inject(IrisSettingsService);
+    private readonly irisSolutionStudyService = inject(IrisSolutionStudyService);
     private readonly courseExerciseService = inject(CourseExerciseService);
     private readonly alertService = inject(AlertService);
 
@@ -107,13 +107,13 @@ export class IrisSolutionStudyStartComponent {
     constructor() {
         effect(() => {
             const exercise = this.exercise();
-            const courseId = exercise.course?.id;
-            if (!courseId) {
+            // An exam exercise has no course and is never part of the study
+            if (!exercise.id || !exercise.course) {
                 return;
             }
             untracked(() =>
-                this.irisSettingsService
-                    .isSolutionStudyExercise(courseId, exercise.id)
+                this.irisSolutionStudyService
+                    .isStudyExercise(exercise.id!)
                     .pipe(takeUntilDestroyed(this.destroyRef))
                     .subscribe((inStudy) => this.isStudyExercise.set(inStudy)),
             );

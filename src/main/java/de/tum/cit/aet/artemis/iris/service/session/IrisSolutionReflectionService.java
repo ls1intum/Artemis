@@ -19,12 +19,13 @@ import de.tum.cit.aet.artemis.account.service.UserAiPreferenceService;
 import de.tum.cit.aet.artemis.assessment.domain.AssessmentType;
 import de.tum.cit.aet.artemis.assessment.domain.Result;
 import de.tum.cit.aet.artemis.iris.config.IrisEnabled;
-import de.tum.cit.aet.artemis.iris.domain.settings.IrisSolutionGroup;
+import de.tum.cit.aet.artemis.iris.domain.solutionstudy.IrisSolutionGroup;
 import de.tum.cit.aet.artemis.iris.exception.IrisRateLimitExceededException;
 import de.tum.cit.aet.artemis.iris.repository.IrisChatSessionRepository;
 import de.tum.cit.aet.artemis.iris.service.IrisRateLimitService;
 import de.tum.cit.aet.artemis.iris.service.pyris.event.NewResultEvent;
 import de.tum.cit.aet.artemis.iris.service.settings.IrisSettingsService;
+import de.tum.cit.aet.artemis.iris.service.solutionstudy.IrisSolutionStudyService;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExerciseStudentParticipation;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingSubmission;
 
@@ -51,13 +52,17 @@ public class IrisSolutionReflectionService {
 
     private final IrisChatPipelineExecutionService chatPipelineExecutionService;
 
+    private final IrisSolutionStudyService irisSolutionStudyService;
+
     public IrisSolutionReflectionService(UserAiPreferenceService userAiPreferenceService, IrisChatSessionRepository irisChatSessionRepository,
-            IrisSettingsService irisSettingsService, IrisRateLimitService rateLimitService, IrisChatPipelineExecutionService chatPipelineExecutionService) {
+            IrisSettingsService irisSettingsService, IrisRateLimitService rateLimitService, IrisChatPipelineExecutionService chatPipelineExecutionService,
+            IrisSolutionStudyService irisSolutionStudyService) {
         this.userAiPreferenceService = userAiPreferenceService;
         this.irisChatSessionRepository = irisChatSessionRepository;
         this.irisSettingsService = irisSettingsService;
         this.rateLimitService = rateLimitService;
         this.chatPipelineExecutionService = chatPipelineExecutionService;
+        this.irisSolutionStudyService = irisSolutionStudyService;
     }
 
     /**
@@ -93,7 +98,7 @@ public class IrisSolutionReflectionService {
             return;
         }
         var settings = irisSettingsService.getSettingsForCourse(exercise.getCourseViaExerciseGroupOrCourseMemberElseThrow());
-        if (!settings.enabled() || settings.solutionStudyGroup(exercise.getId(), user.getLogin()) != IrisSolutionGroup.OFFER) {
+        if (!settings.enabled() || irisSolutionStudyService.groupOf(exercise.getId(), user.getId()) != IrisSolutionGroup.OFFER) {
             return;
         }
         // The session that is about this exercise now; a delivered solution in a session that moved on is not followed up.

@@ -5,8 +5,14 @@
                 "title": "Iris-Lösungsstudie",
                 "message": "Lege fest, ob diese Aufgabe Teil der Studie ist, die untersucht, wie Iris auf die Bitte um die vollständige Lösung antwortet.",
                 "label": "Teil der Lösungsstudie",
-                "help": "In dieser Aufgabe ist Iris Teil der Lösungsstudie: Die Studierenden werden auf zwei Gruppen verteilt: die Angebotsgruppe, in der Iris die vollständige Lösung anbieten kann, und die Kontrollgruppe, in der Iris ablehnt. Studierende können die Aufgabe nicht selbst starten; Tutor:innen starten sie auf der Seite der Teilnahmen für jede Person einzeln. Das lässt sich nur beim Erstellen oder Importieren der Aufgabe festlegen, weil Studierende sie sonst schon selbst gestartet haben könnten.",
-                "teamExercise": "Nur Einzelaufgaben können Teil der Studie sein, weil Gruppen und Start pro Person gelten."
+                "help": "In dieser Aufgabe ist Iris Teil der Lösungsstudie: Studierende können die Aufgabe nicht selbst starten; Tutor:innen starten sie auf der Seite der Teilnahmen für jede Person einzeln. Beim Start wird die Person einer von zwei Gruppen zugeteilt: der Angebotsgruppe, in der Iris die vollständige Lösung anbieten kann, oder der Kontrollgruppe, in der Iris ablehnt. Vor dem Start antwortet Iris wie gewohnt. Das lässt sich nur beim Erstellen oder Importieren der Aufgabe festlegen, weil Studierende sie sonst schon selbst gestartet haben könnten.",
+                "teamExercise": "Nur Einzelaufgaben können Teil der Studie sein, weil Gruppen und Start pro Person gelten.",
+                "endHint": "Wenn die Studie vorbei ist, lade zuerst ihre Daten herunter: die Gruppen und die Iris-Chats dieser Aufgabe ab dem Start jeder Person, mit einer Nummer statt des Namens. Danach entfernt „Studie beenden“ die Gruppen, und die Aufgabe wird eine ganz normale Aufgabe.",
+                "export": "Studiendaten herunterladen",
+                "end": "Studie beenden",
+                "endConfirm": "Die Gruppen der Studie werden entfernt und lassen sich nicht wiederherstellen. Studierende können die Aufgabe danach selbst starten und bekommen das normale Iris. Die Iris-Chats bleiben erhalten.",
+                "exportFailed": "Die Studiendaten konnten nicht heruntergeladen werden.",
+                "endFailed": "Die Studie konnte nicht beendet werden."
             },
             "solutionStudyStart": {
                 "loading": "Studierende werden geladen …",

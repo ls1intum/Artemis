@@ -65,7 +65,7 @@ import de.tum.cit.aet.artemis.exercise.service.FeedbackRequestService;
 import de.tum.cit.aet.artemis.exercise.service.ParticipationAuthorizationService;
 import de.tum.cit.aet.artemis.exercise.service.ParticipationService;
 import de.tum.cit.aet.artemis.fileupload.domain.FileUploadExercise;
-import de.tum.cit.aet.artemis.iris.api.IrisSettingsApi;
+import de.tum.cit.aet.artemis.iris.api.IrisSolutionStudyApi;
 import de.tum.cit.aet.artemis.modeling.domain.ModelingExercise;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
 import de.tum.cit.aet.artemis.programming.exception.VersionControlException;
@@ -118,16 +118,16 @@ public class ParticipationResource {
 
     private final FeedbackRequestService feedbackRequestService;
 
-    private final Optional<IrisSettingsApi> irisSettingsApi;
+    private final Optional<IrisSolutionStudyApi> irisSolutionStudyApi;
 
     public ParticipationResource(ParticipationService participationService, ExerciseRepository exerciseRepository, ProgrammingExerciseRepository programmingExerciseRepository,
             AuthorizationCheckService authCheckService, UserRepository userRepository, StudentParticipationRepository studentParticipationRepository,
             FeatureToggleService featureToggleService, ProgrammingExerciseStudentParticipationRepository programmingExerciseStudentParticipationRepository,
             SubmissionRepository submissionRepository, ExerciseDateService exerciseDateService, ParticipationAuthorizationService participationAuthorizationService,
             Optional<ExamSubmissionApi> examSubmissionApi, ModuleFeatureService moduleFeatureService, FeedbackRequestService feedbackRequestService,
-            CourseAthenaConfigRepository courseAthenaConfigRepository, Optional<IrisSettingsApi> irisSettingsApi) {
+            CourseAthenaConfigRepository courseAthenaConfigRepository, Optional<IrisSolutionStudyApi> irisSolutionStudyApi) {
         this.courseAthenaConfigRepository = courseAthenaConfigRepository;
-        this.irisSettingsApi = irisSettingsApi;
+        this.irisSolutionStudyApi = irisSolutionStudyApi;
         this.participationService = participationService;
         this.exerciseRepository = exerciseRepository;
         this.programmingExerciseRepository = programmingExerciseRepository;
@@ -188,7 +188,10 @@ public class ParticipationResource {
         if (!authCheckService.isOnlyStudentInCourse(exercise.getCourseViaExerciseGroupOrCourseMemberElseThrow(), student)) {
             throw new BadRequestAlertException("The user is not a student of this course.", ENTITY_NAME, "notAStudent");
         }
-        return startParticipationFor(exercise, student);
+        var started = startParticipationFor(exercise, student);
+        // The start marks the beginning of the study for the student: only from now on Iris answers them as their group
+        irisSolutionStudyApi.ifPresent(api -> api.assignGroup(exerciseId, student.getId(), student.getLogin()));
+        return started;
     }
 
     /**
@@ -216,7 +219,7 @@ public class ParticipationResource {
     }
 
     private boolean isSolutionStudyExercise(Exercise exercise) {
-        return irisSettingsApi.map(api -> api.isSolutionStudyExercise(exercise.getCourseViaExerciseGroupOrCourseMemberElseThrow().getId(), exercise.getId())).orElse(false);
+        return irisSolutionStudyApi.map(api -> api.isStudyExercise(exercise.getId())).orElse(false);
     }
 
     private ResponseEntity<StudentParticipationDTO> startParticipationFor(Exercise exercise, User user) throws URISyntaxException {
