@@ -266,6 +266,22 @@ describe('ExerciseDetailsStudentActionsComponent', () => {
         expect(startExerciseButton().componentInstance.buttonLoading()).toBe(false);
     });
 
+    it('hides practice even after the due date while a solution study is active', async () => {
+        fixture.componentRef.setInput('courseId', 1);
+        fixture.componentRef.setInput('exercise', {
+            id: 43,
+            type: ExerciseType.PROGRAMMING,
+            solutionStudyStatus: 'ACTIVE',
+            dueDate: dayjs().subtract(5, 'minutes'),
+            allowOfflineIde: true,
+            studentParticipations: [],
+        } satisfies Partial<ProgrammingExercise>);
+        fixture.detectChanges();
+        await fixture.whenStable();
+        expect(comp.isStartPracticeAvailable()).toBe(false);
+        expect(fixture.debugElement.query(By.css('jhi-start-practice-mode-button'))).toBeNull();
+    });
+
     it('should reflect the correct participation state for practice mode', async () => {
         const exerciseData = {
             id: 43,

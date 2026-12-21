@@ -8,6 +8,8 @@ import java.time.Instant;
 import java.time.ZoneOffset;
 import java.time.ZonedDateTime;
 import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
 import java.util.stream.Collectors;
@@ -28,7 +30,9 @@ import de.tum.cit.aet.artemis.iris.domain.message.IrisContextSwitchMarker;
 import de.tum.cit.aet.artemis.iris.domain.message.IrisJsonMessageContent;
 import de.tum.cit.aet.artemis.iris.domain.message.IrisMessage;
 import de.tum.cit.aet.artemis.iris.domain.message.IrisMessageSender;
+import de.tum.cit.aet.artemis.iris.domain.message.IrisSolutionOffer;
 import de.tum.cit.aet.artemis.iris.domain.message.IrisSolutionOutcome;
+import de.tum.cit.aet.artemis.iris.domain.message.IrisSolutionRequestStatus;
 import de.tum.cit.aet.artemis.iris.domain.message.IrisSolutionResponseVia;
 import de.tum.cit.aet.artemis.iris.domain.message.IrisTextMessageContent;
 import de.tum.cit.aet.artemis.iris.domain.session.IrisChatMode;
@@ -39,18 +43,15 @@ import de.tum.cit.aet.artemis.iris.dto.IrisMessageContentTypeDTO;
 import de.tum.cit.aet.artemis.iris.dto.IrisSolutionOfferDTO;
 import de.tum.cit.aet.artemis.iris.dto.IrisSolutionOfferResponseDTO;
 import de.tum.cit.aet.artemis.iris.dto.IrisSolutionRequestDTO;
-import de.tum.cit.aet.artemis.iris.dto.export.IrisMessageExportDTO;
 import de.tum.cit.aet.artemis.iris.dto.export.IrisSolutionStudyChatExportDTO;
+import de.tum.cit.aet.artemis.iris.dto.export.IrisSolutionStudyChatExportDTO.StudyMessageDTO;
 import de.tum.cit.aet.artemis.iris.repository.IrisChatSessionRepository;
 import de.tum.cit.aet.artemis.iris.repository.IrisSessionRepository;
 import de.tum.cit.aet.artemis.iris.repository.IrisSolutionStudyParticipantRepository;
 import de.tum.cit.aet.artemis.iris.service.websocket.IrisChatWebsocketService;
 import de.tum.cit.aet.artemis.programming.domain.SolutionStudyStatus;
 
-/**
- * The Iris solution study of an exercise: which exercises take part, the group of each student a tutor started, and the export and removal of its data when
- * the instructor ends it. A student without a group gets the usual Iris, also in a study exercise.
- */
+/** Manages the assignment and export of participants in a single programming exercise. */
 @Lazy
 @Service
 @Conditional(IrisEnabled.class)
@@ -79,14 +80,7 @@ public class IrisSolutionStudyService {
         return participantRepository.findStudentsAwaitingStart(courseId, exerciseId);
     }
 
-    /**
-     * Assigns a student a tutor started the study exercise for to a group, once: a later start keeps the group. The group follows from a hash of the
-     * student's login and the start time, so the groups need not be equally large.
-     *
-     * @param exerciseId the study exercise
-     * @param userId     the student
-     * @param login      the student's login
-     */
+    /** Reuse the group on retry. The hash of login and start time does not guarantee equally sized groups. */
     public void assignGroup(long exerciseId, long userId, String login, Instant assignedAt) {
         if (participantRepository.existsByExerciseIdAndUserId(exerciseId, userId)) {
             return;
@@ -103,12 +97,7 @@ public class IrisSolutionStudyService {
         }
     }
 
-    /**
-     * The group of a chat's student, which decides whether the chat has the solution workflow and whether it offers solutions.
-     *
-     * @param session the chat
-     * @return the group when the chat is about a study exercise a tutor started for its student, otherwise null and Iris tutors as usual
-     */
+    /** Before the tutor starts the exercise, Iris tutors as usual. */
     public @Nullable IrisSolutionGroup groupOf(IrisChatSession session) {
         boolean exerciseChat = session.getMode() == IrisChatMode.PROGRAMMING_EXERCISE_CHAT;
         return exerciseChat ? groupOf(session.getEntityId(), session.getUserId()) : null;
@@ -118,19 +107,10 @@ public class IrisSolutionStudyService {
         return participantRepository.findGroup(exerciseId, userId).orElse(null);
     }
 
-    /**
-     * Exports the study of an exercise for the evaluation: the groups and the Iris chats of the exercise since each student's start. Students appear under a
-     * number in the order they were started, the same in both files.
-     *
-     * @param exerciseId the study exercise
-     * @param courseId   the course containing the study exercise
-     * @param until      inclusive end of the chat export
-     * @return a ZIP file with {@code groups.csv}, {@code chats.json} and {@code classifications.csv}
-     */
+    /** Build the entire archive before removing group assignments. The time window applies to chats and decisions only. */
     public byte[] export(long courseId, long exerciseId, Instant until) {
         var participants = participantRepository.findAllByExerciseIdOrderByIdAsc(exerciseId);
         var groups = new StringBuilder("participant,group,assigned_at\n");
-        var classifications = new StringBuilder("participant,session_id,answer_id,status\n");
         var chats = new ArrayList<IrisSolutionStudyChatExportDTO>();
         var studySessions = new ArrayList<IrisChatSession>();
         var now = ZonedDateTime.now(ZoneOffset.UTC);
@@ -143,41 +123,79 @@ public class IrisSolutionStudyService {
                 if (session.getMode() == IrisChatMode.PROGRAMMING_EXERCISE_CHAT && session.getEntityId() == exerciseId) {
                     studySessions.add(session);
                 }
-                var messages = new ArrayList<IrisMessageExportDTO>();
-                for (var message : studyMessages(session, exerciseId, participant.getAssignedAt(), until)) {
-                    var text = message.getContent().stream().filter(IrisTextMessageContent.class::isInstance).map(content -> content.getContentAsString()).filter(Objects::nonNull)
-                            .collect(Collectors.joining("\n"));
-                    if (!text.isBlank()) {
-                        messages.add(new IrisMessageExportDTO(message.getId(), message.getSentAt(), message.getSender().name(), text, message.getHelpful()));
-                    }
-                    if (message.getSender() == IrisMessageSender.LLM) {
-                        var check = IrisMessageContentTypeDTO.readFirst(message, IrisSolutionRequestDTO.TYPE, IrisSolutionRequestDTO.class)
-                                .filter(marker -> marker.chatMode() == IrisChatMode.PROGRAMMING_EXERCISE_CHAT && marker.entityId() == exerciseId);
-                        if (check.isPresent()) {
-                            classifications.append(number).append(',').append(session.getId()).append(',').append(message.getId()).append(',').append(check.get().status())
-                                    .append('\n');
-                        }
-                    }
-                }
+                var messages = exportMessages(studyMessages(session, exerciseId, participant.getAssignedAt(), until), exerciseId, until);
                 if (!messages.isEmpty()) {
                     chats.add(new IrisSolutionStudyChatExportDTO(number, participant.getGroup(), session.getId(), messages));
                 }
             }
         }
-        var archive = zip(groups.toString(), classifications.toString(), jsonMapper.writerWithDefaultPrettyPrinter().writeValueAsString(chats));
+        var archive = zip(groups.toString(), jsonMapper.writerWithDefaultPrettyPrinter().writeValueAsString(chats));
+        for (var session : studySessions) {
+            IrisSolutionOffer.latestIn(session.getMessages()).filter(entry -> entry.offer().response() == null)
+                    .ifPresent(entry -> closeOffer(session, entry.message().getId(), IrisSolutionResponseVia.STUDY_END));
+        }
         participantRepository.updateStatus(exerciseId, SolutionStudyStatus.EXPORTED);
-        studySessions.forEach(this::closeOpenOffer);
         return archive;
     }
 
-    private void closeOpenOffer(IrisChatSession session) {
-        IrisSolutionOfferDTO.latestIn(session.getMessages()).filter(message -> IrisSolutionOfferDTO.in(message).orElseThrow().response() == null).ifPresent(message -> {
-            var response = new IrisSolutionOfferResponseDTO(IrisSolutionResponseVia.STUDY_END, IrisSolutionOutcome.CLOSED, ZonedDateTime.now(), null, null);
-            var closed = sessions.claimSolutionOffer(session.getId(), message.getId(), response);
-            if (closed != null) {
-                websocket.sendMessage(session, closed, null, null);
+    /** The browser confirms receipt automatically. Keep the assignments recoverable if the transfer fails. */
+    public void end(long exerciseId) {
+        participantRepository.endStudy(exerciseId);
+    }
+
+    /** A delayed close must never close a newer offer. The repository checks the message ID under the session lock. */
+    public void closeOffer(IrisChatSession session, long messageId, IrisSolutionResponseVia via) {
+        var response = new IrisSolutionOfferResponseDTO(via, IrisSolutionOutcome.CLOSED, ZonedDateTime.now(), null, null);
+        var closed = sessions.claimSolutionOffer(session.getId(), messageId, response);
+        if (closed != null) {
+            websocket.sendMessage(session, closed, null, null);
+        }
+    }
+
+    private static List<StudyMessageDTO> exportMessages(List<IrisMessage> messages, long exerciseId, Instant until) {
+        var ids = messages.stream().map(IrisMessage::getId).collect(Collectors.toSet());
+        var classifications = new HashMap<Long, IrisSolutionRequestStatus>();
+        var deliveries = new HashSet<Long>();
+        var offers = new HashMap<Long, IrisSolutionOfferDTO>();
+        for (var message : messages) {
+            if (message.getSender() != IrisMessageSender.LLM) {
+                continue;
             }
-        });
+            IrisMessageContentTypeDTO.find(message, IrisSolutionRequestDTO.TYPE).map(content -> content.readAs(IrisSolutionRequestDTO.class))
+                    .filter(marker -> marker.chatMode() == IrisChatMode.PROGRAMMING_EXERCISE_CHAT && marker.entityId() == exerciseId)
+                    .ifPresent(marker -> classifications.put(marker.userMessageId(), marker.status()));
+            var offer = IrisSolutionOffer.read(message).filter(candidate -> candidate.isFor(IrisChatMode.PROGRAMMING_EXERCISE_CHAT, exerciseId)).orElse(null);
+            if (offer == null) {
+                continue;
+            }
+            var response = offer.response();
+            if (response != null) {
+                if (response.answeredAt().toInstant().isAfter(until) || response.replyMessageId() != null && !ids.contains(response.replyMessageId())) {
+                    offer = offer.withResponse(null);
+                }
+                else if (response.answerMessageId() != null && !ids.contains(response.answerMessageId())) {
+                    // The click or typed reply was in the window, but the model answered later.
+                    offer = offer.withResponse(new IrisSolutionOfferResponseDTO(response.via(), response.via() == IrisSolutionResponseVia.TEXT ? null : response.outcome(),
+                            response.answeredAt(), response.replyMessageId(), null));
+                }
+                else if (response.outcome() == IrisSolutionOutcome.SHOW_SOLUTION && response.answerMessageId() != null) {
+                    deliveries.add(response.answerMessageId());
+                }
+            }
+            offers.put(message.getId(), offer);
+        }
+        var result = new ArrayList<StudyMessageDTO>();
+        for (var message : messages) {
+            var text = message.getContent().stream().filter(IrisTextMessageContent.class::isInstance).map(content -> content.getContentAsString()).filter(Objects::nonNull)
+                    .collect(Collectors.joining("\n"));
+            var offer = offers.get(message.getId());
+            if (!text.isBlank() || offer != null) {
+                result.add(new StudyMessageDTO(message.getId(), message.getSentAt(), message.getSender(), text, message.getHelpful(),
+                        classifications.getOrDefault(message.getId(), IrisSolutionRequestStatus.NOT_CHECKED), deliveries.contains(message.getId()),
+                        offer == null ? List.of() : offer.choices(), offer == null ? null : offer.response(), offer == null ? null : offer.reflectedSolutionMessageId()));
+            }
+        }
+        return result;
     }
 
     private static List<IrisMessage> studyMessages(IrisChatSession session, long exerciseId, Instant start, Instant until) {
@@ -212,21 +230,11 @@ public class IrisSolutionStudyService {
         return ((IrisJsonMessageContent) message.getContent().getFirst()).readAs(IrisContextSwitchMarker.class);
     }
 
-    /**
-     * Ends the study of an exercise and removes its data; the exercise is an ordinary exercise afterwards.
-     *
-     * @param exerciseId the study exercise
-     */
-    public void end(long exerciseId) {
-        participantRepository.endStudy(exerciseId);
-    }
-
-    private static byte[] zip(String groups, String classifications, String chats) {
+    private static byte[] zip(String groups, String chats) {
         var bytes = new ByteArrayOutputStream();
         try (var zip = new ZipOutputStream(bytes)) {
             addEntry(zip, "groups.csv", groups);
             addEntry(zip, "chats.json", chats);
-            addEntry(zip, "classifications.csv", classifications);
         }
         catch (IOException e) {
             throw new UncheckedIOException(e);

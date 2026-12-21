@@ -88,7 +88,7 @@ class PyrisPipelineServiceTest {
 
         boolean accepted = service.executeChatPipeline("default", "moderate", session, Optional.empty(), null, null,
                 (executionDto, ignoredUser, ignoredPyrisUser) -> new PyrisChatPipelineExecutionDTO(null, List.of(), executionDto.settings(), null, ignoredPyrisUser, null, null,
-                        null, null, null, null, null, null, null, null, null, false, null, null));
+                        null, null, null, null, null, null, null, null));
 
         verify(irisChatWebsocketService).sendStatusUpdate(eq(session), eq("run-1"), eq(PyrisRunState.RUNNING), isNull());
         assertThat(accepted).isEqualTo(!connectorFails);
@@ -210,8 +210,7 @@ class PyrisPipelineServiceTest {
         var capturedSettings = new AtomicReference<PyrisPipelineExecutionSettingsDTO>();
         service.executeChatPipeline("default", "moderate", session, Optional.empty(), null, null, (executionDto, ignoredUser, ignoredPyrisUser) -> {
             capturedSettings.set(executionDto.settings());
-            return new PyrisChatPipelineExecutionDTO(null, List.of(), executionDto.settings(), null, ignoredPyrisUser, null, null, null, null, null, null, null, null, null, null,
-                    null, false, null, null);
+            return new PyrisChatPipelineExecutionDTO(null, List.of(), executionDto.settings(), null, ignoredPyrisUser, null, null, null, null, null, null, null, null, null, null);
         });
 
         return capturedSettings.get();

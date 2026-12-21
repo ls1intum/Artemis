@@ -7,13 +7,11 @@
                 "label": "Part of the solution study",
                 "help": "In this exercise, Iris is part of the solution study: students cannot start the exercise themselves; a tutor starts it for each student on the participations page and thereby assigns them to the offer group, in which Iris can offer the complete solution, or to the control group, in which it refuses. Before the start, Iris answers as usual. It can only be set when the exercise is created or imported, since students could otherwise already have started it.",
                 "teamExercise": "Only individual exercises can be part of the study, since the groups and the start are per student.",
-                "endHint": "Export only after everyone has finished. Exporting stops further tutor starts and returns Iris to normal tutoring. The ZIP includes groups and chats about this exercise from each student’s start through the selected time.",
+                "endHint": "End the study only after everyone has finished. The ZIP includes the groups and chats about this exercise from each student’s start through the selected time, including classifications and decisions.",
                 "until": "Include chat messages through (local time)",
-                "export": "Finish data collection and download",
-                "end": "End study",
-                "endConfirm": "Have you saved the ZIP and verified its contents? The groups of the study are removed and cannot be restored. Students can then start the exercise themselves and get the usual Iris. The Iris chats stay.",
-                "exportFailed": "The study data could not be downloaded.",
-                "endFailed": "The study could not be ended."
+                "end": "Export data and end study",
+                "endConfirm": "Warning! This ends the study for everyone and permanently deletes group assignments. The ZIP includes chat data only through {{ until }} (local time). You cannot export again. Save the ZIP immediately. Iris chats remain available and the exercise returns to normal.",
+                "exportFailed": "The study could not be confirmed as complete. Keep the ZIP if you received it. Reload the page and try again if the study is still active."
             },
             "solutionStudyStart": {
                 "loading": "Loading students …",

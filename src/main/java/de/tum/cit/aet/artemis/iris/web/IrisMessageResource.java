@@ -48,6 +48,7 @@ import de.tum.cit.aet.artemis.iris.domain.message.IrisMessageOrigin;
 import de.tum.cit.aet.artemis.iris.domain.message.IrisMessageSender;
 import de.tum.cit.aet.artemis.iris.domain.message.IrisProactiveOutcome;
 import de.tum.cit.aet.artemis.iris.domain.message.IrisSolutionChoice;
+import de.tum.cit.aet.artemis.iris.domain.message.IrisSolutionOffer;
 import de.tum.cit.aet.artemis.iris.domain.message.IrisSolutionOutcome;
 import de.tum.cit.aet.artemis.iris.domain.message.IrisSolutionResponseVia;
 import de.tum.cit.aet.artemis.iris.domain.session.IrisChatSession;
@@ -199,11 +200,7 @@ public class IrisMessageResource {
         var session = irisSessionRepository.findByIdElseThrow(sessionId);
         irisSessionService.checkHasAccessToIrisSession(session, userRepository.getUser());
         if (session instanceof IrisChatSession chat) {
-            var response = new IrisSolutionOfferResponseDTO(IrisSolutionResponseVia.SESSION_SWITCH, IrisSolutionOutcome.CLOSED, ZonedDateTime.now(), null, null);
-            var closedOffer = irisSessionRepository.claimSolutionOffer(sessionId, messageId, response);
-            if (closedOffer != null) {
-                irisSessionService.sendOverWebsocket(closedOffer, chat);
-            }
+            irisSolutionStudyService.closeOffer(chat, messageId, IrisSolutionResponseVia.SESSION_SWITCH);
         }
         return ResponseEntity.noContent().build();
     }
@@ -243,8 +240,8 @@ public class IrisMessageResource {
             }
         }
         catch (RuntimeException exception) {
-            var claimed = IrisSolutionOfferDTO.in(message).orElseThrow().response();
-            var reopened = irisSessionRepository.updateSolutionOfferResponse(sessionId, messageId, claimed, claimed.afterFailedRun());
+            var claimed = IrisSolutionOffer.read(message).orElseThrow().response();
+            var reopened = irisSessionRepository.releaseSolutionOffer(sessionId, messageId, claimed);
             if (reopened != null) {
                 irisSessionService.sendOverWebsocket(reopened, chat);
             }

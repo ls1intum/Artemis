@@ -2,6 +2,7 @@ package de.tum.cit.aet.artemis.iris.service.session;
 
 import static de.tum.cit.aet.artemis.iris.domain.session.IrisChatMode.PROGRAMMING_EXERCISE_CHAT;
 
+import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -19,6 +20,7 @@ import de.tum.cit.aet.artemis.account.service.UserAiPreferenceService;
 import de.tum.cit.aet.artemis.assessment.domain.AssessmentType;
 import de.tum.cit.aet.artemis.assessment.domain.Result;
 import de.tum.cit.aet.artemis.iris.config.IrisEnabled;
+import de.tum.cit.aet.artemis.iris.domain.session.IrisChatSession;
 import de.tum.cit.aet.artemis.iris.domain.solutionstudy.IrisSolutionGroup;
 import de.tum.cit.aet.artemis.iris.exception.IrisRateLimitExceededException;
 import de.tum.cit.aet.artemis.iris.repository.IrisChatSessionRepository;
@@ -28,14 +30,8 @@ import de.tum.cit.aet.artemis.iris.service.settings.IrisSettingsService;
 import de.tum.cit.aet.artemis.iris.service.solutionstudy.IrisSolutionStudyService;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExerciseStudentParticipation;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingSubmission;
-import de.tum.cit.aet.artemis.programming.domain.SolutionStudyStatus;
 
-/**
- * Starts the reflection after a delivered solution: when a new automatic result arrives while a reflection is pending, Iris checks whether the
- * push applied the solution and, if so, acknowledges it and offers the summary. Only the offer group of the study has delivered solutions.
- * <p>
- * Independent of the legacy build triggers, and it never fails the result handling: a rate limit or an error skips the check.
- */
+/** Check for a matching push independently of the legacy build triggers. Failure must not interrupt result handling. */
 @Lazy
 @Service
 @Conditional(IrisEnabled.class)
@@ -66,11 +62,6 @@ public class IrisSolutionReflectionService {
         this.irisSolutionStudyService = irisSolutionStudyService;
     }
 
-    /**
-     * Checks a new result for an applied solution, see the class description.
-     *
-     * @param resultEvent the new result
-     */
     @EventListener
     public void handleNewResultEvent(NewResultEvent resultEvent) {
         try {
@@ -94,7 +85,7 @@ public class IrisSolutionReflectionService {
             return;
         }
         var exercise = participation.getProgrammingExercise();
-        if (exercise == null || exercise.getSolutionStudyStatus() != SolutionStudyStatus.ACTIVE) {
+        if (exercise == null || exercise.getSolutionStudyStatus() == null) {
             return;
         }
         var user = participation.getStudent().orElse(null);
@@ -105,16 +96,16 @@ public class IrisSolutionReflectionService {
         if (!settings.enabled() || irisSolutionStudyService.groupOf(exercise.getId(), user.getId()) != IrisSolutionGroup.OFFER) {
             return;
         }
-        // The session that is about this exercise now; a delivered solution in a session that moved on is not followed up.
-        var session = irisChatSessionRepository.findLatestByEntityIdAndChatModeAndUserIdWithMessages(exercise.getId(), PROGRAMMING_EXERCISE_CHAT, user.getId(), Pageable.ofSize(1))
-                .stream().findFirst();
-        if (session.isEmpty() || IrisSolutionWorkflow.pendingSolution(session.get()).isEmpty()) {
+        // A newer chat without a solution must not hide a pending reflection in another chat of this exercise.
+        var session = irisChatSessionRepository.findLatestByEntityIdAndChatModeAndUserIdWithMessages(exercise.getId(), PROGRAMMING_EXERCISE_CHAT, user.getId(), Pageable.unpaged())
+                .stream().filter(chat -> IrisSolutionWorkflow.pendingSolutionId(chat).isPresent()).max(Comparator.comparing(IrisChatSession::getCreationDate)).orElse(null);
+        if (session == null) {
             return;
         }
-        rateLimitService.checkRateLimitElseThrow(session.get(), user);
-        CompletableFuture.runAsync(() -> chatPipelineExecutionService.execute(session.get(), Optional.of(IrisSolutionWorkflow.SOLUTION_APPLIED_EVENT), Optional.of(settings),
+        rateLimitService.checkRateLimitElseThrow(session, user);
+        CompletableFuture.runAsync(() -> chatPipelineExecutionService.execute(session, Optional.of(IrisSolutionWorkflow.SOLUTION_APPLIED_EVENT), Optional.of(settings),
                 Optional.of(submission), Map.of(), List.of())).exceptionally(e -> {
-                    log.error("Error while checking for an applied solution in session {}", session.get().getId(), e);
+                    log.error("Error while checking for an applied solution in session {}", session.getId(), e);
                     return null;
                 });
     }

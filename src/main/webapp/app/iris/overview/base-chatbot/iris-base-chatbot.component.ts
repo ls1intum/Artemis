@@ -359,7 +359,7 @@ export class IrisBaseChatbotComponent implements AfterViewInit {
             !this.offerIsOpen(),
     );
     /**
-     * While an offer waits for the student's choice, its buttons are the next step; the suggestions of a solution appear once the summary is declined.
+     * Hide follow-up suggestions while the student chooses how to respond to an offer.
      * Offers exist only in the offer group of a study exercise; the control group and every other chat have none.
      */
     private readonly offerIsOpen = computed(() => !!this.latestOffer() && !solutionResponse(this.latestOffer()));

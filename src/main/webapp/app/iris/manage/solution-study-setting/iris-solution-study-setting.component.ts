@@ -1,10 +1,11 @@
-import { ChangeDetectionStrategy, Component, computed, effect, inject, input, numberAttribute, signal, untracked } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, input, linkedSignal, numberAttribute, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { TranslateService } from '@ngx-translate/core';
 import { TumAetUiButtonDirective } from '@tumaet/ui-angular/button';
 import { TumAetUiCheckboxComponent } from '@tumaet/ui-angular/checkbox';
 import { TumAetUiConfirmDialogComponent, TumAetUiConfirmationService } from '@tumaet/ui-angular/confirm-dialog';
 import { TumAetUiInputDirective } from '@tumaet/ui-angular/input';
+import { concatMap } from 'rxjs';
 import { MODULE_FEATURE_IRIS } from 'app/app.constants';
 import { AccountService } from 'app/core/auth/account.service';
 import { ExerciseMode } from 'app/exercise/shared/entities/exercise/exercise.model';
@@ -15,11 +16,7 @@ import { downloadFile } from 'app/foundation/util/download.util';
 import { IrisSolutionStudyService } from 'app/iris/manage/solution-study/iris-solution-study.service';
 import { HelpIconComponent } from 'app/shared-ui/components/help-icon/help-icon.component';
 
-/**
- * Lets an instructor add a course exercise to the Iris solution study while creating or importing it, and end the study of a saved one. A saved exercise
- * cannot be added: students could already have started it without the questionnaire. The exercise form calls {@link addIfChecked} with the id of the
- * exercise it saved.
- */
+/** Existing exercises cannot join a study because students may already have started them. */
 @Component({
     selector: 'jhi-iris-solution-study-setting',
     template: `
@@ -53,18 +50,11 @@ import { HelpIconComponent } from 'app/shared-ui/components/help-icon/help-icon.
                         <button
                             type="button"
                             tumAetUiButton
-                            severity="secondary"
-                            data-testid="iris-solution-study-export"
-                            [disabled]="!until()"
-                            (click)="export()"
-                            jhiTranslate="artemisApp.iris.solutionStudySetting.export"
-                        ></button>
-                        <button
-                            type="button"
-                            tumAetUiButton
                             severity="danger"
+                            data-button-intent="destructive"
+                            data-button-intent-reason="Export permanently deletes the study group assignments."
                             data-testid="iris-solution-study-end"
-                            [disabled]="!until() || exportedUntil() !== until()"
+                            [disabled]="!until() || exporting()"
                             (click)="confirmEnd()"
                             jhiTranslate="artemisApp.iris.solutionStudySetting.end"
                         ></button>
@@ -91,7 +81,6 @@ export class IrisSolutionStudySettingComponent {
     readonly inStudy = input(false);
     /** The course the exercise is saved in; the programming exercise form takes it from the route, which holds it as text on an import. */
     readonly courseId = input<number | undefined, number | string | undefined>(undefined, { transform: numberAttribute });
-    /** The mode chosen in the form: the groups and the start are per student, so a team exercise cannot be part of the study. */
     readonly exerciseMode = input<ExerciseMode>();
 
     protected readonly teamExercise = computed(() => this.exerciseMode() === ExerciseMode.TEAM);
@@ -100,47 +89,39 @@ export class IrisSolutionStudySettingComponent {
         const courseId = this.courseId();
         return !!courseId && this.profileService.isModuleFeatureActive(MODULE_FEATURE_IRIS) && this.accountService.isAtLeastInstructorInCourseWithId(courseId);
     });
-    protected readonly included = signal(false);
-    /** Ending the study removes its data, so it is only possible once the instructor downloaded the export. */
+    protected readonly included = linkedSignal(() => !this.teamExercise() && this.inStudy());
     protected readonly until = signal('');
-    protected readonly exportedUntil = signal('');
-
-    constructor() {
-        // A box checked before the mode was switched to team would otherwise stay checked, though it is not saved.
-        effect(() => {
-            if (this.teamExercise()) {
-                untracked(() => this.included.set(false));
-            }
-        });
-        effect(() => this.included.set(this.inStudy()));
-    }
+    protected readonly exporting = signal(false);
 
     readonly startStudy = computed(() => this.visible() && !this.exerciseId() && !this.teamExercise() && this.included());
 
-    protected export(): void {
+    protected confirmEnd(): void {
         const exerciseId = this.exerciseId()!;
         const until = this.until();
-        this.irisSolutionStudyService.export(exerciseId, new Date(until).toISOString()).subscribe({
-            next: (zip) => {
-                downloadFile(zip, `iris-solution-study-${exerciseId}.zip`);
-                this.exportedUntil.set(until);
-            },
-            error: () => this.alertService.error('artemisApp.iris.solutionStudySetting.exportFailed'),
-        });
-    }
-
-    protected confirmEnd(): void {
         this.confirmation.confirm({
             header: this.translate.instant('artemisApp.iris.solutionStudySetting.end'),
-            message: this.translate.instant('artemisApp.iris.solutionStudySetting.endConfirm'),
+            message: this.translate.instant('artemisApp.iris.solutionStudySetting.endConfirm', { until: until.replace('T', ' ') }),
             acceptLabel: this.translate.instant('artemisApp.iris.solutionStudySetting.end'),
             rejectLabel: this.translate.instant('entity.action.cancel'),
             acceptSeverity: 'danger',
-            accept: () =>
-                this.irisSolutionStudyService.end(this.exerciseId()!).subscribe({
-                    next: () => this.included.set(false),
-                    error: () => this.alertService.error('artemisApp.iris.solutionStudySetting.endFailed'),
-                }),
+            accept: () => {
+                this.exporting.set(true);
+                this.irisSolutionStudyService
+                    .export(exerciseId, new Date(until).toISOString())
+                    .pipe(
+                        concatMap((zip) => {
+                            downloadFile(zip, `iris-solution-study-${exerciseId}.zip`);
+                            return this.irisSolutionStudyService.end(exerciseId);
+                        }),
+                    )
+                    .subscribe({
+                        next: () => this.included.set(false),
+                        error: () => {
+                            this.exporting.set(false);
+                            this.alertService.error('artemisApp.iris.solutionStudySetting.exportFailed');
+                        },
+                    });
+            },
         });
     }
 }

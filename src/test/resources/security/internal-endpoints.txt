@@ -15,3 +15,4 @@ iris.web.internal.PyrisInternalStatusUpdateResource#setStatusOfGlobalSearchAnswe
 iris.web.internal.PyrisInternalStatusUpdateResource#setStatusOfIngestionJob(String,PyrisLectureIngestionStatusUpdateDTO,HttpServletRequest) [POST {api/iris/internal/}{webhooks/ingestion/runs/{runId}/status}]
 iris.web.internal.PyrisInternalStatusUpdateResource#setStruggleInterventionJobStatus(String,PyrisStruggleInterventionStatusUpdateDTO,HttpServletRequest) [POST {api/iris/internal/}{pipelines/struggle-intervention/runs/{runId}/status}]
 iris.web.internal.PyrisInternalStatusUpdateResource#setTutorSuggestionJobStatus(String,TutorSuggestionStatusUpdateDTO,HttpServletRequest) [POST {api/iris/internal/}{pipelines/tutor-suggestion/runs/{runId}/status}]
+iris.web.internal.PyrisInternalStatusUpdateResource#showSolution(String,HttpServletRequest) [POST {api/iris/internal/}{pipelines/chat/runs/{runId}/show-solution}]

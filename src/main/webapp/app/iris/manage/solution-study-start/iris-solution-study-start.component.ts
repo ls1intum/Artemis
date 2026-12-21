@@ -6,7 +6,7 @@ import { faPlay } from '@fortawesome/free-solid-svg-icons/faPlay';
 import { TumAetUiButtonDirective } from '@tumaet/ui-angular/button';
 import { TumAetUiInputDirective } from '@tumaet/ui-angular/input';
 import { TumAetUiPopoverComponent, TumAetUiPopoverTriggerDirective } from '@tumaet/ui-angular/popover';
-import { CourseExerciseService, StudyStudent } from 'app/exercise/course-exercises/course-exercise.service';
+import { IrisSolutionStudyService, StudyStudent } from 'app/iris/manage/solution-study/iris-solution-study.service';
 import { ProgrammingExercise } from 'app/programming/shared/entities/programming-exercise.model';
 import { Exercise, ExerciseType } from 'app/exercise/shared/entities/exercise/exercise.model';
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
@@ -14,10 +14,7 @@ import { TranslateDirective } from 'app/foundation/language/translate.directive'
 import { AlertService } from 'app/foundation/service/alert.service';
 import { finalize } from 'rxjs';
 
-/**
- * Lets a tutor start an exercise of the Iris solution study for the students of the course who have not started it yet, since students answer a
- * questionnaire first and cannot start it alone. Renders nothing for an exercise that is not part of the study.
- */
+/** Tutors start each student individually after the external questionnaire. */
 @Component({
     selector: 'jhi-iris-solution-study-start',
     template: `
@@ -85,7 +82,7 @@ import { finalize } from 'rxjs';
 })
 export class IrisSolutionStudyStartComponent {
     private readonly destroyRef = inject(DestroyRef);
-    private readonly courseExerciseService = inject(CourseExerciseService);
+    private readonly studyService = inject(IrisSolutionStudyService);
     private readonly alertService = inject(AlertService);
 
     readonly exercise = input.required<Exercise>();
@@ -108,15 +105,15 @@ export class IrisSolutionStudyStartComponent {
     protected load(): void {
         this.students.set(undefined);
         this.filter.set('');
-        this.courseExerciseService
-            .getStudentsWithoutParticipation(this.exercise().id!)
+        this.studyService
+            .studentsAwaitingStart(this.exercise().id!)
             .pipe(takeUntilDestroyed(this.destroyRef))
             .subscribe((students) => this.students.set(students));
     }
 
     protected start(student: StudyStudent): void {
         this.isStarting.set(true);
-        this.courseExerciseService
+        this.studyService
             .startExerciseForStudent(this.exercise().id!, student.id)
             .pipe(
                 takeUntilDestroyed(this.destroyRef),

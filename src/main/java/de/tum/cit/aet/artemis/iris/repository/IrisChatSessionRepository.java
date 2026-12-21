@@ -116,8 +116,12 @@ public interface IrisChatSessionRepository extends ArtemisJpaRepository<IrisChat
 
     // Load the complete history of matching sessions. A switch outside the export window can identify the context inside it.
     @Query("""
-            SELECT s FROM IrisChatSession s JOIN FETCH s.messages message LEFT JOIN FETCH message.content
-            WHERE s.courseId = :courseId AND s.userId = :userId
+            SELECT s
+            FROM IrisChatSession s
+                JOIN FETCH s.messages message
+                LEFT JOIN FETCH message.content
+            WHERE s.courseId = :courseId
+                AND s.userId = :userId
                 AND EXISTS (SELECT m.id FROM IrisMessage m WHERE m.session = s AND m.sentAt BETWEEN :start AND :endTime)
             ORDER BY s.id
             """)

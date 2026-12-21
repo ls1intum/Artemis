@@ -159,7 +159,11 @@ export abstract class StudentExerciseActionsDirective {
      * Practicing an exercise is not possible in the exam, otherwise see exercise.utils -> isStartPracticeAvailable
      */
     isStartPracticeAvailable(): boolean {
-        return !this.examMode() && isStartPracticeAvailable(this.exercise(), this._practiceParticipation(), this._gradedParticipation());
+        return (
+            !this.examMode() &&
+            !this.programmingExercise()?.solutionStudyStatus &&
+            isStartPracticeAvailable(this.exercise(), this._practiceParticipation(), this._gradedParticipation())
+        );
     }
 
     startExercise() {

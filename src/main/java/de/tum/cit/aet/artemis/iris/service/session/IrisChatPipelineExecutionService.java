@@ -33,7 +33,6 @@ import de.tum.cit.aet.artemis.exercise.repository.StudentParticipationRepository
 import de.tum.cit.aet.artemis.iris.config.IrisEnabled;
 import de.tum.cit.aet.artemis.iris.domain.message.IrisMessage;
 import de.tum.cit.aet.artemis.iris.domain.message.IrisSolutionChoice;
-import de.tum.cit.aet.artemis.iris.domain.message.IrisSolutionResponseVia;
 import de.tum.cit.aet.artemis.iris.domain.session.IrisChatMode;
 import de.tum.cit.aet.artemis.iris.domain.session.IrisChatSession;
 import de.tum.cit.aet.artemis.iris.domain.session.IrisSession;
@@ -42,13 +41,13 @@ import de.tum.cit.aet.artemis.iris.domain.solutionstudy.IrisSolutionGroup;
 import de.tum.cit.aet.artemis.iris.dto.IrisCombinedViewContextDTO;
 import de.tum.cit.aet.artemis.iris.dto.IrisMessageContextDTO;
 import de.tum.cit.aet.artemis.iris.dto.IrisSlidesContextDTO;
-import de.tum.cit.aet.artemis.iris.dto.IrisSolutionOfferDTO;
 import de.tum.cit.aet.artemis.iris.dto.IrisVideoContextDTO;
 import de.tum.cit.aet.artemis.iris.repository.IrisSessionRepository;
 import de.tum.cit.aet.artemis.iris.service.pyris.PyrisDTOService;
 import de.tum.cit.aet.artemis.iris.service.pyris.PyrisPipelineService;
 import de.tum.cit.aet.artemis.iris.service.pyris.dto.PyrisPipelineExecutionDTO;
 import de.tum.cit.aet.artemis.iris.service.pyris.dto.chat.PyrisChatPipelineExecutionDTO;
+import de.tum.cit.aet.artemis.iris.service.pyris.dto.chat.PyrisChatPipelineExecutionDTO.SolutionTurnDTO;
 import de.tum.cit.aet.artemis.iris.service.pyris.dto.data.PyrisCourseDTO;
 import de.tum.cit.aet.artemis.iris.service.pyris.dto.data.PyrisLectureDTO;
 import de.tum.cit.aet.artemis.iris.service.pyris.dto.data.PyrisLectureUnitDTO;
@@ -57,7 +56,6 @@ import de.tum.cit.aet.artemis.iris.service.pyris.dto.data.PyrisSubmissionDTO;
 import de.tum.cit.aet.artemis.iris.service.pyris.dto.data.PyrisTextExerciseDTO;
 import de.tum.cit.aet.artemis.iris.service.pyris.dto.data.PyrisUserDTO;
 import de.tum.cit.aet.artemis.iris.service.pyris.job.ChatJob;
-import de.tum.cit.aet.artemis.iris.service.session.IrisSolutionWorkflow.SolutionTurn;
 import de.tum.cit.aet.artemis.iris.service.settings.IrisSettingsService;
 import de.tum.cit.aet.artemis.iris.service.solutionstudy.IrisSolutionStudyService;
 import de.tum.cit.aet.artemis.lecture.api.LectureRepositoryApi;
@@ -65,7 +63,6 @@ import de.tum.cit.aet.artemis.lecture.config.LectureApiNotPresentException;
 import de.tum.cit.aet.artemis.lecture.domain.AttachmentVideoUnit;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingSubmission;
-import de.tum.cit.aet.artemis.programming.domain.SolutionStudyStatus;
 import de.tum.cit.aet.artemis.programming.repository.ProgrammingExerciseRepository;
 import de.tum.cit.aet.artemis.programming.repository.ProgrammingExerciseStudentParticipationRepository;
 import de.tum.cit.aet.artemis.programming.repository.ProgrammingSubmissionRepository;
@@ -192,7 +189,7 @@ public class IrisChatPipelineExecutionService {
             if (exercise.isExamExercise()) {
                 throw new ConflictException("Iris is not supported for exam exercises", "Iris", "irisExamExercise");
             }
-            if (exercise instanceof ProgrammingExercise programming && programming.getSolutionStudyStatus() == SolutionStudyStatus.ACTIVE) {
+            if (exercise instanceof ProgrammingExercise programming && programming.getSolutionStudyStatus() != null) {
                 group = irisSolutionStudyService.groupOf(chatSession);
             }
         }
@@ -216,10 +213,10 @@ public class IrisChatPipelineExecutionService {
         finally {
             if (!accepted && solutionTurn.reservedOfferId() != null) {
                 var response = solutionTurn.answeredOffer().response();
-                irisSessionRepository.updateSolutionOfferResponse(chatSession.getId(), solutionTurn.reservedOfferId(), response, response.afterFailedRun());
+                irisSessionRepository.releaseSolutionOffer(chatSession.getId(), solutionTurn.reservedOfferId(), response);
             }
         }
-        if (!accepted && solutionTurn.choice() != null) {
+        if (!accepted && solutionTurn.solutionChoice() != null) {
             throw new ConflictException("Iris could not answer the solution offer", "Iris", "irisSolutionRunFailed");
         }
     }
@@ -232,9 +229,9 @@ public class IrisChatPipelineExecutionService {
      */
     private PyrisChatPipelineExecutionDTO buildChatDTO(IrisChatMode chatMode, IrisChatSession session, PyrisPipelineExecutionDTO executionDto, String customInstructions,
             Course course, User user, PyrisUserDTO pyrisUser, Optional<ProgrammingSubmission> latestSubmission, Map<String, String> uncommittedFiles,
-            List<IrisMessageContextDTO> context, List<IrisMessage> history, SolutionTurn solutionTurn) {
+            List<IrisMessageContextDTO> context, List<IrisMessage> history, SolutionTurnDTO solutionTurn) {
         var messages = pyrisDTOService.toPyrisMessageDTOList(history);
-        boolean includeSolutionReference = solutionTurn.choice() == IrisSolutionChoice.SHOW_SOLUTION;
+        boolean includeSolutionReference = solutionTurn.solutionChoice() == IrisSolutionChoice.SHOW_SOLUTION;
 
         // Base data shared across all chat modes (course chat is the baseline)
         long courseLoadStart = System.nanoTime();
@@ -313,19 +310,14 @@ public class IrisChatPipelineExecutionService {
         }
 
         return new PyrisChatPipelineExecutionDTO(chatMode, messages, executionDto.settings(), session.getTitle(), pyrisUser, customInstructions, courseDto, programmingExercise,
-                textExercise, lectureDto, lectureUnitId, progSubmission, textSubmission, safeContext.isEmpty() ? null : safeContext, solutionTurn.answeredOffer(),
-                solutionTurn.choice(), solutionTurn.explainsSolution(), solutionTurn.group(), solutionTurn.deliveredSolutionMessageId());
+                textExercise, lectureDto, lectureUnitId, progSubmission, textSubmission, safeContext.isEmpty() ? null : safeContext, solutionTurn);
     }
 
     /** Pyris confirmed a typed acceptance. Only the run that reserved this exercise's open solution offer may fetch the reference. */
     public Map<String, String> referenceForTypedAcceptance(ChatJob job) {
         if (job.userMessageId() == null || !(irisSessionRepository.findByIdWithMessagesAndContents(job.sessionId()) instanceof IrisChatSession chat)
                 || !Objects.equals(job.entityId(), chat.getEntityId()) || chat.getMode() != IrisChatMode.PROGRAMMING_EXERCISE_CHAT
-                || irisSolutionStudyService.groupOf(chat) != IrisSolutionGroup.OFFER
-                || IrisSolutionWorkflow.offerAwaitingAnswer(chat.getMessages(), job.userMessageId()).flatMap(IrisSolutionOfferDTO::in)
-                        .filter(offer -> offer.isFor(chat.getMode(), chat.getEntityId()) && offer.offers(IrisSolutionChoice.SHOW_SOLUTION)
-                                && offer.response().via() == IrisSolutionResponseVia.TEXT && offer.response().outcome() == null)
-                        .isEmpty()) {
+                || irisSolutionStudyService.groupOf(chat) != IrisSolutionGroup.OFFER || !IrisSolutionWorkflow.awaitingTypedAcceptance(chat, job.userMessageId())) {
             throw new AccessForbiddenException("No pending solution offer for this run");
         }
         var exercise = programmingExerciseRepository.findByIdWithTemplateAndSolutionParticipationElseThrow(chat.getEntityId());

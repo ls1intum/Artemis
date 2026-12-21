@@ -104,6 +104,11 @@ public interface IrisSessionWriteRepository {
     @Nullable
     IrisMessage updateSolutionOfferResponse(long sessionId, long messageId, IrisSolutionOfferResponseDTO expected, @Nullable IrisSolutionOfferResponseDTO response);
 
+    /** Reopen a click or allow the same text message to retry, only if no later result replaced the reservation. */
+    default @Nullable IrisMessage releaseSolutionOffer(long sessionId, long messageId, IrisSolutionOfferResponseDTO expected) {
+        return updateSolutionOfferResponse(sessionId, messageId, expected, expected.afterFailedRun());
+    }
+
     /**
      * Append a proactive struggle message, re-checking the session's exercise binding under the write lock
      * immediately before the append. The re-check is not redundant with whatever the caller validated: a run for

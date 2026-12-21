@@ -27,6 +27,7 @@ import de.tum.cit.aet.artemis.iris.domain.message.IrisJsonMessageContent;
 import de.tum.cit.aet.artemis.iris.domain.message.IrisMessage;
 import de.tum.cit.aet.artemis.iris.domain.message.IrisMessageContent;
 import de.tum.cit.aet.artemis.iris.domain.message.IrisMessageSender;
+import de.tum.cit.aet.artemis.iris.domain.message.IrisSolutionOffer;
 import de.tum.cit.aet.artemis.iris.domain.message.IrisSolutionOutcome;
 import de.tum.cit.aet.artemis.iris.domain.message.IrisTextMessageContent;
 import de.tum.cit.aet.artemis.iris.domain.session.IrisChatSession;
@@ -34,7 +35,7 @@ import de.tum.cit.aet.artemis.iris.domain.session.IrisSession;
 import de.tum.cit.aet.artemis.iris.dto.IrisMcqContentDTO;
 import de.tum.cit.aet.artemis.iris.dto.IrisMcqOptionDTO;
 import de.tum.cit.aet.artemis.iris.dto.IrisMcqQuestionDTO;
-import de.tum.cit.aet.artemis.iris.dto.IrisSolutionOfferDTO;
+import de.tum.cit.aet.artemis.iris.dto.IrisSolutionRequestDTO;
 import de.tum.cit.aet.artemis.iris.repository.IrisMessageRepository;
 import de.tum.cit.aet.artemis.iris.repository.IrisSessionRepository;
 import de.tum.cit.aet.artemis.iris.service.IrisCitationService;
@@ -293,7 +294,9 @@ public abstract class AbstractIrisChatSessionService<S extends IrisSession> impl
                 message.addContent(IrisJsonMessageContent.of(statusUpdate.solutionOffer()));
             }
             if (statusUpdate.solutionRequest() != null) {
-                message.addContent(IrisJsonMessageContent.of(statusUpdate.solutionRequest()));
+                var request = statusUpdate.solutionRequest();
+                message.addContent(
+                        IrisJsonMessageContent.of(new IrisSolutionRequestDTO(request.type(), request.chatMode(), request.entityId(), request.status(), job.userMessageId())));
             }
             var citationInfo = irisCitationService.map(service -> service.resolveCitationInfo(result)).orElse(List.of());
             // Only the steps no interim message of the run shows yet; a Pyris without per-message steps sends the whole run.
@@ -324,11 +327,11 @@ public abstract class AbstractIrisChatSessionService<S extends IrisSession> impl
         if (job.userMessageId() == null || !(session instanceof IrisChatSession)) {
             return;
         }
-        IrisSolutionWorkflow.offerAwaitingAnswer(messages, job.userMessageId()).ifPresent(message -> {
-            var offer = IrisSolutionOfferDTO.in(message).orElseThrow();
-            var response = offer.response();
-            var updated = answerId != null ? response.answeredBy(outcome, answerId) : response.afterFailedRun();
-            var changed = irisSessionRepository.updateSolutionOfferResponse(session.getId(), message.getId(), response, updated);
+        IrisSolutionOffer.awaitingAnswer(messages, job.userMessageId()).ifPresent(entry -> {
+            var response = entry.offer().response();
+            long messageId = entry.message().getId();
+            var changed = answerId == null ? irisSessionRepository.releaseSolutionOffer(session.getId(), messageId, response)
+                    : irisSessionRepository.updateSolutionOfferResponse(session.getId(), messageId, response, response.answeredBy(outcome, answerId));
             if (changed != null) {
                 irisChatWebsocketService.sendMessage(session, changed, null, null);
             }

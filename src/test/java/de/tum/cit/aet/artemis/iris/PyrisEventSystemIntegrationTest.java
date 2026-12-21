@@ -1,5 +1,6 @@
 package de.tum.cit.aet.artemis.iris;
 
+import static de.tum.cit.aet.artemis.iris.util.IrisMessageContentFactory.solutionOfferMessage;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
 import static org.mockito.ArgumentMatchers.any;
@@ -42,10 +43,9 @@ import de.tum.cit.aet.artemis.exercise.participation.util.ParticipationUtilServi
 import de.tum.cit.aet.artemis.exercise.team.TeamUtilService;
 import de.tum.cit.aet.artemis.exercise.test_repository.SubmissionTestRepository;
 import de.tum.cit.aet.artemis.exercise.util.ExerciseUtilService;
-import de.tum.cit.aet.artemis.iris.domain.message.IrisJsonMessageContent;
 import de.tum.cit.aet.artemis.iris.domain.message.IrisMessage;
 import de.tum.cit.aet.artemis.iris.domain.message.IrisMessageSender;
-import de.tum.cit.aet.artemis.iris.domain.message.IrisSolutionChoice;
+import de.tum.cit.aet.artemis.iris.domain.message.IrisSolutionOffer;
 import de.tum.cit.aet.artemis.iris.domain.message.IrisSolutionOutcome;
 import de.tum.cit.aet.artemis.iris.domain.message.IrisSolutionResponseVia;
 import de.tum.cit.aet.artemis.iris.domain.message.IrisTextMessageContent;
@@ -53,7 +53,6 @@ import de.tum.cit.aet.artemis.iris.domain.session.IrisChatMode;
 import de.tum.cit.aet.artemis.iris.domain.session.IrisChatSession;
 import de.tum.cit.aet.artemis.iris.domain.settings.IrisPipelineVariant;
 import de.tum.cit.aet.artemis.iris.domain.solutionstudy.IrisSolutionGroup;
-import de.tum.cit.aet.artemis.iris.dto.IrisSolutionOfferDTO;
 import de.tum.cit.aet.artemis.iris.dto.IrisSolutionOfferResponseDTO;
 import de.tum.cit.aet.artemis.iris.repository.IrisMessageRepository;
 import de.tum.cit.aet.artemis.iris.service.IrisMessageService;
@@ -282,26 +281,20 @@ class PyrisEventSystemIntegrationTest extends AbstractIrisIntegrationTest {
         putInSolutionStudyGroup(exercise, userUtilService.getUserByLogin(TEST_PREFIX + "student1"), IrisSolutionGroup.OFFER);
         IrisChatSession irisSession = irisChatSessionUtilService.createAndSaveProgrammingExerciseChatSessionForUser(exercise,
                 userUtilService.getUserByLogin(TEST_PREFIX + "student1"));
-        var offer = new IrisMessage();
-        offer.addContent(new IrisTextMessageContent("Choose how to continue"));
-        offer.addContent(IrisJsonMessageContent.of(new IrisSolutionOfferDTO(IrisSolutionOfferDTO.TYPE, IrisChatMode.PROGRAMMING_EXERCISE_CHAT, exercise.getId(),
-                List.of(IrisSolutionChoice.TRY_MYSELF, IrisSolutionChoice.SHOW_SOLUTION), null, null)));
-        var savedOffer = irisMessageService.saveMessage(offer, irisSession, IrisMessageSender.LLM);
+        var savedOffer = irisMessageService.saveMessage(solutionOfferMessage(exercise.getId()), irisSession, IrisMessageSender.LLM);
         var solution = new IrisMessage();
         solution.addContent(new IrisTextMessageContent("Here is the solution."));
         var savedSolution = irisMessageService.saveMessage(solution, irisSession, IrisMessageSender.LLM);
         if (solutionDelivered) {
-            var storedOffer = IrisSolutionOfferDTO.in(savedOffer).orElseThrow();
-            storedOffer
-                    .withResponse(
-                            new IrisSolutionOfferResponseDTO(IrisSolutionResponseVia.CLICK, IrisSolutionOutcome.SHOW_SOLUTION, savedOffer.getSentAt(), null, savedSolution.getId()))
-                    .replaceIn(savedOffer);
+            IrisSolutionOffer.locate(savedOffer).orElseThrow().respond(
+                    new IrisSolutionOfferResponseDTO(IrisSolutionResponseVia.CLICK, IrisSolutionOutcome.SHOW_SOLUTION, savedOffer.getSentAt(), null, savedSolution.getId()));
             irisMessageRepository.save(savedOffer);
+            irisChatSessionUtilService.createAndSaveProgrammingExerciseChatSessionForUser(exercise, userUtilService.getUserByLogin(TEST_PREFIX + "student1"));
         }
         createSubmissionWithScore(studentParticipation, 40);
         Result result = createSubmissionWithScore(studentParticipation, newScore);
         irisRequestMockProvider.mockSolutionAppliedEventRunResponse(dto -> {
-            assertThat(dto.deliveredSolutionMessageId()).isEqualTo(savedSolution.getId());
+            assertThat(dto.solution().deliveredSolutionMessageId()).isEqualTo(savedSolution.getId());
             pipelineDone.set(true);
         });
 

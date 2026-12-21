@@ -7,13 +7,11 @@
                 "label": "Teil der Lösungsstudie",
                 "help": "In dieser Aufgabe ist Iris Teil der Lösungsstudie: Studierende können die Aufgabe nicht selbst starten; Tutor:innen starten sie auf der Seite der Teilnahmen für jede Person einzeln. Beim Start wird die Person einer von zwei Gruppen zugeteilt: der Angebotsgruppe, in der Iris die vollständige Lösung anbieten kann, oder der Kontrollgruppe, in der Iris ablehnt. Vor dem Start antwortet Iris wie gewohnt. Das lässt sich nur beim Erstellen oder Importieren der Aufgabe festlegen, weil Studierende sie sonst schon selbst gestartet haben könnten.",
                 "teamExercise": "Nur Einzelaufgaben können Teil der Studie sein, weil Gruppen und Start pro Person gelten.",
-                "endHint": "Exportiere erst, wenn alle fertig sind. Der Export stoppt weitere Tutorstarts und stellt Iris auf den normalen Modus zurück. Die ZIP enthält die Gruppen und die Chats zur Aufgabe ab dem jeweiligen Start bis zum gewählten Zeitpunkt.",
+                "endHint": "Beende die Studie erst, wenn alle fertig sind. Die ZIP enthält die Gruppen und die Chats zur Aufgabe ab dem jeweiligen Start bis zum gewählten Zeitpunkt, einschließlich Klassifikationen und Entscheidungen.",
                 "until": "Chatverlauf bis einschließlich (Ortszeit)",
-                "export": "Durchführung abschließen und Daten herunterladen",
-                "end": "Studie beenden",
-                "endConfirm": "Hast du die ZIP-Datei gespeichert und ihren Inhalt geprüft? Die Gruppen der Studie werden entfernt und lassen sich nicht wiederherstellen. Studierende können die Aufgabe danach selbst starten und bekommen das normale Iris. Die Iris-Chats bleiben erhalten.",
-                "exportFailed": "Die Studiendaten konnten nicht heruntergeladen werden.",
-                "endFailed": "Die Studie konnte nicht beendet werden."
+                "end": "Daten exportieren und Studie beenden",
+                "endConfirm": "Achtung! Du beendest die Studie für alle und löschst die Gruppenzuordnungen unwiderruflich. Die ZIP enthält nur Chatdaten bis {{ until }} (Ortszeit). Ein zweiter Export ist nicht möglich. Speichere die ZIP sofort. Die Iris-Chats bleiben erhalten und die Aufgabe ist wieder regulär verfügbar.",
+                "exportFailed": "Der Abschluss konnte nicht bestätigt werden. Bewahre die ZIP auf, falls du sie erhalten hast. Lade die Seite neu und wiederhole den Vorgang, falls die Studie noch aktiv ist."
             },
             "solutionStudyStart": {
                 "loading": "Studierende werden geladen …",

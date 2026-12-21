@@ -3,39 +3,36 @@
                    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
                    xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
 
-    <changeSet id="20261221195718-01-iris-solution-study" author="vivienfinley">
-        <comment>
-            The Iris solution study: the exercises that are part of it and the group each started student is in. Its data is removed when the instructor ends
-            the study, and with the exercise or the user.
-        </comment>
+    <!-- Whether a programming exercise is part of the Iris solution study: NULL for every other exercise, ACTIVE while the study runs, and
+         EXPORTED once the instructor exported its data. Ending the study clears it. -->
+    <changeSet id="20261221195718-01-add-programming-exercise-solution-study-status" author="vivienxr">
         <addColumn tableName="programming_exercise_details">
-            <column name="solution_study_status" type="VARCHAR(16)"/>
+            <column name="solution_study_status" type="varchar(16)"/>
         </addColumn>
+    </changeSet>
+
+    <!-- The group of each student a tutor started a study exercise for, and when the tutor started it. Ending the study deletes the rows of its
+         exercise; deleting the exercise or the user deletes them as well. -->
+    <changeSet id="20261221195718-02-create-iris-solution-study-participant" author="vivienxr">
         <createTable tableName="iris_solution_study_participant">
-            <column name="id" type="BIGINT" autoIncrement="true">
-                <constraints primaryKey="true" nullable="false"/>
+            <column name="id" type="bigint" autoIncrement="true">
+                <constraints primaryKey="true" primaryKeyName="pk_iris_solution_study_participant" nullable="false"/>
             </column>
-            <column name="exercise_id" type="BIGINT">
-                <constraints nullable="false"/>
-            </column>
-            <column name="user_id" type="BIGINT">
-                <constraints nullable="false"/>
-            </column>
-            <column name="solution_group" type="VARCHAR(16)">
-                <constraints nullable="false"/>
-            </column>
-            <column name="assigned_at" type="DATETIME(3)">
-                <constraints nullable="false"/>
-            </column>
+            <column name="exercise_id" type="bigint"><constraints nullable="false"/></column>
+            <column name="user_id" type="bigint"><constraints nullable="false"/></column>
+            <column name="solution_group" type="varchar(16)"><constraints nullable="false"/></column>
+            <column name="assigned_at" type="datetime(3)"><constraints nullable="false"/></column>
         </createTable>
-        <addUniqueConstraint tableName="iris_solution_study_participant" columnNames="exercise_id, user_id" constraintName="ux_iris_solution_study_participant"/>
-        <addForeignKeyConstraint baseTableName="iris_solution_study_participant" baseColumnNames="exercise_id" referencedTableName="exercise"
-                                 referencedColumnNames="id" constraintName="fk_iris_solution_study_participant_exercise" onDelete="CASCADE"/>
-        <addForeignKeyConstraint baseTableName="iris_solution_study_participant" baseColumnNames="user_id" referencedTableName="jhi_user" referencedColumnNames="id"
-                                 constraintName="fk_iris_solution_study_participant_user" onDelete="CASCADE"/>
-        <rollback>
-            <dropTable tableName="iris_solution_study_participant"/>
-            <dropColumn tableName="programming_exercise_details" columnName="solution_study_status"/>
-        </rollback>
+        <addForeignKeyConstraint baseColumnNames="exercise_id" baseTableName="iris_solution_study_participant"
+                                 constraintName="fk_iris_solution_study_participant_exercise_id" referencedColumnNames="id" referencedTableName="exercise"
+                                 onDelete="CASCADE" onUpdate="RESTRICT"/>
+        <addForeignKeyConstraint baseColumnNames="user_id" baseTableName="iris_solution_study_participant"
+                                 constraintName="fk_iris_solution_study_participant_user_id" referencedColumnNames="id" referencedTableName="jhi_user"
+                                 onDelete="CASCADE" onUpdate="RESTRICT"/>
+        <addUniqueConstraint columnNames="exercise_id, user_id" constraintName="uq_iris_solution_study_participant_exercise_user"
+                             tableName="iris_solution_study_participant"/>
+        <createIndex indexName="idx_iris_solution_study_participant_user_id" tableName="iris_solution_study_participant">
+            <column name="user_id"/>
+        </createIndex>
     </changeSet>
 </databaseChangeLog>

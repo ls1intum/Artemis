@@ -2,9 +2,11 @@ import { HttpClient } from '@angular/common/http';
 import { Service, inject } from '@angular/core';
 import { Observable } from 'rxjs';
 
-/**
- * The Iris solution study of an exercise: export and removal of the group assignments.
- */
+export interface StudyStudent {
+    id: number;
+    name?: string;
+}
+
 @Service()
 export class IrisSolutionStudyService {
     private readonly http = inject(HttpClient);
@@ -13,20 +15,19 @@ export class IrisSolutionStudyService {
         return `api/iris/exercises/${exerciseId}/solution-study`;
     }
 
-    /**
-     * Downloads the groups and the Iris chats of the study as a ZIP file.
-     *
-     * @param exerciseId the id of the study exercise
-     */
+    startExerciseForStudent(exerciseId: number, studentId: number): Observable<void> {
+        return this.http.post<void>(`api/exercise/exercises/${exerciseId}/students/${studentId}/participations`, null);
+    }
+
+    /** Includes partially completed starts that a tutor can retry. */
+    studentsAwaitingStart(exerciseId: number): Observable<StudyStudent[]> {
+        return this.http.get<StudyStudent[]>(`api/exercise/exercises/${exerciseId}/students-without-participation`);
+    }
+
     export(exerciseId: number, until: string): Observable<Blob> {
         return this.http.post(`${this.studyUrl(exerciseId)}/export`, null, { params: { until }, responseType: 'blob' });
     }
 
-    /**
-     * Ends the study and removes its groups; the exercise is an ordinary exercise afterwards.
-     *
-     * @param exerciseId the id of the study exercise
-     */
     end(exerciseId: number): Observable<void> {
         return this.http.delete<void>(this.studyUrl(exerciseId));
     }

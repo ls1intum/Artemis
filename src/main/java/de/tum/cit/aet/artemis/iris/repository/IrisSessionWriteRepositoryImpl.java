@@ -15,6 +15,7 @@ import de.tum.cit.aet.artemis.iris.domain.message.IrisJsonMessageContent;
 import de.tum.cit.aet.artemis.iris.domain.message.IrisMessage;
 import de.tum.cit.aet.artemis.iris.domain.message.IrisMessageOrigin;
 import de.tum.cit.aet.artemis.iris.domain.message.IrisMessageSender;
+import de.tum.cit.aet.artemis.iris.domain.message.IrisSolutionOffer;
 import de.tum.cit.aet.artemis.iris.domain.message.IrisSolutionOutcome;
 import de.tum.cit.aet.artemis.iris.domain.message.IrisSolutionResponseVia;
 import de.tum.cit.aet.artemis.iris.domain.message.IrisTextMessageContent;
@@ -66,7 +67,7 @@ public class IrisSessionWriteRepositoryImpl implements IrisSessionWriteRepositor
             return null;
         }
         var session = sessions.findByIdWithMessagesAndContents(sessionId);
-        boolean alreadyOffered = session.getMessages().stream().map(IrisSolutionOfferDTO::in).flatMap(Optional::stream)
+        boolean alreadyOffered = session.getMessages().stream().map(IrisSolutionOffer::read).flatMap(Optional::stream)
                 .anyMatch(offer -> Objects.equals(offer.reflectedSolutionMessageId(), reflection.reflectedSolutionMessageId()));
         return alreadyOffered ? null : appendInCurrentTransaction(sessionId, message, IrisMessageSender.LLM);
     }
@@ -83,35 +84,20 @@ public class IrisSessionWriteRepositoryImpl implements IrisSessionWriteRepositor
         if (replyIndex < 0) {
             return null;
         }
-        var message = IrisSolutionOfferDTO.latestIn(messages.subList(0, replyIndex)).orElse(null);
-        if (message == null || !Objects.equals(message.getId(), offerMessageId)) {
-            return null;
-        }
-        return recordOfferResponse(message, context.chatMode(), context.entityId(), response);
-    }
-
-    private static @Nullable IrisMessage recordOfferResponse(@Nullable IrisMessage message, IrisChatMode mode, long entityId, IrisSolutionOfferResponseDTO response) {
-        if (message == null) {
-            return null;
-        }
-        return IrisSolutionOfferDTO.in(message).filter(offer -> offer.acceptsResponse(response.replyMessageId()) && offer.isFor(mode, entityId))
-                .filter(offer -> response.via() != IrisSolutionResponseVia.CLICK
-                        || offer.choices().stream().map(IrisSolutionOutcome::of).anyMatch(outcome -> outcome == response.outcome()))
-                .map(offer -> {
-                    offer.withResponse(response).replaceIn(message);
-                    return message;
-                }).orElse(null);
+        return IrisSolutionOffer.latestIn(messages.subList(0, replyIndex))
+                .filter(entry -> Objects.equals(entry.message().getId(), offerMessageId) && entry.offer().isFor(context.chatMode(), context.entityId()))
+                .filter(entry -> entry.acceptsResponse(response.replyMessageId()))
+                .filter(entry -> response.via() != IrisSolutionResponseVia.CLICK
+                        || entry.offer().choices().stream().map(IrisSolutionOutcome::of).anyMatch(outcome -> outcome == response.outcome()))
+                .map(entry -> entry.respond(response)).orElse(null);
     }
 
     @Override
     public @Nullable IrisMessage updateSolutionOfferResponse(long sessionId, long messageId, IrisSolutionOfferResponseDTO expected,
             @Nullable IrisSolutionOfferResponseDTO response) {
         irisSessionRepository.getObject().findByIdWithWriteLockElseThrow(sessionId);
-        return irisMessageRepository.findById(messageId).filter(message -> message.getSession().getId().equals(sessionId))
-                .flatMap(message -> IrisSolutionOfferDTO.in(message).filter(offer -> Objects.equals(offer.response(), expected)).map(offer -> {
-                    offer.withResponse(response).replaceIn(message);
-                    return message;
-                })).orElse(null);
+        return irisMessageRepository.findById(messageId).filter(message -> message.getSession().getId().equals(sessionId)).flatMap(IrisSolutionOffer::locate)
+                .filter(entry -> Objects.equals(entry.offer().response(), expected)).map(entry -> entry.respond(response)).orElse(null);
     }
 
     @Override

@@ -106,7 +106,7 @@
                 </jhi-feature-overlay>
             }
             <!-- Hidden instead of removed in the simple mode, so a change survives a switch of the mode until saving -->
-            @if (!isExamMode()) {
+            @if (!isExamMode() && !isExternalImport) {
                 <jhi-iris-solution-study-setting
                     [hidden]="isSimpleMode()"
                     [exerciseId]="importing() ? undefined : programmingExercise.id"

@@ -41,11 +41,11 @@ An instructor can select **Part of the solution study** in advanced mode when cr
 
 1. Students complete the external questionnaire. Until a tutor starts the exercise for a student, Iris tutors them as usual.
 2. On the participations page, choose **Start for study** and select the student by name. Artemis records the start and assigns a group using a hash of the login and start time. Group sizes may differ.
-3. When Iris detects a request for the complete solution, both groups receive an explanation of the learning benefit of trying independently. Iris declines in the control group. In the offer group, the student can ask for a hint or accept the solution by clicking or replying. They can discuss and adapt the solution in that chat until Iris invites them to summarize it after a successful build that applies the solution.
-4. Once everyone has finished, open the advanced exercise settings and enter the inclusive chat cutoff in local time. **Finish data collection and download** stops tutor starts and returns Iris to normal tutoring. Download again if necessary.
-5. Check the saved ZIP before choosing **End study**. This deletes the assignments and restores self-start. It leaves the original Iris chats intact.
+3. When Iris detects a request for the complete solution, both groups receive an explanation of the learning benefit of trying independently. Iris declines in the control group. In the offer group, the student can ask for a hint or accept the solution by clicking or replying. Acceptance authorizes only the next answer. Iris then resumes normal tutoring. A new request for the full solution requires a new offer and confirmation.
+4. After a successful build, Iris checks whether the push applies the solution. If it does, Iris invites the student to summarize it in their own words.
+5. Once everyone has finished, open the advanced exercise settings and enter the inclusive chat cutoff in local time. Choose **Export data and end study** and confirm. Save the ZIP immediately. Once the browser receives it and starts the download, Artemis automatically removes the group assignments and restores self-start. The original chats remain available. You cannot export again after the study ends.
 
-The ZIP links participants by number. `groups.csv` contains groups and start times. `chats.json` contains student and Iris messages in this exercise across sessions from each student's start through the cutoff. `classifications.csv` records request detection outcomes, including failures and missing configuration. Chat text can contain identifying information.
+The ZIP links participants by number. `groups.csv` contains groups and start times. `chats.json` contains messages about this exercise across sessions from each student's start through the cutoff. Each message includes the request classification status and a `containsSolution` flag. The flag identifies the answer sent after a confirmed solution request. Offers include the choices and any response recorded within the export window. Chat text can contain identifying information.
 
 ## Lecture ingestion operations
 

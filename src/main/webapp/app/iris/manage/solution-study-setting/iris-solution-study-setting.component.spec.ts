@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { TranslateService } from '@ngx-translate/core';
 import { TumAetUiConfirmationService } from '@tumaet/ui-angular/confirm-dialog';
-import { of } from 'rxjs';
+import { of, throwError } from 'rxjs';
 import { AccountService } from 'app/core/auth/account.service';
 import { ExerciseMode } from 'app/exercise/shared/entities/exercise/exercise.model';
 import { ProfileService } from 'app/core/layouts/profiles/shared/profile.service';
@@ -23,8 +23,8 @@ describe('IrisSolutionStudySettingComponent', () => {
     };
 
     function render(exerciseId: number | undefined, isInstructor = true) {
-        study.export.mockReturnValue(of(new Blob(['zip'])));
         study.end.mockReturnValue(of(undefined));
+        study.export.mockReturnValue(of(new Blob(['zip'])));
         TestBed.configureTestingModule({
             imports: [IrisSolutionStudySettingComponent, MockJhiTranslateDirective],
             providers: [
@@ -71,6 +71,10 @@ describe('IrisSolutionStudySettingComponent', () => {
         fixture.detectChanges();
         expect(element('iris-solution-study-setting').querySelector('input').disabled).toBe(true);
         expect(element('iris-solution-study-team-hint')).not.toBeNull();
+        expect(fixture.componentInstance['included']()).toBe(false);
+        fixture.componentRef.setInput('exerciseMode', ExerciseMode.INDIVIDUAL);
+        fixture.detectChanges();
+        expect(fixture.componentInstance.startStudy()).toBe(false);
     });
 
     it('reads the course id of an import route, which arrives as text', () => {
@@ -80,27 +84,37 @@ describe('IrisSolutionStudySettingComponent', () => {
         expect(fixture.componentInstance.courseId()).toBe(3);
     });
 
-    it('ends the study only after the export and after the instructor confirmed', () => {
+    it('automatically ends the study after receiving the ZIP with a single confirmation', () => {
         render(7);
         expect(element('iris-solution-study-end').disabled).toBe(true);
 
-        expect(element('iris-solution-study-export').disabled).toBe(true);
         const input = element('iris-solution-study-until');
         input.value = '2026-12-21T15:00:30';
         input.dispatchEvent(new Event('input'));
         fixture.detectChanges();
-        element('iris-solution-study-export').click();
-        expect(study.export).toHaveBeenCalledWith(7, new Date('2026-12-21T15:00:30').toISOString());
-        fixture.detectChanges();
-        expect(downloadFile).toHaveBeenCalledWith(expect.any(Blob), 'iris-solution-study-7.zip');
-        expect(element('iris-solution-study-end').disabled).toBe(false);
-
         const confirm = vi.spyOn(fixture.debugElement.injector.get(TumAetUiConfirmationService), 'confirm');
         element('iris-solution-study-end').click();
-        expect(study.end).not.toHaveBeenCalled();
+        expect(study.export).not.toHaveBeenCalled();
         confirm.mock.calls[0][0].accept();
         fixture.detectChanges();
+        expect(study.export).toHaveBeenCalledExactlyOnceWith(7, new Date('2026-12-21T15:00:30').toISOString());
+        expect(downloadFile).toHaveBeenCalledWith(expect.any(Blob), 'iris-solution-study-7.zip');
         expect(study.end).toHaveBeenCalledExactlyOnceWith(7);
+        expect(downloadFile).toHaveBeenCalledBefore(study.end);
         expect(element('iris-solution-study-end')).toBeNull();
+    });
+
+    it('keeps the assignments when receiving the archive fails', () => {
+        render(7);
+        study.export.mockReturnValue(throwError(() => new Error('transfer interrupted')));
+        fixture.componentInstance['until'].set('2026-12-21T15:00:30');
+        fixture.detectChanges();
+        const confirm = vi.spyOn(fixture.debugElement.injector.get(TumAetUiConfirmationService), 'confirm');
+        element('iris-solution-study-end').click();
+        confirm.mock.calls[0][0].accept();
+        fixture.detectChanges();
+        expect(study.end).not.toHaveBeenCalled();
+        expect(downloadFile).not.toHaveBeenCalled();
+        expect(element('iris-solution-study-end').disabled).toBe(false);
     });
 });

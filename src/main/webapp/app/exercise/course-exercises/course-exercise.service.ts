@@ -18,11 +18,6 @@ import { CourseExerciseDueDateDTO, exerciseFromCourseExerciseDueDateDTO } from '
 import { StudentParticipationDTO, fromStudentParticipationDTO } from 'app/exercise/shared/entities/participation/student-participation.dto';
 import { cloneWith } from 'app/foundation/util/deep-clone.util';
 
-export interface StudyStudent {
-    id: number;
-    name?: string;
-}
-
 @Service()
 export class CourseExerciseService {
     private http = inject(HttpClient);
@@ -86,23 +81,6 @@ export class CourseExerciseService {
             exercisesRes.body.forEach((exercise) => this.accountService.setAccessRightsForExercise(exercise));
         }
         return exercisesRes;
-    }
-
-    /**
-     * Starts an exercise of the Iris solution study for a student, which students cannot start themselves.
-     * @param exerciseId the exercise of the study
-     * @param studentId the student to start it for
-     */
-    startExerciseForStudent(exerciseId: number, studentId: number): Observable<void> {
-        return this.http.post<void>(`api/exercise/exercises/${exerciseId}/students/${studentId}/participations`, null);
-    }
-
-    /**
-     * The students of the course who have not started an exercise of the Iris solution study yet.
-     * @param exerciseId the exercise of the study
-     */
-    getStudentsWithoutParticipation(exerciseId: number): Observable<StudyStudent[]> {
-        return this.http.get<StudyStudent[]>(`api/exercise/exercises/${exerciseId}/students-without-participation`);
     }
 
     /**

@@ -4,7 +4,7 @@ import { TranslateService } from '@ngx-translate/core';
 import { MockTranslateService } from 'test/helpers/mocks/service/mock-translate.service';
 import { MockPipe, MockProvider } from 'ng-mocks';
 import { of } from 'rxjs';
-import { CourseExerciseService } from 'app/exercise/course-exercises/course-exercise.service';
+import { IrisSolutionStudyService } from 'app/iris/manage/solution-study/iris-solution-study.service';
 import { ExerciseType } from 'app/exercise/shared/entities/exercise/exercise.model';
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
 import { AlertService } from 'app/foundation/service/alert.service';
@@ -14,7 +14,7 @@ import { MockJhiTranslateDirective } from 'test/helpers/mocks/directive/mock-jhi
 describe('IrisSolutionStudyStartComponent', () => {
     let fixture: ComponentFixture<IrisSolutionStudyStartComponent>;
     const startExerciseForStudent = vi.fn().mockReturnValue(of(undefined));
-    const getStudentsWithoutParticipation = vi.fn().mockReturnValue(
+    const studentsAwaitingStart = vi.fn().mockReturnValue(
         of([
             { id: 1, name: 'Ada Lovelace' },
             { id: 2, name: 'Alan Turing' },
@@ -25,7 +25,7 @@ describe('IrisSolutionStudyStartComponent', () => {
         TestBed.configureTestingModule({
             imports: [IrisSolutionStudyStartComponent, MockPipe(ArtemisTranslatePipe), MockJhiTranslateDirective],
             providers: [
-                { provide: CourseExerciseService, useValue: { startExerciseForStudent, getStudentsWithoutParticipation } },
+                { provide: IrisSolutionStudyService, useValue: { startExerciseForStudent, studentsAwaitingStart } },
                 MockProvider(AlertService),
                 { provide: TranslateService, useClass: MockTranslateService },
             ],
@@ -39,12 +39,13 @@ describe('IrisSolutionStudyStartComponent', () => {
 
     beforeEach(() => {
         startExerciseForStudent.mockClear();
-        getStudentsWithoutParticipation.mockClear();
+        studentsAwaitingStart.mockClear();
     });
 
     it('renders nothing for an exercise outside the study', () => {
         render(false);
         expect(element('iris-solution-study-open')).toBeNull();
+        expect(studentsAwaitingStart).not.toHaveBeenCalled();
     });
 
     it('lists the students who have not started, filters them and starts one', async () => {
@@ -55,7 +56,7 @@ describe('IrisSolutionStudyStartComponent', () => {
         element('iris-solution-study-open')!.click();
         fixture.detectChanges();
         await fixture.whenStable();
-        expect(getStudentsWithoutParticipation).toHaveBeenCalledExactlyOnceWith(5);
+        expect(studentsAwaitingStart).toHaveBeenCalledExactlyOnceWith(5);
         expect(element('iris-solution-study-start-1')?.parentElement?.querySelector('span')?.textContent).toBe('Ada Lovelace');
 
         fixture.componentInstance['filter'].set('turing');

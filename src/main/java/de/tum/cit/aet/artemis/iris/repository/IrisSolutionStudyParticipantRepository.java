@@ -27,7 +27,7 @@ public interface IrisSolutionStudyParticipantRepository extends ArtemisJpaReposi
             SELECT participant.group
             FROM IrisSolutionStudyParticipant participant, ProgrammingExercise study
             WHERE participant.exerciseId = study.id
-                AND study.id = :exerciseId AND study.solutionStudyStatus = de.tum.cit.aet.artemis.programming.domain.SolutionStudyStatus.ACTIVE
+                AND study.id = :exerciseId AND study.solutionStudyStatus IS NOT NULL
                 AND participant.userId = :userId
             """)
     Optional<IrisSolutionGroup> findGroup(@Param("exerciseId") long exerciseId, @Param("userId") long userId);
@@ -63,11 +63,19 @@ public interface IrisSolutionStudyParticipantRepository extends ArtemisJpaReposi
 
     @Transactional // ok because of update
     @Modifying
-    @Query("UPDATE ProgrammingExercise e SET e.solutionStudyStatus = :status WHERE e.id = :exerciseId AND e.solutionStudyStatus IS NOT NULL")
+    @Query("""
+            UPDATE ProgrammingExercise e
+            SET e.solutionStudyStatus = :status
+            WHERE e.id = :exerciseId
+                AND e.solutionStudyStatus IS NOT NULL
+            """)
     int updateStatus(@Param("exerciseId") long exerciseId, @Param("status") SolutionStudyStatus status);
 
     @Modifying
-    @Query("DELETE FROM IrisSolutionStudyParticipant p WHERE p.exerciseId = :exerciseId")
+    @Query("""
+            DELETE FROM IrisSolutionStudyParticipant p
+            WHERE p.exerciseId = :exerciseId
+            """)
     void deleteAssignments(@Param("exerciseId") long exerciseId);
 
     @Transactional // ok because of delete
