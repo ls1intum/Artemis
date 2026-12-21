@@ -23,13 +23,13 @@ import org.springframework.security.test.context.support.WithMockUser;
 import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.atlas.domain.science.ScienceEvent;
 import de.tum.cit.aet.artemis.atlas.domain.science.ScienceEventType;
-import de.tum.cit.aet.artemis.atlas.repository.ScienceEventRepository;
+import de.tum.cit.aet.artemis.atlas.test_repository.ScienceEventTestRepository;
 import de.tum.cit.aet.artemis.communication.domain.Post;
 import de.tum.cit.aet.artemis.communication.domain.PostingType;
 import de.tum.cit.aet.artemis.communication.domain.SavedPost;
 import de.tum.cit.aet.artemis.communication.domain.SavedPostStatus;
-import de.tum.cit.aet.artemis.communication.repository.ReactionRepository;
 import de.tum.cit.aet.artemis.communication.test_repository.PostTestRepository;
+import de.tum.cit.aet.artemis.communication.test_repository.ReactionTestRepository;
 import de.tum.cit.aet.artemis.communication.test_repository.SavedPostTestRepository;
 import de.tum.cit.aet.artemis.communication.util.ConversationFactory;
 import de.tum.cit.aet.artemis.communication.util.ConversationUtilService;
@@ -54,7 +54,7 @@ class PersonalDataExportIntegrationTest extends AbstractSpringIntegrationIndepen
     private DataExportScienceEventService scienceExport;
 
     @Autowired
-    private ScienceEventRepository events;
+    private ScienceEventTestRepository events;
 
     @Autowired
     private ConversationUtilService conversations;
@@ -78,7 +78,7 @@ class PersonalDataExportIntegrationTest extends AbstractSpringIntegrationIndepen
     private PostTestRepository posts;
 
     @Autowired
-    private ReactionRepository reactions;
+    private ReactionTestRepository reactions;
 
     @TempDir
     private Path directory;

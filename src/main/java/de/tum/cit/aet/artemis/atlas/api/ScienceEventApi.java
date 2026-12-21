@@ -21,7 +21,12 @@ public class ScienceEventApi extends AbstractAtlasApi {
         this.scienceEventRepository = scienceEventRepository;
     }
 
-    /** Returns the requesting user's recorded events for their personal data export. */
+    /**
+     * Returns the requesting user's recorded events for their personal data export.
+     *
+     * @param login login of the user requesting the export
+     * @return one export row per event recorded for this login
+     */
     public List<ScienceEventExportDTO> findAllForExportByIdentity(String login) {
         return scienceEventRepository.findAllForExportByIdentity(login);
     }

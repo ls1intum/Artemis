@@ -96,7 +96,12 @@ public interface SavedPostRepository extends ArtemisJpaRepository<SavedPost, Lon
      */
     List<SavedPost> findSavedPostsByUserId(Long userId);
 
-    /** Reads the user's bookmarks without fetching the owner. */
+    /**
+     * Reads the user's bookmarks without fetching the owner.
+     *
+     * @param userId user requesting the export
+     * @return the bookmarked post identifiers, types, statuses and completion dates
+     */
     List<SavedPostExportDTO> findAllForExportByUserId(long userId);
 
     /***

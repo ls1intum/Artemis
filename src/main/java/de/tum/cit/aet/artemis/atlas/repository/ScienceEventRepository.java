@@ -53,7 +53,12 @@ public interface ScienceEventRepository extends ArtemisJpaRepository<ScienceEven
             """)
     void renameIdentity(@Param("oldIdentity") String oldIdentity, @Param("newIdentity") String newIdentity);
 
-    /** Keep one row per recorded event, including events with identical exported fields. */
+    /**
+     * Keep one row per recorded event, including events with identical exported fields.
+     *
+     * @param identity login used to record the events
+     * @return event data for the personal export
+     */
     List<ScienceEventExportDTO> findAllForExportByIdentity(String identity);
 
     @Transactional // ok because of modifying query

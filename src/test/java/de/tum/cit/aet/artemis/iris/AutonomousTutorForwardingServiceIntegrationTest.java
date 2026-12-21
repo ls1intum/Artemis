@@ -19,9 +19,10 @@ import de.tum.cit.aet.artemis.communication.domain.AnswerPost;
 import de.tum.cit.aet.artemis.communication.domain.CreatedConversationMessage;
 import de.tum.cit.aet.artemis.communication.domain.Post;
 import de.tum.cit.aet.artemis.communication.domain.conversation.Channel;
+import de.tum.cit.aet.artemis.communication.repository.AnswerPostRepository;
 import de.tum.cit.aet.artemis.communication.repository.ConversationMessageRepository;
 import de.tum.cit.aet.artemis.communication.service.ConversationMessagingService;
-import de.tum.cit.aet.artemis.communication.test_repository.AnswerPostTestRepository;
+import de.tum.cit.aet.artemis.communication.test_repository.PostTestRepository;
 import de.tum.cit.aet.artemis.communication.util.ConversationUtilService;
 import de.tum.cit.aet.artemis.core.domain.AiSelectionDecision;
 import de.tum.cit.aet.artemis.core.service.feature.Feature;
@@ -48,7 +49,10 @@ class AutonomousTutorForwardingServiceIntegrationTest extends AbstractIrisIntegr
     private ConversationMessageRepository conversationMessageRepository;
 
     @Autowired
-    private AnswerPostTestRepository answerPostRepository;
+    private AnswerPostRepository answerPostRepository;
+
+    @Autowired
+    private PostTestRepository postRepository;
 
     @Autowired
     private IrisBotUserService irisBotUserService;
@@ -81,7 +85,7 @@ class AutonomousTutorForwardingServiceIntegrationTest extends AbstractIrisIntegr
 
     @AfterEach
     void cleanUp() {
-        answerPostRepository.deleteAll(answerPostRepository.findAnswerPostsByAuthorId(botUser.getId()));
+        answerPostRepository.deleteAll(postRepository.findRepliesByAuthorId(botUser.getId()));
         featureToggleService.disableFeature(Feature.AutonomousTutor);
     }
 

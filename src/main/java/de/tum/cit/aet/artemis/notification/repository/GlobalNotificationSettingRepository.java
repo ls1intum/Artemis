@@ -24,7 +24,12 @@ import de.tum.cit.aet.artemis.notification.dto.GlobalNotificationPreferenceDTO;
 @Lazy
 public interface GlobalNotificationSettingRepository extends ArtemisJpaRepository<GlobalNotificationSetting, Long> {
 
-    /** Reads only explicitly configured preferences for the settings page and personal export. */
+    /**
+     * Reads only explicitly configured preferences for the settings page and personal export.
+     *
+     * @param userId user who owns the preferences
+     * @return the notification types and their stored states
+     */
     List<GlobalNotificationPreferenceDTO> findByUserId(long userId);
 
     @Query("""
