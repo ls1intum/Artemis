@@ -728,6 +728,24 @@ public interface StudentExamRepository extends ArtemisJpaRepository<StudentExam,
     List<StudentExam> findStudentExamsForPracticeExamsByUserIdAndExamId(@Param("userId") Long userId, @Param("examId") Long examId);
 
     /**
+     * Reads the same submitted practice attempts as bulk bonus grading, including legacy attempts with no test-run flag.
+     * Practice exam access separately looks for unfinished attempts to resume.
+     *
+     * @param userId the student whose bonus is calculated
+     * @param examId the practice exam supplying the bonus
+     * @return the student's submitted attempts, excluding instructor test runs
+     */
+    @Query("""
+            SELECT se
+            FROM StudentExam se
+            WHERE se.user.id = :userId
+                AND se.exam.id = :examId
+                AND se.submitted = TRUE
+                AND se.testRun IS NOT TRUE
+            """)
+    List<StudentExam> findSubmittedAttemptsForBonus(@Param("userId") long userId, @Param("examId") long examId);
+
+    /**
      * Counts the number of attempts for which the user has reserved an Athena feedback request (see
      * {@link #reserveAthenaFeedbackRequestIfBelowCap}). Because one feedback request fans out to every text/modeling
      * submission in the attempt, each attempt counts as one request regardless of how many exercises the exam contains.

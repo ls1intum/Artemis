@@ -171,6 +171,35 @@ class ExamRegistrationIntegrationTest extends AbstractSpringIntegrationLocalCILo
         assertThat(studentExamRepository.findByExamId(practice.getId())).hasSize(2);
     }
 
+    @ParameterizedTest
+    @ValueSource(booleans = { false, true })
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void individualAndBulkPracticeBonusIncludeTheSameLegacyAttempts(boolean supervised) {
+        var practice = supervised ? practiceExamWithSupervisedSession1 : practiceExam1;
+        var previous = studentExamRepository.findByExamIdAndUserId(practice.getId(), student1.getId()).orElseThrow();
+        previous.setSubmitted(true);
+        var latest = new StudentExam();
+        latest.setExam(practice);
+        latest.setUser(student1);
+        latest.setSubmitted(true);
+        var testRun = ExamFactory.generateExamTestRun(practice);
+        testRun.setUser(student1);
+        testRun.setSubmitted(true);
+        var unfinished = ExamFactory.generateStudentExamForPracticeExam(practice);
+        unfinished.setUser(student1);
+        unfinished.setSubmitted(false);
+        var other = ExamFactory.generateStudentExamForPracticeExam(practice);
+        other.setUser(userUtilService.getUserByLogin(TEST_PREFIX + "student2"));
+        other.setSubmitted(true);
+        studentExamRepository.saveAll(List.of(previous, latest, testRun, unfinished, other));
+
+        var bulk = studentExamRepository.findAllWithoutTestRunsWithExercisesByExamId(practice.getId()).stream()
+                .filter(attempt -> student1.equals(attempt.getUser()) && Boolean.TRUE.equals(attempt.isSubmitted())).toList();
+        var individual = studentExamRepository.findSubmittedAttemptsForBonus(student1.getId(), practice.getId());
+        assertThat(bulk).containsExactlyInAnyOrder(previous, latest);
+        assertThat(individual).containsExactlyInAnyOrderElementsOf(bulk);
+    }
+
     @Test
     @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
     void concurrentIndividualGenerationReturnsTheSameAttemptAndExercises() throws Exception {
