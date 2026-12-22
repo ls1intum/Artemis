@@ -861,6 +861,7 @@ export class ProgrammingExerciseUpdateComponent implements OnDestroy, OnInit {
                 // Set exerciseGroup to undefined if an exam exercise is imported
                 this.programmingExercise.exerciseGroup = undefined;
                 this.showCourseInSections();
+                this.ensureExerciseCategoriesReference();
             });
             this.isExamMode.set(false);
             this.importOptions.setTestCaseVisibilityToAfterDueDate = false;

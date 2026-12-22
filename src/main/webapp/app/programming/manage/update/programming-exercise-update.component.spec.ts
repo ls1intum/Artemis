@@ -2162,6 +2162,22 @@ describe('ProgrammingExerciseUpdateComponent', () => {
             expect(comp.importOptions.setTestCaseVisibilityToAfterDueDate).toBe(false);
         });
 
+        it('should sync exerciseCategories when the course arrives after the form', () => {
+            const programmingExercise = getProgrammingExerciseForImport();
+            programmingExercise.categories = [new ExerciseCategory('practice', '#237941')];
+            route.data = of({ programmingExercise });
+            const courseResponse = new Subject<HttpResponse<Course>>();
+            vi.spyOn(courseService, 'findForManagement').mockReturnValue(courseResponse);
+            vi.spyOn(programmingExerciseFeatureService, 'getProgrammingLanguageFeature').mockReturnValue(getProgrammingLanguageFeature(ProgrammingLanguage.JAVA));
+
+            comp.ngOnInit();
+            courseResponse.next(new HttpResponse({ body: course }));
+
+            expect(comp.programmingExercise.course).toEqual(course);
+            expect(comp.exerciseCategories).toHaveLength(1);
+            expect(comp.exerciseCategories).toBe(comp.programmingExercise.categories);
+        });
+
         // Ensures that exerciseCategories remain empty in exam-mode imports.
         it('should NOT sync exerciseCategories from programmingExercise when importing into an exam', () => {
             // GIVEN

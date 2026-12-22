@@ -282,6 +282,33 @@ describe('QuizExerciseUpdateComponent schedule section', () => {
         });
     });
 
+    describe('mark of the schedule', () => {
+        const isEmpty = () => comp.formSections().find((section) => section.title.endsWith('.schedule'))!.empty;
+
+        it('is only there while a date is set', async () => {
+            // The form suggests a release date.
+            await open(QuizMode.INDIVIDUAL);
+            expect(isEmpty()).toBe(false);
+            picker('pick-releaseDate-input').value.set(undefined);
+            await fixture.whenStable();
+            expect(isEmpty()).toBe(true);
+
+            picker('pick-dueDate-input').value.set(dayjs('2030-06-03T12:00:00'));
+            await fixture.whenStable();
+            expect(isEmpty()).toBe(false);
+        });
+
+        it('counts the start time of a synchronized quiz', async () => {
+            await open(QuizMode.SYNCHRONIZED, true);
+            picker('pick-releaseDate-input').value.set(undefined);
+            await fixture.whenStable();
+            expect(isEmpty()).toBe(true);
+            picker('quiz-batch-start-time-0').value.set(dayjs('2030-06-02T12:00:00'));
+            await fixture.whenStable();
+            expect(isEmpty()).toBe(false);
+        });
+    });
+
     describe('section and field to correct', () => {
         const invalidSections = () =>
             comp

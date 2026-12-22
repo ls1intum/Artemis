@@ -5,6 +5,7 @@ jhi-quiz-question-list-edit {
 .save-status {
     display: inline-flex;
     align-items: center;
+    gap: 0.25rem;
     box-sizing: border-box;
     height: var(--title-bar-content-height);
     padding: 0 0.7rem;

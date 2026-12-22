@@ -428,18 +428,10 @@
                 }
                 <div class="ms-auto flex shrink-0 items-center gap-2">
                     @if (quizExercise().course || quizExercise().exerciseGroup) {
-                        <button
-                            [attr.data-button-intent]="pendingChangesCache() ? 'destructive' : 'utility'"
-                            data-button-intent-reason="Cancel discards pending quiz edits; Back only navigates"
-                            type="button"
-                            id="quiz-cancel-back-button"
-                            tumAetUiButton
-                            size="small"
-                            variant="outlined"
-                            [severity]="pendingChangesCache() ? 'danger' : 'secondary'"
-                            (click)="previousState()"
-                            jhiTranslate="{{ pendingChangesCache() ? 'entity.action.cancel' : 'entity.action.back' }}"
-                        ></button>
+                        <button type="button" id="quiz-cancel-back-button" tumAetUiButton size="small" severity="secondary" (click)="previousState()">
+                            <fa-icon [fixedWidth]="true" [icon]="pendingChangesCache() ? faBan : faArrowLeft" class="sm" />
+                            <span class="page-bottom-bar-label" [jhiTranslate]="pendingChangesCache() ? 'entity.action.cancel' : 'entity.action.back'"></span>
+                        </button>
                     }
                     @if (!quizExercise().isEditable && quizExercise().quizEnded && quizExercise().isAtLeastInstructor) {
                         <button type="button" tumAetUiButton severity="warn" variant="outlined" size="small" [routerLink]="reEvaluateUrl">

@@ -1562,7 +1562,7 @@
             "route": "/course-management/{courseId}/programming-exercises/{exercise:Sorting Algorithms in Java}/edit",
             "viewport": {
                 "width": 1440,
-                "height": 4000
+                "height": 6000
             },
             "selector": "section[aria-labelledby=\"artemisApp.exercise.form.sections.schedule\"]",
             "until": "jhi-form-footer",

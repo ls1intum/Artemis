@@ -48,6 +48,7 @@ import { EditorModeSwitchComponent } from 'app/shared-ui/form/editor-mode-switch
 import { CdkScrollable } from '@angular/cdk/scrolling';
 import { QuizExerciseValidationDirective } from 'app/quiz/manage/util/quiz-exercise-validation.directive';
 import { faArrowLeft } from '@fortawesome/free-solid-svg-icons/faArrowLeft';
+import { faBan } from '@fortawesome/free-solid-svg-icons/faBan';
 import { faCircleNotch } from '@fortawesome/free-solid-svg-icons/faCircleNotch';
 import { faExclamationTriangle } from '@fortawesome/free-solid-svg-icons/faExclamationTriangle';
 import { faFloppyDisk } from '@fortawesome/free-solid-svg-icons/faFloppyDisk';
@@ -241,6 +242,11 @@ export class QuizExerciseUpdateComponent extends QuizExerciseValidationDirective
         };
     });
 
+    private hasDate(): boolean {
+        const { releaseDate, dueDate, quizBatches } = this.quizExercise();
+        return !!releaseDate || !!dueDate || !!quizBatches?.some((batch) => batch.startTime);
+    }
+
     /** The sections in the order of the page. Only what blocks saving makes one invalid. An exam sets the schedule for all its exercises. */
     readonly formSections = computed<FormSectionStatus[]>(
         () => {
@@ -250,7 +256,7 @@ export class QuizExerciseUpdateComponent extends QuizExerciseValidationDirective
                 { title: formSectionKey('questions'), valid: questions.every((reason) => reason.isRemark) },
             ];
             if (!this.isExamMode()) {
-                sections.push({ title: formSectionKey('schedule'), valid: schedule.every((reason) => reason.isRemark) });
+                sections.push({ title: formSectionKey('schedule'), valid: schedule.every((reason) => reason.isRemark), empty: !this.hasDate() });
             }
             sections.push({ title: formSectionKey('grading'), valid: true });
             return sections;
@@ -311,6 +317,7 @@ export class QuizExerciseUpdateComponent extends QuizExerciseValidationDirective
     faPlus = faPlus;
     faXmark = faXmark;
     faArrowLeft = faArrowLeft;
+    protected readonly faBan = faBan;
     faWrench = faWrench;
     faWandMagicSparkles = faWandMagicSparkles;
     faPaperPlane = faPaperPlane;
