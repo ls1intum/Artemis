@@ -1,4 +1,4 @@
-import { Component, computed, input, viewChild } from '@angular/core';
+import { Component, computed, input, linkedSignal, viewChild } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
 import { faQuestionCircle } from '@fortawesome/free-solid-svg-icons/faQuestionCircle';
@@ -54,6 +54,14 @@ export class ProgrammingExerciseParticipationComponent {
 
     private readonly onlineIdeSettings = viewChild(ProgrammingExerciseTheiaComponent);
     readonly areOnlineIdeImagesLoading = computed(() => !!this.onlineIdeSettings()?.loading());
+
+    /** Whether the online IDE was allowed at any time, so that its checkbox does not disappear when it is switched off. */
+    private readonly wasOnlineIdeAllowed = linkedSignal<boolean, boolean>({
+        source: () => !!this.programmingExercise().allowOnlineIde,
+        computation: (allowed, previous) => allowed || !!previous?.value,
+    });
+    /** A server that does not offer the online IDE still needs the checkbox for an exercise that allows it, because it can only be switched off there. */
+    protected readonly isOnlineIdeOffered = computed(() => this.onlineIdeAvailable() || this.wasOnlineIdeAllowed());
 
     protected readonly isOnlineCodeEditorDisplayed = computed(() => this.projectType() !== ProjectType.XCODE && !!this.isEditFieldDisplayedRecord().allowOnlineCodeEditor);
     protected readonly ideSelectionAlertKey = computed(() => `artemisApp.programmingExercise.allowOnlineEditor.${this.onlineIdeAvailable() ? 'alert' : 'alertNoTheia'}`);

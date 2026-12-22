@@ -1,4 +1,4 @@
-import { Component, OnInit, Signal, WritableSignal, computed, effect, inject, input, model, output, signal } from '@angular/core';
+import { Component, OnInit, Signal, WritableSignal, computed, effect, inject, input, linkedSignal, model, output, untracked } from '@angular/core';
 import { TumAetUiCheckboxComponent } from '@tumaet/ui-angular/checkbox';
 import { PROFILE_LOCALCI } from 'app/app.constants';
 import { ProfileService } from 'app/core/layouts/profiles/shared/profile.service';
@@ -53,7 +53,33 @@ export class ProgrammingExerciseTimelineComponent implements OnInit {
 
     isEnablingToRunTestsAfterDueDateToggleVisible = computed(() => !this.isLocalCIEnabled && this.isDisplayed(ProgrammingExerciseInputField.RUN_TESTS_AFTER_DUE_DATE));
     isEnablingToRunTestsAfterDueDateToggleEnabled = computed(() => this.isExamMode() || !!this.dueDate());
-    isDatePickerForRunningTestsAfterDueDateVisible = signal(false);
+    /**
+     * Whether the tests run again at a date of their own. The user decides that with the checkbox. Where the simple mode hides it, the option follows the date of the
+     * exercise as soon as there is a due date or another editor replaced the exercise. It does not follow every change of the date, so that the row stays while the user
+     * replaces a wrong date.
+     */
+    isDatePickerForRunningTestsAfterDueDateVisible = linkedSignal<{ exercise: ProgrammingExercise; enabled: boolean; hidden: boolean }, boolean>({
+        source: () => ({
+            exercise: this.exercise(),
+            enabled: this.isEnablingToRunTestsAfterDueDateToggleEnabled(),
+            hidden: !this.isDisplayed(ProgrammingExerciseInputField.RUN_TESTS_AFTER_DUE_DATE),
+        }),
+        computation: ({ exercise, enabled, hidden }, previous) => {
+            const hasDate = untracked(this.buildAndTestStudentSubmissionsAfterDueDate) !== undefined;
+            if (this.isLocalCIEnabled) {
+                // The preview of the server decides.
+                return previous?.value ?? hasDate;
+            }
+            if (!enabled || !previous) {
+                return enabled && hasDate;
+            }
+            const isReplaced = exercise !== previous.source.exercise;
+            if (hidden && (isReplaced || !previous.source.enabled)) {
+                return hasDate;
+            }
+            return previous.value || (isReplaced && hasDate);
+        },
+    });
     isSemiAutomaticAssessmentToggleVisible = computed(() => this.isDisplayed(ProgrammingExerciseInputField.ASSESSMENT_DUE_DATE));
     isSemiAutomaticAssessmentToggleEnabled = computed(() => this.isExamMode() || this.isImport() || !!this.dueDate());
     isDatePickerForSemiAutomaticAssessmentDueDateVisible = computed(
@@ -63,9 +89,6 @@ export class ProgrammingExerciseTimelineComponent implements OnInit {
     timelineItems = computed<TimelineItem[]>(() => this.computeTimelineItems());
 
     isLocalCIEnabled = this.profileService.isProfileActive(PROFILE_LOCALCI);
-
-    /** The date for running the tests again that disappeared with the due date while the simple mode hid it. It returns with the next due date. */
-    private hiddenRunTestsDate?: Dayjs;
 
     private previousAutomaticAfterDueDatePreviewRequest: AutomaticAfterDueDatePreviewRequest | undefined = undefined;
     private automaticAfterDueDatePreviewRequests = new Subject<AutomaticAfterDueDatePreviewRequest>();
@@ -94,17 +117,8 @@ export class ProgrammingExerciseTimelineComponent implements OnInit {
             if (this.isLocalCIEnabled) {
                 return;
             }
-            if (!this.isEnablingToRunTestsAfterDueDateToggleEnabled()) {
-                if (!this.isDisplayed(ProgrammingExerciseInputField.RUN_TESTS_AFTER_DUE_DATE)) {
-                    this.hiddenRunTestsDate = this.buildAndTestStudentSubmissionsAfterDueDate() ?? this.hiddenRunTestsDate;
-                }
-                this.isDatePickerForRunningTestsAfterDueDateVisible.set(false);
-            } else if (this.hiddenRunTestsDate) {
-                this.buildAndTestStudentSubmissionsAfterDueDate.set(this.hiddenRunTestsDate);
-                this.isDatePickerForRunningTestsAfterDueDateVisible.set(true);
-                this.hiddenRunTestsDate = undefined;
-            }
-            if (!this.isDatePickerForRunningTestsAfterDueDateVisible()) {
+            // A hidden date stays in the exercise, so that emptying the due date to replace it does not delete it unnoticed. Without a due date it is not saved.
+            if (!this.isDatePickerForRunningTestsAfterDueDateVisible() && this.isDisplayed(ProgrammingExerciseInputField.RUN_TESTS_AFTER_DUE_DATE)) {
                 this.buildAndTestStudentSubmissionsAfterDueDate.set(undefined);
             }
         });
@@ -131,8 +145,6 @@ export class ProgrammingExerciseTimelineComponent implements OnInit {
     }
 
     ngOnInit(): void {
-        this.isDatePickerForRunningTestsAfterDueDateVisible.set(this.buildAndTestStudentSubmissionsAfterDueDate() !== undefined);
-
         if (!this.isImport() && this.assessmentType() === undefined) {
             this.assessmentType.set(AssessmentType.AUTOMATIC);
         }

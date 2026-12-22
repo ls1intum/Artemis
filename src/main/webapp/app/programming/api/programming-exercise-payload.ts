@@ -4,12 +4,13 @@ import { ExerciseService } from 'app/exercise/services/exercise.service';
 import { convertDateFromClient, convertDateFromServer } from 'app/foundation/util/date.utils';
 import { cloneWith } from 'app/foundation/util/deep-clone.util';
 import { ProgrammingExercise } from 'app/programming/shared/entities/programming-exercise.model';
+import { getSavedRunTestsDate } from 'app/programming/shared/utils/programming-exercise.utils';
 import { convertBuildConfigDatesFromServer } from 'app/programming/shared/utils/build-time-window.utils';
 
 /** Serializes the exercise used by setup and import endpoints, removing circular back-references. */
 export function toProgrammingExerciseSetupPayload(exercise: ProgrammingExercise): ProgrammingExercise {
     const copy = cloneWith(ExerciseService.convertExerciseDatesFromClient(exercise), {
-        buildAndTestStudentSubmissionsAfterDueDate: convertDateFromClient(exercise.buildAndTestStudentSubmissionsAfterDueDate),
+        buildAndTestStudentSubmissionsAfterDueDate: convertDateFromClient(getSavedRunTestsDate(exercise)),
     });
     if (copy.templateParticipation) {
         copy.templateParticipation = omit(copy.templateParticipation, ['exercise', 'results']);

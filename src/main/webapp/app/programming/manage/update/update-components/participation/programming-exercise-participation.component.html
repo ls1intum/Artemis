@@ -4,9 +4,7 @@
         <jhi-team-config-form-group [exercise]="programmingExercise()" [isImport]="programmingExerciseCreationConfig().isImportFromExistingExercise" />
     }
     @let isIdeSelectionValid = !!programmingExerciseCreationConfig().validIdeSelection();
-    <!-- An online IDE that is allowed although the server does not offer it can only be switched off here. -->
-    @let isOnlineIdeDisplayed =
-        isEditFieldDisplayedRecord().allowOnlineIde && (onlineIdeAvailable() || (programmingExercise().allowOnlineIde && !programmingExerciseCreationConfig().isExamMode));
+    @let isOnlineIdeDisplayed = isOnlineIdeOffered() && !programmingExerciseCreationConfig().isExamMode && isEditFieldDisplayedRecord().allowOnlineIde;
     @if (isEditFieldDisplayedRecord().allowOfflineIde || isOnlineCodeEditorDisplayed() || isOnlineIdeDisplayed) {
         <div class="mb-4" role="group" aria-labelledby="where-students-work">
             <div id="where-students-work" class="mb-1" jhiTranslate="artemisApp.programmingExercise.whereStudentsWork"></div>

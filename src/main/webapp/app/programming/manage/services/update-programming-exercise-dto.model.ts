@@ -1,6 +1,7 @@
 import { ProgrammingExercise } from 'app/programming/shared/entities/programming-exercise.model';
 import { ExerciseService } from 'app/exercise/services/exercise.service';
 import { convertDateFromClient } from 'app/foundation/util/date.utils';
+import { getSavedRunTestsDate } from 'app/programming/shared/utils/programming-exercise.utils';
 import { DifficultyLevel, IncludedInOverallScore, PlagiarismDetectionConfig } from 'app/exercise/shared/entities/exercise/exercise.model';
 import { ProgrammingLanguage, ProjectType } from 'app/programming/shared/entities/programming-exercise.model';
 import { SubmissionPolicy } from 'app/exercise/shared/entities/submission/submission-policy.model';
@@ -236,7 +237,7 @@ export function toUpdateProgrammingExerciseDTO(exercise: ProgrammingExercise): U
         programmingLanguage: exercise.programmingLanguage,
         packageName: exercise.packageName,
         showTestNamesToStudents: exercise.showTestNamesToStudents ?? false,
-        buildAndTestStudentSubmissionsAfterDueDate: convertDateFromClient(exercise.buildAndTestStudentSubmissionsAfterDueDate),
+        buildAndTestStudentSubmissionsAfterDueDate: convertDateFromClient(getSavedRunTestsDate(exercise)),
         testCasesChanged: exercise.testCasesChanged,
         projectKey: exercise.projectKey,
         submissionPolicy: exercise.submissionPolicy,

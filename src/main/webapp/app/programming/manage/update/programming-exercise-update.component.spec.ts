@@ -55,7 +55,7 @@ import { FaIconComponent } from '@fortawesome/angular-fontawesome';
 import { MockResizeObserver } from 'test/helpers/mocks/service/mock-resize-observer';
 import { MockProvider } from 'ng-mocks';
 import { ProgrammingExerciseInstructionAnalysisService } from 'app/programming/manage/instructions-editor/analysis/programming-exercise-instruction-analysis.service';
-import { provideHttpClientTesting } from '@angular/common/http/testing';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { MockTranslateService } from 'test/helpers/mocks/service/mock-translate.service';
 import { TranslateService } from '@ngx-translate/core';
 import { MockRouter } from 'test/helpers/mocks/mock-router';
@@ -3200,9 +3200,16 @@ describe('ProgrammingExerciseUpdateComponent', () => {
             await fixture.whenStable();
             expect(participationInNavigation()?.valid).toBe(false);
             expect(section('participation')!.hidden).toBe(false);
-            fixture.nativeElement.querySelector('#field_allowOnlineIde').click();
+            const checkbox = fixture.nativeElement.querySelector('#field_allowOnlineIde') as HTMLInputElement;
+            checkbox.click();
             await update();
             expect(comp.getInvalidReasons()).toEqual([]);
+            // The click can be undone, and the section that stays has something to show.
+            expect(section('participation')!.hidden).toBe(false);
+            expect(section('participation')!.querySelector('#field_allowOnlineIde')).toBe(checkbox);
+            checkbox.click();
+            await update();
+            expect(comp.programmingExercise.allowOnlineIde).toBe(true);
         });
 
         it('does not show the online IDE in the simple mode while the images of the new language are loading', async () => {
@@ -3565,6 +3572,60 @@ describe('ProgrammingExerciseUpdateComponent', () => {
             timeline().componentInstance.timelineStatus.emit({ valid: false, empty: false, invalidItems: [invalidDueDate] });
             expect(statusOf('schedule')).toEqual({ title: formSectionKey('schedule'), valid: false, empty: false });
             expect(statusOf('grading')).toEqual({ title: formSectionKey('grading'), valid: true, empty: undefined });
+        });
+
+        describe('hidden date for running the tests again', () => {
+            const dueDate = dayjs().add(1, 'week');
+            const runTestsDate = dueDate.add(1, 'day');
+            const newerDate = dueDate.add(3, 'days');
+            let receive: (changes: Partial<ProgrammingExercise>) => Promise<void>;
+
+            beforeEach(async () => {
+                const initialize = vi.spyOn(TestBed.inject(ExerciseMetadataSyncService), 'initialize');
+                const exercise = Object.assign(validExercise(), { id: 42, dueDate, buildAndTestStudentSubmissionsAfterDueDate: runTestsDate });
+                await setUp('edit', exercise, true);
+                receive = async (changes) => {
+                    initialize.mock.calls[0][0].setCurrentExercise!({ ...comp.programmingExercise, ...changes } as ProgrammingExercise);
+                    await fixture.whenStable();
+                };
+                await changeDueDate(undefined);
+            });
+
+            const changeDueDate = async (date?: dayjs.Dayjs) => {
+                timeline().componentInstance.dueDate.set(date);
+                await update();
+            };
+
+            it('returns with the next due date', async () => {
+                expect(comp.getProblems()).toEqual([]);
+                await changeDueDate(dueDate);
+                expect(comp.programmingExercise.buildAndTestStudentSubmissionsAfterDueDate).toEqual(runTestsDate);
+            });
+
+            it('does not replace a newer date of another editor', async () => {
+                await receive({ dueDate, buildAndTestStudentSubmissionsAfterDueDate: newerDate });
+                expect(comp.programmingExercise.buildAndTestStudentSubmissionsAfterDueDate).toEqual(newerDate);
+                await changeDueDate(undefined);
+                await changeDueDate(dueDate);
+                expect(comp.programmingExercise.buildAndTestStudentSubmissionsAfterDueDate).toEqual(newerDate);
+            });
+
+            it('does not return after another editor removed it', async () => {
+                await receive({ buildAndTestStudentSubmissionsAfterDueDate: undefined });
+                await changeDueDate(dueDate);
+                expect(comp.programmingExercise.buildAndTestStudentSubmissionsAfterDueDate).toBeUndefined();
+                expect(comp.getProblems()).toEqual([]);
+            });
+
+            it('is not saved without a due date and is still there when saving fails', async () => {
+                comp.save();
+                const request = TestBed.inject(HttpTestingController).expectOne({ method: 'PUT', url: 'api/programming/programming-exercises' });
+                expect(request.request.body.dueDate).toBeUndefined();
+                expect(request.request.body.buildAndTestStudentSubmissionsAfterDueDate).toBeUndefined();
+                request.flush('failed', { status: 500, statusText: 'Server error' });
+                await changeDueDate(dueDate);
+                expect(comp.programmingExercise.buildAndTestStudentSubmissionsAfterDueDate).toEqual(runTestsDate);
+            });
         });
 
         it('starts a new exam exercise with automatic assessment', async () => {

@@ -122,19 +122,84 @@ describe('ProgrammingExerciseUpdateTimelineComponent', () => {
         expect(fixture.nativeElement.querySelector('#defineDateForRunningTestsAfterDueDate')).toBeNull();
     });
 
-    it('restores the hidden date for running the tests again with the next due date', () => {
+    it('keeps the hidden date for running the tests again while there is no due date', () => {
         createTestComponent();
         setSimpleMode();
 
         component.dueDate.set(undefined);
         fixture.detectChanges();
-        expect(component.buildAndTestStudentSubmissionsAfterDueDate()).toBeUndefined();
+        expect(component.buildAndTestStudentSubmissionsAfterDueDate()).toEqual(afterDueDate);
         expect(itemLabels()).not.toContain('dateForRunningTestsAfterDueDate');
 
         component.dueDate.set(nextDueDate.add(1, 'hour'));
         fixture.detectChanges();
         expect(component.buildAndTestStudentSubmissionsAfterDueDate()).toEqual(afterDueDate);
         expect(itemLabels()).toContain('dateForRunningTestsAfterDueDate');
+    });
+
+    it('does not check the order of the hidden date for running the tests again while there is no due date', () => {
+        exercise.startDate = afterDueDate.add(1, 'hour');
+        createTestComponent();
+        setSimpleMode();
+        let status: TimelineStatus | undefined;
+        component.timelineStatus.subscribe((value) => (status = value));
+        component.dueDate.set(undefined);
+        fixture.detectChanges();
+        expect(status).toEqual({ valid: true, empty: true, invalidItems: [] });
+    });
+
+    it('removes the date for running the tests again when the advanced mode shows it without a due date', () => {
+        createTestComponent();
+        setSimpleMode();
+        component.dueDate.set(undefined);
+        fixture.detectChanges();
+        fixture.componentRef.setInput('isInputDisplayedAccordingToCurrentOfSimpleOrAdvancedModeRecord', undefined);
+        fixture.detectChanges();
+        expect(component.isDatePickerForRunningTestsAfterDueDateVisible()).toBe(false);
+        expect(component.buildAndTestStudentSubmissionsAfterDueDate()).toBeUndefined();
+    });
+
+    it('keeps the row of the date for running the tests again while the user replaces the date', () => {
+        createTestComponent();
+        setSimpleMode();
+        component.buildAndTestStudentSubmissionsAfterDueDate.set(undefined);
+        fixture.detectChanges();
+        expect(itemLabels()).toContain('dateForRunningTestsAfterDueDate');
+    });
+
+    describe('when another editor changes the exercise', () => {
+        const replaceExercise = (dueDate?: dayjs.Dayjs, runTestsDate?: dayjs.Dayjs) => {
+            fixture.componentRef.setInput('exercise', { ...exercise, dueDate, buildAndTestStudentSubmissionsAfterDueDate: runTestsDate });
+            fixture.componentRef.setInput('dueDate', dueDate);
+            fixture.componentRef.setInput('buildAndTestStudentSubmissionsAfterDueDate', runTestsDate);
+            fixture.detectChanges();
+        };
+        const newerDate = afterDueDate.add(1, 'day');
+
+        it.each([true, false])('keeps a new due date with a new date for running the tests again (simple: %s)', (simple) => {
+            createTestComponent();
+            if (simple) {
+                setSimpleMode();
+            }
+            component.dueDate.set(undefined);
+            fixture.detectChanges();
+            // setInput ignores the date that it already set before
+            replaceExercise(nextDueDate.add(1, 'minute'), newerDate);
+            expect(component.buildAndTestStudentSubmissionsAfterDueDate()).toEqual(newerDate);
+            expect(component.isDatePickerForRunningTestsAfterDueDateVisible()).toBe(true);
+        });
+
+        it.each([true, false])('does not ask for a date for running the tests again that was removed (due date: %s)', (hasDueDate) => {
+            createTestComponent();
+            setSimpleMode();
+            component.dueDate.set(hasDueDate ? nextDueDate : undefined);
+            fixture.detectChanges();
+            replaceExercise(component.dueDate(), undefined);
+            component.dueDate.set(nextDueDate.add(1, 'hour'));
+            fixture.detectChanges();
+            expect(component.buildAndTestStudentSubmissionsAfterDueDate()).toBeUndefined();
+            expect(itemLabels()).not.toContain('dateForRunningTestsAfterDueDate');
+        });
     });
 
     it('does not restore a date for running the tests again that was removed in the advanced mode', () => {
