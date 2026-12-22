@@ -910,6 +910,21 @@ describe('ProgrammingExerciseEditableInstructionComponent', () => {
         });
     });
 
+    it('keeps the expanded refinement prompt inside the window when the selection is at the right edge', () => {
+        comp.hyperionEnabled = true;
+        comp.onEditorSelectionChange({
+            startLine: 1,
+            endLine: 1,
+            startColumn: 0,
+            endColumn: 5,
+            selectedText: 'text',
+            screenPosition: { top: 100, left: window.innerWidth - 20 },
+        });
+
+        // The expanded prompt is about 450 pixels wide.
+        expect(window.innerWidth - comp.inlineRefinementPosition()!.left).toBeGreaterThanOrEqual(460);
+    });
+
     it('shows the AI actions of the editor only while they are asked for, and only for a selection made since then', () => {
         comp.hyperionEnabled = true;
         setRequiredInputs(fixture, exercise);
