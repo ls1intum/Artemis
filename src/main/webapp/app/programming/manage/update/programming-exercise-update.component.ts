@@ -58,7 +58,10 @@ import {
     MODULE_FEATURE_THEIA,
     PROFILE_LOCALCI,
 } from 'app/app.constants';
-import { ProgrammingExerciseInformationComponent } from 'app/programming/manage/update/update-components/information/programming-exercise-information.component';
+import {
+    MINIMUM_TITLE_LENGTH,
+    ProgrammingExerciseInformationComponent,
+} from 'app/programming/manage/update/update-components/information/programming-exercise-information.component';
 import { ProgrammingExerciseParticipationComponent } from 'app/programming/manage/update/update-components/participation/programming-exercise-participation.component';
 import { ProgrammingExerciseLanguageComponent } from 'app/programming/manage/update/update-components/language/programming-exercise-language.component';
 import { ProgrammingExerciseGradingComponent } from 'app/programming/manage/update/update-components/grading/programming-exercise-grading.component';
@@ -523,9 +526,9 @@ export class ProgrammingExerciseUpdateComponent implements OnDestroy, OnInit {
             this.programmingExercise.buildConfig!.sequentialTestRuns = false;
         }
 
-        if (language == ProgrammingLanguage.HASKELL || language == ProgrammingLanguage.OCAML) {
+        if ((languageChanged || this.startsWithTemplate) && (language === ProgrammingLanguage.HASKELL || language === ProgrammingLanguage.OCAML)) {
             // Instructors typically test against the example solution for Haskell and OCAML exercises.
-            // If supported by the current CI configuration, this line activates the option per default.
+            // If supported by the current CI configuration, this line activates the option per default. An existing exercise keeps its own choice.
             this.programmingExercise.buildConfig!.checkoutSolutionRepository = this.checkoutSolutionRepositoryAllowed;
         }
         if (!this.checkoutSolutionRepositoryAllowed) {
@@ -793,7 +796,9 @@ export class ProgrammingExerciseUpdateComponent implements OnDestroy, OnInit {
     private determineProjectTypeIfNotSelectedAndInSimpleMode() {
         if (this.isSimpleMode() && this.isCreate && this.projectTypes) {
             const selectedProjectType = this.programmingExercise.projectType;
-            const isInvalidProjectTypeSelected = selectedProjectType === undefined || !this.projectTypes.includes(selectedProjectType);
+            // Not this.projectTypes, which lacks the types with an example dependency
+            const supportedProjectTypes = this.programmingLanguageFeatureService.getProgrammingLanguageFeature(this.programmingExercise.programmingLanguage!)?.projectTypes;
+            const isInvalidProjectTypeSelected = selectedProjectType === undefined || !supportedProjectTypes?.includes(selectedProjectType);
             if (isInvalidProjectTypeSelected) {
                 if (this.projectTypes.includes(ProjectType.PLAIN_GRADLE)) {
                     this.programmingExercise.projectType = ProjectType.PLAIN_GRADLE;
@@ -1227,6 +1232,12 @@ export class ProgrammingExerciseUpdateComponent implements OnDestroy, OnInit {
 
     onWithDependenciesChanged(withDependencies: boolean) {
         this.withDependenciesValue = withDependencies;
+        // Only the type itself changes, so that the build options keep their values.
+        if (this.selectedProjectType === ProjectType.PLAIN_GRADLE) {
+            this.programmingExercise.projectType = withDependencies ? ProjectType.GRADLE_GRADLE : ProjectType.PLAIN_GRADLE;
+        } else if (this.selectedProjectType === ProjectType.PLAIN_MAVEN) {
+            this.programmingExercise.projectType = withDependencies ? ProjectType.MAVEN_MAVEN : ProjectType.PLAIN_MAVEN;
+        }
 
         return withDependencies;
     }
@@ -1485,6 +1496,9 @@ export class ProgrammingExerciseUpdateComponent implements OnDestroy, OnInit {
         if (!title) {
             return [createProblem(PROGRAMMING_FORM_INPUTS.title, 'artemisApp.exercise.form.title.undefined')];
         }
+        if (this.isTitleTooShort()) {
+            return [createProblem(PROGRAMMING_FORM_INPUTS.title, 'artemisApp.exercise.form.title.minlength', { min: MINIMUM_TITLE_LENGTH })];
+        }
         if (!EXERCISE_TITLE_NAME_REGEX.test(title)) {
             return [createProblem(PROGRAMMING_FORM_INPUTS.title, 'artemisApp.exercise.form.title.pattern')];
         }
@@ -1497,11 +1511,20 @@ export class ProgrammingExerciseUpdateComponent implements OnDestroy, OnInit {
         return [];
     }
 
+    private isTitleTooShort(): boolean {
+        const title = this.programmingExercise.title;
+        return !!title && title.length < MINIMUM_TITLE_LENGTH;
+    }
+
     private validateExerciseChannelName(): ProgrammingFormProblem[] {
         return this.programmingExercise.channelName === '' ? [createProblem(PROGRAMMING_FORM_INPUTS.channelName, 'artemisApp.exercise.form.channelName.empty')] : [];
     }
 
     private validateExerciseShortName(): ProgrammingFormProblem[] {
+        if (this.isTitleTooShort() && !this.exerciseInfoComponent()?.shortNameField()) {
+            // A short name without a field follows the title, which has to be corrected first.
+            return [];
+        }
         const shortName = this.programmingExercise.shortName;
         if (!shortName) {
             return [createProblem(PROGRAMMING_FORM_INPUTS.shortName, 'artemisApp.exercise.form.shortName.undefined')];

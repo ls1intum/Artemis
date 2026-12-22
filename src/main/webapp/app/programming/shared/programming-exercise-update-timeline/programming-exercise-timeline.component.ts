@@ -125,7 +125,8 @@ export class ProgrammingExerciseTimelineComponent implements OnInit {
             }
         });
         effect(() => {
-            if (!this.isDatePickerForSemiAutomaticAssessmentDueDateVisible()) {
+            // The date stays while there is no due date, so that emptying the due date to replace it does not delete it unnoticed. It is not saved then.
+            if (this.isExamMode() || this.assessmentType() !== AssessmentType.SEMI_AUTOMATIC) {
                 this.assessmentDueDate.set(undefined);
             }
         });

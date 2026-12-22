@@ -17,6 +17,10 @@ export const createBuildPlanUrl = (template: string, projectKey: string, buildPl
 export const getSavedRunTestsDate = ({ exerciseGroup, dueDate, buildAndTestStudentSubmissionsAfterDueDate }: ProgrammingExercise): dayjs.Dayjs | undefined =>
     exerciseGroup || dueDate ? buildAndTestStudentSubmissionsAfterDueDate : undefined;
 
+/** The assessment due date that is saved. A course exercise has none without a due date, although the form still holds it for the next one. */
+export const getSavedAssessmentDueDate = ({ exerciseGroup, dueDate, assessmentDueDate }: ProgrammingExercise): dayjs.Dayjs | undefined =>
+    exerciseGroup || dueDate ? assessmentDueDate : undefined;
+
 /**
  * A result is preliminary if:
  * - The programming exercise buildAndTestAfterDueDate is set

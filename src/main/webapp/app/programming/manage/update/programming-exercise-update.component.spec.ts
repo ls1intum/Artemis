@@ -32,6 +32,7 @@ import { BuildTimeWindowError } from 'app/programming/shared/utils/build-time-wi
 import { LOCAL_STORAGE_KEY_IS_SIMPLE_MODE, ProgrammingExerciseUpdateComponent } from 'app/programming/manage/update/programming-exercise-update.component';
 import { ProgrammingExerciseService } from 'app/programming/manage/services/programming-exercise.service';
 import { ProgrammingExercise, ProgrammingLanguage, ProjectType } from 'app/programming/shared/entities/programming-exercise.model';
+import { ProgrammingExerciseBuildConfig } from 'app/programming/shared/entities/programming-exercise-build.config';
 import { Course, CourseInformationSharingConfiguration } from 'app/course/shared/entities/course.model';
 import { ExerciseGroup } from 'app/exam/shared/entities/exercise-group.model';
 import { ExerciseGroupService } from 'app/exam/manage/exercise-groups/exercise-group.service';
@@ -2262,6 +2263,19 @@ describe('ProgrammingExerciseUpdateComponent', () => {
             expect(comp.programmingExercise.problemStatement).toBe(statement);
         });
 
+        it.each([true, false])('keeps the checkout of the solution of the file (%s)', (checkoutSolutionRepository) => {
+            const programmingExercise = getProgrammingExerciseForImport();
+            programmingExercise.programmingLanguage = ProgrammingLanguage.HASKELL;
+            programmingExercise.projectType = undefined;
+            programmingExercise.buildConfig!.checkoutSolutionRepository = checkoutSolutionRepository;
+            history.replaceState({ programmingExerciseForImportFromFile: programmingExercise }, '');
+            route.data = of({ programmingExercise });
+            vi.spyOn(programmingExerciseFeatureService, 'getProgrammingLanguageFeature').mockImplementation(getProgrammingLanguageFeature);
+            comp.ngOnInit();
+            expect(comp.programmingExercise.programmingLanguage).toBe(ProgrammingLanguage.HASKELL);
+            expect(comp.programmingExercise.buildConfig!.checkoutSolutionRepository).toBe(checkoutSolutionRepository);
+        });
+
         it('should call import-from-file from service on import for entity from file', () => {
             // GIVEN
             const entity = new ProgrammingExercise(undefined, undefined);
@@ -2380,6 +2394,15 @@ describe('ProgrammingExerciseUpdateComponent', () => {
             exercise.projectType = projectType;
             openImport(exercise);
             expect(comp.programmingExercise.projectType).toBe(projectType);
+        });
+
+        it.each([true, false])('keeps the imported checkout of the solution (%s)', (checkoutSolutionRepository) => {
+            const exercise = getProgrammingExerciseForImport();
+            exercise.programmingLanguage = ProgrammingLanguage.HASKELL;
+            exercise.projectType = undefined;
+            exercise.buildConfig!.checkoutSolutionRepository = checkoutSolutionRepository;
+            openImport(exercise);
+            expect(comp.programmingExercise.buildConfig!.checkoutSolutionRepository).toBe(checkoutSolutionRepository);
         });
 
         it('submits the edited exercise to the import route', () => {
@@ -4075,6 +4098,197 @@ describe('ProgrammingExerciseUpdateComponent', () => {
                 request.flush('failed', { status: 500, statusText: 'Server error' });
                 await changeDueDate(dueDate);
                 expect(comp.programmingExercise.buildAndTestStudentSubmissionsAfterDueDate).toEqual(runTestsDate);
+            });
+        });
+
+        describe('settings that are sent on save', () => {
+            const resourceUrl = 'api/programming/programming-exercises';
+            const javaTypes = [ProjectType.PLAIN_GRADLE, ProjectType.GRADLE_GRADLE, ProjectType.PLAIN_MAVEN, ProjectType.MAVEN_MAVEN];
+            const allJavaTypes = (language: ProgrammingLanguage) =>
+                language === ProgrammingLanguage.JAVA
+                    ? Object.assign(getProgrammingLanguageFeature(language), { projectTypes: javaTypes })
+                    : getProgrammingLanguageFeature(language);
+            const open = async (path: 'new' | 'edit' | 'import', exercise: ProgrammingExercise, simple = false) => {
+                await setUp(path, exercise, simple, { courseId }, allJavaTypes);
+                // An import starts without dates. Without a release date a dialog asks before the exercise is saved.
+                comp.programmingExercise.releaseDate = dayjs();
+                await update();
+            };
+            const savedExercise = (values: Partial<ProgrammingExercise>, language = ProgrammingLanguage.JAVA) => Object.assign(validExercise(language), { id: 42 }, values);
+            const newExercise = (values: Partial<ProgrammingExercise> = {}, language = ProgrammingLanguage.JAVA) => Object.assign(validExercise(language), values);
+            const sent = () => {
+                comp.save();
+                const request = TestBed.inject(HttpTestingController).expectOne(({ url }) =>
+                    [resourceUrl, `${resourceUrl}/setup`, `${resourceUrl}/import?sourceExerciseId=42`].includes(url),
+                );
+                return request.request.body;
+            };
+            const switchModes = async () => {
+                const simple = comp.isSimpleMode();
+                comp.selectMode(!simple);
+                await update();
+                comp.selectMode(simple);
+                await update();
+            };
+            const withCheckout = (checkoutSolutionRepository: boolean) => {
+                const buildConfig = new ProgrammingExerciseBuildConfig();
+                buildConfig.checkoutSolutionRepository = checkoutSolutionRepository;
+                return { buildConfig };
+            };
+
+            it.each([
+                ['edit', true, false],
+                ['edit', false, false],
+                ['edit', false, true],
+                ['import', false, false],
+                ['import', false, true],
+            ] as const)('keeps the saved checkout of the solution (%s, simple: %s, checkout: %s)', async (path, simple, checkout) => {
+                await open(path, savedExercise(withCheckout(checkout), ProgrammingLanguage.HASKELL), simple);
+                await switchModes();
+                expect(sent().buildConfig.checkoutSolutionRepository).toBe(checkout);
+            });
+
+            it.each([true, false])('checks out the solution of a new Haskell exercise by default (simple: %s)', async (simple) => {
+                await open('new', newExercise({}, ProgrammingLanguage.HASKELL), simple);
+                await switchModes();
+                expect(sent().buildConfig.checkoutSolutionRepository).toBe(true);
+            });
+
+            it('checks out the solution when Haskell is chosen', async () => {
+                await open('new', newExercise());
+                expect(comp.programmingExercise.buildConfig!.checkoutSolutionRepository).toBe(false);
+                comp.getProgrammingExerciseCreationConfig().onProgrammingLanguageChange(ProgrammingLanguage.HASKELL);
+                await update();
+                expect(sent().buildConfig.checkoutSolutionRepository).toBe(true);
+            });
+
+            const dependency = () => fixture.nativeElement.querySelector('#field_with_dependencies') as HTMLInputElement;
+            const toggleDependency = async () => {
+                dependency().click();
+                await update();
+            };
+            const chosenType = () => fixture.nativeElement.querySelector('#field_projectType button[aria-pressed="true"]')?.textContent?.trim();
+
+            it.each([
+                [ProjectType.PLAIN_GRADLE, ProjectType.GRADLE_GRADLE],
+                [ProjectType.PLAIN_MAVEN, ProjectType.MAVEN_MAVEN],
+            ])('changes the project type %s with the example dependency at once', async (plain, withDependency) => {
+                await open('new', newExercise({ projectType: plain }));
+                comp.programmingExercise.staticCodeAnalysisEnabled = true;
+                comp.programmingExercise.maxStaticCodeAnalysisPenalty = 20;
+                comp.programmingExercise.buildConfig!.sequentialTestRuns = true;
+                const chosen = chosenType();
+                expect(chosen).toContain(plain);
+
+                await toggleDependency();
+                expect(comp.programmingExercise.projectType).toBe(withDependency);
+                expect(chosenType()).toBe(chosen);
+                await toggleDependency();
+                expect(comp.programmingExercise.projectType).toBe(plain);
+                expect(chosenType()).toBe(chosen);
+
+                await toggleDependency();
+                expect(sent()).toMatchObject({
+                    projectType: withDependency,
+                    staticCodeAnalysisEnabled: true,
+                    maxStaticCodeAnalysisPenalty: 20,
+                    buildConfig: { sequentialTestRuns: true },
+                });
+            });
+
+            it.each([
+                [ProjectType.PLAIN_GRADLE, ProjectType.GRADLE_GRADLE],
+                [ProjectType.PLAIN_MAVEN, ProjectType.MAVEN_MAVEN],
+            ])('keeps the example dependency of %s when the exercise is saved in the simple mode', async (plain, withDependency) => {
+                await open('new', newExercise({ projectType: plain }));
+                await toggleDependency();
+                comp.selectMode(true);
+                await update();
+                expect(comp.isSimpleMode()).toBe(true);
+                expect(sent().projectType).toBe(withDependency);
+            });
+
+            describe('assessment due date', () => {
+                const dueDate = dayjs().add(1, 'week');
+                const assessmentDueDate = dueDate.add(1, 'week');
+                const dates = { dueDate, assessmentDueDate, assessmentType: AssessmentType.SEMI_AUTOMATIC };
+                const exerciseFor = (path: 'new' | 'edit' | 'import') => (path === 'new' ? newExercise(dates) : savedExercise(dates));
+                const changeDueDate = async (date?: dayjs.Dayjs) => {
+                    timeline().componentInstance.dueDate.set(date);
+                    await update();
+                };
+                const openWithDates = async (path: 'new' | 'edit' | 'import', simple: boolean) => {
+                    await open(path, exerciseFor(path), simple);
+                    // An import starts without dates.
+                    if (path === 'import') {
+                        await changeDueDate(dueDate);
+                        timeline().componentInstance.assessmentType.set(AssessmentType.SEMI_AUTOMATIC);
+                        timeline().componentInstance.assessmentDueDate.set(assessmentDueDate);
+                        await update();
+                    }
+                };
+                const cases = [
+                    ['new', true],
+                    ['new', false],
+                    ['edit', true],
+                    ['edit', false],
+                    ['import', false],
+                ] as const;
+
+                it.each(cases)('returns with the next due date (%s, simple: %s)', async (path, simple) => {
+                    await openWithDates(path, simple);
+                    await changeDueDate(undefined);
+                    await switchModes();
+                    await changeDueDate(dueDate.add(1, 'day'));
+                    expect(sent().assessmentDueDate).toEqual(assessmentDueDate.toJSON());
+                });
+
+                it.each(cases)('is not saved without a due date and stays in the form (%s, simple: %s)', async (path, simple) => {
+                    await openWithDates(path, simple);
+                    await changeDueDate(undefined);
+                    await switchModes();
+                    expect(comp.getProblems()).toEqual([]);
+                    const body = sent();
+                    expect(body.dueDate).toBeUndefined();
+                    expect(body.assessmentDueDate).toBeUndefined();
+                    expect(comp.programmingExercise.assessmentDueDate).toEqual(assessmentDueDate);
+                });
+
+                it.each(cases)('is removed with the manual assessment (%s, simple: %s)', async (path, simple) => {
+                    await openWithDates(path, simple);
+                    fixture.nativeElement.querySelector('#manualAssessmentEnabled').click();
+                    await update();
+                    fixture.nativeElement.querySelector('#manualAssessmentEnabled').click();
+                    await update();
+                    expect(sent()).toMatchObject({ assessmentType: AssessmentType.SEMI_AUTOMATIC, assessmentDueDate: undefined });
+                });
+            });
+        });
+
+        describe('a title that is too short', () => {
+            const open = (path: 'new' | 'edit', title: string, simple: boolean) => {
+                const exercise = Object.assign(validExercise(), { title, releaseDate: dayjs() }, path === 'edit' ? { id: 42 } : { shortName: undefined });
+                return setUp(path, exercise, simple);
+            };
+            const reasons = () => comp.getInvalidReasons().map(({ translateKey, translateValues, field }) => [translateKey, translateValues, field?.elementId]);
+            const tooShort = ['artemisApp.exercise.form.title.minlength', { min: 3 }, 'field_title'];
+
+            it.each([
+                ['new', 'A'],
+                ['new', 'AB'],
+                ['edit', 'AB'],
+            ] as const)('is the only reason in the simple mode (%s, %s)', async (path, title) => {
+                await open(path, title, true);
+                expect(reasons()).toEqual([tooShort]);
+                expect(fixture.nativeElement.querySelector('#field_shortName')).toBeNull();
+            });
+
+            it('is reported next to the short name that the advanced mode shows', async () => {
+                await open('new', 'AB', false);
+                expect(reasons()).toEqual([tooShort, ['artemisApp.exercise.form.shortName.undefined', {}, 'field_shortName']]);
+                comp.programmingExercise.title = 'ABC';
+                await update();
+                expect(reasons()).toEqual([['artemisApp.exercise.form.shortName.undefined', {}, 'field_shortName']]);
             });
         });
 

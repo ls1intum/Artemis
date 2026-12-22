@@ -22,7 +22,7 @@ import { FormSectionComponent } from 'app/shared-ui/form/form-section/form-secti
 
 const MAXIMUM_TRIES_TO_GENERATE_UNIQUE_SHORT_NAME = 200;
 /** A shorter title cannot yield a short name, which has at least three characters. */
-const MINIMUM_TITLE_LENGTH = 3;
+export const MINIMUM_TITLE_LENGTH = 3;
 
 /** The short name that follows from a title, or undefined when its Latin letters and digits do not form a valid one. */
 function deriveShortName(title: string | undefined): string | undefined {

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import dayjs from 'dayjs/esm';
 import { toProgrammingExerciseSetupPayload } from 'app/programming/api/programming-exercise-payload';
 import { ProgrammingExercise } from 'app/programming/shared/entities/programming-exercise.model';
+import { toProgrammingExerciseTimelineUpdateDTO } from 'app/programming/manage/services/programming-exercise-timeline-update-dto.model';
 import { toBuildConfigAdvancedSettingsDTO, toUpdateProgrammingExerciseDTO } from 'app/programming/manage/services/update-programming-exercise-dto.model';
 
 describe('update programming exercise DTO', () => {
@@ -53,6 +54,18 @@ describe('update programming exercise DTO', () => {
             expect(toUpdateProgrammingExerciseDTO(exercise).buildAndTestStudentSubmissionsAfterDueDate).toBe(expected);
             expect(toProgrammingExerciseSetupPayload(exercise).buildAndTestStudentSubmissionsAfterDueDate).toEqual(expected);
             expect(exercise.buildAndTestStudentSubmissionsAfterDueDate).toBe(end);
+        });
+
+        it.each([
+            ['without a due date', {}, undefined],
+            ['with a due date', { dueDate: start }, '2026-10-01T12:00:00.000Z'],
+            ['in an exam', { exerciseGroup: { id: 8 } }, '2026-10-01T12:00:00.000Z'],
+        ])('sends the assessment due date only when it applies: %s', (_case, values, expected) => {
+            const exercise = Object.assign(exerciseWith(), values, { assessmentDueDate: end });
+            expect(toUpdateProgrammingExerciseDTO(exercise).assessmentDueDate).toBe(expected);
+            expect(toProgrammingExerciseSetupPayload(exercise).assessmentDueDate).toEqual(expected);
+            expect(toProgrammingExerciseTimelineUpdateDTO(exercise).assessmentDueDate).toBe(expected);
+            expect(exercise.assessmentDueDate).toBe(end);
         });
 
         it('keeps the branching settings flat and omits the settings without a window', () => {

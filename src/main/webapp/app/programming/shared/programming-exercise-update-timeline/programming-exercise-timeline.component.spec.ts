@@ -542,6 +542,25 @@ describe('ProgrammingExerciseUpdateTimelineComponent', () => {
         expect(component.assessmentDueDate()).toBeUndefined();
     });
 
+    it.each([true, false])('keeps the assessment due date while there is no due date (simple mode: %s)', (simple) => {
+        exercise.assessmentType = AssessmentType.SEMI_AUTOMATIC;
+        exercise.assessmentDueDate = afterDueDate;
+        createTestComponent();
+        if (simple) {
+            setSimpleMode();
+        }
+
+        component.dueDate.set(undefined);
+        fixture.detectChanges();
+        expect(itemLabels()).not.toContain('assessmentDueDate');
+        expect(component.assessmentDueDate()).toEqual(afterDueDate);
+
+        component.dueDate.set(nextDueDate);
+        fixture.detectChanges();
+        expect(itemLabels()).toContain('assessmentDueDate');
+        expect(component.assessmentDueDate()).toEqual(afterDueDate);
+    });
+
     it('clears the assessment due date with automatic assessment', () => {
         exercise.assessmentType = AssessmentType.SEMI_AUTOMATIC;
         createTestComponent();
