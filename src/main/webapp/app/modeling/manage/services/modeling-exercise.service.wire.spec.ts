@@ -13,6 +13,7 @@ import { ExerciseCategory } from 'app/exercise/shared/entities/exercise/exercise
 import { DifficultyLevel, ExerciseMode, IncludedInOverallScore } from 'app/exercise/shared/entities/exercise/exercise.model';
 import { ModelingExercise } from 'app/modeling/shared/entities/modeling-exercise.model';
 import { ModelingExerciseService } from 'app/modeling/manage/services/modeling-exercise.service';
+import type { ModelingExerciseResponse } from 'app/openapi/model/modeling-exercise-response';
 
 /**
  * Wire contract of the modeling exercise editor client (the ExerciseServicable of Modeling): the same call must send the
@@ -28,7 +29,7 @@ describe('ModelingExerciseService wire contract', () => {
         title: 'Class diagram',
         shortName: 'cd',
         type: 'modeling',
-        exerciseType: 'MODELING',
+        exerciseType: 'modeling',
         difficulty: 'MEDIUM',
         mode: 'INDIVIDUAL',
         maxPoints: 10,
@@ -65,14 +66,14 @@ describe('ModelingExerciseService wire contract', () => {
         gradingInstructionFeedbackUsed: false,
         exampleSubmissions: [{ id: 30, usedForTutorial: false, submission: { id: 31, model: '{}', submitted: true } }],
         teamMode: false,
-    };
+    } satisfies ModelingExerciseResponse;
 
     /** An exam exercise without the optional flags and points: the client must not fill in values the server left out. */
     const sparseServerExercise = {
         id: 6,
         title: 'Exam diagram',
         type: 'modeling',
-        exerciseType: 'MODELING',
+        exerciseType: 'modeling',
         maxPoints: 5,
         diagramType: 'ActivityDiagram',
         secondCorrectionEnabled: false,
@@ -81,7 +82,7 @@ describe('ModelingExerciseService wire contract', () => {
         exerciseGroupId: 40,
         examId: 41,
         exerciseGroup: { id: 40, title: 'Group', isMandatory: true, exam: { id: 41, title: 'Final', examMode: 'REAL', course: { id: 2, title: 'Software Engineering' } } },
-    };
+    } satisfies ModelingExerciseResponse;
 
     /** The body the editor sends: dates as ISO strings, categories as JSON strings, the course as its id. */
     const EXPECTED_SENT_EXERCISE = {
@@ -131,7 +132,7 @@ describe('ModelingExerciseService wire contract', () => {
         title: 'Class diagram',
         shortName: 'cd',
         type: 'modeling',
-        exerciseType: 'MODELING',
+        exerciseType: 'modeling',
         difficulty: 'MEDIUM',
         mode: 'INDIVIDUAL',
         maxPoints: 10,
@@ -219,7 +220,7 @@ describe('ModelingExerciseService wire contract', () => {
         id: 6,
         title: 'Exam diagram',
         type: 'modeling',
-        exerciseType: 'MODELING',
+        exerciseType: 'modeling',
         maxPoints: 5,
         diagramType: 'ActivityDiagram',
         secondCorrectionEnabled: false,

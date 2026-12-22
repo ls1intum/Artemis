@@ -7,6 +7,7 @@ import { AccountService } from 'app/core/auth/account.service';
 import { MockAccountService } from 'test/helpers/mocks/service/mock-account.service';
 import { ModelingSubmission } from 'app/modeling/shared/entities/modeling-submission.model';
 import { ModelingSubmissionService } from 'app/modeling/overview/modeling-submission/modeling-submission.service';
+import type { ModelingSubmissionResponse } from 'app/openapi/model/modeling-submission-response';
 
 /**
  * Wire contract of the modeling submission client: the same call must send the same request, and the server JSON of
@@ -38,7 +39,7 @@ describe('ModelingSubmissionService wire contract', () => {
                 id: 5,
                 title: 'Class diagram',
                 type: 'modeling',
-                exerciseType: 'MODELING',
+                exerciseType: 'modeling',
                 diagramType: 'ClassDiagram',
                 releaseDate: '2026-11-29T08:00:00Z',
                 dueDate: '2026-12-04T23:59:00Z',
@@ -77,10 +78,10 @@ describe('ModelingSubmissionService wire contract', () => {
                 assessor: { id: 4, login: 'tutor1', name: 'Tutor One' },
             },
         ],
-    };
+    } satisfies ModelingSubmissionResponse;
 
     /** The anonymized student branch: no participation, no submission date and no results. */
-    const sparseSubmission = { id: 42, submissionExerciseType: 'modeling', model: '{}', type: 'MANUAL' };
+    const sparseSubmission = { id: 42, submissionExerciseType: 'modeling', model: '{}', type: 'MANUAL' } satisfies ModelingSubmissionResponse;
 
     const shownResult = {
         id: 9,
@@ -130,7 +131,7 @@ describe('ModelingSubmissionService wire contract', () => {
                 id: 5,
                 title: 'Class diagram',
                 type: 'modeling',
-                exerciseType: 'MODELING',
+                exerciseType: 'modeling',
                 diagramType: 'ClassDiagram',
                 releaseDate: 'dayjs(2026-11-29T08:00:00.000Z)',
                 dueDate: 'dayjs(2026-12-04T23:59:00.000Z)',
