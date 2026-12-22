@@ -1,5 +1,5 @@
 import { Locator, Page, expect, test } from '@playwright/test';
-import { expectNoHorizontalOverflow, expectNoHorizontalScrollAround, expectNoOverlap, measure } from './layout';
+import { expectHeight, expectNoHorizontalOverflow, expectNoHorizontalScrollAround, expectNoOverlap, measure } from './layout';
 import { ExerciseFormPage } from './pageobjects/exercises/ExerciseFormPage';
 
 /** A laptop, where the section navigation is a panel beside the form, and a tablet and a phone, where it is a button above it. */
@@ -7,7 +7,7 @@ const FORM_WIDTHS = [1440, 820, 390];
 
 /**
  * Checks what the forms of all exercise types have in common: the title and the mode switch share one line, nothing scrolls sideways,
- * and the navigation leads to a section.
+ * the navigation leads to a section, and the controls are compact.
  * @param page the page with the open form
  * @param title the title of the form in the title bar
  */
@@ -26,6 +26,11 @@ export async function expectExerciseFormLayout(page: Page, title: Locator): Prom
                     { message: `the title and the mode switch are on one line at ${width}px` },
                 )
                 .toBeLessThan(4);
+            // On a phone the fields are higher, because their font is larger.
+            if (width === 1440) {
+                await expectHeight(page.locator('#field_title'), 34, { name: 'title field', tolerance: 1 });
+                await expectHeight(form.segmentedControl, 30, { name: 'segmented control', tolerance: 1 });
+            }
             await expectNoOverlap([title, form.modeSwitch], { name: 'the title and the mode switch' });
 
             await form.openSection('Grading');

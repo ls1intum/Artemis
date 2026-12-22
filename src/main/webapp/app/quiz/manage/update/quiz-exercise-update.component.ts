@@ -242,9 +242,11 @@ export class QuizExerciseUpdateComponent extends QuizExerciseValidationDirective
         };
     });
 
+    /** Only counts what the form shows: a joint start has a start time and no due date, the other modes the reverse. */
     private hasDate(): boolean {
-        const { releaseDate, dueDate, quizBatches } = this.quizExercise();
-        return !!releaseDate || !!dueDate || !!quizBatches?.some((batch) => batch.startTime);
+        const { releaseDate, dueDate, quizBatches, quizMode } = this.quizExercise();
+        const hasModeDate = quizMode === QuizMode.SYNCHRONIZED ? quizBatches?.some((batch) => batch.startTime) : dueDate;
+        return !!releaseDate || !!hasModeDate;
     }
 
     /** The sections in the order of the page. Only what blocks saving makes one invalid. An exam sets the schedule for all its exercises. */

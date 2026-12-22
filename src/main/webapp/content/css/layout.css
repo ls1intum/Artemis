@@ -222,8 +222,14 @@ jhi-form-fold + jhi-form-fold {
     margin-block: -1px;
 }
 
-/* The label of a field, always as far above it, so that fields side by side are in line. What stands beside a checkbox is an option and keeps the size of the text, as do the labels inside the editors. */
-.form-page :is(label, legend, .form-field-label):not(:is(tumaet-ui-checkbox, tumaet-ui-radio-button) + label, jhi-markdown-editor-monaco *, jhi-modeling-editor *) {
+/* The label of a field, always as far above it, so that fields side by side are in line. What stands beside a checkbox or around it is an option and keeps the size of the text, as do the labels inside the editors. */
+.form-page
+    :is(label, legend, .form-field-label):not(
+        :is(tumaet-ui-checkbox, tumaet-ui-radio-button) + label,
+        label:has(tumaet-ui-checkbox, tumaet-ui-radio-button),
+        jhi-markdown-editor-monaco *,
+        jhi-modeling-editor *
+    ) {
     margin-bottom: 4px;
     font-size: 13px;
     font-weight: 500;

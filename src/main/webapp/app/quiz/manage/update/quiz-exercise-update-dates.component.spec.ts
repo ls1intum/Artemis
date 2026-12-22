@@ -389,6 +389,33 @@ describe('QuizExerciseUpdateComponent schedule section', () => {
             await fixture.whenStable();
             expect(isEmpty()).toBe(false);
         });
+
+        it('leaves out the dates that the chosen mode does not show', async () => {
+            const pick = async (mode: number) => {
+                fixture.nativeElement.querySelectorAll('#quizMode button')[mode].click();
+                await fixture.whenStable();
+                fixture.detectChanges();
+            };
+            await open(QuizMode.SYNCHRONIZED, true);
+            picker('pick-releaseDate-input').value.set(undefined);
+            picker('quiz-batch-start-time-0').value.set(dayjs('2030-06-02T12:00:00'));
+            await fixture.whenStable();
+            expect(isEmpty()).toBe(false);
+
+            // The start time stays in the quiz for the way back, but has no field.
+            await pick(2);
+            expect(comp.quizExercise().quizBatches![0].startTime).toBeDefined();
+            expect(isEmpty()).toBe(true);
+            picker('pick-dueDate-input').value.set(dayjs('2030-06-03T12:00:00'));
+            await fixture.whenStable();
+            expect(isEmpty()).toBe(false);
+
+            comp.quizExercise().quizBatches = [];
+            comp.scheduleQuizStart = false;
+            await pick(0);
+            expect(picker('pick-dueDate-input')).toBeUndefined();
+            expect(isEmpty()).toBe(true);
+        });
     });
 
     describe('section and field to correct', () => {

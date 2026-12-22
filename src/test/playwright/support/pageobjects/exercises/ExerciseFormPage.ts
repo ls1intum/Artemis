@@ -14,6 +14,14 @@ export class ExerciseFormPage {
         return this.page.getByTestId('editor-mode-switch');
     }
 
+    /** The first visible control in the sections that offers a few values side by side, e.g. the difficulty. */
+    get segmentedControl(): Locator {
+        return this.page
+            .locator('tumaet-ui-select-button')
+            .filter({ has: this.page.getByTestId('picker-option'), visible: true })
+            .first();
+    }
+
     async switchMode(mode: 'Simple' | 'Advanced', language: keyof typeof MODE_NAMES = 'en'): Promise<void> {
         const button = this.modeSwitch.getByRole('button', { name: MODE_NAMES[language][mode], exact: true });
         await button.click();

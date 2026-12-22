@@ -8,7 +8,13 @@
  * then is the field: it takes the border, the height and the focus ring that the autocomplete has elsewhere.
  */
 :host-context(.form-page) {
+    position: relative;
     margin-bottom: 0;
+}
+
+/* Below the field, which is higher with a second row of chips. The color selector sets a fixed distance as an inline style. */
+:host-context(.form-page) jhi-color-selector ::ng-deep .color-selector {
+    top: calc(100% + 4px) !important;
 }
 
 :host-context(.form-page) .category-field {
