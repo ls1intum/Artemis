@@ -11,12 +11,14 @@ import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
+import de.tum.cit.aet.artemis.core.service.TempFileUtilService;
 import de.tum.cit.aet.artemis.exercise.domain.Submission;
 import de.tum.cit.aet.artemis.exercise.domain.participation.StudentParticipation;
+import de.tum.cit.aet.artemis.plagiarism.service.JPlagService;
+import de.tum.cit.aet.artemis.plagiarism.service.PlagiarismCheckLockService;
 import de.tum.cit.aet.artemis.plagiarism.service.PlagiarismService;
 import de.tum.cit.aet.artemis.plagiarism.service.PlagiarismWebsocketService;
 import de.tum.cit.aet.artemis.plagiarism.service.TextPlagiarismDetectionService;
-import de.tum.cit.aet.artemis.plagiarism.service.cache.PlagiarismCacheService;
 import de.tum.cit.aet.artemis.text.domain.TextExercise;
 import de.tum.cit.aet.artemis.text.domain.TextSubmission;
 
@@ -28,7 +30,8 @@ class TextPlagiarismDetectionServiceTest {
     void setUp() {
         var plagiarismService = mock(PlagiarismService.class);
         when(plagiarismService.filterForStudents()).thenReturn(participation -> true);
-        service = new TextPlagiarismDetectionService(Optional.empty(), mock(PlagiarismWebsocketService.class), mock(PlagiarismCacheService.class), plagiarismService);
+        service = new TextPlagiarismDetectionService(Optional.empty(), mock(PlagiarismWebsocketService.class), mock(PlagiarismCheckLockService.class), plagiarismService,
+                mock(TempFileUtilService.class), mock(JPlagService.class));
     }
 
     private static TextSubmission submission(long id, String text) {

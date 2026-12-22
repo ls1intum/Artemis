@@ -1,6 +1,10 @@
 package de.tum.cit.aet.artemis.plagiarism;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 
 import org.assertj.core.data.Offset;
 import org.junit.jupiter.api.Test;
@@ -8,8 +12,9 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.test.context.support.WithMockUser;
 
+import de.tum.cit.aet.artemis.core.exception.BadRequestAlertException;
 import de.tum.cit.aet.artemis.plagiarism.dto.PlagiarismResultDTO;
-import de.tum.cit.aet.artemis.plagiarism.service.cache.PlagiarismCacheService;
+import de.tum.cit.aet.artemis.plagiarism.service.PlagiarismCheckLockService;
 import de.tum.cit.aet.artemis.shared.base.AbstractSpringIntegrationIndependentTest;
 
 class PlagiarismCheckIntegrationTest extends AbstractSpringIntegrationIndependentTest {
@@ -24,7 +29,7 @@ class PlagiarismCheckIntegrationTest extends AbstractSpringIntegrationIndependen
     private PlagiarismUtilService plagiarismUtilService;
 
     @Autowired
-    private PlagiarismCacheService plagiarismCacheService;
+    private PlagiarismCheckLockService checkLockService;
 
     private final int submissionsAmount = 5;
 
@@ -60,19 +65,19 @@ class PlagiarismCheckIntegrationTest extends AbstractSpringIntegrationIndependen
         // given: a check is already running somewhere in the cluster for this course
         var exerciseId = plagiarismUtilService.createTextExerciseAndSimilarSubmissions(TEST_PREFIX, TEXT_SUBMISSION, submissionsAmount);
         var courseId = exerciseRepository.findByIdElseThrow(exerciseId).getCourseViaExerciseGroupOrCourseMember().getId();
-        assertThat(plagiarismCacheService.tryStartPlagiarismCheck(courseId)).as("the course should be free before the test claims it").isTrue();
-
-        try {
-            // when
-            var plagiarismOptions = plagiarismUtilService.getDefaultPlagiarismOptions();
-            request.get("/api/text/text-exercises/" + exerciseId + "/check-plagiarism", HttpStatus.BAD_REQUEST, PlagiarismResultDTO.class, plagiarismOptions);
-
-            // then: the refused request must leave the claim of the check that is still running alone
-            assertThat(plagiarismCacheService.tryStartPlagiarismCheck(courseId)).as("a refused check must not release the course it never claimed").isFalse();
+        // A distributed lock is reentrant for its owning thread. Model a different request holding the course.
+        try (var owner = Executors.newSingleThreadExecutor()) {
+            var lock = owner.submit(() -> checkLockService.claimCourse(courseId)).get(5, TimeUnit.SECONDS);
+            try {
+                var plagiarismOptions = plagiarismUtilService.getDefaultPlagiarismOptions();
+                request.get("/api/text/text-exercises/" + exerciseId + "/check-plagiarism", HttpStatus.BAD_REQUEST, PlagiarismResultDTO.class, plagiarismOptions);
+                assertThatThrownBy(() -> checkLockService.claimCourse(courseId)).isInstanceOf(BadRequestAlertException.class);
+            }
+            finally {
+                owner.submit(lock::unlock).get(5, TimeUnit.SECONDS);
+            }
         }
-        finally {
-            plagiarismCacheService.finishPlagiarismCheck(courseId);
-        }
+        checkLockService.claimCourse(courseId).unlock();
     }
 
     @Test
@@ -109,10 +114,12 @@ class PlagiarismCheckIntegrationTest extends AbstractSpringIntegrationIndependen
         assertCourseIsFree(exerciseId);
     }
 
-    private void assertCourseIsFree(long exerciseId) {
+    private void assertCourseIsFree(long exerciseId) throws Exception {
         var courseId = exerciseRepository.findByIdElseThrow(exerciseId).getCourseViaExerciseGroupOrCourseMember().getId();
-        assertThat(plagiarismCacheService.tryStartPlagiarismCheck(courseId)).as("a refused check must not keep the course claimed").isTrue();
-        plagiarismCacheService.finishPlagiarismCheck(courseId);
+        // A distributed lock is reentrant for its owning thread, so a leaked lock of the request is only visible from another thread.
+        try (var other = Executors.newSingleThreadExecutor()) {
+            other.submit(() -> checkLockService.claimCourse(courseId).unlock()).get(5, TimeUnit.SECONDS);
+        }
     }
 
     /***

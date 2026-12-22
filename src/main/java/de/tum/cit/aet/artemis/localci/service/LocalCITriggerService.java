@@ -5,9 +5,11 @@ import static de.tum.cit.aet.artemis.core.config.Constants.PROFILE_LOCALCI;
 
 import java.time.Duration;
 import java.time.ZonedDateTime;
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
 import java.util.Set;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 import org.hibernate.Hibernate;
@@ -49,6 +51,8 @@ import de.tum.cit.aet.artemis.programming.domain.ProgrammingLanguage;
 import de.tum.cit.aet.artemis.programming.domain.ProjectType;
 import de.tum.cit.aet.artemis.programming.domain.RepositoryType;
 import de.tum.cit.aet.artemis.programming.domain.build.BuildStatus;
+import de.tum.cit.aet.artemis.programming.dto.BuildContainerDTO;
+import de.tum.cit.aet.artemis.programming.dto.BuildContainerRepositoryDTO;
 import de.tum.cit.aet.artemis.programming.dto.BuildPhaseDTO;
 import de.tum.cit.aet.artemis.programming.dto.BuildPlanPhasesDTO;
 import de.tum.cit.aet.artemis.programming.repository.AuxiliaryRepositoryRepository;
@@ -268,30 +272,9 @@ public class LocalCITriggerService implements ContinuousIntegrationTriggerServic
 
         long stageStart = System.nanoTime();
 
-        // Commit hash related to the repository that will be tested
-        String assignmentCommitHash;
-
-        // Commit hash related to the test repository
-        String testCommitHash;
-
-        if (triggeredByPushTo == null || triggeredByPushTo.equals(RepositoryType.AUXILIARY)) {
-            assignmentCommitHash = getCommitHashOrNull(participation.getVcsRepositoryUri(), "assignment repository");
-            testCommitHash = testCommitHashFrom(sharedData, participation);
-        }
-        else if (triggeredByPushTo.equals(RepositoryType.TESTS)) {
-            assignmentCommitHash = getCommitHashOrNull(participation.getVcsRepositoryUri(), "assignment repository");
-            if (commitHashToBuild == null) {
-                commitHashToBuild = testCommitHashFrom(sharedData, participation);
-            }
-            testCommitHash = commitHashToBuild;
-        }
-        else {
-            assignmentCommitHash = commitHashToBuild;
-            testCommitHash = testCommitHashFrom(sharedData, participation);
-        }
-
+        BuildCommits commits = resolveBuildCommits(participation, commitHashToBuild, triggeredByPushTo, sharedData);
         // If we couldn't retrieve commit hashes, skip the build - there's nothing to build yet
-        if (assignmentCommitHash == null || testCommitHash == null) {
+        if (commits == null) {
             log.info("Skipping build for participation {} - commit hashes not available yet", participation.getId());
             return;
         }
@@ -321,46 +304,141 @@ public class LocalCITriggerService implements ContinuousIntegrationTriggerServic
 
         JobTimingInfo jobTimingInfo = new JobTimingInfo(submissionDate, null, null, null, estimatedDuration);
 
+        BuildPlanPhasesDTO buildPlanPhases = parseBuildPlan(programmingExerciseBuildConfig);
+
         RepositoryInfo repositoryInfo = getRepositoryInfo(participation, triggeredByPushTo, programmingExerciseBuildConfig);
 
-        BuildConfig buildConfig = getBuildConfig(participation, commitHashToBuild, assignmentCommitHash, testCommitHash, programmingExerciseBuildConfig, restricted);
+        List<ContainerBuild> containerBuilds = resolveContainerBuilds(
+                new ContainerBuildInputs(participation, buildPlanPhases, commits, programmingExerciseBuildConfig, restricted));
+
+        boolean multiContainerBuild = containerBuilds.size() > 1;
 
         BuildAgentDTO buildAgent = new BuildAgentDTO(null, null, null);
-
-        // The credential the agent that claims this job will clone with. Scoped to this job's repositories and valid
-        // only while the job is in the processing list, so it replaces the installation-wide build agent password
-        // rather than adding to it.
-        String cloneToken = buildJobCloneTokenService.generateCloneToken();
-
-        BuildJobQueueItem buildJobQueueItem = new BuildJobQueueItem(buildJobId, participation.getBuildPlanId(), buildAgent, participation.getId(), courseId,
-                programmingExercise.getId(), retryCount, priority, null, repositoryInfo, jobTimingInfo, buildConfig, null, cloneToken);
-
         long buildJobDataNanos = System.nanoTime() - stageStart;
         stageStart = System.nanoTime();
 
-        // Save the build job before adding it to the queue to ensure it exists in the database.
-        // This prevents potential race conditions where a build agent pulls the job from the queue very quickly before it is persisted,
-        // leading to a failed update operation due to a missing record.
-        buildJobRepository.save(new BuildJob(buildJobQueueItem, BuildStatus.QUEUED, null));
+        // Save every job before publishing any: finalizeCompletedBuildGroups treats a group as complete once all of its
+        // jobs in the database have finished, so a sibling whose row did not exist yet would be left out. A job saved but
+        // never published stays QUEUED, which the missing-job check retries.
+        List<BuildJobQueueItem> queueItems = new ArrayList<>(containerBuilds.size());
+        for (int containerIndex = 0; containerIndex < containerBuilds.size(); containerIndex++) {
+            ContainerBuild containerBuild = containerBuilds.get(containerIndex);
+            BuildConfig buildConfig = containerBuild.buildConfig();
+            String containerName = containerBuild.containerName();
+            // The group id is this trigger's build id, so a retry or a re-push of the same commit opens a new group instead
+            // of joining one that is still merging.
+            BuildJobQueueItem.BuildGroupMembership buildGroup = containerName != null
+                    ? new BuildJobQueueItem.BuildGroupMembership(buildJobId, containerBuilds.size(), containerName)
+                    : null;
 
-        long persistNanos = System.nanoTime() - stageStart;
-        stageStart = System.nanoTime();
+            RepositoryInfo scopedRepositoryInfo = scopeRepositoryInfo(repositoryInfo, containerBuild.container());
 
-        distributedDataAccessService.getDistributedBuildJobQueue().add(buildJobQueueItem);
+            String jobId = multiContainerBuild ? buildJobId + "-" + containerIndex : buildJobId;
 
-        long enqueueNanos = System.nanoTime() - stageStart;
+            // The credential the agent that claims this job will clone with. Scoped to this job's repositories and valid
+            // only while the job is in the processing list, so it replaces the installation-wide build agent password
+            // rather than adding to it.
+            String cloneToken = buildJobCloneTokenService.generateCloneToken();
+
+            BuildJobQueueItem buildJobQueueItem = new BuildJobQueueItem(jobId, participation.getBuildPlanId(), buildAgent, participation.getId(), courseId,
+                    programmingExercise.getId(), retryCount, priority, null, scopedRepositoryInfo, jobTimingInfo, buildConfig, null, buildGroup, cloneToken);
+
+            // Save the build job before adding it to the queue to ensure it exists in the database.
+            // This prevents potential race conditions where a build agent pulls the job from the queue very quickly before it is persisted,
+            // leading to a failed update operation due to a missing record.
+            buildJobRepository.save(new BuildJob(buildJobQueueItem, BuildStatus.QUEUED, null));
+            queueItems.add(buildJobQueueItem);
+        }
+        publishBuildJobs(queueItems, programmingExercise, participation, priority, jobTimingInfo);
+
+        long persistAndEnqueueNanos = System.nanoTime() - stageStart;
         // Queueing a build was measured as effectively the whole latency of a git push under exam load, while each
         // individual step is a few milliseconds when uncontended. Report the breakdown when a call is slow, so a
         // regression can be attributed to a step rather than guessed at.
-        long totalMillis = (commitHashNanos + buildJobDataNanos + persistNanos + enqueueNanos) / 1_000_000;
-        if (totalMillis >= SLOW_TRIGGER_LOG_THRESHOLD_MILLIS) {
-            log.info("Slow build trigger for participation {}: {} ms total (commit hashes {} ms, build job data {} ms, persist {} ms, enqueue {} ms)", participation.getId(),
-                    totalMillis, commitHashNanos / 1_000_000, buildJobDataNanos / 1_000_000, persistNanos / 1_000_000, enqueueNanos / 1_000_000);
-        }
-        log.info("Added build job {} for exercise {} and participation {} with priority {} to the queue", buildJobId, programmingExercise.getShortName(), participation.getId(),
-                priority);
+        logIfSlow(participation.getId(), commitHashNanos, buildJobDataNanos, persistAndEnqueueNanos);
+    }
 
-        distributedDataAccessService.getDistributedDockerImageCleanupInfo().put(buildConfig.dockerImage(), jobTimingInfo.submissionDate());
+    private void publishBuildJobs(List<BuildJobQueueItem> queueItems, ProgrammingExercise programmingExercise, ProgrammingExerciseParticipation participation, int priority,
+            JobTimingInfo jobTimingInfo) {
+        var buildJobQueue = distributedDataAccessService.getDistributedBuildJobQueue();
+        for (BuildJobQueueItem buildJobQueueItem : queueItems) {
+            buildJobQueue.add(buildJobQueueItem);
+            log.info("Added build job {} for exercise {} and participation {} and container {} with priority {} to the queue", buildJobQueueItem.id(),
+                    programmingExercise.getShortName(), participation.getId(), buildJobQueueItem.buildGroup() == null ? null : buildJobQueueItem.buildGroup().containerName(),
+                    priority);
+
+            distributedDataAccessService.getDistributedDockerImageCleanupInfo().put(buildJobQueueItem.buildConfig().dockerImage(), jobTimingInfo.submissionDate());
+        }
+    }
+
+    private void logIfSlow(long participationId, long commitHashNanos, long buildJobDataNanos, long persistAndEnqueueNanos) {
+        long totalMillis = (commitHashNanos + buildJobDataNanos + persistAndEnqueueNanos) / 1_000_000;
+        if (totalMillis >= SLOW_TRIGGER_LOG_THRESHOLD_MILLIS) {
+            log.info("Slow build trigger for participation {}: {} ms total (commit hashes {} ms, build job data {} ms, persist and enqueue {} ms)", participationId, totalMillis,
+                    commitHashNanos / 1_000_000, buildJobDataNanos / 1_000_000, persistAndEnqueueNanos / 1_000_000);
+        }
+    }
+
+    /**
+     * The commits a build checks out: the one that triggered it and the heads of the assignment and test repositories.
+     *
+     * @return the commits, or null while a repository has no commit yet
+     */
+    private @Nullable BuildCommits resolveBuildCommits(ProgrammingExerciseParticipation participation, @Nullable String triggeringCommitHash,
+            @Nullable RepositoryType triggeredByPushTo, SharedBuildTriggerData sharedData) {
+        String commitHashToBuild = triggeringCommitHash;
+        // Commit hash related to the repository that will be tested
+        String assignmentCommitHash;
+
+        // Commit hash related to the test repository
+        String testCommitHash;
+
+        if (triggeredByPushTo == null || triggeredByPushTo.equals(RepositoryType.AUXILIARY)) {
+            assignmentCommitHash = getCommitHashOrNull(participation.getVcsRepositoryUri(), "assignment repository");
+            testCommitHash = testCommitHashFrom(sharedData, participation);
+        }
+        else if (triggeredByPushTo.equals(RepositoryType.TESTS)) {
+            assignmentCommitHash = getCommitHashOrNull(participation.getVcsRepositoryUri(), "assignment repository");
+            if (commitHashToBuild == null) {
+                commitHashToBuild = testCommitHashFrom(sharedData, participation);
+            }
+            testCommitHash = commitHashToBuild;
+        }
+        else {
+            assignmentCommitHash = commitHashToBuild;
+            testCommitHash = testCommitHashFrom(sharedData, participation);
+        }
+
+        if (assignmentCommitHash == null || testCommitHash == null) {
+            return null;
+        }
+        return new BuildCommits(commitHashToBuild, assignmentCommitHash, testCommitHash);
+    }
+
+    /**
+     * The commits a build checks out.
+     *
+     * @param commitHashToBuild    the commit that triggered the build, if it was triggered by one
+     * @param assignmentCommitHash the commit of the assignment repository
+     * @param testCommitHash       the commit of the test repository
+     */
+    private record BuildCommits(@Nullable String commitHashToBuild, String assignmentCommitHash, String testCommitHash) {
+    }
+
+    /**
+     * What every container of a build is configured from.
+     *
+     * @param participation the participation that is built
+     * @param buildPlan     the build plan of the exercise
+     * @param commits       the commits the build checks out
+     * @param buildConfig   the build configuration of the exercise
+     * @param restricted    whether the build runs under the restricted policy
+     */
+    private record ContainerBuildInputs(ProgrammingExerciseParticipation participation, BuildPlanPhasesDTO buildPlan, BuildCommits commits,
+            ProgrammingExerciseBuildConfig buildConfig, boolean restricted) {
+    }
+
+    private record ContainerBuild(@Nullable String containerName, BuildConfig buildConfig, BuildContainerDTO container) {
     }
 
     // -------Helper methods for triggerBuild()-------
@@ -433,32 +511,83 @@ public class LocalCITriggerService implements ContinuousIntegrationTriggerServic
 
     }
 
-    private BuildConfig getBuildConfig(ProgrammingExerciseParticipation participation, String commitHashToBuild, String assignmentCommitHash, String testCommitHash,
-            ProgrammingExerciseBuildConfig buildConfig, boolean restricted) throws LocalCIException {
-        String branch = participation instanceof ProgrammingExerciseStudentParticipation studentParticipation ? studentParticipation.getBranch() : buildConfig.getBranch();
+    private BuildPlanPhasesDTO parseBuildPlan(ProgrammingExerciseBuildConfig buildConfig) throws LocalCIException {
+        try {
+            return BuildPlanPhasesDTO.fromBuildPlanConfiguration(buildConfig.getBuildPlanConfiguration());
+        }
+        catch (JacksonException e) {
+            throw new LocalCIException("The build plan configuration is invalid for build config " + buildConfig.getId(), e);
+        }
+    }
+
+    /**
+     * Restricts the repositories provisioned into a container to the ones it lists, so a container that does not list
+     * the test repository never receives the instructor's tests. The participation's own repository is always provided.
+     *
+     * @param full      the full repository information of the participation
+     * @param container the container to scope for; a container without a repository list receives every repository
+     * @return the repository information restricted to what the container lists
+     */
+    private RepositoryInfo scopeRepositoryInfo(RepositoryInfo full, BuildContainerDTO container) {
+        if (container.repositories() == null) {
+            return full;
+        }
+        Set<RepositoryType> types = container.repositories().stream().map(BuildContainerRepositoryDTO::type).collect(Collectors.toSet());
+        String testRepositoryUri = types.contains(RepositoryType.TESTS) ? full.testRepositoryUri() : null;
+        String solutionRepositoryUri = types.contains(RepositoryType.SOLUTION) ? full.solutionRepositoryUri() : null;
+        boolean includeAuxiliary = types.contains(RepositoryType.AUXILIARY);
+        String[] auxiliaryRepositoryUris = includeAuxiliary ? full.auxiliaryRepositoryUris() : new String[0];
+        String[] auxiliaryRepositoryCheckoutDirectories = includeAuxiliary ? full.auxiliaryRepositoryCheckoutDirectories() : new String[0];
+        return new RepositoryInfo(full.repositoryName(), full.repositoryType(), full.triggeredByPushTo(), full.assignmentRepositoryUri(), testRepositoryUri, solutionRepositoryUri,
+                auxiliaryRepositoryUris, auxiliaryRepositoryCheckoutDirectories);
+    }
+
+    private List<ContainerBuild> resolveContainerBuilds(ContainerBuildInputs inputs) {
+        final List<BuildContainerDTO> containers = inputs.buildPlan().effectiveContainers();
+
+        if (containers.size() <= 1) {
+            final BuildContainerDTO container = containers.isEmpty() ? defaultContainer(inputs) : containers.getFirst();
+            BuildConfig config = buildConfigForContainer(inputs, container);
+            return List.of(new ContainerBuild(null, config, container));
+        }
+
+        List<ContainerBuild> containerBuilds = new ArrayList<>(containers.size());
+        for (BuildContainerDTO container : containers) {
+            BuildConfig config = buildConfigForContainer(inputs, container);
+            containerBuilds.add(new ContainerBuild(container.name(), config, container));
+        }
+        return containerBuilds;
+    }
+
+    /**
+     * The container a build plan without any phase is built in: it runs the default phases of the exercise in the image of
+     * the plan and scopes no repositories.
+     *
+     * @param inputs the inputs of the build
+     * @return the default container of the exercise
+     */
+    private BuildContainerDTO defaultContainer(ContainerBuildInputs inputs) {
+        return new BuildContainerDTO(BuildContainerDTO.DEFAULT_CONTAINER_NAME, inputs.buildPlan().dockerImage(),
+                buildPhasesTemplateService.getDefaultBuildPlanPhasesFor(inputs.participation().getProgrammingExercise(), inputs.buildConfig()));
+    }
+
+    private BuildConfig buildConfigForContainer(ContainerBuildInputs inputs, BuildContainerDTO container) {
+        ProgrammingExerciseParticipation participation = inputs.participation();
+        ProgrammingExerciseBuildConfig buildConfig = inputs.buildConfig();
         ProgrammingExercise programmingExercise = participation.getProgrammingExercise();
+        String branch = participation instanceof ProgrammingExerciseStudentParticipation studentParticipation ? studentParticipation.getBranch() : buildConfig.getBranch();
         ProgrammingLanguage programmingLanguage = programmingExercise.getProgrammingLanguage();
         ProjectType projectType = programmingExercise.getProjectType();
         boolean staticCodeAnalysisEnabled = programmingExercise.isStaticCodeAnalysisEnabled();
         boolean sequentialTestRunsEnabled = buildConfig.hasSequentialTestRuns();
 
-        DockerRunConfig dockerRunConfig = programmingExerciseBuildConfigService.getDockerRunConfig(buildConfig, programmingExercise);
-        if (restricted) {
+        final List<BuildPhaseDTO> phases = container.phases();
+        final String dockerImage = container.dockerImage() == null ? buildPhasesTemplateService.getDefaultDockerImageFor(programmingExercise) : container.dockerImage();
+        // the container's Docker flags override the exercise's for its job, see BuildContainerDockerFlagsDTO
+        DockerRunConfig dockerRunConfig = programmingExerciseBuildConfigService.getDockerRunConfig(buildConfig, programmingExercise, container.dockerFlags());
+        if (inputs.restricted()) {
             dockerRunConfig = restrictedRunConfig(dockerRunConfig);
         }
-
-        BuildPlanPhasesDTO buildPlanPhasesDTO;
-        try {
-            buildPlanPhasesDTO = BuildPlanPhasesDTO.fromBuildPlanConfiguration(buildConfig.getBuildPlanConfiguration());
-        }
-        catch (JacksonException e) {
-            throw new LocalCIException("The build plan configuration is invalid for build config " + buildConfig.getId(), e);
-        }
-
-        final List<BuildPhaseDTO> phases = buildPlanPhasesDTO.phases() == null ? buildPhasesTemplateService.getDefaultBuildPlanPhasesFor(programmingExercise, buildConfig)
-                : buildPlanPhasesDTO.phases();
-        final String dockerImage = buildPlanPhasesDTO.dockerImage() == null ? buildPhasesTemplateService.getDefaultDockerImageFor(programmingExercise)
-                : buildPlanPhasesDTO.dockerImage();
 
         final List<BuildPhaseDTO> activePhases = buildPhaseEvaluationService.determineActiveBuildPhases(phases, participation);
 
@@ -467,9 +596,31 @@ public class LocalCITriggerService implements ContinuousIntegrationTriggerServic
 
         final String buildScript = localCIBuildConfigurationService.createBuildScriptFromActivePhases(buildConfig, activePhases);
 
-        return new BuildConfig(buildScript, dockerImage, commitHashToBuild, assignmentCommitHash, testCommitHash, branch, programmingLanguage, projectType,
-                staticCodeAnalysisEnabled, sequentialTestRunsEnabled, resultPaths, buildConfig.getTimeoutSeconds(), buildConfig.getAssignmentCheckoutPath(),
+        final int timeoutSeconds = timeoutSecondsOf(container, buildConfig.getTimeoutSeconds());
+
+        return new BuildConfig(buildScript, dockerImage, inputs.commits().commitHashToBuild(), inputs.commits().assignmentCommitHash(), inputs.commits().testCommitHash(), branch,
+                programmingLanguage, projectType, staticCodeAnalysisEnabled, sequentialTestRunsEnabled, resultPaths, timeoutSeconds, buildConfig.getAssignmentCheckoutPath(),
                 buildConfig.getTestCheckoutPath(), buildConfig.getSolutionCheckoutPath(), dockerRunConfig);
+    }
+
+    /**
+     * The timeout of a container's build job: the container's own if it sets one, otherwise the exercise's. A container
+     * timeout tightens the exercise timeout, which has to cover the slowest container, so it is capped at it. The
+     * validator rejects a larger container timeout on save; the cap covers a plan stored before that rule. An exercise
+     * timeout of 0 means the instance default, which the agent applies as the bound of every job anyway.
+     *
+     * @param container              the container to build
+     * @param exerciseTimeoutSeconds the timeout configured on the exercise, 0 for the instance default
+     * @return the timeout of the job in seconds
+     */
+    private static int timeoutSecondsOf(BuildContainerDTO container, int exerciseTimeoutSeconds) {
+        if (container.timeoutSeconds() == null) {
+            return exerciseTimeoutSeconds;
+        }
+        if (exerciseTimeoutSeconds <= 0) {
+            return container.timeoutSeconds();
+        }
+        return Math.min(container.timeoutSeconds(), exerciseTimeoutSeconds);
     }
 
     static DockerRunConfig restrictedRunConfig(@Nullable DockerRunConfig original) {

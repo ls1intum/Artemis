@@ -27,6 +27,7 @@ import de.tum.cit.aet.artemis.aiworker.api.LlmChatOptions;
 import de.tum.cit.aet.artemis.aiworker.api.SandboxApi;
 import de.tum.cit.aet.artemis.core.config.llm.LlmProperties;
 import de.tum.cit.aet.artemis.core.config.llm.LlmTestCatalog;
+import de.tum.cit.aet.artemis.core.service.PlantUmlClientService;
 import de.tum.cit.aet.artemis.core.service.llm.LlmClientService;
 import de.tum.cit.aet.artemis.core.util.JsonObjectMapper;
 import de.tum.cit.aet.artemis.hyperion.protocol.ExecutionIdentity;
@@ -67,7 +68,7 @@ class JavaGradleGenerationAdapterTest {
     }
 
     private JavaGradleGenerationAdapterService adapter(ObservationRegistry registry, int maxSemanticRepairs) {
-        return new JavaGradleGenerationAdapterService(sandbox, llmClientService, JsonObjectMapper.get(), registry, maxSemanticRepairs, "");
+        return new JavaGradleGenerationAdapterService(sandbox, llmClientService, mock(PlantUmlClientService.class), JsonObjectMapper.get(), registry, maxSemanticRepairs, "");
     }
 
     private static GenerationAssignment assignment(Instant deadline) {

@@ -109,6 +109,7 @@ CLASS_ALLOWLIST: dict[str, str] = {
 PROPERTY_ALLOWLIST: dict[str, str] = {
     "artemis.atlas.orchestrator.max-atlasml-calls-per-run": "the AtlasML upgrade note explicitly tells administrators to remove this retired strict-binding setting",
     "artemis.cache.hazelcast.time-to-live-seconds": "the 10.9 upgrade guide maps the retired cache setting to artemis.cache.time-to-live-seconds",
+    "artemis.version-control.password-authentication-end-date": "the 10.10 upgrade guide tells administrators to remove this retired setting",
     "artemis.llm.model-costs": "the LLM configuration page tells administrators to remove this retired setting",
     "artemis.llm.endpoints.": "the keys below endpoints are endpoint names that the administrator chooses",
     "artemis.llm.presets.": "the keys below presets are preset names that the administrator chooses",

@@ -30,7 +30,9 @@
             "versionControlServer": "Versionskontrollserver",
             "websocketBroker": "Websocket Broker (Server -> Broker)",
             "athena": "Athena",
+            "plantuml": "PlantUML-Diagrammrenderer",
             "apollon": "Apollon Conversion Server",
+            "examPdf": "Klausur-PDF-Renderer",
             "pyris": "Pyris",
             "ssl": "SSL",
             "hermes": "Hermes Push Notifications",
@@ -38,6 +40,7 @@
             "redis": "Middleware",
             "weaviate": "Weaviate",
             "websocketClient": "Websocket-Verbindung (dieser Browser zum Server)",
+            "jplagWorker": "JPlag-Plagiatsworker",
             "hyperionGenerationCapacity": "Worker für die Aufgabengenerierung"
         },
         "table": {
@@ -54,6 +57,8 @@
         },
         "loadFailed": "Der Zustand der Dienste konnte nicht geladen werden. Möglicherweise ist der Server nicht erreichbar, versuche es gleich noch einmal.",
         "checkedAt": "Geprüft um {{ time }}",
+        "snapshotAge": "{{ seconds }} s alt",
+        "updating": "Wird aktualisiert…",
         "autoRefresh": "Aktualisiert sich jede Minute",
         "overall": {
             "UP": "Alle Systeme funktionieren",
@@ -81,6 +86,7 @@
             "queuedJobs": "Jobs in der Warteschlange",
             "diskSpace": "Speicher belegt",
             "connectedNodes": "Verbundene Knoten",
+            "jplagWorkers": "JPlag-Worker aktiv",
             "generationWorkers": "Worker verfügbar"
         },
         "history": {

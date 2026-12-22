@@ -114,8 +114,8 @@
                     "description": "Enables the Apollon UML modeling editor for creating and editing diagrams in modeling exercises."
                 },
                 "ldap": {
-                    "name": "LDAP Authentication & Synchronization",
-                    "description": "Enables LDAP-based authentication and user synchronization for verifying credentials and fetching user details from institutional directory services."
+                    "name": "LDAP Synchronization",
+                    "description": "Enables the synchronization of user details, such as the registration number, from institutional directory services. Passwords are never checked against the directory."
                 },
                 "saml2": {
                     "name": "SAML2 Authentication",
@@ -128,6 +128,10 @@
                 "passkey-admin": {
                     "name": "Passkey Required for Admin Features",
                     "description": "When enabled, administrators must authenticate with a passkey to access admin features. Requires Passkey Authentication to be active."
+                },
+                "metis": {
+                    "name": "Metis comprehension checks",
+                    "description": "Asks students comprehension questions about their own solution after the due date of a programming exercise"
                 }
             },
             "toggles": {

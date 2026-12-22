@@ -218,6 +218,15 @@ class RateLimitConfigurationServiceTest {
     }
 
     @Test
+    void testGetEffectiveRpm_ExamSummaryPdf_UsesTheCustomValueOrTheDefault() {
+        when(properties.getExamSummaryPdfRequestsPerMinute()).thenReturn(4);
+        assertThat(configurationService.getEffectiveRpm(RateLimitType.EXAM_SUMMARY_PDF)).isEqualTo(4);
+
+        when(properties.getExamSummaryPdfRequestsPerMinute()).thenReturn(null);
+        assertThat(configurationService.getEffectiveRpm(RateLimitType.EXAM_SUMMARY_PDF)).isEqualTo(RateLimitType.EXAM_SUMMARY_PDF.getDefaultRpm());
+    }
+
+    @Test
     void testGetEffectiveRpm_ClientErrorReport_UsesTheCustomValueOrTheDefault() {
         when(properties.getClientErrorReportRequestsPerMinute()).thenReturn(15);
         assertThat(configurationService.getEffectiveRpm(RateLimitType.CLIENT_ERROR_REPORT)).isEqualTo(15);

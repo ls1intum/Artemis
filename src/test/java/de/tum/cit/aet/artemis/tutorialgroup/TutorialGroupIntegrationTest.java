@@ -647,6 +647,7 @@ class TutorialGroupIntegrationTest extends AbstractTutorialGroupIntegrationTest 
         @Test
         @WithMockUser(username = FIRST_COURSE_EDITOR1_LOGIN, roles = "USER")
         void create_asEditorWithoutScheduleSet_shouldCreateTutorialGroup() throws Exception {
+            tutorialGroupsConfigurationRepository.updateSettings(exampleCourseId, "2022-08-01", "2022-09-01", true, false);
             CreateOrUpdateTutorialGroupRequestDTO createAndUpdateTutorialGroupDTO = new CreateOrUpdateTutorialGroupRequestDTO("TG Mo 10", firstCourseTutor1.getId(), "English",
                     false, "Garching", 10, "Bring you machine.", null);
 
@@ -1243,7 +1244,8 @@ class TutorialGroupIntegrationTest extends AbstractTutorialGroupIntegrationTest 
         var expectedChannelName = "tutorgroup-" + cleanedTitle.substring(0, Math.min(cleanedTitle.length(), 18));
         assertThat(channel).isNotNull();
         assertThat(channel.getName()).isEqualTo(expectedChannelName);
-        assertThat(channel.getIsPublic()).isTrue();
+        var configuration = tutorialGroupsConfigurationRepository.findByCourseId(tutorialGroup.getCourse().getId()).orElseThrow();
+        assertThat(channel.getIsPublic()).isEqualTo(configuration.getUsePublicTutorialGroupChannels());
         assertThat(channel.getIsAnnouncementChannel()).isFalse();
         assertThat(channel.getIsArchived()).isFalse();
         assertThat(channel.getIsCourseWide()).isFalse();
