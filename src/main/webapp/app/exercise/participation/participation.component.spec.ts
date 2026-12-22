@@ -1260,6 +1260,30 @@ describe('ParticipationComponent', () => {
             expect(resultServiceStub).toHaveBeenCalledExactlyOnceWith(['Team Name,Team Short Name,Students', 'Empty,empty,""', 'Team A,team-a,"Alice, Bob"'], 'results-names.csv');
         });
 
+        it('escapes team fields and treats spreadsheet formulas as text, including for empty teams', () => {
+            component.exercise.set({ ...exercise, teamMode: true });
+            const empty: ParticipationNameExportDTO = { participantName: '=SUM(1,2)', participantIdentifier: 'abc,def' };
+            const team: ParticipationNameExportDTO = { participantName: 'A "team"\nB', participantIdentifier: ' +123', teamStudentNames: ['@student', 'Alice "A"'] };
+            vi.spyOn(participationService, 'getParticipationNamesForExport').mockReturnValue(of([empty, team]));
+            const download = vi.spyOn(resultService, 'triggerDownloadCSV');
+
+            component.exportNames();
+
+            expect(download).toHaveBeenCalledExactlyOnceWith(
+                ['Team Name,Team Short Name,Students', `"'=SUM(1,2)","abc,def",""`, `"A ""team""\nB",' +123,"'@student, Alice ""A"""`],
+                'results-names.csv',
+            );
+        });
+
+        it('escapes formula-like individual names without adding a header', () => {
+            vi.spyOn(participationService, 'getParticipationNamesForExport').mockReturnValue(of([{ participantName: '-1,2' }]));
+            const download = vi.spyOn(resultService, 'triggerDownloadCSV');
+
+            component.exportNames();
+
+            expect(download).toHaveBeenCalledExactlyOnceWith([`"'-1,2"`], 'results-names.csv');
+        });
+
         it('should not export when participant list is empty', () => {
             vi.spyOn(participationService, 'getParticipationNamesForExport').mockReturnValue(of([]));
             const resultServiceStub = vi.spyOn(resultService, 'triggerDownloadCSV');

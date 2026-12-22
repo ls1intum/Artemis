@@ -111,6 +111,8 @@ class CompetencyProgressServiceTest {
         when(competencyProgressRepository.findByCompetencyIdAndUserId(COMPETENCY_ID, USER_ID)).thenReturn(Optional.of(progress));
         when(competencyProgressRepository.findByCompetencyIdAndUserId(COMPETENCY_ID, deletedUserId)).thenReturn(Optional.empty());
 
+        when(competencyProgressRepository.updateProgressAndConfidence(eq(COMPETENCY_ID), eq(USER_ID), any(), any(), any(), any(), any())).thenReturn(1);
+
         try {
             competencyProgressService.updateProgressForUpdatedLearningObjectAsyncWithOriginalCompetencyIds(Set.of(), exercise);
         }
@@ -119,15 +121,34 @@ class CompetencyProgressServiceTest {
         }
 
         var saved = ArgumentCaptor.forClass(CompetencyProgress.class);
-        verify(competencyProgressRepository, times(2)).save(saved.capture());
-        assertThat(saved.getAllValues()).extracting(CompetencyProgress::getUser).containsExactlyInAnyOrder(user, newParticipant);
+        verify(competencyProgressRepository).save(saved.capture());
+        assertThat(saved.getValue().getUser()).isEqualTo(newParticipant);
+        verify(learningPathService).updateLearningPathProgress(COURSE_ID, USER_ID);
         verify(courseCompetencyRepository).findById(COMPETENCY_ID);
         verify(competencyProgressRepository).findByCompetencyIdAndUserId(COMPETENCY_ID, USER_ID);
         verify(learningPathService, never()).updateLearningPathProgress(COURSE_ID, deletedUserId);
     }
 
+    @Test
+    void returnsTheConcurrentRefreshWithoutPropagatingStaleProgress() {
+        var original = new CompetencyProgress();
+        original.setProgress(20.0);
+        var winner = new CompetencyProgress();
+        winner.setProgress(80.0);
+        when(competencyProgressRepository.findByCompetencyIdAndUserId(COMPETENCY_ID, USER_ID)).thenReturn(Optional.of(original)).thenReturn(Optional.of(winner));
+
+        var result = competencyProgressService.updateCompetencyProgress(COMPETENCY_ID, user);
+
+        assertThat(result).isSameAs(winner);
+        assertThat(original.getProgress()).isEqualTo(20.0);
+        verify(competencyProgressRepository).updateProgressAndConfidence(eq(COMPETENCY_ID), eq(USER_ID), any(), any(), any(), any(), any());
+        verify(competencyProgressRepository, never()).save(any());
+        verify(learningPathService, never()).updateLearningPathProgress(anyLong(), anyLong());
+    }
+
     private void simulateConcurrentCreation() {
-        when(competencyProgressRepository.findByCompetencyIdAndUserId(COMPETENCY_ID, USER_ID)).thenReturn(Optional.empty());
+        when(competencyProgressRepository.findByCompetencyIdAndUserId(COMPETENCY_ID, USER_ID)).thenReturn(Optional.empty()).thenReturn(Optional.of(new CompetencyProgress()))
+                .thenReturn(Optional.empty());
         // Our own INSERT loses the race with a concurrent creator -> unique-constraint violation.
         doThrow(new DataIntegrityViolationException("duplicate key value violates unique constraint \"competency_user_pkey\"")).when(competencyProgressRepository)
                 .save(any(CompetencyProgress.class));
@@ -137,7 +158,7 @@ class CompetencyProgressServiceTest {
     void shouldReconcileConcurrentProgressCreationWithoutDroppingTheUpdate() {
         simulateConcurrentCreation();
         // The reconcile UPDATE finds the row the winning thread created and updates it.
-        when(competencyProgressRepository.updateProgressAndConfidence(eq(COMPETENCY_ID), eq(USER_ID), any(), any(), any(), any())).thenReturn(1);
+        when(competencyProgressRepository.updateProgressAndConfidence(eq(COMPETENCY_ID), eq(USER_ID), any(), any(), any(), any(), any())).thenReturn(1);
 
         assertThatCode(() -> competencyProgressService.updateCompetencyProgress(COMPETENCY_ID, user)).doesNotThrowAnyException();
 
@@ -148,7 +169,7 @@ class CompetencyProgressServiceTest {
 
         ArgumentCaptor<Double> progressCaptor = ArgumentCaptor.forClass(Double.class);
         ArgumentCaptor<Double> confidenceCaptor = ArgumentCaptor.forClass(Double.class);
-        verify(competencyProgressRepository).updateProgressAndConfidence(eq(COMPETENCY_ID), eq(USER_ID), progressCaptor.capture(), confidenceCaptor.capture(), any(), any());
+        verify(competencyProgressRepository).updateProgressAndConfidence(eq(COMPETENCY_ID), eq(USER_ID), progressCaptor.capture(), confidenceCaptor.capture(), any(), any(), any());
         assertThat(progressCaptor.getValue()).isEqualTo(ownAttempt.getProgress());
         assertThat(confidenceCaptor.getValue()).isEqualTo(ownAttempt.getConfidence());
 
@@ -165,7 +186,7 @@ class CompetencyProgressServiceTest {
     void shouldSkipPersistenceWhenTheRowVanishedDuringReconciliation() {
         simulateConcurrentCreation();
         // The row the winner created was deleted again before the reconcile UPDATE -> zero rows affected.
-        when(competencyProgressRepository.updateProgressAndConfidence(eq(COMPETENCY_ID), eq(USER_ID), any(), any(), any(), any())).thenReturn(0);
+        when(competencyProgressRepository.updateProgressAndConfidence(eq(COMPETENCY_ID), eq(USER_ID), any(), any(), any(), any(), any())).thenReturn(0);
 
         CompetencyProgress result = competencyProgressService.updateCompetencyProgress(COMPETENCY_ID, user);
 
@@ -174,7 +195,7 @@ class CompetencyProgressServiceTest {
         assertThat(result).isNotNull();
         // No resurrection (a targeted UPDATE, not a merge/insert), and no learning-path propagation for a row that
         // no longer exists.
-        verify(competencyProgressRepository).updateProgressAndConfidence(eq(COMPETENCY_ID), eq(USER_ID), any(), any(), any(), any());
+        verify(competencyProgressRepository).updateProgressAndConfidence(eq(COMPETENCY_ID), eq(USER_ID), any(), any(), any(), any(), any());
         verify(learningPathService, never()).updateLearningPathProgress(anyLong(), anyLong());
     }
 }
