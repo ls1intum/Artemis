@@ -192,6 +192,7 @@
             "startTime": "Bearbeitungszeit ab",
             "startTimeErrorSynchronized": "Beginn der Arbeitszeit sollte nach \"Sichtbar ab\" sein",
             "startTimeError": "Der Beginn der Arbeitszeit sollte nach \"Sichtbar ab\" und vor dem Fälligkeitsdatum liegen.",
+            "startTimeMissing": "Gib \"Bearbeitungszeit ab\" an oder wähle \"Start des Quiz planen\" ab.",
             "setStartTime": "Start des Quiz planen",
             "dueDateError": "Das Fälligkeitsdatum muss nach \"Sichtbar ab\" liegen. Bitte überprüfe deine Auswahl noch einmal.",
             "quiz": "Quiz",

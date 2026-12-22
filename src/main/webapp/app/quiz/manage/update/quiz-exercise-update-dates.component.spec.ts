@@ -511,6 +511,49 @@ describe('QuizExerciseUpdateComponent schedule section', () => {
             expect(hintLabel()).toContain('artemisApp.quizExercise.startTime');
         });
 
+        it('asks for the start time of a scheduled joint start and blocks saving without it', async () => {
+            const missing = 'artemisApp.quizExercise.startTimeMissing';
+            await open(QuizMode.SYNCHRONIZED);
+            comp.quizExercise().title = 'changed';
+            // A release date in the future must not turn the missing time into a wrong one.
+            picker('pick-releaseDate-input').value.set(dayjs('2030-06-01T12:00:00'));
+            await fixture.whenStable();
+            expect(comp.isSaveDisabled()).toBe(false);
+
+            comp.scheduleQuizStart = true;
+            comp.cacheValidation();
+            await fixture.whenStable();
+            fixture.detectChanges();
+            expect(comp.isSaveDisabled()).toBe(true);
+            expect(comp.saveBlockedReasons()).toEqual([missing]);
+            expect(comp.invalidReasons()).toEqual([
+                { translateKey: missing, translateValues: {}, field: { labelKey: 'artemisApp.quizExercise.startTime', elementId: 'quiz-batch-start-time-0' } },
+            ]);
+            expect(invalidSections()).toEqual(['schedule']);
+            expect(hintLabel()).toContain('artemisApp.quizExercise.startTime');
+
+            picker('quiz-batch-start-time-0').value.set(dayjs('2030-06-02T12:00:00'));
+            await fixture.whenStable();
+            expect(comp.isSaveDisabled()).toBe(false);
+            expect(comp.saveBlockedReasons()).toEqual([]);
+        });
+
+        it.each([
+            { otherwise: 'the start is not scheduled any more', change: () => (comp.scheduleQuizStart = false) },
+            { otherwise: 'students join in batches', change: () => (comp.quizExercise().quizMode = QuizMode.BATCHED) },
+            { otherwise: 'the quiz is part of an exam', change: () => comp.isExamMode.set(true) },
+        ])('does not ask for a start time when $otherwise', async ({ change }) => {
+            await open(QuizMode.SYNCHRONIZED, true);
+            comp.quizExercise().title = 'changed';
+            comp.cacheValidation();
+            expect(comp.isSaveDisabled()).toBe(true);
+
+            change();
+            comp.cacheValidation();
+            expect(comp.isSaveDisabled()).toBe(false);
+            expect(comp.saveBlockedReasons()).toEqual([]);
+        });
+
         it('leads to the schedule for a batch without a field on the page', async () => {
             await open(QuizMode.BATCHED);
             const savedBatch = Object.assign(new QuizBatch(), { id: 7, startTime: dayjs('2020-06-01T12:00:00') });

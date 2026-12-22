@@ -101,7 +101,12 @@ const MAX_TIMEOUT_DELAY = 2_147_483_647;
 const TEST_RUN_REASON_KEY = 'artemisApp.quizExercise.edit.testRunSubmissionsExist';
 /** The reasons about the schedule. One that is about neither the schedule, the title nor a test run is about the questions. */
 const DURATION_REASON_KEY = 'artemisApp.quizExercise.invalidReasons.quizDuration';
-const DATE_REASON_KEYS = ['artemisApp.quizExercise.dueDateError', 'artemisApp.quizExercise.startTimeError', 'artemisApp.quizExercise.startTimeErrorSynchronized'];
+const DATE_REASON_KEYS = [
+    'artemisApp.quizExercise.dueDateError',
+    'artemisApp.quizExercise.startTimeError',
+    'artemisApp.quizExercise.startTimeErrorSynchronized',
+    'artemisApp.quizExercise.startTimeMissing',
+];
 
 const RELEASE_DATE_FIELD: ValidationField = { labelKey: 'artemisApp.quizExercise.releaseDate', elementId: 'pick-releaseDate-input' };
 const DUE_DATE_FIELD: ValidationField = { labelKey: 'artemisApp.exercise.dueDate', elementId: 'pick-dueDate-input' };
@@ -606,6 +611,11 @@ export class QuizExerciseUpdateComponent extends QuizExerciseValidationDirective
                 batch.startTimeError = false;
                 return;
             }
+            if (isSynchronized && !batch.startTime) {
+                // Missing, not wrong: see isStartTimeMissing()
+                batch.startTimeError = false;
+                return;
+            }
             // validate release < start and start + duration > due
             const startTime = dayjs(batch.startTime);
             const endTime = startTime.add(dayjs.duration(this.quizExercise().duration ?? 0, 'seconds'));
@@ -1046,6 +1056,9 @@ export class QuizExerciseUpdateComponent extends QuizExerciseValidationDirective
                 invalidReasons.push({ translateKey: 'artemisApp.quizExercise.startTimeError', translateValues: {} });
             }
         }
+        if (this.isStartTimeMissing()) {
+            invalidReasons.push({ translateKey: 'artemisApp.quizExercise.startTimeMissing', translateValues: {}, field: getDateField('quiz-batch-start-time-0') });
+        }
         return super.computeInvalidReasons().concat(invalidReasons);
     }
 
@@ -1059,6 +1072,7 @@ export class QuizExerciseUpdateComponent extends QuizExerciseValidationDirective
             !this.quizExercise().isEditable ||
             this.quizExercise().dueDateError ||
             this.hasErrorInQuizBatches() ||
+            this.isStartTimeMissing() ||
             this.hasInvalidDateText()
         );
     }
@@ -1103,6 +1117,12 @@ export class QuizExerciseUpdateComponent extends QuizExerciseValidationDirective
 
     hasErrorInQuizBatches(): boolean {
         return !!this.quizExercise()?.quizBatches?.some((batch) => batch.startTimeError);
+    }
+
+    /** A scheduled joint start without a time. The server accepts it, but the quiz then does not start by itself. An exam sets the schedule for all its exercises. */
+    private isStartTimeMissing(): boolean {
+        const { quizMode, quizBatches } = this.quizExercise();
+        return !this.isExamMode() && quizMode === QuizMode.SYNCHRONIZED && !!quizBatches?.some((batch) => !batch.startTime);
     }
 
     handleQuestionChanged() {
