@@ -33,7 +33,10 @@ import org.redisson.api.stream.StreamMessageId;
 import org.redisson.api.stream.StreamAddArgs;
 import org.redisson.api.stream.StreamCreateGroupArgs;
 import org.redisson.api.stream.StreamReadGroupArgs;
+import org.redisson.client.RedisConnectionException;
 import org.redisson.client.RedisException;
+import org.redisson.client.RedisRetryException;
+import org.redisson.client.RedisTimeoutException;
 import org.redisson.client.codec.ByteArrayCodec;
 import org.redisson.client.codec.StringCodec;
 
@@ -212,7 +215,7 @@ public final class JplagQueue implements JplagClient, AutoCloseable {
             if (!status.startsWith("ok:")) {
                 throw new IOException("JPlag worker could not complete this job");
             }
-            download(key(id, "out:" + status.substring("ok:".length())), staged, expiration);
+            downloadResult(key(id, "out:" + status.substring("ok:".length())), staged, expiration);
             remaining(expiration);
             Files.move(staged, resultFile, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
         }
@@ -278,26 +281,41 @@ public final class JplagQueue implements JplagClient, AutoCloseable {
                     LOG.log(System.Logger.Level.WARNING, "Could not remove stream entry for JPlag job " + id, e);
                 }
             }
-            var keys = new ArrayList<>(List.of(key(id, "job"), key(id, "in"), completionKey(id)));
+            // The completion marker is small and in the stream slot. Failure to clear it must not block payload cleanup.
+            try {
+                redis.getBucket(completionKey(id), StringCodec.INSTANCE).unlink();
+            }
+            catch (RedisException e) {
+                LOG.log(System.Logger.Level.WARNING, "Could not remove completion for JPlag job " + id + ". It expires with the job.", e);
+            }
+            var keys = new ArrayList<>(List.of(key(id, "job"), key(id, "in")));
             for (int attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
                 keys.add(key(id, "out:" + attempt));
             }
-            redis.getKeys().unlink(keys.toArray(String[]::new));
-        }
-        catch (RedisException e) {
-            LOG.log(System.Logger.Level.WARNING, "Could not remove JPlag job " + id + " from the store. Its keys expire with the job.", e);
-        }
-        finally {
+            // Only confirmed removal of the bulk keys frees capacity. A lost reply can safely repeat the same UNLINK.
+            try {
+                redis.getKeys().unlink(keys.toArray(String[]::new));
+            }
+            catch (RedisException first) {
+                try {
+                    redis.getKeys().unlink(keys.toArray(String[]::new));
+                }
+                catch (RedisException retry) {
+                    retry.addSuppressed(first);
+                    LOG.log(System.Logger.Level.WARNING, "Keeping the slot for JPlag job " + id + " until its payload expires", retry);
+                    return;
+                }
+            }
             try {
                 redis.getScoredSortedSet(IN_FLIGHT, StringCodec.INSTANCE).remove(id);
             }
             catch (RedisException e) {
                 LOG.log(System.Logger.Level.WARNING, "Could not release JPlag slot for " + id + ". It expires with the job.", e);
             }
-            finally {
-                if (interrupted) {
-                    Thread.currentThread().interrupt();
-                }
+        }
+        finally {
+            if (interrupted) {
+                Thread.currentThread().interrupt();
             }
         }
     }
@@ -557,6 +575,23 @@ public final class JplagQueue implements JplagClient, AutoCloseable {
         redis.getKeys().unlink(key(id, part));
         try (var input = Files.newInputStream(file, LinkOption.NOFOLLOW_LINKS); var output = new GZIPOutputStream(new ChunkOutput(redis, id, part, expiration), 64 * 1024)) {
             SourceArchive.copy(input, output, SourceArchive.MAX_BYTES, expiration, new byte[64 * 1024]);
+        }
+    }
+
+    private void downloadResult(String key, Path staged, long expiration) throws IOException, InterruptedException {
+        // A settled result is immutable until withdrawal. Restart the gzip stream into the same truncated staging file.
+        while (true) {
+            remaining(expiration);
+            try {
+                download(key, staged, expiration);
+                return;
+            }
+            catch (RedisConnectionException | RedisTimeoutException | RedisRetryException e) {
+                if (closed || Thread.currentThread().isInterrupted()) {
+                    throw e;
+                }
+                Thread.sleep(Math.min(500, remaining(expiration)));
+            }
         }
     }
 

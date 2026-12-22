@@ -8,6 +8,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
 import java.io.InterruptedIOException;
+import java.lang.reflect.InvocationTargetException;
+import java.lang.reflect.Proxy;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
@@ -20,7 +22,9 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.Predicate;
 
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.AfterEach;
@@ -36,6 +40,7 @@ import org.redisson.api.stream.StreamAddArgs;
 import org.redisson.api.stream.StreamCreateGroupArgs;
 import org.redisson.api.stream.StreamMessageId;
 import org.redisson.api.stream.StreamReadGroupArgs;
+import org.redisson.client.RedisConnectionException;
 import org.redisson.client.codec.ByteArrayCodec;
 import org.redisson.client.codec.StringCodec;
 import org.redisson.config.Config;
@@ -284,6 +289,58 @@ class JplagQueueTest {
         }
         assertEquals(0, slots.size());
         assertFalse(redis.getKeys().getKeysStream().anyMatch(key -> key.contains("{")));
+    }
+
+    // Keep the real worker, store and codecs. Interrupt only the specified caller operation.
+    private JplagQueue failingCore(Predicate<String> unavailable) {
+        var client = (RedissonClient) Proxy.newProxyInstance(RedissonClient.class.getClassLoader(), new Class<?>[] { RedissonClient.class }, (proxy, method, args) -> {
+            if (unavailable.test(method.getName())) {
+                throw new RedisConnectionException(new IOException("Connection interrupted"));
+            }
+            try {
+                return method.invoke(redis, args);
+            }
+            catch (InvocationTargetException e) {
+                throw e.getCause();
+            }
+        });
+        return new JplagQueue(client, Duration.ofSeconds(15), temp, LIVENESS);
+    }
+
+    @Test
+    void retriesAnInterruptedDownloadWithoutRunningTheAnalysisAgain() throws Exception {
+        var runs = new AtomicInteger();
+        var disconnected = new AtomicBoolean();
+        work((options, files, result, remaining) -> {
+            runs.incrementAndGet();
+            Files.copy(files.resolve(SOURCE), result);
+        });
+        try (var caller = failingCore(method -> method.equals("getList") && runs.get() > 0 && disconnected.compareAndSet(false, true))) {
+            var result = temp.resolve("recovered");
+            caller.submit(OPTIONS, sources("interrupted", new byte[] { 42 }), result);
+            assertTrue(disconnected.get());
+            assertEquals(1, runs.get());
+            assertArrayEquals(new byte[] { 42 }, Files.readAllBytes(result));
+        }
+        assertOnlyWorkerRegistrationRemains();
+    }
+
+    @Test
+    void keepsCapacityReservedWhenThePayloadCannotBeRemoved() throws Exception {
+        var completed = new AtomicBoolean();
+        work((options, files, result, remaining) -> {
+            Files.copy(files.resolve(SOURCE), result);
+            completed.set(true);
+        });
+        try (var caller = failingCore(method -> method.equals("getKeys") && completed.get())) {
+            caller.submit(OPTIONS, sources("retained", new byte[] { 42 }), temp.resolve("delivered"));
+            var slots = redis.getScoredSortedSet("artemis:jplag:v1:in-flight", StringCodec.INSTANCE);
+            assertEquals(1, slots.size());
+            var id = slots.first();
+            var payload = redis.getList("artemis:jplag:v1:{" + id + "}:out:1", ByteArrayCodec.INSTANCE);
+            assertTrue(payload.remainTimeToLive() > 0);
+            assertEquals(payload.getExpireTime(), slots.getScore(id).longValue());
+        }
     }
 
     @Test
