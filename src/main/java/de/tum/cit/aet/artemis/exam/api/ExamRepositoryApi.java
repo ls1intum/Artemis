@@ -14,6 +14,7 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Controller;
 
 import de.tum.cit.aet.artemis.core.dto.CourseEntityIdDTO;
+import de.tum.cit.aet.artemis.core.dto.UserWithIdAndLoginDTO;
 import de.tum.cit.aet.artemis.exam.config.ExamEnabled;
 import de.tum.cit.aet.artemis.exam.domain.Exam;
 import de.tum.cit.aet.artemis.exam.domain.ExerciseGroup;
@@ -85,8 +86,8 @@ public class ExamRepositoryApi extends AbstractExamApi {
         return examRepository.findByCourseIdForUser(courseId, userId, now);
     }
 
-    public Exam findByIdWithExamUsersExerciseGroupsAndExercisesElseThrow(long examId) {
-        return examRepository.findByIdWithExamUsersExerciseGroupsAndExercisesElseThrow(examId);
+    public List<UserWithIdAndLoginDTO> findExamScoreParticipants(long examId) {
+        return examRepository.findExamScoreParticipants(examId);
     }
 
     public void save(Exam exam) {

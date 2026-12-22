@@ -297,6 +297,7 @@ public interface StudentExamRepository extends ArtemisJpaRepository<StudentExam,
             FROM StudentExam se
                 JOIN FETCH se.user
                 LEFT JOIN FETCH se.exercises e
+                LEFT JOIN FETCH e.exerciseGroup
             WHERE se.exam.id = :examId
                 AND se.testRun IS NOT TRUE
             """)

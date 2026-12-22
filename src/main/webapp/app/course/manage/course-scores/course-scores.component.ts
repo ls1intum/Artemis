@@ -415,6 +415,9 @@ export class CourseScoresComponent implements OnInit {
         const includedExercises = this.includedExercises();
         const course = this.course()!;
 
+        const releasedExercises = this.determineReleasedExercises(course);
+        const includedExerciseIds = new Set(includedExercises.map((exercise) => exercise.id));
+
         // prepare exercises
         for (const exercise of includedExercises) {
             exercise.numberOfParticipationsWithRatedResult = 0;
@@ -428,8 +431,8 @@ export class CourseScoresComponent implements OnInit {
             statistics.push(student);
             const plagiarismCasesOfStudent = plagiarismCasesPerStudent.get(student.student.id);
             // We need the information of not included exercises as well in order to compute the total average and median
-            for (const exercise of this.determineReleasedExercises(course)) {
-                this.updateStudentStatisticsWithExerciseResults(student, exercise, plagiarismCasesOfStudent?.get(exercise.id!));
+            for (const exercise of releasedExercises) {
+                this.updateStudentStatisticsWithExerciseResults(student, exercise, includedExerciseIds.has(exercise.id), plagiarismCasesOfStudent?.get(exercise.id!));
             }
 
             this.applyVariantGroupCaps(student, includedExercises);
@@ -586,15 +589,18 @@ export class CourseScoresComponent implements OnInit {
         // student user id --> CourseScoresStudentStatistics
         const studentsMap = new Map<number, CourseScoresStudentStatistics>();
         const gradeScores = this.gradeScores();
-        const students = this.students();
+        const studentsById = new Map(this.students().map((student) => [student.id, student]));
 
         for (const gradeScore of gradeScores) {
             let studentStatistic = studentsMap.get(gradeScore.userId);
             if (!studentStatistic) {
-                studentStatistic = new CourseScoresStudentStatistics(students.find((student) => student.id === gradeScore.userId)!);
+                studentStatistic = new CourseScoresStudentStatistics(studentsById.get(gradeScore.userId)!);
                 studentsMap.set(gradeScore.userId, studentStatistic);
             }
-            studentStatistic.gradeScores.push(gradeScore);
+            // As with the original lookup, the first grade supplies the exercise points. Every presentation counts.
+            if (!studentStatistic.gradeScoresByExerciseId.has(gradeScore.exerciseId)) {
+                studentStatistic.gradeScoresByExerciseId.set(gradeScore.exerciseId, gradeScore);
+            }
             if (gradeScore.presentationScore) {
                 studentStatistic.presentationScore += gradeScore.presentationScore;
             }
@@ -606,13 +612,13 @@ export class CourseScoresComponent implements OnInit {
      * Updates the student statistics with their result in the given exercise.
      * @param student The student that should be updated.
      * @param exercise The exercise that should be included in the statistics.
+     * @param isIncluded Whether the exercise contributes to the course score.
      * @param plagiarismCase The plagiarism case of the student in the exercise, whose point deduction is applied like on the server.
      */
-    private updateStudentStatisticsWithExerciseResults(student: CourseScoresStudentStatistics, exercise: Exercise, plagiarismCase?: PlagiarismCaseScoreDTO) {
+    private updateStudentStatisticsWithExerciseResults(student: CourseScoresStudentStatistics, exercise: Exercise, isIncluded: boolean, plagiarismCase?: PlagiarismCaseScoreDTO) {
         const relevantMaxPoints = exercise.maxPoints!;
         const course = this.course()!;
-        const includedExercises = this.includedExercises();
-        const gradeScore = student.gradeScores.find((gradeScore) => gradeScore.exerciseId === exercise.id);
+        const gradeScore = student.gradeScoresByExerciseId.get(exercise.id!);
 
         if (gradeScore) {
             // Note: It is important that we round on the individual exercise level first and then sum up.
@@ -627,11 +633,10 @@ export class CourseScoresComponent implements OnInit {
                 pointsAchievedByStudentInExercise = roundValueSpecifiedByCourseSettings((pointsAchievedByStudentInExercise * (100 - pointDeduction)) / 100, course);
             }
             student.pointsPerExercise.set(exercise.id!, pointsAchievedByStudentInExercise);
-            const includedIDs = includedExercises.map((includedExercise) => includedExercise.id);
             // We only include this exercise if it is included in the exercise score.
             // Note: overallPoints and sumPointsPerExerciseType are summed up in a separate pass (see applyVariantGroupCaps)
             // so that the points of variants in an exercise variant group can be capped at the group's maxPoints.
-            if (includedIDs.includes(exercise.id)) {
+            if (isIncluded) {
                 student.numberOfParticipatedExercises += 1;
                 exercise.numberOfParticipationsWithRatedResult! += 1;
                 if (gradeScore.score >= 100) {
@@ -757,7 +762,7 @@ export class CourseScoresComponent implements OnInit {
     findStudentGradeStep(studentStatistics: CourseScoresStudentStatistics, gradingScale: GradingScale, plagiarismMap: { [id: number]: boolean }): GradeStep | undefined {
         const maxOverall = this.maxNumberOfOverallPoints();
 
-        if (!studentStatistics.gradeScores.length) {
+        if (!studentStatistics.gradeScoresByExerciseId.size) {
             // Currently the server does not return CourseScoresStudentStatistics for users without participations,
             // but this should handle noParticipation grade if the server response changes.
             const noParticipationGradeStep: Partial<GradeStep> = {

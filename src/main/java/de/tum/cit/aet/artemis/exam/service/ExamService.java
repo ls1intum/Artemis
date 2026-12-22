@@ -11,7 +11,6 @@ import java.util.Collection;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -93,6 +92,7 @@ import de.tum.cit.aet.artemis.exercise.domain.participation.Participation;
 import de.tum.cit.aet.artemis.exercise.domain.participation.StudentParticipation;
 import de.tum.cit.aet.artemis.exercise.dto.CorrectionRoundResultDTO;
 import de.tum.cit.aet.artemis.exercise.dto.ExamGradeScoreDTO;
+import de.tum.cit.aet.artemis.exercise.dto.ExamSubmissionScoreDTO;
 import de.tum.cit.aet.artemis.exercise.repository.ExerciseRepository;
 import de.tum.cit.aet.artemis.exercise.repository.StudentParticipationRepository;
 import de.tum.cit.aet.artemis.exercise.repository.SubmissionRepository;
@@ -119,7 +119,6 @@ import de.tum.cit.aet.artemis.programming.repository.TemplateProgrammingExercise
 import de.tum.cit.aet.artemis.quiz.domain.QuizExercise;
 import de.tum.cit.aet.artemis.quiz.domain.QuizQuestion;
 import de.tum.cit.aet.artemis.quiz.domain.QuizSubmission;
-import de.tum.cit.aet.artemis.quiz.domain.QuizSubmittedAnswerCount;
 import de.tum.cit.aet.artemis.quiz.repository.QuizExerciseRepository;
 import de.tum.cit.aet.artemis.quiz.repository.QuizQuestionRepository;
 import de.tum.cit.aet.artemis.quiz.repository.SubmittedAnswerRepository;
@@ -477,7 +476,7 @@ public class ExamService {
     private ExamScoresDTO calculateExamScores(Long examId, boolean latestSubmittedPracticeAttemptsOnly) {
         Exam exam = examRepository.findWithExerciseGroupsAndExercisesByIdOrElseThrow(examId);
         var examGrades = studentParticipationRepository.findGradesByExamId(examId);
-        List<QuizSubmittedAnswerCount> submittedAnswerCounts = studentParticipationRepository.findSubmittedAnswerCountForQuizzesInExam(examId);
+        Set<Long> answeredQuizzes = studentParticipationRepository.findParticipationIdsWithQuizAnswersInExam(examId);
 
         Map<Long, Long> exerciseIdToNumberParticipants = examGrades.stream().collect(Collectors.groupingBy(ExamGradeScoreDTO::exerciseId, Collectors.counting()));
         PlagiarismMapping plagiarismMapping = plagiarismCaseApi.map(api -> api.getPlagiarismMappingForExam(exam.getId())).orElse(PlagiarismMapping.empty());
@@ -493,47 +492,26 @@ public class ExamService {
         List<Long> studentIds = studentExams.stream().map(studentExam -> studentExam.getUser().getId()).toList();
         ExamBonusCalculator examBonusCalculator = createExamBonusCalculator(gradingScale, studentIds);
 
-        Map<Long, List<StudentParticipation>> participationsByStudentId = new HashMap<>();
-
-        List<StudentExam> regularStudentExams = studentExams.stream().filter(se -> !se.isTestRun() && se.getExamMode().isReal()).toList();
-
-        if (!regularStudentExams.isEmpty()) {
-            var regularStudentIds = regularStudentExams.stream().map(se -> se.getUser().getId()).toList();
-            var allExercises = regularStudentExams.stream().flatMap(se -> se.getExercises().stream()).filter(Objects::nonNull).collect(Collectors.toSet());
-            List<StudentParticipation> regularParticipations = studentParticipationRepository
-                    .findByStudentIdsAndIndividualExercisesWithEagerLatestSubmissionResultIgnoreTestRuns(regularStudentIds, allExercises);
-            regularParticipations.forEach(participation -> participation.getStudent()
-                    .ifPresent(student -> participationsByStudentId.computeIfAbsent(student.getId(), _ -> new ArrayList<>()).add(participation)));
-        }
-
-        var studentResults = new ArrayList<ExamScoresDTO.StudentResultDTO>();
+        var realExamSubmissions = loadRealExamSubmissions(studentExams, answeredQuizzes);
         var gradesByUser = examGrades.stream().collect(Collectors.groupingBy(ExamGradeScoreDTO::userId, Collectors.toSet()));
-
-        // Resolve the participations of every student exam first. A practice exam loads its participations individually,
-        // and they have to be part of the preload below as much as the regular ones.
-        Map<Long, List<StudentParticipation>> participationsByStudentExamId = new LinkedHashMap<>();
+        Map<Long, ExamResultInputs> inputsByAttempt = new HashMap<>();
+        Map<Long, Map<Long, ScoredSubmission>> submissionsByAttempt = new HashMap<>();
         for (StudentExam studentExam : studentExams) {
-            List<StudentParticipation> participations;
-            if (studentExam.isTestRun() || !studentExam.getExamMode().isReal()) {
-                participations = studentParticipationRepository.findByStudentExamWithEagerLatestSubmissionResult(studentExam, false);
-            }
-            else {
-                participations = participationsByStudentId.getOrDefault(studentExam.getUser().getId(), List.of());
-            }
-            participationsByStudentExamId.put(studentExam.getId(), participations);
+            long userId = studentExam.getUser().getId();
+            // Practice attempts have separate participations, including pending automatic assessments.
+            List<StudentParticipation> participations = studentExam.getExamMode().isReal() ? List.of()
+                    : studentParticipationRepository.findByStudentExamWithEagerLatestSubmissionResult(studentExam, false);
+            inputsByAttempt.put(studentExam.getId(), selectExamResultInputs(studentExam, gradesByUser.getOrDefault(userId, Set.of()), participations));
+            submissionsByAttempt.put(studentExam.getId(),
+                    studentExam.getExamMode().isReal() ? realExamSubmissions.getOrDefault(userId, Map.of()) : indexSubmissions(participations, answeredQuizzes));
         }
 
-        // The first correction round is reported next to the final score, and the participations above carry only the
-        // newest result per submission, which is what the final score is built from. Read the manual results of those
-        // submissions once here so the statistic can name the earlier round without widening that fetch.
-        Map<Long, List<CorrectionRoundResultDTO>> manualResultsBySubmissionId = loadManualResultsForFirstCorrection(exam, participationsByStudentExamId.values());
-        var gradingContext = new ExamGradingContext(exam, gradingScale, true, submittedAnswerCounts, plagiarismMapping, examBonusCalculator, manualResultsBySubmissionId);
+        var manualResults = loadManualResultsForFirstCorrection(exam, submissionsByAttempt.values());
+        var gradingContext = new ExamGradingContext(exam, gradingScale, true, plagiarismMapping, examBonusCalculator, manualResults);
+        var studentResults = new ArrayList<ExamScoresDTO.StudentResultDTO>();
         for (StudentExam studentExam : studentExams) {
-            var studentGrades = new HashSet<>(gradesByUser.getOrDefault(studentExam.getUser().getId(), Set.of()));
-            List<StudentParticipation> participations = participationsByStudentExamId.getOrDefault(studentExam.getId(), List.of());
-            var inputs = selectExamResultInputs(studentExam, studentGrades, participations);
-            var studentResult = calculateStudentResultWithGrade(studentExam, inputs, participations, gradingContext);
-            studentResults.add(studentResult);
+            studentResults
+                    .add(calculateStudentResultWithGrade(studentExam, inputsByAttempt.get(studentExam.getId()), submissionsByAttempt.get(studentExam.getId()), gradingContext));
         }
 
         // Updating exam information in DTO
@@ -547,6 +525,56 @@ public class ExamService {
         // the second correction has started if it is enabled in the exam and at least one exercise was started
         var hasSecondCorrectionAndStarted = exam.getNumberOfCorrectionRoundsInExam() > 1 && isSecondCorrectionEnabled(exam);
         return new ExamScoresDTO(exam.getId(), exam.getTitle(), exam.getExamMaxPoints(), averagePointsAchieved, hasSecondCorrectionAndStarted, exerciseGroups, studentResults);
+    }
+
+    /** Only the submission id, display score and submission status are needed once the answer has been inspected. */
+    private record ScoredSubmission(@Nullable Long submissionId, double score, boolean nonEmpty) {
+    }
+
+    /** Index real exam submissions by student and exercise, without loading a user per participation. */
+    private Map<Long, Map<Long, ScoredSubmission>> loadRealExamSubmissions(Set<StudentExam> studentExams, Set<Long> answeredQuizzes) {
+        var realExams = studentExams.stream().filter(attempt -> attempt.getExamMode().isReal()).toList();
+        var exercises = realExams.stream().flatMap(attempt -> attempt.getExercises().stream()).filter(Objects::nonNull)
+                .collect(Collectors.toMap(Exercise::getId, Function.identity(), (first, _) -> first));
+        if (exercises.isEmpty()) {
+            return Map.of();
+        }
+
+        var userIds = realExams.stream().map(attempt -> attempt.getUser().getId()).toList();
+        Map<Long, Map<Long, ScoredSubmission>> submissions = new HashMap<>();
+        for (var row : studentParticipationRepository.findLatestExamSubmissionScores(userIds, exercises.keySet())) {
+            boolean nonEmpty = hasNonEmptyAnswer(row, exercises.get(row.exerciseId()), answeredQuizzes);
+            submissions.computeIfAbsent(row.studentId(), _ -> new HashMap<>()).putIfAbsent(row.exerciseId(),
+                    new ScoredSubmission(row.submissionId(), Objects.requireNonNullElse(row.score(), 0.0), nonEmpty));
+        }
+        return submissions;
+    }
+
+    private boolean hasNonEmptyAnswer(ExamSubmissionScoreDTO row, Exercise exercise, Set<Long> answeredQuizzes) {
+        return switch (exercise) {
+            case ProgrammingExercise ignored -> row.type() == SubmissionType.MANUAL;
+            case FileUploadExercise ignored -> row.filePath() != null && !row.filePath().isEmpty();
+            case TextExercise ignored -> row.text() != null && !row.text().isBlank();
+            case ModelingExercise ignored -> !ModelingSubmission.isEmpty(row.model(), row.explanationText(), defaultObjectMapper);
+            case QuizExercise ignored -> answeredQuizzes.contains(row.participationId());
+            default -> throw new IllegalArgumentException("Unsupported exercise " + exercise.getId());
+        };
+    }
+
+    /** Practice exams and single-attempt summaries already need the participation for assessment readiness and test runs. */
+    private Map<Long, ScoredSubmission> indexSubmissions(List<StudentParticipation> participations, @Nullable Set<Long> answeredQuizzes) {
+        Map<Long, ScoredSubmission> submissions = new HashMap<>();
+        for (var participation : participations) {
+            var exercise = participation.getExercise();
+            var latest = participation.findLatestSubmission().orElse(null);
+            var result = latest == null ? null : latest.getLatestCompletedResult();
+            double score = result != null && result.getScore() != null ? result.getScore() : 0.0;
+            boolean nonEmpty = exercise instanceof QuizExercise && answeredQuizzes != null ? answeredQuizzes.contains(participation.getId())
+                    : !participation.getSubmissions().isEmpty() && hasNonEmptySubmission(participation.getSubmissions(), exercise);
+            Long submissionId = participation.getSubmissions().stream().map(Submission::getId).filter(Objects::nonNull).max(Long::compareTo).orElse(null);
+            submissions.putIfAbsent(exercise.getId(), new ScoredSubmission(submissionId, score, nonEmpty));
+        }
+        return submissions;
     }
 
     private ExamScoresDTO.ExerciseGroupDTO buildExerciseGroupScoreInformation(ExerciseGroup group, Map<Long, Long> exerciseIdToNumberParticipants) {
@@ -581,8 +609,8 @@ public class ExamService {
         ExamBonusCalculator examBonusCalculator = createExamBonusCalculator(gradingScale, List.of(studentId));
         var participations = studentParticipationRepository.findByStudentExamWithEagerLatestSubmissionResult(studentExam, false);
         var inputs = selectExamResultInputs(studentExam, studentExamGrades, participations);
-        var gradingContext = new ExamGradingContext(exam, gradingScale, false, null, plagiarismMapping, examBonusCalculator, Map.of());
-        var studentResult = calculateStudentResultWithGrade(studentExam, inputs, participations, gradingContext);
+        var gradingContext = new ExamGradingContext(exam, gradingScale, false, plagiarismMapping, examBonusCalculator, Map.of());
+        var studentResult = calculateStudentResultWithGrade(studentExam, inputs, indexSubmissions(participations, null), gradingContext);
         var maxPoints = calculateMaxPointsSum(inputs.exercises(), exam.getCourse());
         var maxBonusPoints = calculateMaxBonusPointsSum(inputs.exercises(), exam.getCourse());
         var gradingType = gradingScale.map(GradingScale::getGradeType).orElse(null);
@@ -981,9 +1009,8 @@ public class ExamService {
     }
 
     /** Exam-wide grading inputs shared by each student's score calculation. */
-    private record ExamGradingContext(Exam exam, Optional<GradingScale> gradingScale, boolean calculateFirstCorrectionPoints,
-            @Nullable List<QuizSubmittedAnswerCount> quizSubmittedAnswerCounts, PlagiarismMapping plagiarismMapping, @Nullable ExamBonusCalculator examBonusCalculator,
-            Map<Long, List<CorrectionRoundResultDTO>> manualResultsBySubmissionId) {
+    private record ExamGradingContext(Exam exam, Optional<GradingScale> gradingScale, boolean calculateFirstCorrectionPoints, PlagiarismMapping plagiarismMapping,
+            @Nullable ExamBonusCalculator examBonusCalculator, Map<Long, List<CorrectionRoundResultDTO>> manualResultsBySubmissionId) {
     }
 
     private record ExamPointTotals(double achievedPoints, double firstCorrectionPoints, Map<Long, ExamScoresDTO.ExerciseResultDTO> exerciseResults) {
@@ -993,12 +1020,11 @@ public class ExamService {
     }
 
     /** Aggregates exercise points and calculates the grade for the submitted exam attempt. */
-    private ExamScoresDTO.StudentResultDTO calculateStudentResultWithGrade(StudentExam studentExam, ExamResultInputs inputs, List<StudentParticipation> participations,
+    private ExamScoresDTO.StudentResultDTO calculateStudentResultWithGrade(StudentExam studentExam, ExamResultInputs inputs, Map<Long, ScoredSubmission> submissions,
             ExamGradingContext context) {
         User user = studentExam.getUser();
         Double attemptMaxPoints = !studentExam.getExamMode().isReal() ? calculateMaxPointsSum(inputs.exercises(), context.exam().getCourse()) : null;
-        Map<Long, ExamScoresDTO.ExerciseResultDTO> exerciseResults = !studentExam.getExamMode().isReal()
-                ? buildPracticeAttemptExerciseMetadata(studentExam, participations, context.quizSubmittedAnswerCounts())
+        Map<Long, ExamScoresDTO.ExerciseResultDTO> exerciseResults = !studentExam.getExamMode().isReal() ? buildPracticeAttemptExerciseMetadata(studentExam, submissions)
                 : new HashMap<>();
         if (!Boolean.TRUE.equals(studentExam.isSubmitted())) {
             String grade = context.gradingScale().map(GradingScale::getNoParticipationGradeOrDefault).orElse(GradingScale.DEFAULT_NO_PARTICIPATION_GRADE);
@@ -1009,7 +1035,7 @@ public class ExamService {
             return unscoredStudentResult(studentExam, exerciseResults, attemptMaxPoints, grade, PlagiarismVerdict.PLAGIARISM);
         }
         var plagiarismCases = context.plagiarismMapping().getPlagiarismCasesForStudent(user.getId());
-        var points = calculateExamPointTotals(inputs, participations, plagiarismCases, exerciseResults, context, studentExam.isTestRun());
+        var points = calculateExamPointTotals(inputs, submissions, plagiarismCases, exerciseResults, context, studentExam.isTestRun());
         var grade = calculateExamGrade(studentExam, inputs, points, context);
         PlagiarismVerdict verdict = null;
         if (!plagiarismCases.isEmpty()) {
@@ -1028,17 +1054,18 @@ public class ExamService {
                 grade, grade, false, 0.0, null, !studentExam.getExamMode().isReal() ? exerciseResults : null, verdict, attemptMaxPoints);
     }
 
-    private ExamPointTotals calculateExamPointTotals(ExamResultInputs inputs, List<StudentParticipation> participations, Map<Long, PlagiarismCase> plagiarismCases,
+    private ExamPointTotals calculateExamPointTotals(ExamResultInputs inputs, Map<Long, ScoredSubmission> submissions, Map<Long, PlagiarismCase> plagiarismCases,
             Map<Long, ExamScoresDTO.ExerciseResultDTO> exerciseResults, ExamGradingContext context, boolean testRun) {
         double achievedPoints = 0.0;
         double firstCorrectionPoints = 0.0;
+        var exercises = inputs.exercises().stream().collect(Collectors.toMap(Exercise::getId, Function.identity(), (first, _) -> first));
         for (ExamGradeScoreDTO grade : inputs.grades()) {
             var exerciseId = grade.exerciseId();
-            Exercise exercise = inputs.exercises().stream().filter(candidate -> candidate.getId().equals(exerciseId)).findFirst().orElse(null);
+            Exercise exercise = exercises.get(exerciseId);
             if (exercise == null) {
                 continue;
             }
-            var participation = exercise.findParticipation(participations);
+            var submission = submissions.get(exerciseId);
             PlagiarismCase plagiarismCase = plagiarismCases.get(exerciseId);
             double deduction = plagiarismCase != null ? plagiarismCase.pointDeductionOfVerdict() : 0.0;
             if (grade.score() == null) {
@@ -1049,31 +1076,13 @@ public class ExamService {
                 achievedPoints += points;
             }
             if (context.calculateFirstCorrectionPoints()) {
-                firstCorrectionPoints += calculateFirstCorrectionPoints(participation, context.exam(), grade, deduction, context.manualResultsBySubmissionId());
+                firstCorrectionPoints += calculateFirstCorrectionPoints(submission, context.exam(), grade, deduction, context.manualResultsBySubmissionId());
             }
-            exerciseResults.put(exercise.getExerciseGroup().getId(), buildExerciseResult(exercise, participation, grade, testRun, points, context.quizSubmittedAnswerCounts()));
+            double displayScore = testRun ? grade.score() : submission == null ? 0.0 : submission.score();
+            exerciseResults.put(exercise.getExerciseGroup().getId(), new ExamScoresDTO.ExerciseResultDTO(exerciseId, exercise.getTitle(), exercise.getMaxPoints(), displayScore,
+                    points, submission != null && submission.nonEmpty()));
         }
         return new ExamPointTotals(roundScoreSpecifiedByCourseSettings(achievedPoints, context.exam().getCourse()), firstCorrectionPoints, exerciseResults);
-    }
-
-    private ExamScoresDTO.ExerciseResultDTO buildExerciseResult(Exercise exercise, @Nullable StudentParticipation participation, ExamGradeScoreDTO grade, boolean testRun,
-            double achievedPoints, @Nullable List<QuizSubmittedAnswerCount> quizSubmittedAnswerCounts) {
-        boolean nonEmpty = participation != null && hasNonEmptySubmission(participation.getSubmissions(), exercise);
-        if (exercise instanceof QuizExercise && quizSubmittedAnswerCounts != null && participation != null) {
-            nonEmpty = hasNonEmptySubmissionInQuiz(participation, quizSubmittedAnswerCounts);
-        }
-        return new ExamScoresDTO.ExerciseResultDTO(exercise.getId(), exercise.getTitle(), exercise.getMaxPoints(), exerciseResultScore(participation, grade.score(), testRun),
-                achievedPoints, nonEmpty);
-    }
-
-    private double exerciseResultScore(@Nullable StudentParticipation participation, double gradeScore, boolean testRun) {
-        Submission submission = participation != null ? participation.findLatestSubmission().orElse(null) : null;
-        Result result = submission != null ? submission.getLatestCompletedResult() : null;
-        if (testRun) {
-            return gradeScore;
-        }
-        // Instructor quiz grades can exist before the completion timestamp is set.
-        return result != null && result.getScore() != null ? result.getScore() : 0.0;
     }
 
     private ExamGradeOutcome calculateExamGrade(StudentExam studentExam, ExamResultInputs inputs, ExamPointTotals points, ExamGradingContext context) {
@@ -1111,79 +1120,38 @@ public class ExamService {
     }
 
     /** Keeps practice assignment/submission metadata available even when an exercise has no eligible automatic score. */
-    private Map<Long, ExamScoresDTO.ExerciseResultDTO> buildPracticeAttemptExerciseMetadata(StudentExam studentExam, List<StudentParticipation> participations,
-            List<QuizSubmittedAnswerCount> quizSubmittedAnswerCounts) {
+    private Map<Long, ExamScoresDTO.ExerciseResultDTO> buildPracticeAttemptExerciseMetadata(StudentExam studentExam, Map<Long, ScoredSubmission> submissions) {
         Map<Long, ExamScoresDTO.ExerciseResultDTO> metadata = new HashMap<>();
         for (Exercise exercise : studentExam.getExercises()) {
-            if (exercise == null) {
-                continue;
+            if (exercise != null) {
+                var submission = submissions.get(exercise.getId());
+                metadata.put(exercise.getExerciseGroup().getId(), new ExamScoresDTO.ExerciseResultDTO(exercise.getId(), exercise.getTitle(), exercise.getMaxPoints(), null, null,
+                        submission != null && submission.nonEmpty()));
             }
-            var participation = exercise.findParticipation(participations);
-            boolean nonEmpty = participation != null && !participation.getSubmissions().isEmpty() && hasNonEmptySubmission(participation.getSubmissions(), exercise);
-            if (exercise instanceof QuizExercise && quizSubmittedAnswerCounts != null && participation != null) {
-                nonEmpty = hasNonEmptySubmissionInQuiz(participation, quizSubmittedAnswerCounts);
-            }
-            metadata.put(exercise.getExerciseGroup().getId(),
-                    new ExamScoresDTO.ExerciseResultDTO(exercise.getId(), exercise.getTitle(), exercise.getMaxPoints(), null, null, nonEmpty));
         }
         return metadata;
     }
 
-    private boolean hasNonEmptySubmissionInQuiz(StudentParticipation studentParticipation, List<QuizSubmittedAnswerCount> quizSubmittedAnswerCounts) {
-        // If an entry is NOT available, it means the quiz submission is empty, i.e.
-        // If the participation is not contained in the list, it is empty, i.e. hasNonEmptySubmission is true when the participation is contained
-
-        for (var quizSubmittedAnswerCount : quizSubmittedAnswerCounts) {
-            if (quizSubmittedAnswerCount.participationId() == studentParticipation.getId()) {
-                return true;
-            }
-        }
-        return false;
-    }
-
-    /**
-     * Reads the manual results of the latest submission of every given participation, grouped by submission.
-     * <p>
-     * Only needed while an exam has two correction rounds, because that is the only case in which the exam scores report
-     * a first correction round at all. Returns an empty map otherwise so no query is issued.
-     *
-     * @param exam                  the exam whose scores are being computed
-     * @param participationsPerUser the participations already loaded for the students of that exam
-     * @return the manual results per submission id
-     */
-    private Map<Long, List<CorrectionRoundResultDTO>> loadManualResultsForFirstCorrection(Exam exam, Collection<List<StudentParticipation>> participationsPerUser) {
+    /** Only the newest result was selected for each submission. Read the earlier manual rounds once for two-round exams. */
+    private Map<Long, List<CorrectionRoundResultDTO>> loadManualResultsForFirstCorrection(Exam exam, Collection<Map<Long, ScoredSubmission>> submissions) {
         if (exam.getNumberOfCorrectionRoundsInExam() != 2) {
             return Map.of();
         }
-        Set<Long> latestSubmissionIds = participationsPerUser.stream().flatMap(Collection::stream)
-                .map(participation -> participation.getSubmissions().stream().max(Comparator.comparing(DomainObject::getId)).orElse(null)).filter(Objects::nonNull)
-                .map(DomainObject::getId).filter(Objects::nonNull).collect(Collectors.toSet());
+        Set<Long> latestSubmissionIds = submissions.stream().flatMap(byExercise -> byExercise.values().stream()).map(ScoredSubmission::submissionId).filter(Objects::nonNull)
+                .collect(Collectors.toSet());
         if (latestSubmissionIds.isEmpty()) {
             return Map.of();
         }
         return resultRepository.findCorrectionRoundResultsBySubmissionIds(latestSubmissionIds).stream().collect(Collectors.groupingBy(CorrectionRoundResultDTO::submissionId));
     }
 
-    private double calculateFirstCorrectionPoints(StudentParticipation participation, Exam exam, ExamGradeScoreDTO examGrade, double plagiarismPointDeductionPercentage,
+    private double calculateFirstCorrectionPoints(@Nullable ScoredSubmission submission, Exam exam, ExamGradeScoreDTO examGrade, double plagiarismPointDeductionPercentage,
             Map<Long, List<CorrectionRoundResultDTO>> manualResultsBySubmissionId) {
-        if (exam.getNumberOfCorrectionRoundsInExam() != 2) {
+        if (exam.getNumberOfCorrectionRoundsInExam() != 2 || examGrade.includedInOverallScore() == IncludedInOverallScore.NOT_INCLUDED || submission == null
+                || submission.submissionId() == null) {
             return 0.0;
         }
-        if (examGrade.includedInOverallScore() == IncludedInOverallScore.NOT_INCLUDED) {
-            return 0.0;
-        }
-        if (participation == null) {
-            return 0.0;
-        }
-
-        Optional<Submission> latestSubmission = participation.getSubmissions().stream().max(Comparator.comparing(DomainObject::getId));
-        if (latestSubmission.isEmpty()) {
-            return 0.0;
-        }
-
-        // Read from the manual results loaded for this purpose. The participations themselves carry only the newest
-        // result per submission, which is what the exam score is computed from, so an earlier round is not among them.
-        List<CorrectionRoundResultDTO> manualResults = manualResultsBySubmissionId.getOrDefault(latestSubmission.get().getId(), List.of());
+        List<CorrectionRoundResultDTO> manualResults = manualResultsBySubmissionId.getOrDefault(submission.submissionId(), List.of());
         if (manualResults.size() <= 1) {
             return 0.0;
         }
@@ -1308,7 +1276,7 @@ public class ExamService {
                 }
             }
             case QuizExercise ignored -> {
-                // NOTE: due to performance concerns, this is handled differently, search for quizSubmittedAnswerCounts to find out more
+                // Single-attempt summaries do not fetch submitted answer counts.
                 return true;
             }
             case null, default -> throw new IllegalArgumentException("The exercise type of the exercise with id " + exercise.getId() + " is not supported");
