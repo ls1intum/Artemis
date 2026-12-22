@@ -324,7 +324,8 @@ export class ProgrammingExerciseUpdateComponent implements AfterViewInit, OnDest
     }
     readonly isSaving = signal<boolean>(undefined!);
     goBackAfterSaving = false;
-    problemStatementLoaded = false;
+    /** A signal, because the template of a new exercise arrives asynchronously and its response has to schedule the render that shows the editor. */
+    readonly problemStatementLoaded = signal(false);
     templateParticipationResultLoaded = true;
     notificationText?: string;
     readonly courseId = signal<number>(undefined!);
@@ -346,6 +347,7 @@ export class ProgrammingExerciseUpdateComponent implements AfterViewInit, OnDest
     formStatusSections = signal<FormSectionStatus[]>([]);
 
     inputFieldSubscriptions: (Subscription | undefined)[] = [];
+    private templateSubscription?: Subscription;
 
     public inProductionEnvironment = false;
 
@@ -711,7 +713,7 @@ export class ProgrammingExerciseUpdateComponent implements AfterViewInit, OnDest
         // If an exercise is created, load our readme template so the problemStatement is not empty
         this.selectedProgrammingLanguage = this.programmingExercise.programmingLanguage!;
         if (this.programmingExercise.id || this.isImportFromFile || this.isExternalImport) {
-            this.problemStatementLoaded = true;
+            this.problemStatementLoaded.set(true);
         }
         // Select the correct pattern
         this.setPackageNamePattern(this.selectedProgrammingLanguage);
@@ -737,6 +739,7 @@ export class ProgrammingExerciseUpdateComponent implements AfterViewInit, OnDest
         for (const subscription of this.inputFieldSubscriptions) {
             subscription?.unsubscribe();
         }
+        this.templateSubscription?.unsubscribe();
         this.confirmationService.close('hyperionSettingsReloadConfirmation');
         this.metadataSyncService.destroy();
         this.exerciseEditorSyncService.disconnect();
@@ -1278,7 +1281,7 @@ export class ProgrammingExerciseUpdateComponent implements AfterViewInit, OnDest
     private loadProgrammingLanguageTemplate(language: ProgrammingLanguage) {
         // Otherwise, just change the language and load the new template
         this.hasUnsavedChanges = false;
-        this.problemStatementLoaded = false;
+        this.problemStatementLoaded.set(false);
         this.programmingExercise.programmingLanguage = language;
         if (
             this.profileService.isModuleFeatureActive(MODULE_FEATURE_HYPERION) &&
@@ -1289,14 +1292,16 @@ export class ProgrammingExerciseUpdateComponent implements AfterViewInit, OnDest
         ) {
             this.programmingExercise = deepClone(this.programmingExercise);
         }
-        this.fileService.getTemplateFile(language, this.programmingExercise.projectType).subscribe({
+        // A slower response for the previous selection must not replace the template of the current one.
+        this.templateSubscription?.unsubscribe();
+        this.templateSubscription = this.fileService.getTemplateFile(language, this.programmingExercise.projectType).subscribe({
             next: (file) => {
                 this.programmingExercise.problemStatement = file;
-                this.problemStatementLoaded = true;
+                this.problemStatementLoaded.set(true);
             },
             error: () => {
                 this.programmingExercise.problemStatement = '';
-                this.problemStatementLoaded = true;
+                this.problemStatementLoaded.set(true);
             },
         });
     }
@@ -1812,7 +1817,6 @@ export class ProgrammingExerciseUpdateComponent implements AfterViewInit, OnDest
         config.staticCodeAnalysisAllowed = this.staticCodeAnalysisAllowed;
         config.onStaticCodeAnalysisChanged = this.staticCodeAnalysisChanged;
         config.maxPenaltyPattern = this.maxPenaltyPattern;
-        config.problemStatementLoaded = this.problemStatementLoaded;
         config.templateParticipationResultLoaded = this.templateParticipationResultLoaded;
         config.hasUnsavedChanges = this.hasUnsavedChanges;
         config.rerenderSubject = this.rerenderObservable;
