@@ -1,5 +1,6 @@
 package de.tum.cit.aet.artemis.sandbox.util;
 
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
@@ -28,11 +29,13 @@ final class RestorationKeys {
     /**
      * A parameter type in the import-marked text of a signature, see {@link AresTestCases.TestSignature#importMarkedText()}: either one that a single-type
      * import resolves, e.g. {@code !Outer=a.Outer!.Inner}, with its simple name, the import and the rest of the name as the groups {@code simple},
-     * {@code imported} and {@code importRest}, or a name that the file does not resolve, see {@link AresTestCases#UNRESOLVED_TYPE}, with its first name and
+     * {@code imported} and {@code importRest}, and the marks of a bound in the header of a top-level type and of a static import as {@code importHeader} and
+     * {@code static}, or a name that the file does not resolve, see {@link AresTestCases#UNRESOLVED_TYPE}, with its first name and
      * the rest of a qualified name, e.g. {@code .Inner} in {@code ?a.Inner}, as the groups {@code first} and {@code rest}.
      */
-    private static final Pattern TYPE_NAME = Pattern.compile("!(?<simple>" + IDENTIFIER + ")=(?<imported>" + IDENTIFIER + "(?:\\." + IDENTIFIER + ")*+)!(?<importRest>(?:\\."
-            + IDENTIFIER + ")*+)|\\?(?<header>\\" + AresTestCases.HEADER_TYPE + ")?(?<first>" + IDENTIFIER + ")(?<rest>(?:\\." + IDENTIFIER + ")++)?");
+    private static final Pattern TYPE_NAME = Pattern.compile("!(?<importHeader>\\" + AresTestCases.HEADER_TYPE + ")?(?<simple>" + IDENTIFIER + ")=(?<static>"
+            + AresTestCases.STATIC_MARK + ")?(?<imported>[^!]++)!(?<importRest>(?:\\." + IDENTIFIER + ")*+)|\\?(?<header>\\" + AresTestCases.HEADER_TYPE + ")?(?<first>"
+            + IDENTIFIER + ")(?<rest>(?:\\." + IDENTIFIER + ")++)?");
 
     /** A qualified name in the canonical text of a signature, e.g. {@code de.example.First.Value}. */
     private static final Pattern QUALIFIED_NAME = Pattern.compile("(?<![\\p{javaJavaIdentifierPart}.?])" + IDENTIFIER + "(?:\\." + IDENTIFIER + ")++");
@@ -295,10 +298,15 @@ final class RestorationKeys {
         /** @return the canonical form of a simple name that a single-type import marks, which a member type in scope shadows */
         private String importedType(MatchResult type) {
             String simpleName = type.group("simple");
-            markedImports.add(simpleName);
             String rest = type.group("importRest");
-            if (!names.isMemberType(simpleName)) {
-                return membersThrough(type.group("imported"), rest, names, unknownMembers);
+            // No member type is in scope in the header of a top-level type.
+            boolean header = type.group("importHeader") != null;
+            if (!header) {
+                markedImports.add(simpleName);
+            }
+            if (header || !names.isMemberType(simpleName)) {
+                return type.group("static") != null ? staticallyImportedType(simpleName, List.of(type.group("imported").split(AresTestCases.STATIC_SEPARATOR)), rest)
+                        : membersThrough(type.group("imported"), rest, names, unknownMembers);
             }
             Optional<String> memberType = names.memberType(simpleName);
             if (memberType.isEmpty()) {
@@ -307,6 +315,42 @@ final class RestorationKeys {
                 unknownMembers.add(names.enclosingType());
             }
             return memberType.orElse(AresTestCases.UNRESOLVED_TYPE + simpleName) + rest;
+        }
+
+        /**
+         * A single-static import gives a name the member type it imports, which shadows a type of the package. If it imports only a field or a method, the name
+         * keeps the type it has without the import, e.g. {@code de.example.String} with {@code import static helpers.Names.String;} for a field {@code String}.
+         *
+         * @param members the members that the single-static imports of the simple name import, e.g. {@code helpers.Names.String}
+         * @param rest    the rest of the name, e.g. {@code .Inner}; empty for none
+         * @return the canonical form of a simple name that single-static imports import and no member type in scope shadows
+         */
+        private String staticallyImportedType(String simpleName, List<String> members, String rest) {
+            Set<String> provided = new TreeSet<>();
+            List<String> undecided = new ArrayList<>();
+            for (String member : members) {
+                String declaring = member.substring(0, member.length() - simpleName.length() - 1);
+                providedBy(STATIC + declaring, simpleName, names, unknownMembers).ifPresentOrElse(provided::addAll, () -> undecided.add(member));
+            }
+            // The source compiles, so all of its static imports that import a type of the name import the same one.
+            if (provided.size() == 1) {
+                return membersThrough(provided.iterator().next(), rest, names, unknownMembers);
+            }
+            Optional<String> withoutImport = names.packageType(simpleName).or(() -> throughImports(simpleName, signature.wildcardImports(), names, unknownMembers));
+            if (undecided.isEmpty()) {
+                unknown |= withoutImport.isEmpty();
+                return withoutImport.map(qualified -> membersThrough(qualified, rest, names, unknownMembers)).orElse(AresTestCases.UNRESOLVED_TYPE + simpleName + rest);
+            }
+            // Without another type of the name, the import must import the type, e.g. one of a library.
+            if (withoutImport.isEmpty() && signature.wildcardImports().isEmpty()) {
+                return membersThrough(undecided.getFirst(), rest, names, unknownMembers);
+            }
+            // Whether the import of a type whose members are unknown imports a type or a field decides which type the name has, so the name is the same only
+            // through the same declaration of that type and with the same type it has without the import.
+            unknown |= withoutImport.isEmpty();
+            undecided.stream().map(member -> declarationOf(member.substring(0, member.length() - simpleName.length() - 1), names)).flatMap(Optional::stream)
+                    .forEach(unknownMembers::add);
+            return AresTestCases.UNRESOLVED_TYPE + String.join("|", undecided) + "|" + withoutImport.orElse(simpleName) + rest;
         }
 
         /**
