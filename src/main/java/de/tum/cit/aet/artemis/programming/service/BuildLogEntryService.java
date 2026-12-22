@@ -170,7 +170,9 @@ public class BuildLogEntryService {
         // Retain from this build's completion, which the assessment's own dates do not reflect.
         ZonedDateTime retentionTime = aggregatedResult.getCompletionDate() != null ? aggregatedResult.getCompletionDate() : ZonedDateTime.now(ZoneId.systemDefault());
         var logs = failedBuildLogService.readBuildLogsForUpdate(aggregatedResult.getExerciseId(), programmingSubmission.getId(), aggregatedResult.getId());
-        return logs.isEmpty() || saveBuildLogs(logs.get(), programmingSubmission, manualResult, retentionTime).isPresent();
+        // A lost container may leave no file. Publish an empty log in that case so neither the previous assessment's
+        // file nor legacy rows can supply stale errors. A read failure still propagates for retry.
+        return saveBuildLogs(logs.orElseGet(List::of), programmingSubmission, manualResult, retentionTime).isPresent();
     }
 
     /**

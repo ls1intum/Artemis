@@ -193,29 +193,6 @@ public interface BuildJobRepository extends ArtemisJpaRepository<BuildJob, Long>
     boolean existsFinalizedBuildOfSubmissionTriggeredAfter(@Param("aggregatedResultId") long aggregatedResultId, @Param("submittedAfter") ZonedDateTime submittedAfter);
 
     /**
-     * Finds the results among the given ones whose multi-container build had a container that did not run through: its job did not succeed, did not merge its
-     * result, or failed to build. The finalization marks such a result unsuccessful whatever its score, by the same conditions over the group's jobs.
-     *
-     * @param resultIds the ids of the results to check
-     * @return the ids of the results whose build group has such a container
-     */
-    @Query("""
-            SELECT DISTINCT b.result.id
-            FROM BuildJob b
-            WHERE b.result.id IN :resultIds
-                AND b.buildGroupId IS NOT NULL
-                AND EXISTS (
-                    SELECT sibling.id
-                    FROM BuildJob sibling
-                    WHERE sibling.buildGroupId = b.buildGroupId
-                        AND (sibling.buildStatus <> de.tum.cit.aet.artemis.programming.domain.build.BuildStatus.SUCCESSFUL
-                            OR sibling.result IS NULL
-                            OR sibling.buildFailed = TRUE)
-                )
-            """)
-    Set<Long> findResultIdsOfBuildGroupsWithFailedContainer(@Param("resultIds") Collection<Long> resultIds);
-
-    /**
      * Checks whether a build of the submission that was triggered after the given date has already finalized, like
      * {@link #existsFinalizedBuildOfSubmissionTriggeredAfter}, for a container that has no aggregated result yet.
      *
@@ -281,15 +258,23 @@ public interface BuildJobRepository extends ArtemisJpaRepository<BuildJob, Long>
     }
 
     /**
-     * Checks whether a job of the participation that builds the given commit was submitted after the given date. A null
-     * commit matches the jobs triggered without one, such as a solution build after a push to an auxiliary repository.
+     * Checks whether a job of the participation that builds the given commit was submitted after the given date.
      *
      * @param participationId the id of the participation
-     * @param commitHash      the commit the job builds, or null
+     * @param commitHash      the commit the job builds
      * @param submittedAfter  only jobs submitted after this date
      * @return true if such a job exists
      */
-    boolean existsByParticipationIdAndCommitHashAndBuildSubmissionDateAfter(long participationId, @Nullable String commitHash, ZonedDateTime submittedAfter);
+    boolean existsByParticipationIdAndCommitHashAndBuildSubmissionDateAfter(long participationId, String commitHash, ZonedDateTime submittedAfter);
+
+    /**
+     * Finds the next build so a retry can be distinguished from an independent push without a triggering commit.
+     *
+     * @param participationId the id of the participation
+     * @param submittedAfter  the submission time of the build that lost a container
+     * @return the first job of the next build, if any
+     */
+    Optional<BuildJob> findFirstByParticipationIdAndBuildSubmissionDateAfterOrderByBuildSubmissionDateAscIdAsc(long participationId, ZonedDateTime submittedAfter);
 
     /**
      * Finds the jobs of a build group, one per container of a multi-container build.

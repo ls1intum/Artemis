@@ -876,7 +876,7 @@ class LocalCIResultServiceIntegrationTest extends AbstractProgrammingIntegration
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
-    void testTheLogsOfAFailedBuildMoveToTheAssessmentItWasMergedInto() {
+    void testAssessmentLogsReflectOnlyTheMostRecentFailedBuild() {
         ProgrammingExerciseStudentParticipation participation = localVCLocalCITestService.createParticipation(programmingExercise, student1Login);
         participation.setProgrammingExercise(programmingExercise);
         String commitHash = "0000000000000000000000000000000000000013";
@@ -891,6 +891,16 @@ class LocalCIResultServiceIntegrationTest extends AbstractProgrammingIntegration
         assertThat(buildLogEntryService.getBuildLogs(reloaded, assessment.getId())).extracting(BuildLogEntry::getLog, BuildLogEntry::getContainerName)
                 .containsExactly(tuple("container_a failed", "container_a"));
         assertThat(buildLogEntryService.getBuildLogs(reloaded, appended.result().getId())).isEmpty();
+
+        // The next build merges into the same assessment, but its failed container never reported logs.
+        Result next = programmingExerciseGradingService.appendContainerResult(participation, okResult(commitHash), true, "container_a", null, null).result();
+        buildJobRepository.save(new BuildJob(buildJobFor("next-0", "next", participation, commitHash, "container_a"), BuildStatus.SUCCESSFUL, next));
+        buildJobRepository.save(new BuildJob(buildJobFor("next-1", "next", participation, commitHash, "container_b"), BuildStatus.ERROR, null, true));
+        Result merged = programmingExerciseGradingService.finalizeContainerResult(next.getId(), participation, false, anyContainerFailedToBuild("next"), ZonedDateTime.now(), null);
+
+        assertThat(merged.getId()).isEqualTo(assessment.getId());
+        assertThat(buildLogEntryService.getBuildLogs(reloaded, assessment.getId())).isEmpty();
+        assertThat(buildLogEntryService.getLatestBuildLogs(reloaded)).isEmpty();
     }
 
     /** A draft has no completion date either; the sweep must not finalize a group merged into it. */
@@ -1066,6 +1076,27 @@ class LocalCIResultServiceIntegrationTest extends AbstractProgrammingIntegration
         assertThat(sweep()).isZero();
 
         assertThat(resultRepository.findById(aggregatedResult.getId())).isEmpty();
+    }
+
+    /** Independent auxiliary pushes can both lack a triggering commit. A retry of the second push belongs only to it. */
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
+    void testAnotherPushWithoutACommitKeepsTheEarlierGroupsFeedback() {
+        var participation = localVCLocalCITestService.createParticipation(programmingExercise, student1Login);
+        participation.setProgrammingExercise(programmingExercise);
+        String commitHash = "00000000000000000000000000000000000000f7";
+        submissionOf(participation, commitHash);
+        ZonedDateTime submissionDate = ZonedDateTime.now().minusMinutes(15);
+        Result aggregate = groupThatLostAContainer("first-push", participation, null, passedResult(commitHash), submissionDate, 0);
+        saveGroupJob("second-push-0", "second-push", participation, null, BuildStatus.ERROR, null, true, submissionDate.plusMinutes(5), 0);
+        saveGroupJob("second-retry-0", "second-retry", participation, null, BuildStatus.QUEUED, null, false, submissionDate.plusMinutes(10), 1);
+
+        assertThat(sweep()).isEqualTo(1);
+
+        Result saved = resultRepository.findByIdElseThrow(aggregate.getId());
+        assertThat(saved.getPassedTestCaseCount()).isEqualTo(1);
+        assertThat(saved.isSuccessful()).isFalse();
+        assertThat(buildJobRepository.findByBuildJobId("first-push-1")).map(BuildJob::getBuildStatus).contains(BuildStatus.ERROR);
     }
 
     /** A late result of a lost container whose replaced group the sweep deleted starts no new result, and its job stays cancelled. */
@@ -1661,12 +1692,42 @@ class LocalCIResultServiceIntegrationTest extends AbstractProgrammingIntegration
         Result passedBuild = programmingExerciseGradingService.finalizeContainerResult(passedAggregate.getId(), passedParticipation, true, false, ZonedDateTime.now(), null);
         assertThat(passedBuild.isSuccessful()).isTrue();
 
+        // Build history expires independently of the assessment.
+        buildJobRepository.deleteAll(buildJobRepository.findAllByBuildGroupId("verdict"));
+        assertThat(buildJobRepository.existsByResultId(timedOutBuild.getId())).isFalse();
+
         request.putWithResponseBody("/api/programming/programming-exercises/" + programmingExercise.getId() + "/grading/re-evaluate", "{}", Integer.class, HttpStatus.OK);
 
         Result timedOutBuildAfterReevaluation = resultRepository.findByIdElseThrow(timedOutBuild.getId());
         assertThat(timedOutBuildAfterReevaluation.getScore()).isEqualTo(100.0);
         assertThat(timedOutBuildAfterReevaluation.isSuccessful()).as("the container that timed out still makes the build unsuccessful").isFalse();
         assertThat(resultRepository.findByIdElseThrow(passedBuild.getId()).isSuccessful()).as("a build whose containers all ran through stays successful").isTrue();
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void testRebuildOfAssessedSubmissionKeepsFailedContainerVerdictUntilSuccessfulRebuild() {
+        var participation = localVCLocalCITestService.createParticipation(programmingExercise, student1Login);
+        participation.setProgrammingExercise(programmingExercise);
+        String commitHash = "00000000000000000000000000000000000000f6";
+        ProgrammingSubmission submission = submissionOf(participation, commitHash);
+        Result assessment = participationUtilService.addResultToSubmission(AssessmentType.SEMI_AUTOMATIC, ZonedDateTime.now().minusHours(1), submission);
+        var passingTests = testCaseRepository.findByExerciseIdAndActive(programmingExercise.getId(), true).stream()
+                .map(test -> new LocalCITestJobDTO(test.getTestName(), List.of())).toList();
+        var report = new BuildResult(null, commitHash, commitHash, true, ZonedDateTime.now(), List.of(new LocalCIJobDTO(List.of(), passingTests)), null, null, false, 0);
+
+        // All scored tests pass, but the other job times out without an exit code.
+        for (boolean allJobsSucceeded : List.of(false, true)) {
+            Result aggregate = programmingExerciseGradingService.appendContainerResult(participation, report, true, "tests", null, null).result();
+            if (allJobsSucceeded) {
+                programmingExerciseGradingService.appendContainerResult(participation, okResult(commitHash), true, "compile", aggregate.getId(), null);
+            }
+            Result merged = programmingExerciseGradingService.finalizeContainerResult(aggregate.getId(), participation, allJobsSucceeded, false, ZonedDateTime.now(), null);
+            assertThat(merged.getId()).isEqualTo(assessment.getId());
+            Result saved = resultRepository.findByIdElseThrow(assessment.getId());
+            assertThat(saved.getScore()).isEqualTo(100.0);
+            assertThat(saved.isSuccessful()).isEqualTo(allJobsSucceeded);
+        }
     }
 
     /** a container result that failed to build with one log line, as a crashed container reports */

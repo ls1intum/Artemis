@@ -98,9 +98,6 @@ public class ProgrammingExerciseGradingService {
      */
     private static final String DUPLICATE_TEST_CASE_FEEDBACK_SUFFIX = " - Duplicate Test Case!";
 
-    /** the maximum number of result ids passed into a single {@code IN} predicate, well below the bind parameter limit of PostgreSQL */
-    private static final int RESULT_ID_CHUNK_SIZE = 1000;
-
     private final Optional<ContinuousIntegrationResultService> continuousIntegrationResultService;
 
     private final ProgrammingExerciseTestCaseRepository testCaseRepository;
@@ -543,11 +540,7 @@ public class ProgrammingExerciseGradingService {
             aggregatedResult.setScore(0D);
         }
         calculateScoreForResult(aggregatedResult, participation.getProgrammingExercise(), isStudentParticipation);
-        // The scoring derived the success flag from the score, including its penalties, as for a single-container result. A
-        // container that did not run through makes the build unsuccessful whatever the others scored.
-        if (!allJobsSucceeded || anyContainerFailedToBuild) {
-            aggregatedResult.setSuccessful(false);
-        }
+        aggregatedResult.setBuildContainerFailed(!allJobsSucceeded || anyContainerFailedToBuild);
         aggregatedResult.setCompletionDate(completionDate);
 
         if (isStudentParticipation && aggregatedResult.getSubmission() instanceof ProgrammingSubmission programmingSubmission) {
@@ -806,9 +799,7 @@ public class ProgrammingExerciseGradingService {
         List<Feedback> copiedFeedbacks = newAutomaticResult.getFeedbacks().stream().map(feedbackService::copyFeedback).toList();
         latestSemiAutomaticResult = resultService.addFeedbackToResult(semiAutomaticResult, copiedFeedbacks, false);
 
-        latestSemiAutomaticResult.setTestCaseCount(newAutomaticResult.getTestCaseCount());
-        latestSemiAutomaticResult.setPassedTestCaseCount(newAutomaticResult.getPassedTestCaseCount());
-        latestSemiAutomaticResult.setCodeIssueCount(newAutomaticResult.getCodeIssueCount());
+        latestSemiAutomaticResult.copyProgrammingExerciseBuildOutcome(newAutomaticResult);
 
         ProgrammingExercise exercise = (ProgrammingExercise) latestSemiAutomaticResult.getSubmission().getParticipation().getExercise();
         latestSemiAutomaticResult.setScore(latestSemiAutomaticResult.calculateTotalPointsForProgrammingExercises(calculateTestCasePoints(exercise, latestSemiAutomaticResult)),
@@ -922,11 +913,10 @@ public class ProgrammingExerciseGradingService {
         final Set<ProgrammingExerciseTestCase> testCasesAfterDueDate = filterTestCasesForStudents(testCases, false);
 
         final Optional<StudentParticipation> withAutomaticResult = studentParticipationRepository.findByIdWithLatestAutomaticResultAndFeedbacks(participation.getId());
-        final Set<Long> resultsOfFailedBuilds = findResultsOfBuildsWithFailedContainer(withAutomaticResult.stream().toList());
-        final Optional<Result> updatedAutomaticResult = withAutomaticResult.flatMap(
-                studentParticipation -> updateLatestResult(exercise, studentParticipation, testCases, testCasesBeforeDueDate, testCasesAfterDueDate, true, resultsOfFailedBuilds));
+        final Optional<Result> updatedAutomaticResult = withAutomaticResult
+                .flatMap(studentParticipation -> updateLatestResult(exercise, studentParticipation, testCases, testCasesBeforeDueDate, testCasesAfterDueDate, true));
         final Optional<Result> updatedManualResult = studentParticipationRepository.findByIdWithManualResultAndFeedbacks(participation.getId())
-                .flatMap(studentParticipation -> updateLatestResult(exercise, studentParticipation, testCases, testCasesBeforeDueDate, testCasesAfterDueDate, true, Set.of()));
+                .flatMap(studentParticipation -> updateLatestResult(exercise, studentParticipation, testCases, testCasesBeforeDueDate, testCasesAfterDueDate, true));
 
         return Stream.of(updatedAutomaticResult, updatedManualResult).flatMap(Optional::stream).toList();
     }
@@ -947,10 +937,8 @@ public class ProgrammingExerciseGradingService {
         // the collections initialized and does nothing), which is two queries per participation on an exercise that can have thousands.
         hydrateTypedFeedbackBulk(participations.stream().map(Participation::findLatestFinishedResult).filter(Objects::nonNull).filter(result -> result.getId() != null)
                 .filter(result -> !Hibernate.isInitialized(result.getTestCaseFeedbacks()) || !Hibernate.isInitialized(result.getScaFeedbacks())).toList());
-        final Set<Long> resultsOfFailedBuilds = findResultsOfBuildsWithFailedContainer(participations);
 
-        return participations.stream()
-                .map(participation -> updateLatestResult(exercise, participation, allTestCases, testCasesBeforeDueDate, testCasesAfterDueDate, true, resultsOfFailedBuilds))
+        return participations.stream().map(participation -> updateLatestResult(exercise, participation, allTestCases, testCasesBeforeDueDate, testCasesAfterDueDate, true))
                 .flatMap(Optional::stream);
     }
 
@@ -967,13 +955,9 @@ public class ProgrammingExerciseGradingService {
                 .findWithEagerResultsAndFeedbacksAndSubmissionsByProgrammingExerciseId(exercise.getId());
         final Optional<SolutionProgrammingExerciseParticipation> solutionParticipation = solutionProgrammingExerciseParticipationRepository
                 .findWithEagerResultsAndFeedbacksAndSubmissionsByProgrammingExerciseId(exercise.getId());
-        final Set<Long> resultsOfFailedBuilds = findResultsOfBuildsWithFailedContainer(
-                Stream.concat(templateParticipation.stream(), solutionParticipation.stream()).map(Participation.class::cast).toList());
 
-        final Optional<Result> templateResult = templateParticipation
-                .flatMap(participation -> updateLatestResult(exercise, participation, testCases, testCases, testCases, false, resultsOfFailedBuilds));
-        final Optional<Result> solutionResult = solutionParticipation
-                .flatMap(participation -> updateLatestResult(exercise, participation, testCases, testCases, testCases, false, resultsOfFailedBuilds));
+        final Optional<Result> templateResult = templateParticipation.flatMap(participation -> updateLatestResult(exercise, participation, testCases, testCases, testCases, false));
+        final Optional<Result> solutionResult = solutionParticipation.flatMap(participation -> updateLatestResult(exercise, participation, testCases, testCases, testCases, false));
 
         return Stream.of(templateResult, solutionResult).flatMap(Optional::stream);
     }
@@ -987,13 +971,10 @@ public class ProgrammingExerciseGradingService {
      * @param testCasesBeforeDueDate the test cases that are visible to the student before the due date.
      * @param testCasesAfterDueDate  the test cases that are visible to the student after the due date.
      * @param applySubmissionPolicy  true, if submission policies should be taken into account when updating the score.
-     * @param resultsOfFailedBuilds  the ids of the automatic results whose multi-container build had a container that did not run through, see
-     *                                   {@link #findResultsOfBuildsWithFailedContainer}
      * @return the latest result with an updated score, or nothing if the participation had no finished results.
      */
     private Optional<Result> updateLatestResult(ProgrammingExercise exercise, Participation participation, Set<ProgrammingExerciseTestCase> allTestCases,
-            Set<ProgrammingExerciseTestCase> testCasesBeforeDueDate, Set<ProgrammingExerciseTestCase> testCasesAfterDueDate, boolean applySubmissionPolicy,
-            Set<Long> resultsOfFailedBuilds) {
+            Set<ProgrammingExerciseTestCase> testCasesBeforeDueDate, Set<ProgrammingExerciseTestCase> testCasesAfterDueDate, boolean applySubmissionPolicy) {
         // A running multi-container build's result holds only the feedback of its finished containers. Scoring it would store "not executed" feedback for the
         // others' test cases, which their reports could then no longer replace, so the latest finished result is rescored instead.
         final Result result = participation.findLatestFinishedResult();
@@ -1006,31 +987,7 @@ public class ProgrammingExerciseGradingService {
         final Set<ProgrammingExerciseTestCase> testCasesForCurrentDate = isBeforeDueDate ? testCasesBeforeDueDate : testCasesAfterDueDate;
 
         calculateScoreForResult(allTestCases, testCasesForCurrentDate, result, exercise, applySubmissionPolicy);
-        // The scoring derived the success flag from the score again, as the finalization of the build did before it applied the verdict of its containers.
-        if (result.isAutomatic() && resultsOfFailedBuilds.contains(result.getId())) {
-            result.setSuccessful(false);
-        }
-
         return Optional.of(result);
-    }
-
-    /**
-     * Finds the automatic results among the latest finished results of the participations whose multi-container build had a container that did not run through. Their
-     * finalization marked them unsuccessful whatever their score (see {@link #finalizeContainerResult}), which rescoring has to keep.
-     *
-     * @param participations the participations whose latest finished results are rescored
-     * @return the ids of these results
-     */
-    private Set<Long> findResultsOfBuildsWithFailedContainer(Collection<? extends Participation> participations) {
-        List<Long> resultIds = participations.stream().map(Participation::findLatestFinishedResult).filter(Objects::nonNull).filter(Result::isAutomatic).map(Result::getId)
-                .filter(Objects::nonNull).toList();
-        Set<Long> resultsOfFailedBuilds = new HashSet<>();
-        // chunked to stay below the bind parameter limit of the database on an exercise with many participations
-        for (int start = 0; start < resultIds.size(); start += RESULT_ID_CHUNK_SIZE) {
-            resultsOfFailedBuilds
-                    .addAll(buildJobRepository.findResultIdsOfBuildGroupsWithFailedContainer(resultIds.subList(start, Math.min(start + RESULT_ID_CHUNK_SIZE, resultIds.size()))));
-        }
-        return resultsOfFailedBuilds;
     }
 
     /**

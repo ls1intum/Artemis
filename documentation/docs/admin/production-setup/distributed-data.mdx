@@ -91,12 +91,20 @@ startup, so a store that has never been migrated goes from `0` through `1` to th
    includes deferred results. Recheck it along with `GET /api/admin/queued-jobs` and `GET /api/admin/running-jobs`
    after the last build finishes. All three must return empty lists. If work remains, let it finish. Clearing a
    queue discards its contents.
-4. If you use AI workers, wait for generation and pending deliveries to finish.
-5. Prevent automatic restarts and stop every old core node, dedicated build agent and AI worker. Verify that no old
+4. Keep every old core and build agent running while Artemis finishes grading. A result leaves the queue before
+   grading starts. A solution build can then schedule a template build on another thread, even when all three
+   lists are empty. On each core, wait for a fresh `Result executor health` log entry after the last result with
+   `active=0`, `queueSize=0` and `resultQueue=0`. Artemis logs these counts every five minutes.
+5. Check that the follow-up builds have finished. On each core, use a JVM thread dump that includes virtual
+   threads (for example, `jcmd <pid> Thread.dump_to_file <path>`) and wait until no `local-ci-result-follow-up`
+   thread remains. Recheck all three endpoints from step 3. If any build or result appeared, repeat steps 2–5
+   before stopping any node.
+6. If you use AI workers, wait for generation and pending deliveries to finish.
+7. Prevent automatic restarts and stop every old core node, dedicated build agent and AI worker. Verify that no old
    Artemis process remains connected to the store.
-6. Create and retain a consistent Redis or Valkey backup according to the product's backup procedure.
-7. Start one core node with the new Artemis release and wait until it is ready.
-8. Verify the migration as described below. Start the remaining cores, dedicated build agents and AI workers with
+8. Create and retain a consistent Redis or Valkey backup according to the product's backup procedure.
+9. Start one core node with the new Artemis release and wait until it is ready.
+10. Verify the migration as described below. Start the remaining cores, dedicated build agents and AI workers with
    exactly the same release. Resume submissions and scheduled builds once the agents are available.
 
 Starting several new nodes together is safe because they coordinate migration with a distributed lock. Starting one

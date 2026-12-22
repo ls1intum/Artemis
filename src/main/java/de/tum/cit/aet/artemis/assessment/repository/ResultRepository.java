@@ -43,6 +43,20 @@ import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
 public interface ResultRepository extends ArtemisJpaRepository<Result, Long> {
 
     /**
+     * Identifies the result addressed by a stored complaint response on the given submission.
+     *
+     * @param responseId   the complaint response being submitted
+     * @param submissionId the submission the reviewer is authorized to assess
+     * @return the result id if the complaint belongs to this submission
+     */
+    @Query("""
+            SELECT response.complaint.result.id
+            FROM ComplaintResponse response
+            WHERE response.id = :responseId AND response.complaint.result.submission.id = :submissionId
+            """)
+    Optional<Long> findResultIdByComplaintResponseIdAndSubmissionId(@Param("responseId") long responseId, @Param("submissionId") long submissionId);
+
+    /**
      * Deletes a result via JPQL bulk delete, bypassing Hibernate cascade and JPA lifecycle callbacks.
      * All child entities must be deleted first.
      * See {@link de.tum.cit.aet.artemis.assessment.service.ResultService#deleteResult ResultService.deleteResult} Path 2 for full details.

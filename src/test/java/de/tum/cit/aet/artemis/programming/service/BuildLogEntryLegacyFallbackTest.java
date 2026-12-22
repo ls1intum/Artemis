@@ -1,6 +1,7 @@
 package de.tum.cit.aet.artemis.programming.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -90,6 +91,22 @@ class BuildLogEntryLegacyFallbackTest {
         withRows.setId(SUBMISSION_ID);
         withRows.setBuildLogEntries(Set.of(new BuildLogEntry(ZonedDateTime.parse("2200-01-10T12:00:00Z"), "the earlier failure")));
         when(programmingSubmissionRepository.findWithEagerBuildLogEntriesById(SUBMISSION_ID)).thenReturn(Optional.of(withRows));
+    }
+
+    @Test
+    void unreadableAggregateLogsAreRetriedInsteadOfClearingTheAssessment() {
+        ProgrammingSubmission submission = new ProgrammingSubmission();
+        submission.setId(SUBMISSION_ID);
+        Result aggregate = new Result();
+        aggregate.setId(FAILED_RESULT_ID);
+        aggregate.setExerciseId(EXERCISE_ID);
+        Result assessment = new Result();
+        assessment.setId(FAILED_RESULT_ID - 1);
+        var failure = new UncheckedIOException(new IOException("read failed"));
+        when(failedBuildLogService.readBuildLogsForUpdate(EXERCISE_ID, SUBMISSION_ID, FAILED_RESULT_ID)).thenThrow(failure);
+
+        assertThatThrownBy(() -> buildLogEntryService.copyContainerBuildLogs(submission, aggregate, assessment, true)).isSameAs(failure);
+        verify(buildLogEntryRepository, never()).deleteByProgrammingSubmissionId(SUBMISSION_ID);
     }
 
     @Test

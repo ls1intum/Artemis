@@ -286,9 +286,10 @@ class ProgrammingAssessmentIntegrationTest extends AbstractProgrammingIntegratio
      * A rebuild of the submission adds an automatic result that stays the latest one while its build is running. The answer to
      * the complaint still updates the result the complaint is about.
      */
-    @Test
+    @ParameterizedTest
+    @ValueSource(booleans = { false, true })
     @WithMockUser(username = TEST_PREFIX + "student3", roles = "USER")
-    void updateAssessmentAfterComplaint_whileARebuildOfTheSubmissionIsRunning() throws Exception {
+    void updateAssessmentAfterComplaint_whileARebuildOfTheSubmissionIsRunning(boolean hasEarlierComplaint) throws Exception {
         ProgrammingSubmission submission = ParticipationFactory.generateProgrammingSubmission(true);
         submission = programmingExerciseUtilService.addProgrammingSubmission(programmingExercise, submission, TEST_PREFIX + "student3");
         programmingExercise.setAssessmentType(AssessmentType.AUTOMATIC);
@@ -296,6 +297,12 @@ class ProgrammingAssessmentIntegrationTest extends AbstractProgrammingIntegratio
         programmingExercise = programmingExerciseRepository.save(programmingExercise);
         exerciseUtilService.updateExerciseDueDate(programmingExercise.getId(), ZonedDateTime.now().minusDays(2));
         exerciseUtilService.updateAssessmentDueDate(programmingExercise.getId(), ZonedDateTime.now().minusDays(1));
+        if (hasEarlierComplaint) {
+            Result earlier = participationUtilService.addResultToSubmission(AssessmentType.AUTOMATIC, ZonedDateTime.now().minusHours(3), submission);
+            earlier.setHasComplaint(true);
+            resultRepository.save(earlier);
+            complaintRepo.save(new Complaint().result(earlier).complaintText("Earlier complaint"));
+        }
         Result automaticResult = participationUtilService.addResultToSubmission(AssessmentType.AUTOMATIC, ZonedDateTime.now().minusHours(2), submission);
         request.post("/api/assessment/complaints", new ComplaintRequestDTO(automaticResult.getId(), "The tests are wrong", ComplaintType.COMPLAINT, Optional.empty()),
                 HttpStatus.CREATED);
@@ -393,6 +400,20 @@ class ProgrammingAssessmentIntegrationTest extends AbstractProgrammingIntegratio
         var resultFromDb = resultRepository.findWithSubmissionAndFeedbackAndTeamStudentsById(programmingAssessment.getId()).orElseThrow();
         assertThat(submissionFromDb.getLatestResult()).isEqualTo(updatedResult);
         assertThat(resultFromDb.getSubmission().getId()).isEqualTo(programmingSubmission.getId());
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "tutor2", roles = "USER")
+    void updateAssessmentAfterComplaint_rejectsResponseForAnotherSubmission() throws Exception {
+        var otherSubmission = programmingExerciseUtilService.addProgrammingSubmissionWithResultAndAssessor(programmingExercise,
+                ParticipationFactory.generateProgrammingSubmission(true), TEST_PREFIX + "student3", TEST_PREFIX + "tutor1", AssessmentType.SEMI_AUTOMATIC, true);
+        Complaint complaint = complaintRepo.save(new Complaint().result(otherSubmission.getLatestResult()).complaintText("Check the score"));
+        ComplaintResponse response = complaintUtilService.createInitialEmptyResponse(TEST_PREFIX + "tutor2", complaint);
+        response.getComplaint().setAccepted(true);
+        response.setResponseText("accepted");
+
+        request.putWithResponseBody("/api/programming/programming-submissions/" + programmingSubmission.getId() + "/assessment-after-complaint",
+                assessmentUpdateDTO(List.of(), response), Result.class, HttpStatus.BAD_REQUEST);
     }
 
     @Test

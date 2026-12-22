@@ -24,7 +24,6 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.util.Set;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -52,7 +51,6 @@ import de.tum.cit.aet.artemis.hyperion.service.HyperionConsistencyCheckService;
 import de.tum.cit.aet.artemis.hyperion.service.HyperionProgrammingExerciseContextRendererService;
 import de.tum.cit.aet.artemis.hyperion.service.HyperionReviewCommentContextRendererService;
 import de.tum.cit.aet.artemis.localci.service.ci.ContinuousIntegrationTriggerService;
-import de.tum.cit.aet.artemis.localci.test_repository.BuildJobTestRepository;
 import de.tum.cit.aet.artemis.localvc.service.GitService;
 import de.tum.cit.aet.artemis.localvc.service.LocalVCRepositoryUri;
 import de.tum.cit.aet.artemis.programming.domain.File;
@@ -99,9 +97,6 @@ class HyperionCodeGenerationExecutionServiceTest {
 
     @Mock
     private FinishedResultRepository resultRepository;
-
-    @Mock
-    private BuildJobTestRepository buildJobRepository;
 
     @Mock
     private ContinuousIntegrationTriggerService continuousIntegrationTriggerService;
@@ -152,10 +147,9 @@ class HyperionCodeGenerationExecutionServiceTest {
     void setup() {
         MockitoAnnotations.openMocks(this);
         this.service = new HyperionCodeGenerationExecutionService("main", gitService, repositoryService, solutionProgrammingExerciseParticipationRepository,
-                templateProgrammingExerciseParticipationRepository, programmingSubmissionRepository, buildLogEntryService, resultRepository, buildJobRepository,
-                continuousIntegrationTriggerService, programmingExerciseParticipationService, repositoryStructureService, solutionStrategy, templateStrategy, testStrategy,
-                programmingSubmissionService, consistencyCheckService, reviewCommentContextRendererService, exerciseVersionService, programmingFeedbackSynthesizerService,
-                liveSaves);
+                templateProgrammingExerciseParticipationRepository, programmingSubmissionRepository, buildLogEntryService, resultRepository, continuousIntegrationTriggerService,
+                programmingExerciseParticipationService, repositoryStructureService, solutionStrategy, templateStrategy, testStrategy, programmingSubmissionService,
+                consistencyCheckService, reviewCommentContextRendererService, exerciseVersionService, programmingFeedbackSynthesizerService, liveSaves);
 
         this.user = new User();
         user.setLogin("testuser");
@@ -1027,7 +1021,7 @@ class HyperionCodeGenerationExecutionServiceTest {
         Result result = new Result().score(0D).successful(false);
         result.setId(42L);
         result.setTestCaseCount(3);
-        when(buildJobRepository.findResultIdsOfBuildGroupsWithFailedContainer(List.of(42L))).thenReturn(Set.of(42L));
+        result.setBuildContainerFailed(true);
 
         boolean reached = ReflectionTestUtils.invokeMethod(service, "hasReachedTargetResult", RepositoryType.TEMPLATE, result);
         assertThat(reached).isFalse();

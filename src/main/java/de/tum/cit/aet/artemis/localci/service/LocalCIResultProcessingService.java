@@ -298,8 +298,8 @@ public class LocalCIResultProcessingService {
             buildLogs = limitedBuildLogs;
         }
         Result result = null;
-        // Whether the result is the one to report: a single-container result always is, a container's once it completed its group.
-        boolean completedResult = buildJob.buildGroup() == null;
+        // The last container can complete the build with an error even if none of its siblings produced a result.
+        boolean buildCompleted = buildJob.buildGroup() == null;
         boolean resultExpected = true;
         BuildJob savedBuildJob = null;
         BuildStatus buildStatus = determineBuildStatus(buildJob, buildException);
@@ -340,7 +340,7 @@ public class LocalCIResultProcessingService {
                     if (outcome != null) {
                         result = outcome.result();
                         savedBuildJob = outcome.savedBuildJob();
-                        completedResult = outcome.completed();
+                        buildCompleted = outcome.completed();
                         resultExpected = outcome.resultExpected();
                     }
                 }
@@ -390,7 +390,7 @@ public class LocalCIResultProcessingService {
                 // A container's partial result must not be reported: the client clears the pending submission on any result, and
                 // the same call sends the score over LTI and to Iris. Completion comes from the outcome, since a draft assessment
                 // the feedback was merged into has no completion date.
-                else if (completedResult) {
+                else if (buildCompleted) {
                     programmingMessagingService.notifyUserAboutNewResult(result, programmingExerciseParticipation);
                 }
 
@@ -407,7 +407,7 @@ public class LocalCIResultProcessingService {
 
         // If the build job is a solution build of a test or auxiliary push, we need to trigger the build of the corresponding template repository.
         // A multi-container build triggers it once, from the container that completed its group.
-        if (isSolutionBuildOfTestOrAuxPush(buildJob) && completedResult) {
+        if (isSolutionBuildOfTestOrAuxPush(buildJob) && buildCompleted) {
             triggerTemplateBuild(buildJob.exerciseId(), buildJob.id(), buildJob.buildConfig().testCommitHash(), buildJob.repositoryInfo().triggeredByPushTo());
         }
     }

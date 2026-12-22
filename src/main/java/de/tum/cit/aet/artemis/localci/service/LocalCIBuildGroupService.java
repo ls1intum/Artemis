@@ -222,6 +222,13 @@ public class LocalCIBuildGroupService {
         if (buildJob.getParticipationId() == null || buildJob.getBuildSubmissionDate() == null) {
             return false;
         }
+        if (buildJob.getCommitHash() == null) {
+            // Auxiliary pushes have no triggering commit. Only the next build can retry this one, since any
+            // intervening push stops its retries. A retry of that intervening push must keep this group's feedback.
+            return buildJobRepository
+                    .findFirstByParticipationIdAndBuildSubmissionDateAfterOrderByBuildSubmissionDateAscIdAsc(buildJob.getParticipationId(), buildJob.getBuildSubmissionDate())
+                    .filter(next -> next.getCommitHash() == null && next.getTriggeredByPushTo() == buildJob.getTriggeredByPushTo() && next.getRetryCount() > 0).isPresent();
+        }
         return buildJobRepository.existsByParticipationIdAndCommitHashAndBuildSubmissionDateAfter(buildJob.getParticipationId(), buildJob.getCommitHash(),
                 buildJob.getBuildSubmissionDate());
     }
@@ -387,6 +394,11 @@ public class LocalCIBuildGroupService {
         // While a sibling is still running, the student is not told that the result could not be processed: the group
         // reports its result, which shows this container as failed, or its failure once its last container has finished.
         boolean groupComplete = jobs.stream().filter(job -> FINISHED_BUILD_STATUSES.contains(job.getBuildStatus())).count() >= buildGroup.expectedContainerCount();
+        // If no container could be merged, the last error still completes the build and can trigger the template.
+        // Leave superseded aggregates to the finalizer so they cannot trigger a follow-up for an older revision.
+        if (groupComplete && jobs.stream().noneMatch(job -> job.getResult() != null)) {
+            return new ContainerOutcome(null, savedContainerJob, true);
+        }
         Result finalizedResult = finalizeIfGroupComplete(jobs, buildGroup.expectedContainerCount(), participation, buildResult.buildRunDate());
         return new ContainerOutcome(finalizedResult, savedContainerJob, finalizedResult != null, groupComplete);
     }

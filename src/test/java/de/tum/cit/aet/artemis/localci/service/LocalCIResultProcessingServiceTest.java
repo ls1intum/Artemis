@@ -1114,26 +1114,28 @@ class LocalCIResultProcessingServiceTest {
 
     /** The group reports later: its result, which shows the unmerged container as failed, or its failure once its last container has finished. */
     @Test
-    void aContainerWhoseResultCannotBeMergedWhileASiblingRunsSendsNoErrorYet() {
-        withQueuedResult(new ResultQueueItem(buildResult, containerJob("group-1", 2, "container_a"), List.of(), null));
+    void aContainerWhoseResultCannotBeMergedWhileASiblingRunsSendsNoErrorYet() throws Exception {
+        withQueuedResult(new ResultQueueItem(buildResult, containerJob(RepositoryType.SOLUTION, RepositoryType.TESTS, "group-1", 2, "container_a"), List.of(), null));
         withParticipation();
         withSavedBuildJob();
         when(distributedDataAccessService.getResultAggregationLockMap()).thenReturn(aggregationLocks);
         when(buildJobRepository.findResultIdsOfBuildGroup(eq("group-1"), any(Pageable.class))).thenReturn(List.of());
         when(programmingExerciseGradingService.appendContainerResult(any(), any(BuildResult.class), anyBoolean(), eq("container_a"), isNull(), any()))
                 .thenThrow(new IllegalStateException("the result could not be merged"));
-        when(buildJobRepository.findAllByBuildGroupId("group-1")).thenReturn(List.of(new BuildJob(containerJob("group-1", 2, "container_a"), BuildStatus.ERROR, null),
-                new BuildJob(containerJob("group-1", 2, "container_b"), BuildStatus.BUILDING, null)));
+        when(buildJobRepository.findAllByBuildGroupId("group-1"))
+                .thenReturn(List.of(new BuildJob(containerJob(RepositoryType.SOLUTION, RepositoryType.TESTS, "group-1", 2, "container_a"), BuildStatus.ERROR, null),
+                        new BuildJob(containerJob(RepositoryType.SOLUTION, RepositoryType.TESTS, "group-1", 2, "container_b"), BuildStatus.BUILDING, null)));
 
         resultProcessingService.processResultAsync();
 
         verify(programmingSubmissionMessagingService, never()).notifyUserAboutSubmissionError(any(Participation.class), any(BuildTriggerWebsocketError.class));
         verify(programmingMessagingService, never()).notifyUserAboutNewResult(any(), any());
+        verify(programmingTriggerService, never()).triggerTemplateBuildAndNotifyUser(anyLong(), any(), any(), any());
     }
 
     @Test
-    void theLastContainerWhoseResultCannotBeMergedEndsAGroupWithoutAResultInAnError() {
-        withQueuedResult(new ResultQueueItem(buildResult, containerJob("group-1", 2, "container_b"), List.of(), null));
+    void theLastUnmergedSolutionContainerReportsTheErrorAndTriggersTheTemplate() throws Exception {
+        withQueuedResult(new ResultQueueItem(buildResult, containerJob(RepositoryType.SOLUTION, RepositoryType.TESTS, "group-1", 2, "container_b"), List.of(), null));
         withParticipation();
         withSavedBuildJob();
         when(distributedDataAccessService.getResultAggregationLockMap()).thenReturn(aggregationLocks);
@@ -1141,12 +1143,15 @@ class LocalCIResultProcessingServiceTest {
         when(programmingExerciseGradingService.appendContainerResult(any(), any(BuildResult.class), anyBoolean(), eq("container_b"), isNull(), any()))
                 .thenThrow(new IllegalStateException("the result could not be merged"));
         // the sibling's result could not be merged either, so the complete group has no aggregate to report
-        when(buildJobRepository.findAllByBuildGroupId("group-1")).thenReturn(List.of(new BuildJob(containerJob("group-1", 2, "container_a"), BuildStatus.ERROR, null),
-                new BuildJob(containerJob("group-1", 2, "container_b"), BuildStatus.ERROR, null)));
+        when(buildJobRepository.findAllByBuildGroupId("group-1"))
+                .thenReturn(List.of(new BuildJob(containerJob(RepositoryType.SOLUTION, RepositoryType.TESTS, "group-1", 2, "container_a"), BuildStatus.ERROR, null),
+                        new BuildJob(containerJob(RepositoryType.SOLUTION, RepositoryType.TESTS, "group-1", 2, "container_b"), BuildStatus.ERROR, null)));
 
         resultProcessingService.processResultAsync();
 
         verify(programmingSubmissionMessagingService).notifyUserAboutSubmissionError(any(Participation.class), any(BuildTriggerWebsocketError.class));
+        verify(programmingMessagingService, never()).notifyUserAboutNewResult(any(), any());
+        verify(programmingTriggerService, timeout(2000)).triggerTemplateBuildAndNotifyUser(EXERCISE_ID, "test-commit", SubmissionType.TEST, RepositoryType.TESTS);
     }
 
     @Test
@@ -1501,11 +1506,15 @@ class LocalCIResultProcessingServiceTest {
     }
 
     @Test
-    void aBuildThatWasTriggeredWithoutACommitIsReplacedByALaterBuildWithoutACommit() {
+    void aBuildTriggeredWithoutACommitIsReplacedByItsRetry() {
         // A solution build after a push to an auxiliary repository is triggered without a commit, and so is its retry.
         List<BuildJob> jobs = withAGroupThatLostAContainer(ZonedDateTime.now().minusMinutes(5));
         jobs.forEach(job -> job.setCommitHash(null));
-        when(buildJobRepository.existsByParticipationIdAndCommitHashAndBuildSubmissionDateAfter(eq(PARTICIPATION_ID), isNull(), any(ZonedDateTime.class))).thenReturn(true);
+        BuildJob retry = new BuildJob(containerJob("retry", 2, "container_a"), BuildStatus.QUEUED, null);
+        retry.setCommitHash(null);
+        retry.setRetryCount(1);
+        when(buildJobRepository.findFirstByParticipationIdAndBuildSubmissionDateAfterOrderByBuildSubmissionDateAscIdAsc(eq(PARTICIPATION_ID), any(ZonedDateTime.class)))
+                .thenReturn(Optional.of(retry));
 
         assertThat(sweep()).isZero();
 

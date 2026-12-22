@@ -623,7 +623,7 @@ public class ProgrammingSubmissionService extends SubmissionService {
             // deduplicated message rows, so this is cheap.
             feedbackService.copyTypedFeedbackToResult(newResult, existingResult);
 
-            newResult.copyProgrammingExerciseCounters(existingResult);
+            newResult.copyProgrammingExerciseBuildOutcome(existingResult);
         }
         newResult.setFeedbacks(automaticFeedbacks);
 
