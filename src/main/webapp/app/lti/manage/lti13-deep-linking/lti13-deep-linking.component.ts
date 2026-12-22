@@ -293,11 +293,8 @@ export class Lti13DeepLinkingComponent implements OnInit {
     }
 
     /**
-     * Restricts the server's deep-link response to the local content-selection route.
-     * <p>
-     * The server appends {@code /lti/select-content} to {@code server.url}, which can carry a path prefix such as {@code /artemis}. The
-     * client is served under the same prefix, so the expected path is the route resolved against the document's base URL. The router
-     * takes routes relative to that base, so the prefix is not part of the returned target.
+     * Restricts the server's deep-link response to the local content-selection route, resolved against the document's base URL.
+     * The returned target is relative to that base, as the router expects.
      */
     private localDeepLinkTarget(target: string | undefined): string | undefined {
         if (!target) {
