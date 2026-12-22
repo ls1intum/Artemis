@@ -20,7 +20,6 @@ import { convertDateFromServer } from 'app/foundation/util/date.utils';
 import { hydrate } from 'app/foundation/util/deep-clone.util';
 import { toFeedbackRequest } from 'app/assessment/shared/util/example-submission-request.util';
 import { TextAssessmentApi } from 'app/openapi/api/text-assessment-api';
-import type { Feedback as FeedbackRequest } from 'app/openapi/model/feedback';
 import type { Result as ResultResponse } from 'app/openapi/model/result';
 import type { TextAssessment } from 'app/openapi/model/text-assessment';
 import type { TextBlock as TextBlockRequest } from 'app/openapi/model/text-block';
@@ -82,7 +81,7 @@ export class TextAssessmentService {
         assessmentNote?: string,
     ): Observable<Result> {
         const assessmentUpdate = {
-            feedbacks: feedbacks.map(toTextFeedbackRequest),
+            feedbacks: feedbacks.map(toFeedbackRequest),
             textBlocks: textBlocks.map(toTextBlockRequest),
             complaintResponse: toComplaintResponseRequest(complaintResponse),
             assessmentNote,
@@ -233,14 +232,7 @@ function toStudentParticipation(response: TextParticipation): StudentParticipati
 }
 
 function toTextAssessment(feedbacks: Feedback[], textBlocks: TextBlock[], assessmentNote?: string): TextAssessment {
-    return { feedbacks: feedbacks.map(toTextFeedbackRequest), textBlocks: textBlocks.map(toTextBlockRequest), assessmentNote };
-}
-
-/** Picks the feedback fields the server reads. The shared mapper leaves out the severity, but the server writes it back. */
-function toTextFeedbackRequest(feedback: Feedback): FeedbackRequest {
-    const request = toFeedbackRequest(feedback);
-    request.severity = feedback.severity;
-    return request;
+    return { feedbacks: feedbacks.map(toFeedbackRequest), textBlocks: textBlocks.map(toTextBlockRequest), assessmentNote };
 }
 
 /** Picks the fields of a text block the server reads, without the submission id and the private fields of the class. */
