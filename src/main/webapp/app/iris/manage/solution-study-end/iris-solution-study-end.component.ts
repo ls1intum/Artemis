@@ -44,13 +44,14 @@ import { IrisSolutionStudyService } from 'app/iris/manage/solution-study/iris-so
                         labelName="artemisApp.iris.solutionStudySetting.until"
                         [shouldDisplayTimeZoneWarning]="false"
                         [(value)]="until"
+                        (inputValidityChange)="untilValid.set($event)"
                     />
                     <button
                         type="button"
                         tumAetUiButton
                         severity="secondary"
                         data-testid="iris-solution-study-export"
-                        [disabled]="!until() || busy()"
+                        [disabled]="!until() || !untilValid() || busy()"
                         (click)="export()"
                         jhiTranslate="artemisApp.iris.solutionStudySetting.export"
                     ></button>
@@ -90,6 +91,8 @@ export class IrisSolutionStudyEndComponent implements OnInit {
     /** Undefined until an ended study has asked whether its data still exists. */
     protected readonly hasData = signal<boolean | undefined>(undefined);
     protected readonly until = signal<dayjs.Dayjs | undefined>(undefined);
+    /** The picker keeps its last valid date while the typed text is invalid, so the export waits for valid text. */
+    protected readonly untilValid = signal(true);
     protected readonly busy = signal(false);
 
     ngOnInit(): void {

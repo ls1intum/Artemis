@@ -92,6 +92,14 @@ describe('IrisSolutionStudyEndComponent', () => {
         expect(element('iris-solution-study-end-section')).not.toBeNull();
     });
 
+    it('does not export an earlier date while the typed cutoff is invalid', () => {
+        render(false, true);
+        fixture.componentInstance['until'].set(dayjs('2026-12-21T15:00:30'));
+        fixture.componentInstance['untilValid'].set(false);
+        fixture.detectChanges();
+        expect(element('iris-solution-study-export').disabled).toBe(true);
+    });
+
     it('deletes the data of an ended study and keeps saying that it was a study', () => {
         render(false, true);
         clickAndConfirm('iris-solution-study-delete');
