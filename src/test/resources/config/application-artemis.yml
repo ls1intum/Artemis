@@ -121,9 +121,13 @@ artemis:
             schedule-cron: "-"
     deimos:
         llm-preset: testchat
+    metis:
+        llm-preset: testchat
     apollon:
         enabled: true
         conversion-service-url: http://localhost:8080
+    exam-pdf:
+        url: http://localhost:8078
     telemetry:
         enabled: false
         sendAdminDetails: true

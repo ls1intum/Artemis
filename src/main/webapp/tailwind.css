@@ -235,12 +235,14 @@
 @source './app/localvc';
 @source './app/logos';
 @source './app/lti';
+@source './app/metis';
 @source './app/modeling';
 @source './app/notification';
 @source './app/plagiarism';
 @source './app/presentation';
 @source './app/programming';
 @source './app/quiz';
+@source './app/sandbox';
 @source './app/shared';
 @source './app/shared-ui';
 @source './app/sharing';

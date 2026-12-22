@@ -134,7 +134,6 @@ export class FeedbackComponent implements OnInit {
     });
 
     readonly isExamReviewPage = input(false);
-    readonly isPrinting = input(false);
 
     // Icons
     faCircleNotch = faCircleNotch;

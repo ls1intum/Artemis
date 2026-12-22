@@ -580,6 +580,19 @@ describe('NavbarComponent', () => {
         expect(component.breadcrumbs().some((crumb) => crumb.label === 'Renamed lecture')).toBe(true);
     });
 
+    it('should offer the full name of a breadcrumb, which is shortened when the row is too narrow', () => {
+        const lectureTitle = 'A lecture title that is far too long for the screen of a phone';
+        entityTitleServiceStub.mockImplementation((type: EntityType) => of(type === EntityType.LECTURE ? lectureTitle : 'Test'));
+        router.setUrl('/course-management/1/lectures/2/edit');
+
+        fixture.detectChanges();
+
+        const links = [...fixture.nativeElement.querySelectorAll('.jh-breadcrumb-link')] as HTMLAnchorElement[];
+        expect(links).toHaveLength(component.breadcrumbs().length);
+        expect(links.map((link) => link.title)).toEqual(links.map((link) => link.textContent.trim()));
+        expect(links.map((link) => link.title)).toContain(lectureTitle);
+    });
+
     it('should not build breadcrumbs for students', () => {
         const testUrl = '/courses/1/exercises';
         router.setUrl(testUrl);
