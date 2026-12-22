@@ -1440,9 +1440,9 @@ class ProgrammingExerciseResourceTest extends AbstractSpringIntegrationLocalCILo
     void testUpdateProgrammingExerciseTimeline_storesAssessmentOptions(boolean enabled) throws Exception {
         addInstructorToCourse();
         storeAssessmentOptions(!enabled);
-        ZonedDateTime dueDate = ZonedDateTime.now().plusDays(3);
-        Map<String, Object> timeline = Map.of("id", programmingExercise.getId(), "dueDate", dueDate, "exampleSolutionPublicationDate", dueDate.plusDays(1), "assessmentType",
-                AssessmentType.AUTOMATIC, "allowComplaintsForAutomaticAssessments", enabled, "showTestNamesToStudents", enabled, "releaseTestsWithExampleSolution", enabled);
+        Map<String, Object> timeline = Map.of("id", programmingExercise.getId(), "dueDate", PAYLOAD_DUE_DATE, "exampleSolutionPublicationDate", PAYLOAD_DUE_DATE.plusDays(1),
+                "assessmentType", AssessmentType.AUTOMATIC, "allowComplaintsForAutomaticAssessments", enabled, "showTestNamesToStudents", enabled,
+                "releaseTestsWithExampleSolution", enabled);
 
         var response = request.putWithResponseBody("/api/programming/programming-exercises/timeline", timeline, ProgrammingExerciseResponseDTO.class, HttpStatus.OK);
 
@@ -1458,7 +1458,7 @@ class ProgrammingExerciseResourceTest extends AbstractSpringIntegrationLocalCILo
     void testUpdateProgrammingExerciseTimeline_keepsMissingAssessmentOptions(boolean enabled) throws Exception {
         addInstructorToCourse();
         storeAssessmentOptions(enabled);
-        Map<String, Object> timeline = Map.of("id", programmingExercise.getId(), "dueDate", ZonedDateTime.now().plusDays(3), "assessmentType", AssessmentType.AUTOMATIC);
+        Map<String, Object> timeline = Map.of("id", programmingExercise.getId(), "dueDate", PAYLOAD_DUE_DATE, "assessmentType", AssessmentType.AUTOMATIC);
 
         request.put("/api/programming/programming-exercises/timeline", timeline, HttpStatus.OK);
 
@@ -1495,9 +1495,9 @@ class ProgrammingExerciseResourceTest extends AbstractSpringIntegrationLocalCILo
     void testUpdateProgrammingExerciseTimeline_invalidDatesDoNotStoreAssessmentOptions() throws Exception {
         addInstructorToCourse();
         storeAssessmentOptions(false);
-        ZonedDateTime releaseDate = ZonedDateTime.now().plusDays(3);
-        Map<String, Object> timeline = Map.of("id", programmingExercise.getId(), "releaseDate", releaseDate, "dueDate", releaseDate.minusDays(1), "assessmentType",
-                AssessmentType.AUTOMATIC, "allowComplaintsForAutomaticAssessments", true, "showTestNamesToStudents", true, "releaseTestsWithExampleSolution", true);
+        Map<String, Object> timeline = Map.of("id", programmingExercise.getId(), "releaseDate", PAYLOAD_RELEASE_DATE, "dueDate", PAYLOAD_RELEASE_DATE.minusDays(1),
+                "assessmentType", AssessmentType.AUTOMATIC, "allowComplaintsForAutomaticAssessments", true, "showTestNamesToStudents", true, "releaseTestsWithExampleSolution",
+                true);
 
         request.put("/api/programming/programming-exercises/timeline", timeline, HttpStatus.BAD_REQUEST);
 
