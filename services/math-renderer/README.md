@@ -43,3 +43,7 @@ Two batches can run at once. Up to 16 more can wait for a worker for 250 ms. Eac
 The reference run uses the [KaTeX 0.19.1 support table](https://github.com/KaTeX/KaTeX/blob/v0.19.1/docs/support_table.md). Extract the second column delimited by `$` or `$$`, replace `\VERT` with `|`, exclude extension-only examples, deduplicate by exact body and display mode and retain examples accepted by the client version of KaTeX. Use KaTeX only for this offline comparison.
 
 The container produced outlines for 976 of 980 inputs. `\mapsfrom`, `\mathreflectbox` and `\reflectbox` are unsupported. `\char"263a` has no outline in the pinned font. Review actual baselines, spacing, tags and missing glyphs after upgrades. A successful conversion alone does not establish visual equivalence. If the format or fonts change, update the version in the worker and `MathRenderingService` together.
+
+### Visual reference
+
+Use the linear transformations statement in `MathRendererContractTest` with passing feedback for test 11. Request the HTML with `includeJs=false` and `includeCss=true`. Compare the [light view](../../documentation/docs/student/assets/markdown-support/problem-statement-math.png) and the [dark view](testdata/problem-statement-dark.png) at the same width. Check the baseline of the inline vector, the four matrix entries, the aligned equals signs, the task status and the literal code sample. At 320 CSS pixels each display equation should scroll inside its own line if it needs more space.
