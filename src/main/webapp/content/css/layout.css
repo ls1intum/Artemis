@@ -159,6 +159,8 @@
     gap: var(--spacing-divider);
     min-width: 0;
     padding: 0;
+    /* The sections that are cut off where the content scrolls have the same corners there. */
+    border-radius: var(--tumaet-ui-radius-md);
 }
 
 /* A panel between the sections that has no title of its own, such as a message. It looks like a section (`jhi-form-section`). */
@@ -383,6 +385,12 @@ jhi-form-fold + jhi-form-fold {
     box-shadow: inset 0 1px 0 var(--border-color);
     white-space: nowrap;
     container: page-bottom-bar / inline-size;
+}
+
+/* Below a form with sections the bar is a panel of its own, one divider apart, so it needs no line on top. */
+.page-scroll-layout:has(.form-page) .page-bottom-bar {
+    border-radius: var(--tumaet-ui-radius-md);
+    box-shadow: none;
 }
 
 /* The label of the switch button is a plain button title, so it is reached through its class. */

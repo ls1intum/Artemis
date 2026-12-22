@@ -384,7 +384,7 @@
         <!-- Save: the footer of the page, below its scroll area. It is only offered while the quiz can still be edited. -->
         @if (isFormShown()) {
             <div class="page-bottom-bar" data-testid="form-footer">
-                <div class="page-bottom-bar-optional flex min-w-0 items-center gap-2">
+                <div class="page-bottom-bar-optional flex min-w-0 items-center gap-2 not-has-[*]:hidden">
                     @if (!pendingChangesCache() && !isSaving()) {
                         <span class="save-status save-status--saved" jhiTranslate="artemisApp.quizExercise.edit.saved"></span>
                     }
