@@ -382,6 +382,11 @@
                 "synchronized": "Alle gleichzeitig",
                 "batched": "In Gruppen",
                 "individual": "Einzeln",
+                "badge": {
+                    "synchronized": "Teilnahme: alle gleichzeitig",
+                    "batched": "Teilnahme: in Gruppen",
+                    "individual": "Teilnahme: einzeln"
+                },
                 "explanation": "Diese Einstellung bestimmt, wie Studierende an dem Quiz teilnehmen.\n\nAlle gleichzeitig: Alle Studierenden nehmen gleichzeitig an dem Quiz teil.\nIn Gruppen: Es gibt mehrere Gruppen, an denen Studierende mit einem Passwort teilnehmen können.\nEinzeln: Studierende können jederzeit selbstständig an dem Quiz teilnehmen."
             },
             "releaseDateExplanation": {

@@ -382,6 +382,11 @@
                 "synchronized": "All at once",
                 "batched": "In batches",
                 "individual": "Individually",
+                "badge": {
+                    "synchronized": "Join: all at once",
+                    "batched": "Join: in batches",
+                    "individual": "Join: individually"
+                },
                 "explanation": "This setting decides how students take part in the quiz.\n\nAll at once: All students take the quiz at the same time.\nIn batches: There are several opportunities to take the quiz. Students join one with a password.\nIndividually: Students take the quiz on their own at any time while it is released."
             },
             "releaseDateExplanation": {

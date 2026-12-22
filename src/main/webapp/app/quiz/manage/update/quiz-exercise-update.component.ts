@@ -96,7 +96,9 @@ import { isEqual } from 'lodash-es';
 /** Largest delay setTimeout accepts before its signed 32-bit truncation makes it fire immediately. */
 const MAX_TIMEOUT_DELAY = 2_147_483_647;
 
-/** The reasons about the schedule. One that is neither about the schedule nor about the title is about the questions. */
+/** Only deleting the test run helps, so no section of the form can correct it. */
+const TEST_RUN_REASON_KEY = 'artemisApp.quizExercise.edit.testRunSubmissionsExist';
+/** The reasons about the schedule. One that is about neither the schedule, the title nor a test run is about the questions. */
 const DURATION_REASON_KEY = 'artemisApp.quizExercise.invalidReasons.quizDuration';
 const DATE_REASON_KEYS = ['artemisApp.quizExercise.dueDateError', 'artemisApp.quizExercise.startTimeError', 'artemisApp.quizExercise.startTimeErrorSynchronized'];
 
@@ -221,7 +223,7 @@ export class QuizExerciseUpdateComponent extends QuizExerciseValidationDirective
     readonly hasInvalidDateText = computed(() => this.dateTextInvalidReasons().length > 0);
 
     /**
-     * The reasons of every section that can have one, in the order of its fields. They come from {@link invalidReasons} and not from the
+     * The reasons of every section that can have one, in the order of its fields, remarks included. They come from {@link invalidReasons} and not from the
      * quiz, because the form changes the quiz in place and then only {@link cacheValidation} notifies.
      */
     private readonly sectionInvalidReasons = computed(() => {
@@ -229,24 +231,26 @@ export class QuizExerciseUpdateComponent extends QuizExerciseValidationDirective
         const title = reasons.filter((reason) => reason.field?.elementId === TITLE_FIELD.elementId);
         const duration = reasons.filter((reason) => reason.translateKey === DURATION_REASON_KEY);
         const dates = reasons.filter((reason) => DATE_REASON_KEYS.includes(reason.translateKey));
+        const testRun = reasons.filter((reason) => reason.translateKey === TEST_RUN_REASON_KEY);
         return {
             general: title.concat(this.titleChannelInvalidReasons()),
-            questions: reasons.filter((reason) => ![title, duration, dates].some((others) => others.includes(reason))),
+            questions: reasons.filter((reason) => ![title, duration, dates, testRun].some((others) => others.includes(reason))),
             // The release date, which only its text can make invalid, is in front of the dates with an error.
             schedule: duration.concat(this.dateTextInvalidReasons(), dates),
+            noSection: testRun,
         };
     });
 
-    /** The sections in the order of the page. An exam sets the schedule for all its exercises. */
+    /** The sections in the order of the page. Only what blocks saving makes one invalid. An exam sets the schedule for all its exercises. */
     readonly formSections = computed<FormSectionStatus[]>(
         () => {
             const { general, questions, schedule } = this.sectionInvalidReasons();
             const sections: FormSectionStatus[] = [
-                { title: formSectionKey('general'), valid: !general.length },
-                { title: formSectionKey('questions'), valid: !questions.length },
+                { title: formSectionKey('general'), valid: general.every((reason) => reason.isRemark) },
+                { title: formSectionKey('questions'), valid: questions.every((reason) => reason.isRemark) },
             ];
             if (!this.isExamMode()) {
-                sections.push({ title: formSectionKey('schedule'), valid: !schedule.length });
+                sections.push({ title: formSectionKey('schedule'), valid: schedule.every((reason) => reason.isRemark) });
             }
             sections.push({ title: formSectionKey('grading'), valid: true });
             return sections;
@@ -1053,16 +1057,16 @@ export class QuizExerciseUpdateComponent extends QuizExerciseValidationDirective
             : this.translateService.instant('artemisApp.quizExercise.edit.editNotPossibleDuringQuiz');
     });
 
-    /** What the user has to correct before the quiz can be saved, in the order of the page. Nothing can be corrected in a quiz that has started. */
-    protected readonly reasonsToCorrect = computed<ValidationReason[]>(() => {
-        if (this.uneditableReason()) {
-            return [];
-        }
-        const { general, questions, schedule } = this.sectionInvalidReasons();
-        return general.concat(questions, schedule);
+    /** All reasons in the order of the page. The one that no section can correct is the last. */
+    private readonly orderedInvalidReasons = computed<ValidationReason[]>(() => {
+        const { general, questions, schedule, noSection } = this.sectionInvalidReasons();
+        return general.concat(questions, schedule, noSection);
     });
 
-    /** Everything blocking the save button that can be put into words; empty when nothing is wrong. */
+    /** What the user has to correct before the quiz can be saved. Nothing can be corrected in a quiz that has started. */
+    protected readonly reasonsToCorrect = computed<ValidationReason[]>(() => (this.uneditableReason() ? [] : this.orderedInvalidReasons().filter((reason) => !reason.isRemark)));
+
+    /** What the save button explains: everything that blocks it and can be put into words, and the remarks. Empty when nothing is wrong. */
     readonly saveBlockedReasons = computed<string[]>(() => {
         const uneditableReason = this.uneditableReason();
         if (uneditableReason) {
@@ -1070,7 +1074,7 @@ export class QuizExerciseUpdateComponent extends QuizExerciseValidationDirective
         }
         this.currentLocale();
         // Several date fields can have the same reason, which is given once.
-        return [...new Set(translateValidationReasons(this.reasonsToCorrect(), this.translateService))];
+        return [...new Set(translateValidationReasons(this.orderedInvalidReasons(), this.translateService))];
     });
 
     readonly isSaveTooltipDisabled = computed<boolean>(() => !this.saveBlockedReasons().length);

@@ -56,6 +56,8 @@ export interface ValidationReason {
     translateValues: { [key: string]: unknown };
     /** Left out for a reason that belongs to no single input. */
     field?: ValidationField;
+    /** Set for a reason that is shown but does not keep the exercise from being saved. */
+    isRemark?: boolean;
 }
 
 export interface PlagiarismDetectionConfig {

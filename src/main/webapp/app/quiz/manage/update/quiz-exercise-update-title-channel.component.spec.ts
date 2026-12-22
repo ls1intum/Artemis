@@ -13,6 +13,9 @@ import dayjs from 'dayjs/esm';
 import { QuizBatch, QuizExercise, QuizMode } from 'app/quiz/shared/entities/quiz-exercise.model';
 import { MultipleChoiceQuestion } from 'app/quiz/shared/entities/multiple-choice-question.model';
 import { AnswerOption } from 'app/quiz/shared/entities/answer-option.model';
+import { ShortAnswerQuestion } from 'app/quiz/shared/entities/short-answer-question.model';
+import { QuizQuestion } from 'app/quiz/shared/entities/quiz-question.model';
+import { MAX_QUIZ_QUESTION_EXPLANATION_LENGTH_THRESHOLD, MAX_QUIZ_QUESTION_LENGTH_THRESHOLD } from 'app/foundation/constants/input.constants';
 import { QuizExerciseService } from 'app/quiz/manage/service/quiz-exercise.service';
 import { ExerciseCategory } from 'app/exercise/shared/entities/exercise/exercise-category.model';
 import { DifficultyLevel, IncludedInOverallScore } from 'app/exercise/shared/entities/exercise/exercise.model';
@@ -281,6 +284,66 @@ describe('QuizExerciseUpdateComponent editor modes and title validation', () => 
             expect(invalidSections()).toEqual(['questions']);
         });
 
+        describe('exactly when it blocks saving', () => {
+            const multipleChoice = (changes: Partial<MultipleChoiceQuestion> = {}, option: Partial<AnswerOption> = {}) => {
+                const answerOption = Object.assign(new AnswerOption(), { isCorrect: true, explanation: 'Because', invalid: false }, option);
+                return Object.assign(new MultipleChoiceQuestion(), { id: 1, title: 'Patterns', points: 2, answerOptions: [answerOption] }, changes);
+            };
+            const shortAnswer = (changes: Partial<ShortAnswerQuestion> = {}) =>
+                Object.assign(new ShortAnswerQuestion(), { id: 1, title: 'Patterns', points: 2, correctMappings: [{}], solutions: [{ text: 'Strategy' }], spots: [{}] }, changes);
+            const tooLong = 'a'.repeat(MAX_QUIZ_QUESTION_EXPLANATION_LENGTH_THRESHOLD + 1);
+
+            beforeEach(() => {
+                const util = comp['shortAnswerQuestionUtil'];
+                vi.spyOn(util, 'validateNoMisleadingShortAnswerMapping').mockReturnValue(true);
+                vi.spyOn(util, 'everySpotHasASolution').mockReturnValue(true);
+                vi.spyOn(util, 'everyMappedSolutionHasASpot').mockReturnValue(true);
+                vi.spyOn(util, 'atLeastAsManySolutionsAsSpots').mockReturnValue(true);
+                vi.spyOn(util, 'hasMappingDuplicateValues').mockReturnValue(false);
+            });
+
+            it.each<[string, () => QuizQuestion, boolean]>([
+                ['an empty explanation', () => multipleChoice({}, { explanation: '' }), false],
+                ['an answer option that was marked as invalid', () => multipleChoice({}, { invalid: true }), false],
+                ['a long title of a short answer question', () => shortAnswer({ title: 'a'.repeat(MAX_QUIZ_QUESTION_LENGTH_THRESHOLD) }), false],
+                ['a long title of a multiple choice question', () => multipleChoice({ title: 'a'.repeat(MAX_QUIZ_QUESTION_LENGTH_THRESHOLD) }), true],
+                ['no title', () => multipleChoice({ title: '' }), true],
+                ['no points', () => multipleChoice({ points: undefined }), true],
+                ['invalid points', () => multipleChoice({ points: -1 }), true],
+                ['no correct answer', () => multipleChoice({}, { isCorrect: false }), true],
+                ['a long explanation', () => multipleChoice({ explanation: tooLong }), true],
+                ['a long explanation of an answer', () => multipleChoice({}, { explanation: tooLong }), true],
+                ['a short answer question without a mapping', () => shortAnswer({ correctMappings: [] }), true],
+                ['a solution without a text', () => shortAnswer({ solutions: [{ text: ' ' }] as ShortAnswerQuestion['solutions'] }), true],
+            ])('marks the questions for %s', async (_case, question, blocks) => {
+                await open();
+                await quiz({ title: 'Changed quiz', quizQuestions: [question()] });
+                expect(comp.invalidReasons().length).toBeGreaterThan(0);
+                expect(comp.isSaveDisabled()).toBe(blocks);
+                expect(invalidSections()).toEqual(blocks ? ['questions'] : []);
+                expect(!!hint()).toBe(blocks);
+            });
+
+            it.each([
+                { duration: 0, blocks: true },
+                { duration: undefined, blocks: false },
+            ])('marks the schedule for the duration $duration', async ({ duration, blocks }) => {
+                await open();
+                await quiz({ title: 'Changed quiz', duration });
+                expect(comp.isSaveDisabled()).toBe(blocks);
+                expect(invalidSections()).toEqual(blocks ? ['schedule'] : []);
+                expect(!!hint()).toBe(blocks);
+            });
+
+            it('does not count a remark about a question with an error', async () => {
+                await open();
+                await quiz({ quizQuestions: [multipleChoice({ title: '' }, { explanation: '' })] });
+                expect(hint()!.textContent).toContain('artemisApp.exercise.form.footer.fieldToCorrect');
+                // The list of the save button still has both, as before.
+                expect(comp.saveBlockedReasons()).toHaveLength(2);
+            });
+        });
+
         it('marks the schedule for an invalid duration', async () => {
             await open();
             await quiz({ duration: 0 });
@@ -367,6 +430,38 @@ describe('QuizExerciseUpdateComponent editor modes and title validation', () => 
                 expect(invalidSections()).toEqual([]);
                 expect(hint()!.querySelector('button')).toBeNull();
                 expect(hint()!.textContent).toContain('artemisApp.quizExercise.invalidReasons.quizDuration');
+            });
+
+            it('counts the same problem of two questions twice and names the first question', async () => {
+                await open();
+                const translate = vi.spyOn(TestBed.inject(TranslateService), 'get');
+                const [first] = comp.quizExercise().quizQuestions!;
+                const [second, third] = [new MultipleChoiceQuestion(), new MultipleChoiceQuestion()];
+                [second, third].forEach((question) => Object.assign(question, { title: '', points: 1, answerOptions: (first as MultipleChoiceQuestion).answerOptions }));
+                await quiz({ quizQuestions: [first, second, third] });
+                expect(hint()!.textContent).toContain('artemisApp.exercise.form.footer.fieldsToCorrect');
+                expect(translate).toHaveBeenCalledWith('artemisApp.exercise.form.footer.fieldsToCorrect', { count: 2 });
+                expect(hint()!.querySelector('button')!.textContent).toContain('artemisApp.exercise.form.footer.question');
+                expect(translate).toHaveBeenCalledWith('artemisApp.exercise.form.footer.question', { index: 2 });
+                hint()!.querySelector('button')!.click();
+                expect(scrollToFormSection).toHaveBeenCalledExactlyOnceWith('artemisApp.exercise.form.sections.questions');
+            });
+
+            it('gives the reason itself for submissions of a test run, which no section can correct', async () => {
+                await open({ exam: true });
+                await quiz({ testRunParticipationsExist: true });
+                expect(comp.isSaveDisabled()).toBe(true);
+                expect(invalidSections()).toEqual([]);
+                expect(hint()!.querySelector('button')).toBeNull();
+                expect(hint()!.textContent).toContain('artemisApp.quizExercise.edit.testRunSubmissionsExist');
+                expect(comp.saveBlockedReasons()).toEqual(['artemisApp.quizExercise.edit.testRunSubmissionsExist']);
+            });
+
+            it('names what can be corrected before the submissions of a test run', async () => {
+                await open({ exam: true });
+                await quiz({ testRunParticipationsExist: true, quizQuestions: [] });
+                expect(invalidSections()).toEqual(['questions']);
+                expect(hint()!.querySelector('button')!.textContent).toContain('artemisApp.exercise.form.sections.questions');
             });
 
             it('is gone when nothing is to correct, and keeps the save status', async () => {

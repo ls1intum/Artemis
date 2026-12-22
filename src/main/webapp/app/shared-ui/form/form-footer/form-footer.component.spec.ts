@@ -323,6 +323,7 @@ describe('FormFooterComponent', () => {
         const packageName = { translateKey: 'reason.package', translateValues: {}, field: { labelKey: 'label.package', elementId: 'field_packageName' } };
         const points = { translateKey: 'reason.points', translateValues: {}, field: { labelKey: 'label.points', elementId: 'field_points' } };
         const withoutField = { translateKey: 'reason', translateValues: {} };
+        const question = (index: number): ValidationReason => ({ translateKey: 'reason.question', translateValues: { index } });
         const sections: FormSectionStatus[] = [
             { title: 'general', valid: true },
             { title: 'grading', valid: false },
@@ -360,6 +361,27 @@ describe('FormFooterComponent', () => {
         it('counts a field with two reasons once', async () => {
             await render({ isCreation: true, invalidReasons: [packageName, packageName] });
             expect((fixture.debugElement.query(By.directive(FormFooterHintComponent)).componentInstance as FormFooterHintComponent).fieldCount()).toBe(1);
+        });
+
+        it.each([
+            { reasons: [question(1), question(2)], count: 2 },
+            { reasons: [question(1), question(1)], count: 1 },
+            { reasons: [withoutField, question(1)], count: 2 },
+            // A field counts once, even if the values of its reasons differ.
+            { reasons: [packageName, Object.assign({}, packageName, { translateKey: 'reason.length', translateValues: { max: 5 } })], count: 1 },
+        ])('counts $count for reasons with and without values %#', async ({ reasons, count }) => {
+            await render({ isCreation: true, invalidReasons: reasons, sections });
+            expect((fixture.debugElement.query(By.directive(FormFooterHintComponent)).componentInstance as FormFooterHintComponent).fieldCount()).toBe(count);
+        });
+
+        it('names the question instead of the section for a numbered reason', async () => {
+            const translate = vi.spyOn(TestBed.inject(TranslateService), 'get');
+            await render({ isCreation: true, invalidReasons: [question(3)], sections });
+            const button = query('form-footer-hint').querySelector('button')!;
+            expect(button.textContent).toContain(`${footer}.question`);
+            expect(translate).toHaveBeenCalledWith(`${footer}.question`, { index: 3 });
+            button.click();
+            expect(scrollToFormSection).toHaveBeenCalledExactlyOnceWith('grading');
         });
 
         it('names the section for a reason without a field', async () => {

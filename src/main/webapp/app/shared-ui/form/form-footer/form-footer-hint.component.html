@@ -7,12 +7,13 @@
             [jhiTranslate]="fieldCount() === 1 ? 'artemisApp.exercise.form.footer.fieldToCorrect' : 'artemisApp.exercise.form.footer.fieldsToCorrect'"
             [translateValues]="{ count: fieldCount() }"
         ></span>
-        @if (hintLabelKey(); as labelKey) {
+        @if (hintLabel(); as label) {
             <button
                 type="button"
                 class="min-h-6 min-w-0 cursor-pointer truncate border-0 bg-transparent p-0 text-state-danger underline"
                 [attr.aria-describedby]="hintTextId"
-                [jhiTranslate]="labelKey"
+                [jhiTranslate]="label.key"
+                [translateValues]="label.values"
                 (click)="goToFirstProblem()"
             ></button>
         } @else {

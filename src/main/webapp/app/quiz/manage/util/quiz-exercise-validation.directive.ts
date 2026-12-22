@@ -151,6 +151,8 @@ export abstract class QuizExerciseValidationDirective {
             invalidReasons.push({
                 translateKey: 'artemisApp.quizExercise.invalidReasons.quizDuration',
                 translateValues: {},
+                // isValidQuiz() accepts a quiz without any duration.
+                isRemark: this.quizExercise().duration !== 0,
             });
         }
         if (!this.quizExercise().quizQuestions || this.quizExercise().quizQuestions!.length === 0) {
@@ -187,6 +189,8 @@ export abstract class QuizExerciseValidationDirective {
                           return {
                               translateKey: 'artemisApp.quizExercise.invalidReasons.questionHasInvalidFlaggedElements',
                               translateValues: { index: index + 1 },
+                              // Saving resets the flags.
+                              isRemark: true,
                           };
                       }
                       return undefined;

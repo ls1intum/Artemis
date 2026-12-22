@@ -62,7 +62,7 @@ describe('QuizExerciseUpdateComponent schedule section', () => {
         await fixture.whenStable();
         fixture.detectChanges();
     };
-    const open = async (quizMode: QuizMode, scheduleQuizStart = false, group = false) => {
+    const prepare = (quizMode: QuizMode, scheduleQuizStart = false, group = false) => {
         const exercise = createExercise(quizMode);
         if (group) {
             exercise.exerciseVariantGroup = { id: 7 } as QuizExercise['exerciseVariantGroup'];
@@ -72,6 +72,9 @@ describe('QuizExerciseUpdateComponent schedule section', () => {
         comp.init();
         comp.scheduleQuizStart = scheduleQuizStart;
         comp.cacheValidation();
+    };
+    const open = async (quizMode: QuizMode, scheduleQuizStart = false, group = false) => {
+        prepare(quizMode, scheduleQuizStart, group);
         fixture.detectChanges();
         await fixture.whenStable();
         fixture.detectChanges();
@@ -205,9 +208,12 @@ describe('QuizExerciseUpdateComponent schedule section', () => {
         const selected = () => options().map((option) => option.getAttribute('aria-pressed'));
 
         it('offers the three modes and shows the one of the quiz without changing it', async () => {
-            await open(QuizMode.BATCHED);
+            prepare(QuizMode.BATCHED);
             const cacheValidation = vi.spyOn(comp, 'cacheValidation');
+            const onQuizModeChange = vi.spyOn(comp, 'onQuizModeChange');
+            fixture.detectChanges();
             await fixture.whenStable();
+            fixture.detectChanges();
 
             expect(options().map((option) => option.textContent!.trim())).toEqual([
                 'artemisApp.quizExercise.quizMode.synchronized',
@@ -215,6 +221,7 @@ describe('QuizExerciseUpdateComponent schedule section', () => {
                 'artemisApp.quizExercise.quizMode.individual',
             ]);
             expect(selected()).toEqual(['false', 'true', 'false']);
+            expect(onQuizModeChange).not.toHaveBeenCalled();
             expect(cacheValidation).not.toHaveBeenCalled();
             expect(comp.pendingChangesCache()).toBe(false);
         });
@@ -232,6 +239,40 @@ describe('QuizExerciseUpdateComponent schedule section', () => {
             expect(cacheValidation).toHaveBeenCalledOnce();
             expect(selected()).toEqual(['true', 'false', 'false']);
             expect(pickers().map((candidate) => candidate.inputId())).toEqual(['pick-releaseDate-input']);
+        });
+
+        it.each([
+            { scheduled: false, batches: 0 },
+            { scheduled: true, batches: 1 },
+        ])('keeps the duration and drops the due date for a joint start (scheduled: $scheduled)', async ({ scheduled, batches }) => {
+            await open(QuizMode.INDIVIDUAL, scheduled);
+            comp.quizExercise().dueDate = dayjs('2030-06-02T12:00:00');
+            options()[0].click();
+            await fixture.whenStable();
+
+            expect(comp.quizExercise().duration).toBe(600);
+            expect(comp.duration).toEqual({ hours: 0, minutes: 10, seconds: 0 });
+            // The server sets the due date of such a quiz, and one batch holds its start time.
+            expect(comp.quizExercise().dueDate).toBeUndefined();
+            expect(comp.quizExercise().quizBatches).toHaveLength(batches);
+        });
+
+        it('keeps the duration, the start time and the due date between the other modes', async () => {
+            await open(QuizMode.SYNCHRONIZED, true);
+            const [batch] = comp.quizExercise().quizBatches!;
+            batch.startTime = dayjs('2030-06-02T12:00:00');
+            options()[1].click();
+            await fixture.whenStable();
+            expect(comp.quizExercise().quizMode).toBe(QuizMode.BATCHED);
+            expect(comp.quizExercise().quizBatches).toEqual([batch]);
+
+            comp.onDueDateChange(dayjs('2030-07-02T12:00:00'));
+            options()[2].click();
+            await fixture.whenStable();
+            expect(comp.quizExercise().quizMode).toBe(QuizMode.INDIVIDUAL);
+            expect(comp.quizExercise().dueDate!.isSame(dayjs('2030-07-02T12:00:00'))).toBe(true);
+            expect(comp.quizExercise().quizBatches).toEqual([batch]);
+            expect(comp.quizExercise().duration).toBe(600);
         });
 
         it('is named by its label', async () => {

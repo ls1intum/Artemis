@@ -389,6 +389,7 @@
                 "footer": {
                     "fieldToCorrect": "1 field to correct:",
                     "fieldsToCorrect": "{{count}} fields to correct, first:",
+                    "question": "Question {{index}}",
                     "readyToCreate": "Ready to create",
                     "readyToImport": "Ready to import"
                 },
