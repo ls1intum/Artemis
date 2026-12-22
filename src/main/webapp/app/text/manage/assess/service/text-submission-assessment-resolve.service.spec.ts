@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { TestBed } from '@angular/core/testing';
-import { HttpErrorResponse } from '@angular/common/http';
+import { HttpErrorResponse, HttpStatusCode } from '@angular/common/http';
 import { Component } from '@angular/core';
 import { ActivatedRouteSnapshot, Route, convertToParamMap, provideRouter, withRouterConfig } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
@@ -104,6 +104,15 @@ describe('Text submission assessment resolvers', () => {
             resolver.resolve(routeSnapshot({ 'correction-round': '1' }, { submissionId: '42' })).subscribe();
 
             expect(spy).toHaveBeenCalledExactlyOnceWith(42, 1);
+        });
+
+        it('should report a locked submission in the second correction round even without an error body', () => {
+            vi.spyOn(assessmentService, 'getFeedbackDataForExerciseSubmission').mockReturnValue(throwError(() => new HttpErrorResponse({ status: HttpStatusCode.Locked })));
+            const onRouteData = vi.fn();
+
+            resolver.resolve(routeSnapshot({ 'correction-round': '1' }, { submissionId: '42' })).subscribe(onRouteData);
+
+            expect(onRouteData).toHaveBeenCalledExactlyOnceWith({ correctionRound: 1, submissionLocked: true });
         });
 
         it.each([
