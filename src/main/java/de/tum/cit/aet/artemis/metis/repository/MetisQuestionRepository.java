@@ -8,6 +8,7 @@ import java.util.function.Predicate;
 
 import jakarta.persistence.LockModeType;
 
+import org.jspecify.annotations.Nullable;
 import org.springframework.context.annotation.Conditional;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.data.domain.Pageable;
@@ -18,6 +19,7 @@ import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
 
+import de.tum.cit.aet.artemis.core.domain.AiSelectionDecision;
 import de.tum.cit.aet.artemis.core.repository.base.ArtemisJpaRepository;
 import de.tum.cit.aet.artemis.metis.config.MetisEnabled;
 import de.tum.cit.aet.artemis.metis.domain.MetisCheck;
@@ -109,6 +111,7 @@ public interface MetisQuestionRepository extends ArtemisJpaRepository<MetisQuest
      * @param startedAfter   checks started at or before this time are not considered
      * @param answeredBefore only answers given before this time are returned
      * @param excludedIds    question ids to leave out, those being rated and those given up on; never empty, the caller adds an id that does not exist
+     * @param pausedDecision skip this choice while its preset is paused, or null to consider all choices
      * @param pageable       how many ids to return
      * @return the ids of the unrated answered questions, in ascending order
      */
@@ -118,16 +121,18 @@ public interface MetisQuestionRepository extends ArtemisJpaRepository<MetisQuest
                 JOIN MetisCheck c ON c.id = q.checkId
                 JOIN StudentParticipation p ON p.id = c.participationId
                 JOIN MetisExerciseConfig cfg ON cfg.exerciseId = p.exercise.id
+                LEFT JOIN UserAiPreference paused ON paused.userId = p.student.id AND paused.selectionDecision = :pausedDecision
             WHERE cfg.enabled = TRUE
                 AND c.startedAt > :startedAfter
                 AND q.answeredAt IS NOT NULL
                 AND q.llmRatedAt IS NULL
                 AND q.answeredAt < :answeredBefore
                 AND q.id NOT IN :excludedIds
+                AND paused.userId IS NULL
             ORDER BY q.id ASC
             """)
     List<Long> findUnratedAnsweredQuestionIds(@Param("startedAfter") ZonedDateTime startedAfter, @Param("answeredBefore") ZonedDateTime answeredBefore,
-            @Param("excludedIds") Collection<Long> excludedIds, Pageable pageable);
+            @Param("excludedIds") Collection<Long> excludedIds, @Param("pausedDecision") @Nullable AiSelectionDecision pausedDecision, Pageable pageable);
 
     /**
      * Reads a question and locks its row until the surrounding transaction ends, so that a guard can compare its text in Java. A query would compare the text
