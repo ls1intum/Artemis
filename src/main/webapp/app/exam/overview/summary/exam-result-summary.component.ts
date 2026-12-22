@@ -540,7 +540,7 @@ export class ExamResultSummaryComponent implements OnInit {
             )
             .subscribe({
                 error: (error: HttpErrorResponse) =>
-                    this.alertService.error(error.status === 503 ? 'artemisApp.exam.examSummary.exportPDFBusy' : 'artemisApp.exam.examSummary.exportPDFFailed'),
+                    this.alertService.error([429, 503].includes(error.status) ? 'artemisApp.exam.examSummary.exportPDFBusy' : 'artemisApp.exam.examSummary.exportPDFFailed'),
             });
     }
 

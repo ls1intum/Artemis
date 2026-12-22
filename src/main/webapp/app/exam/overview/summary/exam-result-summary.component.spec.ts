@@ -318,6 +318,7 @@ describe('ExamResultSummaryComponent', () => {
 
         it.each([
             [503, 'artemisApp.exam.examSummary.exportPDFBusy'],
+            [429, 'artemisApp.exam.examSummary.exportPDFBusy'],
             [500, 'artemisApp.exam.examSummary.exportPDFFailed'],
             [403, 'artemisApp.exam.examSummary.exportPDFFailed'],
         ])('tells the student when the server answers %i and allows another try', (status, message) => {

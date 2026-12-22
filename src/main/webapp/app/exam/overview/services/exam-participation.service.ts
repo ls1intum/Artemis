@@ -1,4 +1,5 @@
-import { HttpClient, HttpErrorResponse, HttpResponse } from '@angular/common/http';
+import { HttpClient, HttpContext, HttpErrorResponse, HttpResponse } from '@angular/common/http';
+import { TranslateService } from '@ngx-translate/core';
 import { Service, inject, signal } from '@angular/core';
 import { faLightbulb } from '@fortawesome/free-solid-svg-icons/faLightbulb';
 import { captureException } from 'app/core/error-reporting/capture-exception';
@@ -18,6 +19,7 @@ import { ExerciseService } from 'app/exercise/services/exercise.service';
 import { LocalStorageService } from 'app/foundation/service/local-storage.service';
 import { SessionStorageService } from 'app/foundation/service/session-storage.service';
 import { BrowserFingerprintService } from 'app/account/fingerprint/browser-fingerprint.service';
+import { SKIP_HTTP_ERROR_ALERT } from 'app/core/interceptor/errorhandler.interceptor';
 import dayjs from 'dayjs/esm';
 import { BehaviorSubject, Observable, Subject, from, of, throwError } from 'rxjs';
 import { catchError, filter, map, switchMap, tap } from 'rxjs/operators';
@@ -33,6 +35,7 @@ export class ExamParticipationService {
     private localStorageService = inject(LocalStorageService);
     private sessionStorageService = inject(SessionStorageService);
     private browserFingerprintService = inject(BrowserFingerprintService);
+    private translateService = inject(TranslateService);
 
     public currentlyLoadedStudentExam = new Subject<StudentExam>();
 
@@ -158,7 +161,7 @@ export class ExamParticipationService {
 
     /**
      * Lets the server print the summary of a student exam and offers the PDF as a download.
-     * The timestamps of the document are printed in the time zone of the browser.
+     * The document has the language of the page and prints its timestamps in the time zone of the browser. The caller tells the user about a failure.
      *
      * @param courseId the id of the course the exam is created in
      * @param examId the id of the exam
@@ -167,7 +170,9 @@ export class ExamParticipationService {
     public downloadStudentExamSummaryPdf(courseId: number, examId: number, studentExamId: number): Observable<void> {
         const url = `${this.getResourceURL(courseId, examId)}/student-exams/${studentExamId}/summary/pdf`;
         const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
-        return this.httpClient.get(url, { params: { timeZone }, observe: 'response', responseType: 'blob' }).pipe(
+        const language = this.translateService.getCurrentLang() ?? 'en';
+        const context = new HttpContext().set(SKIP_HTTP_ERROR_ALERT, true);
+        return this.httpClient.get(url, { params: { timeZone, language }, context, observe: 'response', responseType: 'blob' }).pipe(
             map((response: HttpResponse<Blob>) => {
                 downloadFile(response.body!, ExamParticipationService.fileNameOf(response) ?? 'exam-summary.pdf');
             }),

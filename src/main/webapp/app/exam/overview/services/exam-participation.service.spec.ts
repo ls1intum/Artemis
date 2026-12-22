@@ -3,6 +3,7 @@ import { TestBed } from '@angular/core/testing';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { LocalStorageService } from 'app/foundation/service/local-storage.service';
 import { SessionStorageService } from 'app/foundation/service/session-storage.service';
+import { SKIP_HTTP_ERROR_ALERT } from 'app/core/interceptor/errorhandler.interceptor';
 import { BrowserFingerprintService } from 'app/account/fingerprint/browser-fingerprint.service';
 import { take } from 'rxjs/operators';
 import dayjs from 'dayjs/esm';
@@ -609,7 +610,7 @@ describe('ExamParticipationService', () => {
     });
 
     describe('downloadStudentExamSummaryPdf', () => {
-        it('asks the server in the time zone of the browser and saves the PDF under the name the server gives', () => {
+        it('asks the server in the language of the page and the time zone of the browser and saves the PDF under the name the server gives', () => {
             const saved: { blob: Blob; name: string }[] = [];
             const anchor = document.createElement('a');
             vi.spyOn(anchor, 'click').mockImplementation(() => saved.push({ blob: new Blob(), name: anchor.download }));
@@ -617,6 +618,7 @@ describe('ExamParticipationService', () => {
             vi.spyOn(window.URL, 'createObjectURL').mockReturnValue('blob:summary');
             vi.spyOn(window.URL, 'revokeObjectURL').mockReturnValue(undefined);
 
+            vi.spyOn(TestBed.inject(TranslateService), 'getCurrentLang').mockReturnValue('de');
             let done = false;
             service.downloadStudentExamSummaryPdf(1, 2, 3).subscribe(() => (done = true));
 
@@ -624,6 +626,8 @@ describe('ExamParticipationService', () => {
             const req = httpMock.expectOne((request) => request.url === 'api/exam/courses/1/exams/2/student-exams/3/summary/pdf');
             expect(req.request.method).toBe('GET');
             expect(req.request.params.get('timeZone')).toBe(timeZone);
+            expect(req.request.params.get('language')).toBe('de');
+            expect(req.request.context.get(SKIP_HTTP_ERROR_ALERT), 'the component shows the only message').toBe(true);
             expect(req.request.responseType).toBe('blob');
             req.flush(new Blob(['%PDF-1.7'], { type: 'application/pdf' }), { headers: { 'Content-Disposition': 'attachment; filename="exam-summary-final-ge42abc.pdf"' } });
 
