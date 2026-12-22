@@ -145,6 +145,19 @@ class OIDCAuthorizationRequestIntegrationTest extends AbstractSpringIntegrationL
                 .andExpect(redirectedUrl("/sign-in?loginError=oidcFailure"));
     }
 
+    @Test
+    void testVsCodeCallbackKeepsItsNoncePolicyThroughTheOidcFilterChain() throws Exception {
+        MvcResult start = startLogin();
+        Cookie stateCookie = start.getResponse().getCookie(OIDCConstants.OIDC_STATE_COOKIE_NAME);
+        // A refusal from the provider exercises the real callback without contacting a token endpoint.
+        var response = mockMvc.perform(get("/login/oauth2/code/oidc").param("error", "access_denied").param("state", stateOf(start)).cookie(stateCookie)).andExpect(status().isOk())
+                .andReturn().getResponse();
+
+        assertThat(response.getHeaders("Content-Security-Policy")).hasSize(1);
+        assertThat(response.getHeader("Content-Security-Policy")).startsWith("script-src 'nonce-").doesNotContain("script-src 'self'");
+        assertThat(response.getContentAsString()).contains("vscode://aet-tum.iris-thaumantias/auth-callback?error=oidcFailure");
+    }
+
     private MvcResult startLogin() throws Exception {
         return mockMvc.perform(
                 get("/oauth2/authorization/oidc").param("rememberMe", "true").param("redirect", OIDCConstants.VS_CODE_REDIRECT_TARGET).param("code_challenge", CODE_CHALLENGE))

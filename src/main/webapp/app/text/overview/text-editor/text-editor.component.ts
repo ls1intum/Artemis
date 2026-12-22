@@ -2,6 +2,7 @@ import { TumAetUiTagComponent } from '@tumaet/ui-angular/tag';
 import { Component, HostListener, OnDestroy, OnInit, computed, effect, inject, input, signal } from '@angular/core';
 import { ActivatedRoute } from '@angular/router';
 import { HttpErrorResponse } from '@angular/common/http';
+import { ExerciseStatementStylesDirective } from 'app/foundation/directives/exercise-statement-styles.directive';
 import { AlertService } from 'app/foundation/service/alert.service';
 import { ParticipationService } from 'app/exercise/participation/participation.service';
 import { RatingComponent } from 'app/exercise/rating/rating.component';
@@ -62,6 +63,7 @@ import { FeedbackService } from 'app/exercise/feedback/services/feedback.service
     providers: [ParticipationService],
     styleUrls: ['./text-editor.component.css'],
     imports: [
+        ExerciseStatementStylesDirective,
         ResizeableContainerComponent,
         TeamParticipateInfoBoxComponent,
         TranslateDirective,

@@ -2,7 +2,7 @@
 id: client-development
 title: Client Development
 sidebar_label: Client Development
-last_reviewed: 2026-12-16
+last_reviewed: 2026-12-20
 ---
 
 import Callout from '../../../src/components/Callout/Callout';
@@ -1572,6 +1572,20 @@ with a development build: only the production build minifies the scripts and mer
   pointer or key press of the visitor. When the sign-in page, its alerts or its footer show a key that is not in the slice, add the key
   to `LANDING_NAMESPACES`; until the full catalog has loaded, the page shows `translation-not-found[...]` for it.
 - **Preload only what the route uses.** `index.html` preloads the poster of the landing page on `/` only.
+- **Keep the loading screen independent of script downloads.** The poster preload, theme selection and startup error handler run
+  directly in `index.html`. A blocking external script in the head can prevent the browser from reaching the loading screen.
+  At startup, `SecurityConfiguration` allows these scripts and Angular's stylesheet loader by the SHA-256 hashes of their exact
+  contents in the packaged `index.html`. Keep application logic in Angular. Avoid event handler attributes, `'unsafe-inline'` and
+  `'unsafe-eval'`. For server-rendered scripts use a per-response nonce, as in the VS Code callback page.
+  The WAR build checks each inline script against `REVIEWED_SCRIPTS` in `.github/scripts/verify-war-client.mjs`.
+  If a startup script or the Angular stylesheet loader changes, review the script in the built `index.html` before updating its digest.
+  Run `node .github/scripts/verify-war-client.mjs <path-to-war>` to verify the result.
+- **Keep offline recovery independent of Angular.** After a successful visit the service worker tries the network first for the root
+  page and serves the prefetched `content/offline.html` if the network is unavailable. The page needs no scripts, translations or API
+  data. Only `/` has a navigation fallback, so the server still handles login callbacks and other routes.
+  Keep streamed videos out of the service worker asset groups. A browser may request only part of a video, and Angular rejects
+  the cached application version when that response fails the whole-file hash check. Angular's build rewrites the
+  fallback to `index.html`, so the production Gradle task restores the configured path before packaging the WAR.
 - **The size of the initial files has a limit.** The `initial` entry of `budgets` in the `production` configuration of `angular.json` is
   the sum of the uncompressed files that the first page loads (`main` and the styles). The production build warns above the first value and
   fails above the second, so a change that adds code to the shell shows up in the pull request that adds it. The values sit a little above

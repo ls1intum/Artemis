@@ -15,6 +15,7 @@ import { TranslateService } from '@ngx-translate/core';
 import { UnreferencedFeedbackDetailComponent } from 'app/assessment/manage/unreferenced-feedback-detail/unreferenced-feedback-detail.component';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
 import { provideHttpClient } from '@angular/common/http';
+import { Course } from 'app/course/shared/entities/course.model';
 import { GradingCriterion } from 'app/exercise/structured-grading-criterion/grading-criterion.model';
 import { GradingInstruction } from 'app/exercise/structured-grading-criterion/grading-instruction.model';
 import { GradingInstructionSelectionService } from 'app/exercise/structured-grading-criterion/grading-instruction-selection.service';
@@ -282,6 +283,66 @@ describe('UnreferencedFeedbackComponent', () => {
             comp.applyInstruction(cameraInstruction);
 
             expect(comp.pointsSummary()).toEqual({ awarded: 4, deducted: -2, total: 2 });
+        });
+
+        it('should show sums of decimal credits without floating point noise', () => {
+            const first = { id: 5, credits: 0.1, feedback: 'first', usageCount: 0 } as GradingInstruction;
+            const second = { id: 6, credits: 0.2, feedback: 'second', usageCount: 0 } as GradingInstruction;
+            fixture.componentRef.setInput('gradingCriteria', [{ id: 4, title: 'Decimals', structuredGradingInstructions: [first, second] } as GradingCriterion]);
+
+            comp.applyInstruction(first);
+            comp.applyInstruction(second);
+
+            // 0.1 + 0.2 is 0.30000000000000004 in floating point arithmetic
+            expect(comp.feedbackGroups()[0].points).toBe(0.3);
+            expect(comp.pointsSummary().awarded).toBe(0.3);
+        });
+
+        it.each([
+            [1, [0.26, 0.27], 0.5],
+            [2, [0.26, 0.27], 0.53],
+            [1, [-0.15, -0.1], -0.3],
+            [1, [0.12346, 0], 0.1],
+            [1, [0.149, 0], 0.1],
+            [3, [0.124, 0], 0.124],
+            [0, [0.4, 0.4], 1],
+        ])('should round the sums to the score accuracy %s of the course: %j sum to %s', (accuracy, credits, expected) => {
+            const instructions = credits.map((value, index) => ({ id: 10 + index, credits: value, feedback: `credit ${index}`, usageCount: 0 }) as GradingInstruction);
+            fixture.componentRef.setInput('course', { accuracyOfScores: accuracy } as Course);
+            fixture.componentRef.setInput('gradingCriteria', [{ id: 9, title: 'Rounded', structuredGradingInstructions: instructions } as GradingCriterion]);
+
+            instructions.forEach((instruction) => comp.applyInstruction(instruction));
+
+            expect(comp.feedbackGroups()[0].points).toBe(expected);
+            expect(comp.pointsSummary().total).toBe(Math.max(0, expected));
+        });
+
+        it('should round the points of a criterion the same way with or without a preceding subtotal', () => {
+            const whole = { id: 14, credits: 1, feedback: 'whole', usageCount: 0 } as GradingInstruction;
+            const fraction = { id: 15, credits: 0.15, feedback: 'fraction', usageCount: 0 } as GradingInstruction;
+            fixture.componentRef.setInput('course', { accuracyOfScores: 1 } as Course);
+            fixture.componentRef.setInput('gradingCriteria', [
+                { id: 12, title: 'First', structuredGradingInstructions: [whole] } as GradingCriterion,
+                { id: 13, title: 'Second', structuredGradingInstructions: [fraction] } as GradingCriterion,
+            ]);
+
+            comp.applyInstruction(whole);
+            comp.applyInstruction(fraction);
+
+            // the running score after the first criterion is 1, and 1.15 - 1 is 0.1499999999999999, which would round to 0.1
+            expect(comp.feedbackGroups().map((group) => group.points)).toEqual([1, 0.2]);
+        });
+
+        it('should round the summary to the score accuracy of the course', () => {
+            const first = { id: 12, credits: 0.26, feedback: 'first', usageCount: 0 } as GradingInstruction;
+            const second = { id: 13, credits: 0.27, feedback: 'second', usageCount: 0 } as GradingInstruction;
+            fixture.componentRef.setInput('course', { accuracyOfScores: 1 } as Course);
+            fixture.componentRef.setInput('gradingCriteria', [{ id: 11, title: 'Summary', structuredGradingInstructions: [first, second] } as GradingCriterion]);
+
+            comp.applyInstruction(first);
+            comp.applyInstruction(second);
+
+            expect(comp.pointsSummary()).toEqual({ awarded: 0.5, deducted: 0, total: 0.5 });
         });
 
         it('should ignore structured-instruction credits beyond usageCount', () => {

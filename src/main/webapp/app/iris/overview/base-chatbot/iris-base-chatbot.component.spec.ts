@@ -350,6 +350,24 @@ describe('IrisBaseChatbotComponent', () => {
             expect(fixture.nativeElement.querySelector('.chat-history-container')).toBeNull();
         });
 
+        it('focuses the search input when opening history from the search button and keeps it focused on chat updates', () => {
+            mockNarrowViewport(true);
+            fixture = TestBed.createComponent(IrisBaseChatbotComponent);
+            fixture.componentRef.setInput('isChatHistoryAvailable', true);
+            fixture.detectChanges();
+
+            fixture.nativeElement.querySelector('[data-testid="search-chat-history"] button').click();
+            fixture.detectChanges();
+
+            const input = fixture.nativeElement.querySelector('jhi-search-filter input');
+            expect(document.activeElement).toBe(input);
+            fixture.componentInstance['focusChatInput']('update');
+            expect(document.activeElement).toBe(input);
+            input.value = 'Question';
+            input.dispatchEvent(new Event('input'));
+            expect(fixture.componentInstance.searchValue()).toBe('question');
+        });
+
         it('lets the user open the history again on a narrow viewport', () => {
             mockNarrowViewport(true);
             fixture = TestBed.createComponent(IrisBaseChatbotComponent);
