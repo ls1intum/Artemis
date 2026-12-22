@@ -30,12 +30,15 @@ import de.tum.cit.aet.artemis.core.service.TempFileUtilService;
 import de.tum.cit.aet.artemis.core.test_repository.CourseTestRepository;
 import de.tum.cit.aet.artemis.core.util.CourseUtilService;
 import de.tum.cit.aet.artemis.course.domain.Course;
+import de.tum.cit.aet.artemis.course.dto.CourseScoreColumnDTO;
+import de.tum.cit.aet.artemis.exercise.domain.IncludedInOverallScore;
 import de.tum.cit.aet.artemis.exercise.participation.util.ParticipationFactory;
 import de.tum.cit.aet.artemis.exercise.participation.util.ParticipationUtilService;
 import de.tum.cit.aet.artemis.exercise.util.ExerciseUtilService;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
 import de.tum.cit.aet.artemis.programming.util.ProgrammingExerciseUtilService;
 import de.tum.cit.aet.artemis.shared.base.AbstractSpringIntegrationLocalCILocalVCTest;
+import de.tum.cit.aet.artemis.text.util.TextExerciseFactory;
 import de.tum.cit.aet.artemis.tutorialgroup.domain.TutorialGroupRegistration;
 import de.tum.cit.aet.artemis.tutorialgroup.domain.TutorialGroupRegistrationType;
 import de.tum.cit.aet.artemis.tutorialgroup.test_repository.TutorialGroupRegistrationTestRepository;
@@ -179,6 +182,22 @@ class CourseStudentDataExportServiceTest extends AbstractSpringIntegrationLocalC
         assertThat(values.get(header.indexOf("NumCachedInputTokens"))).isEqualTo("900");
         assertThat(values.get(header.indexOf("NumCacheWriteInputTokens"))).isEqualTo("50");
         assertThat(values.get(header.indexOf("TotalCostUsd"))).isEqualTo("1.8E-5");
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1")
+    void scoreColumnsIncludeUnreleasedAndBonusExercisesButOmitExcludedExercises() {
+        var course = courseUtilService.addEmptyCourse();
+        var release = ZonedDateTime.now().plusDays(1);
+        for (var inclusion : IncludedInOverallScore.values()) {
+            var exercise = TextExerciseFactory.generateTextExercise(release, release.plusDays(1), release.plusDays(2), course);
+            exercise.setTitle(inclusion.name());
+            exercise.setIncludedInOverallScore(inclusion);
+            exerciseRepository.save(exercise);
+        }
+
+        assertThat(courseRepository.findScoreColumnsForExport(course.getId())).extracting(CourseScoreColumnDTO::title)
+                .containsExactlyInAnyOrder(IncludedInOverallScore.INCLUDED_COMPLETELY.name(), IncludedInOverallScore.INCLUDED_AS_BONUS.name());
     }
 
     @Test

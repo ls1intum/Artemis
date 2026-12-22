@@ -166,6 +166,7 @@ public class CourseStudentDataExportService {
      * @param outputDir the directory where the student-data folder will be created
      * @param errors    list to collect any export errors
      * @return list of paths to exported files
+     * @throws IllegalStateException if both reads of the shared course score inputs fail
      */
     public List<Path> exportAllStudentData(long courseId, Path outputDir, List<String> errors) {
         List<Path> exportedFiles = new ArrayList<>();
@@ -523,11 +524,10 @@ public class CourseStudentDataExportService {
             }
             data = scores.get();
         }
-        catch (Exception e) {
-            String message = "Failed to export course scores for course " + courseId;
-            log.error(message, e);
-            errors.add(message);
-            return;
+        catch (RuntimeException e) {
+            // Without the shared input neither report can be produced. Do not let retention use
+            // an incomplete archive as the backup for a later course reset.
+            throw new IllegalStateException("Failed to load course scores for course " + courseId, e);
         }
 
         // A failure writing one file must not prevent the other one from being written.

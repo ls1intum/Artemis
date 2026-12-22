@@ -1,6 +1,9 @@
 package de.tum.cit.aet.artemis.admin.service.export;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.io.IOException;
@@ -184,6 +187,16 @@ class CourseStudentDataExportServiceCsvTest {
         var scale = gradingScale();
         when(gradingScaleRepository.findByCourseId(COURSE_ID)).thenReturn(Optional.of(scale));
         assertBothReportsRecovered(scale);
+    }
+
+    @Test
+    void abortsTheArchiveWhenBothReadsOfTheSharedScoreInputsFail() {
+        var failure = new QueryTimeoutException("Persistent timeout");
+        when(studentParticipationRepository.findGradeScoresForAllExercisesForCourse(COURSE_ID)).thenThrow(failure);
+
+        assertThatThrownBy(() -> service.exportAllStudentData(COURSE_ID, outputDirectory, new ArrayList<>())).isInstanceOf(IllegalStateException.class)
+                .hasMessage("Failed to load course scores for course 12").hasCause(failure);
+        verify(studentParticipationRepository, times(2)).findGradeScoresForAllExercisesForCourse(COURSE_ID);
     }
 
     @Test
@@ -535,11 +548,10 @@ class CourseStudentDataExportServiceCsvTest {
             case "tutorials" -> when(tutorialGroupApi.findRegistrationsForCourseExport(COURSE_ID)).thenThrow(failure);
             case "iris" -> when(irisSettingsApi.findCourseChatSessionsForExport(COURSE_ID)).thenThrow(failure);
             case "llm" -> when(llmTokenUsageTraceRepository.findRequestsForCourseExport(COURSE_ID)).thenThrow(failure);
-            case "scores" -> when(studentParticipationRepository.findGradeScoresForAllExercisesForCourse(COURSE_ID)).thenThrow(failure);
-            case "grades" -> {
+            case "scores", "grades" -> {
                 mockCourseScores("Exercise");
                 when(gradingScaleRepository.findByCourseId(COURSE_ID)).thenReturn(Optional.of(gradingScale()));
-                Files.createDirectories(outputDirectory.resolve("student-data/course-grade-distribution.csv"));
+                Files.createDirectories(outputDirectory.resolve("student-data").resolve(failedFilename));
             }
             default -> throw new IllegalArgumentException("Unknown test source: " + source);
         }
@@ -549,6 +561,9 @@ class CourseStudentDataExportServiceCsvTest {
 
         assertThat(errors).containsExactly("Failed to export " + section + " for course 12");
         assertThat(files).extracting(path -> path.getFileName().toString()).doesNotContain(failedFilename);
+        if (source.equals("scores")) {
+            assertThat(files).contains(outputDirectory.resolve("student-data/course-grade-distribution.csv"));
+        }
         if (source.equals("grades")) {
             assertThat(files).contains(outputDirectory.resolve("student-data/course-scores.csv"));
         }
