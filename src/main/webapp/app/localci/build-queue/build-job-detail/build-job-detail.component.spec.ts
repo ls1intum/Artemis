@@ -1,3 +1,5 @@
+import { AssessmentType } from 'app/assessment/shared/entities/assessment-type.model';
+import dayjs from 'dayjs/esm';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { captureException } from 'app/core/error-reporting/capture-exception';
@@ -238,6 +240,18 @@ describe('BuildJobDetailComponent', () => {
 
         expect(component.isFinished()).toBe(true);
         expect(buildQueueService.getBuildJobLogs).toHaveBeenCalledWith('test-job-1');
+    });
+
+    it('keeps a finalized result when its original in-progress notification arrives late', () => {
+        const updates = new Subject<BuildJobDetail>();
+        vi.mocked(websocketService.subscribe).mockReturnValue(updates.asObservable());
+        fixture.detectChanges();
+
+        const result = { id: 42, assessmentType: AssessmentType.AUTOMATIC };
+        updates.next({ ...mockFinishedJob, submissionResult: { ...result, score: 100, completionDate: dayjs('2026-01-02') } });
+        updates.next({ ...mockFinishedJob, submissionResult: result });
+
+        expect(component.buildJob()?.submissionResult?.score).toBe(100);
     });
 
     it('should compute queue wait time', () => {
