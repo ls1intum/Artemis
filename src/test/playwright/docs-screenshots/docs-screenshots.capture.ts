@@ -280,7 +280,11 @@ for (const entry of manifest.screenshots.filter((candidate) => only.length === 0
             const contentBottom = await end.evaluate((element) => {
                 const isBar = element.matches('.page-bottom-bar') || element.querySelector('.page-bottom-bar') !== null || element.closest('.page-bottom-bar') !== null;
                 const content = element.closest('.page-scroll-layout')?.querySelector('.page-scroll-layout__content');
-                const last = content?.lastElementChild;
+                let last = content?.lastElementChild;
+                // An element with `display: contents` has no box of its own, so its last child counts.
+                while (last?.lastElementChild && getComputedStyle(last).display === 'contents') {
+                    last = last.lastElementChild;
+                }
                 return isBar && last ? last.getBoundingClientRect().bottom : undefined;
             });
             const endY = Math.min(endBox.y, contentBottom ?? endBox.y);
