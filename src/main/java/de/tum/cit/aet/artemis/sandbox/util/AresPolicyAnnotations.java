@@ -56,6 +56,12 @@ final class AresPolicyAnnotations {
      */
     private static final Pattern SINGLE_TYPE_IMPORT = Pattern.compile("(?<![\\p{javaJavaIdentifierPart}.])import\\s++(?:static\\s++)?(" + QUALIFIED_NAME + ")\\s*+;");
 
+    /** A single-type import such as {@code import example.Test;}, whose first group is the type, see {@link #singleNonStaticImports(String)}. */
+    private static final Pattern SINGLE_NON_STATIC_IMPORT = Pattern.compile("(?<![\\p{javaJavaIdentifierPart}.])import\\s++(" + QUALIFIED_NAME + ")\\s*+;");
+
+    /** A single-static import such as {@code import static example.Markers.Test;}, whose first group is the imported member, see {@link #singleStaticImports(String)}. */
+    private static final Pattern SINGLE_STATIC_IMPORT = Pattern.compile("(?<![\\p{javaJavaIdentifierPart}.])import\\s++static\\s++(" + QUALIFIED_NAME + ")\\s*+;");
+
     /** A type-import-on-demand such as {@code import java.util.*;}, whose first group is the package, see {@link #wildcardImports(String)}. */
     private static final Pattern WILDCARD_IMPORT = Pattern.compile("(?<![\\p{javaJavaIdentifierPart}.])import\\s++(" + QUALIFIED_NAME + ")\\s*+\\.\\s*+\\*\\s*+;");
 
@@ -462,6 +468,22 @@ final class AresPolicyAnnotations {
      */
     static List<String> singleTypeImports(String masked) {
         return SINGLE_TYPE_IMPORT.matcher(masked).results().map(imported -> WHITESPACE.matcher(imported.group(1)).replaceAll("")).toList();
+    }
+
+    /**
+     * @param masked the masked content of a Java file
+     * @return the types its single-type imports import, without those of single-static imports and without the whitespace Java allows around their dots
+     */
+    static List<String> singleNonStaticImports(String masked) {
+        return SINGLE_NON_STATIC_IMPORT.matcher(masked).results().map(imported -> WHITESPACE.matcher(imported.group(1)).replaceAll("")).toList();
+    }
+
+    /**
+     * @param masked the masked content of a Java file
+     * @return the members its single-static imports import, each a member type, a field or a method, without the whitespace Java allows around their dots
+     */
+    static List<String> singleStaticImports(String masked) {
+        return SINGLE_STATIC_IMPORT.matcher(masked).results().map(imported -> WHITESPACE.matcher(imported.group(1)).replaceAll("")).toList();
     }
 
     /**
