@@ -1,6 +1,7 @@
 package de.tum.cit.aet.artemis.sandbox.util;
 
 import java.io.IOException;
+import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.util.Map;
 import java.util.Optional;
@@ -8,10 +9,14 @@ import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
 
+import org.eclipse.jgit.lib.Constants;
 import org.eclipse.jgit.lib.FileMode;
 import org.eclipse.jgit.lib.ObjectId;
 import org.eclipse.jgit.lib.ObjectLoader;
+import org.eclipse.jgit.revwalk.RevCommit;
+import org.eclipse.jgit.revwalk.RevSort;
 import org.eclipse.jgit.revwalk.RevTree;
+import org.eclipse.jgit.revwalk.RevWalk;
 import org.eclipse.jgit.treewalk.TreeWalk;
 
 import de.tum.cit.aet.artemis.programming.domain.Repository;
@@ -21,8 +26,8 @@ import de.tum.cit.aet.artemis.sandbox.domain.PolicyFileProblem;
 import de.tum.cit.aet.artemis.sandbox.domain.SandboxState;
 
 /**
- * Reads the files of a commit of an exercise-tests repository: the state of the sandbox, the pinned Ares version and the policy files. Unlike a checkout,
- * it never follows symbolic links.
+ * Reads the files of a commit of an exercise-tests repository: the state of the sandbox, the pinned Ares version and the policy files, also from earlier
+ * commits. Unlike a checkout, it never follows symbolic links.
  */
 public final class TestRepositoryCommitFiles {
 
@@ -134,7 +139,8 @@ public final class TestRepositoryCommitFiles {
             if (loader.getSize() > SecurityPolicyYaml.MAX_POLICY_SIZE) {
                 return PolicyFileContent.failed(PolicyFileProblem.TOO_LARGE);
             }
-            return PolicyFileContent.of(new String(loader.getBytes(), StandardCharsets.UTF_8));
+            // Like the reader of a checkout, a policy that is no valid UTF-8 cannot be read, instead of being read with replacement characters.
+            return PolicyFileContent.of(StandardCharsets.UTF_8.newDecoder().decode(ByteBuffer.wrap(loader.getBytes())).toString());
         }
         catch (IOException _) {
             return PolicyFileContent.failed(PolicyFileProblem.UNPARSEABLE);
@@ -181,4 +187,45 @@ public final class TestRepositoryCommitFiles {
         return Optional.of(new String(loader.getBytes(), StandardCharsets.UTF_8));
     }
 
+    /**
+     * Finds the last version of a policy file in the history of the repository, so that activating the sandbox again restores it.
+     *
+     * @param repository the exercise-tests repository
+     * @param path       a validated policy path
+     * @return the policy file in the most recent commit of the branch that contained it, following first parents, or else of any merged branch, if the
+     *         repository ever had one; its content is null if it exists but cannot be read, e.g. because it is too large or no valid UTF-8, in which case no
+     *         older version is looked for
+     * @throws IOException if the history cannot be read; then whether a version exists is unknown, so the caller must not generate one instead
+     */
+    public static Optional<PolicyFileContent> findPreviousPolicy(Repository repository, String path) throws IOException {
+        try (RevWalk revWalk = new RevWalk(repository)) {
+            ObjectId head = repository.resolve(Constants.HEAD);
+            if (head == null) {
+                return Optional.empty();
+            }
+            // The history of the exercise branch comes first: its first parents, newest first, so a later commit of a merged branch that still holds an older
+            // version does not replace the version the branch had last.
+            for (RevCommit commit = revWalk.parseCommit(head); commit != null; commit = commit.getParentCount() == 0 ? null : revWalk.parseCommit(commit.getParent(0))) {
+                PolicyFileContent policy = readPolicyFile(repository, commit.getTree(), path);
+                if (policy.problem() != PolicyFileProblem.MISSING) {
+                    return Optional.of(policy);
+                }
+            }
+            // Only if the branch never had the file, every commit is looked at, newest first, without simplifying the history by the path: a merge that deletes
+            // the file is the same as the parent without it, so a walk filtered by the path would follow only that parent and miss the version on the other
+            // side of the merge.
+            revWalk.reset();
+            revWalk.sort(RevSort.COMMIT_TIME_DESC);
+            revWalk.markStart(revWalk.parseCommit(head));
+            // next() reports a commit that cannot be read as an IOException, unlike the iterator, which wraps it in an unchecked exception.
+            for (RevCommit commit = revWalk.next(); commit != null; commit = revWalk.next()) {
+                PolicyFileContent policy = readPolicyFile(repository, commit.getTree(), path);
+                // A commit without the file is skipped; any other version is the last one, also if it cannot be read.
+                if (policy.problem() != PolicyFileProblem.MISSING) {
+                    return Optional.of(policy);
+                }
+            }
+            return Optional.empty();
+        }
+    }
 }

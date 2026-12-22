@@ -43,6 +43,14 @@ import de.tum.cit.aet.artemis.programming.domain.build.BuildStatus;
 @Repository
 public interface BuildJobRepository extends ArtemisJpaRepository<BuildJob, Long>, JpaSpecificationExecutor<BuildJob> {
 
+    /**
+     * @param participationId the id of the participation
+     * @param commitHash      the commit the build job builds
+     * @param buildStatuses   the statuses to leave out
+     * @return whether a build job of the participation for the commit exists whose status is none of the given ones
+     */
+    boolean existsByParticipationIdAndCommitHashAndBuildStatusNotIn(long participationId, String commitHash, Collection<BuildStatus> buildStatuses);
+
     /** The job itself has no eager associations. Project only the fields displayed for its optional result. */
     record FinishedJobRow(BuildJob job, Long resultId, ZonedDateTime completionDate, Boolean successful, Double score, Boolean rated, AssessmentType assessmentType,
             Integer testCaseCount, Integer passedTestCaseCount, Integer codeIssueCount, Long submissionId, Boolean submitted, SubmissionType submissionType,
