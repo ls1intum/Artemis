@@ -1160,14 +1160,18 @@ export class ProgrammingExerciseUpdateComponent implements OnDestroy, OnInit {
         return this.problemStatementLoaded() && (edited || !!this.exerciseProblemComponent()?.showDiff());
     }
 
-    /** Selects the default language of the course for a new exercise. The course can arrive after the user started to work. */
+    /**
+     * Shows the sections the course or exam of an exercise that is not saved yet, and selects the default language of the course for a new one.
+     * The course can arrive after the user started to work. An exercise from a file keeps its language.
+     */
     private startWithDefaultLanguage(language: ProgrammingLanguage | undefined) {
-        if (!this.startsWithTemplate) {
+        if (this.programmingExercise.id) {
             return;
         }
         // The course was set on the same exercise object, which the sections would not notice.
         this.programmingExercise = deepClone(this.programmingExercise);
-        if (language && language !== this.selectedProgrammingLanguage && !this.languageChosen && !this.hasStatementWork()) {
+        if (this.startsWithTemplate && language && language !== this.selectedProgrammingLanguage && !this.languageChosen && !this.hasStatementWork()) {
+            this.setPackageNamePattern(language);
             this.selectedProgrammingLanguage = language;
         }
     }

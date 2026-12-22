@@ -53,6 +53,8 @@ import {
     APP_NAME_PATTERN_FOR_SWIFT,
     MAX_PACKAGE_NAME_LENGTH,
     MAX_PROGRAMMING_EXERCISE_PROBLEM_STATEMENT_LENGTH,
+    PACKAGE_NAME_PATTERN_FOR_DART,
+    PACKAGE_NAME_PATTERN_FOR_GO,
     PACKAGE_NAME_PATTERN_FOR_JAVA_KOTLIN,
     PROGRAMMING_EXERCISE_NAME_MAX_LENGTH,
 } from 'app/foundation/constants/input.constants';
@@ -494,6 +496,25 @@ describe('ProgrammingExerciseUpdateComponent', () => {
                 await respond(ProgrammingLanguage.PYTHON);
                 expect(comp.selectedProgrammingLanguage).toBe(ProgrammingLanguage.PYTHON);
                 expect(comp.programmingExercise.problemStatement).toBe(templateOf(ProgrammingLanguage.PYTHON));
+            });
+
+            it.each([
+                { language: ProgrammingLanguage.SWIFT, pattern: APP_NAME_PATTERN_FOR_SWIFT },
+                { language: ProgrammingLanguage.GO, pattern: PACKAGE_NAME_PATTERN_FOR_GO },
+                { language: ProgrammingLanguage.DART, pattern: PACKAGE_NAME_PATTERN_FOR_DART },
+            ])('checks the package name with the pattern of the default language $language', async ({ language, pattern }) => {
+                const { respond } = await createPage(false);
+                expect(comp.getProgrammingExerciseCreationConfig().packageNamePattern).toBe(PACKAGE_NAME_PATTERN_FOR_JAVA_KOTLIN);
+                await respond(language);
+                expect(comp.selectedProgrammingLanguage).toBe(language);
+                expect(comp.getProgrammingExerciseCreationConfig().packageNamePattern).toBe(pattern);
+            });
+
+            it('keeps the pattern of the selected language when the default language is not taken over', async () => {
+                const { respond } = await createPage(false);
+                comp.onProgrammingLanguageChange(ProgrammingLanguage.SWIFT);
+                await respond(ProgrammingLanguage.GO);
+                expect(comp.getProgrammingExerciseCreationConfig().packageNamePattern).toBe(APP_NAME_PATTERN_FOR_SWIFT);
             });
 
             it.each([false, true])('keeps a statement that was typed in the meantime (exam: %s)', async (inExam) => {
@@ -2148,6 +2169,33 @@ describe('ProgrammingExerciseUpdateComponent', () => {
             expect(comp.isImportFromExistingExercise).toBe(false);
 
             verifyImport(programmingExercise);
+        });
+
+        it.each([
+            { target: 'course', params: { courseId: 1 }, label: 'includedInOverallScoreCourseLabel' },
+            { target: 'exam', params: { courseId: 1, examId: 7, exerciseGroupId: 8 }, label: 'includedInOverallScoreExamLabel' },
+        ])('shows the sections the $target that arrives after the form', async ({ params, label }) => {
+            const courseResponse = new Subject<HttpResponse<Course>>();
+            const groupResponse = new Subject<HttpResponse<ExerciseGroup>>();
+            vi.spyOn(courseService, 'findForManagement').mockReturnValue(courseResponse);
+            vi.spyOn(exerciseGroupService, 'find').mockReturnValue(groupResponse);
+            vi.spyOn(programmingExerciseFeatureService, 'getProgrammingLanguageFeature').mockImplementation(getProgrammingLanguageFeature);
+            route.params = of(params);
+            route.data = of({ programmingExercise: getProgrammingExerciseForImport() });
+            await fixture.whenStable();
+            const grading = fixture.debugElement.query(By.directive(ProgrammingExerciseGradingComponent));
+            const statement = comp.programmingExercise.problemStatement;
+
+            courseResponse.next(new HttpResponse({ body: { id: 1, defaultProgrammingLanguage: ProgrammingLanguage.PYTHON } as Course }));
+            groupResponse.next(new HttpResponse({ body: { id: 8, exam: { id: 7, course: { id: 1 } } } as ExerciseGroup }));
+            await fixture.whenStable();
+
+            expect(grading.nativeElement.textContent).toContain(label);
+            expect(grading.componentInstance.programmingExercise()).toBe(comp.programmingExercise);
+            expect(comp.programmingExercise.zipFileForImport).toBeInstanceOf(File);
+            // the exercise in the file has its own language and statement
+            expect(comp.selectedProgrammingLanguage).toBe(ProgrammingLanguage.JAVA);
+            expect(comp.programmingExercise.problemStatement).toBe(statement);
         });
 
         it('should call import-from-file from service on import for entity from file', () => {
@@ -4214,6 +4262,18 @@ const getProgrammingLanguageFeature = (programmingLanguage: ProgrammingLanguage)
                 packageNameRequired: false,
                 checkoutSolutionRepositoryAllowed: true,
                 projectTypes: [ProjectType.FACT, ProjectType.GCC],
+                auxiliaryRepositoriesSupported: true,
+            } as ProgrammingLanguageFeature;
+        case ProgrammingLanguage.GO:
+        case ProgrammingLanguage.DART:
+            return {
+                programmingLanguage,
+                sequentialTestRuns: false,
+                staticCodeAnalysis: true,
+                plagiarismCheckSupported: true,
+                packageNameRequired: true,
+                checkoutSolutionRepositoryAllowed: true,
+                projectTypes: [],
                 auxiliaryRepositoriesSupported: true,
             } as ProgrammingLanguageFeature;
         default:
