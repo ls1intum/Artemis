@@ -192,15 +192,22 @@ jhi-form-fold + jhi-form-fold {
 
 /*
  * The title bar of an exam lets its actions wrap. Above a form it stays on one line like the one of a course: the title of the
- * exam and the title of the page are cut with an ellipsis instead.
+ * exam, which can shrink anyway, and the title of the page (the `div`) are cut with an ellipsis instead. The button that opens the
+ * sidebar and the chevron keep their size.
  */
 .exam-management-layout:has(.form-page) .title-bar-actions-wrapper {
     flex-wrap: nowrap;
 }
 
-.exam-management-layout:has(.form-page) .exam-management-title-wrapper > * {
+.exam-management-layout:has(.form-page) .exam-management-title-wrapper > div {
     flex-shrink: 1;
-    overflow: hidden;
+}
+
+/* A phone has no room for both titles beside the controls. The breadcrumbs above the bar name the exam and link to it. */
+@container title-bar (max-width: 30rem) {
+    .exam-management-layout:has(.form-page) .exam-management-title-wrapper > :is(h5, fa-icon) {
+        display: none;
+    }
 }
 
 .scrollable-content:has(.page-scroll-layout) {

@@ -67,6 +67,7 @@ import { NgTemplateOutlet } from '@angular/common';
 import { CourseTitleBarService } from 'app/course/shared/services/course-title-bar.service';
 import { EditorModeSwitchComponent } from 'app/shared-ui/form/editor-mode-switch/editor-mode-switch.component';
 import { FormSectionComponent } from 'app/shared-ui/form/form-section/form-section.component';
+import { ExerciseGroupTimelineLockComponent } from 'app/course/manage/exercises/group-timeline-lock/exercise-group-timeline-lock.component';
 import { FormSectionNavigationComponent } from 'app/shared-ui/form/form-section-navigation/form-section-navigation.component';
 import { CalendarService } from 'app/calendar/shared/service/calendar.service';
 import { LocalStorageService } from 'app/foundation/service/local-storage.service';
@@ -268,6 +269,21 @@ describe('ProgrammingExerciseUpdateComponent', () => {
             expect(inTitleBar('[data-testid="editor-mode-switch"]')).not.toBeNull();
             expect(inTitleBar('jhi-create-variant-with-ai-button')).not.toBeNull();
             expect(fixture.nativeElement.querySelector('jhi-create-variant-with-ai-button')).toBeNull();
+        });
+
+        // The hosts only hold dialogs, which open in an overlay. With a box they would be items of the grid and add a gap above the first section.
+        it('gives the hosts of the dialogs no box, and still opens the dialog of the exercise group', async () => {
+            const exercise = savedExercise();
+            exercise.exerciseVariantGroup = { id: 7, title: 'Group' };
+            await renderForm('edit', exercise);
+            const lock = fixture.debugElement.query(By.directive(ExerciseGroupTimelineLockComponent));
+            expect(lock.nativeElement.childElementCount).toBe(1);
+            expect(lock.nativeElement.classList).toContain('hidden');
+            expect(fixture.nativeElement.querySelector('tumaet-ui-confirm-dialog').classList).toContain('hidden');
+
+            (lock.componentInstance as ExerciseGroupTimelineLockComponent).openModal();
+            await update();
+            expect(document.querySelector('.cdk-overlay-container #group-edit-title')).not.toBeNull();
         });
 
         it('changes the mode with the switch', async () => {
@@ -854,9 +870,11 @@ describe('ProgrammingExerciseUpdateComponent', () => {
 
         expect(comp.isSimpleMode()).toBeFalsy();
         expect(localStorageService.retrieve<boolean>(LOCAL_STORAGE_KEY_IS_SIMPLE_MODE)).toBe(false);
-        // selecting the current mode again keeps it
+        // selecting the current mode again keeps it and stores nothing
+        const store = vi.spyOn(localStorageService, 'store');
         comp.selectMode(false);
         expect(comp.isSimpleMode()).toBeFalsy();
+        expect(store).not.toHaveBeenCalled();
     });
 
     describe('TUM update warning decisions', () => {

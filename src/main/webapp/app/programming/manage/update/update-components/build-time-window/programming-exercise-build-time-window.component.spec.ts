@@ -49,6 +49,18 @@ describe('ProgrammingExerciseBuildTimeWindowComponent', () => {
         expect(trigger().getAttribute('aria-expanded')).toBe('true');
     });
 
+    it('unfolds for typed text that is not a date yet, because it blocks saving', () => {
+        const trigger = () => fixture.nativeElement.querySelector('[data-testid="build-time-window"] [aria-expanded]') as HTMLButtonElement;
+        openFields();
+        expect(trigger().getAttribute('aria-expanded')).toBe('false');
+        const startField: HTMLInputElement = fixture.nativeElement.querySelector('#build-time-window-start');
+        startField.value = '01.10.';
+        startField.dispatchEvent(new Event('input'));
+        startField.dispatchEvent(new Event('blur'));
+        fixture.detectChanges();
+        expect(trigger().getAttribute('aria-expanded')).toBe('true');
+    });
+
     it('shows only an explanation and a button without a window, and no pickers', () => {
         expect(pickers()).toHaveLength(0);
         expect(fixture.nativeElement.querySelector('[data-testid="build-time-window-add"]')).not.toBeNull();

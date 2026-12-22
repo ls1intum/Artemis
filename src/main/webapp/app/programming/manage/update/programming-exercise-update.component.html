@@ -32,7 +32,8 @@
     <div class="form-page">
         <jhi-form-section-navigation [sections]="formStatusSections()" />
         <div class="page-scroll-layout__content" cdkScrollable>
-            <tumaet-ui-confirm-dialog class="contents" key="hyperionSettingsReloadConfirmation" />
+            <!-- This dialog and the one of the lock below open in an overlay. Their hosts are hidden, because an empty box would add a gap above the first section. -->
+            <tumaet-ui-confirm-dialog class="hidden" key="hyperionSettingsReloadConfirmation" />
             @if (generationSaveBlocked()) {
                 <div role="status" class="form-page-panel flex flex-wrap items-center gap-2" data-testid="hyperion-settings-save-blocked">
                     @if (generationActivity.statusLoadFailed()) {
@@ -51,7 +52,7 @@
                 </div>
             }
             <jhi-exercise-group-timeline-lock
-                class="contents"
+                class="hidden"
                 #variantLock
                 [exercise]="programmingExercise"
                 [courseId]="courseId()"
