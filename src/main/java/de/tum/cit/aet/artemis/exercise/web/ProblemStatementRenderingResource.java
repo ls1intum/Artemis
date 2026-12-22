@@ -91,7 +91,11 @@ public class ProblemStatementRenderingResource {
         Locale locale = Locale.forLanguageTag(lang);
 
         RenderedProblemStatementDTO result = renderingService.render(renderRequest.markdown(), testResults, resultSummary, locale, renderRequest.darkMode(),
-                renderRequest.shouldIncludeJs(), renderRequest.shouldIncludeCss(), renderRequest.shouldInlineImages());
+                renderRequest.shouldIncludeJs(), renderRequest.shouldIncludeCss(), renderRequest.shouldInlineImages(), renderRequest.mathMode());
+
+        if (result.mathDiagnostics() != null && result.mathDiagnostics().stream().anyMatch(issue -> "UNAVAILABLE".equals(issue.code()))) {
+            return ResponseEntity.ok().cacheControl(org.springframework.http.CacheControl.noStore()).body(result);
+        }
 
         return ResponseEntity.ok().eTag("\"" + result.contentHash() + "\"").body(result);
     }

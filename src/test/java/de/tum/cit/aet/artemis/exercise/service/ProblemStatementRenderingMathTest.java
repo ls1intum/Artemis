@@ -1,0 +1,44 @@
+package de.tum.cit.aet.artemis.exercise.service;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
+
+import java.util.List;
+import java.util.Locale;
+
+import org.junit.jupiter.api.Test;
+import org.springframework.context.support.StaticMessageSource;
+
+import de.tum.cit.aet.artemis.core.service.FileService;
+import de.tum.cit.aet.artemis.core.util.JsonObjectMapper;
+import de.tum.cit.aet.artemis.exercise.service.MathFormulaExtractor.Formula;
+import de.tum.cit.aet.artemis.exercise.service.MathRenderingService.Outcome;
+import de.tum.cit.aet.artemis.programming.service.PlantUmlService;
+
+class ProblemStatementRenderingMathTest {
+
+    private final MathRenderingService math = mock(MathRenderingService.class);
+
+    private final ProblemStatementRenderingService service = new ProblemStatementRenderingService(mock(PlantUmlService.class), JsonObjectMapper.get(), new StaticMessageSource(),
+            mock(FileService.class), "https://artemis.example.org", "", math, true);
+
+    @Test
+    void render_serverSvg_isCompleteWithoutScripts() {
+        var formulas = List.of(new Formula("\\frac{1}{2}", false), new Formula("\\unknown{<b>}", false));
+        when(math.render(formulas, true)).thenReturn(List.of(new Outcome("<svg/>", 1.25, 2, 0.3, null), new Outcome(null, 0, 0, 0, "UNSUPPORTED_COMMAND")));
+        String source = "Read $\\frac{1}{2}$ and $\\unknown{<b>}$ with `$code$`.\n\n<span data-formula=\"0\"></span>";
+        var result = service.render(source, null, null, Locale.ENGLISH, true, false, true, false, null);
+        assertThat(result.html()).containsOnlyOnce("data:image/svg+xml;base64,").contains("vertical-align:-0.3em", "$\\unknown{&lt;b&gt;}$", "$code$").doesNotContain("katex", "<script");
+        assertThat(result.mathDiagnostics().getFirst().code()).isEqualTo("UNSUPPORTED_COMMAND");
+        assertThat(result.contentHash()).isEqualTo(service.render(source, null, null, Locale.ENGLISH, true, false, true, false, null).contentHash());
+    }
+
+    @Test
+    void render_transientFailureReportsSource() {
+        when(math.render(List.of(new Formula("x", false)), false)).thenReturn(List.of(new Outcome(null, 0, 0, 0, "UNAVAILABLE")));
+        var result = service.render("$x$", null, null, Locale.ENGLISH, false, false, false, false, null);
+        assertThat(result.html()).contains("$x$");
+        assertThat(result.mathDiagnostics().getFirst().code()).isEqualTo("UNAVAILABLE");
+    }
+}

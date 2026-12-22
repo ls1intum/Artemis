@@ -18,6 +18,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.UUID;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
@@ -46,7 +47,9 @@ import de.tum.cit.aet.artemis.core.service.FileService;
 import de.tum.cit.aet.artemis.core.util.FilePathConverter;
 import de.tum.cit.aet.artemis.core.util.FileUtil;
 import de.tum.cit.aet.artemis.core.util.ImageHostPolicy;
+import de.tum.cit.aet.artemis.exercise.dto.ProblemStatementRenderRequestDTO.MathMode;
 import de.tum.cit.aet.artemis.exercise.dto.RenderedProblemStatementDTO;
+import de.tum.cit.aet.artemis.exercise.dto.RenderedProblemStatementDTO.MathDiagnosticDTO;
 import de.tum.cit.aet.artemis.exercise.dto.ResultSummaryInputDTO;
 import de.tum.cit.aet.artemis.exercise.dto.TestFeedbackInputDTO;
 import de.tum.cit.aet.artemis.notification.service.notifications.MarkdownRelativeToAbsolutePathAttributeProvider;
@@ -145,8 +148,15 @@ public class ProblemStatementRenderingService {
 
     private final HtmlRenderer commonMarkRenderer;
 
+    private final MathRenderingService mathRenderingService;
+
+    private final boolean serverMathEnabled;
+
     public ProblemStatementRenderingService(PlantUmlService plantUmlService, JsonMapper objectMapper, MessageSource messageSource, FileService fileService,
-            @Value("${server.url}") String serverUrl, @Value("${info.allowedImageHosts:}") String allowedImageHosts) {
+            @Value("${server.url}") String serverUrl, @Value("${info.allowedImageHosts:}") String allowedImageHosts,
+            MathRenderingService mathRenderingService, @Value("${artemis.math-renderer.html-enabled:false}") boolean serverMathEnabled) {
+        this.mathRenderingService = mathRenderingService;
+        this.serverMathEnabled = serverMathEnabled;
         this.plantUmlService = plantUmlService;
         this.objectMapper = objectMapper;
         this.messageSource = messageSource;
@@ -167,14 +177,19 @@ public class ProblemStatementRenderingService {
      * @param darkMode      if {@code true}, PlantUML renders in dark theme and the container carries a dark marker class
      * @param includeJs     if {@code true}, the interactive feedback modal JS is included
      * @param includeCss    if {@code true}, embedded CSS and KaTeX CSS are included
+     * @param requestedMode explicit legacy requests retain the KaTeX placeholders
      * @param inlineImages  if {@code true}, images are embedded as Base64 data URIs; otherwise they stay as absolute URLs
      * @return the rendered problem statement DTO
      */
     public RenderedProblemStatementDTO render(String markdown, @Nullable Map<Long, TestFeedbackInputDTO> testResults, @Nullable ResultSummaryInputDTO resultSummary, Locale locale,
-            boolean darkMode, boolean includeJs, boolean includeCss, boolean inlineImages) {
+            boolean darkMode, boolean includeJs, boolean includeCss, boolean inlineImages, @Nullable MathMode requestedMode) {
+        boolean serverMath = serverMathEnabled && requestedMode != MathMode.LEGACY;
+        MathMode mode = serverMath ? MathMode.SERVER_SVG : MathMode.LEGACY;
+        String version = serverMath ? "2.0.0+" + MathRenderingService.VERSION : RENDERER_VERSION;
+        var diagnostics = new ArrayList<MathDiagnosticDTO>();
 
         if (markdown == null || markdown.isBlank()) {
-            return new RenderedProblemStatementDTO("", computeHash(""), RENDERER_VERSION, null);
+            return new RenderedProblemStatementDTO("", computeHash(serverMath ? version : ""), version, null, mode, diagnostics);
         }
 
         // 1. Mask code blocks so downstream passes skip over them.
@@ -199,7 +214,17 @@ public class ProblemStatementRenderingService {
 
         // 6. Restore masked content.
         processed = restoreCodeBlocks(processed, codeBlocks);
-        processed = MathFormulaExtractor.restore(processed, mathFormulas);
+        // A nonce prevents authored spans (including ones encoded as HTML entities) from requesting trusted images.
+        String marker = "<span data-formula=\"" + UUID.randomUUID() + "-";
+        String suffix = "\"></span>";
+        if (serverMath) {
+            mathFormulas.replaceAll(formula -> new MathFormulaExtractor.Formula(restoreCodeBlocks(formula.latex(), codeBlocks), formula.displayMode()));
+            processed = IndexedPlaceholders.replaceAll(processed, MathFormulaExtractor.PLACEHOLDER_PREFIX, MathFormulaExtractor.PLACEHOLDER_SUFFIX, mathFormulas.size(),
+                    index -> marker + index + suffix);
+        }
+        else {
+            processed = MathFormulaExtractor.restore(processed, mathFormulas);
+        }
 
         // 7. CommonMark → sanitized HTML.
         String html = renderWithCommonMark(processed);
@@ -208,13 +233,19 @@ public class ProblemStatementRenderingService {
         // here rather than in restore(): inside the markdown the source would be parsed as markdown and mangled.
         // Only without JavaScript: where KaTeX runs it overwrites the element anyway, and the source would be visible for
         // as long as the script takes to get there.
-        if (!includeJs && !mathFormulas.isEmpty()) {
+        if (!serverMath && !includeJs && !mathFormulas.isEmpty()) {
             html = MathFormulaExtractor.fillFormulaSourceAsFallback(html);
         }
 
         // 7b. Process images based on requested mode.
         if (inlineImages) {
             html = inlineMarkdownImages(html);
+        }
+
+        if (serverMath && !mathFormulas.isEmpty()) {
+            var images = mathRenderingService.render(mathFormulas, darkMode);
+            var output = new FormulaOutput(locale, diagnostics);
+            html = IndexedPlaceholders.replaceAll(html, marker, suffix, mathFormulas.size(), index -> output.image(mathFormulas.get(index), images.get(index)));
         }
 
         // 8. Inject the earlier PlantUML SVGs (jsoup's HTML safelist would strip them, so we inject afterwards).
@@ -226,7 +257,7 @@ public class ProblemStatementRenderingService {
 
         if (includeCss) {
             StringBuilder css = new StringBuilder();
-            if (!mathFormulas.isEmpty()) {
+            if (!serverMath && !mathFormulas.isEmpty()) {
                 css.append("<link rel=\"stylesheet\" href=\"").append(HtmlEscaper.escapeAttribute(serverUrl)).append(KATEX_BASE_PATH).append("/katex.min.css\">");
             }
             if (EMBEDDED_CSS != null) {
@@ -241,7 +272,7 @@ public class ProblemStatementRenderingService {
         // Gated by includeJs like every other script: KaTeX is JavaScript, so a caller asking for a document without
         // JavaScript has to get one. Without these scripts the formulas stay as their source text, which the placeholder
         // now carries, rather than rendering as nothing.
-        if (includeJs && !mathFormulas.isEmpty()) {
+        if (!serverMath && includeJs && !mathFormulas.isEmpty()) {
             html += "<script src=\"" + HtmlEscaper.escapeAttribute(serverUrl) + KATEX_BASE_PATH + "/katex.min.js\"></script>";
             if (KATEX_AUTO_RENDER_JS != null) {
                 html += "<script>" + KATEX_AUTO_RENDER_JS + "</script>";
@@ -249,14 +280,46 @@ public class ProblemStatementRenderingService {
         }
 
         String interactiveScript = includeJs ? buildLocalizedScript(locale) : null;
-        String contentHash = computeContentHash(html, interactiveScript, inlineImages);
+        String contentHash = computeContentHash(serverMath ? version + html : html, interactiveScript, inlineImages);
 
         String bodyClass = " class=\"artemis-ssr-body" + (darkMode ? " artemis-ssr-body--dark" : "") + "\"";
         String document = "<!DOCTYPE html><html lang=\"" + HtmlEscaper.escapeAttribute(locale.toLanguageTag()) + "\"><head><meta charset=\"UTF-8\">"
                 + "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0\"></head><body" + bodyClass + ">" + html
                 + (interactiveScript != null ? "<script>" + interactiveScript + "</script>" : "") + "</body></html>";
 
-        return new RenderedProblemStatementDTO(document, contentHash, RENDERER_VERSION, interactiveScript);
+        return new RenderedProblemStatementDTO(document, contentHash, version, interactiveScript, mode, diagnostics);
+    }
+
+    /** Bound repeated images as well as distinct formulas. Build markup only after author HTML and ordinary image URLs have been sanitized. */
+    private final class FormulaOutput {
+        private final Locale locale;
+        private final List<MathDiagnosticDTO> diagnostics;
+        private int remainingBytes = 12 * 1024 * 1024;
+        private int occurrence;
+
+        private FormulaOutput(Locale locale, List<MathDiagnosticDTO> diagnostics) {
+            this.locale = locale;
+            this.diagnostics = diagnostics;
+        }
+
+        private String image(MathFormulaExtractor.Formula formula, MathRenderingService.Outcome outcome) {
+            int index = occurrence++;
+            String delimiter = formula.displayMode() ? "$$" : "$";
+            String source = delimiter + formula.latex() + delimiter;
+            if (outcome.svg() == null || 4 * ((outcome.svg().length() + 2) / 3) > remainingBytes) {
+                String code = outcome.error() == null ? "LIMIT" : outcome.error();
+                diagnostics.add(new MathDiagnosticDTO(index, code));
+                String reason = messageSource.getMessage("exercise.problemStatement.math." + code, null, code, locale);
+                return "<span class=\"artemis-math-error\" title=\"" + HtmlEscaper.escapeAttribute(reason) + "\" data-math-error=\"" + code + "\">"
+                        + HtmlEscaper.escapeText(source) + "</span>";
+            }
+            String encoded = Base64.getEncoder().encodeToString(outcome.svg().getBytes(StandardCharsets.US_ASCII));
+            remainingBytes -= encoded.length();
+            String style = "width:" + outcome.widthEm() + "em;height:auto;max-width:none;vertical-align:" + (-outcome.depthEm()) + "em";
+            String wrapper = formula.displayMode() ? "display:block;text-align:center;overflow-x:auto" : "display:inline-block;max-width:100%;overflow-x:auto;vertical-align:middle";
+            return "<span class=\"artemis-math\" style=\"" + wrapper + "\"><img alt=\"" + HtmlEscaper.escapeAttribute(formula.latex()) + "\" title=\""
+                    + HtmlEscaper.escapeAttribute(source) + "\" style=\"" + style + "\" src=\"data:image/svg+xml;base64," + encoded + "\"></span>";
+        }
     }
 
     private String extractPlantUmlDiagrams(String markdown, List<String> inlineSvgs, @Nullable Map<Long, TestFeedbackInputDTO> testResults, boolean darkMode) {

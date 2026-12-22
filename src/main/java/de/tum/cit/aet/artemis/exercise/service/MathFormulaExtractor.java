@@ -19,9 +19,9 @@ import java.util.regex.Pattern;
  */
 public final class MathFormulaExtractor {
 
-    private static final String PLACEHOLDER_PREFIX = "\u0000MATH_";
+    static final String PLACEHOLDER_PREFIX = "\u0000MATH_";
 
-    private static final String PLACEHOLDER_SUFFIX = "\u0000";
+    static final String PLACEHOLDER_SUFFIX = "\u0000";
 
     /** Parsed formula held between extraction and restoration. */
     public record Formula(String latex, boolean displayMode) {
