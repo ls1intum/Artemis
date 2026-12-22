@@ -5,6 +5,13 @@ import static de.tum.cit.aet.artemis.core.util.SensitiveInformationUtil.assertSe
 import static de.tum.cit.aet.artemis.core.util.SensitiveInformationUtil.assertSensitiveInformationWasFilteredProgrammingExercise;
 import static de.tum.cit.aet.artemis.core.util.SensitiveInformationUtil.assertSensitiveInformationWasFilteredTextExercise;
 import static de.tum.cit.aet.artemis.core.util.WebsocketDestinationMatchers.topic;
+import static de.tum.cit.aet.artemis.exam.util.ExamOpenApiSpecification.CONDUCTION_RESPONSE;
+import static de.tum.cit.aet.artemis.exam.util.ExamOpenApiSpecification.LIVE_EVENTS_RESPONSE;
+import static de.tum.cit.aet.artemis.exam.util.ExamOpenApiSpecification.QUIZ_QUESTION_WITHOUT_SOLUTION;
+import static de.tum.cit.aet.artemis.exam.util.ExamOpenApiSpecification.QUIZ_QUESTION_WITH_SOLUTION;
+import static de.tum.cit.aet.artemis.exam.util.ExamOpenApiSpecification.SUBMIT_REQUEST;
+import static de.tum.cit.aet.artemis.exam.util.ExamOpenApiSpecification.SUMMARY_RESPONSE;
+import static de.tum.cit.aet.artemis.exam.util.ExamOpenApiSpecification.assertValid;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
 import static org.assertj.core.api.Assertions.fail;
@@ -547,6 +554,12 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
         // the history lists an attempt without events as one row without an event
         assertThat(examLiveEventRepository.findHistoryWithTiming(writing.getId())).filteredOn(row -> row.event() != null).hasSize(1);
         assertThat(examLiveEventRepository.findHistoryWithTiming(handedIn.getId())).filteredOn(row -> row.event() != null).isEmpty();
+
+        String liveEvents = request
+                .performMvcRequest(
+                        get("/api/exam/courses/" + course1.getId() + "/exams/" + exam2.getId() + "/student-exams/live-events").param("studentExamId", writing.getId().toString()))
+                .andExpect(status().isOk()).andExpect(jsonPath("$[0].eventType").value("problemStatementUpdate")).andReturn().getResponse().getContentAsString();
+        assertValid(LIVE_EVENTS_RESPONSE, request.getObjectMapper().readTree(liveEvents));
     }
 
     @Test
@@ -1118,6 +1131,8 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
         final HttpHeaders headers = getHttpHeadersForExamSession();
         JsonNode conductionWire = request.get("/api/exam/courses/" + course2.getId() + "/exams/" + exam2.getId() + "/student-exams/" + studentExam.getId() + "/conduction",
                 HttpStatus.OK, JsonNode.class, headers);
+        assertValid(CONDUCTION_RESPONSE, conductionWire);
+        assertQuizQuestionsMatch(conductionWire, QUIZ_QUESTION_WITHOUT_SOLUTION);
 
         boolean sawQuiz = false;
         boolean sawText = false;
@@ -1594,8 +1609,10 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
                 examLiveEventsService.createAndSendWorkingTimeUpdateEvent(updated, 5400, 1800, false);
             });
 
-            request.performMvcRequest(get(url).param("studentExamId", attempt.getId().toString())).andExpect(status().isOk()).andExpect(jsonPath("$[0].newWorkingTime").value(5400))
-                    .andExpect(header().string("X-Artemis-Individual-End", start.plusSeconds(5400).toInstant().toString()));
+            String liveEvents = request.performMvcRequest(get(url).param("studentExamId", attempt.getId().toString())).andExpect(status().isOk())
+                    .andExpect(jsonPath("$[0].eventType").value("workingTimeUpdate")).andExpect(jsonPath("$[0].newWorkingTime").value(5400))
+                    .andExpect(header().string("X-Artemis-Individual-End", start.plusSeconds(5400).toInstant().toString())).andReturn().getResponse().getContentAsString();
+            assertValid(LIVE_EVENTS_RESPONSE, request.getObjectMapper().readTree(liveEvents));
         }));
     }
 
@@ -1636,10 +1653,13 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
         examLiveEventsService.createAndSendExamAttendanceCheckEvent(retake, "Retake");
 
         var url = "/api/exam/courses/" + course1.getId() + "/exams/" + practiceExam1.getId() + "/student-exams/live-events";
-        request.performMvcRequest(get(url).param("studentExamId", firstAttempt.getId().toString())).andExpect(status().isOk())
+        String liveEvents = request.performMvcRequest(get(url).param("studentExamId", firstAttempt.getId().toString())).andExpect(status().isOk())
                 .andExpect(jsonPath("$[0].text").value("First attempt")).andExpect(jsonPath("$[1].text").value("Both attempts")).andExpect(jsonPath("$[2]").doesNotExist())
+                .andExpect(jsonPath("$[0].eventType").value("examAttendanceCheck")).andExpect(jsonPath("$[1].eventType").value("examWideAnnouncement"))
                 .andExpect(header().string("X-Artemis-Student-Exam-Id", firstAttempt.getId().toString()))
-                .andExpect(header().string("X-Artemis-Individual-End", firstStart.plusSeconds(firstAttempt.getWorkingTime()).toInstant().toString()));
+                .andExpect(header().string("X-Artemis-Individual-End", firstStart.plusSeconds(firstAttempt.getWorkingTime()).toInstant().toString())).andReturn().getResponse()
+                .getContentAsString();
+        assertValid(LIVE_EVENTS_RESPONSE, request.getObjectMapper().readTree(liveEvents));
         request.performMvcRequest(get(url)).andExpect(status().isOk()).andExpect(jsonPath("$[0].text").value("Retake")).andExpect(jsonPath("$[1].text").value("Both attempts"))
                 .andExpect(jsonPath("$[2]").doesNotExist()).andExpect(header().string("X-Artemis-Student-Exam-Id", retake.getId().toString()))
                 .andExpect(header().string("X-Artemis-Individual-End", retakeStart.plusSeconds(retake.getWorkingTime()).toInstant().toString()));
@@ -2451,6 +2471,7 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
         Long quizSubmissionId = null;
         Long mcQuestionId = null;
         Long mcOptionId = null;
+        Set<String> submissionTypes = new HashSet<>();
 
         for (JsonNode exercise : conductionWire.get("exercises")) {
             assertThat(exercise.hasNonNull("id")).as("conduction wire exercise carries an id").isTrue();
@@ -2484,6 +2505,7 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
                     if (type == null) {
                         continue;
                     }
+                    submissionTypes.add(type);
                     switch (type) {
                         case "text" -> {
                             assertThat(submission.hasNonNull("id")).as("conduction wire text submission carries an id").isTrue();
@@ -2528,6 +2550,10 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
         assertThat(quizSubmissionId).as("conduction wire exposed a quiz submission").isNotNull();
         assertThat(mcOptionId).as("conduction wire exposed an MC question with a selectable option").isNotNull();
 
+        // The conduction wire carries no programming submission, so the client sends none.
+        assertThat(submissionTypes).as("submission types in the slim body").containsExactlyInAnyOrder("text", "modeling", "quiz", "file-upload");
+        assertValid(SUBMIT_REQUEST, submitBody);
+
         // 3. Post the slim body — the exact shape the client assembles from the conduction wire.
         request.postWithoutResponseBody("/api/exam/courses/" + course2.getId() + "/exams/" + exam2.getId() + "/student-exams/submit", submitBody, HttpStatus.OK);
 
@@ -2552,6 +2578,21 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
         assertThat(mcAnswer.getSelectedOptions()).as("MC selected option persisted from the slim body").anyMatch(option -> expectedOptionId.equals(option.getId()));
 
         deleteExamWithInstructor(exam1);
+    }
+
+    /**
+     * Validates each quiz question against the projection it must match. The enclosing anyOf also accepts a question through the other
+     * projection, so it cannot check this alone.
+     */
+    private static void assertQuizQuestionsMatch(JsonNode studentExamWire, String projection) {
+        Set<String> types = new HashSet<>();
+        for (JsonNode exercise : studentExamWire.get("exercises")) {
+            for (JsonNode question : exercise.path("quizQuestions")) {
+                assertValid(projection, question);
+                types.add(question.get("type").asString());
+            }
+        }
+        assertThat(types).as("quiz question types").containsExactlyInAnyOrder("multiple-choice", "drag-and-drop", "short-answer");
     }
 
     private void saveSubmissionByExerciseType(Exercise exercise) throws Exception {
@@ -2936,6 +2977,8 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
         userUtilService.changeUser(studentExam.getUser().getLogin());
         JsonNode summaryWire = request.get("/api/exam/courses/" + course2.getId() + "/exams/" + exam2.getId() + "/student-exams/" + studentExam.getId() + "/summary", HttpStatus.OK,
                 JsonNode.class);
+        assertValid(SUMMARY_RESPONSE, summaryWire);
+        assertQuizQuestionsMatch(summaryWire, QUIZ_QUESTION_WITH_SOLUTION);
 
         boolean sawQuiz = false;
         for (JsonNode exercise : summaryWire.get("exercises")) {
@@ -2997,6 +3040,8 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
 
         JsonNode summaryWire = request.get("/api/exam/courses/" + course2.getId() + "/exams/" + exam2.getId() + "/student-exams/" + studentExamWithSubmissions.getId() + "/summary",
                 HttpStatus.OK, JsonNode.class);
+        assertValid(SUMMARY_RESPONSE, summaryWire);
+        assertQuizQuestionsMatch(summaryWire, QUIZ_QUESTION_WITHOUT_SOLUTION);
 
         boolean sawQuiz = false;
         for (JsonNode exercise : summaryWire.get("exercises")) {
