@@ -51,8 +51,14 @@ describe('CreateVariantWithAiButtonComponent', () => {
         fixture.detectChanges();
         return fixture;
     };
-    it('gives its label the class with which a narrow title bar shows only the icon', () => {
-        const button = mount(programming()).nativeElement.querySelector('[data-testid="create-variant-ai-button"]') as HTMLElement;
+    it('lets only a title bar shorten its label to the icon', () => {
+        const fixture = mount(programming());
+        const button = fixture.nativeElement.querySelector('[data-testid="create-variant-ai-button"]') as HTMLElement;
+        expect(button.querySelectorAll('.title-bar-collapsible-label')).toHaveLength(0);
+
+        fixture.componentRef.setInput('collapsibleLabel', true);
+        fixture.detectChanges();
+
         expect(button.querySelectorAll('.title-bar-collapsible-label')).toHaveLength(1);
     });
 

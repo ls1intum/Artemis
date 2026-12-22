@@ -1584,6 +1584,7 @@ describe('ProgrammingExerciseUpdateComponent', () => {
             expect(action).not.toBeNull();
             expect(action.componentInstance.exercise()).toBe(comp.programmingExercise);
             expect(action.componentInstance.disabledReason()).toBeUndefined();
+            expect(action.componentInstance.collapsibleLabel()).toBe(true);
 
             const form = fixture.debugElement.query(By.directive(NgForm)).injector.get(NgForm);
             form.form.markAsDirty();

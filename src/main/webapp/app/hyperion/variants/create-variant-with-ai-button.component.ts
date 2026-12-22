@@ -42,7 +42,7 @@ import { ProfileService } from 'app/core/layouts/profiles/shared/profile.service
                     (clicked)="openWizard()"
                     data-testid="create-variant-ai-button"
                 >
-                    <span class="title-bar-collapsible-label" jhiTranslate="artemisApp.exerciseManagement.action.createVariantWithAi"></span>
+                    <span [class.title-bar-collapsible-label]="collapsibleLabel()" jhiTranslate="artemisApp.exerciseManagement.action.createVariantWithAi"></span>
                 </tumaet-ui-button>
                 @if (canRetry()) {
                     <tumaet-ui-button severity="secondary" variant="text" size="small" (clicked)="generationCapabilities.reload()" data-testid="create-variant-ai-retry">
@@ -68,6 +68,9 @@ export class CreateVariantWithAiButtonComponent {
 
     /** Spacing utilities from the surrounding button row. */
     readonly styleClass = input<string>('');
+
+    /** Collapses the label to the icon in a narrow title bar. Only a page that puts the button into a title bar opts in. */
+    readonly collapsibleLabel = input<boolean>(false);
 
     /** A caller can require its unsaved edits to be saved before the server copies the source. */
     readonly disabledReason = input<string | undefined>(undefined);

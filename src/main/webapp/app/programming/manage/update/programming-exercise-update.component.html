@@ -16,6 +16,7 @@
     @if (formType === 'edit') {
         <jhi-create-variant-with-ai-button
             styleClass="flex-row! items-center! [&>tumaet-ui-button]:h-7"
+            [collapsibleLabel]="true"
             [exercise]="programmingExercise"
             [disabledReason]="editForm.dirty || variantSourceHasUnsavedChanges || isSaving() ? 'artemisApp.hyperion.generation.blocker.saveBeforeVariant' : undefined"
         />
