@@ -47,18 +47,18 @@ public interface IrisAdminDashboardRepository extends ArtemisJpaRepository<IrisM
     // A reply may be outside the window. Context, command and summary markers and intermediate LLM
     // output are never answers. Message ids break ties when timestamps coincide.
     String UNANSWERED_COUNT = """
-            COUNT(CASE WHEN NOT EXISTS (
-                SELECT 1 FROM iris_message reply
-                WHERE reply.session_id = u.session_id
-                    AND reply.sender NOT IN ('USER', 'CTXSWAP', 'COMMAND', 'SUMMARY')
-                    AND NOT (reply.sender = 'LLM' AND COALESCE(reply.intermediate, FALSE))
-                    AND (reply.sent_at > u.sent_at OR (reply.sent_at = u.sent_at AND reply.id > u.id))
-            ) THEN 1 END)
+                COUNT(CASE WHEN NOT EXISTS (
+                    SELECT 1 FROM iris_message reply
+                    WHERE reply.session_id = u.session_id
+                        AND reply.sender NOT IN ('USER', 'CTXSWAP', 'COMMAND', 'SUMMARY')
+                        AND NOT (reply.sender = 'LLM' AND COALESCE(reply.intermediate, FALSE))
+                        AND (reply.sent_at > u.sent_at OR (reply.sent_at = u.sent_at AND reply.id > u.id))
+                ) THEN 1 END)
             """;
 
     String USER_MESSAGES = """
             FROM iris_message u
-            JOIN iris_session s ON s.id = u.session_id
+                JOIN iris_session s ON s.id = u.session_id
             WHERE u.sender = 'USER' AND u.sent_at >= :from AND u.sent_at < :to
                 AND s.discriminator IN ('CHAT', 'TUTOR_SUGGESTION')
                 AND (:aiSelection = 'ALL' OR EXISTS (SELECT 1 FROM user_ai_preference p WHERE p.user_id = s.user_id AND p.selection_decision = :aiSelection))
@@ -82,7 +82,7 @@ public interface IrisAdminDashboardRepository extends ArtemisJpaRepository<IrisM
                 COUNT(DISTINCT CASE WHEN m.sender = 'LLM' AND NOT COALESCE(m.intermediate, FALSE) AND m.helpful = FALSE
                     AND s.creation_date >= :from AND s.creation_date < :to THEN s.id END)
             FROM iris_message m
-            JOIN iris_session s ON s.id = m.session_id
+                JOIN iris_session s ON s.id = m.session_id
             WHERE m.sent_at >= :from AND m.sent_at < :to
                 AND s.discriminator IN ('CHAT', 'TUTOR_SUGGESTION')
                 AND (:aiSelection = 'ALL' OR EXISTS (SELECT 1 FROM user_ai_preference p WHERE p.user_id = s.user_id AND p.selection_decision = :aiSelection))
@@ -169,7 +169,7 @@ public interface IrisAdminDashboardRepository extends ArtemisJpaRepository<IrisM
             SELECT CAST(m.sent_at AS DATE),
                 COUNT(CASE WHEN m.sender = 'USER' THEN 1 END), COUNT(CASE WHEN m.sender = 'LLM' THEN 1 END)
             FROM iris_message m
-            JOIN iris_session s ON s.id = m.session_id
+                JOIN iris_session s ON s.id = m.session_id
             WHERE m.sent_at >= :from AND m.sent_at < :to
                 AND s.discriminator IN ('CHAT', 'TUTOR_SUGGESTION')
                 AND (:aiSelection = 'ALL' OR EXISTS (SELECT 1 FROM user_ai_preference p WHERE p.user_id = s.user_id AND p.selection_decision = :aiSelection))
@@ -188,7 +188,7 @@ public interface IrisAdminDashboardRepository extends ArtemisJpaRepository<IrisM
             SELECT CAST(m.sent_at AS DATE), COUNT(CASE WHEN m.helpful = TRUE THEN 1 END),
                 COUNT(CASE WHEN m.helpful = FALSE THEN 1 END), COUNT(*)
             FROM iris_message m
-            JOIN iris_session s ON s.id = m.session_id
+                JOIN iris_session s ON s.id = m.session_id
             WHERE m.sent_at >= :from AND m.sent_at < :to
                 AND s.discriminator IN ('CHAT', 'TUTOR_SUGGESTION')
                 AND (:aiSelection = 'ALL' OR EXISTS (SELECT 1 FROM user_ai_preference p WHERE p.user_id = s.user_id AND p.selection_decision = :aiSelection))
@@ -209,7 +209,7 @@ public interface IrisAdminDashboardRepository extends ArtemisJpaRepository<IrisM
                 COALESCE(SUM(CASE WHEN t.iris_message_id IS NULL THEN r.total_cost_usd END), 0.0),
                 COUNT(CASE WHEN r.total_cost_usd IS NULL THEN 1 END)
             FROM llm_token_usage_trace t
-            JOIN llm_token_usage_request r ON r.trace_id = t.id
+                JOIN llm_token_usage_request r ON r.trace_id = t.id
             WHERE t.service = 'IRIS'
                 AND t.time >= :from AND t.time < :to
                 AND (:aiSelection = 'ALL' OR EXISTS (SELECT 1 FROM user_ai_preference p WHERE p.user_id = t.user_id AND p.selection_decision = :aiSelection))
@@ -284,7 +284,7 @@ public interface IrisAdminDashboardRepository extends ArtemisJpaRepository<IrisM
                 ORDER BY sessionCount DESC, s.course_id
                 LIMIT :limit
             ) ranked
-            LEFT JOIN course c ON c.id = ranked.course_id
+                LEFT JOIN course c ON c.id = ranked.course_id
             ORDER BY ranked.sessionCount DESC, ranked.course_id
             """)
     List<IrisDashboardCourseSessionsDTO> findTopCoursesBySessionCount(@Param("from") Instant from, @Param("to") Instant to, @Param("aiSelection") String aiSelection,
