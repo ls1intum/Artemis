@@ -8,7 +8,6 @@ import { ProgrammingExerciseCreationConfig } from 'app/programming/manage/update
 import { ProgrammingExerciseLanguageComponent } from 'app/programming/manage/update/update-components/language/programming-exercise-language.component';
 import { programmingExerciseCreationConfigMock } from 'test/helpers/mocks/programming-exercise-creation-config-mock';
 import { provideHttpClient } from '@angular/common/http';
-import { TheiaService } from 'app/programming/shared/services/theia.service';
 import { MockTranslateService } from 'test/helpers/mocks/service/mock-translate.service';
 import { TranslateService } from '@ngx-translate/core';
 import { MAX_PACKAGE_NAME_LENGTH } from 'app/foundation/constants/input.constants';
@@ -17,22 +16,13 @@ describe('ProgrammingExerciseLanguageComponent', () => {
     let fixture: ComponentFixture<ProgrammingExerciseLanguageComponent>;
     let comp: ProgrammingExerciseLanguageComponent;
 
-    let theiaServiceMock!: { getTheiaImages: ReturnType<typeof vi.fn> };
-
     beforeEach(() => {
-        theiaServiceMock = {
-            getTheiaImages: vi.fn(),
-        };
         TestBed.configureTestingModule({
             providers: [
                 provideHttpClient(),
                 {
                     provide: ActivatedRoute,
                     useValue: { queryParams: of({}) },
-                },
-                {
-                    provide: TheiaService,
-                    useValue: theiaServiceMock,
                 },
                 { provide: TranslateService, useClass: MockTranslateService },
             ],
@@ -56,32 +46,6 @@ describe('ProgrammingExerciseLanguageComponent', () => {
     it('should initialize', () => {
         fixture.detectChanges();
         expect(comp).not.toBeNull();
-    });
-
-    it('should not load TheiaComponent when online IDE is not allowed', () => {
-        fixture.componentRef.setInput('allowOnlineIde', false);
-        fixture.detectChanges();
-        expect(comp.programmingExerciseTheiaComponent()).toBeUndefined();
-    });
-
-    it('should load TheiaComponent when online IDE is allowed', () => {
-        theiaServiceMock.getTheiaImages.mockReturnValue(of({}));
-        fixture.componentRef.setInput('allowOnlineIde', true);
-        fixture.detectChanges();
-        expect(comp.programmingExerciseTheiaComponent()).toBeDefined();
-    });
-
-    it('should show the online IDE settings as soon as the online IDE is allowed', () => {
-        theiaServiceMock.getTheiaImages.mockReturnValue(of({}));
-        fixture.componentRef.setInput('allowOnlineIde', false);
-        fixture.detectChanges();
-        expect(fixture.nativeElement.querySelector('#field_onlineIdeExperienceLevel')).toBeNull();
-
-        // The checkbox in the mode section only changes the exercise in place; the parent passes the new value on.
-        comp.programmingExercise().allowOnlineIde = true;
-        fixture.componentRef.setInput('allowOnlineIde', true);
-        fixture.detectChanges();
-        expect(fixture.nativeElement.querySelector('#field_onlineIdeExperienceLevel')).not.toBeNull();
     });
 
     it.each([
@@ -241,7 +205,6 @@ describe('ProgrammingExerciseLanguageComponent', () => {
             await fixture.whenStable();
             // The parent hands over the same config object and only replaces the options on it.
             comp.programmingExerciseCreationConfig().modePickerOptions = [{ value: ProjectType.FACT, label: 'FACT' }];
-            fixture.componentRef.setInput('allowOnlineIde', false);
             fixture.componentRef.setInput('isImport', true);
             await fixture.whenStable();
 

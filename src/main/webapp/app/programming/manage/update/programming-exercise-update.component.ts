@@ -58,7 +58,7 @@ import {
     PROFILE_LOCALCI,
 } from 'app/app.constants';
 import { ProgrammingExerciseInformationComponent } from 'app/programming/manage/update/update-components/information/programming-exercise-information.component';
-import { ProgrammingExerciseModeComponent } from 'app/programming/manage/update/update-components/mode/programming-exercise-mode.component';
+import { ProgrammingExerciseParticipationComponent } from 'app/programming/manage/update/update-components/participation/programming-exercise-participation.component';
 import { ProgrammingExerciseLanguageComponent } from 'app/programming/manage/update/update-components/language/programming-exercise-language.component';
 import { ProgrammingExerciseGradingComponent } from 'app/programming/manage/update/update-components/grading/programming-exercise-grading.component';
 import { ExerciseGroupTimelineLockComponent } from 'app/course/manage/exercises/group-timeline-lock/exercise-group-timeline-lock.component';
@@ -72,13 +72,11 @@ import { loadCourseExerciseCategories } from 'app/exercise/course-exercises/cour
 import { ExerciseUpdatePlagiarismComponent } from 'app/plagiarism/manage/exercise-update-plagiarism/exercise-update-plagiarism.component';
 import { ProgrammingExerciseBuildComponent } from 'app/programming/manage/update/update-components/build/programming-exercise-build.component';
 import { BUILD_TIME_WINDOW_ERROR_TRANSLATION_KEYS, BuildTimeWindowError, getBuildTimeWindowError } from 'app/programming/shared/utils/build-time-window.utils';
-import { ProgrammingExerciseVersionControlComponent } from 'app/programming/manage/update/update-components/version-control/programming-exercise-version-control.component';
 import { CourseTitleBarActionsDirective } from 'app/course/shared/directives/course-title-bar-actions.directive';
 import { CourseTitleBarTitleDirective } from 'app/course/shared/directives/course-title-bar-title.directive';
 import { EditorModeSwitchComponent } from 'app/shared-ui/form/editor-mode-switch/editor-mode-switch.component';
 import { FormSectionNavigationComponent } from 'app/shared-ui/form/form-section-navigation/form-section-navigation.component';
 import { FormSectionStatus, formSectionKey } from 'app/shared-ui/form/form-section/form-section-status';
-import { FormSectionComponent } from 'app/shared-ui/form/form-section/form-section.component';
 import { TimelineStatus } from 'app/shared-ui/timeline/timeline.component';
 import { getModeSectionInvalidReasons, getPlagiarismInvalidReasons, getTimelineInvalidReasons } from 'app/exercise/util/exercise-validation.util';
 import {
@@ -118,13 +116,11 @@ export const LOCAL_STORAGE_KEY_IS_SIMPLE_MODE = 'isSimpleMode';
         CourseTitleBarActionsDirective,
         EditorModeSwitchComponent,
         FormSectionNavigationComponent,
-        FormSectionComponent,
         FormsModule,
         ProgrammingExerciseInformationComponent,
-        ProgrammingExerciseModeComponent,
         ProgrammingExerciseLanguageComponent,
         ProgrammingExerciseProblemComponent,
-        ProgrammingExerciseVersionControlComponent,
+        ProgrammingExerciseParticipationComponent,
         ProgrammingExerciseBuildComponent,
         ProgrammingExerciseGradingComponent,
         ExerciseGroupTimelineLockComponent,
@@ -175,6 +171,7 @@ export class ProgrammingExerciseUpdateComponent implements OnDestroy, OnInit {
     exerciseGradingComponent = viewChild(ProgrammingExerciseGradingComponent);
     exercisePlagiarismComponent = viewChild(ExerciseUpdatePlagiarismComponent);
     private readonly buildComponent = viewChild(ProgrammingExerciseBuildComponent);
+    private readonly participationComponent = viewChild(ProgrammingExerciseParticipationComponent);
     readonly buildTimeWindowComponent = computed(() => this.buildComponent()?.buildTimeWindowComponent());
 
     packageNamePattern = '';
@@ -496,6 +493,8 @@ export class ProgrammingExerciseUpdateComponent implements OnDestroy, OnInit {
                 this.programmingExercise.buildConfig.assignmentCheckoutPath = undefined;
                 this.programmingExercise.buildConfig.testCheckoutPath = undefined;
                 this.programmingExercise.buildConfig.solutionCheckoutPath = undefined;
+                // The image of the online IDE belongs to the previous language as well. The Participation section selects the first one of the new language.
+                this.programmingExercise.buildConfig.theiaImage = undefined;
             } else {
                 this.programmingExercise.buildConfig = new ProgrammingExerciseBuildConfig();
             }
@@ -1300,15 +1299,15 @@ export class ProgrammingExerciseUpdateComponent implements OnDestroy, OnInit {
             ...this.validateExerciseTitle(),
             ...this.validateExerciseChannelName(),
             ...this.validateExerciseShortName(),
-            ...this.validateTeamSize(),
-            ...this.validateExerciseIdeSelection(),
-            ...this.validateExerciseOnlineIdeSelection(),
             ...this.validateExercisePackageName(),
             ...this.validateCheckoutPaths(),
             ...this.validateExerciseAuxiliaryRepositories(),
             ...this.validateBuildTimeWindow(),
             ...this.validateTimeout(),
             ...this.validateProblemStatementLength(),
+            ...this.validateTeamSize(),
+            ...this.validateExerciseIdeSelection(),
+            ...this.validateExerciseOnlineIdeSelection(),
             ...this.validateGradingForm(),
             ...assignReasons('grading', ProgrammingExerciseInputField.TIMELINE, getTimelineInvalidReasons(this.timelineStatus())),
             ...assignReasons('grading', ProgrammingExerciseInputField.PLAGIARISM_CONTROL, getPlagiarismInvalidReasons(this.exercisePlagiarismComponent())),
@@ -1329,10 +1328,10 @@ export class ProgrammingExerciseUpdateComponent implements OnDestroy, OnInit {
         const invalidSections = new Set(this.getProblems().map((problem) => problem.section));
         const displayedSections: { section: ProgrammingFormSection; empty?: boolean }[] = [
             { section: 'general' },
-            ...(this.isParticipationSectionDisplayed() ? [{ section: 'participation' } as const] : []),
             { section: 'language' },
             ...(this.buildComponent()?.isDisplayed() ? [{ section: 'build' } as const] : []),
             { section: 'problem', empty: !this.programmingExercise.problemStatement },
+            ...(this.participationComponent()?.isDisplayed() ? [{ section: 'participation' } as const] : []),
             { section: 'grading', empty: this.timelineStatus().empty },
         ];
         const formSections = displayedSections.map(({ section, empty }) => ({ title: formSectionKey(section), valid: !invalidSections.has(section), empty }));
@@ -1341,12 +1340,6 @@ export class ProgrammingExerciseUpdateComponent implements OnDestroy, OnInit {
         }
         return this.formSections;
     }
-
-    /** The simple mode shows the section only for a setting of it that has to be corrected. */
-    protected readonly isParticipationSectionDisplayed = computed(() => {
-        const displayed = this.isEditFieldDisplayedRecord();
-        return displayed.participationMode || displayed.allowOfflineIde || (displayed.allowOnlineIde && this.onlineIdeAvailable());
-    });
 
     /** Returns the same object while nothing changed, because the template binds it. */
     protected getDisplayedBuildSettings(): DisplayedBuildSettings {

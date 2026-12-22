@@ -1,0 +1,89 @@
+<!-- The section stays in the page while it is hidden, because the image of the online IDE follows the programming language in both modes -->
+<jhi-form-section titleKey="artemisApp.exercise.form.sections.participation" [hidden]="!isDisplayed()">
+    @if (!programmingExerciseCreationConfig().isExamMode && isEditFieldDisplayedRecord().participationMode) {
+        <jhi-team-config-form-group class="form-element" [exercise]="programmingExercise()" [isImport]="programmingExerciseCreationConfig().isImportFromExistingExercise" />
+    }
+    @let isIdeSelectionValid = !!programmingExerciseCreationConfig().validIdeSelection();
+    <div class="mb-4" role="group" aria-labelledby="where-students-work">
+        <div id="where-students-work" class="mb-1" jhiTranslate="artemisApp.programmingExercise.whereStudentsWork"></div>
+        @if (isEditFieldDisplayedRecord().allowOfflineIde) {
+            <div class="flex items-center gap-2 mb-1">
+                <tumaet-ui-checkbox name="allowOfflineIde" inputId="field_allowOfflineIde" [(ngModel)]="programmingExercise().allowOfflineIde" />
+                <label
+                    class="mb-0"
+                    [class.text-state-danger]="!isIdeSelectionValid"
+                    for="field_allowOfflineIde"
+                    jhiTranslate="artemisApp.programmingExercise.allowOfflineIde.title"
+                ></label>
+                @if (isIdeSelectionValid) {
+                    <jhi-help-icon text="artemisApp.programmingExercise.allowOfflineIde.description" />
+                } @else {
+                    <fa-icon [icon]="faQuestionCircle" class="text-state-danger" [tumAetUiTooltip]="ideSelectionAlertKey() | artemisTranslate" />
+                }
+            </div>
+        }
+        @if (projectType() !== ProjectType.XCODE && isEditFieldDisplayedRecord().allowOnlineCodeEditor) {
+            <div class="flex items-center gap-2 mb-1">
+                <tumaet-ui-checkbox name="allowOnlineEditor" inputId="field_allowOnlineEditor" [(ngModel)]="programmingExercise().allowOnlineEditor" />
+                <label
+                    class="mb-0"
+                    [class.text-state-danger]="!isIdeSelectionValid"
+                    for="field_allowOnlineEditor"
+                    jhiTranslate="artemisApp.programmingExercise.allowOnlineEditor.title"
+                ></label>
+                @if (isIdeSelectionValid) {
+                    <jhi-help-icon text="artemisApp.programmingExercise.allowOnlineEditor.description" />
+                } @else {
+                    <fa-icon [icon]="faQuestionCircle" class="text-state-danger" [tumAetUiTooltip]="ideSelectionAlertKey() | artemisTranslate" />
+                }
+            </div>
+        }
+        <!-- only show this for non-exam exercises -->
+        @if (onlineIdeAvailable() && isEditFieldDisplayedRecord().allowOnlineIde) {
+            <div class="flex items-center gap-2 mb-1">
+                <tumaet-ui-checkbox name="allowOnlineIde" inputId="field_allowOnlineIde" [(ngModel)]="programmingExercise().allowOnlineIde" />
+                <label
+                    class="mb-0"
+                    [class.text-state-danger]="!isIdeSelectionValid"
+                    for="field_allowOnlineIde"
+                    jhiTranslate="artemisApp.programmingExercise.allowOnlineIde.title"
+                ></label>
+                @if (isIdeSelectionValid) {
+                    <jhi-help-icon text="artemisApp.programmingExercise.allowOnlineIde.description" />
+                } @else {
+                    <fa-icon [icon]="faQuestionCircle" class="text-state-danger" [tumAetUiTooltip]="ideSelectionAlertKey() | artemisTranslate" />
+                }
+            </div>
+        }
+    </div>
+    @if (!programmingExerciseCreationConfig().isExamMode && programmingExercise().allowOnlineIde && programmingLanguage()) {
+        <jhi-programming-exercise-theia
+            class="block"
+            [hidden]="!isEditFieldDisplayedRecord().allowOnlineIde"
+            [programmingExercise]="programmingExercise()"
+            [programmingLanguage]="programmingLanguage()"
+        />
+    }
+    @if (isEditFieldDisplayedRecord().allowBranching) {
+        <div class="mb-4 flex items-center gap-2">
+            <tumaet-ui-checkbox name="allowBranching" inputId="field_allowBranching" [(ngModel)]="programmingExercise().buildConfig!.allowBranching" />
+            <label class="mb-0" for="field_allowBranching" jhiTranslate="artemisApp.programmingExercise.allowBranching.title"></label>
+            <jhi-help-icon text="artemisApp.programmingExercise.allowBranching.description" />
+        </div>
+        @if (programmingExercise().buildConfig!.allowBranching) {
+            <div class="mb-4">
+                <label class="inline-block mb-[0.1rem]" jhiTranslate="artemisApp.programmingExercise.branchRegex.title" for="field_branchRegex"></label>
+                <jhi-help-icon text="artemisApp.programmingExercise.branchRegex.description" />
+                <input
+                    tumAetUiInput
+                    class="w-full"
+                    type="text"
+                    name="branchRegex"
+                    id="field_branchRegex"
+                    tumAetUiInputId="field_branchRegex"
+                    [(ngModel)]="programmingExercise().buildConfig!.branchRegex"
+                />
+            </div>
+        }
+    }
+</jhi-form-section>

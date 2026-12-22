@@ -110,10 +110,7 @@
                     "generalInfoStepMessage": "Input essential information that forms the foundation of your programming exercise",
                     "difficultyStepTitle": "Mode",
                     "buildPlansTitle": "Build Plans",
-                    "difficultyStepMessage": "Configure the settings related to the execution and collaboration aspects of the programming exercise",
                     "languageStepTitle": "Language",
-                    "versionControlMessage": "Decide which version control features should be available.",
-                    "versionControlDocumentationLink": "For more information, please refer to the <a target=\"_blank\" href=\"https://docs.artemis.tum.de/instructor/exercises/programming-exercise/create-an-exercise\">documentation</a> on the topic of exercise creation.",
                     "problemStepTitle": "Problem",
                     "problemStepMessage": "Create a comprehensive problem statement for the new exercise, including detailed tasks that clearly outline the required actions and expectations for students.",
                     "gradingStepTitle": "Grading",
@@ -263,29 +260,26 @@
                 "outOfBounds": "The build duration must be between {{ min }} and {{ max }} seconds.",
                 "usesDefault": "(default)"
             },
+            "whereStudentsWork": "Where students work",
             "allowOnlineEditor": {
-                "title": "Allow Online Editor",
+                "title": "Online code editor",
                 "description": "An online text editor featuring a file explorer, coding window, and code highlighting features but without the ability to compile or run code.",
-                "alert": "At least one option (Offline IDE, Online Editor, or Online IDE) must be selected.",
-                "alertNoTheia": "At least one option (Offline IDE or Online Editor) must be selected."
+                "alert": "At least one option (local IDE, online code editor, or online IDE) must be selected.",
+                "alertNoTheia": "At least one option (local IDE or online code editor) must be selected."
             },
             "onlineEditor": "Online",
             "allowOfflineIde": {
-                "title": "Allow Offline IDE",
-                "description": "Enables students to download the exercise via Git and to work on it locally using their preferred IDE.",
-                "alert": "At least one option (Offline IDE, Online Editor, or Online IDE) must be selected",
-                "alertNoTheia": "At least one option (Offline IDE or Online Editor) must be selected"
+                "title": "Local IDE",
+                "description": "Enables students to download the exercise via Git and to work on it locally using their preferred IDE."
             },
             "offlineIde": "IDE",
             "allowOnlineIde": {
-                "title": "Allow Online IDE",
-                "description": "An online coding environment based on Visual Studio Code featuring code highlighting and formatting features. Pre-configured to your exercise's language and with the ability to compile or run code online.",
-                "alert": "At least one option (Offline IDE, Online Editor, or Online IDE) must be selected.",
-                "alertNoTheia": "At least one option (Offline IDE or Online Editor) must be selected"
+                "title": "Online IDE (Theia)",
+                "description": "An online coding environment based on Visual Studio Code featuring code highlighting and formatting features. Pre-configured to your exercise's language and with the ability to compile or run code online."
             },
             "onlineIde": "Online IDE",
             "allowBranching": {
-                "title": "Allow Custom Branches",
+                "title": "Students can create their own branches",
                 "description": "Enables students to push other branches than the default branch. Warning! Custom branches are not shown in the user interface, and there is no merge support in the UI. Students have to manage these branches locally. Only enable this option when it is absolutely required."
             },
             "branchRegex": {

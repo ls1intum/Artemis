@@ -6,20 +6,18 @@ export enum ProgrammingExerciseInputField {
     CATEGORIES = 'categories',
     DIFFICULTY = 'difficulty',
 
-    // Mode section
+    // Participation section
     PARTICIPATION_MODE = 'participationMode',
     ALLOW_OFFLINE_IDE = 'allowOfflineIde',
     ALLOW_ONLINE_CODE_EDITOR = 'allowOnlineCodeEditor',
     ALLOW_ONLINE_IDE = 'allowOnlineIde',
+    ALLOW_BRANCHING = 'allowBranching',
 
     // Language section
     PROGRAMMING_LANGUAGE = 'programmingLanguage',
     PROJECT_TYPE = 'projectType',
     WITH_EXEMPLARY_DEPENDENCY = 'withExemplaryDependency',
     PACKAGE_NAME = 'packageName',
-
-    // Version Control section
-    ALLOW_BRANCHING = 'allowBranching',
 
     // Build section
     ENABLE_STATIC_CODE_ANALYSIS = 'enableStaticCodeAnalysis',
@@ -61,18 +59,17 @@ export const IS_DISPLAYED_IN_SIMPLE_MODE: Record<ProgrammingExerciseInputField, 
     shortName: false,
     categories: true,
     difficulty: true,
-    // Mode section
+    // Participation section
     participationMode: false,
     allowOfflineIde: false,
     allowOnlineCodeEditor: false,
     allowOnlineIde: false, // refers to theia
+    allowBranching: false,
     // Language section
     programmingLanguage: true,
     projectType: false,
     withExemplaryDependency: false,
     packageName: true,
-    // Version Control section
-    allowBranching: false,
     // Build section
     enableStaticCodeAnalysis: false,
     sequentialTestRuns: false,

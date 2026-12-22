@@ -162,10 +162,4 @@
             </div>
         }
     }
-
-    <!-- Theia Image Selection -->
-    @if (allowOnlineIde() && programmingExercise().programmingLanguage) {
-        <label class="inline-block mb-[0.1rem]" jhiTranslate="artemisApp.programmingExercise.theiaImage.title"></label>
-        <jhi-programming-exercise-theia [programmingExercise]="programmingExercise()" [programmingExerciseCreationConfig]="programmingExerciseCreationConfig()" />
-    }
 </jhi-form-section>

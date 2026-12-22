@@ -68,21 +68,9 @@
                 [courseId]="courseId()"
                 [(isShortNameFieldValid)]="shortNameValid"
             />
-            @if (isParticipationSectionDisplayed()) {
-                <jhi-form-section titleKey="artemisApp.exercise.form.sections.participation">
-                    <jhi-programming-exercise-mode
-                        [onlineIdeAvailable]="onlineIdeAvailable()"
-                        [programmingExercise]="programmingExercise"
-                        [programmingExerciseCreationConfig]="getProgrammingExerciseCreationConfig()"
-                        [isEditFieldDisplayedRecord]="isEditFieldDisplayedRecord()"
-                    />
-                    <jhi-programming-exercise-version-control [programmingExercise]="programmingExercise" [isEditFieldDisplayedRecord]="isEditFieldDisplayedRecord()" />
-                </jhi-form-section>
-            }
             <jhi-programming-exercise-language
                 [isImport]="importing()"
                 [(programmingExercise)]="programmingExercise"
-                [allowOnlineIde]="!isExamMode() && !!programmingExercise.allowOnlineIde"
                 [programmingExerciseCreationConfig]="getProgrammingExerciseCreationConfig()"
                 [isEditFieldDisplayedRecord]="isEditFieldDisplayedRecord()"
             />
@@ -110,6 +98,14 @@
                 [isEditFieldDisplayedRecord]="isEditFieldDisplayedRecord()"
                 (problemStatementSaved)="onCanonicalStatementSaved($event)"
                 (programmingExerciseChange)="programmingExercise = $event"
+            />
+            <jhi-programming-exercise-participation
+                [programmingExercise]="programmingExercise"
+                [programmingExerciseCreationConfig]="getProgrammingExerciseCreationConfig()"
+                [isEditFieldDisplayedRecord]="isEditFieldDisplayedRecord()"
+                [onlineIdeAvailable]="onlineIdeAvailable()"
+                [programmingLanguage]="programmingExercise.programmingLanguage"
+                [projectType]="programmingExercise.projectType"
             />
             <jhi-programming-exercise-grading
                 [scoreAccuracy]="scoreAccuracy"

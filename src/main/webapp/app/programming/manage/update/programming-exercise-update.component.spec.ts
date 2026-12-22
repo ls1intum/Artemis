@@ -34,6 +34,7 @@ import { CourseManagementService } from 'app/course/manage/services/course-manag
 import { ProgrammingLanguageFeatureService } from 'app/programming/shared/services/programming-language-feature/programming-language-feature.service';
 import { LockRepositoryPolicy, SubmissionPenaltyPolicy, SubmissionPolicyType } from 'app/exercise/shared/entities/submission/submission-policy.model';
 import { ProgrammingExerciseInformationComponent } from 'app/programming/manage/update/update-components/information/programming-exercise-information.component';
+import { ProgrammingExerciseParticipationComponent } from 'app/programming/manage/update/update-components/participation/programming-exercise-participation.component';
 import { ProgrammingExerciseGradingComponent } from 'app/programming/manage/update/update-components/grading/programming-exercise-grading.component';
 import { ExerciseCategory } from 'app/exercise/shared/entities/exercise/exercise-category.model';
 import * as Utils from 'app/exercise/course-exercises/course-utils';
@@ -71,6 +72,7 @@ import { TeamAssignmentConfig } from 'app/exercise/shared/entities/team/team-ass
 import { ProgrammingExerciseInputField } from 'app/programming/manage/update/programming-exercise-update.helper';
 import { ExerciseGroupTimelineLockComponent } from 'app/course/manage/exercises/group-timeline-lock/exercise-group-timeline-lock.component';
 import { FormSectionNavigationComponent } from 'app/shared-ui/form/form-section-navigation/form-section-navigation.component';
+import { TheiaService } from 'app/programming/shared/services/theia.service';
 import { CalendarService } from 'app/calendar/shared/service/calendar.service';
 import { LocalStorageService } from 'app/foundation/service/local-storage.service';
 import { MockWebsocketService } from 'test/helpers/mocks/service/mock-websocket.service';
@@ -334,7 +336,7 @@ describe('ProgrammingExerciseUpdateComponent', () => {
             const navigation = fixture.debugElement.query(By.directive(FormSectionNavigationComponent)).componentInstance as FormSectionNavigationComponent;
             const titles = navigation.sections().map((section) => section.title);
             expect(titles).toEqual(
-                (simple ? ['general', 'language', 'problem', 'grading'] : ['general', 'participation', 'language', 'build', 'problem', 'grading']).map(formSectionKey),
+                (simple ? ['general', 'language', 'problem', 'grading'] : ['general', 'language', 'build', 'problem', 'participation', 'grading']).map(formSectionKey),
             );
             const panels = fixture.debugElement
                 .queryAll(By.directive(FormSectionComponent))
@@ -3071,6 +3073,60 @@ describe('ProgrammingExerciseUpdateComponent', () => {
             expect(comp.programmingExercise.buildConfig!.assignmentCheckoutPath).toBeUndefined();
         });
 
+        const openWithTheia = async (images: () => Record<string, string>) => {
+            vi.spyOn(profileService, 'isModuleFeatureActive').mockImplementation((feature) => feature === MODULE_FEATURE_THEIA);
+            vi.spyOn(TestBed.inject(TheiaService), 'getTheiaImages').mockImplementation(() => of(images()));
+            await setUp('new', validExercise());
+            fixture.nativeElement.querySelector('#field_allowOnlineIde').click();
+            await update();
+        };
+        const changeLanguage = async (language: ProgrammingLanguage) => {
+            comp.getProgrammingExerciseCreationConfig().onProgrammingLanguageChange(language);
+            await update();
+        };
+
+        it('loads the image of the new language while the section is hidden', async () => {
+            let images: Record<string, string> = { 'Java 17': 'java-17' };
+            await openWithTheia(() => images);
+            expect(comp.programmingExercise.buildConfig!.theiaImage).toBe('java-17');
+            comp.selectMode(true);
+            await update();
+            expect(section('participation')!.hidden).toBe(true);
+            images = { 'Python 3': 'python-3' };
+            await changeLanguage(ProgrammingLanguage.PYTHON);
+            expect(comp.programmingExercise.buildConfig!.theiaImage).toBe('python-3');
+        });
+
+        it('does not keep the image of the previous language while the online IDE is switched off', async () => {
+            await openWithTheia(() => ({ 'Java 17': 'java-17' }));
+            fixture.nativeElement.querySelector('#field_allowOnlineIde').click();
+            await changeLanguage(ProgrammingLanguage.PYTHON);
+            expect(comp.programmingExercise.buildConfig!.theiaImage).toBeUndefined();
+        });
+
+        it('follows an image that arrives after the online IDE was allowed', async () => {
+            const images = new Subject<Record<string, string>>();
+            vi.spyOn(profileService, 'isModuleFeatureActive').mockImplementation((feature) => feature === MODULE_FEATURE_THEIA);
+            vi.spyOn(TestBed.inject(TheiaService), 'getTheiaImages').mockReturnValue(images);
+            await setUp('new', validExercise());
+            const footer = fixture.debugElement.query(By.directive(FormFooterComponent)).componentInstance as FormFooterComponent;
+            fixture.nativeElement.querySelector('#field_allowOnlineIde').click();
+            await fixture.whenStable();
+            expect(footer.invalidReasons()).toEqual([reasonWithField('artemisApp.programmingExercise.theiaImage.alert')]);
+            images.next({ 'Java 17': 'java-17' });
+            images.complete();
+            await fixture.whenStable();
+            expect(footer.invalidReasons()).toEqual([]);
+        });
+
+        it('shows the section in the simple mode when no way to work is allowed', async () => {
+            const exercise = Object.assign(validExercise(), { id: 42, allowOfflineIde: false, allowOnlineEditor: false, allowOnlineIde: false });
+            await setUp('edit', exercise, true);
+            expect(comp.isSimpleMode()).toBe(true);
+            expect(comp.getFormSections().map(({ title }) => title)).toContain(formSectionKey('participation'));
+            expect(section('participation')!.hidden).toBe(false);
+        });
+
         it('keeps the short name in the General section and the repositories in the Build section', async () => {
             await setUp('new', validExercise());
             expect(section('general')!.querySelector('#field_shortName')).not.toBeNull();
@@ -3140,10 +3196,6 @@ describe('ProgrammingExerciseUpdateComponent', () => {
                 ['general', ProgrammingExerciseInputField.TITLE, 'artemisApp.lecture.title', 'field_title'],
                 ['general', ProgrammingExerciseInputField.CHANNEL_NAME, 'artemisApp.lecture.channelName', 'field_channel_name'],
                 ['general', ProgrammingExerciseInputField.SHORT_NAME, 'artemisApp.exercise.shortName', 'field_shortName'],
-                ['participation', ProgrammingExerciseInputField.PARTICIPATION_MODE, 'artemisApp.exercise.teamAssignmentConfig.teamSize', 'field_minTeamSize'],
-                ['participation', ProgrammingExerciseInputField.PARTICIPATION_MODE, 'artemisApp.exercise.teamAssignmentConfig.teamSize', 'field_maxTeamSize'],
-                ['participation', ProgrammingExerciseInputField.ALLOW_OFFLINE_IDE, 'artemisApp.programmingExercise.allowOfflineIde.title', 'field_allowOfflineIde'],
-                ['participation', ProgrammingExerciseInputField.ALLOW_ONLINE_IDE, 'artemisApp.programmingExercise.theiaImage.title', 'field_theiaImage'],
                 ['language', ProgrammingExerciseInputField.PACKAGE_NAME, 'artemisApp.programmingExercise.packageName', 'field_packageName'],
                 [
                     'build',
@@ -3160,6 +3212,10 @@ describe('ProgrammingExerciseUpdateComponent', () => {
                 ['build', ProgrammingExerciseInputField.BUILD_TIME_WINDOW, 'artemisApp.programmingExercise.buildTimeWindow.end', 'build-time-window-end'],
                 ['build', ProgrammingExerciseInputField.TIMEOUT, 'artemisApp.programmingExercise.timeout.title', 'field_timeout'],
                 ['problem', ProgrammingExerciseInputField.PROBLEM_STATEMENT, 'artemisApp.programmingExercise.problemStatement.title', 'field_problemStatement'],
+                ['participation', ProgrammingExerciseInputField.PARTICIPATION_MODE, 'artemisApp.exercise.teamAssignmentConfig.teamSize', 'field_minTeamSize'],
+                ['participation', ProgrammingExerciseInputField.PARTICIPATION_MODE, 'artemisApp.exercise.teamAssignmentConfig.teamSize', 'field_maxTeamSize'],
+                ['participation', ProgrammingExerciseInputField.ALLOW_OFFLINE_IDE, 'artemisApp.programmingExercise.allowOfflineIde.title', 'field_allowOfflineIde'],
+                ['participation', ProgrammingExerciseInputField.ALLOW_ONLINE_IDE, 'artemisApp.programmingExercise.theiaImage.title', 'field_theiaImage'],
                 ['grading', ProgrammingExerciseInputField.POINTS, 'artemisApp.exercise.points', 'field_points'],
                 ['grading', ProgrammingExerciseInputField.BONUS_POINTS, 'artemisApp.exercise.bonusPoints', 'field_bonusPoints'],
                 [
@@ -3206,6 +3262,8 @@ describe('ProgrammingExerciseUpdateComponent', () => {
             fixture.debugElement.query(By.directive(ProgrammingExerciseGradingComponent)).injector.get(ChangeDetectorRef).markForCheck();
             await update();
             makeEverySettingInvalid();
+            // Only a click in the section itself changes the online IDE in place.
+            fixture.debugElement.query(By.directive(ProgrammingExerciseParticipationComponent)).injector.get(ChangeDetectorRef).markForCheck();
             document.body.appendChild(fixture.nativeElement);
             await update();
             // jsdom does not scroll
@@ -3278,7 +3336,7 @@ describe('ProgrammingExerciseUpdateComponent', () => {
             comp.programmingExercise.allowOfflineIde = false;
             comp.selectMode(true);
             await update();
-            expect(comp.getFormSections().map((section) => section.title)).toEqual(['general', 'participation', 'language', 'problem', 'grading'].map(formSectionKey));
+            expect(comp.getFormSections().map((section) => section.title)).toEqual(['general', 'language', 'problem', 'participation', 'grading'].map(formSectionKey));
             expect(fixture.nativeElement.querySelector('#field_allowOfflineIde')).not.toBeNull();
             expect(fixture.nativeElement.querySelector('#field_allowBranching')).toBeNull();
             expect(fixture.nativeElement.querySelectorAll('jhi-programming-exercise-difficulty')).toHaveLength(1);
