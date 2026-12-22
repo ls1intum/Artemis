@@ -145,47 +145,50 @@ describe('ExerciseTimeline', () => {
         fixture.detectChanges();
 
         expect(pickers().map((debugElement) => (debugElement.componentInstance as TumAetUiDatePickerComponent).inputId())).toEqual(['datepicker-0', 'datepicker-1']);
-        const labels = Array.from(fixture.nativeElement.querySelectorAll('label.label')) as HTMLLabelElement[];
+        const labels = Array.from(fixture.nativeElement.querySelectorAll('label.timeline-label')) as HTMLLabelElement[];
         expect(labels.map((label) => label.htmlFor)).toEqual(['datepicker-0', 'datepicker-1']);
         expect(inputOf(0)).not.toBeNull();
         expect(inputOf(1).getAttribute('aria-required')).toBe('true');
         expect(inputOf(0).getAttribute('aria-required')).toBeNull();
     });
 
-    describe('as a grid', () => {
+    describe('the line of dates', () => {
         const dates = (count: number, collapsed: number[] = []): TimelineItem[] =>
             Array.from({ length: count }, (_, index) => ({ kind: 'optional', labelStringKey: `date${index}`, date: signal(undefined), collapsed: collapsed.includes(index) }));
-        const grid = () => fixture.nativeElement.querySelector('.form-fields') as HTMLElement | null;
-
-        it('is a vertical line of dates unless a form asks for the grid', () => {
-            fixture.componentRef.setInput('timelineItems', dates(2));
-            fixture.detectChanges();
-            expect(grid()).toBeNull();
-            expect(fixture.nativeElement.querySelectorAll('.timeline-graphic')).toHaveLength(2);
-
-            fixture.componentRef.setInput('layout', 'grid');
-            fixture.detectChanges();
-            expect(grid()).not.toBeNull();
-            expect(fixture.nativeElement.querySelector('.timeline-graphic')).toBeNull();
-            expect(pickers().map((debugElement) => (debugElement.componentInstance as TumAetUiDatePickerComponent).inputId())).toEqual(['datepicker-0', 'datepicker-1']);
-            expect(Array.from<HTMLLabelElement>(grid()!.querySelectorAll('label')).map((label) => label.htmlFor)).toEqual(['datepicker-0', 'datepicker-1']);
-        });
+        /** For every visible date whether the line goes on above and below its circle. */
+        const lines = () =>
+            Array.from<HTMLElement>(fixture.nativeElement.querySelectorAll('.timeline-item-row:not([hidden])')).map((row) =>
+                Array.from(row.querySelectorAll('.timeline-graphic-line')).map((line) => !line.classList.contains('outside')),
+            );
 
         it.each([
-            { count: 5, collapsed: [], columns: 'form-fields-4' },
-            { count: 3, collapsed: [], columns: 'form-fields-3' },
-            { count: 5, collapsed: [1, 3, 4], columns: undefined },
-        ])('has up to four dates per row and two in the simple mode %o', ({ count, collapsed, columns }) => {
-            fixture.componentRef.setInput('layout', 'grid');
+            { count: 1, collapsed: [], expected: [[false, false]] },
+            {
+                count: 3,
+                collapsed: [],
+                expected: [
+                    [false, true],
+                    [true, true],
+                    [true, false],
+                ],
+            },
+            {
+                count: 5,
+                collapsed: [0, 3, 4],
+                expected: [
+                    [false, true],
+                    [true, false],
+                ],
+            },
+        ])('goes from the first to the last visible date %o', ({ count, collapsed, expected }) => {
             fixture.componentRef.setInput('timelineItems', dates(count, collapsed));
             fixture.detectChanges();
-            expect(Array.from(grid()!.classList).find((name) => /^form-fields-\d$/.test(name))).toBe(columns);
+            expect(lines()).toEqual(expected);
         });
 
         it('explains an error and shows the collapsed dates it is about', () => {
             const items = dates(3, [1]);
             items[1].date.set(dayjs('2026-03-10'));
-            fixture.componentRef.setInput('layout', 'grid');
             fixture.componentRef.setInput('timelineItems', items);
             fixture.detectChanges();
             expect(inputOf(1).closest('[hidden]')).not.toBeNull();
@@ -193,6 +196,7 @@ describe('ExerciseTimeline', () => {
             items[2].date.set(dayjs('2026-03-08'));
             fixture.detectChanges();
             expect(inputOf(1).closest('[hidden]')).toBeNull();
+            expect(lines()).toHaveLength(3);
             expect(picker(2).invalid()).toBe(true);
             expect(fixture.nativeElement.querySelector('#datepicker-2-info').getAttribute('aria-label')).toBe('artemisApp.exercise.timelineDateStrictOrderTooltip');
         });

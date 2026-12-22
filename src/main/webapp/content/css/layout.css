@@ -275,7 +275,7 @@ jhi-form-fold + jhi-form-fold {
 
 /*
  * Related fields of a form side by side. Every child is a field, or takes `display: contents` or `col-span-full`. A row has two fields, with
- * `form-fields-3` or `form-fields-4` up to that many where the page has the room. The fields of the General section are three to a row when
+ * `form-fields-3` up to three where the page has the room. The fields of the General section are three to a row when
  * the name of a channel is one of them. The queries are on the page, as for the section navigation, and a narrow page has one field per row.
  */
 .form-fields {
@@ -285,11 +285,6 @@ jhi-form-fold + jhi-form-fold {
     align-items: start;
 }
 
-/* The date picker has a minimum width of its own, which is more than a column of four. */
-.form-fields tumaet-ui-date-picker {
-    min-width: 0;
-}
-
 @container form-page (min-width: 40rem) {
     .form-fields {
         grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -297,14 +292,8 @@ jhi-form-fold + jhi-form-fold {
 }
 
 @container form-page (min-width: 66rem) {
-    .form-fields:where(.form-fields-3, .form-fields-4, :has(.channel-name-field:not([hidden]))) {
+    .form-fields:where(.form-fields-3, :has(.channel-name-field:not([hidden]))) {
         grid-template-columns: repeat(3, minmax(0, 1fr));
-    }
-}
-
-@container form-page (min-width: 76rem) {
-    .form-fields-4 {
-        grid-template-columns: repeat(4, minmax(0, 1fr));
     }
 }
 

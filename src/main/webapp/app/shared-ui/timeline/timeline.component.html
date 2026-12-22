@@ -1,62 +1,54 @@
-@let isVertical = layout() === 'vertical';
-<div [class]="isVertical ? 'frame' : gridClass()">
-    @for (internalItem of internalTimelineItems(); track $index; let index = $index) {
+<div class="timeline">
+    @for (internalItem of internalTimelineItems(); track $index) {
         <div class="timeline-item-row" [hidden]="internalItem.collapsed && !showAllDates()">
             @let isInvalid = internalItem.isInvalid;
-            @if (isVertical) {
-                <div class="timeline-graphic">
-                    <div class="timeline-graphic-line"></div>
-                    <div
-                        class="timeline-graphic-circle"
-                        [class.required]="internalItem.kind === 'required'"
-                        [class.optional]="internalItem.kind === 'optional'"
-                        [class.valid]="!isInvalid"
-                        [class.invalid]="isInvalid"
-                    >
-                        @if (internalItem.date() !== undefined) {
-                            <div class="timeline-graphic-circle-dot" [class.invalid]="isInvalid"></div>
-                        }
-                    </div>
-                    <div class="timeline-graphic-line"></div>
-                </div>
-            }
-            <div class="label-and-input">
-                @if (isVertical && index > 0) {
-                    <div class="spacer"></div>
-                }
-                <label class="label" [for]="internalItem.inputId" [jhiTranslate]="internalItem.labelStringKey"></label>
-                <div class="datepicker-and-info">
-                    <div class="timeline-datepicker" [class.warning]="internalItem.hasWarning && !isInvalid">
-                        <tumaet-ui-date-picker
-                            [inputId]="internalItem.inputId"
-                            [hideLabelName]="true"
-                            [shouldDisplayTimeZoneWarning]="false"
-                            [hideValidationMessage]="true"
-                            [ariaRequired]="internalItem.kind === 'required'"
-                            [ariaDescribedBy]="isInvalid || internalItem.hasWarning ? internalItem.inputId + '-info' : undefined"
-                            [(value)]="internalItem.date"
-                            [invalid]="isInvalid"
-                            [disabled]="internalItem.isDisabled"
-                            (inputValidityChange)="setInputValidity(internalItem, $event)"
-                            (touch)="markTouched(internalItem)"
-                        />
-                    </div>
-                    @if (isInvalid || internalItem.hasWarning) {
-                        @let tooltip = internalItem.tooltip ?? '';
-                        <span
-                            class="timeline-datepicker-info-icon"
-                            [class.warning]="internalItem.hasWarning && !isInvalid"
-                            [id]="internalItem.inputId + '-info'"
-                            tabindex="0"
-                            role="img"
-                            [attr.aria-label]="tooltip"
-                            [tumAetUiTooltip]="tooltip"
-                            tumAetUiTooltipPlacement="right"
-                        >
-                            <fa-icon [icon]="faCircleInfo" />
-                        </span>
+            <div class="timeline-graphic">
+                <div class="timeline-graphic-line" [class.outside]="internalItem === visibleItems().at(0)"></div>
+                <div
+                    class="timeline-graphic-circle"
+                    [class.required]="internalItem.kind === 'required'"
+                    [class.optional]="internalItem.kind === 'optional'"
+                    [class.valid]="!isInvalid"
+                    [class.invalid]="isInvalid"
+                >
+                    @if (internalItem.date() !== undefined) {
+                        <div class="timeline-graphic-circle-dot" [class.invalid]="isInvalid"></div>
                     }
                 </div>
+                <div class="timeline-graphic-line" [class.outside]="internalItem === visibleItems().at(-1)"></div>
+            </div>
+            <label class="timeline-label" [for]="internalItem.inputId" [jhiTranslate]="internalItem.labelStringKey"></label>
+            <div class="datepicker-and-info">
+                <div class="timeline-datepicker" [class.warning]="internalItem.hasWarning && !isInvalid">
+                    <tumaet-ui-date-picker
+                        [inputId]="internalItem.inputId"
+                        [hideLabelName]="true"
+                        [shouldDisplayTimeZoneWarning]="false"
+                        [hideValidationMessage]="true"
+                        [ariaRequired]="internalItem.kind === 'required'"
+                        [ariaDescribedBy]="isInvalid || internalItem.hasWarning ? internalItem.inputId + '-info' : undefined"
+                        [(value)]="internalItem.date"
+                        [invalid]="isInvalid"
+                        [disabled]="internalItem.isDisabled"
+                        (inputValidityChange)="setInputValidity(internalItem, $event)"
+                        (touch)="markTouched(internalItem)"
+                    />
+                </div>
+                @if (isInvalid || internalItem.hasWarning) {
+                    @let tooltip = internalItem.tooltip ?? '';
+                    <span
+                        class="timeline-datepicker-info-icon"
+                        [class.warning]="internalItem.hasWarning && !isInvalid"
+                        [id]="internalItem.inputId + '-info'"
+                        tabindex="0"
+                        role="img"
+                        [attr.aria-label]="tooltip"
+                        [tumAetUiTooltip]="tooltip"
+                        tumAetUiTooltipPlacement="right"
+                    >
+                        <fa-icon [icon]="faCircleInfo" />
+                    </span>
+                }
             </div>
         </div>
     }

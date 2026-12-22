@@ -35,8 +35,6 @@ export class ProgrammingExerciseTimelineComponent implements OnInit {
     isImport = this.getIsImportSignal();
 
     isExamMode = input.required<boolean>();
-    /** The form shows its dates side by side; the dialog for several exercises keeps the vertical line. */
-    layout = input<'vertical' | 'grid'>('vertical');
     exampleSolutionPublicationDateSet = input(true);
     isInputDisplayedAccordingToCurrentOfSimpleOrAdvancedModeRecord = input<Record<ProgrammingExerciseInputField, boolean>>();
     skipAutomaticAfterDueDatePreview = input(false);

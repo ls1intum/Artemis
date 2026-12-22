@@ -589,16 +589,6 @@ describe('ProgrammingExerciseUpdateTimelineComponent', () => {
         expect(component.assessmentDueDate()).toBeUndefined();
     });
 
-    it('is vertical, as in the dialog, unless the form asks for the grid', () => {
-        createTestComponent();
-        const timeline = fixture.debugElement.query(By.directive(TimelineComponent)).componentInstance as TimelineComponent;
-        expect(timeline.layout()).toBe('vertical');
-
-        fixture.componentRef.setInput('layout', 'grid');
-        fixture.detectChanges();
-        expect(timeline.layout()).toBe('grid');
-    });
-
     it('should emit timeline status changes', () => {
         createTestComponent();
         const timelineStatusSpy = vi.fn();
