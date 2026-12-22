@@ -31,6 +31,13 @@ vi.mock('monaco-editor', () => ({
 }));
 
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { TitleBarTestComponent } from 'test/helpers/title-bar-test.component';
+import { DifficultyLevel } from 'app/exercise/shared/entities/exercise/exercise.model';
+import { CourseTitleBarTitleDirective } from 'app/course/shared/directives/course-title-bar-title.directive';
+import { CourseTitleBarActionsDirective } from 'app/course/shared/directives/course-title-bar-actions.directive';
+import { EditorModeSwitchComponent } from 'app/shared-ui/form/editor-mode-switch/editor-mode-switch.component';
+import { FormSectionComponent } from 'app/shared-ui/form/form-section/form-section.component';
+import { FormSectionNavigationComponent } from 'app/shared-ui/form/form-section-navigation/form-section-navigation.component';
 import { By } from '@angular/platform-browser';
 import { HttpErrorResponse, HttpResponse, provideHttpClient } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
@@ -43,7 +50,6 @@ import dayjs from 'dayjs/esm';
 import { Component, forwardRef, input, output, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { AccountService } from 'app/core/auth/account.service';
-import { ExerciseAdvancedSettingsSummaryComponent } from 'app/exercise/course-exercise-editor/exercise-advanced-settings-summary.component';
 import { TumAetUiMessageComponent } from '@tumaet/ui-angular/message';
 import { PointsInputComponent } from 'app/shared-ui/tum-aet-ui-integration/points-input/points-input.component';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
@@ -72,10 +78,8 @@ import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pip
 import { ExerciseGroupTimelineLockStubComponent } from 'test/helpers/stubs/exercise/exercise-group-timeline-lock-stub.component';
 import { IncludedInOverallScorePickerComponent } from 'app/exercise/included-in-overall-score-picker/included-in-overall-score-picker.component';
 import { PresentationScoreComponent } from 'app/exercise/presentation-score/presentation-score.component';
-import { GradingCriterion } from 'app/exercise/structured-grading-criterion/grading-criterion.model';
 import { GradingInstructionsDetailsComponent } from 'app/exercise/structured-grading-criterion/grading-instructions-details/grading-instructions-details.component';
 import { DocumentationButtonComponent } from 'app/shared-ui/components/buttons/documentation-button/documentation-button.component';
-import { FormStatusBarComponent } from 'app/shared-ui/form/form-status-bar/form-status-bar.component';
 import { FormFooterComponent } from 'app/shared-ui/form/form-footer/form-footer.component';
 import { CategorySelectorComponent } from 'app/exercise/category-selector/category-selector.component';
 import { DifficultyPickerComponent } from 'app/exercise/difficulty-picker/difficulty-picker.component';
@@ -141,12 +145,13 @@ class StubExerciseTitleChannelNameComponent {
     providers: [{ provide: ExerciseUpdatePlagiarismComponent, useExisting: forwardRef(() => StubExerciseUpdatePlagiarismComponent) }],
 })
 class StubExerciseUpdatePlagiarismComponent {
-    exercise = input<TextExercise | undefined>();
+    // Required, and read by the label, as in the real component: a computed() that asks for the label before the input is bound fails.
+    exercise = input.required<TextExercise>();
     exerciseChange = output<TextExercise>();
     isFormValid = signal(true);
     invalidControlNames = signal<string[]>([]);
     revealInvalidFields = input(false);
-    getMinimumSizeLabel = () => 'artemisApp.plagiarism.minimumSize';
+    getMinimumSizeLabel = () => (this.exercise() ? 'artemisApp.plagiarism.minimumSize' : '');
 }
 
 // Stub for TeamConfigFormGroupComponent
@@ -276,8 +281,12 @@ describe('TextExercise Management Update Component', () => {
                 set: {
                     imports: [
                         FormsModule,
+                        CourseTitleBarTitleDirective,
+                        CourseTitleBarActionsDirective,
+                        EditorModeSwitchComponent,
+                        FormSectionComponent,
+                        FormSectionNavigationComponent,
                         CourseExerciseGeneralSettingsComponent,
-                        ExerciseAdvancedSettingsSummaryComponent,
                         PointsInputComponent,
                         TumAetUiMessageComponent,
                         MockDirective(TranslateDirective),
@@ -288,7 +297,6 @@ describe('TextExercise Management Update Component', () => {
                         MockComponent(PresentationScoreComponent),
                         MockComponent(GradingInstructionsDetailsComponent),
                         MockComponent(DocumentationButtonComponent),
-                        MockComponent(FormStatusBarComponent),
                         MockComponent(FormFooterComponent),
                         MockComponent(CompetencySelectionComponent),
                         MockMarkdownEditorMonacoComponent,
@@ -303,6 +311,7 @@ describe('TextExercise Management Update Component', () => {
             .overrideComponent(CourseExerciseGeneralSettingsComponent, {
                 set: {
                     imports: [
+                        FormSectionComponent,
                         MockDirective(TranslateDirective),
                         MockComponent(HelpIconComponent),
                         MockComponent(CategorySelectorComponent),
@@ -322,6 +331,89 @@ describe('TextExercise Management Update Component', () => {
         if (fixture) {
             fixture.destroy();
         }
+    });
+
+    describe('form layout', () => {
+        let titleBar: ComponentFixture<TitleBarTestComponent>;
+        const inTitleBar = (selector: string) => titleBar.nativeElement.querySelector(selector) as HTMLElement | null;
+        const headingIds = () =>
+            Array.from(fixture.nativeElement.querySelectorAll('jhi-form-section:not([hidden]) h3') as NodeListOf<HTMLElement>).map((heading) => heading.id.split('.').at(-1));
+
+        // The shell is rendered before the page in it, so the title bar must also cope with a page that is not initialized yet.
+        const renderForm = async (path: string, exercise: TextExercise) => {
+            routeData$.next({ textExercise: exercise });
+            routeUrl$.next([{ path } as UrlSegment]);
+            fixture = TestBed.createComponent(TextExerciseUpdateComponent);
+            component = fixture.componentInstance;
+            titleBar = TestBed.createComponent(TitleBarTestComponent);
+            titleBar.detectChanges();
+            fixture.detectChanges();
+            await update();
+        };
+        const update = async () => {
+            await fixture.whenStable();
+            await titleBar.whenStable();
+        };
+
+        it('keeps advanced settings out of the simple mode', async () => {
+            const exercise = createExercise(createCourse());
+            exercise.difficulty = DifficultyLevel.HARD;
+            exercise.startDate = dayjs();
+            await renderForm('new', exercise);
+            expect(fixture.nativeElement.querySelector('jhi-exercise-advanced-settings-summary')).toBeNull();
+            expect(fixture.nativeElement.querySelectorAll('[data-testid="form-section-link"]').length).toBeGreaterThan(0);
+            expect(inTitleBar('[data-testid="editor-mode-switch"]')).not.toBeNull();
+        });
+
+        it('puts the title and the mode switch into the title bar, and every section into a panel', async () => {
+            await renderForm('new', createExercise(createCourse()));
+            expect(inTitleBar('h4#jhi-text-exercise-heading-create')).not.toBeNull();
+            expect(fixture.nativeElement.querySelector('jhi-form-status-bar')).toBeNull();
+            expect(fixture.nativeElement.querySelectorAll('hr, h2')).toHaveLength(0);
+            expect(headingIds()).toEqual(['general', 'problem', 'grading']);
+
+            const [, advanced] = Array.from(titleBar.nativeElement.querySelectorAll('[data-testid="editor-mode-switch"] button')) as HTMLButtonElement[];
+            advanced.click();
+            await update();
+            expect(component.editorMode.simple()).toBe(false);
+            expect(headingIds()).toEqual(['general', 'mode', 'problem', 'solution', 'grading']);
+        });
+
+        it.each([
+            ['edit', '[data-testid="jhi-text-exercise-heading-edit"]'],
+            ['import', '#jhi-text-exercise-heading-import'],
+        ])('shows the title and the mode switch for %s', async (path, heading) => {
+            await renderForm(path, createExistingExercise());
+            expect(inTitleBar(heading)).not.toBeNull();
+            expect(titleBar.nativeElement.querySelectorAll('h4')).toHaveLength(1);
+            expect(inTitleBar('[data-testid="editor-mode-switch"]')).not.toBeNull();
+        });
+
+        it('offers no mode switch in an exam', async () => {
+            await renderForm('exercise-groups', createExercise(undefined, new ExerciseGroup()));
+            expect(inTitleBar('h4')).not.toBeNull();
+            expect(inTitleBar('[data-testid="editor-mode-switch"]')).toBeNull();
+        });
+
+        // These hosts only hold dialogs, which open in an overlay. With a box they would be items of the grid and add a gap above the first section.
+        it('gives the hosts of the dialogs no box, and hands the sections to the footer', async () => {
+            await renderForm('new', createExercise(createCourse()));
+            for (const host of fixture.nativeElement.querySelectorAll('jhi-exercise-group-timeline-lock') as NodeListOf<HTMLElement>) {
+                expect(host.classList).toContain('hidden');
+            }
+            const footer = fixture.debugElement.query(By.directive(FormFooterComponent)).componentInstance as FormFooterComponent;
+            expect(footer.sections()).toEqual(component.formSectionStatus());
+        });
+
+        it('puts the plagiarism settings into a panel of their own after the grading section', async () => {
+            await renderForm('new', createExercise(createCourse()));
+            component.editorMode.select(false);
+            await update();
+            const panel = (fixture.nativeElement.querySelector('jhi-exercise-update-plagiarism') as HTMLElement).closest('.form-page-panel') as HTMLElement;
+            expect(panel.closest('jhi-form-section')).toBeNull();
+            expect(panel.previousElementSibling?.querySelector('h3')?.id).toBe('artemisApp.exercise.sections.grading');
+            expect(panel.hidden).toBe(false);
+        });
     });
 
     describe('course editor modes', () => {
@@ -360,13 +452,13 @@ describe('TextExercise Management Update Component', () => {
             await fixture.whenStable();
             const prepare = vi.spyOn(component.gradingInstructionsDetails()!, 'prepareForSave').mockReturnValue(false);
             const create = vi.spyOn(textExerciseService, 'create');
-            component.editorMode.switchEditMode();
+            component.editorMode.select(!component.editorMode.simple());
             expect(component.editorMode.simple()).toBe(false);
             await component.save();
             expect(create).not.toHaveBeenCalled();
 
             prepare.mockReturnValue(true);
-            component.editorMode.switchEditMode();
+            component.editorMode.select(!component.editorMode.simple());
             expect(component.editorMode.simple()).toBe(true);
             prepare.mockReturnValue(false);
             await component.save();
@@ -396,25 +488,25 @@ describe('TextExercise Management Update Component', () => {
             for (const selector of selectors) {
                 expect(element.querySelector(selector)).toBeNull();
             }
-            component.editorMode.switchEditMode();
+            component.editorMode.select(!component.editorMode.simple());
             await fixture.whenStable();
             const advancedControls = selectors.map((selector) => element.querySelector<HTMLElement>(selector)!);
             expect(advancedControls.every(Boolean)).toBe(true);
             const solutionEditor = editors()[1];
             expect(solutionEditor).toBeDefined();
-            component.editorMode.switchEditMode();
+            component.editorMode.select(!component.editorMode.simple());
             await fixture.whenStable();
             for (const [index, selector] of selectors.entries()) {
                 expect(element.querySelector(selector)).toBe(advancedControls[index]);
                 expect(advancedControls[index].closest('[hidden]')).not.toBeNull();
             }
-            component.editorMode.switchEditMode();
+            component.editorMode.select(!component.editorMode.simple());
             await fixture.whenStable();
             expect(editors()).toEqual([problemEditor, solutionEditor]);
             expect(selectors.map((selector) => element.querySelector(selector))).toEqual(advancedControls);
         });
 
-        it('keeps unsaved rubric and markdown changes across switches and summarizes configured advanced settings', async () => {
+        it('keeps unsaved rubric and markdown changes across switches between the modes', async () => {
             const exercise = createExistingExercise();
             exercise.categories = [new ExerciseCategory('Theory', undefined)];
             exercise.bonusPoints = 2;
@@ -425,31 +517,24 @@ describe('TextExercise Management Update Component', () => {
             fixture.detectChanges();
             await fixture.whenStable();
             const element: HTMLElement = fixture.nativeElement;
-            const footer = fixture.debugElement.query(By.directive(FormFooterComponent)).componentInstance as FormFooterComponent;
             const sections = () => component.formSectionStatus().map((section) => section.title.split('.').at(-1));
 
             expect(sections()).toEqual(['general', 'problem', 'grading']);
-            expect(component.editorMode.activeSettings()).toEqual([
-                'artemisApp.exercise.categories',
-                'artemisApp.exercise.bonusPoints',
-                'artemisApp.exercise.assessmentInstructions',
-            ]);
             expect(element.querySelector('jhi-grading-instructions-details')).toBeNull();
 
-            footer.switchEditMode()!();
+            component.editorMode.select(!component.editorMode.simple());
             await fixture.whenStable();
             expect(sections()).toEqual(['general', 'mode', 'problem', 'solution', 'grading']);
             const rubric = element.querySelector('jhi-grading-instructions-details')!;
             const editors = fixture.debugElement.queryAll(By.directive(MockMarkdownEditorMonacoComponent));
             const solution = editors[1].componentInstance as MockMarkdownEditorMonacoComponent;
             solution.flushPendingTextChange.mockImplementationOnce(() => solution.markdownChange.emit('New solution'));
-            footer.switchEditMode()!();
+            component.editorMode.select(!component.editorMode.simple());
             await fixture.whenStable();
             expect(rubric.closest('[hidden]')).not.toBeNull();
-            expect(component.editorMode.activeSettings()).toContain('artemisApp.exercise.exampleSolution');
             expect(exercise.exampleSolution).toBe('New solution');
             expect(exercise.gradingInstructions).toBe('Award one point for the proof.');
-            footer.switchEditMode()!();
+            component.editorMode.select(!component.editorMode.simple());
             await fixture.whenStable();
             expect(element.querySelector('jhi-grading-instructions-details')).toBe(rubric);
         });
@@ -472,23 +557,6 @@ describe('TextExercise Management Update Component', () => {
             expect(component.invalidReasons().map((reason) => reason.translateKey)).toContain('artemisApp.exercise.form.continuousPlagiarismControl.similarityThreshold.pattern');
             expect(fixture.debugElement.queryAll(By.directive(MockMarkdownEditorMonacoComponent))).toHaveLength(1);
             expect(fixture.debugElement.query(By.directive(PresentationScoreComponent))).toBeNull();
-        });
-
-        it('refreshes the summary when a rubric finishes generating after switching back to Simple', async () => {
-            const exercise = createExistingExercise();
-            routeData$.next({ textExercise: exercise });
-            fixture = TestBed.createComponent(TextExerciseUpdateComponent);
-            component = fixture.componentInstance;
-            component.editorMode.select(false);
-            fixture.detectChanges();
-            await fixture.whenStable();
-            const rubric = fixture.debugElement.query(By.directive(GradingInstructionsDetailsComponent));
-            component.editorMode.select(true);
-            fixture.detectChanges();
-            expect(component.editorMode.activeSettings()).not.toContain('artemisApp.exercise.assessmentInstructions');
-            exercise.gradingCriteria = [new GradingCriterion()];
-            rubric.triggerEventHandler('criteriaGenerated');
-            expect(component.editorMode.activeSettings()).toContain('artemisApp.exercise.assessmentInstructions');
         });
 
         it('exposes blocking hidden values and keeps the field open while correcting it', async () => {
@@ -519,7 +587,7 @@ describe('TextExercise Management Update Component', () => {
             component = fixture.componentInstance;
             fixture.detectChanges();
             await fixture.whenStable();
-            expect(fixture.debugElement.query(By.directive(FormFooterComponent)).componentInstance.isSimpleMode()).toBeUndefined();
+            expect(component.editorMode.simple()).toBe(false);
             expect(fixture.nativeElement.querySelector('jhi-grading-instructions-details')).toBeTruthy();
         });
     });
@@ -812,7 +880,7 @@ describe('TextExercise Management Update Component', () => {
             await fixture.whenStable();
 
             expect(categoryRequest).not.toHaveBeenCalled();
-            component.editorMode.switchEditMode();
+            component.editorMode.select(!component.editorMode.simple());
             await fixture.whenStable();
             expect(categoryRequest).toHaveBeenCalledExactlyOnceWith(12);
         });

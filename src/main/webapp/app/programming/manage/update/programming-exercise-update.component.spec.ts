@@ -1,3 +1,4 @@
+import { TitleBarTestComponent } from 'test/helpers/title-bar-test.component';
 import { FileService } from 'app/foundation/service/file.service';
 import { TumAetUiDialogRef, TumAetUiDialogService } from '@tumaet/ui-angular/dialog';
 import { ExerciseUpdateWarningService } from 'app/exercise/exercise-update-warning/exercise-update-warning.service';
@@ -62,9 +63,7 @@ import { MockRouter } from 'test/helpers/mocks/mock-router';
 import { MockProfileService } from 'test/helpers/mocks/service/mock-profile.service';
 import { ExerciseUpdatePlagiarismComponent } from 'app/plagiarism/manage/exercise-update-plagiarism/exercise-update-plagiarism.component';
 import { ProfileInfo, ProgrammingLanguageFeature } from 'app/core/layouts/profiles/profile-info.model';
-import { ChangeDetectorRef, Component, Signal, computed, inject, signal } from '@angular/core';
-import { NgTemplateOutlet } from '@angular/common';
-import { CourseTitleBarService } from 'app/course/shared/services/course-title-bar.service';
+import { ChangeDetectorRef, Signal, computed, signal } from '@angular/core';
 import { EditorModeSwitchComponent } from 'app/shared-ui/form/editor-mode-switch/editor-mode-switch.component';
 import { FormSectionComponent } from 'app/shared-ui/form/form-section/form-section.component';
 import { ExerciseGroupTimelineLockComponent } from 'app/course/manage/exercises/group-timeline-lock/exercise-group-timeline-lock.component';
@@ -98,18 +97,6 @@ type ProgrammingExerciseUpdateInternals = ProgrammingExerciseUpdateComponent & {
     exercisePlagiarismComponent: Signal<ExerciseUpdatePlagiarismComponent | undefined>;
 };
 const internals = (c: ProgrammingExerciseUpdateComponent): ProgrammingExerciseUpdateInternals => c as ProgrammingExerciseUpdateInternals;
-
-/** Renders the title and the actions of the page like the title bar of the shell does. */
-@Component({
-    template: `
-        <ng-container [ngTemplateOutlet]="titleBar.titleTemplate() ?? null" />
-        <ng-container [ngTemplateOutlet]="titleBar.actionsTemplate() ?? null" />
-    `,
-    imports: [NgTemplateOutlet],
-})
-class TitleBarComponent {
-    readonly titleBar = inject(CourseTitleBarService);
-}
 
 describe('ProgrammingExerciseUpdateComponent', () => {
     const courseId = 1;
@@ -225,7 +212,7 @@ describe('ProgrammingExerciseUpdateComponent', () => {
 
     describe('form layout', () => {
         const auxiliaryRepositoryReason = 'artemisApp.programmingExercise.auxiliaryRepository.invalidConfigurationPreventsSwitchingEditMode';
-        let titleBar: ComponentFixture<TitleBarComponent>;
+        let titleBar: ComponentFixture<TitleBarTestComponent>;
 
         // The shell is rendered before the page in it, so the title bar must also cope with a page that is not initialized yet.
         const renderForm = async (path: string, exercise = new ProgrammingExercise(undefined, undefined)) => {
@@ -234,7 +221,7 @@ describe('ProgrammingExerciseUpdateComponent', () => {
             route.url = of([{ path } as UrlSegment]);
             route.params = of({ courseId });
             vi.spyOn(courseService, 'findForManagement').mockReturnValue(of(new HttpResponse({ body: course })));
-            titleBar = TestBed.createComponent(TitleBarComponent);
+            titleBar = TestBed.createComponent(TitleBarTestComponent);
             titleBar.detectChanges();
             await update();
         };
@@ -1371,7 +1358,7 @@ describe('ProgrammingExerciseUpdateComponent', () => {
     });
 
     describe('form footer', () => {
-        let titleBar: ComponentFixture<TitleBarComponent>;
+        let titleBar: ComponentFixture<TitleBarTestComponent>;
         const variantButton = () => titleBar.debugElement.query(By.directive(CreateVariantWithAiButtonComponent));
         /** The page refreshes the bindings of its actions in the title bar, which then have to be rendered there. */
         const updatePage = () => {
@@ -1406,7 +1393,7 @@ describe('ProgrammingExerciseUpdateComponent', () => {
             comp.programmingExercise.id = 123;
             comp.backupExercise = deepClone(comp.programmingExercise);
             fixture.detectChanges();
-            titleBar = TestBed.createComponent(TitleBarComponent);
+            titleBar = TestBed.createComponent(TitleBarTestComponent);
             updatePage();
             const action = variantButton();
             expect(action).not.toBeNull();
@@ -1450,7 +1437,7 @@ describe('ProgrammingExerciseUpdateComponent', () => {
             comp = fixture.componentInstance;
             fixture.detectChanges();
             await fixture.whenStable();
-            titleBar = TestBed.createComponent(TitleBarComponent);
+            titleBar = TestBed.createComponent(TitleBarTestComponent);
             updatePage();
             const action = variantButton().componentInstance;
             expect(loadCourse).toHaveBeenCalledExactlyOnceWith(courseId);
@@ -1495,7 +1482,7 @@ describe('ProgrammingExerciseUpdateComponent', () => {
         });
 
         it('does not offer a settings variant entry for an unsaved source or import', () => {
-            titleBar = TestBed.createComponent(TitleBarComponent);
+            titleBar = TestBed.createComponent(TitleBarTestComponent);
             updatePage();
             expect(variantButton()).toBeNull();
             comp.programmingExercise.id = 123;

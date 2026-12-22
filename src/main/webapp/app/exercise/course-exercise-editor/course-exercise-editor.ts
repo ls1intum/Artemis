@@ -13,7 +13,7 @@ import type { GradingInstructionsDetailsComponent } from 'app/exercise/structure
 import { Signal, computed, inject } from '@angular/core';
 import { showAdvancedField } from 'app/shared-ui/form/advanced-field-visibility';
 import { CourseExerciseEditorMode } from './course-exercise-editor-mode';
-import { Exercise, ExerciseMode, ExerciseType, IncludedInOverallScore } from 'app/exercise/shared/entities/exercise/exercise.model';
+import { Exercise } from 'app/exercise/shared/entities/exercise/exercise.model';
 import { ExerciseValidationViewState, getBonusPointsInvalidReasons, getModeSectionInvalidReasons } from 'app/exercise/util/exercise-validation.util';
 
 type CourseAssignment = Exercise & { exampleSolution?: string };
@@ -42,32 +42,6 @@ export class CourseExerciseEditor {
         timelineStatus: this.timeline(),
     }));
 
-    readonly activeSettings = computed(() => {
-        if (!this.simple()) {
-            return [];
-        }
-        const exercise = this.exercise();
-        const settings: [unknown, string][] = [
-            [this.titleChannel()?.hasCustomChannelName(), 'artemisApp.exercise.editor.customChannel'],
-            [exercise.categories?.length, 'artemisApp.exercise.categories'],
-            [exercise.difficulty, 'artemisApp.exercise.difficulty'],
-            [exercise.mode === ExerciseMode.TEAM, 'artemisApp.exercise.modes.team'],
-            [exercise.competencyLinks?.length, 'artemisApp.competency.link.title'],
-            [exercise.exampleSolution, 'artemisApp.exercise.exampleSolution'],
-            [exercise.startDate, 'artemisApp.exercise.startDate'],
-            [exercise.assessmentDueDate, 'artemisApp.exercise.assessmentDueDate'],
-            [exercise.exampleSolutionPublicationDate, 'artemisApp.exercise.exampleSolutionPublicationDate'],
-            [exercise.bonusPoints && exercise.includedInOverallScore === IncludedInOverallScore.INCLUDED_COMPLETELY, 'artemisApp.exercise.bonusPoints'],
-            [exercise.gradingInstructions || exercise.gradingCriteria?.length, 'artemisApp.exercise.assessmentInstructions'],
-            [exercise.presentationScoreEnabled, 'artemisApp.exercise.presentationScoreEnabled.title'],
-            [
-                exercise.type === ExerciseType.TEXT && exercise.plagiarismDetectionConfig?.continuousPlagiarismControlEnabled,
-                'artemisApp.plagiarism.continuousPlagiarismControlEnabled',
-            ],
-        ];
-        return settings.filter(([active]) => active).map(([, label]) => label);
-    });
-
     constructor(
         private readonly exercise: Signal<CourseAssignment>,
         private readonly exam: Signal<boolean>,
@@ -94,8 +68,6 @@ export class CourseExerciseEditor {
             initialValue: [],
         });
     }
-
-    readonly switchEditMode = () => this.select(!this.simple());
 
     /** Validate the live editor contents before saving disables the editors and the timeline receives the new solution. */
     prepareForSave(): boolean {

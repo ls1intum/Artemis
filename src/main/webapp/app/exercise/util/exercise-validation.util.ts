@@ -83,7 +83,14 @@ export function getPlagiarismInvalidReasons(plagiarismComponent: ExerciseUpdateP
         minimumSize: {
             translateKey: 'artemisApp.exercise.form.continuousPlagiarismControl.minimumSize.customMin',
             translateValues: {},
-            field: { labelKey: plagiarismComponent.getMinimumSizeLabel(), elementId: 'plagiarism-minimum-size' },
+            field: {
+                // A getter, because the label needs the exercise of the component. A host's computed() can run before that input is bound,
+                // while no control is invalid yet.
+                get labelKey() {
+                    return plagiarismComponent.getMinimumSizeLabel();
+                },
+                elementId: 'plagiarism-minimum-size',
+            },
         },
         continuousPlagiarismControlPlagiarismCaseStudentResponsePeriod: {
             translateKey: 'artemisApp.exercise.form.continuousPlagiarismControl.continuousPlagiarismControlPlagiarismCaseStudentResponsePeriod.pattern',

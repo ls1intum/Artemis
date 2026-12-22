@@ -1,8 +1,12 @@
+import { CourseTitleBarTitleDirective } from 'app/course/shared/directives/course-title-bar-title.directive';
+import { CourseTitleBarActionsDirective } from 'app/course/shared/directives/course-title-bar-actions.directive';
+import { EditorModeSwitchComponent } from 'app/shared-ui/form/editor-mode-switch/editor-mode-switch.component';
+import { FormSectionComponent } from 'app/shared-ui/form/form-section/form-section.component';
+import { FormSectionNavigationComponent } from 'app/shared-ui/form/form-section-navigation/form-section-navigation.component';
 import { CdkScrollable } from '@angular/cdk/scrolling';
 import { CourseExerciseGeneralSettingsComponent } from 'app/exercise/course-exercise-editor/course-exercise-general-settings.component';
 import { showAdvancedField } from 'app/shared-ui/form/advanced-field-visibility';
 import { CourseExerciseEditor } from 'app/exercise/course-exercise-editor/course-exercise-editor';
-import { ExerciseAdvancedSettingsSummaryComponent } from 'app/exercise/course-exercise-editor/exercise-advanced-settings-summary.component';
 import { TumAetUiMessageComponent } from '@tumaet/ui-angular/message';
 import { TumAetUiDialogService } from '@tumaet/ui-angular/dialog';
 import { Component, OnInit, computed, inject, signal, viewChild, viewChildren } from '@angular/core';
@@ -32,7 +36,6 @@ import { TranslateDirective } from 'app/foundation/language/translate.directive'
 import { MarkdownEditorMonacoComponent } from 'app/editor/markdown-editor/monaco/markdown-editor-monaco.component';
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
 import { ExerciseUpdatePlagiarismComponent } from 'app/plagiarism/manage/exercise-update-plagiarism/exercise-update-plagiarism.component';
-import { FormStatusBarComponent } from 'app/shared-ui/form/form-status-bar/form-status-bar.component';
 import { FormSectionStatus } from 'app/shared-ui/form/form-section/form-section-status';
 import { CompetencySelectionComponent } from 'app/atlas/shared/competency-selection/competency-selection.component';
 import { FormFooterComponent } from 'app/shared-ui/form/form-footer/form-footer.component';
@@ -63,9 +66,12 @@ import { PointsInputComponent } from 'app/shared-ui/tum-aet-ui-integration/point
         FormsModule,
         TranslateDirective,
         DocumentationButtonComponent,
-        FormStatusBarComponent,
+        CourseTitleBarTitleDirective,
+        CourseTitleBarActionsDirective,
+        EditorModeSwitchComponent,
+        FormSectionComponent,
+        FormSectionNavigationComponent,
         CourseExerciseGeneralSettingsComponent,
-        ExerciseAdvancedSettingsSummaryComponent,
         ExerciseTitleChannelNameComponent,
         MarkdownEditorMonacoComponent,
         CompetencySelectionComponent,
@@ -173,6 +179,18 @@ export class TextExerciseUpdateComponent implements OnInit {
             },
         ];
     });
+
+    /** What the form does. The title bar reads it before the exercise is there, because the shell renders before the page. */
+    protected get formType(): 'create' | 'edit' | 'import' | undefined {
+        const exercise = this.exerciseState.exercise();
+        if (!exercise) {
+            return undefined;
+        }
+        if (!exercise.id) {
+            return 'create';
+        }
+        return this.isImport() ? 'import' : 'edit';
+    }
 
     get editType(): EditType {
         if (this.isImport()) {

@@ -1,9 +1,13 @@
+import { CourseTitleBarTitleDirective } from 'app/course/shared/directives/course-title-bar-title.directive';
+import { CourseTitleBarActionsDirective } from 'app/course/shared/directives/course-title-bar-actions.directive';
+import { EditorModeSwitchComponent } from 'app/shared-ui/form/editor-mode-switch/editor-mode-switch.component';
+import { FormSectionComponent } from 'app/shared-ui/form/form-section/form-section.component';
+import { FormSectionNavigationComponent } from 'app/shared-ui/form/form-section-navigation/form-section-navigation.component';
 import { CdkScrollable } from '@angular/cdk/scrolling';
 import { CourseExerciseGeneralSettingsComponent } from 'app/exercise/course-exercise-editor/course-exercise-general-settings.component';
 import { NgTemplateOutlet } from '@angular/common';
 import { TumAetUiButtonDirective } from '@tumaet/ui-angular/button';
 import { CourseExerciseEditor } from 'app/exercise/course-exercise-editor/course-exercise-editor';
-import { ExerciseAdvancedSettingsSummaryComponent } from 'app/exercise/course-exercise-editor/exercise-advanced-settings-summary.component';
 import { TumAetUiDialogService } from '@tumaet/ui-angular/dialog';
 import { TumAetUiInputDirective } from '@tumaet/ui-angular/input';
 import { TumAetUiMessageComponent } from '@tumaet/ui-angular/message';
@@ -33,7 +37,6 @@ import { TranslateDirective } from 'app/foundation/language/translate.directive'
 import { HelpIconComponent } from 'app/shared-ui/components/help-icon/help-icon.component';
 import { MarkdownEditorMonacoComponent } from 'app/editor/markdown-editor/monaco/markdown-editor-monaco.component';
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
-import { FormStatusBarComponent } from 'app/shared-ui/form/form-status-bar/form-status-bar.component';
 import { FormSectionStatus } from 'app/shared-ui/form/form-section/form-section-status';
 import { CompetencySelectionComponent } from 'app/atlas/shared/competency-selection/competency-selection.component';
 import { FormFooterComponent } from 'app/shared-ui/form/form-footer/form-footer.component';
@@ -75,9 +78,12 @@ function normalizedExtension(extension: string): string {
         TumAetUiButtonDirective,
         TranslateDirective,
         DocumentationButtonComponent,
-        FormStatusBarComponent,
+        CourseTitleBarTitleDirective,
+        CourseTitleBarActionsDirective,
+        EditorModeSwitchComponent,
+        FormSectionComponent,
+        FormSectionNavigationComponent,
         CourseExerciseGeneralSettingsComponent,
-        ExerciseAdvancedSettingsSummaryComponent,
         ExerciseTitleChannelNameComponent,
         HelpIconComponent,
         MarkdownEditorMonacoComponent,
@@ -142,6 +148,20 @@ export class FileUploadExerciseUpdateComponent implements OnInit {
             return EditType.IMPORT;
         }
         return this.fileUploadExercise().id == undefined ? EditType.CREATE : EditType.UPDATE;
+    });
+
+    /** Whether the exercise of the route has arrived. Until then, {@link fileUploadExercise} is an empty placeholder. */
+    private readonly loaded = signal(false);
+
+    /** What the form does. The title bar reads it before the exercise is there, because the shell renders before the page. */
+    protected readonly formType = computed<'create' | 'edit' | 'import' | undefined>(() => {
+        if (!this.loaded()) {
+            return undefined;
+        }
+        if (!this.fileUploadExercise().id) {
+            return 'create';
+        }
+        return this.isImport() ? 'import' : 'edit';
     });
 
     // Route signals
@@ -214,6 +234,7 @@ export class FileUploadExerciseUpdateComponent implements OnInit {
             this.isExamMode.set(segments.some((segment) => segment.path === 'exercise-groups'));
             this.exerciseState.set(exercise);
             this.backupExercise.set(deepClone(exercise));
+            this.loaded.set(true);
             untracked(() => {
                 this.handleExerciseSettings();
                 if (this.isImport()) {

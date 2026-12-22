@@ -1,3 +1,8 @@
+import { CourseTitleBarTitleDirective } from 'app/course/shared/directives/course-title-bar-title.directive';
+import { CourseTitleBarActionsDirective } from 'app/course/shared/directives/course-title-bar-actions.directive';
+import { EditorModeSwitchComponent } from 'app/shared-ui/form/editor-mode-switch/editor-mode-switch.component';
+import { FormSectionComponent } from 'app/shared-ui/form/form-section/form-section.component';
+import { FormSectionNavigationComponent } from 'app/shared-ui/form/form-section-navigation/form-section-navigation.component';
 import { CdkScrollable } from '@angular/cdk/scrolling';
 import { TumAetUiDialogService } from '@tumaet/ui-angular/dialog';
 import { DOCUMENT } from '@angular/common';
@@ -23,7 +28,6 @@ import { ModelingEditorBottomCenterDirective } from 'app/modeling/shared/modelin
 import { ModelingEditorTopLeftDirective } from 'app/modeling/shared/modeling-editor/modeling-editor-top-left.directive';
 import { DocumentationButtonComponent, DocumentationType } from 'app/shared-ui/components/buttons/documentation-button/documentation-button.component';
 import { FormFooterComponent } from 'app/shared-ui/form/form-footer/form-footer.component';
-import { FormStatusBarComponent } from 'app/shared-ui/form/form-status-bar/form-status-bar.component';
 import { FormSectionStatus } from 'app/shared-ui/form/form-section/form-section-status';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
 import { MarkdownEditorMonacoComponent } from 'app/editor/markdown-editor/monaco/markdown-editor-monaco.component';
@@ -49,7 +53,6 @@ import {
 } from 'app/exercise/util/exercise-validation.util';
 import { CourseExerciseEditor } from 'app/exercise/course-exercise-editor/course-exercise-editor';
 import { CourseExerciseGeneralSettingsComponent } from 'app/exercise/course-exercise-editor/course-exercise-general-settings.component';
-import { ExerciseAdvancedSettingsSummaryComponent } from 'app/exercise/course-exercise-editor/exercise-advanced-settings-summary.component';
 import { ExerciseFormState } from 'app/exercise/util/exercise-form-state';
 import { countModelElements } from 'app/modeling/shared/apollon-model.util';
 import { deepClone } from 'app/foundation/util/deep-clone.util';
@@ -72,9 +75,12 @@ import { PointsInputComponent } from 'app/shared-ui/tum-aet-ui-integration/point
         FormsModule,
         TranslateDirective,
         DocumentationButtonComponent,
-        FormStatusBarComponent,
+        CourseTitleBarTitleDirective,
+        CourseTitleBarActionsDirective,
+        EditorModeSwitchComponent,
+        FormSectionComponent,
+        FormSectionNavigationComponent,
         CourseExerciseGeneralSettingsComponent,
-        ExerciseAdvancedSettingsSummaryComponent,
         ExerciseTitleChannelNameComponent,
         MarkdownEditorMonacoComponent,
         CompetencySelectionComponent,
@@ -209,6 +215,18 @@ export class ModelingExerciseUpdateComponent implements OnDestroy, OnInit {
             },
         ];
     });
+
+    /** What the form does. The title bar reads it before the exercise is there, because the shell renders before the page. */
+    protected get formType(): 'create' | 'edit' | 'import' | undefined {
+        const exercise = this.exerciseState.exercise();
+        if (!exercise) {
+            return undefined;
+        }
+        if (!exercise.id) {
+            return 'create';
+        }
+        return this.isImport() ? 'import' : 'edit';
+    }
 
     get editType(): EditType {
         if (this.isImport()) {

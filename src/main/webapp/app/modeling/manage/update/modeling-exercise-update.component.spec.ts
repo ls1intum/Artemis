@@ -1,5 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { TitleBarTestComponent } from 'test/helpers/title-bar-test.component';
+import { DifficultyLevel } from 'app/exercise/shared/entities/exercise/exercise.model';
+import { CourseTitleBarTitleDirective } from 'app/course/shared/directives/course-title-bar-title.directive';
+import { CourseTitleBarActionsDirective } from 'app/course/shared/directives/course-title-bar-actions.directive';
+import { EditorModeSwitchComponent } from 'app/shared-ui/form/editor-mode-switch/editor-mode-switch.component';
+import { FormSectionComponent } from 'app/shared-ui/form/form-section/form-section.component';
+import { FormSectionNavigationComponent } from 'app/shared-ui/form/form-section-navigation/form-section-navigation.component';
 import { By } from '@angular/platform-browser';
 import { HttpErrorResponse, HttpResponse, provideHttpClient } from '@angular/common/http';
 import { LocalStorageService } from 'app/foundation/service/local-storage.service';
@@ -40,10 +47,8 @@ import { IncludedInOverallScorePickerComponent } from 'app/exercise/included-in-
 import { PresentationScoreComponent } from 'app/exercise/presentation-score/presentation-score.component';
 import { GradingInstructionsDetailsComponent } from 'app/exercise/structured-grading-criterion/grading-instructions-details/grading-instructions-details.component';
 import { DocumentationButtonComponent } from 'app/shared-ui/components/buttons/documentation-button/documentation-button.component';
-import { FormStatusBarComponent } from 'app/shared-ui/form/form-status-bar/form-status-bar.component';
 import { AccountService } from 'app/core/auth/account.service';
 import { CourseExerciseGeneralSettingsComponent } from 'app/exercise/course-exercise-editor/course-exercise-general-settings.component';
-import { ExerciseAdvancedSettingsSummaryComponent } from 'app/exercise/course-exercise-editor/exercise-advanced-settings-summary.component';
 import { FormFooterComponent } from 'app/shared-ui/form/form-footer/form-footer.component';
 import { CategorySelectorComponent } from 'app/exercise/category-selector/category-selector.component';
 import { DifficultyPickerComponent } from 'app/exercise/difficulty-picker/difficulty-picker.component';
@@ -264,6 +269,11 @@ describe('ModelingExerciseUpdateComponent', () => {
                 set: {
                     imports: [
                         FormsModule,
+                        CourseTitleBarTitleDirective,
+                        CourseTitleBarActionsDirective,
+                        EditorModeSwitchComponent,
+                        FormSectionComponent,
+                        FormSectionNavigationComponent,
                         PointsInputComponent,
                         MockDirective(TranslateDirective),
                         FaIconComponent,
@@ -271,12 +281,10 @@ describe('ModelingExerciseUpdateComponent', () => {
                         ArtemisTranslatePipe,
                         StubExerciseTitleChannelNameComponent,
                         CourseExerciseGeneralSettingsComponent,
-                        ExerciseAdvancedSettingsSummaryComponent,
                         MockComponent(IncludedInOverallScorePickerComponent),
                         MockComponent(PresentationScoreComponent),
                         MockComponent(GradingInstructionsDetailsComponent),
                         MockComponent(DocumentationButtonComponent),
-                        MockComponent(FormStatusBarComponent),
                         MockComponent(FormFooterComponent),
                         MockComponent(CompetencySelectionComponent),
                         ExerciseTimelineComponent,
@@ -293,6 +301,7 @@ describe('ModelingExerciseUpdateComponent', () => {
             .overrideComponent(CourseExerciseGeneralSettingsComponent, {
                 set: {
                     imports: [
+                        FormSectionComponent,
                         MockDirective(TranslateDirective),
                         MockComponent(HelpIconComponent),
                         MockComponent(CategorySelectorComponent),
@@ -318,26 +327,101 @@ describe('ModelingExerciseUpdateComponent', () => {
         }
     });
 
+    describe('form layout', () => {
+        let titleBar: ComponentFixture<TitleBarTestComponent>;
+        const inTitleBar = (selector: string) => titleBar.nativeElement.querySelector(selector) as HTMLElement | null;
+        const headingIds = () =>
+            Array.from(fixture.nativeElement.querySelectorAll('jhi-form-section:not([hidden]) h3') as NodeListOf<HTMLElement>).map((heading) => heading.id.split('.').at(-1));
+
+        // The shell is rendered before the page in it, so the title bar must also cope with a page that is not initialized yet.
+        const renderForm = async (path: string, exercise: ModelingExercise) => {
+            routeData$.next({ modelingExercise: exercise });
+            routeUrl$.next([{ path } as UrlSegment]);
+            fixture = TestBed.createComponent(ModelingExerciseUpdateComponent);
+            comp = fixture.componentInstance;
+            titleBar = TestBed.createComponent(TitleBarTestComponent);
+            titleBar.detectChanges();
+            fixture.detectChanges();
+            await update();
+        };
+        const update = async () => {
+            await fixture.whenStable();
+            await titleBar.whenStable();
+        };
+
+        it('keeps advanced settings out of the simple mode', async () => {
+            const exercise = createModelingExercise(createCourse());
+            exercise.difficulty = DifficultyLevel.HARD;
+            exercise.startDate = dayjs();
+            await renderForm('new', exercise);
+            expect(fixture.nativeElement.querySelector('jhi-exercise-advanced-settings-summary')).toBeNull();
+            expect(fixture.nativeElement.querySelectorAll('[data-testid="form-section-link"]').length).toBeGreaterThan(0);
+            expect(inTitleBar('[data-testid="editor-mode-switch"]')).not.toBeNull();
+        });
+
+        it('puts the title and the mode switch into the title bar, and every section into a panel', async () => {
+            await renderForm('new', createModelingExercise(createCourse()));
+            expect(inTitleBar('h4#jhi-modeling-exercise-heading-create')).not.toBeNull();
+            expect(fixture.nativeElement.querySelector('jhi-form-status-bar')).toBeNull();
+            expect(fixture.nativeElement.querySelectorAll('hr, h2')).toHaveLength(0);
+            expect(headingIds()).toEqual(['general', 'problem', 'solution', 'grading']);
+
+            const [, advanced] = Array.from(titleBar.nativeElement.querySelectorAll('[data-testid="editor-mode-switch"] button')) as HTMLButtonElement[];
+            advanced.click();
+            await update();
+            expect(comp.editorMode.simple()).toBe(false);
+            expect(headingIds()).toEqual(['general', 'mode', 'problem', 'solution', 'grading']);
+        });
+
+        it.each([
+            ['edit', '#jhi-modeling-exercise-heading-edit'],
+            ['import', '#jhi-modeling-exercise-heading-import'],
+        ])('shows the title and the mode switch for %s', async (path, heading) => {
+            const exercise = createModelingExercise(createCourse());
+            exercise.id = 42;
+            await renderForm(path, exercise);
+            expect(inTitleBar(heading)).not.toBeNull();
+            expect(titleBar.nativeElement.querySelectorAll('h4')).toHaveLength(1);
+            expect(inTitleBar('[data-testid="editor-mode-switch"]')).not.toBeNull();
+        });
+
+        it('offers no mode switch in an exam', async () => {
+            await renderForm('exercise-groups', createModelingExercise(undefined, new ExerciseGroup()));
+            expect(inTitleBar('h4')).not.toBeNull();
+            expect(inTitleBar('[data-testid="editor-mode-switch"]')).toBeNull();
+        });
+
+        // These hosts only hold dialogs, which open in an overlay. With a box they would be items of the grid and add a gap above the first section.
+        it('gives the hosts of the dialogs no box, and hands the sections to the footer', async () => {
+            await renderForm('new', createModelingExercise(createCourse()));
+            for (const host of fixture.nativeElement.querySelectorAll('jhi-exercise-group-timeline-lock, tumaet-ui-confirm-dialog') as NodeListOf<HTMLElement>) {
+                expect(host.classList).toContain('hidden');
+            }
+            const footer = fixture.debugElement.query(By.directive(FormFooterComponent)).componentInstance as FormFooterComponent;
+            expect(footer.sections()).toEqual(comp.formSectionStatus());
+        });
+    });
+
     it('keeps the diagram available in Simple and preserves competency links across mode changes', async () => {
         const exercise = createModelingExercise(createCourse());
         exercise.id = 42;
         exercise.competencyLinks = [{ competency: { id: 7 }, weight: 1 }];
         routeData$.next({ modelingExercise: exercise });
         fixture = TestBed.createComponent(ModelingExerciseUpdateComponent);
+        comp = fixture.componentInstance;
         fixture.detectChanges();
         await fixture.whenStable();
 
-        const footer = fixture.debugElement.query(By.directive(FormFooterComponent)).componentInstance as FormFooterComponent;
         const diagram = fixture.debugElement.query(By.directive(StubModelingEditorComponent)).componentInstance;
         const picker = () => fixture.nativeElement.querySelector('jhi-competency-selection');
-        expect(footer.isSimpleMode()).toBe(true);
+        expect(comp.editorMode.simple()).toBe(true);
         expect(picker()).toBeNull();
         expect(fixture.nativeElement.querySelector('#field_diagramType')).not.toBeNull();
 
-        footer.switchEditMode()!();
+        comp.editorMode.select(!comp.editorMode.simple());
         fixture.detectChanges();
         expect(picker().closest('[hidden]')).toBeNull();
-        footer.switchEditMode()!();
+        comp.editorMode.select(!comp.editorMode.simple());
         fixture.detectChanges();
         expect(picker().closest('[hidden]')).not.toBeNull();
         expect(fixture.debugElement.query(By.directive(StubModelingEditorComponent)).componentInstance).toBe(diagram);
@@ -802,8 +886,7 @@ describe('ModelingExerciseUpdateComponent', () => {
             fixture.detectChanges();
             await fixture.whenStable();
 
-            const footer = fixture.debugElement.query(By.directive(FormFooterComponent)).componentInstance as FormFooterComponent;
-            expect(footer.isSimpleMode()).toBeUndefined();
+            expect(comp.editorMode.simple()).toBe(false);
             expect(fixture.nativeElement.querySelector('jhi-competency-selection')).toBeNull();
             expect(fixture.nativeElement.querySelector('jhi-grading-instructions-details').closest('[hidden]')).toBeNull();
             expect(comp.isImport()).toBe(true);
