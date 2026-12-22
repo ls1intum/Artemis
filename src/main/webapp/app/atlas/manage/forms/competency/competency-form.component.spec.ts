@@ -92,7 +92,7 @@ describe('CompetencyFormComponent', () => {
             const submitFormSpy = vi.spyOn(competencyFormComponent, 'submitForm');
             const submitFormEventSpy = vi.spyOn(competencyFormComponent.formSubmitted, 'emit');
 
-            const submitButton = competencyFormComponentFixture.debugElement.nativeElement.querySelector('#submitButton');
+            const submitButton = competencyFormComponentFixture.debugElement.nativeElement.querySelector('#save-entity');
             submitButton.click();
             competencyFormComponentFixture.detectChanges();
 
@@ -175,6 +175,111 @@ describe('CompetencyFormComponent', () => {
         });
     });
 
+    describe('saving', () => {
+        const saveButton = () => competencyFormComponentFixture.nativeElement.querySelector('#save-entity') as HTMLButtonElement;
+        const reasonFields = () => {
+            const form = competencyFormComponentFixture.debugElement.query(By.directive(CommonCourseCompetencyFormComponent))
+                .componentInstance as CommonCourseCompetencyFormComponent;
+            return form.invalidReasons().map((reason) => [reason.translateKey, reason.field?.elementId]);
+        };
+        const submitted = vi.fn();
+
+        beforeEach(() => {
+            vi.useFakeTimers();
+            submitted.mockClear();
+            vi.spyOn(TestBed.inject(CourseCompetencyService), 'getCourseCompetencyTitles').mockReturnValue(of(new HttpResponse({ body: ['used'], status: 200 })));
+            competencyFormComponent.formSubmitted.subscribe(submitted);
+            competencyFormComponentFixture.detectChanges();
+        });
+
+        afterEach(() => vi.useRealTimers());
+
+        function enterTitle(title: string) {
+            competencyFormComponent.titleControl!.setValue(title);
+            competencyFormComponentFixture.detectChanges();
+        }
+
+        function finishTitleCheck() {
+            vi.advanceTimersByTime(250);
+            competencyFormComponentFixture.detectChanges();
+        }
+
+        it('should name the missing title and hold the save back', () => {
+            expect(reasonFields()).toEqual([['artemisApp.competency.create.titleRequiredValidationError', 'title']]);
+            expect(saveButton().getAttribute('aria-disabled')).toBe('true');
+
+            saveButton().click();
+
+            expect(submitted).not.toHaveBeenCalled();
+        });
+
+        it('should name every field that has to be corrected and exists in the form', () => {
+            enterTitle('a'.repeat(256));
+            competencyFormComponent.descriptionControl!.setValue('a'.repeat(10001));
+            competencyFormComponent.form.get('masteryThreshold')!.setValue(101);
+            const date = competencyFormComponentFixture.nativeElement.querySelector('#softDueDate-input') as HTMLInputElement;
+            date.value = '15.06.';
+            date.dispatchEvent(new Event('input'));
+            competencyFormComponentFixture.detectChanges();
+
+            expect(reasonFields().map(([, elementId]) => elementId)).toEqual(['title', 'description', 'softDueDate-input', 'masteryThreshold']);
+            for (const [, elementId] of reasonFields()) {
+                expect(competencyFormComponentFixture.nativeElement.querySelector(`#${elementId}`)).not.toBeNull();
+            }
+        });
+
+        it('should save once the title check that is still running has succeeded', () => {
+            enterTitle('unique');
+
+            saveButton().click();
+            competencyFormComponentFixture.detectChanges();
+            saveButton().click();
+            expect(submitted).not.toHaveBeenCalled();
+            expect(saveButton().getAttribute('aria-disabled')).toBe('true');
+
+            finishTitleCheck();
+
+            expect(submitted).toHaveBeenCalledOnce();
+            expect(saveButton().getAttribute('aria-disabled')).toBe('false');
+        });
+
+        it('should not save a title that turns out to be used, but say so', () => {
+            enterTitle('used');
+
+            saveButton().click();
+            finishTitleCheck();
+
+            expect(submitted).not.toHaveBeenCalled();
+            expect(reasonFields()).toEqual([['artemisApp.courseCompetency.create.titleUniqueValidationError', 'title']]);
+
+            enterTitle('unique');
+            finishTitleCheck();
+            saveButton().click();
+
+            expect(submitted).toHaveBeenCalledOnce();
+        });
+
+        it('should take a waiting save back when the user goes on typing', () => {
+            enterTitle('uniq');
+            saveButton().click();
+
+            enterTitle('unique');
+            finishTitleCheck();
+
+            expect(submitted).not.toHaveBeenCalled();
+            expect(saveButton().getAttribute('aria-disabled')).toBe('false');
+        });
+
+        it('should pass a cancel on', () => {
+            const cancelled = vi.fn();
+            competencyFormComponent.onCancel.subscribe(cancelled);
+
+            competencyFormComponentFixture.nativeElement.querySelector('#cancel-save').click();
+
+            expect(cancelled).toHaveBeenCalledOnce();
+        });
+    });
+
     it('should suggest taxonomy when title changes', () => {
         competencyFormComponentFixture.detectChanges();
 
@@ -201,7 +306,7 @@ describe('CompetencyFormComponent', () => {
         const suggestTaxonomySpy = vi.spyOn(commonCourseCompetencyFormComponent, 'suggestTaxonomies');
         const translateSpy = createTranslateSpy();
 
-        competencyFormComponent.updateDescriptionControl('Building a tool: create a plan and implement something!');
+        competencyFormComponent.descriptionControl!.setValue('Building a tool: create a plan and implement something!');
 
         expect(suggestTaxonomySpy).toHaveBeenCalledOnce();
         expect(translateSpy).toHaveBeenCalledTimes(12);
