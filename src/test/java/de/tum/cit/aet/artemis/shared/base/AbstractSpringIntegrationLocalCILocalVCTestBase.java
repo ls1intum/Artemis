@@ -279,8 +279,8 @@ public abstract class AbstractSpringIntegrationLocalCILocalVCTestBase extends Ab
     protected void resetSpyBeans() {
         Mockito.reset(gitServiceSpy, bareGitRepositoryServiceSpy, continuousIntegrationService, localCITriggerService, resourceLoaderService, programmingMessagingService,
                 competencyProgressService, competencyProgressApi, irisCitationService, irisChatSessionService, irisSessionPresenceService, pyrisPipelineService, pyrisEventService,
-                ldapUserService, examLiveEventsService, pyrisFaqApi, azureOpenAiChatModel, quizQuestionPoolModelService, staffGitTokenService,
-                fallbackBuildLogEntryService, metisLlmService);
+                ldapUserService, examLiveEventsService, pyrisFaqApi, azureOpenAiChatModel, quizQuestionPoolModelService, staffGitTokenService, fallbackBuildLogEntryService,
+                metisLlmService);
         ingestionBrowserServiceSpy.ifPresent(Mockito::reset);
         ingestionBrowserReadServiceSpy.ifPresent(Mockito::reset);
         buildAgentConfigurationOverrides.reset();
