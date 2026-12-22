@@ -1,5 +1,6 @@
 package de.tum.cit.aet.artemis.iris;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doReturn;
@@ -9,12 +10,14 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.time.Clock;
+import java.time.Instant;
 import java.time.ZoneOffset;
 import java.time.ZonedDateTime;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 
 import de.tum.cit.aet.artemis.core.service.ProfileService;
 import de.tum.cit.aet.artemis.core.service.distributed.api.DistributedDataProvider;
@@ -43,7 +46,7 @@ class IrisUsageAlertServiceTest {
 
     private DistributedDataProvider distributedDataProvider;
 
-    private DistributedMap<String, java.time.Instant> scheduleStateMap;
+    private DistributedMap<String, Instant> scheduleStateMap;
 
     private IrisUsageAlertService alertService;
 
@@ -66,7 +69,7 @@ class IrisUsageAlertServiceTest {
         doReturn(scheduleStateMap).when(distributedDataProvider).getMap("iris-dashboard-schedule-state");
         doReturn(alertLock).when(distributedDataProvider).getLock(any());
         doReturn(true).when(alertLock).tryLock(any());
-        when(scheduleStateMap.get("last-alert-sent-at")).thenReturn(null).thenReturn(java.time.Instant.parse("2026-05-27T12:00:00Z"));
+        when(scheduleStateMap.get("last-alert-sent-at")).thenReturn(null).thenReturn(Instant.parse("2026-05-27T12:00:00Z"));
 
         alertService = new IrisUsageAlertService(profileService, properties, dashboardService, emailService, dashboardRepository, false, distributedDataProvider);
 
@@ -217,15 +220,21 @@ class IrisUsageAlertServiceTest {
 
     @Test
     void deliveredAlertContainsExactEligibleWindowAndCounts() {
+        properties.getAlert().setLookbackMinutes(45);
+        var start = Instant.parse("2026-05-27T11:15:00Z");
+        var end = Instant.parse("2026-05-27T11:55:00Z");
         mockHighNoResponseRate();
         when(emailService.sendAlert(any())).thenReturn(2);
         alertService.checkAlertThresholds();
-        var captured = org.mockito.ArgumentCaptor.forClass(IrisDashboardAlertDTO.class);
+        verify(dashboardRepository).findResponseCounts(start, end, "ALL");
+        var captured = ArgumentCaptor.forClass(IrisDashboardAlertDTO.class);
         verify(emailService).sendAlert(captured.capture());
         var dto = captured.getValue();
-        org.assertj.core.api.Assertions.assertThat(dto.noResponseRate()).isEqualTo(15.0);
-        org.assertj.core.api.Assertions.assertThat(dto.eligibleSessions()).isEqualTo(50L);
-        org.assertj.core.api.Assertions.assertThat(dto.userMessageCount()).isEqualTo(100L);
-        verify(scheduleStateMap).put("last-alert-sent-at", java.time.Instant.parse("2026-05-27T12:00:00Z"));
+        assertThat(dto.windowStart()).isEqualTo(start);
+        assertThat(dto.windowEnd()).isEqualTo(end);
+        assertThat(dto.noResponseRate()).isEqualTo(15.0);
+        assertThat(dto.eligibleSessions()).isEqualTo(50L);
+        assertThat(dto.userMessageCount()).isEqualTo(100L);
+        verify(scheduleStateMap).put("last-alert-sent-at", Instant.parse("2026-05-27T12:00:00Z"));
     }
 }
