@@ -15,11 +15,10 @@ import { AccountService } from 'app/core/auth/account.service';
 import { createRequestOption } from 'app/foundation/util/request.util';
 import { Submission } from 'app/exercise/shared/entities/submission/submission.model';
 import { CourseManagementDetailViewDto } from 'app/course/shared/entities/course-management-detail-view-dto.model';
-import { convertDateFromClient } from 'app/foundation/util/date.utils';
+import { convertDateFromClient, convertDateStringFromServer } from 'app/foundation/util/date.utils';
 import { objectToJsonBlob } from 'app/foundation/util/blob-util';
 import { OnlineCourseConfiguration } from 'app/openapi/model/online-course-configuration';
 import { LtiApi } from 'app/openapi/api/lti-api';
-import dayjs from 'dayjs/esm';
 import { CourseForDashboardDTO } from 'app/course/shared/entities/course-for-dashboard-dto';
 import { CourseAvailableTabs } from 'app/course/shared/entities/course-available-tabs.model';
 import { CourseExercisesForOverviewDTO } from 'app/course/shared/entities/course-exercises-for-overview-dto';
@@ -178,8 +177,8 @@ export class CourseManagementService implements OnDestroy {
                     title: course.title,
                     shortName: course.shortName,
                     registrationId: course.registrationId,
-                    startDate: course.startDate ? dayjs(course.startDate) : undefined,
-                    endDate: course.endDate ? dayjs(course.endDate) : undefined,
+                    startDate: convertDateStringFromServer(course.startDate),
+                    endDate: convertDateStringFromServer(course.endDate),
                     description: course.description,
                     numberOfStudents: course.numberOfStudents,
                 })),

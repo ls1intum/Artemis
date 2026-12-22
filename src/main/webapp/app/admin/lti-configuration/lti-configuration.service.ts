@@ -28,7 +28,7 @@ export class LtiConfigurationService {
     /**
      * Adds an LTI platform configuration.
      * @param ltiPlatformConfiguration The configuration to add.
-     * @return Observable of the HTTP response.
+     * @return Observable of the created configuration.
      */
     addLtiPlatformConfiguration(ltiPlatformConfiguration: LtiPlatformConfigurationUpdate): Observable<LtiPlatformConfiguration> {
         return this.api.addLtiPlatformConfiguration(this.toDTO(ltiPlatformConfiguration));
@@ -37,7 +37,7 @@ export class LtiConfigurationService {
     /**
      * Updates an LTI platform configuration.
      * @param ltiPlatformConfiguration The configuration to update.
-     * @return Observable of the HTTP response.
+     * @return Observable of the updated configuration.
      */
     updateLtiPlatformConfiguration(ltiPlatformConfiguration: LtiPlatformConfigurationUpdate): Observable<LtiPlatformConfiguration> {
         return this.api.updateLtiPlatformConfiguration(this.toDTO(ltiPlatformConfiguration));
