@@ -102,7 +102,7 @@ public class RestClientConfiguration {
     // ---- Apollon
 
     /**
-     * Allow ten seconds in the converter queue, thirty seconds for PDF rendering and a small transport margin.
+     * Allow five seconds in the converter queue, thirty seconds for rendering and a margin for the transport.
      *
      * @param restClientBuilder the builder of Spring Boot, which is a new instance for every injection
      * @return the client for the Apollon conversion service

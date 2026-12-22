@@ -2,7 +2,7 @@ module github.com/ls1intum/Artemis/services/apollon
 
 go 1.26.0
 
-require github.com/ls1intum/Apollon/go-renderer v0.0.0-20261221200834-c3626c0b33fd
+require github.com/ls1intum/Apollon/go-renderer v0.0.0-20261222105950-6437bfcfe959
 
 require (
 	github.com/andybalholm/brotli v1.2.7 // indirect

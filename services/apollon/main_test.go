@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"net/http"
 	"net/http/httptest"
@@ -32,10 +33,7 @@ func TestQueueLimits(t *testing.T) {
 	p.wait = time.Millisecond
 	handler := routes(p)
 	check := func() {
-		r := httptest.NewRequest(http.MethodPost, "/api/converter/pdf", strings.NewReader(example))
-		r.Header.Set("Content-Type", "application/json")
-		w := httptest.NewRecorder()
-		handler.ServeHTTP(w, r)
+		w := post(handler, "/api/converter/pdf", example)
 		if w.Code != 503 || w.Header().Get("Retry-After") != "2" {
 			t.Fatal(w.Code, w.Header())
 		}
@@ -50,6 +48,63 @@ func TestQueueLimits(t *testing.T) {
 	check()
 	if len(p.admitted) != 1 {
 		t.Fatal("admission slot leaked")
+	}
+}
+
+func post(handler http.Handler, path, body string) *httptest.ResponseRecorder {
+	r := httptest.NewRequest(http.MethodPost, path, strings.NewReader(body))
+	r.Header.Set("Content-Type", "application/json")
+	w := httptest.NewRecorder()
+	handler.ServeHTTP(w, r)
+	return w
+}
+
+func TestModelEnvelopes(t *testing.T) {
+	p := newPool(1, 1)
+	defer p.close()
+	handler := routes(p)
+	quoted := func(model string) string {
+		data, err := json.Marshal(map[string]string{"model": model})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(data)
+	}
+	with := func(model, field string) string { return strings.TrimSuffix(model, "}") + "," + field + "}" }
+	const v2 = `{"version":"2.0.0","type":"ClassDiagram","elements":[{"id":"c","type":"Class","name":"Invoice","bounds":{"x":0,"y":0,"width":150,"height":120},"attributes":[],"methods":[]}],"relationships":[]}`
+	const v3 = `{"version":"3.0.0","type":"ClassDiagram","elements":{"c":{"id":"c","type":"Class","name":"Invoice","bounds":{"x":0,"y":0,"width":150,"height":120},"attributes":[],"methods":[]}},"relationships":{}}`
+	for name, c := range map[string]struct {
+		body string
+		want int
+	}{
+		"direct":                       {example, 200},
+		"object":                       {`{"model":` + example + `}`, 200},
+		"string":                       {quoted(example), 200},
+		"wrapped twice":                {`{"model":` + quoted(example) + `}`, 200},
+		"versioned wrapper":            {`{"version":2,"model":` + example + `}`, 200},
+		"incidental object":            {quoted(with(example, `"model":{}`)), 200},
+		"incidental null":              {quoted(with(example, `"model":null`)), 200},
+		"incidental text":              {with(example, `"model":"not-json"`), 200},
+		"incidental different case":    {with(example, `"MODEL":{}`), 200},
+		"incidental in v2":             {quoted(with(v2, `"model":{}`)), 200},
+		"incidental in v3":             {quoted(with(v3, `"model":{}`)), 200},
+		"invalid JSON":                 {`{`, 400},
+		"invalid JSON in string":       {quoted("not-json"), 400},
+		"invalid JSON in outer string": {quoted(quoted("not-json")), 400},
+		"array":                        {quoted("[]"), 422},
+		"null":                         {`{"model":null}`, 422},
+		"scalar":                       {`{"model":5}`, 422},
+		"incomplete outer diagram":     {`{"version":"4.0.0","nodes":[],"model":{}}`, 422},
+	} {
+		t.Run(name, func(t *testing.T) {
+			w := post(handler, "/api/converter/svg?embedFonts=false", c.body)
+			if w.Code != c.want {
+				t.Fatalf("status %d, want %d: %.200s", w.Code, c.want, w.Body)
+			}
+			if c.want == 200 && !strings.Contains(w.Body.String(), "Invoice") {
+				t.Fatal("rendered a different diagram")
+			}
+		})
 	}
 }
 

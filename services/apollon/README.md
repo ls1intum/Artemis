@@ -2,7 +2,7 @@
 
 The service accepts Apollon v2, v3 and v4 JSON. Each worker translates legacy drawing data in memory and renders SVG or a single searchable vector PDF. No database or public Apollon instance is required. The service keeps no result cache, stores no diagram and does not change submissions, feedback or assessment data.
 
-The image contains a static Go executable, Inter and selected Noto fallback fonts, and their licenses. The build runs Go tests and exercises the target binary with Node and Poppler on loopback with network access disabled. Build tools and fixtures stay in the build stages.
+The image contains a static Go executable, Inter and selected Noto fallback fonts, and the licenses of the fonts, Go and all linked modules. The build runs Go tests and exercises the target binary with Node and Poppler on loopback with network access disabled. Build tools and fixtures stay in the build stages.
 
 ## Run locally
 
@@ -35,7 +35,7 @@ The converter does not authenticate requests. Restrict TCP 8000 to the Artemis c
 | `POST /api/converter/svg`   | SVG with embedded Inter by default. Use `?embedFonts=false` for external fonts. |
 | `POST /api/converter/pdf`   | Vector PDF with embedded font subsets and selectable text                       |
 
-Send JSON directly or under `model` as an object or JSON string. The service never accepts arbitrary SVG. Legacy v2 arrays and v3 ID-keyed collections share the same drawing pipeline as v4. The HTTP body limit is 4 MiB. The renderer limits geometry, node count and edges. Invalid JSON returns 400, an unsupported content type returns 415 and an oversized request returns 413. Unsupported models, oversized output and PDF glyphs without a matching font return 422.
+Send JSON directly or under `model` as an object or JSON string. If the outer object is itself a complete diagram, the service renders it and ignores its `model` field. The service never accepts arbitrary SVG. Legacy v2 arrays and v3 ID-keyed collections share the same drawing pipeline as v4. The HTTP body limit is 4 MiB. The renderer limits geometry, node count and edges. Invalid JSON returns 400, an unsupported content type returns 415 and an oversized request returns 413. Unsupported models, oversized output and PDF glyphs without a matching font return 422.
 
 Two persistent worker processes accept one diagram each. The server admits at most 14 simultaneous requests including up to 12 waiting jobs when both workers are busy. It allows five seconds to obtain a worker, then 30 seconds to render at most 16 MiB. Saturation returns 503 with a retry delay. A canceled or timed-out job terminates its worker. The next request starts a replacement. A render timeout returns 504.
 

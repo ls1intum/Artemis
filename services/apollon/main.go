@@ -128,7 +128,8 @@ func (p *pool) convert(w http.ResponseWriter, r *http.Request) {
 		}
 		return
 	}
-	if !validJSON(data) {
+	data, err = extractDiagram(data)
+	if err != nil {
 		fail(w, 400, "INVALID_JSON")
 		return
 	}
@@ -167,17 +168,4 @@ func format(r *http.Request) (byte, error) {
 	default:
 		return 0, errors.New("invalid embedFonts")
 	}
-}
-
-// Distinguish invalid JSON (400) from valid but unsupported models (422).
-func validJSON(body []byte) bool {
-	var envelope struct{ Model json.RawMessage }
-	if err := json.Unmarshal(body, &envelope); err != nil {
-		return json.Valid(body)
-	}
-	if len(envelope.Model) == 0 || envelope.Model[0] != '"' {
-		return true
-	}
-	var model string
-	return json.Unmarshal(envelope.Model, &model) == nil && json.Valid([]byte(model))
 }

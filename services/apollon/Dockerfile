@@ -1,16 +1,15 @@
 # syntax=docker/dockerfile:1
-ARG GO=golang:1.26-bookworm@sha256:d82c8c8dab5c865232fec0667bc1d1e7796800739ec1cac0c9ba88dd744adeb0
+ARG GO=golang:1.27.5-alpine@sha256:8a75a689dd0c842764e6df05ff6d8a06fd2c2824f3668352f747bef28e6b39fa
 ARG NODE=node:26.15.1-slim@sha256:a74d637856659a6f5bb7e8e815a0c9c0be1901711ae0d0279c1e8a53e8d0c27e
 FROM --platform=$BUILDPLATFORM ${GO} AS build
 WORKDIR /src
+ENV CGO_ENABLED=0 GOTOOLCHAIN=local
 COPY go.mod go.sum ./
-RUN go mod download && go mod verify && \
-    dir="$(go list -m -f '{{.Dir}}' github.com/ls1intum/Apollon/go-renderer)" && \
-    mkdir /licenses && cp "$dir/LICENSE" /licenses/Apollon && cp "$dir/fonts/LICENSE-InterFont" /licenses/
-COPY *.go ./
-RUN --network=none go test -count=1 ./...
+RUN go mod download && go mod verify
+COPY *.go collect-licenses.sh ./
+RUN --network=none go test -mod=readonly -count=1 ./... && sh collect-licenses.sh /licenses
 ARG TARGETARCH
-RUN --network=none CGO_ENABLED=0 GOARCH="$TARGETARCH" go build -trimpath -ldflags="-s -w" -o /converter .
+RUN --network=none GOARCH="$TARGETARCH" go build -mod=readonly -trimpath -ldflags="-s -w" -o /converter .
 
 # Run the HTTP and independent PDF checks on the target architecture. Only the
 # tested binary, selected fonts and licenses enter the runtime image.
