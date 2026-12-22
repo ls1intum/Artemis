@@ -2,8 +2,8 @@ package de.tum.cit.aet.artemis.notification.config;
 
 import static de.tum.cit.aet.artemis.core.config.Constants.PROFILE_CORE;
 
+import java.util.LinkedHashSet;
 import java.util.List;
-import java.util.Set;
 
 import org.springdoc.core.customizers.OpenApiCustomizer;
 import org.springframework.context.annotation.Lazy;
@@ -49,7 +49,8 @@ public class CourseNotificationSettingOpenApiCustomizer implements OpenApiCustom
             }
             else {
                 flag.setType(null);
-                flag.setTypes(Set.of("boolean", "null"));
+                // Ordered, so that every generation of the specification writes the two types in the same order.
+                flag.setTypes(new LinkedHashSet<>(List.of("boolean", "null")));
             }
             channels.addProperty(option.name(), flag);
         }
