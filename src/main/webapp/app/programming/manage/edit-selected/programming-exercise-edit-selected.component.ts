@@ -69,6 +69,9 @@ export class ProgrammingExerciseEditSelectedComponent {
                 untracked(() => {
                     this.notificationText = undefined;
                     this.newProgrammingExercise = new ProgrammingExercise(undefined, undefined);
+                    // Without a value until the user changes them: the dialog cannot show the stored values, so the server keeps an option that was not changed.
+                    this.newProgrammingExercise.showTestNamesToStudents = undefined;
+                    this.newProgrammingExercise.releaseTestsWithExampleSolution = undefined;
                     this.savedExercises = 0;
                     this.failedExercises.set([]);
                     this.failureOccurred.set(false);
@@ -118,8 +121,8 @@ export class ProgrammingExerciseEditSelectedComponent {
         programmingExercise.assessmentType = this.newProgrammingExercise.assessmentType;
         programmingExercise.assessmentDueDate = this.newProgrammingExercise.assessmentDueDate;
         programmingExercise.exampleSolutionPublicationDate = this.newProgrammingExercise.exampleSolutionPublicationDate;
-        programmingExercise.showTestNamesToStudents = this.newProgrammingExercise.showTestNamesToStudents ?? false;
-        programmingExercise.releaseTestsWithExampleSolution = this.newProgrammingExercise.releaseTestsWithExampleSolution ?? false;
+        programmingExercise.showTestNamesToStudents = this.newProgrammingExercise.showTestNamesToStudents;
+        programmingExercise.releaseTestsWithExampleSolution = this.newProgrammingExercise.releaseTestsWithExampleSolution;
         // The dialog does not show the complaint option and the selected exercises do not contain its stored value, so the server has to keep it.
         // Manual assessment switches it off, as in the exercise form.
         programmingExercise.allowComplaintsForAutomaticAssessments = this.newProgrammingExercise.assessmentType === AssessmentType.SEMI_AUTOMATIC ? false : undefined;

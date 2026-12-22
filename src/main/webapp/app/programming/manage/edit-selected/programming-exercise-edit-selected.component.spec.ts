@@ -242,19 +242,26 @@ describe('ProgrammingExercise Edit Selected Component assessment options', () =>
         });
     });
 
-    it('should switch the unchecked options off for every selected exercise', () => {
-        comp.selectedProgrammingExercises().forEach((exercise) => {
-            exercise.showTestNamesToStudents = true;
-            exercise.releaseTestsWithExampleSolution = true;
-        });
-
+    it('should keep the stored options that the user did not change', () => {
         const bodies = savedBodies();
 
         expect(bodies).toHaveLength(2);
         bodies.forEach((body) => {
-            expect(body.showTestNamesToStudents).toBe(false);
-            expect(body.releaseTestsWithExampleSolution).toBe(false);
+            expect(body.showTestNamesToStudents).toBeUndefined();
+            expect(body.releaseTestsWithExampleSolution).toBeUndefined();
         });
+    });
+
+    it('should switch an option off that the user checked and unchecked again', async () => {
+        checkbox('field_showTestNamesToStudents').click();
+        await fixture.whenStable();
+        checkbox('field_showTestNamesToStudents').click();
+        await fixture.whenStable();
+
+        const bodies = savedBodies();
+
+        expect(bodies).toHaveLength(2);
+        bodies.forEach((body) => expect(body.showTestNamesToStudents).toBe(false));
     });
 
     it('should keep the stored complaint setting for automatic assessment, because the dialog does not show it', () => {
