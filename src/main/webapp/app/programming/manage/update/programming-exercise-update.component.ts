@@ -22,12 +22,13 @@ import { catchError, finalize, map, switchMap, take, tap } from 'rxjs/operators'
 import { ExerciseService } from 'app/exercise/services/exercise.service';
 import { Exercise, ExerciseMode, ExerciseType, IncludedInOverallScore, ValidationReason, getCourseFromExercise } from 'app/exercise/shared/entities/exercise/exercise.model';
 import { ProfileService } from 'app/core/layouts/profiles/shared/profile.service';
+import { AccountService } from 'app/core/auth/account.service';
+import { SandboxConfigurationCardComponent } from 'app/sandbox/manage/sandbox-configuration-card/sandbox-configuration-card.component';
 import { ExerciseGroupService } from 'app/exam/manage/exercise-groups/exercise-group.service';
 import { ProgrammingLanguageFeatureService } from 'app/programming/shared/services/programming-language-feature/programming-language-feature.service';
 import { ArtemisNavigationUtilService } from 'app/foundation/util/navigation.utils';
 import {
     APP_NAME_PATTERN_FOR_SWIFT,
-    EXERCISE_TITLE_NAME_PATTERN,
     EXERCISE_TITLE_NAME_REGEX,
     INVALID_DIRECTORY_NAME_PATTERN,
     INVALID_REPOSITORY_NAME_PATTERN,
@@ -49,7 +50,15 @@ import { SubmissionPolicyType } from 'app/exercise/shared/entities/submission/su
 import { ModePickerOption } from 'app/exercise/mode-picker/mode-picker.component';
 import { DocumentationButtonComponent, DocumentationType } from 'app/shared-ui/components/buttons/documentation-button/documentation-button.component';
 import { ProgrammingExerciseCreationConfig } from 'app/programming/manage/update/programming-exercise-creation-config';
-import { MODULE_FEATURE_HYPERION, MODULE_FEATURE_HYPERION_EXERCISE_GENERATION, MODULE_FEATURE_PLAGIARISM, MODULE_FEATURE_THEIA, PROFILE_LOCALCI } from 'app/app.constants';
+import {
+    MODULE_FEATURE_HYPERION,
+    MODULE_FEATURE_HYPERION_EXERCISE_GENERATION,
+    MODULE_FEATURE_METIS,
+    MODULE_FEATURE_PLAGIARISM,
+    MODULE_FEATURE_SANDBOX,
+    MODULE_FEATURE_THEIA,
+    PROFILE_LOCALCI,
+} from 'app/app.constants';
 import { ProgrammingExerciseInformationComponent } from 'app/programming/manage/update/update-components/information/programming-exercise-information.component';
 import { ProgrammingExerciseModeComponent } from 'app/programming/manage/update/update-components/mode/programming-exercise-mode.component';
 import { ProgrammingExerciseLanguageComponent } from 'app/programming/manage/update/update-components/language/programming-exercise-language.component';
@@ -75,6 +84,7 @@ import { LocalStorageService } from 'app/foundation/service/local-storage.servic
 import { ExerciseEditorSyncService } from 'app/exercise/synchronization/services/exercise-editor-sync.service';
 import { ExerciseMetadataSyncService } from 'app/exercise/synchronization/services/exercise-metadata-sync.service';
 import { cloneWith, deepClone } from 'app/foundation/util/deep-clone.util';
+import { MetisExerciseSettingsComponent } from 'app/metis/manage/exercise-settings/metis-exercise-settings.component';
 
 export const LOCAL_STORAGE_KEY_IS_SIMPLE_MODE = 'isSimpleMode';
 
@@ -118,10 +128,12 @@ const GRADING_FIELD_REASON_KEYS = new Set([
         ProgrammingExerciseLanguageComponent,
         ProgrammingExerciseProblemComponent,
         ProgrammingExerciseVersionControlComponent,
+        SandboxConfigurationCardComponent,
         ProgrammingExerciseBuildTimeWindowComponent,
         ProgrammingExerciseGradingComponent,
         ExerciseGroupTimelineLockComponent,
         ExerciseUpdatePlagiarismComponent,
+        MetisExerciseSettingsComponent,
         FormFooterComponent,
         FeatureOverlayComponent,
     ],
@@ -138,6 +150,7 @@ export class ProgrammingExerciseUpdateComponent implements AfterViewInit, OnDest
     private readonly activatedRoute = inject(ActivatedRoute);
     private readonly translateService = inject(TranslateService);
     private readonly profileService = inject(ProfileService);
+    private readonly accountService = inject(AccountService);
     private readonly exerciseGroupService = inject(ExerciseGroupService);
     private readonly programmingLanguageFeatureService = inject(ProgrammingLanguageFeatureService);
     private readonly navigationUtilService = inject(ArtemisNavigationUtilService);
@@ -169,6 +182,7 @@ export class ProgrammingExerciseUpdateComponent implements AfterViewInit, OnDest
     exerciseGradingComponent = viewChild(ProgrammingExerciseGradingComponent);
     exercisePlagiarismComponent = viewChild(ExerciseUpdatePlagiarismComponent);
     buildTimeWindowComponent = viewChild(ProgrammingExerciseBuildTimeWindowComponent);
+    exerciseMetisComponent = viewChild(MetisExerciseSettingsComponent);
 
     packageNamePattern = '';
     readonly preferredSimpleMode = signal(this.localStorageService.retrieve<boolean>(LOCAL_STORAGE_KEY_IS_SIMPLE_MODE) ?? true);
@@ -193,6 +207,11 @@ export class ProgrammingExerciseUpdateComponent implements AfterViewInit, OnDest
     categoriesChanged = (categories: ExerciseCategory[]) => this.updateCategories(categories);
     projectTypeChanged = (projectType: ProjectType) => this.onProjectTypeChange(projectType);
     staticCodeAnalysisChanged = () => this.onStaticCodeAnalysisChanged();
+    // The child components call the callbacks of the creation config as methods of the config, so they must be bound to this component.
+    recreateBuildPlanChanged = () => this.onRecreateBuildPlanChange();
+    repositoryNameUpdater = (editedAuxiliaryRepository: AuxiliaryRepository) => this.updateRepositoryName(editedAuxiliaryRepository);
+    checkoutDirectoryUpdater = (editedAuxiliaryRepository: AuxiliaryRepository) => this.updateCheckoutDirectory(editedAuxiliaryRepository);
+    auxiliaryRepositoryChecksRefresher = () => this.refreshAuxiliaryRepositoryChecks();
 
     auxiliaryRepositoryDuplicateNames = false;
     auxiliaryRepositoryDuplicateDirectories = false;
@@ -306,7 +325,8 @@ export class ProgrammingExerciseUpdateComponent implements AfterViewInit, OnDest
     }
     readonly isSaving = signal<boolean>(undefined!);
     goBackAfterSaving = false;
-    problemStatementLoaded = false;
+    /** A signal, because the template of a new exercise arrives asynchronously and its response has to schedule the render that shows the editor. */
+    readonly problemStatementLoaded = signal(false);
     templateParticipationResultLoaded = true;
     notificationText?: string;
     readonly courseId = signal<number>(undefined!);
@@ -328,6 +348,7 @@ export class ProgrammingExerciseUpdateComponent implements AfterViewInit, OnDest
     formStatusSections = signal<FormSectionStatus[]>([]);
 
     inputFieldSubscriptions: (Subscription | undefined)[] = [];
+    private templateSubscription?: Subscription;
 
     public inProductionEnvironment = false;
 
@@ -342,6 +363,12 @@ export class ProgrammingExerciseUpdateComponent implements AfterViewInit, OnDest
     private readonly theiaEnabled = signal(false);
     protected readonly onlineIdeAvailable = computed(() => !this.isExamMode() && this.theiaEnabled());
     readonly plagiarismEnabled = signal(false);
+    readonly metisEnabled = signal(false);
+    /**
+     * Whether the sandbox card is shown in the advanced mode: only when an existing exercise is edited by an editor or instructor of its course, and the sandbox module
+     * is enabled. Creating an exercise uses the template's setup and an import keeps the setup of its source; the card changes it afterwards.
+     */
+    readonly sandboxCardAvailable = signal(false);
 
     // Additional options for import
     // This is a wrapper to allow modifications from the other subcomponents
@@ -375,6 +402,7 @@ export class ProgrammingExerciseUpdateComponent implements AfterViewInit, OnDest
             this.calculateFormStatusSections();
         });
         effect(() => this.updateFormSectionOnIsValidPlagiarismChange());
+        effect(() => this.updateFormSectionOnIsValidMetisChange());
     }
 
     /**
@@ -680,12 +708,15 @@ export class ProgrammingExerciseUpdateComponent implements AfterViewInit, OnDest
                     }
                 }),
             )
-            .subscribe(() => this.setupMetadataSync());
+            .subscribe(() => {
+                this.setupMetadataSync();
+                this.updateSandboxCardAvailability();
+            });
 
         // If an exercise is created, load our readme template so the problemStatement is not empty
         this.selectedProgrammingLanguage = this.programmingExercise.programmingLanguage!;
         if (this.programmingExercise.id || this.isImportFromFile || this.isExternalImport) {
-            this.problemStatementLoaded = true;
+            this.problemStatementLoaded.set(true);
         }
         // Select the correct pattern
         this.setPackageNamePattern(this.selectedProgrammingLanguage);
@@ -697,6 +728,7 @@ export class ProgrammingExerciseUpdateComponent implements AfterViewInit, OnDest
         }
         this.theiaEnabled.set(this.profileService.isModuleFeatureActive(MODULE_FEATURE_THEIA));
         this.plagiarismEnabled.set(this.profileService.isModuleFeatureActive(MODULE_FEATURE_PLAGIARISM));
+        this.metisEnabled.set(this.profileService.isModuleFeatureActive(MODULE_FEATURE_METIS));
         this.defineSupportedProgrammingLanguages();
     }
 
@@ -711,9 +743,18 @@ export class ProgrammingExerciseUpdateComponent implements AfterViewInit, OnDest
         for (const subscription of this.inputFieldSubscriptions) {
             subscription?.unsubscribe();
         }
+        this.templateSubscription?.unsubscribe();
         this.confirmationService.close('hyperionSettingsReloadConfirmation');
         this.metadataSyncService.destroy();
         this.exerciseEditorSyncService.disconnect();
+    }
+
+    private updateSandboxCardAvailability(): void {
+        const editsExistingExercise =
+            this.isEdit && !this.isImportFromExistingExercise && !this.isImportFromFile && !this.isExternalImport && this.programmingExercise?.id !== undefined;
+        this.sandboxCardAvailable.set(
+            editsExistingExercise && this.profileService.isModuleFeatureActive(MODULE_FEATURE_SANDBOX) && this.accountService.isAtLeastEditorForExercise(this.programmingExercise),
+        );
     }
 
     private setupMetadataSync(): void {
@@ -749,7 +790,7 @@ export class ProgrammingExerciseUpdateComponent implements AfterViewInit, OnDest
     }
 
     calculateFormStatusSections() {
-        const updatedFormStatusSections = [
+        const updatedFormStatusSections: FormSectionStatus[] = [
             {
                 title: 'artemisApp.programmingExercise.wizardMode.detailedSteps.generalInfoStepTitle',
                 valid: this.exerciseInfoComponent()?.formValid ?? false,
@@ -784,7 +825,27 @@ export class ProgrammingExerciseUpdateComponent implements AfterViewInit, OnDest
             updatedFormStatusSections.splice(MODE_SECTION_INDEX, MODE_SECTION_INDEX);
         }
 
+        if (this.isMetisSectionDisplayed()) {
+            // The section reports its own validity; before it is rendered there is nothing that could be invalid.
+            updatedFormStatusSections.push({
+                title: 'artemisApp.programmingExercise.wizardMode.detailedSteps.metisStepTitle',
+                valid: this.exerciseMetisComponent()?.isFormValid() ?? true,
+                empty: !this.exerciseMetisComponent()?.isCheckEnabled(),
+            });
+        }
+
         this.formStatusSections.set(updatedFormStatusSections);
+    }
+
+    /**
+     * Whether the Metis comprehension check section is part of the form: only in the detailed mode of a course exercise
+     * and only when the Metis module is active on this instance. The template shows the section under the same condition.
+     * The section writes the configuration of the exercise it edits, so it needs an exercise with an id of its own: it is
+     * shown when editing, not when creating or importing (an import would otherwise write the source exercise's
+     * configuration). Team exercises never get a check, so the server refuses to enable it for them.
+     */
+    isMetisSectionDisplayed(): boolean {
+        return this.isEditFieldDisplayedRecord().metisCheck && !this.isExamMode() && this.metisEnabled() && this.isEdit && this.programmingExercise.mode !== ExerciseMode.TEAM;
     }
 
     /**
@@ -1243,7 +1304,7 @@ export class ProgrammingExerciseUpdateComponent implements AfterViewInit, OnDest
     private loadProgrammingLanguageTemplate(language: ProgrammingLanguage) {
         // Otherwise, just change the language and load the new template
         this.hasUnsavedChanges = false;
-        this.problemStatementLoaded = false;
+        this.problemStatementLoaded.set(false);
         this.programmingExercise.programmingLanguage = language;
         if (
             this.profileService.isModuleFeatureActive(MODULE_FEATURE_HYPERION) &&
@@ -1254,14 +1315,16 @@ export class ProgrammingExerciseUpdateComponent implements AfterViewInit, OnDest
         ) {
             this.programmingExercise = deepClone(this.programmingExercise);
         }
-        this.fileService.getTemplateFile(language, this.programmingExercise.projectType).subscribe({
+        // A slower response for the previous selection must not replace the template of the current one.
+        this.templateSubscription?.unsubscribe();
+        this.templateSubscription = this.fileService.getTemplateFile(language, this.programmingExercise.projectType).subscribe({
             next: (file) => {
                 this.programmingExercise.problemStatement = file;
-                this.problemStatementLoaded = true;
+                this.problemStatementLoaded.set(true);
             },
             error: () => {
                 this.programmingExercise.problemStatement = '';
-                this.problemStatementLoaded = true;
+                this.problemStatementLoaded.set(true);
             },
         });
     }
@@ -1312,6 +1375,7 @@ export class ProgrammingExerciseUpdateComponent implements AfterViewInit, OnDest
         this.validateCheckoutPaths(validationErrorReasons);
         this.validateExercisePlagiarism(validationErrorReasons);
         this.validateBuildTimeWindow(validationErrorReasons);
+        this.validateMetisSettings(validationErrorReasons);
         // Must stay after the points, bonus-point, penalty and submission-limit checks: it defers to them.
         this.validateGradingSection(validationErrorReasons);
 
@@ -1403,6 +1467,19 @@ export class ProgrammingExerciseUpdateComponent implements AfterViewInit, OnDest
                         });
                     }
                 }
+            });
+        }
+    }
+
+    /**
+     * The Metis section validates itself (window order, time limits); the footer only needs to know that it is the
+     * section that blocks saving.
+     */
+    private validateMetisSettings(validationErrorReasons: ValidationReason[]): void {
+        if (this.exerciseMetisComponent()?.isFormValid() === false) {
+            validationErrorReasons.push({
+                translateKey: 'artemisApp.metis.settings.invalid',
+                translateValues: {},
             });
         }
     }
@@ -1749,11 +1826,11 @@ export class ProgrammingExerciseUpdateComponent implements AfterViewInit, OnDest
         config.checkoutSolutionRepositoryAllowed = this.checkoutSolutionRepositoryAllowed;
         config.invalidDirectoryNamePattern = this.invalidDirectoryNamePattern;
         config.invalidRepositoryNamePattern = this.invalidRepositoryNamePattern;
-        config.titleNamePattern = EXERCISE_TITLE_NAME_PATTERN;
+        config.titleNamePattern = EXERCISE_TITLE_NAME_REGEX;
         config.shortNamePattern = this.shortNamePattern;
-        config.updateRepositoryName = this.updateRepositoryName;
-        config.updateCheckoutDirectory = this.updateCheckoutDirectory;
-        config.refreshAuxiliaryRepositoryChecks = this.refreshAuxiliaryRepositoryChecks;
+        config.updateRepositoryName = this.repositoryNameUpdater;
+        config.updateCheckoutDirectory = this.checkoutDirectoryUpdater;
+        config.refreshAuxiliaryRepositoryChecks = this.auxiliaryRepositoryChecksRefresher;
         // Assigned directly, never with a `?? []` fallback: this getter runs on every change-detection pass, so a
         // fallback would hand the category selector a new array identity each pass. On a creation page, where the
         // categories start out empty, that re-seeds the selector on every pass, which re-dirties this component and
@@ -1777,7 +1854,6 @@ export class ProgrammingExerciseUpdateComponent implements AfterViewInit, OnDest
         config.staticCodeAnalysisAllowed = this.staticCodeAnalysisAllowed;
         config.onStaticCodeAnalysisChanged = this.staticCodeAnalysisChanged;
         config.maxPenaltyPattern = this.maxPenaltyPattern;
-        config.problemStatementLoaded = this.problemStatementLoaded;
         config.templateParticipationResultLoaded = this.templateParticipationResultLoaded;
         config.hasUnsavedChanges = this.hasUnsavedChanges;
         config.rerenderSubject = this.rerenderObservable;
@@ -1785,12 +1861,18 @@ export class ProgrammingExerciseUpdateComponent implements AfterViewInit, OnDest
         config.validOnlineIdeSelection = this.validOnlineIdeSelection;
         config.inProductionEnvironment = this.inProductionEnvironment;
         config.recreateBuildPlans = this.importOptions.recreateBuildPlans;
-        config.recreateBuildPlanChange = this.onRecreateBuildPlanChange;
+        config.recreateBuildPlanChange = this.recreateBuildPlanChanged;
         return config as ProgrammingExerciseCreationConfig;
     }
 
     private updateFormSectionOnIsValidPlagiarismChange() {
         this.exercisePlagiarismComponent()?.isFormValid(); // registers signal and triggers effect
+        this.calculateFormStatusSections();
+    }
+
+    private updateFormSectionOnIsValidMetisChange() {
+        this.exerciseMetisComponent()?.isFormValid(); // registers signal and triggers effect
+        this.exerciseMetisComponent()?.isCheckEnabled();
         this.calculateFormStatusSections();
     }
 

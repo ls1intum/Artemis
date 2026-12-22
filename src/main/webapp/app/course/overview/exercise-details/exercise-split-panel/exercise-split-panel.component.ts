@@ -21,6 +21,7 @@ import { SubmissionPolicy } from 'app/exercise/shared/entities/submission/submis
 import { ChatServiceMode, IrisChatService } from 'app/iris/overview/services/iris-chat.service';
 import { IrisBaseChatbotComponent } from 'app/iris/overview/base-chatbot/iris-base-chatbot.component';
 import { IrisLogoComponent, IrisLogoSize } from 'app/iris/overview/iris-logo/iris-logo.component';
+import { IrisPanelNotificationsDirective } from 'app/iris/overview/iris-panel-notifications/iris-panel-notifications.directive';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
 import { ResetRepoButtonComponent } from 'app/course/overview/exercise-details/reset-repo-button/reset-repo-button.component';
 import { ComplaintsStudentViewComponent } from 'app/assessment/overview/complaints-for-students/complaints-student-view.component';
@@ -42,6 +43,7 @@ import { ModelingEditorComponent } from 'app/modeling/shared/modeling-editor/mod
 import { AccountService } from 'app/core/auth/account.service';
 import { TeamPracticeHintComponent } from 'app/course/overview/exercise-details/team-practice-hint/team-practice-hint.component';
 import { LLMSelectionDecision } from 'app/account/user/shared/dto/updateLLMSelectionDecision.dto';
+import { ComprehensionCheckPanelComponent } from 'app/metis/overview/comprehension-check-panel/comprehension-check-panel.component';
 
 @Component({
     selector: 'jhi-exercise-split-panel',
@@ -51,6 +53,7 @@ import { LLMSelectionDecision } from 'app/account/user/shared/dto/updateLLMSelec
         RouterLink,
         ResizablePanelsComponent,
         PanelDirective,
+        IrisPanelNotificationsDirective,
         ExerciseHeadersInformationComponent,
         ProblemStatementComponent,
         IrisBaseChatbotComponent,
@@ -69,6 +72,7 @@ import { LLMSelectionDecision } from 'app/account/user/shared/dto/updateLLMSelec
         DiscussionSectionComponent,
         TumAetUiPanelComponent,
         TeamPracticeHintComponent,
+        ComprehensionCheckPanelComponent,
     ],
 })
 export class ExerciseSplitPanelComponent {
@@ -119,6 +123,8 @@ export class ExerciseSplitPanelComponent {
     readonly exercise = input.required<Exercise>();
     readonly studentParticipation = input<StudentParticipation>();
     readonly irisEnabled = input<boolean>(false);
+    /** Whether the exercise runs a Metis comprehension check; the panel itself handles a student who opted out of AI. */
+    readonly metisEnabled = input<boolean>(false);
     readonly courseId = input.required<number>();
     readonly gradedStudentParticipation = input<StudentParticipation>();
     /** The practice participation of the student, which tells the details whether practice can still be started. */
@@ -183,6 +189,9 @@ export class ExerciseSplitPanelComponent {
     readonly irisPanelStartsCollapsed = computed(
         () => this.accountService.userIdentity()?.selectedLLMUsage === LLMSelectionDecision.NO_AI && this.showIris() && !this.showEditorPanel(),
     );
+
+    /** The comprehension check exists for programming course exercises only; exam exercises never get one. */
+    readonly showMetis = computed(() => this.metisEnabled() && this.exercise().type === ExerciseType.PROGRAMMING && !this.exercise().exerciseGroup);
 
     readonly showCodeEditor = computed(() => {
         const exercise = this.exercise();

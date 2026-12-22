@@ -6,7 +6,7 @@ import { signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
 import { ActivatedRoute, ChildrenOutletContexts, Router, RouterOutlet, convertToParamMap } from '@angular/router';
-import { Subject } from 'rxjs';
+import { BehaviorSubject, Subject, of } from 'rxjs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { TranslateService } from '@ngx-translate/core';
 import { QuizParticipationBase } from 'app/quiz/overview/participation/quiz-participation.base';
@@ -78,7 +78,7 @@ describe('ExerciseSplitPanelComponent', () => {
             imports: [ExerciseSplitPanelComponent],
             providers: [
                 { provide: AccountService, useClass: MockAccountService },
-                { provide: IrisChatService, useValue: { openChat: vi.fn() } },
+                { provide: IrisChatService, useValue: { openChat: vi.fn(), newIrisMessage: new BehaviorSubject(undefined), currentSessionId: () => of(undefined) } },
                 { provide: Router, useValue: { navigate: vi.fn() } },
                 { provide: ActivatedRoute, useValue: { parent: {}, firstChild: undefined } },
                 { provide: TranslateService, useClass: MockTranslateService },
@@ -100,6 +100,9 @@ describe('ExerciseSplitPanelComponent', () => {
                             }
                             @if (showIris()) {
                                 <ng-template jhiPanel [label]="'iris'" [startsCollapsed]="irisPanelStartsCollapsed()">Iris</ng-template>
+                            }
+                            @if (showMetis()) {
+                                <ng-template jhiPanel [label]="'metis'">Metis</ng-template>
                             }
                         </jhi-resizable-panels>
                     `,
@@ -290,6 +293,39 @@ describe('ExerciseSplitPanelComponent', () => {
         });
     });
 
+    describe('comprehension check panel', () => {
+        function panelLabels(): string[] {
+            const panels = fixture.debugElement.query(By.directive(ResizablePanelsComponent)).componentInstance.panels();
+            return panels.map((panel: PanelDirective) => panel.label());
+        }
+
+        it('should hide the Metis tab while the exercise runs no comprehension check', () => {
+            fixture.componentRef.setInput('exercise', { id: 1, type: ExerciseType.PROGRAMMING } as Exercise);
+            fixture.detectChanges();
+
+            expect(component.showMetis()).toBe(false);
+            expect(panelLabels()).not.toContain('metis');
+        });
+
+        it('should show the Metis tab for a programming exercise with a comprehension check', () => {
+            fixture.componentRef.setInput('exercise', { id: 1, type: ExerciseType.PROGRAMMING } as Exercise);
+            fixture.componentRef.setInput('metisEnabled', true);
+            fixture.detectChanges();
+
+            expect(component.showMetis()).toBe(true);
+            expect(panelLabels()).toContain('metis');
+        });
+
+        it('should hide the Metis tab for an exam exercise even with a comprehension check', () => {
+            fixture.componentRef.setInput('exercise', { id: 1, type: ExerciseType.PROGRAMMING, exerciseGroup: { id: 3 } } as Exercise);
+            fixture.componentRef.setInput('metisEnabled', true);
+            fixture.detectChanges();
+
+            expect(component.showMetis()).toBe(false);
+            expect(panelLabels()).not.toContain('metis');
+        });
+    });
+
     describe('submit dispatch', () => {
         it('should delegate to the participation component activated in the primary outlet', () => {
             const submitExercise = vi.fn();
@@ -447,7 +483,7 @@ describe('ExerciseSplitPanelComponent details panel with its real template', () 
             imports: [ExerciseSplitPanelComponent],
             providers: [
                 { provide: AccountService, useClass: MockAccountService },
-                { provide: IrisChatService, useValue: { openChat: vi.fn() } },
+                { provide: IrisChatService, useValue: { openChat: vi.fn(), newIrisMessage: new BehaviorSubject(undefined), currentSessionId: () => of(undefined) } },
                 { provide: Router, useValue: { navigate: vi.fn() } },
                 { provide: ActivatedRoute, useValue: { parent: {}, firstChild: undefined } },
                 { provide: TranslateService, useClass: MockTranslateService },

@@ -18,9 +18,8 @@ import de.tum.cit.aet.artemis.account.repository.UserRepository;
 import de.tum.cit.aet.artemis.assessment.domain.Result;
 import de.tum.cit.aet.artemis.assessment.repository.ComplaintRepository;
 import de.tum.cit.aet.artemis.assessment.repository.FeedbackRepository;
+import de.tum.cit.aet.artemis.assessment.repository.ManualResultCreationRepository;
 import de.tum.cit.aet.artemis.assessment.repository.ResultRepository;
-import de.tum.cit.aet.artemis.assessment.repository.ScaFeedbackRepository;
-import de.tum.cit.aet.artemis.assessment.repository.TestCaseFeedbackRepository;
 import de.tum.cit.aet.artemis.assessment.service.FeedbackService;
 import de.tum.cit.aet.artemis.athena.api.AthenaApi;
 import de.tum.cit.aet.artemis.core.exception.AccessForbiddenException;
@@ -32,6 +31,7 @@ import de.tum.cit.aet.artemis.core.service.distributed.api.DistributedDataProvid
 import de.tum.cit.aet.artemis.core.service.file.FileUploadService;
 import de.tum.cit.aet.artemis.core.util.FileSystemLocation;
 import de.tum.cit.aet.artemis.course.domain.Course;
+import de.tum.cit.aet.artemis.exam.api.ExamAccessApi;
 import de.tum.cit.aet.artemis.exam.api.ExamSubmissionApi;
 import de.tum.cit.aet.artemis.exam.config.ExamApiNotPresentException;
 import de.tum.cit.aet.artemis.exercise.domain.InitializationState;
@@ -43,6 +43,7 @@ import de.tum.cit.aet.artemis.exercise.repository.SubmissionRepository;
 import de.tum.cit.aet.artemis.exercise.service.ExerciseDateService;
 import de.tum.cit.aet.artemis.exercise.service.ParticipationService;
 import de.tum.cit.aet.artemis.exercise.service.SubmissionService;
+import de.tum.cit.aet.artemis.exercise.service.team.TeamAssessmentService;
 import de.tum.cit.aet.artemis.fileupload.config.FileUploadEnabled;
 import de.tum.cit.aet.artemis.fileupload.domain.FileUploadExercise;
 import de.tum.cit.aet.artemis.fileupload.domain.FileUploadSubmission;
@@ -63,19 +64,32 @@ public class FileUploadSubmissionService extends SubmissionService {
 
     private final Optional<ExamSubmissionApi> examSubmissionApi;
 
+    private final Optional<ExamAccessApi> examAccessApi;
+
     public FileUploadSubmissionService(FileUploadSubmissionRepository fileUploadSubmissionRepository, SubmissionRepository submissionRepository, ResultRepository resultRepository,
             ParticipationService participationService, UserRepository userRepository, StudentParticipationRepository studentParticipationRepository,
             FileUploadService fileUploadService, AuthorizationCheckService authCheckService, FeedbackRepository feedbackRepository, ExerciseDateService exerciseDateService,
             ParticipationRepository participationRepository, ComplaintRepository complaintRepository, FeedbackService feedbackService, Optional<AthenaApi> athenaApi,
-            TestCaseFeedbackRepository testCaseFeedbackRepository, ScaFeedbackRepository scaFeedbackRepository, DistributedDataProvider distributedDataProvider,
-            Optional<ExamSubmissionApi> examSubmissionApi) {
+            ManualResultCreationRepository manualResultCreationRepository, DistributedDataProvider distributedDataProvider, Optional<ExamSubmissionApi> examSubmissionApi,
+            TeamAssessmentService teamAssessmentService, Optional<ExamAccessApi> examAccessApi) {
         super(submissionRepository, userRepository, authCheckService, resultRepository, studentParticipationRepository, participationService, feedbackRepository,
-                exerciseDateService, participationRepository, complaintRepository, feedbackService, athenaApi, testCaseFeedbackRepository, scaFeedbackRepository);
+                exerciseDateService, participationRepository, complaintRepository, feedbackService, athenaApi, manualResultCreationRepository, teamAssessmentService);
         this.fileUploadSubmissionRepository = fileUploadSubmissionRepository;
         this.fileUploadService = fileUploadService;
         this.exerciseDateService = exerciseDateService;
         this.distributedDataProvider = distributedDataProvider;
         this.examSubmissionApi = examSubmissionApi;
+        this.examAccessApi = examAccessApi;
+    }
+
+    /**
+     * Checks that the content of an exam exercise is already available to the owner of a participation.
+     *
+     * @param exercise      the exam exercise
+     * @param participation the participation of the owner
+     */
+    public void checkExamContentReleasedToOwnerElseThrow(FileUploadExercise exercise, StudentParticipation participation) {
+        examAccessApi.orElseThrow(() -> new ExamApiNotPresentException(ExamAccessApi.class)).checkExamContentReleasedToOwnerElseThrow(exercise, participation);
     }
 
     /**

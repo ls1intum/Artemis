@@ -3,68 +3,45 @@
 # and into this file. Settings here govern the install behaviour in this
 # project root.
 
-packages:
-  - 'packages/*'
-
 catalog:
-  '@analogjs/vite-plugin-angular': 2.9.7
-  '@analogjs/vitest-angular': 2.9.7
-  '@angular-devkit/architect': 0.2203.0
-  '@angular-devkit/core': 22.3.0
+  '@analogjs/vite-plugin-angular': 3.2.0
+  '@analogjs/vitest-angular': 3.2.0
   # Released from angular/components with @angular/cdk, and peers on exactly that cdk version:
   # move both together.
-  '@angular/aria': 22.3.2
-  '@angular/build': 22.3.0
-  '@angular/cdk': 22.3.2
-  '@angular/cli': 22.3.0
-  '@angular/common': 22.3.2
-  '@angular/compiler': 22.3.2
-  '@angular/compiler-cli': 22.3.2
-  '@angular/core': 22.3.2
-  '@angular/forms': 22.3.2
-  '@angular/platform-browser': 22.3.2
+  '@angular/aria': 22.3.4
+  '@angular/build': 22.3.2
+  '@angular/cdk': 22.3.4
+  '@angular/cli': 22.3.2
+  '@angular/common': 22.3.4
+  '@angular/compiler': 22.3.4
+  '@angular/compiler-cli': 22.3.4
+  '@angular/core': 22.3.4
+  '@angular/forms': 22.3.4
+  '@angular/platform-browser': 22.3.4
   '@fortawesome/angular-fontawesome': 5.1.0
   '@fortawesome/fontawesome-svg-core': 7.3.1
   '@fortawesome/free-solid-svg-icons': 7.3.1
-  '@playwright/test': 1.65.1
-  '@storybook/addon-a11y': 10.6.7
-  '@storybook/addon-docs': 10.6.7
-  '@storybook/addon-themes': 10.6.7
-  '@storybook/addon-vitest': 10.6.7
-  '@storybook/angular-vite': 10.6.7
+  '@playwright/test': 1.66.1
   '@tailwindcss/postcss': 4.3.5
   # Node 26 is the supported runtime (.nvmrc, `engines`, the Dockerfiles and CI). Stay on the 26.x line: a newer major describes the
   # APIs of a Node version we do not support yet. Move to the next major together with the Node major, not on its own.
-  '@types/node': 26.6.11
-  '@types/react': 19.3.3
-  '@vitest/browser': 5.1.2
-  '@vitest/browser-playwright': 5.1.2
+  '@types/node': 26.6.12
   '@vitest/coverage-istanbul': 5.1.2
-  '@vitest/coverage-v8': 5.1.2
-  chokidar: 6.0.0
-  concurrently: 10.0.7
+  '@vitest/ui': 5.1.2
   cross-env: 10.1.0
   dayjs: 1.11.23
-  eslint: 10.16.0
-  eslint-plugin-storybook: 10.6.7
-  jsdom: 31.0.1
+  eslint: 10.17.0
+  jsdom: 31.3.0
   lodash-es: 4.18.1
-  postcss: 8.5.34
-  playwright: 1.65.1
-  # Only here to satisfy Storybook's peer requirement (packages/tum-aet-ui declares it); Artemis itself is Angular.
-  # Must equal the react and react-dom overrides below - see the note there.
-  react: 19.3.1
+  postcss: 8.5.35
   rxjs: 7.8.2
   semver: 7.8.6
-  storybook: 10.6.7
-  stylelint: 18.1.0
+  stylelint: 18.2.0
   tailwindcss: 4.3.5
   tslib: 2.9.1
   typescript: 6.0.3
-  vite: 8.4.0
   vitest: 5.1.2
   yaml: 2.9.1
-  zone.js: 0.16.3
 
 # No hoist shim: rely on pnpm's default isolated layout. Every package the
 # project imports is declared as a direct dependency in package.json; patches
@@ -81,25 +58,6 @@ preferFrozenLockfile: true
 
 # Allow our own pre/post lifecycle scripts (postinstall, prepare) to run.
 enablePrePostScripts: true
-
-# Tell pnpm that the Angular major this project is on is an acceptable peer for
-# packages whose published peerDependencies range still lists only older majors.
-# We already pin every relevant @angular/* dep under ng-mocks to that major via
-# the `overrides:` block below; this block just suppresses the cosmetic peer-range
-# warning that overrides do not silence on their own.
-# ng-mocks itself normally catches up quickly, so this is usually redundant for it;
-# it is kept as a safety net for any transitive package whose range still trails the
-# Angular release train. Update the versions below whenever Angular's major changes.
-peerDependencyRules:
-  allowedVersions:
-    '@angular/cdk': '22'
-    '@angular/common': '22'
-    '@angular/compiler': '22'
-    '@angular/core': '22'
-    '@angular/forms': '22'
-    '@angular/platform-browser': '22'
-    '@angular/platform-browser-dynamic': '22'
-    '@angular/router': '22'
 
 # Dependency overrides. pnpm reads overrides from this file in preference to
 # the legacy `pnpm.overrides` block in package.json. We pin a handful of
@@ -130,66 +88,65 @@ overrides:
   # closure. The root package.json declares parse5 as a development dependency for .github/scripts/verify-war-client.mjs, which keeps it
   # out of the production closure. Drop this entry if the project ever runs those schematics.
   '@angular/cdk>parse5': '-'
-  # @tumaet/apollon and @xyflow/react are two halves of the modeling editor and disagree about two small libraries, so each
-  # of them shipped twice: zustand 5 (Apollon) next to zustand 4 (@xyflow/react asks for ^4.4.0), and @xyflow/system 0.0.78
-  # (pinned by Apollon) next to 0.0.83 (what @xyflow/react 12.12 uses). @xyflow/react only imports zustand/traditional and
-  # zustand/shallow, which zustand 5 still provides. Drop both entries once Apollon and @xyflow/react agree on their own
-  # (`pnpm run check:duplicate-dependencies` lists what is still duplicated).
+  # @tumaet/apollon and @xyflow/react are two halves of the modeling editor and disagree about zustand, so it shipped twice:
+  # zustand 5 (Apollon) next to zustand 4 (@xyflow/react asks for ^4.4.0). @xyflow/react only imports zustand/traditional and
+  # zustand/shallow, which zustand 5 still provides. Drop the entry once Apollon and @xyflow/react agree on their own
+  # (`pnpm run check:duplicate-dependencies` lists what is still duplicated). Since Apollon 5.6.0 pins @xyflow/react as an
+  # exact peer (12.11.1), both use the same @xyflow/system and it needs no override.
   '@xyflow/react>zustand': '5.1.0'
-  '@tumaet/apollon>@xyflow/system': '0.0.83'
   'ng-mocks>@angular/common': '^22.0.0'
   'ng-mocks>@angular/core': '^22.0.0'
   'ng-mocks>@angular/forms': '^22.0.0'
   'ng-mocks>@angular/platform-browser': '^22.0.0'
-  'ng-mocks>@angular/platform-browser-dynamic': '^22.0.0'
-  'ng-mocks>@angular/router': '^22.0.0'
-  'ng-mocks>rxjs': '^7.8.2'
   # @angular/animations is deprecated in favour of `animate.enter` and `animate.leave`, and nothing in this project imports it.
   # It only arrived as an optional peer of @angular/platform-browser that autoInstallPeers installed, so that edge is removed here
-  # and the application closure no longer contains it. The only remaining path is the peer of @storybook/angular-vite, whose
-  # renderer imports @angular/platform-browser/animations; that is the UI kit's Storybook (development only) and it cannot be
-  # dropped until Storybook stops doing so. It is deliberately not in minimumReleaseAgeExclude below. Check with
-  # `pnpm why @angular/animations`.
+  # and the dependency tree no longer contains it. Check with `pnpm why @angular/animations`.
   '@angular/platform-browser>@angular/animations': '-'
-  'babel-plugin-istanbul>test-exclude': '8.0.0'
-  '@babel/core': '7.29.7'
-  '@babel/runtime': '7.29.10'
-  '@babel/plugin-transform-modules-systemjs': '7.29.8'
-  '@sinonjs/fake-timers': '15.4.0'
+  # @oxc-parser/binding-wasm32-wasi, an optional WebAssembly binding that no supported platform installs, pins this exact
+  # emnapi alpha, which the peer range of @napi-rs/wasm-runtime does not list. Remove both lines once the binding and the
+  # runtime agree again (`pnpm peers check` then passes without them).
+  '@napi-rs/wasm-runtime>@emnapi/core:peer': '^1.7.1 || 2.0.0-alpha.6 || 2.0.0-beta.2 || 2.0.0-beta.3'
+  '@napi-rs/wasm-runtime>@emnapi/runtime:peer': '^1.7.1 || 2.0.0-alpha.6 || 2.0.0-beta.2 || 2.0.0-beta.3'
+  '@babel/core': '7.29.21'
+  '@babel/runtime': '7.29.20'
+  '@sinonjs/fake-timers': '15.5.0'
   # ESLint validates draft-04 rule options with Ajv 6. Angular tooling uses Ajv 8.
   'ajv@6': '6.15.0'
   'ajv@8': '8.20.0'
-  brace-expansion: '5.0.13'
+  brace-expansion: '5.1.6'
   # Must stay >= 7.1.0, which fixed GHSA-ghv9-86vm-4v8m (command injection on Windows when spawning batch files).
   # Reached through eslint and other build tooling, whose ranges allow it.
   'cross-spawn@>=7.0.0 <7.1.0': '7.1.2'
+  # Must stay >= 8.1.0, which fixed GHSA-2xp8-p559-r942 and GHSA-9j36-46c5-8qff (deeply nested selectors overflow the call
+  # stack when parsed or serialized) and GHSA-4x64-245j-54h4 (raw CSS delimiters re-emitted in selectors). Reached
+  # through beasties, which inlines critical CSS at build time.
+  css-what: '8.1.0'
   debug: '4.4.3'
   diff: '9.0.0'
-  dompurify: '3.5.0'
+  dompurify: '3.5.2'
   esbuild: '0.28.2'
   # Moved to 4.x on 2026-11-14 although Ajv 8 asks for ^3: it is used by Angular build tooling,
   # and the production build, the client tests and lint pass.
   # Must stay >= 3.1.6, which fixed CVE-2026-76172, CVE-2026-75899, CVE-2026-75975
   # and CVE-2026-75931 (host confusion / SSRF via URI normalization).
-  fast-uri: '4.2.3'
-  globals: '17.14.0'
-  http-proxy-middleware: '4.2.1'
+  fast-uri: '4.2.4'
+  globals: '17.15.0'
   immutable: '5.2.1'
   # Moved to 5.x on 2026-11-14 although cosmiconfig asks for ^4: it is only used by stylelint and other lint tooling, which pass.
-  js-yaml: '5.5.0'
+  js-yaml: '5.6.1'
   # Since 30.1 jsdom checks that the accessors and methods of a style object run on its own wrapper, so a Proxy around a style
   # object has to read through its target and bind methods to it, as the getComputedStyle wrapper in
   # src/test/javascript/spec/vitest-test-setup.ts does. 31 also serializes and resolves CSS values like a browser (`inset(0px ...)`,
   # `calc(30% + 1.2px)`, no computed custom properties on a detached element, no `-webkit-line-clamp`); specs assert those forms.
   # Keep this equal to the catalog entry.
-  jsdom: '31.0.1'
+  jsdom: 31.3.0
   # 0.18.11 was published by accident with breaking changes and is deprecated on npm ("Use 0.19.0 instead"); 0.19.0 is the real
   # release of those changes. They only concern the `strict` option (a glyph missing from the font is reported as
   # `symbolNotInFont`), which the markdown renderer leaves at its default. Do not use 0.18.11.
   katex: '0.19.1'
   # Must stay >= 0.2.119: 0.2.118 only fixes CVE-2026-102360, 0.2.119 also fixes CVE-2026-102521. Mend flags 0.2.117, reached through yjs,
   # y-protocols, y-monaco and @tumaet/apollon, none of which declare a patched range of their own yet.
-  lib0: '0.2.120'
+  lib0: '0.2.121'
   # less dropped the optional `image-size` dependency in 4.9.0. image-size up to 2.0.2 carries infinite-loop
   # DoS advisories (GHSA-5p2g-fcmc-qvqq, GHSA-w3rx-r6r6-pgpr), fixed in 2.0.3, which the ~0.5.0 range older
   # less releases ask for cannot reach.
@@ -198,42 +155,28 @@ overrides:
   less: '4.9.1'
   # Must stay >= 11.0.1, which fixed GHSA-g3hv-75wg-m249 (denial of service through globparts amplification).
   # The 10.x line never got the fix, and every consumer (eslint, typescript-estree) asks for a range that does not reach 11.
-  minimatch: '11.0.10'
+  minimatch: '11.0.19'
   # Reached dev-side via postcss. 6.x is outside postcss's declared range, but the production build and the client tests pass with it
   # (checked 2026-11-14). It must stay on a patched release (GHSA: custom generators can loop indefinitely when size is zero).
   nanoid: '6.0.2'
-  piscina: '5.3.2'
-  postcss: '8.5.34'
+  piscina: '5.4.0'
+  postcss: '8.5.35'
   punycode: '2.3.1'
   # React and react-dom must resolve to one version each, and to the same one: react-dom asserts this at import time
-  # and throws "Incompatible React versions" otherwise. Only Storybook renders React here, but that is enough - the
-  # mismatch takes down all 76 tumaet-ui story tests and the documentation Playwright suite with them.
-  # This is easy to split by accident, because react is a catalog entry while react-dom is never declared at all:
-  # it arrives as an auto-installed peer, and packages asking for `^19` will happily pull a newer react than the
-  # catalog pins. Pinning both here makes the pairing enforced rather than a coincidence of resolution order.
-  # Keep these two and the `react` catalog entry on the same version.
-  # Nothing here needs the newest react - it only exists to satisfy Storybook's peer requirement - so a bump only has to keep the
-  # gates green. The forced-colors check in .storybook/tests/accessibility-preferences.spec.ts is flaky, failing roughly a third of
-  # runs on 19.2.8 and on 19.3.0 alike. Do not read a single red AutoDocs run as a verdict on a react bump; re-run it several times
-  # first. 19.3.1 passed the full tum-aet-ui validation on 2026-11-14.
+  # and throws "Incompatible React versions" otherwise. The modeling editor (@tumaet/apollon, with @xyflow/react and Base UI)
+  # renders React in the client. Neither is declared in package.json: both arrive as auto-installed peers, so a package
+  # asking for `^19` could pull a newer react than react-dom. Pinning both here makes the pairing enforced rather than a
+  # coincidence of resolution order. Keep the two on the same version.
   react: '19.3.1'
   react-dom: '19.3.1'
   semver: '7.8.6'
-  serialize-javascript: '7.1.4'
-  shell-quote: '1.12.0'
-  tar: '7.5.23'
+  tar: '7.5.24'
   tmp: '0.2.7'
-  tough-cookie: '6.1.0'
-  undici: '8.12.4'
+  tough-cookie: '6.1.1'
+  undici: '8.14.1'
   uuid: '14.0.3'
-  # Vite 8 leaves decorators in external spec helpers untransformed. Keep the Vitest toolchain on
-  # Vite 7 until @analogjs/vite-plugin-angular handles those helpers; Angular and Storybook use Vite 8.
-  'vitest>vite': '7.3.7'
-  '@vitest/mocker>vite': '7.3.7'
-  '@analogjs/vite-plugin-angular>vite': '7.3.7'
   word-wrap: '1.2.5'
-  ws: '8.23.0'
-  yargs-parser: '22.0.0'
+  yargs-parser: '22.0.1'
 
 # See the @embedpdf/engines overrides above.
 packageExtensions:
@@ -253,30 +196,19 @@ patchedDependencies:
 
 # Allowlist of dependencies permitted to run install-time build / lifecycle scripts.
 # pnpm blocks build scripts by default; these are needed for native bindings
-# (@swc/core, esbuild, @parcel/watcher, lmdb, msgpackr-extract, unrs-resolver),
+# (esbuild, @parcel/watcher, lmdb, msgpackr-extract),
 # polyfill setup (core-js), or our own dev-time hooks (husky).
 allowBuilds:
   '@parcel/watcher': true
-  '@swc/core': true
   core-js: true
   esbuild: true
   husky: true
   lmdb: true
   msgpackr-extract: true
-  unrs-resolver: true
 
-# Temporary exceptions: the Angular 22.3.2 framework packages were published on 2026-12-01 and 2026-12-02, less than the 24 hours
-# pnpm requires before it installs a new release. Remove this block on or after 2026-12-03.
+# Published by the release workflow of ls1intum/tum-aet-ui-angular, after a maintainer's 2FA approval, shortly before
+# Artemis adopted it. Remove the entry once the version is older than the minimum release age.
 minimumReleaseAgeExclude:
-  - '@angular/aria@22.3.2'
-  - '@angular/cdk@22.3.2'
-  - '@angular/common@22.3.2'
-  - '@angular/compiler-cli@22.3.2'
-  - '@angular/compiler@22.3.2'
-  - '@angular/core@22.3.2'
-  - '@angular/forms@22.3.2'
-  - '@angular/language-service@22.3.2'
-  - '@angular/platform-browser@22.3.2'
-  - '@angular/router@22.3.2'
-  - '@angular/service-worker@22.3.2'
-  - '@angular/youtube-player@22.3.2'
+  - '@tumaet/ui-angular@0.4.1'
+  # Include the 3.5.2 sanitization fixes in Artemis 10.10. Remove once this release is 24 hours old.
+  - 'dompurify@3.5.2'

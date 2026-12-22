@@ -1,3 +1,4 @@
+import { FileService } from 'app/foundation/service/file.service';
 import { TumAetUiDialogRef, TumAetUiDialogService } from '@tumaet/ui-angular/dialog';
 import { ExerciseUpdateWarningService } from 'app/exercise/exercise-update-warning/exercise-update-warning.service';
 import { ExerciseUpdateWarningComponent } from 'app/exercise/exercise-update-warning/exercise-update-warning.component';
@@ -40,7 +41,10 @@ import * as Utils from 'app/exercise/course-exercises/course-utils';
 import { AuxiliaryRepository } from 'app/programming/shared/entities/programming-exercise-auxiliary-repository-model';
 import { AlertService, AlertType } from 'app/foundation/service/alert.service';
 import { ProfileService } from 'app/core/layouts/profiles/shared/profile.service';
-import { MODULE_FEATURE_HYPERION, MODULE_FEATURE_THEIA } from 'app/app.constants';
+import { MODULE_FEATURE_HYPERION, MODULE_FEATURE_METIS, MODULE_FEATURE_SANDBOX, MODULE_FEATURE_THEIA } from 'app/app.constants';
+import { MetisService } from 'app/metis/shared/services/metis.service';
+import { METIS_DEFAULT_CONFIG } from 'app/metis/shared/entities/metis.model';
+import { AccountService } from 'app/core/auth/account.service';
 import { FormFooterComponent } from 'app/shared-ui/form/form-footer/form-footer.component';
 import {
     APP_NAME_PATTERN_FOR_SWIFT,
@@ -69,6 +73,7 @@ import { ExerciseMetadataSyncService } from 'app/exercise/synchronization/servic
 import { CategorySelectorComponent } from 'app/exercise/category-selector/category-selector.component';
 import { ProblemStatementSyncService } from 'app/exercise/synchronization/services/problem-statement-sync.service';
 import { AssessmentType } from 'app/assessment/shared/entities/assessment-type.model';
+import { SandboxConfigurationCardComponent } from 'app/sandbox/manage/sandbox-configuration-card/sandbox-configuration-card.component';
 
 vi.mock('y-monaco', () => ({
     // Use a real `function` (not an arrow) so the production code can invoke it with `new`.
@@ -137,6 +142,17 @@ describe('ProgrammingExerciseUpdateComponent', () => {
                         initialSyncFinalized$: of({ contentChangedDuringFinalize: false, contentDivergedFromFallback: false, finalContent: '' }),
                     },
                 },
+                // The Metis section reads the configuration of the exercise it edits; an enabled one, so its validity counts.
+                {
+                    provide: MetisService,
+                    useValue: {
+                        config: vi.fn((exerciseId: number) => of({ ...METIS_DEFAULT_CONFIG, exerciseId, enabled: true })),
+                        groupWindows: vi.fn(() => of([])),
+                        tutorialGroups: vi.fn(() => of([])),
+                        saveConfig: vi.fn((config) => of(config)),
+                        saveGroupWindows: vi.fn((_exerciseId: number, windows) => of(windows)),
+                    },
+                },
             ],
         })
             .overrideComponent(ProgrammingExerciseUpdateComponent, {
@@ -202,6 +218,21 @@ describe('ProgrammingExerciseUpdateComponent', () => {
         vi.restoreAllMocks();
     });
 
+    it('shows the build time window without the build plan warning when editing an active exercise', () => {
+        const exercise = new ProgrammingExercise(course, undefined);
+        exercise.id = 42;
+        exercise.programmingLanguage = ProgrammingLanguage.JAVA;
+        exercise.releaseDate = dayjs().subtract(1, 'day');
+        exercise.dueDate = dayjs().add(1, 'day');
+        route.data = of({ programmingExercise: exercise });
+        route.url = of([{ path: 'edit' } as UrlSegment]);
+        route.params = of({ courseId, exerciseId: exercise.id });
+        fixture.detectChanges();
+
+        expect(fixture.nativeElement.querySelector('[data-testid="build-time-window"]')).not.toBeNull();
+        expect(fixture.nativeElement.querySelector('[data-testid="active-exercise-build-warning"]')).toBeNull();
+    });
+
     it('captures the settings document before saving and acknowledges only its successful response', () => {
         const response = new Subject<HttpResponse<ProgrammingExercise>>();
         const acknowledge = vi.fn();
@@ -215,6 +246,72 @@ describe('ProgrammingExerciseUpdateComponent', () => {
         comp.exerciseProblemComponent = (() => undefined) as unknown as typeof comp.exerciseProblemComponent;
         response.next(new HttpResponse({ body: { id: 42, problemStatement: 'saved by settings' } as ProgrammingExercise }));
         expect(acknowledge).toHaveBeenCalledExactlyOnceWith('saved by settings');
+    });
+
+    describe('problem statement editor of a new exercise', () => {
+        const editorSelector = 'jhi-programming-exercise-editable-instructions';
+
+        // Never calls detectChanges: the editor must appear because the response schedules a render, as it does in the browser.
+        it.each(['template', 'course'])('should show the editor when the %s response arrives last', async (last) => {
+            const template = new Subject<string>();
+            const course = new Subject<HttpResponse<Course>>();
+            vi.spyOn(TestBed.inject(FileService), 'getTemplateFile').mockReturnValue(template);
+            vi.spyOn(courseService, 'findForManagement').mockReturnValue(course);
+            route.params = of({ courseId: 1 });
+            route.url = of([{ path: 'new' } as UrlSegment]);
+            const creationFixture = TestBed.createComponent(ProgrammingExerciseUpdateComponent);
+            await creationFixture.whenStable();
+            expect(creationFixture.nativeElement.querySelector(editorSelector)).toBeNull();
+
+            const respondWithTemplate = () => template.next('# Template');
+            const respondWithCourse = () => course.next(new HttpResponse({ body: { id: 1 } as Course }));
+            for (const respond of last === 'template' ? [respondWithCourse, respondWithTemplate] : [respondWithTemplate, respondWithCourse]) {
+                respond();
+                await creationFixture.whenStable();
+            }
+
+            expect(creationFixture.nativeElement.querySelector(editorSelector)).not.toBeNull();
+            expect(creationFixture.componentInstance.programmingExercise.problemStatement).toBe('# Template');
+            expect(creationFixture.nativeElement.querySelector('#field_problemStatement small').textContent.trim()).toBe(
+                `${'# Template'.length}/${MAX_PROGRAMMING_EXERCISE_PROBLEM_STATEMENT_LENGTH}`,
+            );
+        });
+
+        it('should ignore the template of a language that is no longer selected', async () => {
+            const javaTemplate = new Subject<string>();
+            const pythonTemplate = new Subject<string>();
+            vi.spyOn(TestBed.inject(FileService), 'getTemplateFile').mockImplementation((language) => (language === ProgrammingLanguage.PYTHON ? pythonTemplate : javaTemplate));
+            route.params = of({ courseId: 1 });
+            route.url = of([{ path: 'new' } as UrlSegment]);
+            const creationFixture = TestBed.createComponent(ProgrammingExerciseUpdateComponent);
+            await creationFixture.whenStable();
+
+            creationFixture.componentInstance.onProgrammingLanguageChange(ProgrammingLanguage.PYTHON);
+            javaTemplate.next('# Java');
+            await creationFixture.whenStable();
+            expect(creationFixture.nativeElement.querySelector(editorSelector)).toBeNull();
+
+            pythonTemplate.next('# Python template');
+            await creationFixture.whenStable();
+            expect(creationFixture.componentInstance.programmingExercise.problemStatement).toBe('# Python template');
+            expect(creationFixture.nativeElement.querySelector('#field_problemStatement small').textContent.trim()).toBe(
+                `${'# Python template'.length}/${MAX_PROGRAMMING_EXERCISE_PROBLEM_STATEMENT_LENGTH}`,
+            );
+        });
+
+        it('should show an empty editor when the template cannot be loaded', async () => {
+            const template = new Subject<string>();
+            vi.spyOn(TestBed.inject(FileService), 'getTemplateFile').mockReturnValue(template);
+            route.params = of({ courseId: 1 });
+            route.url = of([{ path: 'new' } as UrlSegment]);
+            const creationFixture = TestBed.createComponent(ProgrammingExerciseUpdateComponent);
+            await creationFixture.whenStable();
+
+            template.error(new Error('not found'));
+            await creationFixture.whenStable();
+
+            expect(creationFixture.nativeElement.querySelector(editorSelector)).not.toBeNull();
+        });
     });
 
     describe('allowEnter', () => {
@@ -546,6 +643,89 @@ describe('ProgrammingExerciseUpdateComponent', () => {
                 state.set(false);
             }
             expect(find).not.toHaveBeenCalled();
+        });
+    });
+
+    describe('sandbox card', () => {
+        let accountService: AccountService;
+
+        beforeEach(() => {
+            accountService = TestBed.inject(AccountService);
+            comp.programmingExercise = new ProgrammingExercise(course, undefined);
+            comp.programmingExercise.id = 42;
+            comp.isEdit = true;
+            comp.isImportFromExistingExercise = false;
+            comp.isImportFromFile = false;
+            comp['externalImport'].set(undefined);
+        });
+
+        it('is available when an editor or instructor edits an existing exercise and the sandbox module is enabled', () => {
+            const moduleFeature = vi.spyOn(profileService, 'isModuleFeatureActive').mockImplementation((feature) => feature === MODULE_FEATURE_SANDBOX);
+            const editor = vi.spyOn(accountService, 'isAtLeastEditorForExercise').mockReturnValue(true);
+
+            comp['updateSandboxCardAvailability']();
+
+            expect(editor).toHaveBeenCalledWith(comp.programmingExercise);
+
+            expect(moduleFeature).toHaveBeenCalledWith(MODULE_FEATURE_SANDBOX);
+            expect(comp.sandboxCardAvailable()).toBe(true);
+        });
+
+        const sandboxCard = (): SandboxConfigurationCardComponent =>
+            fixture.debugElement.query(By.directive(SandboxConfigurationCardComponent)).componentInstance as SandboxConfigurationCardComponent;
+
+        it('only hides the card in the simple mode, so a change that is still running settles in the card the advanced mode shows again', () => {
+            fixture.detectChanges();
+            comp.programmingExercise = new ProgrammingExercise(course, undefined);
+            comp.sandboxCardAvailable.set(true);
+            comp.preferredSimpleMode.set(false);
+            fixture.detectChanges();
+            const card = fixture.debugElement.query(By.css('jhi-sandbox-configuration-card'))?.nativeElement as HTMLElement;
+            const container = fixture.debugElement.query(By.css('[data-testid="sandbox-card-container"]')).nativeElement as HTMLElement;
+            expect(card).toBeDefined();
+            expect(container.hidden).toBe(false);
+
+            comp.preferredSimpleMode.set(true);
+            fixture.detectChanges();
+
+            expect(container.hidden).toBe(true);
+            expect(fixture.debugElement.query(By.css('jhi-sandbox-configuration-card')).nativeElement).toBe(card);
+            expect(sandboxCard().visible()).toBe(false);
+
+            comp.preferredSimpleMode.set(false);
+            fixture.detectChanges();
+
+            expect(container.hidden).toBe(false);
+            expect(fixture.debugElement.query(By.css('jhi-sandbox-configuration-card')).nativeElement).toBe(card);
+            // The card reloads its configuration when it is shown again, because the tests repository may have changed meanwhile.
+            expect(sandboxCard().visible()).toBe(true);
+        });
+
+        it('is not available without the sandbox module, for a tutor or student, or while creating or importing an exercise', () => {
+            const moduleFeature = vi.spyOn(profileService, 'isModuleFeatureActive').mockReturnValue(false);
+            const editor = vi.spyOn(accountService, 'isAtLeastEditorForExercise').mockReturnValue(true);
+            comp['updateSandboxCardAvailability']();
+            expect(comp.sandboxCardAvailable()).toBe(false);
+
+            moduleFeature.mockReturnValue(true);
+            editor.mockReturnValue(false);
+            comp['updateSandboxCardAvailability']();
+            expect(comp.sandboxCardAvailable()).toBe(false);
+
+            editor.mockReturnValue(true);
+            comp.isImportFromExistingExercise = true;
+            comp['updateSandboxCardAvailability']();
+            expect(comp.sandboxCardAvailable()).toBe(false);
+
+            comp.isImportFromExistingExercise = false;
+            comp['externalImport'].set({ exercise: comp.programmingExercise, save: vi.fn() });
+            comp['updateSandboxCardAvailability']();
+            expect(comp.sandboxCardAvailable()).toBe(false);
+
+            comp['externalImport'].set(undefined);
+            comp.programmingExercise.id = undefined;
+            comp['updateSandboxCardAvailability']();
+            expect(comp.sandboxCardAvailable()).toBe(false);
         });
     });
 
@@ -1598,7 +1778,9 @@ describe('ProgrammingExerciseUpdateComponent', () => {
                 expect(comp.importOptions.recreateBuildPlans).toBe(true);
 
                 comp.importOptions.recreateBuildPlans = !comp.importOptions.recreateBuildPlans;
-                comp.onRecreateBuildPlanChange();
+                // called the way the template calls it: as a method of the creation config
+                const config = comp.getProgrammingExerciseCreationConfig();
+                expect(() => config.recreateBuildPlanChange()).not.toThrow();
 
                 // SCA should revert to the state of the original exercise, maxPenalty will revert to undefined
                 expect(comp.programmingExercise.staticCodeAnalysisEnabled).toBe(comp.originalStaticCodeAnalysisEnabled);
@@ -2111,6 +2293,22 @@ describe('ProgrammingExerciseUpdateComponent', () => {
                 });
                 expect(reasonKeys().filter((key) => key.startsWith('artemisApp.exercise.form.packageName.'))).toEqual(['artemisApp.exercise.form.packageName.maxlength']);
             });
+        });
+
+        it.each([
+            ['Task 1', false],
+            ['Übung 1', false],
+            ['Task 1?', true],
+            ['Task: 1', true],
+        ])('validates the whole title %s against the pattern', (title, invalid) => {
+            comp.programmingExercise.title = title;
+
+            const titlePatternReason = { translateKey: 'artemisApp.exercise.form.title.pattern', translateValues: {} };
+            if (invalid) {
+                expect(comp.getInvalidReasons()).toContainEqual(titlePatternReason);
+            } else {
+                expect(comp.getInvalidReasons()).not.toContainEqual(titlePatternReason);
+            }
         });
 
         it('find validation errors for input values not matching the pattern', () => {
@@ -2678,6 +2876,38 @@ describe('ProgrammingExerciseUpdateComponent', () => {
         expect(second.rerenderSubject).toBe(firstRerenderSubject);
     });
 
+    it('should run the callbacks of the creation config on this component', () => {
+        const route = TestBed.inject(ActivatedRoute);
+        route.params = of({ courseId });
+        route.url = of([{ path: 'new' } as UrlSegment]);
+        route.data = of({ programmingExercise: new ProgrammingExercise(undefined, undefined) });
+        vi.spyOn(programmingExerciseFeatureService, 'getProgrammingLanguageFeature').mockImplementation((language: ProgrammingLanguage) => getProgrammingLanguageFeature(language));
+        fixture.detectChanges();
+        const first = new AuxiliaryRepository();
+        first.name = 'assets';
+        first.checkoutDirectory = 'assets';
+        const second = new AuxiliaryRepository();
+        second.name = 'other';
+        second.checkoutDirectory = 'other';
+        comp.programmingExercise.auxiliaryRepositories = [first, second];
+
+        // the child components call these as methods of the config, as in config.updateRepositoryName(repository)
+        const config = comp.getProgrammingExerciseCreationConfig();
+        expect(config.updateRepositoryName(second)('assets')).toBe('assets');
+
+        expect(second.name).toBe('assets');
+        expect(comp.auxiliaryRepositoryDuplicateNames).toBe(true);
+
+        expect(config.updateCheckoutDirectory(second)('assets')).toBe('assets');
+        expect(comp.auxiliaryRepositoryDuplicateDirectories).toBe(true);
+
+        second.name = 'other';
+        second.checkoutDirectory = 'other';
+        config.refreshAuxiliaryRepositoryChecks();
+        expect(comp.auxiliaryRepositoryDuplicateNames).toBe(false);
+        expect(comp.auxiliaryRepositoryDuplicateDirectories).toBe(false);
+    });
+
     it('stores with dependencies when changed', () => {
         const route = TestBed.inject(ActivatedRoute);
         route.params = of({ courseId });
@@ -2809,6 +3039,95 @@ describe('ProgrammingExerciseUpdateComponent', () => {
         for (const subscription of comp.inputFieldSubscriptions) {
             expect(subscription?.closed ?? true).toBe(true);
         }
+    });
+
+    it('should add a valid Metis section when editing a course exercise while the Metis module is active', () => {
+        vi.spyOn(profileService, 'isModuleFeatureActive').mockImplementation((feature: string) => feature === MODULE_FEATURE_METIS);
+        vi.spyOn(courseService, 'find').mockReturnValue(of(new HttpResponse({ body: course })));
+        vi.spyOn(Utils, 'loadCourseExerciseCategories').mockReturnValue(of([]));
+        const programmingExercise = new ProgrammingExercise(undefined, undefined);
+        programmingExercise.id = 42;
+        programmingExercise.programmingLanguage = ProgrammingLanguage.JAVA;
+        const route = TestBed.inject(ActivatedRoute);
+        route.params = of({ courseId, exerciseId: 42 });
+        route.url = of([{ path: 'edit' } as UrlSegment]);
+        route.data = of({ programmingExercise });
+
+        const getFeaturesStub = vi.spyOn(programmingExerciseFeatureService, 'getProgrammingLanguageFeature');
+        getFeaturesStub.mockImplementation((language: ProgrammingLanguage) => getProgrammingLanguageFeature(language));
+
+        // Renders the real section on a stubbed MetisService, which reports the configuration of exercise 42 as enabled; the
+        // section reports its validity through the view child and adds no subscription to inputFieldSubscriptions.
+        fixture.detectChanges();
+        comp.calculateFormStatusSections();
+
+        expect(comp.isEdit).toBe(true);
+        expect(comp.metisEnabled()).toBe(true);
+        expect(comp.isMetisSectionDisplayed()).toBe(true);
+        expect(fixture.nativeElement.querySelector('jhi-metis-exercise-settings')).not.toBeNull();
+        expect(TestBed.inject(MetisService).config).toHaveBeenCalledWith(42);
+        expect(comp.inputFieldSubscriptions).toHaveLength(4);
+        expect(comp.formStatusSections()).toHaveLength(6);
+        const metisSection = comp.formStatusSections().find((section) => section.title === 'artemisApp.programmingExercise.wizardMode.detailedSteps.metisStepTitle');
+        expect(metisSection?.valid).toBe(true);
+        expect(metisSection?.empty).toBe(false);
+        expect(comp.getInvalidReasons()).not.toContainEqual({ translateKey: 'artemisApp.metis.settings.invalid', translateValues: {} });
+
+        // Breaking the section through its own API (the shortest limit above the longest) must reach the status bar and the footer.
+        const metisComponent = comp.exerciseMetisComponent()!;
+        metisComponent['updateConfig']({ minSecondsPerQuestion: 400 });
+        fixture.detectChanges();
+        comp.calculateFormStatusSections();
+
+        expect(metisComponent.isFormValid()).toBe(false);
+        expect(comp.formStatusSections().find((section) => section.title === 'artemisApp.programmingExercise.wizardMode.detailedSteps.metisStepTitle')?.valid).toBe(false);
+        expect(comp.getInvalidReasons()).toContainEqual({ translateKey: 'artemisApp.metis.settings.invalid', translateValues: {} });
+    });
+
+    it('should leave the Metis section out while creating an exercise', () => {
+        vi.spyOn(profileService, 'isModuleFeatureActive').mockImplementation((feature: string) => feature === MODULE_FEATURE_METIS);
+        vi.spyOn(courseService, 'find').mockReturnValue(of(new HttpResponse({ body: course })));
+        vi.spyOn(Utils, 'loadCourseExerciseCategories').mockReturnValue(of([]));
+        const route = TestBed.inject(ActivatedRoute);
+        route.params = of({ courseId });
+        route.url = of([{ path: 'new' } as UrlSegment]);
+        route.data = of({ programmingExercise: new ProgrammingExercise(undefined, undefined) });
+        vi.spyOn(programmingExerciseFeatureService, 'getProgrammingLanguageFeature').mockImplementation((language: ProgrammingLanguage) => getProgrammingLanguageFeature(language));
+
+        fixture.detectChanges();
+        comp.calculateFormStatusSections();
+
+        expect(comp.metisEnabled()).toBe(true);
+        expect(comp.isCreate).toBe(true);
+        expect(comp.isMetisSectionDisplayed()).toBe(false);
+        expect(fixture.nativeElement.querySelector('jhi-metis-exercise-settings')).toBeNull();
+        expect(comp.formStatusSections().some((section) => section.title === 'artemisApp.programmingExercise.wizardMode.detailedSteps.metisStepTitle')).toBe(false);
+        expect(TestBed.inject(MetisService).config).not.toHaveBeenCalled();
+    });
+
+    it.each([
+        ['creating or importing an individual exercise', false, ExerciseMode.INDIVIDUAL, false],
+        ['editing an individual exercise', true, ExerciseMode.INDIVIDUAL, true],
+        ['editing an exercise without a mode', true, undefined, true],
+        ['editing a team exercise', true, ExerciseMode.TEAM, false],
+    ])('should decide on the Metis section when %s', (_, isEdit, mode, expected) => {
+        comp.metisEnabled.set(true);
+        comp.isExamMode.set(false);
+        comp.programmingExercise = new ProgrammingExercise(course, undefined);
+        comp.programmingExercise.mode = mode;
+        comp.isEdit = isEdit;
+
+        expect(comp.isMetisSectionDisplayed()).toBe(expected);
+    });
+
+    it('should leave the Metis section out of the status bar while the Metis module is inactive', () => {
+        comp.programmingExercise = new ProgrammingExercise(course, undefined);
+        comp.isExamMode.set(false);
+
+        comp.calculateFormStatusSections();
+
+        expect(comp.isMetisSectionDisplayed()).toBe(false);
+        expect(comp.formStatusSections().some((section) => section.title === 'artemisApp.programmingExercise.wizardMode.detailedSteps.metisStepTitle')).toBe(false);
     });
 
     function verifyImport(importedProgrammingExercise: ProgrammingExercise) {

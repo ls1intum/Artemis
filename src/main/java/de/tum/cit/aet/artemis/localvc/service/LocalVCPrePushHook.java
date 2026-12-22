@@ -58,6 +58,9 @@ public record LocalVCPrePushHook(LocalVCServletService localVCServletService, Us
     /** The deepest directory nesting of the pushed tree. */
     static final int MAX_TREE_DEPTH = 100;
 
+    /** The most that the paths of the entries of the pushed tree may add up to, in bytes, like for the file listings of a commit. */
+    static final long MAX_TREE_PATH_BYTES = 32L * 1024 * 1024;
+
     /** The most that all files of the pushed tree add up to. */
     static final long MAX_TREE_BYTES = 500L * 1024 * 1024;
 
@@ -232,14 +235,14 @@ public record LocalVCPrePushHook(LocalVCServletService localVCServletService, Us
     }
 
     /**
-     * The rules that a personal access token has on top of those of its owner: it never rewrites history, because a bare repository keeps nothing from which that could be
+     * The rules that an agent token has on top of those of its owner: it never rewrites history, because a bare repository keeps nothing from which that could be
      * undone, and it pushes only while the exercise is still a draft, which is judged again here because a push can take long to arrive.
      *
      * @return true if the push may go on, false if the command was rejected
      */
     private boolean examineAgentPush(ReceiveCommand command, Repository repository) {
         if (command.getType() == ReceiveCommand.Type.UPDATE_NONFASTFORWARD) {
-            command.setResult(ReceiveCommand.Result.REJECTED_OTHER_REASON, "A personal access token cannot force push.");
+            command.setResult(ReceiveCommand.Result.REJECTED_OTHER_REASON, "An agent token cannot force push.");
             return false;
         }
         try {
@@ -250,7 +253,7 @@ public record LocalVCPrePushHook(LocalVCServletService localVCServletService, Us
             }
         }
         catch (Exception e) {
-            log.warn("Could not examine the push of a personal access token to {}: {}", repository.getDirectory(), e.getMessage());
+            log.warn("Could not examine the push of an agent token to {}: {}", repository.getDirectory(), e.getMessage());
             command.setResult(ReceiveCommand.Result.REJECTED_OTHER_REASON, "An error occurred while checking the permissions of the token.");
             return false;
         }
@@ -267,9 +270,11 @@ public record LocalVCPrePushHook(LocalVCServletService localVCServletService, Us
             final long startNanos = System.nanoTime();
             long entries = 0;
             long totalBytes = 0;
+            long pathBytes = 0;
             while (treeWalk.next()) {
                 boolean timedOut = System.nanoTime() - startNanos > MAX_TREE_NANOS;
-                if (++entries > MAX_TREE_ENTRIES || treeWalk.getDepth() > MAX_TREE_DEPTH || timedOut) {
+                pathBytes += treeWalk.getPathLength();
+                if (++entries > MAX_TREE_ENTRIES || treeWalk.getDepth() > MAX_TREE_DEPTH || pathBytes > MAX_TREE_PATH_BYTES || timedOut) {
                     log.warn("Rejected a push to {}: {} entries examined, depth {}, {} bytes, {} ms", repository.getDirectory(), entries, treeWalk.getDepth(), totalBytes,
                             TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startNanos));
                     command.setResult(ReceiveCommand.Result.REJECTED_OTHER_REASON, timedOut ? TREE_TIMEOUT_MESSAGE : TREE_LIMIT_MESSAGE);

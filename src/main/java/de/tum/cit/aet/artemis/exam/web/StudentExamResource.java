@@ -275,9 +275,10 @@ public class StudentExamResource {
             return ResponseEntity.ok().build();
         }
 
-        // checks if student exam is live (after start date, before end date + grace period)
+        // checks if student exam is live (after start date, before end date + grace period). A practice exam attempt that was
+        // never started has no individual end date and cannot be submitted.
         if (!existingStudentExam.isTestRun() && (existingStudentExam.getExam().getStartDate() != null && !now().isAfter(existingStudentExam.getExam().getStartDate())
-                || existingStudentExam.getIndividualEndDate() != null && !now().isBefore(existingStudentExam.getIndividualEndDateWithGracePeriod()))) {
+                || existingStudentExam.getIndividualEndDate() == null || !now().isBefore(existingStudentExam.getIndividualEndDateWithGracePeriod()))) {
             throw new AccessForbiddenException("You can only submit between start and end of the exam.");
         }
 
@@ -417,24 +418,8 @@ public class StudentExamResource {
         // 1st: Get the studentExam from the database
         StudentExam studentExam = studentExamRepository.findByIdWithExercisesAndStudentParticipationsElseThrow(studentExamId);
 
-        // 2nd: Check equal users and access permissions
-        if (!user.equals(studentExam.getUser())) {
-            throw new AccessForbiddenException("Current user is not the user of the requested student exam");
-        }
-        studentExamAccessService.checkCourseAndExamAccessElseThrow(courseId, examId, user, studentExam.isTestRun(), false);
-        studentExamAccessService.validateExamRequestParametersElseThrow(studentExam, examId, courseId);
-
-        // 3rd: check that the studentExam has been submitted, otherwise /student-exams/{studentExamId}/conduction should be used
-        if (!studentExam.isSubmitted()) {
-            throw new AccessForbiddenException("You are not allowed to access the summary of a student exam which was NOT submitted!");
-        }
-
-        // 3.5th: if the instructor configured a summary publication date, students may only access the summary (incl. exam questions and the PDF export)
-        // from that date onwards. Genuine test runs retain immediate access.
-        boolean summaryAccessAlwaysAllowed = studentExam.isTestRun();
-        if (!summaryAccessAlwaysAllowed && !studentExam.getExam().isExamSummaryPublished()) {
-            throw new AccessForbiddenException("The summary of this student exam is not available yet");
-        }
+        // 2nd: Check equal users, access permissions, that the exam was submitted and that its summary is published
+        studentExamAccessService.checkOwnerSummaryAccessElseThrow(courseId, examId, studentExam, user);
 
         // 4th: Reload the Quiz-Exercises
         examService.loadQuizExercisesForStudentExam(studentExam);
@@ -511,9 +496,15 @@ public class StudentExamResource {
         if (history.isEmpty()) {
             throw new EntityNotFoundException("StudentExam", studentExam.getId());
         }
-        var examLiveEvents = history.stream().map(ExamLiveEventHistoryRow::event).filter(Objects::nonNull).map(ExamLiveEvent::asDTO).toList();
-        var response = ResponseEntity.ok().header("X-Artemis-Student-Exam-Id", studentExam.getId().toString());
         var deadline = history.getFirst().individualEndDate();
+        // The history carries the working time as of its own query. An attempt that it reports as running is not withheld, so that the answer and the deadline it
+        // returns agree when the working time was extended after the attempt was loaded.
+        Integer gracePeriod = studentExam.getExam().getGracePeriod();
+        boolean runningInHistory = deadline != null && !ZonedDateTime.now().isAfter(deadline.plusSeconds(gracePeriod == null ? 0 : gracePeriod));
+        // The events repeat content of the exam, such as changed problem statements, so they follow the conduction: none while the content is withheld.
+        var examLiveEvents = studentExam.isContentWithheldUntilSummary() && !runningInHistory ? List.<ExamLiveEventBaseDTO>of()
+                : history.stream().map(ExamLiveEventHistoryRow::event).filter(Objects::nonNull).map(ExamLiveEvent::asDTO).toList();
+        var response = ResponseEntity.ok().header("X-Artemis-Student-Exam-Id", studentExam.getId().toString());
         if (deadline != null) {
             response.header("X-Artemis-Individual-End", deadline.toInstant().toString());
         }
@@ -566,7 +557,7 @@ public class StudentExamResource {
     /**
      * POST /courses/{courseId}/exams/{examId}/student-exams/assess-unsubmitted-and-empty-student-exams : Assess unsubmitted student exams and empty submissions.
      * <p>
-     * Finds student exams which the students did not submit on time i.e. {@link StudentExam#isSubmitted()} is false and assesses all exercises with 0 points in
+     * Finds student exams which the students did not submit on time i.e. {@link StudentExam#isSubmitted()} is false or null, and assesses all exercises with 0 points in
      * {@link StudentExamService#assessUnsubmittedStudentExams}.
      * Additionally assess all empty exercises with 0 points in {@link StudentExamService#assessEmptySubmissionsOfStudentExams}.
      * <p>
@@ -698,7 +689,7 @@ public class StudentExamResource {
         examAccessService.checkCourseAndExamAndStudentExamAccessElseThrow(courseId, examId, studentExamId);
 
         StudentExam studentExam = studentExamRepository.findById(studentExamId).orElseThrow(() -> new EntityNotFoundException("studentExam", studentExamId));
-        if (studentExam.isSubmitted()) {
+        if (Boolean.TRUE.equals(studentExam.isSubmitted())) {
             throw new BadRequestException();
         }
         ZonedDateTime submissionTime = now();
@@ -739,7 +730,7 @@ public class StudentExamResource {
         examAccessService.checkCourseAndExamAndStudentExamAccessElseThrow(courseId, examId, studentExamId);
 
         StudentExam studentExam = studentExamRepository.findById(studentExamId).orElseThrow(() -> new EntityNotFoundException("studentExam", studentExamId));
-        if (!studentExam.isSubmitted()) {
+        if (!Boolean.TRUE.equals(studentExam.isSubmitted())) {
             throw new BadRequestException();
         }
         if (studentExam.getIndividualEndDateWithGracePeriod().isAfter(now())) {

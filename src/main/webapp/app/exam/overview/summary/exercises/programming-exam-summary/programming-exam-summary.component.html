@@ -12,7 +12,7 @@
                         [exerciseId]="exercise().id!"
                         [repositoryUri]="participation()?.repositoryUri ?? participation()?.userIndependentRepositoryUri ?? ''"
                         [repositoryViewLink]="repositoryViewLink"
-                        [vcsAccessTokenSourceInfo]="vcsAccessTokenSourceInfo()"
+                        [gitTokenSourceInfo]="gitTokenSourceInfo()"
                     />
                     <span>
                         @if (submission()) {
@@ -37,7 +37,6 @@
                                 [messageKey]="feedbackComponentParameters().messageKey"
                                 [showMissingAutomaticFeedbackInformation]="feedbackComponentParameters().showMissingAutomaticFeedbackInformation ?? false"
                                 [isExamReviewPage]="true"
-                                [isPrinting]="isPrinting()"
                             />
                         }
                     }

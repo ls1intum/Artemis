@@ -4,13 +4,13 @@ import { TemplateProgrammingExerciseParticipation } from 'app/exercise/shared/en
 import { SolutionProgrammingExerciseParticipation } from 'app/exercise/shared/entities/participation/solution-programming-exercise-participation.model';
 import { DetailType } from 'app/shared-ui/detail-overview-list/detail-overview-list.component';
 import { SafeHtml } from '@angular/platform-browser';
-import { UMLDiagramType, UMLModel } from '@tumaet/apollon';
+import { UMLDiagramType, UMLModel } from '@tumaet/apollon/model';
 import dayjs from 'dayjs/esm';
 import { ProgrammingExercise } from 'app/programming/shared/entities/programming-exercise.model';
 import { ProgrammingExerciseParticipationType } from 'app/programming/shared/entities/programming-exercise-participation.model';
 import { RepositoryDiffInformation } from 'app/programming/shared/utils/diff.utils';
 import { ExerciseCategory } from 'app/exercise/shared/entities/exercise/exercise-category.model';
-import { BuildPhase } from 'app/programming/shared/entities/build-plan-phases.model';
+import { BuildContainer } from 'app/programming/shared/entities/build-plan-phases.model';
 
 export type Detail = NotShownDetail | ShownDetail;
 
@@ -30,7 +30,7 @@ export type ShownDetail =
     | ProgrammingDiffReportDetail
     | ProgrammingProblemStatementDetail
     | ProgrammingTimelineDetail
-    | ProgrammingBuildPhasesDetail
+    | ProgrammingBuildContainersDetail
     | ExerciseCategoriesDetail;
 
 export interface DetailBase {
@@ -72,7 +72,7 @@ export interface BooleanDetail extends DetailBase {
 
 interface MarkdownDetail extends DetailBase {
     type: DetailType.Markdown;
-    data: { innerHtml?: SafeHtml | null };
+    data: { innerHtml?: SafeHtml | null; isExerciseStatement?: boolean };
 }
 
 interface GradingCriteriaDetail extends DetailBase {
@@ -120,9 +120,15 @@ interface ProgrammingTimelineDetail extends DetailBase {
     data: { exercise: ProgrammingExercise; isExamMode?: boolean };
 }
 
-interface ProgrammingBuildPhasesDetail extends DetailBase {
-    type: DetailType.ProgrammingBuildPhases;
-    data: { phases: BuildPhase[]; isExamMode?: boolean };
+interface ProgrammingBuildContainersDetail extends DetailBase {
+    type: DetailType.ProgrammingBuildContainers;
+    data: {
+        containers: BuildContainer[];
+        isExamMode?: boolean;
+        // a signal like the diff report's fields above: the language default arrives after the sections rendered, and
+        // rebuilding the sections for it would re-create each one and re-run its deferred blocks
+        defaultDockerImage: Signal<string | undefined>;
+    };
 }
 
 export interface ExerciseCategoriesDetail extends DetailBase {

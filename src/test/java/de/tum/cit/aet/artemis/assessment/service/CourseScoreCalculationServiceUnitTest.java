@@ -29,7 +29,6 @@ import de.tum.cit.aet.artemis.exercise.domain.participation.StudentParticipation
 import de.tum.cit.aet.artemis.exercise.dto.CourseGradeScoreDTO;
 import de.tum.cit.aet.artemis.exercise.repository.ExerciseRepository;
 import de.tum.cit.aet.artemis.exercise.test_repository.StudentParticipationTestRepository;
-import de.tum.cit.aet.artemis.notification.repository.UserCourseNotificationStatusRepository;
 import de.tum.cit.aet.artemis.plagiarism.domain.PlagiarismCase;
 import de.tum.cit.aet.artemis.plagiarism.domain.PlagiarismVerdict;
 import de.tum.cit.aet.artemis.text.domain.TextExercise;
@@ -40,7 +39,7 @@ class CourseScoreCalculationServiceUnitTest {
     private final StudentParticipationTestRepository studentParticipationRepository = mock(StudentParticipationTestRepository.class);
 
     private final CourseScoreCalculationService courseScoreCalculationService = new CourseScoreCalculationService(studentParticipationRepository, mock(ExerciseRepository.class),
-            Optional.empty(), mock(UserCourseNotificationStatusRepository.class));
+            Optional.empty());
 
     @Test
     void examBonusCreditsOnlyTheHighestRatedScorePerExercise() {

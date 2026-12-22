@@ -80,7 +80,7 @@ import de.tum.cit.aet.artemis.programming.dto.ProgrammingExerciseStudentParticip
 import de.tum.cit.aet.artemis.programming.dto.ProgrammingParticipationLatestResultDTO;
 import de.tum.cit.aet.artemis.programming.dto.ProgrammingSubmissionWithResultsDTO;
 import de.tum.cit.aet.artemis.programming.dto.RepoNameProgrammingStudentParticipationDTO;
-import de.tum.cit.aet.artemis.programming.dto.ResultDTO;
+import de.tum.cit.aet.artemis.programming.dto.ResultResponseDTO;
 import de.tum.cit.aet.artemis.programming.dto.VcsAccessLogDTO;
 import de.tum.cit.aet.artemis.programming.repository.AuxiliaryRepositoryRepository;
 import de.tum.cit.aet.artemis.programming.repository.ProgrammingExerciseBuildConfigRepository;
@@ -89,7 +89,6 @@ import de.tum.cit.aet.artemis.programming.repository.ProgrammingExerciseStudentP
 import de.tum.cit.aet.artemis.programming.repository.VcsAccessLogRepository;
 import de.tum.cit.aet.artemis.programming.repository.VcsStaffRepositoryAccessLogRepository;
 import de.tum.cit.aet.artemis.programming.service.ProgrammingExerciseParticipationService;
-import de.tum.cit.aet.artemis.programming.service.ProgrammingResultMapper;
 import de.tum.cit.aet.artemis.programming.service.ProgrammingSubmissionService;
 import de.tum.cit.aet.artemis.programming.service.RepositoryAccessService;
 import de.tum.cit.aet.artemis.programming.service.RepositoryService;
@@ -203,11 +202,12 @@ public class ProgrammingExerciseParticipationResource {
         ProgrammingExerciseResponseDTO exerciseDTO = ProgrammingExerciseResponseDTO.ofForStudent(participation.getProgrammingExercise(),
                 programmingExerciseBuildConfigRepository.getBuildTimeWindowByProgrammingExerciseId(participation.getProgrammingExercise().getId()));
         var response = ProgrammingExerciseStudentParticipationDTO.of(participation, exerciseDTO, submissionDTOs);
+        response = withExerciseContentForRequester(participation, response);
         return ResponseEntity.ok(canSeeParticipantInformation(participation) ? response : response.withoutParticipantInformation());
     }
 
-    private static List<ResultDTO> mapResults(Collection<Result> results) {
-        return results.stream().filter(Objects::nonNull).map(ProgrammingResultMapper::ofNested).toList();
+    private static List<ResultResponseDTO> mapResults(Collection<Result> results) {
+        return results.stream().filter(Objects::nonNull).map(ResultResponseDTO::ofNested).toList();
     }
 
     /**
@@ -235,13 +235,17 @@ public class ProgrammingExerciseParticipationResource {
         if (!hideResults) {
             // hide details that should not be shown to the students; masking (when it applies) happens by mapping fewer DTOs below, never by mutating the loaded submissions
             Set<Result> results = submissions.stream().flatMap(submission -> submission.getResults().stream().filter(Objects::nonNull)).collect(Collectors.toSet());
-            resultService.filterSensitiveInformationIfNecessary(participation, results, Optional.empty());
+            resultService.attachAutomaticFeedbackAndFilterSensitiveInformation(participation, results);
         }
 
         List<ProgrammingSubmissionWithResultsDTO> submissionDTOs = submissions.stream()
-                .map(submission -> ProgrammingSubmissionWithResultsDTO.of(submission, hideResults ? List.of() : mapResults(submission.getResults()))).toList();
+                // the result of a build that is still running holds only part of its feedback, so it is left out like on the other student endpoints
+                .map(submission -> ProgrammingSubmissionWithResultsDTO.of(submission,
+                        hideResults ? List.of() : mapResults(submission.getResults().stream().filter(result -> result != null && !result.isBuildInProgress()).toList())))
+                .toList();
         ProgrammingExerciseResponseDTO exerciseDTO = ProgrammingExerciseResponseDTO.of(participation.getProgrammingExercise());
         var response = ProgrammingExerciseStudentParticipationDTO.of(participation, exerciseDTO, submissionDTOs);
+        response = withExerciseContentForRequester(participation, response);
         return ResponseEntity.ok(canSeeParticipantInformation(participation) ? response : response.withoutParticipantInformation());
     }
 
@@ -324,8 +328,12 @@ public class ProgrammingExerciseParticipationResource {
         result.ifPresent(value -> resultService.attachAutomaticFeedbackAndFilterSensitiveInformation(participation, List.of(value)));
 
         boolean hideParticipant = participation instanceof ProgrammingExerciseStudentParticipation studentParticipation && !canSeeParticipantInformation(studentParticipation);
+        boolean teachesExercise = authCheckService.isAtLeastTeachingAssistantForExercise(participation.getExercise());
         return result.map(value -> {
             var response = ProgrammingParticipationLatestResultDTO.of(value);
+            if (!teachesExercise) {
+                response = response.withoutStaffContentOfExercise();
+            }
             return ResponseEntity.ok(hideParticipant ? response.withoutParticipantInformation() : response);
         }).orElseGet(() -> ResponseEntity.ok(null));
     }
@@ -777,6 +785,13 @@ public class ProgrammingExerciseParticipationResource {
                 && !authCheckService.isAtLeastEditorForExercise(studentParticipation.getExercise())) {
             throw new AccessForbiddenException("Direct repository access is unavailable during anonymous assessment. Use the assessment dashboard.");
         }
+    }
+
+    /** Only the teaching staff of the exercise receives its staff content, such as the grading instructions. */
+    private ProgrammingExerciseStudentParticipationDTO withExerciseContentForRequester(ProgrammingExerciseStudentParticipation participation,
+            ProgrammingExerciseStudentParticipationDTO response) {
+        ProgrammingExercise exercise = participation.getProgrammingExercise();
+        return exercise != null && authCheckService.isAtLeastTeachingAssistantForExercise(exercise) ? response : response.withoutStaffContentOfExercise();
     }
 
     private boolean canSeeParticipantInformation(ProgrammingExerciseStudentParticipation participation) {

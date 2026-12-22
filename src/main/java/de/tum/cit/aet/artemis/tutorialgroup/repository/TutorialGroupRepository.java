@@ -1,5 +1,6 @@
 package de.tum.cit.aet.artemis.tutorialgroup.repository;
 
+import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 
@@ -42,6 +43,13 @@ public interface TutorialGroupRepository extends ArtemisJpaRepository<TutorialGr
             WHERE tutorialGroup.id = :tutorialGroupId
             """)
     Optional<String> getTutorialGroupTitle(@Param("tutorialGroupId") Long tutorialGroupId);
+
+    @Query("""
+            SELECT tutorialGroup.course.id
+            FROM TutorialGroup tutorialGroup
+            WHERE tutorialGroup.id = :tutorialGroupId
+            """)
+    Optional<Long> findCourseIdById(@Param("tutorialGroupId") Long tutorialGroupId);
 
     @Query("""
             SELECT DISTINCT tutorialGroup.language
@@ -138,6 +146,22 @@ public interface TutorialGroupRepository extends ArtemisJpaRepository<TutorialGr
 
     Optional<TutorialGroup> findByTutorialGroupChannelId(Long channelId);
 
+    record ChannelGroup(long channelId, long groupId, String title) {
+    }
+
+    /**
+     * Fetch only the group details displayed in the channel overview.
+     *
+     * @param channelIds the channels in the overview
+     * @return the associated tutorial groups
+     */
+    @Query("""
+            SELECT g.tutorialGroupChannel.id, g.id, g.title
+            FROM TutorialGroup g
+            WHERE g.tutorialGroupChannel.id IN :channelIds
+            """)
+    List<ChannelGroup> findGroupsByChannelIds(@Param("channelIds") Set<Long> channelIds);
+
     @Query("""
             SELECT tutorialGroup
             FROM TutorialGroup tutorialGroup
@@ -205,10 +229,6 @@ public interface TutorialGroupRepository extends ArtemisJpaRepository<TutorialGr
     }
 
     default TutorialGroup findByIdWithTeachingAssistantAndRegistrationsElseThrow(long tutorialGroupId) {
-        return getValueElseThrow(findByIdWithTeachingAssistantAndRegistrationsAndSessions(tutorialGroupId), tutorialGroupId);
-    }
-
-    default TutorialGroup findByIdWithTeachingAssistantAndRegistrationsAndSessionsElseThrow(long tutorialGroupId) {
         return getValueElseThrow(findByIdWithTeachingAssistantAndRegistrationsAndSessions(tutorialGroupId), tutorialGroupId);
     }
 

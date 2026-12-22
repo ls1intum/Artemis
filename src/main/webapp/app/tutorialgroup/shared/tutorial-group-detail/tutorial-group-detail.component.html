@@ -5,14 +5,13 @@
         }
         <h1 id="page-title">{{ tutorialGroup().title }}</h1>
         <div class="spacer"></div>
-        @if (currentTutorialLectureId) {
+        @if (currentTutorialLectureId(); as currentTutorialLectureId) {
             <a
                 tumAetUiButton
                 size="small"
                 severity="secondary"
                 variant="outlined"
-                [routerLink]="['../tutorial-lectures', currentTutorialLectureId]"
-                [relativeTo]="activatedRoute"
+                [routerLink]="['/courses', courseId(), 'tutorial-groups', 'tutorial-lectures', currentTutorialLectureId]"
                 data-testid="tutorial-lecture-link"
             >
                 <span jhiTranslate="artemisApp.pages.tutorialGroupDetail.currentTutorialLectureLinkLabel"></span>
@@ -344,7 +343,7 @@
                     }
                 </tbody>
             </table>
-            <div tumAetUiTableEmptyActions>
+            <div tumAetUiTableEmptyLayoutActions>
                 @if (loggedInUserAccessLevel() >= TutorialGroupDetailManagementAccessLevel.TUTOR_OF_GROUP) {
                     <button tumAetUiButton size="small" type="button" (click)="openSessionModal()">
                         <fa-icon [icon]="faPlus" />

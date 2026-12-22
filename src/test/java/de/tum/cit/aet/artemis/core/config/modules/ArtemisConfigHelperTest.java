@@ -102,6 +102,21 @@ class ArtemisConfigHelperTest {
     }
 
     @Test
+    void testMetisProperty() {
+        testProperty(artemisConfigHelper::isMetisEnabled, Constants.METIS_ENABLED_PROPERTY_NAME);
+    }
+
+    @Test
+    void testSandboxPropertyOnlyCountsOnCoreNodes() {
+        when(mockEnv.acceptsProfiles(any(Profiles.class))).thenReturn(true);
+        testProperty(artemisConfigHelper::isSandboxEnabled, Constants.SANDBOX_ENABLED_PROPERTY_NAME);
+
+        mockProperty(Constants.SANDBOX_ENABLED_PROPERTY_NAME, true);
+        when(mockEnv.acceptsProfiles(any(Profiles.class))).thenReturn(false);
+        assertThat(artemisConfigHelper.isSandboxEnabled(mockEnv)).isFalse();
+    }
+
+    @Test
     void testHyperionExerciseGenerationRequiresHyperionPropertyAndProfiles() {
         mockProperty(Constants.HYPERION_ENABLED_PROPERTY_NAME, true);
         when(mockEnv.getProperty(Constants.HYPERION_EXERCISE_GENERATION_ENABLED_PROPERTY_NAME, Boolean.class, false)).thenReturn(true);
@@ -151,12 +166,13 @@ class ArtemisConfigHelperTest {
         environment.setActiveProfiles(profiles.split(","));
         assertThat(artemisConfigHelper.getEnabledFeatures(environment)).isEmpty();
         for (String property : List.of(Constants.ATLAS_ENABLED_PROPERTY_NAME, Constants.ATLASLLM_ENABLED_PROPERTY_NAME, Constants.HYPERION_ENABLED_PROPERTY_NAME,
-                Constants.HYPERION_EXERCISE_GENERATION_ENABLED_PROPERTY_NAME, Constants.DEIMOS_ENABLED_PROPERTY_NAME, Constants.IRIS_ENABLED_PROPERTY_NAME,
-                Constants.EXAM_ENABLED_PROPERTY_NAME, Constants.PLAGIARISM_ENABLED_PROPERTY_NAME, Constants.TEXT_ENABLED_PROPERTY_NAME, Constants.MODELING_ENABLED_PROPERTY_NAME,
-                Constants.FILEUPLOAD_ENABLED_PROPERTY_NAME, Constants.LECTURE_ENABLED_PROPERTY_NAME, Constants.TUTORIAL_GROUP_ENABLED_PROPERTY_NAME,
-                Constants.PASSKEY_ENABLED_PROPERTY_NAME, Constants.SHARING_ENABLED_PROPERTY_NAME, Constants.LTI_ENABLED_PROPERTY_NAME, Constants.ATHENA_ENABLED_PROPERTY_NAME,
-                Constants.APOLLON_ENABLED_PROPERTY_NAME, Constants.LDAP_ENABLED_PROPERTY_NAME, Constants.SAML2_ENABLED_PROPERTY_NAME, Constants.OIDC_ENABLED_PROPERTY_NAME,
-                Constants.THEIA_ENABLED_PROPERTY_NAME, Constants.WEAVIATE_ENABLED_PROPERTY_NAME, Constants.AGENT_ACCESS_ENABLED_PROPERTY_NAME)) {
+                Constants.HYPERION_EXERCISE_GENERATION_ENABLED_PROPERTY_NAME, Constants.DEIMOS_ENABLED_PROPERTY_NAME, Constants.METIS_ENABLED_PROPERTY_NAME,
+                Constants.SANDBOX_ENABLED_PROPERTY_NAME, Constants.IRIS_ENABLED_PROPERTY_NAME, Constants.EXAM_ENABLED_PROPERTY_NAME, Constants.PLAGIARISM_ENABLED_PROPERTY_NAME,
+                Constants.TEXT_ENABLED_PROPERTY_NAME, Constants.MODELING_ENABLED_PROPERTY_NAME, Constants.FILEUPLOAD_ENABLED_PROPERTY_NAME, Constants.LECTURE_ENABLED_PROPERTY_NAME,
+                Constants.TUTORIAL_GROUP_ENABLED_PROPERTY_NAME, Constants.PASSKEY_ENABLED_PROPERTY_NAME, Constants.SHARING_ENABLED_PROPERTY_NAME,
+                Constants.LTI_ENABLED_PROPERTY_NAME, Constants.ATHENA_ENABLED_PROPERTY_NAME, Constants.APOLLON_ENABLED_PROPERTY_NAME, Constants.EXAM_PDF_ENABLED_PROPERTY_NAME,
+                Constants.LDAP_ENABLED_PROPERTY_NAME, Constants.SAML2_ENABLED_PROPERTY_NAME, Constants.OIDC_ENABLED_PROPERTY_NAME, Constants.THEIA_ENABLED_PROPERTY_NAME,
+                Constants.WEAVIATE_ENABLED_PROPERTY_NAME, Constants.AGENT_ACCESS_ENABLED_PROPERTY_NAME)) {
             environment.setProperty(property, "true");
         }
         assertThat(artemisConfigHelper.getEnabledFeatures(environment)).isEmpty();
@@ -177,7 +193,7 @@ class ArtemisConfigHelperTest {
 
     /**
      * Unlike the other modules, agent access needs no explicit configuration to be off: an instance that never heard of it
-     * must not start accepting personal access tokens, and must not fail to start either.
+     * must not start accepting agent tokens, and must not fail to start either.
      */
     @ParameterizedTest
     @ValueSource(strings = { "core", "prod,core", "aiworker,core" })

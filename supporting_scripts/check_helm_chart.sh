@@ -68,6 +68,22 @@ expect "the build agents keep their replica count" 1 "$(count_of '  replicas: 2'
 expect "cores and standalone agents share Redis" 1 "$(count_of 'ARTEMIS_DISTRIBUTEDDATA_PROVIDER: "Redis"' <<< "$default_render")"
 expect "both pod types set a distinct Redis client name" 2 "$(count_of 'name: SPRING_DATA_REDIS_CLIENTNAME' <<< "$default_render")"
 
+echo "== exam PDF renderer"
+expect "no renderer by default" 0 "$(count_of 'exam-pdf' <<< "$default_render")"
+exam_pdf=$(render --set examPdf.enabled=true)
+expect "the cores use the renderer service" 1 "$(count_of 'ARTEMIS_EXAMPDF_URL: "http://artemis-exam-pdf:8080"' <<< "$exam_pdf")"
+exam_pdf_renderer=$(render --set examPdf.enabled=true --show-only templates/exam-pdf/renderer.yaml)
+expect "the renderer may open no connection" 1 "$(count_of 'egress: []' <<< "$exam_pdf_renderer")"
+
+echo "== JPlag worker access"
+worker=$(render --show-only templates/jplag/worker.yaml)
+expect "worker uses its own Valkey identity" 1 "$(count_of 'value: jplag' <<< "$worker")"
+expect "worker reads only the JPlag password" 1 "$(count_of 'key: JPLAG_REDIS_PASSWORD' <<< "$worker")"
+expect "worker has no core credentials" 0 "$(count_of 'artemis-secret' <<< "$worker")"
+expect "the worker ACL scopes keys to plagiarism" 1 "$(count_of '~artemis:jplag:*' <<< "$default_render")"
+expect_refused "missing JPlag credential" "redis.jplagPassword is required" --set redis.jplagPassword=
+expect_refused "shared JPlag credential" "redis.jplagPassword must differ" --set redis.jplagPassword=exampleexampleexample
+
 echo "== autoscaling"
 scaled=$(render -f "$values/autoscaling-values.yaml" --show-only templates/build-agents/scaledobject.yaml)
 expect "one ScaledObject" 1 "$(count_of 'kind: ScaledObject' <<< "$scaled")"
@@ -102,7 +118,8 @@ expect "no ScaledObject without build agents" 0 "$(count_of 'kind: ScaledObject'
 expect "no build agent StatefulSet without build agents" 0 "$(count_of 'name: artemis-build-agent' <<< "$without_agents")"
 
 expect "scaling to one core without agents keeps the Redis store" 1 "$(count_of 'ARTEMIS_DISTRIBUTEDDATA_PROVIDER: "Redis"' <<< "$without_agents")"
-single_node=$(render --set artemis.distributedDataProvider=Local --set buildAgents.enabled=false --set redis.password=)
+single_node=$(render --set artemis.distributedDataProvider=Local --set buildAgents.enabled=false --set redis.password= --set redis.jplagPassword=)
+expect "Local omits worker credentials" 0 "$(count_of 'JPLAG_REDIS_PASSWORD' <<< "$single_node")"
 expect "one core without agents needs no Redis service" 0 "$(count_of 'app.kubernetes.io/component: redis' <<< "$single_node")"
 expect "Local uses no Redis connection" 0 "$(count_of 'SPRING_DATA_REDIS_' <<< "$single_node")"
 expect "the single core uses Local" 1 "$(count_of 'ARTEMIS_DISTRIBUTEDDATA_PROVIDER: "Local"' <<< "$single_node")"
@@ -127,7 +144,7 @@ if command -v kubeconform > /dev/null 2>&1; then
     # The schemas of resources that Kubernetes does not ship, KEDA and the Gateway API among them, come from the CRD catalog.
     # A kind that has none is skipped, so only a catalog that is unreachable for a kind that exists would hide an error.
     crd_schemas='https://raw.githubusercontent.com/datreeio/CRDs-catalog/main/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json'
-    for variant in "" "-f $values/autoscaling-values.yaml" "-f $values/gateway-values.yaml"; do
+    for variant in "" "-f $values/autoscaling-values.yaml" "-f $values/gateway-values.yaml" "--set examPdf.enabled=true"; do
         # shellcheck disable=SC2086 # the variant is a list of arguments on purpose
         if render $variant | kubeconform -strict -summary -ignore-missing-schemas -schema-location default -schema-location "$crd_schemas"; then
             echo "ok: schemas${variant:+ with $variant}"

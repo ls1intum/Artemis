@@ -12,7 +12,7 @@ import { ExerciseCacheService } from 'app/exercise/services/exercise-cache.servi
 import { Result } from 'app/exercise/shared/entities/result/result.model';
 import { Router } from '@angular/router';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
-import { CodeButtonComponent, type VcsAccessTokenSourceInfo } from 'app/shared-ui/components/buttons/code-button/code-button.component';
+import { CodeButtonComponent, type GitTokenSourceInfo } from 'app/shared-ui/components/buttons/code-button/code-button.component';
 import { AccountService } from 'app/core/auth/account.service';
 import { FeedbackComponent } from 'app/exercise/feedback/feedback.component';
 import { ProgrammingExerciseInstructionComponent } from 'app/programming/shared/instructions-render/programming-exercise-instruction.component';
@@ -40,7 +40,6 @@ export class ProgrammingExamSummaryComponent implements OnInit {
     readonly exam = input<Exam>(undefined!);
     readonly isAfterStudentReviewStart = input(false);
     readonly resultsPublished = input(false);
-    readonly isPrinting = input(false);
     readonly isAfterResultsArePublished = input(false);
     readonly instructorView = input(false);
 
@@ -56,7 +55,7 @@ export class ProgrammingExamSummaryComponent implements OnInit {
 
     readonly commitHash = signal<string | undefined>(undefined);
     readonly ownsParticipationForCodeButton = computed(() => this.getOwnsParticipationForCodeButton());
-    protected readonly vcsAccessTokenSourceInfo = computed(() => this.getVcsAccessTokenSourceInfo());
+    protected readonly gitTokenSourceInfo = computed(() => this.getGitTokenSourceInfo());
 
     routerLink!: string; // set in ngOnInit() from the current router URL
     isInCourseManagement = false;
@@ -107,12 +106,12 @@ export class ProgrammingExamSummaryComponent implements OnInit {
         return !!userLogin && this.participation()?.student?.login === userLogin;
     }
 
-    private getVcsAccessTokenSourceInfo(): VcsAccessTokenSourceInfo {
+    private getGitTokenSourceInfo(): GitTokenSourceInfo {
         const participationId = this.participation().id!;
         if (this.ownsParticipationForCodeButton()) {
-            return { returnedTokenType: 'participation-token', participationId };
+            return { tokenType: 'student', participationId };
         }
-        return { returnedTokenType: 'repository-token', repositoryType: RepositoryType.USER, participationId };
+        return { tokenType: 'staff', repositoryType: RepositoryType.USER, participationId };
     }
 
     get repositoryViewLink(): (string | number)[] {

@@ -13,8 +13,8 @@ import { faUpRightAndDownLeftFromCenter } from '@fortawesome/free-solid-svg-icon
 import { faXmark } from '@fortawesome/free-solid-svg-icons/faXmark';
 import { TranslateService } from '@ngx-translate/core';
 import { captureException } from 'app/core/error-reporting/capture-exception';
-import { type CollaborationUser, UMLDiagramType, collabColorFromName } from '@tumaet/apollon';
-import { UMLModel, importDiagram } from '@tumaet/apollon/model';
+import { type CollaborationUser, collabColorFromName } from '@tumaet/apollon';
+import { UMLDiagramType, UMLModel, importDiagram } from '@tumaet/apollon/model';
 import { ComplaintsStudentViewComponent } from 'app/assessment/overview/complaints-for-students/complaints-student-view.component';
 import { AssessmentType } from 'app/assessment/shared/entities/assessment-type.model';
 import { ComplaintType } from 'app/assessment/shared/entities/complaint.model';
@@ -37,6 +37,7 @@ import { ModelingSubmissionService } from 'app/modeling/overview/modeling-submis
 import { ModelingExercise } from 'app/modeling/shared/entities/modeling-exercise.model';
 import { ModelingSubmission } from 'app/modeling/shared/entities/modeling-submission.model';
 import { ModelingEditorComponent } from 'app/modeling/shared/modeling-editor/modeling-editor.component';
+import { ExerciseStatementStylesDirective } from 'app/foundation/directives/exercise-statement-styles.directive';
 import { AUTOSAVE_CHECK_INTERVAL, AUTOSAVE_EXERCISE_INTERVAL, AUTOSAVE_TEAM_EXERCISE_INTERVAL } from 'app/foundation/constants/exercise-exam-constants';
 import { ComponentCanDeactivate } from 'app/foundation/guard/can-deactivate.model';
 import { EditorViewingPurpose, ExerciseSubmission } from 'app/exercise/shared/exercise-submission.interface';
@@ -66,6 +67,7 @@ const FEEDBACK_PREVIEW_HIGHLIGHT = 'var(--apollon-interactive-selection)';
     templateUrl: './modeling-submission.component.html',
     styleUrls: ['./modeling-submission.component.css'],
     imports: [
+        ExerciseStatementStylesDirective,
         ResizeableContainerComponent,
         ModelingEditorComponent,
         FaIconComponent,
@@ -154,8 +156,6 @@ export class ModelingSubmissionComponent implements OnInit, OnDestroy, Component
 
     isExamSummary = input(false);
     displayHeader = input(true);
-    isPrinting = input(false);
-    expandProblemStatement = input(false);
     showProblemStatement = input(true);
 
     private subscription?: Subscription;

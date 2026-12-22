@@ -50,7 +50,6 @@ import de.tum.cit.aet.artemis.exercise.dto.CourseGradeScoreDTO;
 import de.tum.cit.aet.artemis.exercise.dto.ParticipationResultDTO;
 import de.tum.cit.aet.artemis.exercise.repository.ExerciseRepository;
 import de.tum.cit.aet.artemis.exercise.repository.StudentParticipationRepository;
-import de.tum.cit.aet.artemis.notification.repository.UserCourseNotificationStatusRepository;
 import de.tum.cit.aet.artemis.plagiarism.api.PlagiarismCaseApi;
 import de.tum.cit.aet.artemis.plagiarism.api.dtos.PlagiarismCaseScoreDTO;
 import de.tum.cit.aet.artemis.plagiarism.api.dtos.PlagiarismMapping;
@@ -72,14 +71,11 @@ public class CourseScoreCalculationService {
 
     private final Optional<PlagiarismCaseApi> plagiarismCaseApi;
 
-    private final UserCourseNotificationStatusRepository userCourseNotificationStatusRepository;
-
     public CourseScoreCalculationService(StudentParticipationRepository studentParticipationRepository, ExerciseRepository exerciseRepository,
-            Optional<PlagiarismCaseApi> plagiarismCaseApi, UserCourseNotificationStatusRepository userCourseNotificationStatusRepository) {
+            Optional<PlagiarismCaseApi> plagiarismCaseApi) {
         this.studentParticipationRepository = studentParticipationRepository;
         this.exerciseRepository = exerciseRepository;
         this.plagiarismCaseApi = plagiarismCaseApi;
-        this.userCourseNotificationStatusRepository = userCourseNotificationStatusRepository;
     }
 
     private MaxAndReachablePointsDTO calculateMaxAndReachablePoints(@Nullable Course course, @Nullable GradingScale gradingScale, Set<ExerciseCourseScoreDTO> exercises) {
@@ -219,10 +215,11 @@ public class CourseScoreCalculationService {
      *
      * @param course       the course to calculate the items for.
      * @param gradingScale the grading scale with the presentation configuration to use for calculating the presentation points.
+     * @param unseenCount  unseen notifications for this course and user
      * @param userId       the id of the students whose scores in the course will be calculated.
      * @return the CourseForDashboardDTO containing all the mentioned items.
      */
-    public CourseForDashboardDTO getScoresAndParticipationResults(Course course, @Nullable GradingScale gradingScale, long userId) {
+    public CourseForDashboardDTO getScoresAndParticipationResults(Course course, @Nullable GradingScale gradingScale, long userId, long unseenCount) {
         Set<StudentParticipation> gradedStudentParticipations = new HashSet<>();
         for (Exercise exercise : course.getExercises()) {
             exercise.setCourse(course);
@@ -280,8 +277,7 @@ public class CourseScoreCalculationService {
 
         return new CourseForDashboardDTO(CourseDashboardDTO.of(course), totalScores, scoresPerExerciseType.get(ExerciseType.TEXT),
                 scoresPerExerciseType.get(ExerciseType.PROGRAMMING), scoresPerExerciseType.get(ExerciseType.MODELING), scoresPerExerciseType.get(ExerciseType.FILE_UPLOAD),
-                scoresPerExerciseType.get(ExerciseType.QUIZ), participationResults,
-                userCourseNotificationStatusRepository.countUnseenCourseNotificationsForUserInCourse(userId, course.getId()), achievedPointsPerVariantGroup);
+                scoresPerExerciseType.get(ExerciseType.QUIZ), participationResults, unseenCount, achievedPointsPerVariantGroup);
     }
 
     /**

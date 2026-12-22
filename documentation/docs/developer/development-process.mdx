@@ -2,7 +2,7 @@
 id: development-process
 title: Development Process
 sidebar_label: Development Process
-last_reviewed: 2026-11-03
+last_reviewed: 2026-12-22
 ---
 
 import Callout from "../../src/components/Callout/Callout";
@@ -77,6 +77,36 @@ Furthermore it is important to include a description of the user flow that refer
 
 <TumLiveVideo src="46233" title="UI/UX Design Process Video Tutorial on TUM-Live" />
 
+## Agree on the Scope {/* #scope-contract */}
+
+Every change has a scope contract. It states what the change does and, just as important, what it does not do.
+Developers, coding agents and reviewers use it to decide whether something belongs in the pull request.
+
+```markdown
+## Scope contract
+
+- **Problem:** what goes wrong or is missing, for whom, and how we know
+- **Done when:** the behavior that shows the problem is solved
+- **Out of scope:** related things this change does not touch
+- **Risky mechanisms:** none, or the ones that are needed and why
+- **Expected size:** about N changed lines of production code
+```
+
+Risky mechanisms are locks, transactions, retries, database constraints, migrations, recovery scripts and new
+configuration options. Production code excludes tests, documentation, translations and generated files.
+
+- **Where it lives:** in the description of the GitHub issue, which the pull request links. It then exists before
+  the code, and others can comment on it. If you cannot edit the issue, add the contract as a comment. For a small
+  fix, below about 200 lines of production code and not [high-risk](#high-risk-changes), the **Scope** section of
+  the pull request description is enough.
+- **Who agrees:** for new features and high-risk changes, a maintainer of the area agrees to the contract in the
+  issue before the implementation starts. Maintainers decide this themselves for their own changes.
+- **When it changes:** discuss the reason in the issue first. Do not adapt the contract afterwards to match the code.
+  If a change exceeds twice its expected size, reduce it, split it, or agree on a new contract.
+
+Do not describe a security vulnerability in a public issue. Follow the
+[security policy](https://github.com/ls1intum/Artemis/blob/develop/.github/SECURITY.md) instead.
+
 ## Create a local Branch
 
 We use the following structure for branch names: `<type>/<area>/<short-description>`
@@ -132,22 +162,25 @@ apply to human developers and coding agents alike, including small fixes and doc
 #### Prepare the Description and Checklist
 
 Use the [PR template](https://github.com/ls1intum/Artemis/blob/develop/.github/PULL_REQUEST_TEMPLATE.md).
-Explain the problem and solution, link the related issue when applicable, and provide reproducible testing
-steps and evidence of checks run. Replace example text and remove empty or irrelevant sections.
+It is a starting point, not a fixed form: adapt it to the change. Explain the problem and solution, link the related
+issue when applicable, and provide reproducible testing steps and evidence of checks run. Replace example text and
+remove empty or irrelevant sections.
 
-Before requesting review, go through every item in the author **Checklist**:
+The **Checklist** contains only one task that applies to every PR. A comment in the template lists further tasks and
+sections, and when to add them, for example a performance task only if database queries or REST calls change. Write each
+task for this change and name what you checked.
+
+Before requesting review, go through the **Checklist**:
 
 - Check completed, applicable tasks with `- [x]` only after actually doing the work.
-- Delete tasks that do not apply, along with sections that become empty. For example, remove client tasks
-  and UI screenshots for a documentation-only change. Explain an omission if its applicability is unclear.
+- Add every task from the comment that applies and leave out the rest. For example, a documentation-only change has no
+  performance or UI tasks and no screenshots. Explain an omission if its applicability is unclear.
 - Keep unfinished, applicable tasks unchecked, including CI and validation that will finish during review.
   Do not delete an applicable task merely to make the checklist appear complete. Draft status depends on
   whether the implementation is finished, not on whether every validation task is complete.
 
-The **Review Progress** checklist tracks work performed during review. Keep applicable code review, manual
-test, exam mode and performance items unchecked until those reviews or tests have actually happened.
-Remove only items that do not apply; required code reviews remain. When later changes invalidate a
-completed review or test, uncheck the affected item and request verification again.
+Reviewers record what they reviewed or tested in their GitHub review, not in the description. When later changes
+invalidate a test, uncheck the affected item and test again.
 Before merge, every remaining task in the entire PR description must be checked.
 
 #### Set the Milestone
@@ -164,7 +197,7 @@ changes its state; the **ready for review** label makes it discoverable in the t
 
 Use drafts only for unfinished implementations. Open a completed implementation as a non-draft PR, or
 mark it **Ready for review** as soon as the implementation is finished. Draft PRs keep relevant style,
-lint, architecture and type checks, including test TypeScript compilation in **Quality / Client Compilation**.
+lint, architecture and type checks, including test TypeScript compilation in **Quality / Client Style and Compilation**.
 They also keep the WAR and draft test-server image builds. Server, client and AI worker sandbox tests,
 E2E, CodeQL and automated review bots are deferred. Integration-test feedback arrives after leaving draft
 or requesting a manual full CI run, so waiting for those results before leaving draft prevents normal
@@ -186,7 +219,7 @@ branches too; without the bypass, area filtering can skip an irrelevant Test sta
 | --- | --- |
 | Implementation is unfinished | Keep the PR in draft and remove **ready for review** and **ready to merge**. |
 | Implementation is complete | Prepare the description, record completed and pending validation, and set the milestone. Open a non-draft PR or mark it **Ready for review**, verify **ready for review** is present, and follow CI and automated reviews while they run. |
-| Ready for maintainer merge | Verify at least four reviewer approvals, including required maintainer reviews, all remaining tasks checked, all review threads resolved, passing required checks, no merge conflicts and the correct milestone. Replace **ready for review** with **ready to merge**. |
+| Ready for maintainer merge | Verify the [required reviews](#required-reviews), all remaining tasks checked, all review threads resolved, passing required checks, no merge conflicts and the correct milestone. Replace **ready for review** with **ready to merge**. |
 
 The ready-for-review workflow adds **ready for review** when a draft transitions to ready. If the PR was
 opened without a draft, add the label yourself. If you cannot edit labels, ask a maintainer to update them.
@@ -199,12 +232,43 @@ Keep labels accurate after each update. Remove **ready to merge** whenever a mer
 holds. Keep **ready for review** while CI, validation or reviews are pending. Return to draft and remove
 both labels only when the implementation becomes unfinished again. A maintainer performs the final merge.
 
+### Required Reviews {/* #required-reviews */}
+
+AI reviewers check whether a change is correct. People decide whether Artemis wants the change, whether its size
+fits the problem, and whether it works for users. The number of reviews depends on the author and the risk:
+
+| Pull request | AI review | Human approval | Manual test |
+| --- | --- | --- | --- |
+| By an Artemis maintainer | Claudia and CodeRabbit, no open blocking finding | None required | By the author or an agent, with evidence in the description |
+| By anyone else, standard | Claudia and CodeRabbit, no open blocking finding | One code owner of the affected area | By the author, with evidence in the description |
+| By anyone else, high-risk | Claudia and CodeRabbit, no open blocking finding | Two people, including a code owner of the affected area | By a second person on a test server |
+
+- Artemis maintainers are the members of the GitHub team `artemis-maintainers`. A maintainer who merges without a
+  human approval is accountable for the scope, the AI reviews and the manual test, and can always ask for a review.
+- All required CI checks must pass for every pull request, including those of maintainers.
+- An approval by an AI reviewer never counts as a human approval.
+- If an AI reviewer is unavailable, a human code review replaces it.
+- Evidence is something others can check: the steps performed with their results, and screenshots for UI changes.
+
+#### High-Risk Changes {/* #high-risk-changes */}
+
+A pull request is high-risk if it changes the behavior of at least one of these areas:
+
+- database schema or data migrations
+- authentication, authorization or the handling of personal data
+- exam mode
+- grading, scores or assessment results
+- CI workflows, deployment or production configuration
+
+Changes that cannot affect behavior, such as a corrected comment in one of these areas, are standard. If you are
+unsure, treat the change as high-risk.
+
 ### Steps to Create and Merge a Pull Request
 
 #### Preconditions (For Developers Only)
 
 - **Merge fast**: PRs should only be open for a couple of days.
-- Limit yourself to one functionality per pull request.
+- Limit yourself to one functionality per pull request, as agreed in the [scope contract](#scope-contract).
 - Split up your task in multiple branches & pull requests if necessary.
 - [Commit Early, Commit Often, Perfect Later, Publish Once.](https://speakerdeck.com/lemiorhan/10-git-anti-patterns-you-should-be-aware-of)
 
@@ -217,9 +281,9 @@ both labels only when the implementation becomes unfinished again. A maintainer 
 #### Complete Implementation (For Developers Only)
 
 - Record completed author tasks and prepare the description, milestone and labels according to
-  [Pull Request Readiness](#pull-request-readiness). Pending validation and review tasks stay open until verified.
+  [Pull Request Readiness](#pull-request-readiness). Pending validation tasks stay open until verified.
 - Add or update the "Steps for Testing" in the description of your pull request.
-- Make sure that the changes in the pull request are only the ones necessary.
+- Make sure that the changes in the pull request are only the ones necessary. Remove everything the scope contract does not need.
 - Make sure that the PR is up-to-date with develop.
 - Open the completed implementation as a non-draft PR, or mark the pull request as
   [ready for review](https://docs.github.com/en/github/collaborating-with-issues-and-pull-requests/changing-the-stage-of-a-pull-request)
@@ -242,34 +306,37 @@ both labels only when the implementation becomes unfinished again. A maintainer 
   - contain thorough documentation where applicable.
   - maintain reasonable performance (e.g. no excessive/unnecessary database queries or HTTP calls).
 - Respect the PR scope: Implementations that are unrelated to the PRs topic should not be enforced in a code review.
+- Follow the [review rules](https://github.com/ls1intum/Artemis/blob/develop/REVIEW.md), which define what may block a pull request.
+  They apply to human and AI reviewers.
 - Explain your rationale when requesting changes: E.g., not "Please change X to Y", but "Please change X to Y, because this would improve Z"
 - Submit your comments and status (✅ Approve or ❌ Request Changes) using GitHub.
-  - Explain what you did (test, review code) and on which test server in the review comment.
+  - Explain what you did (test, review code) in the review comment. If you tested, state where: locally or on which test server.
 
 #### Address Review Comments
 
 **For Developers:**
 
 - Use the pull request to discuss comments or ask questions.
-- Update your code where necessary.
+- Update your code where necessary. Check each comment against the scope contract and the
+  [review rules](https://github.com/ls1intum/Artemis/blob/develop/REVIEW.md) first.
+- If a finding is out of scope, or its risk is acceptable, reply with a short reason and resolve the thread. Do not add code only to close a thread.
 - Remove **ready to merge** when revisions invalidate merge readiness. Return to draft and remove
   **ready for review** only while the implementation is unfinished again.
 - Once the implementation is complete, mark it ready for review immediately and verify the
   **ready for review** label is present, even if CI or other validation is still pending.
 - After making revisions, re-request reviews through GitHub initially. If you receive no response, then follow up with a targeted message on Slack to the relevant reviewers.
 - Comment on "inline comments" (e.g. "Done").
-- Once all changes are made, ensure that the feature-specific maintainer reviews and approves the changes.
-- After maintainer approval, an "Artemis Maintainer" reviews and finalizes the approval process.
+- Once all changes are made, ensure that the [required reviews](#required-reviews) are complete.
 
 **For Reviewers:**
 
 - Respond to questions raised by the developer.
 - Mark conversations as resolved if the change is sufficient.
 - Feature-specific maintainers should verify changes within their scope and mark them as approved.
-- Artemis Maintainers conduct the final review before merging.
+- Artemis Maintainers verify the merge requirements before merging.
 
 <Callout variant={CalloutVariant.info}>
-Repeat [Review Process](#review-process) and [Address Review Comments](#address-review-comments) until the pull request is approved by all designated reviewers. It's only ready to merge when it has approvals from at least four reviewers.
+Repeat [Review Process](#review-process) and [Address Review Comments](#address-review-comments) until the [required reviews](#required-reviews) are complete.
 </Callout>
 
 #### Merge Changes

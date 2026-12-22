@@ -14,6 +14,7 @@ import { ModelingEditorComponent } from 'app/modeling/shared/modeling-editor/mod
 import { ProgrammingExercise } from 'app/programming/shared/entities/programming-exercise.model';
 import { ProgrammingExerciseInstructionComponent } from 'app/programming/shared/instructions-render/programming-exercise-instruction.component';
 import { ButtonComponent } from 'app/shared-ui/components/buttons/button/button.component';
+import { ExerciseStatementStylesDirective } from 'app/foundation/directives/exercise-statement-styles.directive';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
 import { ArtemisMarkdownService } from 'app/foundation/service/markdown.service';
 import { parseJson } from 'app/foundation/util/json.util';
@@ -27,6 +28,7 @@ import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pip
     templateUrl: './assessment-instructions.component.html',
     styleUrl: './assessment-instructions.component.css',
     imports: [
+        ExerciseStatementStylesDirective,
         ExpandableSectionComponent,
         StructuredGradingInstructionsAssessmentLayoutComponent,
         ProgrammingExerciseInstructionComponent,
@@ -48,6 +50,8 @@ export class AssessmentInstructionsComponent {
     readonly showAssessmentInstructions = input(true);
     /** Drops the frame and heading, for a host whose surrounding card already provides both. */
     readonly embeddedInEditorChrome = input(false);
+    /** Starts the problem statement and example solution collapsed and saves their state separately from the assessment editors. */
+    readonly collapseReferenceSections = input(false);
     readonly readOnly = input<boolean>();
     // For programming exercises we hand over the participation or use the template participation
     readonly programmingParticipation = input<ProgrammingExerciseStudentParticipation>();

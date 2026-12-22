@@ -29,9 +29,8 @@ import de.tum.cit.aet.artemis.assessment.domain.Feedback;
 import de.tum.cit.aet.artemis.assessment.domain.Result;
 import de.tum.cit.aet.artemis.assessment.repository.ComplaintRepository;
 import de.tum.cit.aet.artemis.assessment.repository.FeedbackRepository;
+import de.tum.cit.aet.artemis.assessment.repository.ManualResultCreationRepository;
 import de.tum.cit.aet.artemis.assessment.repository.ResultRepository;
-import de.tum.cit.aet.artemis.assessment.repository.ScaFeedbackRepository;
-import de.tum.cit.aet.artemis.assessment.repository.TestCaseFeedbackRepository;
 import de.tum.cit.aet.artemis.assessment.service.FeedbackService;
 import de.tum.cit.aet.artemis.athena.api.AthenaApi;
 import de.tum.cit.aet.artemis.core.exception.EntityNotFoundException;
@@ -49,6 +48,7 @@ import de.tum.cit.aet.artemis.exercise.service.ExerciseDateService;
 import de.tum.cit.aet.artemis.exercise.service.ParticipationAuthorizationCheckService;
 import de.tum.cit.aet.artemis.exercise.service.ParticipationService;
 import de.tum.cit.aet.artemis.exercise.service.SubmissionService;
+import de.tum.cit.aet.artemis.exercise.service.team.TeamAssessmentService;
 import de.tum.cit.aet.artemis.localvc.service.GitService;
 import de.tum.cit.aet.artemis.programming.domain.AbstractBaseProgrammingExerciseParticipation;
 import de.tum.cit.aet.artemis.programming.domain.BuildTimeWindow;
@@ -103,10 +103,11 @@ public class ProgrammingSubmissionService extends SubmissionService {
             ProgrammingExerciseParticipationService programmingExerciseParticipationService, GitService gitService, FeedbackService feedbackService, Optional<AthenaApi> athenaApi,
             StudentParticipationRepository studentParticipationRepository, FeedbackRepository feedbackRepository, ExerciseDateService exerciseDateService,
             ParticipationRepository participationRepository, ProgrammingExerciseStudentParticipationRepository programmingExerciseStudentParticipationRepository,
-            ComplaintRepository complaintRepository, ParticipationAuthorizationCheckService participationAuthCheckService, TestCaseFeedbackRepository testCaseFeedbackRepository,
-            ScaFeedbackRepository scaFeedbackRepository, ProgrammingExerciseBuildConfigRepository programmingExerciseBuildConfigRepository) {
+            ComplaintRepository complaintRepository, ParticipationAuthorizationCheckService participationAuthCheckService,
+            ManualResultCreationRepository manualResultCreationRepository, ProgrammingExerciseBuildConfigRepository programmingExerciseBuildConfigRepository,
+            TeamAssessmentService teamAssessmentService) {
         super(submissionRepository, userRepository, authCheckService, resultRepository, studentParticipationRepository, participationService, feedbackRepository,
-                exerciseDateService, participationRepository, complaintRepository, feedbackService, athenaApi, testCaseFeedbackRepository, scaFeedbackRepository);
+                exerciseDateService, participationRepository, complaintRepository, feedbackService, athenaApi, manualResultCreationRepository, teamAssessmentService);
         this.programmingSubmissionRepository = programmingSubmissionRepository;
         this.programmingExerciseRepository = programmingExerciseRepository;
         this.asyncBuildTriggerService = asyncBuildTriggerService;
@@ -253,7 +254,7 @@ public class ProgrammingSubmissionService extends SubmissionService {
     }
 
     /**
-     * A pending submission is one that does not have a result yet.
+     * A pending submission is one whose build has not finished yet, see {@link #isPending(ProgrammingSubmission)}.
      *
      * @param participationId the id of the participation get the latest submission for
      * @param filterGraded    if true will not use the latest submission, but the latest graded submission.
@@ -276,7 +277,7 @@ public class ProgrammingSubmissionService extends SubmissionService {
      *
      * @param programmingExerciseId for which to search pending submissions
      * @return a list with one {@link PendingProgrammingSubmissionDTO} per student participation of the exercise; the
-     *         submission is populated if the participation's latest submission has no result yet, and {@code null} otherwise.
+     *         submission is populated if the participation's latest submission is still pending, and {@code null} otherwise.
      */
     public List<PendingProgrammingSubmissionDTO> getLatestPendingSubmissionsForProgrammingExercise(Long programmingExerciseId) {
         // Only the latest submission per participation is fetched (with its results), instead of the exercise's entire
@@ -291,10 +292,10 @@ public class ProgrammingSubmissionService extends SubmissionService {
         List<PendingProgrammingSubmissionDTO> pendingSubmissions = new ArrayList<>();
         for (Long participationId : participationIds) {
             ProgrammingSubmission latestSubmission = latestSubmissionByParticipationId.get(participationId);
-            // A pending submission is the latest submission of a participation that does not have a result yet. There is
+            // A pending submission is the latest submission of a participation whose build has not finished yet. There is
             // one entry per participation; a participation without a pending submission has a null submission (which the
             // client uses to prime its per-participation build-state cache), and is not an error case.
-            boolean isPending = latestSubmission != null && latestSubmission.getLatestResult() == null;
+            boolean isPending = latestSubmission != null && isPending(latestSubmission);
             pendingSubmissions.add(new PendingProgrammingSubmissionDTO(participationId, isPending ? ProgrammingSubmissionInfoDTO.of(latestSubmission) : null));
         }
         return pendingSubmissions;
@@ -305,11 +306,23 @@ public class ProgrammingSubmissionService extends SubmissionService {
                 ? programmingSubmissionRepository.findGradedByParticipationIdWithResultsOrderBySubmissionDateDesc(participationId, PageRequest.of(0, 1)).stream().findFirst()
                 : programmingSubmissionRepository.findFirstByParticipationIdWithResultsOrderBySubmissionDateDesc(participationId);
 
-        if (optionalSubmission.isEmpty() || optionalSubmission.get().getLatestResult() != null) {
+        if (optionalSubmission.isEmpty() || !isPending(optionalSubmission.get())) {
             // This is not an error case, it is very likely that there is no pending submission for a participation.
             return Optional.empty();
         }
         return optionalSubmission;
+    }
+
+    /**
+     * Whether the build of the submission has not finished yet: it has no result, or only the result of a multi-container build whose last
+     * container is still running. That result is created by the first finished container and gets its completion date once all have finished.
+     *
+     * @param submission the submission with its results
+     * @return true if the submission is still waiting for its build result
+     */
+    private static boolean isPending(ProgrammingSubmission submission) {
+        Result latestResult = submission.getLatestResult();
+        return latestResult == null || latestResult.isBuildInProgress();
     }
 
     /**
@@ -382,6 +395,19 @@ public class ProgrammingSubmissionService extends SubmissionService {
             }
         }
         return createSubmissionWithCommitHashAndSubmissionType(solutionParticipation, commitHash, SubmissionType.TEST);
+    }
+
+    /**
+     * Finds the TEST submission of a participation for a tests commit that has no result yet, e.g. because the processing of its push failed after it saved the
+     * submission but before the build was triggered, so that processing the push again does not save a second submission for the same commit.
+     *
+     * @param participationId the solution participation id
+     * @param commitHash      the tests commit hash
+     * @return the latest submission of the participation for the commit, if it is a TEST submission without a result
+     */
+    public Optional<ProgrammingSubmission> findTestSubmissionWithoutResult(long participationId, String commitHash) {
+        return programmingSubmissionRepository.findByParticipationIdAndCommitHashOrderByIdDescWithFeedbacksAndTeamStudents(participationId, commitHash).stream().findFirst()
+                .filter(submission -> submission.getType() == SubmissionType.TEST && submission.getResults().isEmpty());
     }
 
     /**
@@ -563,6 +589,8 @@ public class ProgrammingSubmissionService extends SubmissionService {
     public Result lockSubmission(Submission submission, int correctionRound) {
         SubmissionService.checkCorrectionRoundIsNotNegativeElseThrow(correctionRound);
         Optional<ProgrammingSubmission> submissionWithResultOfRound = findSubmissionWithManualResultOfCorrectionRound(submission.getParticipation().getId(), correctionRound);
+        // a new result starts an assessment and gets the date checks; returning the existing one is only a reopen
+        teamAssessmentService.checkCanAssessElseThrow(submission, submissionWithResultOfRound.isEmpty());
         if (submissionWithResultOfRound.isPresent()) {
             ProgrammingSubmission holder = submissionWithResultOfRound.get();
             Result existingManualResult = holder.getResultForCorrectionRound(correctionRound);
@@ -593,9 +621,9 @@ public class ProgrammingSubmissionService extends SubmissionService {
             // Copy the typed automatic feedback (test cases + static code analysis); the rows are loaded
             // from the database (the collections may be uninitialized) and the copies share the
             // deduplicated message rows, so this is cheap.
-            copyTypedFeedbackToResult(newResult, existingResult);
+            feedbackService.copyTypedFeedbackToResult(newResult, existingResult);
 
-            newResult.copyProgrammingExerciseCounters(existingResult);
+            newResult.copyProgrammingExerciseBuildOutcome(existingResult);
         }
         newResult.setFeedbacks(automaticFeedbacks);
 
@@ -617,10 +645,10 @@ public class ProgrammingSubmissionService extends SubmissionService {
                     .or(() -> findSubmissionWithManualResultOfCorrectionRound(target.getParticipation().getId(), previousRound)
                             .map(holder -> holder.getResultForCorrectionRound(previousRound)));
         }
-        Result latestBuild = target.getLatestResult();
+        Result latestBuild = target.getLatestFinishedResult();
         // Older exercises can store the automatic result on a separate submission, sometimes without a commit hash.
         if (latestBuild == null && (requested.getCommitHash() == null || requested.getCommitHash().equals(target.getCommitHash()))) {
-            latestBuild = requested.getLatestResult();
+            latestBuild = requested.getLatestFinishedResult();
         }
         return Optional.ofNullable(latestBuild).filter(Result::isAutomatic);
     }

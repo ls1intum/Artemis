@@ -2,7 +2,7 @@
 id: create-an-exercise
 title: Create a Programming Exercise
 sidebar_label: Create a Programming Exercise
-last_reviewed: 2026-12-05
+last_reviewed: 2026-12-10
 ---
 
 import Callout from "../../../../src/components/Callout/Callout";
@@ -106,7 +106,7 @@ defaults.
 
 Three settings control how students can work on the exercise:
 
-- **Allow Offline IDE**: Students download the exercise via Git and work locally in their preferred IDE.
+- **Allow Offline IDE**: Students download the exercise via Git and work locally in their preferred IDE. Without it, students cannot use Git with their repository, neither over HTTPS nor over SSH.
 - **Allow Online Editor**: The Artemis online code editor, with a file explorer, editor and syntax highlighting, but no ability to compile or run code.
 - **Allow Online IDE**: An online coding environment based on Visual Studio Code, pre-configured for the exercise's language, which *can* compile and run code.
 
@@ -133,6 +133,8 @@ Three settings control how students can work on the exercise:
 - **Enable Static Code Analysis**: Adds automated code quality checks to the build. **Cannot be changed after creation.** See [Configure Static Code Analysis](/instructor/exercises/programming-exercise/configure-the-build#configure-static-code-analysis).
 - **Sequential Test Runs**: Runs structural tests before behavioral ones. Not compatible with static code analysis. **Cannot be changed after creation.**
 - **Build plan**: Artemis creates a default build plan for the exercise. You adapt it after creation on the dedicated build plan editor page, see [Adapt Build Phases](/instructor/exercises/programming-exercise/configure-the-build#adapt-build-phases-optional). Only available with [Integrated Code Lifecycle](/instructor/integrations/integrated-code-lifecycle); Jenkins exercises use their own build plan configuration.
+
+A Java exercise starts with the Ares 2 sandbox of its template. After the exercise is created, the **Security** card in the advanced mode of its edit form switches the sandbox on or off, see [Security Framework](/instructor/exercises/programming-exercise/security-framework).
 
 ## Version Control
 

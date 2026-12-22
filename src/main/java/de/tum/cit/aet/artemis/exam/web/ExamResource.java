@@ -28,6 +28,7 @@ import jakarta.validation.Valid;
 import jakarta.ws.rs.BadRequestException;
 
 import org.jspecify.annotations.NonNull;
+import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
@@ -127,6 +128,7 @@ import de.tum.cit.aet.artemis.exam.dto.SuspiciousExamSessionsDTO;
 import de.tum.cit.aet.artemis.exam.dto.examevent.ExamWideAnnouncementEventDTO;
 import de.tum.cit.aet.artemis.exam.repository.ExamRepository;
 import de.tum.cit.aet.artemis.exam.service.ExamAccessService;
+import de.tum.cit.aet.artemis.exam.service.ExamArchiveService;
 import de.tum.cit.aet.artemis.exam.service.ExamDateService;
 import de.tum.cit.aet.artemis.exam.service.ExamDeletionService;
 import de.tum.cit.aet.artemis.exam.service.ExamDeletionSummaryService;
@@ -185,6 +187,8 @@ public class ExamResource {
 
     private final ExamService examService;
 
+    private final ExamArchiveService examArchiveService;
+
     private final ExamDeletionService examDeletionService;
 
     private final ExamDeletionSummaryService examDeletionSummaryService;
@@ -225,17 +229,18 @@ public class ExamResource {
 
     private final Optional<SearchableEntityWeaviateService> searchableEntityWeaviateService;
 
-    public ExamResource(UserRepository userRepository, CourseRepository courseRepository, ExamService examService, ExamDeletionService examDeletionService,
-            ExamAccessService examAccessService, InstanceMessageSendService instanceMessageSendService, ExamRepository examRepository, SubmissionService submissionService,
-            AuthorizationCheckService authCheckService, ExamDateService examDateService, TutorParticipationRepository tutorParticipationRepository,
-            AssessmentDashboardService assessmentDashboardService, ExamRegistrationService examRegistrationService, ExamImportService examImportService,
-            CustomAuditEventRepository auditEventRepository, ChannelService channelService, ChannelRepository channelRepository, ExerciseRepository exerciseRepository,
-            ExamSessionService examSessionRepository, ExamLiveEventsService examLiveEventsService, StudentExamService studentExamService,
+    public ExamResource(UserRepository userRepository, CourseRepository courseRepository, ExamService examService, ExamArchiveService examArchiveService,
+            ExamDeletionService examDeletionService, ExamAccessService examAccessService, InstanceMessageSendService instanceMessageSendService, ExamRepository examRepository,
+            SubmissionService submissionService, AuthorizationCheckService authCheckService, ExamDateService examDateService,
+            TutorParticipationRepository tutorParticipationRepository, AssessmentDashboardService assessmentDashboardService, ExamRegistrationService examRegistrationService,
+            ExamImportService examImportService, CustomAuditEventRepository auditEventRepository, ChannelService channelService, ChannelRepository channelRepository,
+            ExerciseRepository exerciseRepository, ExamSessionService examSessionRepository, ExamLiveEventsService examLiveEventsService, StudentExamService studentExamService,
             Optional<AutomaticAfterDueDateService> automaticAfterDueDateService, Optional<SearchableEntityWeaviateService> searchableEntityWeaviateServiceOptional,
             StudentParticipationRepository studentParticipationRepository, ExamDeletionSummaryService examDeletionSummaryService) {
         this.userRepository = userRepository;
         this.courseRepository = courseRepository;
         this.examService = examService;
+        this.examArchiveService = examArchiveService;
         this.examDeletionService = examDeletionService;
         this.examDeletionSummaryService = examDeletionSummaryService;
         this.submissionService = submissionService;
@@ -320,6 +325,7 @@ public class ExamResource {
         ZonedDateTime originalStartDate = originalExam.getStartDate();
         ZonedDateTime originalEndDate = originalExam.getEndDate();
         Integer originalGracePeriod = originalExam.getGracePeriod();
+        ZonedDateTime originalExampleSolutionPublicationDate = originalExam.getExampleSolutionPublicationDate();
         ZonedDateTime originalLatestEndDate = automaticAfterDueDateService.map(service -> service.getLatestExamEndDateWithGrace(originalExam)).orElse(null);
 
         // The Exam Mode cannot be changed after creation -> Compare request with version in the database
@@ -343,7 +349,7 @@ public class ExamResource {
         }
         // Separate from the generic conflict checks because it needs the pre-update duration: a duration change rescales
         // the individual working time extensions further down, so the invariant has to hold for the PROJECTED state.
-        checkExamSummaryPublicationDateAfterIndividualEndDatesElseThrow(originalExam, originalExamDuration);
+        checkExamSummaryPublicationDateAfterIndividualEndDatesElseThrow(originalExam, originalExamDuration, originalExampleSolutionPublicationDate);
 
         Channel updatedChannel = channelService.updateExamChannel(originalExam);
 
@@ -477,7 +483,7 @@ public class ExamResource {
         // PROJECTED latest individual end date: step 2 rescales the existing individual extensions by the same duration
         // change, so checking only the new nominal end date would miss an extended student crossing the publication
         // date. Safe to validate after mutating: the exam is detached here, and throwing skips the save below.
-        checkExamSummaryPublicationDateAfterIndividualEndDatesElseThrow(exam, originalExamDuration);
+        checkExamSummaryPublicationDateAfterIndividualEndDatesElseThrow(exam, originalExamDuration, exam.getExampleSolutionPublicationDate());
         checkExamForWorkingTimeConflictsElseThrow(exam);
         examRepository.save(exam);
 
@@ -566,7 +572,7 @@ public class ExamResource {
 
         // Import Exam with Exercises and create a channel for the exam. When the client supplies an importId, live progress
         // is reported to the importing user over a websocket so the UI can show a progress dialog while this request runs.
-        ExamImportResultDTO importResult = examImportService.importExamWithExercises(examToBeImported, courseId, importId, userRepository.getCurrentUserLogin());
+        ExamImportResultDTO importResult = examImportService.importExamWithExercises(examToBeImported, importId, userRepository.getCurrentUserLogin());
         ExamIdAndTitleDTO examCopied = importResult.exam();
 
         // The exam is always created. Any exercises that could not be imported are reported in the response body, split
@@ -728,24 +734,38 @@ public class ExamResource {
     }
 
     /**
-     * Checks that the submission overview would not become visible while a student with an individual working time extension is still writing.
+     * Checks that neither the submission overview nor the example solutions would become visible while a student with an individual working time extension is still writing.
      * <p>
      * {@link #checkExamForDatesConflictsElseThrow} only compares against the nominal end date, but individual extensions can push a student exam past it. When the update also
      * changes the exam duration, {@link ExamService#updateStudentExamsAndRescheduleExercises} rescales those extensions proportionally AFTER this validation runs, so the check
      * has to look at the PROJECTED working times: an extension that is still below the publication date today can cross it once recalculated. Skipped for exams that do not
      * exist yet (creation, so no student exams) and for exams without a configured publication date.
      *
-     * @param exam                 the exam to be checked, already carrying the new dates
-     * @param originalExamDuration the exam duration in seconds before this update
+     * <p>
+     * Example solutions that are already published stay out of the check unless their date changes: their content cannot be withheld any more, and older exams whose
+     * extensions reached past that date must stay editable.
+     *
+     * @param exam                                   the exam to be checked, already carrying the new dates
+     * @param originalExamDuration                   the exam duration in seconds before this update
+     * @param originalExampleSolutionPublicationDate the publication date of the example solutions before this update
      */
-    private void checkExamSummaryPublicationDateAfterIndividualEndDatesElseThrow(Exam exam, int originalExamDuration) {
-        if (exam.getId() == null || exam.getExamSummaryPublicationDate() == null || !exam.getExamMode().isReal()) {
+    private void checkExamSummaryPublicationDateAfterIndividualEndDatesElseThrow(Exam exam, int originalExamDuration,
+            @Nullable ZonedDateTime originalExampleSolutionPublicationDate) {
+        if (exam.getId() == null || !exam.getExamMode().isReal() || exam.getExamSummaryPublicationDate() == null && exam.getExampleSolutionPublicationDate() == null) {
             return;
         }
         ZonedDateTime latestIndividualExamEndDate = examDateService.getLatestIndividualExamEndDateAfterDurationChange(exam, originalExamDuration);
-        if (!exam.getExamSummaryPublicationDate().isAfter(latestIndividualExamEndDate)) {
+        if (exam.getExamSummaryPublicationDate() != null && !exam.getExamSummaryPublicationDate().isAfter(latestIndividualExamEndDate)) {
             throw new BadRequestAlertException("The exam summary must be published after the individual end date of every student, including working time extensions.", ENTITY_NAME,
                     "examSummaryPublicationDateBeforeIndividualEnd");
+        }
+        // the same holds for the example solutions, which are compared with the nominal end date only in the check of the dates
+        ZonedDateTime exampleSolutionPublicationDate = exam.getExampleSolutionPublicationDate();
+        boolean exampleSolutionPublicationPending = exampleSolutionPublicationDate != null && (exampleSolutionPublicationDate.isAfter(now())
+                || originalExampleSolutionPublicationDate == null || !exampleSolutionPublicationDate.isEqual(originalExampleSolutionPublicationDate));
+        if (exampleSolutionPublicationPending && exampleSolutionPublicationDate.isBefore(latestIndividualExamEndDate)) {
+            throw new BadRequestAlertException("Example solutions cannot be published before the individual end date of every student, including working time extensions.",
+                    ENTITY_NAME, "exampleSolutionPublicationDateBeforeIndividualEnd");
         }
     }
 
@@ -1488,13 +1508,14 @@ public class ExamResource {
         Exam exam = examRepository.findByIdWithExerciseGroupsElseThrow(examId);
 
         // Ensure that exactly as many exercise groups have been received as are currently related to the exam
-        if (orderedExerciseGroupIds.size() != exam.getExerciseGroups().size()) {
+        var groups = exam.getExerciseGroups();
+        if (orderedExerciseGroupIds.size() != groups.size()) {
             throw new BadRequestAlertException("The number of exercise groups changed", ENTITY_NAME, "numberExerciseGroupsChanged");
         }
 
         // Build a map from ID to managed exercise group for reordering
         var managedGroupsById = new HashMap<Long, ExerciseGroup>();
-        for (ExerciseGroup managedGroup : exam.getExerciseGroups()) {
+        for (ExerciseGroup managedGroup : groups) {
             managedGroupsById.put(managedGroup.getId(), managedGroup);
         }
 
@@ -1511,10 +1532,7 @@ public class ExamResource {
             reorderedManagedGroups.add(managedGroup);
         }
 
-        // Clear and re-add managed entities in the new order to avoid Hibernate 7 dirty-checking NPE
-        // on unmanaged entities with null collection snapshots
-        exam.getExerciseGroups().clear();
-        exam.getExerciseGroups().addAll(reorderedManagedGroups);
+        exam.setExerciseGroups(reorderedManagedGroups);
         examRepository.save(exam);
 
         return ResponseEntity.ok().build();
@@ -1601,7 +1619,7 @@ public class ExamResource {
             throw new BadRequestAlertException("You cannot archive an exam that is not over.", ENTITY_NAME, "examNotOver", true);
         }
 
-        examService.archiveExam(exam);
+        examArchiveService.archiveExam(exam);
         return ResponseEntity.ok().build();
     }
 

@@ -63,6 +63,8 @@ tasks.withType(Test).configureEach {
 
     // Pass weaviate server version to integration tests
     systemProperty 'weaviate.server.version', findProperty('weaviate_server_version')
+    // ArtemisApp sets this before it starts the application context. The tests start their contexts without ArtemisApp.
+    systemProperty 'net.shibboleth.shared.codec.base64.sanitizeWhitespace', 'true'
     // Lets FeatureUsageAnnotationTest rewrite the generated feature usage catalogue document on demand:
     // ./gradlew test --tests FeatureUsageAnnotationTest -DupdateFeatureUsageCatalogue=true
     systemProperty 'updateFeatureUsageCatalogue', System.getProperty('updateFeatureUsageCatalogue', 'false')

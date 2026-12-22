@@ -7,17 +7,20 @@ import static de.tum.cit.aet.artemis.core.config.Constants.ATLASLLM_ENABLED_PROP
 import static de.tum.cit.aet.artemis.core.config.Constants.ATLAS_ENABLED_PROPERTY_NAME;
 import static de.tum.cit.aet.artemis.core.config.Constants.DEIMOS_ENABLED_PROPERTY_NAME;
 import static de.tum.cit.aet.artemis.core.config.Constants.EXAM_ENABLED_PROPERTY_NAME;
+import static de.tum.cit.aet.artemis.core.config.Constants.EXAM_PDF_ENABLED_PROPERTY_NAME;
 import static de.tum.cit.aet.artemis.core.config.Constants.HYPERION_ENABLED_PROPERTY_NAME;
 import static de.tum.cit.aet.artemis.core.config.Constants.HYPERION_EXERCISE_GENERATION_ENABLED_PROPERTY_NAME;
 import static de.tum.cit.aet.artemis.core.config.Constants.IRIS_ENABLED_PROPERTY_NAME;
 import static de.tum.cit.aet.artemis.core.config.Constants.LDAP_ENABLED_PROPERTY_NAME;
 import static de.tum.cit.aet.artemis.core.config.Constants.LTI_ENABLED_PROPERTY_NAME;
+import static de.tum.cit.aet.artemis.core.config.Constants.METIS_ENABLED_PROPERTY_NAME;
 import static de.tum.cit.aet.artemis.core.config.Constants.OIDC_ENABLED_PROPERTY_NAME;
 import static de.tum.cit.aet.artemis.core.config.Constants.PASSKEY_ENABLED_PROPERTY_NAME;
 import static de.tum.cit.aet.artemis.core.config.Constants.PROFILE_CORE;
 import static de.tum.cit.aet.artemis.core.config.Constants.PROFILE_LOCALCI;
 import static de.tum.cit.aet.artemis.core.config.Constants.PROFILE_LOCALVC;
 import static de.tum.cit.aet.artemis.core.config.Constants.SAML2_ENABLED_PROPERTY_NAME;
+import static de.tum.cit.aet.artemis.core.config.Constants.SANDBOX_ENABLED_PROPERTY_NAME;
 import static de.tum.cit.aet.artemis.core.config.Constants.SHARING_ENABLED_PROPERTY_NAME;
 import static de.tum.cit.aet.artemis.core.config.Constants.THEIA_ENABLED_PROPERTY_NAME;
 import static de.tum.cit.aet.artemis.core.config.Constants.WEAVIATE_ENABLED_PROPERTY_NAME;
@@ -124,6 +127,26 @@ public class ArtemisConfigHelper {
      */
     public boolean isDeimosEnabled(Environment environment) {
         return getPropertyOrExitArtemis(DEIMOS_ENABLED_PROPERTY_NAME, environment);
+    }
+
+    /**
+     * Check if the Metis comprehension check module is enabled.
+     *
+     * @param environment the Spring environment
+     * @return true if the Metis module is enabled, false otherwise
+     */
+    public boolean isMetisEnabled(Environment environment) {
+        return getPropertyOrExitArtemis(METIS_ENABLED_PROPERTY_NAME, environment);
+    }
+
+    /**
+     * Check if the sandbox module is enabled. It changes the tests repositories that core nodes host, so it never runs on other nodes.
+     *
+     * @param environment the Spring environment
+     * @return true if the sandbox module is enabled, false otherwise
+     */
+    public boolean isSandboxEnabled(Environment environment) {
+        return environment.acceptsProfiles(Profiles.of(PROFILE_CORE)) && getPropertyOrExitArtemis(SANDBOX_ENABLED_PROPERTY_NAME, environment);
     }
 
     /**
@@ -237,6 +260,16 @@ public class ArtemisConfigHelper {
     }
 
     /**
+     * Check if the exam PDF renderer is enabled.
+     *
+     * @param environment the Spring environment
+     * @return true if the exam summary can be rendered to a PDF, false otherwise
+     */
+    public boolean isExamPdfEnabled(Environment environment) {
+        return getPropertyOrExitArtemis(EXAM_PDF_ENABLED_PROPERTY_NAME, environment);
+    }
+
+    /**
      * Check if LDAP-based user synchronization is enabled.
      *
      * @param environment the Spring environment
@@ -315,6 +348,12 @@ public class ArtemisConfigHelper {
         if (isDeimosEnabled(environment)) {
             enabledFeatures.add(Constants.MODULE_FEATURE_DEIMOS);
         }
+        if (isMetisEnabled(environment)) {
+            enabledFeatures.add(Constants.MODULE_FEATURE_METIS);
+        }
+        if (isSandboxEnabled(environment)) {
+            enabledFeatures.add(Constants.MODULE_FEATURE_SANDBOX);
+        }
         if (isIrisEnabled(environment)) {
             enabledFeatures.add(Constants.MODULE_FEATURE_IRIS);
         }
@@ -357,6 +396,9 @@ public class ArtemisConfigHelper {
         if (isApollonEnabled(environment)) {
             enabledFeatures.add(Constants.MODULE_FEATURE_APOLLON);
         }
+        if (isExamPdfEnabled(environment)) {
+            enabledFeatures.add(Constants.MODULE_FEATURE_EXAM_PDF);
+        }
         if (isLdapEnabled(environment)) {
             enabledFeatures.add(Constants.MODULE_FEATURE_LDAP);
         }
@@ -377,7 +419,7 @@ public class ArtemisConfigHelper {
     }
 
     /**
-     * Check if agent access (personal access tokens and the endpoints built on them) is enabled. Off unless explicitly configured.
+     * Check if agent access (agent tokens and the endpoints built on them) is enabled. Off unless explicitly configured.
      *
      * @param environment the Spring environment
      * @return true if {@code artemis.agent-access.enabled} is true on a node that serves the core application

@@ -2,7 +2,7 @@
 id: upgrade-guide
 title: Upgrade Guide
 sidebar_label: Upgrade Guide
-last_reviewed: 2026-12-06
+last_reviewed: 2026-12-22
 ---
 
 import Callout from "../../src/components/Callout/Callout";
@@ -12,6 +12,19 @@ This page documents the required upgrade path for Artemis, what the database mig
 
 **Upgrading to 10.9?** Choose the distributed data provider for your deployment before starting the new version.
 See [10.9 provider migration](#select-the-distributed-data-provider).
+
+When upgrading from a release that rendered diagrams inside Artemis, stage the companion service before switching cores and Hyperion workers. An installation with cores on several VMs must also set `ARTEMIS_PLANTUML_URL` on every core, because the default `http://localhost:8079` points at the VM itself and no renderer runs there. See [Deploy the diagram renderer](/admin/production-setup/diagram-renderer#switch-an-existing-installation).
+
+## Install the JPlag engine or worker
+
+The JPlag engine for text and programming plagiarism checks is no longer part of the Artemis WAR. What you need depends on the distributed data provider:
+
+- **`Local` (one Artemis process).** The Docker image contains the engine and needs no change. For a WAR installation, unpack `artemis-jplag.zip` from the release next to the WAR before you start the new version.
+- **`Redis` (several processes).** Start at least one JPlag worker that connects to the same Redis or Valkey store. The supplied Compose files for several nodes and the Helm chart include it. On VMs, run it with Docker, for example on a [services node](/admin/production-setup/jplag-worker#a-services-node).
+
+For Helm upgrades with Redis, set a separate random `redis.jplagPassword` for the worker. Review the [Valkey memory and storage requirements](/admin/production-setup/jplag-worker#kubernetes) before deploying, especially if your release overrides the old 1 GiB limit.
+
+Until this is done, a plagiarism check ends with HTTP 503 and continuous plagiarism control keeps its previous results. See [Running JPlag for Plagiarism Checks](/admin/production-setup/jplag-worker).
 
 ## How the Schema Is Applied
 
@@ -200,6 +213,97 @@ Restore the backup taken in step 4 of the upgrade procedure if the cause cannot 
 
 Some releases change behavior in a way that requires a one-time action on existing data. These steps are additional to the upgrade scenarios above.
 
+### 10.11: The PDF Export of Exam Summaries Needs a Service
+
+**Export PDF** on the summary of an exam no longer uses the print function of the browser. The server creates the document with the exam PDF renderer, a service that runs next to Artemis. Without the service, Artemis does not show the button. Nothing else depends on it.
+
+- **Docker Compose stacks of this repository** start the renderer and enable the export. They need Docker Compose 2.20 or later.
+- **Every other installation** has to run the renderer and set `artemis.exam-pdf.enabled` and `artemis.exam-pdf.url`, see [Exam PDF Renderer](/admin/extensions-setup#exam-pdf-renderer).
+
+With the renderer enabled, the archives of exams and courses also contain the summary of every student exam. This makes them larger and lets an archive take longer.
+
+### 10.10: Check for Duplicate Student Exams Before Upgrading
+
+Artemis now allows only one regular attempt per student in a real exam. Practice exams, including those with a supervised session, and instructor test runs still allow multiple attempts.
+
+Run this query before scheduling the upgrade and again after stopping all instances. The migration stops if the query returns any rows.
+Different attempts may contain different exercises or submissions, so the migration leaves them intact.
+On older schemas without `exam.exam_mode`, replace `e.exam_mode = 'REAL'` with `e.test_exam IS NOT TRUE` in this query.
+This matches how the earlier migration converts the old flag.
+
+```sql
+SELECT se.exam_id, se.user_id, COUNT(*) AS attempts
+FROM student_exam se JOIN exam e ON e.id = se.exam_id
+WHERE e.exam_mode = 'REAL' AND se.test_run IS NOT TRUE AND se.user_id IS NOT NULL
+GROUP BY se.exam_id, se.user_id
+HAVING COUNT(*) > 1;
+```
+
+#### If the check finds duplicates
+
+Leave all Artemis instances and other writers stopped. Take a restorable backup before changing any data.
+If startup already stopped with `Duplicate real student exams`, the check ran before this migration changed the schema.
+Earlier migrations may already have run.
+The recovery script requires `exam.exam_mode`. If you are upgrading from a schema without it, rehearse the upgrade
+on a restored copy and run the script after Liquibase reaches this check.
+
+From the source directory of the target release, use Node.js to generate a read-only report.
+Use your connection options and database name in the PostgreSQL or MySQL command below.
+
+```bash
+node supporting_scripts/liquibase/review-duplicate-student-exams.mjs | psql -X -v ON_ERROR_STOP=1 -d Artemis
+```
+
+```bash
+node supporting_scripts/liquibase/review-duplicate-student-exams.mjs | mysql --batch Artemis
+```
+
+The report lists each attempt as a possible `remove_id`. For a pair, `keep_id` is the other attempt.
+Review both IDs, exercises, working times, participations, submissions and grades with the instructor.
+`Eligible` means that the candidate has no detected activity, both attempts have the same working time and ordered exercises,
+and no participation for that student and exercise could belong to the candidate. Either direction can be eligible.
+
+For **one confirmed pair** with an eligible unused attempt, substitute the reviewed IDs below. The example keeps student exam
+`101` and removes student exam `102`. Inspect the generated SQL, then run it once in a fresh session with error stopping enabled.
+
+```bash
+node supporting_scripts/liquibase/review-duplicate-student-exams.mjs --apply --keep 101 --remove 102 > reviewed-pair.sql
+```
+
+Use `psql -X -v ON_ERROR_STOP=1 -d Artemis -f reviewed-pair.sql` or `mysql --batch Artemis < reviewed-pair.sql`.
+The transaction rechecks the pair and removes only the unused attempt and its exercise assignments.
+Expect `removed_attempts` to be `1`. A value of `0` means the pair failed the checks. Run the report again.
+
+If there are more than two attempts, different assignments or possible work on the attempt you would remove, leave the records intact.
+Reconcile them with the instructor and a database administrator on a restored copy and verify that the correct work and grades survive.
+Do not regenerate the exam, relabel attempts as test runs or bypass the precondition.
+
+Once the preflight query returns no rows, restart one instance to run the migration and verify startup before starting the others.
+The migration updates every student exam and builds indexes. Allow time and disk space for this step.
+The previous server version cannot populate the new required `student_exam.exam_mode` column. To revert, restore the pre-upgrade backup as well.
+
+### 10.10: Git Passwords Are Not Accepted Any More
+
+Artemis no longer authenticates a Git client over HTTPS with the account password, whether the password belongs to Artemis or to an external directory such as LDAP.
+A client that sends one gets the answer 401 with a message that points to repository access tokens and to the
+[student documentation](/student/tools-reference/integrated-code-lifecycle#token-recommended). SSH keys and repository access tokens are not affected.
+
+- Remove `password` from `artemis.version-control.repository-authentication-mechanisms`. It is ignored, and the Code button never offers it.
+- Remove `artemis.version-control.password-authentication-end-date`. The setting is ignored, and Artemis no longer sends the email that asked users to stop using their password.
+- Rejected passwords are still recorded in the VCS access log, as failed attempts with the mechanism `PASSWORD`. A client that retries with a stale saved password shows up there, unless the rate limit of its address answers with 429 first, because such a request is not recorded. A client that still sends a password also spends the git authentication limit of its address, see [Rate Limiting](/admin/production-setup/security#rate-limiting).
+- Where many students share one address, for example behind a campus NAT, consider raising `artemis.rate-limiting.git-authentication-requests-per-minute` for the weeks after the upgrade. A password that a Git client or an IDE has saved is refused once per attempt, and every refusal costs the address one token, while a correct password used to give its token back. Git removes a saved credential after the first refusal, so most clients cost one token. Clients with a credential store of their own may keep trying.
+
+### 10.10: LDAP Does Not Check Passwords Any More
+
+Artemis no longer checks the password of a web login against an LDAP directory. The directory is only read, to create the accounts of imported users and to fill in their details.
+
+- **Sign in with an identity provider.** Users that are managed by an external system sign in with OpenID Connect or SAML2, see [OIDC Login and Registration](/admin/oidc-login-registration). A passkey only helps users who registered one before. An instance that relied on LDAP for the password of its users has to enable OpenID Connect or SAML2 before the upgrade, because otherwise the accounts that are created from the directory cannot sign in with a password. Artemis logs a warning at startup if LDAP is enabled and neither is. Internal accounts keep their password.
+- **Direct clients of the login endpoint.** A script, a tool or an app that posts the password of a directory user to `/api/core/public/authenticate` is answered with 401, as for a wrong password. They have to use an identity provider or an internal account.
+- **Accounts are no longer created at the first login with a password.** A user that exists in the directory but not in Artemis gets an account when they sign in with OIDC or SAML2, or when an instructor or administrator imports them.
+- **The directory still resolves email addresses for LTI.** An LTI launch finds the login that belongs to an email address through the directory first, including secondary addresses, and then through the Artemis users. If the directory knows the person but Artemis has no account for them yet, a launch from a trusted platform creates it from the directory, like an import does. Otherwise the person is asked to sign in.
+- **Nothing in the configuration has to be removed.** All `artemis.user-management.ldap.*` properties are still used to read user details. `artemis.user-management.use-external` only decides whether the client points users to an external password reset.
+- The service account in `artemis.user-management.ldap.user-dn` only needs read access now.
+
 ### 10.9: Replace Hazelcast before starting the new version {/* #select-the-distributed-data-provider */}
 
 Artemis 10.9 removes Hazelcast. Startup fails if the effective provider is `Hazelcast`. With no provider setting,
@@ -276,14 +380,51 @@ the affected files and configure group inheritance on the directory. Restart ser
 group membership. Installations with extended ACLs should also verify the directory's default ACL, which new
 inodes inherit on Linux.
 
-### 10.9: Personal VCS Access Tokens Are Deprecated
+### 10.9: Breaking Server API Changes {/* #breaking-token-api-changes */}
+
+Update external server API consumers when upgrading to Artemis 10.9. This release renames several token endpoint paths and a property in credential revocation request bodies.
+
+#### Changed Endpoints
+
+Use the new paths below. The previous paths have been removed.
+
+| Method | Previous path | New path |
+| --- | --- | --- |
+| GET, PUT | `/api/account/participation-vcs-access-token` | `/api/account/student-git-token` |
+| GET, PUT | `/api/programming/repository-vcs-access-token` | `/api/programming/staff-git-token` |
+| GET | `/api/programming/vcs-access-tokens` | `/api/programming/git-tokens` |
+| DELETE | `/api/programming/vcs-access-tokens/{id}` | `/api/programming/git-tokens/{id}` |
+| GET, POST | `/api/account/personal-access-tokens` | `/api/account/agent-tokens` |
+| GET | `/api/account/personal-access-token-scopes` | `/api/account/agent-token-scopes` |
+| DELETE | `/api/account/personal-access-tokens/{tokenId}` | `/api/account/agent-tokens/{tokenId}` |
+| GET, DELETE | `/api/account/admin/users/{login}/personal-access-tokens` | `/api/account/admin/users/{login}/agent-tokens` |
+
+For `DELETE /api/programming/git-tokens/{id}`, use `tokenType=STUDENT` in place of `tokenType=PARTICIPATION` and `tokenType=STAFF` in place of `tokenType=REPOSITORY`.
+
+#### Request Body Changes
+
+- In the request body of `POST /api/account/revoke-credentials`, rename the top-level property `vcsAccessTokens` to `gitTokens`.
+- In the request body of `POST /api/account/change-password`, rename `revokeCredentials.vcsAccessTokens` to `revokeCredentials.gitTokens`.
+- In the request body of `POST /api/core/public/account/reset-password/finish`, rename `revokeCredentials.vcsAccessTokens` to `revokeCredentials.gitTokens`.
+
+#### Response Body Changes
+
+- In the response body of `GET /api/programming/git-tokens` (previously `GET /api/programming/vcs-access-tokens`), each item’s `tokenType` now uses `STUDENT` in place of `PARTICIPATION` and `STAFF` in place of `REPOSITORY`.
+
+#### Known Consumers That Need to Be Migrated
+
+- [artemis-extension](https://github.com/ls1intum/artemis-extension)
+- [Scorpio](https://github.com/EduIDE/scorpio)
+- [Artemis-Benchmarking](https://github.com/ls1intum/Artemis-Benchmarking)
+
+### 10.9: Personal VCS Tokens Are Deprecated
 
 <Callout variant={CalloutVariant.warning}>
-    The personal VCS access token of a user, one token that opens every repository of its owner, is deprecated. Users cannot create one any
+    A personal VCS token, one token that opens every repository of its owner, is deprecated. Users cannot create one any
     more (`PUT /api/account/user-vcs-access-token` is removed). Tokens that exist keep working until they expire, which is at most one year
-    after their creation, and the account page no longer sends their secret to the client. Their owners can still delete them, which is what
-    to do for a token that leaked. The access tokens of a single participation or repository replace the personal token, and the clone dialog
-    creates them. The e-mail that tells a user that a personal token has expired now says so.
+    after their creation, and the account page no longer sends their secret to the client. Their owners can still revoke them, which is what
+    to do for a token that leaked. Git tokens replace the personal VCS token, and the clone dialog creates them. The e-mail that tells a
+    user that a personal VCS token has expired now says so.
 </Callout>
 
 ### Update the Exam Participation Checker before upgrading to 10.9
@@ -303,6 +444,14 @@ The server publishes the minimum and recommended app versions at `/management/in
     `SELECT exam_id, student_id, COUNT(*) FROM exam_user GROUP BY exam_id, student_id HAVING COUNT(*) > 1` lists the registrations that are affected.
     A previous Artemis version can still run on the new schema, but a request that registers a student twice fails there with a database error.
 </Callout>
+
+### 10.8: Embedded Exercise Stylesheets
+
+Artemis 10.8 filters embedded `<style>` blocks and general inline styles when displaying Markdown.
+Exercises that relied on a shared stylesheet can lose formatting after the upgrade. Their stored source
+is preserved. Starting with 10.9, administrators can [configure a scoped exercise stylesheet](/admin/production-setup/customization#style-exercise-problem-statements)
+through **Administration → Exercise styles** or provision the same file during deployment to restore formatting for existing classes. Inline SVG drawing styles such as fill, stroke and line width
+are also supported in 10.9.
 
 ### 10.8: Configuration Keys That Spring Cannot Bind Any More
 
@@ -400,7 +549,7 @@ See [Rate Limiting](/admin/production-setup/security#rate-limiting).
 No data has to be migrated. The upgrade adds nullable columns to `user_recovery_key`, so the previous version keeps working after a rollback. Two behaviors change for users:
 
 - A user with an internal account changes the email address only after the owners of the current and of the new address have both followed a link in a mail. Without a configured mail server (`jhipster.mail.from` left at its default), nothing could be confirmed, so the field in the settings is disabled and only an administrator can change the address. Configure the mail server before you upgrade if users should keep changing their address themselves. The links point to `/account/confirm-email-change` on `server.url`, so that path has to reach the client.
-- A session that started before the credentials last changed, for example before a password reset, can no longer add a passkey, an SSH key or an access token. The client signs the user out and asks them to sign in again.
+- A session that started before the credentials last changed, for example before a password reset, can no longer add a passkey, an SSH key or a Git token. The client signs the user out and asks them to sign in again.
 
 See [Changing the email address](/admin/user-registration#changing-the-email-address) and [Sessions and new credentials](/admin/user-registration#sessions-and-new-credentials).
 
@@ -451,10 +600,10 @@ An account is either internal or external, never both. An internal account authe
 
 Accounts that Artemis provisioned through SAML2 before version 9.9 are stored as internal accounts, so they are offered the password form instead of the identity provider. The password such an account holds is a random one that was never given to its owner, so the owner cannot sign in until the flag is cleared. Accounts provisioned from LDAP are not affected, because they have always been stored as externally managed.
 
-Clearing the internal flag takes away everything that authenticates against a password stored in Artemis: the password form on the sign-in page, **Change password**, the password reset function, and Git over HTTPS with a password. VCS access tokens and SSH keys keep working, because neither is checked against the password, and they are what an externally managed account uses for Git.
+Clearing the internal flag takes away everything that authenticates against a password stored in Artemis: the password form on the sign-in page, **Change password**, the password reset function, and Git over HTTPS with a password. Personal VCS tokens, Git tokens and SSH keys keep working, because none is checked against the password, and they are what an externally managed account uses for Git.
 
 <Callout variant={CalloutVariant.warning}>
-  Releases up to 9.9 had a setting, `info.saml2.enablePassword`, that mailed a newly provisioned SAML2 user a link to set an Artemis password. It predates this separation, because it gave an account the identity provider manages a second credential stored in Artemis, and it has since been removed. Where an instance used it, still clear the internal flag for those accounts, and tell the affected users to sign in through the identity provider and to replace a password they used for Git with a VCS access token or an SSH key.
+  Releases up to 9.9 had a setting, `info.saml2.enablePassword`, that mailed a newly provisioned SAML2 user a link to set an Artemis password. It predates this separation, because it gave an account the identity provider manages a second credential stored in Artemis, and it has since been removed. Where an instance used it, still clear the internal flag for those accounts, and tell the affected users to sign in through the identity provider and to replace a password they used for Git with a Git token or an SSH key.
 </Callout>
 
 #### Identifying the Affected Accounts

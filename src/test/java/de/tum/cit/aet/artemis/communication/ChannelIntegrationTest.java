@@ -905,7 +905,11 @@ class ChannelIntegrationTest extends AbstractConversationTest {
 
         // then
         userUtilService.changeUser(testPrefix + "instructor2");
-        var channels = request.getList("/api/communication/courses/" + exampleCourseId + "/channels/overview/for-instructor", HttpStatus.OK, ChannelDTO.class);
+        var channels = assertThatDb(() -> request.getList("/api/communication/courses/" + exampleCourseId + "/channels/overview/for-instructor", HttpStatus.OK, ChannelDTO.class))
+                .hasBeenCalledAtMostTimesExcludingLtiOriginRefresh(7);
+        assertThat(channels).allMatch(ChannelDTO::getHasChannelModerationRights).noneMatch(ChannelDTO::getIsChannelModerator);
+        assertThat(channels).filteredOn(channel -> channel.getId().equals(privateChannelWhereMember.getId())).singleElement()
+                .satisfies(channel -> assertThat(channel.getNumberOfMembers()).isEqualTo(2));
         assertThat(channels.stream().map(ChannelDTO::getId).toList()).contains(publicChannelWhereMember.getId(), publicChannelWhereNotMember.getId(),
                 privateChannelWhereMember.getId(), privateChannelWhereNotMember.getId());
 
@@ -974,13 +978,45 @@ class ChannelIntegrationTest extends AbstractConversationTest {
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void instructorOverviewShowsTheTutorialGroupAndItsMembers() throws Exception {
+        String path = "/api/communication/courses/" + exampleCourseId + "/channels/overview/for-instructor";
+        assertThat(request.getList(path, HttpStatus.OK, ChannelDTO.class)).isEmpty();
+
+        var tutor = userUtilService.getUserByLogin(TEST_PREFIX + "tutor1");
+        var group = tutorialGroupUtilService.createTutorialGroup(exampleCourseId, "Tutorial A", "Overview", 10, false, "Garching", Language.ENGLISH.name(), tutor, Set.of());
+        var channel = tutorialGroupChannelManagementService.createChannelForTutorialGroup(tutorialGroupRepository.findByIdWithTeachingAssistantAndCourseElseThrow(group.getId()),
+                true);
+        var channels = assertThatDb(() -> request.getList(path, HttpStatus.OK, ChannelDTO.class)).hasBeenCalledAtMostTimesExcludingLtiOriginRefresh(7);
+        assertThat(channels).singleElement().satisfies(dto -> {
+            assertThat(dto.getId()).isEqualTo(channel.getId());
+            assertThat(dto.getTutorialGroupId()).isEqualTo(group.getId());
+            assertThat(dto.getTutorialGroupTitle()).isEqualTo(group.getTitle());
+            assertThat(dto.getNumberOfMembers()).isOne();
+        });
+        tutorialGroupChannelManagementService.deleteTutorialGroupChannel(group.getId());
+        tutorialGroupRepository.deleteById(group.getId());
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void overviewAudiencesPreserveVisibilityOfFutureLectures() throws Exception {
+        var start = ZonedDateTime.now().plusDays(1);
+        var exercise = textExerciseUtilService.createIndividualTextExercise(exampleCourse, start, start.plusHours(1), start.plusHours(2));
+        var exerciseChannel = channelRepository.findById(createChannel(true, TEST_PREFIX + "exercise").getId()).orElseThrow();
+        exerciseChannel.setExercise(exercise);
+        channelRepository.save(exerciseChannel);
         var hidden = lectureUtilService.addLectureChannel(lectureUtilService.createLecture(exampleCourse, ZonedDateTime.now().plusDays(1), ZonedDateTime.now().plusDays(2)));
         var visible = lectureUtilService.addLectureChannel(lectureUtilService.createLecture(exampleCourse, ZonedDateTime.now().minusDays(1), ZonedDateTime.now().plusDays(2)));
         String base = "/api/communication/courses/" + exampleCourseId + "/channels/overview";
         assertThat(request.getList(base, HttpStatus.OK, ChannelDTO.class)).extracting(ChannelDTO::getId).contains(hidden.getId(), visible.getId());
         assertThat(request.getList(base + "/for-staff", HttpStatus.OK, ChannelDTO.class)).extracting(ChannelDTO::getId).contains(hidden.getId(), visible.getId());
-        assertThat(request.getList(base + "/for-instructor", HttpStatus.OK, ChannelDTO.class)).extracting(ChannelDTO::getId).contains(hidden.getId(), visible.getId());
+        var instructorChannels = assertThatDb(() -> request.getList(base + "/for-instructor", HttpStatus.OK, ChannelDTO.class))
+                .hasBeenCalledAtMostTimesExcludingLtiOriginRefresh(8);
+        assertThat(instructorChannels).extracting(ChannelDTO::getId).contains(hidden.getId(), visible.getId(), exerciseChannel.getId());
+        assertThat(instructorChannels).filteredOn(channel -> channel.getSubType() == ChannelSubType.EXERCISE).singleElement().satisfies(channel -> {
+            assertThat(channel.getSubTypeReferenceId()).isEqualTo(exercise.getId());
+            assertThat(channel.getSubTypeReferenceStartDate().toEpochSecond()).isEqualTo(start.toEpochSecond());
+        });
     }
 
     @Test

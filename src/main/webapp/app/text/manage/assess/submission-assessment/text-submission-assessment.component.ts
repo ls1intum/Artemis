@@ -32,7 +32,7 @@ import { getTotalMaxPoints } from 'app/exercise/util/exercise.utils';
 import { SubmissionService } from 'app/exercise/submission/submission.service';
 import { ExampleSubmissionApi } from 'app/openapi/api/example-submission-api';
 import { Course } from 'app/course/shared/entities/course.model';
-import { isAllowedToModifyFeedback } from 'app/assessment/manage/services/assessment.service';
+import { isAllowedToModifyFeedback, isAssessorOfResult } from 'app/assessment/manage/services/assessment.service';
 import { faListAlt } from '@fortawesome/free-regular-svg-icons/faListAlt';
 import { AssessmentAfterComplaint } from 'app/assessment/manage/complaints-for-tutor/complaints-for-tutor.component';
 import { TextBlockRef } from 'app/text/shared/entities/text-block-ref.model';
@@ -117,6 +117,7 @@ export class TextSubmissionAssessmentComponent extends TextAssessmentBaseCompone
     // Set when the server refused to open the assessment because the exam is not over yet: the submission exists, so the
     // page explains the wait instead of claiming that it was not found.
     readonly assessmentNotPossibleYet = signal<AssessmentNotPossibleYetState | undefined>(undefined);
+    readonly submissionLocked = signal(false);
     readonly highlightDifferences = signal(false);
 
     /*
@@ -191,6 +192,7 @@ export class TextSubmissionAssessmentComponent extends TextAssessmentBaseCompone
         this.hasAutomaticFeedback.set(false);
         this.highlightDifferences.set(false);
         this.assessmentNotPossibleYet.set(undefined);
+        this.submissionLocked.set(false);
     }
 
     /**
@@ -237,9 +239,8 @@ export class TextSubmissionAssessmentComponent extends TextAssessmentBaseCompone
         this.correctionRound.set(routeData?.correctionRound ?? 0);
         const studentParticipation = routeData?.participation;
         if (!studentParticipation) {
-            // The resolver swallows load errors, so a missing participation can also mean that the exam is still running.
-            // Saying so keeps the page from claiming that a submission which does exist was not found.
             this.assessmentNotPossibleYet.set(routeData?.assessmentNotPossibleYet);
+            this.submissionLocked.set(routeData?.submissionLocked ?? false);
             // Show "No New Submission" banner on .../submissions/new/assessment route
             this.noNewSubmissions.set(this.isNewAssessmentRoute);
             return;
@@ -344,7 +345,8 @@ export class TextSubmissionAssessmentComponent extends TextAssessmentBaseCompone
      * confusing generic error instead of the opt-in hint.
      */
     private async maybeAutoFetchFeedbackSuggestions(): Promise<void> {
-        if (!this.isFeedbackSuggestionsEnabled()) {
+        // The draft of another tutor is only read, suggestions must not be loaded into it
+        if (!this.isFeedbackSuggestionsEnabled() || this.readOnly) {
             return;
         }
         // The router can reuse this component for another submission while the refresh is pending; that
@@ -352,14 +354,14 @@ export class TextSubmissionAssessmentComponent extends TextAssessmentBaseCompone
         const submissionAtStart = this.submission;
         const resultAtStart = this.result();
         await firstValueFrom(this.aiExperienceOptInService.refreshAiExperience());
-        if (this.submission !== submissionAtStart || this.result() !== resultAtStart || this.requiresAiExperienceOptIn()) {
+        if (this.submission !== submissionAtStart || this.result() !== resultAtStart || this.requiresAiExperienceOptIn() || this.readOnly) {
             return;
         }
         this.loadFeedbackSuggestions();
     }
 
     private checkPermissions(result?: Result): void {
-        this.isAssessor.set(result?.assessor?.id === this.userId);
+        this.isAssessor.set(isAssessorOfResult(result, this.userId, this.exercise, this.participation));
     }
 
     /**
@@ -610,7 +612,7 @@ export class TextSubmissionAssessmentComponent extends TextAssessmentBaseCompone
     }
 
     navigateBack() {
-        assessmentNavigateBack(this.location, this.router, this.exercise, this.submission, this.isTestRun());
+        assessmentNavigateBack(this.location, this.router, this.exercise, this.isTestRun());
     }
 
     /**
@@ -713,7 +715,8 @@ export class TextSubmissionAssessmentComponent extends TextAssessmentBaseCompone
 
     get readOnly(): boolean {
         return (
-            this.lockLost() || !isAllowedToModifyFeedback(this.isTestRun(), this.isAssessor(), this.hasAssessmentDueDatePassed(), this.result(), this.complaint(), this.exercise)
+            this.lockLost() ||
+            !isAllowedToModifyFeedback(this.isTestRun(), this.isAssessor(), this.hasAssessmentDueDatePassed(), this.result(), this.complaint(), this.exercise, this.participation)
         );
     }
 

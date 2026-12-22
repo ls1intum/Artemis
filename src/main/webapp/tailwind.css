@@ -212,7 +212,7 @@
     --color-surface-hover: var(--tumaet-ui-hover-background);
 }
 
-/* The migrated modules and components: Tailwind scans every template and component in them. eslint.config.mjs and stylelint.config.json lock the same list. */
+/* The migrated modules and components: Tailwind scans every template and component in them. config/eslint/client-lint-settings.mjs and stylelint.config.json lock the same list. */
 @source './app/account';
 @source './app/admin';
 @source './app/aiworker';
@@ -235,12 +235,14 @@
 @source './app/localvc';
 @source './app/logos';
 @source './app/lti';
+@source './app/metis';
 @source './app/modeling';
 @source './app/notification';
 @source './app/plagiarism';
 @source './app/presentation';
 @source './app/programming';
 @source './app/quiz';
+@source './app/sandbox';
 @source './app/shared';
 @source './app/shared-ui';
 @source './app/sharing';

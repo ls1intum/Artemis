@@ -88,12 +88,9 @@ class IrisProactiveEpisodeWriteRepositoryTest {
         assertThatExceptionOfType(IrisEpisodeWentTerminalException.class)
                 .isThrownBy(() -> writeRepository.appendProactiveMessageWithOutcome(SESSION_ID, USER_ID, EXERCISE_ID, "Closing.", "ep-lost", IrisProactiveOutcome.RECOVERED));
 
-        // The session write lock is taken before the episode's message rows are read, never the other way round: the
-        // superseded-message delete holds the session row and then takes the message row, and the opposite order
-        // deadlocks against it on InnoDB.
         InOrder order = inOrder(irisSessionRepository, irisMessageRepository);
-        order.verify(irisSessionRepository).findByIdWithWriteLockElseThrow(SESSION_ID);
         order.verify(irisMessageRepository).findEpisodeOutcomes("ep-lost", USER_ID, EXERCISE_ID);
+        order.verify(irisSessionRepository).appendProactiveMessage(SESSION_ID, EXERCISE_ID, "Closing.", "ep-lost");
     }
 
     @Test
