@@ -7,7 +7,6 @@ import java.time.Instant;
 import java.time.ZoneOffset;
 import java.time.ZonedDateTime;
 import java.util.Collection;
-import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -164,8 +163,11 @@ public class MetisGenerationDispatchService {
     /** Whether the next sweep is the first since the node started, which counts every enabled exercise as settled. */
     private volatile boolean startupSweep = true;
 
-    /** Per-preset backoff, guarded by this dispatcher. An expired pause retains its backoff until a successful model result. */
-    private final Map<String, Pause> pauses = new HashMap<>();
+    /**
+     * Workers read pauses after checking consent and must never wait for the claim loop's database work.
+     * Updates are serialized by the dispatcher. Expired entries retain their backoff until a successful model result.
+     */
+    private final Map<String, Pause> pauses = new ConcurrentHashMap<>();
 
     private record Pause(ZonedDateTime until, Duration duration) {
     }
@@ -506,7 +508,7 @@ public class MetisGenerationDispatchService {
     private void runGeneration(Claim claimed, boolean lastAttempt) {
         long checkId = claimed.checkId();
         try {
-            var route = new MetisLlmService.BatchRoute();
+            var route = new MetisLlmService.BatchRoute(preset -> isPaused(preset, TimeUtil.now()));
             Outcome outcome = ScopedValue.where(MetisLlmService.BATCH_ROUTE, route).call(() -> generationService.generate(checkId, claimed.claim(), lastAttempt));
             recordGeneration(checkId, outcome, lastAttempt, route);
         }
@@ -527,7 +529,7 @@ public class MetisGenerationDispatchService {
      */
     private void runRating(long questionId) {
         try {
-            var route = new MetisLlmService.BatchRoute();
+            var route = new MetisLlmService.BatchRoute(preset -> isPaused(preset, TimeUtil.now()));
             BackfillOutcome outcome = ScopedValue.where(MetisLlmService.BATCH_ROUTE, route).call(() -> ratingService.rateStoredAnswer(questionId));
             recordRating(questionId, outcome, route);
         }
@@ -632,7 +634,7 @@ public class MetisGenerationDispatchService {
                 ratingsGivenUp.add(questionId);
             }
             // Neither a failure nor a reason to give up: the failures before and after a gap in the consent add up
-            case NO_CONSENT -> ratingRetryAfter.put(questionId, TimeUtil.now().plus(RATING_RETRY_DELAY));
+            case NO_CONSENT, DEFERRED -> ratingRetryAfter.put(questionId, TimeUtil.now().plus(RATING_RETRY_DELAY));
             case UNAVAILABLE -> openCircuit(route, TimeUtil.now());
             case FAILED -> {
                 if (ratingFailures.merge(questionId, 1, Integer::sum) >= MAX_RATING_FAILURES) {
@@ -658,7 +660,7 @@ public class MetisGenerationDispatchService {
         if (properties.cloudPreset().isEmpty()) {
             return properties.localPreset();
         }
-        return properties.localPreset().isEmpty() ? properties.cloudPreset() : route.preset;
+        return properties.localPreset().isEmpty() ? properties.cloudPreset() : route.preset();
     }
 
     private synchronized void openCircuit(MetisLlmService.BatchRoute route, ZonedDateTime now) {

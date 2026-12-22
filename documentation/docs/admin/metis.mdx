@@ -220,7 +220,9 @@ after waiting for a model slot, before sending a generation, regeneration or rat
 instructor who regenerates a question is billed for the call, but the student's choice still determines
 where the code goes. Changing a preference affects future calls, including background ratings.
 Before each HTTP retry, Artemis checks that the student still allows the same preset. A change that
-withdraws that permission stops the retry. A failed request never switches to the other preset.
+withdraws that permission stops the retry. A background task also checks for a paused preset after
+waiting for a slot. If the preset is paused or the student switches models before a retry on unusable
+output, Artemis defers the work without counting a provider failure. A new task uses the latest choice.
 
 Students can participate after making a compatible choice while their window is open. The dashboard
 distinguishes **No AI** (`AI_OPTED_OUT`), no choice (`AI_UNDECIDED`) and a student who chose

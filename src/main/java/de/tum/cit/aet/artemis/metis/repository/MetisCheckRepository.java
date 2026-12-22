@@ -213,13 +213,11 @@ public interface MetisCheckRepository extends ArtemisJpaRepository<MetisCheck, L
                 JOIN MetisExerciseConfig cfg ON cfg.exerciseId = e.id
                 LEFT JOIN TutorialGroupRegistration r ON r.student.id = p.student.id
                 LEFT JOIN MetisGroupWindow w ON w.exerciseId = e.id AND w.tutorialGroupId = r.tutorialGroup.id
+                LEFT JOIN UserAiPreference paused ON paused.userId = p.student.id AND paused.selectionDecision = :pausedDecision
             WHERE c.status = de.tum.cit.aet.artemis.metis.domain.MetisCheckStatus.PENDING
                 AND cfg.enabled = TRUE
                 AND COALESCE(p.individualDueDate, e.dueDate) <= :cutoff
-                AND NOT EXISTS (
-                    SELECT 1 FROM UserAiPreference pref
-                    WHERE pref.userId = p.student.id AND pref.selectionDecision = :pausedDecision
-                )
+                AND paused.userId IS NULL
             GROUP BY c.id, cfg.windowStart, e.dueDate
             ORDER BY COALESCE(MIN(w.windowStart), cfg.windowStart, e.dueDate) ASC, c.id ASC
             """)

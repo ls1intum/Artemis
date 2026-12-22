@@ -557,6 +557,19 @@ class MetisGenerationIntegrationTest extends AbstractProgrammingIntegrationLocal
         }
 
         @Test
+        void shouldReleaseAPausedGenerationEvenOnItsLastAttempt() throws Exception {
+            enable(false, null, null);
+            Submitted own = submitOwnCode("student1");
+            MetisCheck claimed = metisUtilService.saveCheck(own.participation().getId(), MetisCheckStatus.GENERATING);
+            when(metisLlmService.complete(eq(Pipeline.QUESTION_GENERATION), eq(Mode.BATCH), anyString(), anyString(), any()))
+                    .thenThrow(new MetisLlmException(MetisLlmException.Kind.DEFERRED, "paused"));
+
+            assertThat(generationService.generate(claimed.getId(), MetisUtilService.TEST_CLAIM, true)).isEqualTo(Outcome.DEFERRED);
+            capturedGenerationUserPrompts(1);
+            assertThat(checkRepository.findByIdElseThrow(claimed.getId()).getStatus()).isEqualTo(MetisCheckStatus.PENDING);
+        }
+
+        @Test
         void shouldSkipWhenConsentIsWithdrawnWhileGenerationWaits() throws Exception {
             enable(false, null, null);
             Submitted own = submitOwnCode("student1");

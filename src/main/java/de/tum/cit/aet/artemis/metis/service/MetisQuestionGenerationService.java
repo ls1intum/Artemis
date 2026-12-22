@@ -486,6 +486,10 @@ public class MetisQuestionGenerationService {
      */
     private Outcome onLlmFailure(Run run, MetisLlmException failure, String commitHash) {
         return switch (failure.getKind()) {
+            case DEFERRED -> {
+                checkRepository.releaseGeneration(run.checkId(), run.claim());
+                yield Outcome.DEFERRED;
+            }
             case NO_CONSENT -> end(run, MetisCheckStatus.SKIPPED, MetisFailureReason.NO_AI_CONSENT, null);
             case UNAVAILABLE -> {
                 if (run.lastAttempt()) {

@@ -162,7 +162,8 @@ class MetisLlmServiceTransportTest {
         var service = llmService(Map.of("cloud-llm-preset", "external", "llm.batch-max-retries", "2"));
         when(preferences.findDecision(ATTRIBUTION.studentId())).thenAnswer(invocation -> requests.isEmpty() ? AiSelectionDecision.CLOUD_AI : changed);
 
-        assertKind(() -> service.complete(Pipeline.QUESTION_GENERATION, Mode.BATCH, "system", STUDENT_CODE, ATTRIBUTION), MetisLlmException.Kind.NO_CONSENT);
+        assertKind(() -> service.complete(Pipeline.QUESTION_GENERATION, Mode.BATCH, "system", STUDENT_CODE, ATTRIBUTION),
+                changed == AiSelectionDecision.NO_AI ? MetisLlmException.Kind.NO_CONSENT : MetisLlmException.Kind.DEFERRED);
 
         assertThat(requests).extracting(Request::path).containsExactly("/external/v1/responses");
         verifyNoInteractions(llmTokenUsageService);
@@ -242,17 +243,58 @@ class MetisLlmServiceTransportTest {
     @Test
     void shouldReportTheActualBatchRouteEvenWhenTheProviderFails() {
         var service = llmService(Map.of("cloud-llm-preset", "external"));
-        var route = new MetisLlmService.BatchRoute();
+        var route = new MetisLlmService.BatchRoute(_ -> false);
         answer = new Answer(503, "unavailable", Duration.ZERO);
         ScopedValue.where(MetisLlmService.BATCH_ROUTE, route).run(() -> {
             assertKind(() -> service.complete(Pipeline.QUESTION_GENERATION, Mode.BATCH, "system", STUDENT_CODE, ATTRIBUTION), MetisLlmException.Kind.UNAVAILABLE);
-            assertThat(route.preset).isEqualTo(PRESET);
+            assertThat(route.preset()).isEqualTo(PRESET);
+        });
+        var next = new MetisLlmService.BatchRoute(_ -> false);
+        ScopedValue.where(MetisLlmService.BATCH_ROUTE, next).run(() -> {
             when(preferences.findDecision(ATTRIBUTION.studentId())).thenReturn(AiSelectionDecision.CLOUD_AI);
             answer = completed("ok");
             service.complete(Pipeline.ANSWER_RATING, Mode.BATCH, "system", "answer", ATTRIBUTION);
-            assertThat(route.preset).isEqualTo("external");
+            assertThat(next.preset()).isEqualTo("external");
         });
         assertThat(MetisLlmService.BATCH_ROUTE.isBound()).isFalse();
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = Pipeline.class, names = { "QUESTION_GENERATION", "ANSWER_RATING" })
+    void shouldDeferAnOutputRetryInsteadOfSendingThePromptToTwoPresets(Pipeline pipeline) {
+        var service = llmService(Map.of("cloud-llm-preset", "external"));
+        answer = completed("not valid JSON");
+        var route = new MetisLlmService.BatchRoute(_ -> false);
+        ScopedValue.where(MetisLlmService.BATCH_ROUTE, route).run(() -> {
+            service.complete(pipeline, Mode.BATCH, "system", STUDENT_CODE, ATTRIBUTION);
+            when(preferences.findDecision(ATTRIBUTION.studentId())).thenReturn(AiSelectionDecision.CLOUD_AI);
+            assertKind(() -> service.complete(pipeline, Mode.BATCH, "system", STUDENT_CODE, ATTRIBUTION), MetisLlmException.Kind.DEFERRED);
+        });
+        assertThat(requests).extracting(Request::path).containsExactly("/v1/responses");
+    }
+
+    @Test
+    void shouldDeferARetryWhenAnotherTaskPausedThePresetDuringBackoff() {
+        var service = llmService(Map.of("llm.batch-max-retries", "1"));
+        answer = new Answer(503, "unavailable", Duration.ZERO);
+        var route = new MetisLlmService.BatchRoute(preset -> PRESET.equals(preset) && !requests.isEmpty());
+        ScopedValue.where(MetisLlmService.BATCH_ROUTE, route).run(() -> {
+            assertKind(() -> service.complete(Pipeline.QUESTION_GENERATION, Mode.BATCH, "system", STUDENT_CODE, ATTRIBUTION), MetisLlmException.Kind.DEFERRED);
+        });
+        assertThat(requests).extracting(Request::path).containsExactly("/v1/responses");
+    }
+
+    @Test
+    void shouldDeferABatchCallWhenTheCurrentChoiceUsesAPausedDestination() {
+        var service = llmService(Map.of("cloud-llm-preset", "external"));
+        var route = new MetisLlmService.BatchRoute("external"::equals);
+        when(preferences.findDecision(ATTRIBUTION.studentId())).thenReturn(AiSelectionDecision.CLOUD_AI);
+        ScopedValue.where(MetisLlmService.BATCH_ROUTE, route).run(() -> {
+            assertKind(() -> service.complete(Pipeline.ANSWER_RATING, Mode.BATCH, "system", "answer", ATTRIBUTION), MetisLlmException.Kind.DEFERRED);
+        });
+        assertThat(route.preset()).isNull();
+        assertThat(requests).isEmpty();
+        verifyNoInteractions(llmTokenUsageService);
     }
 
     @Test

@@ -121,16 +121,14 @@ public interface MetisQuestionRepository extends ArtemisJpaRepository<MetisQuest
                 JOIN MetisCheck c ON c.id = q.checkId
                 JOIN StudentParticipation p ON p.id = c.participationId
                 JOIN MetisExerciseConfig cfg ON cfg.exerciseId = p.exercise.id
+                LEFT JOIN UserAiPreference paused ON paused.userId = p.student.id AND paused.selectionDecision = :pausedDecision
             WHERE cfg.enabled = TRUE
                 AND c.startedAt > :startedAfter
                 AND q.answeredAt IS NOT NULL
                 AND q.llmRatedAt IS NULL
                 AND q.answeredAt < :answeredBefore
                 AND q.id NOT IN :excludedIds
-                AND NOT EXISTS (
-                    SELECT 1 FROM UserAiPreference pref
-                    WHERE pref.userId = p.student.id AND pref.selectionDecision = :pausedDecision
-                )
+                AND paused.userId IS NULL
             ORDER BY q.id ASC
             """)
     List<Long> findUnratedAnsweredQuestionIds(@Param("startedAfter") ZonedDateTime startedAfter, @Param("answeredBefore") ZonedDateTime answeredBefore,

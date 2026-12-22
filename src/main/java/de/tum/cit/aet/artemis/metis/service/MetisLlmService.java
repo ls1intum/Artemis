@@ -12,6 +12,7 @@ import java.util.concurrent.Semaphore;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.Predicate;
 
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
@@ -84,7 +85,28 @@ public class MetisLlmService {
     static final class BatchRoute {
 
         @Nullable
-        String preset;
+        private String preset;
+
+        private final Predicate<String> paused;
+
+        BatchRoute(Predicate<String> paused) {
+            this.paused = paused;
+        }
+
+        @Nullable
+        String preset() {
+            return preset;
+        }
+
+        void select(String destination) {
+            if (preset != null && !preset.equals(destination)) {
+                throw new MetisLlmException(MetisLlmException.Kind.DEFERRED, "The Metis batch destination changed before a retry");
+            }
+            if (paused.test(destination)) {
+                throw new MetisLlmException(MetisLlmException.Kind.DEFERRED, "The Metis batch destination is paused");
+            }
+            preset = destination;
+        }
     }
 
     private final Map<String, Route> routes = new HashMap<>();
@@ -202,6 +224,7 @@ public class MetisLlmService {
      * @param attribution  who the call is billed to
      * @return the text of the answer and the model that produced it
      * @throws MetisLlmException {@code NO_CONSENT} if the current choice excludes every preset,
+     *                               {@code DEFERRED} if the batch destination changed or is paused,
      *                               {@code UNAVAILABLE} if the endpoint or permit is unavailable,
      *                               {@code REJECTED} if the endpoint refused the request, or
      *                               {@code INVALID_OUTPUT} if the answer has no text
@@ -217,13 +240,12 @@ public class MetisLlmService {
         acquirePermit(mode);
         try {
             route = authorizedRoute(attribution.studentId());
-            if (mode == Mode.BATCH && BATCH_ROUTE.isBound()) {
-                BATCH_ROUTE.get().preset = route.preset;
-            }
+            checkBatchRoute(mode, route);
             response = LlmClientService.withRetryGuard(() -> {
                 if (authorizedRoute(attribution.studentId()) != route) {
-                    throw new MetisLlmException(MetisLlmException.Kind.NO_CONSENT, "The student changed their AI preference before a Metis retry");
+                    throw new MetisLlmException(MetisLlmException.Kind.DEFERRED, "The student changed their AI preference before a Metis retry");
                 }
+                checkBatchRoute(mode, route);
             }, () -> route.call(pipeline, mode, systemPrompt, userPrompt));
         }
         finally {
@@ -263,6 +285,12 @@ public class MetisLlmService {
             current = current.getCause();
         }
         return MetisLlmException.Kind.UNAVAILABLE;
+    }
+
+    private static void checkBatchRoute(Mode mode, Route route) {
+        if (mode == Mode.BATCH && BATCH_ROUTE.isBound()) {
+            BATCH_ROUTE.get().select(route.preset);
+        }
     }
 
     private Route authorizedRoute(long studentId) {

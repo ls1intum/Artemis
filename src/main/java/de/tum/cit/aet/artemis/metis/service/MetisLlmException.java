@@ -16,6 +16,8 @@ public class MetisLlmException extends RuntimeException {
          * succeed.
          */
         UNAVAILABLE,
+        /** This batch task would use a paused preset or change destination on retry. Try again as a new task. */
+        DEFERRED,
         /** The endpoint refused this request (for example a context that is too long); the same request will never succeed. */
         REJECTED,
         /** The endpoint answered, but the answer is empty or cannot be used. */

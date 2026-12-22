@@ -508,6 +508,13 @@ class MetisAnswerRatingServiceTest {
         }
 
         @Test
+        void shouldDeferBackfillWithoutChargingAProviderFailure() {
+            when(llmService.complete(any(), any(), anyString(), anyString(), any())).thenThrow(new MetisLlmException(MetisLlmException.Kind.DEFERRED, "paused"));
+            assertThat(ratingService.rateStoredAnswer(stored.getId())).isEqualTo(BackfillOutcome.DEFERRED);
+            verify(questionRepository, never()).saveRating(anyLong(), anyInt(), anyString(), any());
+        }
+
+        @Test
         void shouldDeferBackfillWhenConsentChangesBeforeDispatch() {
             when(llmService.complete(any(), any(), anyString(), anyString(), any())).thenThrow(new MetisLlmException(MetisLlmException.Kind.NO_CONSENT, "withdrawn"));
 

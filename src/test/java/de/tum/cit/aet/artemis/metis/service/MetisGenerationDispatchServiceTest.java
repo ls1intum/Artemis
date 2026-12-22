@@ -421,12 +421,12 @@ class MetisGenerationDispatchServiceTest {
         when(checkRepository.findClaimableCheckIds(any(), any(), any())).thenReturn(List.of(7L), List.of());
         when(checkRepository.claimForGeneration(eq(7L), anyLong())).thenReturn(1);
         when(generationService.generate(eq(7L), anyLong(), anyBoolean())).thenAnswer(invocation -> {
-            MetisLlmService.BATCH_ROUTE.get().preset = "local";
+            MetisLlmService.BATCH_ROUTE.get().select("local");
             return Outcome.LLM_UNAVAILABLE;
         });
         when(questionRepository.findUnratedAnsweredQuestionIds(any(), any(), any(), eq(AiSelectionDecision.LOCAL_AI), any())).thenReturn(List.of(8L), List.of());
         when(ratingService.rateStoredAnswer(8L)).thenAnswer(invocation -> {
-            MetisLlmService.BATCH_ROUTE.get().preset = "cloud";
+            MetisLlmService.BATCH_ROUTE.get().select("cloud");
             return BackfillOutcome.RATED;
         });
 
@@ -443,13 +443,13 @@ class MetisGenerationDispatchServiceTest {
                 ratingService, executor);
         when(questionRepository.findUnratedAnsweredQuestionIds(any(), any(), any(), any(), any())).thenReturn(List.of(8L), List.of());
         when(ratingService.rateStoredAnswer(8L)).thenAnswer(invocation -> {
-            MetisLlmService.BATCH_ROUTE.get().preset = "cloud";
+            MetisLlmService.BATCH_ROUTE.get().select("cloud");
             return BackfillOutcome.UNAVAILABLE;
         });
         when(checkRepository.findClaimableCheckIds(any(), eq(AiSelectionDecision.CLOUD_AI), any())).thenReturn(List.of(7L), List.of());
         when(checkRepository.claimForGeneration(eq(7L), anyLong())).thenReturn(1);
         when(generationService.generate(eq(7L), anyLong(), anyBoolean())).thenAnswer(invocation -> {
-            MetisLlmService.BATCH_ROUTE.get().preset = "local";
+            MetisLlmService.BATCH_ROUTE.get().select("local");
             return Outcome.GENERATED;
         });
 

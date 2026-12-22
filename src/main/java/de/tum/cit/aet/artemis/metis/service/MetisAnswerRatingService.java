@@ -187,6 +187,8 @@ public class MetisAnswerRatingService {
         SKIPPED,
         /** The student does not consent to AI processing now; the answer can be rated once they consent again. */
         NO_CONSENT,
+        /** Retry as a new task once the selected route is available. */
+        DEFERRED,
         /** The LLM endpoint is unavailable; a later attempt may succeed. */
         UNAVAILABLE,
         /** The rating failed: the model returned unusable output twice, rejected the request, or an unexpected error occurred. */
@@ -271,6 +273,7 @@ public class MetisAnswerRatingService {
             log.info("The rating of the stored answer to Metis question {} failed as {}", questionId, e.getKind());
             return switch (e.getKind()) {
                 case NO_CONSENT -> BackfillOutcome.NO_CONSENT;
+                case DEFERRED -> BackfillOutcome.DEFERRED;
                 case UNAVAILABLE -> BackfillOutcome.UNAVAILABLE;
                 case REJECTED, INVALID_OUTPUT -> BackfillOutcome.FAILED;
             };
