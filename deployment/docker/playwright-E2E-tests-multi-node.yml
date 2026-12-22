@@ -4,6 +4,7 @@
 
 include:
     - plantuml.yml
+    - exam-pdf.yml
 
 services:
   artemis-app-jplag:
@@ -20,10 +21,13 @@ services:
     extends:
       file: ./artemis.yml
       service: artemis-app
+    networks: [artemis, documents]
     restart: always
     user: 0:0
     depends_on:
       &depends-on-base
+      artemis-app-exam-pdf:
+        condition: service_healthy
       artemis-app-plantuml:
         condition: service_healthy
       postgres:
@@ -40,6 +44,7 @@ services:
       - artemis-data-exports:/opt/artemis/data-exports
     container_name: artemis-app-node-1
     env_file:
+      - ./artemis/config/exam-pdf.env
       - ./artemis/config/prod-multinode.env
       - ./artemis/config/postgres.env
       - ./artemis/config/node1.env
@@ -53,6 +58,7 @@ services:
       artemis-app-node-1:
         condition: service_healthy
     env_file:
+      - ./artemis/config/exam-pdf.env
       - ./artemis/config/prod-multinode.env
       - ./artemis/config/postgres.env
       - ./artemis/config/node2.env
@@ -66,6 +72,7 @@ services:
       artemis-app-node-1:
         condition: service_healthy
     env_file:
+      - ./artemis/config/exam-pdf.env
       - ./artemis/config/prod-multinode.env
       - ./artemis/config/postgres.env
       - ./artemis/config/node3.env

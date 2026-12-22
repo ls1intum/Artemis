@@ -3,7 +3,9 @@ import { FileUploadSubmission } from 'app/fileupload/shared/entities/file-upload
 import { ComponentFixture, DeferBlockBehavior, DeferBlockState, TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
 import { ActivatedRoute, convertToParamMap } from '@angular/router';
-import { ThemeService } from 'app/core/theme/shared/theme.service';
+import { AlertService } from 'app/foundation/service/alert.service';
+import { ProfileService } from 'app/core/layouts/profiles/shared/profile.service';
+import { MODULE_FEATURE_EXAM_PDF } from 'app/app.constants';
 import { User } from 'app/account/user/user.model';
 import { PlagiarismCasesService } from 'app/plagiarism/shared/services/plagiarism-cases.service';
 import { Exam } from 'app/exam/shared/entities/exam.model';
@@ -259,6 +261,7 @@ function sharedSetup(url: string[], renderScoreHeaders = false) {
                 },
             })
             .compileComponents();
+        vi.spyOn(TestBed.inject(ProfileService), 'isModuleFeatureActive').mockImplementation((feature) => feature === MODULE_FEATURE_EXAM_PDF);
         fixture = TestBed.createComponent(ExamResultSummaryComponent);
         component = fixture.componentInstance;
         fixture.componentRef.setInput('studentExam', studentExam);
@@ -274,49 +277,60 @@ function sharedSetup(url: string[], renderScoreHeaders = false) {
 describe('ExamResultSummaryComponent', () => {
     sharedSetup(['', '']);
 
-    it('restores collapse flags while retaining a grade received during printing', async () => {
-        fixture.detectChanges();
-        for (const deferBlock of await fixture.getDeferBlocks()) {
-            await deferBlock.render(DeferBlockState.Complete);
-        }
-        component.exerciseInfos()[1].isCollapsed = true;
-        vi.spyOn(TestBed.inject(ThemeService), 'print').mockImplementation(async () => {
-            component.exerciseInfos.update((infos) => ({ ...infos, 1: { ...infos[1], achievedPoints: 17 } }));
+    describe('export as PDF', () => {
+        const exportButton = (): HTMLButtonElement | null => fixture.nativeElement.querySelector('[data-testid="exam-summary-export-button"]');
+
+        it('offers the export only when the server has an exam PDF renderer', () => {
+            fixture.detectChanges();
+            expect(component.examPdfEnabled).toBe(true);
+            expect(exportButton()).not.toBeNull();
+
+            vi.spyOn(TestBed.inject(ProfileService), 'isModuleFeatureActive').mockReturnValue(false);
+            const without = TestBed.createComponent(ExamResultSummaryComponent);
+            without.componentRef.setInput('studentExam', studentExam);
+            without.detectChanges();
+
+            expect(without.componentInstance.examPdfEnabled).toBe(false);
+            expect(without.nativeElement.querySelector('[data-testid="exam-summary-export-button"]')).toBeNull();
         });
 
-        await component.printPDF();
+        it('asks the server for the PDF of this student exam and ignores a second click while it is being printed', () => {
+            const printing = new Subject<void>();
+            const download = vi.spyOn(examParticipationService, 'downloadStudentExamSummaryPdf').mockReturnValue(printing);
+            fixture.detectChanges();
 
-        expect(component.exerciseInfos()[1]).toMatchObject({ isCollapsed: true, achievedPoints: 17 });
-    });
+            exportButton()!.click();
+            fixture.detectChanges();
+            exportButton()!.click();
 
-    it('should expand all exercises and call print when Export PDF is clicked', async () => {
-        const printStub = vi.spyOn(TestBed.inject(ThemeService), 'print').mockResolvedValue(undefined);
-        fixture.detectChanges();
-        // The export waits for the modeling summary, which sits in a deferred block
-        for (const deferBlock of await fixture.getDeferBlocks()) {
-            await deferBlock.render(DeferBlockState.Complete);
-        }
-        fixture.detectChanges();
-        const exportToPDFButton = fixture.debugElement.query(By.css('#exportToPDFButton'));
+            expect(download).toHaveBeenCalledOnce();
+            expect(download).toHaveBeenCalledWith(component.courseId(), studentExam.exam!.id, studentExam.id);
+            expect(component.isExportingPdf()).toBe(true);
+            expect(exportButton()!.disabled).toBe(true);
 
-        expect(exportToPDFButton).not.toBeNull();
-        expect(exportToPDFButton.nativeElement.getAttribute('data-testid')).toBe('exam-summary-export-button');
+            printing.next();
+            printing.complete();
+            fixture.detectChanges();
 
-        component.exerciseInfos()[1].isCollapsed = true;
-        component.exerciseInfos()[2].isCollapsed = true;
-        component.exerciseInfos()[3].isCollapsed = true;
-        component.exerciseInfos()[4].isCollapsed = true;
+            expect(component.isExportingPdf()).toBe(false);
+            expect(exportButton()!.disabled).toBe(false);
+        });
 
-        exportToPDFButton.nativeElement.click();
+        it.each([
+            [503, 'artemisApp.exam.examSummary.exportPDFBusy'],
+            [429, 'artemisApp.exam.examSummary.exportPDFBusy'],
+            [500, 'artemisApp.exam.examSummary.exportPDFFailed'],
+            [403, 'artemisApp.exam.examSummary.exportPDFFailed'],
+        ])('tells the student when the server answers %i and allows another try', (status, message) => {
+            const alert = vi.spyOn(TestBed.inject(AlertService), 'error').mockReturnValue(undefined as never);
+            vi.spyOn(examParticipationService, 'downloadStudentExamSummaryPdf').mockReturnValue(throwError(() => new HttpErrorResponse({ status })));
+            fixture.detectChanges();
 
-        expect(component.exerciseInfos()[1].isCollapsed).toBe(false);
-        expect(component.exerciseInfos()[2].isCollapsed).toBe(false);
-        expect(component.exerciseInfos()[3].isCollapsed).toBe(false);
-        expect(component.exerciseInfos()[4].isCollapsed).toBe(false);
+            exportButton()!.click();
 
-        await fixture.whenStable();
-        await vi.waitFor(() => expect(printStub).toHaveBeenCalledOnce());
-        printStub.mockRestore();
+            expect(alert).toHaveBeenCalledWith(message);
+            expect(component.isExportingPdf()).toBe(false);
+        });
     });
 
     it('shows a message instead of the modeling summary when its chunk cannot be loaded', async () => {
@@ -330,204 +344,6 @@ describe('ExamResultSummaryComponent', () => {
         fixture.detectChanges();
 
         expect(fixture.nativeElement.querySelector('[data-testid="modeling-editor-load-failed"]')).not.toBeNull();
-    });
-
-    describe('export as PDF while the modeling summary is still loading', () => {
-        // The modeling summaries sit in deferred blocks (they bring the diagram editor) and each of them then loads its submission. On a
-        // page that has just loaded, both may still be going on when the student exports the PDF, and the export must not capture the
-        // page before that. The deferred blocks stay unrendered in these specs, so a summary and its submission are put into the page by hand.
-        function loadModelingSummary() {
-            return vi.spyOn(component as unknown as { loadModelingSummary: () => Promise<unknown> }, 'loadModelingSummary');
-        }
-
-        function addRenderedModelingSummary(busy: boolean): HTMLElement {
-            const summary = document.createElement('jhi-modeling-exam-summary');
-            const submission = document.createElement('jhi-modeling-submission');
-            submission.setAttribute('aria-busy', String(busy));
-            summary.appendChild(submission);
-            fixture.nativeElement.appendChild(summary);
-            return submission;
-        }
-
-        it('prints only after the code of the modeling summary has loaded', async () => {
-            const printStub = vi.spyOn(TestBed.inject(ThemeService), 'print').mockResolvedValue(undefined);
-            let finishDownload!: () => void;
-            loadModelingSummary().mockReturnValue(new Promise<void>((resolve) => (finishDownload = resolve)));
-            fixture.detectChanges();
-            addRenderedModelingSummary(false);
-
-            const printing = component.printPDF();
-            await Promise.resolve();
-            await Promise.resolve();
-
-            expect(printStub).not.toHaveBeenCalled();
-
-            finishDownload();
-            await printing;
-
-            expect(printStub).toHaveBeenCalledOnce();
-        });
-
-        it('prints only after the modeling summary is rendered and its submission has loaded', async () => {
-            const printStub = vi.spyOn(TestBed.inject(ThemeService), 'print').mockResolvedValue(undefined);
-            loadModelingSummary().mockResolvedValue(undefined);
-            fixture.detectChanges();
-
-            const printing = component.printPDF();
-            await new Promise<void>((resolve) => setTimeout(resolve, 120));
-            expect(printStub).not.toHaveBeenCalled(); // the code is loaded, but the summary is not rendered yet
-
-            const submission = addRenderedModelingSummary(true);
-            await new Promise<void>((resolve) => setTimeout(resolve, 120));
-            expect(printStub).not.toHaveBeenCalled(); // rendered, but the submission is still loading
-
-            submission.setAttribute('aria-busy', 'false');
-            await printing;
-
-            expect(printStub).toHaveBeenCalledOnce();
-        });
-
-        it('prints what is there after the wait limit when the code never finishes downloading', async () => {
-            vi.useFakeTimers();
-            try {
-                const printStub = vi.spyOn(TestBed.inject(ThemeService), 'print').mockResolvedValue(undefined);
-                loadModelingSummary().mockReturnValue(new Promise<void>(() => {}));
-                fixture.detectChanges();
-
-                const printing = component.printPDF();
-                await vi.advanceTimersByTimeAsync(14_000);
-                expect(printStub).not.toHaveBeenCalled();
-
-                await vi.advanceTimersByTimeAsync(2_000);
-                await printing;
-
-                expect(printStub).toHaveBeenCalledOnce();
-            } finally {
-                vi.useRealTimers();
-            }
-        });
-
-        it('prints what is there after the wait limit when a submission never finishes loading', async () => {
-            vi.useFakeTimers();
-            try {
-                const printStub = vi.spyOn(TestBed.inject(ThemeService), 'print').mockResolvedValue(undefined);
-                loadModelingSummary().mockResolvedValue(undefined);
-                fixture.detectChanges();
-                addRenderedModelingSummary(true);
-
-                const printing = component.printPDF();
-                await vi.advanceTimersByTimeAsync(14_000);
-                expect(printStub).not.toHaveBeenCalled();
-
-                await vi.advanceTimersByTimeAsync(2_000);
-                await printing;
-
-                expect(printStub).toHaveBeenCalledOnce();
-            } finally {
-                vi.useRealTimers();
-            }
-        });
-
-        it('does not print when the summary was left while the modeling content loaded', async () => {
-            const printStub = vi.spyOn(TestBed.inject(ThemeService), 'print').mockResolvedValue(undefined);
-            let finishDownload!: () => void;
-            loadModelingSummary().mockReturnValue(new Promise<void>((resolve) => (finishDownload = resolve)));
-            fixture.detectChanges();
-            addRenderedModelingSummary(false);
-
-            const printing = component.printPDF();
-            fixture.destroy();
-            finishDownload();
-            await printing;
-
-            expect(printStub).not.toHaveBeenCalled();
-        });
-
-        it('waits for the other modeling example solution when the summary import fails', async () => {
-            vi.useFakeTimers();
-            try {
-                const printStub = vi.spyOn(TestBed.inject(ThemeService), 'print').mockResolvedValue(undefined);
-                loadModelingSummary().mockRejectedValue(new Error('offline'));
-                fixture.componentRef.setInput('studentExam', { ...studentExam, exercises: [...exercises, { ...modelingExercise, id: 5 }] });
-                fixture.detectChanges();
-                component.exerciseInfos.update((infos) => ({ ...infos, 5: { ...infos[5], displayExampleSolution: true } as ResultSummaryExerciseInfo }));
-                const solution = document.createElement('jhi-example-solution');
-                solution.setAttribute('data-modeling', '');
-                solution.setAttribute('aria-busy', 'true');
-                fixture.nativeElement.appendChild(solution);
-
-                const printing = component.printPDF();
-                await vi.advanceTimersByTimeAsync(100);
-                expect(printStub).not.toHaveBeenCalled();
-                solution.setAttribute('aria-busy', 'false');
-                await vi.advanceTimersByTimeAsync(50);
-                await printing;
-                expect(printStub).toHaveBeenCalledOnce();
-            } finally {
-                vi.useRealTimers();
-            }
-        });
-
-        it('still prints when the modeling summary cannot be loaded', async () => {
-            const printStub = vi.spyOn(TestBed.inject(ThemeService), 'print').mockResolvedValue(undefined);
-            loadModelingSummary().mockRejectedValue(new Error('offline'));
-            fixture.detectChanges();
-
-            await component.printPDF();
-
-            expect(printStub).toHaveBeenCalledOnce();
-        });
-
-        it('does not wait for the summary of a modeling exercise that shows its example solution instead', async () => {
-            // The template replaces the modeling summary with the example solution, so no `jhi-modeling-exam-summary` will ever appear for it.
-            const printStub = vi.spyOn(TestBed.inject(ThemeService), 'print').mockResolvedValue(undefined);
-            const loadSpy = loadModelingSummary().mockResolvedValue(undefined);
-            fixture.detectChanges();
-            component.exerciseInfos.set({
-                ...component.exerciseInfos(),
-                3: { ...component.exerciseInfos()[3], displayExampleSolution: true } as ResultSummaryExerciseInfo,
-            });
-
-            const solution = document.createElement('jhi-example-solution');
-            solution.setAttribute('data-modeling', '');
-            solution.setAttribute('aria-busy', 'true');
-            fixture.nativeElement.appendChild(solution);
-            const printing = component.printPDF();
-            await new Promise<void>((resolve) => setTimeout(resolve, 100));
-            expect(printStub).not.toHaveBeenCalled();
-            solution.setAttribute('aria-busy', 'false');
-            await printing;
-
-            expect(loadSpy).not.toHaveBeenCalled();
-            expect(printStub).toHaveBeenCalledOnce();
-        });
-
-        it('rechecks the selected view while waiting for a modeling summary', async () => {
-            const printStub = vi.spyOn(TestBed.inject(ThemeService), 'print').mockResolvedValue(undefined);
-            loadModelingSummary().mockResolvedValue(undefined);
-            fixture.detectChanges();
-            const printing = component.printPDF();
-            await new Promise<void>((resolve) => setTimeout(resolve, 100));
-            component.exerciseInfos.set({ ...component.exerciseInfos(), 3: { ...component.exerciseInfos()[3], displayExampleSolution: true } as ResultSummaryExerciseInfo });
-            const solution = document.createElement('jhi-example-solution');
-            solution.setAttribute('data-modeling', '');
-            solution.setAttribute('aria-busy', 'false');
-            fixture.nativeElement.appendChild(solution);
-            await printing;
-            expect(printStub).toHaveBeenCalledOnce();
-        });
-
-        it('does not wait for a download when the exam has no modeling exercise', async () => {
-            const printStub = vi.spyOn(TestBed.inject(ThemeService), 'print').mockResolvedValue(undefined);
-            const loadSpy = loadModelingSummary().mockReturnValue(new Promise<void>(() => {}));
-            fixture.componentRef.setInput('studentExam', { ...studentExam, exercises: exercises.filter((exercise) => exercise.type !== ExerciseType.MODELING) });
-            fixture.detectChanges();
-
-            await component.printPDF();
-
-            expect(loadSpy).not.toHaveBeenCalled();
-            expect(printStub).toHaveBeenCalledOnce();
-        });
     });
 
     it('should use supplied management grade info without a second request', () => {
@@ -1399,16 +1215,11 @@ describe('ExamResultSummaryComponent', () => {
             expect(complaintView.componentInstance.forStaff()).toBe(instructorView);
         });
 
-        it('caps the problem statement panel of every exercise card at 45% of the card, but not in the printout', () => {
+        it('caps the problem statement panel of every exercise card at 45% of the card', () => {
             fixture.detectChanges();
 
             const content = element('.collapsible-content')!;
             expect(content.style.getPropertyValue('--resizeable-container-right-max-width')).toBe('45%');
-
-            component.isPrinting.set(true);
-            fixture.changeDetectorRef.detectChanges();
-
-            expect(content.style.getPropertyValue('--resizeable-container-right-max-width')).toBe('none');
         });
 
         it('makes the plagiarism case link and the example solution toggle small buttons', () => {
