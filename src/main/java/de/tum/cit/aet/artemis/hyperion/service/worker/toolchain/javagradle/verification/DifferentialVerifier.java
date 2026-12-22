@@ -312,7 +312,8 @@ public class DifferentialVerifier {
         Map<String, String> testsRepositoryFiles = sourceSnapshot.testsFiles();
         Map<String, String> templateFiles = sourceSnapshot.templateFiles();
         Map<String, String> solutionFiles = sourceSnapshot.solutionFiles();
-        String problemStatement = readProblemStatement(sandbox, sessionId);
+        // A tests-stage workspace can still contain the original diagram. Checking test artifacts must not depend on the renderer.
+        String problemStatement = includeStatementChecks ? readProblemStatement(sandbox, sessionId) : "";
         String testPlanJson = readWorkspaceRootFile(sandbox, sessionId, "test-plan.json");
         DifferentialAnalysis analysis = runDifferential(sandbox, sessionId, exercise, seededStructuralTests, problemStatement, testPlanJson, baselineHiddenTestNames,
                 () -> sourceSnapshot.restore(sandbox, sessionId));

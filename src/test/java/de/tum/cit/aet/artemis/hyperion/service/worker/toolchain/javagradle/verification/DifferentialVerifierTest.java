@@ -80,6 +80,20 @@ class DifferentialVerifierTest {
                 .hasCauseInstanceOf(RestClientException.class);
     }
 
+    @Test
+    void testsStageIgnoresTheExistingDiagramWhenTheRendererIsOffline() {
+        var verifier = new DifferentialVerifier(sandboxBuildCommandService(), new ApprovedSpecRegistry(), () -> false, source -> {
+            throw new RestClientException("renderer unavailable");
+        });
+        List<String> names = List.of(DEFAULT_BOUND_NAMES);
+        var sandbox = new ScriptedSandbox(resultWithFails(0, names, List.of()), resultWithFails(1, names, names), PROBLEM_STATEMENT_WITH_TASK + "\n@startuml\nclass A\n@enduml");
+
+        AgentVerifyReport report = verifier.selfCheckTestsStage(sandbox, "s", input(), harness(), SeededStructuralTests.EMPTY);
+
+        assertThat(report.solutionPassed()).isTrue();
+        assertThat(report.templateFailed()).isTrue();
+    }
+
     private static DifferentialVerifier newVerifier() {
         return new DifferentialVerifier(sandboxBuildCommandService(), new ApprovedSpecRegistry(), () -> false, _ -> true);
     }
