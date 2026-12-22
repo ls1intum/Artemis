@@ -202,7 +202,7 @@ paths:
   /api/sandbox/programming-exercises/{exerciseId}/configuration/framework-version:
     put:
       tags: [sandbox]
-      operationId: updateFrameworkVersion
+      operationId: Sandbox_updateFrameworkVersion
       parameters:
       - name: exerciseId
         in: path
@@ -390,7 +390,7 @@ paths:
   /api/metis/exercises/{exerciseId}/questions/{questionId}/text:
     put:
       tags: [metis-question-review]
-      operationId: updateQuestionText
+      operationId: MetisQuestionReview_updateQuestionText
       parameters:
       - name: exerciseId
         in: path
@@ -414,7 +414,7 @@ paths:
   /api/metis/exercises/{exerciseId}/group-windows:
     get:
       tags: [metis-exercise-config]
-      operationId: getGroupWindows
+      operationId: MetisExerciseConfig_getGroupWindows
       parameters:
       - name: exerciseId
         in: path
@@ -430,7 +430,7 @@ paths:
                 items: {$ref: '#/components/schemas/MetisGroupWindow'}
     put:
       tags: [metis-exercise-config]
-      operationId: updateGroupWindows
+      operationId: MetisExerciseConfig_updateGroupWindows
       parameters:
       - name: exerciseId
         in: path
@@ -454,7 +454,7 @@ paths:
   /api/metis/exercises/{exerciseId}/config:
     get:
       tags: [metis-exercise-config]
-      operationId: getConfig
+      operationId: MetisExerciseConfig_getConfig
       parameters:
       - name: exerciseId
         in: path
@@ -468,7 +468,7 @@ paths:
               schema: {$ref: '#/components/schemas/MetisExerciseConfig'}
     put:
       tags: [metis-exercise-config]
-      operationId: updateConfig
+      operationId: MetisExerciseConfig_updateConfig
       parameters:
       - name: exerciseId
         in: path
@@ -1400,7 +1400,7 @@ paths:
   /api/sandbox/programming-exercises/{exerciseId}/configuration/resume-processing:
     post:
       tags: [sandbox]
-      operationId: resumeProcessing
+      operationId: Sandbox_resumeProcessing
       parameters:
       - name: exerciseId
         in: path
@@ -1415,7 +1415,7 @@ paths:
   /api/sandbox/programming-exercises/{exerciseId}/configuration/deactivate:
     post:
       tags: [sandbox]
-      operationId: deactivate
+      operationId: Sandbox_deactivate
       parameters:
       - name: exerciseId
         in: path
@@ -1430,7 +1430,7 @@ paths:
   /api/sandbox/programming-exercises/{exerciseId}/configuration/add-missing-test-classes:
     post:
       tags: [sandbox]
-      operationId: addMissingTestClasses
+      operationId: Sandbox_addMissingTestClasses
       parameters:
       - name: exerciseId
         in: path
@@ -1445,7 +1445,7 @@ paths:
   /api/sandbox/programming-exercises/{exerciseId}/configuration/activate:
     post:
       tags: [sandbox]
-      operationId: activate
+      operationId: Sandbox_activate
       parameters:
       - name: exerciseId
         in: path
@@ -1748,7 +1748,7 @@ paths:
   /api/metis/exercises/{exerciseId}/questions/{questionId}/regenerate:
     post:
       tags: [metis-question-review]
-      operationId: regenerateQuestion
+      operationId: MetisQuestionReview_regenerateQuestion
       parameters:
       - name: exerciseId
         in: path
@@ -1767,7 +1767,7 @@ paths:
   /api/metis/exercises/{exerciseId}/questions/{questionId}/approve:
     post:
       tags: [metis-question-review]
-      operationId: approveQuestion
+      operationId: MetisQuestionReview_approveQuestion
       parameters:
       - name: exerciseId
         in: path
@@ -1791,7 +1791,7 @@ paths:
   /api/metis/exercises/{exerciseId}/questions/approve-all:
     post:
       tags: [metis-question-review]
-      operationId: approveAllQuestions
+      operationId: MetisQuestionReview_approveAllQuestions
       parameters:
       - name: exerciseId
         in: path
@@ -1802,7 +1802,7 @@ paths:
   /api/metis/exercises/{exerciseId}/checks/generate:
     post:
       tags: [metis-dashboard]
-      operationId: generateChecks
+      operationId: MetisDashboard_generateChecks
       parameters:
       - name: exerciseId
         in: path
@@ -1817,7 +1817,7 @@ paths:
   /api/metis/exercises/{exerciseId}/check/start:
     post:
       tags: [metis-student-check]
-      operationId: startOwnCheck
+      operationId: MetisStudentCheck_startOwnCheck
       parameters:
       - name: exerciseId
         in: path
@@ -1832,7 +1832,7 @@ paths:
   /api/metis/exercises/{exerciseId}/check/questions/{questionId}/answer:
     post:
       tags: [metis-student-check]
-      operationId: submitAnswer
+      operationId: MetisStudentCheck_submitAnswer
       parameters:
       - name: exerciseId
         in: path
@@ -3315,7 +3315,7 @@ paths:
   /api/sandbox/programming-exercises/{exerciseId}/framework-versions:
     get:
       tags: [sandbox]
-      operationId: getFrameworkVersions
+      operationId: Sandbox_getFrameworkVersions
       parameters:
       - name: exerciseId
         in: path
@@ -3330,7 +3330,7 @@ paths:
   /api/sandbox/programming-exercises/{exerciseId}/configuration:
     get:
       tags: [sandbox]
-      operationId: getConfiguration
+      operationId: Sandbox_getConfiguration
       parameters:
       - name: exerciseId
         in: path
@@ -3558,7 +3558,7 @@ paths:
   /api/metis/exercises/{exerciseId}/status:
     get:
       tags: [metis-student-check]
-      operationId: getExerciseStatus
+      operationId: MetisStudentCheck_getExerciseStatus
       parameters:
       - name: exerciseId
         in: path
@@ -3573,7 +3573,7 @@ paths:
   /api/metis/exercises/{exerciseId}/review:
     get:
       tags: [metis-question-review]
-      operationId: getReviewPage
+      operationId: MetisQuestionReview_getReviewPage
       parameters:
       - name: exerciseId
         in: path
@@ -3606,7 +3606,7 @@ paths:
   /api/metis/exercises/{exerciseId}/export:
     get:
       tags: [metis-dashboard]
-      operationId: exportCsv
+      operationId: MetisDashboard_exportCsv
       parameters:
       - name: exerciseId
         in: path
@@ -3621,7 +3621,7 @@ paths:
   /api/metis/exercises/{exerciseId}/dashboard:
     get:
       tags: [metis-dashboard]
-      operationId: getDashboard
+      operationId: MetisDashboard_getDashboard
       parameters:
       - name: exerciseId
         in: path
@@ -3636,7 +3636,7 @@ paths:
   /api/metis/exercises/{exerciseId}/checks/{checkId}/questions:
     get:
       tags: [metis-dashboard]
-      operationId: getQuestions
+      operationId: MetisDashboard_getQuestions
       parameters:
       - name: exerciseId
         in: path
@@ -3657,7 +3657,7 @@ paths:
   /api/metis/exercises/{exerciseId}/check:
     get:
       tags: [metis-student-check]
-      operationId: getOwnCheck
+      operationId: MetisStudentCheck_getOwnCheck
       parameters:
       - name: exerciseId
         in: path
@@ -3672,7 +3672,7 @@ paths:
   /api/metis/courses/{courseId}/tutorial-groups:
     get:
       tags: [metis-exercise-config]
-      operationId: getTutorialGroups
+      operationId: MetisExerciseConfig_getTutorialGroups
       parameters:
       - name: courseId
         in: path
