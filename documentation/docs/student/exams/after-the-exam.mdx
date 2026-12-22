@@ -2,7 +2,7 @@
 id: after-the-exam
 title: After the Exam
 sidebar_label: After the Exam
-last_reviewed: 2026-11-18
+last_reviewed: 2026-12-22
 ---
 
 import Callout from '../../../src/components/Callout/Callout';
@@ -27,8 +27,7 @@ After handing in an exam, Artemis confirms that it received your submission. Whe
 submitted attempt to see its summary.
 
 The summary shows your submitted answers. For a programming exercise it also records the commit hash and repository
-address, so you can review the code you submitted. **Export PDF** saves a copy for your records. To submit your
-exam, select **Finish** on the [hand-in screen](/student/exams/take-an-exam#hand-in).
+address, so you can review the code you submitted. To submit your exam, select **Finish** on the [hand-in screen](/student/exams/take-an-exam#hand-in).
 
 <Image src={examSummary} alt="Exam summary before results are published" size={ImageSize.large} caption="Your summary before results are published" />
 
@@ -38,6 +37,24 @@ Your instructor may set a date before which the summary is not available. This i
 several shifts, so that the content does not reach a later shift.
 
 </Callout>
+
+## Export the Summary as a PDF
+
+**Export PDF** on the summary page downloads a copy for your records. Artemis creates the document on the server, so it
+looks the same in every browser. It contains the exam details, every problem statement and your answers, in the language
+that you use Artemis in and with the times of your time zone. The list of exercises on the first page shows the page of
+each exercise. Select a title or a page number to go there. Three things are named but not included:
+
+- The code of a programming exercise. The document shows the commit hash and the repository address.
+- An uploaded file. The document shows its name, size and SHA-256 hash.
+- The part of a text that is longer than the limit of the document. The document says how many characters are missing.
+
+The document always shows what you can see in Artemis at that moment. Export it again after the results are published: it
+then includes your points, grade, feedback, complaints and the responses to them. The footer of every page shows a content
+hash. Two exports with the same hash have the same content.
+
+If many students export at the same time, Artemis asks you to try again in a moment. If the button is missing, your
+institution does not offer the export.
 
 ## Results and Complaints
 
@@ -51,8 +68,6 @@ Automatically assessed exercises cannot be complained about, unless an assessor 
 hand — then that review is open to complaint like any other.
 
 <Image src={complaint} alt="Complaining about the assessment of a text exercise" size={ImageSize.large} caption="Filing a complaint" />
-
-A later **Export PDF** includes your score, your complaints and the responses to them.
 
 <TumLiveVideo src="53405" title="Participating in Exams in Artemis" />
 

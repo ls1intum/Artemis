@@ -157,7 +157,6 @@ public class QuizExerciseImportService extends ExerciseImportService {
                 default -> throw new IllegalStateException("Unknown quiz question type: " + originalQuestion.getClass());
             };
             copyBaseQuizQuestionFields(originalQuestion, newQuestion);
-            newQuestion.setExercise(newExercise);
             newQuestions.add(newQuestion);
         }
         newExercise.setQuizQuestions(newQuestions);
