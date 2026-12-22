@@ -10,7 +10,7 @@ import { MockTranslateService } from 'test/helpers/mocks/service/mock-translate.
 import { SandboxApi } from 'app/openapi/api/sandbox-api';
 import { SandboxConfiguration } from 'app/openapi/model/sandbox-configuration';
 import { SandboxFrameworkVersions } from 'app/openapi/model/sandbox-framework-versions';
-import { SandboxPolicyFileProblemEnum } from 'app/openapi/model/sandbox-policy-file';
+import { PolicyFileProblem } from 'app/openapi/model/policy-file-problem';
 import { ProgrammingExercise, ProgrammingLanguage, ProjectType } from 'app/programming/shared/entities/programming-exercise.model';
 import { SandboxCardStatus } from 'app/sandbox/shared/entities/sandbox-card-state.model';
 import { SandboxConfigurationCardComponent } from 'app/sandbox/manage/sandbox-configuration-card/sandbox-configuration-card.component';
@@ -29,7 +29,7 @@ const POLICY_PART_KEYS = [
 
 const inactiveConfig = (): SandboxConfiguration => ({ status: 'INACTIVE', frameworkVersion: '3.4.1' });
 const configuredConfig = (version = '3.4.1'): SandboxConfiguration => ({ status: 'CONFIGURED', frameworkVersion: version });
-const misconfiguredConfig = (problem: SandboxPolicyFileProblemEnum = 'MISSING'): SandboxConfiguration => ({
+const misconfiguredConfig = (problem: PolicyFileProblem = 'MISSING'): SandboxConfiguration => ({
     status: 'MISCONFIGURED',
     frameworkVersion: '3.3.0',
     policyFiles: [{ policyPath: 'SecurityPolicy.yaml', referencedBy: ['de.x.ATest', 'de.x.BTest'], problem }],

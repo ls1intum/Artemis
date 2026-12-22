@@ -53,6 +53,7 @@ import { ProgrammingExerciseCreationConfig } from 'app/programming/manage/update
 import {
     MODULE_FEATURE_HYPERION,
     MODULE_FEATURE_HYPERION_EXERCISE_GENERATION,
+    MODULE_FEATURE_METIS,
     MODULE_FEATURE_PLAGIARISM,
     MODULE_FEATURE_SANDBOX,
     MODULE_FEATURE_THEIA,
@@ -108,6 +109,7 @@ import { LocalStorageService } from 'app/foundation/service/local-storage.servic
 import { ExerciseEditorSyncService } from 'app/exercise/synchronization/services/exercise-editor-sync.service';
 import { ExerciseMetadataSyncService } from 'app/exercise/synchronization/services/exercise-metadata-sync.service';
 import { cloneWith, deepClone } from 'app/foundation/util/deep-clone.util';
+import { MetisExerciseSettingsComponent } from 'app/metis/manage/exercise-settings/metis-exercise-settings.component';
 
 export const LOCAL_STORAGE_KEY_IS_SIMPLE_MODE = 'isSimpleMode';
 
@@ -139,6 +141,7 @@ export const LOCAL_STORAGE_KEY_IS_SIMPLE_MODE = 'isSimpleMode';
         FormSectionComponent,
         NgTemplateOutlet,
         ProgrammingExerciseTimelineComponent,
+        MetisExerciseSettingsComponent,
         FormFooterComponent,
     ],
 })
@@ -186,6 +189,7 @@ export class ProgrammingExerciseUpdateComponent implements OnDestroy, OnInit {
     private readonly buildComponent = viewChild(ProgrammingExerciseBuildComponent);
     private readonly participationComponent = viewChild(ProgrammingExerciseParticipationComponent);
     readonly buildTimeWindowComponent = computed(() => this.buildComponent()?.buildTimeWindowComponent());
+    private readonly metisComponent = viewChild(MetisExerciseSettingsComponent);
 
     packageNamePattern = '';
     readonly preferredSimpleMode = signal(this.localStorageService.retrieve<boolean>(LOCAL_STORAGE_KEY_IS_SIMPLE_MODE) ?? true);
@@ -387,6 +391,7 @@ export class ProgrammingExerciseUpdateComponent implements OnDestroy, OnInit {
     private readonly theiaEnabled = signal(false);
     protected readonly onlineIdeAvailable = computed(() => !this.isExamMode() && this.theiaEnabled());
     readonly plagiarismEnabled = signal(false);
+    readonly metisEnabled = signal(false);
     /**
      * Whether the sandbox card is shown in the advanced mode: only when an existing exercise is edited by an editor or instructor of its course, and the sandbox module
      * is enabled. Creating an exercise uses the template's setup and an import keeps the setup of its source; the card changes it afterwards.
@@ -736,6 +741,7 @@ export class ProgrammingExerciseUpdateComponent implements OnDestroy, OnInit {
         }
         this.theiaEnabled.set(this.profileService.isModuleFeatureActive(MODULE_FEATURE_THEIA));
         this.plagiarismEnabled.set(this.profileService.isModuleFeatureActive(MODULE_FEATURE_PLAGIARISM));
+        this.metisEnabled.set(this.profileService.isModuleFeatureActive(MODULE_FEATURE_METIS));
         this.defineSupportedProgrammingLanguages();
     }
 
@@ -784,6 +790,17 @@ export class ProgrammingExerciseUpdateComponent implements OnDestroy, OnInit {
             getBaselineExercise: () => this.backupExercise,
             setBaselineExercise: (exercise) => (this.backupExercise = exercise),
         });
+    }
+
+    /**
+     * Whether the Metis comprehension check section is part of the form: only in the detailed mode of a course exercise
+     * and only when the Metis module is active on this instance. The template shows the section under the same condition.
+     * The section writes the configuration of the exercise it edits, so it needs an exercise with an id of its own: it is
+     * shown when editing, not when creating or importing (an import would otherwise write the source exercise's
+     * configuration). Team exercises never get a check, so the server refuses to enable it for them.
+     */
+    isMetisSectionDisplayed(): boolean {
+        return this.isEditFieldDisplayedRecord().metisCheck && !this.isExamMode() && this.metisEnabled() && this.isEdit && this.programmingExercise.mode !== ExerciseMode.TEAM;
     }
 
     /**
@@ -1389,6 +1406,7 @@ export class ProgrammingExerciseUpdateComponent implements OnDestroy, OnInit {
             ...(this.isExamMode() ? timelineProblems('grading') : []),
             ...this.validateSubmissionPolicy(),
             ...assignReasons('grading', ProgrammingExerciseInputField.PLAGIARISM_CONTROL, getPlagiarismInvalidReasons(this.exercisePlagiarismComponent())),
+            ...this.validateMetisSettings(),
         ];
     }
 
@@ -1416,6 +1434,7 @@ export class ProgrammingExerciseUpdateComponent implements OnDestroy, OnInit {
             ...(this.participationComponent()?.isDisplayed() ? [{ section: 'participation' } as const] : []),
             ...(this.isExamMode() ? [] : [{ section: 'schedule', empty: this.timelineStatus().empty } as const]),
             { section: 'grading', empty: this.isExamMode() ? this.timelineStatus().empty : undefined },
+            ...(this.isMetisSectionDisplayed() ? [{ section: 'comprehension', empty: !this.metisComponent()?.isCheckEnabled() } as const] : []),
         ];
         const formSections = displayedSections.map(({ section, empty }) => ({ title: formSectionKey(section), valid: !invalidSections.has(section), empty }));
         if (!isEqual(formSections, this.formSections)) {
@@ -1440,6 +1459,11 @@ export class ProgrammingExerciseUpdateComponent implements OnDestroy, OnInit {
     private validateTeamSize(): ProgrammingFormProblem[] {
         // Exam exercises are always solved individually.
         return this.isExamMode() ? [] : assignReasons('participation', ProgrammingExerciseInputField.PARTICIPATION_MODE, getModeSectionInvalidReasons(this.programmingExercise));
+    }
+
+    private validateMetisSettings(): ProgrammingFormProblem[] {
+        const field = this.metisComponent()?.invalidField();
+        return field ? [createProblem({ section: 'comprehension', setting: ProgrammingExerciseInputField.METIS_CHECK, field }, 'artemisApp.metis.settings.invalid')] : [];
     }
 
     private validateScores(): ProgrammingFormProblem[] {

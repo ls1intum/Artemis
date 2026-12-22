@@ -417,7 +417,8 @@
                     "solution": "Example solution",
                     "questions": "Questions",
                     "schedule": "Schedule",
-                    "grading": "Grading"
+                    "grading": "Grading",
+                    "comprehension": "Comprehension check"
                 },
                 "folds": {
                     "none": "None",

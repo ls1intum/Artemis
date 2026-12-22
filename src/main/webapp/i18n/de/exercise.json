@@ -417,7 +417,8 @@
                     "solution": "Beispiellösung",
                     "questions": "Fragen",
                     "schedule": "Zeitplan",
-                    "grading": "Bewertung"
+                    "grading": "Bewertung",
+                    "comprehension": "Verständnisprüfung"
                 },
                 "folds": {
                     "none": "Keine",

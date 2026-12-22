@@ -1,6 +1,6 @@
 import { cloneWith } from 'app/foundation/util/deep-clone.util';
 import { SandboxConfiguration } from 'app/openapi/model/sandbox-configuration';
-import { SandboxPolicyFileProblemEnum } from 'app/openapi/model/sandbox-policy-file';
+import { PolicyFileProblem } from 'app/openapi/model/policy-file-problem';
 
 /**
  * What the sandbox card shows: the settled states the server reports, plus the states that exist only in the client while a change is sent
@@ -20,10 +20,10 @@ export enum SandboxCardStatus {
 export const TRANSIENT_SANDBOX_STATUSES: ReadonlySet<SandboxCardStatus> = new Set([SandboxCardStatus.GENERATING, SandboxCardStatus.DELETING]);
 
 /** Problems of a policy file that activating cannot repair, because the file exists but Ares cannot use it. */
-export const UNREPAIRABLE_POLICY_FILE_PROBLEMS: ReadonlySet<SandboxPolicyFileProblemEnum> = new Set<SandboxPolicyFileProblemEnum>(['INVALID_PATH', 'TOO_LARGE', 'UNPARSEABLE']);
+export const UNREPAIRABLE_POLICY_FILE_PROBLEMS: ReadonlySet<PolicyFileProblem> = new Set<PolicyFileProblem>(['INVALID_PATH', 'TOO_LARGE', 'UNPARSEABLE']);
 
 /** Problems of a policy file that no Ares version resolves, so picking another version cannot help. */
-export const VERSION_INDEPENDENT_POLICY_FILE_PROBLEMS: ReadonlySet<SandboxPolicyFileProblemEnum> = new Set<SandboxPolicyFileProblemEnum>(['INVALID_PATH', 'TOO_LARGE']);
+export const VERSION_INDEPENDENT_POLICY_FILE_PROBLEMS: ReadonlySet<PolicyFileProblem> = new Set<PolicyFileProblem>(['INVALID_PATH', 'TOO_LARGE']);
 
 /** The configuration the card shows: the one the server reported, with the card's own status and the message of a change that failed. */
 export interface SandboxCardState extends Omit<SandboxConfiguration, 'status'> {

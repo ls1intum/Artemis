@@ -141,6 +141,9 @@
                     <ng-container [ngTemplateOutlet]="schedule" />
                 }
             </jhi-programming-exercise-grading>
+            @if (isMetisSectionDisplayed()) {
+                <jhi-metis-exercise-settings [exercise]="programmingExercise" [courseId]="courseId()" />
+            }
         </div>
     </div>
     <jhi-form-footer

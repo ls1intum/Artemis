@@ -5,7 +5,7 @@ import { ProgrammingExerciseInputField } from 'app/programming/manage/update/pro
 import { ProgrammingExercise, ProgrammingLanguage, ProjectType } from 'app/programming/shared/entities/programming-exercise.model';
 
 /** The sections of the programming exercise form. */
-export const PROGRAMMING_FORM_SECTIONS = ['general', 'problem', 'language', 'build', 'participation', 'schedule', 'grading'] as const;
+export const PROGRAMMING_FORM_SECTIONS = ['general', 'problem', 'language', 'build', 'participation', 'schedule', 'grading', 'comprehension'] as const;
 export type ProgrammingFormSection = (typeof PROGRAMMING_FORM_SECTIONS)[number];
 
 /** Something that blocks saving. The navigation marks its section, the simple mode shows its setting and the footer leads to the field of its reason. */

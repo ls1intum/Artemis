@@ -47,7 +47,9 @@ import * as Utils from 'app/exercise/course-exercises/course-utils';
 import { AuxiliaryRepository } from 'app/programming/shared/entities/programming-exercise-auxiliary-repository-model';
 import { AlertService, AlertType } from 'app/foundation/service/alert.service';
 import { ProfileService } from 'app/core/layouts/profiles/shared/profile.service';
-import { MODULE_FEATURE_HYPERION, MODULE_FEATURE_SANDBOX, MODULE_FEATURE_THEIA } from 'app/app.constants';
+import { MODULE_FEATURE_HYPERION, MODULE_FEATURE_METIS, MODULE_FEATURE_SANDBOX, MODULE_FEATURE_THEIA } from 'app/app.constants';
+import { MetisService } from 'app/metis/shared/services/metis.service';
+import { METIS_DEFAULT_CONFIG } from 'app/metis/shared/entities/metis.model';
 import { AccountService } from 'app/core/auth/account.service';
 import { FormFooterComponent } from 'app/shared-ui/form/form-footer/form-footer.component';
 import {
@@ -193,6 +195,17 @@ describe('ProgrammingExerciseUpdateComponent', () => {
                         acknowledgeCanonicalSave: vi.fn(),
                         stateReplaced$: of(),
                         initialSyncFinalized$: of({ contentChangedDuringFinalize: false, contentDivergedFromFallback: false, finalContent: '' }),
+                    },
+                },
+                // The Metis section reads the configuration of the exercise it edits; an enabled one, so its validity counts.
+                {
+                    provide: MetisService,
+                    useValue: {
+                        config: vi.fn((exerciseId: number) => of({ ...METIS_DEFAULT_CONFIG, exerciseId, enabled: true })),
+                        groupWindows: vi.fn(() => of([])),
+                        tutorialGroups: vi.fn(() => of([])),
+                        saveConfig: vi.fn((config) => of(config)),
+                        saveGroupWindows: vi.fn((_exerciseId: number, windows) => of(windows)),
                     },
                 },
             ],
@@ -371,7 +384,11 @@ describe('ProgrammingExerciseUpdateComponent', () => {
             await renderForm('new');
             const navigation = fixture.debugElement.query(By.directive(FormSectionNavigationComponent)).componentInstance as FormSectionNavigationComponent;
             const titles = navigation.sections().map((section) => section.title);
-            expect(titles).toEqual((simple ? ['general', 'problem', 'language', 'schedule', 'grading'] : [...PROGRAMMING_FORM_SECTIONS]).map(formSectionKey));
+            expect(titles).toEqual(
+                (simple ? ['general', 'problem', 'language', 'schedule', 'grading'] : PROGRAMMING_FORM_SECTIONS.filter((section) => section !== 'comprehension')).map(
+                    formSectionKey,
+                ),
+            );
             const panels = fixture.debugElement
                 .queryAll(By.directive(FormSectionComponent))
                 .filter((panel) => !panel.nativeElement.hidden)
@@ -3729,8 +3746,10 @@ describe('ProgrammingExerciseUpdateComponent', () => {
         it('orders the sections as agreed', async () => {
             await setUp('new', validExercise());
             const headings = Array.from(fixture.nativeElement.querySelectorAll('jhi-form-section h3')) as HTMLElement[];
-            expect(comp.getFormSections().map(({ title }) => title)).toEqual(PROGRAMMING_FORM_SECTIONS.map(formSectionKey));
-            expect(headings.map(({ id }) => id)).toEqual(PROGRAMMING_FORM_SECTIONS.map(formSectionKey));
+            // The comprehension check needs an existing exercise.
+            const expected = PROGRAMMING_FORM_SECTIONS.filter((section) => section !== 'comprehension').map(formSectionKey);
+            expect(comp.getFormSections().map(({ title }) => title)).toEqual(expected);
+            expect(headings.map(({ id }) => id)).toEqual(expected);
         });
 
         it('keeps a running draft and an open suggestion when the mode changes', async () => {
@@ -4458,6 +4477,90 @@ describe('ProgrammingExerciseUpdateComponent', () => {
                     .map((section) => section.title),
             ).toEqual([formSectionKey('language')]);
         });
+    });
+
+    it('should add a valid Metis section when editing a course exercise while the Metis module is active', () => {
+        vi.spyOn(profileService, 'isModuleFeatureActive').mockImplementation((feature: string) => feature === MODULE_FEATURE_METIS);
+        vi.spyOn(courseService, 'find').mockReturnValue(of(new HttpResponse({ body: course })));
+        vi.spyOn(Utils, 'loadCourseExerciseCategories').mockReturnValue(of([]));
+        const programmingExercise = new ProgrammingExercise(undefined, undefined);
+        programmingExercise.id = 42;
+        programmingExercise.programmingLanguage = ProgrammingLanguage.JAVA;
+        const route = TestBed.inject(ActivatedRoute);
+        route.params = of({ courseId, exerciseId: 42 });
+        route.url = of([{ path: 'edit' } as UrlSegment]);
+        route.data = of({ programmingExercise });
+
+        const getFeaturesStub = vi.spyOn(programmingExerciseFeatureService, 'getProgrammingLanguageFeature');
+        getFeaturesStub.mockImplementation((language: ProgrammingLanguage) => getProgrammingLanguageFeature(language));
+
+        // Renders the real section on a stubbed MetisService, which reports the configuration of exercise 42 as enabled.
+        fixture.detectChanges();
+
+        expect(comp.isEdit).toBe(true);
+        expect(comp.metisEnabled()).toBe(true);
+        expect(comp.isMetisSectionDisplayed()).toBe(true);
+        expect(fixture.nativeElement.querySelector('jhi-metis-exercise-settings')).not.toBeNull();
+        expect(TestBed.inject(MetisService).config).toHaveBeenCalledWith(42);
+        const metisSection = comp.getFormSections().find((section) => section.title === formSectionKey('comprehension'));
+        expect(metisSection?.valid).toBe(true);
+        expect(metisSection?.empty).toBe(false);
+        expect(comp.getInvalidReasons().map((reason) => reason.translateKey)).not.toContain('artemisApp.metis.settings.invalid');
+
+        // Breaking the section through its own API (the shortest limit above the longest) must reach the section list and the footer.
+        const metisComponent = comp['metisComponent']()!;
+        metisComponent['updateConfig']({ minSecondsPerQuestion: 400 });
+        fixture.detectChanges();
+
+        expect(comp.getFormSections().find((section) => section.title === formSectionKey('comprehension'))?.valid).toBe(false);
+        expect(comp.getInvalidReasons()).toContainEqual({
+            translateKey: 'artemisApp.metis.settings.invalid',
+            translateValues: {},
+            field: { labelKey: 'artemisApp.metis.settings.timer.min', elementId: 'metis-min-seconds' },
+        });
+    });
+
+    it('should leave the Metis section out while creating an exercise', () => {
+        vi.spyOn(profileService, 'isModuleFeatureActive').mockImplementation((feature: string) => feature === MODULE_FEATURE_METIS);
+        vi.spyOn(courseService, 'find').mockReturnValue(of(new HttpResponse({ body: course })));
+        vi.spyOn(Utils, 'loadCourseExerciseCategories').mockReturnValue(of([]));
+        const route = TestBed.inject(ActivatedRoute);
+        route.params = of({ courseId });
+        route.url = of([{ path: 'new' } as UrlSegment]);
+        route.data = of({ programmingExercise: new ProgrammingExercise(undefined, undefined) });
+        vi.spyOn(programmingExerciseFeatureService, 'getProgrammingLanguageFeature').mockImplementation((language: ProgrammingLanguage) => getProgrammingLanguageFeature(language));
+
+        fixture.detectChanges();
+
+        expect(comp.metisEnabled()).toBe(true);
+        expect(comp.isCreate).toBe(true);
+        expect(comp.isMetisSectionDisplayed()).toBe(false);
+        expect(fixture.nativeElement.querySelector('jhi-metis-exercise-settings')).toBeNull();
+        expect(comp.getFormSections().some((section) => section.title === formSectionKey('comprehension'))).toBe(false);
+        expect(TestBed.inject(MetisService).config).not.toHaveBeenCalled();
+    });
+
+    it.each([
+        ['creating or importing an individual exercise', false, ExerciseMode.INDIVIDUAL, false],
+        ['editing an individual exercise', true, ExerciseMode.INDIVIDUAL, true],
+        ['editing an exercise without a mode', true, undefined, true],
+        ['editing a team exercise', true, ExerciseMode.TEAM, false],
+    ])('should decide on the Metis section when %s', (_, isEdit, mode, expected) => {
+        comp.metisEnabled.set(true);
+        comp.isExamMode.set(false);
+        comp.programmingExercise = new ProgrammingExercise(course, undefined);
+        comp.programmingExercise.mode = mode;
+        comp.isEdit = isEdit;
+
+        expect(comp.isMetisSectionDisplayed()).toBe(expected);
+    });
+
+    it('should leave the Metis section out of the form while the Metis module is inactive', () => {
+        comp.programmingExercise = new ProgrammingExercise(course, undefined);
+        comp.isExamMode.set(false);
+
+        expect(comp.isMetisSectionDisplayed()).toBe(false);
+        expect(comp.getFormSections().some((section) => section.title === formSectionKey('comprehension'))).toBe(false);
     });
 
     function verifyImport(importedProgrammingExercise: ProgrammingExercise) {
