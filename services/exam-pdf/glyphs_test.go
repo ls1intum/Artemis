@@ -96,3 +96,17 @@ func TestBundledFontsCoverTheScriptsOfTheExams(t *testing.T) {
 		}
 	}
 }
+
+func TestAVisibleFormatCharacterNeedsAGlyph(t *testing.T) {
+	c := &coverage{cache: map[rune]bool{}}
+	for _, r := range []rune{0x0600, 0x06DD, 0x070F, 0x08E2, 0x110BD, 0x13430} {
+		if c.covers(r) {
+			t.Errorf("%U would be printed without a glyph", r)
+		}
+	}
+	for _, r := range []rune{0x200B, 0x200D, 0x2060, 0xFE0F} {
+		if !c.covers(r) {
+			t.Errorf("%U prints nothing and must not be replaced", r)
+		}
+	}
+}

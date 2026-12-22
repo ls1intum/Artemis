@@ -50,7 +50,8 @@ func loadCoverage(dir string) (*coverage, error) {
 	return c, nil
 }
 
-// covers reports whether a character can be printed: a font has a glyph for it, or it prints nothing (format characters such as the zero-width space).
+// covers reports whether a character can be printed: a font has a glyph for it, or it prints nothing (format characters such as the zero-width space). A few
+// format characters are visible, for example the Arabic end of ayah, and need a glyph like any other.
 func (c *coverage) covers(r rune) bool {
 	if r == '\n' || r == '\t' || r == ' ' {
 		return true
@@ -58,7 +59,8 @@ func (c *coverage) covers(r rune) bool {
 	if unicode.IsControl(r) {
 		return false
 	}
-	if unicode.Is(unicode.Cf, r) || unicode.Is(unicode.Variation_Selector, r) {
+	visibleFormat := unicode.Is(unicode.Prepended_Concatenation_Mark, r) || r >= 0x13430 && r <= 0x1345F
+	if unicode.Is(unicode.Cf, r) && !visibleFormat || unicode.Is(unicode.Variation_Selector, r) {
 		return true
 	}
 	c.mu.Lock()
