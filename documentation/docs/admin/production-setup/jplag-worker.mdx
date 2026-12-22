@@ -182,7 +182,7 @@ Limit access to the store to Artemis processes and workers. Use TLS across hosts
 | The store restarts | If the store retains the job and result, the core can resume waiting and retry interrupted result transfers within the original deadline. Missing or incomplete data can still cause the check to fail. |
 | The request is cancelled or reaches its deadline | The core requests deletion of the job. A worker stops once it detects withdrawal. If the store is unavailable, the expiry still limits retention. |
 | The core that sent the job stops | The course lock expires once its owner stops renewing it. The instructor can start a new check when the lock and a queue slot are available. Orphaned payloads expire one minute after their deadline. |
-| All slots are in use | The core returns HTTP 503 before uploading any submissions. Retry after a check finishes. |
+| All slots are in use | The check ends before any submission is exported, and the instructor is asked to try again after a running check has finished. The core answers HTTP 400 with the error key `plagiarismCheckQueueFull`. |
 | No worker is connected | The check ends at once with HTTP 503. |
 
 ## Verify the setup

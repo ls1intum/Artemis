@@ -39,6 +39,7 @@ import de.tum.cit.aet.jplag.AnalysisRejectedException;
 import de.tum.cit.aet.jplag.AnalysisResult;
 import de.tum.cit.aet.jplag.JobOptions;
 import de.tum.cit.aet.jplag.JplagClient;
+import de.tum.cit.aet.jplag.QueueFullException;
 import de.tum.cit.aet.jplag.WorkerUnavailableException;
 
 class JPlagServiceTest {
@@ -174,6 +175,18 @@ class JPlagServiceTest {
         doThrow(new WorkerUnavailableException("The JPlag engine is not installed in /opt/artemis/artemis-jplag")).when(jplag).submit(any(), any(), any());
         assertThatThrownBy(() -> service.compare(new TextExercise(), Files.createDirectory(temporaryDirectory.resolve("sources")), "TEXT", 50, null))
                 .isInstanceOf(ServiceUnavailableException.class).hasMessageNotContaining("/opt/artemis");
+    }
+
+    @Test
+    void asksToTryAgainWhileTheQueueIsFull() throws IOException {
+        doThrow(new QueueFullException("The shared JPlag queue is full")).when(jplag).requireCapacity();
+        doThrow(new QueueFullException("The shared JPlag queue is full")).when(jplag).submit(any(), any(), any());
+        var sources = Files.createDirectory(temporaryDirectory.resolve("sources"));
+
+        assertThatThrownBy(service::requireCapacity).isInstanceOfSatisfying(BadRequestAlertException.class,
+                error -> assertThat(error.getErrorKey()).isEqualTo("plagiarismCheckQueueFull"));
+        assertThatThrownBy(() -> service.compare(new TextExercise(), sources, "TEXT", 50, null)).isInstanceOfSatisfying(BadRequestAlertException.class,
+                error -> assertThat(error.getErrorKey()).isEqualTo("plagiarismCheckQueueFull"));
     }
 
     @Test

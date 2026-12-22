@@ -183,7 +183,7 @@ public final class JplagQueue implements JplagClient, AutoCloseable {
                 boolean reserved = redis.getScript(StringCodec.INSTANCE).<Boolean>eval(RScript.Mode.READ_WRITE, RESERVE, RScript.ReturnType.BOOLEAN, List.of(IN_FLIGHT),
                         Long.toString(System.currentTimeMillis()), Integer.toString(maxInFlight), Long.toString(expiry(expiration).toEpochMilli()), id);
                 if (!reserved) {
-                    throw new WorkerUnavailableException("The shared JPlag queue is full. Try again after a check finishes");
+                    throw queueFull();
                 }
                 SourceArchive.pack(sources, archive, expiration, options.language());
                 // Stage on the target filesystem so a timeout, interrupted download or rejection preserves any existing report. The file is created before the job
@@ -241,6 +241,24 @@ public final class JplagQueue implements JplagClient, AutoCloseable {
     @Override
     public OptionalInt liveWorkers() {
         return OptionalInt.of(workers().count(System.currentTimeMillis() - livenessMillis, true, Double.POSITIVE_INFINITY, true));
+    }
+
+    @Override
+    public void requireCapacity() throws IOException {
+        try {
+            requireWorker();
+            // A reservation whose score has passed is expired. The next submission removes it.
+            if (redis.getScoredSortedSet(IN_FLIGHT, StringCodec.INSTANCE).count(System.currentTimeMillis(), false, Double.POSITIVE_INFINITY, true) >= maxInFlight) {
+                throw queueFull();
+            }
+        }
+        catch (RedisException e) {
+            throw new IOException("The JPlag job store failed", e);
+        }
+    }
+
+    private static QueueFullException queueFull() {
+        return new QueueFullException("The shared JPlag queue is full. Try again after a check finishes");
     }
 
     private void requireWorker() throws WorkerUnavailableException {

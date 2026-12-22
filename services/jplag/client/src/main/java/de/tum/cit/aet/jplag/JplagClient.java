@@ -13,10 +13,23 @@ public interface JplagClient {
      * @param options    the language, similarity threshold, optional base code directory and the kind of result
      * @param sources    a directory with one child directory or file per submission
      * @param resultFile replaced atomically on success. An existing file is preserved on any failure.
-     * @throws AnalysisRejectedException if the analysis cannot succeed for this input
-     * @throws IOException               if the analysis could not be completed before the deadline
+     * @throws AnalysisRejectedException  if the analysis cannot succeed for this input
+     * @throws WorkerUnavailableException if no engine is available to run an analysis
+     * @throws QueueFullException         if other analyses occupy every slot
+     * @throws IOException                if the analysis could not be completed before the deadline
      */
     void submit(JobOptions options, Path sources, Path resultFile) throws IOException;
+
+    /**
+     * Fails when an analysis submitted now would be refused, so that the caller can find out before it prepares the sources. A later {@link #submit} can still be
+     * refused, because this reserves nothing.
+     *
+     * @throws WorkerUnavailableException if no engine is available to run an analysis
+     * @throws QueueFullException         if other analyses occupy every slot
+     * @throws IOException                if the availability could not be determined
+     */
+    default void requireCapacity() throws IOException {
+    }
 
     /**
      * The workers that are alive and would take a job now.

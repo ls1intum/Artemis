@@ -64,6 +64,7 @@ class EmbeddedJplagTest {
         try (var jplag = new EmbeddedJplag(missing, "256m", Duration.ofMinutes(1))) {
             var failure = assertThrows(WorkerUnavailableException.class, () -> jplag.submit(new JobOptions("TEXT", 0, null, false), temporary, temporary.resolve("result")));
             assertTrue(failure.getMessage().contains(missing.toString()));
+            assertThrows(WorkerUnavailableException.class, jplag::requireCapacity);
         }
         assertFalse(Files.exists(missing));
     }

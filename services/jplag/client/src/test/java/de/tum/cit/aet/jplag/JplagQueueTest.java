@@ -147,12 +147,15 @@ class JplagQueueTest {
         slots.add(now + 30_000, "busy-worker");
         var sources = sources("limited", new byte[] { 42 });
         var result = temp.resolve("limited-result");
-        assertThrows(WorkerUnavailableException.class, () -> core.submit(OPTIONS, sources, result));
+        assertThrows(QueueFullException.class, core::requireCapacity);
+        assertThrows(QueueFullException.class, () -> core.submit(OPTIONS, sources, result));
         assertEquals(2, slots.size());
         assertFalse(Files.exists(result));
         assertOnlyWorkerRegistrationRemains();
 
         slots.add(now - 1, "another-core");
+        core.requireCapacity();
+        assertEquals(2, slots.size(), "the check reserves and removes nothing");
         core.submit(OPTIONS, sources, result);
         assertArrayEquals(new byte[] { 42 }, Files.readAllBytes(result));
         assertEquals(java.util.List.of("busy-worker"), new ArrayList<>(slots.readAll()));
@@ -161,6 +164,7 @@ class JplagQueueTest {
     @Test
     void rejectsAJobImmediatelyWhileNoWorkerIsConnected() throws Exception {
         var sources = sources("unattended", new byte[] { 0 });
+        assertThrows(WorkerUnavailableException.class, core::requireCapacity);
         assertThrows(WorkerUnavailableException.class, () -> core.submit(OPTIONS, sources, temp.resolve("output")));
         assertEquals(0, redis.getKeys().count());
 

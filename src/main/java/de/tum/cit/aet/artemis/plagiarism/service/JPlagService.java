@@ -40,6 +40,7 @@ import de.tum.cit.aet.jplag.AnalysisRejectedException;
 import de.tum.cit.aet.jplag.AnalysisResult;
 import de.tum.cit.aet.jplag.JobOptions;
 import de.tum.cit.aet.jplag.JplagClient;
+import de.tum.cit.aet.jplag.QueueFullException;
 import de.tum.cit.aet.jplag.WorkerUnavailableException;
 
 /** Submits prepared sources to the JPlag engine and converts its response into the exercise's comparison entities. */
@@ -137,12 +138,31 @@ public class JPlagService {
         }
     }
 
+    /** Fails early if JPlag would refuse a check now, before the caller exports or clones any submissions. */
+    void requireCapacity() {
+        call(jplag::requireCapacity);
+    }
+
     private void submit(JobOptions options, Path sources, Path output) {
+        call(() -> jplag.submit(options, sources, output));
+    }
+
+    @FunctionalInterface
+    private interface JplagCall {
+
+        void run() throws IOException;
+    }
+
+    private static void call(JplagCall call) {
         try {
-            jplag.submit(options, sources, output);
+            call.run();
         }
         catch (AnalysisRejectedException ex) {
             throw new BadRequestAlertException(ex.getMessage(), "Plagiarism Check", "jplagException");
+        }
+        catch (QueueFullException ex) {
+            throw new BadRequestAlertException("Other plagiarism checks are running at the moment. Try again after one of them finishes.", "Plagiarism Check",
+                    "plagiarismCheckQueueFull");
         }
         catch (WorkerUnavailableException ex) {
             log.error("Plagiarism checks are unavailable: {}", ex.getMessage());

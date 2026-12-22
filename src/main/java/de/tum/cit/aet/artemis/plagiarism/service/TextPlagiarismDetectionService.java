@@ -95,9 +95,11 @@ public class TextPlagiarismDetectionService {
             throw new BadRequestAlertException("Insufficient amount of valid and long enough submissions available for comparison", "Plagiarism Check", "notEnoughSubmissions");
         }
 
-        var lock = checkLockService.claimCourse(textExercise.getCourseViaExerciseGroupOrCourseMemberElseThrow().getId());
+        long courseId = textExercise.getCourseViaExerciseGroupOrCourseMemberElseThrow().getId();
+        var lock = checkLockService.claimCourse(courseId);
         Path workspace = null;
         try {
+            jplagService.requireCapacity();
             long start = System.nanoTime();
             var topic = plagiarismWebsocketService.getTextExercisePlagiarismCheckTopic(textExercise.getId());
             workspace = tempFileUtilService.createTempDirectory("jplag-text-");
@@ -127,7 +129,7 @@ public class TextPlagiarismDetectionService {
                 }
             }
             finally {
-                lock.unlock();
+                checkLockService.release(lock, courseId);
             }
         }
     }

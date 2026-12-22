@@ -37,10 +37,15 @@ public final class EmbeddedJplag implements JplagClient, AutoCloseable {
     }
 
     @Override
-    public void submit(JobOptions options, Path sources, Path resultFile) throws IOException {
+    public void requireCapacity() throws WorkerUnavailableException {
         if (!Files.isDirectory(engineDirectory.resolve("lib"))) {
             throw new WorkerUnavailableException("The JPlag engine is not installed in " + engineDirectory);
         }
+    }
+
+    @Override
+    public void submit(JobOptions options, Path sources, Path resultFile) throws IOException {
+        requireCapacity();
         long deadline = System.nanoTime() + timeout.toNanos();
         Path staging = null;
         try {

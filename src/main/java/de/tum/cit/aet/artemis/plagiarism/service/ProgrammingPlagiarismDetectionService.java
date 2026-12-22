@@ -103,7 +103,8 @@ public class ProgrammingPlagiarismDetectionService {
 
         final var programmingExercise = programmingExerciseRepository.findByIdWithTemplateAndSolutionParticipationElseThrow(programmingExerciseId);
 
-        var lock = checkLockService.claimCourse(programmingExercise.getCourseViaExerciseGroupOrCourseMemberElseThrow().getId());
+        long courseId = programmingExercise.getCourseViaExerciseGroupOrCourseMemberElseThrow().getId();
+        var lock = checkLockService.claimCourse(courseId);
         try {
             Map<Long, String> comparedCommitHashes = new ConcurrentHashMap<>();
             var result = withRepositories(programmingExercise, minimumScore, minimumSize, comparedCommitHashes,
@@ -115,7 +116,7 @@ public class ProgrammingPlagiarismDetectionService {
             return result;
         }
         finally {
-            lock.unlock();
+            checkLockService.release(lock, courseId);
         }
     }
 
@@ -130,13 +131,14 @@ public class ProgrammingPlagiarismDetectionService {
      */
     public File checkPlagiarismWithJPlagReport(long programmingExerciseId, float similarityThreshold, int minimumScore, int minimumSize) {
         var exercise = programmingExerciseRepository.findByIdWithTemplateAndSolutionParticipationElseThrow(programmingExerciseId);
-        var lock = checkLockService.claimCourse(exercise.getCourseViaExerciseGroupOrCourseMemberElseThrow().getId());
+        long courseId = exercise.getCourseViaExerciseGroupOrCourseMemberElseThrow().getId();
+        var lock = checkLockService.claimCourse(courseId);
         try {
             return withRepositories(exercise, minimumScore, minimumSize, new ConcurrentHashMap<>(),
                     (sources, template) -> jplagService.report(exercise, sources, similarityThreshold, template));
         }
         finally {
-            lock.unlock();
+            checkLockService.release(lock, courseId);
         }
     }
 
@@ -146,6 +148,8 @@ public class ProgrammingPlagiarismDetectionService {
             throw new BadRequestAlertException("Insufficient amount of valid submissions available for comparison after applying minimum score filter", "Plagiarism Check",
                     "notEnoughSubmissions");
         }
+        // Cloning every repository can take minutes. Do not start it for a check that JPlag would refuse.
+        jplagService.requireCapacity();
 
         final Path target;
         try {
