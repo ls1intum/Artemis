@@ -1,5 +1,5 @@
 import { usesCanonicalProblemStatementSync } from 'app/hyperion/exercise-generation/hyperion-generation-support';
-import { Component, DestroyRef, Injector, OnDestroy, OnInit, computed, inject, input, output, signal, viewChild } from '@angular/core';
+import { Component, DestroyRef, Injector, OnDestroy, OnInit, computed, effect, inject, input, output, signal, untracked, viewChild } from '@angular/core';
 import { ProgrammingExercise } from 'app/programming/shared/entities/programming-exercise.model';
 import { DifficultyLevel } from 'app/exercise/shared/entities/exercise/exercise.model';
 import { faBan } from '@fortawesome/free-solid-svg-icons/faBan';
@@ -70,6 +70,8 @@ export class ProgrammingExerciseProblemComponent implements OnInit, OnDestroy {
     protected readonly MAX_USER_PROMPT_LENGTH = MAX_USER_PROMPT_LENGTH;
 
     programmingExerciseCreationConfig = input.required<ProgrammingExerciseCreationConfig>();
+    /** Separate from the creation config, which keeps its identity when a field changes and therefore cannot notify this component. */
+    readonly problemStatementLoaded = input.required<boolean>();
     isEditFieldDisplayedRecord = input<Record<ProgrammingExerciseInputField, boolean>>();
     programmingExercise = input<ProgrammingExercise>();
     readonly editingLocked = input(false);
@@ -116,13 +118,21 @@ export class ProgrammingExerciseProblemComponent implements OnInit, OnDestroy {
                 this.programmingExerciseChange.emit(exercise);
             },
         });
+        // The template of a new exercise arrives after ngOnInit and is written onto the same exercise object.
+        effect(() => {
+            if (this.problemStatementLoaded()) {
+                const exercise = untracked(this.programmingExercise);
+                this.aiOps.currentProblemStatement.set(exercise?.problemStatement ?? '');
+                // The language or project type may have changed, and an untouched template must still count as one.
+                untracked(() => this.aiOps.loadTemplate(exercise));
+            }
+        });
     }
 
     ngOnInit(): void {
         const exercise = this.programmingExercise();
         this.activeCompetencyLinks.set([...(exercise?.competencyLinks ?? [])]);
         this.aiOps.currentProblemStatement.set(exercise?.problemStatement ?? '');
-        this.aiOps.loadTemplate(exercise);
     }
 
     ngOnDestroy(): void {

@@ -218,12 +218,7 @@ public interface QuizExerciseRepository extends ArtemisJpaRepository<QuizExercis
      * {@code QuizExercise} instead of {@code saveAndFlush(quizExercise)}.
      *
      * <p>
-     * The original motivation was to bypass the DELETE+INSERT cascade on the unidirectional
-     * {@code @OneToMany + @JoinColumn + @OrderColumn} child collections — that bug class is fixed at the mapping
-     * level now (issues #12574 / #12584, bidirectional {@code mappedBy}), but this targeted UPDATE is retained
-     * because it remains the cheapest correct option for the lifecycle action: it avoids loading the full quiz
-     * graph, skips the {@code @PrePersist}/{@code @PreUpdate} hooks on every child question, and produces a
-     * single-row UPDATE that is atomic and easy to reason about.
+     * Only the dates change, so the update can skip the question graph entirely.
      *
      * @param id          the id of the quiz exercise to update
      * @param releaseDate the new release date (may be {@code null})
