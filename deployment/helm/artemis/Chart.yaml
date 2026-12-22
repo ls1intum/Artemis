@@ -9,7 +9,7 @@ version: 0.6.0
 
 # The Artemis application version this chart defaults to. Overridable via `image.tag`.
 # The application image must contain the LocalCI Kubernetes runner.
-appVersion: "10.9"
+appVersion: "10.11"
 
 home: https://docs.artemis.cit.tum.de
 sources:

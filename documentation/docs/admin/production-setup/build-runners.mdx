@@ -218,8 +218,8 @@ helm upgrade --install artemis ./deployment/helm/artemis \
 
 Five things need a decision before that command:
 
-1. **Publish both images.** The chart's defaults reference locally built `:local` tags, which only a local cluster can
-   resolve. Build and push them, and set `imagePullSecrets` if the registry is private — for the Artemis pods under
+1. **Publish the application, helper and JPlag worker images.** Use the application tag for the worker and set
+   `jplag.repository` to its repository without the tag. Build and push the images, and set `imagePullSecrets` if the registry is private — for the Artemis pods under
    `imagePullSecrets`, and separately under `buildAgents.imagePullSecrets` for the build Pods, whose Secret must exist
    in the build namespace.
 
@@ -229,6 +229,7 @@ Five things need a decision before that command:
      -f deployment/docker/artemis/Dockerfile -t <registry>/artemis:<tag> .
    docker build -f deployment/docker/localci-kubernetes-helper/Dockerfile \
      -t <registry>/artemis-localci-helper:<tag> deployment/docker/localci-kubernetes-helper
+   docker build -f services/jplag/Dockerfile -t <registry>/artemis-jplag:<tag> .
    ```
 
 2. **Shared storage.** Every core node mounts `/opt/artemis/data`, which holds the LocalVC repositories, uploads,
@@ -272,7 +273,7 @@ kubectl auth can-i list secrets \
 #### On a single Ubuntu machine
 
 `deployment/kubernetes/install-localci-kubernetes-ubuntu.sh` sets up a complete single-node installation on Ubuntu 24.04 — a VM, a cloud
-instance, or bare metal. It installs k3s and Helm if they are missing, loads the two images, generates every secret,
+instance, or bare metal. It installs k3s and Helm if they are missing, loads the three images, generates every secret,
 and installs the chart with a single-node profile: one core node, one build agent, local-path storage, the bundled
 PostgreSQL, and Artemis served on a `NodePort` instead of a Gateway.
 
@@ -280,12 +281,17 @@ Give the machine at least 6 CPUs, 12 GiB of memory and 40 GiB of free disk; 8 CP
 architecture matters: build Pods run the exercise image on this machine, so an `arm64` VM needs exercise images
 published for `arm64`.
 
-Get the two images onto the machine. Without a registry, export them where you built them and copy the archives over:
+Without a registry, build all three images with the local tags and copy the archives to the Ubuntu machine. Run these commands from the repository root on the build machine.
 
 ```bash
+./gradlew -Pprod -Pwar clean bootWar
+docker build --build-arg WAR_FILE_STAGE=external_builder -f deployment/docker/artemis/Dockerfile -t artemis-localci-app:local .
+docker build -f deployment/docker/localci-kubernetes-helper/Dockerfile -t artemis-localci-helper:local deployment/docker/localci-kubernetes-helper
+docker build -f services/jplag/Dockerfile -t artemis-localci-jplag:local .
 docker save artemis-localci-app:local -o artemis-app.tar
 docker save artemis-localci-helper:local -o artemis-helper.tar
-scp artemis-app.tar artemis-helper.tar <machine>:~/artemis-images/
+docker save artemis-localci-jplag:local -o artemis-jplag.tar
+scp artemis-app.tar artemis-helper.tar artemis-jplag.tar <machine>:~/artemis-images/
 ```
 
 From a checkout on that machine, set the names shown on the About page to those of your organization, administrator and institution, then run the installer.
@@ -297,7 +303,9 @@ export INFO_UNIVERSITYNAME="Northbridge University"
 ./deployment/kubernetes/install-localci-kubernetes-ubuntu.sh install --image-archive-dir ~/artemis-images
 ```
 
-With the images in a registry, drop `--image-archive-dir` and pass `--image` and `--helper-image` instead. The script
+With the images in a registry, drop `--image-archive-dir` and pass tagged references with `--image` and `--helper-image`.
+Use `--jplag-repository` for the worker repository without its tag. The worker always uses the tag from `--image`.
+The script
 prints the URL and the generated administrator password when it finishes, and keeps both the generated values file and
 the credentials under `~/.artemis-localci-kubernetes`. `status`, `logs` and `uninstall` are the other commands;
 `uninstall` removes the release and both namespaces but leaves k3s installed.
@@ -312,7 +320,7 @@ the credentials under `~/.artemis-localci-kubernetes`. `status`, `logs` and `uni
 
 #### On Docker Desktop
 
-`./deployment/kubernetes/run-localci-kubernetes.sh all` builds the application and helper images, installs the chart into Docker Desktop's
+`./deployment/kubernetes/run-localci-kubernetes.sh all` builds the application, helper and JPlag worker images, installs the chart into Docker Desktop's
 managed Kubernetes cluster, and runs a Playwright acceptance test that submits, queues, builds, and cancels programming
 exercise builds across two build workers. It refuses to touch any kubectl context other than `docker-desktop`.
 
