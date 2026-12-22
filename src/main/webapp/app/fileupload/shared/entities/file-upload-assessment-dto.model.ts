@@ -1,16 +1,18 @@
 import { FeedbackDTO, FeedbackType } from 'app/assessment/shared/entities/feedback.model';
 import { Visibility } from 'app/programming/shared/entities/programming-exercise-test-case.model';
-import { FileUploadFeedback, FileUploadFeedbackTypeEnum, FileUploadFeedbackVisibilityEnum } from 'app/openapi/model/file-upload-feedback';
+import { FileUploadFeedback } from 'app/openapi/model/file-upload-feedback';
+import type { FeedbackType as GeneratedFeedbackType } from 'app/openapi/model/feedback-type';
+import type { Visibility as GeneratedVisibility } from 'app/openapi/model/visibility';
 
 /** Every generated enum maps to the client enum of the same values; a missing entry fails to compile. */
-const FEEDBACK_TYPES: Record<FileUploadFeedbackTypeEnum, FeedbackType> = {
+const FEEDBACK_TYPES: Record<GeneratedFeedbackType, FeedbackType> = {
     AUTOMATIC: FeedbackType.AUTOMATIC,
     MANUAL: FeedbackType.MANUAL,
     MANUAL_UNREFERENCED: FeedbackType.MANUAL_UNREFERENCED,
     AUTOMATIC_ADAPTED: FeedbackType.AUTOMATIC_ADAPTED,
 };
 
-const VISIBILITIES: Record<FileUploadFeedbackVisibilityEnum, Visibility> = {
+const VISIBILITIES: Record<GeneratedVisibility, Visibility> = {
     ALWAYS: Visibility.Always,
     AFTER_DUE_DATE: Visibility.AfterDueDate,
     NEVER: Visibility.Never,

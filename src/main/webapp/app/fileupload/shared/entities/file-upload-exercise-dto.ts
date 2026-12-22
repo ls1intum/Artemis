@@ -20,17 +20,11 @@ import { FileUploadExercise } from 'app/fileupload/shared/entities/file-upload-e
 import { convertDateFromClient, convertDateStringFromServer } from 'app/foundation/util/date.utils';
 import { deepClone } from 'app/foundation/util/deep-clone.util';
 import { parseJson } from 'app/foundation/util/json.util';
-import {
-    FileUploadExerciseAssessmentTypeEnum,
-    FileUploadExerciseDifficultyEnum,
-    FileUploadExerciseIncludedInOverallScoreEnum,
-    FileUploadExerciseModeEnum,
-    FileUploadExercise as FileUploadExerciseResponse,
-} from 'app/openapi/model/file-upload-exercise';
+import { FileUploadExercise as FileUploadExerciseResponse } from 'app/openapi/model/file-upload-exercise';
 import { FileUploadExerciseInput } from 'app/openapi/model/file-upload-exercise-input';
 import { FileUploadTeamAssignmentConfig } from 'app/openapi/model/file-upload-team-assignment-config';
 import { FileUploadPlagiarismDetectionConfig } from 'app/openapi/model/file-upload-plagiarism-detection-config';
-import { FileUploadExerciseCourse, FileUploadExerciseCourseCourseInformationSharingConfigurationEnum } from 'app/openapi/model/file-upload-exercise-course';
+import { FileUploadExerciseCourse } from 'app/openapi/model/file-upload-exercise-course';
 import { FileUploadExerciseExamGroup } from 'app/openapi/model/file-upload-exercise-exam-group';
 import { FileUploadExerciseExam } from 'app/openapi/model/file-upload-exercise-exam';
 import type { ExerciseVariantGroupReference as GeneratedExerciseVariantGroupReference } from 'app/openapi/model/exercise-variant-group-reference';
@@ -38,26 +32,31 @@ import type { GradingCriterion as GeneratedGradingCriterion } from 'app/openapi/
 import type { GradingInstruction as GeneratedGradingInstruction } from 'app/openapi/model/grading-instruction';
 import type { CompetencyLink as GeneratedCompetencyLink } from 'app/openapi/model/competency-link';
 import type { Competency as GeneratedCompetency } from 'app/openapi/model/competency';
+import type { AssessmentType as GeneratedAssessmentType } from 'app/openapi/model/assessment-type';
+import type { CourseInformationSharingConfiguration as GeneratedCourseInformationSharingConfiguration } from 'app/openapi/model/course-information-sharing-configuration';
+import type { DifficultyLevel as GeneratedDifficultyLevel } from 'app/openapi/model/difficulty-level';
+import type { ExerciseMode as GeneratedExerciseMode } from 'app/openapi/model/exercise-mode';
+import type { IncludedInOverallScore as GeneratedIncludedInOverallScore } from 'app/openapi/model/included-in-overall-score';
 
 /** Every generated enum maps to the client enum of the same values; a missing entry fails to compile. */
-const DIFFICULTY_LEVELS: Record<FileUploadExerciseDifficultyEnum, DifficultyLevel> = { EASY: DifficultyLevel.EASY, MEDIUM: DifficultyLevel.MEDIUM, HARD: DifficultyLevel.HARD };
+const DIFFICULTY_LEVELS: Record<GeneratedDifficultyLevel, DifficultyLevel> = { EASY: DifficultyLevel.EASY, MEDIUM: DifficultyLevel.MEDIUM, HARD: DifficultyLevel.HARD };
 
-const INCLUDED_IN_OVERALL_SCORE: Record<FileUploadExerciseIncludedInOverallScoreEnum, IncludedInOverallScore> = {
+const INCLUDED_IN_OVERALL_SCORE: Record<GeneratedIncludedInOverallScore, IncludedInOverallScore> = {
     INCLUDED_COMPLETELY: IncludedInOverallScore.INCLUDED_COMPLETELY,
     INCLUDED_AS_BONUS: IncludedInOverallScore.INCLUDED_AS_BONUS,
     NOT_INCLUDED: IncludedInOverallScore.NOT_INCLUDED,
 };
 
-const ASSESSMENT_TYPES: Record<FileUploadExerciseAssessmentTypeEnum, AssessmentType> = {
+const ASSESSMENT_TYPES: Record<GeneratedAssessmentType, AssessmentType> = {
     AUTOMATIC: AssessmentType.AUTOMATIC,
     SEMI_AUTOMATIC: AssessmentType.SEMI_AUTOMATIC,
     MANUAL: AssessmentType.MANUAL,
     AUTOMATIC_ATHENA: AssessmentType.AUTOMATIC_ATHENA,
 };
 
-const EXERCISE_MODES: Record<FileUploadExerciseModeEnum, ExerciseMode> = { INDIVIDUAL: ExerciseMode.INDIVIDUAL, TEAM: ExerciseMode.TEAM };
+const EXERCISE_MODES: Record<GeneratedExerciseMode, ExerciseMode> = { INDIVIDUAL: ExerciseMode.INDIVIDUAL, TEAM: ExerciseMode.TEAM };
 
-const COURSE_INFORMATION_SHARING_CONFIGURATIONS: Record<FileUploadExerciseCourseCourseInformationSharingConfigurationEnum, CourseInformationSharingConfiguration> = {
+const COURSE_INFORMATION_SHARING_CONFIGURATIONS: Record<GeneratedCourseInformationSharingConfiguration, CourseInformationSharingConfiguration> = {
     DISABLED: CourseInformationSharingConfiguration.DISABLED,
     COMMUNICATION_AND_MESSAGING: CourseInformationSharingConfiguration.COMMUNICATION_AND_MESSAGING,
     COMMUNICATION_ONLY: CourseInformationSharingConfiguration.COMMUNICATION_ONLY,
