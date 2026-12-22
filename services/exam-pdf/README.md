@@ -23,6 +23,10 @@ The render request is defined by `ExamSummaryRenderRequestDTO` in Artemis. `test
 (`ExamSummaryRenderRequestContractTest`) and the tests of this service render it, so a change of the format fails on one side until both are changed.
 To update it after changing the format, run `UPDATE_GOLDEN=1 ./gradlew test --tests '*ExamSummaryRenderRequestContractTest' -x webapp` in the repository root.
 
+Version 2 requests still print LaTeX source. Version 3 can include a `key` on formula nodes, self-contained SVGs in `images` and dimensions by key in `math`.
+`widthEm` and `heightEm` describe the full box. `depthEm` is the distance below the baseline. The template scales to the column and preserves source as alternative text.
+A missing image leaves the delimited source in the PDF. `X-Omitted-Formulas` counts missing drawings for which the writer supplied dimensions.
+
 Labels are not in the template. Artemis sends them in the language of the document, from the `exam.summaryPdf.*` keys of its message bundles
 (`ExamSummaryLabelsTest` keeps template and bundles in step).
 

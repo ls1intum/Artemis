@@ -216,6 +216,29 @@ with a solution diagram, choose **Export** in the solution section and open the 
 The converter also supports internal SVG output. Keep all converter routes off the public reverse proxy.
 The [converter guide](https://github.com/ls1intum/Artemis/tree/develop/services/apollon) describes local tests and limits.
 
+### Math Renderer
+
+The optional [RaTeX service](https://github.com/ls1intum/Artemis/tree/develop/services/math-renderer) turns LaTeX into scalable images for problem statements and exam PDFs. The server sends only formula bodies, local identifiers, display mode and theme. No JavaScript runs on the server.
+
+Production and test-server Compose stacks run `ghcr.io/ls1intum/artemis-math-renderer` with the Artemis tag. Only the core server shares its internal `math` network. Keep the renderer off the public reverse proxy. For local development, start `deployment/docker/math-renderer-local.yml` with Docker Compose and use `http://localhost:8077`.
+
+Deploy the renderer and the PDF service that reads versions 2 and 3 before enabling these settings on the core nodes. All three switches default to `false`.
+
+```yaml
+artemis:
+    math-renderer:
+        url: http://math-renderer:8080
+        pdf-enabled: true
+        html-enabled: true
+        live-exams-enabled: false
+```
+
+- `pdf-enabled` typesets formulas in individual PDFs and exam archives. When the math service is unavailable, the export reports a temporary error. An unsupported formula remains readable as source.
+- `html-enabled` enables server-rendered statements for web previews, exercise views and existing HTML clients. The effective mode is `SERVER_SVG`. If a batch fails, affected formulas show their source and the response carries `Cache-Control: no-store`.
+- `live-exams-enabled` also allows the web client to request rendered statements during exam conduction. Enable this only after checking offline reloads, publication boundaries and peak demand on a test server. Keep the setting stable during an exam.
+
+Check `GET /health` inside the private network for the renderer version. Each instance allows two concurrent batches. Monitor HTTP 503 and 504 responses, the public statement endpoint's 30 requests per minute per user, and PDF export errors. Avoid logging formula bodies. To roll back, turn off live exams after active sessions finish, then disable HTML or PDF math independently. Stop all version 3 writers before reverting the PDF service. No stored Markdown or archive needs conversion.
+
 ### Exam PDF Renderer
 
 Students download the summary of their exam as a PDF that the exam PDF renderer prints on the server. The renderer is a small service in the Artemis repository (`services/exam-pdf`) that compiles a fixed [Typst](https://typst.app) template with bundled fonts and returns a tagged PDF (PDF/UA-1). It has no network access, and it never evaluates text of students or instructors. Without the renderer Artemis does not offer the PDF export, and the exam summary on the screen is not affected.

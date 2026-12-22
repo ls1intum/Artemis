@@ -31,6 +31,16 @@ Artemis prints the summary of a student exam on the server. It collects the cont
 - **A verdict needs an assessment.** Without a grade the document does not say whether the student passed. After results are published, a student whose quiz has no completed assessment sees their answers and a notice. The PDF omits solutions and correctness marks, including those in drag and drop drawings.
 - **Pictures are checked individually.** The renderer omits an unreadable picture and keeps the remaining diagrams. Typst runs once per request. A compilation error fails the export.
 
+## Shared formula rendering
+
+`MathFormulaExtractor` protects inline and multiline LaTeX before CommonMark parses the statement. `ExamSummaryMarkdownConverter` registers formulas only when emitting visible formula nodes. This includes visible question text, hints, explanations and multiple-choice options. `ExamSummaryRenderRequestService` batches the distinct formulas in light mode. It keeps formula images separate from the diagram allowance and checks the final JSON against the 32 MiB request limit.
+
+The [math renderer](/admin/extensions-setup#math-renderer) supplies path-only SVG and sizes in em. `MathRenderingService` checks identifiers, dimensions and SVG structure. The version 3 PDF request holds one drawing per key in `images` and one set of metrics in `math`. Typst gives the image the formula source as alternative text. It centers display equations and adjusts inline baselines. Version 2 remains the format for disabled installations and documents without formulas.
+
+`ProblemStatementRenderingService` uses the same adapter for `POST /api/exercise/problem-statement/render`. Omit `mathMode` for the installation default or request `LEGACY` or `SERVER_SVG`. Inspect the returned `mathMode` before applying any client typesetter. In server mode the images are self-contained even when `inlineImages` is false. Use `includeJs: false` to omit task interaction scripts as well. Each `mathDiagnostics` entry identifies a zero-based occurrence and error code. The rendered span carries a localized explanation.
+
+The web client sanitizes just the statement fragment. It replaces task markers with Angular controls. For live exams, copies without feedback are kept separately in session storage and matched by account, exam, participation, exercise, exact request and theme. Copies are limited to one million characters in total. A missing copy or a request beyond the API limits leaves the issued Markdown available to the existing client renderer. Rendering never changes the submission DTO.
+
 ## Run the renderer locally
 
 ```bash

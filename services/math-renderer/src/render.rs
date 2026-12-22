@@ -1,5 +1,6 @@
 use super::{Formula, Theme};
 use ratex_layout::{LayoutOptions, layout, to_display_list, validate_layout};
+use ratex_parser::parse_node::ParseNode;
 use ratex_svg::{SvgOptions, render_to_svg};
 use ratex_types::{color::Color, math_style::MathStyle};
 use serde::Serialize;
@@ -18,13 +19,22 @@ pub(super) fn formula(item: &Formula, theme: Theme) -> Result<Image, &'static st
     if item.source.len() > 8192 {
         return Err("LIMIT");
     }
-    let ast = ratex_parser::parse(&item.source).map_err(|e| {
+    let mut ast = ratex_parser::parse(&item.source).map_err(|e| {
         if e.to_string().contains("Undefined control sequence") {
             "UNSUPPORTED_COMMAND"
         } else {
             "INVALID_FORMULA"
         }
     })?;
+    // A standalone image has no page margin. Without this gap a tag looks like a factor, e.g. x²(1).
+    // Only the parsed top-level tag is affected. Arrays have their own equation-number layout.
+    if let Some(position) = ast
+        .iter()
+        .position(|node| matches!(node, ParseNode::Tag { .. }))
+    {
+        let space = ratex_parser::parse(r"\qquad").map_err(|_| "INVALID_FORMULA")?;
+        ast.splice(position..position, space);
+    }
     let opts = LayoutOptions {
         style: if item.display {
             MathStyle::Display
@@ -88,4 +98,21 @@ pub(super) fn formula(item: &Formula, theme: Theme) -> Result<Image, &'static st
         height_em,
         depth_em,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn dark_preserves_authored_color_and_uses_white_for_default_ink() {
+        let input = Formula {
+            id: 1,
+            source: r"\textcolor{red}{x}+y".into(),
+            display: false,
+        };
+        let result = formula(&input, Theme::Dark).unwrap();
+        assert!(result.svg.contains("rgba(255,255,255,1)"));
+        assert!(result.svg.contains("rgba(255,0,0,1)"));
+    }
 }

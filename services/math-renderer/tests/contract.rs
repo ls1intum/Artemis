@@ -70,3 +70,14 @@ async fn limits_and_malformed_input_are_local() {
         413
     );
 }
+
+#[tokio::test]
+async fn equation_numbers_are_separated_from_the_expression() {
+    let (_, response) = batch(json!([
+        {"id":0,"source":r"x^2\tag{1}","display":true},
+        {"id":1,"source":r"x^2(1)","display":true}
+    ]))
+    .await;
+    let items = &response["items"];
+    assert!(items[0]["widthEm"].as_f64().unwrap() > items[1]["widthEm"].as_f64().unwrap() + 1.0);
+}
