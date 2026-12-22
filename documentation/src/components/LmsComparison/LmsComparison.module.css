@@ -94,12 +94,11 @@
 
 .platformSelect {
     color: inherit;
-    background: var(--surface);
-    padding: 0.4rem 0.65rem;
+    background-color: var(--surface);
+    height: 2.75rem;
     font: inherit;
     font-weight: 600;
     width: min(10rem, 90%);
-    cursor: pointer;
     border: 1px solid var(--ifm-color-emphasis-400);
     border-radius: 0.45rem;
 }
@@ -277,9 +276,7 @@
     }
 
     .platformSelect {
-        width: calc(100% - 0.375rem);
-        padding: 0;
-        appearance: menulist-button;
+        width: calc(100% - 0.25rem);
         height: 2.375rem;
     }
 
