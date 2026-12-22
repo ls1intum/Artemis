@@ -1,4 +1,5 @@
 import { ChangeDetectionStrategy, ChangeDetectorRef, Component, DestroyRef, ViewEncapsulation, inject, input, output, signal, viewChildren } from '@angular/core';
+import { TumAetUiButtonDirective } from '@tumaet/ui-angular/button';
 import { TumAetUiDialogService } from '@tumaet/ui-angular/dialog';
 import { TranslateService } from '@ngx-translate/core';
 import { AlertService } from 'app/foundation/service/alert.service';
@@ -16,6 +17,7 @@ import { DragAndDropQuestionEditComponent } from 'app/quiz/manage/drag-and-drop-
 import { ShortAnswerQuestionEditComponent } from 'app/quiz/manage/short-answer-question/short-answer-question-edit.component';
 import type { ApollonDiagramImportDialogComponent } from 'app/quiz/manage/apollon-diagrams/import-dialog/apollon-diagram-import-dialog.component';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
+import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
 import { QuizQuestionListEditExistingComponent } from '../list-edit-existing/quiz-question-list-edit-existing.component';
 import { QuizAiQuestionRefinementPanelComponent } from 'app/hyperion/quiz/quiz-ai-question-refinement-panel/quiz-ai-question-refinement-panel.component';
@@ -27,6 +29,8 @@ import { QuizAiQuestionRefinementPanelComponent } from 'app/hyperion/quiz/quiz-a
     styleUrls: ['./quiz-question-list-edit.component.css', '../../shared/quiz.css'],
     encapsulation: ViewEncapsulation.None,
     imports: [
+        TumAetUiButtonDirective,
+        ArtemisTranslatePipe,
         TranslateDirective,
         MultipleChoiceQuestionEditComponent,
         DragAndDropQuestionEditComponent,

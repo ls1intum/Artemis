@@ -342,7 +342,7 @@
             },
             "steps": [
                 {
-                    "click": "text=Add Multiple-Choice Question"
+                    "click": "[data-testid=\"quiz-add-mc-question\"]"
                 },
                 {
                     "hover": "[data-testid=\"quiz-save\"]"
@@ -1850,7 +1850,7 @@
             },
             "steps": [
                 {
-                    "waitFor": "text=Add Multiple-Choice Question"
+                    "waitFor": "[data-testid=\"quiz-add-mc-question\"]"
                 }
             ],
             "selector": "jhi-multiple-choice-question-edit",
@@ -1869,7 +1869,7 @@
             },
             "steps": [
                 {
-                    "waitFor": "text=Add Short-Answer Question"
+                    "waitFor": "[data-testid=\"quiz-add-short-answer-question\"]"
                 }
             ],
             "selector": "jhi-short-answer-question-edit",
@@ -1888,7 +1888,7 @@
             },
             "steps": [
                 {
-                    "waitFor": "text=Add Drag-And-Drop Question"
+                    "waitFor": "[data-testid=\"quiz-add-dnd-question\"]"
                 }
             ],
             "selector": "jhi-drag-and-drop-question-edit",
@@ -1907,7 +1907,7 @@
             },
             "steps": [
                 {
-                    "click": "text=Add Existing Questions"
+                    "click": "[data-testid=\"quiz-add-existing-questions\"]"
                 },
                 {
                     "click": "jhi-quiz-question-list-edit-existing [role=combobox]"
@@ -2342,10 +2342,10 @@
             },
             "steps": [
                 {
-                    "waitFor": "text=Add Apollon Drag-And-Drop Question"
+                    "waitFor": "[data-testid=\"quiz-import-apollon-dnd-question\"]"
                 },
                 {
-                    "click": "text=Add Apollon Drag-And-Drop Question"
+                    "click": "[data-testid=\"quiz-import-apollon-dnd-question\"]"
                 },
                 {
                     "waitFor": "text=Apollon Diagrams"
