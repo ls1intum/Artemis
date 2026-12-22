@@ -47,6 +47,10 @@ export class MockExamParticipationService {
         return of({} as StudentExamWithGradeDTO);
     }
 
+    downloadStudentExamSummaryPdf(courseId: number, examId: number, studentExamId: number): Observable<void> {
+        return of(undefined);
+    }
+
     getExamExerciseIds = (): number[] => {
         return [1, 3, 7];
     };

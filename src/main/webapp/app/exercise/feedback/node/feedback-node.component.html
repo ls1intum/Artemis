@@ -84,7 +84,7 @@
         </div>
         @if (isGroupExpanded()) {
             @for (feedbackItem of feedbackItemGroup()!.members; track feedbackItem.feedbackReference ?? feedbackItem) {
-                <jhi-feedback-node [feedbackItemNode]="feedbackItem" [snippetLines]="snippetLines()" [course]="course()" [isPrinting]="isPrinting()" />
+                <jhi-feedback-node [feedbackItemNode]="feedbackItem" [snippetLines]="snippetLines()" [course]="course()" />
             }
         }
     </div>

@@ -1,12 +1,6 @@
 <div class="modeling-submission" [id]="'exercise-' + modelingExercise()?.id">
     @if (modelingExercise()) {
-        <jhi-resizeable-container
-            [isExerciseParticipation]="true"
-            [isBeingPrinted]="isPrinting()"
-            [expandProblemStatement]="expandProblemStatement()"
-            [collapsed]="isFeedbackView()"
-            [showRightPanel]="showProblemStatement() && examMode()"
-        >
+        <jhi-resizeable-container [isExerciseParticipation]="true" [collapsed]="isFeedbackView()" [showRightPanel]="showProblemStatement() && examMode()">
             <ng-container left-body>
                 @if (!submission() || submission().submitted || !isExamSummary()) {
                     <div class="modeling-submission-content w-full">

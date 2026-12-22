@@ -59,21 +59,6 @@ describe('FeedbackNodeComponent', () => {
         expect(component.isGroupExpanded()).toBe(true);
     });
 
-    it('should render every group expanded while printing, regardless of its open flag', () => {
-        // Replaces the former parent-side mutate-then-restore of group.open: printing is now a derived display state.
-        fixture.componentRef.setInput('feedbackItemNode', { members: [], credits: 0, open: false } as unknown as FeedbackGroup);
-        fixture.componentRef.setInput('isPrinting', true);
-        fixture.detectChanges();
-
-        expect(component.isGroupExpanded()).toBe(true);
-        // The underlying open flag is NOT mutated, so it collapses back to its previous state once printing ends.
-        expect(component.feedbackItemGroup()!.open).toBe(false);
-
-        fixture.componentRef.setInput('isPrinting', false);
-        fixture.detectChanges();
-        expect(component.isGroupExpanded()).toBe(false);
-    });
-
     it('should render the location without displaying the file path as source code', () => {
         fixture.componentRef.setInput('feedbackItemNode', {
             name: 'Feedback',
