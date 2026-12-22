@@ -206,3 +206,20 @@ func TestTheTitleOfAQuestionStaysWithTheQuestion(t *testing.T) {
 		}
 	}
 }
+
+func TestFormulaUsesItsOwnImageOrKeepsTheSource(t *testing.T) {
+	pdf := renderRequest(t, func(request map[string]any) {
+		request["schemaVersion"] = 3
+		request["images"].(map[string]any)["math-0"] = `<svg xmlns="http://www.w3.org/2000/svg" width="5pt" height="8pt"><rect width="5" height="8"/></svg>`
+		request["math"] = map[string]any{"math-0": map[string]any{"widthEm": 1, "heightEm": 1.6, "depthEm": 0.2}}
+		request["markdown"].(map[string]any)["e10.problem"] = map[string]any{"blocks": []any{map[string]any{"type": "paragraph", "content": []any{
+			map[string]any{"type": "formula", "display": false, "key": "math-0", "source": "inlineFormula"},
+			map[string]any{"type": "formula", "display": true, "key": "math-0", "source": "displayFormula"},
+			map[string]any{"type": "formula", "display": false, "key": "math-1", "source": "missingFormula"},
+		}}}}
+	})
+	text := outputOf(t, "pdftotext", pdf, "-")
+	if !strings.Contains(text, "missingFormula") || strings.Contains(text, "inlineFormula") || strings.Contains(text, "displayFormula") {
+		t.Errorf("wrong formula rendering in %s", text)
+	}
+}

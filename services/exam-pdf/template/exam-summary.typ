@@ -101,7 +101,25 @@
 // ---------------------------------------------------------------------------------------------------------------------------
 // Markdown trees
 
-/// One inline node. Formulas and code are printed as the source they were written as.
+/// Draw only server-provided outlines. Source is alternative text or ordinary text, never Typst input.
+#let formula(n) = {
+  let key = get(n, "key")
+  let math = req.at("math", default: (:))
+  if key != none and key in images and key in math and type(images.at(key)) == str {
+    let size = math.at(key)
+    layout(space => {
+      let scale = calc.min(1, space.width / (size.widthEm * 1em), 18cm / (size.heightEm * 1em))
+      let eq = image(bytes(images.at(key)), format: "svg", alt: n.source, width: size.widthEm * scale * 1em)
+      if n.display { box(width: 100%, align(center, eq)) }
+      else { box(baseline: size.depthEm * scale * 1em, eq) }
+    })
+  } else {
+    let delimiter = if n.display { "$$" } else { "$" }
+    text(font: mono, size: 0.92em, fill: luma(40), raw(delimiter + breakable(str-of(n, "source")) + delimiter))
+  }
+}
+
+/// One inline node.
 #let render-inline(n) = {
   let k = n.type
   if k == "text" { breakable(str-of(n, "text")) }
@@ -122,7 +140,7 @@
     [#strong(breakable(str-of(n, "name"))) #text(size: 0.92em, fill: if n.status == "SUCCESS" { ok-color } else if n.status == "FAIL" { bad-color } else { muted })[(#status)]]
   }
   else if k == "spot" { box(stroke: (bottom: 0.7pt + muted), outset: (bottom: 2pt), inset: (x: 3pt))[#text(size: 0.8em, fill: muted)[#str(n.number):] #if get(n, "text") != none { breakable(n.text) } else [–]] }
-  else if k == "formula" { text(font: mono, size: 0.92em, fill: luma(40), raw((if n.display { "$$" } else { "$" }) + breakable(str-of(n, "source")) + (if n.display { "$$" } else { "$" }))) }
+  else if k == "formula" { formula(n) }
   else if k == "break" { linebreak() }
   else { none }
 }
