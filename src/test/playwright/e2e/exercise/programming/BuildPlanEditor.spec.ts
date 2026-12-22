@@ -39,7 +39,13 @@ test.describe('Build plan editor', { tag: '@fast' }, () => {
         await login(instructor, `/course-management/${course.id}/programming-exercises/${exercise.id}/edit`);
         await dismissPasskeyReminderIfPresent(page);
         const warning = page.getByTestId('active-exercise-build-warning');
-        await expect(warning).toBeVisible();
+        // The build settings are in advanced mode. The warning belongs there, away from the general form header.
+        await expect(page.getByTestId('switch-edit-mode-button')).toBeVisible();
+        await expect(warning).toHaveCount(0);
+        await page.getByTestId('switch-edit-mode-button').click();
+        const buildSettings = page.getByTestId('build-time-window');
+        await buildSettings.scrollIntoViewIfNeeded();
+        await expect(buildSettings.getByTestId('active-exercise-build-warning')).toBeVisible();
         await expect(warning).toContainText('students’ scores');
         await page.goto(`/course-management/${course.id}/programming-exercises/${exercise.id}/edit-build-plan`);
         await dismissPasskeyReminderIfPresent(page);

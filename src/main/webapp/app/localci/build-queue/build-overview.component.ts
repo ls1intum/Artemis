@@ -22,7 +22,7 @@ import { TranslateDirective } from 'app/foundation/language/translate.directive'
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
 import { BuildJobStatisticsComponent } from 'app/localci/build-job-statistics/build-job-statistics.component';
 import { downloadFile } from 'app/foundation/util/download.util';
-import { Subject, Subscription } from 'rxjs';
+import { Subject, Subscription, defer, finalize, map } from 'rxjs';
 import { FinishedBuildJobFilter, FinishedBuildsFilterModalComponent } from 'app/localci/build-queue/finished-builds-filter-modal/finished-builds-filter-modal.component';
 import { PageChangeEvent, PaginationConfig, SliceNavigatorComponent } from 'app/shared-ui/components/slice-navigator/slice-navigator.component';
 import { AdminTitleBarTitleDirective } from 'app/admin/shared/admin-title-bar-title.directive';
@@ -110,6 +110,9 @@ export class BuildOverviewComponent implements OnInit, OnDestroy {
     // The change and the initial announcement travel on different topics. Keep one page of recent changes so a
     // delayed announcement can add the job with its final result, even if it was not listed when the change arrived.
     private readonly recentFinishedJobChanges = new Map<string, FinishedBuildJob>();
+
+    // Each pending page or search needs only the changes received since its request started.
+    private readonly pendingPageChanges = new Set<Map<string, FinishedBuildJob>>();
 
     /** Active WebSocket subscriptions for cleanup on destroy */
     websocketSubscriptions: Subscription[] = [];
@@ -327,6 +330,9 @@ export class BuildOverviewComponent implements OnInit, OnDestroy {
      */
     private handleFinishedBuildJobChange(finishedBuildJob: FinishedBuildJob) {
         if (finishedBuildJob.id) {
+            for (const changes of this.pendingPageChanges) {
+                changes.set(finishedBuildJob.id, finishedBuildJob);
+            }
             this.recentFinishedJobChanges.set(finishedBuildJob.id, finishedBuildJob);
             if (this.recentFinishedJobChanges.size > this.itemsPerPage) {
                 this.recentFinishedJobChanges.delete(this.recentFinishedJobChanges.keys().next().value!);
@@ -463,13 +469,23 @@ export class BuildOverviewComponent implements OnInit, OnDestroy {
         };
 
         const courseId = this.courseId();
-        if (courseId) {
-            // Course mode: fetch finished jobs for this specific course
-            return this.buildQueueService.getFinishedBuildJobsByCourseId(courseId, paginationOptions, this.finishedBuildJobFilter());
-        } else {
-            // Admin mode: fetch all finished jobs across all courses
-            return this.buildQueueService.getFinishedBuildJobs(paginationOptions, this.finishedBuildJobFilter());
-        }
+        const request = courseId
+            ? this.buildQueueService.getFinishedBuildJobsByCourseId(courseId, paginationOptions, this.finishedBuildJobFilter())
+            : this.buildQueueService.getFinishedBuildJobs(paginationOptions, this.finishedBuildJobFilter());
+        return defer(() => {
+            const changes = new Map<string, FinishedBuildJob>();
+            this.pendingPageChanges.add(changes);
+            return request.pipe(
+                map((response) => {
+                    if (!changes.size || !response.body) {
+                        return response;
+                    }
+                    const body = response.body.map((job) => (job.id && changes.get(job.id)) || job);
+                    return response.clone({ body });
+                }),
+                finalize(() => this.pendingPageChanges.delete(changes)),
+            );
+        });
     }
 
     /**

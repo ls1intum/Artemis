@@ -2,7 +2,7 @@ import { ComponentFixture, ComponentFixtureAutoDetect, TestBed } from '@angular/
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { NO_ERRORS_SCHEMA } from '@angular/core';
 import { ActivatedRoute, Router, convertToParamMap } from '@angular/router';
-import { BehaviorSubject, of } from 'rxjs';
+import { BehaviorSubject, Subject, of } from 'rxjs';
 import { By } from '@angular/platform-browser';
 import { FinishedBuildsToolbarComponent } from 'app/localci/shared/finished-builds-toolbar.component';
 import { BuildOverviewComponent } from 'app/localci/build-queue/build-overview.component';
@@ -588,6 +588,22 @@ describe('BuildQueueComponent', () => {
             expect(component.finishedBuildJobs().map((entry) => entry.id)).toEqual(['7', '5', '6']);
             expect(component.finishedBuildJobs()[0].submissionResult?.score).toBe(100);
             expect(incrementStatisticsByStatus).toHaveBeenCalledExactlyOnceWith('SUCCESSFUL');
+        });
+
+        it('retains a final result received while a page was loading and accepts a later regrade', () => {
+            const response = new Subject<HttpResponse<FinishedBuildJob[]>>();
+            mockBuildQueueService.getFinishedBuildJobs.mockReturnValueOnce(response);
+            component.loadFinishedBuildJobs();
+            const job = mockFinishedJobs[1];
+            websocketService.emit<FinishedBuildJob>('/topic/admin/finished-job-updates', { ...job, submissionResult: { id: 42, score: 100 } });
+            response.next(new HttpResponse({ body: [{ ...job, submissionResult: { id: 42 } }] }));
+            response.complete();
+            expect(component.finishedBuildJobs()[0].submissionResult?.score).toBe(100);
+
+            mockBuildQueueService.getFinishedBuildJobs.mockReturnValueOnce(of(new HttpResponse({ body: [{ ...job, submissionResult: { id: 42, score: 80 } }] })));
+            component.loadFinishedBuildJobs();
+            expect(component.finishedBuildJobs()[0].submissionResult?.score).toBe(80);
+            expect(incrementStatisticsByStatus).not.toHaveBeenCalled();
         });
 
         it('should still count a job that is announced as finished', () => {

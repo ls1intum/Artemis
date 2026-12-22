@@ -204,7 +204,7 @@ describe('ProgrammingExerciseUpdateComponent', () => {
         vi.restoreAllMocks();
     });
 
-    it('warns about build changes throughout editing based on the saved exercise dates', () => {
+    it('shows the warning only beside the build settings and uses the saved exercise dates', () => {
         vi.useFakeTimers();
         try {
             const exercise = new ProgrammingExercise(course, undefined);
@@ -218,7 +218,13 @@ describe('ProgrammingExerciseUpdateComponent', () => {
             fixture.detectChanges();
             const warning = () => fixture.nativeElement.querySelector('[data-testid="active-exercise-build-warning"]');
             expect(warning()).not.toBeNull();
+            expect(warning().closest('[data-testid="build-time-window"]')).not.toBeNull();
 
+            comp.preferredSimpleMode.set(true);
+            fixture.detectChanges();
+            expect(warning()).toBeNull();
+
+            comp.preferredSimpleMode.set(false);
             comp.programmingExercise.dueDate = dayjs().subtract(1, 'hour');
             vi.advanceTimersByTime(1000);
             fixture.detectChanges();
