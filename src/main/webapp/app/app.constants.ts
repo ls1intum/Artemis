@@ -72,6 +72,8 @@ export const MODULE_FEATURE_AIWORKER = 'aiworker';
 
 export const MODULE_FEATURE_DEIMOS = 'deimos';
 
+export const MODULE_FEATURE_METIS = 'metis';
+
 export const MODULE_FEATURE_SANDBOX = 'sandbox';
 
 export const MODULE_FEATURE_IRIS = 'iris';
@@ -119,6 +121,7 @@ export type ModuleFeature =
     | typeof MODULE_FEATURE_HYPERION_EXERCISE_GENERATION
     | typeof MODULE_FEATURE_AIWORKER
     | typeof MODULE_FEATURE_DEIMOS
+    | typeof MODULE_FEATURE_METIS
     | typeof MODULE_FEATURE_SANDBOX
     | typeof MODULE_FEATURE_IRIS
     | typeof MODULE_FEATURE_EXAM
