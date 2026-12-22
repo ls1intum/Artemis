@@ -26,6 +26,8 @@ contribution.
    contributors fork it first. Branch names follow `<type>/<area>/<short-description>`, where the type
    is `feature`, `chore`, or `bugfix`. Branches that do not follow this structure are rejected
    automatically.
+   Before you start, agree on the [scope contract](https://docs.artemis.tum.de/developer/development-process#scope-contract)
+   in the issue. A small fix can state it in the pull request.
 5. **Implement and test.** Follow the
    [coding and design guidelines](https://docs.artemis.tum.de/developer/guidelines/) and add automated
    tests. See [Code quality and testing](#code-quality-and-testing).
@@ -36,8 +38,8 @@ contribution.
    [pull request naming conventions](https://docs.artemis.tum.de/developer/development-process#pr-naming-conventions),
    because it becomes part of the release notes. Fill in the template, including the steps for testing,
    check completed author tasks and remove inapplicable tasks and empty sections. Set the PR milestone
-   to the intended release and verify the `ready for review` label. Pending validation and applicable review
-   tasks stay open until verified and must be completed before merge. Follow
+   to the intended release and verify the `ready for review` label. Pending validation tasks stay open until
+   verified and must be completed before merge. Follow
    [PR readiness](https://docs.artemis.tum.de/developer/development-process#pull-request-readiness).
 7. **Participate in review.** Respond to comments, push updates, and re-request review. See
    [Pull request review](#pull-request-review).
@@ -66,7 +68,7 @@ universities, and agreeing on scope and design up front is what keeps large chan
   runs courses with thousands of students.
 - Add [server tests](https://docs.artemis.tum.de/developer/guidelines/server-tests) and
   [client tests](https://docs.artemis.tum.de/developer/guidelines/client-tests). Coverage thresholds are
-  enforced per module in CI, and the review checklist asks for line coverage above 90% on changed files.
+  enforced per module in CI, and the project expects line coverage above 90% on changed files.
 - Translate every new user-facing string into English and German. A CI check verifies that both
   translation files define the same keys.
 - Follow the
@@ -81,12 +83,14 @@ too.
 
 What to expect:
 
-- Reviewers deploy the change to a test server, execute the documented testing steps, and check related
-  functionality for regressions. [Reviewer guidelines](https://docs.artemis.tum.de/developer/reviewer-guidelines)
+- AI reviewers check the code for defects. The [review rules](https://github.com/ls1intum/Artemis/blob/develop/REVIEW.md)
+  define what may block a pull request. You may answer a finding with "out of scope" or "accepted risk" and a reason.
+- A code owner of the affected area approves the change. High-risk changes need a second human approval and a
+  manual test by a second person on a test server. [Reviewer guidelines](https://docs.artemis.tum.de/developer/reviewer-guidelines)
   describes what a good review covers.
-- The maintainer responsible for the affected feature or module approves the change within their scope.
-- An Artemis maintainer performs the final review and merges into `develop`.
-- A pull request is ready to merge once it has approvals from at least four reviewers, every applicable
+- An Artemis maintainer verifies the requirements and merges into `develop`.
+- A pull request is ready to merge once the
+  [required reviews](https://docs.artemis.tum.de/developer/development-process#required-reviews) are complete, every applicable
   checklist item is checked, every review thread is resolved, required checks pass, no merge conflicts
   remain, and the intended release milestone is set. Replace `ready for review` with `ready to merge`
   once these requirements hold; remove it if later changes invalidate readiness.

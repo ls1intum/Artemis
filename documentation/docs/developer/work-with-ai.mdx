@@ -3,7 +3,7 @@ id: work-with-ai
 title: Work with AI
 sidebar_label: Work with AI
 description: Install and use the Artemis agent skills, which teach an AI coding agent how this repository actually works.
-last_reviewed: 2026-11-04
+last_reviewed: 2026-12-22
 ---
 
 Artemis [agent skills](https://github.com/ls1intum/Artemis/tree/develop/skills) provide
@@ -29,12 +29,28 @@ skills into an instruction file: imports load at startup rather than on demand. 
 [Agent Skills specification](https://agentskills.io/specification) and
 [Codex skill documentation](https://developers.openai.com/codex/skills) for discovery behavior.
 
+## Keeping an Agent within the Scope
+
+Agents tend to extend a task with more edge cases, safeguards and nearby fixes, especially while they answer
+review comments. The [scope contract](/developer/development-process#scope-contract) prevents this:
+
+1. Give the agent an issue with a scope contract, or let it draft one with the
+   [`scope-control`](https://github.com/ls1intum/Artemis/blob/develop/skills/scope-control/SKILL.md) skill.
+   Read and correct the draft before the agent writes code.
+2. Expect the agent to stop and ask if the change needs a risky mechanism or exceeds twice the expected size.
+3. Let the agent check review comments against the
+   [review rules](https://github.com/ls1intum/Artemis/blob/develop/REVIEW.md) instead of implementing all of them.
+4. Read the final diff yourself. If you cannot explain why a part is needed, have it removed.
+
+[`REVIEW.md`](https://github.com/ls1intum/Artemis/blob/develop/REVIEW.md) also applies to AI reviewers. If you use
+your own review prompt or command, let it follow this file instead of asking for every possible issue.
+
 ## Preparing Pull Requests with an Agent
 
 Coding agents follow the same [PR readiness requirements](/developer/development-process#pull-request-readiness)
 as human authors. When creating or updating a PR, have the agent clean up the template, check only work
 actually completed, remove inapplicable tasks and empty sections, and set the intended release milestone.
-Keep pending validation and applicable review tasks unchecked until the checks, reviews or tests take place.
+Keep pending validation tasks unchecked until the checks or tests take place.
 Use drafts only for unfinished implementations. Open completed work as non-draft or mark it ready for
 review immediately, so full CI and automated review bots run. Pending CI, reviews or test-server validation
 do not require draft status; all merge requirements still apply. Keep **ready for review** /
@@ -94,6 +110,7 @@ not `.agents/skills/`. Use `npx skills list --agent codex` to check discovery.
 
 | Skill                                                                                                         | Use it when                                                                                   |
 | ------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------- |
+| [`scope-control`](https://github.com/ls1intum/Artemis/blob/develop/skills/scope-control/SKILL.md)             | You start a change, it grows, or you decide which review comments to implement                |
 | [`e2e-pr-check`](https://github.com/ls1intum/Artemis/blob/develop/skills/e2e-pr-check/SKILL.md)               | You need to select, run, write or debug Playwright tests                                      |
 | [`ci-triage`](https://github.com/ls1intum/Artemis/blob/develop/skills/ci-triage/SKILL.md)                     | A pull request is red, or a check never appeared                                              |
 | [`server-arch-gates`](https://github.com/ls1intum/Artemis/blob/develop/skills/server-arch-gates/SKILL.md)     | You changed server Java or need to diagnose an ArchUnit violation                             |

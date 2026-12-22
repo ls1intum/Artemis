@@ -141,7 +141,7 @@ way that is reviewable by everyone.
 
 Artemis maintainers are nominated from among the feature maintainers, following the same steps. The
 decision is taken by the existing Artemis maintainers at the weekly meeting, and it is recorded the same
-way. The role carries merge rights on `develop` and the final review before a change lands, so it
+way. The role carries merge rights on `develop`, including for own changes without a human approval, so it
 presupposes a track record across module boundaries rather than in a single area.
 
 ### Stepping down and becoming emeritus
@@ -181,13 +181,15 @@ The [development process](/developer/development-process) is the authoritative d
    covering functional and non-functional requirements, analysis models, system architecture, and
    UI/UX design where the change is user-facing. Labeling an issue `needs-feature-proposal` triggers a
    GitHub Action that adds the template automatically.
-4. **Implementation.** Work happens on a branch that follows the `<type>/<area>/<short-description>`
+4. **Scope.** A [scope contract](/developer/development-process#scope-contract) in the issue states the problem,
+   what is out of scope, and the expected size.
+5. **Implementation.** Work happens on a branch that follows the `<type>/<area>/<short-description>`
    convention, against the [coding and design guidelines](/developer/guidelines/).
-5. **Pull request.** Titles follow the [naming conventions](/developer/development-process#pr-naming-conventions),
-   because they become the release notes. The pull request template requires the author to confirm
-   testing, performance, data economy, security annotations, translations, and test coverage.
-6. **Review.** See below.
-7. **Merge.** An Artemis maintainer merges into `develop`.
+6. **Pull request.** Titles follow the [naming conventions](/developer/development-process#pr-naming-conventions),
+   because they become the release notes. The pull request template asks for the scope, evidence of testing,
+   and confirmation of the security, performance, and translation requirements that apply.
+7. **Review.** See below.
+8. **Merge.** An Artemis maintainer merges into `develop`.
 
 ## Review and approval
 
@@ -198,14 +200,17 @@ for regressions, and assessing code quality, correctness, performance, and secur
 
 Approval is layered:
 
-- Reviewers approve the code, the manual test, the exam mode behavior where relevant, and the
-  performance review, and record which of these they actually did.
-- The **feature maintainer** for the affected area verifies the change within their scope and
-  approves it.
-- An **Artemis maintainer** performs the final review and merges.
+- **AI reviewers** (Claudia and CodeRabbit) check every pull request for defects.
+- For authors who are not Artemis maintainers, a **code owner** of the affected area approves the change.
+  High-risk changes, for example to exam mode, grading or the database schema, need a second human approval
+  and a manual test by a second person.
+- **Artemis maintainers** can merge their own changes without a human approval. They are accountable for the
+  scope, the AI reviews and the manual test.
+- An **Artemis maintainer** verifies the requirements and merges.
 
 <Callout variant={CalloutVariant.info}>
-    A pull request is only ready to merge once it has approvals from at least four reviewers, all
+    A pull request is only ready to merge once the
+    [required reviews](/developer/development-process#required-reviews) are complete, all
     checklist items in the pull request description are checked, and all review threads are resolved.
     A GitHub Action validates the last two conditions and reports what is still missing.
 </Callout>
@@ -243,7 +248,7 @@ aggregated behind a single required check.
 | Bean instantiations | Spring startup behavior does not regress into eager instantiation |
 | Gradle wrapper and workflows | The Gradle wrapper is validated and workflow definitions are linted |
 
-Coverage for changed files is reported back into the pull request, and the review checklist asks for
+Coverage for changed files is reported back into the pull request, and the project expects
 line coverage above 90% on changed files together with meaningful assertions.
 
 CodeQL static security analysis runs in parallel as an advisory check rather than a merge blocker, and

@@ -2,7 +2,7 @@
 id: reviewer-guidelines
 title: Reviewer Guidelines
 sidebar_label: Reviewer Guidelines
-last_reviewed: 2026-11-03
+last_reviewed: 2026-12-22
 ---
 
 import Callout from "../../src/components/Callout/Callout";
@@ -28,6 +28,18 @@ Reviews work best as a give-and-take: if you'd like your PRs reviewed, make sure
 - For server changes, use the [security guideline](/developer/guidelines/security) as the checklist for endpoints, input handling and tests.
 - Encourage learning and knowledge sharing.
 
+## What May Block a Pull Request
+
+The [review rules](https://github.com/ls1intum/Artemis/blob/develop/REVIEW.md) apply to human and AI reviewers.
+In short, request changes only if the pull request causes the problem, a realistic trigger exists, and the impact
+matters. Put minor suggestions into one non-blocking list in the review summary.
+
+AI reviewers already look for defects in the code. As a human reviewer, concentrate on what they cannot judge well:
+
+- Is this the right change, and does it match the [scope contract](/developer/development-process#scope-contract)?
+- Could a simpler solution with less code solve the same problem?
+- Does it work for real users in a real course?
+
 ## Review Workflow
 
 ### Preparation
@@ -36,8 +48,7 @@ Reviews work best as a give-and-take: if you'd like your PRs reviewed, make sure
 - Read the pull request (PR) description and related issue(s) to understand the context and requirements.
 - Review the "Steps for Testing" and any provided documentation.
 - Check that completed author **Checklist** items are checked and inapplicable tasks and empty sections
-  have been removed. Pending CI, validation and applicable **Review Progress** items remain open until
-  verified; they do not prevent review of a completed implementation.
+  have been removed. Pending CI and validation items remain open until verified; they do not prevent review of a completed implementation.
   Verify the intended release milestone and **ready for review** label according to
   [PR readiness](/developer/development-process#pull-request-readiness). Request corrections for missing
   metadata, unfinished implementation work or incorrectly checked items. Every remaining checklist item
@@ -60,7 +71,7 @@ Reviews work best as a give-and-take: if you'd like your PRs reviewed, make sure
 ### Correctness and Functionality
 
 - Confirm that the code meets the requirements and solves the described problem.
-- Check for proper error handling and edge case coverage.
+- Check the handling of errors and edge cases that users can realistically reach. Do not ask for code that handles hypothetical cases.
 - Ensure that tests (unit, integration, or end-to-end) are present and meaningful.
 
 ### Performance and Security
@@ -72,6 +83,7 @@ Reviews work best as a give-and-take: if you'd like your PRs reviewed, make sure
 
 - Ensure the PR is focused and does not include unrelated changes.
 - If unrelated issues are found, suggest addressing them in a separate PR.
+- Treat unnecessary code as a finding: ask to remove or simplify it.
 
 ### Feedback and Communication
 
@@ -84,7 +96,7 @@ Reviews work best as a give-and-take: if you'd like your PRs reviewed, make sure
 
 - Approve the PR when all concerns are addressed and the code meets project standards.
 - In your approval comment, specify whether you reviewed only the code, only tested the changes, or performed both.
-- As a reviewer, check off the relevant review, test, and performance checklist items in the pull request template once you have completed them (e.g., code review, manual test, exam mode test, performance review).
+- Name the test server, the user roles and the areas you tested, for example exam mode or performance with a large course.
 
 ## Hephaestus Integration
 
