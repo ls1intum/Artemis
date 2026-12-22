@@ -191,8 +191,9 @@ class IrisUsageAlertServiceTest {
 
     @Test
     void insufficientMessagesUnlocksWithoutSending() {
-        mockHighNoResponseRate();
-        when(dashboardRepository.findResponseCounts(any(), any(), eq("ALL"))).thenReturn(new IrisDashboardResponseCountsDTO(0L, 50, 0L, 0));
+        // Ten eligible sessions and a 50% unanswered rate satisfy both other gates. Only the 20-message minimum prevents delivery.
+        when(dashboardService.computeStaleBefore(any(), any())).thenReturn(ZonedDateTime.of(2026, 5, 27, 11, 55, 0, 0, ZoneOffset.UTC).toInstant());
+        when(dashboardRepository.findResponseCounts(any(), any(), eq("ALL"))).thenReturn(new IrisDashboardResponseCountsDTO(10L, 10, 5L, 5));
         alertService.checkAlertThresholds();
         verify(distributedDataProvider.getLock("unused")).unlock();
         verify(emailService, never()).sendAlert(any());
