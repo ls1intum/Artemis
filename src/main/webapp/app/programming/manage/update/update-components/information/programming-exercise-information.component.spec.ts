@@ -12,6 +12,7 @@ import { ProgrammingExercise } from 'app/programming/shared/entities/programming
 import { ProgrammingExerciseBuildConfig } from 'app/programming/shared/entities/programming-exercise-build.config';
 import { programmingExerciseCreationConfigMock } from 'test/helpers/mocks/programming-exercise-creation-config-mock';
 import { ExerciseService } from 'app/exercise/services/exercise.service';
+import { CourseInformationSharingConfiguration } from 'app/course/shared/entities/course.model';
 import { MockExerciseService } from 'test/helpers/mocks/service/mock-exercise.service';
 import { AlertService } from 'app/foundation/service/alert.service';
 import { MockProfileService } from 'test/helpers/mocks/service/mock-profile.service';
@@ -58,6 +59,16 @@ describe('ProgrammingExerciseInformationComponent', () => {
     it('should initialize', () => {
         fixture.detectChanges();
         expect(comp).not.toBeNull();
+    });
+
+    it('has the fields in the order in which they are shown', async () => {
+        const exercise = comp.programmingExercise();
+        exercise.course = { courseInformationSharingConfiguration: CourseInformationSharingConfiguration.COMMUNICATION_AND_MESSAGING };
+        fixture.componentRef.setInput('isEditFieldDisplayedRecord', { title: true, channelName: true, shortName: true, categories: true, difficulty: true });
+        await fixture.whenStable();
+        const grid = fixture.nativeElement.querySelector('.form-fields') as HTMLElement;
+        const fields = Array.from(grid.querySelectorAll('input, [data-testid="difficulty-picker"]')).map((field) => field.id || field.getAttribute('data-testid'));
+        expect(fields).toEqual(['field_title', 'field_shortName', 'field_channel_name', 'field_categories', 'difficulty-picker']);
     });
 
     it.each([true, false])('shows the difficulty in both modes (simple: %s)', (simple) => {

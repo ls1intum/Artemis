@@ -91,13 +91,13 @@
     width: 100%;
 }
 
-.frame .timeline-item-row .label-and-input .datepicker-and-info {
+.datepicker-and-info {
     display: flex;
     align-items: center;
     gap: 0.5rem;
 }
 
-.frame .timeline-item-row .label-and-input .datepicker-and-info .timeline-datepicker-info-icon {
+.timeline-datepicker-info-icon {
     display: inline-flex;
     width: 1rem;
     font-size: 1rem;
@@ -106,12 +106,23 @@
     color: var(--tumaet-ui-state-danger);
 }
 
-.frame .timeline-item-row .label-and-input .datepicker-and-info .timeline-datepicker-info-icon.warning {
+.timeline-datepicker-info-icon.warning {
     color: var(--tumaet-ui-state-warning);
 }
 
 .frame .timeline-item-row .label-and-input .timeline-datepicker {
     width: 16rem;
+}
+
+/* A long label can take two lines. Nothing is below a date, so the dates of a row still are in line at the bottom. */
+.form-fields {
+    align-items: end;
+}
+
+/* In the grid a date takes its column, and the icon that explains an error the end of it. */
+.form-fields .timeline-datepicker {
+    flex: 1 1 0;
+    min-width: 0;
 }
 
 /* Keep the date, time and picker controls together in narrow cards. */
@@ -135,6 +146,6 @@
 }
 
 /* The picker marks errors itself; a warning only recolours the border. */
-.frame .timeline-item-row .label-and-input .timeline-datepicker.warning ::ng-deep .tumaet-ui-date-picker-input {
+.timeline-datepicker.warning ::ng-deep .tumaet-ui-date-picker-input {
     border-color: var(--tumaet-ui-state-warning);
 }

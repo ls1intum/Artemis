@@ -445,6 +445,7 @@
                 },
                 "packageName": {
                     "undefined": "You need to specify a package name.",
+                    "invalid": "The package name is not valid.",
                     "pattern": {
                         "JAVA": "The package name must consist of one or more valid Java identifiers separated by '.', e.g. \"net.java\". The names \"de\", \"de.tum\", \"de.tum.cit\", \"de.tum.cit.ase\", \"com\", \"org\", \"net\", \"com.ibm\" and \"com.tngtech\" are not allowed, nor are names inside a package that is reserved for the tests and their libraries, such as \"java\", \"org.apache\", \"org.junit\" or \"de.tum.cit.ase.ares\" (e.g. \"java.util\").",
                         "KOTLIN": "The package name must consist of one or more valid Kotlin identifiers separated by '.', e.g. \"net.kotlin\". The names \"de\", \"de.tum\", \"de.tum.cit\", \"de.tum.cit.ase\", \"com\", \"org\", \"net\", \"com.ibm\" and \"com.tngtech\" are not allowed, nor are names inside a package that is reserved for the tests and their libraries, such as \"java\", \"org.apache\", \"org.junit\" or \"de.tum.cit.ase.ares\" (e.g. \"java.util\").",

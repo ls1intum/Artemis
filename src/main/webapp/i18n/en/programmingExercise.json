@@ -96,7 +96,6 @@
             "wizardMode": {
                 "detailedSteps": {
                     "generalInfoStepTitle": "General",
-                    "generalInfoStepMessage": "Input essential information that forms the foundation of your programming exercise",
                     "difficultyStepTitle": "Mode",
                     "languageStepTitle": "Language",
                     "problemStepTitle": "Problem",

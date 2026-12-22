@@ -3762,8 +3762,8 @@ describe('ProgrammingExerciseUpdateComponent', () => {
             makeEverySettingInvalid();
             expect(comp.getProblems().map(({ section, setting, reason }) => [section, setting, reason.field?.labelKey, reason.field?.elementId])).toEqual([
                 ['general', ProgrammingExerciseInputField.TITLE, 'artemisApp.lecture.title', 'field_title'],
-                ['general', ProgrammingExerciseInputField.CHANNEL_NAME, 'artemisApp.lecture.channelName', 'field_channel_name'],
                 ['general', ProgrammingExerciseInputField.SHORT_NAME, 'artemisApp.exercise.shortName', 'field_shortName'],
+                ['general', ProgrammingExerciseInputField.CHANNEL_NAME, 'artemisApp.lecture.channelName', 'field_channel_name'],
                 ['problem', ProgrammingExerciseInputField.PROBLEM_STATEMENT, 'artemisApp.programmingExercise.problemStatement.title', 'field_problemStatement'],
                 ['language', ProgrammingExerciseInputField.PACKAGE_NAME, 'artemisApp.programmingExercise.packageName', 'field_packageName'],
                 [
@@ -3804,6 +3804,18 @@ describe('ProgrammingExerciseUpdateComponent', () => {
             ]);
             expect(comp.getInvalidReasons()).toEqual(comp.getProblems().map((problem) => problem.reason));
             expect(comp.getFormSections().every((section) => !section.valid)).toBe(true);
+        });
+
+        it('lists the problems of a section in the order of its fields', async () => {
+            await setUp('new', validExercise());
+            makeEverySettingInvalid();
+            const ids = comp
+                .getInvalidReasons()
+                .map((reason) => fixture.nativeElement.querySelector(`#${reason.field!.elementId}`) as HTMLElement | null)
+                .filter((element) => !!element);
+            expect(ids.length).toBeGreaterThan(5);
+            const inDocumentOrder = ids.slice().sort((first, second) => (first.compareDocumentPosition(second) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1));
+            expect(ids.map((element) => element.id)).toEqual(inDocumentOrder.map((element) => element.id));
         });
 
         it('names the field of every problem except the grading fallback', async () => {

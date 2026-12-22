@@ -445,6 +445,7 @@
                 },
                 "packageName": {
                     "undefined": "Du musst einen Package-Namen angeben.",
+                    "invalid": "Der Package-Name ist ungültig.",
                     "pattern": {
                         "JAVA": "Der Package-Name muss aus einem oder mehreren gültigen Java-Bezeichnern bestehen, die mit '.' getrennt sind, z.B. \"net.java\". Die Namen \"de\", \"de.tum\", \"de.tum.cit\", \"de.tum.cit.ase\", \"com\", \"org\", \"net\", \"com.ibm\" und \"com.tngtech\" sind nicht erlaubt, ebenso wenig Namen innerhalb eines Packages, das für die Tests und ihre Bibliotheken reserviert ist, etwa \"java\", \"org.apache\", \"org.junit\" oder \"de.tum.cit.ase.ares\" (z.B. \"java.util\").",
                         "KOTLIN": "Der Package-Name muss aus einem oder mehreren gültigen Kotlin-Bezeichnern bestehen, die mit '.' getrennt sind, z.B. \"net.kotlin\". Die Namen \"de\", \"de.tum\", \"de.tum.cit\", \"de.tum.cit.ase\", \"com\", \"org\", \"net\", \"com.ibm\" und \"com.tngtech\" sind nicht erlaubt, ebenso wenig Namen innerhalb eines Packages, das für die Tests und ihre Bibliotheken reserviert ist, etwa \"java\", \"org.apache\", \"org.junit\" oder \"de.tum.cit.ase.ares\" (z.B. \"java.util\").",

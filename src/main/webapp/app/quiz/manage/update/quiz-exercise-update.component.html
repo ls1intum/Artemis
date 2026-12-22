@@ -54,35 +54,37 @@
                 <!-- One item of the grid, so that the button that refines all questions sticks to the bottom of the page and not of its own row. -->
                 <div class="flex min-w-0 flex-col gap-(--spacing-divider)" [hidden]="!isFormShown()">
                     <jhi-form-section titleKey="artemisApp.exercise.form.sections.general">
-                        <form name="editForm" role="form" novalidate>
-                            <jhi-exercise-title-channel-name
-                                [simpleMode]="editorMode.simple()"
-                                [exercise]="quizExercise()"
-                                [course]="quizExercise().course"
-                                [courseId]="quizExercise().course?.id ?? courseId()"
-                                (onTitleChange)="cacheValidation()"
-                                (onChannelNameChange)="cacheValidation()"
-                                [isExamMode]="isExamMode()"
-                                [isImport]="isImport()"
-                            />
-                        </form>
-                        @if (!isExamMode() && editorMode.advancedOpened()) {
-                            <div class="relative mt-4" [hidden]="editorMode.simple()">
-                                <label for="field_categories" jhiTranslate="artemisApp.exercise.categories"></label>
-                                <jhi-help-icon text="artemisApp.exercise.categoriesTooltip" />
-                                @defer (on immediate) {
-                                    <jhi-category-selector
-                                        [categories]="exerciseCategories()"
-                                        [existingCategories]="existingCategories()"
-                                        (selectedCategories)="updateCategories($event)"
-                                    />
-                                }
-                            </div>
-                        }
-                        <fieldset class="mt-4" [hidden]="editorMode.simple()">
-                            <legend jhiTranslate="artemisApp.exercise.difficulty"></legend>
-                            <jhi-difficulty-picker data-testid="difficulty-picker" [exercise]="quizExercise()" (ngModelChange)="cacheValidation()" />
-                        </fieldset>
+                        <div class="form-fields">
+                            <form name="editForm" role="form" class="contents" novalidate>
+                                <jhi-exercise-title-channel-name
+                                    [simpleMode]="editorMode.simple()"
+                                    [exercise]="quizExercise()"
+                                    [course]="quizExercise().course"
+                                    [courseId]="quizExercise().course?.id ?? courseId()"
+                                    (onTitleChange)="cacheValidation()"
+                                    (onChannelNameChange)="cacheValidation()"
+                                    [isExamMode]="isExamMode()"
+                                    [isImport]="isImport()"
+                                />
+                            </form>
+                            @if (!isExamMode() && editorMode.advancedOpened()) {
+                                <div class="relative min-w-0" [hidden]="editorMode.simple()">
+                                    <label for="field_categories" jhiTranslate="artemisApp.exercise.categories"></label>
+                                    <jhi-help-icon text="artemisApp.exercise.categoriesTooltip" />
+                                    @defer (on immediate) {
+                                        <jhi-category-selector
+                                            [categories]="exerciseCategories()"
+                                            [existingCategories]="existingCategories()"
+                                            (selectedCategories)="updateCategories($event)"
+                                        />
+                                    }
+                                </div>
+                            }
+                            <fieldset class="min-w-0" [hidden]="editorMode.simple()">
+                                <legend jhiTranslate="artemisApp.exercise.difficulty"></legend>
+                                <jhi-difficulty-picker data-testid="difficulty-picker" [exercise]="quizExercise()" (ngModelChange)="cacheValidation()" />
+                            </fieldset>
+                        </div>
                     </jhi-form-section>
                     <jhi-form-section titleKey="artemisApp.exercise.form.sections.questions">
                         <ng-container ngProjectAs="[formSectionActions]">
@@ -147,7 +149,7 @@
                             @if (variantLock.locked()) {
                                 <jhi-exercise-group-date-notice class="mb-4!" (editGroupDates)="variantLock.openModal()" />
                             }
-                            <div class="mb-4 flex flex-col items-start gap-1">
+                            <div class="mb-4 flex flex-col items-start">
                                 <span class="form-field-label inline-flex items-center gap-1">
                                     <span id="quiz-mode-label" jhiTranslate="artemisApp.quizExercise.quizMode.title"></span>
                                     <jhi-help-icon text="artemisApp.quizExercise.quizMode.explanation" />
@@ -166,8 +168,8 @@
                                     (changed)="onQuizModeChange($event)"
                                 />
                             </div>
-                            <div class="quiz-schedule-grid">
-                                <div class="flex flex-col gap-1" role="group" aria-labelledby="quiz-duration-label">
+                            <div class="form-fields form-fields-3">
+                                <div class="flex flex-col" role="group" aria-labelledby="quiz-duration-label">
                                     <span id="quiz-duration-label" class="form-field-label" jhiTranslate="artemisApp.quizExercise.duration"></span>
                                     <div class="flex flex-wrap items-center gap-2">
                                         <label for="quiz-duration-hours" class="sr-only" jhiTranslate="artemisApp.quizExercise.hours"></label>

@@ -1361,8 +1361,8 @@ export class ProgrammingExerciseUpdateComponent implements OnDestroy, OnInit {
             assignReasons(section, ProgrammingExerciseInputField.TIMELINE, getTimelineInvalidReasons(this.timelineStatus()));
         return [
             ...this.validateExerciseTitle(),
-            ...this.validateExerciseChannelName(),
             ...this.validateExerciseShortName(),
+            ...this.validateExerciseChannelName(),
             ...this.validateProblemStatementLength(),
             ...this.validateExercisePackageName(),
             ...this.validateCheckoutPaths(),

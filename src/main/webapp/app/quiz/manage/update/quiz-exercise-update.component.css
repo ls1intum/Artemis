@@ -85,10 +85,3 @@ button.global-refinement-fab-action-button {
     padding-top: calc((2.75rem - 1.5em) / 2);
     resize: none;
 }
-
-/* As many columns as fit beside the section navigation. */
-.quiz-schedule-grid {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr));
-    gap: 1rem 1.5rem;
-}

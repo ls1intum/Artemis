@@ -91,7 +91,6 @@
             "wizardMode": {
                 "detailedSteps": {
                     "generalInfoStepTitle": "Allgemein",
-                    "generalInfoStepMessage": "Eingabe von Informationen, die die Grundlage für die Programmieraufgabe bilden",
                     "difficultyStepTitle": "Modus",
                     "languageStepTitle": "Sprache",
                     "problemStepTitle": "Aufgabe",

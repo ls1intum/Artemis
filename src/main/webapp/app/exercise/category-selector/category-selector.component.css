@@ -3,6 +3,61 @@
     margin-bottom: 1rem;
 }
 
+/*
+ * In a form with sections the chips are inside the field, so that the field stays in line with the ones beside it. The box around both
+ * then is the field: it takes the border, the height and the focus ring that the autocomplete has elsewhere.
+ */
+:host-context(.form-page) {
+    margin-bottom: 0;
+}
+
+:host-context(.form-page) .category-field {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px;
+    box-sizing: border-box;
+    min-height: 34px;
+    padding: 2px 4px;
+    background: var(--tumaet-ui-control-background);
+    border: 1px solid var(--tumaet-ui-control-border-color);
+    border-radius: 6px;
+}
+
+:host-context(.form-page) .category-field:focus-within {
+    outline: 2px solid var(--tumaet-ui-focus-color);
+    outline-offset: 2px;
+}
+
+/* As high as the other fields on a phone, where the font is larger. */
+@container form-page (max-width: 40rem) {
+    :host-context(.form-page) .category-field {
+        min-height: 38px;
+    }
+}
+
+:host-context(.form-page) .category-chips {
+    display: contents;
+}
+
+:host-context(.form-page) .custom-tag {
+    max-width: 100%;
+    padding-block: 2px;
+    line-height: 20px;
+}
+
+:host-context(.form-page) .category-field tumaet-ui-autocomplete {
+    flex: 1 1 6rem;
+    min-width: 0;
+}
+
+:host-context(.form-page) .category-field ::ng-deep .tumaet-ui-autocomplete-container {
+    min-height: 28px;
+    padding: 2px 8px;
+    border: 0;
+    outline: 0;
+}
+
 .category-name,
 .category-chip-remove {
     border: 0;

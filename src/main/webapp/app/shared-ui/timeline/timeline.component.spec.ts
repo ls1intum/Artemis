@@ -152,6 +152,52 @@ describe('ExerciseTimeline', () => {
         expect(inputOf(0).getAttribute('aria-required')).toBeNull();
     });
 
+    describe('as a grid', () => {
+        const dates = (count: number, collapsed: number[] = []): TimelineItem[] =>
+            Array.from({ length: count }, (_, index) => ({ kind: 'optional', labelStringKey: `date${index}`, date: signal(undefined), collapsed: collapsed.includes(index) }));
+        const grid = () => fixture.nativeElement.querySelector('.form-fields') as HTMLElement | null;
+
+        it('is a vertical line of dates unless a form asks for the grid', () => {
+            fixture.componentRef.setInput('timelineItems', dates(2));
+            fixture.detectChanges();
+            expect(grid()).toBeNull();
+            expect(fixture.nativeElement.querySelectorAll('.timeline-graphic')).toHaveLength(2);
+
+            fixture.componentRef.setInput('layout', 'grid');
+            fixture.detectChanges();
+            expect(grid()).not.toBeNull();
+            expect(fixture.nativeElement.querySelector('.timeline-graphic')).toBeNull();
+            expect(pickers().map((debugElement) => (debugElement.componentInstance as TumAetUiDatePickerComponent).inputId())).toEqual(['datepicker-0', 'datepicker-1']);
+            expect(Array.from<HTMLLabelElement>(grid()!.querySelectorAll('label')).map((label) => label.htmlFor)).toEqual(['datepicker-0', 'datepicker-1']);
+        });
+
+        it.each([
+            { count: 5, collapsed: [], columns: 'form-fields-4' },
+            { count: 3, collapsed: [], columns: 'form-fields-3' },
+            { count: 5, collapsed: [1, 3, 4], columns: undefined },
+        ])('has up to four dates per row and two in the simple mode %o', ({ count, collapsed, columns }) => {
+            fixture.componentRef.setInput('layout', 'grid');
+            fixture.componentRef.setInput('timelineItems', dates(count, collapsed));
+            fixture.detectChanges();
+            expect(Array.from(grid()!.classList).find((name) => /^form-fields-\d$/.test(name))).toBe(columns);
+        });
+
+        it('explains an error and shows the collapsed dates it is about', () => {
+            const items = dates(3, [1]);
+            items[1].date.set(dayjs('2026-03-10'));
+            fixture.componentRef.setInput('layout', 'grid');
+            fixture.componentRef.setInput('timelineItems', items);
+            fixture.detectChanges();
+            expect(inputOf(1).closest('[hidden]')).not.toBeNull();
+
+            items[2].date.set(dayjs('2026-03-08'));
+            fixture.detectChanges();
+            expect(inputOf(1).closest('[hidden]')).toBeNull();
+            expect(picker(2).invalid()).toBe(true);
+            expect(fixture.nativeElement.querySelector('#datepicker-2-info').getAttribute('aria-label')).toBe('artemisApp.exercise.timelineDateStrictOrderTooltip');
+        });
+    });
+
     it('keeps collapsed dates in validation and reveals them when an edit invalidates the timeline', () => {
         const deadline = signal(dayjs('2026-03-20'));
         const items = [

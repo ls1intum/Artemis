@@ -188,6 +188,7 @@ jhi-form-fold + jhi-form-fold {
     :is(
         .tumaet-ui-input,
         .tumaet-ui-input-number-input,
+        .tumaet-ui-input-group-addon,
         .tumaet-ui-date-picker-input,
         .tumaet-ui-select-trigger,
         .tumaet-ui-multi-select-trigger,
@@ -221,10 +222,53 @@ jhi-form-fold + jhi-form-fold {
     margin-block: -1px;
 }
 
-/* The label of a field. What stands beside a checkbox is an option and keeps the size of the text, as do the labels inside the editors. */
+/* The label of a field, always as far above it, so that fields side by side are in line. What stands beside a checkbox is an option and keeps the size of the text, as do the labels inside the editors. */
 .form-page :is(label, legend, .form-field-label):not(:is(tumaet-ui-checkbox, tumaet-ui-radio-button) + label, jhi-markdown-editor-monaco *, jhi-modeling-editor *) {
+    margin-bottom: 4px;
     font-size: 13px;
     font-weight: 500;
+    line-height: 20px;
+    vertical-align: top;
+}
+
+/* The form field of the kit has a gap of 6px below its label. */
+.form-page .tumaet-ui-form-field-label.tumaet-ui-form-field-label {
+    margin-bottom: -2px;
+}
+
+/*
+ * Related fields of a form side by side. Every child is a field, or takes `display: contents` or `col-span-full`. A row has two fields, with
+ * `form-fields-3` or `form-fields-4` up to that many where the page has the room. The fields of the General section are three to a row when
+ * the name of a channel is one of them. The queries are on the page, as for the section navigation, and a narrow page has one field per row.
+ */
+.form-fields {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 16px 20px;
+    align-items: start;
+}
+
+/* The date picker has a minimum width of its own, which is more than a column of four. */
+.form-fields tumaet-ui-date-picker {
+    min-width: 0;
+}
+
+@container form-page (min-width: 40rem) {
+    .form-fields {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+
+@container form-page (min-width: 66rem) {
+    .form-fields:where(.form-fields-3, .form-fields-4, :has(.channel-name-field:not([hidden]))) {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+}
+
+@container form-page (min-width: 76rem) {
+    .form-fields-4 {
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+    }
 }
 
 /* Safari on phones zooms into the page when a field with a smaller font gets the focus. That includes the message to the students in the footer. */
@@ -233,6 +277,7 @@ jhi-form-fold + jhi-form-fold {
         :is(
             .tumaet-ui-input,
             .tumaet-ui-input-number-input,
+            .tumaet-ui-input-group-addon,
             .tumaet-ui-date-picker-input,
             .tumaet-ui-select-trigger,
             .tumaet-ui-multi-select-trigger,

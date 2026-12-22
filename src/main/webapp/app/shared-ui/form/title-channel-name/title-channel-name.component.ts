@@ -16,6 +16,7 @@ import { generateUuid } from 'app/foundation/util/crypto.utils';
     selector: 'jhi-title-channel-name',
     templateUrl: './title-channel-name.component.html',
     viewProviders: [{ provide: ControlContainer, useExisting: NgForm }],
+    host: { '[class.contents]': 'fieldsInParentGrid()' },
     imports: [TranslateDirective, FormsModule, CustomNotIncludedInValidatorDirective, FaIconComponent, ArtemisTranslatePipe, TumAetUiInputDirective, TumAetUiTooltipDirective],
 })
 export class TitleChannelNameComponent implements AfterViewInit, OnDestroy, OnInit {
@@ -40,6 +41,8 @@ export class TitleChannelNameComponent implements AfterViewInit, OnDestroy, OnIn
     initChannelName = input<boolean>(true);
     hideChannelName = input<boolean>();
     simpleMode = input(false);
+    /** The fields are items of the grid (`form-fields`) around this component, where content of the component comes between them. */
+    fieldsInParentGrid = input(false);
     readonly showChannelDetails = showAdvancedField(this.simpleMode, () => !!this.title() && !this.channelName());
     isEditFieldDisplayedRecord = input<Record<ProgrammingExerciseInputField, boolean>>();
     alreadyUsedTitles = input<Set<string>>(new Set());

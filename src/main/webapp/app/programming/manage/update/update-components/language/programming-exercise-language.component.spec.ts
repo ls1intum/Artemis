@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { By } from '@angular/platform-browser';
 import { ActivatedRoute } from '@angular/router';
 import { of } from 'rxjs';
 import { ProgrammingExercise, ProgrammingLanguage, ProjectType } from 'app/programming/shared/entities/programming-exercise.model';
@@ -7,6 +8,7 @@ import { ProgrammingExerciseBuildConfig } from 'app/programming/shared/entities/
 import { ProgrammingExerciseCreationConfig } from 'app/programming/manage/update/programming-exercise-creation-config';
 import { ProgrammingExerciseLanguageComponent } from 'app/programming/manage/update/update-components/language/programming-exercise-language.component';
 import { programmingExerciseCreationConfigMock } from 'test/helpers/mocks/programming-exercise-creation-config-mock';
+import { HelpIconComponent } from 'app/shared-ui/components/help-icon/help-icon.component';
 import { provideHttpClient } from '@angular/common/http';
 import { MockTranslateService } from 'test/helpers/mocks/service/mock-translate.service';
 import { TranslateService } from '@ngx-translate/core';
@@ -84,6 +86,50 @@ describe('ProgrammingExerciseLanguageComponent', () => {
         await fixture.whenStable();
         expect(packageNameInput.getAttribute('aria-invalid') === 'true').toBe(invalid);
         expect(!!fixture.nativeElement.querySelector('[jhiTranslate="artemisApp.exercise.form.packageName.maxlength"]')).toBe(invalid);
+    });
+
+    describe('package name', () => {
+        const show = async (language: ProgrammingLanguage, projectType: ProjectType | undefined, packageName: string) => {
+            const exercise = new ProgrammingExercise(undefined, undefined);
+            exercise.programmingLanguage = language;
+            exercise.projectType = projectType;
+            exercise.packageName = packageName;
+            fixture.componentRef.setInput('programmingExercise', exercise);
+            const config = Object.assign({}, programmingExerciseCreationConfigMock, {
+                packageNameRequired: true,
+                packageNamePattern: '^[a-z]+$',
+                projectTypes: [ProjectType.PLAIN_MAVEN],
+                modePickerOptions: [{ value: ProjectType.PLAIN_MAVEN, label: 'Maven' }],
+            });
+            fixture.componentRef.setInput('programmingExerciseCreationConfig', config);
+            await fixture.whenStable();
+        };
+
+        it('follows the programming language and is in front of the project type', async () => {
+            await show(ProgrammingLanguage.JAVA, ProjectType.PLAIN_MAVEN, 'example');
+            const fields = Array.from<HTMLElement>(fixture.nativeElement.querySelectorAll('[id^="field_"]')).map((field) => field.id);
+            expect(fields).toEqual(['field_programmingLanguage', 'field_packageName', 'field_projectType', 'field_with_dependencies']);
+        });
+
+        it.each([
+            [ProgrammingLanguage.JAVA, ProjectType.PLAIN_MAVEN, 'field_packageName', 'JAVA'],
+            [ProgrammingLanguage.JAVA, ProjectType.MAVEN_BLACKBOX, 'field_packageName', 'JAVA_BLACKBOX'],
+            [ProgrammingLanguage.SWIFT, ProjectType.XCODE, 'field_appName', 'SWIFT'],
+        ])('has one short line for an invalid name of %s %s and the rules behind the help icon', async (language, projectType, inputId, rules) => {
+            await show(language, projectType, '1 Invalid');
+            const input: HTMLInputElement = fixture.nativeElement.querySelector(`#${inputId}`);
+            expect(fixture.nativeElement.querySelector('[role="alert"]')).toBeNull();
+
+            input.dispatchEvent(new Event('blur'));
+            await fixture.whenStable();
+            const error: HTMLElement = fixture.nativeElement.querySelector('[role="alert"]');
+            expect(error.classList).toContain('text-state-danger');
+            expect(error.querySelector('[jhiTranslate="artemisApp.exercise.form.packageName.invalid"]')).not.toBeNull();
+            expect(input.getAttribute('aria-describedby')).toContain(error.id);
+            expect(fixture.nativeElement.querySelector('tumaet-ui-message')).toBeNull();
+            const help = fixture.debugElement.query(By.css('[role="alert"] jhi-help-icon')).componentInstance as HelpIconComponent;
+            expect(help.text()).toBe(`artemisApp.exercise.form.packageName.pattern.${rules}`);
+        });
     });
 
     describe('programming language selector', () => {

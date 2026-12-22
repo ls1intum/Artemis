@@ -145,7 +145,8 @@ describe('ProgrammingExerciseUpdateTimelineComponent', () => {
         component.timelineStatus.subscribe((value) => (status = value));
         component.dueDate.set(undefined);
         fixture.detectChanges();
-        expect(status).toEqual({ valid: true, empty: true, invalidItems: [] });
+        // The start date conflicted with the due date, so it is shown and counts.
+        expect(status).toEqual({ valid: true, empty: false, invalidItems: [] });
     });
 
     it('removes the date for running the tests again when the advanced mode shows it without a due date', () => {
@@ -549,6 +550,16 @@ describe('ProgrammingExerciseUpdateTimelineComponent', () => {
         fixture.detectChanges();
 
         expect(component.assessmentDueDate()).toBeUndefined();
+    });
+
+    it('is vertical, as in the dialog, unless the form asks for the grid', () => {
+        createTestComponent();
+        const timeline = fixture.debugElement.query(By.directive(TimelineComponent)).componentInstance as TimelineComponent;
+        expect(timeline.layout()).toBe('vertical');
+
+        fixture.componentRef.setInput('layout', 'grid');
+        fixture.detectChanges();
+        expect(timeline.layout()).toBe('grid');
     });
 
     it('should emit timeline status changes', () => {

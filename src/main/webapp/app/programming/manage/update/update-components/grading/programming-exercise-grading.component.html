@@ -11,7 +11,8 @@
             </div>
         </div>
     }
-    <div class="mb-4 grid grid-cols-1 gap-x-6 gap-y-4 sm:grid-cols-3">
+    @let isPenaltyDisplayed = staticCodeAnalysisEnabled() && isEditFieldDisplayedRecord().maxStaticCodeAnalysisPenalty;
+    <div class="form-fields mb-4" [class.form-fields-3]="isPenaltyDisplayed">
         @if (isEditFieldDisplayedRecord().points) {
             <div class="min-w-0" data-testid="points-field">
                 <label class="inline-block mb-[0.1rem]" jhiTranslate="artemisApp.exercise.points" for="field_points"></label>
@@ -66,7 +67,7 @@
                 }
             </div>
         }
-        @if (staticCodeAnalysisEnabled() && isEditFieldDisplayedRecord().maxStaticCodeAnalysisPenalty) {
+        @if (isPenaltyDisplayed) {
             <div class="min-w-0">
                 <label class="inline-block mb-[0.1rem]" jhiTranslate="artemisApp.programmingExercise.maxStaticCodeAnalysisPenalty.title" for="field_maxPenalty"></label>
                 <fa-icon

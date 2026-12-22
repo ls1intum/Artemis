@@ -72,6 +72,11 @@ describe('ExerciseTimelineComponent', () => {
         expect(component.timelineItems()[3].errorStringKey?.()).toBeUndefined();
     });
 
+    it('shows the dates of the form side by side', () => {
+        fixture.detectChanges();
+        expect((fixture.debugElement.query(By.directive(TimelineStubComponent)).componentInstance as TimelineStubComponent).layout()).toBe('grid');
+    });
+
     it('should forward timeline status changes', () => {
         fixture.detectChanges();
         const timelineStatus = { valid: false, empty: true, invalidItems: [] };

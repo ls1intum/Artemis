@@ -1,6 +1,6 @@
 <div class="mb-4 flex flex-col gap-4">
     @if (timelineItems().length > 0) {
-        <jhi-timeline [timelineItems]="timelineItems()" (timelineStatusChange)="timelineStatus.emit($event)" />
+        <jhi-timeline [layout]="layout()" [timelineItems]="timelineItems()" (timelineStatusChange)="timelineStatus.emit($event)" />
     }
     <div class="flex flex-col gap-2 empty:hidden">
         @if (isEnablingToRunTestsAfterDueDateToggleVisible()) {

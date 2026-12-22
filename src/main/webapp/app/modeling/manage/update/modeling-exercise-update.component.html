@@ -41,7 +41,7 @@
                     [isExamMode]="isExamMode()"
                     [isImport]="isImport()"
                 />
-                <div generalSettingsEnd class="mt-4 max-w-md">
+                <div generalSettingsEnd class="min-w-0">
                     <label jhiTranslate="artemisApp.modelingExercise.diagramType" for="field_diagramType"></label>
                     <tumaet-ui-select
                         [disabled]="isImport()"
@@ -150,7 +150,7 @@
                         />
                     </div>
                 </div>
-                <div class="mb-4 grid gap-x-6 gap-y-4 sm:grid-cols-2">
+                <div class="form-fields mb-4">
                     <div class="min-w-0">
                         <label jhiTranslate="artemisApp.exercise.points" for="field_points"></label>
                         <span class="text-state-danger" aria-hidden="true">*</span>

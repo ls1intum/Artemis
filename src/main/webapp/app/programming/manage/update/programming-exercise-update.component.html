@@ -159,6 +159,7 @@
 <!-- The dates and what depends on them. Exams have no section for it. -->
 <ng-template #schedule>
     <jhi-programming-exercise-timeline
+        layout="grid"
         [isExamMode]="isExamMode()"
         [exampleSolutionPublicationDateSet]="!!programmingExercise.exampleSolutionPublicationDate || !!programmingExercise.exerciseGroup?.exam?.exampleSolutionPublicationDate"
         [isInputDisplayedAccordingToCurrentOfSimpleOrAdvancedModeRecord]="isEditFieldDisplayedRecord()"

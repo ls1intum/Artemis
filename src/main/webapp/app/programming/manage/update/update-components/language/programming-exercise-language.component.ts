@@ -2,7 +2,6 @@ import { Component, computed, inject, input, model } from '@angular/core';
 import { TranslateService } from '@ngx-translate/core';
 import { TumAetUiCheckboxComponent } from '@tumaet/ui-angular/checkbox';
 import { TumAetUiInputDirective } from '@tumaet/ui-angular/input';
-import { TumAetUiMessageComponent } from '@tumaet/ui-angular/message';
 import { TumAetUiSelectComponent } from '@tumaet/ui-angular/select';
 import { getCurrentLocaleSignal } from 'app/foundation/util/global.utils';
 import { ProgrammingExercise, ProgrammingLanguage, ProjectType } from 'app/programming/shared/entities/programming-exercise.model';
@@ -16,8 +15,7 @@ import { APP_NAME_PATTERN_FOR_SWIFT, MAX_PACKAGE_NAME_LENGTH } from 'app/foundat
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
 import { HelpIconComponent } from 'app/shared-ui/components/help-icon/help-icon.component';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
-import { KeyValuePipe } from '@angular/common';
-import { RemoveKeysPipe } from 'app/foundation/pipes/remove-keys.pipe';
+import { NgTemplateOutlet } from '@angular/common';
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
 import { FormSectionComponent } from 'app/shared-ui/form/form-section/form-section.component';
 
@@ -31,12 +29,10 @@ import { FormSectionComponent } from 'app/shared-ui/form/form-section/form-secti
         FormsModule,
         HelpIconComponent,
         FaIconComponent,
-        KeyValuePipe,
-        RemoveKeysPipe,
+        NgTemplateOutlet,
         ArtemisTranslatePipe,
         TumAetUiCheckboxComponent,
         TumAetUiInputDirective,
-        TumAetUiMessageComponent,
         TumAetUiSelectButtonComponent,
         TumAetUiSelectComponent,
     ],
@@ -91,6 +87,18 @@ export class ProgrammingExerciseLanguageComponent {
 
     protected readonly APP_NAME_PATTERN_FOR_SWIFT = APP_NAME_PATTERN_FOR_SWIFT;
     protected readonly MAX_PACKAGE_NAME_LENGTH = MAX_PACKAGE_NAME_LENGTH;
+    protected readonly packageNameErrorId = 'package-name-error';
+
+    /** A missing name only marks the field. The footer names it. */
+    protected isPackageNameErrorShown(packageName: NgModel): boolean {
+        return !!packageName.invalid && !!(packageName.dirty || packageName.touched) && !packageName.errors?.['required'];
+    }
+
+    /** What the language allows as a package name, which is too long for the line below the field. */
+    protected packageNameRulesKey(): string {
+        const { programmingLanguage, projectType } = this.programmingExercise();
+        return `artemisApp.exercise.form.packageName.pattern.${programmingLanguage}${projectType === ProjectType.MAVEN_BLACKBOX ? '_BLACKBOX' : ''}`;
+    }
 
     /** The change can be refused, so the control is set to the language that is in effect afterwards. */
     protected onLanguageChosen(language: unknown, model: NgModel) {

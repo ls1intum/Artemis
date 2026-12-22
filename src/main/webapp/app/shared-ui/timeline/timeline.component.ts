@@ -64,11 +64,18 @@ export class TimelineComponent {
     private readonly touchedKeys = signal<ReadonlySet<string>>(new Set());
 
     timelineItems = input.required<TimelineItem[]>();
+    /** A vertical line of dates, or the dates side by side as the other fields of a form, which needs the container `form-page`. */
+    layout = input<'vertical' | 'grid'>('vertical');
     internalTimelineItems = computed<InternalTimelineItem[]>(() => this.computeInternalTimelineItems());
     private readonly hasCollapsedDates = computed(() => this.timelineItems().some((item) => item.collapsed));
     protected readonly showAllDates = showAdvancedField(this.hasCollapsedDates, () =>
         this.internalTimelineItems().some((item) => item.conflictsWithCollapsedDate || (item.collapsed && this.determineInvalidReasonKey(item) !== undefined)),
     );
+    /** The classes of the grid of fields: as many columns as there are dates, but never more than four, and two while some of the dates are collapsed. */
+    protected readonly gridClass = computed(() => {
+        const columns = this.showAllDates() ? Math.min(this.timelineItems().length, 4) : 2;
+        return columns > 2 ? `form-fields form-fields-${columns}` : 'form-fields';
+    });
     private readonly invalidItems = computed(() => this.getInvalidTimelineItems());
     timelineStatus = computed<TimelineStatus>(() => this.computeExerciseTimelineStatus());
     timelineStatusChange = output<TimelineStatus>();
