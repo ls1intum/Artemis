@@ -6,7 +6,7 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { MockComponent, MockDirective, MockPipe, MockProvider } from 'ng-mocks';
 import { TranslateService } from '@ngx-translate/core';
-import { UMLDiagramType } from '@tumaet/apollon';
+import { UMLDiagramType } from '@tumaet/apollon/model';
 import { ExerciseHeaderActionsComponent } from 'app/exercise/exercise-headers/exercise-header-actions/exercise-header-actions.component';
 import { RequestFeedbackButtonComponent } from 'app/course/overview/exercise-details/request-feedback-button/request-feedback-button.component';
 import { StartPracticeModeButtonComponent } from 'app/course/overview/exercise-details/start-practice-mode-button/start-practice-mode-button.component';
@@ -618,7 +618,7 @@ describe('ExerciseHeaderActionsComponent', () => {
             return exercise;
         };
 
-        it('should provide a participation token for a team participation', () => {
+        it('should provide a student git token for a team participation', () => {
             const exercise = programmingExercise([
                 {
                     id: 10,
@@ -632,7 +632,7 @@ describe('ExerciseHeaderActionsComponent', () => {
             createComponent(exercise);
 
             const codeButton = fixture.debugElement.query(By.directive(CodeButtonComponent)).componentInstance as CodeButtonComponent;
-            expect(codeButton.vcsAccessTokenSourceInfo()).toEqual({ returnedTokenType: 'participation-token', participationId: 10 });
+            expect(codeButton.gitTokenSourceInfo()).toEqual({ tokenType: 'student', participationId: 10 });
         });
 
         it('should replace a known participation and emit it', () => {

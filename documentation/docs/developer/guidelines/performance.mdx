@@ -2,7 +2,7 @@
 id: performance
 title: Performance
 sidebar_label: Performance
-last_reviewed: 2026-11-03
+last_reviewed: 2026-12-20
 ---
 
 import Callout from "../../../src/components/Callout/Callout";
@@ -142,7 +142,17 @@ closes one of its own. What reads in the code like a single statement is two rou
 and the commit or rollback. Twenty repository calls in a REST method are forty round trips before a
 single row reaches the client.
 
-Three consequences follow, and they matter more than micro-optimising any one query.
+### Find Repeated Queries in Server Tests
+
+When Hibernate sees the same SELECT text at least five times in one synchronous MockMvc request
+through `RequestUtilService`, look for **Repeated SELECTs in one request** at the end of the server
+test run or CI shard. The summary shows the ten highest counts, with one entry per route and table.
+Each entry includes a sample call site and the calling test when available. Rerun the test with
+`./gradlew test -x webapp --tests 'ClassName.methodName'`.
+
+The table name comes from the first `FROM` clause. The report does not inspect bound values.
+Compare small and large inputs to see whether the count grows with the number of items.
+Once you fix a repeated read, guard the endpoint with a query count test.
 
 ### Guard Hot Endpoints With a Query Count Test
 
@@ -305,7 +315,7 @@ Be cautious: fetching too many relationships at once can lead to large result se
 While reducing the number of queries by using `LEFT JOIN FETCH` is often beneficial, overusing this strategy can lead to performance issues — especially when fetching multiple `OneToMany` relationships.
 As a rule of thumb, avoid fetching more than **three** collections in a single query.
 
-A script (`supporting_scripts/find_slow_queries.py`) automatically checks for excessive use of `JOIN FETCH` or `@EntityGraph` and runs as part of the GitHub Action **Query Quality Check**.
+A script (`supporting_scripts/find_slow_queries.py`) automatically checks for excessive use of `JOIN FETCH` or `@EntityGraph` and runs as the **Query Quality Check** step of the **Quality / Server Code Quality** CI job.
 
 Example:
 

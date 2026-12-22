@@ -41,9 +41,8 @@ public enum RateLimitType {
      * Kept in its own bucket rather than sharing {@link #AUTHENTICATION}. A lecture hall can sit behind one NAT address, and
      * the students there push close to a deadline. With one shared bucket those pushes used up the allowance that the
      * logins of everyone on the same address depend on, so a student who had just pushed could not log in. The limit is
-     * not raised, because git over HTTP can verify a password like a login does, and a separate bucket should not make
-     * guessing passwords through git easier than it was; an installation that serves large rooms raises it
-     * deliberately.
+     * not raised, because a separate bucket should not make guessing the credentials of git easier than it was; an installation
+     * that serves large rooms raises it deliberately.
      * <p>
      * Default: 30 requests per minute per client, overridable with
      * {@code artemis.rate-limiting.git-authentication-requests-per-minute}.
@@ -229,7 +228,7 @@ public enum RateLimitType {
     QUIZ_BATCH_JOIN(10),
 
     /**
-     * Rate limit for the manual build of a programming exercise participation, which each time starts a build job.
+     * Rate limit for the manual build of a programming exercise participation and for commits of the online code editor, which each time start a build job.
      * It is counted per signed-in user, so users on one network address do not share it.
      * <p>
      * Default: 10 requests per minute per user, overridable with

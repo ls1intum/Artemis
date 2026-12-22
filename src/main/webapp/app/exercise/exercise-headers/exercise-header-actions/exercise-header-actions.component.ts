@@ -35,7 +35,7 @@ import { ParticipationMode } from 'app/exercise/exercise-headers/participation-m
 import { PlagiarismVerdict } from 'app/plagiarism/shared/entities/PlagiarismVerdict';
 import { NgTemplateOutlet } from '@angular/common';
 import { ExerciseActionButtonComponent } from 'app/shared-ui/components/buttons/exercise-action-button/exercise-action-button.component';
-import { CodeButtonComponent, type VcsAccessTokenSourceInfo } from 'app/shared-ui/components/buttons/code-button/code-button.component';
+import { CodeButtonComponent, type GitTokenSourceInfo } from 'app/shared-ui/components/buttons/code-button/code-button.component';
 import {
     DEFAULT_ATHENA_FEEDBACK_REQUEST_LIMIT,
     RequestFeedbackButtonComponent,
@@ -149,7 +149,7 @@ export class ExerciseHeaderActionsComponent extends StudentExerciseActionsDirect
     });
     readonly programmingParticipationForCodeButton = computed(() => this.getProgrammingParticipationForCodeButton());
     readonly repositoryUriForCodeButton = computed(() => this.getRepositoryUriForCodeButton());
-    readonly vcsAccessTokenDataForCodeButton = computed(() => this.getVcsAccessTokenDataForCodeButton());
+    readonly gitTokenDataForCodeButton = computed(() => this.getGitTokenDataForCodeButton());
 
     private readonly feedbackDeadlineClock = signal(Date.now());
     private readonly pendingAthenaFeedbackDeadline = computed(() => {
@@ -244,9 +244,9 @@ export class ExerciseHeaderActionsComponent extends StudentExerciseActionsDirect
         return this.participationService.getSpecificStudentParticipation(participations, this.participationMode() === 'practice') ?? participations[0];
     }
 
-    private getVcsAccessTokenDataForCodeButton(): VcsAccessTokenSourceInfo {
+    private getGitTokenDataForCodeButton(): GitTokenSourceInfo {
         const participationId = this.programmingParticipationForCodeButton()!.id!;
-        return { returnedTokenType: 'participation-token', participationId };
+        return { tokenType: 'student', participationId };
     }
 
     /**

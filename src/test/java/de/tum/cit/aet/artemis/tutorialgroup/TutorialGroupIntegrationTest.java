@@ -135,6 +135,12 @@ class TutorialGroupIntegrationTest extends AbstractTutorialGroupIntegrationTest 
         assertThat(tutorialGroupTitle).isEqualTo(firstCourseTutorialGroup1.getTitle());
     }
 
+    @Test
+    @WithMockUser(username = SECOND_COURSE_INSTRUCTOR1_LOGIN, roles = "USER")
+    void getTitle_asUserWithoutRoleInTheCourse_shouldReturnForbidden() throws Exception {
+        request.get("/api/tutorialgroup/tutorial-groups/" + firstCourseTutorialGroup1.getId() + "/title", HttpStatus.FORBIDDEN, String.class);
+    }
+
     @ParameterizedTest
     @ValueSource(strings = { "registered-students", "unregistered-students?loginOrName=student&pageIndex=0&pageSize=10" })
     void getStudentLists_afterCourseRoleGrantAndRevocation_shouldUseCurrentRoleWithSameToken(String endpoint) throws Exception {
@@ -641,6 +647,7 @@ class TutorialGroupIntegrationTest extends AbstractTutorialGroupIntegrationTest 
         @Test
         @WithMockUser(username = FIRST_COURSE_EDITOR1_LOGIN, roles = "USER")
         void create_asEditorWithoutScheduleSet_shouldCreateTutorialGroup() throws Exception {
+            tutorialGroupsConfigurationRepository.updateSettings(exampleCourseId, "2022-08-01", "2022-09-01", true, false);
             CreateOrUpdateTutorialGroupRequestDTO createAndUpdateTutorialGroupDTO = new CreateOrUpdateTutorialGroupRequestDTO("TG Mo 10", firstCourseTutor1.getId(), "English",
                     false, "Garching", 10, "Bring you machine.", null);
 
@@ -1237,7 +1244,8 @@ class TutorialGroupIntegrationTest extends AbstractTutorialGroupIntegrationTest 
         var expectedChannelName = "tutorgroup-" + cleanedTitle.substring(0, Math.min(cleanedTitle.length(), 18));
         assertThat(channel).isNotNull();
         assertThat(channel.getName()).isEqualTo(expectedChannelName);
-        assertThat(channel.getIsPublic()).isTrue();
+        var configuration = tutorialGroupsConfigurationRepository.findByCourseId(tutorialGroup.getCourse().getId()).orElseThrow();
+        assertThat(channel.getIsPublic()).isEqualTo(configuration.getUsePublicTutorialGroupChannels());
         assertThat(channel.getIsAnnouncementChannel()).isFalse();
         assertThat(channel.getIsArchived()).isFalse();
         assertThat(channel.getIsCourseWide()).isFalse();

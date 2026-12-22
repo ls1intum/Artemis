@@ -35,7 +35,6 @@ import de.tum.cit.aet.artemis.localvc.service.LocalVCPrePushHook;
 import de.tum.cit.aet.artemis.localvc.service.LocalVCPushProcessingService;
 import de.tum.cit.aet.artemis.localvc.service.LocalVCReceivePackLimits;
 import de.tum.cit.aet.artemis.localvc.service.LocalVCServletService;
-import de.tum.cit.aet.artemis.localvc.service.PasswordAuthenticationNoticeService;
 import de.tum.cit.aet.artemis.localvc.service.QuarantinedReceivePack;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
 
@@ -51,27 +50,22 @@ public class SshGitCommand extends GitPackCommand {
 
     private final LocalVCPushProcessingService pushProcessingService;
 
-    private final PasswordAuthenticationNoticeService passwordAuthenticationNoticeService;
-
     /**
      * Constructs a new {@link SshGitCommand}.
      *
-     * @param rootDirResolver                     Resolver for GIT root directory
-     * @param command                             Git command string to execute
-     * @param executorService                     Optional executor service for command execution
-     * @param localVCServletService               LocalVC service providing the push hooks with their checks
-     * @param accessLogRecorder                   writes the access log of fetch operations
-     * @param pushProcessingService               handles what a push leads to
-     * @param passwordAuthenticationNoticeService tells users who push with a password to switch, which an ssh push never is
+     * @param rootDirResolver       Resolver for GIT root directory
+     * @param command               Git command string to execute
+     * @param executorService       Optional executor service for command execution
+     * @param localVCServletService LocalVC service providing the push hooks with their checks
+     * @param accessLogRecorder     writes the access log of fetch operations
+     * @param pushProcessingService handles what a push leads to
      */
     public SshGitCommand(GitLocationResolver rootDirResolver, String command, CloseableExecutorService executorService, LocalVCServletService localVCServletService,
-            LocalVCAccessLogRecorderService accessLogRecorder, LocalVCPushProcessingService pushProcessingService,
-            PasswordAuthenticationNoticeService passwordAuthenticationNoticeService) {
+            LocalVCAccessLogRecorderService accessLogRecorder, LocalVCPushProcessingService pushProcessingService) {
         super(rootDirResolver, command, executorService);
         this.localVCServletService = localVCServletService;
         this.accessLogRecorder = accessLogRecorder;
         this.pushProcessingService = pushProcessingService;
-        this.passwordAuthenticationNoticeService = passwordAuthenticationNoticeService;
     }
 
     /**
@@ -160,7 +154,7 @@ public class SshGitCommand extends GitPackCommand {
                     fetchHook = new LocalVCFetchPreUploadHook(audit);
                 }
                 else if (RemoteConfig.DEFAULT_RECEIVE_PACK.equals(args[0])) {
-                    pushHook = new LocalVCPostPushHook(localVCServletService, pushProcessingService, passwordAuthenticationNoticeService, getServerSession(), user, audit);
+                    pushHook = new LocalVCPostPushHook(localVCServletService, pushProcessingService, getServerSession(), user, audit);
                 }
             }
             RepositoryCache.FileKey key = RepositoryCache.FileKey.lenient(rootDir.toFile(), FS.DETECTED);

@@ -1,4 +1,4 @@
-import { Component, computed, inject, input, output, signal } from '@angular/core';
+import { Component, computed, effect, inject, input, linkedSignal, output, signal } from '@angular/core';
 import { Dayjs } from 'dayjs/esm';
 import { TumAetUiButtonDirective } from '@tumaet/ui-angular/button';
 import { TumAetUiDatePickerComponent } from '@tumaet/ui-angular/date-picker';
@@ -64,12 +64,33 @@ export class DeimosDateRangeModalComponent {
         return rangeInMilliseconds > maxDays * MILLISECONDS_PER_DAY;
     });
 
-    /** Ids of the messages that explain a rejected range, for the pickers to point at. */
-    protected readonly describedBy = computed(() => (this.isOrderInvalid() ? 'deimos-order-error' : this.isWindowTooLarge() ? 'deimos-window-error' : undefined));
+    // Check freshly entered dates immediately and wake up only when a future end becomes valid.
+    private readonly clock = linkedSignal({ source: this.toDate, computation: () => Date.now() });
 
-    readonly isSubmitDisabled = computed(
-        () => !this.hasRequiredDates() || !this.fromTextValid() || !this.toTextValid() || this.isOrderInvalid() || this.isWindowTooLarge() || this.isSubmitting(),
-    );
+    constructor() {
+        effect((onCleanup) => {
+            const end = this.toDate()?.valueOf();
+            if (!this.visible() || end === undefined || end <= this.clock()) {
+                return;
+            }
+            // Longer delays overflow the signed 32-bit timeout supported by browsers.
+            const timer = setTimeout(() => this.clock.set(Date.now()), Math.min(end - Date.now(), 2_147_483_647));
+            onCleanup(() => clearTimeout(timer));
+        });
+    }
+
+    /** The end bounds both dates once the range is ordered. */
+    protected readonly rangeErrorId = computed(() => {
+        if (this.isOrderInvalid()) {
+            return 'deimos-order-error';
+        }
+        if (this.toDate()?.isAfter(this.clock())) {
+            return 'deimos-future-error';
+        }
+        return this.isWindowTooLarge() ? 'deimos-window-error' : undefined;
+    });
+
+    readonly isSubmitDisabled = computed(() => !this.hasRequiredDates() || !this.fromTextValid() || !this.toTextValid() || !!this.rangeErrorId() || this.isSubmitting());
 
     open(defaultFrom?: Dayjs, defaultTo?: Dayjs): void {
         this.fromDate.set(defaultFrom);

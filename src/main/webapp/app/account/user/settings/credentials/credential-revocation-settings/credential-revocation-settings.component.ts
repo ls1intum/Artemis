@@ -13,7 +13,7 @@ import { onError } from 'app/foundation/util/global.utils';
 import { HttpErrorResponse } from '@angular/common/http';
 
 /**
- * Lets a user revoke their passkeys, SSH keys and repository access tokens without changing their password.
+ * Lets a user revoke their passkeys, SSH keys and git tokens without changing their password.
  * <p>
  * Exists because the revocation offered alongside a password change is unreachable for external users: their password
  * lives in their identity provider, so Artemis refuses the change outright and the whole page stays empty for them.
@@ -38,12 +38,12 @@ export class CredentialRevocationSettingsComponent implements OnDestroy {
 
     readonly revokePasskeys = signal(false);
     readonly revokeSshKeys = signal(false);
-    readonly revokeVcsAccessTokens = signal(false);
+    readonly revokeGitTokens = signal(false);
     readonly isRevoking = signal(false);
     readonly credentialsRevoked = output<CredentialRevocationChoice>();
 
     /** The server rejects a request that selects nothing, so the action stays disabled until something is selected. */
-    readonly hasSelection = computed(() => this.revokePasskeys() || this.revokeSshKeys() || this.revokeVcsAccessTokens());
+    readonly hasSelection = computed(() => this.revokePasskeys() || this.revokeSshKeys() || this.revokeGitTokens());
 
     private readonly dialogErrorSource = new Subject<string>();
 
@@ -61,7 +61,7 @@ export class CredentialRevocationSettingsComponent implements OnDestroy {
         const choice: CredentialRevocationChoice = {
             passkeys: this.revokePasskeys(),
             sshKeys: this.revokeSshKeys(),
-            vcsAccessTokens: this.revokeVcsAccessTokens(),
+            gitTokens: this.revokeGitTokens(),
         };
         this.isRevoking.set(true);
         this.credentialRevocationService.revokeCredentials(choice).subscribe({
@@ -72,7 +72,7 @@ export class CredentialRevocationSettingsComponent implements OnDestroy {
                 this.dialogErrorSource.next('');
                 this.revokePasskeys.set(false);
                 this.revokeSshKeys.set(false);
-                this.revokeVcsAccessTokens.set(false);
+                this.revokeGitTokens.set(false);
                 this.credentialsRevoked.emit(choice);
                 this.alertService.success('artemisApp.userSettings.credentialRevocation.success');
             },

@@ -710,6 +710,7 @@ test('scanner waits for the PR gate and preserves PR identity without branch-ana
         'compileJava',
         'sonar',
         '-Dsonar.qualitygate.wait=true',
+        '-Dsonar.ws.timeout=300',
         '-Dsonar.scm.revision=' + 'a'.repeat(40),
         '-Dsonar.pullrequest.key=12',
         '-Dsonar.pullrequest.branch=feature/space safe',

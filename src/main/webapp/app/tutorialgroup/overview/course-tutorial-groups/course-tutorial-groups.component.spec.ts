@@ -6,7 +6,7 @@ import { MockDirective, MockProvider } from 'ng-mocks';
 import { CourseOverviewService } from 'app/course/overview/services/course-overview.service';
 import { ActivatedRoute, Router } from '@angular/router';
 import { MockRouter } from 'test/helpers/mocks/mock-router';
-import { of } from 'rxjs';
+import { BehaviorSubject, Observable, Subject, of } from 'rxjs';
 import { convertToParamMap } from '@angular/router';
 import { AlertService } from 'app/foundation/service/alert.service';
 import { CourseStorageService } from 'app/course/manage/services/course-storage.service';
@@ -255,6 +255,48 @@ describe('CourseTutorialGroupsComponent', () => {
 
         expect(tutorialGroupFetchSpy).toHaveBeenCalledOnce();
         expect(tutorialLectureFetchSpy).toHaveBeenCalledOnce();
+    });
+
+    it('should not keep the lectures of the previous course while those of the next course load', async () => {
+        const courseIdParameters = new BehaviorSubject(convertToParamMap({ courseId: '42' }));
+        const originalParameterMap = mockActivatedRoute.parent.paramMap;
+        mockActivatedRoute.parent.paramMap = courseIdParameters.asObservable();
+        try {
+            vi.spyOn(courseStorageService, 'getCourse').mockReturnValue(undefined);
+            vi.spyOn(courseOverviewService, 'mapTutorialGroupsToSidebarCardElements').mockReturnValue([]);
+            vi.spyOn(courseOverviewService, 'mapLecturesToSidebarCardElements').mockReturnValue([]);
+            vi.spyOn(courseOverviewService, 'mapLectureToSidebarCardElement').mockImplementation(getSidebarCardElementForTutorialLecture);
+            const lecturesOfNextCourse = new Subject<Lecture[]>();
+            vi.spyOn(lectureService, 'findAllTutorialLecturesByCourseId').mockImplementation((courseId: number): Observable<Lecture[]> =>
+                courseId === 42 ? of([tutorialLecture2]) : lecturesOfNextCourse.asObservable(),
+            );
+            fixture = TestBed.createComponent(CourseTutorialGroupsComponent);
+            component = fixture.componentInstance;
+            fixture.detectChanges();
+            await fixture.whenStable();
+            expect(component.tutorialLectures()).toEqual([tutorialLecture2]);
+            expect(lectureService.currentTutorialLecture).toEqual({ courseId: 42, lectureId: tutorialLecture2.id });
+
+            const groupsOfNextCourse = new Subject<TutorialGroupSummary[]>();
+            tutorialGroupApiServiceMock.getTutorialGroupsForCourse.mockReturnValue(groupsOfNextCourse);
+            courseIdParameters.next(convertToParamMap({ courseId: '43' }));
+            fixture.detectChanges();
+            await fixture.whenStable();
+
+            expect(lectureService.currentTutorialLecture).toBeUndefined();
+            expect(component.sidebarData()).toBeUndefined();
+
+            groupsOfNextCourse.next([]);
+            await fixture.whenStable();
+            expect(component.tutorialLectures()).toBeUndefined();
+            const nextLecture = createTutorialLecture(3, now.subtract(1, 'day'), now.add(1, 'day'));
+            lecturesOfNextCourse.next([nextLecture]);
+            await fixture.whenStable();
+            expect(component.tutorialLectures()).toEqual([nextLecture]);
+            expect(lectureService.currentTutorialLecture).toEqual({ courseId: 43, lectureId: nextLecture.id });
+        } finally {
+            mockActivatedRoute.parent.paramMap = originalParameterMap;
+        }
     });
 
     it('should enrich the cached course with the fetched groups and lectures', async () => {

@@ -2,6 +2,7 @@ package de.tum.cit.aet.artemis.account.authentication;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.time.Instant;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicReference;
@@ -17,7 +18,14 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.core.env.StandardEnvironment;
 import org.springframework.core.env.SystemEnvironmentPropertySource;
+import org.springframework.security.oauth2.client.oidc.userinfo.OidcUserRequest;
+import org.springframework.security.oauth2.client.oidc.userinfo.OidcUserService;
+import org.springframework.security.oauth2.client.registration.ClientRegistration;
 import org.springframework.security.oauth2.client.registration.ClientRegistrationRepository;
+import org.springframework.security.oauth2.core.OAuth2AccessToken;
+import org.springframework.security.oauth2.core.oidc.IdTokenClaimNames;
+import org.springframework.security.oauth2.core.oidc.OidcIdToken;
+import org.springframework.security.oauth2.core.oidc.user.OidcUser;
 import org.springframework.security.web.SecurityFilterChain;
 
 import de.tum.cit.aet.artemis.account.config.OIDCConfiguration;
@@ -123,6 +131,29 @@ class OIDCConfigurationTest {
         assertThat(requestedScopes(enabledOidcContext()
                 .withInitializer(context -> addSystemEnvironment(context, Map.of("SPRING_SECURITY_OAUTH2_CLIENT_REGISTRATION_OIDC_SCOPE", "openid,profile,email,imMatrikelNr")))))
                 .containsExactly("openid", "profile", "email", "imMatrikelNr");
+    }
+
+    /**
+     * Spring asserts that the principal has the name attribute of the registration. A login claim that the identity provider did not release would then fail with an
+     * exception that no authentication handler catches, so the registration names the subject, which every ID token has.
+     */
+    @Test
+    void testALoginWithoutTheLoginClaimReachesTheCheckOfArtemis() {
+        AtomicReference<ClientRegistration> registration = new AtomicReference<>();
+        enabledOidcContext().run(context -> registration.set(context.getBean(ClientRegistrationRepository.class).findByRegistrationId("oidc")));
+        assertThat(registration.get().getProviderDetails().getUserInfoEndpoint().getUserNameAttributeName()).isEqualTo(IdTokenClaimNames.SUB);
+
+        Instant issuedAt = Instant.parse("2026-12-01T00:00:00Z");
+        var idToken = new OidcIdToken("id-token", issuedAt, issuedAt.plusSeconds(3600), Map.of(IdTokenClaimNames.SUB, "1234567890", "email", "student@artemis.local"));
+        var accessToken = new OAuth2AccessToken(OAuth2AccessToken.TokenType.BEARER, "access-token", issuedAt, issuedAt.plusSeconds(3600));
+        // without a UserInfo endpoint, Spring builds the user from the ID token alone, which is all this test needs
+        var withoutUserInfo = ClientRegistration.withClientRegistration(registration.get()).userInfoUri(null).build();
+
+        // Spring builds the user without the login claim, so that OIDCService can reject the login with an error that the failure handler answers
+        OidcUser user = new OidcUserService().loadUser(new OidcUserRequest(withoutUserInfo, accessToken, idToken));
+
+        assertThat(user.getName()).isEqualTo("1234567890");
+        assertThat(user.<String>getAttribute("preferred_username")).isNull();
     }
 
     private ApplicationContextRunner enabledOidcContext() {

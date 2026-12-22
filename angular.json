@@ -103,7 +103,7 @@
                             "src/main/webapp/tailwind.css",
                             "@tumaet/ui-angular/styles.css",
                             "src/main/webapp/vendor-styles/monaco-editor.css",
-                            "src/main/webapp/vendor-styles/apollon.css"
+                            "@tumaet/apollon/editor.css"
                         ],
                         "scripts": []
                     },
@@ -170,9 +170,6 @@
                                     "maximumError": "1.6mb"
                                 }
                             ]
-                        },
-                        "tum-aet-ui-source": {
-                            "tsConfig": "config/client/tsconfig.serve.json"
                         }
                     },
                     "defaultConfiguration": "production"
@@ -180,10 +177,7 @@
                 "serve": {
                     "builder": "@angular/build:dev-server",
                     "options": {
-                        "buildTarget": "artemis:build:development,tum-aet-ui-source",
-                        "prebundle": {
-                            "exclude": ["@tumaet/ui-angular"]
-                        },
+                        "buildTarget": "artemis:build:development",
                         "proxyConfig": "config/client/proxy.conf.mjs",
                         "port": 9000
                     },
@@ -192,67 +186,10 @@
                             "buildTarget": "artemis:build:production"
                         },
                         "development": {
-                            "buildTarget": "artemis:build:development,tum-aet-ui-source"
+                            "buildTarget": "artemis:build:development"
                         }
                     },
                     "defaultConfiguration": "development"
-                },
-                "lint": {
-                    "builder": "@angular-eslint/builder:lint",
-                    "options": {
-                        "lintFilePatterns": ["src/main/webapp/**/*.ts", "src/main/webapp/**/*.html"]
-                    }
-                }
-            }
-        },
-        "tum-aet-ui": {
-            "projectType": "library",
-            "root": "packages/tum-aet-ui",
-            "sourceRoot": "packages/tum-aet-ui/src",
-            "prefix": "tumaet-ui",
-            "architect": {
-                "build": {
-                    "builder": "@angular/build:library",
-                    "options": {
-                        "tsConfig": "packages/tum-aet-ui/tsconfig.lib.prod.json",
-                        "outputPath": "packages/tum-aet-ui/dist",
-                        "assets": ["packages/tum-aet-ui/styles.css"],
-                        "allowedNonPeerDependencies": ["@fortawesome/free-solid-svg-icons", "dayjs", "lodash-es"]
-                    },
-                    "configurations": {
-                        "production": {},
-                        "development": {
-                            "tsConfig": "packages/tum-aet-ui/tsconfig.lib.json",
-                            "deleteOutputPath": false
-                        },
-                        "pack": {
-                            "outputPath": "packages/tum-aet-ui/dist-pack"
-                        }
-                    },
-                    "defaultConfiguration": "production"
-                },
-                "lint": {
-                    "builder": "@angular-eslint/builder:lint",
-                    "options": {
-                        "lintFilePatterns": ["packages/tum-aet-ui/**/*.ts", "packages/tum-aet-ui/**/*.html"]
-                    }
-                },
-                "test": {
-                    "builder": "@angular/build:unit-test",
-                    "options": {
-                        "tsConfig": "packages/tum-aet-ui/tsconfig.spec.json",
-                        "providersFile": "packages/tum-aet-ui/test-providers.ts",
-                        "setupFiles": ["packages/tum-aet-ui/test-setup.ts"],
-                        "coverageInclude": ["packages/tum-aet-ui/src/lib/**/*.ts"],
-                        "coverageExclude": ["packages/tum-aet-ui/src/**/*.spec.ts", "packages/tum-aet-ui/src/**/*.stories.ts"],
-                        "coverageReporters": ["text", "json-summary"],
-                        "coverageThresholds": {
-                            "lines": 90,
-                            "statements": 90,
-                            "functions": 90,
-                            "branches": 75
-                        }
-                    }
                 }
             }
         }

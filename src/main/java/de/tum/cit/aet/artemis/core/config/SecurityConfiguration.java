@@ -27,11 +27,11 @@ import org.springframework.context.annotation.Lazy;
 import org.springframework.context.annotation.Primary;
 import org.springframework.context.annotation.Profile;
 import org.springframework.context.event.EventListener;
+import org.springframework.core.io.ClassPathResource;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.access.hierarchicalroles.RoleHierarchy;
 import org.springframework.security.access.hierarchicalroles.RoleHierarchyImpl;
 import org.springframework.security.authentication.AuthenticationManager;
-import org.springframework.security.authentication.AuthenticationProvider;
 import org.springframework.security.authorization.AuthorizationDecision;
 import org.springframework.security.config.annotation.authentication.builders.AuthenticationManagerBuilder;
 import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
@@ -51,10 +51,10 @@ import org.springframework.security.web.header.writers.ReferrerPolicyHeaderWrite
 import org.springframework.web.filter.CorsFilter;
 import org.springframework.web.servlet.HandlerExceptionResolver;
 
+import de.tum.cit.aet.artemis.account.security.AgentTokenFilter;
 import de.tum.cit.aet.artemis.account.security.ArtemisInternalAuthenticationProvider;
-import de.tum.cit.aet.artemis.account.security.PersonalAccessTokenFilter;
 import de.tum.cit.aet.artemis.account.security.passkey.ArtemisPasskeyWebAuthnConfigurer;
-import de.tum.cit.aet.artemis.account.service.PersonalAccessTokenService;
+import de.tum.cit.aet.artemis.account.service.AgentTokenService;
 import de.tum.cit.aet.artemis.account.service.user.PasswordService;
 import de.tum.cit.aet.artemis.core.security.Role;
 import de.tum.cit.aet.artemis.core.security.UploadedFileHeaderWriter;
@@ -113,7 +113,7 @@ public class SecurityConfiguration {
      * {@code ceiling / (V / 2)} times, about eight over thirty days with the shipped seven-day validity.
      * <p>
      * A ceiling is also the only thing that bounds an externally managed session, because a password reset or a
-     * deactivation performed in LDAP, SAML or OIDC leaves no trace in the local account fields the other renewal checks
+     * deactivation performed in SAML or OIDC leaves no trace in the local account fields the other renewal checks
      * read.
      */
     private final long maxSessionLifetimeInSeconds;
@@ -148,6 +148,9 @@ public class SecurityConfiguration {
 
     @Nullable
     private final AtomicReference<CachedContentSecurityPolicy> cachedContentSecurityPolicy = new AtomicReference<>();
+
+    /** The inline scripts that the client build leaves in the packaged index.html, as hash sources. Empty while the client is served by its development server. */
+    private final List<String> inlineScriptSources = IndexHtmlInlineScripts.hashSourcesOf(new ClassPathResource("static/index.html"));
 
     /** One origin of {@code artemis.security.frame-ancestors}, optionally with a leading wildcard host label and a port. */
     private static final Pattern FRAME_ANCESTOR_ORIGIN = Pattern.compile("https?://(\\*\\.)?[A-Za-z0-9.-]+(:[0-9]{1,5})?");
@@ -203,37 +206,22 @@ public class SecurityConfiguration {
     }
 
     /**
-     * Configures the {@link AuthenticationManager} with the appropriate authentication providers.
+     * Configures the {@link AuthenticationManager} with the one provider that checks a password: the internal provider, which authenticates only internal users stored in the
+     * Artemis database. Externally managed users, whose credentials belong to an identity provider, sign in through OpenID Connect, SAML2 or a passkey, and the provider returns
+     * null for their login.
      * <p>
-     * Spring Security attempts to authenticate with providers in the order they're added:
-     * <ol>
-     * <li>If an external provider (e.g., LDAP) is configured, it is tried first. The external provider will skip
-     * internal users (returns null) and only authenticate external users or users not yet in the database.</li>
-     * <li>The internal provider serves as a fallback, authenticating only internal users stored in the Artemis database.</li>
-     * </ol>
-     * <p>
-     * This explicit configuration is required to:
-     * <ul>
-     * <li>Ensure the correct provider order (external first, internal second)</li>
-     * <li>Prevent Spring Boot's auto-configuration from creating a parent AuthenticationManager that would register
-     * providers twice (as both parent and child), which could cause authentication issues</li>
-     * </ul>
+     * This explicit configuration is required to prevent Spring Boot's auto-configuration from creating a parent AuthenticationManager that would register
+     * the provider twice (as both parent and child), which could cause authentication issues.
      *
      * @param http                                  The {@link HttpSecurity} to configure.
      * @param artemisInternalAuthenticationProvider The {@link ArtemisInternalAuthenticationProvider} for internal authentication using the Artemis database.
-     * @param externalUserAuthenticationProvider    An optional {@link AuthenticationProvider} for external authentication (e.g., LDAP).
      * @return The {@link AuthenticationManager} to use for authenticating users.
      */
     @Bean
     @Primary
-    public AuthenticationManager authenticationManager(HttpSecurity http, ArtemisInternalAuthenticationProvider artemisInternalAuthenticationProvider,
-            @Qualifier("ldapAuthenticationProvider") Optional<AuthenticationProvider> externalUserAuthenticationProvider) {
+    public AuthenticationManager authenticationManager(HttpSecurity http, ArtemisInternalAuthenticationProvider artemisInternalAuthenticationProvider) {
         var builder = http.getSharedObject(AuthenticationManagerBuilder.class);
 
-        // External provider (e.g., LDAP) is added first - it will be tried first and skip internal users by returning null
-        externalUserAuthenticationProvider.ifPresent(builder::authenticationProvider);
-
-        // Internal provider is added second - it serves as a fallback for internal users
         builder.authenticationProvider(artemisInternalAuthenticationProvider);
 
         // Explicitly set parent to null to prevent Spring Boot's auto-configured AuthenticationManager from being used as parent.
@@ -303,14 +291,21 @@ public class SecurityConfiguration {
      * </p>
      *
      * <p>
+     * Scripts may come from the application itself and from the YouTube IFrame API. Only the inline scripts of the packaged client are allowed by hash.
+     * Event handler attributes are blocked. The VS Code callback page sets a separate policy with a per-response nonce.
+     * There is no {@code 'unsafe-eval'} either, because the production client never calls {@code eval} or {@code new Function}; {@code 'wasm-unsafe-eval'} only
+     * allows compiling WebAssembly, which the PDF viewer needs. {@code object-src 'none'} forbids plugin content, which the client does not use.
+     * </p>
+     *
+     * <p>
      * NOTE: Additional origins required by the YouTube IFrame API (e.g. {@code s.ytimg.com}) should be verified during manual testing (Task 18) and added here if
      * the browser blocks them.
      * </p>
      */
-    static final String CSP_POLICY_DIRECTIVES = "script-src 'self' 'unsafe-inline' 'unsafe-eval' https://www.youtube.com; worker-src 'self' blob:; base-uri 'self'";
+    static final String CSP_POLICY_DIRECTIVES = "object-src 'none'; script-src 'self' 'wasm-unsafe-eval' https://www.youtube.com; worker-src 'self' blob:; base-uri 'self'";
 
     /**
-     * Builds the Content Security Policy of the application: {@link #CSP_POLICY_DIRECTIVES} and the framing restriction.
+     * Builds the Content Security Policy of the application: {@link #CSP_POLICY_DIRECTIVES} with the hashes of the inline scripts of the client, and the framing restriction.
      * <p>
      * The LTI module lets learning management systems embed the client, so the {@code X-Frame-Options} header is dropped by the LTI configuration when that module is enabled.
      * The origins of the configured LTI platforms may embed the client, and together with the origins of {@code artemis.security.frame-ancestors} they form the
@@ -334,18 +329,21 @@ public class SecurityConfiguration {
             }
         }
         origins.addAll(configuredFrameAncestors());
+        String directives = inlineScriptSources.isEmpty() ? CSP_POLICY_DIRECTIVES
+                : CSP_POLICY_DIRECTIVES.replace("script-src 'self'", "script-src 'self' " + String.join(" ", inlineScriptSources));
         if (!origins.isEmpty()) {
-            return CSP_POLICY_DIRECTIVES + "; frame-ancestors 'self' " + String.join(" ", origins);
+            return directives + "; frame-ancestors 'self' " + String.join(" ", origins);
         }
-        return ltiEnabled ? CSP_POLICY_DIRECTIVES : CSP_POLICY_DIRECTIVES + "; frame-ancestors 'none'";
+        return ltiEnabled ? directives : directives + "; frame-ancestors 'none'";
     }
 
     /**
      * Writes the Content Security Policy of the response. The LTI platforms that may embed the client can change while the server is running, so the policy follows the
      * origins that the LTI configuration caches for a short time. The policy is built again only when those origins or the LTI module state change, so that a response
      * neither queries the database nor builds a string, and an origin that cannot be used is reported once per change instead of once per response.
+     * The OIDC callback runs in a separate filter chain. In this chain only the subsequent uploaded-file writer may override the policy.
      */
-    private void writeContentSecurityPolicy(HttpServletRequest request, HttpServletResponse response) {
+    void writeContentSecurityPolicy(HttpServletRequest request, HttpServletResponse response) {
         response.setHeader("Content-Security-Policy", currentContentSecurityPolicy());
     }
 
@@ -409,19 +407,19 @@ public class SecurityConfiguration {
      * </ul>
      * </p>
      *
-     * @param http                       The {@link HttpSecurity} object to configure security settings for HTTP requests.
-     * @param entryPoint                 The {@link AuthenticationEntryPoint} to handle unauthenticated requests.
-     * @param deniedHandler              The {@link AccessDeniedHandler} to handle access denied responses.
-     * @param personalAccessTokenService Resolved when a request arrives for the same reason as the elevated access service: the service exists only
-     *                                       when {@code artemis.agent-access.enabled} is true, and no request without a personal access token needs it.
-     *                                       A parameter of this method rather than of the constructor keeps the constructor within the dependency limit.
-     * @param monitoringAccessPolicy     Decides which peer addresses may read {@code /management/prometheus}, from addresses and CIDR blocks.
+     * @param http                   The {@link HttpSecurity} object to configure security settings for HTTP requests.
+     * @param entryPoint             The {@link AuthenticationEntryPoint} to handle unauthenticated requests.
+     * @param deniedHandler          The {@link AccessDeniedHandler} to handle access denied responses.
+     * @param agentTokenService      Resolved when a request arrives for the same reason as the elevated access service: the service exists only
+     *                                   when {@code artemis.agent-access.enabled} is true, and no request without an agent token needs it.
+     *                                   A parameter of this method rather than of the constructor keeps the constructor within the dependency limit.
+     * @param monitoringAccessPolicy Decides which peer addresses may read {@code /management/prometheus}, from addresses and CIDR blocks.
      * @return The configured {@link SecurityFilterChain}.
      * @throws Exception If an error occurs during the configuration process.
      */
     @Bean
     public SecurityFilterChain securityFilterChain(HttpSecurity http, AuthenticationEntryPoint entryPoint, AccessDeniedHandler deniedHandler,
-            ObjectProvider<PersonalAccessTokenService> personalAccessTokenService, MonitoringAccessPolicy monitoringAccessPolicy) throws Exception {
+            ObjectProvider<AgentTokenService> agentTokenService, MonitoringAccessPolicy monitoringAccessPolicy) throws Exception {
         // @formatter:off
         http
             // Disables Spring Security's CSRF token protection. Note what does and does not make that safe here:
@@ -449,8 +447,8 @@ public class SecurityConfiguration {
             .csrf(CsrfConfigurer::disable) // NOSONAR - reviewed (Sonar S4502), the comment above explains why SameSite=Lax is the CSRF defence // codeql[java/spring-disabled-csrf-protection]
             // Adds a CORS (Cross-Origin Resource Sharing) filter before the username/password authentication to handle cross-origin requests.
             .addFilterBefore(corsFilter, UsernamePasswordAuthenticationFilter.class)
-            // Authenticates personal access tokens (bearer tokens starting with art_pat_) on /api/ requests. Inert unless agent access is enabled.
-            .addFilterBefore(new PersonalAccessTokenFilter(personalAccessTokenService), UsernamePasswordAuthenticationFilter.class)
+            // Authenticates agent tokens (bearer tokens starting with art_pat_) on /api/ requests. Inert unless agent access is enabled.
+            .addFilterBefore(new AgentTokenFilter(agentTokenService), UsernamePasswordAuthenticationFilter.class)
             // Configures exception handling with a custom entry point and access denied handler for authentication issues.
             .exceptionHandling(handler -> handler.authenticationEntryPoint(entryPoint).accessDeniedHandler(deniedHandler))
             // Adds a custom filter for Single Page Applications (SPA), i.e. the client, after the basic authentication filter.
@@ -496,6 +494,7 @@ public class SecurityConfiguration {
                     .requestMatchers("/.well-known/jwks.json").permitAll()
                     .requestMatchers("/.well-known/assetlinks.json").permitAll()
                     .requestMatchers("/.well-known/apple-app-site-association").permitAll()
+                    .requestMatchers("/.well-known/security.txt").permitAll()
                     // Prometheus endpoint protected by IP address. spring.prometheus.monitoringIp holds addresses and CIDR blocks.
                     .requestMatchers("/management/prometheus/**").access((_, context) -> new AuthorizationDecision(monitoringAccessPolicy.isAllowed(context.getRequest().getRemoteAddr())))
                     // The remaining /management/** paths are administrative. The public exceptions (info, health) and
