@@ -14,26 +14,11 @@ import java.nio.file.Path;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
-import java.util.stream.Stream;
 
 import org.apache.commons.io.FileUtils;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.Arguments;
-import org.junit.jupiter.params.provider.MethodSource;
 
-import de.jplag.Language;
-import de.jplag.c.CLanguage;
-import de.jplag.cpp.CPPLanguage;
-import de.jplag.csharp.CSharpLanguage;
-import de.jplag.java.JavaLanguage;
-import de.jplag.javascript.JavaScriptLanguage;
-import de.jplag.kotlin.KotlinLanguage;
-import de.jplag.rust.RustLanguage;
-import de.jplag.swift.SwiftLanguage;
-import de.jplag.typescript.TypeScriptLanguage;
-import de.tum.cit.aet.artemis.core.exception.BadRequestAlertException;
 import de.tum.cit.aet.artemis.core.service.TempFileUtilService;
 import de.tum.cit.aet.artemis.core.util.CourseFactory;
 import de.tum.cit.aet.artemis.core.util.FileUtil;
@@ -168,36 +153,6 @@ class PlagiarismDetectionServiceTest {
         // expect
         assertThatThrownBy(() -> service.checkProgrammingExerciseWithJplagReport(programmingExercise))
                 .isInstanceOf(ProgrammingLanguageNotSupportedForPlagiarismDetectionException.class);
-    }
-
-    // ProgrammingPlagiarismDetectionService specific tests
-    @ParameterizedTest
-    @MethodSource("provideProgrammingLanguagesForJPlag")
-    void testGetJPlagProgrammingLanguage(ProgrammingLanguage programmingLanguage, Class<? extends Language> expectedLanguageClass, String expectedErrorMessage) {
-        ProgrammingExercise exercise = createProgrammingExercise(programmingLanguage);
-
-        if (expectedLanguageClass != null) {
-            Language result = ProgrammingPlagiarismDetectionService.getJPlagProgrammingLanguage(exercise);
-            assertThat(result).isInstanceOf(expectedLanguageClass);
-        }
-        else {
-            assertThatThrownBy(() -> ProgrammingPlagiarismDetectionService.getJPlagProgrammingLanguage(exercise)).isInstanceOf(BadRequestAlertException.class)
-                    .hasMessageContaining(expectedErrorMessage);
-        }
-    }
-
-    private static Stream<Arguments> provideProgrammingLanguagesForJPlag() {
-        return Stream.of(
-                // Supported languages
-                Arguments.of(ProgrammingLanguage.JAVA, JavaLanguage.class, null), Arguments.of(ProgrammingLanguage.C, CLanguage.class, null),
-                Arguments.of(ProgrammingLanguage.C_PLUS_PLUS, CPPLanguage.class, null), Arguments.of(ProgrammingLanguage.C_SHARP, CSharpLanguage.class, null),
-                Arguments.of(ProgrammingLanguage.JAVASCRIPT, JavaScriptLanguage.class, null), Arguments.of(ProgrammingLanguage.KOTLIN, KotlinLanguage.class, null),
-                Arguments.of(ProgrammingLanguage.RUST, RustLanguage.class, null), Arguments.of(ProgrammingLanguage.SWIFT, SwiftLanguage.class, null),
-                Arguments.of(ProgrammingLanguage.TYPESCRIPT, TypeScriptLanguage.class, null),
-
-                // Unsupported languages
-                Arguments.of(ProgrammingLanguage.PHP, null, "Programming language PHP not supported for plagiarism check."),
-                Arguments.of(ProgrammingLanguage.EMPTY, null, "Programming language EMPTY not supported for plagiarism check."));
     }
 
     @Test

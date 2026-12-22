@@ -332,10 +332,6 @@ public final class Constants {
 
     public static final String ALLOWED_COURSE_REGISTRATION_USERNAME_PATTERN = "allowedCourseRegistrationUsernamePattern";
 
-    public static final String PLAGIARISM_CACHE_PREFIX = "plagiarism-";
-
-    public static final String ACTIVE_PLAGIARISM_CHECKS_PER_COURSE_CACHE = PLAGIARISM_CACHE_PREFIX + "active-plagiarism-checks-per-course-cache";
-
     public static final String VERSION_CONTROL_URL = "versionControlUrl";
 
     public static final String VERSION_CONTROL_NAME = "versionControlName";
