@@ -362,8 +362,15 @@ public class LocalMap<K, V> implements DistributedMap<K, V> {
         mapListeners.remove(registrationId);
     }
 
+    /** Avoid starting idle executor threads for maps that have no listeners. */
+    private void dispatchNotification(Runnable notification) {
+        if (!entryListeners.isEmpty() || !mapListeners.isEmpty()) {
+            notificationExecutor.execute(notification);
+        }
+    }
+
     private void notifyEntryAdded(K key, V value) {
-        notificationExecutor.execute(() -> {
+        dispatchNotification(() -> {
             try {
                 for (MapEntryListener<K, V> listener : entryListeners.values()) {
                     try {
@@ -389,7 +396,7 @@ public class LocalMap<K, V> implements DistributedMap<K, V> {
     }
 
     private void notifyEntryUpdated(K key, V newValue, V oldValue) {
-        notificationExecutor.execute(() -> {
+        dispatchNotification(() -> {
             try {
                 for (MapEntryListener<K, V> listener : entryListeners.values()) {
                     try {
@@ -415,7 +422,7 @@ public class LocalMap<K, V> implements DistributedMap<K, V> {
     }
 
     private void notifyEntryRemoved(K key, V oldValue) {
-        notificationExecutor.execute(() -> {
+        dispatchNotification(() -> {
             try {
                 for (MapEntryListener<K, V> listener : entryListeners.values()) {
                     try {

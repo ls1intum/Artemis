@@ -9,7 +9,7 @@ import { ChatStatusBarComponent } from 'app/iris/overview/base-chatbot/chat-stat
 import { IrisLogoComponent } from 'app/iris/overview/iris-logo/iris-logo.component';
 import { ActivatedRoute, RouterModule } from '@angular/router';
 import { TranslateService } from '@ngx-translate/core';
-import { HttpClient, HttpResponse } from '@angular/common/http';
+import { HttpClient, HttpErrorResponse, HttpResponse } from '@angular/common/http';
 import { AccountService } from 'app/core/auth/account.service';
 import { UserService } from 'app/account/user/shared/user.service';
 import { IrisStatusService } from 'app/iris/overview/services/iris-status.service';
@@ -348,6 +348,24 @@ describe('IrisBaseChatbotComponent', () => {
             expect(fixture.componentInstance.isChatHistoryOpen()).toBe(false);
             expect(fixture.nativeElement.querySelector('.chat-history-collapsed')).toBeTruthy();
             expect(fixture.nativeElement.querySelector('.chat-history-container')).toBeNull();
+        });
+
+        it('focuses the search input when opening history from the search button and keeps it focused on chat updates', () => {
+            mockNarrowViewport(true);
+            fixture = TestBed.createComponent(IrisBaseChatbotComponent);
+            fixture.componentRef.setInput('isChatHistoryAvailable', true);
+            fixture.detectChanges();
+
+            fixture.nativeElement.querySelector('[data-testid="search-chat-history"] button').click();
+            fixture.detectChanges();
+
+            const input = fixture.nativeElement.querySelector('jhi-search-filter input');
+            expect(document.activeElement).toBe(input);
+            fixture.componentInstance['focusChatInput']('update');
+            expect(document.activeElement).toBe(input);
+            input.value = 'Question';
+            input.dispatchEvent(new Event('input'));
+            expect(fixture.componentInstance.searchValue()).toBe('question');
         });
 
         it('lets the user open the history again on a narrow viewport', () => {
@@ -763,6 +781,45 @@ describe('IrisBaseChatbotComponent', () => {
         // then
         expect(component.newMessageTextContent()).toBe('');
         expect(getChatSessionsSpy).toHaveBeenCalledOnce();
+    });
+
+    it('restores a rejected draft when another tab switched the context', async () => {
+        loadChatSession();
+        const draft = '  How do I solve this?\n';
+        const conflict = new HttpErrorResponse({ status: 409, error: { errorKey: 'irisContextChanged' } });
+        vi.spyOn(httpService, 'createMessage').mockReturnValueOnce(throwError(() => conflict));
+        component.newMessageTextContent.set(draft);
+
+        component.onSend();
+
+        await fixture.whenStable();
+        expect(fixture.nativeElement.querySelector('textarea').value).toBe(draft);
+        expect(component.isLoading()).toBe(false);
+        expect(httpService.createMessage).toHaveBeenCalledOnce();
+    });
+
+    it('does not offer to send a duplicate after a conflict that may have happened after saving', () => {
+        loadChatSession();
+        const conflict = new HttpErrorResponse({ status: 409, error: { errorKey: 'irisDisabled' } });
+        vi.spyOn(httpService, 'createMessage').mockReturnValueOnce(throwError(() => conflict));
+        component.newMessageTextContent.set('Already saved');
+
+        component.onSend();
+
+        expect(component.newMessageTextContent()).toBe('');
+    });
+
+    it('keeps a newer draft when a delayed send reports a context conflict', () => {
+        loadChatSession();
+        const pending = new Subject<HttpResponse<IrisMessageResponseDTO>>();
+        vi.spyOn(httpService, 'createMessage').mockReturnValueOnce(pending);
+        component.newMessageTextContent.set('First question');
+        component.onSend();
+        component.newMessageTextContent.set('Next question');
+
+        pending.error(new HttpErrorResponse({ status: 409, error: { errorKey: 'irisContextChanged' } }));
+
+        expect(component.newMessageTextContent()).toBe('Next question');
     });
 
     it('should not send a message if newMessageTextContent is empty', async () => {

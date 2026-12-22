@@ -10,7 +10,7 @@ import { CalloutVariant } from '../../src/components/Callout/Callout.types';
 
 We migrate the Artemis server to an API-driven development approach using OpenAPI specifications. This especially helps us with client generation to avoid subtle bugs that are often unnoticed in code reviews.
 
-Currently, the OpenAPI specs are generated for the `aiworker`, `globalsearch`, `tutorialgroup`, `hyperion`, `calendar`, `quiz`, and `lecture` modules. We only support API-driven development for endpoints that are DTO-only and do not return domain objects.
+Currently, the OpenAPI specs are generated for the `aiworker`, `globalsearch`, `tutorialgroup`, `hyperion`, `calendar`, `metis`, `quiz`, `athena`, `assessment`, `lecture`, and `plagiarism` modules. We only support API-driven development for endpoints that are DTO-only and do not return domain objects.
 
 <Callout variant={CalloutVariant.info}>
     If you want to make use of the OpenAPI specs, you need to ensure that the endpoint you are working on is a DTO-only endpoint. This means that the endpoint should not return or
@@ -60,10 +60,11 @@ The generated client files are stored in the `src/main/webapp/app/openapi` direc
 
 ### Which Schemas Are Part of the Specification
 
-Only DTOs are part of the specification, under their name without the `DTO` suffix: `TutorialGroupSummaryDTO` becomes `TutorialGroupSummary`. A generic type that has the name of its type arguments appended, such as `SearchTermPageableSearchDTO<String>`, is called `SearchTermPageableSearchDTOString` and keeps that name.
+Only DTOs and the enums they use are part of the specification. A DTO is listed under its name without the `DTO` suffix: `TutorialGroupSummaryDTO` becomes `TutorialGroupSummary`. A generic type that has the name of its type arguments appended, such as `SearchTermPageableSearchDTO<String>`, is called `SearchTermPageableSearchDTOString` and keeps that name.
+An enum that a DTO or a parameter uses is part of the specification under its own name, so the generated client has one type per enum.
 `OpenApiSchemaReferences` decides this in one place and updates every `$ref` of the document accordingly, in request bodies, responses, parameters, headers and schema properties.
 
-An operation whose request or response body is not a DTO is left out of the specification on purpose. A DTO property or a parameter that refers to a type that is not a DTO is different: the property or parameter would disappear from the generated client without any sign of why.
+An operation whose request or response body is not a DTO is left out of the specification on purpose. A DTO property or a parameter that refers to a type that is neither a DTO nor an enum is different: the property or parameter would disappear from the generated client without any sign of why.
 Therefore `pruneOpenApiSpec` fails and names the type and the first place that refers to it. To fix it:
 
 - let the Java type end with `DTO`, or

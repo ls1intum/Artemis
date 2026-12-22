@@ -38,6 +38,20 @@ describe('DeimosDateRangeModalComponent', () => {
         vi.restoreAllMocks();
     });
 
+    it('enables submission when the selected end passes without another edit', () => {
+        vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] });
+        try {
+            component.open(dayjs().subtract(1, 'day'), dayjs().add(1, 'minute'));
+            fixture.detectChanges();
+            vi.advanceTimersByTime(59_999);
+            expect(component.isSubmitDisabled()).toBe(true);
+            vi.advanceTimersByTime(1);
+            expect(component.isSubmitDisabled()).toBe(false);
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+
     it('should disable submit when dates are missing', () => {
         expect(component.isSubmitDisabled()).toBe(true);
     });
@@ -119,7 +133,7 @@ describe('DeimosDateRangeModalComponent', () => {
         deimosMaxWindowDays = undefined;
         createComponent();
         component.fromDate.set(dayjs('2026-01-01T00:00:00Z'));
-        component.toDate.set(dayjs('2026-12-31T00:00:00Z'));
+        component.toDate.set(dayjs('2026-03-01T00:00:00Z'));
 
         expect(component.isWindowTooLarge()).toBe(false);
         expect(component.isSubmitDisabled()).toBe(false);
@@ -228,6 +242,23 @@ describe('DeimosDateRangeModalComponent', () => {
             expect(field('deimos-from')?.getAttribute('aria-invalid')).toBe('true');
             expect(field('deimos-to')?.getAttribute('aria-describedby')).toBe('deimos-order-error');
             expect(document.querySelector('#deimos-order-error')).not.toBeNull();
+        });
+
+        it('should explain a future end date and allow a corrected range', async () => {
+            const now = dayjs();
+            const emitSpy = vi.spyOn(component.confirmSelection, 'emit');
+            await openDialog(now.subtract(1, 'day'), now.add(1, 'hour'));
+
+            expect(field('deimos-to')?.getAttribute('aria-describedby')).toBe('deimos-future-error');
+            expect(document.querySelector('#deimos-future-error')).not.toBeNull();
+            expect(component.isSubmitDisabled()).toBe(true);
+            component.submit();
+            expect(emitSpy).not.toHaveBeenCalled();
+
+            component.toDate.set(now);
+            fixture.detectChanges();
+            expect(document.querySelector('#deimos-future-error')).toBeNull();
+            expect(component.isSubmitDisabled()).toBe(false);
         });
 
         it('should keep submit disabled while a typed date does not parse', async () => {

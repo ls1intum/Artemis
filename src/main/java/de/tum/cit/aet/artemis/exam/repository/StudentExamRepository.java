@@ -45,6 +45,8 @@ import de.tum.cit.aet.artemis.exercise.domain.participation.StudentParticipation
 
 /**
  * Spring Data JPA repository for the StudentExam entity.
+ * Only an explicit true marks an instructor test run. A legacy null flag denotes a regular attempt,
+ * as in {@link StudentExam#isTestRun()} and the unique index for real exams.
  */
 @Conditional(ExamEnabled.class)
 @Lazy
@@ -116,11 +118,14 @@ public interface StudentExamRepository extends ArtemisJpaRepository<StudentExam,
             """)
     Optional<StudentExam> findWithExercisesSubmissionPolicySessionsAndStudentParticipationsById(@Param("studentExamId") long studentExamId);
 
+    // A real exam can have only one regular attempt. Keep the existing explicit flag for singular practice lookups,
+    // where a legacy row can coexist with the current attempt.
     @Query("""
             SELECT DISTINCT se
             FROM StudentExam se
                 LEFT JOIN FETCH se.exercises e
-            WHERE se.testRun = :isTestRun
+            WHERE (se.testRun = :isTestRun
+                OR (:isTestRun = FALSE AND se.testRun IS NULL AND se.examMode = de.tum.cit.aet.artemis.exam.domain.ExamMode.REAL))
                 AND se.exam.id = :examId
                 AND se.user.id = :userId
             """)
@@ -131,14 +136,13 @@ public interface StudentExamRepository extends ArtemisJpaRepository<StudentExam,
      * exercise belongs to it. Replaces loading the student exam with its whole (polymorphic) exercise collection on a
      * path that runs on every autosave.
      * <p>
-     * Returns one row per matching student exam, newest first, so a practice exam with several attempts can be resolved by
-     * taking the first element. An empty result means the user has no student exam for this exam at all, which the
-     * caller distinguishes from "the exercise is not part of the student exam".
+     * Returns the same candidates as exam access. Practice resumption requires an explicit false test-run flag.
+     * Real exams and active supervised sessions also admit legacy attempts with no flag.
      *
      * @param userId     the id of the student
      * @param examId     the id of the exam
      * @param exerciseId the id of the exercise the student wants to submit for
-     * @param isTestRun  whether test-run student exams should be considered
+     * @param practice   whether the exam currently allows practice attempts
      * @return the submission gate projections, newest first
      */
     @Query("""
@@ -152,19 +156,63 @@ public interface StudentExamRepository extends ArtemisJpaRepository<StudentExam,
                 (SELECT COUNT(e.id) FROM se.exercises e WHERE e.id = :exerciseId)
             )
             FROM StudentExam se
-            WHERE se.testRun = :isTestRun
+            WHERE (se.testRun = FALSE OR (:practice = FALSE AND se.testRun IS NULL))
                 AND se.exam.id = :examId
                 AND se.user.id = :userId
-            ORDER BY se.createdDate DESC
+            ORDER BY se.createdDate DESC, se.id DESC
             """)
     List<StudentExamSubmissionGateDTO> findSubmissionGatesByUserIdAndExamId(@Param("userId") long userId, @Param("examId") long examId, @Param("exerciseId") long exerciseId,
-            @Param("isTestRun") boolean isTestRun);
+            @Param("practice") boolean practice);
+
+    /**
+     * Resolves competing supervised attempts using the same latest participation as the practice submission write.
+     *
+     * @param userId     the student
+     * @param examId     the exam being conducted
+     * @param exerciseId the exercise being saved
+     * @return the attempts linked to the student's latest participation, or none before preparation
+     */
+    @Query("""
+            SELECT se.id
+            FROM StudentExam se
+                JOIN se.studentParticipations p
+            WHERE se.exam.id = :examId
+                AND se.user.id = :userId
+                AND p.id = (
+                    SELECT target.id
+                    FROM StudentParticipation target
+                    WHERE target.exercise.id = :exerciseId
+                        AND target.student.id = :userId
+                    ORDER BY target.initializationDate DESC, target.id DESC
+                    LIMIT 1
+                )
+            """)
+    Set<Long> findAttemptIdsForLatestParticipation(@Param("userId") long userId, @Param("examId") long examId, @Param("exerciseId") long exerciseId);
+
+    /**
+     * Finds students with multiple regular attempts, including unsubmitted attempts.
+     *
+     * @param examId the practice exam
+     * @param userId the student to check, or null for the whole exam
+     * @return students whose participations must be resolved by attempt instead of by student and exercise
+     */
+    @Query("""
+            SELECT se.user.id
+            FROM StudentExam se
+            WHERE se.exam.id = :examId
+                AND se.testRun IS NOT TRUE
+                AND se.user IS NOT NULL
+                AND (:userId IS NULL OR se.user.id = :userId)
+            GROUP BY se.user.id
+            HAVING COUNT(se.id) > 1
+            """)
+    Set<Long> findUserIdsWithRetakes(@Param("examId") long examId, @Param("userId") Long userId);
 
     @Query("""
             SELECT DISTINCT se
             FROM StudentExam se
                 LEFT JOIN FETCH se.exercises e
-            WHERE se.testRun = :isTestRun
+            WHERE COALESCE(se.testRun, FALSE) = :isTestRun
                 AND se.exam.id = :examId
                 AND se.user.id = :userId
             """)
@@ -177,7 +225,7 @@ public interface StudentExamRepository extends ArtemisJpaRepository<StudentExam,
                 LEFT JOIN FETCH e.studentParticipations sp
                 LEFT JOIN FETCH sp.submissions s
             WHERE se.id = :studentExamId
-                AND se.testRun = :isTestRun
+                AND COALESCE(se.testRun, FALSE) = :isTestRun
             """)
     Optional<StudentExam> findWithExercisesParticipationsSubmissionsById(@Param("studentExamId") long studentExamId, @Param("isTestRun") boolean isTestRun);
 
@@ -206,9 +254,10 @@ public interface StudentExamRepository extends ArtemisJpaRepository<StudentExam,
     @Query("""
             SELECT se
             FROM StudentExam se
+                JOIN FETCH se.user
                 LEFT JOIN FETCH se.examSessions
             WHERE se.exam.id = :examId
-                AND se.testRun = FALSE
+                AND se.testRun IS NOT TRUE
             """)
     Set<StudentExam> findByExamIdWithSessions(@Param("examId") long examId);
 
@@ -220,7 +269,7 @@ public interface StudentExamRepository extends ArtemisJpaRepository<StudentExam,
             FROM StudentExam se
                 LEFT JOIN se.examSessions sess
             WHERE se.exam.id = :examId
-                AND se.testRun = FALSE
+                AND se.testRun IS NOT TRUE
                 AND se.user.id IN :userIds
             GROUP BY se.user.id, se.id, se.workingTime, se.started, se.submitted,
                      se.startedDate, se.submissionDate
@@ -246,11 +295,28 @@ public interface StudentExamRepository extends ArtemisJpaRepository<StudentExam,
     @Query("""
             SELECT se
             FROM StudentExam se
+                JOIN FETCH se.user
                 LEFT JOIN FETCH se.exercises e
             WHERE se.exam.id = :examId
-                AND se.testRun = FALSE
+                AND se.testRun IS NOT TRUE
             """)
     Set<StudentExam> findAllWithoutTestRunsWithExercisesByExamId(@Param("examId") long examId);
+
+    /**
+     * Bulk unregistration also removes attempts without a student. Unlike grading, it must not require an owner.
+     *
+     * @param examId the exam being cleared
+     * @return all regular attempts, including unassigned rows, with the exercises needed for participation removal
+     */
+    @Query("""
+            SELECT se
+            FROM StudentExam se
+                LEFT JOIN FETCH se.user
+                LEFT JOIN FETCH se.exercises
+            WHERE se.exam.id = :examId
+                AND se.testRun IS NOT TRUE
+            """)
+    Set<StudentExam> findAllForUnregistrationByExamId(@Param("examId") long examId);
 
     @Query("""
             SELECT se
@@ -305,7 +371,7 @@ public interface StudentExamRepository extends ArtemisJpaRepository<StudentExam,
             FROM StudentExam se
             WHERE se.exam.id = :examId
                 AND (se.started = FALSE OR se.started IS NULL)
-                AND se.testRun = FALSE
+                AND se.testRun IS NOT TRUE
             """)
     long countStudentExamsNotStartedByExamIdIgnoreTestRuns(@Param("examId") long examId);
 
@@ -314,7 +380,7 @@ public interface StudentExamRepository extends ArtemisJpaRepository<StudentExam,
             FROM StudentExam se
             WHERE se.exam.id = :examId
                 AND se.started = TRUE
-                AND se.testRun = FALSE
+                AND se.testRun IS NOT TRUE
             """)
     long countStudentExamsStartedByExamIdIgnoreTestRuns(@Param("examId") long examId);
 
@@ -323,7 +389,7 @@ public interface StudentExamRepository extends ArtemisJpaRepository<StudentExam,
             FROM StudentExam se
             WHERE se.exam.id = :examId
                 AND se.submitted = TRUE
-                AND se.testRun = FALSE
+                AND se.testRun IS NOT TRUE
             """)
     long countStudentExamsSubmittedByExamIdIgnoreTestRuns(@Param("examId") long examId);
 
@@ -625,7 +691,7 @@ public interface StudentExamRepository extends ArtemisJpaRepository<StudentExam,
             SELECT COUNT(studentExam) > 0
             FROM StudentExam studentExam
             WHERE studentExam.exam.id = :examId
-                AND studentExam.testRun = FALSE
+                AND studentExam.testRun IS NOT TRUE
                 AND studentExam.startedDate >= :from
                 AND studentExam.startedDate < :to
             """)
@@ -635,7 +701,7 @@ public interface StudentExamRepository extends ArtemisJpaRepository<StudentExam,
             SELECT DISTINCT se
             FROM StudentExam se
                 LEFT JOIN FETCH se.exercises e
-            WHERE se.testRun = FALSE
+            WHERE (se.testRun = FALSE OR (se.testRun IS NULL AND se.examMode = de.tum.cit.aet.artemis.exam.domain.ExamMode.REAL))
                 AND e.id = :exerciseId
                 AND se.user.id = :userId
             """)
@@ -644,7 +710,7 @@ public interface StudentExamRepository extends ArtemisJpaRepository<StudentExam,
     @Query("""
             SELECT MAX(se.workingTime)
             FROM StudentExam se
-            WHERE se.testRun = FALSE
+            WHERE se.testRun IS NOT TRUE
                 AND se.exam.id = :examId
             """)
     Optional<Integer> findMaxWorkingTimeByExamId(@Param("examId") Long examId);
@@ -652,19 +718,10 @@ public interface StudentExamRepository extends ArtemisJpaRepository<StudentExam,
     @Query("""
             SELECT DISTINCT se.workingTime
             FROM StudentExam se
-            WHERE se.testRun = FALSE
+            WHERE se.testRun IS NOT TRUE
                 AND se.exam.id = :examId
             """)
     Set<Integer> findAllDistinctWorkingTimesByExamId(@Param("examId") Long examId);
-
-    @Query("""
-            SELECT DISTINCT u
-            FROM StudentExam se
-                LEFT JOIN se.user u
-            WHERE se.testRun = FALSE
-                AND se.exam.id = :examId
-            """)
-    Set<User> findUsersWithStudentExamsForExam(@Param("examId") Long examId);
 
     /**
      * Get the ids of the users who already have a student exam, without loading the users themselves.
@@ -677,18 +734,20 @@ public interface StudentExamRepository extends ArtemisJpaRepository<StudentExam,
     @Query("""
             SELECT DISTINCT se.user.id
             FROM StudentExam se
-            WHERE se.testRun = FALSE
+            WHERE (se.testRun IS NULL OR se.testRun = FALSE)
                 AND se.exam.id = :examId
+                AND se.user.id IS NOT NULL
             """)
     Set<Long> findUserIdsWithStudentExamsForExam(@Param("examId") Long examId);
 
     @Query("""
             SELECT DISTINCT se
             FROM StudentExam se
+                JOIN FETCH se.user
                 LEFT JOIN FETCH se.exercises
             WHERE se.exam.id = :examId
-                AND se.submitted = FALSE
-                AND se.testRun = FALSE
+                AND se.submitted IS NOT TRUE
+                AND se.testRun IS NOT TRUE
             """)
     Set<StudentExam> findAllUnsubmittedWithExercisesByExamId(@Param("examId") Long examId);
 
@@ -713,6 +772,24 @@ public interface StudentExamRepository extends ArtemisJpaRepository<StudentExam,
                 AND se.testRun = FALSE
             """)
     List<StudentExam> findStudentExamsForPracticeExamsByUserIdAndExamId(@Param("userId") Long userId, @Param("examId") Long examId);
+
+    /**
+     * Reads the same submitted practice attempts as bulk bonus grading, including legacy attempts with no test-run flag.
+     * Practice exam access separately looks for unfinished attempts to resume.
+     *
+     * @param userId the student whose bonus is calculated
+     * @param examId the practice exam supplying the bonus
+     * @return the student's submitted attempts, excluding instructor test runs
+     */
+    @Query("""
+            SELECT se
+            FROM StudentExam se
+            WHERE se.user.id = :userId
+                AND se.exam.id = :examId
+                AND se.submitted = TRUE
+                AND se.testRun IS NOT TRUE
+            """)
+    List<StudentExam> findSubmittedAttemptsForBonus(@Param("userId") long userId, @Param("examId") long examId);
 
     /**
      * Counts the number of attempts for which the user has reserved an Athena feedback request (see
@@ -828,7 +905,7 @@ public interface StudentExamRepository extends ArtemisJpaRepository<StudentExam,
     @Transactional // ok because of delete
     @Query("""
             DELETE FROM StudentExam se
-            WHERE se.exam.id = :examId AND se.testRun = FALSE
+            WHERE se.exam.id = :examId AND se.testRun IS NOT TRUE
             """)
     void deleteAllByExamId(@Param("examId") long examId);
 
@@ -892,7 +969,8 @@ public interface StudentExamRepository extends ArtemisJpaRepository<StudentExam,
         if (exam.getNumberOfExercisesInExam() == null) {
             throw new EntityNotFoundException("The number of exercises in the exam " + exam.getId() + " does not exist");
         }
-        long numberOfOptionalExercises = exam.getNumberOfExercisesInExam() - exam.getExerciseGroups().stream().filter(ExerciseGroup::getIsMandatory).count();
+        var exerciseGroups = exam.getExerciseGroups();
+        long numberOfOptionalExercises = exam.getNumberOfExercisesInExam() - exerciseGroups.stream().filter(ExerciseGroup::getIsMandatory).count();
 
         // Determine the default working time by computing the duration between start and end date of the exam
         int defaultWorkingTime = exam.getWorkingTime();
@@ -900,8 +978,8 @@ public interface StudentExamRepository extends ArtemisJpaRepository<StudentExam,
         // Prepare indices of mandatory and optional exercise groups to preserve order of exercise groups
         List<Integer> indicesOfMandatoryExerciseGroups = new ArrayList<>();
         List<Integer> indicesOfOptionalExerciseGroups = new ArrayList<>();
-        for (int i = 0; i < exam.getExerciseGroups().size(); i++) {
-            if (Boolean.TRUE.equals(exam.getExerciseGroups().get(i).getIsMandatory())) {
+        for (int i = 0; i < exerciseGroups.size(); i++) {
+            if (Boolean.TRUE.equals(exerciseGroups.get(i).getIsMandatory())) {
                 indicesOfMandatoryExerciseGroups.add(i);
             }
             else {
@@ -925,7 +1003,7 @@ public interface StudentExamRepository extends ArtemisJpaRepository<StudentExam,
             List<Integer> assembledIndices = assembleIndicesListWithRandomSelection(indicesOfMandatoryExerciseGroups, indicesOfOptionalExerciseGroups, numberOfOptionalExercises);
             for (Integer index : assembledIndices) {
                 // We get one random exercise from all preselected exercise groups
-                studentExam.addExercise(selectRandomExercise(exam.getExerciseGroups().get(index)));
+                studentExam.addExercise(selectRandomExercise(exerciseGroups.get(index)));
             }
 
             // Apply random exercise order
@@ -973,7 +1051,7 @@ public interface StudentExamRepository extends ArtemisJpaRepository<StudentExam,
             SELECT DISTINCT se.exam.id
             FROM StudentExam se
             WHERE se.user.id = :userId
-                AND se.testRun = FALSE
+                AND se.testRun IS NOT TRUE
                 AND se.exam.examMode = de.tum.cit.aet.artemis.exam.domain.ExamMode.REAL
                 AND se.exam.course.id IN :courseIds
             """)
@@ -995,7 +1073,7 @@ public interface StudentExamRepository extends ArtemisJpaRepository<StudentExam,
             FROM StudentExam se
                 JOIN se.exercises e
             WHERE se.user.id = :userId
-                AND se.testRun = FALSE
+                AND se.testRun IS NOT TRUE
                 AND se.exam.course.id IN :courseIds
                 AND (
                     se.exam.examMode <> de.tum.cit.aet.artemis.exam.domain.ExamMode.REAL
@@ -1020,7 +1098,7 @@ public interface StudentExamRepository extends ArtemisJpaRepository<StudentExam,
             FROM StudentExam se
                 JOIN se.exercises e
             WHERE se.user.id = :userId
-                AND se.testRun = FALSE
+                AND se.testRun IS NOT TRUE
                 AND se.exam.course.id IN :courseIds
                 AND se.exam.examMode = de.tum.cit.aet.artemis.exam.domain.ExamMode.REAL
                 AND se.exam.examSummaryPublicationDate >= :now
@@ -1060,4 +1138,21 @@ public interface StudentExamRepository extends ArtemisJpaRepository<StudentExam,
             WHERE e.id = :examId
             """)
     Integer findLongestWorkingTimeForExam(@Param("examId") Long examId);
+
+    /**
+     * The student exams whose summaries belong into the archive of an exam: all that were started or submitted, without test runs. Only the ids, because an exam can have
+     * thousands of them and each is loaded on its own.
+     *
+     * @param examId the id of the exam
+     * @return the ids in ascending order
+     */
+    @Query("""
+            SELECT studentExam.id
+            FROM StudentExam studentExam
+            WHERE studentExam.exam.id = :examId
+                AND (studentExam.testRun IS NULL OR studentExam.testRun = FALSE)
+                AND (studentExam.started = TRUE OR studentExam.submitted = TRUE)
+            ORDER BY studentExam.id
+            """)
+    List<Long> findIdsForSummaryArchive(@Param("examId") long examId);
 }

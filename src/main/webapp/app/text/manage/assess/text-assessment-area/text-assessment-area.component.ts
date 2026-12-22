@@ -7,6 +7,7 @@ import { TextBlock } from 'app/text/shared/entities/text-block.model';
 import { TextBlockRef } from 'app/text/shared/entities/text-block-ref.model';
 import { StringCountService } from 'app/text/overview/service/string-count.service';
 import { GradingCriterion } from 'app/exercise/structured-grading-criterion/grading-criterion.model';
+import { Course } from 'app/course/shared/entities/course.model';
 import { TextBlockAssessmentCardComponent } from '../textblock-assessment-card/text-block-assessment-card.component';
 import { ManualTextblockSelectionComponent } from '../manual-textblock-selection/manual-textblock-selection.component';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
@@ -34,6 +35,7 @@ export class TextAssessmentAreaComponent {
     readOnly = input<boolean>(false);
     highlightDifferences = input<boolean>(false);
     criteria = input<GradingCriterion[]>();
+    course = input<Course>();
     allowManualBlockSelection = input<boolean>(true);
 
     // outputs

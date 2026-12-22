@@ -1622,7 +1622,8 @@ class LocalVCFetchAndPushIntegrationTest extends AbstractProgrammingIntegrationL
         @Test
         @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
         void testFetchPush_instructorExamTestRun() throws Exception {
-            // Set exam to test exam mode with start date in the future
+            // Remove the real attempts from setup before changing the fixture to a practice exam.
+            studentExamRepository.deleteAll(studentExamRepository.findByExamId(exam.getId()));
             ZonedDateTime now = ZonedDateTime.now();
             exam.setStartDate(now.plusHours(1));
             exam.setEndDate(now.plusHours(2));

@@ -90,7 +90,7 @@
             <p>Redirecting you back to Visual Studio Code...</p>
             <p>If your editor does not open automatically, click the button below:</p>
             <a class="btn" th:href="${deepLink}">Open in VS Code</a>
-            <script th:inline="javascript">
+            <script th:inline="javascript" th:attr="nonce=${nonce}">
                 /*<![CDATA[*/
                 window.location.href = /*[[${deepLink}]]*/ '';
                 /*]]>*/
@@ -101,7 +101,7 @@
             <h1 class="error-message">Authentication Failed</h1>
             <p th:text="${errorMessage}">An error occurred during authentication.</p>
             <a class="btn" th:href="${deepLink}">Return to VS Code</a>
-            <script th:inline="javascript">
+            <script th:inline="javascript" th:attr="nonce=${nonce}">
                 /*<![CDATA[*/
                 window.location.href = /*[[${deepLink}]]*/ '';
                 /*]]>*/

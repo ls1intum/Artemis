@@ -179,6 +179,10 @@ export class ExampleTextSubmissionComponent extends TextAssessmentBaseComponent 
             : this.exerciseService.findForStaff(this.exerciseId);
         exerciseSource.subscribe((exerciseResponse: HttpResponse<TextExercise>) => {
             this.exercise = exerciseResponse.body!;
+            // The feedback can arrive first. Apply the exercise's point limits once they are available.
+            if (this.result()) {
+                this.validateFeedback();
+            }
         });
 
         if (this.isNewSubmission()) {

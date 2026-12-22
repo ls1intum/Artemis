@@ -35,6 +35,7 @@ import de.tum.cit.aet.artemis.atlas.repository.CompetencyLectureUnitLinkReposito
 import de.tum.cit.aet.artemis.atlas.repository.CompetencyProgressRepository;
 import de.tum.cit.aet.artemis.atlas.repository.CompetencyRelationRepository;
 import de.tum.cit.aet.artemis.atlas.repository.CourseCompetencyRepository;
+import de.tum.cit.aet.artemis.atlas.repository.CourseCompetencyRepository.ExerciseAverage;
 import de.tum.cit.aet.artemis.atlas.repository.StandardizedCompetencyRepository;
 import de.tum.cit.aet.artemis.atlas.service.LearningObjectImportService;
 import de.tum.cit.aet.artemis.atlas.service.learningpath.LearningPathService;
@@ -44,6 +45,7 @@ import de.tum.cit.aet.artemis.core.exception.BadRequestAlertException;
 import de.tum.cit.aet.artemis.core.exception.EntityNotFoundException;
 import de.tum.cit.aet.artemis.core.service.AuthorizationCheckService;
 import de.tum.cit.aet.artemis.core.util.PageUtil;
+import de.tum.cit.aet.artemis.core.util.RoundingUtil;
 import de.tum.cit.aet.artemis.course.domain.Course;
 import de.tum.cit.aet.artemis.course.repository.CourseRepository;
 import de.tum.cit.aet.artemis.exercise.domain.Exercise;
@@ -422,8 +424,15 @@ public class CourseCompetencyService {
      * @return a list of course competency progress DTOs
      */
     public List<CourseCompetencyProgressDTO> getCourseProgressForAllCompetencies(Course course) {
-        return courseCompetencyRepository.findByCourseIdWithExercises(course.getId()).stream()
-                .map(competency -> competencyProgressService.getCompetencyCourseProgress(competency, course)).toList();
+        var counts = courseCompetencyRepository.findProgressCounts(course.getId());
+        if (counts.isEmpty()) {
+            return List.of();
+        }
+        // Keep exercise averages separate from student counts. Joining both would multiply progress rows by the number of exercises.
+        var scores = courseCompetencyRepository.findExerciseAverages(course.getId()).stream()
+                .collect(Collectors.groupingBy(ExerciseAverage::competencyId, Collectors.averagingDouble(ExerciseAverage::score)));
+        return counts.stream().map(count -> new CourseCompetencyProgressDTO(count.competencyId(), count.students(), count.mastered(),
+                RoundingUtil.roundScoreSpecifiedByCourseSettings(scores.getOrDefault(count.competencyId(), 0.0), course))).toList();
     }
 
     /**
