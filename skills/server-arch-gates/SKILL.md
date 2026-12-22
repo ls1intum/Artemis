@@ -77,6 +77,11 @@ remove settings when disabling a feature. Backfill existing owners with the Liqu
 
 ## The rules most often broken
 
+**Ordered children.** `testOrderColumnUsage` rejects `@OrderColumn` on `@OneToMany`. Use a
+`LinkedHashSet` with `@OrderBy` on a child property. Maintain any explicit positions and the parent
+reference in the collection mutators, including reorders. See
+[ordered associations](../../documentation/docs/developer/guidelines/database.mdx#ordered-associations).
+
 **No transaction boundaries in services or controllers.** `@Transactional`,
 `TransactionTemplate`, and `PlatformTransactionManager` belong in repositories, typically on
 modifying queries, and `TransactionSynchronizationManager` is banned outright. Enforced globally by

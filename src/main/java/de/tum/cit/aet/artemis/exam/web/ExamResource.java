@@ -568,7 +568,7 @@ public class ExamResource {
 
         // Import Exam with Exercises and create a channel for the exam. When the client supplies an importId, live progress
         // is reported to the importing user over a websocket so the UI can show a progress dialog while this request runs.
-        ExamImportResultDTO importResult = examImportService.importExamWithExercises(examToBeImported, courseId, importId, userRepository.getCurrentUserLogin());
+        ExamImportResultDTO importResult = examImportService.importExamWithExercises(examToBeImported, importId, userRepository.getCurrentUserLogin());
         ExamIdAndTitleDTO examCopied = importResult.exam();
 
         // The exam is always created. Any exercises that could not be imported are reported in the response body, split
@@ -1504,13 +1504,14 @@ public class ExamResource {
         Exam exam = examRepository.findByIdWithExerciseGroupsElseThrow(examId);
 
         // Ensure that exactly as many exercise groups have been received as are currently related to the exam
-        if (orderedExerciseGroupIds.size() != exam.getExerciseGroups().size()) {
+        var groups = exam.getExerciseGroups();
+        if (orderedExerciseGroupIds.size() != groups.size()) {
             throw new BadRequestAlertException("The number of exercise groups changed", ENTITY_NAME, "numberExerciseGroupsChanged");
         }
 
         // Build a map from ID to managed exercise group for reordering
         var managedGroupsById = new HashMap<Long, ExerciseGroup>();
-        for (ExerciseGroup managedGroup : exam.getExerciseGroups()) {
+        for (ExerciseGroup managedGroup : groups) {
             managedGroupsById.put(managedGroup.getId(), managedGroup);
         }
 
@@ -1527,10 +1528,7 @@ public class ExamResource {
             reorderedManagedGroups.add(managedGroup);
         }
 
-        // Clear and re-add managed entities in the new order to avoid Hibernate 7 dirty-checking NPE
-        // on unmanaged entities with null collection snapshots
-        exam.getExerciseGroups().clear();
-        exam.getExerciseGroups().addAll(reorderedManagedGroups);
+        exam.setExerciseGroups(reorderedManagedGroups);
         examRepository.save(exam);
 
         return ResponseEntity.ok().build();
