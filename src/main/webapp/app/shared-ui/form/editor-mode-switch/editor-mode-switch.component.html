@@ -1,0 +1,20 @@
+<!-- While the switch is disabled, only the reason is shown, not the description of the option below the pointer. -->
+<ng-template #mode let-item>
+    <span class="inline-flex items-center gap-1" [tumAetUiTooltip]="disabledReason() ? undefined : (item.tooltipKey | artemisTranslate)">
+        <fa-icon [icon]="item.icon" />
+        <span class="title-bar-collapsible-label" aria-hidden="true" [jhiTranslate]="item.labelKey"></span>
+        <span class="sr-only" [jhiTranslate]="item.nameKey"></span>
+    </span>
+</ng-template>
+<tumaet-ui-select-button
+    size="small"
+    optionValue="simple"
+    [options]="options"
+    [allowEmpty]="false"
+    [disabled]="!!disabledReason()"
+    [itemTemplate]="mode"
+    [tumAetUiTooltip]="disabledReason() | artemisTranslate"
+    [ngModel]="simple()"
+    [ngModelOptions]="{ standalone: true }"
+    (changed)="simpleChange.emit($event === true)"
+/>

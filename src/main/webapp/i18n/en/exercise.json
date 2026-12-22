@@ -380,6 +380,12 @@
                 }
             },
             "form": {
+                "mode": {
+                    "simple": "Simple",
+                    "advanced": "Advanced",
+                    "simpleName": "Simple mode",
+                    "advancedName": "Advanced mode"
+                },
                 "title": {
                     "undefined": "You need to specify a title.",
                     "pattern": "The title must only consist of alphanumeric characters and '_', '-' or whitespaces.",

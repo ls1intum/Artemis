@@ -380,6 +380,12 @@
                 }
             },
             "form": {
+                "mode": {
+                    "simple": "Einfach",
+                    "advanced": "Erweitert",
+                    "simpleName": "Einfacher Modus",
+                    "advancedName": "Erweiterter Modus"
+                },
                 "title": {
                     "undefined": "Du musst einen Titel angeben.",
                     "pattern": "Der Titel darf nur aus Buchstaben, Zahlen und '_', '-' oder Leerzeichen bestehen.",
