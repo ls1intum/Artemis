@@ -20,6 +20,7 @@ const sidebars: SidebarsConfig = {
             },
             items: [
                 'production-setup/security',
+                'production-setup/diagram-renderer',
                 'production-setup/network-model',
                 'production-setup/hardening-checklist',
                 'production-setup/integrated-code-lifecycle-setup',
@@ -31,6 +32,7 @@ const sidebars: SidebarsConfig = {
                 'production-setup/additional-tips',
                 'production-setup/programming-exercise-adjustments',
                 'production-setup/multiple-artemis-instances',
+                'production-setup/jplag-worker',
                 'production-setup/distributed-data',
             ],
         },

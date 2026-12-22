@@ -48,6 +48,18 @@ apollon:
     requests: {cpu: "250m", memory: "512Mi"}
     limits: {cpu: "2", memory: "2Gi"}
 
+# Stateless diagram rendering for Artemis cores and Hyperion workers. The tag follows image.tag.
+plantuml:
+  replicas: 1
+  repository: ghcr.io/ls1intum/artemis-plantuml
+  resources:
+    requests:
+      cpu: 100m
+      memory: 64Mi
+    limits:
+      cpu: "2"
+      memory: 512Mi
+
 # -----------------------------------------------------------------------------
 # Artemis application nodes ("core" pool)
 # -----------------------------------------------------------------------------
@@ -327,6 +339,7 @@ redis:
     tag: "9.2.2"
     pullPolicy: IfNotPresent
   password: ""  # Required for the Redis provider.
+  jplagPassword: ""  # Required for Redis. Give the worker its own password.
   persistence:
     storageClassName: ""
     size: 5Gi
@@ -336,7 +349,8 @@ redis:
       memory: "512Mi"
     limits:
       cpu: "1000m"
-      memory: "1Gi"
+      # Two JPlag slots can retain up to 4 GiB. Size the remaining space for other shared state and Valkey overhead.
+      memory: "6Gi"
 
 # -----------------------------------------------------------------------------
 # ActiveMQ broker - STOMP relay distributing WebSocket messages across nodes.
@@ -367,6 +381,22 @@ broker:
     limits:
       cpu: "1000m"
       memory: "1Gi"
+
+# -----------------------------------------------------------------------------
+# JPlag workers for programming and text plagiarism checks.
+# Deployed with the Redis provider only: workers take their jobs from the same
+# store as the cores. With the Local provider the single core starts the engine
+# that its own image contains.
+# -----------------------------------------------------------------------------
+jplag:
+  repository: ghcr.io/ls1intum/artemis-jplag
+  # Each replica runs one check at a time.
+  replicas: 1
+  timeoutSeconds: 3600
+  workSize: 6Gi
+  resources:
+    requests: {cpu: "250m", memory: "512Mi"}
+    limits: {cpu: "2", memory: "4Gi"}
 
 # -----------------------------------------------------------------------------
 # Networking - Kubernetes Gateway API (HTTP + git-over-SSH).
