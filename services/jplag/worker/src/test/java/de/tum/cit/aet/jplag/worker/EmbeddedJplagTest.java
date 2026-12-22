@@ -31,7 +31,7 @@ class EmbeddedJplagTest {
 
     @Test
     void analysesWithTheInstalledDistributionAndLeavesOnlyTheResult() throws IOException {
-        Path sources = Files.createDirectory(temporary.resolve("sources"));
+        Path sources = Files.createDirectory(temporary.resolve("Übungen"));
         for (String name : List.of("123-alice", "456-bob")) {
             Files.writeString(sources.resolve(name + ".txt"), "The quick brown fox jumps over the lazy dog and keeps running through the forest until the evening.");
         }
@@ -43,7 +43,7 @@ class EmbeddedJplagTest {
         assertEquals(1, analysis.comparisons().size());
         assertEquals(100, analysis.comparisons().getFirst().similarity(), 0.001);
         try (var remaining = Files.list(temporary)) {
-            assertEquals(List.of("result.json", "sources"), remaining.map(path -> path.getFileName().toString()).sorted().toList());
+            assertEquals(List.of("result.json", "Übungen"), remaining.map(path -> path.getFileName().toString()).sorted().toList());
         }
     }
 

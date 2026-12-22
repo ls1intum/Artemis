@@ -239,6 +239,16 @@ public final class SourceArchive {
         };
     }
 
+    /** Cleanup must neither discard a completed result nor mask the failure of an analysis. */
+    static void deleteTemporaryDirectory(Path directory) {
+        try {
+            deleteTree(directory);
+        }
+        catch (IOException e) {
+            System.getLogger(SourceArchive.class.getName()).log(System.Logger.Level.WARNING, "Could not delete JPlag temporary directory " + directory, e);
+        }
+    }
+
     static void deleteTree(Path root) throws IOException {
         Files.walkFileTree(root, new SimpleFileVisitor<>() {
 

@@ -19,8 +19,6 @@ public final class EngineProcess implements AutoCloseable {
     /** Written to the engine's working directory together with {@link #INPUT_REJECTED}. */
     public static final String REJECTION_FILE = "rejection.txt";
 
-    private static final System.Logger LOG = System.getLogger(EngineProcess.class.getName());
-
     private final String classPath;
 
     private final List<String> memoryOptions;
@@ -54,6 +52,8 @@ public final class EngineProcess implements AutoCloseable {
             ProcessBuilder builder = new ProcessBuilder(command);
             // The parser needs no deployment configuration or credentials.
             builder.environment().clear();
+            // The Linux JVM launcher decodes native paths and arguments before Java's default charset takes effect.
+            builder.environment().put("LANG", "C.UTF-8");
             builder.directory(directory.toFile()).redirectOutput(ProcessBuilder.Redirect.INHERIT).redirectError(ProcessBuilder.Redirect.INHERIT);
             Process child = start(builder);
             try {
@@ -72,12 +72,7 @@ public final class EngineProcess implements AutoCloseable {
             }
         }
         finally {
-            try {
-                SourceArchive.deleteTree(directory);
-            }
-            catch (IOException e) {
-                LOG.log(System.Logger.Level.WARNING, "Could not delete JPlag engine directory " + directory, e);
-            }
+            SourceArchive.deleteTemporaryDirectory(directory);
         }
     }
 

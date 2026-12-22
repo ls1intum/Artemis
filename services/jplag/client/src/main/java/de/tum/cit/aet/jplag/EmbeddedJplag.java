@@ -66,7 +66,7 @@ public final class EmbeddedJplag implements JplagClient, AutoCloseable {
         }
         finally {
             if (staging != null) {
-                SourceArchive.deleteTree(staging);
+                SourceArchive.deleteTemporaryDirectory(staging);
             }
         }
     }
