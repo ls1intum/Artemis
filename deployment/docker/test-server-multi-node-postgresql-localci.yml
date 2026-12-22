@@ -11,23 +11,15 @@
 services:
     artemis-app-jplag:
         extends:
-            file: ./jplag.yml
+            file: ./test-server-services.yml
             service: artemis-app-jplag
-        depends_on:
-            redis:
-                condition: service_healthy
-        environment:
-            JPLAG_REDIS_USERNAME: artemis
-            JPLAG_REDIS_PASSWORD: ${REDIS_PASSWORD:-artemis}
 
-    artemis-app-node-1:
-        &artemis-app-base
+    artemis-app-node-1: &artemis-app-base
         container_name: artemis-app-node-1
         extends:
             file: ./test-server-services.yml
             service: artemis-app-localci-core
-        depends_on:
-            &depends-on-base
+        depends_on: &depends-on-base
             postgres:
                 condition: service_healthy
             redis:
@@ -35,7 +27,7 @@ services:
             activemq-broker:
                 condition: service_healthy
         environment:
-            ARTEMIS_VERSIONCONTROL_SSHPROXYPROTOCOL_TRUSTEDSOURCES: "172.16.0.0/12,10.0.0.0/8,192.168.0.0/16"
+            ARTEMIS_VERSIONCONTROL_SSHPROXYPROTOCOL_TRUSTEDSOURCES: '172.16.0.0/12,10.0.0.0/8,192.168.0.0/16'
             SPRING_DATA_REDIS_CLIENTNAME: artemis-node-1
         env_file:
             - ./artemis/config/postgres.env
@@ -56,7 +48,7 @@ services:
             artemis-app-node-1:
                 condition: service_healthy
         environment:
-            ARTEMIS_VERSIONCONTROL_SSHPROXYPROTOCOL_TRUSTEDSOURCES: "172.16.0.0/12,10.0.0.0/8,192.168.0.0/16"
+            ARTEMIS_VERSIONCONTROL_SSHPROXYPROTOCOL_TRUSTEDSOURCES: '172.16.0.0/12,10.0.0.0/8,192.168.0.0/16'
             SPRING_DATA_REDIS_CLIENTNAME: artemis-node-2
         env_file:
             - ./artemis/config/postgres.env
@@ -74,14 +66,14 @@ services:
             - artemis
 
     postgres:
-      extends:
-        file: ./postgres.yml
-        service: postgres
-      restart: always
-      env_file:
-        - ${DATABASE_ENV_FILE:-./postgres/default.env}
-      volumes:
-        - ${DATABASE_VOLUME_MOUNT:-./.docker-data/artemis-postgres-data}:/var/lib/postgresql
+        extends:
+            file: ./postgres.yml
+            service: postgres
+        restart: always
+        env_file:
+            - ${DATABASE_ENV_FILE:-./postgres/default.env}
+        volumes:
+            - ${DATABASE_VOLUME_MOUNT:-./.docker-data/artemis-postgres-data}:/var/lib/postgresql
 
     artemis-app-buildagent:
         extends:
@@ -119,14 +111,14 @@ services:
             - ./nginx/artemis-ssh-upstream-two-nodes.conf:/etc/nginx/includes/artemis-ssh-upstream.conf:ro
             - type: bind
               source: ${NGINX_PROXY_SSL_CERTIFICATE_PATH:-../../src/test/playwright/certs/artemis-nginx+4.pem}
-              target: "/certs/fullchain.pem"
+              target: '/certs/fullchain.pem'
             - type: bind
               source: ${NGINX_PROXY_SSL_CERTIFICATE_KEY_PATH:-../../src/test/playwright/certs/artemis-nginx+4-key.pem}
-              target: "/certs/priv_key.pem"
+              target: '/certs/priv_key.pem'
 
 networks:
     artemis:
-        driver: "bridge"
+        driver: 'bridge'
         name: artemis
 
 volumes:

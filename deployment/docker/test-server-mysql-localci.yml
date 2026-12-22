@@ -33,7 +33,7 @@ services:
             file: ./mysql.yml
             service: mysql
         restart: always
-        user: "1337:1337"
+        user: '1337:1337'
         env_file:
             - ${DATABASE_ENV_FILE:-./mysql/default.env}
         volumes:
@@ -57,14 +57,8 @@ services:
     # The core and its build agent share Valkey, so plagiarism checks run in a worker on the same store.
     artemis-app-jplag:
         extends:
-            file: ./jplag.yml
+            file: ./test-server-services.yml
             service: artemis-app-jplag
-        depends_on:
-            redis:
-                condition: service_healthy
-        environment:
-            JPLAG_REDIS_USERNAME: artemis
-            JPLAG_REDIS_PASSWORD: ${REDIS_PASSWORD:-artemis}
 
     nginx:
         extends:
@@ -81,14 +75,14 @@ services:
         volumes:
             - type: bind
               source: ${NGINX_PROXY_SSL_CERTIFICATE_PATH:-../../src/test/playwright/certs/artemis-nginx+4.pem}
-              target: "/certs/fullchain.pem"
+              target: '/certs/fullchain.pem'
             - type: bind
               source: ${NGINX_PROXY_SSL_CERTIFICATE_KEY_PATH:-../../src/test/playwright/certs/artemis-nginx+4-key.pem}
-              target: "/certs/priv_key.pem"
+              target: '/certs/priv_key.pem'
 
 networks:
     artemis:
-        driver: "bridge"
+        driver: 'bridge'
         name: artemis
 
 volumes:
