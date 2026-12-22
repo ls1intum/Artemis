@@ -90,7 +90,8 @@ export class GradingScaleApi {
         appendQueryParam(queryParams, 'pageSize', pageSize);
         appendQueryParam(queryParams, 'sortingOrder', sortingOrder);
         const queryString = queryParams.toString();
-        const url = `${this.basePath}/api/assessment/grading-scales${queryString ? `?${queryString}` : ''}`;
+        const query = queryString ? '?' + queryString : '';
+        const url = `${this.basePath}/api/assessment/grading-scales${query}`;
         return this.http.get<SearchResultPageDTOGradingScale>(url, options && { ...(options.context !== undefined && { context: options.context }), ...(options.headers !== undefined && { headers: options.headers }) });
     }
 

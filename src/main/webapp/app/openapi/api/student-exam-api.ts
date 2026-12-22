@@ -121,7 +121,8 @@ export class StudentExamApi {
         const queryParams = new URLSearchParams();
         appendQueryParam(queryParams, 'studentExamId', studentExamId);
         const queryString = queryParams.toString();
-        const url = `${this.basePath}/api/exam/courses/${courseId}/exams/${examId}/student-exams/live-events${queryString ? `?${queryString}` : ''}`;
+        const query = queryString ? '?' + queryString : '';
+        const url = `${this.basePath}/api/exam/courses/${courseId}/exams/${examId}/student-exams/live-events${query}`;
         return this.http.get<Array<GetExamLiveEvents200ResponseInner>>(url, { ...(options && { ...(options.context !== undefined && { context: options.context }), ...(options.headers !== undefined && { headers: options.headers }) }), observe: 'response' });
     }
 

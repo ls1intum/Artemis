@@ -42,7 +42,8 @@ export class ResultApi {
         const queryParams = new URLSearchParams();
         appendQueryParam(queryParams, 'studentLogin', studentLogin);
         const queryString = queryParams.toString();
-        const url = `${this.basePath}/api/assessment/exercises/${exerciseId}/external-submission-results${queryString ? `?${queryString}` : ''}`;
+        const query = queryString ? '?' + queryString : '';
+        const url = `${this.basePath}/api/assessment/exercises/${exerciseId}/external-submission-results${query}`;
         return this.http.post<Result>(url, externalSubmissionResult, options && { ...(options.context !== undefined && { context: options.context }), ...(options.headers !== undefined && { headers: options.headers }) });
     }
 
@@ -65,7 +66,8 @@ export class ResultApi {
         appendQueryParam(queryParams, 'feedbackId4', feedbackId4);
         appendQueryParam(queryParams, 'feedbackId5', feedbackId5);
         const queryString = queryParams.toString();
-        const url = `${this.basePath}/api/assessment/exercises/${exerciseId}/feedback-details-participation${queryString ? `?${queryString}` : ''}`;
+        const query = queryString ? '?' + queryString : '';
+        const url = `${this.basePath}/api/assessment/exercises/${exerciseId}/feedback-details-participation${query}`;
         return this.http.get<Array<FeedbackAffectedStudent>>(url, options && { ...(options.context !== undefined && { context: options.context }), ...(options.headers !== undefined && { headers: options.headers }) });
     }
 
@@ -109,7 +111,8 @@ export class ResultApi {
         appendQueryParam(queryParams, 'sortingOrder', sortingOrder);
         appendQueryParam(queryParams, 'sortedColumn', sortedColumn);
         const queryString = queryParams.toString();
-        const url = `${this.basePath}/api/assessment/exercises/${exerciseId}/feedback-details${queryString ? `?${queryString}` : ''}`;
+        const query = queryString ? '?' + queryString : '';
+        const url = `${this.basePath}/api/assessment/exercises/${exerciseId}/feedback-details${query}`;
         return this.http.get<FeedbackAnalysisResponse>(url, options && { ...(options.context !== undefined && { context: options.context }), ...(options.headers !== undefined && { headers: options.headers }) });
     }
 
@@ -147,7 +150,8 @@ export class ResultApi {
         const queryParams = new URLSearchParams();
         appendQueryParam(queryParams, 'withSubmissions', withSubmissions);
         const queryString = queryParams.toString();
-        const url = `${this.basePath}/api/assessment/exercises/${exerciseId}/results-with-points-per-criterion${queryString ? `?${queryString}` : ''}`;
+        const query = queryString ? '?' + queryString : '';
+        const url = `${this.basePath}/api/assessment/exercises/${exerciseId}/results-with-points-per-criterion${query}`;
         return this.http.get<Array<ResultWithPointsPerGradingCriterion>>(url, options && { ...(options.context !== undefined && { context: options.context }), ...(options.headers !== undefined && { headers: options.headers }) });
     }
 
@@ -166,7 +170,8 @@ export class ResultApi {
         appendQueryParam(queryParams, 'page', page);
         appendQueryParam(queryParams, 'pageSize', pageSize);
         const queryString = queryParams.toString();
-        const url = `${this.basePath}/api/assessment/exercises/${exerciseId}/external-submission-candidates${queryString ? `?${queryString}` : ''}`;
+        const query = queryString ? '?' + queryString : '';
+        const url = `${this.basePath}/api/assessment/exercises/${exerciseId}/external-submission-candidates${query}`;
         return this.http.get<Array<ExternalSubmissionCandidate>>(url, options && { ...(options.context !== undefined && { context: options.context }), ...(options.headers !== undefined && { headers: options.headers }) });
     }
 

@@ -80,7 +80,8 @@ export class TutorialGroupFreePeriodApi {
         appendQueryParam(queryParams, 'to', to);
         appendQueryParam(queryParams, 'editedFreePeriodId', editedFreePeriodId);
         const queryString = queryParams.toString();
-        const url = `${this.basePath}/api/tutorialgroup/courses/${courseId}/tutorial-free-periods/overlapping-session-count${queryString ? `?${queryString}` : ''}`;
+        const query = queryString ? '?' + queryString : '';
+        const url = `${this.basePath}/api/tutorialgroup/courses/${courseId}/tutorial-free-periods/overlapping-session-count${query}`;
         return this.http.get<number>(url, options && { ...(options.context !== undefined && { context: options.context }), ...(options.headers !== undefined && { headers: options.headers }) });
     }
 
@@ -97,7 +98,8 @@ export class TutorialGroupFreePeriodApi {
         appendQueryParam(queryParams, 'from', from);
         appendQueryParam(queryParams, 'to', to);
         const queryString = queryParams.toString();
-        const url = `${this.basePath}/api/tutorialgroup/courses/${courseId}/tutorial-free-periods/session-counts${queryString ? `?${queryString}` : ''}`;
+        const query = queryString ? '?' + queryString : '';
+        const url = `${this.basePath}/api/tutorialgroup/courses/${courseId}/tutorial-free-periods/session-counts${query}`;
         return this.http.get<Array<TutorialGroupSessionCount>>(url, options && { ...(options.context !== undefined && { context: options.context }), ...(options.headers !== undefined && { headers: options.headers }) });
     }
 

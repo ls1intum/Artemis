@@ -71,7 +71,8 @@ export class QuizExerciseCreationUpdateApi {
         const queryParams = new URLSearchParams();
         appendQueryParam(queryParams, 'notificationText', notificationText);
         const queryString = queryParams.toString();
-        const url = `${this.basePath}/api/quiz/quiz-exercises/${exerciseId}${queryString ? `?${queryString}` : ''}`;
+        const query = queryString ? '?' + queryString : '';
+        const url = `${this.basePath}/api/quiz/quiz-exercises/${exerciseId}${query}`;
         const formData = new FormData();
         appendJson(formData, 'exercise', exercise);
         appendFiles(formData, 'files', files);

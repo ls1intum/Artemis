@@ -59,7 +59,8 @@ export class ComplaintApi {
         appendQueryParam(queryParams, 'courseId', courseId);
         appendQueryParam(queryParams, 'examId', examId);
         const queryString = queryParams.toString();
-        const url = `${this.basePath}/api/assessment/complaints${queryString ? `?${queryString}` : ''}`;
+        const query = queryString ? '?' + queryString : '';
+        const url = `${this.basePath}/api/assessment/complaints${query}`;
         return this.http.get<GetComplaintBySubmissionId200Response>(url, options && { ...(options.context !== undefined && { context: options.context }), ...(options.headers !== undefined && { headers: options.headers }) });
     }
 
@@ -73,7 +74,8 @@ export class ComplaintApi {
         const queryParams = new URLSearchParams();
         appendQueryParam(queryParams, 'submissionId', submissionId);
         const queryString = queryParams.toString();
-        const url = `${this.basePath}/api/assessment/complaints/for-assessment${queryString ? `?${queryString}` : ''}`;
+        const query = queryString ? '?' + queryString : '';
+        const url = `${this.basePath}/api/assessment/complaints/for-assessment${query}`;
         return this.http.get<Complaint>(url, options && { ...(options.context !== undefined && { context: options.context }), ...(options.headers !== undefined && { headers: options.headers }) });
     }
 
@@ -93,7 +95,8 @@ export class ComplaintApi {
         appendQueryParam(queryParams, 'allComplaintsForTutor', allComplaintsForTutor);
         appendQueryParam(queryParams, 'courseId', courseId);
         const queryString = queryParams.toString();
-        const url = `${this.basePath}/api/assessment/complaints/for-tutor${queryString ? `?${queryString}` : ''}`;
+        const query = queryString ? '?' + queryString : '';
+        const url = `${this.basePath}/api/assessment/complaints/for-tutor${query}`;
         return this.http.get<Array<Complaint>>(url, options && { ...(options.context !== undefined && { context: options.context }), ...(options.headers !== undefined && { headers: options.headers }) });
     }
 

@@ -35,7 +35,8 @@ export class ExamRoomManagementApi {
         appendQueryParam(queryParams, 'courseId', courseId);
         appendQueryParam(queryParams, 'examId', examId);
         const queryString = queryParams.toString();
-        const url = `${this.basePath}/api/exam/rooms/overview${queryString ? `?${queryString}` : ''}`;
+        const query = queryString ? '?' + queryString : '';
+        const url = `${this.basePath}/api/exam/rooms/overview${query}`;
         return this.http.get<ExamRoomOverview>(url, options && { ...(options.context !== undefined && { context: options.context }), ...(options.headers !== undefined && { headers: options.headers }) });
     }
 

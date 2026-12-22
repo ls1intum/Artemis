@@ -37,7 +37,8 @@ export class ExamSummaryPdfApi {
         appendQueryParam(queryParams, 'timeZone', timeZone);
         appendQueryParam(queryParams, 'language', language);
         const queryString = queryParams.toString();
-        const url = `${this.basePath}/api/exam/courses/${courseId}/exams/${examId}/student-exams/${studentExamId}/summary/pdf${queryString ? `?${queryString}` : ''}`;
+        const query = queryString ? '?' + queryString : '';
+        const url = `${this.basePath}/api/exam/courses/${courseId}/exams/${examId}/student-exams/${studentExamId}/summary/pdf${query}`;
         return this.http.get(url, { ...(options && { ...(options.context !== undefined && { context: options.context }), ...(options.headers !== undefined && { headers: options.headers }) }), responseType: 'blob', observe: 'response' });
     }
 

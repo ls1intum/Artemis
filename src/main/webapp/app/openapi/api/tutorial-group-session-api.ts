@@ -50,7 +50,8 @@ export class TutorialGroupSessionApi {
         const queryParams = new URLSearchParams();
         appendQueryParam(queryParams, 'explanation', explanation);
         const queryString = queryParams.toString();
-        const url = `${this.basePath}/api/tutorialgroup/courses/${courseId}/tutorial-groups/${tutorialGroupId}/sessions/${sessionId}/cancel${queryString ? `?${queryString}` : ''}`;
+        const query = queryString ? '?' + queryString : '';
+        const url = `${this.basePath}/api/tutorialgroup/courses/${courseId}/tutorial-groups/${tutorialGroupId}/sessions/${sessionId}/cancel${query}`;
         return this.http.patch<void>(url, null, options && { ...(options.context !== undefined && { context: options.context }), ...(options.headers !== undefined && { headers: options.headers }) });
     }
 

@@ -46,7 +46,8 @@ export class BonusApi {
         appendQueryParam(queryParams, 'sourceGradingScaleId', sourceGradingScaleId);
         appendQueryParam(queryParams, 'sourcePoints', sourcePoints);
         const queryString = queryParams.toString();
-        const url = `${this.basePath}/api/assessment/courses/${courseId}/exams/${examId}/bonuses/calculate-raw${queryString ? `?${queryString}` : ''}`;
+        const query = queryString ? '?' + queryString : '';
+        const url = `${this.basePath}/api/assessment/courses/${courseId}/exams/${examId}/bonuses/calculate-raw${query}`;
         return this.http.get<BonusExample>(url, options && { ...(options.context !== undefined && { context: options.context }), ...(options.headers !== undefined && { headers: options.headers }) });
     }
 
@@ -88,7 +89,8 @@ export class BonusApi {
         const queryParams = new URLSearchParams();
         appendQueryParam(queryParams, 'includeSourceGradeSteps', includeSourceGradeSteps);
         const queryString = queryParams.toString();
-        const url = `${this.basePath}/api/assessment/courses/${courseId}/exams/${examId}/bonuses${queryString ? `?${queryString}` : ''}`;
+        const query = queryString ? '?' + queryString : '';
+        const url = `${this.basePath}/api/assessment/courses/${courseId}/exams/${examId}/bonuses${query}`;
         return this.http.get<BonusResponse>(url, options && { ...(options.context !== undefined && { context: options.context }), ...(options.headers !== undefined && { headers: options.headers }) });
     }
 
