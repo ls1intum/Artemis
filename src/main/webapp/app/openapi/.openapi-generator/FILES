@@ -329,9 +329,9 @@ model/plagiarism-case-exercise.ts
 model/plagiarism-case-info.ts
 model/plagiarism-case-overview.ts
 model/plagiarism-case-post-summary.ts
+model/plagiarism-case-score.ts
 model/plagiarism-case-user.ts
 model/plagiarism-case-verdict-response.ts
-model/plagiarism-case.ts
 model/plagiarism-comparison-side.ts
 model/plagiarism-comparison-status.ts
 model/plagiarism-comparison-summary.ts

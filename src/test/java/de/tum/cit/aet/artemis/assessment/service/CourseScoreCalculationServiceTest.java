@@ -17,6 +17,7 @@ import java.util.stream.Collectors;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.test.context.support.WithMockUser;
@@ -522,6 +523,24 @@ class CourseScoreCalculationServiceTest extends AbstractSpringIntegrationIndepen
                 List.of(ratedParticipation(variant1, 100.0), ratedParticipation(variant2, 100.0)), List.of(deduction));
 
         assertThat(perGroup).containsExactlyInAnyOrderEntriesOf(Map.of(200L, 7.5));
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = PlagiarismVerdict.class, names = { "WARNING", "NO_PLAGIARISM" })
+    void achievedPointsPerVariantGroupIgnoreThePercentageStoredWithAnotherVerdict(PlagiarismVerdict verdict) {
+        ExerciseVariantGroup group = cappedGroup(200L, 100.0);
+        Course variantCourse = variantScoringCourse();
+        TextExercise variant1 = variantExercise(101L, variantCourse, group);
+        TextExercise variant2 = variantExercise(102L, variantCourse, group);
+        User student = new User();
+        student.setId(1L);
+        // Earlier versions kept the percentage of a point deduction when the verdict changed to another one
+        PlagiarismCase earlierDeduction = plagiarismCase(student, variant1, verdict, 50);
+
+        Map<Long, Double> perGroup = courseScoreCalculationService.calculateAchievedPointsPerVariantGroup(1L,
+                List.of(ratedParticipation(variant1, 100.0), ratedParticipation(variant2, 100.0)), List.of(earlierDeduction));
+
+        assertThat(perGroup).containsExactlyInAnyOrderEntriesOf(Map.of(200L, 10.0));
     }
 
     @Test

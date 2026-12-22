@@ -161,7 +161,7 @@ public class CourseScoreCalculationService {
         for (var entry : exercises.stream().collect(Collectors.groupingBy(ExerciseCourseScoreDTO::type, Collectors.toSet())).entrySet()) {
             contextsByType.put(entry.getKey(), CourseScoreCalculator.createContext(settings, null, entry.getValue(), now));
         }
-        var plagiarismCases = plagiarismScoreDTOs(plagiarismCaseApi.map(api -> api.findByCourseId(course.getId())).orElse(List.of())).stream()
+        var plagiarismCases = plagiarismCaseApi.map(api -> api.findScoreInformationByCourseId(course.getId())).orElse(List.of()).stream()
                 .collect(Collectors.groupingBy(PlagiarismCaseScoreDTO::studentId));
         var gradesByStudent = gradeScores.stream().collect(Collectors.groupingBy(CourseGradeScoreDTO::userId));
         var pointsByStudent = new HashMap<Long, StudentCoursePointsDTO>();

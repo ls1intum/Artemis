@@ -46,6 +46,11 @@ artemis:
     health:
         sampling-enabled: false
 
+    # Off in tests ("-" disables the cron): a run at the scheduled time would replace the plagiarism results and cases of
+    # whichever tests own them at that moment. The tests of continuous plagiarism control call the service directly.
+    scheduling:
+        continuous-plagiarism-control-trigger-time: "-"
+
     push-notification-relay: https://hermes-staging.artemis.cit.tum.de
     sharing:
         enabled: true

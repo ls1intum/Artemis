@@ -3711,7 +3711,7 @@ paths:
             application/json:
               schema:
                 type: array
-                items: {$ref: '#/components/schemas/PlagiarismCase'}
+                items: {$ref: '#/components/schemas/PlagiarismCaseScore'}
   /api/plagiarism/courses/{courseId}/plagiarism-cases/for-instructor:
     get:
       tags: [plagiarism-case]
@@ -6908,7 +6908,7 @@ components:
       properties:
         verdict: {$ref: '#/components/schemas/PlagiarismVerdict'}
         verdictMessage: {type: string, maxLength: 1000, minLength: 0}
-        verdictPointDeduction: {type: integer, format: int32}
+        verdictPointDeduction: {type: integer, format: int32, maximum: 100, minimum: 0}
       required: [verdict]
     PlagiarismCaseUser:
       type: object
@@ -9652,13 +9652,14 @@ components:
         score: {type: number, format: double}
         plagiarismComparison: {$ref: '#/components/schemas/PlagiarismComparisonSummary'}
       required: [id, size, submissionId]
-    PlagiarismCase:
+    PlagiarismCaseScore:
       type: object
       properties:
-        id: {type: integer, format: int64}
-        verdict: {$ref: '#/components/schemas/PlagiarismVerdict'}
         studentId: {type: integer, format: int64}
-      required: [id]
+        exerciseId: {type: integer, format: int64}
+        verdict: {$ref: '#/components/schemas/PlagiarismVerdict'}
+        pointDeduction: {type: integer, format: int32}
+      required: [exerciseId, pointDeduction, studentId]
     PlagiarismCaseOverview:
       type: object
       properties:

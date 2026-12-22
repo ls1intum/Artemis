@@ -146,6 +146,7 @@ class StubExerciseUpdatePlagiarismComponent {
     isFormValid = signal(true);
     invalidControlNames = signal<string[]>([]);
     revealInvalidFields = input(false);
+    teamMode = input(false);
 }
 
 // Stub for TeamConfigFormGroupComponent
@@ -471,6 +472,24 @@ describe('TextExercise Management Update Component', () => {
             expect(component.invalidReasons().map((reason) => reason.translateKey)).toContain('artemisApp.exercise.form.continuousPlagiarismControl.similarityThreshold.pattern');
             expect(fixture.debugElement.queryAll(By.directive(MockMarkdownEditorMonacoComponent))).toHaveLength(1);
             expect(fixture.debugElement.query(By.directive(PresentationScoreComponent))).toBeNull();
+        });
+
+        it('tells the plagiarism settings whether the exercise is worked on in teams', async () => {
+            const exercise = createExistingExercise();
+            exercise.plagiarismDetectionConfig = { continuousPlagiarismControlEnabled: true };
+            routeData$.next({ textExercise: exercise });
+            fixture = TestBed.createComponent(TextExerciseUpdateComponent);
+            component = fixture.componentInstance;
+            fixture.detectChanges();
+            await fixture.whenStable();
+            const plagiarism = fixture.debugElement.query(By.directive(StubExerciseUpdatePlagiarismComponent)).componentInstance as StubExerciseUpdatePlagiarismComponent;
+            expect(plagiarism.teamMode()).toBe(false);
+
+            component.textExercise.mode = ExerciseMode.TEAM;
+            fixture.changeDetectorRef.markForCheck();
+            fixture.detectChanges();
+
+            expect(plagiarism.teamMode()).toBe(true);
         });
 
         it('refreshes the summary when a rubric finishes generating after switching back to Simple', async () => {

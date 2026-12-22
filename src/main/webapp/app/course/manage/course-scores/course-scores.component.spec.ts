@@ -38,10 +38,10 @@ import { ExportButtonComponent } from 'app/shared-ui/export/button/export-button
 import { CommonSpreadsheetCellObject } from 'app/shared-ui/export/row-builder/excel-export-row-builder';
 import { JhiLanguageHelper } from 'app/core/language/shared/language.helper';
 import { PlagiarismCasesService } from 'app/plagiarism/shared/services/plagiarism-cases.service';
-import { PlagiarismCaseDTO } from 'app/plagiarism/shared/entities/PlagiarismCase';
+import { PlagiarismCaseScoreDTO } from 'app/plagiarism/shared/entities/PlagiarismCase';
 import { NgClass } from '@angular/common';
 import { PlagiarismVerdict } from 'app/plagiarism/shared/entities/PlagiarismVerdict';
-import { provideHttpClientTesting } from '@angular/common/http/testing';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { AccountService } from 'app/core/auth/account.service';
 import { MockAccountService } from 'test/helpers/mocks/service/mock-account.service';
 import { ExerciseTypeStatisticsMap } from 'app/course/manage/course-scores/exercise-type-statistics-map';
@@ -129,7 +129,7 @@ describe('CourseScoresComponent', () => {
     } as Exercise;
 
     const course = {
-        courseId: 1,
+        id: 1,
         exercises: [
             quizIncludedWith10Points0BonusPoints,
             exerciseWithFutureReleaseDate,
@@ -162,8 +162,7 @@ describe('CourseScoresComponent', () => {
         presentationScore: 100,
     } as StudentParticipation;
 
-    const createGradeScore = (participationId: number, userId: number, exerciseId: number, score: number, presentationScore = 0) => ({
-        participationId,
+    const createGradeScore = (userId: number, exerciseId: number, score: number, presentationScore = 0) => ({
         userId,
         exerciseId,
         score,
@@ -175,17 +174,17 @@ describe('CourseScoresComponent', () => {
             2: { overallPoints: 15, uncappedPoints: 15, presentationPoints: 0, pointsByType: { modeling: 5, 'file-upload': 10 } },
         },
         gradeScores: [
-            createGradeScore(1, 1, 1, 200, 100),
-            createGradeScore(2, 1, 4, 100, 0),
-            createGradeScore(3, 1, 3, 100, 0),
-            createGradeScore(4, 1, 4, 100, 0),
-            createGradeScore(6, 2, 4, 50, 0),
-            createGradeScore(7, 2, 3, 100, 0),
-            createGradeScore(8, 2, 4, 50, 0),
-            createGradeScore(9, 1, 5, 100, 0),
-            createGradeScore(10, 2, 5, 100, 0),
-            createGradeScore(11, 1, 6, 100, 100),
-            createGradeScore(12, 2, 6, 100, 0),
+            createGradeScore(1, 1, 200, 100),
+            createGradeScore(1, 4, 100, 0),
+            createGradeScore(1, 3, 100, 0),
+            createGradeScore(1, 4, 100, 0),
+            createGradeScore(2, 4, 50, 0),
+            createGradeScore(2, 3, 100, 0),
+            createGradeScore(2, 4, 50, 0),
+            createGradeScore(1, 5, 100, 0),
+            createGradeScore(2, 5, 100, 0),
+            createGradeScore(1, 6, 100, 100),
+            createGradeScore(2, 6, 100, 0),
         ],
 
         students: [
@@ -397,6 +396,42 @@ describe('CourseScoresComponent', () => {
         expect(component.exerciseMaxPointsPerType).toEqual(exerciseMaxPointsPerType);
     });
 
+    it('uses the best exercise grade and counts every presentation when several grades match', () => {
+        vi.mocked(courseManagementService.findGradeScores).mockReturnValue(
+            of({
+                students: [courseGradeInformation.students[0]],
+                studentPoints: { 1: { overallPoints: 10, uncappedPoints: 10, presentationPoints: 0, pointsByType: { text: 10 } } },
+                gradeScores: [createGradeScore(1, 1, 20, 75), createGradeScore(1, 1, 100, 25)],
+            }),
+        );
+        setupMocks();
+
+        const [student] = component.studentStatistics();
+        expect(student.pointsPerExercise.get(1)).toBe(10);
+        expect(student.presentationScore).toBe(100);
+        expect(student.numberOfParticipatedExercises).toBe(1);
+    });
+
+    it('blocks display and export if the overview omits a student total', () => {
+        vi.mocked(courseManagementService.findGradeScores).mockReturnValue(of({ ...courseGradeInformation, studentPoints: { 1: courseGradeInformation.studentPoints![1] } }));
+        setupMocks();
+
+        expect(component.scoresUnavailable()).toBe(true);
+        expect(component.studentStatistics()).toHaveLength(0);
+        expect(component.exportReady()).toBe(false);
+    });
+
+    it('loads the grade overview without requesting participant scores', () => {
+        vi.mocked(courseManagementService.findGradeScores).mockRestore();
+        const http = TestBed.inject(HttpTestingController);
+        setupMocks();
+
+        http.expectOne({ method: 'GET', url: 'api/assessment/courses/1/grade-scores/overview' }).flush(courseGradeInformation);
+        http.expectNone((request) => request.url.endsWith('/course-scores'));
+        expect(component.studentStatistics()).toHaveLength(2);
+        expect(component.exportReady()).toBe(true);
+    });
+
     it('should calculate per student score', () => {
         setupMocks();
 
@@ -444,7 +479,7 @@ describe('CourseScoresComponent', () => {
         const variantGradeInfo: CourseGradeInformationDTO = {
             studentPoints: { 1: { overallPoints: 10, uncappedPoints: 20, presentationPoints: 0, pointsByType: { text: 10 } } },
             // The student solved both variants fully, which would be 20 points without the cap.
-            gradeScores: [createGradeScore(1, 1, 101, 100), createGradeScore(2, 1, 102, 100)],
+            gradeScores: [createGradeScore(1, 101, 100), createGradeScore(1, 102, 100)],
             students: [{ id: 1, login: 'user1login', firstName: 'user1', lastName: '', name: 'user1', email: 'user1mail' }],
         };
 
@@ -486,7 +521,7 @@ describe('CourseScoresComponent', () => {
         const variantGradeInfo: CourseGradeInformationDTO = {
             studentPoints: { 1: { overallPoints: 13.3, uncappedPoints: 23.3, presentationPoints: 3.3, pointsByType: { text: 10 } } },
             // Both variants solved fully (20 uncapped, capped to 10) and both presentations held with full marks.
-            gradeScores: [createGradeScore(1, 1, 101, 100, 100), createGradeScore(2, 1, 102, 100, 100)],
+            gradeScores: [createGradeScore(1, 101, 100, 100), createGradeScore(1, 102, 100, 100)],
             students: [{ id: 1, login: 'user1login', firstName: 'user1', lastName: '', name: 'user1', email: 'user1mail' }],
         };
 
@@ -532,7 +567,7 @@ describe('CourseScoresComponent', () => {
         const variantCourse = { courseId: 1, exercises: [makeVariant(101), makeVariant(102)], accuracyOfScores: 1 } as Course;
         const variantGradeInfo: CourseGradeInformationDTO = {
             studentPoints: { 1: { overallPoints: 10, uncappedPoints: 20, presentationPoints: 0, pointsByType: { text: 10 } } },
-            gradeScores: [createGradeScore(1, 1, 101, 100), createGradeScore(2, 1, 102, 100)],
+            gradeScores: [createGradeScore(1, 101, 100), createGradeScore(1, 102, 100)],
             students: [{ id: 1, login: 'user1login', firstName: 'user1', lastName: '', name: 'user1', email: 'user1mail' }],
         };
         vi.spyOn(courseManagementService, 'findWithExercises').mockReturnValue(of(new HttpResponse({ body: variantCourse })));
@@ -565,7 +600,7 @@ describe('CourseScoresComponent', () => {
         const variantCourse = { courseId: 1, exercises: [makeVariant(101), makeVariant(102)], accuracyOfScores: 1 } as Course;
         const variantGradeInfo: CourseGradeInformationDTO = {
             studentPoints: { 1: { overallPoints: 10, uncappedPoints: 20, presentationPoints: 0, pointsByType: { text: 10 } } },
-            gradeScores: [createGradeScore(1, 1, 101, 100), createGradeScore(2, 1, 102, 100)],
+            gradeScores: [createGradeScore(1, 101, 100), createGradeScore(1, 102, 100)],
             students: [{ id: 1, login: 'user1login', firstName: 'user1', lastName: '', name: 'user1', email: 'user1mail' }],
         };
         vi.spyOn(courseManagementService, 'findWithExercises').mockReturnValue(of(new HttpResponse({ body: variantCourse })));
@@ -610,7 +645,7 @@ describe('CourseScoresComponent', () => {
         const variantGradeInfo: CourseGradeInformationDTO = {
             studentPoints: { 1: { overallPoints: 5, uncappedPoints: 18, presentationPoints: 0, pointsByType: { text: 4, modeling: 5, programming: 5, 'file-upload': 4 } } },
             // The student solved every variant fully (18 points), which must still be capped at the group max of 5.
-            gradeScores: [createGradeScore(1, 1, 201, 100), createGradeScore(2, 1, 202, 100), createGradeScore(3, 1, 203, 100), createGradeScore(4, 1, 204, 100)],
+            gradeScores: [createGradeScore(1, 201, 100), createGradeScore(1, 202, 100), createGradeScore(1, 203, 100), createGradeScore(1, 204, 100)],
             students: [{ id: 1, login: 'user1login', firstName: 'user1', lastName: '', name: 'user1', email: 'user1mail' }],
         };
 
@@ -633,7 +668,7 @@ describe('CourseScoresComponent', () => {
         vi.spyOn(courseManagementService, 'findGradeScores').mockReturnValue(
             of({
                 students: [student],
-                gradeScores: [createGradeScore(1, student.id, exercise.id!, 60)],
+                gradeScores: [createGradeScore(student.id, exercise.id!, 60)],
                 studentPoints: { [student.id]: { overallPoints: 6, uncappedPoints: 6, presentationPoints: 0, pointsByType: { text: 6 } } },
             }),
         );
@@ -666,11 +701,11 @@ describe('CourseScoresComponent', () => {
         const matchingGradeStep = gradingScale.gradeSteps[0];
         vi.spyOn(gradingService, 'findMatchingGradeStep').mockReturnValue(matchingGradeStep);
         vi.spyOn(plagiarismCasesService, 'getCoursePlagiarismCasesForScores').mockReturnValue(
-            of<PlagiarismCaseDTO[]>([
+            of<PlagiarismCaseScoreDTO[]>([
                 {
-                    id: 10,
+                    exerciseId: textIncludedWith10Points10BonusPoints.id!,
                     verdict: PlagiarismVerdict.PLAGIARISM,
-                    studentId: participation1.student!.id,
+                    studentId: participation1.student!.id!,
                 },
             ]),
         );
@@ -680,6 +715,120 @@ describe('CourseScoresComponent', () => {
         expect(component.studentStatistics()[0].gradeStep?.gradeName).toEqual(GradingScale.DEFAULT_PLAGIARISM_GRADE);
         expect(component.studentStatistics()[1].gradeStep?.gradeName).toEqual(matchingGradeStep.gradeName);
         expect(component.averageGrade()).toEqual(matchingGradeStep.gradeName);
+    });
+
+    const setupMocksWithPlagiarismCases = (plagiarismCases: PlagiarismCaseScoreDTO[]) => {
+        vi.spyOn(courseManagementService, 'findWithExercises').mockReturnValue(of(new HttpResponse({ body: course })));
+        vi.spyOn(gradingService, 'findGradingScaleForCourse').mockReturnValue(
+            of(new HttpResponse<GradingScaleDTO>({ body: toGradingScaleDTO(gradingScaleWithGradedPresentations) })),
+        );
+        vi.spyOn(plagiarismCasesService, 'getCoursePlagiarismCasesForScores').mockReturnValue(of(plagiarismCases));
+        fixture.detectChanges();
+    };
+
+    it('should apply the point deduction of a plagiarism verdict to the rounded points of the exercise', () => {
+        // The server totals already include the deduction and presentation points.
+        vi.mocked(courseManagementService.findGradeScores).mockReturnValue(
+            of({
+                ...courseGradeInformation,
+                studentPoints: {
+                    ...courseGradeInformation.studentPoints,
+                    1: { overallPoints: 43.4, uncappedPoints: 43.4, presentationPoints: 10, pointsByType: { text: 13.4, modeling: 10, 'file-upload': 10 } },
+                },
+            }),
+        );
+        setupMocksWithPlagiarismCases([
+            { studentId: user1.id!, exerciseId: textIncludedWith10Points10BonusPoints.id!, verdict: PlagiarismVerdict.POINT_DEDUCTION, pointDeduction: 33 },
+        ]);
+
+        const student1 = component.studentStatistics()[0];
+        expect(student1.pointsPerExercise.get(textIncludedWith10Points10BonusPoints.id!)).toBe(13.4);
+        expect(student1.pointsPerExerciseType.getValue(ExerciseType.TEXT, textIncludedWith10Points10BonusPoints)).toBe(13.4);
+        expect(student1.sumPointsPerExerciseType.get(ExerciseType.TEXT)).toBe(13.4);
+        expect(student1.presentationPoints).toBe(10);
+        expect(student1.overallPoints).toBeCloseTo(43.4);
+        expect(component.studentStatistics()[1].overallPoints).toBe(15);
+    });
+
+    it('should round the points of the exercise before and after the point deduction, like the server', () => {
+        // 16.5 percent of 10 points are 1.65, rounded 1.7; half of it is 0.85, rounded 0.9 (rounding only once would give 0.8)
+        vi.spyOn(courseManagementService, 'findGradeScores').mockReturnValue(
+            of({ ...courseGradeInformation, gradeScores: [createGradeScore(1, modelingIncludedWith10Points0BonusPoints.id!, 16.5)] }),
+        );
+        setupMocksWithPlagiarismCases([
+            { studentId: user1.id!, exerciseId: modelingIncludedWith10Points0BonusPoints.id!, verdict: PlagiarismVerdict.POINT_DEDUCTION, pointDeduction: 50 },
+        ]);
+
+        expect(component.studentStatistics()[0].pointsPerExercise.get(modelingIncludedWith10Points0BonusPoints.id!)).toBe(0.9);
+    });
+
+    it.each([
+        { description: 'the higher point deduction first', higherDeductionFirst: true },
+        { description: 'the lower point deduction first', higherDeductionFirst: false },
+    ])('should apply the more severe plagiarism case of a student in an exercise, like the server, with $description', ({ higherDeductionFirst }) => {
+        const higherDeduction = { studentId: user1.id!, exerciseId: textIncludedWith10Points10BonusPoints.id!, verdict: PlagiarismVerdict.POINT_DEDUCTION, pointDeduction: 50 };
+        const lowerDeduction = { studentId: user1.id!, exerciseId: textIncludedWith10Points10BonusPoints.id!, verdict: PlagiarismVerdict.POINT_DEDUCTION, pointDeduction: 10 };
+        setupMocksWithPlagiarismCases(higherDeductionFirst ? [higherDeduction, lowerDeduction] : [lowerDeduction, higherDeduction]);
+
+        expect(component.studentStatistics()[0].pointsPerExercise.get(textIncludedWith10Points10BonusPoints.id!)).toBe(10);
+    });
+
+    it('should apply a point deduction rather than a warning or a case without verdict of the same exercise', () => {
+        setupMocksWithPlagiarismCases([
+            { studentId: user1.id!, exerciseId: textIncludedWith10Points10BonusPoints.id!, verdict: PlagiarismVerdict.POINT_DEDUCTION, pointDeduction: 50 },
+            { studentId: user1.id!, exerciseId: textIncludedWith10Points10BonusPoints.id!, verdict: PlagiarismVerdict.WARNING },
+            { studentId: user1.id!, exerciseId: textIncludedWith10Points10BonusPoints.id! },
+        ]);
+
+        expect(component.studentStatistics()[0].pointsPerExercise.get(textIncludedWith10Points10BonusPoints.id!)).toBe(10);
+    });
+
+    it('should show no scores and an error if the plagiarism cases lack the fields the scores are calculated by', () => {
+        // first the scores of a course are shown
+        setupMocksWithPlagiarismCases([]);
+        expect(component.studentStatistics()).not.toHaveLength(0);
+        expect(component.exportReady()).toBe(true);
+        fixture.detectChanges();
+        expect(fixture.nativeElement.querySelector('#average_points')).not.toBeNull();
+
+        // then the component is reused for another course, and the server of another version answers with whole plagiarism cases without exercise id
+        vi.spyOn(plagiarismCasesService, 'getCoursePlagiarismCasesForScores').mockReturnValue(
+            of<PlagiarismCaseScoreDTO[]>([{ id: 3, student: { id: user1.id! }, verdict: PlagiarismVerdict.PLAGIARISM } as unknown as PlagiarismCaseScoreDTO]),
+        );
+        component.ngOnInit();
+
+        expect(component.studentStatistics()).toHaveLength(0);
+        expect(component.scoresToDisplay()).toHaveLength(0);
+        expect(component.exportReady()).toBe(false);
+        // neither the summary of the course shown before nor the loading hint stays visible
+        fixture.detectChanges();
+        expect(fixture.nativeElement.querySelector('#average_points')).toBeNull();
+        expect(fixture.nativeElement.querySelector('[jhiTranslate="artemisApp.instructorDashboard.loadingStudents"]')).toBeNull();
+        // the explanation stays on the page instead of disappearing with a temporary alert
+        expect(fixture.nativeElement.querySelector('[data-testid="course-scores-unavailable"]')).not.toBeNull();
+    });
+
+    it('should set all points of a student with a PLAGIARISM verdict to zero, like the server', () => {
+        setupMocksWithPlagiarismCases([{ studentId: user1.id!, exerciseId: modelingIncludedWith10Points0BonusPoints.id!, verdict: PlagiarismVerdict.PLAGIARISM }]);
+
+        const student1 = component.studentStatistics()[0];
+        expect([...student1.pointsPerExercise.values()].every((points) => points === 0)).toBe(true);
+        for (const exerciseType of Object.values(ExerciseType)) {
+            expect(student1.sumPointsPerExerciseType.get(exerciseType)).toBe(0);
+            expect(student1.scorePerExerciseType.get(exerciseType)).toBe(0);
+            student1.pointsPerExerciseType.get(exerciseType)!.forEach((points) => expect(points === 0 || Number.isNaN(points)).toBe(true));
+        }
+        // the quiz without participation stays without participation
+        expect(student1.pointsPerExerciseType.getValue(ExerciseType.QUIZ, quizIncludedWith10Points0BonusPoints)).toBeNaN();
+        expect(student1.overallPoints).toBe(0);
+        expect(student1.overallPointsUncapped).toBe(0);
+        expect(student1.presentationPoints).toBe(0);
+
+        // the other student keeps the points, and the averages and displayed scores include the zeros
+        expect(component.studentStatistics()[1].overallPoints).toBe(15);
+        expect(component.averageNumberOfOverallPoints()).toBe(7.5);
+        expect(component.averageNumberOfPresentationPoints()).toBe(0);
+        expect(component.scoresToDisplay()[0]).toBe(0);
     });
 
     it('should generate excel row correctly', () => {
