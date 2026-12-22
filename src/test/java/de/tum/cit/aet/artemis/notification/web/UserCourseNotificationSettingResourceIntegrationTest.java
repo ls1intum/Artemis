@@ -135,6 +135,10 @@ class UserCourseNotificationSettingResourceIntegrationTest extends AbstractSprin
         assertThat(spec.get().email()).isTrue();
         assertThat(spec.get().webapp()).isTrue();
         assertThat(spec.get().push()).isFalse();
+
+        var custom = assertThatDb(() -> settingService.getSettingInfo(user.getLogin(), course.getId())).hasBeenCalledTimes(2);
+        assertThat(custom.selectedPreset()).isZero();
+        assertThat(custom.notificationTypeChannels().get((short) 1)).isEqualTo(channelSettings);
     }
 
     @Test
