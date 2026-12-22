@@ -316,6 +316,24 @@ class MetisLlmServiceTest {
     }
 
     @Test
+    void shouldPreserveTheInterruptAndReleaseTheInteractiveQueueSlotWithoutSending() {
+        Thread.currentThread().interrupt();
+        Throwable failure;
+        boolean interrupted;
+        try {
+            failure = catchThrowable(this::rateInteractively);
+        }
+        finally {
+            interrupted = Thread.interrupted();
+        }
+        assertThat(interrupted).isTrue();
+        assertThat(failure).hasCauseInstanceOf(InterruptedException.class).isInstanceOfSatisfying(MetisLlmException.class,
+                exception -> assertThat(exception.getKind()).isEqualTo(MetisLlmException.Kind.UNAVAILABLE));
+        assertThat(llmService.interactiveWaiting()).isZero();
+        verify(interactiveModel, never()).call(any(Prompt.class));
+    }
+
+    @Test
     void shouldCheckConsentAfterWaitingForAPermit() throws Exception {
         llmService = llmService(MetisTestProperties.with(Map.of("local-llm-preset", PRESET, "llm.max-concurrent-calls", "1", "llm.interactive-permit-wait-seconds", "30")));
         CountDownLatch release = new CountDownLatch(1);
@@ -331,6 +349,32 @@ class MetisLlmServiceTest {
         getUnwrapped(batch);
         assertKind(() -> getUnwrapped(interactive), MetisLlmException.Kind.NO_CONSENT);
         verify(interactiveModel, never()).call(any(Prompt.class));
+    }
+
+    @Test
+    void shouldRejectThePausedRouteBeforeJoiningTheQueueForTheOnlyPermit() throws Exception {
+        doReturn(llmClientService.preset(PRESET)).when(llmClientService).preset("external");
+        when(llmClientService.isolatedChatModel("external", Duration.ofSeconds(180), 2)).thenReturn(batchModel);
+        when(llmClientService.isolatedChatModel("external", Duration.ofSeconds(60), 0)).thenReturn(interactiveModel);
+        llmService = llmService(MetisTestProperties
+                .with(Map.of("local-llm-preset", PRESET, "cloud-llm-preset", "external", "llm.max-concurrent-calls", "1", "llm.interactive-permit-wait-seconds", "30")));
+        doThrow(statusException(503)).when(interactiveModel).call(any(Prompt.class));
+        for (int attempt = 0; attempt < 3; attempt++) {
+            assertKind(this::rateInteractively, MetisLlmException.Kind.UNAVAILABLE);
+        }
+        CountDownLatch release = new CountDownLatch(1);
+        Future<MetisLlmService.Completion> batch = holdTheOnlyPermit(release);
+        try {
+            Future<MetisLlmService.Completion> paused = submit(this::rateInteractively);
+            await().atMost(Duration.ofSeconds(10)).until(() -> paused.isDone() || llmService.interactiveWaiting() > 0);
+            assertThat(llmService.interactiveWaiting()).isZero();
+            assertKind(() -> getUnwrapped(paused), MetisLlmException.Kind.UNAVAILABLE);
+            verify(interactiveModel, times(3)).call(any(Prompt.class));
+        }
+        finally {
+            release.countDown();
+        }
+        assertThat(batch.get(30, TimeUnit.SECONDS).text()).isEqualTo("batch");
     }
 
     @Test

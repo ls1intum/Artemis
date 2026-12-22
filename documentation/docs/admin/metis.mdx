@@ -94,15 +94,24 @@ regeneration fails with an error. **Generate missing questions** still creates c
 ## Assign the LLM preset
 
 Configure your [LLM catalog](/admin/llm-configuration) first. Use a chat preset for each kind of
-processing you offer. For example, suppose `selfhosted` runs on a university server and `external` runs on
-an approved cloud service. To support both choices, use the same assignments on every node running Metis.
+processing you offer. The student's account choice determines where Artemis may send code and answers.
+
+- **On-premise** requires a model on university infrastructure. Verify that every gateway on this route
+  keeps the data there. Artemis rejects Azure and public OpenAI endpoints on this route. A local address
+  alone cannot establish where a gateway forwards requests.
+- **Cloud** covers processing on Microsoft Azure. Use a direct HTTPS endpoint with a host under
+  `.openai.azure.com`, `.services.ai.azure.com` or `.cognitiveservices.azure.com`. Other hosts, including
+  custom gateway addresses, fail startup validation. This also applies to legacy cloud assignments.
+
+In this example, `selfhosted` runs on a university server and `azure` uses Azure OpenAI.
+Use the same assignments on every node running Metis.
 
 ```yaml
 artemis:
     metis:
         enabled: true
         local-llm-preset: selfhosted
-        cloud-llm-preset: external
+        cloud-llm-preset: azure
 info:
     localLLMDeploymentEnabled: true
 ```
@@ -137,7 +146,7 @@ in `activeModuleFeatures` at `/management/info`. Every number must be positive;
 | --- | --- | --- |
 | `artemis.metis.enabled` | `false` | Loads the module, see [Enable the Metis module](#enable-the-metis-module). |
 | `artemis.metis.local-llm-preset` | none | Chat preset on university infrastructure. Assign at least one of the two presets. |
-| `artemis.metis.cloud-llm-preset` | none | Chat preset for students who allow cloud AI. |
+| `artemis.metis.cloud-llm-preset` | none | Azure chat preset for students who allow cloud AI. |
 | `artemis.metis.llm.batch-timeout-seconds` | `180` | Timeout of a generation call and of a background rating. |
 | `artemis.metis.llm.interactive-timeout-seconds` | `60` | Timeout of a call someone waits for: the rating of an answer and the regeneration of a question. Keep it plus `interactive-permit-wait-seconds` below the read timeout of your reverse proxy. |
 | `artemis.metis.llm.batch-max-retries` | `2` | Retries of a generation call or background rating after a network error, a timeout, a rate limit or a server error. Calls someone waits for are never retried. |
@@ -183,7 +192,7 @@ if the repository cannot be read), the earlier questions and answers about the s
 itself and the answer. When an editor or instructor regenerates a single question, one call, never retried, contains
 the exercise information above, the old question, the student's other questions and the focus file.
 
-No call contains names, logins, e-mail addresses or registration numbers. The code goes out as the student wrote it,
+Metis does not add profile names, logins, e-mail addresses or registration numbers to prompts. The code goes out as the student wrote it,
 comments included, so anything a student writes into their code, such as an author line with their name, reaches the
 endpoint. Metis does not write prompts, code, answers or ratings to the server log: the method logging of the `dev`
 profile, which prints the arguments of every other service call, leaves out the beans of Metis and logs only the type
@@ -210,7 +219,8 @@ Artemis checks eligibility before reading a submission. It reads the student's c
 after waiting for a model slot, before sending a generation, regeneration or rating request. An
 instructor who regenerates a question is billed for the call, but the student's choice still determines
 where the code goes. Changing a preference affects future calls, including background ratings.
-A failed request never switches to the other preset.
+Before each HTTP retry, Artemis checks that the student still allows the same preset. A change that
+withdraws that permission stops the retry. A failed request never switches to the other preset.
 
 Students can participate after making a compatible choice while their window is open. The dashboard
 distinguishes **No AI** (`AI_OPTED_OUT`), no choice (`AI_UNDECIDED`) and a student who chose
@@ -269,7 +279,7 @@ answers later in the background, once they are at least 85 seconds old (the perm
 the answer grace together), if their check was started within the last `horizon-days` and while the comprehension
 check of the exercise is switched on. Each background attempt sends the rating prompt once more if the output is
 unusable, and retries network errors, timeouts, rate limits and server errors up to `batch-max-retries` times. An
-unavailable endpoint pauses this background rating just like generation. If the background rating of an answer fails
+unavailable endpoint pauses background ratings and generation for its preset. Work on the other preset continues. If the background rating of an answer fails
 three times for another reason, for example because the output is unusable, with five minutes between the attempts,
 the scheduling node gives up on that answer until its next restart. The answer of a student who has withdrawn the AI
 consent stays unrated and is tried again every five minutes, so it is rated once the student consents again.
@@ -353,13 +363,12 @@ windows are open, for example with `OLLAMA_KEEP_ALIVE`.
 Instructors see the rows of the dashboard stay **Pending**, and students see that their questions are being prepared.
 The log of the scheduling node tells why:
 
-- `The Metis LLM endpoint is unavailable; generation and rating backfill pause until ...`: a generation or a
+- `Metis preset ... is unavailable, generation and rating backfill for this preset pause until ...`: a generation or a
   background rating failed because the endpoint was unreachable, overloaded, failed with a server error or did not
   answer in time. An authentication error (401, 403) and a model that the endpoint reports as not found (404) count as
-  an unavailable endpoint too, because they concern every check, not one. The circuit breaker pauses generation and
-  the background rating for 60 seconds, doubles the pause with every further failure up to 15 minutes, and closes with
-  the next generation that stores questions or the next rating that the model writes in the background
-  (`The Metis LLM endpoint answers again; the circuit breaker is closed`). An answer that the background rating stores
+  an unavailable endpoint too. The scheduling node pauses new tasks for the affected preset for 60 seconds.
+  Each further failure doubles the pause up to 15 minutes. A successful generation or background rating on
+  that same preset resets the delay (`Metis preset ... answers again, its circuit breaker is closed`). An answer that the background rating stores
   without the model, because it is empty or was rated meanwhile, an output that cannot be used and a refused request do
   not close it. Set
   `logging.level.de.tum.cit.aet.artemis.metis: DEBUG` to see why each call failed: the types of the exceptions and the

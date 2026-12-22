@@ -26,6 +26,8 @@ import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.mockito.ArgumentCaptor;
 import org.springframework.ai.chat.model.ChatResponse;
 
@@ -153,6 +155,19 @@ class MetisLlmServiceTransportTest {
         assertThat(tracked.getValue().getResults()).as("the text of the answer stays out of the tracker").isEmpty();
     }
 
+    @ParameterizedTest
+    @EnumSource(value = AiSelectionDecision.class, names = { "NO_AI", "LOCAL_AI" })
+    void shouldStopBeforeResendingToTheCloudAfterAChangeOfConsent(AiSelectionDecision changed) {
+        answer = new Answer(503, "unavailable", Duration.ZERO);
+        var service = llmService(Map.of("cloud-llm-preset", "external", "llm.batch-max-retries", "2"));
+        when(preferences.findDecision(ATTRIBUTION.studentId())).thenAnswer(invocation -> requests.isEmpty() ? AiSelectionDecision.CLOUD_AI : changed);
+
+        assertKind(() -> service.complete(Pipeline.QUESTION_GENERATION, Mode.BATCH, "system", STUDENT_CODE, ATTRIBUTION), MetisLlmException.Kind.NO_CONSENT);
+
+        assertThat(requests).extracting(Request::path).containsExactly("/external/v1/responses");
+        verifyNoInteractions(llmTokenUsageService);
+    }
+
     @Test
     void shouldRetryABatchCallAsOftenAsConfiguredAndNeverAnInteractiveCall() {
         answer = new Answer(503, "{\"error\":{\"message\":\"The model is overloaded\"}}", Duration.ZERO);
@@ -222,6 +237,22 @@ class MetisLlmServiceTransportTest {
         assertThat(requests).extracting(Request::path).containsExactly("/v1/responses", "/v1/responses", "/external/v1/responses", "/external/v1/responses");
         assertThat(requests.get(2).body()).contains("cloud-model").doesNotContain(STUDENT_CODE);
         assertThat(requests.get(3).authorization()).isEqualTo("Bearer cloud-key");
+    }
+
+    @Test
+    void shouldReportTheActualBatchRouteEvenWhenTheProviderFails() {
+        var service = llmService(Map.of("cloud-llm-preset", "external"));
+        var route = new MetisLlmService.BatchRoute();
+        answer = new Answer(503, "unavailable", Duration.ZERO);
+        ScopedValue.where(MetisLlmService.BATCH_ROUTE, route).run(() -> {
+            assertKind(() -> service.complete(Pipeline.QUESTION_GENERATION, Mode.BATCH, "system", STUDENT_CODE, ATTRIBUTION), MetisLlmException.Kind.UNAVAILABLE);
+            assertThat(route.preset).isEqualTo(PRESET);
+            when(preferences.findDecision(ATTRIBUTION.studentId())).thenReturn(AiSelectionDecision.CLOUD_AI);
+            answer = completed("ok");
+            service.complete(Pipeline.ANSWER_RATING, Mode.BATCH, "system", "answer", ATTRIBUTION);
+            assertThat(route.preset).isEqualTo("external");
+        });
+        assertThat(MetisLlmService.BATCH_ROUTE.isBound()).isFalse();
     }
 
     @Test

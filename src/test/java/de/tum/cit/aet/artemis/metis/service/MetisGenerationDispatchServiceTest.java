@@ -6,6 +6,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -38,6 +39,7 @@ import org.springframework.dao.DataAccessResourceFailureException;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Pageable;
 
+import de.tum.cit.aet.artemis.core.domain.AiSelectionDecision;
 import de.tum.cit.aet.artemis.core.util.TimeUtil;
 import de.tum.cit.aet.artemis.exercise.domain.ExerciseMode;
 import de.tum.cit.aet.artemis.metis.domain.MetisCheck;
@@ -83,8 +85,8 @@ class MetisGenerationDispatchServiceTest {
 
     private final TestExecutor executor = new TestExecutor();
 
-    private final MetisGenerationDispatchService dispatchService = new MetisGenerationDispatchService(MetisTestProperties.defaults(), configRepository, checkRepository,
-            questionRepository, consentService, llmService, generationService, ratingService, executor);
+    private final MetisGenerationDispatchService dispatchService = new MetisGenerationDispatchService(MetisTestProperties.with(Map.of("local-llm-preset", "local")),
+            configRepository, checkRepository, questionRepository, consentService, llmService, generationService, ratingService, executor);
 
     @BeforeEach
     void setUp() {
@@ -193,8 +195,9 @@ class MetisGenerationDispatchServiceTest {
 
         @Test
         void shouldWaitForTheGracePeriodOfSubmissionsEvenWithoutADelayAfterTheDueDate() {
-            MetisGenerationDispatchService withoutDelay = new MetisGenerationDispatchService(MetisTestProperties.with(Map.of("generation.delay-after-due-date-seconds", "0")),
-                    configRepository, checkRepository, questionRepository, consentService, llmService, generationService, ratingService, executor);
+            MetisGenerationDispatchService withoutDelay = new MetisGenerationDispatchService(
+                    MetisTestProperties.with(Map.of("generation.delay-after-due-date-seconds", "0", "local-llm-preset", "local")), configRepository, checkRepository,
+                    questionRepository, consentService, llmService, generationService, ratingService, executor);
             when(configRepository.findActiveExercises(any())).thenReturn(List.of(new MetisActiveExerciseDTO(EXERCISE_ID, COURSE_ID, NOW.minusDays(1))));
 
             withoutDelay.dispatch(NOW);
@@ -202,7 +205,7 @@ class MetisGenerationDispatchServiceTest {
             // Artemis accepts a push until the end of the grace period after the due date, and the questions come from the latest submission up to it
             ZonedDateTime dueBeforeTheGracePeriod = NOW.minusSeconds(PROGRAMMING_GRACE_PERIOD_SECONDS);
             verify(checkRepository).findCheckCandidates(EXERCISE_ID, dueBeforeTheGracePeriod);
-            verify(checkRepository).findClaimableCheckIds(eq(dueBeforeTheGracePeriod), any());
+            verify(checkRepository).findClaimableCheckIds(eq(dueBeforeTheGracePeriod), any(), any());
         }
     }
 
@@ -211,7 +214,7 @@ class MetisGenerationDispatchServiceTest {
 
         @Test
         void shouldPutARefusedGenerationBackIntoTheQueueAndFreeItsSlot() {
-            when(checkRepository.findClaimableCheckIds(any(), any())).thenReturn(List.of(7L), List.of(7L), List.of(8L), List.of());
+            when(checkRepository.findClaimableCheckIds(any(), any(), any())).thenReturn(List.of(7L), List.of(7L), List.of(8L), List.of());
             when(checkRepository.claimForGeneration(anyLong(), anyLong())).thenReturn(1);
             executor.mode = TestExecutor.Mode.REFUSE;
 
@@ -227,12 +230,12 @@ class MetisGenerationDispatchServiceTest {
             assertThat(executor.kept).hasSize(2);
             verify(checkRepository, times(2)).claimForGeneration(eq(7L), anyLong());
             verify(checkRepository).claimForGeneration(eq(8L), anyLong());
-            verify(checkRepository, times(3)).findClaimableCheckIds(any(), any());
+            verify(checkRepository, times(3)).findClaimableCheckIds(any(), any(), any());
         }
 
         @Test
         void shouldOfferARefusedRatingAgainAndFreeItsSlot() {
-            when(questionRepository.findUnratedAnsweredQuestionIds(any(), any(), any(), any())).thenReturn(List.of(5L), List.of(5L), List.of(6L), List.of());
+            when(questionRepository.findUnratedAnsweredQuestionIds(any(), any(), any(), any(), any())).thenReturn(List.of(5L), List.of(5L), List.of(6L), List.of());
             executor.mode = TestExecutor.Mode.REFUSE;
 
             dispatchService.dispatch(NOW);
@@ -245,7 +248,7 @@ class MetisGenerationDispatchServiceTest {
             assertThat(executor.kept).hasSize(2);
             // The refused answer is neither in flight nor given up on, so the next claim does not exclude it
             ArgumentCaptor<Collection<Long>> excluded = excludedIdsCaptor();
-            verify(questionRepository, times(3)).findUnratedAnsweredQuestionIds(any(), any(), excluded.capture(), any());
+            verify(questionRepository, times(3)).findUnratedAnsweredQuestionIds(any(), any(), excluded.capture(), any(), any());
             assertThat(excluded.getAllValues().get(1)).doesNotContain(5L);
         }
 
@@ -260,7 +263,7 @@ class MetisGenerationDispatchServiceTest {
 
         @Test
         void shouldPutACheckBackIntoTheQueueWhoseTaskFailedBeforeItStoredTheOutcome() {
-            when(checkRepository.findClaimableCheckIds(any(), any(Pageable.class))).thenReturn(List.of(7L), List.of());
+            when(checkRepository.findClaimableCheckIds(any(), any(), any(Pageable.class))).thenReturn(List.of(7L), List.of());
             when(checkRepository.claimForGeneration(eq(7L), anyLong())).thenReturn(1);
             // The database fails while the generation stores the outcome, so the check is still marked as being generated
             when(generationService.generate(eq(7L), anyLong(), anyBoolean())).thenThrow(new DataAccessResourceFailureException("The database connection was lost"));
@@ -283,7 +286,7 @@ class MetisGenerationDispatchServiceTest {
 
         @Test
         void shouldPutARefusedGenerationBackIntoTheQueueOnceTheDatabaseTakesTheWrite() {
-            when(checkRepository.findClaimableCheckIds(any(), any(Pageable.class))).thenReturn(List.of(7L), List.of());
+            when(checkRepository.findClaimableCheckIds(any(), any(), any(Pageable.class))).thenReturn(List.of(7L), List.of());
             when(checkRepository.claimForGeneration(eq(7L), anyLong())).thenReturn(1);
             when(checkRepository.releaseGeneration(eq(7L), anyLong())).thenThrow(new DataAccessResourceFailureException("The database connection was lost")).thenReturn(1);
             executor.mode = TestExecutor.Mode.REFUSE;
@@ -307,7 +310,7 @@ class MetisGenerationDispatchServiceTest {
         @BeforeEach
         void offerTheAnswerUntilRatedUnlessExcluded() {
             // As the query does: the answer is offered while it is unrated and neither in flight, given up on nor waiting
-            when(questionRepository.findUnratedAnsweredQuestionIds(any(), any(), any(), any()))
+            when(questionRepository.findUnratedAnsweredQuestionIds(any(), any(), any(), any(), any()))
                     .thenAnswer(invocation -> rated || invocation.<Collection<Long>>getArgument(2).contains(QUESTION_ID) ? List.of() : List.of(QUESTION_ID));
         }
 
@@ -401,7 +404,7 @@ class MetisGenerationDispatchServiceTest {
                     return List.of(QUESTION_ID);
                 }
                 return rated && !excluded.contains(otherQuestionId) ? List.of(otherQuestionId) : List.of();
-            }).when(questionRepository).findUnratedAnsweredQuestionIds(any(), any(), any(), any());
+            }).when(questionRepository).findUnratedAnsweredQuestionIds(any(), any(), any(), any(), any());
         }
 
         private void dispatchAt(ZonedDateTime time) {
@@ -410,12 +413,57 @@ class MetisGenerationDispatchServiceTest {
         }
     }
 
+    @Test
+    void shouldContinueCloudBackfillWithoutReopeningLocalGeneration() {
+        var properties = MetisTestProperties.with(Map.of("local-llm-preset", "local", "cloud-llm-preset", "cloud"));
+        var dispatcher = new MetisGenerationDispatchService(properties, configRepository, checkRepository, questionRepository, consentService, llmService, generationService,
+                ratingService, executor);
+        when(checkRepository.findClaimableCheckIds(any(), any(), any())).thenReturn(List.of(7L), List.of());
+        when(checkRepository.claimForGeneration(eq(7L), anyLong())).thenReturn(1);
+        when(generationService.generate(eq(7L), anyLong(), anyBoolean())).thenAnswer(invocation -> {
+            MetisLlmService.BATCH_ROUTE.get().preset = "local";
+            return Outcome.LLM_UNAVAILABLE;
+        });
+        when(questionRepository.findUnratedAnsweredQuestionIds(any(), any(), any(), eq(AiSelectionDecision.LOCAL_AI), any())).thenReturn(List.of(8L), List.of());
+        when(ratingService.rateStoredAnswer(8L)).thenAnswer(invocation -> {
+            MetisLlmService.BATCH_ROUTE.get().preset = "cloud";
+            return BackfillOutcome.RATED;
+        });
+
+        dispatcher.dispatch(NOW);
+        verify(ratingService).rateStoredAnswer(8L);
+        verify(checkRepository, atLeastOnce()).findClaimableCheckIds(any(), eq(AiSelectionDecision.LOCAL_AI), any());
+        assertThat(MetisLlmService.BATCH_ROUTE.isBound()).isFalse();
+    }
+
+    @Test
+    void shouldContinueLocalGenerationWhileCloudBackfillIsPaused() {
+        var properties = MetisTestProperties.with(Map.of("local-llm-preset", "local", "cloud-llm-preset", "cloud"));
+        var dispatcher = new MetisGenerationDispatchService(properties, configRepository, checkRepository, questionRepository, consentService, llmService, generationService,
+                ratingService, executor);
+        when(questionRepository.findUnratedAnsweredQuestionIds(any(), any(), any(), any(), any())).thenReturn(List.of(8L), List.of());
+        when(ratingService.rateStoredAnswer(8L)).thenAnswer(invocation -> {
+            MetisLlmService.BATCH_ROUTE.get().preset = "cloud";
+            return BackfillOutcome.UNAVAILABLE;
+        });
+        when(checkRepository.findClaimableCheckIds(any(), eq(AiSelectionDecision.CLOUD_AI), any())).thenReturn(List.of(7L), List.of());
+        when(checkRepository.claimForGeneration(eq(7L), anyLong())).thenReturn(1);
+        when(generationService.generate(eq(7L), anyLong(), anyBoolean())).thenAnswer(invocation -> {
+            MetisLlmService.BATCH_ROUTE.get().preset = "local";
+            return Outcome.GENERATED;
+        });
+
+        dispatcher.dispatch(NOW);
+        verify(generationService).generate(eq(7L), anyLong(), eq(false));
+        verify(questionRepository, atLeastOnce()).findUnratedAnsweredQuestionIds(any(), any(), any(), eq(AiSelectionDecision.CLOUD_AI), any());
+    }
+
     @Nested
     class CircuitBreaker {
 
         @BeforeEach
         void setUpUnavailableEndpoint() {
-            when(checkRepository.findClaimableCheckIds(any(), any(Pageable.class))).thenReturn(List.of(7L));
+            when(checkRepository.findClaimableCheckIds(any(), any(), any(Pageable.class))).thenReturn(List.of(7L));
             when(checkRepository.claimForGeneration(eq(7L), anyLong())).thenReturn(1);
             when(generationService.generate(eq(7L), anyLong(), anyBoolean())).thenReturn(Outcome.LLM_UNAVAILABLE);
         }

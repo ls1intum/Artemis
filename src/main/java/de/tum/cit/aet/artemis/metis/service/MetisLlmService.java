@@ -74,6 +74,19 @@ public class MetisLlmService {
     /** Bounds the walk along a cause chain, which could in theory loop back onto itself. */
     private static final int MAX_CAUSE_DEPTH = 32;
 
+    /**
+     * Tracks the actual preset of a synchronous batch task, including failures. A student's preference may
+     * have changed since the claim, so the dispatcher cannot infer this from the queue or re-read it afterwards.
+     * Each binding ends with the task, even when the executor reuses its thread or invokes tasks inline.
+     */
+    static final ScopedValue<BatchRoute> BATCH_ROUTE = ScopedValue.newInstance();
+
+    static final class BatchRoute {
+
+        @Nullable
+        String preset;
+    }
+
     private final Map<String, Route> routes = new HashMap<>();
 
     private final MetisAiConsentService consentService;
@@ -196,11 +209,22 @@ public class MetisLlmService {
     public Completion complete(Pipeline pipeline, Mode mode, String systemPrompt, String userPrompt, Attribution attribution) {
         ChatResponse response;
         Route route;
+        // Avoid a second preference lookup on the healthy path. A paused route must not occupy a place
+        // in the shared queue or hold back work for students using a healthy route.
+        if (mode == Mode.INTERACTIVE && routes.values().stream().anyMatch(routeToCheck -> routeToCheck.isInteractivePaused(TimeUtil.now()))) {
+            authorizedRoute(attribution.studentId()).checkInteractivePause();
+        }
         acquirePermit(mode);
         try {
-            route = consentService.presetForStudent(attribution.studentId()).map(routes::get)
-                    .orElseThrow(() -> new MetisLlmException(MetisLlmException.Kind.NO_CONSENT, "No Metis preset is authorized for this student"));
-            response = route.call(pipeline, mode, systemPrompt, userPrompt);
+            route = authorizedRoute(attribution.studentId());
+            if (mode == Mode.BATCH && BATCH_ROUTE.isBound()) {
+                BATCH_ROUTE.get().preset = route.preset;
+            }
+            response = LlmClientService.withRetryGuard(() -> {
+                if (authorizedRoute(attribution.studentId()) != route) {
+                    throw new MetisLlmException(MetisLlmException.Kind.NO_CONSENT, "The student changed their AI preference before a Metis retry");
+                }
+            }, () -> route.call(pipeline, mode, systemPrompt, userPrompt));
         }
         finally {
             permits.release();
@@ -239,6 +263,11 @@ public class MetisLlmService {
             current = current.getCause();
         }
         return MetisLlmException.Kind.UNAVAILABLE;
+    }
+
+    private Route authorizedRoute(long studentId) {
+        return consentService.presetForStudent(studentId).map(routes::get)
+                .orElseThrow(() -> new MetisLlmException(MetisLlmException.Kind.NO_CONSENT, "No Metis preset is authorized for this student"));
     }
 
     private void acquirePermit(Mode mode) {
@@ -305,6 +334,8 @@ public class MetisLlmService {
     /** A failure on one preset must never redirect a prompt or pause interactive calls to the other preset. */
     private static final class Route {
 
+        private final String preset;
+
         private final ChatClient batchClient;
 
         private final ChatClient interactiveClient;
@@ -317,6 +348,7 @@ public class MetisLlmService {
         private ZonedDateTime interactivePausedUntil;
 
         private Route(LlmClientService llmClientService, MetisProperties.Llm llm, String preset) {
+            this.preset = preset;
             batchClient = ChatClient.create(llmClientService.isolatedChatModel(preset, Duration.ofSeconds(llm.batchTimeoutSeconds()), llm.batchMaxRetries()));
             interactiveClient = ChatClient.create(llmClientService.isolatedChatModel(preset, Duration.ofSeconds(llm.interactiveTimeoutSeconds()), 0));
             configuredModel = Objects.requireNonNullElse(llmClientService.preset(preset).model(), "");
@@ -325,8 +357,8 @@ public class MetisLlmService {
 
         @Nullable
         private ChatResponse call(Pipeline pipeline, Mode mode, String systemPrompt, String userPrompt) {
-            if (mode == Mode.INTERACTIVE && isInteractivePaused(TimeUtil.now())) {
-                throw new MetisLlmException(MetisLlmException.Kind.UNAVAILABLE, "Interactive Metis LLM calls are paused after repeated failures of the endpoint");
+            if (mode == Mode.INTERACTIVE) {
+                checkInteractivePause();
             }
             ChatClient client = mode == Mode.INTERACTIVE ? interactiveClient : batchClient;
             try {
@@ -335,6 +367,9 @@ public class MetisLlmService {
                     recordInteractiveAnswer();
                 }
                 return response;
+            }
+            catch (MetisLlmException e) {
+                throw e;
             }
             catch (Exception e) {
                 MetisLlmException.Kind kind = classify(e);
@@ -358,6 +393,12 @@ public class MetisLlmService {
             String reported = response.getMetadata().getModel();
             String model = StringUtils.hasText(reported) ? reported.strip() : configuredModel;
             return model.length() > MAX_MODEL_LENGTH ? model.substring(0, MAX_MODEL_LENGTH) : model;
+        }
+
+        private void checkInteractivePause() {
+            if (isInteractivePaused(TimeUtil.now())) {
+                throw new MetisLlmException(MetisLlmException.Kind.UNAVAILABLE, "Interactive Metis LLM calls are paused after repeated failures of the endpoint");
+            }
         }
 
         private synchronized boolean isInteractivePaused(ZonedDateTime now) {

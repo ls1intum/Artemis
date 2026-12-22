@@ -9,6 +9,8 @@ import org.springframework.context.annotation.Lazy;
 
 import de.tum.cit.aet.artemis.core.config.llm.LlmPresetAssignment;
 import de.tum.cit.aet.artemis.core.config.llm.LlmPresetAssignments;
+import de.tum.cit.aet.artemis.core.config.llm.LlmPresetDestination;
+import de.tum.cit.aet.artemis.core.config.llm.LlmProperties;
 
 /** Registers every configured Metis route for startup validation by the shared LLM catalog. */
 @Configuration
@@ -18,7 +20,10 @@ public class MetisLlmConfiguration implements LlmPresetAssignments {
 
     private final MetisProperties properties;
 
-    public MetisLlmConfiguration(MetisProperties properties) {
+    private final LlmProperties catalog;
+
+    public MetisLlmConfiguration(MetisProperties properties, LlmProperties catalog) {
+        this.catalog = catalog;
         this.properties = properties;
     }
 
@@ -31,6 +36,7 @@ public class MetisLlmConfiguration implements LlmPresetAssignments {
             if (properties.llm().hosting() == null) {
                 throw new IllegalStateException("Set artemis.metis.llm.hosting explicitly for artemis.metis.llm-preset or use local-llm-preset or cloud-llm-preset.");
             }
+            validateHosting();
             return List.of(LlmPresetAssignment.ofSingle("artemis.metis.llm-preset", properties.llmPreset(), LlmPresetAssignment.Usage.CHAT));
         }
         if (properties.llm().hosting() != null) {
@@ -49,6 +55,18 @@ public class MetisLlmConfiguration implements LlmPresetAssignments {
         if (properties.localLlmPreset().equals(properties.cloudLlmPreset())) {
             throw new IllegalStateException("Use different presets for local and cloud inference in Metis.");
         }
+        validateHosting();
         return assignments;
+    }
+
+    private void validateHosting() {
+        var cloud = LlmPresetDestination.of(catalog, properties.cloudPreset());
+        if (cloud != null && cloud != LlmPresetDestination.AZURE_HTTPS) {
+            throw new IllegalStateException("The Metis cloud preset must use an HTTPS Azure OpenAI or Microsoft Foundry endpoint covered by the account AI choice.");
+        }
+        var local = LlmPresetDestination.of(catalog, properties.localPreset());
+        if (local != null && local != LlmPresetDestination.UNCLASSIFIED) {
+            throw new IllegalStateException("The Metis local preset must use a valid endpoint on university infrastructure. Azure and public OpenAI endpoints are not allowed.");
+        }
     }
 }

@@ -205,7 +205,7 @@ artemis:
     metis:
         enabled: false
         # local-llm-preset: selfhosted
-        # cloud-llm-preset: external
+        # cloud-llm-preset: azure # Direct Azure HTTPS endpoint covered by the Cloud AI choice.
         llm:
             batch-timeout-seconds: 180
             interactive-timeout-seconds: 60
