@@ -178,6 +178,72 @@ jhi-form-fold + jhi-form-fold {
     border-left: 0;
 }
 
+/*
+ * Compact controls: fields are 34px high, segmented controls 30px and labels 13px. 34px is what `size="small"` of the kit gives, but the
+ * autocomplete has no size, the small select button is 38px high, and many fields belong to components that dialogs and lectures use as
+ * well, in their normal size. Rules for the page keep all fields alike without a size input in each of these components.
+ * The heights are minimums, so that nothing is cut when a text wraps.
+ */
+.form-page
+    :is(
+        .tumaet-ui-input,
+        .tumaet-ui-input-number-input,
+        .tumaet-ui-date-picker-input,
+        .tumaet-ui-select-trigger,
+        .tumaet-ui-multi-select-trigger,
+        .tumaet-ui-autocomplete-container
+    ) {
+    min-height: 34px;
+    padding-block: 6px;
+    font-size: 0.875rem;
+    line-height: 1.25rem;
+}
+
+.form-page .tumaet-ui-autocomplete-input {
+    font-size: inherit;
+    line-height: inherit;
+}
+
+.form-page .tumaet-ui-select-button-option {
+    min-height: 30px;
+    padding: 4px 12px;
+    font-size: 13px;
+    line-height: 20px;
+}
+
+/* The switch in the title bar is as high as the ones in the form. The margin keeps the bar at `--title-bar-height`. */
+.title-bar-controls jhi-editor-mode-switch :is(.tumaet-ui-select-button, .tumaet-ui-select-button-option) {
+    height: 30px;
+    line-height: 20px;
+}
+
+.title-bar-controls jhi-editor-mode-switch .tumaet-ui-select-button {
+    margin-block: -1px;
+}
+
+/* The label of a field. What stands beside a checkbox is an option and keeps the size of the text, as do the labels inside the editors. */
+.form-page :is(label, legend, .form-field-label):not(:is(tumaet-ui-checkbox, tumaet-ui-radio-button) + label, jhi-markdown-editor-monaco *, jhi-modeling-editor *) {
+    font-size: 13px;
+    font-weight: 500;
+}
+
+/* Safari on phones zooms into the page when a field with a smaller font gets the focus. That includes the message to the students in the footer. */
+@container form-page (max-width: 40rem) {
+    .form-page
+        :is(
+            .tumaet-ui-input,
+            .tumaet-ui-input-number-input,
+            .tumaet-ui-date-picker-input,
+            .tumaet-ui-select-trigger,
+            .tumaet-ui-multi-select-trigger,
+            .tumaet-ui-autocomplete-container
+        ),
+    .page-bottom-bar .tumaet-ui-input {
+        font-size: 1rem;
+        line-height: 1.5rem;
+    }
+}
+
 @container form-page (max-width: 40rem) {
     .form-page-panel {
         padding-inline: 14px;

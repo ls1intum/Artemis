@@ -43,7 +43,7 @@
                                 <span jhiTranslate="entity.action.back"></span>
                             </button>
                             @if (quizExercise().quizEnded && quizExercise().isAtLeastInstructor) {
-                                <a tumAetUiButton severity="warn" [routerLink]="reEvaluateUrl">
+                                <a tumAetUiButton severity="warn" size="small" [routerLink]="reEvaluateUrl">
                                     <fa-icon [icon]="faWrench" />
                                     <span jhiTranslate="entity.action.re-evaluate"></span>
                                 </a>
@@ -80,7 +80,7 @@
                             </div>
                         }
                         <fieldset class="mt-4" [hidden]="editorMode.simple()">
-                            <legend class="text-base" jhiTranslate="artemisApp.exercise.difficulty"></legend>
+                            <legend jhiTranslate="artemisApp.exercise.difficulty"></legend>
                             <jhi-difficulty-picker data-testid="difficulty-picker" [exercise]="quizExercise()" (ngModelChange)="cacheValidation()" />
                         </fieldset>
                     </jhi-form-section>
@@ -148,7 +148,7 @@
                                 <jhi-exercise-group-date-notice class="mb-4!" (editGroupDates)="variantLock.openModal()" />
                             }
                             <div class="mb-4 flex flex-col items-start gap-1">
-                                <span class="inline-flex items-center gap-1 text-sm font-medium">
+                                <span class="form-field-label inline-flex items-center gap-1">
                                     <span id="quiz-mode-label" jhiTranslate="artemisApp.quizExercise.quizMode.title"></span>
                                     <jhi-help-icon text="artemisApp.quizExercise.quizMode.explanation" />
                                 </span>
@@ -168,7 +168,7 @@
                             </div>
                             <div class="quiz-schedule-grid">
                                 <div class="flex flex-col gap-1" role="group" aria-labelledby="quiz-duration-label">
-                                    <span id="quiz-duration-label" class="text-sm font-medium" jhiTranslate="artemisApp.quizExercise.duration"></span>
+                                    <span id="quiz-duration-label" class="form-field-label" jhiTranslate="artemisApp.quizExercise.duration"></span>
                                     <div class="flex flex-wrap items-center gap-2">
                                         <label for="quiz-duration-hours" class="sr-only" jhiTranslate="artemisApp.quizExercise.hours"></label>
                                         <tumaet-ui-input-number
@@ -308,7 +308,7 @@
                             <span jhiTranslate="artemisApp.quizExercise.maxScore"></span>: <strong>{{ calculateMaxExerciseScore() }}</strong>
                         </span>
                         <fieldset>
-                            <legend class="text-base" jhiTranslate="artemisApp.exercise.includedInOverallScore{{ isExamMode() ? 'Exam' : 'Course' }}Label"></legend>
+                            <legend jhiTranslate="artemisApp.exercise.includedInOverallScore{{ isExamMode() ? 'Exam' : 'Course' }}Label"></legend>
                             <jhi-included-in-overall-score-picker
                                 [includedInOverallScore]="quizExercise().includedInOverallScore"
                                 (includedInOverallScoreChange)="includedInOverallScoreChange($event)"

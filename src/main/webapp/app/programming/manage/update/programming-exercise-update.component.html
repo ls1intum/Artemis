@@ -38,12 +38,19 @@
                 <div role="status" class="form-page-panel flex flex-wrap items-center gap-2" data-testid="hyperion-settings-save-blocked">
                     @if (generationActivity.statusLoadFailed()) {
                         <span jhiTranslate="artemisApp.hyperion.generation.run.statusUnavailable"></span>
-                        <button type="button" tumAetUiButton variant="outlined" (click)="generationActivity.retryStatus()" data-testid="hyperion-settings-retry-status">
+                        <button
+                            type="button"
+                            tumAetUiButton
+                            size="small"
+                            variant="outlined"
+                            (click)="generationActivity.retryStatus()"
+                            data-testid="hyperion-settings-retry-status"
+                        >
                             <span jhiTranslate="artemisApp.hyperion.generationActivity.retryStatus"></span>
                         </button>
                     } @else if (generationRefreshRequired()) {
                         <span jhiTranslate="artemisApp.hyperion.generationActivity.settingsContentNotValidated"></span>
-                        <button type="button" tumAetUiButton variant="outlined" (click)="reloadSavedSettings()" data-testid="hyperion-settings-reload-saved">
+                        <button type="button" tumAetUiButton size="small" variant="outlined" (click)="reloadSavedSettings()" data-testid="hyperion-settings-reload-saved">
                             <span jhiTranslate="artemisApp.hyperion.generationActivity.reloadSavedExercise"></span>
                         </button>
                     } @else {
