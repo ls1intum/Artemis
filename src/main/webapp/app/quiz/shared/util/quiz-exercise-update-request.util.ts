@@ -1,5 +1,5 @@
 import { convertDateFromClient } from 'app/foundation/util/date.utils';
-import { QuizExercise } from 'app/quiz/shared/entities/quiz-exercise.model';
+import { QuizExercise, QuizMode } from 'app/quiz/shared/entities/quiz-exercise.model';
 import { toCategoryStrings, toCompetencyLinks } from 'app/quiz/shared/util/quiz-exercise-creation-request.util';
 import { toQuizQuestionRequest } from 'app/quiz/shared/util/quiz-question-request.util';
 import { UpdateQuizExercise } from 'app/openapi/model/update-quiz-exercise';
@@ -14,7 +14,10 @@ export function toUpdateQuizExercise(quizExercise: QuizExercise): UpdateQuizExer
         duration: quizExercise.duration,
         randomizeQuestionOrder: quizExercise.randomizeQuestionOrder,
         quizMode: quizExercise.quizMode,
-        quizBatches: quizExercise.quizBatches?.map((batch) => ({ id: batch.id, startTime: convertDateFromClient(batch.startTime), password: batch.password })),
+        // The editor may still hold a new start time from before the mode changed. The server would check it, although only a joint start has one.
+        quizBatches: quizExercise.quizBatches
+            ?.filter((batch) => quizExercise.quizMode === QuizMode.SYNCHRONIZED || batch.id !== undefined)
+            .map((batch) => ({ id: batch.id, startTime: convertDateFromClient(batch.startTime), password: batch.password })),
         releaseDate: convertDateFromClient(quizExercise.releaseDate),
         startDate: convertDateFromClient(quizExercise.startDate),
         dueDate: convertDateFromClient(quizExercise.dueDate),

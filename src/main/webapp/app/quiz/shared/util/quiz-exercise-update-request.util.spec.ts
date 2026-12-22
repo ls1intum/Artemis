@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { QuizExercise } from 'app/quiz/shared/entities/quiz-exercise.model';
+import dayjs from 'dayjs/esm';
+import { QuizExercise, QuizMode } from 'app/quiz/shared/entities/quiz-exercise.model';
 import { DragAndDropQuestion } from 'app/quiz/shared/entities/drag-and-drop-question.model';
 import { DragItem } from 'app/quiz/shared/entities/drag-item.model';
 import { DropLocation } from 'app/quiz/shared/entities/drop-location.model';
@@ -9,6 +10,23 @@ import { AnswerOption } from 'app/quiz/shared/entities/answer-option.model';
 import { toUpdateQuizExercise } from 'app/quiz/shared/util/quiz-exercise-update-request.util';
 
 describe('toUpdateQuizExercise', () => {
+    it.each([
+        [QuizMode.SYNCHRONIZED, [7, undefined]],
+        [QuizMode.BATCHED, [7]],
+        [QuizMode.INDIVIDUAL, [7]],
+    ])('should send a batch that was not saved only for a joint start (mode: %s)', (quizMode, ids) => {
+        const exercise = new QuizExercise(undefined, undefined);
+        exercise.quizMode = quizMode;
+        const startTime = dayjs('2030-06-02T12:00:00.000Z');
+        exercise.quizBatches = [{ id: 7, startTime, password: 'secret' }, { startTime }];
+
+        const batches = toUpdateQuizExercise(exercise).quizBatches!;
+
+        expect(batches.map((batch) => batch.id)).toEqual(ids);
+        expect(batches[0]).toEqual({ id: 7, startTime: '2030-06-02T12:00:00.000Z', password: 'secret' });
+        expect(exercise.quizBatches).toHaveLength(2);
+    });
+
     it('should normalize persisted drag-and-drop ids for updates', () => {
         const dragItem = new DragItem();
         dragItem.id = 21;

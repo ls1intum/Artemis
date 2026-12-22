@@ -311,6 +311,8 @@ describe('QuizExerciseUpdateComponent schedule section', () => {
             it.each([
                 ['create', inBatches, QuizMode.BATCHED],
                 ['create', individually, QuizMode.INDIVIDUAL],
+                ['edit', inBatches, QuizMode.BATCHED],
+                ['edit', individually, QuizMode.INDIVIDUAL],
                 ['import', inBatches, QuizMode.BATCHED],
                 ['import', individually, QuizMode.INDIVIDUAL],
             ] as const)('is not sent with another mode (%s, option %s)', async (kind, mode, quizMode) => {
