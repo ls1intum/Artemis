@@ -11,6 +11,7 @@ import {
     NON_GRADED_FEEDBACK_SUGGESTION_IDENTIFIER,
     STATIC_CODE_ANALYSIS_FEEDBACK_IDENTIFIER,
 } from 'app/assessment/shared/entities/feedback.model';
+import { MarkdownDirective } from 'app/foundation/directives/markdown.directive';
 import { By } from '@angular/platform-browser';
 import { GradingInstructionLinkIconComponent } from 'app/shared-ui/grading-instruction-link-icon/grading-instruction-link-icon.component';
 import { GradingCriterion } from 'app/exercise/structured-grading-criterion/grading-criterion.model';
@@ -140,14 +141,12 @@ describe('UnifiedFeedbackComponent', () => {
         const unlinked = vi.fn();
         component.instructionUnlinked.subscribe(unlinked);
         fixture.detectChanges();
-        await fixture.whenStable();
+        const instruction = fixture.debugElement.query(By.directive(MarkdownDirective)).injector.get(MarkdownDirective);
+        await new Promise<void>((resolve) => instruction.markdownRendered.subscribe(resolve));
+        fixture.detectChanges();
 
         expect(fixture.nativeElement.querySelector('.unified-feedback-title-input')).toBeNull();
-        // The instruction description is markdown, which renders asynchronously.
-        await vi.waitFor(() => {
-            fixture.detectChanges();
-            expect(fixture.nativeElement.textContent).toContain('When documentation is complete');
-        });
+        expect(fixture.nativeElement.textContent).toContain('When documentation is complete');
         expect(fixture.nativeElement.textContent).toContain('Document the code');
         expect(fixture.nativeElement.querySelector('.unified-feedback-points').textContent.trim()).toBe('+2');
         fixture.debugElement.query(By.directive(GradingInstructionLinkIconComponent)).componentInstance.removeLink();
