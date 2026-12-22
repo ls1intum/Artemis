@@ -226,3 +226,42 @@
 .form-page .edit-quiz .colon-suffix {
     font-weight: 500;
 }
+
+.form-page .edit-quiz .question .question-card-header .question-collapse {
+    width: 20px;
+}
+
+.form-page .edit-quiz .question .question-collapse svg {
+    font-size: 0.875rem;
+}
+
+/* The options of a question: as far apart as other options, and above the editor instead of on its frame. */
+.form-page .edit-quiz .question .question-card-body .question-options:not(.question-options--row) {
+    gap: 8px 20px;
+    margin-bottom: 12px;
+}
+
+.form-page .edit-quiz .question .question-options:not(.question-options--row) > div {
+    max-width: 100%;
+}
+
+.form-page .edit-quiz .question .question-options:not(.question-options--row) .flex > *:first-child {
+    margin-inline-start: 0;
+}
+
+/* The field gives way, so that the help behind it stays in the card on a phone. */
+.form-page .edit-quiz .question .question-options:not(.question-options--row) tumaet-ui-select {
+    flex: 0 1 auto;
+    min-width: 0;
+}
+
+.form-page .edit-quiz .question .markupEditorArea {
+    margin-inline: 0;
+}
+
+/* A phone has no room to spare beside the options and the editor. */
+@container form-page (max-width: 40rem) {
+    .form-page .edit-quiz .question .question-card-body {
+        padding: 12px;
+    }
+}
