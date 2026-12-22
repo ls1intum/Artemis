@@ -55,8 +55,6 @@ public class DifferentialVerifier {
 
     private static final int MAX_READINESS_DIAGNOSTIC_CHARS = 4_000;
 
-    private static final BuildSummary STOPPED_BUILD = new BuildSummary(0, 0, -1, false, List.of(), List.of(), List.of(), "The job stopped before this verification build ran.");
-
     private static final int READINESS_DIAGNOSTIC_HEAD_CHARS = 700;
 
     private static final Pattern URI_CREDENTIALS = Pattern.compile("(?i)(https?://)[^\\s/@]+@");
@@ -641,7 +639,7 @@ public class DifferentialVerifier {
      */
     private BuildSummary runPristineBuild(InteractiveSandbox sandbox, String sessionId, String buildCommand, String assignmentName) {
         if (stopVerification.getAsBoolean()) {
-            return STOPPED_BUILD;
+            return BuildSummary.STOPPED;
         }
         return runPristineBuildWithExecution(sandbox, sessionId, buildCommand, assignmentName).summary();
     }
@@ -922,7 +920,7 @@ public class DifferentialVerifier {
     private BuildSummary runSemanticMutantProbe(InteractiveSandbox sandbox, String sessionId, GenerationInput exercise, SeededStructuralTests seededStructuralTests,
             @Nullable SemanticMutant mutant, @Nullable Map<String, String> counterexampleProbe, Runnable restoreCandidate) {
         if (stopVerification.getAsBoolean()) {
-            return STOPPED_BUILD;
+            return BuildSummary.STOPPED;
         }
         return SemanticMutantWorkspaceProbe.run(sandbox, sessionId, mutant, counterexampleProbe, restoreCandidate,
                 () -> seedPristineVerifyScript(sandbox, sessionId, exercise, seededStructuralTests),
