@@ -266,17 +266,6 @@ describe('UnifiedFeedbackComponent', () => {
         expect(chip.content()).toBe('Lines 7-11');
     });
 
-    it('should repeat a read-only title as a tooltip only once it is cut off', () => {
-        fixture.componentRef.setInput('title', 'Loop never ends');
-        fixture.detectChanges();
-        const title = () => fixture.debugElement.query(By.css('.unified-feedback-title')).injector.get(TumAetUiTooltipDirective);
-        expect(title().content()).toBe('');
-
-        component.titleTruncated.set(true);
-        fixture.detectChanges();
-        expect(title().content()).toBe('Loop never ends');
-    });
-
     it('should infer reference from assessmentsNames mapping', () => {
         fixture.componentRef.setInput('reference', undefined);
         fixture.componentRef.setInput('feedback', { referenceId: 7 } as any);
@@ -1152,17 +1141,17 @@ describe('UnifiedFeedbackComponent', () => {
         expect(titleInput.maxLength).toBe(100);
     });
 
-    it('should cap the description input at 500 characters and show how many are used', async () => {
+    it('keeps longer descriptions editable without truncating them', async () => {
         fixture.componentRef.setInput('assessmentLayout', true);
         fixture.componentRef.setInput('editable', true);
-        component.feedbackDetail.set('Missing an interface');
         fixture.detectChanges();
         await fixture.whenStable();
-        fixture.detectChanges();
 
-        const detailInput = fixture.nativeElement.querySelector('.unified-feedback-detail-input') as HTMLTextAreaElement;
-        expect(detailInput.maxLength).toBe(500);
-        expect(fixture.nativeElement.querySelector('.unified-feedback-detail-counter').textContent.trim()).toBe('20/500');
+        const description = fixture.nativeElement.querySelector('.unified-feedback-detail-input') as HTMLTextAreaElement;
+        expect(description.hasAttribute('maxlength')).toBe(false);
+        description.value = 'Detailed feedback. '.repeat(40);
+        description.dispatchEvent(new Event('input'));
+        expect(component.feedbackDetail()).toBe(description.value);
     });
 
     it('should show the default title for the current points as placeholder while the title is empty', () => {
@@ -1219,21 +1208,6 @@ describe('UnifiedFeedbackComponent', () => {
         expect(component.defaultTitlePlaceholder()).toBe('artemisApp.feedback.type.needsRevision');
     });
 
-    it('should cut a title and description that bypass the input limits, but keep an older description that exceeds them', () => {
-        fixture.componentRef.setInput('assessmentLayout', true);
-        fixture.componentRef.setInput('editable', true);
-        fixture.detectChanges();
-
-        component.onTitleInput('t'.repeat(101));
-        expect(component.feedbackTitle()).toHaveLength(100);
-        component.onDetailChange('d'.repeat(501));
-        expect(component.feedbackDetail()).toHaveLength(500);
-
-        component.feedbackDetail.set('d'.repeat(600));
-        component.onDetailChange('d'.repeat(599));
-        expect(component.feedbackDetail()).toHaveLength(599);
-    });
-
     it('should not rewrite an untouched suggestion whose own title matches a default title', () => {
         fixture.componentRef.setInput('assessmentLayout', true);
         fixture.componentRef.setInput('editable', true);
@@ -1269,9 +1243,8 @@ describe('UnifiedFeedbackComponent', () => {
             fixture.componentRef.setInput('feedback', linkedFeedback());
             fixture.detectChanges();
 
-            expect(component.linkedCriterionTitle()).toBe('Encapsulation');
             expect(chip()?.textContent).toContain('Encapsulation');
-            expect(chip()?.querySelector('.unified-feedback-criterion-suffix')?.textContent).toContain('artemisApp.assessment.linkedCriterionSuffix');
+            expect(chip()?.textContent).toContain('artemisApp.assessment.linkedCriterionSuffix');
         });
 
         it('should arm the deletion, not the unlinking of the criterion, when the dismiss shortcut is used', () => {
@@ -1304,7 +1277,6 @@ describe('UnifiedFeedbackComponent', () => {
             fixture.componentRef.setInput('feedback', { ...linkedFeedback(), gradingInstruction: { ...linkedFeedback().gradingInstruction, gradingScale: ' Partially correct ' } });
             fixture.detectChanges();
 
-            expect(component.linkedGradingScale()).toBe('Partially correct');
             const scale = chip()?.querySelector('.unified-feedback-criterion-scale');
             expect(scale?.textContent).toBe('Partially correct');
             expect(scale?.previousElementSibling?.classList).toContain('unified-feedback-criterion-content');
@@ -1314,28 +1286,7 @@ describe('UnifiedFeedbackComponent', () => {
             fixture.componentRef.setInput('feedback', { ...linkedFeedback(), gradingInstruction: { ...linkedFeedback().gradingInstruction, gradingScale: '  ' } });
             fixture.detectChanges();
 
-            expect(component.linkedGradingScale()).toBeUndefined();
             expect(chip()?.querySelector('.unified-feedback-criterion-scale')).toBeNull();
-        });
-
-        it('should show no tooltip while the criterion name and grading scale fit', () => {
-            fixture.componentRef.setInput('feedback', linkedFeedback());
-            fixture.detectChanges();
-
-            expect(component.linkedCriterionTooltip()).toBe('');
-        });
-
-        it('should repeat the chip in full in the tooltip once it cuts the criterion name or grading scale off', () => {
-            fixture.componentRef.setInput('feedback', linkedFeedback());
-            fixture.detectChanges();
-
-            component.linkedCriterionTruncated.set(true);
-            expect(component.linkedCriterionTooltip()).toBe('artemisApp.assessment.linkedCriterion Encapsulation artemisApp.assessment.linkedCriterionSuffix');
-
-            fixture.componentRef.setInput('feedback', { ...linkedFeedback(), gradingInstruction: { ...linkedFeedback().gradingInstruction, gradingScale: 'Correct' } });
-            expect(component.linkedCriterionTooltip()).toBe('artemisApp.assessment.linkedCriterion Encapsulation artemisApp.assessment.linkedCriterionSuffix | Correct');
-            // The instruction's description stays out of the tooltip
-            expect(component.linkedCriterionTooltip()).not.toContain('Uses modifiers');
         });
 
         it('should fall back to a generic name when the criterion is unknown', () => {
@@ -1343,9 +1294,9 @@ describe('UnifiedFeedbackComponent', () => {
             fixture.componentRef.setInput('feedback', linkedFeedback());
             fixture.detectChanges();
 
-            expect(component.linkedCriterionTitle()).toBe('artemisApp.assessment.linkedCriterionFallback');
+            expect(chip()?.textContent).toContain('artemisApp.assessment.linkedCriterionFallback');
             // The fallback already reads "Assessment Criterion", so it is not followed by the suffix again
-            expect(chip()?.querySelector('.unified-feedback-criterion-suffix')).toBeNull();
+            expect(chip()?.textContent).not.toContain('artemisApp.assessment.linkedCriterionSuffix');
         });
 
         it('should not show the chip to a student', () => {
@@ -1354,7 +1305,6 @@ describe('UnifiedFeedbackComponent', () => {
             fixture.componentRef.setInput('feedback', linkedFeedback());
             fixture.detectChanges();
 
-            expect(component.linkedCriterionTitle()).toBeUndefined();
             expect(chip()).toBeNull();
         });
 

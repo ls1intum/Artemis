@@ -1,5 +1,5 @@
 import { GradingInstructionSelectionService } from 'app/exercise/structured-grading-criterion/grading-instruction-selection.service';
-import { Component, ElementRef, WritableSignal, afterRenderEffect, computed, effect, inject, input, model, output, signal, viewChild } from '@angular/core';
+import { Component, ElementRef, afterRenderEffect, computed, inject, input, model, output, viewChild } from '@angular/core';
 import { NgClass, NgTemplateOutlet } from '@angular/common';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
 import { TumAetUiButtonDirective } from '@tumaet/ui-angular/button';
@@ -127,10 +127,6 @@ export class UnifiedFeedbackComponent {
             }
             onCleanup(() => resizeObserver.disconnect());
         });
-
-        // The title and the criterion chip repeat themselves in a tooltip once a narrow card cuts them off
-        this.observeTruncation(() => [this.titleText()?.nativeElement], this.titleTruncated);
-        this.observeTruncation(() => [this.criterionTitle()?.nativeElement, this.gradingScaleSegment()?.nativeElement], this.linkedCriterionTruncated);
     }
 
     feedbackContent = input<string>('');
@@ -173,13 +169,6 @@ export class UnifiedFeedbackComponent {
     private readonly detailTextarea = viewChild<ElementRef<HTMLTextAreaElement>>('detailTextarea');
     private readonly titleTextarea = viewChild<ElementRef<HTMLTextAreaElement>>('titleTextarea');
     private readonly confirmIcon = viewChild(ConfirmIconComponent);
-    private readonly titleText = viewChild<ElementRef<HTMLElement>>('titleText');
-    /** Whether a read-only feedback cuts off its title, which its tooltip then repeats in full. */
-    readonly titleTruncated = signal(false);
-    private readonly criterionTitle = viewChild<ElementRef<HTMLElement>>('criterionTitle');
-    private readonly gradingScaleSegment = viewChild<ElementRef<HTMLElement>>('gradingScaleSegment');
-    /** Whether the criterion chip cuts off the criterion's name or its grading scale, which its tooltip then repeats in full. */
-    readonly linkedCriterionTruncated = signal(false);
 
     /** Whether the tutor changed the points since they were last committed, so that a stored value that was not touched is not rounded when the field is left. */
     private creditsEdited = false;
@@ -313,22 +302,6 @@ export class UnifiedFeedbackComponent {
     readonly dismissTooltip = computed(() => this.artemisTranslatePipe.transform('artemisApp.textAssessment.feedbackEditor.dismissFeedback'));
     readonly dismissConfirmTooltip = computed(() => this.artemisTranslatePipe.transform('artemisApp.textAssessment.feedbackEditor.dismissFeedbackConfirmation'));
     readonly pointsAriaLabel = computed(() => this.artemisTranslatePipe.transform('artemisApp.exercise.score'));
-    /**
-     * Keeps `truncated` telling whether any of the segments is cut off by its ellipsis. The segments come and go with
-     * the feedback (e.g. a dropped grading instruction), so the observer follows them rather than being set up once.
-     */
-    private observeTruncation(segments: () => (HTMLElement | undefined)[], truncated: WritableSignal<boolean>): void {
-        effect((onCleanup) => {
-            const elements = segments().filter((element): element is HTMLElement => !!element);
-            if (!elements.length) {
-                truncated.set(false);
-                return;
-            }
-            const resizeObserver = new ResizeObserver(() => truncated.set(elements.some((element) => element.scrollWidth > element.clientWidth)));
-            elements.forEach((element) => resizeObserver.observe(element));
-            onCleanup(() => resizeObserver.disconnect());
-        });
-    }
 
     /**
      * A plain method, not a computed: consumers (drag-and-drop rubric assignment, the rubric dropdown) mutate
@@ -337,52 +310,6 @@ export class UnifiedFeedbackComponent {
      */
     gradingInstructionText(): string | undefined {
         return this.feedback()?.gradingInstruction?.feedback;
-    }
-
-    /**
-     * The title of the criterion the feedback is linked to, shown as a chip beside its reference.
-     * A plain method, not a computed: consumers (drag-and-drop rubric assignment, the rubric dropdown) mutate
-     * `feedback().gradingInstruction` in place rather than replacing the feedback object, so a computed signal
-     * keyed on the `feedback` input would never see its dependency change and would keep returning a stale value.
-     */
-    linkedCriterionTitle(): string | undefined {
-        const instruction = this.feedback()?.gradingInstruction;
-        // Only the assessor sees which criterion a feedback is linked to, never the student.
-        if (!instruction || !this.editable()) {
-            return undefined;
-        }
-        return this.selectionService.criterionTitleOf(instruction) ?? this.artemisTranslatePipe.transform('artemisApp.assessment.linkedCriterionFallback');
-    }
-
-    /**
-     * Whether the chip names the criterion itself, which it follows with "Criterion"; the generic fallback name already says it.
-     * Plain method, not computed: see {@link linkedCriterionTitle} for why this must re-read on every call.
-     */
-    isLinkedCriterionKnown(): boolean {
-        const instruction = this.feedback()?.gradingInstruction;
-        return !!instruction && !!this.selectionService.criterionTitleOf(instruction);
-    }
-
-    /**
-     * The linked instruction's grading scale, e.g. "Partially correct", shown in its own segment of the criterion chip. Instructors may leave it empty.
-     * Plain method, not computed: see {@link linkedCriterionTitle} for why this must re-read on every call.
-     */
-    linkedGradingScale(): string | undefined {
-        return this.feedback()?.gradingInstruction?.gradingScale?.trim() || undefined;
-    }
-
-    /**
-     * The chip's full text, e.g. "Linked to Documentation Criterion | Correct", shown only once the chip cuts the criterion's name or grading scale off.
-     * Plain method, not computed: see {@link linkedCriterionTitle} for why this must re-read on every call.
-     */
-    linkedCriterionTooltip(): string {
-        if (!this.linkedCriterionTruncated()) {
-            return '';
-        }
-        const label = this.artemisTranslatePipe.transform('artemisApp.assessment.linkedCriterion');
-        const suffix = this.isLinkedCriterionKnown() ? ` ${this.artemisTranslatePipe.transform('artemisApp.assessment.linkedCriterionSuffix')}` : '';
-        const gradingScale = this.linkedGradingScale();
-        return `${label} ${this.linkedCriterionTitle() ?? ''}${suffix}${gradingScale ? ` | ${gradingScale}` : ''}`;
     }
 
     /**
@@ -427,14 +354,6 @@ export class UnifiedFeedbackComponent {
         Math.max(POINTS_MAX_FRACTION_DIGITS, this.scoreAccuracy() === undefined ? MAX_SCORE_ACCURACY : this.scoreAccuracy()! + 1, fractionDigitsOf(this.feedbackCredits() ?? 0)),
     );
 
-    /** Matches Apollon's give-feedback title cap, so a title stays a headline well under the 500-character text column. */
-    protected readonly TITLE_MAX_LENGTH = 100;
-
-    /** Matches Apollon's give-feedback description cap, shown to the assessor as an `n/500` counter. */
-    protected readonly DETAIL_MAX_LENGTH = 500;
-
-    readonly detailLength = computed(() => (this.feedbackDetail() ?? '').length);
-
     private currentTitlePrefix(): string {
         const raw = this.feedbackTitle() ?? '';
         for (const prefix of [FEEDBACK_SUGGESTION_ADAPTED_IDENTIFIER, FEEDBACK_SUGGESTION_ACCEPTED_IDENTIFIER, FEEDBACK_SUGGESTION_IDENTIFIER]) {
@@ -474,9 +393,8 @@ export class UnifiedFeedbackComponent {
     }
 
     onTitleInput(value: string): void {
-        const title = Feedback.withinLength(value, this.displayTitle(), this.TITLE_MAX_LENGTH);
-        this.feedbackTitle.set(`${this.nextTitlePrefix()}${title}`);
-        // Without a description, not even an empty one, the saved title would be read as a legacy comment, see Feedback.isTextTitle.
+        this.feedbackTitle.set(`${this.nextTitlePrefix()}${value}`);
+        // Keep title-only feedback distinct from a legacy comment after reloading.
         if (this.feedbackDetail() == undefined) {
             this.feedbackDetail.set('');
         }
@@ -487,7 +405,7 @@ export class UnifiedFeedbackComponent {
     }
 
     onDetailChange(value: string): void {
-        this.feedbackDetail.set(Feedback.withinLength(value, this.feedbackDetail() ?? '', this.DETAIL_MAX_LENGTH));
+        this.feedbackDetail.set(value);
         this.markAdaptedIfSuggestion();
     }
 
@@ -598,8 +516,6 @@ export class UnifiedFeedbackComponent {
             if (Feedback.isStaticCodeAnalysisFeedback(feedback)) {
                 return feedback.text.slice(STATIC_CODE_ANALYSIS_FEEDBACK_IDENTIFIER.length);
             }
-            // Without a body of its own, feedback.text is a comment written before titles existed; buildFeedbackTextForReview
-            // shows it as content, so it gets the default title instead of being repeated here.
             if (Feedback.isTextTitle(feedback)) {
                 return feedback.text;
             }

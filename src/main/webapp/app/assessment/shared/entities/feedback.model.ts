@@ -208,22 +208,9 @@ export class Feedback implements BaseEntity {
         return Feedback.hasDetailText(that) || !!that.gradingInstruction?.feedback;
     }
 
-    /**
-     * Whether `text` holds the feedback's title rather than its comment. It is a title once the feedback has a
-     * description, even an empty one; feedback written before titles existed never set `detailText` and kept its
-     * whole comment in `text`, which is then shown as the body under a default title, also when a grading
-     * instruction supplies feedback of its own.
-     */
+    /** An explicit description, even an empty one, marks `text` as a title. Older feedback stored the comment there. */
     public static isTextTitle(that: Feedback): boolean {
         return that.detailText != undefined;
-    }
-
-    /**
-     * Applies a field's character limit the way `maxlength` does for typing, also to values that bypass it (e.g. set by
-     * a script): the value cannot grow past the limit, but an older value that already exceeds it is left as it is.
-     */
-    public static withinLength(value: string, previous: string, maxLength: number): string {
-        return value.length > maxLength && previous.length <= maxLength ? value.slice(0, maxLength) : value;
     }
 
     /**
@@ -396,27 +383,10 @@ export class Feedback implements BaseEntity {
  * @returns formatted string representing the feedback text ready to display
  */
 export const buildFeedbackTextForReview = (feedback: Feedback, addFeedbackText = true): string => {
-    const includeText = addFeedbackText && !!feedback.text && !Feedback.isFeedbackSuggestion(feedback);
-    let feedbackText = '';
-    if (feedback.gradingInstruction?.feedback) {
-        feedbackText = feedback.gradingInstruction.feedback;
-        if (feedback.detailText) {
-            feedbackText = feedbackText + '\n' + feedback.detailText;
-        }
-        // A title is not repeated here, as without a grading instruction; only a legacy comment in `text` is.
-        if (includeText && !Feedback.isTextTitle(feedback)) {
-            feedbackText = feedbackText + '\n' + feedback.text;
-        }
-    } else if (feedback.detailText) {
-        feedbackText = feedback.detailText;
-    } else if (includeText && !Feedback.isTextTitle(feedback)) {
-        // A title with an empty description is already the card's heading; only a legacy comment is shown here.
-        feedbackText = feedback.text!;
-    }
-
-    // escape special characters like "<", ">", "&" to render them correctly
-    feedbackText = escapeString(feedbackText);
-    return convertToHtmlLinebreaks(feedbackText);
+    // Only a missing description falls back to the legacy comment. An empty one belongs to a title.
+    const comment = feedback.detailText ?? (addFeedbackText && !Feedback.isFeedbackSuggestion(feedback) ? feedback.text : undefined);
+    const feedbackText = [feedback.gradingInstruction?.feedback, comment].filter(Boolean).join('\n');
+    return convertToHtmlLinebreaks(escapeString(feedbackText));
 };
 /**
  * Helper method to find subsequent feedback for the review. When the feedback has a link with grading instruction,

@@ -1,13 +1,4 @@
-/* The card keeps a readable width whatever column it sits in: wide columns (a text exercise on a large screen) would
-   otherwise stretch a description over 1000px, and below 320px the title, points and actions no longer fit in one row.
-   A column narrower than that (e.g. the code editor next to an open file browser) still wins, so the card never overflows it. */
 .unified-feedback {
-    /* The rules inside the card share one colour: the rule under the reference/criterion row and the rule above the AI
-     suggestion footer. They used to differ, so the rule under the criterion looked darker than the one above the footer.
-     The full border colour keeps them readable, and the card's own outline takes it too, so the card stands out from the
-     grey of the panel it sits in. */
-    --unified-feedback-divider: var(--border-color);
-
     min-width: min(320px, 100%);
     max-width: 720px;
     border-radius: 0.375rem;
@@ -24,13 +15,14 @@
 }
 
 .unified-feedback-reference {
+    flex-wrap: wrap;
     font-size: 0.875rem;
     margin-bottom: 0.5rem;
     padding-bottom: 0.5rem;
     display: flex;
     align-items: center;
     gap: 0.5rem;
-    border-bottom: 1px solid var(--unified-feedback-divider);
+    border-bottom: 1px solid var(--border-color);
     overflow: hidden;
 }
 
@@ -50,13 +42,12 @@
     white-space: nowrap;
 }
 
-/* One chip holds the whole link: icon, "Linked to", the criterion's name and the grading scale. It is outlined and neutral,
-   so it does not read as a second location next to the primary-tinted reference chip. The outline is an inset shadow, which
-   keeps it as tall as that chip. */
+/* Wrap long criteria in narrow editors so the full instruction is readable on touch screens. */
 .unified-feedback-criterion {
     display: inline-flex;
     align-items: center;
     min-width: 0;
+    overflow-wrap: anywhere;
     border-radius: 0.25rem;
     background-color: color-mix(in srgb, var(--body-color) 5%, transparent);
     box-shadow: inset 0 0 0 1px var(--border-color);
@@ -68,57 +59,15 @@
     display: inline-flex;
     align-items: center;
     gap: 0.3rem;
-    min-width: 0;
     padding: 1px 6px;
-}
-
-.unified-feedback-criterion-icon {
-    flex-shrink: 0;
-    opacity: 0.6;
-}
-
-/* The grading scale sits in its own segment behind the criterion, so any wording reads on its own. A long one is cut off
-   like the criterion's name, but never takes more than half the chip, so the name stays readable next to it. */
-.unified-feedback-criterion-scale {
-    align-self: stretch;
-    min-width: 0;
-    max-width: 50%;
-    padding: 1px 6px;
-    border-left: 1px solid var(--border-color);
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-    font-weight: 500;
-}
-
-.unified-feedback-criterion-title {
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
     font-weight: 600;
 }
 
-/* Follows the criterion's name and stays visible when a long name is cut off */
-.unified-feedback-criterion-suffix {
-    flex-shrink: 0;
-    opacity: 0.7;
+.unified-feedback-criterion-scale {
+    max-width: 50%;
+    padding: 1px 6px;
+    border-left: 1px solid var(--border-color);
     font-weight: 500;
-}
-
-/* A phone has room for little of the chip and offers no hover for its tooltip, so the chip wraps its text instead of cutting it off */
-@media (max-width: 640px) {
-    .unified-feedback-reference,
-    .unified-feedback-criterion-content {
-        flex-wrap: wrap;
-    }
-
-    /* Wrap between words only: a segment never gets narrower than its longest word */
-    .unified-feedback-criterion-title,
-    .unified-feedback-criterion-scale {
-        min-width: min-content;
-        white-space: normal;
-    }
 }
 
 .unified-feedback-main {
@@ -390,12 +339,6 @@
     border-left: 3px solid var(--danger);
 }
 
-.unified-feedback-detail-counter {
-    margin-top: 0.125rem;
-    font-size: 0.75rem;
-    color: var(--text-body-secondary);
-}
-
 .unified-feedback-correction-status {
     display: flex;
     align-items: center;
@@ -420,7 +363,7 @@
     display: flex;
     margin-top: 0.5rem;
     padding-top: 0.5rem;
-    border-top: 1px solid var(--unified-feedback-divider);
+    border-top: 1px solid var(--border-color);
 }
 
 /* Assessment cards: the header markup is separate, so only the card's own elements are styled here. */
