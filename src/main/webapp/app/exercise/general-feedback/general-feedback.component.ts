@@ -1,4 +1,4 @@
-import { Component, input } from '@angular/core';
+import { Component, computed, input } from '@angular/core';
 import { Feedback, buildFeedbackTextForReview } from 'app/assessment/shared/entities/feedback.model';
 import { Course } from 'app/course/shared/entities/course.model';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
@@ -22,5 +22,5 @@ export class GeneralFeedbackComponent {
     readonly separated = input(false);
     /** Whether the section names itself; a tab that already reads "General feedback" with the count shows it without. */
     readonly showTitle = input(true);
-    protected readonly buildFeedbackTextForReview = buildFeedbackTextForReview;
+    protected readonly cards = computed(() => (this.feedbacks() ?? []).map((feedback) => ({ feedback, content: buildFeedbackTextForReview(feedback) })));
 }

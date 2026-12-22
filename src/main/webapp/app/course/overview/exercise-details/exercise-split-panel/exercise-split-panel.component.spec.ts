@@ -265,8 +265,8 @@ describe('ExerciseSplitPanelComponent', () => {
         (type) => {
             fixture.componentRef.setInput('exercise', { id: 1, type } as Exercise);
             fixture.componentRef.setInput('gradedStudentParticipation', { id: 5 } as StudentParticipation);
-            fixture.componentRef.setInput('latestRatedResult', { id: 3, assessmentType: AssessmentType.MANUAL } as Result);
-            fixture.componentRef.setInput('latestTutorAssessment', { id: 3, assessmentType: AssessmentType.MANUAL } as Result);
+            fixture.componentRef.setInput('latestRatedResult', { id: 3, completionDate: dayjs(), assessmentType: AssessmentType.MANUAL } as Result);
+            fixture.componentRef.setInput('latestTutorAssessment', { id: 3, completionDate: dayjs(), assessmentType: AssessmentType.MANUAL } as Result);
 
             expect(component.showRating()).toBe(true);
             expect(component.showComplaintView()).toBe(true);
@@ -276,8 +276,8 @@ describe('ExerciseSplitPanelComponent', () => {
     it('should leave the rating and the complaint of a modeling exercise to its editor', () => {
         fixture.componentRef.setInput('exercise', { id: 1, type: ExerciseType.MODELING } as Exercise);
         fixture.componentRef.setInput('gradedStudentParticipation', { id: 5 } as StudentParticipation);
-        fixture.componentRef.setInput('latestRatedResult', { id: 3, assessmentType: AssessmentType.MANUAL } as Result);
-        fixture.componentRef.setInput('latestTutorAssessment', { id: 3, assessmentType: AssessmentType.MANUAL } as Result);
+        fixture.componentRef.setInput('latestRatedResult', { id: 3, completionDate: dayjs(), assessmentType: AssessmentType.MANUAL } as Result);
+        fixture.componentRef.setInput('latestTutorAssessment', { id: 3, completionDate: dayjs(), assessmentType: AssessmentType.MANUAL } as Result);
 
         expect(component.showRating()).toBe(false);
         expect(component.showComplaintView()).toBe(false);
@@ -286,9 +286,34 @@ describe('ExerciseSplitPanelComponent', () => {
     it('should offer the rating, but no complaint, for the assessment of a late submission, which is not rated', () => {
         fixture.componentRef.setInput('exercise', { id: 1, type: ExerciseType.TEXT } as Exercise);
         fixture.componentRef.setInput('gradedStudentParticipation', { id: 5 } as StudentParticipation);
-        fixture.componentRef.setInput('latestTutorAssessment', { id: 3, rated: false, assessmentType: AssessmentType.MANUAL } as Result);
+        fixture.componentRef.setInput('latestTutorAssessment', { id: 3, rated: false, completionDate: dayjs(), assessmentType: AssessmentType.MANUAL } as Result);
 
         expect(component.showRating()).toBe(true);
+        expect(component.showComplaintView()).toBe(false);
+    });
+
+    it('keeps an older tutor rating off an automatic programming result', () => {
+        fixture.componentRef.setInput('exercise', { id: 1, type: ExerciseType.PROGRAMMING } as Exercise);
+        fixture.componentRef.setInput('gradedStudentParticipation', { id: 5 } as StudentParticipation);
+        const manual = { id: 1, assessmentType: AssessmentType.MANUAL, completionDate: dayjs() } as Result;
+        fixture.componentRef.setInput('latestTutorAssessment', manual);
+        fixture.componentRef.setInput('latestRatedResult', { id: 2, assessmentType: AssessmentType.AUTOMATIC, completionDate: dayjs() } as Result);
+
+        expect(component.showRating()).toBe(false);
+        fixture.componentRef.setInput('latestRatedResult', manual);
+        expect(component.assessmentToRate()).toBe(manual);
+    });
+
+    it.each([ExerciseType.TEXT, ExerciseType.FILE_UPLOAD])('respects complaint opt-in for a completed unrated %s assessment', (type) => {
+        const late = { id: 2, rated: false, completionDate: dayjs(), assessmentType: AssessmentType.MANUAL } as Result;
+        const displayedResult = signal<Result | undefined>(late);
+        fixture.componentRef.setInput('exercise', { id: 1, type, allowComplaintsForAutomaticAssessments: true } as Exercise);
+        fixture.componentRef.setInput('gradedStudentParticipation', { id: 5 } as StudentParticipation);
+        component.onOutletActivate({ submitExercise: () => {}, displayedResult });
+
+        expect(component.resultToComplainAbout()).toBe(late);
+        expect(component.showComplaintView()).toBe(true);
+        displayedResult.set({ ...late, completionDate: undefined } as Result);
         expect(component.showComplaintView()).toBe(false);
     });
 
