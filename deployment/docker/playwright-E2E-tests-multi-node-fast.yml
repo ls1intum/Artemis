@@ -1,5 +1,5 @@
 # ----------------------------------------------------------------------------------------------------------------------
-# Fast multi-node E2E support stack (Postgres + Valkey + ActiveMQ + nginx LB only)
+# Fast multi-node E2E support stack (Postgres + Valkey + ActiveMQ + nginx LB + exam PDF renderer)
 #
 # Companion to supporting_scripts/e2e/run-e2e-tests-local-multinode-fast.sh: this compose brings up only the supporting
 # infrastructure. The 3 Artemis JVMs run on the host (java -jar against the WAR built by gradle)
@@ -10,6 +10,7 @@
 
 include:
     - plantuml-local.yml
+    - exam-pdf-local.yml
 
 services:
   artemis-app-jplag:
