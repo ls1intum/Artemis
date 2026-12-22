@@ -10,7 +10,6 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.ResourceBundle;
-import java.util.concurrent.ConcurrentHashMap;
 
 import org.jspecify.annotations.Nullable;
 import org.springframework.context.MessageSource;
@@ -61,15 +60,16 @@ public class ExamSummaryRenderRequestService {
 
     private final MessageSource messageSource;
 
+    /** Writes an instant in the zone of the document, which is an attribute of the call: the zone comes from the client, so there must be no mapper per zone. */
     private final JsonMapper jsonMapper;
-
-    private final Map<ZoneId, JsonMapper> mappersByZone = new ConcurrentHashMap<>();
 
     private final List<String> labelKeys;
 
     public ExamSummaryRenderRequestService(MessageSource messageSource, JsonMapper jsonMapper) {
         this.messageSource = messageSource;
-        this.jsonMapper = jsonMapper;
+        var module = new SimpleModule();
+        module.addSerializer(Instant.class, new LocalTimestampSerializer());
+        this.jsonMapper = jsonMapper.rebuild().addModule(module).build();
         this.labelKeys = ResourceBundle.getBundle("i18n.messages", Locale.ENGLISH).keySet().stream().filter(key -> key.startsWith(LABEL_PREFIX)).sorted().toList();
     }
 
@@ -101,13 +101,7 @@ public class ExamSummaryRenderRequestService {
      */
     public byte[] toJson(ExamSummaryRenderRequestDTO request) {
         ZoneId zone = ZoneId.of(request.document().meta().timeZone());
-        return mappersByZone.computeIfAbsent(zone, this::mapperFor).writeValueAsBytes(request);
-    }
-
-    private JsonMapper mapperFor(ZoneId zone) {
-        var module = new SimpleModule();
-        module.addSerializer(Instant.class, new LocalTimestampSerializer(zone));
-        return jsonMapper.rebuild().addModule(module).build();
+        return jsonMapper.writer().withAttribute(LocalTimestampSerializer.ZONE, zone).writeValueAsBytes(request);
     }
 
     private static Map<String, ExamSummaryMarkdownDTO> markdownOf(ExamSummaryDocumentDTO document, ExamSummaryPictures pictures) {
@@ -176,16 +170,15 @@ public class ExamSummaryRenderRequestService {
     /** Writes an instant as the local time in the zone of the document. */
     private static final class LocalTimestampSerializer extends StdSerializer<Instant> {
 
-        private final ZoneId zone;
+        private static final String ZONE = "zone";
 
-        LocalTimestampSerializer(ZoneId zone) {
+        LocalTimestampSerializer() {
             super(Instant.class);
-            this.zone = zone;
         }
 
         @Override
         public void serialize(Instant value, JsonGenerator generator, SerializationContext context) {
-            generator.writeString(LOCAL_TIMESTAMP.format(value.atZone(zone)));
+            generator.writeString(LOCAL_TIMESTAMP.format(value.atZone((ZoneId) context.getAttribute(ZONE))));
         }
     }
 }
