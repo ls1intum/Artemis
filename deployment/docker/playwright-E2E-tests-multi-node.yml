@@ -2,6 +2,9 @@
 # Playwright setup for multi-node
 # ----------------------------------------------------------------------------------------------------------------------
 
+include:
+    - plantuml.yml
+
 services:
   artemis-app-node-1:
     &artemis-app-base
@@ -13,6 +16,8 @@ services:
     user: 0:0
     depends_on:
       &depends-on-base
+      artemis-app-plantuml:
+        condition: service_healthy
       postgres:
         condition: service_healthy
       redis:
