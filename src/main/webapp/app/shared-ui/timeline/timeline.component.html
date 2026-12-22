@@ -21,16 +21,16 @@
                 @if (index > 0) {
                     <div class="spacer"></div>
                 }
-                <label class="label" [for]="'datepicker-' + index" [jhiTranslate]="internalItem.labelStringKey"></label>
+                <label class="label" [for]="internalItem.inputId" [jhiTranslate]="internalItem.labelStringKey"></label>
                 <div class="datepicker-and-info">
                     <div class="timeline-datepicker" [class.warning]="internalItem.hasWarning && !isInvalid">
                         <tumaet-ui-date-picker
-                            [inputId]="'datepicker-' + index"
+                            [inputId]="internalItem.inputId"
                             [hideLabelName]="true"
                             [shouldDisplayTimeZoneWarning]="false"
                             [hideValidationMessage]="true"
                             [ariaRequired]="internalItem.kind === 'required'"
-                            [ariaDescribedBy]="isInvalid || internalItem.hasWarning ? 'datepicker-' + index + '-info' : undefined"
+                            [ariaDescribedBy]="isInvalid || internalItem.hasWarning ? internalItem.inputId + '-info' : undefined"
                             [(value)]="internalItem.date"
                             [invalid]="isInvalid"
                             [disabled]="internalItem.isDisabled"
@@ -43,7 +43,7 @@
                         <span
                             class="timeline-datepicker-info-icon"
                             [class.warning]="internalItem.hasWarning && !isInvalid"
-                            [id]="'datepicker-' + index + '-info'"
+                            [id]="internalItem.inputId + '-info'"
                             tabindex="0"
                             role="img"
                             [attr.aria-label]="tooltip"

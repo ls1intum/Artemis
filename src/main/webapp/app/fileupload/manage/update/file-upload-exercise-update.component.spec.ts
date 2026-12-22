@@ -572,10 +572,23 @@ describe('FileUploadExerciseUpdateComponent', () => {
             component.timelineStatus.set({
                 valid: false,
                 empty: false,
-                invalidItems: [{ labelStringKey: 'artemisApp.exercise.dueDate', reasonKey: 'artemisApp.exercise.form.timeline.order', dateName: 'Due Date' }],
+                invalidItems: [
+                    {
+                        labelStringKey: 'artemisApp.exercise.dueDate',
+                        reasonKey: 'artemisApp.exercise.form.timeline.order',
+                        dateName: 'Due Date',
+                        elementId: 'datepicker-2',
+                    },
+                ],
             });
 
-            expect(component.invalidReasons()).toEqual([{ translateKey: 'artemisApp.exercise.form.timeline.order', translateValues: { dateName: 'Due Date' } }]);
+            expect(component.invalidReasons()).toEqual([
+                {
+                    translateKey: 'artemisApp.exercise.form.timeline.order',
+                    translateValues: { dateName: 'Due Date' },
+                    field: { labelKey: 'artemisApp.exercise.dueDate', elementId: 'datepicker-2' },
+                },
+            ]);
             expect(component.formStatusSections().find((section) => section.title === 'artemisApp.exercise.sections.grading')?.valid).toBe(false);
         });
 
@@ -1225,6 +1238,21 @@ describe('FileUploadExerciseUpdateComponent', () => {
             await render(filledInExercise());
 
             expect(component.invalidReasons()).toEqual([]);
+        });
+
+        it.each([
+            { simple: true, labelKey: 'artemisApp.fileUploadExercise.allowedFileFormats' },
+            { simple: false, labelKey: 'artemisApp.fileUploadExercise.filePattern' },
+        ])('should name the file formats as they are labelled when simple is $simple', async ({ simple, labelKey }) => {
+            const exercise = filledInExercise();
+            exercise.filePattern = undefined;
+            await render(exercise);
+            component.editorMode.select(simple);
+            fixture.detectChanges();
+
+            const [reason] = component.invalidReasons();
+            expect(reason.field).toEqual({ labelKey, elementId: 'field_filePattern' });
+            expect(fixture.nativeElement.querySelector(`input#${reason.field!.elementId}`)).not.toBeNull();
         });
 
         it('should report a title shorter than the minimum length', async () => {

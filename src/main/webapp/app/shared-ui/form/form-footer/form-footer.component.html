@@ -1,29 +1,51 @@
 <div class="page-bottom-bar" data-testid="form-footer">
-    <div class="shrink-0 text-left">
-        @if (isSimpleMode() !== undefined && switchEditMode() !== undefined) {
-            <div class="flex items-center gap-1">
-                <div
-                    class="shrink-0"
-                    [tumAetUiTooltip]="
-                        areAuxiliaryRepositoriesValid()
-                            ? undefined
-                            : ('artemisApp.programmingExercise.auxiliaryRepository.invalidConfigurationPreventsSwitchingEditMode' | artemisTranslate)
-                    "
-                >
-                    <jhi-switch-edit-mode-button
-                        [isSimpleMode]="isSimpleMode()!"
-                        (switchEditMode)="onSwitchEditMode()"
-                        [buttonSize]="ButtonSize.SMALL"
-                        [disabled]="!areAuxiliaryRepositoriesValid()"
-                    />
-                </div>
-                <jhi-help-icon
-                    class="page-bottom-bar-optional shrink-0"
-                    [text]="isSimpleMode() ? 'artemisApp.programmingExercise.home.advancedModeTooltip' : 'artemisApp.programmingExercise.home.simpleModeTooltip'"
+    @if (isSimpleMode() !== undefined && switchEditMode() !== undefined) {
+        <div class="flex shrink-0 items-center gap-1">
+            <div
+                class="shrink-0"
+                [tumAetUiTooltip]="
+                    areAuxiliaryRepositoriesValid()
+                        ? undefined
+                        : ('artemisApp.programmingExercise.auxiliaryRepository.invalidConfigurationPreventsSwitchingEditMode' | artemisTranslate)
+                "
+            >
+                <jhi-switch-edit-mode-button
+                    [isSimpleMode]="isSimpleMode()!"
+                    (switchEditMode)="onSwitchEditMode()"
+                    [buttonSize]="ButtonSize.SMALL"
+                    [disabled]="!areAuxiliaryRepositoriesValid()"
                 />
             </div>
-        }
-    </div>
+            <jhi-help-icon
+                class="page-bottom-bar-optional shrink-0"
+                [text]="isSimpleMode() ? 'artemisApp.programmingExercise.home.advancedModeTooltip' : 'artemisApp.programmingExercise.home.simpleModeTooltip'"
+            />
+        </div>
+    }
+    <!-- Not a live region, because it changes while the user types. It gives way first, so the buttons always stay in the bar. -->
+    @if (invalidReasons().length) {
+        <div class="flex min-w-0 items-center gap-1 text-sm text-state-danger" data-testid="form-footer-hint">
+            <span
+                class="page-bottom-bar-optional min-w-0 shrink-[100] truncate"
+                [id]="hintTextId"
+                [jhiTranslate]="fieldCount() === 1 ? 'artemisApp.exercise.form.footer.fieldToCorrect' : 'artemisApp.exercise.form.footer.fieldsToCorrect'"
+                [translateValues]="{ count: fieldCount() }"
+            ></span>
+            @if (hintLabelKey(); as labelKey) {
+                <button
+                    type="button"
+                    class="min-h-6 min-w-0 cursor-pointer truncate border-0 bg-transparent p-0 text-state-danger underline"
+                    [attr.aria-describedby]="hintTextId"
+                    [jhiTranslate]="labelKey"
+                    (click)="goToFirstProblem()"
+                ></button>
+            } @else {
+                <span class="min-w-0 truncate" [jhiTranslate]="invalidReasons()[0].translateKey" [translateValues]="invalidReasons()[0].translateValues"></span>
+            }
+        </div>
+    } @else if (readyKey(); as readyKey) {
+        <span class="page-bottom-bar-optional min-w-0 truncate text-sm text-muted-color" data-testid="form-footer-hint" [jhiTranslate]="readyKey"></span>
+    }
     @if (!isCreation() && !isImport()) {
         <jhi-exercise-update-notification
             class="min-w-16 max-w-80 flex-[1_1_12rem] [&_input]:w-full"

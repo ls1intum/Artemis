@@ -100,7 +100,7 @@ describe('ExerciseTimeline', () => {
         timelineItems[1].date.set(undefined);
         fixture.detectChanges();
 
-        const dueRequired = [{ labelStringKey: 'due', reasonKey: 'artemisApp.exercise.form.timeline.required', dateName: 'due' }];
+        const dueRequired = [{ labelStringKey: 'due', reasonKey: 'artemisApp.exercise.form.timeline.required', dateName: 'due', elementId: 'datepicker-1' }];
         expect(component.timelineStatus()).toEqual({ valid: false, empty: true, invalidItems: dueRequired });
         expect(emittedStatuses.at(-1)).toEqual({ valid: false, empty: true, invalidItems: dueRequired });
     });
@@ -244,6 +244,7 @@ describe('ExerciseTimeline', () => {
                     labelStringKey: 'artemisApp.exercise.releaseDate',
                     reasonKey: 'artemisApp.exercise.form.timeline.invalidInput',
                     dateName: 'artemisApp.exercise.releaseDate',
+                    elementId: 'datepicker-0',
                 },
             ],
         });
@@ -461,7 +462,7 @@ describe('ExerciseTimeline', () => {
         expect(component.timelineStatus()).toEqual({
             valid: false,
             empty: false,
-            invalidItems: [{ labelStringKey: 'release', reasonKey: 'timeline.externalError', dateName: 'release' }],
+            invalidItems: [{ labelStringKey: 'release', reasonKey: 'timeline.externalError', dateName: 'release', elementId: 'datepicker-0' }],
         });
         expect(fixture.nativeElement.querySelector('.timeline-datepicker-info-icon')).not.toBeNull();
 
@@ -510,13 +511,30 @@ describe('ExerciseTimeline', () => {
                 labelStringKey: 'artemisApp.exercise.startDate',
                 reasonKey: 'artemisApp.exercise.form.timeline.required',
                 dateName: 'artemisApp.exercise.startDate',
+                elementId: 'datepicker-1',
             },
             {
                 labelStringKey: 'artemisApp.exercise.dueDate',
                 reasonKey: 'artemisApp.exercise.form.timeline.strictOrder',
                 dateName: 'artemisApp.exercise.dueDate',
+                elementId: 'datepicker-2',
             },
         ]);
+    });
+
+    it('should name the label and the input of an invalid date that the simple mode collapses', () => {
+        const base = dayjs('2026-01-10T10:00:00Z');
+        fixture.componentRef.setInput('timelineItems', [
+            { kind: 'optional', labelStringKey: 'release', date: signal(base) },
+            { kind: 'optional', labelStringKey: 'start', date: signal(base.subtract(1, 'day')), collapsed: true },
+        ]);
+        fixture.detectChanges();
+
+        const [invalidItem] = component.timelineStatus().invalidItems;
+        const input: HTMLElement = fixture.nativeElement.querySelector(`input#${invalidItem.elementId}`);
+        expect(input.closest('[hidden]')).toBeNull();
+        expect(fixture.nativeElement.querySelector(`label[for="${invalidItem.elementId}"]`).textContent).toBe('start');
+        expect(invalidItem.labelStringKey).toBe('start');
     });
 
     it('should report a malformed manual date entry as an invalid item', () => {
@@ -531,6 +549,7 @@ describe('ExerciseTimeline', () => {
                 labelStringKey: 'artemisApp.exercise.releaseDate',
                 reasonKey: 'artemisApp.exercise.form.timeline.invalidInput',
                 dateName: 'artemisApp.exercise.releaseDate',
+                elementId: 'datepicker-0',
             },
         ]);
     });
@@ -565,6 +584,7 @@ describe('ExerciseTimeline', () => {
                 labelStringKey: 'artemisApp.exercise.releaseDate',
                 reasonKey: 'timeline.externalError',
                 dateName: 'artemisApp.exercise.releaseDate',
+                elementId: 'datepicker-0',
             },
         ]);
     });

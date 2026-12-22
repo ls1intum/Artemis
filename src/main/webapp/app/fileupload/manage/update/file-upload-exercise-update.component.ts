@@ -17,7 +17,7 @@ import { PresentationScoreComponent } from 'app/exercise/presentation-score/pres
 import { GradingInstructionsDetailsComponent } from 'app/exercise/structured-grading-criterion/grading-instructions-details/grading-instructions-details.component';
 import { FileUploadExerciseService } from '../services/file-upload-exercise.service';
 import { FileUploadExercise } from 'app/fileupload/shared/entities/file-upload-exercise.model';
-import { Exercise, ExerciseMode, IncludedInOverallScore, ValidationReason, resetForImport } from 'app/exercise/shared/entities/exercise/exercise.model';
+import { Exercise, ExerciseMode, IncludedInOverallScore, ValidationField, ValidationReason, resetForImport } from 'app/exercise/shared/entities/exercise/exercise.model';
 import { ArtemisNavigationUtilService } from 'app/foundation/util/navigation.utils';
 import { ExerciseUpdateWarningService } from 'app/exercise/exercise-update-warning/exercise-update-warning.service';
 import { EditType, SaveExerciseCommand } from 'app/exercise/util/exercise.utils';
@@ -160,11 +160,15 @@ export class FileUploadExerciseUpdateComponent implements OnInit {
 
     private readonly filePatternInvalidReasons = computed<ValidationReason[]>(() => {
         const filePattern = this.fileUploadExercise().filePattern;
+        const field: ValidationField = {
+            labelKey: this.editorMode.simple() ? 'artemisApp.fileUploadExercise.allowedFileFormats' : 'artemisApp.fileUploadExercise.filePattern',
+            elementId: 'field_filePattern',
+        };
         if (!filePattern) {
-            return [{ translateKey: 'artemisApp.fileUploadExercise.form.filePattern.undefined', translateValues: {} }];
+            return [{ translateKey: 'artemisApp.fileUploadExercise.form.filePattern.undefined', translateValues: {}, field }];
         }
         if (!FILE_PATTERN.test(filePattern)) {
-            return [{ translateKey: 'artemisApp.fileUploadExercise.form.filePattern.invalid', translateValues: {} }];
+            return [{ translateKey: 'artemisApp.fileUploadExercise.form.filePattern.invalid', translateValues: {}, field }];
         }
         return [];
     });

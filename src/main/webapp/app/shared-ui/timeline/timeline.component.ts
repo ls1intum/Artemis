@@ -24,6 +24,8 @@ export interface InvalidTimelineItem {
     labelStringKey: string;
     reasonKey: string;
     dateName: string;
+    /** The id of the input of the date. */
+    elementId: string;
 }
 
 export interface TimelineStatus {
@@ -33,6 +35,7 @@ export interface TimelineStatus {
 }
 
 type InternalTimelineItem = TimelineItem & {
+    inputId: string;
     isInputRequiredButUndefined: boolean;
     hasInvalidDateOrder: boolean;
     conflictsWithCollapsedDate: boolean;
@@ -133,6 +136,8 @@ export class TimelineComponent {
             }
 
             return {
+                // Counts the collapsed dates as well, because their rows stay in the page.
+                inputId: `datepicker-${index}`,
                 kind: item.kind,
                 labelStringKey: item.labelStringKey,
                 date: item.date,
@@ -161,7 +166,7 @@ export class TimelineComponent {
             if (reasonKey === undefined) {
                 return [];
             }
-            return [{ labelStringKey: item.labelStringKey, reasonKey, dateName: this.translateService.instant(item.labelStringKey) }];
+            return [{ labelStringKey: item.labelStringKey, reasonKey, dateName: this.translateService.instant(item.labelStringKey), elementId: item.inputId }];
         });
     }
 

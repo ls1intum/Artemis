@@ -998,10 +998,23 @@ describe('ModelingExerciseUpdateComponent', () => {
             comp.timelineStatus.set({
                 valid: false,
                 empty: true,
-                invalidItems: [{ labelStringKey: 'artemisApp.exercise.dueDate', reasonKey: 'artemisApp.exercise.form.timeline.required', dateName: 'Due Date' }],
+                invalidItems: [
+                    {
+                        labelStringKey: 'artemisApp.exercise.dueDate',
+                        reasonKey: 'artemisApp.exercise.form.timeline.required',
+                        dateName: 'Due Date',
+                        elementId: 'datepicker-2',
+                    },
+                ],
             });
 
-            expect(comp.invalidReasons()).toEqual([{ translateKey: 'artemisApp.exercise.form.timeline.required', translateValues: { dateName: 'Due Date' } }]);
+            expect(comp.invalidReasons()).toEqual([
+                {
+                    translateKey: 'artemisApp.exercise.form.timeline.required',
+                    translateValues: { dateName: 'Due Date' },
+                    field: { labelKey: 'artemisApp.exercise.dueDate', elementId: 'datepicker-2' },
+                },
+            ]);
         });
 
         it('should follow the title field when it reports a title as already used', async () => {

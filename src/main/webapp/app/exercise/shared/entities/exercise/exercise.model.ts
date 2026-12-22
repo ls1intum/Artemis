@@ -45,9 +45,17 @@ export enum ExerciseType {
 
 export type ScoresPerExerciseType = Map<ExerciseType, CourseScores>;
 
+/** The field a user has to correct: the translation key of the label shown at the field, and the id of its input. */
+export interface ValidationField {
+    labelKey: string;
+    elementId: string;
+}
+
 export interface ValidationReason {
     translateKey: string;
     translateValues: { [key: string]: unknown };
+    /** Left out for a reason that belongs to no single input. */
+    field?: ValidationField;
 }
 
 export interface PlagiarismDetectionConfig {

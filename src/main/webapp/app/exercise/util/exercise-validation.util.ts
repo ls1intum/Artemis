@@ -1,5 +1,5 @@
-import { Exercise, ExerciseMode, IncludedInOverallScore, ValidationReason } from 'app/exercise/shared/entities/exercise/exercise.model';
-import { TimelineStatus } from 'app/shared-ui/timeline/timeline.component';
+import { Exercise, ExerciseMode, IncludedInOverallScore, ValidationField, ValidationReason } from 'app/exercise/shared/entities/exercise/exercise.model';
+import { InvalidTimelineItem, TimelineStatus } from 'app/shared-ui/timeline/timeline.component';
 import type { ExerciseUpdatePlagiarismComponent } from 'app/plagiarism/manage/exercise-update-plagiarism/exercise-update-plagiarism.component';
 import { TranslateService } from '@ngx-translate/core';
 import { validateStrictDateSequence } from 'app/exercise/util/exercise.utils';
@@ -15,6 +15,12 @@ const MIN_BONUS_POINTS = 0;
 const MAX_BONUS_POINTS = 9999;
 const MIN_TEAM_SIZE = 1;
 const MAX_TEAM_SIZE = 99;
+
+const TITLE_FIELD: ValidationField = { labelKey: 'artemisApp.lecture.title', elementId: 'field_title' };
+const CHANNEL_NAME_FIELD: ValidationField = { labelKey: 'artemisApp.lecture.channelName', elementId: 'field_channel_name' };
+const POINTS_FIELD: ValidationField = { labelKey: 'artemisApp.exercise.points', elementId: 'field_points' };
+const BONUS_POINTS_FIELD: ValidationField = { labelKey: 'artemisApp.exercise.bonusPoints', elementId: 'field_bonusPoints' };
+const EXAMPLE_SOLUTION_PUBLICATION_DATE_LABEL = 'artemisApp.exercise.exampleSolutionPublicationDate';
 
 /** Facts a form's validity depends on that cannot be read off the exercise model itself. */
 export interface ExerciseValidationViewState {
@@ -52,7 +58,7 @@ export function getGradingSectionInvalidReasons(exercise: Exercise, viewState: E
     validatePoints(exercise, reasons);
     reasons.push(...getBonusPointsInvalidReasons(exercise));
     if (!viewState.isExamMode) {
-        validateExampleSolutionPublicationDate(exercise, reasons);
+        validateExampleSolutionPublicationDate(exercise, viewState.timelineStatus, reasons);
         reasons.push(...getTimelineInvalidReasons(viewState.timelineStatus));
     }
     return reasons;
@@ -63,46 +69,65 @@ export function getPlagiarismInvalidReasons(plagiarismComponent: ExerciseUpdateP
         return [];
     }
 
-    const controlMessageMap: Record<string, string> = {
-        similarityThreshold: 'artemisApp.exercise.form.continuousPlagiarismControl.similarityThreshold.pattern',
-        minimumScore: 'artemisApp.exercise.form.continuousPlagiarismControl.minimumScore.customMin',
-        minimumSize: 'artemisApp.exercise.form.continuousPlagiarismControl.minimumSize.customMin',
-        continuousPlagiarismControlPlagiarismCaseStudentResponsePeriod:
-            'artemisApp.exercise.form.continuousPlagiarismControl.continuousPlagiarismControlPlagiarismCaseStudentResponsePeriod.pattern',
+    const reasonsByControl: Record<string, ValidationReason> = {
+        similarityThreshold: {
+            translateKey: 'artemisApp.exercise.form.continuousPlagiarismControl.similarityThreshold.pattern',
+            translateValues: {},
+            field: { labelKey: 'artemisApp.plagiarism.similarityThreshold', elementId: 'plagiarism-similarity-threshold' },
+        },
+        minimumScore: {
+            translateKey: 'artemisApp.exercise.form.continuousPlagiarismControl.minimumScore.customMin',
+            translateValues: {},
+            field: { labelKey: 'artemisApp.plagiarism.minimumScore', elementId: 'plagiarism-minimum-score' },
+        },
+        minimumSize: {
+            translateKey: 'artemisApp.exercise.form.continuousPlagiarismControl.minimumSize.customMin',
+            translateValues: {},
+            field: { labelKey: plagiarismComponent.getMinimumSizeLabel(), elementId: 'plagiarism-minimum-size' },
+        },
+        continuousPlagiarismControlPlagiarismCaseStudentResponsePeriod: {
+            translateKey: 'artemisApp.exercise.form.continuousPlagiarismControl.continuousPlagiarismControlPlagiarismCaseStudentResponsePeriod.pattern',
+            translateValues: {},
+            field: { labelKey: 'artemisApp.plagiarism.plagiarismCaseResponsePeriod', elementId: 'plagiarism-case-response-period' },
+        },
     };
 
     // Read from a signal, so that a computed() calling this follows which control is invalid, not only whether one is.
     return plagiarismComponent
         .invalidControlNames()
-        .filter((controlName) => controlName in controlMessageMap)
-        .map((controlName) => ({ translateKey: controlMessageMap[controlName], translateValues: {} }));
+        .filter((controlName) => controlName in reasonsByControl)
+        .map((controlName) => reasonsByControl[controlName]);
 }
 
 function getTimelineInvalidReasons(timelineStatus: TimelineStatus): ValidationReason[] {
-    return timelineStatus.invalidItems.map((item) => ({ translateKey: item.reasonKey, translateValues: { dateName: item.dateName } }));
+    return timelineStatus.invalidItems.map((item) => ({ translateKey: item.reasonKey, translateValues: { dateName: item.dateName }, field: getTimelineField(item) }));
+}
+
+function getTimelineField(item: InvalidTimelineItem): ValidationField {
+    return { labelKey: item.labelStringKey, elementId: item.elementId };
 }
 
 function validateTitle(exercise: Exercise, viewState: ExerciseValidationViewState, reasons: ValidationReason[]): void {
     const title = exercise.title;
     if (title === undefined || title === '') {
-        reasons.push({ translateKey: 'artemisApp.exercise.form.title.undefined', translateValues: {} });
+        reasons.push({ translateKey: 'artemisApp.exercise.form.title.undefined', translateValues: {}, field: TITLE_FIELD });
         return;
     }
 
     const minTitleLength = viewState.minTitleLength;
     if (minTitleLength !== undefined && title.length < minTitleLength) {
-        reasons.push({ translateKey: 'artemisApp.exercise.form.title.minlength', translateValues: { min: minTitleLength } });
+        reasons.push({ translateKey: 'artemisApp.exercise.form.title.minlength', translateValues: { min: minTitleLength }, field: TITLE_FIELD });
         return;
     }
 
     if (viewState.isTitleDisallowed) {
-        reasons.push({ translateKey: 'artemisApp.exercise.form.title.disallowedValue', translateValues: {} });
+        reasons.push({ translateKey: 'artemisApp.exercise.form.title.disallowedValue', translateValues: {}, field: TITLE_FIELD });
     }
 }
 
 function validateChannelName(exercise: Exercise, viewState: ExerciseValidationViewState, reasons: ValidationReason[]): void {
     if (viewState.isChannelNameRequired && !exercise.channelName) {
-        reasons.push({ translateKey: 'artemisApp.exercise.form.channelName.empty', translateValues: {} });
+        reasons.push({ translateKey: 'artemisApp.exercise.form.channelName.empty', translateValues: {}, field: CHANNEL_NAME_FIELD });
     }
 }
 
@@ -116,24 +141,26 @@ function validateTeamSize(exercise: Exercise, reasons: ValidationReason[]): void
     validateTeamSizeBound(config?.maxTeamSize, 'maxTeamSize', reasons);
 }
 
-function validateTeamSizeBound(teamSize: number | undefined, field: 'minTeamSize' | 'maxTeamSize', reasons: ValidationReason[]): void {
+function validateTeamSizeBound(teamSize: number | undefined, bound: 'minTeamSize' | 'maxTeamSize', reasons: ValidationReason[]): void {
+    // Both inputs share the label above them. Their own labels, Min and Max, do not say what is meant.
+    const field: ValidationField = { labelKey: 'artemisApp.exercise.teamAssignmentConfig.teamSize', elementId: `field_${bound}` };
     if (teamSize === undefined || teamSize === null) {
-        reasons.push({ translateKey: `artemisApp.exercise.form.${field}.required`, translateValues: {} });
+        reasons.push({ translateKey: `artemisApp.exercise.form.${bound}.required`, translateValues: {}, field });
     } else if (teamSize < MIN_TEAM_SIZE) {
-        reasons.push({ translateKey: `artemisApp.exercise.form.${field}.min`, translateValues: {} });
+        reasons.push({ translateKey: `artemisApp.exercise.form.${bound}.min`, translateValues: {}, field });
     } else if (teamSize > MAX_TEAM_SIZE) {
-        reasons.push({ translateKey: `artemisApp.exercise.form.${field}.max`, translateValues: {} });
+        reasons.push({ translateKey: `artemisApp.exercise.form.${bound}.max`, translateValues: {}, field });
     }
 }
 
 function validatePoints(exercise: Exercise, reasons: ValidationReason[]): void {
     const maxPoints = exercise.maxPoints;
     if (maxPoints === undefined || maxPoints === null) {
-        reasons.push({ translateKey: 'artemisApp.exercise.form.points.undefined', translateValues: {} });
+        reasons.push({ translateKey: 'artemisApp.exercise.form.points.undefined', translateValues: {}, field: POINTS_FIELD });
     } else if (maxPoints < MIN_POINTS) {
-        reasons.push({ translateKey: 'artemisApp.exercise.form.points.customMin', translateValues: {} });
+        reasons.push({ translateKey: 'artemisApp.exercise.form.points.customMin', translateValues: {}, field: POINTS_FIELD });
     } else if (maxPoints > MAX_POINTS) {
-        reasons.push({ translateKey: 'artemisApp.exercise.form.points.customMax', translateValues: {} });
+        reasons.push({ translateKey: 'artemisApp.exercise.form.points.customMax', translateValues: {}, field: POINTS_FIELD });
     }
 }
 
@@ -146,19 +173,21 @@ export function getBonusPointsInvalidReasons(exercise: Exercise): ValidationReas
 
     const bonusPoints = exercise.bonusPoints;
     if (bonusPoints === undefined || bonusPoints === null) {
-        reasons.push({ translateKey: 'artemisApp.exercise.form.bonusPoints.undefined', translateValues: {} });
+        reasons.push({ translateKey: 'artemisApp.exercise.form.bonusPoints.undefined', translateValues: {}, field: BONUS_POINTS_FIELD });
     } else if (bonusPoints < MIN_BONUS_POINTS) {
-        reasons.push({ translateKey: 'artemisApp.exercise.form.bonusPoints.customMin', translateValues: {} });
+        reasons.push({ translateKey: 'artemisApp.exercise.form.bonusPoints.customMin', translateValues: {}, field: BONUS_POINTS_FIELD });
     } else if (bonusPoints > MAX_BONUS_POINTS) {
-        reasons.push({ translateKey: 'artemisApp.exercise.form.bonusPoints.customMax', translateValues: {} });
+        reasons.push({ translateKey: 'artemisApp.exercise.form.bonusPoints.customMax', translateValues: {}, field: BONUS_POINTS_FIELD });
     }
     return reasons;
 }
 
 /** Derived from the dates rather than read off the flag {@link ExerciseService.validateDate} sets, so that it cannot lag behind them. */
-function validateExampleSolutionPublicationDate(exercise: Exercise, reasons: ValidationReason[]): void {
+function validateExampleSolutionPublicationDate(exercise: Exercise, timelineStatus: TimelineStatus, reasons: ValidationReason[]): void {
     const precedingDates = [exercise.releaseDate, exercise.startDate, exercise.dueDate, exercise.assessmentDueDate];
     if (!validateStrictDateSequence(precedingDates, exercise.exampleSolutionPublicationDate, [])) {
-        reasons.push({ translateKey: 'artemisApp.exercise.exampleSolutionPublicationDateError', translateValues: {} });
+        // The timeline knows the input of the date. It checks the same order, so it reports the date as well.
+        const item = timelineStatus.invalidItems.find((invalidItem) => invalidItem.labelStringKey === EXAMPLE_SOLUTION_PUBLICATION_DATE_LABEL);
+        reasons.push({ translateKey: 'artemisApp.exercise.exampleSolutionPublicationDateError', translateValues: {}, field: item && getTimelineField(item) });
     }
 }

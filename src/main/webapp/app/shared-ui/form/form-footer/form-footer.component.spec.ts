@@ -10,6 +10,10 @@ import { provideHttpClient } from '@angular/common/http';
 import { FormFooterComponent } from 'app/shared-ui/form/form-footer/form-footer.component';
 import { TumAetUiTooltipDirective } from '@tumaet/ui-angular/tooltip';
 import { ValidationReason } from 'app/exercise/shared/entities/exercise/exercise.model';
+import { FormSectionStatus } from 'app/shared-ui/form/form-section/form-section-status';
+import { scrollToFormField, scrollToFormSection } from 'app/shared-ui/form/form-section/form-section-scroll';
+
+vi.mock('app/shared-ui/form/form-section/form-section-scroll', () => ({ scrollToFormField: vi.fn(), scrollToFormSection: vi.fn() }));
 
 describe('FormFooterComponent', () => {
     let fixture: ComponentFixture<FormFooterComponent>;
@@ -52,7 +56,7 @@ describe('FormFooterComponent', () => {
     it('update title depending on input signals', () => {
         fixture.componentRef.setInput('isCreation', true);
         fixture.componentRef.setInput('isImport', false);
-        expect(comp.saveTitle()).toBe('entity.action.generate');
+        expect(comp.saveTitle()).toBe('artemisApp.exercise.form.create');
 
         fixture.componentRef.setInput('isImport', true);
         expect(comp.saveTitle()).toBe('entity.action.import');
@@ -69,7 +73,7 @@ describe('FormFooterComponent', () => {
         fixture.detectChanges();
 
         const saveButton = fixture.debugElement.query(By.css('#save-entity')).nativeElement as HTMLElement;
-        expect(saveButton.querySelector('span')?.textContent).toBe('entity.action.generate');
+        expect(saveButton.querySelector('span')?.textContent).toBe('artemisApp.exercise.form.create');
     });
 
     it('should display saving badge when isSaving is true', () => {
@@ -311,5 +315,94 @@ describe('FormFooterComponent', () => {
         expect(fixture.nativeElement.querySelector('#save-entity')).not.toBeNull();
         expect(fixture.nativeElement.querySelector('#cancel-save')).not.toBeNull();
         expect(fixture.nativeElement.querySelector('#generate-with-ai')).toBeNull();
+    });
+
+    describe('hint', () => {
+        const footer = 'artemisApp.exercise.form.footer';
+        const packageName = { translateKey: 'reason.package', translateValues: {}, field: { labelKey: 'label.package', elementId: 'field_packageName' } };
+        const points = { translateKey: 'reason.points', translateValues: {}, field: { labelKey: 'label.points', elementId: 'field_points' } };
+        const withoutField = { translateKey: 'reason', translateValues: {} };
+        const sections: FormSectionStatus[] = [
+            { title: 'general', valid: true },
+            { title: 'grading', valid: false },
+        ];
+
+        const query = (testId: string) => fixture.nativeElement.querySelector(`[data-testid="${testId}"]`) as HTMLElement;
+        const render = async (inputs: Record<string, unknown>) => {
+            Object.entries(inputs).forEach(([name, value]) => fixture.componentRef.setInput(name, value));
+            await fixture.whenStable();
+        };
+
+        beforeEach(() => {
+            vi.mocked(scrollToFormField).mockReset().mockReturnValue(true);
+            vi.mocked(scrollToFormSection).mockReset();
+        });
+
+        it('names the first field to correct and jumps to it', async () => {
+            await render({ isCreation: true, invalidReasons: [packageName, points] });
+            const hint = query('form-footer-hint');
+            expect(hint.textContent).toContain('label.package');
+            expect(hint.textContent).not.toContain('label.points');
+            hint.querySelector('button')!.click();
+            expect(scrollToFormField).toHaveBeenCalledExactlyOnceWith('field_packageName');
+            expect(scrollToFormSection).not.toHaveBeenCalled();
+        });
+
+        it('names the next field once the first one is corrected', async () => {
+            await render({ isCreation: true, invalidReasons: [packageName, points] });
+            expect(query('form-footer-hint').textContent).toContain(`${footer}.fieldsToCorrect`);
+            await render({ invalidReasons: [points] });
+            expect(query('form-footer-hint').textContent).toContain(`${footer}.fieldToCorrect`);
+            expect(query('form-footer-hint').textContent).toContain('label.points');
+        });
+
+        it('counts a field with two reasons once', async () => {
+            await render({ isCreation: true, invalidReasons: [packageName, packageName] });
+            expect(comp.fieldCount()).toBe(1);
+        });
+
+        it('names the section for a reason without a field', async () => {
+            await render({ isCreation: true, invalidReasons: [withoutField], sections });
+            const hint = query('form-footer-hint');
+            expect(hint.textContent).toContain('grading');
+            hint.querySelector('button')!.click();
+            expect(scrollToFormSection).toHaveBeenCalledExactlyOnceWith('grading');
+            expect(scrollToFormField).not.toHaveBeenCalled();
+        });
+
+        it('jumps to the first invalid section when the field is not in the page', async () => {
+            vi.mocked(scrollToFormField).mockReturnValue(false);
+            await render({ isCreation: true, invalidReasons: [packageName], sections });
+            query('form-footer-hint').querySelector('button')!.click();
+            expect(scrollToFormSection).toHaveBeenCalledExactlyOnceWith('grading');
+        });
+
+        it('shows the reason itself when neither a field nor a section is known', async () => {
+            await render({ isCreation: true, invalidReasons: [withoutField] });
+            expect(query('form-footer-hint').textContent).toContain('reason');
+            expect(query('form-footer-hint').querySelector('button')).toBeNull();
+        });
+
+        it('says that the exercise can be created when nothing blocks saving', async () => {
+            await render({ isCreation: true, invalidReasons: [], sections: [{ title: 'general', valid: false }] });
+            expect(query('form-footer-hint').textContent).toContain('artemisApp.exercise.form.footer.readyToCreate');
+        });
+
+        it('says that the exercise can be imported when nothing blocks saving', async () => {
+            await render({ isCreation: true, isImport: true, invalidReasons: [] });
+            expect(query('form-footer-hint').textContent).toContain(`${footer}.readyToImport`);
+        });
+
+        it.each(['isDisabled', 'isSaving'])('does not claim to be ready while %s blocks the button', async (input) => {
+            await render({ isCreation: true, invalidReasons: [], [input]: true });
+            expect(query('form-footer-hint')).toBeNull();
+        });
+
+        it('leaves the space to the message to students while editing, except for a field to correct', async () => {
+            await render({ invalidReasons: [] });
+            expect(query('form-footer-hint')).toBeNull();
+            await render({ invalidReasons: [points] });
+            expect(query('form-footer-hint').textContent).toContain('label.points');
+        });
     });
 });

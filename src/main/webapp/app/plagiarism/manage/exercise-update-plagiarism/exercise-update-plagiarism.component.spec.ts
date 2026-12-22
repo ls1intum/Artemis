@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { ReactiveFormsModule } from '@angular/forms';
 import { FontAwesomeTestingModule } from '@fortawesome/angular-fontawesome/testing';
@@ -7,6 +7,8 @@ import { TranslateService } from '@ngx-translate/core';
 import { ExerciseUpdatePlagiarismComponent } from './exercise-update-plagiarism.component';
 import { DEFAULT_PLAGIARISM_DETECTION_CONFIG, Exercise, ExerciseType } from 'app/exercise/shared/entities/exercise/exercise.model';
 import { ProgrammingExercise } from 'app/programming/shared/entities/programming-exercise.model';
+import { getPlagiarismInvalidReasons } from 'app/exercise/util/exercise-validation.util';
+import { scrollToFormField } from 'app/shared-ui/form/form-section/form-section-scroll';
 import { MockTranslateService } from 'test/helpers/mocks/service/mock-translate.service';
 
 describe('Exercise Update Plagiarism Component', () => {
@@ -51,6 +53,49 @@ describe('Exercise Update Plagiarism Component', () => {
         comp.form.patchValue({ similarityThreshold: 90 });
         fixture.detectChanges();
         expect(comp.isCPCCollapsed()).toBe(false);
+    });
+
+    it.each([
+        { type: ExerciseType.PROGRAMMING, minimumSizeLabel: 'artemisApp.plagiarism.minimumTokenCount' },
+        { type: ExerciseType.TEXT, minimumSizeLabel: 'artemisApp.plagiarism.minimumSize' },
+    ])('names the label and the input of every invalid setting of a $type exercise', ({ type, minimumSizeLabel }) => {
+        fixture.componentRef.setInput('exercise', { type } as Exercise);
+        fixture.detectChanges();
+        comp.form.patchValue({
+            continuousPlagiarismControlEnabled: true,
+            similarityThreshold: 110,
+            minimumScore: 110,
+            minimumSize: -1,
+            continuousPlagiarismControlPlagiarismCaseStudentResponsePeriod: 1,
+        });
+        fixture.detectChanges();
+
+        const fields = getPlagiarismInvalidReasons(comp).map((reason) => reason.field!);
+
+        expect(fields.map((field) => field.labelKey)).toEqual([
+            'artemisApp.plagiarism.similarityThreshold',
+            'artemisApp.plagiarism.minimumScore',
+            minimumSizeLabel,
+            'artemisApp.plagiarism.plagiarismCaseResponsePeriod',
+        ]);
+        fields.forEach((field) => {
+            expect(fixture.nativeElement.querySelector(`input#${field.elementId}`)).not.toBeNull();
+            expect(fixture.nativeElement.querySelector(`label[for="${field.elementId}"]`).textContent).toBe(field.labelKey);
+        });
+    });
+
+    it('opens its collapsed settings for a jump to one of them', async () => {
+        fixture.detectChanges();
+        comp.form.patchValue({ continuousPlagiarismControlEnabled: true, minimumScore: 110 });
+        fixture.detectChanges();
+        expect(comp.isCPCCollapsed()).toBe(true);
+        fixture.nativeElement.querySelector('#plagiarism-minimum-score').scrollIntoView = vi.fn();
+
+        expect(scrollToFormField('plagiarism-minimum-score')).toBe(true);
+        await vi.waitFor(() => expect(document.activeElement?.id).toBe('plagiarism-minimum-score'));
+
+        expect(comp.isCPCCollapsed()).toBe(false);
+        expect(fixture.nativeElement.querySelector('[data-testid="plagiarism-control-toggle"]').getAttribute('aria-expanded')).toBe('true');
     });
 
     it('should use default if exercise does not have plagiarism checks config', () => {

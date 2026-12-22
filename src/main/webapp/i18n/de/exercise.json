@@ -386,6 +386,13 @@
                 }
             },
             "form": {
+                "create": "Aufgabe erstellen",
+                "footer": {
+                    "fieldToCorrect": "1 Feld zu korrigieren:",
+                    "fieldsToCorrect": "{{count}} Felder zu korrigieren, zuerst:",
+                    "readyToCreate": "Bereit zum Erstellen",
+                    "readyToImport": "Bereit zum Importieren"
+                },
                 "mode": {
                     "simple": "Einfach",
                     "advanced": "Erweitert",

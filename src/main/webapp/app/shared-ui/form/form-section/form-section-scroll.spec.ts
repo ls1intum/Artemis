@@ -1,5 +1,18 @@
+import { Component } from '@angular/core';
+import { TestBed } from '@angular/core/testing';
+import { TranslateService } from '@ngx-translate/core';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { findActiveSection, scrollToFormSection } from 'app/shared-ui/form/form-section/form-section-scroll';
+import { MockTranslateService } from 'test/helpers/mocks/service/mock-translate.service';
+import { FormFoldComponent } from 'app/shared-ui/form/form-section/form-fold.component';
+import { findActiveSection, scrollToFormField, scrollToFormSection } from 'app/shared-ui/form/form-section/form-section-scroll';
+
+@Component({
+    template: `<div class="page-scroll-layout__content">
+        <jhi-form-fold titleKey="some.fold"><input id="field_x" /></jhi-form-fold>
+    </div>`,
+    imports: [FormFoldComponent],
+})
+class ClosedFoldComponent {}
 
 describe('findActiveSection', () => {
     const headings = [
@@ -64,4 +77,87 @@ describe('scrollToFormSection', () => {
     });
 
     it('ignores a section that is not in the page', () => expect(() => scrollToFormSection('missing')).not.toThrow());
+});
+
+describe('scrollToFormField', () => {
+    afterEach(() => {
+        document.body.replaceChildren();
+        vi.restoreAllMocks();
+    });
+
+    async function renderClosedFold() {
+        TestBed.configureTestingModule({ imports: [ClosedFoldComponent], providers: [{ provide: TranslateService, useClass: MockTranslateService }] });
+        const fixture = TestBed.createComponent(ClosedFoldComponent);
+        await fixture.whenStable();
+        const query = <T extends HTMLElement>(selector: string) => fixture.nativeElement.querySelector(selector) as T;
+        const content = query('.page-scroll-layout__content');
+        content.scrollTo = vi.fn();
+        return { content, trigger: query('button'), region: query('.tumaet-ui-accordion-region'), field: query('#field_x') };
+    }
+
+    it('opens a closed fold before it focuses the field', async () => {
+        const { trigger } = await renderClosedFold();
+        expect(trigger.getAttribute('aria-expanded')).toBe('false');
+
+        expect(scrollToFormField('field_x')).toBe(true);
+        await vi.waitFor(() => expect(document.activeElement?.id).toBe('field_x'));
+
+        expect(trigger.getAttribute('aria-expanded')).toBe('true');
+    });
+
+    it('waits for the fold to finish opening, so that the field is where it stays', async () => {
+        const { content, region } = await renderClosedFold();
+        let finishOpening = () => {};
+        const finished = new Promise<void>((resolve) => (finishOpening = resolve));
+        region.getAnimations = vi.fn(() => [{ finished }] as unknown as Animation[]);
+
+        scrollToFormField('field_x');
+        await vi.waitFor(() => expect(region.getAnimations).toHaveBeenCalled());
+        expect(content.scrollTo).not.toHaveBeenCalled();
+
+        finishOpening();
+        await vi.waitFor(() => expect(content.scrollTo).toHaveBeenCalledOnce());
+        expect(document.activeElement?.id).toBe('field_x');
+    });
+
+    it('leaves an open fold open', async () => {
+        const { trigger } = await renderClosedFold();
+        trigger.click();
+        await vi.waitFor(() => expect(trigger.getAttribute('aria-expanded')).toBe('true'));
+
+        scrollToFormField('field_x');
+
+        expect(document.activeElement?.id).toBe('field_x');
+        expect(trigger.getAttribute('aria-expanded')).toBe('true');
+    });
+
+    it('scrolls the field to the middle of the scroll area', () => {
+        const content = document.createElement('div');
+        content.className = 'page-scroll-layout__content';
+        content.innerHTML = '<input id="field_x" />';
+        document.body.append(content);
+        const field = content.querySelector('input')!;
+        content.scrollTop = 40;
+        content.scrollTo = vi.fn();
+        vi.spyOn(content, 'getBoundingClientRect').mockReturnValue({ top: 100, height: 600 } as DOMRect);
+        vi.spyOn(field, 'getBoundingClientRect').mockReturnValue({ top: 900, height: 40 } as DOMRect);
+        const focus = vi.spyOn(field, 'focus');
+
+        expect(scrollToFormField('field_x')).toBe(true);
+
+        // 840px below the start of the content, minus the 280px that are above a field in the middle
+        expect(content.scrollTo).toHaveBeenCalledExactlyOnceWith({ top: 560, behavior: 'smooth' });
+        expect(focus).toHaveBeenCalledExactlyOnceWith({ preventScroll: true });
+    });
+
+    it('scrolls the field into view when the page has no scroll area', () => {
+        document.body.innerHTML = '<input id="field_x" />';
+        const field = document.getElementById('field_x')!;
+        field.scrollIntoView = vi.fn();
+        expect(scrollToFormField('field_x')).toBe(true);
+        expect(field.scrollIntoView).toHaveBeenCalledExactlyOnceWith({ behavior: 'smooth', block: 'center', inline: 'nearest' });
+        expect(document.activeElement).toBe(field);
+    });
+
+    it('reports a field that is not in the page', () => expect(scrollToFormField('missing')).toBe(false));
 });

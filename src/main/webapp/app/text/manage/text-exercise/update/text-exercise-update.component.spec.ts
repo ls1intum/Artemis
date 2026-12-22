@@ -146,6 +146,7 @@ class StubExerciseUpdatePlagiarismComponent {
     isFormValid = signal(true);
     invalidControlNames = signal<string[]>([]);
     revealInvalidFields = input(false);
+    getMinimumSizeLabel = () => 'artemisApp.plagiarism.minimumSize';
 }
 
 // Stub for TeamConfigFormGroupComponent
@@ -988,10 +989,34 @@ describe('TextExercise Management Update Component', () => {
             component.timelineStatus.set({
                 valid: false,
                 empty: true,
-                invalidItems: [{ labelStringKey: 'artemisApp.exercise.dueDate', reasonKey: 'artemisApp.exercise.form.timeline.order', dateName: 'Due Date' }],
+                invalidItems: [
+                    {
+                        labelStringKey: 'artemisApp.exercise.dueDate',
+                        reasonKey: 'artemisApp.exercise.form.timeline.order',
+                        dateName: 'Due Date',
+                        elementId: 'datepicker-2',
+                    },
+                ],
             });
 
-            expect(component.invalidReasons()).toEqual([{ translateKey: 'artemisApp.exercise.form.timeline.order', translateValues: { dateName: 'Due Date' } }]);
+            expect(component.invalidReasons()).toEqual([
+                {
+                    translateKey: 'artemisApp.exercise.form.timeline.order',
+                    translateValues: { dateName: 'Due Date' },
+                    field: { labelKey: 'artemisApp.exercise.dueDate', elementId: 'datepicker-2' },
+                },
+            ]);
+        });
+
+        it('should name the points and the bonus points by the inputs that are in the page', async () => {
+            const exercise = filledInExercise();
+            exercise.maxPoints = 0;
+            exercise.bonusPoints = -1;
+            await render(exercise);
+
+            const elementIds = component.invalidReasons().map((reason) => reason.field!.elementId);
+            expect(elementIds).toEqual(['field_points', 'field_bonusPoints']);
+            elementIds.forEach((id) => expect(fixture.nativeElement.querySelector(`input#${id}`)).not.toBeNull());
         });
 
         it('should report a title shorter than the minimum length', async () => {

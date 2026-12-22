@@ -12,6 +12,7 @@ import {
     getModeSectionInvalidReasons,
     getPlagiarismInvalidReasons,
 } from 'app/exercise/util/exercise-validation.util';
+import { InvalidTimelineItem } from 'app/shared-ui/timeline/timeline.component';
 import { ExerciseUpdatePlagiarismComponent } from 'app/plagiarism/manage/exercise-update-plagiarism/exercise-update-plagiarism.component';
 
 describe('ExerciseValidationUtil', () => {
@@ -32,6 +33,13 @@ describe('ExerciseValidationUtil', () => {
         exercise.maxPoints = 10;
         exercise.bonusPoints = 0;
         return exercise;
+    };
+
+    const dueDateItem: InvalidTimelineItem = {
+        labelStringKey: 'artemisApp.exercise.dueDate',
+        reasonKey: 'artemisApp.exercise.form.timeline.order',
+        dateName: 'Due Date',
+        elementId: 'datepicker-2',
     };
 
     const translateKeys = (exercise: Exercise, viewState: ExerciseValidationViewState) => getCommonExerciseInvalidReasons(exercise, viewState).map((reason) => reason.translateKey);
@@ -60,7 +68,11 @@ describe('ExerciseValidationUtil', () => {
             exercise.title = 'ab';
 
             expect(getCommonExerciseInvalidReasons(exercise, validViewState())).toEqual([
-                { translateKey: 'artemisApp.exercise.form.title.minlength', translateValues: { min: 3 } },
+                {
+                    translateKey: 'artemisApp.exercise.form.title.minlength',
+                    translateValues: { min: 3 },
+                    field: { labelKey: 'artemisApp.lecture.title', elementId: 'field_title' },
+                },
             ]);
         });
 
@@ -234,12 +246,16 @@ describe('ExerciseValidationUtil', () => {
                 timelineStatus: {
                     valid: false,
                     empty: true,
-                    invalidItems: [{ labelStringKey: 'artemisApp.exercise.dueDate', reasonKey: 'artemisApp.exercise.form.timeline.order', dateName: 'Due Date' }],
+                    invalidItems: [dueDateItem],
                 },
             };
 
             expect(getCommonExerciseInvalidReasons(validExercise(), viewState)).toEqual([
-                { translateKey: 'artemisApp.exercise.form.timeline.order', translateValues: { dateName: 'Due Date' } },
+                {
+                    translateKey: 'artemisApp.exercise.form.timeline.order',
+                    translateValues: { dateName: 'Due Date' },
+                    field: { labelKey: 'artemisApp.exercise.dueDate', elementId: 'datepicker-2' },
+                },
             ]);
         });
 
@@ -271,13 +287,18 @@ describe('ExerciseValidationUtil', () => {
                             labelStringKey: 'artemisApp.exercise.exampleSolutionPublicationDate',
                             reasonKey: 'artemisApp.exercise.form.timeline.invalidInput',
                             dateName: 'Example Solution Publication Date',
+                            elementId: 'datepicker-4',
                         },
                     ],
                 },
             };
 
             expect(getCommonExerciseInvalidReasons(validExercise(), viewState)).toEqual([
-                { translateKey: 'artemisApp.exercise.form.timeline.invalidInput', translateValues: { dateName: 'Example Solution Publication Date' } },
+                {
+                    translateKey: 'artemisApp.exercise.form.timeline.invalidInput',
+                    translateValues: { dateName: 'Example Solution Publication Date' },
+                    field: { labelKey: 'artemisApp.exercise.exampleSolutionPublicationDate', elementId: 'datepicker-4' },
+                },
             ]);
         });
 
@@ -297,7 +318,7 @@ describe('ExerciseValidationUtil', () => {
                 timelineStatus: {
                     valid: false,
                     empty: true,
-                    invalidItems: [{ labelStringKey: 'artemisApp.exercise.dueDate', reasonKey: 'artemisApp.exercise.form.timeline.order', dateName: 'Due Date' }],
+                    invalidItems: [dueDateItem],
                 },
             };
 
@@ -305,9 +326,49 @@ describe('ExerciseValidationUtil', () => {
         });
     });
 
+    describe('fields', () => {
+        const fields = (exercise: Exercise, viewState = validViewState()) => getCommonExerciseInvalidReasons(exercise, viewState).map((reason) => reason.field);
+
+        it('should name the field of every reason outside the timeline', () => {
+            const exercise = validExercise();
+            exercise.title = undefined;
+            exercise.channelName = undefined;
+            exercise.mode = ExerciseMode.TEAM;
+            exercise.maxPoints = undefined;
+            exercise.bonusPoints = undefined;
+
+            expect(fields(exercise)).toEqual([
+                { labelKey: 'artemisApp.lecture.title', elementId: 'field_title' },
+                { labelKey: 'artemisApp.lecture.channelName', elementId: 'field_channel_name' },
+                { labelKey: 'artemisApp.exercise.teamAssignmentConfig.teamSize', elementId: 'field_minTeamSize' },
+                { labelKey: 'artemisApp.exercise.teamAssignmentConfig.teamSize', elementId: 'field_maxTeamSize' },
+                { labelKey: 'artemisApp.exercise.points', elementId: 'field_points' },
+                { labelKey: 'artemisApp.exercise.bonusPoints', elementId: 'field_bonusPoints' },
+            ]);
+        });
+
+        it('should name the same field for both reasons of a publication date that is too early', () => {
+            const exercise = validExercise();
+            exercise.dueDate = dayjs().add(2, 'days');
+            exercise.exampleSolutionPublicationDate = exercise.dueDate.subtract(1, 'day');
+            const publicationDateItem: InvalidTimelineItem = {
+                labelStringKey: 'artemisApp.exercise.exampleSolutionPublicationDate',
+                reasonKey: 'artemisApp.exercise.form.timeline.strictOrder',
+                dateName: 'Example Solution Publication Date',
+                elementId: 'datepicker-4',
+            };
+            const field = { labelKey: 'artemisApp.exercise.exampleSolutionPublicationDate', elementId: 'datepicker-4' };
+
+            expect(fields(exercise, { ...validViewState(), timelineStatus: { valid: false, empty: false, invalidItems: [publicationDateItem] } })).toEqual([field, field]);
+        });
+    });
+
     describe('getPlagiarismInvalidReasons', () => {
         const plagiarismComponent = (invalidControlNames: string[]) =>
-            ({ invalidControlNames: signal(invalidControlNames) }) as Partial<ExerciseUpdatePlagiarismComponent> as ExerciseUpdatePlagiarismComponent;
+            ({
+                invalidControlNames: signal(invalidControlNames),
+                getMinimumSizeLabel: () => 'artemisApp.plagiarism.minimumSize',
+            }) as Partial<ExerciseUpdatePlagiarismComponent> as ExerciseUpdatePlagiarismComponent;
 
         it('should report nothing when no component is rendered', () => {
             expect(getPlagiarismInvalidReasons(undefined)).toEqual([]);
@@ -323,8 +384,16 @@ describe('ExerciseValidationUtil', () => {
 
         it('should report one reason per invalid plagiarism control', () => {
             expect(getPlagiarismInvalidReasons(plagiarismComponent(['similarityThreshold', 'minimumSize']))).toEqual([
-                { translateKey: 'artemisApp.exercise.form.continuousPlagiarismControl.similarityThreshold.pattern', translateValues: {} },
-                { translateKey: 'artemisApp.exercise.form.continuousPlagiarismControl.minimumSize.customMin', translateValues: {} },
+                {
+                    translateKey: 'artemisApp.exercise.form.continuousPlagiarismControl.similarityThreshold.pattern',
+                    translateValues: {},
+                    field: { labelKey: 'artemisApp.plagiarism.similarityThreshold', elementId: 'plagiarism-similarity-threshold' },
+                },
+                {
+                    translateKey: 'artemisApp.exercise.form.continuousPlagiarismControl.minimumSize.customMin',
+                    translateValues: {},
+                    field: { labelKey: 'artemisApp.plagiarism.minimumSize', elementId: 'plagiarism-minimum-size' },
+                },
             ]);
         });
     });
@@ -365,7 +434,7 @@ describe('ExerciseValidationUtil', () => {
                 timelineStatus: {
                     valid: false,
                     empty: false,
-                    invalidItems: [{ labelStringKey: 'artemisApp.exercise.dueDate', reasonKey: 'artemisApp.exercise.form.timeline.order', dateName: 'Due Date' }],
+                    invalidItems: [dueDateItem],
                 },
             };
 

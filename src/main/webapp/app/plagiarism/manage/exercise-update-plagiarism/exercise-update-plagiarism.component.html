@@ -5,6 +5,8 @@
         severity="secondary"
         data-testid="plagiarism-control-toggle"
         class="me-1 max-w-full whitespace-normal"
+        aria-controls="plagiarism-control-options"
+        [attr.aria-expanded]="!isCPCCollapsed()"
         (click)="isCPCCollapsed.set(!isCPCCollapsed())"
         jhiTranslate="{{ isCPCCollapsed() ? 'artemisApp.plagiarism.showContinuousPlagiarismControl' : 'artemisApp.plagiarism.hideContinuousPlagiarismControl' }}"
     ></button>
@@ -12,7 +14,7 @@
     <jhi-help-icon placement="bottom auto" text="artemisApp.plagiarism.continuousPlagiarismControlTooltip" />
     <tumaet-ui-tag severity="warn" rounded class="ms-1" value="BETA" />
 
-    <div [hidden]="isCPCCollapsed()">
+    <div id="plagiarism-control-options" [hidden]="isCPCCollapsed()">
         <div class="plagiarism-option flex items-center gap-2 py-1">
             <tumaet-ui-checkbox inputId="continuous_plagiarism_control_enabled" formControlName="continuousPlagiarismControlEnabled" />
             <label

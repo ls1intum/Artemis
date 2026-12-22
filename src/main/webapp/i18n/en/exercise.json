@@ -386,6 +386,13 @@
                 }
             },
             "form": {
+                "create": "Create exercise",
+                "footer": {
+                    "fieldToCorrect": "1 field to correct:",
+                    "fieldsToCorrect": "{{count}} fields to correct, first:",
+                    "readyToCreate": "Ready to create",
+                    "readyToImport": "Ready to import"
+                },
                 "mode": {
                     "simple": "Simple",
                     "advanced": "Advanced",

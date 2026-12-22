@@ -34,6 +34,59 @@ export function scrollToFormSection(title: string): void {
 }
 
 /**
+ * Moves the focus to a field of a form and scrolls it to the middle of the page. A closed fold around the field is opened first.
+ * @param elementId the id of the input
+ * @returns whether the field is in the page
+ */
+export function scrollToFormField(elementId: string): boolean {
+    const field = document.getElementById(elementId);
+    if (!field) {
+        return false;
+    }
+    const opening = openFoldsAround(field);
+    if (opening.length) {
+        void waitUntilOpen(opening).then(() => focusInTheMiddle(field));
+    } else {
+        focusInTheMiddle(field);
+    }
+    return true;
+}
+
+/** Opens the closed folds around an element through their triggers, so that they keep track of their state, and returns the content of these folds. */
+function openFoldsAround(element: HTMLElement): HTMLElement[] {
+    const opened: HTMLElement[] = [];
+    for (let parent = element.parentElement; parent; parent = parent.parentElement) {
+        const trigger = parent.id ? document.querySelector<HTMLElement>(`[aria-controls="${parent.id}"][aria-expanded="false"]`) : null;
+        if (trigger) {
+            trigger.click();
+            opened.push(parent);
+        }
+    }
+    return opened;
+}
+
+/** The content of a closed fold cannot take the focus, and what is below it moves until the fold is open. */
+async function waitUntilOpen(folds: HTMLElement[]): Promise<void> {
+    // The view is updated by the next frame at the latest. Only then do the transitions of the folds exist.
+    await new Promise((resolve) => requestAnimationFrame(resolve));
+    // Only the folds themselves: an animation in their content, such as a blinking cursor, may never finish.
+    await Promise.allSettled(folds.flatMap((fold) => fold.getAnimations?.() ?? []).map((animation) => animation.finished));
+}
+
+function focusInTheMiddle(field: HTMLElement): void {
+    field.focus({ preventScroll: true });
+    const scrollContainer = field.closest<HTMLElement>('.page-scroll-layout__content');
+    if (!scrollContainer) {
+        field.scrollIntoView({ behavior: 'smooth', block: 'center', inline: 'nearest' });
+        return;
+    }
+    const container = scrollContainer.getBoundingClientRect();
+    const { top, height } = field.getBoundingClientRect();
+    const topInContent = top - container.top + scrollContainer.scrollTop;
+    scrollContainer.scrollTo({ top: Math.max(0, topInContent - (container.height - height) / 2), behavior: 'smooth' });
+}
+
+/**
  * Finds the section that is being read: the last one whose heading reached the top of the scroll area.
  * @param headings the headings in the order of the page, with their position in the window
  * @param contentTop the position of the scroll area in the window
