@@ -7,15 +7,21 @@ import java.awt.Color;
 import java.awt.Dimension;
 import java.awt.Font;
 import java.awt.Graphics2D;
+import java.awt.RenderingHints;
 import java.awt.Shape;
 import java.awt.geom.Line2D;
 import java.awt.image.BufferedImage;
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.nio.file.Path;
+import java.util.Collections;
+import java.util.Iterator;
 import java.util.List;
 import java.util.Set;
 
 import javax.imageio.ImageIO;
+import javax.imageio.ImageReader;
+import javax.imageio.stream.ImageInputStream;
 
 import org.apache.pdfbox.pdmodel.PDDocument;
 import org.apache.pdfbox.pdmodel.PDPage;
@@ -23,6 +29,7 @@ import org.apache.pdfbox.pdmodel.PDPageContentStream;
 import org.apache.pdfbox.pdmodel.common.PDRectangle;
 import org.apache.pdfbox.pdmodel.graphics.image.LosslessFactory;
 import org.apache.pdfbox.pdmodel.graphics.image.PDImageXObject;
+import org.jspecify.annotations.Nullable;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.context.annotation.Profile;
 import org.springframework.stereotype.Service;
@@ -34,7 +41,7 @@ import de.tum.cit.aet.artemis.quiz.domain.DragAndDropSubmittedAnswer;
 import de.tum.cit.aet.artemis.quiz.domain.DropLocation;
 
 /**
- * Service for converting a DragAndDropSubmittedAnswer to a PDF file displaying the submitted answer.
+ * Service for drawing a DragAndDropSubmittedAnswer onto the background of its question, as a picture or as a PDF file.
  */
 @Profile(PROFILE_CORE)
 @Lazy
@@ -44,6 +51,14 @@ public class DragAndDropQuizAnswerConversionService {
     // Drop locations in quiz exercises are relatively positioned and sized using integers in the interval [0, 200]
     // this value needs to be consistent with MAX_SIZE_UNIT in quiz-exercise-generator.ts
     private static final int MAX_SIZE_UNIT = 200;
+
+    /** The largest background that is decoded for a picture. A small file can declare an image of many gigabytes. */
+    private static final long MAX_PICTURE_PIXELS = 40_000_000L;
+
+    /** The width a picture is reduced to, so that a photo as background does not make a document needlessly large. */
+    private static final int MAX_PICTURE_WIDTH = 1600;
+
+    private static final int BADGE_SIZE = 22;
 
     /**
      * Generates a pdf file of the submitted answer for a drag and drop quiz question.
@@ -64,6 +79,86 @@ public class DragAndDropQuizAnswerConversionService {
         Path dndSubmissionPathPdf = outputDir.resolve(
                 "dragAndDropQuestion_" + dragAndDropSubmittedAnswer.getQuizQuestion().getId() + "_submission_" + dragAndDropSubmittedAnswer.getSubmission().getId() + ".pdf");
         storeSubmissionAsPdf(backgroundImage, dndSubmissionPathPdf);
+    }
+
+    /**
+     * Draws the answer to a drag and drop question as a picture for a printed document. Every drop location carries its number (from 1, in the order of the question), so that
+     * a text next to the picture can refer to it.
+     *
+     * @param question   the question
+     * @param answer     the submitted answer, null draws the question without an answer
+     * @param showResult whether the correctness of the answer is shown
+     * @return the picture as PNG
+     * @throws IOException if the question has no background or one of its files cannot be read
+     */
+    public byte[] drawAnswerAsPng(DragAndDropQuestion question, @Nullable DragAndDropSubmittedAnswer answer, boolean showResult) throws IOException {
+        if (question.getBackgroundFilePath() == null) {
+            throw new IOException("The drag and drop question " + question.getId() + " has no background image");
+        }
+        DragAndDropSubmittedAnswer drawnAnswer = answer;
+        if (drawnAnswer == null) {
+            drawnAnswer = new DragAndDropSubmittedAnswer();
+            drawnAnswer.setQuizQuestion(question);
+        }
+        BufferedImage picture = readForPicture(new FileSystemLocation.DragAndDropBackground(question.getBackgroundFilePath()).path());
+        generateDragAndDropSubmittedAnswerImage(picture, drawnAnswer, showResult);
+        drawNumbers(picture, question.getDropLocations());
+        var png = new ByteArrayOutputStream();
+        ImageIO.write(picture, "png", png);
+        return png.toByteArray();
+    }
+
+    /** Reads an image without decoding one that declares too many pixels, and copies it into the RGB canvas that is drawn on. */
+    private static BufferedImage readForPicture(Path file) throws IOException {
+        try (ImageInputStream input = ImageIO.createImageInputStream(file.toFile())) {
+            Iterator<ImageReader> readers = input == null ? Collections.emptyIterator() : ImageIO.getImageReaders(input);
+            if (!readers.hasNext()) {
+                throw new IOException("The background is not an image that can be read");
+            }
+            ImageReader reader = readers.next();
+            try {
+                reader.setInput(input);
+                int width = reader.getWidth(0);
+                int height = reader.getHeight(0);
+                if ((long) width * height > MAX_PICTURE_PIXELS) {
+                    throw new IOException("The background has too many pixels: " + width + " x " + height);
+                }
+                BufferedImage image = reader.read(0);
+                int targetWidth = Math.min(width, MAX_PICTURE_WIDTH);
+                int targetHeight = Math.max(1, (int) ((long) height * targetWidth / width));
+                BufferedImage canvas = new BufferedImage(targetWidth, targetHeight, BufferedImage.TYPE_INT_RGB);
+                Graphics2D graphics = canvas.createGraphics();
+                graphics.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BILINEAR);
+                // a transparent background is printed on white paper
+                graphics.setColor(Color.WHITE);
+                graphics.fillRect(0, 0, targetWidth, targetHeight);
+                graphics.drawImage(image, 0, 0, targetWidth, targetHeight, null);
+                graphics.dispose();
+                return canvas;
+            }
+            finally {
+                reader.dispose();
+            }
+        }
+    }
+
+    private static void drawNumbers(BufferedImage picture, List<DropLocation> dropLocations) {
+        Graphics2D graphics = picture.createGraphics();
+        graphics.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
+        graphics.setFont(new Font("Arial", Font.BOLD, 14));
+        for (int i = 0; i < dropLocations.size(); i++) {
+            var coordinates = getDropLocationCoordinates(dropLocations.get(i), picture.getWidth(), picture.getHeight());
+            // the badge sits above the upper right corner, so that it covers as little as possible of an item, which starts on the left
+            int x = Math.max(0, Math.min(picture.getWidth() - BADGE_SIZE, coordinates.x + coordinates.width - BADGE_SIZE / 2));
+            int y = Math.max(0, coordinates.y - BADGE_SIZE / 2);
+            graphics.setColor(Color.DARK_GRAY);
+            graphics.fillOval(x, y, BADGE_SIZE, BADGE_SIZE);
+            graphics.setColor(Color.WHITE);
+            String number = String.valueOf(i + 1);
+            var metrics = graphics.getFontMetrics();
+            graphics.drawString(number, x + (BADGE_SIZE - metrics.stringWidth(number)) / 2, y + (BADGE_SIZE - metrics.getHeight()) / 2 + metrics.getAscent());
+        }
+        graphics.dispose();
     }
 
     private void storeSubmissionAsPdf(BufferedImage backgroundImage, Path dndSubmissionPathPdf) throws IOException {

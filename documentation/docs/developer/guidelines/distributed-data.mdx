@@ -2,7 +2,7 @@
 id: distributed-data
 title: Distributed Data
 sidebar_label: Distributed Data
-last_reviewed: 2026-11-28
+last_reviewed: 2026-12-12
 ---
 
 import Callout from "../../../src/components/Callout/Callout";
@@ -95,6 +95,12 @@ If something you need is genuinely missing from `DistributedDataProvider`, add i
 2. Implement it for both providers (`local` and `redisson`).
 3. Add a case to `AbstractDistributedDataTest`, so every provider has to agree. Behaviour that only one provider supports
    must fail uniformly rather than work on one and silently do nothing on the other.
+
+The JPlag job transport is the one deliberate exception. The other end of it is the JPlag worker, a plain Java program
+that cannot use `DistributedDataProvider`, so both ends share the `JplagQueue` class of `services/jplag/client`, which
+uses Redisson with its own keys below `artemis:jplag:` and its own codecs. `JPlagConfiguration` hands it the client and
+is on the allowlist for that reason. With the `Local` provider the same configuration starts the engine as a child
+process instead. See [Running JPlag for Plagiarism Checks](/admin/production-setup/jplag-worker).
 
 Only then add the class to the allowlist in `DistributedDataProviderArchitectureTest` if it truly has to name a provider —
 each entry there needs a recorded reason, and two guard tests fail if an entry stops matching a class or stops using a

@@ -47,6 +47,14 @@ export const highlightCards: HighlightCardData[] = [
         borderColor: '#A2AD00',
     },
     {
+        icon: faBrain,
+        title: 'Comprehension Checks with Metis',
+        description:
+            'After the deadline, students explain their own submitted code in timed questions. Metis asks follow-ups and gives feedback. Instructors can review the questions and see where students need help. Grades stay unchanged.',
+        link: '/instructor/exercises/programming-exercise/comprehension-checks',
+        borderColor: '#0065BD',
+    },
+    {
         icon: faGauge,
         title: 'Measured, Not Asserted',
         description:
@@ -167,6 +175,8 @@ export const featureCategories: FeatureCategory[] = [
             feature('programming', 'Programming Exercises (auto-graded)', [S, N, P, N, N, N], {
                 tooltip: 'Students write code that is automatically compiled, tested, and graded',
                 notes: {
+                    [PlatformId.Artemis]:
+                        'Automated tests check the program. Optional Metis comprehension checks ask each student to explain changes in their submission. Instructors can review questions and compare first answers by file or tutorial group.',
                     [PlatformId.Moodle]: 'CodeRunner plugin',
                 },
             }),
