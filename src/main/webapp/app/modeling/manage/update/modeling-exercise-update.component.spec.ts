@@ -25,7 +25,7 @@ import { ExerciseGroup } from 'app/exam/shared/entities/exercise-group.model';
 import { Exam } from 'app/exam/shared/entities/exam.model';
 import dayjs from 'dayjs/esm';
 import { provideTranslateService } from '@ngx-translate/core';
-import { MockComponent, MockDirective } from 'ng-mocks';
+import { MockComponent, MockDirective, MockInstance } from 'ng-mocks';
 import { CourseManagementService } from 'app/course/manage/services/course-management.service';
 import { ExerciseService } from 'app/exercise/services/exercise.service';
 import { UMLDiagramType, UMLModel } from '@tumaet/apollon/model';
@@ -331,6 +331,8 @@ describe('ModelingExerciseUpdateComponent', () => {
     });
 
     describe('form layout', () => {
+        MockInstance.scope();
+
         let titleBar: ComponentFixture<TitleBarTestComponent>;
         const inTitleBar = (selector: string) => titleBar.nativeElement.querySelector(selector) as HTMLElement | null;
         const headingIds = () =>
@@ -345,6 +347,8 @@ describe('ModelingExerciseUpdateComponent', () => {
             fixture = TestBed.createComponent(ModelingExerciseUpdateComponent);
             comp = fixture.componentInstance;
             titleBar = TestBed.createComponent(TitleBarTestComponent);
+            // The title bar took the place of the form in the document.
+            document.body.append(fixture.nativeElement);
             titleBar.detectChanges();
             fixture.detectChanges();
             await update();
@@ -478,16 +482,42 @@ describe('ModelingExerciseUpdateComponent', () => {
             expect(competencies.hidden).toBe(true);
         });
 
-        it('opens the assessment instructions when they cannot be saved', async () => {
+        it('leads to the assessment instructions each time they cannot be saved, and marks them until they are corrected', async () => {
+            const accepted = signal(true);
+            MockInstance(GradingInstructionsDetailsComponent, 'isTextAccepted', () => accepted());
             await renderForm('new', createModelingExercise(createCourse()));
             comp.editorMode.select(false);
             await update();
             const trigger = () => fixture.nativeElement.querySelector('jhi-grading-instructions-details').closest('jhi-form-fold').querySelector('button') as HTMLElement;
             expect(trigger().getAttribute('aria-expanded')).toBe('false');
-            vi.spyOn(comp.gradingInstructionsDetails()!, 'prepareForSave').mockReturnValue(false);
-            comp.save();
+            const instructions = comp.gradingInstructionsDetails()!;
+            vi.spyOn(instructions, 'prepareForSave').mockImplementation(accepted);
+            const focusText = vi.spyOn(instructions, 'focusText');
+            const content = fixture.nativeElement.querySelector('.page-scroll-layout__content') as HTMLElement;
+            content.scrollTo = vi.fn();
+            const grading = () => comp.formSections().find((section) => section.title === formSectionKey('grading'))?.valid;
+            comp.exerciseState.patch('maxPoints', 10);
+            expect(grading()).toBe(true);
+
+            accepted.set(false);
+            // The user may close the fold without a correction. The next attempt must lead there again.
+            for (const attempt of [1, 2]) {
+                comp.save();
+                await update();
+                await vi.waitFor(() => expect(focusText).toHaveBeenCalledTimes(attempt));
+                expect(content.scrollTo).toHaveBeenCalledTimes(attempt);
+                expect(trigger().getAttribute('aria-expanded')).toBe('true');
+                expect(trigger().querySelector('.form-fold-summary')!.classList).toContain('text-state-danger');
+                expect(grading()).toBe(false);
+                trigger().click();
+                await update();
+                expect(trigger().getAttribute('aria-expanded')).toBe('false');
+            }
+
+            accepted.set(true);
             await update();
-            expect(trigger().getAttribute('aria-expanded')).toBe('true');
+            expect(trigger().querySelector('.form-fold-summary')!.classList).not.toContain('text-state-danger');
+            expect(grading()).toBe(true);
         });
 
         // These hosts only hold dialogs, which open in an overlay. With a box they would be items of the grid and add a gap above the first section.
@@ -1052,6 +1082,36 @@ describe('ModelingExerciseUpdateComponent', () => {
     });
 
     describe('handleEnterKeyNavigation', () => {
+        it('skips the fields in a closed fold and stops at them when it is open', async () => {
+            routeData$.next({ modelingExercise: new ModelingExercise(UMLDiagramType.ClassDiagram, { id: 1 } as Course, undefined) });
+            routeUrl$.next([{ path: 'new' } as UrlSegment]);
+            fixture = TestBed.createComponent(ModelingExerciseUpdateComponent);
+            comp = fixture.componentInstance;
+            await fixture.whenStable();
+            comp.editorMode.select(false);
+            comp.exerciseState.patch('competencyLinks', [{ competency: { id: 7 }, weight: 1 }]);
+            await fixture.whenStable();
+            const fold = (fixture.nativeElement.querySelector('jhi-competency-selection') as HTMLElement).closest('jhi-form-fold') as HTMLElement;
+            const before = document.createElement('input');
+            const inside = document.createElement('input');
+            const after = document.createElement('input');
+            fold.before(before);
+            fold.querySelector('jhi-competency-selection')!.append(inside);
+            fold.after(after);
+            const pressEnterIn = (field: HTMLElement) => {
+                field.focus();
+                comp.handleEnterKeyNavigation(new Event('click'));
+                return document.activeElement;
+            };
+
+            expect(pressEnterIn(before)).toBe(after);
+
+            fold.querySelector('button')!.click();
+            await fixture.whenStable();
+            expect(pressEnterIn(before)).toBe(inside);
+            expect(pressEnterIn(inside)).toBe(after);
+        });
+
         beforeEach(async () => {
             vi.spyOn(console, 'error').mockImplementation(() => {});
 

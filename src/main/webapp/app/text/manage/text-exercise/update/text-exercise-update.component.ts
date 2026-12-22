@@ -57,7 +57,6 @@ import {
     getPlagiarismInvalidReasons,
     getScheduleSectionInvalidReasons,
 } from 'app/exercise/util/exercise-validation.util';
-import { getAssessmentInstructionsSummaryKey } from 'app/exercise/course-exercise-editor/assessment-instructions-summary';
 import { ExerciseFormState } from 'app/exercise/util/exercise-form-state';
 import { deepClone } from 'app/foundation/util/deep-clone.util';
 import { PointsInputComponent } from 'app/shared-ui/tum-aet-ui-integration/points-input/points-input.component';
@@ -145,9 +144,6 @@ export class TextExerciseUpdateComponent implements OnInit {
         this.gradingInstructionsDetails,
     );
     readonly existingCategories = this.editorMode.loadCategoryOptions();
-    /** How many competencies the course has; undefined until they are loaded. */
-    protected readonly competencyCount = signal<number | undefined>(undefined);
-    protected readonly assessmentInstructionsSummary = getAssessmentInstructionsSummaryKey;
     readonly showPlagiarism = showAdvancedField(this.editorMode.simple, () => !!this.exerciseUpdatePlagiarismComponent()?.invalidControlNames().length);
 
     /** Every reason the exercise cannot be saved; drives the footer's disabled state and its tooltip. */
@@ -183,7 +179,10 @@ export class TextExerciseUpdateComponent implements OnInit {
                 : [{ title: formSectionKey('schedule'), valid: getScheduleSectionInvalidReasons(exercise, viewState).length === 0, empty: viewState.timelineStatus.empty }]),
             {
                 title: formSectionKey('grading'),
-                valid: getGradingSectionInvalidReasons(exercise).length === 0 && (viewState.isExamMode || this.exerciseUpdatePlagiarismComponent()?.isFormValid() !== false),
+                valid:
+                    getGradingSectionInvalidReasons(exercise).length === 0 &&
+                    !this.editorMode.gradingInstructionsInvalid() &&
+                    (viewState.isExamMode || this.exerciseUpdatePlagiarismComponent()?.isFormValid() !== false),
             },
         ];
     });

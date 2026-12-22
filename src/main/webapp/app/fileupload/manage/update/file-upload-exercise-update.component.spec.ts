@@ -73,7 +73,6 @@ import { formSectionKey } from 'app/shared-ui/form/form-section/form-section-sta
 import { FormSectionComponent } from 'app/shared-ui/form/form-section/form-section.component';
 import { FormSectionNavigationComponent } from 'app/shared-ui/form/form-section-navigation/form-section-navigation.component';
 import { By } from '@angular/platform-browser';
-import { NgTemplateOutlet } from '@angular/common';
 import { TumAetUiButtonDirective } from '@tumaet/ui-angular/button';
 import { NgForm } from '@angular/forms';
 import { provideHttpClient } from '@angular/common/http';
@@ -82,7 +81,7 @@ import { ActivatedRoute, Data, Params, UrlSegment, provideRouter } from '@angula
 import { BehaviorSubject, NEVER, Subject, of, throwError } from 'rxjs';
 import { HttpErrorResponse, HttpResponse } from '@angular/common/http';
 import { provideTranslateService } from '@ngx-translate/core';
-import { MockComponent, MockDirective } from 'ng-mocks';
+import { MockComponent, MockDirective, MockInstance } from 'ng-mocks';
 import { TumAetUiDialogService } from '@tumaet/ui-angular/dialog';
 import { TumAetUiInputDirective } from '@tumaet/ui-angular/input';
 import { TumAetUiMessageComponent } from '@tumaet/ui-angular/message';
@@ -291,7 +290,6 @@ describe('FileUploadExerciseUpdateComponent', () => {
                         FormSectionNavigationComponent,
                         MockComponent(TeamConfigFormGroupComponent),
                         CourseExerciseGeneralSettingsComponent,
-                        NgTemplateOutlet,
                         TumAetUiButtonDirective,
                         PointsInputComponent,
                         MockDirective(TranslateDirective),
@@ -340,6 +338,8 @@ describe('FileUploadExerciseUpdateComponent', () => {
     });
 
     describe('form layout', () => {
+        MockInstance.scope();
+
         let titleBar: ComponentFixture<TitleBarTestComponent>;
         const inTitleBar = (selector: string) => titleBar.nativeElement.querySelector(selector) as HTMLElement | null;
         const headingIds = () =>
@@ -354,6 +354,8 @@ describe('FileUploadExerciseUpdateComponent', () => {
             fixture = TestBed.createComponent(FileUploadExerciseUpdateComponent);
             component = fixture.componentInstance;
             titleBar = TestBed.createComponent(TitleBarTestComponent);
+            // The title bar took the place of the form in the document.
+            document.body.append(fixture.nativeElement);
             titleBar.detectChanges();
             fixture.detectChanges();
             await update();
@@ -487,16 +489,42 @@ describe('FileUploadExerciseUpdateComponent', () => {
             expect(competencies.hidden).toBe(true);
         });
 
-        it('opens the assessment instructions when they cannot be saved', async () => {
+        it('leads to the assessment instructions each time they cannot be saved, and marks them until they are corrected', async () => {
+            const accepted = signal(true);
+            MockInstance(GradingInstructionsDetailsComponent, 'isTextAccepted', () => accepted());
             await renderForm('new', createExercise(createCourse()));
             component.editorMode.select(false);
             await update();
             const trigger = () => fixture.nativeElement.querySelector('jhi-grading-instructions-details').closest('jhi-form-fold').querySelector('button') as HTMLElement;
             expect(trigger().getAttribute('aria-expanded')).toBe('false');
-            vi.spyOn(component.gradingInstructionsDetails()!, 'prepareForSave').mockReturnValue(false);
-            component.save();
+            const instructions = component.gradingInstructionsDetails()!;
+            vi.spyOn(instructions, 'prepareForSave').mockImplementation(accepted);
+            const focusText = vi.spyOn(instructions, 'focusText');
+            const content = fixture.nativeElement.querySelector('.page-scroll-layout__content') as HTMLElement;
+            content.scrollTo = vi.fn();
+            const grading = () => component.formSections().find((section) => section.title === formSectionKey('grading'))?.valid;
+            component.exerciseState.patch('maxPoints', 10);
+            expect(grading()).toBe(true);
+
+            accepted.set(false);
+            // The user may close the fold without a correction. The next attempt must lead there again.
+            for (const attempt of [1, 2]) {
+                component.save();
+                await update();
+                await vi.waitFor(() => expect(focusText).toHaveBeenCalledTimes(attempt));
+                expect(content.scrollTo).toHaveBeenCalledTimes(attempt);
+                expect(trigger().getAttribute('aria-expanded')).toBe('true');
+                expect(trigger().querySelector('.form-fold-summary')!.classList).toContain('text-state-danger');
+                expect(grading()).toBe(false);
+                trigger().click();
+                await update();
+                expect(trigger().getAttribute('aria-expanded')).toBe('false');
+            }
+
+            accepted.set(true);
             await update();
-            expect(trigger().getAttribute('aria-expanded')).toBe('true');
+            expect(trigger().querySelector('.form-fold-summary')!.classList).not.toContain('text-state-danger');
+            expect(grading()).toBe(true);
         });
 
         // These hosts only hold dialogs, which open in an overlay. With a box they would be items of the grid and add a gap above the first section.

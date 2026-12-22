@@ -120,6 +120,24 @@ describe('scrollToFormField', () => {
         expect(document.activeElement?.id).toBe('field_x');
     });
 
+    it('also waits for a fold that something else has just opened, and focuses as the caller wants', async () => {
+        const { trigger, region } = await renderClosedFold();
+        trigger.click();
+        await vi.waitFor(() => expect(trigger.getAttribute('aria-expanded')).toBe('true'));
+        let finishOpening = () => {};
+        const finished = new Promise<void>((resolve) => (finishOpening = resolve));
+        region.getAnimations = () => [{ finished }] as unknown as Animation[];
+        const focus = vi.fn();
+
+        scrollToFormField('field_x', focus);
+        await new Promise((resolve) => requestAnimationFrame(resolve));
+        expect(focus).not.toHaveBeenCalled();
+        expect(trigger.getAttribute('aria-expanded')).toBe('true');
+
+        finishOpening();
+        await vi.waitFor(() => expect(focus).toHaveBeenCalledOnce());
+    });
+
     it('leaves an open fold open', async () => {
         const { trigger } = await renderClosedFold();
         trigger.click();

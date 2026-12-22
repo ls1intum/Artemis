@@ -1580,11 +1580,15 @@ describe('GradingInstructionsDetailsComponent', () => {
         component.onDomainActionsFound(parseMarkdownForDomainActions(markdown, component.domainActionsForMainEditor));
 
         expect(component.prepareForSave()).toBe(false);
+        expect(component.isTextAccepted()).toBe(false);
         component.setEditMode('structured');
         expect(component.showEditMode()).toBe(false);
         expect(exercise.gradingCriteria).toBe(originalCriteria);
         expect(gradingCriterion.structuredGradingInstructions).toEqual([gradingInstruction, secondInstruction]);
         expect(gradingInstruction.feedback).toBe('feedback');
+
+        component.onDomainActionsFound(parseMarkdownForDomainActions(component.generateMarkdown(), component.domainActionsForMainEditor));
+        expect(component.isTextAccepted()).toBe(true);
         expect(secondInstruction.feedback).toBe('second');
     });
 

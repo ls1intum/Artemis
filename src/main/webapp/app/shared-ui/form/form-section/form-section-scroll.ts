@@ -36,33 +36,40 @@ export function scrollToFormSection(title: string): void {
 /**
  * Moves the focus to a field of a form and scrolls it to the middle of the page. A closed fold around the field is opened first.
  * @param elementId the id of the input
+ * @param focus moves the focus, for a field that cannot take it itself
  * @returns whether the field is in the page
  */
-export function scrollToFormField(elementId: string): boolean {
+export function scrollToFormField(elementId: string, focus = (field: HTMLElement) => field.focus({ preventScroll: true })): boolean {
     const field = document.getElementById(elementId);
     if (!field) {
         return false;
     }
     const opening = openFoldsAround(field);
     if (opening.length) {
-        void waitUntilOpen(opening).then(() => focusInTheMiddle(field));
+        void waitUntilOpen(opening).then(() => focusInTheMiddle(field, focus));
     } else {
-        focusInTheMiddle(field);
+        focusInTheMiddle(field, focus);
     }
     return true;
 }
 
-/** Opens the closed folds around an element through their triggers, so that they keep track of their state, and returns the content of these folds. */
+/**
+ * Opens the closed folds around an element through their triggers, so that they keep track of their state.
+ * @returns the content of these folds, and of those that an error has just opened and that are still moving
+ */
 function openFoldsAround(element: HTMLElement): HTMLElement[] {
-    const opened: HTMLElement[] = [];
+    const opening: HTMLElement[] = [];
     for (let parent = element.parentElement; parent; parent = parent.parentElement) {
-        const trigger = parent.id ? document.querySelector<HTMLElement>(`[aria-controls="${parent.id}"][aria-expanded="false"]`) : null;
-        if (trigger) {
+        const trigger = parent.id ? document.querySelector<HTMLElement>(`[aria-controls="${parent.id}"]`) : null;
+        const closed = trigger?.getAttribute('aria-expanded') === 'false';
+        if (closed) {
             trigger.click();
-            opened.push(parent);
+        }
+        if (closed || (trigger && parent.getAnimations?.().length)) {
+            opening.push(parent);
         }
     }
-    return opened;
+    return opening;
 }
 
 /** The content of a closed fold cannot take the focus, and what is below it moves until the fold is open. */
@@ -73,8 +80,8 @@ async function waitUntilOpen(folds: HTMLElement[]): Promise<void> {
     await Promise.allSettled(folds.flatMap((fold) => fold.getAnimations?.() ?? []).map((animation) => animation.finished));
 }
 
-function focusInTheMiddle(field: HTMLElement): void {
-    field.focus({ preventScroll: true });
+function focusInTheMiddle(field: HTMLElement, focus: (field: HTMLElement) => void): void {
+    focus(field);
     const scrollContainer = field.closest<HTMLElement>('.page-scroll-layout__content');
     if (!scrollContainer) {
         field.scrollIntoView({ behavior: 'smooth', block: 'center', inline: 'nearest' });

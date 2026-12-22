@@ -155,6 +155,8 @@ describe('Team Config Form Group Component mode choice', () => {
 
     it('is a segmented control that reports only what the user chooses', async () => {
         await fixture.whenStable();
+        // The section around it is called participation already.
+        expect(fixture.nativeElement.querySelector('[data-testid="team-mode-options"] label').textContent).toContain('artemisApp.exercise.workMode');
         expect(buttons().map((button) => button.querySelector('[data-testid="picker-option"]')?.textContent?.trim())).toEqual([
             'artemisApp.exercise.modes.individual',
             'artemisApp.exercise.modes.team',

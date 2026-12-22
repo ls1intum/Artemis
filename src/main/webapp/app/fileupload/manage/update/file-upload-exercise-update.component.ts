@@ -52,7 +52,6 @@ import {
     getModeSectionInvalidReasons,
     getScheduleSectionInvalidReasons,
 } from 'app/exercise/util/exercise-validation.util';
-import { getAssessmentInstructionsSummaryKey } from 'app/exercise/course-exercise-editor/assessment-instructions-summary';
 import { ExerciseFormState } from 'app/exercise/util/exercise-form-state';
 import { deepClone } from 'app/foundation/util/deep-clone.util';
 
@@ -171,9 +170,6 @@ export class FileUploadExerciseUpdateComponent implements OnInit {
         this.gradingInstructionsDetails,
     );
     readonly existingCategories = this.editorMode.loadCategoryOptions();
-    /** How many competencies the course has; undefined until they are loaded. */
-    protected readonly competencyCount = signal<number | undefined>(undefined);
-    protected readonly assessmentInstructionsSummary = getAssessmentInstructionsSummaryKey;
 
     private readonly filePatternInvalidReasons = computed<ValidationReason[]>(() => {
         const filePattern = this.fileUploadExercise().filePattern;
@@ -223,7 +219,7 @@ export class FileUploadExerciseUpdateComponent implements OnInit {
             ...(viewState.isExamMode
                 ? []
                 : [{ title: formSectionKey('schedule'), valid: getScheduleSectionInvalidReasons(exercise, viewState).length === 0, empty: viewState.timelineStatus.empty }]),
-            { title: formSectionKey('grading'), valid: getGradingSectionInvalidReasons(exercise).length === 0 },
+            { title: formSectionKey('grading'), valid: getGradingSectionInvalidReasons(exercise).length === 0 && !this.editorMode.gradingInstructionsInvalid() },
         ];
     });
 

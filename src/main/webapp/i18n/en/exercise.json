@@ -160,6 +160,7 @@
             "credits": "Credits",
             "feedback": "Feedback (students)",
             "editText": "Edit as Text",
+            "gradingInstructionsAmbiguousEdit": "The text of the assessment instructions could not be saved. Make sure that every [instruction] ends with exactly one [maxCountInScore] line. If it does, it is unclear which existing criteria you changed: undo your last changes, then change one criterion at a time or switch to \"Edit\".",
             "assessmentCriteriaGeneration": {
                 "generate": "Generate assessment criteria",
                 "generating": "Generating…",
@@ -240,7 +241,7 @@
             "categories": "Categories",
             "noCategory": "No Category",
             "selectCategories": "Select categories",
-            "participation": "Participation",
+            "workMode": "Work mode",
             "participations": "Participations",
             "submissions": "Submissions",
             "teams": "Teams",

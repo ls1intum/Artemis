@@ -56,7 +56,6 @@ import {
 } from 'app/exercise/util/exercise-validation.util';
 import { CourseExerciseEditor } from 'app/exercise/course-exercise-editor/course-exercise-editor';
 import { CourseExerciseGeneralSettingsComponent } from 'app/exercise/course-exercise-editor/course-exercise-general-settings.component';
-import { getAssessmentInstructionsSummaryKey } from 'app/exercise/course-exercise-editor/assessment-instructions-summary';
 import { ExerciseFormState } from 'app/exercise/util/exercise-form-state';
 import { countModelElements } from 'app/modeling/shared/apollon-model.util';
 import { deepClone } from 'app/foundation/util/deep-clone.util';
@@ -133,7 +132,8 @@ export class ModelingExerciseUpdateComponent implements OnDestroy, OnInit {
     private readonly markdownEditors = viewChildren<Pick<MarkdownEditorMonacoComponent, 'flushPendingTextChange'>>('assignmentMarkdown');
     readonly gradingInstructionsDetails = viewChild(GradingInstructionsDetailsComponent);
 
-    readonly editFormEl = viewChild<ElementRef<HTMLFormElement>>('editForm');
+    // Without `read`, the query would return the NgForm that the reference is exported as.
+    readonly editFormEl = viewChild<string, ElementRef<HTMLFormElement>>('editForm', { read: ElementRef });
     protected readonly IncludedInOverallScore = IncludedInOverallScore;
     protected readonly documentationType: DocumentationType = 'Model';
     protected readonly diagramTypes = [
@@ -191,9 +191,6 @@ export class ModelingExerciseUpdateComponent implements OnDestroy, OnInit {
         this.hasExampleSolution,
     );
     readonly existingCategories = this.editorMode.loadCategoryOptions();
-    /** How many competencies the course has; undefined until they are loaded. */
-    protected readonly competencyCount = signal<number | undefined>(undefined);
-    protected readonly assessmentInstructionsSummary = getAssessmentInstructionsSummaryKey;
 
     /** Every reason the exercise cannot be saved; drives the footer's disabled state and its tooltip. */
     readonly invalidReasons = computed<ValidationReason[]>(() => {
@@ -219,7 +216,7 @@ export class ModelingExerciseUpdateComponent implements OnDestroy, OnInit {
             ...(viewState.isExamMode
                 ? []
                 : [{ title: formSectionKey('schedule'), valid: getScheduleSectionInvalidReasons(exercise, viewState).length === 0, empty: viewState.timelineStatus.empty }]),
-            { title: formSectionKey('grading'), valid: getGradingSectionInvalidReasons(exercise).length === 0 },
+            { title: formSectionKey('grading'), valid: getGradingSectionInvalidReasons(exercise).length === 0 && !this.editorMode.gradingInstructionsInvalid() },
         ];
     });
 
@@ -349,7 +346,7 @@ export class ModelingExerciseUpdateComponent implements OnDestroy, OnInit {
             return;
         }
 
-        const formRoot = this.editFormEl()?.nativeElement as HTMLElement | undefined;
+        const formRoot = this.editFormEl()?.nativeElement;
         if (!formRoot) {
             return;
         }
@@ -365,7 +362,8 @@ export class ModelingExerciseUpdateComponent implements OnDestroy, OnInit {
             ),
         );
 
-        const visibleControls = focusableElements.filter((element) => !element.closest('[hidden]'));
+        // The kit makes the content of a closed fold inert.
+        const visibleControls = focusableElements.filter((element) => !element.closest('[hidden], [inert]'));
         const currentIndex = visibleControls.indexOf(activeElement);
         if (currentIndex >= 0 && currentIndex < visibleControls.length - 1) {
             visibleControls[currentIndex + 1].focus();

@@ -69,11 +69,10 @@
                     />
                 </div>
                 @if (!isExamMode() && editorMode.advancedOpened()) {
-                    <!-- The picker is empty for a course without competencies. Until it has loaded them, only existing links show that there are some. -->
                     <jhi-form-fold
                         titleKey="artemisApp.competency.competencies"
                         [summary]="'artemisApp.exercise.form.folds.linked' | artemisTranslate: { count: modelingExercise.competencyLinks?.length ?? 0 }"
-                        [hidden]="editorMode.simple() || !(competencyCount() ?? modelingExercise.competencyLinks?.length)"
+                        [hidden]="!editorMode.showCompetencies()"
                     >
                         <jhi-competency-selection
                             id="competencies"
@@ -81,7 +80,7 @@
                             [description]="'artemisApp.competency.link.exercise' | artemisTranslate"
                             [ngModel]="modelingExercise.competencyLinks"
                             (ngModelChange)="exerciseState.patch('competencyLinks', $event)"
-                            (availableCount)="competencyCount.set($event)"
+                            (availableCount)="editorMode.competencyCount.set($event)"
                             name="competencyLinks"
                         />
                     </jhi-form-fold>
@@ -192,7 +191,7 @@
                 @if (editorMode.advancedOpened()) {
                     <jhi-form-fold
                         titleKey="artemisApp.exercise.assessmentInstructions"
-                        [summary]="assessmentInstructionsSummary(modelingExercise) | artemisTranslate: { count: modelingExercise.gradingCriteria?.length }"
+                        [summary]="editorMode.assessmentInstructionsSummary() | artemisTranslate: { count: modelingExercise.gradingCriteria?.length }"
                         [invalid]="editorMode.gradingInstructionsInvalid()"
                         [hidden]="editorMode.simple()"
                     >

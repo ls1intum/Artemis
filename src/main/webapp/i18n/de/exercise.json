@@ -150,6 +150,7 @@
             "credits": "Credits",
             "feedback": "Feedback (Studierende)",
             "editText": "Als Text bearbeiten",
+            "gradingInstructionsAmbiguousEdit": "Der Text der Bewertungsanweisungen konnte nicht gespeichert werden. Achte darauf, dass jede [instruction] mit genau einer Zeile [maxCountInScore] endet. Falls das so ist, ist unklar, welche vorhandenen Kriterien du geändert hast: Mache deine letzten Änderungen rückgängig und ändere dann ein Kriterium nach dem anderen oder wechsle zu \"Bearbeiten\".",
             "assessmentCriteriaGeneration": {
                 "generate": "Bewertungskriterien generieren",
                 "generating": "Wird generiert…",
@@ -240,7 +241,7 @@
             "categories": "Kategorien",
             "noCategory": "Keine Kategorie",
             "selectCategories": "Kategorien auswählen",
-            "participation": "Teilnahme",
+            "workMode": "Arbeitsform",
             "participations": "Teilnahmen",
             "submissions": "Einreichungen",
             "teams": "Teams",
