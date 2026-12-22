@@ -334,7 +334,29 @@ class ProgrammingExerciseRetrievalIntegrationTest extends AbstractProgrammingInt
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void getProgrammingExercisesForCourse_keepsAnExerciseWithoutATemplate() throws Exception {
+        exercise.setTemplateParticipation(null);
+        programmingExerciseRepository.save(exercise);
+        var items = request.getList("/api/programming/courses/" + course.getId() + "/programming-exercises", HttpStatus.OK, ProgrammingExerciseListItemDTO.class);
+        assertThat(items).singleElement().satisfies(item -> {
+            assertThat(item.id()).isEqualTo(exercise.getId());
+            assertThat(item.templateParticipation()).isNull();
+            assertThat(item.solutionParticipation().id()).isEqualTo(exercise.getSolutionParticipation().getId());
+        });
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void getProgrammingExercisesForCourse_carriesTheTableFieldSetAndWritesNothing() throws Exception {
+        for (int i = 0; i < 3; i++) {
+            var other = programmingExerciseUtilService.addProgrammingExerciseToCourse(course, false, exercise.getProgrammingLanguage(), "Extra " + i, "EXT" + i, null);
+            other = programmingExerciseUtilService.loadProgrammingExerciseWithEagerReferences(other);
+            programmingExerciseUtilService.createProgrammingSubmission(other.getTemplateParticipation(), false, "pending-" + i);
+            var submission = programmingExerciseUtilService.createProgrammingSubmission(other.getSolutionParticipation(), false, "other-hash");
+            participationUtilService.addResultToSubmission(other.getSolutionParticipation(), submission);
+        }
+        var previous = programmingExerciseUtilService.createProgrammingSubmission(exercise.getSolutionParticipation(), false, "previous");
+        participationUtilService.addResultToSubmission(exercise.getSolutionParticipation(), previous);
         ProgrammingSubmission solutionSubmission = programmingExerciseUtilService.createProgrammingSubmission(exercise.getSolutionParticipation(), false, "solution-hash");
         var firstResult = participationUtilService.addResultToSubmission(exercise.getSolutionParticipation(), solutionSubmission);
         var secondResult = participationUtilService.addResultToSubmission(exercise.getSolutionParticipation(), solutionSubmission);
@@ -349,8 +371,15 @@ class ProgrammingExerciseRetrievalIntegrationTest extends AbstractProgrammingInt
 
         String path = "/api/programming/courses/" + course.getId() + "/programming-exercises";
         List<ProgrammingExerciseListItemDTO> exercises = assertThatDb(() -> request.getList(path, HttpStatus.OK, ProgrammingExerciseListItemDTO.class))
-                .hasBeenCalledAtMostTimes(18);
+                .hasBeenCalledAtMostTimesExcludingLtiOriginRefresh(5);
 
+        assertThat(exercises).hasSize(4).filteredOn(item -> !exercise.getId().equals(item.id())).allSatisfy(item -> {
+            assertThat(item.templateParticipation().submissions()).singleElement().satisfies(submission -> {
+                assertThat(submission.commitHash()).startsWith("pending-");
+                assertThat(submission.results()).isNullOrEmpty();
+            });
+            assertThat(allResultIds(item.solutionParticipation())).hasSize(1);
+        });
         ProgrammingExerciseListItemDTO listItem = exercises.stream().filter(item -> exercise.getId().equals(item.id())).findFirst().orElseThrow();
         assertThat(listItem.type()).isEqualTo("programming");
         assertThat(listItem.title()).isEqualTo(exercise.getTitle());
@@ -383,7 +412,15 @@ class ProgrammingExerciseRetrievalIntegrationTest extends AbstractProgrammingInt
         assertThat(listItem.templateParticipation().id()).isEqualTo(exercise.getTemplateParticipation().getId());
         assertThat(listItem.solutionParticipation()).isNotNull();
         assertThat(listItem.solutionParticipation().id()).isEqualTo(exercise.getSolutionParticipation().getId());
-        assertThat(allResultIds(listItem.solutionParticipation())).containsExactly(secondResult.getId());
+        assertThat(listItem.solutionParticipation().submissions()).singleElement().satisfies(submission -> {
+            assertThat(submission.id()).isEqualTo(solutionSubmission.getId());
+            assertThat(submission.commitHash()).isEqualTo("solution-hash");
+            assertThat(submission.results()).singleElement().satisfies(result -> {
+                assertThat(result.id()).isEqualTo(secondResult.getId());
+                assertThat(result.score()).isEqualTo(secondResult.getScore());
+                assertThat(result.rated()).isEqualTo(secondResult.isRated());
+            });
+        });
         assertThat(allResultIds(listItem.templateParticipation())).containsExactly(templateResult.getId());
 
         // The read must not have reshaped the persisted graph: same rows, same @OrderColumn order.

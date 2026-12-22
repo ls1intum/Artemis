@@ -37,6 +37,7 @@ import de.tum.cit.aet.artemis.communication.domain.Post;
 import de.tum.cit.aet.artemis.communication.domain.UserRole;
 import de.tum.cit.aet.artemis.core.domain.FeatureInteraction;
 import de.tum.cit.aet.artemis.core.domain.FeatureKind;
+import de.tum.cit.aet.artemis.core.exception.InternalServerErrorException;
 import de.tum.cit.aet.artemis.core.security.Role;
 import de.tum.cit.aet.artemis.core.service.featureusage.FeatureUsageCollector;
 import de.tum.cit.aet.artemis.core.service.featureusage.UserFeature;
@@ -297,17 +298,24 @@ class ContinuousPlagiarismControlServiceTest {
     }
 
     @Test
-    void shouldSilentAnyJPlagExceptionsThrown() {
-        // given
-        var textExercise = new TextExercise();
-        textExercise.setCourse(new Course());
-        textExercise.setId(123L);
-        when(exerciseRepository.findAllExercisesWithDueDateOnOrAfterYesterdayAndContinuousPlagiarismControlEnabledIsTrue()).thenReturn(Set.of(textExercise));
-        when(plagiarismChecksService.checkTextExercise(textExercise)).thenThrow(new NullPointerException("null"));
+    void preservesFindingsAndContinuesAfterAWorkerFailure() {
+        var failedExercise = new TextExercise();
+        failedExercise.setCourse(new Course());
+        failedExercise.setId(123L);
+        var nextExercise = new TextExercise();
+        nextExercise.setCourse(new Course());
+        nextExercise.setId(124L);
+        when(exerciseRepository.findAllExercisesWithDueDateOnOrAfterYesterdayAndContinuousPlagiarismControlEnabledIsTrue())
+                .thenReturn(new LinkedHashSet<>(List.of(failedExercise, nextExercise)));
+        when(plagiarismChecksService.checkTextExercise(failedExercise)).thenThrow(new InternalServerErrorException("JPlag is unavailable"));
+        when(plagiarismChecksService.checkTextExercise(nextExercise)).thenReturn(new PlagiarismResult());
 
-        // then: the failed check leaves the cases as the last successful check left them
-        assertThatNoException().isThrownBy(service::executeChecks);
-        verifyNoInteractions(plagiarismCaseRepository, plagiarismCaseService, plagiarismComparisonRepository, plagiarismPostService);
+        service.executeChecks();
+
+        verify(plagiarismChecksService).checkTextExercise(nextExercise);
+        verify(plagiarismCaseRepository).findAllCreatedByContinuousPlagiarismControlByExerciseIdWithPlagiarismSubmissions(124L);
+        verifyNoMoreInteractions(plagiarismCaseRepository);
+        verifyNoInteractions(plagiarismCaseService, plagiarismComparisonRepository, plagiarismPostService);
     }
 
     @Test

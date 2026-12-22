@@ -15,7 +15,6 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
-import de.jplag.exceptions.ExitException;
 import de.tum.cit.aet.artemis.core.domain.FeatureInteraction;
 import de.tum.cit.aet.artemis.core.security.annotations.enforceRoleInExercise.EnforceAtLeastEditorInExercise;
 import de.tum.cit.aet.artemis.core.service.feature.Feature;
@@ -98,7 +97,7 @@ public class TextExercisePlagiarismResource {
     @FeatureToggle(Feature.PlagiarismChecks)
     @EnforceAtLeastEditorInExercise
     public ResponseEntity<PlagiarismResultDTO> checkPlagiarism(@PathVariable long exerciseId, @RequestParam int similarityThreshold, @RequestParam int minimumScore,
-            @RequestParam int minimumSize) throws ExitException {
+            @RequestParam int minimumSize) {
         PlagiarismDetectionConfigHelper.validateDetectionParametersOrThrow(similarityThreshold, minimumScore, minimumSize, ENTITY_NAME);
         PlagiarismDetectionApi api = plagiarismDetectionApi.orElseThrow(() -> new PlagiarismApiNotPresentException(PlagiarismDetectionApi.class));
 

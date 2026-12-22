@@ -652,6 +652,9 @@ public class RepositoryProgrammingExerciseParticipationResource extends Reposito
         ProgrammingSubmission selectedSubmission = programmingSubmission;
         List<BuildLogEntry> buildLogs = resultId.map(id -> buildLogService.getBuildLogs(selectedSubmission, id))
                 .orElseGet(() -> buildLogService.getLatestBuildLogs(selectedSubmission));
-        return ResponseEntity.ok(buildLogs.stream().map(BuildLogEntryDTO::of).toList());
+        // Owners can read their logs, but only course staff may see the internal build plan. Single-container logs need no extra role check.
+        boolean includeContainerNames = buildLogs.stream().anyMatch(entry -> entry.getContainerName() != null)
+                && authCheckService.isAtLeastTeachingAssistantInExercise(programmingExerciseRepository.getProgrammingExerciseFromParticipationElseThrow(participation).getId());
+        return ResponseEntity.ok(buildLogs.stream().map(entry -> BuildLogEntryDTO.of(entry, includeContainerNames)).toList());
     }
 }

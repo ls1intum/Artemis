@@ -201,9 +201,8 @@ public class ContinuousPlagiarismControlService {
             return new CheckOutcome(executeChecksForExercise(exercise), false);
         }
         catch (Exception e) {
-            // Catch all exceptions to keep continuous plagiarism control going for other exercises. Failures of JPlag.run arrive here as a BadRequestAlertException,
-            // because the detection services wrap them.
-            log.error("Cannot check plagiarism: exerciseId={}, type={}, error={}.", exercise.getId(), exercise.getExerciseType(), e.getMessage(), e);
+            // Catch all exceptions to keep continuous plagiarism control going for other exercises
+            log.error("Cannot check plagiarism for exerciseId={}, type={}.", exercise.getId(), exercise.getExerciseType(), e);
             return new CheckOutcome(null, true);
         }
     }

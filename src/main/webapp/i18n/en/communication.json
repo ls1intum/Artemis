@@ -232,6 +232,8 @@
                 "linkUrl": "Link URL",
                 "apply": "Apply",
                 "unlink": "Remove link",
+                "removeReference": "Remove",
+                "removeReferenceLabel": "Remove the selected attachment or reference",
                 "invalidLink": "Enter a valid web, email or Artemis URL. Keep message references such as #123 outside links.",
                 "message": "Message",
                 "placeholder": "Message {{ name }}",

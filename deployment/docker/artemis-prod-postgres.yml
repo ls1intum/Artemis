@@ -2,6 +2,9 @@
 # Artemis-Prod-Postgres Setup
 # ----------------------------------------------------------------------------------------------------------------------
 
+include:
+    - plantuml.yml
+
 services:
     artemis-app:
         extends:

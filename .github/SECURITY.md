@@ -29,7 +29,6 @@ Versioning, release cadence, and upgrade expectations are documented in the
 Artemis supports multiple authentication mechanisms depending on the deployment configuration:
 
 - **External authentication providers**
-  - LDAP (e.g. institutional directories)
   - SAML2-based identity providers
   - OpenID Connect (OIDC) identity providers  
   → In these cases, **no passwords are stored in Artemis**

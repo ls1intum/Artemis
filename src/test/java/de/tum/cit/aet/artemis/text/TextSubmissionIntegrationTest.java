@@ -882,6 +882,32 @@ class TextSubmissionIntegrationTest extends AbstractSpringIntegrationIndependent
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
+    void autosaveUpdatesTheExistingSubmissionForALegacyRealAttemptWithNullTestRun() throws Exception {
+        TextExercise exercise = examUtilService.addEnrolledCourseExamExerciseGroupWithOneTextExercise(TEST_PREFIX);
+        Exam exam = exercise.getExerciseGroup().getExam();
+        exam.setStartDate(ZonedDateTime.now().minusMinutes(10));
+        exam.setEndDate(ZonedDateTime.now().plusMinutes(60));
+        examRepository.save(exam);
+
+        // A legacy attempt has no test_run flag. Generation keeps this row, so autosave must use it too.
+        StudentExam attempt = new StudentExam();
+        attempt.setExam(exam);
+        attempt.setUser(userUtilService.getUserByLogin(TEST_PREFIX + "student1"));
+        attempt.setWorkingTime(3600);
+        attempt.setStartedAndStartDate(exam.getStartDate());
+        attempt.addExercise(exercise);
+        studentExamRepository.save(attempt);
+
+        TextSubmission existing = textExerciseUtilService.saveTextSubmission(exercise, notSubmittedTextSubmission, TEST_PREFIX + "student1");
+        var autosave = new TextSubmissionRequestDTO(existing.getId(), "Updated exam answer", Language.ENGLISH, false);
+        var saved = request.putWithResponseBody("/api/text/exercises/" + exercise.getId() + "/text-submissions", autosave, TextSubmissionResponseDTO.class, HttpStatus.OK);
+
+        assertThat(saved.id()).isEqualTo(existing.getId());
+        assertThat(testSubmissionTestRepository.findByIdElseThrow(existing.getId()).getText()).isEqualTo(autosave.text());
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
     void updateExamTextSubmissionWithExistingResultForksNewSubmission() throws Exception {
         TextExercise examTextExercise = examUtilService.addEnrolledCourseExamExerciseGroupWithOneTextExercise(TEST_PREFIX);
         Exam exam = examTextExercise.getExerciseGroup().getExam();
