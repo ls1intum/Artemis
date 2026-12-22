@@ -91,8 +91,11 @@
     cells.push(text(fill: muted)[#k])
     cells.push(v)
   }
-  grid(columns: (auto, 1fr), column-gutter: 10pt, row-gutter: 5pt, ..cells)
+  block(breakable: false, grid(columns: (auto, 1fr), column-gutter: 10pt, row-gutter: 5pt, ..cells))
 }
+
+/// A muted label over a block. It stays on the page of what follows.
+#let caption(body) = block(sticky: true, text(fill: muted, body))
 
 // ---------------------------------------------------------------------------------------------------------------------------
 // Markdown trees
@@ -251,7 +254,7 @@
 
 /// Whose exam this is and how it ended, large enough to find at a glance. The grade is the final one, with the bonus.
 #block(width: 100%, fill: panel, stroke: 0.5pt + line-color, inset: 12pt, radius: 3pt, above: 12pt, below: 14pt, {
-  let fact(label, value) = [#text(fill: muted)[#label:] #value]
+  let fact(label, value) = box[#text(fill: muted)[#label:] #value]
   let student = {
     text(fill: muted)[#t("student.name")]
     linebreak()
@@ -267,11 +270,12 @@
     let grade = get(result, "grade")
     // without a grading scale, the points are the result
     let (label, value) = if grade != none { (t("result.grade"), grade) } else { (t("result.points"), achieved) }
-    grid(columns: (3fr, 2fr), column-gutter: 12pt, align: (left, right), student, {
+    // the name of a grade can be a sentence
+    let short = value.clusters().len() <= 12
+    grid(columns: if short { (1fr, auto) } else { (3fr, 2fr) }, column-gutter: 12pt, align: (left, right), student, {
       text(fill: muted)[#label]
       linebreak()
-      // the name of a grade can be a sentence
-      text(size: if value.clusters().len() <= 12 { 20pt } else { 12pt }, weight: "bold", breakable(value))
+      text(size: if short { 20pt } else { 12pt }, weight: "bold", breakable(value))
       linebreak()
       (
         ..if grade != none { (fact(t("result.points"), achieved),) } else { () },
@@ -487,8 +491,7 @@
   for (i, a) in get(sub, "answers", default: ()).enumerate() {
     let key = "e" + str(ex.exerciseId) + ".q" + str(i)
     block(width: 100%, stroke: 0.5pt + line-color, inset: 8pt, radius: 2pt, above: 8pt, below: 0pt)[
-      #strong[#(i + 1). #breakable(str-of(a, "questionTitle"))] #h(8pt) #quiz-meta(a)
-      #v(3pt)
+      #block(sticky: true, below: 8pt)[#strong[#(i + 1). #breakable(str-of(a, "questionTitle"))] #h(8pt) #quiz-meta(a)]
       #markdown(key + ".text")
       #labelled(t("quiz.hint"), key + ".hint")
       #if not get(a, "answered", default: false) [#text(fill: muted, style: "italic")[#t("quiz.unanswered")]]
@@ -599,13 +602,13 @@
       ))
       if get(sub, "outline", default: ()).len() > 0 {
         v(4pt)
-        text(fill: muted)[#t("modeling.outline")]
+        caption(t("modeling.outline"))
         list(..sub.outline.map(line => text(size: 8.5pt, breakable(line))))
         if get(sub, "outlineTruncated", default: false) { text(fill: muted, size: 8pt)[#t("modeling.outlineTruncated")] }
       }
       if get(sub, "explanationText") != none {
         v(4pt)
-        text(fill: muted)[#t("modeling.explanation")]
+        caption(t("modeling.explanation"))
         answer-text(sub.explanationText)
         omission(get(sub, "truncation"), t("omitted.characters"))
       }

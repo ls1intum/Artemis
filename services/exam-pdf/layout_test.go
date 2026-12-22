@@ -126,3 +126,25 @@ func TestAQuizWithoutEvaluationHasNoResultColumns(t *testing.T) {
 		}
 	}
 }
+
+// The title of a question must never be the last thing on a page, wherever the question before it ends.
+func TestTheTitleOfAQuestionStaysWithTheQuestion(t *testing.T) {
+	for options := 25; options <= 45; options++ {
+		text := layoutOf(t, func(document map[string]any) {
+			for _, exercise := range document["exercises"].([]any) {
+				submission, _ := exercise.(map[string]any)["submission"].(map[string]any)
+				answers, _ := submission["answers"].([]any)
+				if len(answers) > 0 {
+					first := answers[0].(map[string]any)
+					first["options"] = slices.Repeat(first["options"].([]any)[:1], options)
+				}
+			}
+		})
+		for number, page := range strings.Split(text, "\f") {
+			title := strings.LastIndex(page, "2. Fill the gaps")
+			if title >= 0 && !strings.Contains(page[title:], "depends on abstractions") {
+				t.Fatalf("with %d options before it, the title of the question is alone on page %d", options, number+1)
+			}
+		}
+	}
+}
