@@ -159,6 +159,7 @@
     gap: var(--spacing-divider);
     min-width: 0;
     padding: 0;
+
     /* The sections that are cut off where the content scrolls have the same corners there. */
     border-radius: var(--tumaet-ui-radius-md);
 }
