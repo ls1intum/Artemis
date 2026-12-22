@@ -1,6 +1,6 @@
 @if (isAvailable()) {
     <section aria-labelledby="artemisApp.sandbox.title">
-        <h4 id="artemisApp.sandbox.title" class="mt-0 mb-2 text-base font-medium" jhiTranslate="artemisApp.sandbox.title"></h4>
+        <h4 id="artemisApp.sandbox.title" class="form-field-label mt-0" jhiTranslate="artemisApp.sandbox.title"></h4>
         <p jhiTranslate="artemisApp.sandbox.description"></p>
 
         @if (loadFailed()) {
@@ -31,7 +31,7 @@
                         <div>
                             <div class="sf-title-row">
                                 <span class="font-medium" jhiTranslate="artemisApp.sandbox.activateLabel"></span>
-                                <span class="text-sm font-normal text-muted-color" jhiTranslate="artemisApp.sandbox.subtitle"></span>
+                                <span class="text-muted-color" jhiTranslate="artemisApp.sandbox.subtitle"></span>
                                 <span class="sf-pill" [class]="'sf-pill--' + statusVariant()" data-testid="sandbox-status-pill">
                                     @if (isBusy()) {
                                         <fa-icon [icon]="faCircleNotch" class="sf-spin text-[10px]" />
@@ -43,7 +43,7 @@
                                     <span [jhiTranslate]="'artemisApp.sandbox.status.' + statusVariant()"></span>
                                 </span>
                             </div>
-                            <div class="sf-desc text-sm" data-testid="sandbox-status-text">
+                            <div class="sf-desc" data-testid="sandbox-status-text">
                                 @if (loading()) {
                                     <span jhiTranslate="artemisApp.sandbox.desc.loading" data-testid="sandbox-loading"></span>
                                 } @else {
@@ -121,7 +121,7 @@
 
                     @if (showVersionSelect()) {
                         <div class="sf-version">
-                            <span class="sf-caps">
+                            <span class="form-field-label sf-version-label">
                                 <span jhiTranslate="artemisApp.sandbox.frameworkVersion"></span>
                                 <button
                                     type="button"
@@ -130,7 +130,7 @@
                                     [attr.aria-label]="'artemisApp.sandbox.frameworkVersionHelp' | artemisTranslate"
                                     data-testid="sandbox-framework-version-help"
                                 >
-                                    <fa-icon [icon]="faQuestionCircle" class="text-[10px]" />
+                                    <fa-icon [icon]="faQuestionCircle" />
                                 </button>
                             </span>
                             <tumaet-ui-select
@@ -149,7 +149,7 @@
                             />
                         </div>
                         @if (versionsLoadFailed()) {
-                            <div class="sf-hint text-sm" data-testid="sandbox-versions-load-error">
+                            <div class="sf-hint" data-testid="sandbox-versions-load-error">
                                 <span jhiTranslate="artemisApp.sandbox.versionsLoadError"></span>
                                 <button type="button" class="sf-retry" (click)="retryLoadVersions()" data-testid="sandbox-versions-retry">
                                     <fa-icon [icon]="faRotateRight" />
@@ -158,7 +158,7 @@
                             </div>
                         }
                         @if (incompatibleVersions().length > 0) {
-                            <ul class="sf-list text-sm" data-testid="sandbox-incompatible-versions">
+                            <ul class="sf-list" data-testid="sandbox-incompatible-versions">
                                 @for (compatibility of incompatibleVersions(); track compatibility.version) {
                                     <li
                                         jhiTranslate="artemisApp.sandbox.versionIncompatible"
@@ -168,7 +168,7 @@
                             </ul>
                         }
                         @if (versionsUncheckedForPolicyProblem()) {
-                            <ul class="sf-list text-sm" data-testid="sandbox-versions-unchecked">
+                            <ul class="sf-list" data-testid="sandbox-versions-unchecked">
                                 <li jhiTranslate="artemisApp.sandbox.versionsUnchecked"></li>
                             </ul>
                         }
