@@ -97,6 +97,7 @@ describe('ModelingAssessmentService wire contract', () => {
         visibility: feedback.visibility,
         gradingInstruction: feedback.gradingInstruction,
         testCase: feedback.testCase,
+        severity: feedback.severity,
     });
 
     /** Writes dates as dayjs(...) and back references as [Circular], so the expectation shows what the client converted. */
@@ -133,6 +134,7 @@ describe('ModelingAssessmentService wire contract', () => {
         referenced.referenceType = 'Class';
         referenced.referenceId = 'abc';
         referenced.credits = 2;
+        referenced.severity = 'low';
         referenced.positive = true;
         referenced.type = FeedbackType.MANUAL;
         // The client model does not declare the visibility, but feedback loaded from the server carries it.
@@ -160,6 +162,7 @@ describe('ModelingAssessmentService wire contract', () => {
             visibility: 'ALWAYS',
             gradingInstruction: { id: 6, credits: 2, gradingScale: 'good', instructionDescription: 'Class present', feedback: 'Good', usageCount: 0 },
             testCase: undefined,
+            severity: 'low',
         },
         {
             id: undefined,
@@ -173,6 +176,7 @@ describe('ModelingAssessmentService wire contract', () => {
             visibility: undefined,
             gradingInstruction: undefined,
             testCase: undefined,
+            severity: undefined,
         },
     ];
 
