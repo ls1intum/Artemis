@@ -358,7 +358,7 @@ public interface StudentParticipationRepository extends ArtemisJpaRepository<Stu
                     AND p.testRun = FALSE
                     AND p.student IS NOT NULL
             ) g
-            JOIN Exercise ex ON ex.id = g.exerciseId
+                JOIN Exercise ex ON ex.id = g.exerciseId
             WHERE g.submittedAt = g.latestSubmission
                 AND g.completedAt = g.latestCompletion
                 AND g.rated = TRUE
