@@ -345,7 +345,7 @@ public final class PolicyAssignments {
                 boolean wholeRequested = classEntries.getValue().contains(name);
                 boolean kept = wholeRequested ? policy.getKey().equals(testClass.classPolicyPath())
                         : !testClass.entries().containsKey(name)
-                                || classEntries.getValue().stream().anyMatch(entry -> testClass.isClassBound(entry.substring(name.length() + METHOD_SEPARATOR.length())));
+                                || classEntries.getValue().stream().anyMatch(entry -> testClass.isClassBound(entry.substring(name.length() + 1)));
                 if (!kept) {
                     return false;
                 }
