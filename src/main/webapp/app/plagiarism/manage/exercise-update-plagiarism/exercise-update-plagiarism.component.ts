@@ -28,6 +28,8 @@ export class ExerciseUpdatePlagiarismComponent implements OnInit, OnDestroy {
     private formSubscription: Subscription;
 
     readonly revealInvalidFields = input(false);
+    /** Whether a fold of the form around this component opens and closes the settings. */
+    readonly embedded = input(false);
     readonly isCPCCollapsed = linkedSignal<boolean, boolean>({
         source: () => this.revealInvalidFields() && this.invalidControlNames().length > 0,
         computation: (invalid, previous) => !invalid && (previous?.value ?? true),

@@ -43,7 +43,6 @@ export const programmingExerciseCreationConfigMock: ProgrammingExerciseCreationC
     selectedProjectType: ProjectType.PLAIN_GRADLE,
     sequentialTestRunsAllowed: false,
     shortNamePattern: new RegExp('(?!)'),
-    showSummary: false,
     staticCodeAnalysisAllowed: false,
     supportedLanguages: [],
     templateParticipationResultLoaded: false,

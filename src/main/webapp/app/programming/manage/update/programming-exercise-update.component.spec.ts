@@ -15,7 +15,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
 import { HttpErrorResponse, HttpHeaders, HttpResponse, provideHttpClient } from '@angular/common/http';
-import { ActivatedRoute, Router, UrlSegment, convertToParamMap } from '@angular/router';
+import { ActivatedRoute, Params, Router, UrlSegment, convertToParamMap } from '@angular/router';
 import { ExerciseMode, ExerciseType, IncludedInOverallScore, ValidationReason } from 'app/exercise/shared/entities/exercise/exercise.model';
 import { ExerciseService } from 'app/exercise/services/exercise.service';
 import { SessionStorageService } from 'app/foundation/service/session-storage.service';
@@ -70,6 +70,8 @@ import { formSectionKey } from 'app/shared-ui/form/form-section/form-section-sta
 import { InvalidTimelineItem } from 'app/shared-ui/timeline/timeline.component';
 import { TeamAssignmentConfig } from 'app/exercise/shared/entities/team/team-assignment-config.model';
 import { ProgrammingExerciseInputField } from 'app/programming/manage/update/programming-exercise-update.helper';
+import { ProgrammingExerciseTimelineComponent } from 'app/programming/shared/programming-exercise-update-timeline/programming-exercise-timeline.component';
+import { ExerciseGroupDateNoticeComponent } from 'app/exercise/exercise-group-date-notice/exercise-group-date-notice.component';
 import { ExerciseGroupTimelineLockComponent } from 'app/course/manage/exercises/group-timeline-lock/exercise-group-timeline-lock.component';
 import { FormSectionNavigationComponent } from 'app/shared-ui/form/form-section-navigation/form-section-navigation.component';
 import { TheiaService } from 'app/programming/shared/services/theia.service';
@@ -336,7 +338,9 @@ describe('ProgrammingExerciseUpdateComponent', () => {
             const navigation = fixture.debugElement.query(By.directive(FormSectionNavigationComponent)).componentInstance as FormSectionNavigationComponent;
             const titles = navigation.sections().map((section) => section.title);
             expect(titles).toEqual(
-                (simple ? ['general', 'language', 'problem', 'grading'] : ['general', 'language', 'build', 'problem', 'participation', 'grading']).map(formSectionKey),
+                (simple ? ['general', 'language', 'problem', 'schedule', 'grading'] : ['general', 'language', 'build', 'problem', 'participation', 'schedule', 'grading']).map(
+                    formSectionKey,
+                ),
             );
             const panels = fixture.debugElement
                 .queryAll(By.directive(FormSectionComponent))
@@ -1543,6 +1547,7 @@ describe('ProgrammingExerciseUpdateComponent', () => {
             // the grading section follows the points that were typed in
             internals(comp).exerciseGradingComponent = signal({
                 formValid: true,
+                plagiarismComponent: signal(undefined),
             } as unknown as ProgrammingExerciseGradingComponent).asReadonly();
         };
 
@@ -2487,7 +2492,10 @@ describe('ProgrammingExerciseUpdateComponent', () => {
 
         const gradingReason = { translateKey: 'artemisApp.programmingExercise.gradingSection.invalidReason', translateValues: {} };
         const withInvalidGradingForm = () => {
-            internals(comp).exerciseGradingComponent = signal({ formValid: false } as unknown as ProgrammingExerciseGradingComponent).asReadonly();
+            internals(comp).exerciseGradingComponent = signal({
+                formValid: false,
+                plagiarismComponent: signal(undefined),
+            } as unknown as ProgrammingExerciseGradingComponent).asReadonly();
         };
 
         // The grading form can hold an entry that no named check reports, such as a policy value that is not a number.
@@ -2976,18 +2984,24 @@ describe('ProgrammingExerciseUpdateComponent', () => {
         const formCourse = {
             id: courseId,
             courseInformationSharingConfiguration: CourseInformationSharingConfiguration.COMMUNICATION_ONLY,
+            complaintsEnabled: true,
         } as Course;
-        const setUp = async (path: 'new' | 'edit' | 'import', exercise: ProgrammingExercise, simple = false) => {
+        const setUp = async (path: 'new' | 'edit' | 'import', exercise: ProgrammingExercise, simple = false, params: Params = { courseId }) => {
             comp.preferredSimpleMode.set(simple);
             route.data = of({ programmingExercise: exercise });
             route.url = of([{ path } as UrlSegment]);
-            route.params = of({ courseId });
+            route.params = of(params);
             vi.spyOn(courseService, 'findForManagement').mockReturnValue(of(new HttpResponse({ body: formCourse })));
             vi.spyOn(programmingExerciseFeatureService, 'getProgrammingLanguageFeature').mockImplementation(getProgrammingLanguageFeature);
             fixture.detectChanges();
             // The form controls take their first values after the first rendering, which schedules another one.
             await fixture.whenStable();
             await fixture.whenStable();
+        };
+        const setUpExam = async (path: 'new' | 'edit' | 'import', exercise: ProgrammingExercise) => {
+            const exerciseGroup = { id: 8, exam: { id: 7, course: formCourse } } as ExerciseGroup;
+            vi.spyOn(exerciseGroupService, 'find').mockReturnValue(of(new HttpResponse({ body: exerciseGroup })));
+            await setUp(path, exercise, false, { courseId, examId: 7, exerciseGroupId: 8 });
         };
         const validExercise = (language = ProgrammingLanguage.JAVA) => {
             const exercise = new ProgrammingExercise(formCourse, undefined);
@@ -3154,7 +3168,7 @@ describe('ProgrammingExerciseUpdateComponent', () => {
         it('does not mark a section when an imported Python exercise can be saved', async () => {
             await setUp('import', validExercise(ProgrammingLanguage.PYTHON));
             expect(comp.getInvalidReasons()).toEqual([]);
-            expect(comp.getFormSections()).toHaveLength(6);
+            expect(comp.getFormSections()).toHaveLength(7);
             expect(comp.getFormSections().every((section) => section.valid)).toBe(true);
         });
 
@@ -3216,6 +3230,7 @@ describe('ProgrammingExerciseUpdateComponent', () => {
                 ['participation', ProgrammingExerciseInputField.PARTICIPATION_MODE, 'artemisApp.exercise.teamAssignmentConfig.teamSize', 'field_maxTeamSize'],
                 ['participation', ProgrammingExerciseInputField.ALLOW_OFFLINE_IDE, 'artemisApp.programmingExercise.allowOfflineIde.title', 'field_allowOfflineIde'],
                 ['participation', ProgrammingExerciseInputField.ALLOW_ONLINE_IDE, 'artemisApp.programmingExercise.theiaImage.title', 'field_theiaImage'],
+                ['schedule', ProgrammingExerciseInputField.TIMELINE, 'artemisApp.exercise.dueDate', 'datepicker-2'],
                 ['grading', ProgrammingExerciseInputField.POINTS, 'artemisApp.exercise.points', 'field_points'],
                 ['grading', ProgrammingExerciseInputField.BONUS_POINTS, 'artemisApp.exercise.bonusPoints', 'field_bonusPoints'],
                 [
@@ -3231,7 +3246,6 @@ describe('ProgrammingExerciseUpdateComponent', () => {
                     'artemisApp.programmingExercise.submissionPolicy.submissionPenalty.penaltyInputFieldTitle',
                     'field_submissionLimitExceededPenalty',
                 ],
-                ['grading', ProgrammingExerciseInputField.TIMELINE, 'artemisApp.exercise.dueDate', 'datepicker-2'],
                 ['grading', ProgrammingExerciseInputField.PLAGIARISM_CONTROL, 'artemisApp.plagiarism.similarityThreshold', 'plagiarism-similarity-threshold'],
             ]);
             expect(comp.getInvalidReasons()).toEqual(comp.getProblems().map((problem) => problem.reason));
@@ -3259,7 +3273,6 @@ describe('ProgrammingExerciseUpdateComponent', () => {
             exercise.auxiliaryRepositories = [repository];
             await setUp('new', exercise);
             comp.programmingExercise.staticCodeAnalysisEnabled = true;
-            fixture.debugElement.query(By.directive(ProgrammingExerciseGradingComponent)).injector.get(ChangeDetectorRef).markForCheck();
             await update();
             makeEverySettingInvalid();
             // Only a click in the section itself changes the online IDE in place.
@@ -3336,7 +3349,7 @@ describe('ProgrammingExerciseUpdateComponent', () => {
             comp.programmingExercise.allowOfflineIde = false;
             comp.selectMode(true);
             await update();
-            expect(comp.getFormSections().map((section) => section.title)).toEqual(['general', 'language', 'problem', 'participation', 'grading'].map(formSectionKey));
+            expect(comp.getFormSections().map((section) => section.title)).toEqual(['general', 'language', 'problem', 'participation', 'schedule', 'grading'].map(formSectionKey));
             expect(fixture.nativeElement.querySelector('#field_allowOfflineIde')).not.toBeNull();
             expect(fixture.nativeElement.querySelector('#field_allowBranching')).toBeNull();
             expect(fixture.nativeElement.querySelectorAll('jhi-programming-exercise-difficulty')).toHaveLength(1);
@@ -3362,7 +3375,10 @@ describe('ProgrammingExerciseUpdateComponent', () => {
 
         it('still blocks a grading entry that no named check reports', async () => {
             await setUp('new', validExercise());
-            internals(comp).exerciseGradingComponent = signal({ formValid: false } as unknown as ProgrammingExerciseGradingComponent).asReadonly();
+            internals(comp).exerciseGradingComponent = signal({
+                formValid: false,
+                plagiarismComponent: signal(undefined),
+            } as unknown as ProgrammingExerciseGradingComponent).asReadonly();
             expect(comp.getProblems()).toEqual([expect.objectContaining({ section: 'grading' })]);
         });
 
@@ -3373,13 +3389,98 @@ describe('ProgrammingExerciseUpdateComponent', () => {
             expect(comp.getProblems().map((problem) => problem.section)).toContain('participation');
         });
 
-        it('marks the grading section while the timeline reports an invalid or empty date', async () => {
+        const timeline = () => fixture.debugElement.query(By.directive(ProgrammingExerciseTimelineComponent));
+
+        it('marks the schedule section while the timeline reports an invalid or empty date', async () => {
             await setUp('new', validExercise());
-            const grading = () => comp.getFormSections().find((section) => section.title === formSectionKey('grading'));
-            comp.exerciseGradingComponent()!.timelineStatusChange.emit({ valid: true, empty: true, invalidItems: [] });
-            expect(grading()).toEqual({ title: formSectionKey('grading'), valid: true, empty: true });
-            comp.exerciseGradingComponent()!.timelineStatusChange.emit({ valid: false, empty: false, invalidItems: [invalidDueDate] });
-            expect(grading()).toEqual({ title: formSectionKey('grading'), valid: false, empty: false });
+            const statusOf = (key: string) => comp.getFormSections().find(({ title }) => title === formSectionKey(key));
+            timeline().componentInstance.timelineStatus.emit({ valid: true, empty: true, invalidItems: [] });
+            expect(statusOf('schedule')).toEqual({ title: formSectionKey('schedule'), valid: true, empty: true });
+            timeline().componentInstance.timelineStatus.emit({ valid: false, empty: false, invalidItems: [invalidDueDate] });
+            expect(statusOf('schedule')).toEqual({ title: formSectionKey('schedule'), valid: false, empty: false });
+            expect(statusOf('grading')).toEqual({ title: formSectionKey('grading'), valid: true, empty: undefined });
+        });
+
+        it('starts a new exam exercise with automatic assessment', async () => {
+            await setUpExam('new', validExercise());
+            expect(comp.programmingExercise.assessmentType).toBe(AssessmentType.AUTOMATIC);
+            expect(section('schedule')).toBeUndefined();
+            expect(comp.getFormSections().map(({ title }) => title)).not.toContain(formSectionKey('schedule'));
+            expect(section('grading')!.querySelector('#manualAssessmentEnabled')).not.toBeNull();
+            expect(fixture.nativeElement.querySelector('[data-testid="plagiarism-fold"]')).toBeNull();
+        });
+
+        it('lists the problem of an exam date between the penalty and the submission policy', async () => {
+            await setUpExam('new', validExercise());
+            const exercise = comp.programmingExercise;
+            exercise.maxPoints = undefined;
+            exercise.submissionPolicy = { type: SubmissionPolicyType.LOCK_REPOSITORY, submissionLimit: 0 } as LockRepositoryPolicy;
+            comp.timelineStatus.set({ valid: false, empty: true, invalidItems: [invalidDueDate] });
+            expect(comp.getProblems().map(({ section, setting }) => [section, setting])).toEqual([
+                ['grading', ProgrammingExerciseInputField.POINTS],
+                ['grading', ProgrammingExerciseInputField.TIMELINE],
+                ['grading', ProgrammingExerciseInputField.SUBMISSION_POLICY],
+            ]);
+            expect(comp.getFormSections().at(-1)).toEqual({ title: formSectionKey('grading'), valid: false, empty: true });
+        });
+
+        it('has the dates and the manual assessment in the schedule and no option of it in the grading', async () => {
+            await setUp('new', validExercise());
+            expect(section('schedule')!.querySelector('jhi-timeline')).not.toBeNull();
+            expect(section('schedule')!.querySelector('#manualAssessmentEnabled')).not.toBeNull();
+            expect(section('schedule')!.querySelector('#releaseTestsWithExampleSolution')).not.toBeNull();
+            expect(section('grading')!.querySelector('jhi-programming-exercise-timeline')).toBeNull();
+            expect(section('grading')!.querySelector('#field_showTestNamesToStudents')).not.toBeNull();
+        });
+
+        it('shows the notice of an exercise group above the dates', async () => {
+            const exercise = validExercise();
+            exercise.id = 42;
+            exercise.exerciseVariantGroup = { id: 7, title: 'Group' };
+            await setUp('edit', exercise);
+            const notice = fixture.debugElement.query(By.directive(ExerciseGroupDateNoticeComponent));
+            expect(section('schedule')!.contains(notice.nativeElement)).toBe(true);
+            expect(notice.nativeElement.compareDocumentPosition(timeline().nativeElement) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+            const lock = fixture.debugElement.query(By.directive(ExerciseGroupTimelineLockComponent)).componentInstance as ExerciseGroupTimelineLockComponent;
+            const openModal = vi.spyOn(lock, 'openModal').mockImplementation(() => {});
+            notice.nativeElement.querySelector('button').click();
+            expect(openModal).toHaveBeenCalledOnce();
+        });
+
+        // The Build and the Schedule section change the exercise in place, which the exercise input of the Grading section does not signal.
+        it('shows the maximum penalty as soon as static code analysis is switched on in the Build section', async () => {
+            await setUp('new', validExercise());
+            const maxPenalty = () => section('grading')!.querySelector('#field_maxPenalty');
+            expect(maxPenalty()).toBeNull();
+            fixture.nativeElement.querySelector('#field_staticCodeAnalysisEnabled').click();
+            await fixture.whenStable();
+            expect(maxPenalty()).not.toBeNull();
+        });
+
+        it('follows the manual assessment of the schedule in the grading', async () => {
+            const exercise = validExercise();
+            exercise.dueDate = dayjs().add(1, 'week');
+            exercise.allowComplaintsForAutomaticAssessments = true;
+            await setUp('new', exercise);
+            const complaints = () => section('grading')!.querySelector('#allowComplaintsForAutomaticAssessment') as HTMLInputElement;
+            expect(complaints().checked).toBe(true);
+            expect(fixture.nativeElement.querySelector('[data-testid="assessment-instructions-fold"]')).toBeNull();
+            section('schedule')!.querySelector<HTMLInputElement>('#manualAssessmentEnabled')!.click();
+            await fixture.whenStable();
+            expect(comp.programmingExercise.allowComplaintsForAutomaticAssessments).toBe(false);
+            expect(complaints().disabled).toBe(true);
+            expect(fixture.nativeElement.querySelector('[data-testid="assessment-instructions-fold"]')).not.toBeNull();
+        });
+
+        it('opens the fold of the plagiarism control for a jump to its invalid setting', async () => {
+            await setUp('new', validExercise());
+            const toggles = () => Array.from(fixture.nativeElement.querySelectorAll('[data-testid="plagiarism-fold"] [aria-expanded]')) as HTMLElement[];
+            expect(toggles().map((toggle) => toggle.getAttribute('aria-expanded'))).toEqual(['false']);
+            document.body.appendChild(fixture.nativeElement);
+            fixture.nativeElement.querySelector('.page-scroll-layout__content').scrollTo = vi.fn();
+            expect(scrollToFormField('plagiarism-similarity-threshold')).toBe(true);
+            await fixture.whenStable();
+            expect(toggles().map((toggle) => toggle.getAttribute('aria-expanded'))).toEqual(['true']);
         });
 
         it('marks the section as soon as a field turns invalid', async () => {

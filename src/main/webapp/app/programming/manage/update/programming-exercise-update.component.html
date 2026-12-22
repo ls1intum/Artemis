@@ -107,6 +107,14 @@
                 [programmingLanguage]="programmingExercise.programmingLanguage"
                 [projectType]="programmingExercise.projectType"
             />
+            @if (!isExamMode()) {
+                <jhi-form-section titleKey="artemisApp.exercise.form.sections.schedule">
+                    @if (variantLock.locked()) {
+                        <jhi-exercise-group-date-notice class="mb-4" (editGroupDates)="variantLock.openModal()" />
+                    }
+                    <ng-container [ngTemplateOutlet]="schedule" />
+                </jhi-form-section>
+            }
             <jhi-programming-exercise-grading
                 [scoreAccuracy]="scoreAccuracy"
                 [originalExercise]="isEdit ? backupExercise : undefined"
@@ -114,19 +122,17 @@
                 [programmingExerciseCreationConfig]="getProgrammingExerciseCreationConfig()"
                 [importOptions]="importOptions"
                 [isEditFieldDisplayedRecord]="isEditFieldDisplayedRecord()"
-                [exercisePartOfExerciseGroup]="variantLock.locked()"
-                (editGroupDates)="variantLock.openModal()"
+                [plagiarismEnabled]="plagiarismEnabled()"
+                [staticCodeAnalysisEnabled]="!!programmingExercise.staticCodeAnalysisEnabled"
+                [assessmentType]="programmingExercise.assessmentType"
+                [dueDate]="programmingExercise.dueDate"
                 [editable]="!isSaving()"
                 (criteriaGenerated)="editForm.form.markAsDirty()"
-                (timelineStatusChange)="timelineStatus.set($event)"
-            />
-            @if (isEditFieldDisplayedRecord().plagiarismControl && !isExamMode()) {
-                <div class="form-page-panel">
-                    <jhi-feature-overlay [enabled]="plagiarismEnabled()" placement="right">
-                        <jhi-exercise-update-plagiarism [(exercise)]="programmingExercise" />
-                    </jhi-feature-overlay>
-                </div>
-            }
+            >
+                @if (isExamMode()) {
+                    <ng-container [ngTemplateOutlet]="schedule" />
+                }
+            </jhi-programming-exercise-grading>
         </div>
     </div>
     <jhi-form-footer
@@ -142,3 +148,22 @@
         (onCancel)="previousState()"
     />
 </form>
+<!-- The dates and what depends on them. Exams have no section for it. -->
+<ng-template #schedule>
+    <jhi-programming-exercise-timeline
+        [isExamMode]="isExamMode()"
+        [exampleSolutionPublicationDateSet]="!!programmingExercise.exampleSolutionPublicationDate || !!programmingExercise.exerciseGroup?.exam?.exampleSolutionPublicationDate"
+        [isInputDisplayedAccordingToCurrentOfSimpleOrAdvancedModeRecord]="isEditFieldDisplayedRecord()"
+        [exercise]="programmingExercise"
+        [exercisePartOfExerciseGroup]="variantLock.locked()"
+        (timelineStatus)="timelineStatus.set($event)"
+        [(releaseDate)]="programmingExercise.releaseDate"
+        [(startDate)]="programmingExercise.startDate"
+        [(dueDate)]="programmingExercise.dueDate"
+        [(buildAndTestStudentSubmissionsAfterDueDate)]="programmingExercise.buildAndTestStudentSubmissionsAfterDueDate"
+        [(assessmentDueDate)]="programmingExercise.assessmentDueDate"
+        [(exampleSolutionPublicationDate)]="programmingExercise.exampleSolutionPublicationDate"
+        [(assessmentType)]="programmingExercise.assessmentType"
+        [(releaseTestsWithExampleSolution)]="programmingExercise.releaseTestsWithExampleSolution"
+    />
+</ng-template>

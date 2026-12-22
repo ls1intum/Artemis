@@ -1,7 +1,5 @@
-import { Component, OnInit, Signal, computed, effect, inject, input, model, output, signal } from '@angular/core';
-import { TranslateService } from '@ngx-translate/core';
-import { TumAetUiCheckboxChangeEvent, TumAetUiCheckboxComponent } from '@tumaet/ui-angular/checkbox';
-import { TumAetUiConfirmDialogComponent, TumAetUiConfirmationService } from '@tumaet/ui-angular/confirm-dialog';
+import { Component, OnInit, Signal, WritableSignal, computed, effect, inject, input, model, output, signal } from '@angular/core';
+import { TumAetUiCheckboxComponent } from '@tumaet/ui-angular/checkbox';
 import { PROFILE_LOCALCI } from 'app/app.constants';
 import { ProfileService } from 'app/core/layouts/profiles/shared/profile.service';
 import { Dayjs } from 'dayjs/esm';
@@ -21,34 +19,27 @@ import { allPhases, parseBuildPlanPhases } from 'app/programming/shared/entities
 import { isEqual } from 'lodash-es';
 import { findParamInRouteHierarchy } from 'app/foundation/util/navigation.utils';
 import { convertDateFromClient } from 'app/foundation/util/date.utils';
-import { ExerciseGroupDateNoticeComponent } from 'app/exercise/exercise-group-date-notice/exercise-group-date-notice.component';
 
 @Component({
     selector: 'jhi-programming-exercise-timeline',
     templateUrl: './programming-exercise-timeline.component.html',
-    imports: [FormsModule, TranslateDirective, HelpIconComponent, TimelineComponent, TumAetUiCheckboxComponent, TumAetUiConfirmDialogComponent, ExerciseGroupDateNoticeComponent],
-    providers: [TumAetUiConfirmationService],
+    imports: [FormsModule, TranslateDirective, HelpIconComponent, TimelineComponent, TumAetUiCheckboxComponent],
 })
 export class ProgrammingExerciseTimelineComponent implements OnInit {
     private profileService = inject(ProfileService);
     private activatedRoute = inject(ActivatedRoute);
     private programmingExerciseService = inject(ProgrammingExerciseService);
-    private confirmationService = inject(TumAetUiConfirmationService);
-    private translateService = inject(TranslateService);
 
     protected readonly AssessmentType = AssessmentType;
 
     isImport = this.getIsImportSignal();
 
     isExamMode = input.required<boolean>();
-    readonly canChangeTestCaseVisibility = input(false);
-    complaintsInCourseEnabled = input(false);
     exampleSolutionPublicationDateSet = input(true);
     isInputDisplayedAccordingToCurrentOfSimpleOrAdvancedModeRecord = input<Record<ProgrammingExerciseInputField, boolean>>();
     skipAutomaticAfterDueDatePreview = input(false);
     exercise = input.required<ProgrammingExercise>();
     exercisePartOfExerciseGroup = input<boolean>(false);
-    editGroupDates = output<void>();
     timelineStatus = output<TimelineStatus>();
 
     releaseDate = model<Dayjs | undefined>();
@@ -58,22 +49,16 @@ export class ProgrammingExerciseTimelineComponent implements OnInit {
     assessmentDueDate = model<Dayjs | undefined>();
     exampleSolutionPublicationDate = model<Dayjs | undefined>();
     assessmentType = model<AssessmentType>();
-    setTestCaseVisibilityToAfterDueDate = model<boolean>();
-    allowComplaintsForAutomaticAssessments = model<boolean>();
     releaseTestsWithExampleSolution = model<boolean>();
-    showTestNamesToStudents = model<boolean>();
 
-    isDatePickerForReleaseDateVisible = computed(() => this.computeIsDatePickerForReleaseDateVisible());
-    isDatePickerForStartDateVisible = computed(() => this.computeIsDatePickerForStartDateVisible());
-    isDatePickerForDueDateVisible = computed(() => this.computeIsDatePickerForDueDateVisible());
-    isEnablingToRunTestsAfterDueDateToggleVisible = computed(() => this.computeIsEnablingToRunTestsAfterDueDateToggleVisible());
+    isEnablingToRunTestsAfterDueDateToggleVisible = computed(() => !this.isLocalCIEnabled && this.isDisplayed(ProgrammingExerciseInputField.RUN_TESTS_AFTER_DUE_DATE));
     isEnablingToRunTestsAfterDueDateToggleEnabled = computed(() => this.isExamMode() || !!this.dueDate());
     isDatePickerForRunningTestsAfterDueDateVisible = signal(false);
-    isSemiAutomaticAssessmentToggleVisible = computed(() => this.computeIsSemiAutomaticAssessmentToggleVisible());
+    isSemiAutomaticAssessmentToggleVisible = computed(() => this.isDisplayed(ProgrammingExerciseInputField.ASSESSMENT_DUE_DATE));
     isSemiAutomaticAssessmentToggleEnabled = computed(() => this.isExamMode() || this.isImport() || !!this.dueDate());
-    isDatePickerForSemiAutomaticAssessmentDueDateVisible = computed<boolean>(() => this.computeIfDatePickableForSemiAutomaticAssessmentDueDateVisible());
-    isExampleSolutionPublicationDateToggleVisible = computed(() => this.computeIsExampleSolutionPublicationDateToggleVisible());
-    isDatePickerForExampleSolutionPublicationDateVisible = signal(false);
+    isDatePickerForSemiAutomaticAssessmentDueDateVisible = computed(
+        () => !this.isExamMode() && this.isSemiAutomaticAssessmentToggleEnabled() && this.assessmentType() === AssessmentType.SEMI_AUTOMATIC,
+    );
 
     timelineItems = computed<TimelineItem[]>(() => this.computeTimelineItems());
 
@@ -106,9 +91,6 @@ export class ProgrammingExerciseTimelineComponent implements OnInit {
             if (this.isLocalCIEnabled) {
                 return;
             }
-            if (!this.isEnablingToRunTestsAfterDueDateToggleVisible()) {
-                this.isDatePickerForRunningTestsAfterDueDateVisible.set(false);
-            }
             if (!this.isEnablingToRunTestsAfterDueDateToggleEnabled()) {
                 this.isDatePickerForRunningTestsAfterDueDateVisible.set(false);
             }
@@ -122,21 +104,15 @@ export class ProgrammingExerciseTimelineComponent implements OnInit {
             }
         });
         effect(() => {
-            if (!this.isExampleSolutionPublicationDateToggleVisible()) {
-                this.isDatePickerForExampleSolutionPublicationDateVisible.set(false);
-            }
-            if (!this.isDatePickerForExampleSolutionPublicationDateVisible()) {
+            // The imported exercise is published at a time of its own. A date that only the simple mode hides keeps its value.
+            if (this.isImport() && this.exampleSolutionPublicationDate() !== undefined) {
                 this.exampleSolutionPublicationDate.set(undefined);
             }
         });
         effect(() => {
-            if (this.assessmentType() === AssessmentType.SEMI_AUTOMATIC) {
-                this.allowComplaintsForAutomaticAssessments.set(false);
-            } else if (this.assessmentType() === AssessmentType.AUTOMATIC) {
-                this.assessmentDueDate.set(undefined);
-                // Do NOT reset allowComplaintsForAutomaticAssessments here: AUTOMATIC is the only assessment type
-                // where this setting is meaningful, and this effect also runs on load, so resetting it would wipe
-                // the persisted value every time the exercise editor is opened (issue #13070).
+            // Without a date the timeline, which reports the status, is not in the page. In exams that happens when the tests no longer run again.
+            if (!this.timelineItems().length) {
+                this.timelineStatus.emit({ valid: true, empty: false, invalidItems: [] });
             }
         });
         effect(() => {
@@ -146,7 +122,6 @@ export class ProgrammingExerciseTimelineComponent implements OnInit {
 
     ngOnInit(): void {
         this.isDatePickerForRunningTestsAfterDueDateVisible.set(this.buildAndTestStudentSubmissionsAfterDueDate() !== undefined);
-        this.isDatePickerForExampleSolutionPublicationDateVisible.set(this.exampleSolutionPublicationDate() !== undefined);
 
         if (!this.isImport() && this.assessmentType() === undefined) {
             this.assessmentType.set(AssessmentType.AUTOMATIC);
@@ -159,138 +134,42 @@ export class ProgrammingExerciseTimelineComponent implements OnInit {
         this.assessmentType.update((assessmentType) => (assessmentType === AssessmentType.AUTOMATIC ? AssessmentType.SEMI_AUTOMATIC : AssessmentType.AUTOMATIC));
     }
 
-    /**
-     * Applies a change of the test case visibility checkbox. Unchecking it for an imported exam exercise can leak
-     * feedback, so that change only takes effect after the user confirmed it; until then the checkbox stays checked.
-     *
-     * @param event the change the checkbox reported
-     * @param checkbox the checkbox that reported the change
-     */
-    onSetTestCaseVisibilityChange(event: TumAetUiCheckboxChangeEvent, checkbox: TumAetUiCheckboxComponent) {
-        const newValue = event.checked;
-        if (!newValue && this.isImport() && this.isExamMode()) {
-            checkbox.checked.set(true);
-            // The click already unchecked the native input, and the binding sees no change to write back, so check it
-            // again here. Otherwise the box shows a tick while the input, and with it assistive technology, says unchecked.
-            const input = event.originalEvent.target;
-            if (input instanceof HTMLInputElement) {
-                input.checked = true;
-            }
-
-            this.confirmationService.confirm({
-                message: this.translateService.instant('artemisApp.programmingExercise.timeline.warningLeakFeedback'),
-                header: this.translateService.instant('artemisApp.programmingExercise.timeline.warningLeakFeedbackHeader'),
-                acceptLabel: this.translateService.instant('entity.action.confirm'),
-                acceptSeverity: 'danger',
-                rejectLabel: this.translateService.instant('entity.action.cancel'),
-                rejectSeverity: 'secondary',
-                accept: () => {
-                    this.setTestCaseVisibilityToAfterDueDate.set(false);
-                },
-            });
-        } else {
-            this.setTestCaseVisibilityToAfterDueDate.set(newValue);
-        }
-    }
-
+    /** The dates that apply to the exercise. The simple mode collapses some of them, so that they keep their value and are still checked. */
     private computeTimelineItems(): TimelineItem[] {
+        const { RELEASE_DATE, START_DATE, DUE_DATE, RUN_TESTS_AFTER_DUE_DATE, ASSESSMENT_DUE_DATE, EXAMPLE_SOLUTION_PUBLICATION_DATE } = ProgrammingExerciseInputField;
         const timelineItems: TimelineItem[] = [];
-        const exercisePartOfExerciseGroup = this.exercisePartOfExerciseGroup();
-        if (this.isDatePickerForReleaseDateVisible()) {
+        const addOptionalDate = (field: ProgrammingExerciseInputField, label: string, date: WritableSignal<Dayjs | undefined>) =>
             timelineItems.push({
                 kind: 'optional',
-                labelStringKey: 'artemisApp.exercise.releaseDate',
-                date: this.releaseDate,
-                disabled: exercisePartOfExerciseGroup,
+                labelStringKey: `artemisApp.exercise.${label}`,
+                date,
+                disabled: this.exercisePartOfExerciseGroup(),
+                collapsed: !this.isDisplayed(field),
             });
-        }
-        if (this.isDatePickerForStartDateVisible()) {
-            timelineItems.push({
-                kind: 'optional',
-                labelStringKey: 'artemisApp.exercise.startDate',
-                date: this.startDate,
-                disabled: exercisePartOfExerciseGroup,
-            });
-        }
-        if (this.isDatePickerForDueDateVisible()) {
-            timelineItems.push({
-                kind: 'optional',
-                labelStringKey: 'artemisApp.exercise.dueDate',
-                date: this.dueDate,
-                disabled: exercisePartOfExerciseGroup,
-            });
+        if (!this.isExamMode()) {
+            addOptionalDate(RELEASE_DATE, 'releaseDate', this.releaseDate);
+            addOptionalDate(START_DATE, 'startDate', this.startDate);
+            addOptionalDate(DUE_DATE, 'dueDate', this.dueDate);
         }
         if (this.isDatePickerForRunningTestsAfterDueDateVisible()) {
             timelineItems.push({
                 kind: 'required',
                 labelStringKey: 'artemisApp.exercise.dateForRunningTestsAfterDueDate',
                 date: this.buildAndTestStudentSubmissionsAfterDueDate,
+                collapsed: !this.isDisplayed(RUN_TESTS_AFTER_DUE_DATE),
             });
         }
         if (this.isDatePickerForSemiAutomaticAssessmentDueDateVisible()) {
-            timelineItems.push({
-                kind: 'optional',
-                labelStringKey: 'artemisApp.exercise.assessmentDueDate',
-                date: this.assessmentDueDate,
-                disabled: exercisePartOfExerciseGroup,
-            });
+            addOptionalDate(ASSESSMENT_DUE_DATE, 'assessmentDueDate', this.assessmentDueDate);
         }
-        if (this.isDatePickerForExampleSolutionPublicationDateVisible()) {
-            timelineItems.push({
-                kind: 'optional',
-                labelStringKey: 'artemisApp.exercise.exampleSolutionPublicationDate',
-                date: this.exampleSolutionPublicationDate,
-                disabled: exercisePartOfExerciseGroup,
-            });
+        if (!this.isExamMode() && !this.isImport()) {
+            addOptionalDate(EXAMPLE_SOLUTION_PUBLICATION_DATE, 'exampleSolutionPublicationDate', this.exampleSolutionPublicationDate);
         }
-
         return timelineItems;
     }
 
-    private computeIsDatePickerForReleaseDateVisible(): boolean {
-        const isDisplayedInCurrentMode = this.isInputDisplayedAccordingToCurrentOfSimpleOrAdvancedModeRecord()?.releaseDate ?? true;
-        return !this.isExamMode() && (isDisplayedInCurrentMode || this.releaseDate() !== undefined);
-    }
-
-    private computeIsDatePickerForStartDateVisible(): boolean {
-        const isDisplayedInCurrentMode = this.isInputDisplayedAccordingToCurrentOfSimpleOrAdvancedModeRecord()?.startDate ?? true;
-        return !this.isExamMode() && (isDisplayedInCurrentMode || this.startDate() !== undefined);
-    }
-
-    private computeIsDatePickerForDueDateVisible(): boolean {
-        const isDisplayedInCurrentMode = this.isInputDisplayedAccordingToCurrentOfSimpleOrAdvancedModeRecord()?.dueDate ?? true;
-        return !this.isExamMode() && (isDisplayedInCurrentMode || this.dueDate() !== undefined);
-    }
-
-    private computeIsEnablingToRunTestsAfterDueDateToggleVisible(): boolean {
-        const isInputDisplayedAccordingToCurrentModeRecord = this.isInputDisplayedAccordingToCurrentOfSimpleOrAdvancedModeRecord();
-        return (
-            (!isInputDisplayedAccordingToCurrentModeRecord ||
-                isInputDisplayedAccordingToCurrentModeRecord.runTestsAfterDueDate ||
-                this.buildAndTestStudentSubmissionsAfterDueDate() !== undefined) &&
-            !this.isLocalCIEnabled
-        );
-    }
-
-    private computeIsSemiAutomaticAssessmentToggleVisible(): boolean {
-        const isInputDisplayedAccordingToCurrentModeRecord = this.isInputDisplayedAccordingToCurrentOfSimpleOrAdvancedModeRecord();
-        return !isInputDisplayedAccordingToCurrentModeRecord || isInputDisplayedAccordingToCurrentModeRecord.assessmentDueDate || this.assessmentDueDate() !== undefined;
-    }
-
-    private computeIfDatePickableForSemiAutomaticAssessmentDueDateVisible(): boolean {
-        const isSemiAutomaticAssessmentToggleVisible = this.isSemiAutomaticAssessmentToggleVisible();
-        const isSemiAutomaticAssessmentToggleEnabled = this.isSemiAutomaticAssessmentToggleEnabled();
-        const assessmentTypeIsSemiAutomatic = this.assessmentType() === AssessmentType.SEMI_AUTOMATIC;
-        return isSemiAutomaticAssessmentToggleVisible && isSemiAutomaticAssessmentToggleEnabled && assessmentTypeIsSemiAutomatic && !this.isExamMode();
-    }
-
-    private computeIsExampleSolutionPublicationDateToggleVisible(): boolean {
-        const isInputDisplayedAccordingToCurrentModeRecord = this.isInputDisplayedAccordingToCurrentOfSimpleOrAdvancedModeRecord();
-        const isInputDisplayedAccordingToCurrentMode =
-            !isInputDisplayedAccordingToCurrentModeRecord ||
-            isInputDisplayedAccordingToCurrentModeRecord.exampleSolutionPublicationDate ||
-            this.exampleSolutionPublicationDate() !== undefined;
-        return isInputDisplayedAccordingToCurrentMode && !this.isExamMode() && !this.isImport();
+    private isDisplayed(field: ProgrammingExerciseInputField): boolean {
+        return this.isInputDisplayedAccordingToCurrentOfSimpleOrAdvancedModeRecord()?.[field] ?? true;
     }
 
     private getIsImportSignal(): Signal<boolean> {

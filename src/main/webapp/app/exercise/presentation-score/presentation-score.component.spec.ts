@@ -3,7 +3,7 @@ import { HttpResponse, provideHttpClient } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { TranslateService } from '@ngx-translate/core';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { of } from 'rxjs';
+import { Subject, of } from 'rxjs';
 import { PresentationScoreComponent } from 'app/exercise/presentation-score/presentation-score.component';
 import { Course } from 'app/course/shared/entities/course.model';
 import { Exercise } from 'app/exercise/shared/entities/exercise/exercise.model';
@@ -77,6 +77,18 @@ describe('PresentationScoreComponent', () => {
         fixture.detectChanges();
 
         expect(component.showPresentationScoreCheckbox()).toBe(false);
+    });
+
+    it('should show the checkbox once the course turns out to grade presentations', async () => {
+        const gradeSteps = new Subject<HttpResponse<GradeStepsDTO>>();
+        vi.spyOn(gradingService, 'findGradeStepsForCourse').mockReturnValue(gradeSteps);
+        fixture.componentRef.setInput('exercise', exerciseWithoutPresentationScore);
+        await fixture.whenStable();
+        expect(fixture.nativeElement.querySelector('#field_presentationScoreEnabled')).toBeNull();
+
+        gradeSteps.next(new HttpResponse({ body: { presentationsNumber: 2 } as GradeStepsDTO }));
+        await fixture.whenStable();
+        expect(fixture.nativeElement.querySelector('#field_presentationScoreEnabled')).not.toBeNull();
     });
 
     it('should update the exercise presentation score flag from the checkbox', async () => {

@@ -407,6 +407,12 @@
                     "position": "{{current}} of {{total}}",
                     "toFix": "{{count}} to fix"
                 },
+                "foldSummary": {
+                    "on": "On",
+                    "off": "Off",
+                    "none": "None",
+                    "added": "Added"
+                },
                 "sections": {
                     "general": "General",
                     "problem": "Problem statement",

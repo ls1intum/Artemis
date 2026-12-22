@@ -47,5 +47,4 @@ export type ProgrammingExerciseCreationConfig = {
     recreateBuildPlanChange: () => void; // default false
     isExamMode: boolean;
     isEdit: boolean;
-    showSummary: boolean;
 };

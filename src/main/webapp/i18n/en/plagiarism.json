@@ -60,6 +60,7 @@
             "fetchingResults": "Fetching plagiarism results...",
             "replyToAccusation": "Reply to Accusation",
             "replyToAccusationDueDateNotification": "You can provide a statement to this accusation until <b>{{ dueDate }}</b> the latest.",
+            "plagiarismControl": "Plagiarism control",
             "showContinuousPlagiarismControl": "Show Continuous Plagiarism Control",
             "hideContinuousPlagiarismControl": "Hide Continuous Plagiarism Control",
             "continuousPlagiarismControlTooltip": "Continuous Plagiarism Control automatically triggers a plagiarism check each night. Detected are marked as plagiarism and students are gently notified about this fact.",

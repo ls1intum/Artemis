@@ -98,6 +98,15 @@ describe('Exercise Update Plagiarism Component', () => {
         expect(fixture.nativeElement.querySelector('[data-testid="plagiarism-control-toggle"]').getAttribute('aria-expanded')).toBe('true');
     });
 
+    it('leaves opening and closing to the fold that embeds it', () => {
+        fixture.componentRef.setInput('embedded', true);
+        fixture.detectChanges();
+        expect(fixture.nativeElement.querySelector('[data-testid="plagiarism-control-toggle"]')).toBeNull();
+        expect(fixture.nativeElement.querySelector('[aria-expanded]')).toBeNull();
+        expect(fixture.nativeElement.querySelector('#plagiarism-control-options').hidden).toBe(false);
+        expect(fixture.nativeElement.querySelector('jhi-help-icon')).not.toBeNull();
+    });
+
     it('should use default if exercise does not have plagiarism checks config', () => {
         fixture.componentRef.setInput('exercise', { ...comp.exercise(), plagiarismDetectionConfig: undefined });
         comp.ngOnInit();

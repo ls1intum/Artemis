@@ -69,7 +69,6 @@ import { TranslateDirective } from 'app/foundation/language/translate.directive'
 import { FormsModule, NgForm } from '@angular/forms';
 import { ProgrammingExerciseProblemComponent } from 'app/programming/manage/update/update-components/problem/programming-exercise-problem.component';
 import { loadCourseExerciseCategories } from 'app/exercise/course-exercises/course-utils';
-import { ExerciseUpdatePlagiarismComponent } from 'app/plagiarism/manage/exercise-update-plagiarism/exercise-update-plagiarism.component';
 import { ProgrammingExerciseBuildComponent } from 'app/programming/manage/update/update-components/build/programming-exercise-build.component';
 import { BUILD_TIME_WINDOW_ERROR_TRANSLATION_KEYS, BuildTimeWindowError, getBuildTimeWindowError } from 'app/programming/shared/utils/build-time-window.utils';
 import { CourseTitleBarActionsDirective } from 'app/course/shared/directives/course-title-bar-actions.directive';
@@ -91,7 +90,10 @@ import {
 } from 'app/programming/manage/update/programming-exercise-form-sections';
 import { FormFooterComponent } from 'app/shared-ui/form/form-footer/form-footer.component';
 import { FileService } from 'app/foundation/service/file.service';
-import { FeatureOverlayComponent } from 'app/shared-ui/components/feature-overlay/feature-overlay.component';
+import { NgTemplateOutlet } from '@angular/common';
+import { ExerciseGroupDateNoticeComponent } from 'app/exercise/exercise-group-date-notice/exercise-group-date-notice.component';
+import { ProgrammingExerciseTimelineComponent } from 'app/programming/shared/programming-exercise-update-timeline/programming-exercise-timeline.component';
+import { FormSectionComponent } from 'app/shared-ui/form/form-section/form-section.component';
 import { CalendarService } from 'app/calendar/shared/service/calendar.service';
 import { LocalStorageService } from 'app/foundation/service/local-storage.service';
 import { ExerciseEditorSyncService } from 'app/exercise/synchronization/services/exercise-editor-sync.service';
@@ -124,9 +126,11 @@ export const LOCAL_STORAGE_KEY_IS_SIMPLE_MODE = 'isSimpleMode';
         ProgrammingExerciseBuildComponent,
         ProgrammingExerciseGradingComponent,
         ExerciseGroupTimelineLockComponent,
-        ExerciseUpdatePlagiarismComponent,
+        ExerciseGroupDateNoticeComponent,
+        FormSectionComponent,
+        NgTemplateOutlet,
+        ProgrammingExerciseTimelineComponent,
         FormFooterComponent,
-        FeatureOverlayComponent,
     ],
 })
 export class ProgrammingExerciseUpdateComponent implements OnDestroy, OnInit {
@@ -169,7 +173,7 @@ export class ProgrammingExerciseUpdateComponent implements OnDestroy, OnInit {
     exerciseProblemComponent = viewChild(ProgrammingExerciseProblemComponent);
     exerciseInfoComponent = viewChild(ProgrammingExerciseInformationComponent);
     exerciseGradingComponent = viewChild(ProgrammingExerciseGradingComponent);
-    exercisePlagiarismComponent = viewChild(ExerciseUpdatePlagiarismComponent);
+    readonly exercisePlagiarismComponent = computed(() => this.exerciseGradingComponent()?.plagiarismComponent());
     private readonly buildComponent = viewChild(ProgrammingExerciseBuildComponent);
     private readonly participationComponent = viewChild(ProgrammingExerciseParticipationComponent);
     readonly buildTimeWindowComponent = computed(() => this.buildComponent()?.buildTimeWindowComponent());
@@ -1295,6 +1299,8 @@ export class ProgrammingExerciseUpdateComponent implements OnDestroy, OnInit {
 
     /** Everything that blocks saving, in the order of the page. The footer leads to the first problem. */
     getProblems(): ProgrammingFormProblem[] {
+        const timelineProblems = (section: 'schedule' | 'grading') =>
+            assignReasons(section, ProgrammingExerciseInputField.TIMELINE, getTimelineInvalidReasons(this.timelineStatus()));
         return [
             ...this.validateExerciseTitle(),
             ...this.validateExerciseChannelName(),
@@ -1308,8 +1314,11 @@ export class ProgrammingExerciseUpdateComponent implements OnDestroy, OnInit {
             ...this.validateTeamSize(),
             ...this.validateExerciseIdeSelection(),
             ...this.validateExerciseOnlineIdeSelection(),
-            ...this.validateGradingForm(),
-            ...assignReasons('grading', ProgrammingExerciseInputField.TIMELINE, getTimelineInvalidReasons(this.timelineStatus())),
+            ...(this.isExamMode() ? [] : timelineProblems('schedule')),
+            ...this.validateScores(),
+            // Exams have no schedule. Its options are between the scores and the submission policy.
+            ...(this.isExamMode() ? timelineProblems('grading') : []),
+            ...this.validateSubmissionPolicy(),
             ...assignReasons('grading', ProgrammingExerciseInputField.PLAGIARISM_CONTROL, getPlagiarismInvalidReasons(this.exercisePlagiarismComponent())),
         ];
     }
@@ -1332,7 +1341,8 @@ export class ProgrammingExerciseUpdateComponent implements OnDestroy, OnInit {
             ...(this.buildComponent()?.isDisplayed() ? [{ section: 'build' } as const] : []),
             { section: 'problem', empty: !this.programmingExercise.problemStatement },
             ...(this.participationComponent()?.isDisplayed() ? [{ section: 'participation' } as const] : []),
-            { section: 'grading', empty: this.timelineStatus().empty },
+            ...(this.isExamMode() ? [] : [{ section: 'schedule', empty: this.timelineStatus().empty } as const]),
+            { section: 'grading', empty: this.isExamMode() ? this.timelineStatus().empty : undefined },
         ];
         const formSections = displayedSections.map(({ section, empty }) => ({ title: formSectionKey(section), valid: !invalidSections.has(section), empty }));
         if (!isEqual(formSections, this.formSections)) {
@@ -1359,15 +1369,14 @@ export class ProgrammingExerciseUpdateComponent implements OnDestroy, OnInit {
         return this.isExamMode() ? [] : assignReasons('participation', ProgrammingExerciseInputField.PARTICIPATION_MODE, getModeSectionInvalidReasons(this.programmingExercise));
     }
 
-    /** The fields of the grading form. An entry that none of the named checks reports still blocks saving, such as a policy value that is not a number. */
-    private validateGradingForm(): ProgrammingFormProblem[] {
-        const problems = [
-            ...this.validateExercisePoints(),
-            ...this.validateExerciseBonusPoints(),
-            ...this.validateExerciseSCAMaxPenalty(),
-            ...this.validateExerciseSubmissionLimit(),
-        ];
-        if (this.exerciseGradingComponent()?.formValid === false && !problems.length) {
+    private validateScores(): ProgrammingFormProblem[] {
+        return [...this.validateExercisePoints(), ...this.validateExerciseBonusPoints(), ...this.validateExerciseSCAMaxPenalty()];
+    }
+
+    /** An entry of the Grading section that none of the named checks reports still blocks saving, such as a policy value that is not a number. */
+    private validateSubmissionPolicy(): ProgrammingFormProblem[] {
+        const problems = this.validateExerciseSubmissionLimit();
+        if (this.exerciseGradingComponent()?.formValid === false && !problems.length && !this.validateScores().length) {
             return [createProblem(PROGRAMMING_FORM_INPUTS.otherGradingEntry, 'artemisApp.programmingExercise.gradingSection.invalidReason')];
         }
         return problems;
@@ -1667,7 +1676,6 @@ export class ProgrammingExerciseUpdateComponent implements OnDestroy, OnInit {
         config.isImportFromFile = this.isImportFromFile;
         config.isExternalImport = this.isExternalImport;
         config.isImportFromExistingExercise = this.isImportFromExistingExercise;
-        config.showSummary = false;
         config.isEdit = this.isEdit;
         config.isExamMode = this.isExamMode();
         config.auxiliaryRepositoriesSupported = this.auxiliaryRepositoriesSupported;
