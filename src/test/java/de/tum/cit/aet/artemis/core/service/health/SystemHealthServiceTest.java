@@ -114,7 +114,7 @@ class SystemHealthServiceTest {
         register("db", Health.up().build());
         register("plantuml", Health.status(ConnectorHealth.DEGRADED).withDetail(HealthDetails.URL, "http://[fcfe::a:4]:8079").build());
 
-        var overview = service.getOverview(NOW);
+        var overview = service.getOverview(NOW, true);
         var renderer = find(overview, "plantuml");
 
         assertThat(overview.status()).isEqualTo("DEGRADED");

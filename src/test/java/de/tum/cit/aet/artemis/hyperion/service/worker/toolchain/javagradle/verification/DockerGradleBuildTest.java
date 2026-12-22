@@ -552,7 +552,7 @@ class DockerGradleBuildTest {
         workspace.seedWorkspace(sandbox, session, exercise, Mode.GENERATE, snapshot(mirrorName), false);
         workspace.stageBuildReadinessFixture(sandbox, session, exercise);
 
-        assertThat(new DifferentialVerifier(commands).checkBuildEnvironment(sandbox, session, exercise)).isEmpty();
+        assertThat(new DifferentialVerifier(commands, _ -> true).checkBuildEnvironment(sandbox, session, exercise)).isEmpty();
     }
 
     /**
