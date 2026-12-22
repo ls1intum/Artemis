@@ -16,6 +16,11 @@ export function toUpdateFileUploadExerciseDTO(fileUploadExercise: FileUploadExer
     if (title === undefined) {
         throw new Error('Cannot create a file upload exercise update request without a title');
     }
+    // The server rejects an update without these, and a re-evaluation without a file pattern would leave the exercise unable to accept uploads
+    const { maxPoints, includedInOverallScore, filePattern } = fileUploadExercise;
+    if (maxPoints === undefined || includedInOverallScore === undefined || filePattern === undefined) {
+        throw new Error('Cannot create a file upload exercise update request without max points, the overall score setting or a file pattern');
+    }
     fileUploadExercise = ExerciseService.setBonusPointsConstrainedByIncludedInOverallScore(fileUploadExercise);
     const categories = ExerciseService.stringifyExerciseDTOCategories(fileUploadExercise);
     return {
@@ -26,9 +31,9 @@ export function toUpdateFileUploadExerciseDTO(fileUploadExercise: FileUploadExer
         problemStatement: fileUploadExercise.problemStatement,
         categories: categories,
         difficulty: fileUploadExercise.difficulty,
-        maxPoints: fileUploadExercise.maxPoints,
+        maxPoints,
         bonusPoints: fileUploadExercise.bonusPoints,
-        includedInOverallScore: fileUploadExercise.includedInOverallScore,
+        includedInOverallScore,
         allowComplaintsForAutomaticAssessments: fileUploadExercise.allowComplaintsForAutomaticAssessments ?? false,
         presentationScoreEnabled: fileUploadExercise.presentationScoreEnabled ?? false,
         secondCorrectionEnabled: fileUploadExercise.secondCorrectionEnabled ?? false,
@@ -38,7 +43,7 @@ export function toUpdateFileUploadExerciseDTO(fileUploadExercise: FileUploadExer
         assessmentDueDate: convertDateFromClient(fileUploadExercise.assessmentDueDate),
         exampleSolutionPublicationDate: convertDateFromClient(fileUploadExercise.exampleSolutionPublicationDate),
         exampleSolution: fileUploadExercise.exampleSolution,
-        filePattern: fileUploadExercise.filePattern,
+        filePattern,
         courseId: fileUploadExercise.course?.id,
         exerciseGroupId: fileUploadExercise.exerciseGroup?.id,
         gradingCriteria: fileUploadExercise.gradingCriteria ?? [],

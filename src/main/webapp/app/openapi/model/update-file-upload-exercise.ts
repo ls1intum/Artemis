@@ -21,9 +21,9 @@ export interface UpdateFileUploadExercise {
     problemStatement?: string;
     categories?: Array<string>;
     difficulty?: DifficultyLevel;
-    maxPoints?: number;
+    maxPoints: number;
     bonusPoints?: number;
-    includedInOverallScore?: IncludedInOverallScore;
+    includedInOverallScore: IncludedInOverallScore;
     allowComplaintsForAutomaticAssessments?: boolean;
     presentationScoreEnabled?: boolean;
     secondCorrectionEnabled?: boolean;
@@ -34,7 +34,7 @@ export interface UpdateFileUploadExercise {
     assessmentDueDate?: string;
     exampleSolutionPublicationDate?: string;
     exampleSolution?: string;
-    filePattern?: string;
+    filePattern: string;
     courseId?: number;
     exerciseGroupId?: number;
     gradingCriteria?: Array<GradingCriterion>;

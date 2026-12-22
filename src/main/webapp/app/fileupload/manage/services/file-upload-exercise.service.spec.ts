@@ -29,6 +29,7 @@ describe('FileUploadExerciseService', () => {
         const exercise = new FileUploadExercise(course, undefined);
         exercise.id = id;
         exercise.title = 'Test Exercise';
+        exercise.maxPoints = 10;
         exercise.filePattern = 'pdf,png';
         exercise.releaseDate = dayjs('2023-01-01');
         exercise.dueDate = dayjs('2023-01-15');

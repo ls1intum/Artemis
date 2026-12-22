@@ -74,11 +74,13 @@ import io.swagger.v3.oas.annotations.media.Schema;
 @JsonInclude(JsonInclude.Include.NON_EMPTY)
 public record UpdateFileUploadExerciseDTO(@Schema(requiredMode = Schema.RequiredMode.REQUIRED) long id, @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String title,
         @Nullable String channelName, @Nullable String shortName, @Nullable String problemStatement, @Nullable Set<String> categories, @Nullable DifficultyLevel difficulty,
-        @Nullable Double maxPoints, @Nullable Double bonusPoints, @Nullable IncludedInOverallScore includedInOverallScore, @Nullable Boolean allowComplaintsForAutomaticAssessments,
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) @Nullable Double maxPoints, @Nullable Double bonusPoints,
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) @Nullable IncludedInOverallScore includedInOverallScore, @Nullable Boolean allowComplaintsForAutomaticAssessments,
         @Nullable Boolean presentationScoreEnabled, @Nullable Boolean secondCorrectionEnabled, @Nullable String gradingInstructions, @Nullable ZonedDateTime releaseDate,
         @Nullable ZonedDateTime startDate, @Nullable ZonedDateTime dueDate, @Nullable ZonedDateTime assessmentDueDate, @Nullable ZonedDateTime exampleSolutionPublicationDate,
-        @Nullable String exampleSolution, @Nullable String filePattern, @Nullable Long courseId, @Nullable Long exerciseGroupId,
-        @Nullable List<GradingCriterionDTO> gradingCriteria, @Nullable Set<CompetencyLinkDTO> competencyLinks) implements CompetencyLinksHolderDTO, ExerciseMetadataDTO {
+        @Nullable String exampleSolution, @Schema(requiredMode = Schema.RequiredMode.REQUIRED) @Nullable String filePattern, @Nullable Long courseId,
+        @Nullable Long exerciseGroupId, @Nullable List<GradingCriterionDTO> gradingCriteria, @Nullable Set<CompetencyLinkDTO> competencyLinks)
+        implements CompetencyLinksHolderDTO, ExerciseMetadataDTO {
 
     /**
      * Creates a DTO from a {@link FileUploadExercise} entity.

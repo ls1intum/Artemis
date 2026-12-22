@@ -12,7 +12,7 @@ import type { FileUploadFeedbackInput } from './file-upload-feedback-input';
 import type { FileUploadComplaintResponseInput } from './file-upload-complaint-response-input';
 
 export interface FileUploadAssessmentUpdate {
-    feedbacks?: Array<FileUploadFeedbackInput>;
+    feedbacks: Array<FileUploadFeedbackInput>;
     complaintResponse: FileUploadComplaintResponseInput;
     assessmentNote?: string;
 }

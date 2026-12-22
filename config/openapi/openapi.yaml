@@ -7183,7 +7183,7 @@ components:
           items: {$ref: '#/components/schemas/FileUploadFeedbackInput'}
         complaintResponse: {$ref: '#/components/schemas/FileUploadComplaintResponseInput'}
         assessmentNote: {type: string}
-      required: [complaintResponse]
+      required: [complaintResponse, feedbacks]
     FileUploadComplaintResponseInput:
       type: object
       properties:
@@ -7227,7 +7227,7 @@ components:
           type: array
           items: {$ref: '#/components/schemas/CompetencyLink'}
           uniqueItems: true
-      required: [id, title]
+      required: [filePattern, id, includedInOverallScore, maxPoints, title]
     FileUploadExerciseCourse:
       type: object
       properties:
