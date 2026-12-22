@@ -7,9 +7,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
-import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.atLeastOnce;
-import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -429,27 +427,6 @@ class IrisChatPipelineContextTest {
         var offer = session.getMessages().getLast();
         offer.setContent(new ArrayList<>(List.of(solutionOffer(session.getMode(), session.getEntityId() + 1, SOLUTION_CHOICES))));
         assertThatThrownBy(() -> runChatPipeline(Optional.empty(), offer)).hasMessageContaining("no longer available in this context");
-    }
-
-    @Test
-    void eachOfTwoRepliesStoredBeforeTheirRunsIsAnsweredFromItsOwnMessageAndHistory() {
-        prepareProgrammingReferenceContext();
-        appendOffer(SOLUTION_CHOICES);
-        var first = reply("yes");
-        // A second tab answered the same offer before the first run read the session; it no longer followed the offer, so it is no reply.
-        var second = message(IrisMessageSender.USER, "no, I'll try");
-        session.getMessages().addAll(List.of(first, second));
-        var firstRun = runChatPipeline(Optional.empty(), first);
-        assertThat(firstRun.programmingExercise().solutionRepository()).isEmpty();
-        assertThat(runChatPipeline(Optional.empty(), second).programmingExercise().solutionRepository()).isEmpty();
-        // Each run sends the history through its own message, so Iris answers that message and never the other tab's.
-        ArgumentCaptor<List<IrisMessage>> histories = ArgumentCaptor.captor();
-        verify(dtoService, atLeastOnce()).toPyrisMessageDTOList(histories.capture());
-        assertThat(histories.getAllValues()).extracting(List::getLast).containsExactly(first, second);
-        // Each run's callback anchor is its own message, so the first answer completes its own reservation.
-        var runs = inOrder(pipelines);
-        runs.verify(pipelines).executeChatPipeline(any(), any(), any(), any(), any(), eq(first.getId()), any());
-        runs.verify(pipelines).executeChatPipeline(any(), any(), any(), any(), any(), eq(second.getId()), any());
     }
 
     @Test

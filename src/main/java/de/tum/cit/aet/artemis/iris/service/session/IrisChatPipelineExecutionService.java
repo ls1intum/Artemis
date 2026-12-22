@@ -162,7 +162,7 @@ public class IrisChatPipelineExecutionService {
      * @param context          list of context information (e.g. current page, video timestamp, fullscreen mode) sent to Pyris for contextual responses
      * @param clientId         identifies the browser tab that started the run, so a command Iris issues mid-pipeline is addressed back to that tab instead of all of the user's
      *                             tabs. Null for runs nobody is waiting in front of, such as the event-triggered ones.
-     * @param userMessageId    the run's history anchor: the student message for a typed reply or the offer itself for a click; null for an event
+     * @param userMessageId    the message the run answers: the student message for a typed reply or the offer itself for a click; null for an event
      * @param solutionChoice   the validated choice for a click; null for a typed message or an event
      */
     public void execute(IrisChatSession session, Optional<String> event, Optional<IrisCourseSettings> settings, Optional<ProgrammingSubmission> latestSubmission,
@@ -195,13 +195,10 @@ public class IrisChatPipelineExecutionService {
             }
         }
 
-        // A run answers its own message: it sees the history only through it, since another tab, a context switch or a late answer may have added messages since.
-        // An event-triggered run answers no student message, so it sees the whole history and never continues the solution workflow.
+        // An event-triggered run answers no student message, so it never continues the solution workflow.
         var runMessageId = event.isEmpty() ? userMessageId : null;
         int runMessage = runMessageId == null ? -1 : indexOf(chatSession.getMessages(), runMessageId);
-        var history = runMessage < 0 ? chatSession.getMessages() : chatSession.getMessages().subList(0, runMessage + 1);
-        var solutionTurn = IrisSolutionWorkflow.prepareTurn(chatSession, history, group, solutionReflection, runMessage, event.isEmpty() ? solutionChoice : null,
-                irisSessionRepository);
+        var solutionTurn = IrisSolutionWorkflow.prepareTurn(chatSession, group, solutionReflection, runMessage, event.isEmpty() ? solutionChoice : null, irisSessionRepository);
         if (solutionReflection && solutionTurn.deliveredSolutionMessageId() == null) {
             return;
         }
@@ -209,7 +206,7 @@ public class IrisChatPipelineExecutionService {
         try {
             accepted = pyrisPipelineService.executeChatPipeline(actualSettings.variant().jsonValue(), actualSettings.supportLevel().jsonValue(), chatSession, event, clientId,
                     runMessageId, (executionDto, user, pyrisUser) -> buildChatDTO(chatSession.getMode(), chatSession, executionDto, actualSettings.customInstructions(), course,
-                            user, pyrisUser, latestSubmission, uncommittedFiles, context, history, solutionTurn));
+                            user, pyrisUser, latestSubmission, uncommittedFiles, context, solutionTurn));
         }
         finally {
             if (!accepted && solutionTurn.reservedOfferId() != null) {
@@ -230,8 +227,8 @@ public class IrisChatPipelineExecutionService {
      */
     private PyrisChatPipelineExecutionDTO buildChatDTO(IrisChatMode chatMode, IrisChatSession session, PyrisPipelineExecutionDTO executionDto, String customInstructions,
             Course course, User user, PyrisUserDTO pyrisUser, Optional<ProgrammingSubmission> latestSubmission, Map<String, String> uncommittedFiles,
-            List<IrisMessageContextDTO> context, List<IrisMessage> history, SolutionTurnDTO solutionTurn) {
-        var messages = pyrisDTOService.toPyrisMessageDTOList(history);
+            List<IrisMessageContextDTO> context, SolutionTurnDTO solutionTurn) {
+        var messages = pyrisDTOService.toPyrisMessageDTOList(session.getMessages());
         boolean includeSolutionReference = solutionTurn.solutionChoice() == IrisSolutionChoice.SHOW_SOLUTION;
 
         // Base data shared across all chat modes (course chat is the baseline)

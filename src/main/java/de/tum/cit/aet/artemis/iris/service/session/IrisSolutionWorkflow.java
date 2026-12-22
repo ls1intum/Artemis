@@ -30,13 +30,14 @@ public final class IrisSolutionWorkflow {
     private IrisSolutionWorkflow() {
     }
 
-    /** Resolve the run against its own history. Only a typed reply needs a reservation, since clicks are claimed when they arrive. */
-    static SolutionTurnDTO prepareTurn(IrisChatSession chat, List<IrisMessage> history, @Nullable IrisSolutionGroup group, boolean reflection, int runMessage,
-            @Nullable IrisSolutionChoice choice, IrisSessionRepository sessions) {
+    /** Resolve the run against the message it answers. Only a typed reply needs a reservation, since clicks are claimed when they arrive. */
+    static SolutionTurnDTO prepareTurn(IrisChatSession chat, @Nullable IrisSolutionGroup group, boolean reflection, int runMessage, @Nullable IrisSolutionChoice choice,
+            IrisSessionRepository sessions) {
+        var messages = chat.getMessages();
         boolean canReply = group == IrisSolutionGroup.OFFER && runMessage >= 0
-                && chat.getMessages().subList(runMessage + 1, chat.getMessages().size()).stream().noneMatch(message -> message.getSender() == IrisMessageSender.CTXSWAP);
+                && messages.subList(runMessage + 1, messages.size()).stream().noneMatch(message -> message.getSender() == IrisMessageSender.CTXSWAP);
         if (choice != null) {
-            var clicked = canReply ? IrisSolutionOffer.read(history.getLast()) : Optional.<IrisSolutionOfferDTO>empty();
+            var clicked = canReply ? IrisSolutionOffer.read(messages.get(runMessage)) : Optional.<IrisSolutionOfferDTO>empty();
             var offer = clicked.filter(candidate -> candidate.isFor(chat.getMode(), chat.getEntityId()) && candidate.offers(choice))
                     .orElseThrow(() -> new ConflictException("The solution offer is no longer available in this context", "Iris", "irisSolutionContextChanged"));
             return new SolutionTurnDTO(group, offer, choice, false, null, null);
@@ -45,8 +46,8 @@ public final class IrisSolutionWorkflow {
             var delivered = reflection && group == IrisSolutionGroup.OFFER ? pendingSolutionId(chat).orElse(null) : null;
             return new SolutionTurnDTO(group, null, null, false, delivered, null);
         }
-        var reply = history.getLast();
-        var open = IrisSolutionOffer.latestIn(history.subList(0, history.size() - 1))
+        var reply = messages.get(runMessage);
+        var open = IrisSolutionOffer.latestIn(messages.subList(0, runMessage))
                 .filter(entry -> entry.offer().isFor(chat.getMode(), chat.getEntityId()) && entry.acceptsResponse(reply.getId()));
         if (open.isPresent()) {
             var response = new IrisSolutionOfferResponseDTO(IrisSolutionResponseVia.TEXT, null, reply.getSentAt(), reply.getId(), null);
@@ -55,7 +56,7 @@ public final class IrisSolutionWorkflow {
                 return new SolutionTurnDTO(group, IrisSolutionOffer.read(claimed).orElseThrow(), null, false, null, claimed.getId());
             }
         }
-        return new SolutionTurnDTO(group, null, null, explainsSolution(history, chat.getMode(), chat.getEntityId()), null, null);
+        return new SolutionTurnDTO(group, null, null, explainsSolution(messages.subList(0, runMessage + 1), chat.getMode(), chat.getEntityId()), null, null);
     }
 
     static boolean awaitingTypedAcceptance(IrisChatSession chat, long replyId) {
