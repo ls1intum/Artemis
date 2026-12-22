@@ -2,7 +2,6 @@ package de.tum.cit.aet.artemis.exam.service.summary;
 
 import java.time.Instant;
 import java.time.ZoneId;
-import java.time.format.DateTimeFormatter;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -10,6 +9,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.ResourceBundle;
+import java.util.TimeZone;
 
 import org.jspecify.annotations.Nullable;
 import org.springframework.context.MessageSource;
@@ -17,11 +17,9 @@ import org.springframework.context.annotation.Conditional;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Service;
 
-import tools.jackson.core.JsonGenerator;
-import tools.jackson.databind.SerializationContext;
+import com.fasterxml.jackson.annotation.JsonFormat;
+
 import tools.jackson.databind.json.JsonMapper;
-import tools.jackson.databind.module.SimpleModule;
-import tools.jackson.databind.ser.std.StdSerializer;
 
 import de.tum.cit.aet.artemis.exam.config.ExamEnabled;
 import de.tum.cit.aet.artemis.exam.dto.summary.pdf.ExamSummaryDocumentDTO;
@@ -56,20 +54,17 @@ public class ExamSummaryRenderRequestService {
     /** The prefix of the message keys of the labels. */
     static final String LABEL_PREFIX = "exam.summaryPdf.";
 
-    private static final DateTimeFormatter LOCAL_TIMESTAMP = DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ss");
+    private static final JsonFormat.Value LOCAL_TIMESTAMP = JsonFormat.Value.forPattern("yyyy-MM-dd'T'HH:mm:ss");
 
     private final MessageSource messageSource;
 
-    /** Writes an instant in the zone of the document, which is an attribute of the call: the zone comes from the client, so there must be no mapper per zone. */
     private final JsonMapper jsonMapper;
 
     private final List<String> labelKeys;
 
     public ExamSummaryRenderRequestService(MessageSource messageSource, JsonMapper jsonMapper) {
         this.messageSource = messageSource;
-        var module = new SimpleModule();
-        module.addSerializer(Instant.class, new LocalTimestampSerializer());
-        this.jsonMapper = jsonMapper.rebuild().addModule(module).build();
+        this.jsonMapper = jsonMapper.rebuild().withConfigOverride(Instant.class, override -> override.setFormat(LOCAL_TIMESTAMP)).build();
         this.labelKeys = ResourceBundle.getBundle("i18n.messages", Locale.ENGLISH).keySet().stream().filter(key -> key.startsWith(LABEL_PREFIX)).sorted().toList();
     }
 
@@ -100,8 +95,8 @@ public class ExamSummaryRenderRequestService {
      * @return the UTF-8 JSON of the request
      */
     public byte[] toJson(ExamSummaryRenderRequestDTO request) {
-        ZoneId zone = ZoneId.of(request.document().meta().timeZone());
-        return jsonMapper.writer().withAttribute(LocalTimestampSerializer.ZONE, zone).writeValueAsBytes(request);
+        var timeZone = TimeZone.getTimeZone(ZoneId.of(request.document().meta().timeZone()));
+        return jsonMapper.writer().with(timeZone).writeValueAsBytes(request);
     }
 
     private static Map<String, ExamSummaryMarkdownDTO> markdownOf(ExamSummaryDocumentDTO document, ExamSummaryPictures pictures) {
@@ -164,21 +159,6 @@ public class ExamSummaryRenderRequestService {
         ExamSummaryMarkdownDTO tree = ExamSummaryMarkdownConverter.convert(text, context);
         if (!tree.blocks().isEmpty()) {
             markdown.put(key, tree);
-        }
-    }
-
-    /** Writes an instant as the local time in the zone of the document. */
-    private static final class LocalTimestampSerializer extends StdSerializer<Instant> {
-
-        private static final String ZONE = "zone";
-
-        LocalTimestampSerializer() {
-            super(Instant.class);
-        }
-
-        @Override
-        public void serialize(Instant value, JsonGenerator generator, SerializationContext context) {
-            generator.writeString(LOCAL_TIMESTAMP.format(value.atZone((ZoneId) context.getAttribute(ZONE))));
         }
     }
 }
