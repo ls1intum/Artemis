@@ -4,6 +4,8 @@ import { TumAetUiDialogRef, TumAetUiDialogService } from '@tumaet/ui-angular/dia
 import { ExerciseUpdateWarningService } from 'app/exercise/exercise-update-warning/exercise-update-warning.service';
 import { ExerciseUpdateWarningComponent } from 'app/exercise/exercise-update-warning/exercise-update-warning.component';
 import { HyperionProblemStatementApi } from 'app/openapi/api/hyperion-problem-statement-api';
+import { ChecklistActionResponse } from 'app/openapi/model/checklist-action-response';
+import { ChecklistPanelComponent } from 'app/hyperion/problem-statement/checklist-panel/checklist-panel.component';
 import { ProblemStatementGenerationResponse } from 'app/openapi/model/problem-statement-generation-response';
 import { ProblemStatementRefinementResponse } from 'app/openapi/model/problem-statement-refinement-response';
 import { HyperionExerciseGenerationApi } from 'app/openapi/api/hyperion-exercise-generation-api';
@@ -458,6 +460,78 @@ describe('ProgrammingExerciseUpdateComponent', () => {
             expect(creationFixture.nativeElement.querySelector('#field_problemStatement small').textContent.trim()).toBe(
                 `${'# Python template'.length}/${MAX_PROGRAMMING_EXERCISE_PROBLEM_STATEMENT_LENGTH}`,
             );
+        });
+
+        describe('when the course arrives after the template', () => {
+            const templateOf = (language: ProgrammingLanguage) => `# ${language} template`;
+            const createPage = async (inExam: boolean) => {
+                const courseResponse = new Subject<HttpResponse<Course>>();
+                const groupResponse = new Subject<HttpResponse<ExerciseGroup>>();
+                const getTemplateFile = vi.spyOn(TestBed.inject(FileService), 'getTemplateFile').mockImplementation((language) => of(templateOf(language)));
+                vi.spyOn(courseService, 'findForManagement').mockReturnValue(courseResponse);
+                vi.spyOn(exerciseGroupService, 'find').mockReturnValue(groupResponse);
+                vi.spyOn(programmingExerciseFeatureService, 'getProgrammingLanguageFeature').mockImplementation(getProgrammingLanguageFeature);
+                fixture.destroy();
+                route.params = of(inExam ? { courseId: 1, examId: 7, exerciseGroupId: 8 } : { courseId: 1 });
+                route.url = of([{ path: 'new' } as UrlSegment]);
+                fixture = TestBed.createComponent(ProgrammingExerciseUpdateComponent);
+                comp = fixture.componentInstance;
+                comp.preferredSimpleMode.set(false);
+                await fixture.whenStable();
+                expect(comp.programmingExercise.problemStatement).toBe(templateOf(ProgrammingLanguage.JAVA));
+                const respond = async (defaultProgrammingLanguage?: ProgrammingLanguage) => {
+                    const answer = { id: 1, defaultProgrammingLanguage } as Course;
+                    if (inExam) {
+                        groupResponse.next(new HttpResponse({ body: { id: 8, exam: { id: 7, course: answer } } as ExerciseGroup }));
+                    } else {
+                        courseResponse.next(new HttpResponse({ body: answer }));
+                    }
+                    await fixture.whenStable();
+                };
+                return { respond, getTemplateFile };
+            };
+
+            it.each([false, true])('starts with the default language of the course (exam: %s)', async (inExam) => {
+                const { respond } = await createPage(inExam);
+                await respond(ProgrammingLanguage.PYTHON);
+                expect(comp.selectedProgrammingLanguage).toBe(ProgrammingLanguage.PYTHON);
+                expect(comp.programmingExercise.problemStatement).toBe(templateOf(ProgrammingLanguage.PYTHON));
+            });
+
+            it.each([false, true])('keeps a statement that was typed in the meantime (exam: %s)', async (inExam) => {
+                const { respond } = await createPage(inExam);
+                comp.exerciseProblemComponent()!.editableInstructions()!.instructionChange.emit('Own text');
+                await respond(ProgrammingLanguage.PYTHON);
+                expect(comp.programmingExercise.problemStatement).toBe('Own text');
+                expect(comp.selectedProgrammingLanguage).toBe(ProgrammingLanguage.JAVA);
+            });
+
+            it('keeps a language that was chosen in the meantime', async () => {
+                const { respond } = await createPage(false);
+                comp.onProgrammingLanguageChange(ProgrammingLanguage.HASKELL);
+                await respond(ProgrammingLanguage.PYTHON);
+                expect(comp.selectedProgrammingLanguage).toBe(ProgrammingLanguage.HASKELL);
+            });
+
+            it('keeps a project type that was chosen in the meantime', async () => {
+                const { respond } = await createPage(false);
+                comp.onProjectTypeChange(ProjectType.PLAIN_MAVEN);
+                await respond(ProgrammingLanguage.PYTHON);
+                expect(comp.selectedProgrammingLanguage).toBe(ProgrammingLanguage.JAVA);
+                expect(comp.selectedProjectType).toBe(ProjectType.PLAIN_MAVEN);
+            });
+
+            it.each([
+                ['the default language is already selected', ProgrammingLanguage.JAVA],
+                ['the course has no default language', undefined],
+            ])('shows the course to the sections and keeps the template when %s', async (_case, language) => {
+                const { respond, getTemplateFile } = await createPage(false);
+                const grading = () => fixture.nativeElement.querySelector('jhi-programming-exercise-grading').textContent;
+                expect(grading()).not.toContain('includedInOverallScoreCourseLabel');
+                await respond(language);
+                expect(getTemplateFile).toHaveBeenCalledOnce();
+                expect(grading()).toContain('includedInOverallScoreCourseLabel');
+            });
         });
 
         it('should show an empty editor when the template cannot be loaded', async () => {
@@ -3269,6 +3343,39 @@ describe('ProgrammingExerciseUpdateComponent', () => {
                 expect(problem().showDiff()).toBe(false);
                 expect(byTestId('done-reviewing')).toBeNull();
                 expect(comp.programmingExercise.problemStatement).toBe(templateOf(ProgrammingLanguage.PYTHON));
+            });
+
+            it('is locked while a fix from the checklist is written, and asks before its suggestion is lost', async () => {
+                const response = new Subject<ChecklistActionResponse>();
+                vi.spyOn(TestBed.inject(HyperionProblemStatementApi), 'applyChecklistAction').mockReturnValue(response as never);
+                const checklist = fixture.debugElement.query(By.directive(ChecklistPanelComponent)).componentInstance as ChecklistPanelComponent;
+                checklist.fixQualityIssue({ category: 'CLARITY', severity: 'HIGH', description: 'Unclear' }, 0);
+                await settle();
+                expect(languageSelect().disabled).toBe(true);
+                expect(projectTypeButtons().every((button) => button.disabled)).toBe(true);
+                expect(lockedReason()).not.toBeNull();
+
+                response.next({ applied: true, updatedProblemStatement: 'Fixed statement' });
+                response.complete();
+                await settle();
+                expect(languageSelect().disabled).toBe(false);
+                expect(lockedReason()).toBeNull();
+                await chooseLanguage(ProgrammingLanguage.PYTHON);
+                expect(confirm).toHaveBeenCalledOnce();
+                expect(comp.programmingExercise.programmingLanguage).toBe(ProgrammingLanguage.JAVA);
+            });
+
+            it('asks only once when the user changes the choice again before the template arrives', async () => {
+                problem().showDiff.set(true);
+                await type('Own text');
+                confirm.mockReturnValue(true);
+                getTemplateFile.mockReturnValue(new Subject<string>());
+                await chooseLanguage(ProgrammingLanguage.PYTHON);
+                expect(confirm).toHaveBeenCalledOnce();
+                await chooseLanguage(ProgrammingLanguage.JAVA);
+                await chooseGradle();
+                expect(confirm).toHaveBeenCalledOnce();
+                expect(comp.programmingExercise.projectType).toBe(ProjectType.PLAIN_GRADLE);
             });
 
             it('asks while a suggestion for the untouched template is open', async () => {

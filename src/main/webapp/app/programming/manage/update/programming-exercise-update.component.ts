@@ -268,6 +268,8 @@ export class ProgrammingExerciseUpdateComponent implements OnDestroy, OnInit {
     isLocalCIEnabled = false;
     /** The template that was last loaded for the statement of a new exercise. Empty when it could not be loaded. */
     private loadedTemplate = '';
+    /** Whether the user chose a language or a project type. The default of the course does not replace that choice. */
+    private languageChosen = false;
     // programmingExercise is deeply template-bound (directly via [programmingExercise]/[(exercise)] and through the
     // recomputed getProgrammingExerciseCreationConfig()) and populated asynchronously from the route resolver, so it
     // is backed by a signal to schedule change detection under zoneless. The getter/setter facade keeps the existing
@@ -679,14 +681,7 @@ export class ProgrammingExerciseUpdateComponent implements OnDestroy, OnInit {
                             this.exerciseGroupService.find(params['courseId'], params['examId'], params['exerciseGroupId']).subscribe((res) => {
                                 this.programmingExercise.exerciseGroup = res.body!;
                                 this.changeDetector.markForCheck();
-                                if (
-                                    !params['exerciseId'] &&
-                                    this.programmingExercise.exerciseGroup.exam?.course?.defaultProgrammingLanguage &&
-                                    !this.isImportFromFile &&
-                                    !this.isExternalImport
-                                ) {
-                                    this.selectedProgrammingLanguage = this.programmingExercise.exerciseGroup.exam.course.defaultProgrammingLanguage;
-                                }
+                                this.startWithDefaultLanguage(this.programmingExercise.exerciseGroup.exam?.course?.defaultProgrammingLanguage);
                             });
                             // we need the course id  to make the request to the server if it's an import from file
                             if (this.isImportFromFile || this.isExternalImport) {
@@ -699,9 +694,7 @@ export class ProgrammingExerciseUpdateComponent implements OnDestroy, OnInit {
                             this.courseService.findForManagement(this.courseId()).subscribe((res) => {
                                 this.programmingExercise.course = res.body!;
                                 this.changeDetector.markForCheck();
-                                if (!params['exerciseId'] && this.programmingExercise.course?.defaultProgrammingLanguage && !this.isImportFromFile && !this.isExternalImport) {
-                                    this.selectedProgrammingLanguage = this.programmingExercise.course.defaultProgrammingLanguage!;
-                                }
+                                this.startWithDefaultLanguage(this.programmingExercise.course.defaultProgrammingLanguage);
                                 this.exerciseCategories = this.programmingExercise.categories || [];
 
                                 this.loadCourseExerciseCategories(this.programmingExercise.course.id);
@@ -1143,6 +1136,7 @@ export class ProgrammingExerciseUpdateComponent implements OnDestroy, OnInit {
         if (!this.mayReplaceStatement('unsavedChangesLanguageChange')) {
             return this.selectedProgrammingLanguage;
         }
+        this.languageChosen = true;
         // Select the correct pattern
         this.setPackageNamePattern(language);
         this.selectedProgrammingLanguage = language;
@@ -1151,12 +1145,31 @@ export class ProgrammingExerciseUpdateComponent implements OnDestroy, OnInit {
 
     /**
      * A new language or project type loads another template into the statement. The user is only asked when that would
-     * delete something: a statement that differs from the current template, or a suggestion that is still under review.
+     * delete something.
      */
     private mayReplaceStatement(questionKey: string): boolean {
-        const edited = this.problemStatementLoaded() && !isTemplateOrEmpty(this.programmingExercise.problemStatement, this.loadedTemplate, true);
-        const underReview = !!this.exerciseProblemComponent()?.showDiff();
-        return !(edited || underReview) || window.confirm(this.translateService.instant(this.translationBasePath + questionKey));
+        return !this.hasStatementWork() || window.confirm(this.translateService.instant(this.translationBasePath + questionKey));
+    }
+
+    /**
+     * Whether the statement differs from the template or a suggestion for it is under review. While a template is loading
+     * the user has already agreed to replace the statement.
+     */
+    private hasStatementWork(): boolean {
+        const edited = !isTemplateOrEmpty(this.programmingExercise.problemStatement, this.loadedTemplate, true);
+        return this.problemStatementLoaded() && (edited || !!this.exerciseProblemComponent()?.showDiff());
+    }
+
+    /** Selects the default language of the course for a new exercise. The course can arrive after the user started to work. */
+    private startWithDefaultLanguage(language: ProgrammingLanguage | undefined) {
+        if (!this.startsWithTemplate) {
+            return;
+        }
+        // The course was set on the same exercise object, which the sections would not notice.
+        this.programmingExercise = deepClone(this.programmingExercise);
+        if (language && language !== this.selectedProgrammingLanguage && !this.languageChosen && !this.hasStatementWork()) {
+            this.selectedProgrammingLanguage = language;
+        }
     }
 
     /**
@@ -1194,6 +1207,7 @@ export class ProgrammingExerciseUpdateComponent implements OnDestroy, OnInit {
         if (!this.mayReplaceStatement('unsavedChangesProjectTypeChange')) {
             return this.selectedProjectType;
         }
+        this.languageChosen = true;
         this.selectedProjectType = projectType;
         const useBlackboxPattern = projectType === ProjectType.MAVEN_BLACKBOX;
         this.setPackageNamePattern(this.programmingExercise.programmingLanguage!, useBlackboxPattern);

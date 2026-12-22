@@ -124,7 +124,7 @@ export class ProgrammingExerciseProblemComponent implements OnInit, OnDestroy {
     readonly addedLineCount = this.aiOps.addedLineCount;
     readonly removedLineCount = this.aiOps.removedLineCount;
     protected readonly templateLoaded = this.aiOps.templateLoaded;
-    readonly isAiApplying = this.aiOps.isAiApplying;
+    protected readonly isAiApplying = this.aiOps.isAiApplying;
     readonly shouldShowGenerateButton = this.aiOps.shouldShowGenerateButton;
     readonly maxProblemStatementLength = MAX_PROGRAMMING_EXERCISE_PROBLEM_STATEMENT_LENGTH;
 
@@ -135,6 +135,9 @@ export class ProgrammingExerciseProblemComponent implements OnInit, OnDestroy {
     });
     /** A running request keeps the AI area open, because it can only be cancelled there. */
     protected readonly aiPanelOpen = computed(() => this.aiPanelRequested() || this.isAiApplying());
+    private readonly checklistPanel = viewChild(ChecklistPanelComponent);
+    /** Whether the AI is writing a new statement, for the AI area or for a fix from the checklist. */
+    readonly isAiRequestRunning = computed(() => this.isAiApplying() || !!this.checklistPanel()?.isApplyingAction());
     private readonly aiToggle = viewChild('aiToggle', { read: ElementRef<HTMLButtonElement> });
     private readonly promptField = viewChild('promptField', { read: ElementRef<HTMLTextAreaElement> });
     private readonly reviewBanner = viewChild('reviewBanner', { read: ElementRef<HTMLElement> });

@@ -41,6 +41,7 @@ import { ProblemStatementGenerationResponse } from 'app/openapi/model/problem-st
 import { AlertService } from 'app/foundation/service/alert.service';
 import { ProblemStatementGenerationRequest } from 'app/openapi/model/problem-statement-generation-request';
 import { ProblemStatementRefinementResponse } from 'app/openapi/model/problem-statement-refinement-response';
+import { ChecklistPanelComponent } from 'app/hyperion/problem-statement/checklist-panel/checklist-panel.component';
 import { FormFoldComponent } from 'app/shared-ui/form/form-section/form-fold.component';
 import { MODULE_FEATURE_HYPERION } from 'app/app.constants';
 import { ProblemStatementAiOperationsHelper } from 'app/hyperion/problem-statement/problem-statement-ai-operations.helper';
@@ -81,10 +82,12 @@ describe('ProgrammingExerciseProblemComponent', () => {
         generateProblemStatement: vi.fn(),
         refineProblemStatementGlobally: vi.fn(),
         refineProblemStatementTargeted: vi.fn(),
+        applyChecklistAction: vi.fn(),
     };
 
     const mockAlertService = {
         success: vi.fn(),
+        info: vi.fn(),
         error: vi.fn(),
         warning: vi.fn(),
     };
@@ -842,6 +845,22 @@ describe('ProgrammingExerciseProblemComponent', () => {
             expect(comp.shouldShowGenerateButton()).toBe(true);
             comp.onInstructionChange('Own text');
             expect(comp.shouldShowGenerateButton()).toBe(false);
+        });
+
+        it('sends the statement of the editor to the checklist after a suggestion was discarded', async () => {
+            await render('Own text', { id: 1 });
+            const applyAction = mockHyperionApiService.applyChecklistAction.mockReturnValue(of({ applied: true, updatedProblemStatement: 'Fixed text' }));
+            const checklist = fixture.debugElement.query(By.directive(ChecklistPanelComponent)).componentInstance as ChecklistPanelComponent;
+            const issue = { category: 'CLARITY', severity: 'HIGH', description: 'Unclear' } as const;
+            checklist.fixQualityIssue(issue, 0);
+            await fixture.whenStable();
+            expect(comp.showDiff()).toBe(true);
+            await click(query('revert-diff'));
+            expect(comp.showDiff()).toBe(false);
+
+            checklist.fixQualityIssue(issue, 0);
+            expect(applyAction).toHaveBeenCalledTimes(2);
+            expect(applyAction.mock.calls[1][1].problemStatementMarkdown).toBe('Own text');
         });
 
         it('closes an open suggestion when the template of another language is loaded', async () => {
