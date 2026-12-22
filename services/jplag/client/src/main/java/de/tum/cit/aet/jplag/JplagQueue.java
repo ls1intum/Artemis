@@ -4,6 +4,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.InterruptedIOException;
 import java.io.OutputStream;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
@@ -22,7 +23,6 @@ import java.util.zip.GZIPInputStream;
 import java.util.zip.GZIPOutputStream;
 
 import org.redisson.api.BatchOptions;
-import org.redisson.api.RBlockingQueue;
 import org.redisson.api.RList;
 import org.redisson.api.RMap;
 import org.redisson.api.RScoredSortedSet;
@@ -64,11 +64,18 @@ public final class JplagQueue implements JplagClient, AutoCloseable {
 
     private static final String COMPLETE = CHECK_OWNER + """
             if ARGV[4] ~= '' then
-                redis.call('RPUSH', KEYS[2], ARGV[4])
-                redis.call('PEXPIREAT', KEYS[2], ARGV[5])
+                redis.call('SET', KEYS[2], ARGV[4], 'PXAT', ARGV[5])
             end
             redis.call('XACK', KEYS[1], ARGV[1], ARGV[2])
             redis.call('XDEL', KEYS[1], ARGV[2])
+            return 1
+            """;
+
+    // The description and all payloads for a job share a cluster slot. A late append cannot recreate a withdrawn payload.
+    private static final String APPEND = """
+            if redis.call('EXISTS', KEYS[1]) == 0 then return 0 end
+            redis.call('RPUSH', KEYS[2], ARGV[1])
+            redis.call('PEXPIREAT', KEYS[2], ARGV[2])
             return 1
             """;
 
@@ -178,7 +185,6 @@ public final class JplagQueue implements JplagClient, AutoCloseable {
                 // Stage on the target filesystem so a timeout, interrupted download or rejection preserves any existing report. The file is created before the job
                 // is published: if it cannot be created, no worker runs an analysis whose result nobody receives.
                 staged = Files.createTempFile(resultFile.toAbsolutePath().getParent(), ".jplag-result-", ".tmp");
-                upload(key(id, "in"), archive, expiration);
                 var job = new HashMap<String, String>();
                 job.put("version", VERSION);
                 job.put("expiration", Long.toString(expiration));
@@ -193,6 +199,7 @@ public final class JplagQueue implements JplagClient, AutoCloseable {
                 description.putAllAsync(job);
                 description.expireAsync(expiry(expiration));
                 batch.execute();
+                upload(id, "in", archive, expiration);
                 entry = jobs().add(StreamAddArgs.entry("id", id));
             }
             finally {
@@ -233,12 +240,13 @@ public final class JplagQueue implements JplagClient, AutoCloseable {
         }
     }
 
-    private String awaitStatus(String id, long expiration) throws IOException, InterruptedException {
-        RBlockingQueue<String> done = redis.getBlockingQueue(completionKey(id), StringCodec.INSTANCE);
+    String awaitStatus(String id, long expiration) throws IOException, InterruptedException {
+        // Reading must be repeatable if the connection drops after the store has processed the command.
+        var done = redis.<String>getBucket(completionKey(id), StringCodec.INSTANCE);
         while (true) {
-            long wait = Math.min(POLL_MILLIS, remaining(expiration));
+            remaining(expiration);
             try {
-                String status = done.poll(wait, TimeUnit.MILLISECONDS);
+                String status = done.get();
                 if (status != null) {
                     return status;
                 }
@@ -251,8 +259,8 @@ public final class JplagQueue implements JplagClient, AutoCloseable {
                 if (closed || Thread.currentThread().isInterrupted()) {
                     throw e;
                 }
-                Thread.sleep(Math.min(500, remaining(expiration)));
             }
+            Thread.sleep(Math.min(200, remaining(expiration)));
         }
     }
 
@@ -262,22 +270,34 @@ public final class JplagQueue implements JplagClient, AutoCloseable {
         boolean interrupted = Thread.interrupted();
         try {
             if (entry != null) {
-                jobs().ack(GROUP, entry);
-                jobs().remove(entry);
+                try {
+                    jobs().ack(GROUP, entry);
+                    jobs().remove(entry);
+                }
+                catch (RedisException e) {
+                    LOG.log(System.Logger.Level.WARNING, "Could not remove stream entry for JPlag job " + id, e);
+                }
             }
             var keys = new ArrayList<>(List.of(key(id, "job"), key(id, "in"), completionKey(id)));
             for (int attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
                 keys.add(key(id, "out:" + attempt));
             }
             redis.getKeys().unlink(keys.toArray(String[]::new));
-            redis.getScoredSortedSet(IN_FLIGHT, StringCodec.INSTANCE).remove(id);
         }
         catch (RedisException e) {
             LOG.log(System.Logger.Level.WARNING, "Could not remove JPlag job " + id + " from the store. Its keys expire with the job.", e);
         }
         finally {
-            if (interrupted) {
-                Thread.currentThread().interrupt();
+            try {
+                redis.getScoredSortedSet(IN_FLIGHT, StringCodec.INSTANCE).remove(id);
+            }
+            catch (RedisException e) {
+                LOG.log(System.Logger.Level.WARNING, "Could not release JPlag slot for " + id + ". It expires with the job.", e);
+            }
+            finally {
+                if (interrupted) {
+                    Thread.currentThread().interrupt();
+                }
             }
         }
     }
@@ -435,7 +455,7 @@ public final class JplagQueue implements JplagClient, AutoCloseable {
                     checkInterrupted();
                     SourceArchive.requireSize(Files.size(result), SourceArchive.MAX_BYTES);
                     // Each attempt has its own key. A worker that lost its claim during a store outage cannot overwrite the reply the caller is reading.
-                    upload(key(id, "out:" + attempt), result, expiration);
+                    upload(id, "out:" + attempt, result, expiration);
                     status = "ok:" + attempt;
                 }
             }
@@ -504,7 +524,7 @@ public final class JplagQueue implements JplagClient, AutoCloseable {
                 status == null ? "" : status, Long.toString(expiry(expiration).toEpochMilli()));
     }
 
-    // Only the completion queue shares the stream's cluster slot. Bulk payloads stay partitioned by job.
+    // Only the completion status shares the stream's cluster slot. Bulk payloads stay partitioned by job.
     private static String completionKey(String id) {
         return PREFIX + "{" + JOBS + "}:" + id + ":done";
     }
@@ -533,18 +553,17 @@ public final class JplagQueue implements JplagClient, AutoCloseable {
         }
     }
 
-    private void upload(String key, Path file, long expiration) throws IOException {
-        RList<byte[]> chunks = redis.getList(key, ByteArrayCodec.INSTANCE);
-        chunks.unlink();
-        try (var input = Files.newInputStream(file, LinkOption.NOFOLLOW_LINKS); var output = new GZIPOutputStream(new ChunkOutput(redis, chunks, expiration), 64 * 1024)) {
-            input.transferTo(output);
+    private void upload(String id, String part, Path file, long expiration) throws IOException {
+        redis.getKeys().unlink(key(id, part));
+        try (var input = Files.newInputStream(file, LinkOption.NOFOLLOW_LINKS); var output = new GZIPOutputStream(new ChunkOutput(redis, id, part, expiration), 64 * 1024)) {
+            SourceArchive.copy(input, output, SourceArchive.MAX_BYTES, expiration, new byte[64 * 1024]);
         }
     }
 
     private void download(String key, Path file, long expiration) throws IOException {
         RList<byte[]> chunks = redis.getList(key, ByteArrayCodec.INSTANCE);
-        try (var output = SourceArchive.boundedFile(file); var input = new GZIPInputStream(new ChunkInput(chunks, chunks.size(), expiration), 64 * 1024)) {
-            input.transferTo(output);
+        try (var output = Files.newOutputStream(file); var input = new GZIPInputStream(new ChunkInput(chunks, chunks.size(), expiration), 64 * 1024)) {
+            SourceArchive.copy(input, output, SourceArchive.MAX_BYTES, expiration, new byte[64 * 1024]);
         }
     }
 
@@ -553,7 +572,7 @@ public final class JplagQueue implements JplagClient, AutoCloseable {
 
         private final RedissonClient redis;
 
-        private final RList<byte[]> chunks;
+        private final List<Object> keys;
 
         private final long expiration;
 
@@ -563,9 +582,9 @@ public final class JplagQueue implements JplagClient, AutoCloseable {
 
         private long stored;
 
-        ChunkOutput(RedissonClient redis, RList<byte[]> chunks, long expiration) {
+        ChunkOutput(RedissonClient redis, String id, String part, long expiration) {
             this.redis = redis;
-            this.chunks = chunks;
+            this.keys = List.of(key(id, "job"), key(id, part));
             this.expiration = expiration;
         }
 
@@ -591,12 +610,11 @@ public final class JplagQueue implements JplagClient, AutoCloseable {
         private void store() throws IOException {
             remaining(expiration);
             SourceArchive.requireSize(stored + filled, SourceArchive.MAX_BYTES);
-            // Every append carries the expiry, because the caller may have removed the list in the meantime and the append then creates it again.
-            var batch = redis.createBatch(BatchOptions.defaults().executionMode(BatchOptions.ExecutionMode.IN_MEMORY_ATOMIC));
-            var list = batch.getList(chunks.getName(), ByteArrayCodec.INSTANCE);
-            list.addAsync(Arrays.copyOf(buffer, filled));
-            list.expireAsync(expiry(expiration));
-            batch.execute();
+            boolean appended = redis.getScript(ByteArrayCodec.INSTANCE).<Boolean>eval(RScript.Mode.READ_WRITE, APPEND, RScript.ReturnType.BOOLEAN, keys,
+                    Arrays.copyOf(buffer, filled), Long.toString(expiry(expiration).toEpochMilli()).getBytes(StandardCharsets.US_ASCII));
+            if (!appended) {
+                throw new IOException("The JPlag job expired or was withdrawn during upload");
+            }
             stored += filled;
             filled = 0;
         }

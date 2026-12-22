@@ -262,9 +262,58 @@ class JplagQueueTest {
     }
 
     @Test
-    void givesEveryChunkOfAResultTheExpiryWhenTheCallerRemovedTheListInBetween() throws Exception {
+    void releasesAdmissionAndPayloadEvenWhenTheStreamCannotBeAcknowledged() throws Exception {
+        var started = new CountDownLatch(1);
+        work((options, sources, result, remaining) -> {
+            started.countDown();
+            new CountDownLatch(1).await();
+        });
+        var submissions = sources("cancelled", new byte[] { 1 });
+        var caller = tasks.submit(() -> {
+            core.submit(OPTIONS, submissions, temp.resolve("cancelled-result"));
+            return null;
+        });
+        assertTrue(started.await(10, TimeUnit.SECONDS));
+        // Simulate a stream-specific failure while the payload and reservations remain accessible.
+        redis.getBucket("artemis:jplag:v1:jobs", StringCodec.INSTANCE).set("wrong-type");
+        assertTrue(caller.cancel(true));
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
+        var slots = redis.getScoredSortedSet("artemis:jplag:v1:in-flight", StringCodec.INSTANCE);
+        while (!slots.isEmpty() && System.nanoTime() < deadline) {
+            Thread.sleep(20);
+        }
+        assertEquals(0, slots.size());
+        assertFalse(redis.getKeys().getKeysStream().anyMatch(key -> key.contains("{")));
+    }
+
+    @Test
+    void canReadTheSameCompletionAgainAfterALostResponse() throws Exception {
+        var done = redis.getBucket("artemis:jplag:v1:{artemis:jplag:v1:jobs}:completed:done", StringCodec.INSTANCE);
+        done.set("ok:2", Duration.ofSeconds(10));
+        var expiration = System.currentTimeMillis() + 5_000;
+        assertEquals("ok:2", core.awaitStatus("completed", expiration));
+        assertEquals("ok:2", core.awaitStatus("completed", expiration));
+        assertTrue(done.remainTimeToLive() > 0);
+    }
+
+    @Test
+    void refusesToRecreateResultsAfterWithdrawal() throws Exception {
         RList<byte[]> list = redis.getList("artemis:jplag:v1:{expiry}:out:1", ByteArrayCodec.INSTANCE);
-        try (var output = new JplagQueue.ChunkOutput(redis, list, System.currentTimeMillis() + 30_000)) {
+        var job = redis.getMap("artemis:jplag:v1:{expiry}:job", StringCodec.INSTANCE);
+        job.put("version", "1");
+        var output = new JplagQueue.ChunkOutput(redis, "expiry", "out:1", System.currentTimeMillis() + 30_000);
+        output.write(new byte[JplagQueue.CHUNK_BYTES]);
+        redis.getKeys().unlink(job.getName(), list.getName());
+        output.write(1);
+        assertThrows(IOException.class, output::close);
+        assertFalse(list.isExists());
+    }
+
+    @Test
+    void givesEveryChunkOfAResultTheExpiryWhenTheListIsLostInBetween() throws Exception {
+        redis.getMap("artemis:jplag:v1:{expiry}:job", StringCodec.INSTANCE).put("version", "1");
+        RList<byte[]> list = redis.getList("artemis:jplag:v1:{expiry}:out:1", ByteArrayCodec.INSTANCE);
+        try (var output = new JplagQueue.ChunkOutput(redis, "expiry", "out:1", System.currentTimeMillis() + 30_000)) {
             output.write(new byte[JplagQueue.CHUNK_BYTES]);
             assertTrue(list.remainTimeToLive() > 0);
             list.unlink();

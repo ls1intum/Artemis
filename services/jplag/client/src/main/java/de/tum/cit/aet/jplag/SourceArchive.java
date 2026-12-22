@@ -201,7 +201,7 @@ public final class SourceArchive {
         }
     }
 
-    private static long copy(InputStream input, OutputStream output, long limit, long expiration, byte[] buffer) throws IOException {
+    static long copy(InputStream input, OutputStream output, long limit, long expiration, byte[] buffer) throws IOException {
         long total = 0;
         for (int count; (count = input.read(buffer)) != -1;) {
             checkDeadline(expiration);
