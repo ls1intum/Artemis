@@ -40,6 +40,7 @@ const sidebars: SidebarsConfig = {
                         'exercises/programming-exercise/upgrade-java-gradle-grading',
                         'exercises/programming-exercise/security-framework',
                         'exercises/programming-exercise/grade-and-verify',
+                        'exercises/programming-exercise/comprehension-checks',
                         'exercises/programming-exercise/ai-assisted-authoring',
                         'exercises/hyperion-generation',
                         'exercises/programming-exercise/static-analysis-rules',

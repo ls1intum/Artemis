@@ -8,26 +8,14 @@
  * NOTE: This file is auto-generated. Do not edit manually.
  */
 
+import type { PolicyReadOnlyReason } from './policy-read-only-reason';
 import type { SandboxPolicyDocument } from './sandbox-policy-document';
 
 export interface SandboxPolicy {
     policyPath?: string;
     content?: string;
     document?: SandboxPolicyDocument;
-    readOnlyReason?: SandboxPolicyReadOnlyReasonEnum;
+    readOnlyReason?: PolicyReadOnlyReason;
     errorLine?: number;
     assignedTests?: Array<string>;
 }
-
-export type SandboxPolicyReadOnlyReasonEnum = 'MISSING' | 'TOO_LARGE' | 'INVALID_PATH' | 'YAML_ERROR' | 'UNSUPPORTED_CONTENT' | 'DUPLICATE_RESOURCE';
-
-export const SandboxPolicyReadOnlyReasonEnum = {
-    Missing: 'MISSING' as const,
-    TooLarge: 'TOO_LARGE' as const,
-    InvalidPath: 'INVALID_PATH' as const,
-    YamlError: 'YAML_ERROR' as const,
-    UnsupportedContent: 'UNSUPPORTED_CONTENT' as const,
-    DuplicateResource: 'DUPLICATE_RESOURCE' as const,
-} as const;
-
-export const SandboxPolicyReadOnlyReasonEnumValues = ['MISSING', 'TOO_LARGE', 'INVALID_PATH', 'YAML_ERROR', 'UNSUPPORTED_CONTENT', 'DUPLICATE_RESOURCE'] as const;

@@ -14,8 +14,8 @@ import { Exam } from 'app/exam/shared/entities/exam.model';
 import { ExerciseGroup } from 'app/exam/shared/entities/exercise-group.model';
 import { SandboxPolicyApi } from 'app/openapi/api/sandbox-policy-api';
 import { SandboxConfiguration } from 'app/openapi/model/sandbox-configuration';
+import { PolicyReadOnlyReason } from 'app/openapi/model/policy-read-only-reason';
 import { SandboxPolicies } from 'app/openapi/model/sandbox-policies';
-import { SandboxPolicyReadOnlyReasonEnum } from 'app/openapi/model/sandbox-policy';
 import { SandboxPolicyPreview } from 'app/openapi/model/sandbox-policy-preview';
 import { SandboxPolicyChange } from 'app/openapi/model/sandbox-policy-change';
 import { SandboxPolicyDocument } from 'app/openapi/model/sandbox-policy-document';
@@ -1028,9 +1028,7 @@ describe('SandboxPolicyEditorComponent', () => {
     });
 
     it('names the policies it cannot edit and links to the tests repository', () => {
-        api.getPolicies.mockReturnValue(
-            of(loaded(HASH, [{ policyPath: 'test/Broken.yaml', content: 'policy: [', readOnlyReason: SandboxPolicyReadOnlyReasonEnum.YamlError, errorLine: 1 }])),
-        );
+        api.getPolicies.mockReturnValue(of(loaded(HASH, [{ policyPath: 'test/Broken.yaml', content: 'policy: [', readOnlyReason: PolicyReadOnlyReason.YamlError, errorLine: 1 }])));
         create();
 
         expect(comp.readOnlyPolicies().map((policy) => policy.id)).toEqual(['test/Broken.yaml']);
@@ -1795,7 +1793,7 @@ describe('SandboxPolicyEditorComponent', () => {
 
         it('waits for a read-only policy to be fixed and returns the switch when the instructor cancels', () => {
             api.getPolicies.mockReturnValue(
-                of({ ...loaded(HASH, [{ policyPath: 'test/Broken.yaml', content: 'policy: [', readOnlyReason: SandboxPolicyReadOnlyReasonEnum.YamlError }]), scanAvailable: true }),
+                of({ ...loaded(HASH, [{ policyPath: 'test/Broken.yaml', content: 'policy: [', readOnlyReason: PolicyReadOnlyReason.YamlError }]), scanAvailable: true }),
             );
             create();
             expect(comp.scanBlockedByReadOnly()).toBe(true);

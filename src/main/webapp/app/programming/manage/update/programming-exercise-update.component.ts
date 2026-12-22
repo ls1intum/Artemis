@@ -54,6 +54,7 @@ import { ProgrammingExerciseCreationConfig } from 'app/programming/manage/update
 import {
     MODULE_FEATURE_HYPERION,
     MODULE_FEATURE_HYPERION_EXERCISE_GENERATION,
+    MODULE_FEATURE_METIS,
     MODULE_FEATURE_PLAGIARISM,
     MODULE_FEATURE_SANDBOX,
     MODULE_FEATURE_THEIA,
@@ -84,6 +85,7 @@ import { LocalStorageService } from 'app/foundation/service/local-storage.servic
 import { ExerciseEditorSyncService } from 'app/exercise/synchronization/services/exercise-editor-sync.service';
 import { ExerciseMetadataSyncService } from 'app/exercise/synchronization/services/exercise-metadata-sync.service';
 import { cloneWith, deepClone } from 'app/foundation/util/deep-clone.util';
+import { MetisExerciseSettingsComponent } from 'app/metis/manage/exercise-settings/metis-exercise-settings.component';
 
 export const LOCAL_STORAGE_KEY_IS_SIMPLE_MODE = 'isSimpleMode';
 
@@ -135,6 +137,7 @@ const GRADING_FIELD_REASON_KEYS = new Set([
         ProgrammingExerciseGradingComponent,
         ExerciseGroupTimelineLockComponent,
         ExerciseUpdatePlagiarismComponent,
+        MetisExerciseSettingsComponent,
         FormFooterComponent,
         FeatureOverlayComponent,
     ],
@@ -183,6 +186,7 @@ export class ProgrammingExerciseUpdateComponent implements AfterViewInit, OnDest
     exerciseGradingComponent = viewChild(ProgrammingExerciseGradingComponent);
     exercisePlagiarismComponent = viewChild(ExerciseUpdatePlagiarismComponent);
     buildTimeWindowComponent = viewChild(ProgrammingExerciseBuildTimeWindowComponent);
+    exerciseMetisComponent = viewChild(MetisExerciseSettingsComponent);
     private readonly sandboxCard = viewChild(SandboxConfigurationCardComponent);
 
     packageNamePattern = '';
@@ -364,6 +368,7 @@ export class ProgrammingExerciseUpdateComponent implements AfterViewInit, OnDest
     private readonly theiaEnabled = signal(false);
     protected readonly onlineIdeAvailable = computed(() => !this.isExamMode() && this.theiaEnabled());
     readonly plagiarismEnabled = signal(false);
+    readonly metisEnabled = signal(false);
     /**
      * Whether the sandbox card is shown in the advanced mode: only when an existing exercise is edited by an editor or instructor of its course, and the sandbox module
      * is enabled. Creating an exercise uses the template's setup and an import keeps the setup of its source; the card changes it afterwards.
@@ -402,6 +407,7 @@ export class ProgrammingExerciseUpdateComponent implements AfterViewInit, OnDest
             this.calculateFormStatusSections();
         });
         effect(() => this.updateFormSectionOnIsValidPlagiarismChange());
+        effect(() => this.updateFormSectionOnIsValidMetisChange());
     }
 
     /**
@@ -727,6 +733,7 @@ export class ProgrammingExerciseUpdateComponent implements AfterViewInit, OnDest
         }
         this.theiaEnabled.set(this.profileService.isModuleFeatureActive(MODULE_FEATURE_THEIA));
         this.plagiarismEnabled.set(this.profileService.isModuleFeatureActive(MODULE_FEATURE_PLAGIARISM));
+        this.metisEnabled.set(this.profileService.isModuleFeatureActive(MODULE_FEATURE_METIS));
         this.defineSupportedProgrammingLanguages();
     }
 
@@ -788,7 +795,7 @@ export class ProgrammingExerciseUpdateComponent implements AfterViewInit, OnDest
     }
 
     calculateFormStatusSections() {
-        const updatedFormStatusSections = [
+        const updatedFormStatusSections: FormSectionStatus[] = [
             {
                 title: 'artemisApp.programmingExercise.wizardMode.detailedSteps.generalInfoStepTitle',
                 valid: this.exerciseInfoComponent()?.formValid ?? false,
@@ -823,7 +830,27 @@ export class ProgrammingExerciseUpdateComponent implements AfterViewInit, OnDest
             updatedFormStatusSections.splice(MODE_SECTION_INDEX, MODE_SECTION_INDEX);
         }
 
+        if (this.isMetisSectionDisplayed()) {
+            // The section reports its own validity; before it is rendered there is nothing that could be invalid.
+            updatedFormStatusSections.push({
+                title: 'artemisApp.programmingExercise.wizardMode.detailedSteps.metisStepTitle',
+                valid: this.exerciseMetisComponent()?.isFormValid() ?? true,
+                empty: !this.exerciseMetisComponent()?.isCheckEnabled(),
+            });
+        }
+
         this.formStatusSections.set(updatedFormStatusSections);
+    }
+
+    /**
+     * Whether the Metis comprehension check section is part of the form: only in the detailed mode of a course exercise
+     * and only when the Metis module is active on this instance. The template shows the section under the same condition.
+     * The section writes the configuration of the exercise it edits, so it needs an exercise with an id of its own: it is
+     * shown when editing, not when creating or importing (an import would otherwise write the source exercise's
+     * configuration). Team exercises never get a check, so the server refuses to enable it for them.
+     */
+    isMetisSectionDisplayed(): boolean {
+        return this.isEditFieldDisplayedRecord().metisCheck && !this.isExamMode() && this.metisEnabled() && this.isEdit && this.programmingExercise.mode !== ExerciseMode.TEAM;
     }
 
     /**
@@ -1376,6 +1403,7 @@ export class ProgrammingExerciseUpdateComponent implements AfterViewInit, OnDest
         this.validateCheckoutPaths(validationErrorReasons);
         this.validateExercisePlagiarism(validationErrorReasons);
         this.validateBuildTimeWindow(validationErrorReasons);
+        this.validateMetisSettings(validationErrorReasons);
         // Must stay after the points, bonus-point, penalty and submission-limit checks: it defers to them.
         this.validateGradingSection(validationErrorReasons);
 
@@ -1467,6 +1495,19 @@ export class ProgrammingExerciseUpdateComponent implements AfterViewInit, OnDest
                         });
                     }
                 }
+            });
+        }
+    }
+
+    /**
+     * The Metis section validates itself (window order, time limits); the footer only needs to know that it is the
+     * section that blocks saving.
+     */
+    private validateMetisSettings(validationErrorReasons: ValidationReason[]): void {
+        if (this.exerciseMetisComponent()?.isFormValid() === false) {
+            validationErrorReasons.push({
+                translateKey: 'artemisApp.metis.settings.invalid',
+                translateValues: {},
             });
         }
     }
@@ -1854,6 +1895,12 @@ export class ProgrammingExerciseUpdateComponent implements AfterViewInit, OnDest
 
     private updateFormSectionOnIsValidPlagiarismChange() {
         this.exercisePlagiarismComponent()?.isFormValid(); // registers signal and triggers effect
+        this.calculateFormStatusSections();
+    }
+
+    private updateFormSectionOnIsValidMetisChange() {
+        this.exerciseMetisComponent()?.isFormValid(); // registers signal and triggers effect
+        this.exerciseMetisComponent()?.isCheckEnabled();
         this.calculateFormStatusSections();
     }
 
