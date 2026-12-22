@@ -41,11 +41,11 @@ import { DocumentationButtonComponent, DocumentationType } from 'app/shared-ui/c
 import { ExerciseCategory } from 'app/exercise/shared/entities/exercise/exercise-category.model';
 import { round } from 'app/foundation/util/utils';
 import { CourseExerciseEditorMode } from 'app/exercise/course-exercise-editor/course-exercise-editor-mode';
-import { ExerciseAdvancedSettingsSummaryComponent } from 'app/exercise/course-exercise-editor/exercise-advanced-settings-summary.component';
 import { loadCourseExerciseCategories } from 'app/exercise/course-exercises/course-utils';
-import { SwitchEditModeButtonComponent } from 'app/programming/manage/update/switch-edit-mode-button/switch-edit-mode-button.component';
+import { CourseTitleBarTitleDirective } from 'app/course/shared/directives/course-title-bar-title.directive';
+import { CourseTitleBarActionsDirective } from 'app/course/shared/directives/course-title-bar-actions.directive';
+import { EditorModeSwitchComponent } from 'app/shared-ui/form/editor-mode-switch/editor-mode-switch.component';
 import { CdkScrollable } from '@angular/cdk/scrolling';
-import { ButtonSize } from 'app/shared-ui/components/buttons/button/button.component';
 import { QuizExerciseValidationDirective } from 'app/quiz/manage/util/quiz-exercise-validation.directive';
 import { faArrowLeft } from '@fortawesome/free-solid-svg-icons/faArrowLeft';
 import { faCircleNotch } from '@fortawesome/free-solid-svg-icons/faCircleNotch';
@@ -105,8 +105,9 @@ const MAX_TIMEOUT_DELAY = 2_147_483_647;
         ExerciseTitleChannelNameComponent,
         HelpIconComponent,
         CategorySelectorComponent,
-        ExerciseAdvancedSettingsSummaryComponent,
-        SwitchEditModeButtonComponent,
+        CourseTitleBarTitleDirective,
+        CourseTitleBarActionsDirective,
+        EditorModeSwitchComponent,
         CdkScrollable,
         CompetencySelectionComponent,
         QuizQuestionListEditComponent,
@@ -150,20 +151,23 @@ export class QuizExerciseUpdateComponent extends QuizExerciseValidationDirective
     private readonly exerciseTitleChannelNameComponent = viewChild(ExerciseTitleChannelNameComponent);
 
     readonly editorMode = new CourseExerciseEditorMode(this.isExamMode);
-    protected readonly ButtonSize = ButtonSize;
 
-    protected readonly activeAdvancedSettings = computed(() => {
-        if (!this.editorMode.simple()) {
-            return [];
-        }
+    /** What the form does. The title bar reads it before the quiz is there, because the shell renders before the page. */
+    protected readonly formType = computed<'create' | 'edit' | 'import' | undefined>(() => {
         const quiz = this.quizExercise();
-        const settings: [unknown, string][] = [
-            [this.exerciseTitleChannelNameComponent()?.titleChannelNameComponent().hasCustomChannelName(), 'artemisApp.exercise.editor.customChannel'],
-            [this.exerciseCategories().length, 'artemisApp.exercise.categories'],
-            [quiz.difficulty, 'artemisApp.exercise.difficulty'],
-            [quiz.competencyLinks?.length, 'artemisApp.competency.link.title'],
-        ];
-        return settings.filter(([active]) => active).map(([, label]) => label);
+        if (!quiz) {
+            return undefined;
+        }
+        if (this.isImport()) {
+            return 'import';
+        }
+        return quiz.id ? 'edit' : 'create';
+    });
+
+    /** A saved quiz that has started or ended cannot be edited anymore: the page then shows a message instead of the form. */
+    protected readonly isFormShown = computed(() => {
+        const quiz = this.quizExercise();
+        return !!quiz && (!!quiz.isEditable || !quiz.id);
     });
 
     /** Follow child signals directly: existing titles can arrive after the quiz validity was cached. */
@@ -440,6 +444,8 @@ export class QuizExerciseUpdateComponent extends QuizExerciseValidationDirective
         if (this.isExamMode() && this.quizExercise().includedInOverallScore === IncludedInOverallScore.NOT_INCLUDED) {
             this.quizExercise().includedInOverallScore = IncludedInOverallScore.INCLUDED_COMPLETELY;
         }
+        // Re-set the same reference so what was changed in place reaches the title bar: a quiz read from a file is shown before this runs.
+        this.quizExercise.set(this.quizExercise());
         this.scheduleQuizStart = (this.quizExercise().quizBatches?.length ?? 0) > 0;
         this.updateDuration();
         this.exerciseService.validateDate(this.quizExercise());

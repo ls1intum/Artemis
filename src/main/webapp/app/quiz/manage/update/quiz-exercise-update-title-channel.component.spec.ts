@@ -30,11 +30,13 @@ import { QuizQuestionListEditComponent } from 'app/quiz/manage/list-edit/quiz-qu
 import { QuizAiGenerationModalComponent } from 'app/hyperion/quiz/quiz-ai-generation-modal/quiz-ai-generation-modal.component';
 import { MockRouter } from 'src/test/javascript/spec/helpers/mocks/mock-router';
 import { MockTranslateService } from 'src/test/javascript/spec/helpers/mocks/service/mock-translate.service';
+import { TitleBarTestComponent } from 'test/helpers/title-bar-test.component';
 
 /** Keeps the real title/channel controls and quiz template; only unrelated heavy children are replaced. */
 describe('QuizExerciseUpdateComponent editor modes and title validation', () => {
     let fixture: ComponentFixture<QuizExerciseUpdateComponent>;
     let comp: QuizExerciseUpdateComponent;
+    let titleBar: ComponentFixture<TitleBarTestComponent>;
     const course: Course = { id: 123, courseInformationSharingConfiguration: CourseInformationSharingConfiguration.COMMUNICATION_AND_MESSAGING };
 
     const createExercise = (quizMode: QuizMode) => {
@@ -126,20 +128,90 @@ describe('QuizExerciseUpdateComponent editor modes and title validation', () => 
             .compileComponents();
         fixture = TestBed.createComponent(QuizExerciseUpdateComponent);
         comp = fixture.componentInstance;
+        // The shell is rendered before the page in it, so the title bar must also cope with a quiz that is not loaded yet.
+        titleBar = TestBed.createComponent(TitleBarTestComponent);
+        titleBar.detectChanges();
     });
 
     afterEach(() => {
         vi.restoreAllMocks();
     });
 
-    const modeButton = () => fixture.nativeElement.querySelector('[data-testid="switch-edit-mode-button"] button') as HTMLButtonElement | null;
+    const inTitleBar = (selector: string) => titleBar.nativeElement.querySelector(selector) as HTMLElement | null;
+    const modeSwitch = () => inTitleBar('[data-testid="editor-mode-switch"]');
     const changeMode = async () => {
-        expect(modeButton()).toBeTruthy();
-        modeButton()!.click();
+        await titleBar.whenStable();
+        const otherMode = modeSwitch()?.querySelector<HTMLButtonElement>('button[aria-pressed="false"]');
+        expect(otherMode).toBeTruthy();
+        otherMode!.click();
         fixture.detectChanges();
         await fixture.whenStable();
+        await titleBar.whenStable();
         fixture.detectChanges();
     };
+    const renderSavedQuiz = async (state: { isEditable: boolean; quizEnded: boolean }) => {
+        await open();
+        comp.quizExercise.update((quiz) => {
+            quiz.isEditable = state.isEditable;
+            quiz.quizEnded = state.quizEnded;
+            return quiz;
+        });
+        await fixture.whenStable();
+        await titleBar.whenStable();
+    };
+
+    it('keeps advanced settings out of the simple mode', async () => {
+        await open({ configured: true });
+        await titleBar.whenStable();
+        expect(comp.editorMode.simple()).toBe(true);
+        expect(fixture.nativeElement.querySelector('jhi-exercise-advanced-settings-summary')).toBeNull();
+        expect(fixture.nativeElement.querySelector('[data-testid="switch-edit-mode-button"]')).toBeNull();
+        expect(modeSwitch()).not.toBeNull();
+    });
+
+    it('puts the title and the guide into the title bar', async () => {
+        await open();
+        await titleBar.whenStable();
+        expect(inTitleBar('h4#jhi-quiz-exercise-heading-edit')).not.toBeNull();
+        expect(inTitleBar('jhi-documentation-button')).not.toBeNull();
+        expect(fixture.nativeElement.querySelector('jhi-documentation-button')).toBeNull();
+    });
+
+    it('names a new and an imported quiz in the title bar', async () => {
+        await open({ imported: true });
+        await titleBar.whenStable();
+        expect(inTitleBar('h4#jhi-quiz-exercise-heading-import')).not.toBeNull();
+        comp.isImport.set(false);
+        await titleBar.whenStable();
+        expect(inTitleBar('h4#jhi-quiz-exercise-heading-create')).not.toBeNull();
+        expect(modeSwitch()).not.toBeNull();
+    });
+
+    it('follows the quiz when it is initialized after it was shown, as one read from a file is', async () => {
+        const exercise = createExercise(QuizMode.INDIVIDUAL);
+        exercise.isEditable = false;
+        comp.courseId.set(course.id);
+        comp.course = course;
+        comp.isImport.set(true);
+        comp.quizExercise.set(exercise);
+        await fixture.whenStable();
+        await titleBar.whenStable();
+        expect(modeSwitch()).toBeNull();
+
+        comp.init();
+        await fixture.whenStable();
+        await titleBar.whenStable();
+        expect(modeSwitch()).not.toBeNull();
+    });
+
+    it.each([
+        { isEditable: false, quizEnded: false },
+        { isEditable: false, quizEnded: true },
+    ])('offers no mode switch for a quiz that cannot be edited %o', async (state) => {
+        await renderSavedQuiz(state);
+        expect(inTitleBar('h4')).not.toBeNull();
+        expect(modeSwitch()).toBeNull();
+    });
 
     it('should keep quiz timing and questions available in Simple and defer the competency picker until Advanced', async () => {
         await open({ configured: true });
@@ -147,13 +219,11 @@ describe('QuizExerciseUpdateComponent editor modes and title validation', () => 
         const link = quiz.competencyLinks![0];
         const questionEditor = comp.quizQuestionListEditComponent();
 
-        expect(modeButton()).toBeTruthy();
         expect(fixture.nativeElement.querySelector('#competencies')).toBeNull();
         expect(fixture.nativeElement.querySelector('jhi-category-selector')).toBeNull();
         expect(fixture.nativeElement.querySelector('#quiz-duration-minutes')).toBeTruthy();
         expect(fixture.nativeElement.querySelector('#quizMode')).toBeTruthy();
         expect(fixture.nativeElement.querySelector('#pick-releaseDate')).toBeTruthy();
-        expect(fixture.nativeElement.querySelector('[data-testid="active-advanced-settings"]').textContent).toContain('artemisApp.competency.link.title');
         expect(controls().simpleMode()).toBe(true);
         await type('field_title', 'Renamed quiz');
         expect(quiz.channelName).toBe('custom-quiz');
@@ -200,7 +270,9 @@ describe('QuizExerciseUpdateComponent editor modes and title validation', () => 
 
     it('should keep exam quizzes on the full exam form', async () => {
         await open({ exam: true });
-        expect(modeButton()).toBeNull();
+        await titleBar.whenStable();
+        expect(inTitleBar('h4')).not.toBeNull();
+        expect(modeSwitch()).toBeNull();
         expect(controls().simpleMode()).toBe(false);
         expect(fixture.nativeElement.querySelector('#competencies')).toBeNull();
         expect(fixture.nativeElement.querySelector('#quizMode')).toBeNull();
