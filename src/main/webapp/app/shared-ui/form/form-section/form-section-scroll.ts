@@ -1,12 +1,8 @@
 /** The distance below the top of the scroll area, in pixels, within which a heading counts as reached. It covers the padding of a section. */
 const PASSED_HEADING_OFFSET_PX = 48;
 
-/**
- * Scrolls the page so that an element is at the top of its scroll area.
- * @param element the element to scroll to
- * @param offsetPx the room to leave above the element, for example for a bar that sticks to the top
- */
-export function scrollElementToTop(element: HTMLElement, offsetPx = 0): void {
+/** Scrolls the page so that an element is at the top of its scroll area. */
+function scrollElementToTop(element: HTMLElement): void {
     // The page scrolls inside a dedicated container (not via window scrolling): the scroll area of the page,
     // or the content card of the shell for a page that does not have one.
     const scrollContainer = element.closest<HTMLElement>('.page-scroll-layout__content') ?? document.getElementById('course-body-container');
@@ -17,7 +13,7 @@ export function scrollElementToTop(element: HTMLElement, offsetPx = 0): void {
     }
     // Convert viewport coordinates into coordinates of the scrollable content to compute an exact scrollTop.
     const topInContent = element.getBoundingClientRect().top - scrollContainer.getBoundingClientRect().top + scrollContainer.scrollTop;
-    scrollContainer.scrollTo({ top: Math.max(0, topInContent - offsetPx), behavior: 'smooth' });
+    scrollContainer.scrollTo({ top: Math.max(0, topInContent), behavior: 'smooth' });
 }
 
 /**

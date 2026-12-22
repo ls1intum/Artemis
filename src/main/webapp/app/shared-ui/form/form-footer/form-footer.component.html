@@ -1,27 +1,4 @@
 <div class="page-bottom-bar" data-testid="form-footer">
-    @if (isSimpleMode() !== undefined && switchEditMode() !== undefined) {
-        <div class="flex shrink-0 items-center gap-1">
-            <div
-                class="shrink-0"
-                [tumAetUiTooltip]="
-                    areAuxiliaryRepositoriesValid()
-                        ? undefined
-                        : ('artemisApp.programmingExercise.auxiliaryRepository.invalidConfigurationPreventsSwitchingEditMode' | artemisTranslate)
-                "
-            >
-                <jhi-switch-edit-mode-button
-                    [isSimpleMode]="isSimpleMode()!"
-                    (switchEditMode)="onSwitchEditMode()"
-                    [buttonSize]="ButtonSize.SMALL"
-                    [disabled]="!areAuxiliaryRepositoriesValid()"
-                />
-            </div>
-            <jhi-help-icon
-                class="page-bottom-bar-optional shrink-0"
-                [text]="isSimpleMode() ? 'artemisApp.programmingExercise.home.advancedModeTooltip' : 'artemisApp.programmingExercise.home.simpleModeTooltip'"
-            />
-        </div>
-    }
     @if (invalidReasons().length) {
         <jhi-form-footer-hint [invalidReasons]="invalidReasons()" [sections]="sections()" />
     } @else if (readyKey(); as readyKey) {

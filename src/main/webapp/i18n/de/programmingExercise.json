@@ -25,9 +25,7 @@
                 "editLabel": "Programmieraufgabe bearbeiten",
                 "importLabel": "Programmieraufgabe importieren",
                 "linkLabel": "Neue Programmieraufgabe verlinken",
-                "switchToSimpleMode": "Zum einfachen Modus wechseln",
                 "simpleModeTooltip": "Der einfache Modus reduziert die Ansicht auf Konfigurationsoptionen die für eine einfache Aufgabe benötigt werden. Änderungen aus dem erweiterten Modus werden beim Speichern übernommen.",
-                "switchToAdvancedMode": "Zum erweiterten Modus wechseln",
                 "advancedModeTooltip": "Der erweiterte Modus bietet erweiterte Konfigurationsmöglichkeiten."
             },
             "problemStatementGlobalRefinementRequest": {
@@ -91,20 +89,10 @@
                 }
             },
             "wizardMode": {
-                "steps": {
-                    "generalInfoStepTitle": "Informationen",
-                    "difficultyStepTitle": "Modus",
-                    "buildPlansTitle": "Build-Pläne",
-                    "languageStepTitle": "Sprache",
-                    "gradingStepTitle": "Benotung",
-                    "problemStepTitle": "Problem",
-                    "infrastructureStepTitle": "Infrastruktur"
-                },
                 "detailedSteps": {
                     "generalInfoStepTitle": "Allgemein",
                     "generalInfoStepMessage": "Eingabe von Informationen, die die Grundlage für die Programmieraufgabe bilden",
                     "difficultyStepTitle": "Modus",
-                    "buildPlansTitle": "Build-Pläne",
                     "languageStepTitle": "Sprache",
                     "problemStepTitle": "Aufgabe",
                     "problemStepMessage": "Erstelle eine detaillierte Aufgabenstellung für die Übung mit klaren Schritten und Erwartungen an die Studierenden",

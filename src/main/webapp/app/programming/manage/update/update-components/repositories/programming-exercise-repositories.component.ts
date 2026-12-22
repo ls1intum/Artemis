@@ -27,7 +27,6 @@ import { deepClone } from 'app/foundation/util/deep-clone.util';
 @Component({
     selector: 'jhi-programming-exercise-repositories',
     templateUrl: './programming-exercise-repositories.component.html',
-    styleUrls: ['../../../../shared/programming-exercise-form.css'],
     imports: [
         TranslateDirective,
         HelpIconComponent,

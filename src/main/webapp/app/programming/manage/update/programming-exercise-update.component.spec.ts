@@ -285,8 +285,6 @@ describe('ProgrammingExerciseUpdateComponent', () => {
             expect(inTitleBar('#jhi-programming-exercise-heading-create')).not.toBeNull();
             expect(inTitleBar('[data-testid="editor-mode-switch"]')).not.toBeNull();
             expect(inTitleBar('jhi-create-variant-with-ai-button')).toBeNull();
-            expect(fixture.nativeElement.querySelector('jhi-form-status-bar')).toBeNull();
-            expect(fixture.nativeElement.querySelector('jhi-switch-edit-mode-button')).toBeNull();
             expect(fixture.nativeElement.querySelectorAll('hr')).toHaveLength(0);
         });
 

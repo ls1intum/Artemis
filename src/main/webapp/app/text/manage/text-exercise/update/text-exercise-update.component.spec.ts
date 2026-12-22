@@ -368,7 +368,7 @@ describe('TextExercise Management Update Component', () => {
             exercise.difficulty = DifficultyLevel.HARD;
             exercise.startDate = dayjs();
             await renderForm('new', exercise);
-            expect(fixture.nativeElement.querySelector('jhi-exercise-advanced-settings-summary')).toBeNull();
+            expect(fixture.nativeElement.querySelector('[data-testid="difficulty-picker"]')).toBeNull();
             expect(fixture.nativeElement.querySelectorAll('[data-testid="form-section-link"]').length).toBeGreaterThan(0);
             expect(inTitleBar('[data-testid="editor-mode-switch"]')).not.toBeNull();
         });
@@ -376,7 +376,6 @@ describe('TextExercise Management Update Component', () => {
         it('puts the title and the mode switch into the title bar, and every section into a panel', async () => {
             await renderForm('new', createExercise(createCourse()));
             expect(inTitleBar('h4#jhi-text-exercise-heading-create')).not.toBeNull();
-            expect(fixture.nativeElement.querySelector('jhi-form-status-bar')).toBeNull();
             expect(fixture.nativeElement.querySelectorAll('hr, h2')).toHaveLength(0);
             expect(headingIds()).toEqual(['general', 'problem', 'schedule', 'grading']);
 

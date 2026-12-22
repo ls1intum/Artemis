@@ -11,9 +11,6 @@ import { getCurrentLocaleSignal } from 'app/foundation/util/global.utils';
 import { faBan } from '@fortawesome/free-solid-svg-icons/faBan';
 import { faSave } from '@fortawesome/free-solid-svg-icons/faSave';
 import { faSpinner } from '@fortawesome/free-solid-svg-icons/faSpinner';
-import { ButtonSize } from 'app/shared-ui/components/buttons/button/button.component';
-import { SwitchEditModeButtonComponent } from 'app/programming/manage/update/switch-edit-mode-button/switch-edit-mode-button.component';
-import { HelpIconComponent } from 'app/shared-ui/components/help-icon/help-icon.component';
 import { ExerciseUpdateNotificationComponent } from 'app/exercise/exercise-update-notification/exercise-update-notification.component';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
@@ -25,8 +22,6 @@ import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pip
     imports: [
         FormFooterHintComponent,
         TumAetUiTagComponent,
-        SwitchEditModeButtonComponent,
-        HelpIconComponent,
         ExerciseUpdateNotificationComponent,
         TranslateDirective,
         FaIconComponent,
@@ -39,7 +34,6 @@ export class FormFooterComponent {
     private readonly translateService = inject(TranslateService);
     private readonly currentLocale = getCurrentLocaleSignal(this.translateService);
 
-    protected readonly ButtonSize = ButtonSize;
     protected readonly faSave = faSave;
     protected readonly faBan = faBan;
     protected readonly faSpinner = faSpinner;
@@ -56,11 +50,8 @@ export class FormFooterComponent {
     /** The sections of the form. The hint names the first invalid one if the first reason does not name its field. */
     sections = input<FormSectionStatus[]>([]);
     notificationText = input<string | undefined>();
-    switchEditMode = input<(() => void) | undefined>();
     isImport = input<boolean>();
     isCreation = input<boolean>();
-    isSimpleMode = input<boolean>();
-    areAuxiliaryRepositoriesValid = input<boolean>(true);
 
     notificationTextChange = output<string>();
     save = output<void>();
@@ -87,10 +78,6 @@ export class FormFooterComponent {
         }
         return this.isCreation() ? 'artemisApp.exercise.form.footer.readyToCreate' : undefined;
     });
-
-    onSwitchEditMode() {
-        this.switchEditMode()?.();
-    }
 
     // The submit buttons are aria-disabled rather than disabled, so they stay focusable and can explain
     // themselves. That leaves them clickable, hence the guards.

@@ -128,6 +128,7 @@
                                 titleKey="artemisApp.competency.competencies"
                                 [summary]="'artemisApp.exercise.form.folds.linked' | artemisTranslate: { count: quizExercise().competencyLinks?.length ?? 0 }"
                                 [hidden]="editorMode.simple() || courseCompetenciesCount() === 0"
+                                data-testid="competencies-fold"
                             >
                                 <jhi-competency-selection
                                     id="competencies"

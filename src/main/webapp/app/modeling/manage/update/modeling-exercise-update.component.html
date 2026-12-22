@@ -73,6 +73,7 @@
                         titleKey="artemisApp.competency.competencies"
                         [summary]="'artemisApp.exercise.form.folds.linked' | artemisTranslate: { count: modelingExercise.competencyLinks?.length ?? 0 }"
                         [hidden]="!editorMode.showCompetencies()"
+                        data-testid="competencies-fold"
                     >
                         <jhi-competency-selection
                             id="competencies"
@@ -194,6 +195,7 @@
                         [summary]="editorMode.assessmentInstructionsSummary() | artemisTranslate: { count: modelingExercise.gradingCriteria?.length }"
                         [invalid]="editorMode.gradingInstructionsInvalid()"
                         [hidden]="editorMode.simple()"
+                        data-testid="assessment-instructions-fold"
                     >
                         <jhi-grading-instructions-details
                             id="gradingInstructions"
@@ -208,6 +210,7 @@
                         titleKey="artemisApp.exercise.presentationScoreEnabled.title"
                         [summary]="(modelingExercise.presentationScoreEnabled ? 'artemisApp.exercise.form.folds.on' : 'artemisApp.exercise.form.folds.off') | artemisTranslate"
                         [hidden]="editorMode.simple() || !presentation.showPresentationScoreCheckbox()"
+                        data-testid="presentation-fold"
                     >
                         <jhi-presentation-score-checkbox #presentation [exercise]="modelingExercise" />
                     </jhi-form-fold>

@@ -87,6 +87,7 @@ import { FormFooterHintComponent } from 'app/shared-ui/form/form-footer/form-foo
 import { FormFoldComponent } from 'app/shared-ui/form/form-section/form-fold.component';
 import { FormSectionComponent } from 'app/shared-ui/form/form-section/form-section.component';
 import { FormSectionNavigationComponent } from 'app/shared-ui/form/form-section-navigation/form-section-navigation.component';
+import { ExerciseFormType } from 'app/exercise/course-exercise-editor/exercise-form-type';
 import { FormSectionStatus, formSectionKey } from 'app/shared-ui/form/form-section/form-section-status';
 import { DifficultyPickerComponent } from 'app/exercise/difficulty-picker/difficulty-picker.component';
 import { IncludedInOverallScorePickerComponent } from 'app/exercise/included-in-overall-score-picker/included-in-overall-score-picker.component';
@@ -177,7 +178,7 @@ export class QuizExerciseUpdateComponent extends QuizExerciseValidationDirective
     readonly editorMode = new CourseExerciseEditorMode(this.isExamMode);
 
     /** What the form does. The title bar reads it before the quiz is there, because the shell renders before the page. */
-    protected readonly formType = computed<'create' | 'edit' | 'import' | undefined>(() => {
+    protected readonly formType = computed<ExerciseFormType | undefined>(() => {
         const quiz = this.quizExercise();
         if (!quiz) {
             return undefined;

@@ -175,8 +175,7 @@ describe('QuizExerciseUpdateComponent editor modes and title validation', () => 
         await open({ configured: true });
         await titleBar.whenStable();
         expect(comp.editorMode.simple()).toBe(true);
-        expect(fixture.nativeElement.querySelector('jhi-exercise-advanced-settings-summary')).toBeNull();
-        expect(fixture.nativeElement.querySelector('[data-testid="switch-edit-mode-button"]')).toBeNull();
+        expect(fixture.nativeElement.querySelector('[data-testid="difficulty-picker"]')!.closest('[hidden]')).not.toBeNull();
         expect(modeSwitch()).not.toBeNull();
     });
 
