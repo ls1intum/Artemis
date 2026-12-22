@@ -654,7 +654,11 @@ public class ProgrammingExerciseValidationService {
         }
     }
 
-    /** Called only on an explicit opt-in when creating or importing an exercise. */
+    /**
+     * Marks the exercise as a running study exercise. Called only on an explicit opt-in when creating or importing an exercise.
+     *
+     * @param exercise the new programming exercise
+     */
     public void enableSolutionStudy(ProgrammingExercise exercise) {
         if (!exercise.isCourseExercise() || exercise.isTeamMode() || !moduleFeatureService.isIrisEnabled()) {
             throw new BadRequestAlertException("The Iris solution study requires an individual programming exercise in a course.", "programmingExercise",

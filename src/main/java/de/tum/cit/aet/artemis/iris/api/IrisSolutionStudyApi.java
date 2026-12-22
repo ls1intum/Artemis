@@ -34,6 +34,8 @@ public class IrisSolutionStudyApi extends AbstractIrisApi {
      *
      * @param exerciseId the study exercise
      * @param userId     the student
+     * @param login      the student's login
+     * @param startedAt  when the tutor started the exercise
      */
     public void assignGroup(long exerciseId, long userId, String login, Instant startedAt) {
         irisSolutionStudyService.assignGroup(exerciseId, userId, login, startedAt);

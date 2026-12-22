@@ -311,7 +311,12 @@ public class IrisChatPipelineExecutionService {
                 textExercise, lectureDto, lectureUnitId, progSubmission, textSubmission, safeContext.isEmpty() ? null : safeContext, solutionTurn);
     }
 
-    /** Pyris confirmed a typed acceptance. Only the run that reserved this exercise's open solution offer may fetch the reference. */
+    /**
+     * Pyris confirmed a typed acceptance. Only the run that reserved this exercise's open solution offer may fetch the reference.
+     *
+     * @param job the chat run that classified the reply
+     * @return the files of the solution repository by path
+     */
     public Map<String, String> referenceForTypedAcceptance(ChatJob job) {
         if (job.userMessageId() == null || !(irisSessionRepository.findByIdWithMessagesAndContents(job.sessionId()) instanceof IrisChatSession chat)
                 || !Objects.equals(job.entityId(), chat.getEntityId()) || chat.getMode() != IrisChatMode.PROGRAMMING_EXERCISE_CHAT

@@ -23,6 +23,13 @@ public record IrisSolutionOffer(IrisMessage message, IrisJsonMessageContent cont
         return currentTurn(messages).map(IrisSolutionOffer::locate).flatMap(Optional::stream).findFirst();
     }
 
+    /**
+     * Finds the offer that a run reserved for its answer.
+     *
+     * @param messages the messages of the session
+     * @param anchorId the message the run answers
+     * @return the offer whose response awaits the run's answer, if any
+     */
     public static Optional<IrisSolutionOffer> awaitingAnswer(List<IrisMessage> messages, long anchorId) {
         return messages.reversed().stream().map(IrisSolutionOffer::locate).flatMap(Optional::stream).filter(entry -> {
             var response = entry.offer.response();

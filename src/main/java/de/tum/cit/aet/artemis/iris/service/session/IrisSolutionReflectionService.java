@@ -63,6 +63,11 @@ public class IrisSolutionReflectionService {
         this.irisSolutionStudyService = irisSolutionStudyService;
     }
 
+    /**
+     * After a successful build of a student in the offer group, asks Iris whether the push applied the delivered solution.
+     *
+     * @param resultEvent the new result of a submission
+     */
     @EventListener
     public void handleNewResultEvent(NewResultEvent resultEvent) {
         try {

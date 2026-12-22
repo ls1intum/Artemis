@@ -80,7 +80,14 @@ public class IrisSolutionStudyService {
         return participantRepository.findStudentsAwaitingStart(courseId, exerciseId);
     }
 
-    /** Reuse the group on retry. The hash of login and start time does not guarantee equally sized groups. */
+    /**
+     * Assigns the student to a group. Reuse the group on retry. The hash of login and start time does not guarantee equally sized groups.
+     *
+     * @param exerciseId the study exercise
+     * @param userId     the student
+     * @param login      the student's login
+     * @param assignedAt when the tutor started the exercise
+     */
     public void assignGroup(long exerciseId, long userId, String login, Instant assignedAt) {
         if (participantRepository.existsByExerciseIdAndUserId(exerciseId, userId)) {
             return;
@@ -97,7 +104,12 @@ public class IrisSolutionStudyService {
         }
     }
 
-    /** Before the tutor starts the exercise, Iris tutors as usual. */
+    /**
+     * Before the tutor starts the exercise, Iris tutors as usual.
+     *
+     * @param session the chat session
+     * @return the student's group for a running study exercise of a programming exercise chat, otherwise {@code null}
+     */
     public @Nullable IrisSolutionGroup groupOf(IrisChatSession session) {
         boolean exerciseChat = session.getMode() == IrisChatMode.PROGRAMMING_EXERCISE_CHAT;
         return exerciseChat ? groupOf(session.getEntityId(), session.getUserId()) : null;
@@ -107,7 +119,14 @@ public class IrisSolutionStudyService {
         return participantRepository.findGroup(exerciseId, userId).orElse(null);
     }
 
-    /** Exports the groups and the chats about the exercise from each student's start through the cutoff; it changes nothing and can be repeated. */
+    /**
+     * Exports the groups and the chats about the exercise from each student's start through the cutoff; it changes nothing and can be repeated.
+     *
+     * @param courseId   the course of the exercise
+     * @param exerciseId the study exercise
+     * @param until      the last moment whose messages are included
+     * @return the ZIP file with {@code groups.csv} and {@code chats.json}
+     */
     public byte[] export(long courseId, long exerciseId, Instant until) {
         var groups = new StringBuilder("login,name,group,assigned_at\n");
         var chats = new ArrayList<IrisSolutionStudyChatExportDTO>();
@@ -126,7 +145,12 @@ public class IrisSolutionStudyService {
         return zip(groups.toString(), jsonMapper.writerWithDefaultPrettyPrinter().writeValueAsString(chats));
     }
 
-    /** Ends the study: Iris tutors as usual and every student can start the exercise; the groups stay for the export until they are deleted. */
+    /**
+     * Ends the study: Iris tutors as usual and every student can start the exercise; the groups stay for the export until they are deleted.
+     *
+     * @param courseId   the course of the exercise
+     * @param exerciseId the study exercise
+     */
     public void end(long courseId, long exerciseId) {
         if (participantRepository.markEnded(exerciseId) == 0) {
             // A concurrent or repeated end found the study ended already.
@@ -151,7 +175,13 @@ public class IrisSolutionStudyService {
         participantRepository.deleteAssignments(exerciseId);
     }
 
-    /** A delayed close must never close a newer offer. The repository checks the message ID under the session lock. */
+    /**
+     * Closes an open offer. A delayed close must never close a newer offer. The repository checks the message ID under the session lock.
+     *
+     * @param session   the chat session of the offer
+     * @param messageId the offer message
+     * @param via       why the offer closes
+     */
     public void closeOffer(IrisChatSession session, long messageId, IrisSolutionResponseVia via) {
         var response = new IrisSolutionOfferResponseDTO(via, IrisSolutionOutcome.CLOSED, ZonedDateTime.now(), null, null);
         var closed = sessions.claimSolutionOffer(session.getId(), messageId, response);

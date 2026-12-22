@@ -104,7 +104,14 @@ public interface IrisSessionWriteRepository {
     @Nullable
     IrisMessage updateSolutionOfferResponse(long sessionId, long messageId, IrisSolutionOfferResponseDTO expected, @Nullable IrisSolutionOfferResponseDTO response);
 
-    /** Reopen a click or allow the same text message to retry, only if no later result replaced the reservation. */
+    /**
+     * Reopen a click or allow the same text message to retry, only if no later result replaced the reservation.
+     *
+     * @param sessionId the session of the offer
+     * @param messageId the offer message
+     * @param expected  the reservation the failed run made
+     * @return the updated offer message, or {@code null} if a later result replaced the reservation
+     */
     default @Nullable IrisMessage releaseSolutionOffer(long sessionId, long messageId, IrisSolutionOfferResponseDTO expected) {
         return updateSolutionOfferResponse(sessionId, messageId, expected, expected.afterFailedRun());
     }

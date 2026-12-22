@@ -93,7 +93,13 @@ public class PyrisInternalStatusUpdateResource {
         return ResponseEntity.ok().build();
     }
 
-    /** Pyris calls this only after classifying a typed reply as SHOW_SOLUTION. The authenticated run identifies the exercise and reply. */
+    /**
+     * Pyris calls this only after classifying a typed reply as SHOW_SOLUTION. The authenticated run identifies the exercise and reply.
+     *
+     * @param runId   the chat run that classified the reply
+     * @param request the request carrying the run's token
+     * @return the files of the solution repository by path
+     */
     @PostMapping("pipelines/chat/runs/{runId}/show-solution")
     @Internal
     public ResponseEntity<Map<String, String>> showSolution(@PathVariable String runId, HttpServletRequest request) {

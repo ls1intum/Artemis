@@ -16,6 +16,12 @@ import de.tum.cit.aet.artemis.iris.domain.message.IrisMessageContent;
 @JsonInclude(JsonInclude.Include.NON_EMPTY)
 public record IrisMessageContentTypeDTO(@Nullable String type) {
 
+    /**
+     * Reads the discriminator of a structured message content.
+     *
+     * @param content the message content
+     * @return the type of a JSON content, or {@code null} for any other content
+     */
     public static @Nullable String typeOf(IrisMessageContent content) {
         if (!(content instanceof IrisJsonMessageContent json)) {
             return null;
