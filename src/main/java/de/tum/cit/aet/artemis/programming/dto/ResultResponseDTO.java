@@ -42,6 +42,12 @@ public record ResultResponseDTO(Long id, ZonedDateTime completionDate, Boolean s
             Double credits, Boolean positive, FeedbackType type, Visibility visibility, TestCaseDTO testCase, FeedbackSeverity severity,
             GradingInstructionFeedbackDTO gradingInstruction) implements Serializable {
 
+        /**
+         * Maps feedback for the result view, including the student comment of a linked grading instruction.
+         *
+         * @param feedback the feedback to display
+         * @return the feedback without the private grading instructions
+         */
         public static FeedbackDTO of(Feedback feedback) {
             var instruction = feedback.getGradingInstruction();
             var gradingInstruction = instruction == null ? null : new GradingInstructionFeedbackDTO(instruction.getId(), instruction.getFeedback(), instruction.getUsageCount());
