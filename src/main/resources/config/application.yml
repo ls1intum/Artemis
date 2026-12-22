@@ -200,6 +200,10 @@ artemis:
             page-size: 200
             max-window-days: 31
 
+    # Metis asks students comprehension questions about their own solution after the due date of a programming exercise
+    metis:
+        enabled: false
+
     # The sandbox lets instructors switch the Ares security policy of a Java exercise on and off in the advanced mode of the exercise settings
     sandbox:
         enabled: true
