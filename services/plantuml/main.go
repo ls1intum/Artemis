@@ -61,7 +61,7 @@ var (
 	// The renderer ends a line at \r as well.
 	continuedLine = regexp.MustCompile(`\\(?:\r\n|\r|\n)\s*`)
 	// A sprite definition embeds an image. An SVG sprite can even encode the data URL as XML entities.
-	spriteDefinition = regexp.MustCompile(`(?im)(?:^|\r|'/)[\s\v\p{Z}\x{FEFF}]*sprite[\s\p{Z}]+\$?[-.\w\p{L}/]+[\s\p{Z}]*(?:[<{\[]|data:)`)
+	spriteDefinition = regexp.MustCompile(`(?im)(?:^|\r|'/)[\s\v\p{Z}\x{FEFF}]*sprite[\s\v\p{Z}]+\$?[-.\w\p{L}\p{N}/]+[\s\v\p{Z}]*(?:[<{\[]|data:)`)
 )
 
 func unsupportedDirective(source string) bool {

@@ -411,7 +411,7 @@ func TestPublicDiagramPolicy(t *testing.T) {
 		}
 		for _, sprite := range []string{
 			"sprite $s [4x4/16] {\nFFFF\nFFFF\nFFFF\nFFFF\n}", "sprite s <svg viewBox=\"0 0 9 9\"><image href=\"&#100;ata:image/png;base64,AA\"/></svg>",
-			"  SPRITE s {\n<svg></svg>\n}", "spr\\\rite s <svg></svg>", "/' c '/ sprite s <svg></svg>",
+			"  SPRITE s {\n<svg></svg>\n}", "spr\\\rite s <svg></svg>", "/' c '/ sprite s <svg></svg>", "sprite $\u00B2 <svg></svg>",
 		} {
 			if code := public(path, "@startuml\n!pragma svgparser sax\n"+sprite+"\nclass Person\n@enduml"); code != http.StatusBadRequest {
 				t.Errorf("%s with %q returned %d, want 400", path, sprite, code)
