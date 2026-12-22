@@ -13,6 +13,7 @@ import { triggerDeleteDialogDelete } from 'app/shared-ui/delete-dialog/delete-di
 import { FontAwesomeTestingModule } from '@fortawesome/angular-fontawesome/testing';
 import { provideRouter } from '@angular/router';
 import { ECDSA_P521, ED25519 } from 'test/helpers/sample/ssh-public-keys';
+import { CreateSshKeyDialogComponent } from './dialog/create-ssh-key-dialog.component';
 
 describe('SshUserSettingsComponent', () => {
     let fixture: ComponentFixture<SshUserSettingsComponent>;
@@ -107,6 +108,24 @@ describe('SshUserSettingsComponent', () => {
         await fixture.whenStable();
         comp.deleteSshKey(mockedUserSshKeys[0]);
         expect(sshServiceMock.deleteUserSshPublicKey).toHaveBeenCalled();
+    });
+
+    it.each([
+        { userAgent: 'Linux', copyCommand: expect.stringContaining('xclip') },
+        { userAgent: 'Unknown', copyCommand: undefined },
+    ])('names the public key field using only the translated label on $userAgent', async ({ userAgent, copyCommand }) => {
+        vi.spyOn(window.navigator, 'userAgent', 'get').mockReturnValue(userAgent);
+        const dialog = TestBed.createComponent(CreateSshKeyDialogComponent);
+        dialog.componentInstance.visible.set(true);
+        dialog.detectChanges();
+        await dialog.whenStable();
+
+        const field = document.querySelector<HTMLElement>('[data-testid="ssh-public-key-form-field"]')!;
+        expect(field.querySelector('code')?.textContent).toEqual(copyCommand);
+        const keyField = field.querySelector<HTMLTextAreaElement>('[data-testid="sshKeyField"]')!;
+        const keyLabel = document.getElementById(keyField.getAttribute('aria-labelledby')!);
+        expect(keyLabel?.textContent).toBe(translateService.instant('artemisApp.userSettings.sshSettingsPage.dialog.publicKey'));
+        expect(keyLabel?.closest('label')?.control).toBe(keyField);
     });
 
     describe('SSH key actions', () => {

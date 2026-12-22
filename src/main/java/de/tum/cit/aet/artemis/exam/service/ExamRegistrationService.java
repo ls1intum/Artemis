@@ -332,8 +332,8 @@ public class ExamRegistrationService {
 
     private void removeStudentExam(StudentExam studentExam, boolean deleteParticipationsAndSubmission) {
 
-        // Optionally delete participations and submissions
-        if (deleteParticipationsAndSubmission) {
+        // An unassigned attempt has no student whose participations we could look up.
+        if (deleteParticipationsAndSubmission && studentExam.getUser() != null) {
             List<StudentParticipation> participations = studentParticipationRepository.findByStudentExamWithEagerSubmissions(studentExam);
             for (var participation : participations) {
                 participationDeletionService.delete(participation.getId(), true);
@@ -359,8 +359,7 @@ public class ExamRegistrationService {
 
         registeredExamUsers.forEach(examUserService::deleteAvailableExamUserImages);
 
-        // remove all students exams
-        Set<StudentExam> studentExams = studentExamRepository.findAllWithoutTestRunsWithExercisesByExamId(exam.getId());
+        Set<StudentExam> studentExams = studentExamRepository.findAllForUnregistrationByExamId(exam.getId());
         studentExams.forEach(studentExam -> removeStudentExam(studentExam, deleteParticipationsAndSubmission));
         studentExamService.invalidateExerciseStartStatus(exam.getId());
 

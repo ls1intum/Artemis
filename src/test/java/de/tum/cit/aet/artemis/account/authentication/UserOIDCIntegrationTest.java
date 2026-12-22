@@ -20,6 +20,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.regex.Pattern;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -468,6 +469,7 @@ class UserOIDCIntegrationTest extends AbstractSpringIntegrationLocalVCSamlTest {
         // 1. Verify redirect URL
         assertThat(response.getStatus()).isEqualTo(HttpStatus.OK.value());
         assertThat(response.getContentAsString()).contains("vscode://aet-tum.iris-thaumantias/auth-callback?code=" + expectedCode);
+        assertCallbackPageScriptIsAllowedByItsOwnPolicy(response);
 
         // 2. Verify exact JWT token and challenge passed to exchange-code service
         ArgumentCaptor<String> jwtCaptor = ArgumentCaptor.forClass(String.class);
@@ -572,6 +574,30 @@ class UserOIDCIntegrationTest extends AbstractSpringIntegrationLocalVCSamlTest {
 
         assertThatExceptionOfType(OAuth2AuthenticationException.class).isThrownBy(() -> racingOidcService.loadUser(mockUserRequest))
                 .matches(ex -> "internal_account".equals(ex.getError().getErrorCode()));
+    }
+
+    @Test
+    void testOidcFailureHandler_withVsCodeTarget_rendersCallbackPageWithItsOwnScriptPolicy() throws Exception {
+        MockHttpServletRequest request = new MockHttpServletRequest();
+        MockHttpServletResponse response = new MockHttpServletResponse();
+        withAuthorizationRequest(request, Map.of(OIDCConstants.OIDC_REDIRECT_TARGET_ATTRIBUTE, "vscode"));
+
+        failureHandler.onAuthenticationFailure(request, response, new OAuth2AuthenticationException(new OAuth2Error("user_deactivated"), "Deactivated"));
+
+        assertThat(response.getStatus()).isEqualTo(HttpStatus.OK.value());
+        assertThat(response.getContentAsString()).contains("vscode://aet-tum.iris-thaumantias/auth-callback?error=deactivated");
+        assertCallbackPageScriptIsAllowedByItsOwnPolicy(response);
+    }
+
+    /**
+     * The callback page must allow its own script with a fresh nonce for every response.
+     */
+    private static void assertCallbackPageScriptIsAllowedByItsOwnPolicy(MockHttpServletResponse response) throws Exception {
+        String policy = response.getHeader("Content-Security-Policy");
+        assertThat(policy).isNotNull().doesNotContain("unsafe-inline").contains("object-src 'none'");
+        var nonceMatcher = Pattern.compile("script-src 'nonce-([A-Za-z0-9+/=]{22,})'").matcher(policy);
+        assertThat(nonceMatcher.find()).as("the policy names a nonce for scripts: %s", policy).isTrue();
+        assertThat(response.getContentAsString()).contains("<script nonce=\"" + nonceMatcher.group(1) + "\">");
     }
 
     @Test

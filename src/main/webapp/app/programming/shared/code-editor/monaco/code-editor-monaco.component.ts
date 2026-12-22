@@ -88,6 +88,7 @@ export class CodeEditorMonacoComponent implements OnDestroy {
     readonly readOnlyManualFeedback = input<boolean>(false);
     readonly highlightDifferences = input<boolean>(false);
     readonly isTutorAssessment = input<boolean>(false);
+    readonly containWheelEvents = input(false);
     /** The full hash of the commit to show. If set, files are read from exactly this commit instead of the working copy on the server. */
     readonly commitId = input<string | undefined>(undefined);
     readonly disableActions = input<boolean>(false);
@@ -1104,6 +1105,13 @@ export class CodeEditorMonacoComponent implements OnDestroy {
             buildAnnotations.filter((buildAnnotation) => buildAnnotation.fileName === this.selectedFile()),
             this.commitState() === CommitState.UNCOMMITTED_CHANGES,
         );
+    }
+
+    /** Monaco lets unconsumed wheel events (including fractional trackpad steps) bubble out of the file viewer. */
+    protected onEditorWheel(event: WheelEvent): void {
+        if (this.containWheelEvents() && !event.ctrlKey && !event.metaKey) {
+            event.preventDefault();
+        }
     }
 
     getLineHighlights(): MonacoEditorLineHighlight[] {

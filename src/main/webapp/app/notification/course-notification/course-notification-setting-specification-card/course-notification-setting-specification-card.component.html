@@ -17,8 +17,8 @@
                     data-testid="course-notification-channel-switch"
                     [ariaLabel]="'artemisApp.courseNotification.channel.' + option.toLowerCase() | artemisTranslate"
                     [disabled]="isDisabled(option, mockNotification().notificationType!)"
-                    [(ngModel)]="channels[option]"
-                    (ngModelChange)="optionChanged()"
+                    [ngModel]="settingSpecification().channelSetting[option]"
+                    (ngModelChange)="optionChanged(option, $event)"
                 />
             </div>
         }

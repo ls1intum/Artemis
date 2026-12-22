@@ -39,7 +39,13 @@ jobs:
           --health-retries 12
 
     env:
-      MAX_STARTUP_DEPENDENCY_CHAIN_LENGTH: 10
+      # 11 rather than 10 since git no longer accepts passwords: the password authentication notice service injected the mail sending service
+      # into the servlet service, so the mail beans were created early and shallow. Now the push processing service is the first bean to
+      # reach them, through its test case change notification: JGitServletConfiguration -> artemisGitServletService -> localVCPushProcessingService
+      # -> programmingExerciseTestCaseChangedService -> programmingTestCaseChangedUserNotificationService -> groupNotificationService
+      # -> courseNotificationService -> courseNotificationEmailService -> mailSendingService -> mailRetryQueueService -> mailDeliveryProperties.
+      # The beans and their dependencies did not change, they are created at a deeper point of the same startup.
+      MAX_STARTUP_DEPENDENCY_CHAIN_LENGTH: 11
       MAX_DEFERRED_CHAIN_LENGTH: 16
       MIN_INSTANTIATED_BEANS: 20
       # 159 rather than 158 since the per-node title cache: the notification cache service reaches
