@@ -20,7 +20,7 @@ set -e
 #                         supporting_scripts/ci/E2E-tests/determine-relevant-tests.sh
 #   --skip-server       Reuse already-running server
 #   --skip-client       Reuse already-running client
-#   --skip-db           Reuse running PostgreSQL and PlantUML renderer
+#   --skip-db           Reuse running PostgreSQL, PlantUML and exam PDF renderers
 #   --headed            Run Playwright in headed mode
 #   --ui                Open Playwright UI mode
 #   --video             Enable video recording (off by default to save CPU)
@@ -315,7 +315,7 @@ if [ "$SKIP_DB" = false ]; then
     echo -e "${GREEN}Postgres ready (${ELAPSED}s)${NC}"
 else
     echo ""
-    echo -e "${YELLOW}Step 1: Reusing PostgreSQL and PlantUML renderer (--skip-db)${NC}"
+    echo -e "${YELLOW}Step 1: Reusing PostgreSQL, PlantUML and exam PDF renderers (--skip-db)${NC}"
 fi
 
 # =============================================================================
@@ -441,6 +441,8 @@ if [ "$SKIP_SERVER" = false ]; then
     export ARTEMIS_VERSIONCONTROL_PASSWORD="artemis_admin"
     export ARTEMIS_CONTINUOUSINTEGRATION_EMPTYCOMMITNECESSARY="true"
     export ARTEMIS_CONTINUOUSINTEGRATION_ARTEMISAUTHENTICATIONTOKENVALUE="demo"
+    export ARTEMIS_EXAMPDF_ENABLED="true"
+    export ARTEMIS_EXAMPDF_URL="http://localhost:8078"
     # Use minimal C Docker image for faster E2E builds (~2s vs ~5s)
     export ARTEMIS_CONTINUOUSINTEGRATION_BUILD_IMAGES_C_DEFAULT="ls1tum/artemis-c-minimal-docker:1.0.0"
 

@@ -471,6 +471,34 @@ class IrisProactiveEpisodeRegistryTest extends AbstractIrisIntegrationTest {
     }
 
     @Test
+    void concurrentClosesOfALegacyEpisodeWithoutMessagesPersistOneOutcome() throws Exception {
+        var user = userUtilService.getUserByLogin(TEST_PREFIX + "student1");
+        long userId = user.getId();
+        long exerciseId = exercise.getId();
+        long courseId = exercise.getCourseViaExerciseGroupOrCourseMember().getId();
+        irisChatSessionService.getCurrentSessionOrCreateIfNotExists(IrisChatMode.PROGRAMMING_EXERCISE_CHAT, exerciseId, user);
+        var update = new PyrisStruggleInterventionStatusUpdateDTO(null, null, null, null, PyrisRunState.FINISHED, null, List.of(), null, null, null, true, "All good now.",
+                "Resolved");
+        var ready = new CountDownLatch(2);
+        try (var pool = Executors.newFixedThreadPool(2)) {
+            var closes = List.of("first", "second").stream().map(runId -> pool.submit(() -> {
+                var job = new StruggleInterventionJob(runId, courseId, exerciseId, userId, "confirm_close", "ep-empty", "progress", null, null);
+                ready.countDown();
+                assertThat(ready.await(10, TimeUnit.SECONDS)).isTrue();
+                struggleInterventionService.handleConfirmClose(job, update);
+                return null;
+            })).toList();
+            for (var close : closes) {
+                close.get(30, TimeUnit.SECONDS);
+            }
+        }
+
+        assertThat(irisMessageRepository.findEpisodeRowIdsForUserOrderByIdAsc("ep-empty", userId, exerciseId)).hasSize(1);
+        assertThat(irisProactiveEpisodeRepository.find(userId, exerciseId, "ep-empty").orElseThrow().getOutcome()).isEqualTo(IrisProactiveOutcome.RECOVERED);
+        assertThat(irisMessageRepository.findEpisodeOutcomes("ep-empty", userId, exerciseId)).containsExactly(IrisProactiveOutcome.RECOVERED);
+    }
+
+    @Test
     void aCloseLosingTheRaceOnAnUnregisteredEpisodeCommitsNothing() throws Exception {
         var user = userUtilService.getUserByLogin(TEST_PREFIX + "student1");
         long userId = user.getId();
