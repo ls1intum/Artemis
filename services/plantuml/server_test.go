@@ -362,3 +362,36 @@ func TestHTTPContracts(t *testing.T) {
 		}
 	}
 }
+
+// Keep these cases aligned with PlantUmlIntegrationTest. The public nginx route bypasses the Java service.
+func TestPublicDirectivePolicy(t *testing.T) {
+	h := testService(t)
+	public := func(path, source string) int {
+		t.Helper()
+		body, err := json.Marshal(renderRequest{Source: source})
+		if err != nil {
+			t.Fatal(err)
+		}
+		r := httptest.NewRequest(http.MethodPost, path, bytes.NewReader(body))
+		r.Header.Set("Content-Type", "application/json")
+		r.Header.Set("X-Artemis-Public-Render", "1")
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, r)
+		return w.Code
+	}
+	for _, path := range []string{"/render/svg", "/render/png"} {
+		for _, directive := range []string{
+			"!$count = 3", "  !while $count > 0", "!procedure $draw()", "!function $name()", "!foreach $item in $items",
+			"!include other.puml", "!define NAME value", "!IF %true()", "/'c'/!$count = 3", "/' a\n comment '/ !$count = 3",
+			"\u00A0!$count = 3", "Alice -> Bob : /'\n!$count = 3\n'/", "/'/ !$count = 3", "Alice -> Bob : /' x\n/' y '/ !$count = 3",
+			"'/\n/'/ !$count = 3", "\ufeff!define NAME value", "class A\r!themeExtra", "!pragma2", "!theme/'c'/Extra",
+		} {
+			if code := public(path, "@startuml\n"+directive+"\nclass Person\n@enduml"); code != http.StatusBadRequest {
+				t.Errorf("%s with %q returned %d, want 400", path, directive, code)
+			}
+		}
+		if code := public(path, "@startuml\n!theme plain\n!pragma layout smetana\n/' a comment '/\nclass Person\nnote right of Person : Hello!\n@enduml"); code != http.StatusOK {
+			t.Errorf("%s with theme and pragma returned %d", path, code)
+		}
+	}
+}

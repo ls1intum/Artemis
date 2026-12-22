@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"regexp"
 	"strings"
 	"syscall"
 	"time"
@@ -43,6 +44,23 @@ type response struct {
 
 func message(status int, text string) response {
 	return response{status, "text/plain; charset=utf-8", []byte(text)}
+}
+
+// Mirror PlantUmlService for anonymous requests that never go through the Artemis API.
+// A directive can start a line or follow a block comment, even when the comment spans lines.
+var (
+	directiveStart   = regexp.MustCompile(`(?m)(?:^|\r|'/)[\s\v\p{Z}\x{FEFF}]*!`)
+	allowedDirective = regexp.MustCompile(`(?i)^(?:theme|pragma)\b`)
+	blockComment     = regexp.MustCompile(`(?s)/'.*?'/`)
+)
+
+func unsupportedDirective(source string) bool {
+	for _, match := range directiveStart.FindAllStringIndex(source, -1) {
+		if !allowedDirective.MatchString(source[match[1]:]) {
+			return true
+		}
+	}
+	return false
 }
 
 func handler(pool *workerPool) http.Handler {
@@ -102,6 +120,11 @@ func handler(pool *workerPool) http.Handler {
 		defer cancel()
 		run := pool.run
 		if r.Header.Get("X-Artemis-Public-Render") == "1" {
+			// Check both interpretations since the renderer recognizes comments based on their position.
+			if unsupportedDirective(input.Source) || unsupportedDirective(blockComment.ReplaceAllString(input.Source, "")) {
+				http.Error(w, "Only the directives !theme and !pragma are supported in a diagram", http.StatusBadRequest)
+				return
+			}
 			run = runPublic
 		}
 		res, err := run(ctx, job{input.Source, input.Dark, r.URL.Path})
