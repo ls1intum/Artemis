@@ -63,11 +63,10 @@
                 [programmingExerciseCreationConfig]="getProgrammingExerciseCreationConfig()"
                 [isExamMode]="isExamMode()"
                 [isImport]="importing()"
-                [importOptions]="importOptions"
                 [isSimpleMode]="isSimpleMode()"
                 [isEditFieldDisplayedRecord]="isEditFieldDisplayedRecord()"
                 [courseId]="courseId()"
-                [(isAuxiliaryRepositoryInputValid)]="isAuxiliaryRepositoryInputValid"
+                [(isShortNameFieldValid)]="shortNameValid"
             />
             @if (isParticipationSectionDisplayed()) {
                 <jhi-form-section titleKey="artemisApp.exercise.form.sections.participation">
@@ -87,23 +86,21 @@
                 [programmingExerciseCreationConfig]="getProgrammingExerciseCreationConfig()"
                 [isEditFieldDisplayedRecord]="isEditFieldDisplayedRecord()"
             />
-            <!-- The section stays in the page while it is hidden, because a change of the sandbox that is still running settles in its card -->
-            <jhi-form-section titleKey="artemisApp.exercise.form.sections.build" [hidden]="!isBuildSectionDisplayed()">
-                <!-- The simple mode only hides the sandbox card; the card reloads when it is shown again -->
-                @if (sandboxCardAvailable()) {
-                    <div class="contents" [hidden]="isSimpleMode()" data-testid="sandbox-card-container">
-                        <jhi-sandbox-configuration-card class="contents" [programmingExercise]="programmingExercise" [visible]="!isSimpleMode()" />
-                    </div>
-                }
-                <!-- Shown in the advanced mode, collapsed until a window is wanted. The simple mode shows it only for a window that a date change there invalidated, which blocks saving -->
-                @if (isBuildTimeWindowDisplayed()) {
-                    <jhi-programming-exercise-build-time-window
-                        [programmingExercise]="programmingExercise"
-                        [buildTimeWindow]="programmingExercise.buildConfig?.advancedSettings?.buildTimeWindow"
-                        [error]="getBuildTimeWindowError()"
-                    />
-                }
-            </jhi-form-section>
+            <jhi-programming-exercise-build
+                [programmingExercise]="programmingExercise"
+                [programmingExerciseCreationConfig]="getProgrammingExerciseCreationConfig()"
+                [importOptions]="importOptions"
+                [isImport]="importing()"
+                [isSimpleMode]="isSimpleMode()"
+                [isEditFieldDisplayedRecord]="isEditFieldDisplayedRecord()"
+                [shortNameValid]="shortNameValid()"
+                [displayedSettings]="getDisplayedBuildSettings()"
+                [repositoriesInvalid]="areRepositoriesInvalid()"
+                [buildTimeWindowError]="getBuildTimeWindowError()"
+                [showBuildTimeWindow]="isBuildTimeWindowDisplayed()"
+                [showSandbox]="sandboxCardAvailable()"
+                [(isAuxiliaryRepositoryInputValid)]="isAuxiliaryRepositoryInputValid"
+            />
             <jhi-programming-exercise-problem
                 [problemStatementLoaded]="problemStatementLoaded()"
                 [editingLocked]="generationEditingLocked()"

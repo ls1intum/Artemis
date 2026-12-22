@@ -4,6 +4,7 @@ import { TumAetUiDatePickerComponent } from '@tumaet/ui-angular/date-picker';
 import { TumAetUiMessageComponent } from '@tumaet/ui-angular/message';
 import dayjs from 'dayjs/esm';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
+import { ArtemisDatePipe } from 'app/foundation/pipes/artemis-date.pipe';
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
 import { HelpIconComponent } from 'app/shared-ui/components/help-icon/help-icon.component';
 import { FormFoldComponent } from 'app/shared-ui/form/form-section/form-fold.component';
@@ -20,7 +21,16 @@ import { BUILD_TIME_WINDOW_ERROR_TRANSLATION_KEYS, BuildTimeWindowError, normali
 @Component({
     selector: 'jhi-programming-exercise-build-time-window',
     templateUrl: './programming-exercise-build-time-window.component.html',
-    imports: [FormFoldComponent, TranslateDirective, ArtemisTranslatePipe, HelpIconComponent, TumAetUiButtonDirective, TumAetUiDatePickerComponent, TumAetUiMessageComponent],
+    imports: [
+        FormFoldComponent,
+        TranslateDirective,
+        ArtemisDatePipe,
+        ArtemisTranslatePipe,
+        HelpIconComponent,
+        TumAetUiButtonDirective,
+        TumAetUiDatePickerComponent,
+        TumAetUiMessageComponent,
+    ],
     changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class ProgrammingExerciseBuildTimeWindowComponent {
@@ -38,6 +48,15 @@ export class ProgrammingExerciseBuildTimeWindowComponent {
     private readonly shownWindow = computed(() => normalizeBuildTimeWindow(this.buildTimeWindow()));
     protected readonly start = linkedSignal(() => this.shownWindow()?.start);
     protected readonly end = linkedSignal(() => this.shownWindow()?.end);
+
+    /** Sums up the window in the header of the fold, which would otherwise hide it. Without a window there is nothing to say. */
+    protected readonly summaryKey = computed(() => {
+        const [start, end] = [this.start(), this.end()];
+        if (!start && !end) {
+            return undefined;
+        }
+        return `artemisApp.programmingExercise.buildTimeWindow.summary.${start && end ? 'range' : start ? 'from' : 'until'}`;
+    });
 
     private readonly opened = signal(false);
 

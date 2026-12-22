@@ -3,12 +3,10 @@ export enum ProgrammingExerciseInputField {
     TITLE = 'title',
     CHANNEL_NAME = 'channelName',
     SHORT_NAME = 'shortName',
-    EDIT_REPOSITORIES_CHECKOUT_PATH = 'editRepositoriesCheckoutPath',
-    ADD_AUXILIARY_REPOSITORY = 'addAuxiliaryRepository',
     CATEGORIES = 'categories',
+    DIFFICULTY = 'difficulty',
 
     // Mode section
-    DIFFICULTY = 'difficulty',
     PARTICIPATION_MODE = 'participationMode',
     ALLOW_OFFLINE_IDE = 'allowOfflineIde',
     ALLOW_ONLINE_CODE_EDITOR = 'allowOnlineCodeEditor',
@@ -19,13 +17,15 @@ export enum ProgrammingExerciseInputField {
     PROJECT_TYPE = 'projectType',
     WITH_EXEMPLARY_DEPENDENCY = 'withExemplaryDependency',
     PACKAGE_NAME = 'packageName',
-    ENABLE_STATIC_CODE_ANALYSIS = 'enableStaticCodeAnalysis',
-    SEQUENTIAL_TEST_RUNS = 'sequentialTestRuns',
 
     // Version Control section
     ALLOW_BRANCHING = 'allowBranching',
 
-    // Build time window section
+    // Build section
+    ENABLE_STATIC_CODE_ANALYSIS = 'enableStaticCodeAnalysis',
+    SEQUENTIAL_TEST_RUNS = 'sequentialTestRuns',
+    EDIT_REPOSITORIES_CHECKOUT_PATH = 'editRepositoriesCheckoutPath',
+    ADD_AUXILIARY_REPOSITORY = 'addAuxiliaryRepository',
     BUILD_TIME_WINDOW = 'buildTimeWindow',
     TIMEOUT = 'timeout',
 
@@ -59,11 +59,9 @@ export const IS_DISPLAYED_IN_SIMPLE_MODE: Record<ProgrammingExerciseInputField, 
     title: true,
     channelName: false,
     shortName: false,
-    editRepositoriesCheckoutPath: false,
-    addAuxiliaryRepository: false,
     categories: true,
-    // Mode section
     difficulty: true,
+    // Mode section
     participationMode: false,
     allowOfflineIde: false,
     allowOnlineCodeEditor: false,
@@ -73,11 +71,13 @@ export const IS_DISPLAYED_IN_SIMPLE_MODE: Record<ProgrammingExerciseInputField, 
     projectType: false,
     withExemplaryDependency: false,
     packageName: true,
-    enableStaticCodeAnalysis: false,
-    sequentialTestRuns: false,
     // Version Control section
     allowBranching: false,
-    // Build time window section
+    // Build section
+    enableStaticCodeAnalysis: false,
+    sequentialTestRuns: false,
+    editRepositoriesCheckoutPath: false,
+    addAuxiliaryRepository: false,
     buildTimeWindow: false,
     timeout: false,
     // Problem section

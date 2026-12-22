@@ -46,8 +46,6 @@ describe('ProgrammingExerciseLanguageComponent', () => {
             projectType: true,
             withExemplaryDependency: true,
             packageName: true,
-            enableStaticCodeAnalysis: true,
-            sequentialTestRuns: true,
         });
     });
 
@@ -124,40 +122,6 @@ describe('ProgrammingExerciseLanguageComponent', () => {
         expect(!!fixture.nativeElement.querySelector('[jhiTranslate="artemisApp.exercise.form.packageName.maxlength"]')).toBe(invalid);
     });
 
-    describe('sequential test runs checkbox', () => {
-        const getSequentialTestRunsCheckbox = (): HTMLInputElement => fixture.nativeElement.querySelector('#field_sequentialTestRuns');
-
-        const setUp = async (configOverrides: Partial<ProgrammingExerciseCreationConfig>) => {
-            const exercise = new ProgrammingExercise(undefined, undefined);
-            exercise.programmingLanguage = ProgrammingLanguage.JAVA;
-            exercise.buildConfig = new ProgrammingExerciseBuildConfig();
-            exercise.buildConfig.sequentialTestRuns = true;
-            fixture.componentRef.setInput('programmingExercise', exercise);
-            fixture.componentRef.setInput(
-                'programmingExerciseCreationConfig',
-                Object.assign({}, programmingExerciseCreationConfigMock, { sequentialTestRunsAllowed: true }, configOverrides),
-            );
-            fixture.detectChanges();
-            // NgModel applies the disabled state in a microtask
-            await fixture.whenStable();
-        };
-
-        it('should be enabled when a new exercise is created', async () => {
-            await setUp({});
-            expect(getSequentialTestRunsCheckbox().disabled).toBe(false);
-        });
-
-        it('should be disabled when importing from a file', async () => {
-            await setUp({ isImportFromFile: true });
-            expect(getSequentialTestRunsCheckbox().disabled).toBe(true);
-        });
-
-        it('should be disabled when using an external import', async () => {
-            await setUp({ isExternalImport: true });
-            expect(getSequentialTestRunsCheckbox().disabled).toBe(true);
-        });
-    });
-
     describe('programming language selector', () => {
         const getLanguageSelect = (): HTMLSelectElement => fixture.nativeElement.querySelector('#field_programmingLanguage');
 
@@ -191,6 +155,19 @@ describe('ProgrammingExerciseLanguageComponent', () => {
             await setUp(true);
             expect(getLanguageSelect().disabled).toBe(true);
         });
+    });
+
+    it.each([
+        ['a new exercise', false, undefined, false],
+        ['a saved exercise', false, 42, true],
+        ['an import', true, undefined, true],
+    ])('says for %s whether the project can still be changed', (_case, isImport, id, locked) => {
+        const exercise = new ProgrammingExercise(undefined, undefined);
+        exercise.id = id;
+        fixture.componentRef.setInput('programmingExercise', exercise);
+        fixture.componentRef.setInput('isImport', isImport);
+        fixture.detectChanges();
+        expect(!!fixture.nativeElement.querySelector('[jhiTranslate="artemisApp.programmingExercise.projectIdentityLocked"]')).toBe(locked);
     });
 
     describe('project type picker', () => {

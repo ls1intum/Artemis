@@ -1,6 +1,8 @@
 import { ValidationField, ValidationReason } from 'app/exercise/shared/entities/exercise/exercise.model';
 import { BONUS_POINTS_FIELD, CHANNEL_NAME_FIELD, POINTS_FIELD, TITLE_FIELD } from 'app/exercise/util/exercise-validation.util';
+import { ProgrammingExerciseCreationConfig } from 'app/programming/manage/update/programming-exercise-creation-config';
 import { ProgrammingExerciseInputField } from 'app/programming/manage/update/programming-exercise-update.helper';
+import { ProgrammingExercise, ProgrammingLanguage, ProjectType } from 'app/programming/shared/entities/programming-exercise.model';
 
 /** The sections of the programming exercise form. */
 export const PROGRAMMING_FORM_SECTIONS = ['general', 'problem', 'language', 'build', 'participation', 'schedule', 'grading'] as const;
@@ -68,3 +70,38 @@ export function createProblem(
 /** Assigns reasons that a shared check found to a section and a setting. */
 export const assignReasons = (section: ProgrammingFormSection, setting: ProgrammingExerciseInputField, reasons: ValidationReason[]): ProgrammingFormProblem[] =>
     reasons.map((reason) => ({ section, setting, reason }));
+
+/**
+ * The settings that the Build section shows, and what it takes to show them as they are. The other sections change the exercise and its config in place, so the
+ * Build section would not notice. A changed object makes it render again.
+ */
+export interface DisplayedBuildSettings {
+    staticCodeAnalysis: boolean;
+    sequentialTestRuns: boolean;
+    checkoutSolutionRepository: boolean;
+    recreateBuildPlans: boolean;
+    preview: boolean;
+    auxiliaryRepositories: boolean;
+    programmingLanguage?: ProgrammingLanguage;
+    projectType?: ProjectType;
+}
+
+export function getDisplayedBuildSettings(
+    exercise: ProgrammingExercise,
+    config: ProgrammingExerciseCreationConfig,
+    isDisplayed: Record<ProgrammingExerciseInputField, boolean>,
+    isShortNameValid: boolean,
+): DisplayedBuildSettings {
+    const { id, programmingLanguage, projectType, shortName } = exercise;
+    const areRepositoriesDisplayed = isDisplayed.addAuxiliaryRepository || isDisplayed.editRepositoriesCheckoutPath;
+    return {
+        staticCodeAnalysis: isDisplayed.enableStaticCodeAnalysis && !!programmingLanguage && config.staticCodeAnalysisAllowed,
+        sequentialTestRuns: isDisplayed.sequentialTestRuns && !!config.sequentialTestRunsAllowed,
+        checkoutSolutionRepository: !id && !!programmingLanguage && config.checkoutSolutionRepositoryAllowed,
+        recreateBuildPlans: config.isImportFromExistingExercise,
+        preview: areRepositoriesDisplayed && !!shortName && isShortNameValid,
+        auxiliaryRepositories: areRepositoriesDisplayed && !config.isImportFromExistingExercise && config.auxiliaryRepositoriesSupported,
+        programmingLanguage,
+        projectType,
+    };
+}

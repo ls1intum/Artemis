@@ -1,6 +1,8 @@
 @let projectIdentityLocked = isImport() || !!programmingExercise().id;
 <jhi-form-section titleKey="artemisApp.exercise.form.sections.language">
-    <p jhiTranslate="artemisApp.programmingExercise.wizardMode.detailedSteps.languageStepMessage"></p>
+    @if (projectIdentityLocked) {
+        <p class="text-muted-color" jhiTranslate="artemisApp.programmingExercise.projectIdentityLocked"></p>
+    }
     @if (isEditFieldDisplayedRecord().programmingLanguage) {
         <div class="mb-4">
             <label class="inline-block mb-[0.1rem]" jhiTranslate="artemisApp.programmingExercise.programmingLanguage" for="field_programmingLanguage"></label>
@@ -127,7 +129,7 @@
         }
         @if (programmingExercise().programmingLanguage === ProgrammingLanguage.SWIFT && programmingExercise().projectType === ProjectType.XCODE) {
             <div class="mb-4">
-                <label class="inline-block mb-[0.1rem]" jhiTranslate="artemisApp.programmingExercise.appName" for="field_packageName"></label>
+                <label class="inline-block mb-[0.1rem]" jhiTranslate="artemisApp.programmingExercise.appName" for="field_appName"></label>
                 <input
                     [attr.aria-label]="'artemisApp.programmingExercise.appName' | artemisTranslate"
                     required
@@ -165,60 +167,5 @@
     @if (allowOnlineIde() && programmingExercise().programmingLanguage) {
         <label class="inline-block mb-[0.1rem]" jhiTranslate="artemisApp.programmingExercise.theiaImage.title"></label>
         <jhi-programming-exercise-theia [programmingExercise]="programmingExercise()" [programmingExerciseCreationConfig]="programmingExerciseCreationConfig()" />
-    }
-
-    <!-- Static code analysis checkbox -->
-    @if (isEditFieldDisplayedRecord().enableStaticCodeAnalysis && programmingExercise().programmingLanguage && programmingExerciseCreationConfig().staticCodeAnalysisAllowed) {
-        <div>
-            <div class="flex items-center gap-2 mb-1">
-                <tumaet-ui-checkbox
-                    inputId="field_staticCodeAnalysisEnabled"
-                    name="staticCodeAnalysisEnabled"
-                    [disabled]="
-                        !!programmingExercise().buildConfig?.sequentialTestRuns || (!programmingExerciseCreationConfig().isImportFromExistingExercise && !!programmingExercise().id)
-                    "
-                    [(ngModel)]="programmingExercise().staticCodeAnalysisEnabled"
-                    (changed)="programmingExerciseCreationConfig().onStaticCodeAnalysisChanged()"
-                />
-                <label class="mb-0" for="field_staticCodeAnalysisEnabled" jhiTranslate="artemisApp.programmingExercise.enableStaticCodeAnalysis.title">
-                    Enable Static Code Analysis</label
-                >
-                <jhi-help-icon placement="auto" text="artemisApp.programmingExercise.enableStaticCodeAnalysis.description" />
-            </div>
-        </div>
-    }
-    <!-- Sequential Test Runs checkbox
-    It would be very complicated to change the sequential test run feature after an exercise is created, which is why it can only be activated if the exercise was not yet created.
-    The test repository of an imported exercise already has its final structure, so the imported value is locked on every import path.-->
-    @if (isEditFieldDisplayedRecord().sequentialTestRuns && programmingExerciseCreationConfig().sequentialTestRunsAllowed) {
-        <div>
-            <div class="flex items-center gap-2 mb-1">
-                <tumaet-ui-checkbox
-                    name="sequentialTestRuns"
-                    inputId="field_sequentialTestRuns"
-                    [disabled]="
-                        !!programmingExercise().id ||
-                        programmingExerciseCreationConfig().isImportFromFile ||
-                        programmingExerciseCreationConfig().isExternalImport ||
-                        !!programmingExercise().staticCodeAnalysisEnabled
-                    "
-                    [(ngModel)]="programmingExercise().buildConfig!.sequentialTestRuns"
-                />
-                <label class="mb-0" for="field_sequentialTestRuns" jhiTranslate="artemisApp.programmingExercise.sequentialTestRuns.title"> Sequential Test Runs</label>
-                <jhi-help-icon placement="auto" text="artemisApp.programmingExercise.sequentialTestRuns.description" />
-            </div>
-        </div>
-    }
-    @if (!programmingExercise().id && programmingExercise().programmingLanguage && programmingExerciseCreationConfig().checkoutSolutionRepositoryAllowed) {
-        <div class="flex items-center gap-2 mb-1">
-            <tumaet-ui-checkbox
-                #checkoutSolutionRepository="ngModel"
-                name="checkoutSolutionRepository"
-                inputId="field_checkoutSolutionRepository"
-                [(ngModel)]="programmingExercise().buildConfig!.checkoutSolutionRepository"
-            />
-            <label class="mb-0" for="field_checkoutSolutionRepository" jhiTranslate="artemisApp.programmingExercise.checkoutSolutionRepository.title"></label>
-            <jhi-help-icon placement="auto" text="artemisApp.programmingExercise.checkoutSolutionRepository.description" />
-        </div>
     }
 </jhi-form-section>

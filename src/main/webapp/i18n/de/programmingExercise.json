@@ -107,7 +107,6 @@
                     "buildPlansTitle": "Build-Pläne",
                     "difficultyStepMessage": "Konfiguration der Einstellungen bezüglich der Bearbeitung und Kollaboration der Aufgabe",
                     "languageStepTitle": "Sprache",
-                    "languageStepMessage": "Wähle die gewünschte Programmiersprache aus und konfiguriere zusätzliche Funktionen bezüglich der Build Umgebung",
                     "versionControlMessage": "Lege fest, welche Features für die Versionskontrolle erlaubt sein sollen.",
                     "versionControlDocumentationLink": "Für weitere Informationen, lies bitte die <a target=\"_blank\" href=\"https://docs.artemis.tum.de/instructor/exercises/programming-exercise/create-an-exercise\">Dokumentation</a> zur Aufgabenerstellung.",
                     "problemStepTitle": "Aufgabe",
@@ -144,6 +143,7 @@
             "templateBuildPlanId": "Vorlagen-Build-Plan-Id",
             "solutionBuildPlanId": "Lösungs-Build-Plan-Id",
             "repositories": "Repositories",
+            "repositoryCount": "{{ count }} Repositories",
             "buildplans": "Build-Pläne",
             "buildplan": "Build-Plan",
             "buildConfiguration": "Build Konfiguration",
@@ -289,6 +289,11 @@
             },
             "buildTimeWindow": {
                 "title": "Build-Zeitfenster",
+                "summary": {
+                    "range": "{{ start }} bis {{ end }}",
+                    "from": "Ab {{ start }}",
+                    "until": "Bis {{ end }}"
+                },
                 "message": "Begrenze optional, wann Pushes in die Repositories von Studierenden gebaut werden. Pushes außerhalb des Zeitfensters werden gespeichert, aber nicht gebaut und erzeugen keine Abgabe. Lasse beide Felder leer, um jeden Push zu bauen.",
                 "description": "Pushes von Studierenden außerhalb dieses Zeitfensters werden im Repository gespeichert, aber nicht gebaut, getestet oder bewertet. Jede Grenze kann leer bleiben: Mit nur einem Start beginnen die Builds zu diesem Zeitpunkt, mit nur einem Ende enden sie zu diesem Zeitpunkt. Beide Grenzen sind inklusive. Editoren und Instruktoren, der Übungsmodus und von Instruktoren ausgelöste Builds sind nicht betroffen. Das Zeitfenster muss zwischen dem Startdatum (oder Veröffentlichungsdatum) und der Einreichungsfrist der Übung liegen. Bei Studierenden mit individueller Fristverlängerung verschiebt sich das Ende des Zeitfensters um dieselbe Verlängerung.",
                 "collapsedMessage": "Standardmäßig wird jeder Push gebaut. Lege ein Zeitfenster fest, wenn Pushes nur innerhalb eines Zeitraums gebaut werden sollen, zum Beispiel ab einem Startdatum eine Woche nach der Veröffentlichung.",
@@ -311,7 +316,7 @@
             "participationMode": "Teilnahmemodus",
             "noVersionControlAndContinuousIntegrationAvailable": "Setup ohne Verbindung zur VCS und CI",
             "sequentialTestRuns": {
-                "title": "Sequentielle Testläufe",
+                "title": "Strukturtests vor Verhaltenstests ausführen",
                 "description": "Aktiviere diese Checkbox, um zuerst Struktur- und erst im Anschluss Verhaltenstests durchzuführen. Statische Code-Analyse wird nicht unterstützt. Dieses Feature hilft Studierenden dabei, sich auf die aktuell anliegende Herausforderung zu konzentrieren. Bei Aktivierung werden im Test-Repository zusätzliche Informationen bereitgestellt. ACHTUNG: Kann nicht nachträglich geändert werden!"
             },
             "checkoutSolutionRepository": {
@@ -873,8 +878,9 @@
                 "FACT": "FACT",
                 "GCC": "GCC"
             },
-            "withDependencies": "Mit beispielhafter Abhängigkeit",
+            "withDependencies": "Beispielabhängigkeit einbinden",
             "withDependenciesTooltip": "Fügt dem generierten Projekt eine externe Apache commons-lang-Abhängigkeit als Beispiel dafür hinzu, wie Maven-Abhängigkeiten mit Artemis-Aufgaben verwendet werden sollten.",
+            "projectIdentityLocked": "Sprache, Package-Name und Projekttyp können nach dem Erstellen nicht mehr geändert werden.",
             "coveredLineRatio": "Anteil Test-Abgedeckter Zeilen",
             "studentDownloadTestsTooltip": "Hier kannst du die Tests runterladen. Die Beispiellösung wird automatisch an der Stelle eingefügt an der du deine Lösung platzieren musst, um diese zu testen.",
             "commitInfo": {

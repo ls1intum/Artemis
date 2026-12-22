@@ -60,45 +60,28 @@ describe('ProgrammingExerciseInformationComponent', () => {
         expect(comp).not.toBeNull();
     });
 
-    it.each(['file', 'sharing', 'create', 'edit'])('preserves the allowed auxiliary repository edits during %s', async (operation) => {
-        const importing = operation === 'file' || operation === 'sharing';
-        const repo = { id: 12, name: 'fixtures', checkoutDirectory: 'data', description: 'Inputs' };
-        comp.programmingExercise().shortName = 'Sample';
-        comp.programmingExercise().auxiliaryRepositories = [repo];
-        fixture.componentRef.setInput('isImport', importing);
-        fixture.componentRef.setInput('isEditFieldDisplayedRecord', { shortName: true, addAuxiliaryRepository: true });
-        fixture.componentRef.setInput('programmingExerciseCreationConfig', {
-            ...programmingExerciseCreationConfigMock,
-            auxiliaryRepositoriesSupported: true,
-            shortNamePattern: /^[A-Za-z]+$/,
-            isEdit: operation === 'edit',
-            isImportFromFile: operation === 'file',
-            isExternalImport: operation === 'sharing',
-        });
+    it.each([true, false])('shows the difficulty in both modes (simple: %s)', (simple) => {
+        fixture.componentRef.setInput('isSimpleMode', simple);
+        fixture.componentRef.setInput('isEditFieldDisplayedRecord', { shortName: !simple, difficulty: true });
+        fixture.detectChanges();
+        expect(fixture.nativeElement.querySelectorAll('jhi-programming-exercise-difficulty')).toHaveLength(1);
+        expect(fixture.nativeElement.querySelector('jhi-programming-exercise-repository-and-build-plan-details')).toBeNull();
+    });
+
+    it('tells the form whether the short name is valid', async () => {
+        fixture.componentRef.setInput('programmingExerciseCreationConfig', { ...programmingExerciseCreationConfigMock, shortNamePattern: /^[A-Za-z]+$/ });
         fixture.detectChanges();
         await fixture.whenStable();
         const shortName = fixture.nativeElement.querySelector('#field_shortName') as HTMLInputElement;
-        shortName.value = 'Target';
-        shortName.dispatchEvent(new Event('input'));
-        await fixture.whenStable();
-
-        const table = fixture.nativeElement.querySelector('#auxiliaryRepositoryTable');
-        expect(table.querySelector('[data-column="checkoutDirectory"] input').value).toBe('data');
-        expect(table.querySelector('textarea').value).toBe('Inputs');
-        expect(!!table.querySelector('[data-column="name"] input')).toBe(!importing);
-        expect(!!fixture.nativeElement.querySelector('jhi-add-auxiliary-repository-button')).toBe(!importing);
-        if (importing) {
-            expect(table.textContent).toContain('fixtures');
+        for (const [value, valid] of [
+            ['Target', true],
+            ['no spaces', false],
+        ] as const) {
+            shortName.value = value;
+            shortName.dispatchEvent(new Event('input'));
+            await fixture.whenStable();
+            expect(comp.isShortNameFieldValid()).toBe(valid);
         }
-    });
-
-    it('should update checkout directories', () => {
-        comp.onTestRepositoryCheckoutPathChange('test');
-        expect(comp.programmingExercise().buildConfig?.testCheckoutPath).toBe('test');
-        comp.onSolutionRepositoryCheckoutPathChange('solution');
-        expect(comp.programmingExercise().buildConfig?.solutionCheckoutPath).toBe('solution');
-        comp.onAssigmentRepositoryCheckoutPathChange('assignment');
-        expect(comp.programmingExercise().buildConfig?.assignmentCheckoutPath).toBe('assignment');
     });
 
     describe('shortName generation effect', () => {

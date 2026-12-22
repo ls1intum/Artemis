@@ -221,7 +221,7 @@ describe('ProgrammingExerciseUpdateComponent', () => {
             staticCodeAnalysis: true,
             plagiarismCheckSupported: true,
             packageNameRequired: true,
-            checkoutSolutionRepositoryAllowed: true,
+            checkoutSolutionRepositoryAllowed: false,
             projectTypes: [ProjectType.PLAIN_MAVEN, ProjectType.MAVEN_MAVEN],
             auxiliaryRepositoriesSupported: true,
         } as ProgrammingLanguageFeature;
@@ -3009,6 +3009,84 @@ describe('ProgrammingExerciseUpdateComponent', () => {
             await fixture.whenStable();
         };
 
+        const section = (key: string) => fixture.nativeElement.querySelector(`[id="${formSectionKey(key)}"]`)?.closest('jhi-form-section') as HTMLElement | null;
+        const sectionTitles = async ({ language, simple }: { language: ProgrammingLanguage; simple: boolean }) => {
+            await setUp('new', validExercise(language), simple);
+            return comp.getFormSections().map(({ title }) => title);
+        };
+
+        it('has no Build section in the simple mode for Java', async () => {
+            expect(await sectionTitles({ language: ProgrammingLanguage.JAVA, simple: true })).not.toContain(formSectionKey('build'));
+            expect(section('build')!.hidden).toBe(true);
+        });
+
+        it('has a Build section in the simple mode for Haskell', async () => {
+            expect(await sectionTitles({ language: ProgrammingLanguage.HASKELL, simple: true })).toContain(formSectionKey('build'));
+            expect(section('build')!.hidden).toBe(false);
+            expect(fixture.nativeElement.querySelector('#field_checkoutSolutionRepository')).not.toBeNull();
+            expect(fixture.nativeElement.querySelector('[data-testid="repositories-fold"]')).toBeNull();
+        });
+
+        it('has a Build section only for the options in the advanced mode of an exam exercise', async () => {
+            await setUp('new', validExercise());
+            comp.isExamMode.set(true);
+            await update();
+            expect(comp.getFormSections().map(({ title }) => title)).toContain(formSectionKey('build'));
+            expect(fixture.nativeElement.querySelector('[data-testid="build-time-window"]')).toBeNull();
+            expect(fixture.nativeElement.querySelector('#field_staticCodeAnalysisEnabled')).not.toBeNull();
+        });
+
+        it('keeps a running sandbox change mounted in the simple mode', async () => {
+            const exercise = validExercise();
+            exercise.id = 42;
+            await setUp('edit', exercise);
+            comp.sandboxCardAvailable.set(true);
+            await fixture.whenStable();
+            const card = fixture.nativeElement.querySelector('jhi-sandbox-configuration-card');
+            expect(card).not.toBeNull();
+            expect(fixture.nativeElement.querySelector('[data-testid="sandbox-card-container"]').hidden).toBe(false);
+            comp.selectMode(true);
+            await fixture.whenStable();
+            expect(fixture.nativeElement.querySelector('[data-testid="sandbox-card-container"]').hidden).toBe(true);
+            expect(section('build')!.hidden).toBe(true);
+            expect(fixture.nativeElement.querySelector('jhi-sandbox-configuration-card')).toBe(card);
+        });
+
+        // The language section changes the exercise and its config in place, which the inputs of the Build section do not signal.
+        it('shows the build options of the language that is chosen in another section', async () => {
+            await setUp('new', validExercise());
+            const buildConfig = comp.programmingExercise.buildConfig!;
+            buildConfig.assignmentCheckoutPath = 'custom';
+            const analysis = () => fixture.nativeElement.querySelector('#field_staticCodeAnalysisEnabled') as HTMLInputElement | null;
+            analysis()!.click();
+            await update();
+            expect(comp.programmingExercise.staticCodeAnalysisEnabled).toBe(true);
+            comp.getProgrammingExerciseCreationConfig().onProjectTypeChange(ProjectType.PLAIN_GRADLE);
+            await update();
+            expect(analysis()!.checked).toBe(false);
+            comp.getProgrammingExerciseCreationConfig().onProgrammingLanguageChange(ProgrammingLanguage.HASKELL);
+            await update();
+            expect(analysis()).toBeNull();
+            expect(fixture.nativeElement.querySelector('#field_checkoutSolutionRepository').checked).toBe(true);
+            expect(comp.programmingExercise.buildConfig!.assignmentCheckoutPath).toBeUndefined();
+        });
+
+        it('keeps the short name in the General section and the repositories in the Build section', async () => {
+            await setUp('new', validExercise());
+            expect(section('general')!.querySelector('#field_shortName')).not.toBeNull();
+            expect(section('general')!.querySelector('jhi-programming-exercise-repository-and-build-plan-details')).toBeNull();
+            expect(section('build')!.querySelector('[data-testid="repositories-fold"] jhi-programming-exercise-repository-and-build-plan-details')).not.toBeNull();
+        });
+
+        it('shows the repositories in the simple mode while a checkout path blocks saving', async () => {
+            await setUp('new', validExercise());
+            comp.programmingExercise.buildConfig!.assignmentCheckoutPath = '/invalid/';
+            comp.selectMode(true);
+            await update();
+            expect(comp.getFormSections().map(({ title }) => title)).toContain(formSectionKey('build'));
+            expect(fixture.nativeElement.querySelector('[data-testid="repositories-fold"] [aria-expanded]').getAttribute('aria-expanded')).toBe('true');
+        });
+
         it('marks exactly the sections that block saving', async () => {
             await setUp('new', validExercise());
             expect(comp.getProblems()).toEqual([]);
@@ -3330,7 +3408,7 @@ const getProgrammingLanguageFeature = (programmingLanguage: ProgrammingLanguage)
                 staticCodeAnalysis: true,
                 plagiarismCheckSupported: true,
                 packageNameRequired: true,
-                checkoutSolutionRepositoryAllowed: true,
+                checkoutSolutionRepositoryAllowed: false,
                 projectTypes: [ProjectType.PLAIN_MAVEN, ProjectType.MAVEN_MAVEN],
                 auxiliaryRepositoriesSupported: true,
             } as ProgrammingLanguageFeature;

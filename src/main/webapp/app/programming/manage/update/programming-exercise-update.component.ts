@@ -23,7 +23,6 @@ import { ExerciseService } from 'app/exercise/services/exercise.service';
 import { Exercise, ExerciseMode, ExerciseType, IncludedInOverallScore, ValidationReason, getCourseFromExercise } from 'app/exercise/shared/entities/exercise/exercise.model';
 import { ProfileService } from 'app/core/layouts/profiles/shared/profile.service';
 import { AccountService } from 'app/core/auth/account.service';
-import { SandboxConfigurationCardComponent } from 'app/sandbox/manage/sandbox-configuration-card/sandbox-configuration-card.component';
 import { ExerciseGroupService } from 'app/exam/manage/exercise-groups/exercise-group.service';
 import { ProgrammingLanguageFeatureService } from 'app/programming/shared/services/programming-language-feature/programming-language-feature.service';
 import { ArtemisNavigationUtilService } from 'app/foundation/util/navigation.utils';
@@ -71,7 +70,7 @@ import { FormsModule, NgForm } from '@angular/forms';
 import { ProgrammingExerciseProblemComponent } from 'app/programming/manage/update/update-components/problem/programming-exercise-problem.component';
 import { loadCourseExerciseCategories } from 'app/exercise/course-exercises/course-utils';
 import { ExerciseUpdatePlagiarismComponent } from 'app/plagiarism/manage/exercise-update-plagiarism/exercise-update-plagiarism.component';
-import { ProgrammingExerciseBuildTimeWindowComponent } from 'app/programming/manage/update/update-components/build-time-window/programming-exercise-build-time-window.component';
+import { ProgrammingExerciseBuildComponent } from 'app/programming/manage/update/update-components/build/programming-exercise-build.component';
 import { BUILD_TIME_WINDOW_ERROR_TRANSLATION_KEYS, BuildTimeWindowError, getBuildTimeWindowError } from 'app/programming/shared/utils/build-time-window.utils';
 import { ProgrammingExerciseVersionControlComponent } from 'app/programming/manage/update/update-components/version-control/programming-exercise-version-control.component';
 import { CourseTitleBarActionsDirective } from 'app/course/shared/directives/course-title-bar-actions.directive';
@@ -83,12 +82,14 @@ import { FormSectionComponent } from 'app/shared-ui/form/form-section/form-secti
 import { TimelineStatus } from 'app/shared-ui/timeline/timeline.component';
 import { getModeSectionInvalidReasons, getPlagiarismInvalidReasons, getTimelineInvalidReasons } from 'app/exercise/util/exercise-validation.util';
 import {
+    DisplayedBuildSettings,
     PROGRAMMING_FORM_INPUTS,
     ProgrammingFormProblem,
     ProgrammingFormSection,
     assignReasons,
     auxiliaryRepositoryInput,
     createProblem,
+    getDisplayedBuildSettings,
 } from 'app/programming/manage/update/programming-exercise-form-sections';
 import { FormFooterComponent } from 'app/shared-ui/form/form-footer/form-footer.component';
 import { FileService } from 'app/foundation/service/file.service';
@@ -124,8 +125,7 @@ export const LOCAL_STORAGE_KEY_IS_SIMPLE_MODE = 'isSimpleMode';
         ProgrammingExerciseLanguageComponent,
         ProgrammingExerciseProblemComponent,
         ProgrammingExerciseVersionControlComponent,
-        SandboxConfigurationCardComponent,
-        ProgrammingExerciseBuildTimeWindowComponent,
+        ProgrammingExerciseBuildComponent,
         ProgrammingExerciseGradingComponent,
         ExerciseGroupTimelineLockComponent,
         ExerciseUpdatePlagiarismComponent,
@@ -174,8 +174,8 @@ export class ProgrammingExerciseUpdateComponent implements OnDestroy, OnInit {
     exerciseInfoComponent = viewChild(ProgrammingExerciseInformationComponent);
     exerciseGradingComponent = viewChild(ProgrammingExerciseGradingComponent);
     exercisePlagiarismComponent = viewChild(ExerciseUpdatePlagiarismComponent);
-    buildTimeWindowComponent = viewChild(ProgrammingExerciseBuildTimeWindowComponent);
-    private readonly sandboxCard = viewChild(SandboxConfigurationCardComponent);
+    private readonly buildComponent = viewChild(ProgrammingExerciseBuildComponent);
+    readonly buildTimeWindowComponent = computed(() => this.buildComponent()?.buildTimeWindowComponent());
 
     packageNamePattern = '';
     readonly preferredSimpleMode = signal(this.localStorageService.retrieve<boolean>(LOCAL_STORAGE_KEY_IS_SIMPLE_MODE) ?? true);
@@ -194,6 +194,8 @@ export class ProgrammingExerciseUpdateComponent implements OnDestroy, OnInit {
     /** Settings with a value that blocks saving. The simple mode shows them although it normally hides them, so that they can be corrected. */
     private readonly settingsKeptVisible = signal<ReadonlySet<ProgrammingExerciseInputField>>(new Set());
     isAuxiliaryRepositoryInputValid = signal<boolean>(true);
+    protected readonly shortNameValid = signal(false);
+    private displayedBuildSettings?: DisplayedBuildSettings;
 
     isEditFieldDisplayedRecord = computed(() => {
         const simple = this.isSimpleMode();
@@ -490,6 +492,10 @@ export class ProgrammingExerciseUpdateComponent implements OnDestroy, OnInit {
             this.withDependenciesValue = false;
             if (this.programmingExercise.buildConfig) {
                 this.programmingExercise.buildConfig.buildPlanConfiguration = undefined;
+                // The paths belong to the previous language. The preview resets them as well, but it is not in the page in the simple mode.
+                this.programmingExercise.buildConfig.assignmentCheckoutPath = undefined;
+                this.programmingExercise.buildConfig.testCheckoutPath = undefined;
+                this.programmingExercise.buildConfig.solutionCheckoutPath = undefined;
             } else {
                 this.programmingExercise.buildConfig = new ProgrammingExerciseBuildConfig();
             }
@@ -1325,7 +1331,7 @@ export class ProgrammingExerciseUpdateComponent implements OnDestroy, OnInit {
             { section: 'general' },
             ...(this.isParticipationSectionDisplayed() ? [{ section: 'participation' } as const] : []),
             { section: 'language' },
-            ...(this.isBuildSectionDisplayed() ? [{ section: 'build' } as const] : []),
+            ...(this.buildComponent()?.isDisplayed() ? [{ section: 'build' } as const] : []),
             { section: 'problem', empty: !this.programmingExercise.problemStatement },
             { section: 'grading', empty: this.timelineStatus().empty },
         ];
@@ -1342,8 +1348,17 @@ export class ProgrammingExerciseUpdateComponent implements OnDestroy, OnInit {
         return displayed.participationMode || displayed.allowOfflineIde || (displayed.allowOnlineIde && this.onlineIdeAvailable());
     });
 
-    protected isBuildSectionDisplayed(): boolean {
-        return this.isBuildTimeWindowDisplayed() || (!this.isSimpleMode() && !!this.sandboxCard()?.isAvailable());
+    /** Returns the same object while nothing changed, because the template binds it. */
+    protected getDisplayedBuildSettings(): DisplayedBuildSettings {
+        const settings = getDisplayedBuildSettings(this.programmingExercise, this.getProgrammingExerciseCreationConfig(), this.isEditFieldDisplayedRecord(), this.shortNameValid());
+        if (!this.displayedBuildSettings || !isEqual(settings, this.displayedBuildSettings)) {
+            this.displayedBuildSettings = settings;
+        }
+        return this.displayedBuildSettings;
+    }
+
+    protected areRepositoriesInvalid(): boolean {
+        return this.validateCheckoutPaths().length > 0 || this.validateExerciseAuxiliaryRepositories().length > 0;
     }
 
     private validateTeamSize(): ProgrammingFormProblem[] {

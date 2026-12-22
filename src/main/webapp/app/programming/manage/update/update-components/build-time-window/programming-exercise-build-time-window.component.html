@@ -1,4 +1,9 @@
-<jhi-form-fold titleKey="artemisApp.programmingExercise.buildTimeWindow.title" [invalid]="!!error() || !isInputValid()" data-testid="build-time-window">
+<jhi-form-fold
+    titleKey="artemisApp.programmingExercise.buildTimeWindow.title"
+    [summary]="summaryKey() | artemisTranslate: { start: start() | artemisDate, end: end() | artemisDate }"
+    [invalid]="!!error() || !isInputValid()"
+    data-testid="build-time-window"
+>
     <div class="flex flex-col gap-4">
         @if (isOpen()) {
             <p class="m-0">

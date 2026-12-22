@@ -112,7 +112,6 @@
                     "buildPlansTitle": "Build Plans",
                     "difficultyStepMessage": "Configure the settings related to the execution and collaboration aspects of the programming exercise",
                     "languageStepTitle": "Language",
-                    "languageStepMessage": "Configure the specific details related to the programming language and build mechanism used in the exercise",
                     "versionControlMessage": "Decide which version control features should be available.",
                     "versionControlDocumentationLink": "For more information, please refer to the <a target=\"_blank\" href=\"https://docs.artemis.tum.de/instructor/exercises/programming-exercise/create-an-exercise\">documentation</a> on the topic of exercise creation.",
                     "problemStepTitle": "Problem",
@@ -149,6 +148,7 @@
             "templateBuildPlanId": "Template Build Plan Id",
             "solutionBuildPlanId": "Solution Build Plan Id",
             "repositories": "Repositories",
+            "repositoryCount": "{{ count }} repositories",
             "buildplans": "Build Plans",
             "buildplan": "Build Plan",
             "buildConfiguration": "Build Configuration",
@@ -294,6 +294,11 @@
             },
             "buildTimeWindow": {
                 "title": "Build Time Window",
+                "summary": {
+                    "range": "From {{ start }} to {{ end }}",
+                    "from": "From {{ start }}",
+                    "until": "Until {{ end }}"
+                },
                 "message": "Optionally limit when pushes to student repositories are built. Pushes outside the window are saved, but not built, and do not create a submission. Leave both fields empty to build every push.",
                 "description": "Pushes of students outside of this window are accepted into the repository, but not built, tested or graded. Either bound can stay empty: with only a start, builds begin at that time, with only an end, builds stop at that time. Both bounds are inclusive. Editors and instructors, the practice mode and builds triggered by instructors are not affected. The window must lie between the start date (or release date) and the due date of the exercise. For a student with an individual due date extension, the end of the window moves by the same extension.",
                 "collapsedMessage": "By default every push is built. Set a window if pushes should only be built during a period, for example from a start date a week after the release.",
@@ -316,7 +321,7 @@
             "participationMode": "Participation Mode",
             "noVersionControlAndContinuousIntegrationAvailable": "Setup without connection to the VCS and CI",
             "sequentialTestRuns": {
-                "title": "Sequential Test Runs",
+                "title": "Run structural tests before behavior tests",
                 "description": "Activate to run structural tests first, and then behavior tests afterwards. Does not support static code analysis. This feature can help students to better concentrate on the immediate challenge at hand. If activated, you will be provided with more information in a readme file within the test repository. ATTENTION: Can not be changed after creation!"
             },
             "checkoutSolutionRepository": {
@@ -873,8 +878,9 @@
                 "FACT": "FACT",
                 "GCC": "GCC"
             },
-            "withDependencies": "With exemplary dependency",
+            "withDependencies": "Include an example dependency",
             "withDependenciesTooltip": "Adds an external Apache commons-lang dependency to the generated project as an example how Maven dependencies should be used with Artemis exercises.",
+            "projectIdentityLocked": "The language, package name and project type cannot be changed after creation.",
             "coveredLineRatio": "Ratio Test-Covered Lines",
             "studentDownloadTestsTooltip": "Here you can download the tests. The example solution is automatically inserted in the place where you have to put your submission for testing.",
             "commitInfo": {
