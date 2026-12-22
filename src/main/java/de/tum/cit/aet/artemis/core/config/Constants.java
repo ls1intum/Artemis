@@ -513,6 +513,11 @@ public final class Constants {
     public static final String MODULE_FEATURE_DEIMOS = "deimos";
 
     /**
+     * The name of the module feature used for Metis comprehension check functionality.
+     */
+    public static final String MODULE_FEATURE_METIS = "metis";
+
+    /**
      * The name of the module feature used for the sandbox, which switches the Ares security policy of Java programming exercises on and off.
      */
     public static final String MODULE_FEATURE_SANDBOX = "sandbox";
@@ -576,6 +581,11 @@ public final class Constants {
      * The name of the module feature used for Apollon (UML modeling conversion) functionality.
      */
     public static final String MODULE_FEATURE_APOLLON = "apollon";
+
+    /**
+     * The name of the module feature used for the server-side rendering of the exam summary PDF by the exam PDF renderer service.
+     */
+    public static final String MODULE_FEATURE_EXAM_PDF = "examPdf";
 
     /**
      * The name of the module feature used for synchronizing user details from an external LDAP system.
@@ -702,6 +712,11 @@ public final class Constants {
     public static final String APOLLON_ENABLED_PROPERTY_NAME = "artemis.apollon.enabled";
 
     /**
+     * The name of the property used to enable or disable the exam PDF renderer. When it is not enabled, the exam summary cannot be exported as a PDF.
+     */
+    public static final String EXAM_PDF_ENABLED_PROPERTY_NAME = "artemis.exam-pdf.enabled";
+
+    /**
      * The name of the property used to enable or disable LDAP-based user synchronization.
      */
     public static final String LDAP_ENABLED_PROPERTY_NAME = "artemis.user-management.ldap.enabled";
@@ -740,6 +755,11 @@ public final class Constants {
      * The name of the property used to enable or disable the Deimos malicious participation analysis module.
      */
     public static final String DEIMOS_ENABLED_PROPERTY_NAME = "artemis.deimos.enabled";
+
+    /**
+     * The name of the property used to enable or disable the Metis comprehension check module.
+     */
+    public static final String METIS_ENABLED_PROPERTY_NAME = "artemis.metis.enabled";
 
     /**
      * The name of the property used to enable or disable the sandbox module.

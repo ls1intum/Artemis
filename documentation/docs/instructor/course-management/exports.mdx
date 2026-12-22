@@ -2,7 +2,7 @@
 id: exports
 title: Exports and archives
 sidebar_label: Exports
-last_reviewed: 2026-12-05
+last_reviewed: 2026-12-22
 ---
 
 import Callout from "../../../src/components/Callout/Callout";
@@ -99,6 +99,16 @@ The same as a course archive, limited to a single exam, and likewise only possib
 **Archive Exam** on the exam checklist page starts it, and **Download Archive** on that page hands it over.
 
 <Image src={examArchiveChecklist} alt="Archive Exam on the exam checklist page" size={ImageSize.large} caption="Archiving from the exam checklist" />
+
+If your Artemis instance offers the PDF export of exam summaries, the archive also contains the folder `student-exams`
+with one PDF per student who started or submitted the exam: the exam, the answers, the results, the feedback, and the
+complaints with their responses. The file `manifest.csv` in the folder lists every document with the login, the
+registration number and a content hash. The documents are written in the language of the course and include results that are not
+published to students yet, so do not pass them on to students. For a single student, open the student exam from the
+**Student Exams** page of the exam, show its summary and select **Export PDF**.
+
+A document that cannot be created does not stop the archive. Artemis reports it with the other export errors. For
+a large exam, plan several additional minutes: the documents are created one after the other, to leave capacity for students.
 
 ## Exercises
 
