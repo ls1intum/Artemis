@@ -12,16 +12,16 @@ catalog:
   '@angular/build': 22.3.2
   '@angular/cdk': 22.3.4
   '@angular/cli': 22.3.2
-  '@angular/common': 22.3.3
-  '@angular/compiler': 22.3.3
-  '@angular/compiler-cli': 22.3.3
-  '@angular/core': 22.3.3
-  '@angular/forms': 22.3.3
-  '@angular/platform-browser': 22.3.3
+  '@angular/common': 22.3.4
+  '@angular/compiler': 22.3.4
+  '@angular/compiler-cli': 22.3.4
+  '@angular/core': 22.3.4
+  '@angular/forms': 22.3.4
+  '@angular/platform-browser': 22.3.4
   '@fortawesome/angular-fontawesome': 5.1.0
   '@fortawesome/fontawesome-svg-core': 7.3.1
   '@fortawesome/free-solid-svg-icons': 7.3.1
-  '@playwright/test': 1.66.0
+  '@playwright/test': 1.66.1
   '@tailwindcss/postcss': 4.3.5
   # Node 26 is the supported runtime (.nvmrc, `engines`, the Dockerfiles and CI). Stay on the 26.x line: a newer major describes the
   # APIs of a Node version we do not support yet. Move to the next major together with the Node major, not on its own.
@@ -42,7 +42,6 @@ catalog:
   typescript: 6.0.3
   vitest: 5.1.2
   yaml: 2.9.1
-  zone.js: 0.16.4
 
 # No hoist shim: rely on pnpm's default isolated layout. Every package the
 # project imports is declared as a direct dependency in package.json; patches
@@ -108,13 +107,13 @@ overrides:
   # runtime agree again (`pnpm peers check` then passes without them).
   '@napi-rs/wasm-runtime>@emnapi/core:peer': '^1.7.1 || 2.0.0-alpha.6 || 2.0.0-beta.2 || 2.0.0-beta.3'
   '@napi-rs/wasm-runtime>@emnapi/runtime:peer': '^1.7.1 || 2.0.0-alpha.6 || 2.0.0-beta.2 || 2.0.0-beta.3'
-  '@babel/core': '7.29.19'
-  '@babel/runtime': '7.29.19'
+  '@babel/core': '7.29.21'
+  '@babel/runtime': '7.29.20'
   '@sinonjs/fake-timers': '15.5.0'
   # ESLint validates draft-04 rule options with Ajv 6. Angular tooling uses Ajv 8.
   'ajv@6': '6.15.0'
   'ajv@8': '8.20.0'
-  brace-expansion: '5.1.4'
+  brace-expansion: '5.1.6'
   # Must stay >= 7.1.0, which fixed GHSA-ghv9-86vm-4v8m (command injection on Windows when spawning batch files).
   # Reached through eslint and other build tooling, whose ranges allow it.
   'cross-spawn@>=7.0.0 <7.1.0': '7.1.2'
@@ -124,7 +123,7 @@ overrides:
   css-what: '8.1.0'
   debug: '4.4.3'
   diff: '9.0.0'
-  dompurify: '3.5.1'
+  dompurify: '3.5.2'
   esbuild: '0.28.2'
   # Moved to 4.x on 2026-11-14 although Ajv 8 asks for ^3: it is used by Angular build tooling,
   # and the production build, the client tests and lint pass.
@@ -134,7 +133,7 @@ overrides:
   globals: '17.15.0'
   immutable: '5.2.1'
   # Moved to 5.x on 2026-11-14 although cosmiconfig asks for ^4: it is only used by stylelint and other lint tooling, which pass.
-  js-yaml: '5.6.0'
+  js-yaml: '5.6.1'
   # Since 30.1 jsdom checks that the accessors and methods of a style object run on its own wrapper, so a Proxy around a style
   # object has to read through its target and bind methods to it, as the getComputedStyle wrapper in
   # src/test/javascript/spec/vitest-test-setup.ts does. 31 also serializes and resolves CSS values like a browser (`inset(0px ...)`,
@@ -156,7 +155,7 @@ overrides:
   less: '4.9.1'
   # Must stay >= 11.0.1, which fixed GHSA-g3hv-75wg-m249 (denial of service through globparts amplification).
   # The 10.x line never got the fix, and every consumer (eslint, typescript-estree) asks for a range that does not reach 11.
-  minimatch: '11.0.12'
+  minimatch: '11.0.19'
   # Reached dev-side via postcss. 6.x is outside postcss's declared range, but the production build and the client tests pass with it
   # (checked 2026-11-14). It must stay on a patched release (GHSA: custom generators can loop indefinitely when size is zero).
   nanoid: '6.0.2'
@@ -177,7 +176,7 @@ overrides:
   undici: '8.14.1'
   uuid: '14.0.3'
   word-wrap: '1.2.5'
-  yargs-parser: '22.0.0'
+  yargs-parser: '22.0.1'
 
 # See the @embedpdf/engines overrides above.
 packageExtensions:
@@ -210,4 +209,6 @@ allowBuilds:
 # Published by the release workflow of ls1intum/tum-aet-ui-angular, after a maintainer's 2FA approval, shortly before
 # Artemis adopted it. Remove the entry once the version is older than the minimum release age.
 minimumReleaseAgeExclude:
-  - '@tumaet/ui-angular@0.4.0'
+  - '@tumaet/ui-angular@0.4.1'
+  # Include the 3.5.2 sanitization fixes in Artemis 10.10. Remove once this release is 24 hours old.
+  - 'dompurify@3.5.2'

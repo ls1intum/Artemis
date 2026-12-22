@@ -445,7 +445,7 @@ describe('CodeButtonComponent', () => {
             expect(component['loadingState']()).toEqual({ status: 'error' });
         });
 
-        it('should expose an error when the user has no login', async () => {
+        it('should expose an error when the user has no login, because the token URL cannot be built', async () => {
             accountService.identity.mockResolvedValue(Object.assign(new User(), user, { login: undefined }));
             createComponent(false);
             await fixture.whenStable();
@@ -460,7 +460,8 @@ describe('CodeButtonComponent', () => {
                     RepositoryAuthenticationMethod.SSH,
                     'unsupported',
                     RepositoryAuthenticationMethod.Token,
-                    RepositoryAuthenticationMethod.Password,
+                    // Account passwords are not accepted for Git any more, so an old configuration that still lists one is ignored
+                    'password',
                 ],
                 sshCloneURLTemplate,
             };
@@ -479,10 +480,6 @@ describe('CodeButtonComponent', () => {
                     {
                         authenticationMethod: RepositoryAuthenticationMethod.Token,
                         url: `https://student:${vcsToken}@vcs.example.com/course/exercise.git`,
-                    },
-                    {
-                        authenticationMethod: RepositoryAuthenticationMethod.Password,
-                        url: 'https://student@vcs.example.com/course/exercise.git',
                     },
                 ],
             });

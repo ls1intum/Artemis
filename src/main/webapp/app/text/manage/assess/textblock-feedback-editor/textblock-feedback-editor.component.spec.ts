@@ -1,5 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { By } from '@angular/platform-browser';
+import { UnifiedFeedbackComponent } from 'app/shared/components/unified-feedback/unified-feedback.component';
 import { LocalStorageService } from 'app/foundation/service/local-storage.service';
 import { TextBlockFeedbackEditorComponent } from 'app/text/manage/assess/textblock-feedback-editor/text-block-feedback-editor.component';
 import { Feedback, FeedbackCorrectionErrorType, FeedbackType } from 'app/assessment/shared/entities/feedback.model';
@@ -208,6 +210,14 @@ describe('TextBlockFeedbackEditorComponent', () => {
         component.dismiss();
         fixture.changeDetectorRef.detectChanges();
         expect(sendAssessmentEvent).toHaveBeenCalledWith(TextAssessmentEventType.DELETE_FEEDBACK, FeedbackType.MANUAL, TextBlockType.MANUAL);
+    });
+
+    it('hands the score accuracy of the course to the points rounding of the feedback card', () => {
+        fixture.componentRef.setInput('course', { accuracyOfScores: 2 });
+        fixture.detectChanges();
+
+        const card = fixture.debugElement.query(By.directive(UnifiedFeedbackComponent)).componentInstance as UnifiedFeedbackComponent;
+        expect(card.scoreAccuracy()).toBe(2);
     });
 
     it('should set correctionStatus of the feedback to undefined when the score changes', () => {

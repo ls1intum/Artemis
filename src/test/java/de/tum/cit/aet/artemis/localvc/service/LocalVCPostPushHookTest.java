@@ -13,7 +13,6 @@ import static org.mockito.Mockito.when;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
-import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 
 import org.apache.sshd.server.session.ServerSession;
@@ -26,7 +25,6 @@ import org.mockito.InOrder;
 
 import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.localvc.service.ssh.SshConstants;
-import de.tum.cit.aet.artemis.programming.domain.AuthenticationMechanism;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExerciseStudentParticipation;
 import de.tum.cit.aet.artemis.programming.exception.VersionControlException;
@@ -41,52 +39,17 @@ class LocalVCPostPushHookTest {
 
     private final LocalVCPushProcessingService pushProcessingService = mock(LocalVCPushProcessingService.class);
 
-    private final PasswordAuthenticationNoticeService noticeService = mock(PasswordAuthenticationNoticeService.class);
-
     private final ReceivePack receivePack = mock(ReceivePack.class);
 
-    private LocalVCPostPushHook httpsHook(User user, AuthenticationMechanism mechanism, Consumer<String> pushedCommitRecorder) {
-        return new LocalVCPostPushHook(localVCServletService, pushProcessingService, noticeService, user, () -> mechanism, pushedCommitRecorder);
-    }
-
-    @Test
-    void aPushWithAPasswordPrintsTheNotice() {
-        when(noticeService.getPasswordAuthenticationPushNotice()).thenReturn("please switch");
-
-        // A push that updates nothing returns early, and must still tell the user.
-        httpsHook(new User(), AuthenticationMechanism.PASSWORD, commitHash -> {
-        }).onPostReceive(receivePack, List.of());
-
-        verify(receivePack).sendMessage("please switch");
-    }
-
-    @Test
-    void aPushWithATokenPrintsNothing() {
-        httpsHook(new User(), AuthenticationMechanism.USER_VCS_ACCESS_TOKEN, commitHash -> {
-        }).onPostReceive(receivePack, List.of());
-
-        verify(receivePack, never()).sendMessage(anyString());
-    }
-
-    @Test
-    void readsTheMechanismOnlyOnceTheRequestWasAuthorized() {
-        when(noticeService.getPasswordAuthenticationPushNotice()).thenReturn("please switch");
-        AtomicReference<AuthenticationMechanism> mechanism = new AtomicReference<>();
-        // JGit builds the hook before the push filter has recorded the mechanism on the request.
-        LocalVCPostPushHook hook = new LocalVCPostPushHook(localVCServletService, pushProcessingService, noticeService, new User(), mechanism::get, commitHash -> {
-        });
-        mechanism.set(AuthenticationMechanism.PASSWORD);
-
-        hook.onPostReceive(receivePack, List.of());
-
-        verify(receivePack).sendMessage("please switch");
+    private LocalVCPostPushHook httpsHook(User user, Consumer<String> pushedCommitRecorder) {
+        return new LocalVCPostPushHook(localVCServletService, pushProcessingService, user, pushedCommitRecorder);
     }
 
     @Test
     void aPushThatUpdatesNothingRecordsNoCommit() {
         List<String> recorded = new ArrayList<>();
 
-        httpsHook(new User(), AuthenticationMechanism.USER_VCS_ACCESS_TOKEN, recorded::add).onPostReceive(receivePack, List.of());
+        httpsHook(new User(), recorded::add).onPostReceive(receivePack, List.of());
 
         assertThat(recorded).isEmpty();
     }
@@ -98,7 +61,7 @@ class LocalVCPostPushHookTest {
         when(receivePack.getRepository()).thenReturn(repository);
         User user = new User();
 
-        httpsHook(user, AuthenticationMechanism.USER_VCS_ACCESS_TOKEN, commitHash -> {
+        httpsHook(user, commitHash -> {
         }).onPostReceive(receivePack, List.of(update));
 
         verify(pushProcessingService).processNewPush(NEW_ID.name(), repository, user, Optional.empty(), Optional.empty());
@@ -114,7 +77,7 @@ class LocalVCPostPushHookTest {
         var exercise = new ProgrammingExercise();
         ServerSession session = sessionWith(participation, exercise);
 
-        new LocalVCPostPushHook(localVCServletService, pushProcessingService, noticeService, session, user, new GitOperationAudit()).onPostReceive(receivePack, List.of(update));
+        new LocalVCPostPushHook(localVCServletService, pushProcessingService, session, user, new GitOperationAudit()).onPostReceive(receivePack, List.of(update));
 
         verify(pushProcessingService).processNewPush(NEW_ID.name(), repository, user, Optional.of(exercise), Optional.of(participation));
     }
@@ -128,7 +91,7 @@ class LocalVCPostPushHookTest {
         @SuppressWarnings("unchecked")
         Consumer<String> recorder = mock(Consumer.class);
 
-        httpsHook(user, AuthenticationMechanism.USER_VCS_ACCESS_TOKEN, recorder).onPostReceive(receivePack, List.of(update));
+        httpsHook(user, recorder).onPostReceive(receivePack, List.of(update));
 
         InOrder inOrder = inOrder(recorder, pushProcessingService);
         inOrder.verify(recorder).accept(NEW_ID.name());
@@ -140,7 +103,7 @@ class LocalVCPostPushHookTest {
         ReceiveCommand create = new ReceiveCommand(ObjectId.zeroId(), NEW_ID, "refs/heads/feature");
         List<String> recorded = new ArrayList<>();
 
-        httpsHook(new User(), AuthenticationMechanism.USER_VCS_ACCESS_TOKEN, recorded::add).onPostReceive(receivePack, List.of(create));
+        httpsHook(new User(), recorded::add).onPostReceive(receivePack, List.of(create));
 
         // It is part of the repository, so it is part of the access log, and the push processing never hears of it.
         assertThat(recorded).containsExactly(NEW_ID.name());
@@ -157,7 +120,7 @@ class LocalVCPostPushHookTest {
         doThrow(new VersionControlException("not the default branch")).when(pushProcessingService).processNewPush(anyString(), any(), any(), any(), any());
         List<String> recorded = new ArrayList<>();
 
-        httpsHook(new User(), AuthenticationMechanism.USER_VCS_ACCESS_TOKEN, recorded::add).onPostReceive(receivePack, List.of(update));
+        httpsHook(new User(), recorded::add).onPostReceive(receivePack, List.of(update));
 
         assertThat(recorded).containsExactly(NEW_ID.name());
     }
@@ -169,7 +132,7 @@ class LocalVCPostPushHookTest {
         ServerSession session = sessionWith(new ProgrammingExerciseStudentParticipation(), new ProgrammingExercise());
         var audit = new GitOperationAudit();
 
-        new LocalVCPostPushHook(localVCServletService, pushProcessingService, noticeService, session, new User(), audit).onPostReceive(receivePack, List.of(update));
+        new LocalVCPostPushHook(localVCServletService, pushProcessingService, session, new User(), audit).onPostReceive(receivePack, List.of(update));
 
         assertThat(audit.getPushedCommitHash()).isEqualTo(NEW_ID.name());
     }

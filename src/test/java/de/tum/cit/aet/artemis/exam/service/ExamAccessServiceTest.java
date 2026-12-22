@@ -484,7 +484,8 @@ class ExamAccessServiceTest extends AbstractSpringIntegrationIndependentTest {
     @Test
     @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
     void testGetOrCreateStudentExamElseThrow_supervisedSessionActiveReturnsExistingAttempt() {
-        configurePracticeExam(practiceExam1, ZonedDateTime.now().minusMinutes(10), 3600, 180, true, ZonedDateTime.now().plusHours(2));
+        configureSupervisedSession(ZonedDateTime.now().minusMinutes(10), 3600);
+        studentExamForPracticeExam1 = examUtilService.addStudentExamForPracticeExam(practiceExam1, student1);
 
         StudentExam studentExam = examAccessService.getOrCreateStudentExamElseThrow(course1.getId(), practiceExam1.getId());
 
@@ -494,8 +495,7 @@ class ExamAccessServiceTest extends AbstractSpringIntegrationIndependentTest {
     @Test
     @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
     void testGetOrCreateStudentExamElseThrow_supervisedSessionActiveGeneratesNewAttemptIfRegistered() {
-        studentExamRepository.delete(studentExamForPracticeExam1);
-        configurePracticeExam(practiceExam1, ZonedDateTime.now().minusMinutes(10), 3600, 180, true, ZonedDateTime.now().plusHours(2));
+        configureSupervisedSession(ZonedDateTime.now().minusMinutes(10), 3600);
 
         StudentExam studentExam = examAccessService.getOrCreateStudentExamElseThrow(course1.getId(), practiceExam1.getId());
 
@@ -505,7 +505,8 @@ class ExamAccessServiceTest extends AbstractSpringIntegrationIndependentTest {
     @Test
     @WithMockUser(username = TEST_PREFIX + "student2", roles = "USER") // student2 is typically not registered
     void testGetOrCreateStudentExamElseThrow_supervisedSessionActiveThrowsIfNotRegistered() {
-        configurePracticeExam(practiceExam1, ZonedDateTime.now().minusMinutes(10), 3600, 180, true, ZonedDateTime.now().plusHours(2));
+        configureSupervisedSession(ZonedDateTime.now().minusMinutes(10), 3600);
+        studentExamForPracticeExam1 = examUtilService.addStudentExamForPracticeExam(practiceExam1, student1);
 
         // student2 is not registered for practiceExam1
         assertThatThrownBy(() -> examAccessService.getOrCreateStudentExamElseThrow(course1.getId(), practiceExam1.getId())).isInstanceOf(AccessForbiddenException.class)
@@ -515,7 +516,8 @@ class ExamAccessServiceTest extends AbstractSpringIntegrationIndependentTest {
     @Test
     @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
     void testGetOrCreateStudentExamElseThrow_supervisedSessionAndPracticeCreatesNewAttemptAfterPracticeStart() {
-        configurePracticeExam(practiceExam1, ZonedDateTime.now().minusHours(2), 1800, 180, true, ZonedDateTime.now().plusHours(2));
+        configureSupervisedSession(ZonedDateTime.now().minusHours(2), 1800);
+        studentExamForPracticeExam1 = examUtilService.addStudentExamForPracticeExam(practiceExam1, student1);
         markStudentExamSubmitted(studentExamForPracticeExam1);
 
         StudentExam studentExam = examAccessService.getOrCreateStudentExamElseThrow(course1.getId(), practiceExam1.getId());
@@ -523,14 +525,15 @@ class ExamAccessServiceTest extends AbstractSpringIntegrationIndependentTest {
         assertThat(studentExam.getId()).isNotEqualTo(studentExamForPracticeExam1.getId());
     }
 
-    private void configurePracticeExam(Exam exam, ZonedDateTime startDate, int workingTime, int gracePeriod, boolean practiceExamWithSupervisedSession, ZonedDateTime endDate) {
-        exam.setVisibleDate(startDate.minusMinutes(10));
-        exam.setStartDate(startDate);
-        exam.setWorkingTime(workingTime);
-        exam.setGracePeriod(gracePeriod);
-        exam.setExamMode(practiceExamWithSupervisedSession ? ExamMode.PRACTICE_WITH_SUPERVISED_SESSION : ExamMode.PRACTICE);
-        exam.setEndDate(endDate);
-        examRepository.save(exam);
+    private void configureSupervisedSession(ZonedDateTime startDate, int workingTime) {
+        studentExamRepository.delete(studentExamForPracticeExam1);
+        practiceExam1.setVisibleDate(startDate.minusMinutes(10));
+        practiceExam1.setStartDate(startDate);
+        practiceExam1.setWorkingTime(workingTime);
+        practiceExam1.setGracePeriod(180);
+        practiceExam1.setExamMode(ExamMode.PRACTICE_WITH_SUPERVISED_SESSION);
+        practiceExam1.setEndDate(ZonedDateTime.now().plusHours(2));
+        examRepository.save(practiceExam1);
     }
 
     private void markStudentExamSubmitted(StudentExam studentExam) {

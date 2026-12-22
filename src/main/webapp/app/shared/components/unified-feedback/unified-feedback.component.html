@@ -174,7 +174,8 @@
         snapToStep
         [min]="CREDITS_MIN"
         [max]="CREDITS_MAX"
-        [step]="CREDITS_STEP"
+        [step]="creditsStep()"
+        [maxFractionDigits]="creditsMaxFractionDigits()"
         [ngModel]="feedbackCredits()"
         (ngModelChange)="onCreditsChange($event)"
         (focusout)="onCreditsCommit()"

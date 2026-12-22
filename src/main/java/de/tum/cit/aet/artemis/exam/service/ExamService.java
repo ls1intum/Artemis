@@ -55,6 +55,7 @@ import de.tum.cit.aet.artemis.assessment.dto.BonusResultDTO;
 import de.tum.cit.aet.artemis.assessment.dto.BonusSourceResultDTO;
 import de.tum.cit.aet.artemis.assessment.repository.ComplaintRepository;
 import de.tum.cit.aet.artemis.assessment.repository.ComplaintResponseRepository;
+import de.tum.cit.aet.artemis.assessment.repository.FinishedResultRepository;
 import de.tum.cit.aet.artemis.assessment.repository.GradingScaleRepository;
 import de.tum.cit.aet.artemis.assessment.repository.ResultRepository;
 import de.tum.cit.aet.artemis.assessment.service.BonusService;
@@ -172,6 +173,8 @@ public class ExamService {
 
     private final ResultRepository resultRepository;
 
+    private final FinishedResultRepository finishedResultRepository;
+
     private final SubmissionRepository submissionRepository;
 
     private final TutorLeaderboardService tutorLeaderboardService;
@@ -212,12 +215,12 @@ public class ExamService {
     public ExamService(ExamRepository examRepository, StudentExamRepository studentExamRepository, TutorLeaderboardService tutorLeaderboardService,
             StudentParticipationRepository studentParticipationRepository, ComplaintRepository complaintRepository, ComplaintResponseRepository complaintResponseRepository,
             UserRepository userRepository, ProgrammingExerciseRepository programmingExerciseRepository, QuizExerciseRepository quizExerciseRepository,
-            ExamLiveEventsService examLiveEventsService, ResultRepository resultRepository, SubmissionRepository submissionRepository,
-            CourseExamExportService courseExamExportService, GradingScaleRepository gradingScaleRepository, Optional<PlagiarismCaseApi> plagiarismCaseApi,
-            AuthorizationCheckService authorizationCheckService, BonusService bonusService, ExerciseDeletionService exerciseDeletionService,
-            SubmittedAnswerRepository submittedAnswerRepository, AuditEventRepository auditEventRepository, CourseScoreCalculationService courseScoreCalculationService,
-            QuizResultService quizResultService, ExerciseRepository exerciseRepository, QuizQuestionRepository quizQuestionRepository,
-            TemplateProgrammingExerciseParticipationRepository templateProgrammingExerciseParticipationRepository,
+            ExamLiveEventsService examLiveEventsService, ResultRepository resultRepository, FinishedResultRepository finishedResultRepository,
+            SubmissionRepository submissionRepository, CourseExamExportService courseExamExportService, GradingScaleRepository gradingScaleRepository,
+            Optional<PlagiarismCaseApi> plagiarismCaseApi, AuthorizationCheckService authorizationCheckService, BonusService bonusService,
+            ExerciseDeletionService exerciseDeletionService, SubmittedAnswerRepository submittedAnswerRepository, AuditEventRepository auditEventRepository,
+            CourseScoreCalculationService courseScoreCalculationService, QuizResultService quizResultService, ExerciseRepository exerciseRepository,
+            QuizQuestionRepository quizQuestionRepository, TemplateProgrammingExerciseParticipationRepository templateProgrammingExerciseParticipationRepository,
             SolutionProgrammingExerciseParticipationRepository solutionProgrammingExerciseParticipationRepository,
             Optional<SearchableEntityWeaviateService> searchableItemWeaviateService) {
         this.examRepository = examRepository;
@@ -230,6 +233,7 @@ public class ExamService {
         this.quizExerciseRepository = quizExerciseRepository;
         this.examLiveEventsService = examLiveEventsService;
         this.resultRepository = resultRepository;
+        this.finishedResultRepository = finishedResultRepository;
         this.submissionRepository = submissionRepository;
         this.tutorLeaderboardService = tutorLeaderboardService;
         this.courseExamExportService = courseExamExportService;
@@ -365,7 +369,7 @@ public class ExamService {
 
         Set<Long> quizExerciseIds = quizExercises.stream().map(DomainObject::getId).collect(Collectors.toSet());
 
-        Set<QuizQuestion> quizQuestions = quizQuestionRepository.findAllByExerciseIds(quizExerciseIds);
+        List<QuizQuestion> quizQuestions = quizQuestionRepository.findAllByExerciseIds(quizExerciseIds);
 
         Map<Long, List<QuizQuestion>> questionsByExerciseId = quizQuestions.stream().filter(q -> q.getExercise() != null && q.getExercise().getId() != null)
                 .collect(Collectors.groupingBy(q -> q.getExercise().getId()));
@@ -468,7 +472,7 @@ public class ExamService {
 
         Set<Long> participationIds = participations.stream().map(DomainObject::getId).collect(Collectors.toSet());
 
-        return resultRepository.findLatestResultsByParticipationIds(participationIds).stream()
+        return finishedResultRepository.findLatestResultsByParticipationIds(participationIds).stream()
                 .filter(result -> result.getSubmission() != null && result.getSubmission().getId() != null)
                 .collect(Collectors.toMap(result -> result.getSubmission().getId(), Function.identity(), (r1, _) -> r1));
     }
@@ -725,7 +729,7 @@ public class ExamService {
             User targetUser = userRepository.findByIdWithAuthoritiesElseThrow(studentId);
             StudentExam studentExam;
             if (!sourceExam.getExamMode().isReal()) {
-                var latest = latestSubmittedPracticeAttempts(studentExamRepository.findStudentExamsForPracticeExamsByUserIdAndExamId(studentId, examId)).get(studentId);
+                var latest = latestSubmittedPracticeAttempts(studentExamRepository.findSubmittedAttemptsForBonus(studentId, examId)).get(studentId);
                 if (latest == null) {
                     return Map.of();
                 }
@@ -1309,7 +1313,7 @@ public class ExamService {
         long numberOfOptionalExercises = numberOfExercises - exerciseGroups.stream().filter(ExerciseGroup::getIsMandatory).count();
 
         // Ensure that all exercise groups have at least one exercise
-        for (ExerciseGroup exerciseGroup : exam.getExerciseGroups()) {
+        for (ExerciseGroup exerciseGroup : exerciseGroups) {
             if (exerciseGroup.getExercises().isEmpty()) {
                 throw new BadRequestAlertException("All exercise groups must have at least one exercise", "Exam", "artemisApp.exam.validation.atLeastOneExercisePerExerciseGroup");
             }
@@ -1321,7 +1325,7 @@ public class ExamService {
         }
 
         // Check that there are enough exercise groups
-        if (exam.getExerciseGroups().size() < exam.getNumberOfExercisesInExam()) {
+        if (exerciseGroups.size() < exam.getNumberOfExercisesInExam()) {
             throw new BadRequestAlertException("The number of exercise groups is too small", "Exam", "artemisApp.exam.validation.tooFewExerciseGroups");
         }
 
@@ -1331,7 +1335,7 @@ public class ExamService {
         }
 
         // Ensure that all exercises in an exercise group have the same meaning for the exam score calculation
-        for (ExerciseGroup exerciseGroup : exam.getExerciseGroups()) {
+        for (ExerciseGroup exerciseGroup : exerciseGroups) {
             Set<IncludedInOverallScore> meaningsForScoreCalculation = exerciseGroup.getExercises().stream().map(Exercise::getIncludedInOverallScore).collect(Collectors.toSet());
             if (meaningsForScoreCalculation.size() > 1) {
                 throw new BadRequestAlertException("All exercises in an exercise group must have the same meaning for the exam score", "Exam",
@@ -1345,7 +1349,7 @@ public class ExamService {
         }
 
         // Ensure that all exercises in an exercise group have the same amount of max points and max bonus points
-        for (ExerciseGroup exerciseGroup : exam.getExerciseGroups()) {
+        for (ExerciseGroup exerciseGroup : exerciseGroups) {
             Set<Double> allMaxPoints = exerciseGroup.getExercises().stream().map(Exercise::getMaxPoints).collect(Collectors.toSet());
             Set<Double> allBonusPoints = exerciseGroup.getExercises().stream().map(Exercise::getBonusPoints).collect(Collectors.toSet());
 
@@ -1359,7 +1363,7 @@ public class ExamService {
         // At this point we are already sure that each exercise group has at least one exercise, all exercises in the group have the same no of points
         // and all are of the same calculation type, therefore we can just use any as representation for the group here
         Double pointsReachableByMandatoryExercises = 0.0;
-        Set<ExerciseGroup> mandatoryExerciseGroups = exam.getExerciseGroups().stream().filter(ExerciseGroup::getIsMandatory).collect(Collectors.toSet());
+        Set<ExerciseGroup> mandatoryExerciseGroups = exerciseGroups.stream().filter(ExerciseGroup::getIsMandatory).collect(Collectors.toSet());
         for (ExerciseGroup exerciseGroup : mandatoryExerciseGroups) {
             Exercise groupRepresentativeExercise = exerciseGroup.getExercises().stream().findAny().orElseThrow();
             if (groupRepresentativeExercise.getIncludedInOverallScore().equals(IncludedInOverallScore.INCLUDED_COMPLETELY)) {
@@ -1373,7 +1377,7 @@ public class ExamService {
 
         // Ensure that the sum of all max points of all exercise groups is at least as big as the max points set in the exam
         Double pointsReachable = 0.0;
-        for (ExerciseGroup exerciseGroup : exam.getExerciseGroups()) {
+        for (ExerciseGroup exerciseGroup : exerciseGroups) {
             Exercise groupRepresentativeExercise = exerciseGroup.getExercises().stream().findAny().orElseThrow();
             if (groupRepresentativeExercise.getIncludedInOverallScore().equals(IncludedInOverallScore.INCLUDED_COMPLETELY)) {
                 pointsReachable += groupRepresentativeExercise.getMaxPoints();

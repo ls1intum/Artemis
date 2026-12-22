@@ -17,7 +17,6 @@ import org.springframework.security.oauth2.core.endpoint.OAuth2ParameterNames;
 import org.springframework.security.web.authentication.AuthenticationFailureHandler;
 import org.springframework.stereotype.Component;
 import org.thymeleaf.TemplateEngine;
-import org.thymeleaf.context.Context;
 
 import de.tum.cit.aet.artemis.account.config.OIDCConstants;
 import de.tum.cit.aet.artemis.account.config.OIDCEnabled;
@@ -85,17 +84,7 @@ public class OIDCAuthenticationFailureHandler implements AuthenticationFailureHa
 
         if (OIDCConstants.VS_CODE_REDIRECT_TARGET.equals(redirectTarget)) {
             String deepLink = OIDCConstants.VS_CODE_DEEP_LINK_BASE + "?error=" + errorCode;
-            response.setStatus(HttpServletResponse.SC_OK);
-            response.setContentType("text/html;charset=UTF-8");
-
-            Context context = new Context();
-            context.setVariable("deepLink", deepLink);
-            context.setVariable("isError", true);
-            context.setVariable("errorMessage", "Authentication failed: " + errorCode);
-
-            String htmlContent = templateEngine.process("account/vscode-callback", context);
-            response.getWriter().write(htmlContent);
-            response.getWriter().flush();
+            VsCodeCallbackPage.render(templateEngine, response, deepLink, true, "Authentication failed: " + errorCode);
         }
         else if (OIDCConstants.IOS_REDIRECT_TARGET.equals(redirectTarget)) {
             response.sendRedirect(OIDCConstants.IOS_DEEP_LINK_BASE + "?error=" + errorCode);

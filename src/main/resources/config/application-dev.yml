@@ -114,6 +114,10 @@ theia:
             C: "c-latest"
 
 artemis:
+    jplag:
+        # The engine that "./gradlew bootRun" builds. For an IDE run configuration, build it once with
+        # "./gradlew -p services/jplag :worker:installDist".
+        engine-path: ${JPLAG_ENGINE_PATH:services/jplag/worker/build/install/artemis-jplag}
     audit-events:
         # The audit log is split into three tables, each pruned on its own schedule: login records are high-volume and
         # short-lived, while security and application records may be needed years later (e.g. to resolve an exam dispute).

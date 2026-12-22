@@ -9,6 +9,7 @@
         (instructionUnlinked)="emitChanges()"
         [readOnly]="readOnly()"
         [feedback]="feedback()"
+        [scoreAccuracy]="course()?.accuracyOfScores"
         [highlightDifferences]="highlightDifferences()"
         [(feedbackTitle)]="feedback().text"
         [(feedbackDetail)]="feedback().detailText"

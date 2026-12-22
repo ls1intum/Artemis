@@ -9,6 +9,7 @@ import { TextAssessmentEventType } from 'app/text/shared/entities/text-assesment
 import { TextAssessmentAnalytics } from 'app/text/manage/assess/analytics/text-assessment-analytics.service';
 import { faCaretDown } from '@fortawesome/free-solid-svg-icons/faCaretDown';
 import { GradingCriterion } from 'app/exercise/structured-grading-criterion/grading-criterion.model';
+import { Course } from 'app/course/shared/entities/course.model';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
 import { HelpIconComponent } from 'app/shared-ui/components/help-icon/help-icon.component';
 import { GradingInstruction } from 'app/exercise/structured-grading-criterion/grading-instruction.model';
@@ -45,6 +46,8 @@ export class TextBlockFeedbackEditorComponent {
     readOnly = input<boolean>(false);
     highlightDifferences = input<boolean>(false);
     criteria = input<GradingCriterion[]>();
+    /** The course of the assessed exercise; its score accuracy decides to how many decimal places typed credits are rounded. */
+    course = input<Course>();
 
     private readonly unifiedFeedback = viewChild.required(UnifiedFeedbackComponent);
 

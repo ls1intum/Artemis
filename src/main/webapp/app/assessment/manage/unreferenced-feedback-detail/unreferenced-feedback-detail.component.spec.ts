@@ -1,6 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { MockProvider } from 'ng-mocks';
+import { By } from '@angular/platform-browser';
+import { UnifiedFeedbackComponent } from 'app/shared/components/unified-feedback/unified-feedback.component';
 import { Feedback, FeedbackType } from 'app/assessment/shared/entities/feedback.model';
 import { GradingInstruction } from 'app/exercise/structured-grading-criterion/grading-instruction.model';
 import { UnreferencedFeedbackDetailComponent } from 'app/assessment/manage/unreferenced-feedback-detail/unreferenced-feedback-detail.component';
@@ -56,6 +58,16 @@ describe('Unreferenced Feedback Detail Component', () => {
 
         expect(feedback.gradingInstruction).toBeUndefined();
         expect(emitSpy).toHaveBeenCalledExactlyOnceWith(feedback);
+    });
+
+    it('hands the score accuracy of the course to the points rounding of the feedback card', () => {
+        fixture.componentRef.setInput('feedback', { id: 1, detailText: 'some feedback' } as Feedback);
+        fixture.componentRef.setInput('resultId', 1);
+        fixture.componentRef.setInput('course', { accuracyOfScores: 2 });
+        fixture.detectChanges();
+
+        const card = fixture.debugElement.query(By.directive(UnifiedFeedbackComponent)).componentInstance as UnifiedFeedbackComponent;
+        expect(card.scoreAccuracy()).toBe(2);
     });
 
     it('should call getLongFeedbackText on init if feedback has long text', async () => {

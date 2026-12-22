@@ -14,6 +14,7 @@ import { ModelingEditorComponent } from 'app/modeling/shared/modeling-editor/mod
 import { ProgrammingExercise } from 'app/programming/shared/entities/programming-exercise.model';
 import { ProgrammingExerciseInstructionComponent } from 'app/programming/shared/instructions-render/programming-exercise-instruction.component';
 import { ButtonComponent } from 'app/shared-ui/components/buttons/button/button.component';
+import { ExerciseStatementStylesDirective } from 'app/foundation/directives/exercise-statement-styles.directive';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
 import { ArtemisMarkdownService } from 'app/foundation/service/markdown.service';
 import { parseJson } from 'app/foundation/util/json.util';
@@ -27,6 +28,7 @@ import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pip
     templateUrl: './assessment-instructions.component.html',
     styleUrl: './assessment-instructions.component.css',
     imports: [
+        ExerciseStatementStylesDirective,
         ExpandableSectionComponent,
         StructuredGradingInstructionsAssessmentLayoutComponent,
         ProgrammingExerciseInstructionComponent,
