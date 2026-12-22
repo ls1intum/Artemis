@@ -38,17 +38,25 @@ func extractDiagram(body []byte) ([]byte, error) {
 			body = []byte(model)
 		}
 	}
+	if !json.Valid(body) {
+		return nil, errInvalidJSON
+	}
 	return body, nil
 }
 
 func (e envelope) isDiagram() bool {
+	// A wrapper may carry its own version, even as a number. Only diagrams use a string.
+	var version string
+	if json.Unmarshal(e.Version, &version) != nil {
+		return false
+	}
 	starts := func(raw json.RawMessage, prefix string) bool { return bytes.HasPrefix(raw, []byte(prefix)) }
 	switch {
-	case starts(e.Version, `"4.`):
+	case strings.HasPrefix(version, "4."):
 		return starts(e.Nodes, "[") && starts(e.Edges, "[")
-	case starts(e.Version, `"3.`):
+	case strings.HasPrefix(version, "3."):
 		return starts(e.Elements, "{") && starts(e.Relationships, "{")
-	case starts(e.Version, `"2.`):
+	case strings.HasPrefix(version, "2."):
 		return starts(e.Elements, "[") && starts(e.Relationships, "[")
 	}
 	return false
