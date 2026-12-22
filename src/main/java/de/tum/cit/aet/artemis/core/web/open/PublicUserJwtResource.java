@@ -23,7 +23,6 @@ import org.springframework.http.ResponseCookie;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.authentication.AccountStatusException;
 import org.springframework.security.authentication.AuthenticationManager;
-import org.springframework.security.authentication.AuthenticationServiceException;
 import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.authentication.ProviderNotFoundException;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
@@ -45,7 +44,6 @@ import de.tum.cit.aet.artemis.account.service.OIDCExchangeCodeService;
 import de.tum.cit.aet.artemis.admin.service.RateLimitService;
 import de.tum.cit.aet.artemis.core.dto.vm.LoginVM;
 import de.tum.cit.aet.artemis.core.exception.AccessForbiddenException;
-import de.tum.cit.aet.artemis.core.exception.ServiceUnavailableException;
 import de.tum.cit.aet.artemis.core.security.RateLimitType;
 import de.tum.cit.aet.artemis.core.security.SecurityUtils;
 import de.tum.cit.aet.artemis.core.security.allowedTools.ToolTokenType;
@@ -106,8 +104,7 @@ public class PublicUserJwtResource {
      *         of them, so that the response does not say which check refused. A malformed request still answers 400 and an
      *         exhausted rate limit 429, both before the credentials are looked at. The rate limit also holds for one login name: once it has had
      *         {@link RateLimitType#FAILED_LOGIN} wrong passwords in a minute, further logins for it are answered with 429 until the budget refills, whatever the
-     *         client address. When the credentials cannot be checked,
-     *         for instance because the LDAP directory is not reachable, the answer is 503 (service unavailable).
+     *         client address.
      */
     @PostMapping("authenticate")
     @EnforceNothing
@@ -135,44 +132,32 @@ public class PublicUserJwtResource {
 
             ResponseCookie responseCookie = jwtCookieService.buildLoginCookie(rememberMe, tool);
             response.addHeader(HttpHeaders.SET_COOKIE, responseCookie.toString());
-            // The resolved login rather than what was typed: a login with an email address or an alias of it would not find the user again
+            // The resolved login rather than what was typed: an email address would not find the user again
             artemisSuccessfulLoginService.sendLoginEmail(authentication.getName(), AuthenticationMethod.PASSWORD, HttpRequestUtils.getClientEnvironment(request));
 
             boolean tokenInBody = returnToken || tool != null;
             return ResponseEntity.ok(tokenInBody ? Map.of("access_token", responseCookie.getValue()) : Map.of());
         }
         catch (BadCredentialsException ex) {
-            // The message is logged as well: the providers raise this for more than a wrong password - a bot account is
-            // refused with it too, and on an LDAP instance so is a login the directory does not know - and without the
-            // message those cases are indistinguishable in the log.
+            // The message is logged as well: the provider raises this for more than a wrong password - a bot account is
+            // refused with it too - and without the message those cases are indistinguishable in the log.
             log.warn("Wrong credentials during login for user {}: {}", loginVM.getUsername(), ex.getMessage());
             return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
         }
         catch (UserNotActivatedException | ProviderNotFoundException | AccountStatusException ex) {
-            // The other ways a login can be refused. ProviderNotFoundException is what an unknown login ends in, because a
-            // provider that does not know the user returns null so that the next one can try, and then none produced a
-            // result. UserNotActivatedException and the account-status exceptions speak for themselves.
+            // The other ways a login can be refused. ProviderNotFoundException is what an unknown login ends in, because the
+            // provider returns null for a user it does not know, and then none produced a result. UserNotActivatedException and the account-status exceptions speak for themselves.
             //
             // Without this, all of them reached the generic exception handler and the caller got a 500. A refused login is
             // not a server fault, and answering it with a server error sends an operator looking for an outage while telling
             // the client nothing it can act on. The reason is logged; the response says no more than "unauthorized", the
             // same as for a wrong password, so it does not become an oracle for which part refused.
-            //
-            // AuthenticationServiceException is deliberately not caught here: by its contract it means the request could not
-            // be processed - a directory that is unreachable, a repository that failed - and answering that with 401 would
-            // hide an outage behind "wrong credentials". It is answered as an unavailable service below.
             log.warn("Login for user {} was refused ({}): {}", loginVM.getUsername(), ex.getClass().getSimpleName(), ex.getMessage());
             // An unknown login ends here as ProviderNotFoundException and keeps the reserved token, so that trying names is throttled like trying passwords
             if (!(ex instanceof ProviderNotFoundException)) {
                 rateLimitService.refundBudget(failedLoginKey, RateLimitType.FAILED_LOGIN);
             }
             return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
-        }
-        catch (AuthenticationServiceException ex) {
-            // The credentials could not be checked, for example because the LDAP directory is not available. The provider has logged the cause, and the user
-            // is told to try again later instead of getting an error of the server. It is no failed login, so the reserved token is given back.
-            rateLimitService.refundBudget(failedLoginKey, RateLimitType.FAILED_LOGIN);
-            throw new ServiceUnavailableException("The credentials could not be checked, please try again later");
         }
         catch (RuntimeException ex) {
             // The login failed for a reason that is not about the credentials, so it does not count against the budget. A reservation that the successful

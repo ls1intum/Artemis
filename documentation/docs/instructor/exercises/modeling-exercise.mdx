@@ -3,7 +3,7 @@ id: modeling-exercise
 title: Modeling Exercise
 sidebar_label: Modeling Exercise
 globs: [src/main/java/de/tum/cit/aet/artemis/modeling/web/**, src/main/java/de/tum/cit/aet/artemis/modeling/dto/**, src/main/java/de/tum/cit/aet/artemis/exercise/web/ExerciseResource.java, src/main/java/de/tum/cit/aet/artemis/exercise/dto/ExerciseResponseDTO.java, src/main/java/de/tum/cit/aet/artemis/assessment/web/ExampleSubmissionResource.java, src/main/java/de/tum/cit/aet/artemis/assessment/web/TutorParticipationResource.java, src/main/java/de/tum/cit/aet/artemis/assessment/dto/ExampleSubmission*DTO.java, src/main/java/de/tum/cit/aet/artemis/assessment/dto/TutorParticipationDTO.java, src/main/webapp/app/exercise/example-submission/**, src/main/webapp/app/assessment/shared/services/example-submission.service.ts, src/main/webapp/app/openapi/api/example-submission-api.ts, src/main/webapp/app/openapi/api/tutor-participation-api.ts, src/main/webapp/app/openapi/model/example-submission*.ts, src/main/webapp/app/openapi/model/tutor-participation.ts, src/main/java/de/tum/cit/aet/artemis/exercise/web/SubmissionResource.java, src/main/java/de/tum/cit/aet/artemis/exercise/dto/SubmissionResponseDTO.java, src/main/webapp/app/exercise/submission/submission.service.ts, src/main/java/de/tum/cit/aet/artemis/athena/web/AthenaResource.java, src/main/webapp/app/assessment/shared/services/athena.service.ts, src/main/webapp/app/assessment/manage/feedback-suggestions-banner/**, src/main/webapp/app/openapi/api/athena-api.ts, src/main/webapp/app/openapi/model/modeling-feedback.ts]
-last_reviewed: 2026-12-03
+last_reviewed: 2026-12-20
 ---
 
 import Callout from "../../../src/components/Callout/Callout";
@@ -19,6 +19,7 @@ import hintIcon from './assets/general/hint-icon.png';
 import classDiagramDiagramType from './assets/modeling/class-diagram-diagram-type.png';
 import exampleSubmissionForAssessmentTraining from './assets/modeling/example-submission-for-assessment-training.png';
 import assessmentTrainingMode from './assets/modeling/assessment-training-mode.png';
+import importReleaseWarning from './assets/general/import-release-warning.png';
 import importModelingExerciseModal from './assets/modeling/import-modeling-exercise-modal.png';
 import courseDashboardExerciseModeling from './assets/modeling/course-dashboard-exercise-modeling.png';
 import exerciseDetailsModeling from './assets/modeling/exercise-details-modeling.png';
@@ -137,6 +138,16 @@ The **Import** tab of the **Manage Exercises** dialog copies an exercise you alr
 the exercise, and Artemis opens the creation form with its fields filled in, ready to adjust.
 
 <Image src={importModelingExerciseModal} alt="Dialog listing the modeling exercises available to import" size={ImageSize.large} caption="Choosing an exercise to import" />
+
+The copy includes the example submissions and their assessments. You can change the maximum points or the
+credits of a grading instruction during import. For example, a one-point assessment worth 20% in a five-point
+exercise is worth 10% if you import it with a ten-point maximum. Re-evaluating either exercise later leaves
+the other one's scores and feedback unchanged.
+
+Check the release date before you import. If you leave it blank in a regular course, Artemis asks you to
+confirm immediate publication. Choose **Cancel** to set a future release date or **Save** to publish now.
+
+<Image src={importReleaseWarning} alt="Warning that students can participate immediately if you save without release and start dates" size={ImageSize.large} caption="Confirming immediate publication during import" />
 
 ## Manage the Exercise
 

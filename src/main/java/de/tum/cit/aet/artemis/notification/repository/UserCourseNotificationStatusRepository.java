@@ -3,6 +3,7 @@ package de.tum.cit.aet.artemis.notification.repository;
 import static de.tum.cit.aet.artemis.core.config.Constants.PROFILE_CORE;
 
 import java.util.List;
+import java.util.Set;
 
 import org.springframework.context.annotation.Lazy;
 import org.springframework.context.annotation.Profile;
@@ -98,6 +99,24 @@ public interface UserCourseNotificationStatusRepository extends ArtemisJpaReposi
                 AND ucns.status = 0
             """)
     Long countUnseenCourseNotificationsForUserInCourse(@Param("userId") Long userId, @Param("courseId") Long courseId);
+
+    record UnseenCount(long courseId, long count) {
+    }
+
+    /**
+     * Count unseen notifications for the dashboard's visible courses in one pass.
+     *
+     * @param userId    the dashboard viewer
+     * @param courseIds the active courses visible to the viewer
+     * @return unseen counts by course, omitting courses with no unseen notifications
+     */
+    @Query("""
+            SELECT s.courseNotification.course.id, COUNT(s)
+            FROM UserCourseNotificationStatus s
+            WHERE s.user.id = :userId AND s.status = 0 AND s.courseNotification.course.id IN :courseIds
+            GROUP BY s.courseNotification.course.id
+            """)
+    List<UnseenCount> countUnseenByCourse(@Param("userId") long userId, @Param("courseIds") Set<Long> courseIds);
 
     /**
      * Find all course notification status by user id.

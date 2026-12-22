@@ -341,9 +341,9 @@ export class CourseSidebarItemService {
             hidden: false,
         };
     }
-    getNotificationSettingsItem(): SidebarItem {
+    getNotificationSettingsItem(courseId?: number): SidebarItem {
         return {
-            routerLink: 'settings',
+            routerLink: courseId === undefined ? 'settings' : `/courses/${courseId}/settings`,
             icon: faCog,
             title: 'Notification Settings',
             translation: 'artemisApp.courseOverview.menu.settings',

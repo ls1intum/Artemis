@@ -106,7 +106,7 @@
             }
             @if (problemStatementHtml()) {
                 <p class="mb-4 markdown-preview">
-                    <span [innerHTML]="problemStatementHtml()"></span>
+                    <span jhiExerciseStatement [innerHTML]="problemStatementHtml()"></span>
                 </p>
             }
         </ng-container>

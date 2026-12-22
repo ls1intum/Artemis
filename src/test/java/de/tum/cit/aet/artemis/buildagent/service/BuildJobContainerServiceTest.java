@@ -14,11 +14,13 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.io.ByteArrayInputStream;
+import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicReference;
 
@@ -50,6 +52,7 @@ import com.github.dockerjava.api.model.HostConfig;
 import de.tum.cit.aet.artemis.buildagent.dto.DockerRunConfig;
 import de.tum.cit.aet.artemis.localci.exception.ContainerNetworkNotAllowedException;
 import de.tum.cit.aet.artemis.localci.exception.LocalCIException;
+import de.tum.cit.aet.artemis.programming.domain.ProgrammingLanguage;
 import de.tum.cit.aet.artemis.shared.base.AbstractArtemisBuildAgentTest;
 
 class BuildJobContainerServiceTest extends AbstractArtemisBuildAgentTest {
@@ -63,6 +66,9 @@ class BuildJobContainerServiceTest extends AbstractArtemisBuildAgentTest {
     private static final int MAX_XXX_VALUE = 2;
 
     private static final String DUMMY_CONTAINER_ID = "1234567890";
+
+    @TempDir
+    private Path temporaryDirectory;
 
     @Autowired
     BuildJobContainerService buildJobContainerService;
@@ -144,6 +150,32 @@ class BuildJobContainerServiceTest extends AbstractArtemisBuildAgentTest {
         assertThat(hostConfig.getCpuQuota()).isEqualTo(MAX_XXX_VALUE * buildAgentConfiguration.hostConfig().getCpuPeriod());
         assertThat(hostConfig.getMemory()).isEqualTo(MAX_XXX_VALUE * 1024L * 1024L);
         assertThat(hostConfig.getMemorySwap()).isEqualTo(MAX_XXX_VALUE * 1024L * 1024L);
+    }
+
+    @Test
+    void testAMemoryLimitAboveTheDefaultSwapLimitRunsWithoutSwap() {
+        // the instance default is 2g of memory and a 2g total; a job that sets only 4096 MB of memory would inherit a total below its memory, which Docker refuses
+        ReflectionTestUtils.setField(buildJobContainerService, "maxMemory", 8096);
+        ReflectionTestUtils.setField(buildJobContainerService, "maxMemorySwap", 8096);
+        var runConfig = new DockerRunConfig(List.of(), "", 0, 4096, 0);
+        buildJobContainerService.configureContainer(CONTAINER_NAME, IMAGE_NAME, BUILD_SCRIPT, runConfig);
+
+        HostConfig hostConfig = captureHostConfig();
+        assertThat(hostConfig.getMemory()).isEqualTo(4096L * 1024L * 1024L);
+        assertThat(hostConfig.getMemorySwap()).as("the total is raised to the memory, so the job runs without swap").isEqualTo(4096L * 1024L * 1024L);
+    }
+
+    @Test
+    void testTheMaximumTotalLimitBoundsTheMemoryWhenItIsBelowTheMaximumMemory() {
+        // the administrator allows 8096 MB of memory but a total of 2048 MB; a job asking for 4096/4096 MB keeps both maxima, so it gets 2048/2048 MB
+        ReflectionTestUtils.setField(buildJobContainerService, "maxMemory", 8096);
+        ReflectionTestUtils.setField(buildJobContainerService, "maxMemorySwap", 2048);
+        var runConfig = new DockerRunConfig(List.of(), "", 0, 4096, 4096);
+        buildJobContainerService.configureContainer(CONTAINER_NAME, IMAGE_NAME, BUILD_SCRIPT, runConfig);
+
+        HostConfig hostConfig = captureHostConfig();
+        assertThat(hostConfig.getMemory()).as("the memory is lowered to the maximum total instead of the total being raised above it").isEqualTo(2048L * 1024L * 1024L);
+        assertThat(hostConfig.getMemorySwap()).isEqualTo(2048L * 1024L * 1024L);
     }
 
     @Test
@@ -328,6 +360,49 @@ class BuildJobContainerServiceTest extends AbstractArtemisBuildAgentTest {
     }
 
     @Test
+    void testScopedContainerDoesNotReceiveTestRepository() throws IOException {
+        // A container scoped to exclude the test repository (null test path) must never have the instructor's test files
+        // copied into it. Every command the population issues is captured; none may reference the test checkout path.
+        List<String[]> commands = populateContainerAndCaptureCommands(createRepository("assignment"), null);
+
+        assertThat(referencesCheckoutPath(commands, "assignment_checkout")).as("the assignment repository is provisioned into the container").isTrue();
+        assertThat(referencesCheckoutPath(commands, "instructor_tests_checkout")).as("a scoped container never receives the instructor's test repository").isFalse();
+    }
+
+    @Test
+    void testUnscopedContainerReceivesTestRepository() throws IOException {
+        // The counterpart: a container that is provided the test repository does have its files copied in.
+        List<String[]> commands = populateContainerAndCaptureCommands(createRepository("assignment"), createRepository("tests"));
+
+        assertThat(referencesCheckoutPath(commands, "assignment_checkout")).isTrue();
+        assertThat(referencesCheckoutPath(commands, "instructor_tests_checkout")).as("an unscoped container receives the test repository").isTrue();
+    }
+
+    private Path createRepository(String name) throws IOException {
+        Path repository = Files.createDirectories(temporaryDirectory.resolve(name));
+        FileUtils.writeStringToFile(repository.resolve("file.txt").toFile(), "content", StandardCharsets.UTF_8);
+        return repository;
+    }
+
+    private List<String[]> populateContainerAndCaptureCommands(Path assignmentRepositoryPath, Path testRepositoryPath) {
+        CopyArchiveToContainerCmd copyCmd = mock(CopyArchiveToContainerCmd.class);
+        when(buildAgentConfiguration.getDockerClient().copyArchiveToContainerCmd(anyString())).thenReturn(copyCmd);
+        when(copyCmd.withRemotePath(anyString())).thenReturn(copyCmd);
+        when(copyCmd.withTarInputStream(any())).thenReturn(copyCmd);
+
+        buildJobContainerService.populateBuildJobContainer(DUMMY_CONTAINER_ID, "build-job-1", assignmentRepositoryPath, testRepositoryPath, null, new Path[0], new String[0],
+                ProgrammingLanguage.JAVA, "assignment_checkout", "instructor_tests_checkout", "solution_checkout");
+
+        ArgumentCaptor<String[]> commandCaptor = ArgumentCaptor.forClass(String[].class);
+        verify(execCreateCmd, atLeastOnce()).withCmd(commandCaptor.capture());
+        return commandCaptor.getAllValues();
+    }
+
+    private static boolean referencesCheckoutPath(List<String[]> commands, String checkoutPath) {
+        return commands.stream().flatMap(Arrays::stream).anyMatch(argument -> argument.contains(checkoutPath));
+    }
+
+    @Test
     void testRepositoryArchiveIsStreamedFromDiskInsteadOfBeingHeldInMemory(@TempDir Path repository) throws Exception {
         FileUtils.writeStringToFile(repository.resolve("file.txt").toFile(), "content", StandardCharsets.UTF_8);
         CopyArchiveToContainerCmd copyCommand = mock(CopyArchiveToContainerCmd.class);
@@ -367,6 +442,8 @@ class BuildJobContainerServiceTest extends AbstractArtemisBuildAgentTest {
         Files.createSymbolicLink(repository.resolve("sub/self"), repository.resolve("sub").toAbsolutePath());
         Files.createSymbolicLink(repository.resolve("outside-file-link"), outsideDirectory.resolve("outside.txt"));
         Files.createSymbolicLink(repository.resolve("outside-directory-link"), outsideDirectory);
+        Files.createSymbolicLink(repository.resolve("outside-relative-link"), repository.relativize(outsideDirectory.resolve("outside.txt")));
+        Files.createSymbolicLink(repository.resolve("chained-link"), Path.of("outside-directory-link", "outside.txt"));
 
         Path archive = ReflectionTestUtils.invokeMethod(buildJobContainerService, "createTarArchive", repository);
 
@@ -383,7 +460,12 @@ class BuildJobContainerServiceTest extends AbstractArtemisBuildAgentTest {
                 if (entry.getName().endsWith("sub/self")) {
                     selfLinkTarget = entry.getLinkName();
                 }
-                Assertions.assertThat(new String(tar.readAllBytes(), StandardCharsets.UTF_8)).doesNotContain("outside content");
+                if (entry.getName().equals("repository/chained-link")) {
+                    // A chain may retain a symbolic link to the directory link, which is omitted below.
+                    Assertions.assertThat(entry.isSymbolicLink()).isTrue();
+                    Assertions.assertThat(entry.getLinkName()).isEqualTo("outside-directory-link/outside.txt");
+                }
+                Assertions.assertThat(new String(tar.readAllBytes(), StandardCharsets.UTF_8)).as("contents of archive entry %s", entry.getName()).doesNotContain("outside content");
             }
         }
         finally {
@@ -392,6 +474,7 @@ class BuildJobContainerServiceTest extends AbstractArtemisBuildAgentTest {
         Assertions.assertThat(names).contains("repository/file.txt", "repository/inside-link");
         Assertions.assertThat(absoluteLinkTarget).as("an absolute target inside the repository is archived relative to the link").isEqualTo("../file.txt");
         Assertions.assertThat(selfLinkTarget).as("a link to its own directory has a target that is not empty").isEqualTo(".");
-        assertThat(names.stream().noneMatch(name -> name.contains("outside"))).as("links leaving the repository are not archived").isTrue();
+        Assertions.assertThat(names).doesNotContain("repository/outside-file-link", "repository/outside-relative-link")
+                .noneMatch(name -> name.startsWith("repository/outside-directory-link"));
     }
 }

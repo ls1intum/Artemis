@@ -3,7 +3,7 @@ id: text-exercise
 title: Text Exercise
 sidebar_label: Text Exercise
 globs: [src/main/java/de/tum/cit/aet/artemis/text/web/**, src/main/java/de/tum/cit/aet/artemis/text/dto/**, src/main/java/de/tum/cit/aet/artemis/exercise/web/ExerciseResource.java, src/main/java/de/tum/cit/aet/artemis/exercise/dto/ExerciseResponseDTO.java, src/main/java/de/tum/cit/aet/artemis/assessment/web/ExampleSubmissionResource.java, src/main/java/de/tum/cit/aet/artemis/assessment/web/TutorParticipationResource.java, src/main/java/de/tum/cit/aet/artemis/assessment/dto/ExampleSubmission*DTO.java, src/main/java/de/tum/cit/aet/artemis/assessment/dto/TutorParticipationDTO.java, src/main/webapp/app/exercise/example-submission/**, src/main/webapp/app/assessment/shared/services/example-submission.service.ts, src/main/webapp/app/openapi/api/example-submission-api.ts, src/main/webapp/app/openapi/api/tutor-participation-api.ts, src/main/webapp/app/openapi/model/example-submission*.ts, src/main/webapp/app/openapi/model/tutor-participation.ts, src/main/java/de/tum/cit/aet/artemis/exercise/web/SubmissionResource.java, src/main/java/de/tum/cit/aet/artemis/exercise/dto/SubmissionResponseDTO.java, src/main/webapp/app/exercise/submission/submission.service.ts, src/main/java/de/tum/cit/aet/artemis/athena/web/AthenaResource.java, src/main/webapp/app/assessment/shared/services/athena.service.ts, src/main/webapp/app/assessment/manage/feedback-suggestions-banner/**, src/main/webapp/app/openapi/api/athena-api.ts, src/main/webapp/app/openapi/model/text-feedback.ts]
-last_reviewed: 2026-12-02
+last_reviewed: 2026-12-20
 ---
 
 import Callout from "../../../src/components/Callout/Callout";
@@ -15,6 +15,7 @@ import createFormGrading from './assets/text/create-form-grading.png';
 import manageExercisesDialog from './assets/general/manage-exercises-dialog.png';
 import createExerciseFormHint from './assets/general/create-exercise-form-hint.png';
 import hintIcon from './assets/general/hint-icon.png';
+import importedExampleScore from './assets/text/imported-example-score.png';
 import importTextExerciseModal from './assets/text/import-text-exercise-modal.png';
 import courseDashboardExerciseText from './assets/text/course-dashboard-exercise-text.png';
 import exerciseDetailsText from './assets/text/exercise-details-text.png';
@@ -91,6 +92,16 @@ form. Pick the type, then the exercise, and Artemis opens the creation form with
 ready to adjust.
 
 <Image src={importTextExerciseModal} alt="Dialog listing the text exercises available to import" size={ImageSize.medium} caption="Choosing an exercise to import" />
+
+Artemis copies the example submissions and their assessments. If you change the maximum points or the
+credits of a grading instruction during import, Artemis calculates the copied scores using those settings.
+Open **Example Submissions** and select an assessed example to check the points above the submitted text.
+Re-evaluating the original exercise later leaves the copy unchanged.
+
+<Image src={importedExampleScore} alt="The assessment header above an example answer shows 1.25 out of 5 points" size={ImageSize.medium} caption="The example score uses the receiving course's precision" />
+
+Check the release date before you import. If you leave it blank in a regular course, Artemis asks you to
+confirm immediate publication. Choose **Cancel** to set a future release date or **Save** to publish now.
 
 ## Manage the Exercise
 
