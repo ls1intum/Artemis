@@ -85,11 +85,12 @@ public class ParticipantScoreService {
      * @return list of scores for every registered student
      */
     public List<ScoreDTO> calculateExamScores(Exam exam) {
-        if (exam == null || exam.getExerciseGroups() == null) {
+        var groups = exam == null ? null : exam.exerciseGroupsIfLoaded();
+        if (groups == null) {
             throw new IllegalArgumentException();
         }
         Set<Exercise> exercisesOfExam = new HashSet<>();
-        exam.getExerciseGroups().stream().map(ExerciseGroup::getExercises).forEach(exercisesOfExam::addAll);
+        groups.stream().map(ExerciseGroup::getExercises).forEach(exercisesOfExam::addAll);
         Set<Exercise> includedExercises = exercisesOfExam.stream().filter(exercise -> !exercise.getIncludedInOverallScore().equals(IncludedInOverallScore.NOT_INCLUDED))
                 .collect(Collectors.toSet());
 
