@@ -13,7 +13,7 @@ import { ChangeDetectorRef, Component, DestroyRef, OnDestroy, OnInit, afterEvery
 import { HttpErrorResponse, HttpResponse } from '@angular/common/http';
 import { AlertService, AlertType } from 'app/foundation/service/alert.service';
 import { ProgrammingExerciseBuildConfig } from 'app/programming/shared/entities/programming-exercise-build.config';
-import { Observable, Subject, Subscription, defer, of } from 'rxjs';
+import { EMPTY, Observable, Subject, Subscription, defer, of } from 'rxjs';
 import { CourseManagementService } from 'app/course/manage/services/course-management.service';
 import { ProgrammingExercise, ProgrammingLanguage, ProjectType, resetProgrammingForImport } from 'app/programming/shared/entities/programming-exercise.model';
 import { ProgrammingExerciseService } from 'app/programming/manage/services/programming-exercise.service';
@@ -923,7 +923,7 @@ export class ProgrammingExerciseUpdateComponent implements OnDestroy, OnInit {
                 if (this.generationFullSaveBlocked()) return;
                 this.revalidateGenerationContents().subscribe((valid) => {
                     if (valid && !this.generationFullSaveBlocked())
-                        this.subscribeToSaveResponse(this.programmingExerciseService.reevaluateAndUpdate(this.programmingExercise, requestOptions));
+                        this.updateStoredExercise(this.programmingExerciseService.reevaluateAndUpdate(this.programmingExercise, requestOptions));
                 });
             },
         );
@@ -1009,7 +1009,7 @@ export class ProgrammingExerciseUpdateComponent implements OnDestroy, OnInit {
             if (this.notificationText) {
                 requestOptions.notificationText = this.notificationText;
             }
-            this.subscribeToSaveResponse(this.programmingExerciseService.update(this.programmingExercise, requestOptions));
+            this.updateStoredExercise(this.programmingExerciseService.update(this.programmingExercise, requestOptions));
         } else {
             this.subscribeToSaveResponse(this.programmingExerciseService.automaticSetup(this.programmingExercise));
         }
@@ -1090,6 +1090,44 @@ export class ProgrammingExerciseUpdateComponent implements OnDestroy, OnInit {
         this.generationReloading.set(true);
         this.settingsForm()?.form.markAsPristine();
         window.location.reload();
+    }
+
+    /**
+     * Saves an existing exercise. The server keeps the stored statement if the update has none, because an editor that is not synchronized yet looks empty.
+     * If the user emptied the statement, a second request therefore stores that, and the form stays open until both have succeeded.
+     */
+    private updateStoredExercise(update: Observable<HttpResponse<ProgrammingExercise>>): void {
+        const isStatementEmptied = !!this.backupExercise.problemStatement?.trim() && !this.programmingExercise.problemStatement?.trim();
+        this.subscribeToSaveResponse(isStatementEmptied ? update.pipe(switchMap((response) => this.emptyStoredStatement(response))) : update);
+    }
+
+    private emptyStoredStatement(updateResponse: HttpResponse<ProgrammingExercise>): Observable<HttpResponse<ProgrammingExercise>> {
+        return this.programmingExerciseService.updateProblemStatement(this.programmingExercise.id!, undefined).pipe(
+            tap(() => (updateResponse.body!.problemStatement = undefined)),
+            map(() => updateResponse),
+            catchError(() => this.adoptStoredSettings(updateResponse.body!)),
+        );
+    }
+
+    /** Only the settings were stored: they become the baseline of the next attempt, which must neither create a repository twice nor notify the students again. */
+    private adoptStoredSettings(updated: ProgrammingExercise): Observable<never> {
+        const exerciseId = updated.id!;
+        // Loaded as when the form was opened, because the response of an update does not have to contain every relation that is compared.
+        const loaded = this.isExamMode() ? this.programmingExerciseService.findForExam(exerciseId, true) : this.programmingExerciseService.find(exerciseId, true);
+        return loaded.pipe(
+            map((response) => response.body ?? updated),
+            catchError(() => of(updated)),
+            tap((stored) => {
+                this.backupExercise = deepClone(stored);
+                this.programmingExercise.auxiliaryRepositories?.forEach((repository) => {
+                    repository.id ??= stored.auxiliaryRepositories?.find((storedRepository) => storedRepository.name === repository.name)?.id;
+                });
+                this.notificationText = undefined;
+                this.alertService.error('artemisApp.programmingExercise.problemStatementCouldNotBeUpdated');
+                this.isSaving.set(false);
+            }),
+            switchMap(() => EMPTY),
+        );
     }
 
     private subscribeToSaveResponse(result: Observable<HttpResponse<ProgrammingExercise>>) {

@@ -45,6 +45,7 @@ import { ProgrammingExerciseGradingComponent } from 'app/programming/manage/upda
 import { ExerciseCategory } from 'app/exercise/shared/entities/exercise/exercise-category.model';
 import * as Utils from 'app/exercise/course-exercises/course-utils';
 import { AuxiliaryRepository } from 'app/programming/shared/entities/programming-exercise-auxiliary-repository-model';
+import { ArtemisNavigationUtilService } from 'app/foundation/util/navigation.utils';
 import { AlertService, AlertType } from 'app/foundation/service/alert.service';
 import { ProfileService } from 'app/core/layouts/profiles/shared/profile.service';
 import { MODULE_FEATURE_HYPERION, MODULE_FEATURE_HYPERION_EXERCISE_GENERATION, MODULE_FEATURE_METIS, MODULE_FEATURE_SANDBOX, MODULE_FEATURE_THEIA } from 'app/app.constants';
@@ -1144,6 +1145,122 @@ describe('ProgrammingExerciseUpdateComponent', () => {
             comp.save();
             const saved = saveMethods.flatMap((method) => method.mock.calls as unknown as [ProgrammingExercise][]);
             expect(saved.map(([exercise]) => exercise.problemStatement)).toEqual([typed]);
+        });
+
+        // The server keeps the stored statement if an update has none, so the form stores an emptied statement with a request of its own.
+        describe('when it was emptied', () => {
+            const setup = async (generation = false) => {
+                await openForm('edit', generation);
+                vi.spyOn(TestBed.inject(ProblemStatementSyncService), 'isAwaitingInitialSync').mockReturnValue(false);
+                const updated = new Subject<HttpResponse<ProgrammingExercise>>();
+                const emptied = new Subject<HttpResponse<ProgrammingExercise>>();
+                return {
+                    updated,
+                    emptied,
+                    update: vi.spyOn(programmingExerciseService, 'update').mockReturnValue(updated),
+                    empty: vi.spyOn(programmingExerciseService, 'updateProblemStatement').mockReturnValue(emptied),
+                    leave: vi.spyOn(TestBed.inject(ArtemisNavigationUtilService), 'navigateForwardFromExerciseUpdateOrCreation').mockImplementation(() => {}),
+                    storedResponse: () => new HttpResponse({ body: Object.assign(deepClone(comp.programmingExercise), { problemStatement: '# Original statement' }) }),
+                    emptiedResponse: () => new HttpResponse({ body: Object.assign(deepClone(comp.programmingExercise), { problemStatement: undefined }) }),
+                };
+            };
+
+            it.each([
+                { text: '', generation: false },
+                { text: '', generation: true },
+                { text: ' \n\t ', generation: false },
+            ])('empties the stored statement and leaves the form afterwards ($generation, "$text")', async ({ text, generation }) => {
+                const { updated, emptied, update, empty, leave, storedResponse, emptiedResponse } = await setup(generation);
+                type(text);
+                comp.save();
+                expect(update).toHaveBeenCalledOnce();
+                expect(empty).not.toHaveBeenCalled();
+
+                updated.next(storedResponse());
+                updated.complete();
+                expect(empty).toHaveBeenCalledExactlyOnceWith(42, undefined);
+                expect(leave).not.toHaveBeenCalled();
+                expect(comp.isSaving()).toBe(true);
+
+                emptied.next(emptiedResponse());
+                expect(leave).toHaveBeenCalledOnce();
+                expect(comp.isSaving()).toBe(false);
+            });
+
+            it('empties the stored statement after a re-evaluation as well', async () => {
+                const { updated, empty, storedResponse } = await setup();
+                const reEvaluated = new Subject<void>();
+                vi.spyOn(comp['modalService'], 'hasOpenDialogs').mockReturnValue(true);
+                vi.spyOn(comp['popupService'], 'checkExerciseBeforeUpdate').mockResolvedValue({
+                    componentInstance: { confirmed: new Subject<void>(), reEvaluated, deleteFeedback: signal(false) },
+                } as unknown as Awaited<ReturnType<(typeof comp)['popupService']['checkExerciseBeforeUpdate']>>);
+                vi.spyOn(programmingExerciseService, 'reevaluateAndUpdate').mockReturnValue(updated);
+                type('');
+                comp.save();
+                await Promise.resolve();
+                reEvaluated.next();
+                updated.next(storedResponse());
+                expect(empty).toHaveBeenCalledExactlyOnceWith(42, undefined);
+            });
+
+            it.each([{ reload: true }, { reload: false }])(
+                'stays in the form and can save again if the statement could not be emptied (reload works: $reload)',
+                async ({ reload }) => {
+                    const { updated, emptied, update, empty, leave, storedResponse, emptiedResponse } = await setup(reload);
+                    const error = vi.spyOn(TestBed.inject(AlertService), 'error');
+                    comp.programmingExercise.maxPoints = 30;
+                    comp.programmingExercise.auxiliaryRepositories = [Object.assign(new AuxiliaryRepository(), { name: 'helpers', checkoutDirectory: 'helpers' })];
+                    comp.notificationText = 'New points';
+                    type('');
+                    comp.save();
+                    const stored = storedResponse();
+                    stored.body!.auxiliaryRepositories![0].id = 7;
+                    vi.spyOn(programmingExerciseService, 'find').mockImplementation(() =>
+                        reload ? of(new HttpResponse({ body: deepClone(stored.body!) })) : throwError(() => new Error('offline')),
+                    );
+                    updated.next(stored);
+                    updated.complete();
+                    emptied.error(new HttpErrorResponse({ status: 500 }));
+
+                    expect(leave).not.toHaveBeenCalled();
+                    expect(comp.isSaving()).toBe(false);
+                    expect(error).toHaveBeenCalledExactlyOnceWith('artemisApp.programmingExercise.problemStatementCouldNotBeUpdated');
+                    // The settings are stored: they are the new baseline, the new repository is not created again and the students are not notified again.
+                    expect(comp.backupExercise.maxPoints).toBe(30);
+                    expect(comp.programmingExercise.auxiliaryRepositories[0].id).toBe(7);
+                    expect(comp.notificationText).toBeUndefined();
+                    expect(comp.programmingExercise.problemStatement).toBe('');
+
+                    update.mockReturnValue(of(stored));
+                    empty.mockReturnValue(of(emptiedResponse()));
+                    comp.save();
+                    expect(update).toHaveBeenCalledTimes(2);
+                    expect(empty).toHaveBeenCalledTimes(2);
+                    expect(leave).toHaveBeenCalledOnce();
+                    expect(comp.generationSaveBlocked()).toBe(false);
+                },
+            );
+
+            it('keeps the stored statement if the editor is empty because it is not synchronized yet', async () => {
+                const { updated, update, empty, leave, storedResponse } = await setup();
+                vi.spyOn(TestBed.inject(ProblemStatementSyncService), 'isAwaitingInitialSync').mockReturnValue(true);
+                type('');
+                comp.save();
+                expect(update.mock.calls[0][0].problemStatement).toBe('# Original statement');
+                updated.next(storedResponse());
+                expect(empty).not.toHaveBeenCalled();
+                expect(leave).toHaveBeenCalledOnce();
+            });
+
+            it.each([undefined, '', ' '])('sends one request if no statement was stored (%s)', async (stored) => {
+                const { updated, empty, leave, storedResponse } = await setup();
+                comp.programmingExercise.problemStatement = stored;
+                comp.backupExercise.problemStatement = stored;
+                comp.save();
+                updated.next(storedResponse());
+                expect(empty).not.toHaveBeenCalled();
+                expect(leave).toHaveBeenCalledOnce();
+            });
         });
     });
 
