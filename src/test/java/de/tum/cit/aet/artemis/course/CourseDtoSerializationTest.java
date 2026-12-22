@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import java.time.ZonedDateTime;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.regex.Pattern;
@@ -16,6 +17,7 @@ import org.junit.jupiter.api.Test;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
+import de.tum.cit.aet.artemis.assessment.dto.dashboard.DashboardTutorDTO;
 import de.tum.cit.aet.artemis.assessment.dto.score.StudentScoresDTO;
 import de.tum.cit.aet.artemis.core.util.JsonObjectMapper;
 import de.tum.cit.aet.artemis.course.domain.Course;
@@ -256,7 +258,7 @@ class CourseDtoSerializationTest {
         teamExercise.setMode(ExerciseMode.TEAM);
         course.addExercises(teamExercise);
 
-        CourseAssessmentDashboardDTO dto = CourseAssessmentDashboardDTO.of(course);
+        CourseAssessmentDashboardDTO dto = CourseAssessmentDashboardDTO.of(course, Map.of(teamExercise.getId(), DashboardTutorDTO.of(1L, List.of(), List.of())));
         JsonNode exercise = objectMapper.valueToTree(dto).get("exercises").get(0);
         assertThat(exercise.get("teamMode").asBoolean()).isTrue();
     }

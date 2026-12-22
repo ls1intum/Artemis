@@ -20,8 +20,6 @@ import org.springframework.web.bind.annotation.RestController;
 
 import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.account.repository.UserRepository;
-import de.tum.cit.aet.artemis.assessment.domain.TutorParticipation;
-import de.tum.cit.aet.artemis.assessment.repository.TutorParticipationRepository;
 import de.tum.cit.aet.artemis.assessment.service.AssessmentDashboardService;
 import de.tum.cit.aet.artemis.core.dto.SearchResultPageDTO;
 import de.tum.cit.aet.artemis.core.dto.pageablesearch.SearchTermPageableSearchDTO;
@@ -88,19 +86,16 @@ public class CourseManagementResource {
 
     private final TeamAssignmentConfigRepository teamAssignmentConfigRepository;
 
-    private final TutorParticipationRepository tutorParticipationRepository;
-
     private final ExerciseRepository exerciseRepository;
 
     public CourseManagementResource(UserRepository userRepository, CourseService courseService, CourseRepository courseRepository, AuthorizationCheckService authCheckService,
-            TutorParticipationRepository tutorParticipationRepository, SubmissionService submissionService, AssessmentDashboardService assessmentDashboardService,
-            ExerciseRepository exerciseRepository, CourseForUserGroupService courseForUserGroupService, CourseOverviewService courseOverviewService,
-            CourseLoadService courseLoadService, TeamAssignmentConfigRepository teamAssignmentConfigRepository) {
+            SubmissionService submissionService, AssessmentDashboardService assessmentDashboardService, ExerciseRepository exerciseRepository,
+            CourseForUserGroupService courseForUserGroupService, CourseOverviewService courseOverviewService, CourseLoadService courseLoadService,
+            TeamAssignmentConfigRepository teamAssignmentConfigRepository) {
         this.teamAssignmentConfigRepository = teamAssignmentConfigRepository;
         this.courseService = courseService;
         this.courseRepository = courseRepository;
         this.authCheckService = authCheckService;
-        this.tutorParticipationRepository = tutorParticipationRepository;
         this.submissionService = submissionService;
         this.assessmentDashboardService = assessmentDashboardService;
         this.userRepository = userRepository;
@@ -192,10 +187,8 @@ public class CourseManagementResource {
         Set<Exercise> interestingExercises = courseRepository.filterInterestingExercisesForAssessmentDashboards(course.getExercises());
         course.setExercises(interestingExercises);
 
-        User user = userRepository.getUser();
-        List<TutorParticipation> tutorParticipations = tutorParticipationRepository.findAllByAssessedExercise_Course_IdAndTutor_Id(course.getId(), user.getId());
-        assessmentDashboardService.generateStatisticsForExercisesForAssessmentDashboard(course.getExercises(), tutorParticipations, false);
-        return ResponseEntity.ok(CourseAssessmentDashboardDTO.of(course));
+        var tutors = assessmentDashboardService.prepareDashboard(interestingExercises, userRepository.getUserIdElseThrow(), null);
+        return ResponseEntity.ok(CourseAssessmentDashboardDTO.of(course, tutors));
     }
 
     /**

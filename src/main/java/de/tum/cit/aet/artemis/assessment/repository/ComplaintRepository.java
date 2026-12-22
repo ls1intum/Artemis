@@ -19,7 +19,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import de.tum.cit.aet.artemis.assessment.domain.Complaint;
 import de.tum.cit.aet.artemis.assessment.domain.ComplaintType;
-import de.tum.cit.aet.artemis.assessment.dto.dashboard.ExerciseMapEntryDTO;
+import de.tum.cit.aet.artemis.assessment.dto.dashboard.ExerciseComplaintCountDTO;
 import de.tum.cit.aet.artemis.assessment.dto.tutor.TutorLeaderboardAnsweredMoreFeedbackRequestsDTO;
 import de.tum.cit.aet.artemis.assessment.dto.tutor.TutorLeaderboardComplaintResponsesDTO;
 import de.tum.cit.aet.artemis.assessment.dto.tutor.TutorLeaderboardComplaintsDTO;
@@ -162,44 +162,36 @@ public interface ComplaintRepository extends ArtemisJpaRepository<Complaint, Lon
     long countComplaintsByExerciseIdAndComplaintType(@Param("exerciseId") Long exerciseId, @Param("complaintType") ComplaintType complaintType);
 
     /**
-     * This method counts the number of complaints by complaint type associated to an exercise id
+     * Count complaints and requests for more feedback together, including requests without a submitted response.
      *
-     * @param exerciseIds   - the id of the course we want to filter by
-     * @param complaintType - complaint type we want to filter by
-     * @return list of exercise ids with the number of complaints based on the complaint type
+     * @param exerciseIds exercises displayed on the dashboard
+     * @return total requests and submitted responses by exercise and request type
      */
     @Query("""
-            SELECT new de.tum.cit.aet.artemis.assessment.dto.dashboard.ExerciseMapEntryDTO(
-                c.exerciseId,
-                COUNT(DISTINCT c)
-            )
+            SELECT c.exerciseId, c.complaintType, COUNT(c.id), COUNT(response.submittedTime)
             FROM Complaint c
+                LEFT JOIN c.complaintResponse response
             WHERE c.exerciseId IN :exerciseIds
-                AND c.complaintType = :complaintType
-            GROUP BY c.exerciseId
+            GROUP BY c.exerciseId, c.complaintType
             """)
-    List<ExerciseMapEntryDTO> countComplaintsByExerciseIdsAndComplaintType(@Param("exerciseIds") Set<Long> exerciseIds, @Param("complaintType") ComplaintType complaintType);
+    List<ExerciseComplaintCountDTO> countForCourseDashboard(@Param("exerciseIds") Set<Long> exerciseIds);
 
     /**
-     * This method counts the number of complaints by complaint type associated to an exercise id ignoring test runs
+     * Exams only allow complaints. Test runs do not contribute to the dashboard.
      *
-     * @param exerciseIds   - the id of the course we want to filter by
-     * @param complaintType - complaint type we want to filter by
-     * @return list of exercise ids with the number of complaints based on the complaint type
+     * @param exerciseIds exercises displayed on the dashboard
+     * @return total complaints and submitted responses by exercise
      */
     @Query("""
-            SELECT new de.tum.cit.aet.artemis.assessment.dto.dashboard.ExerciseMapEntryDTO(
-                c.exerciseId,
-                COUNT(DISTINCT c)
-            )
+            SELECT c.exerciseId, c.complaintType, COUNT(c.id), COUNT(response.submittedTime)
             FROM Complaint c
+                LEFT JOIN c.complaintResponse response
             WHERE c.exerciseId IN :exerciseIds
-                AND c.complaintType = :complaintType
+                AND c.complaintType = de.tum.cit.aet.artemis.assessment.domain.ComplaintType.COMPLAINT
                 AND c.result.submission.participation.testRun = FALSE
-            GROUP BY c.exerciseId
+            GROUP BY c.exerciseId, c.complaintType
             """)
-    List<ExerciseMapEntryDTO> countComplaintsByExerciseIdsAndComplaintTypeIgnoreTestRuns(@Param("exerciseIds") Set<Long> exerciseIds,
-            @Param("complaintType") ComplaintType complaintType);
+    List<ExerciseComplaintCountDTO> countForExamDashboard(@Param("exerciseIds") Set<Long> exerciseIds);
 
     /**
      * Similar to {@link ComplaintRepository#countComplaintsByExerciseIdAndComplaintType}
