@@ -386,6 +386,14 @@
                     "simpleName": "Simple mode",
                     "advancedName": "Advanced mode"
                 },
+                "navigation": {
+                    "label": "Sections",
+                    "complete": "complete",
+                    "needsAttention": "needs attention",
+                    "empty": "empty",
+                    "position": "{{current}} of {{total}}",
+                    "toFix": "{{count}} to fix"
+                },
                 "title": {
                     "undefined": "You need to specify a title.",
                     "pattern": "The title must only consist of alphanumeric characters and '_', '-' or whitespaces.",

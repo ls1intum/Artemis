@@ -1,0 +1,43 @@
+:host {
+    display: block;
+}
+
+/* A form hides a section with the attribute, so its fields stay part of the form. */
+:host([hidden]) {
+    display: none;
+}
+
+.form-section {
+    padding: 20px;
+    background: var(--module-bg);
+    border-radius: 8px;
+}
+
+/* Actions that do not fit beside the title move to a line of their own and stay at the right. */
+.form-section-header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    min-height: 28px;
+    margin-bottom: 16px;
+}
+
+.form-section-title {
+    margin: 0;
+    font-size: 18px;
+    font-weight: 600;
+}
+
+.form-section-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-inline-start: auto;
+}
+
+@container form-page (max-width: 40rem) {
+    .form-section {
+        padding-inline: 14px;
+    }
+}

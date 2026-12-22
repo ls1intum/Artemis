@@ -131,6 +131,52 @@
     padding: 1rem;
 }
 
+/*
+ * A form with sections: `form-page` holds the section navigation (`jhi-form-section-navigation`) and, beside it, the content, which
+ * still is what scrolls. The navigation and every section are panels of their own on the background of the page, one divider apart.
+ * Where the page is narrow, the navigation is a button above the content. The query is on the page, not the viewport, so it follows
+ * the room beside the sidebar of the shell. A container cannot style itself, so only `form-page` and the elements in it can use it.
+ */
+.page-scroll-layout:has(.form-page) {
+    gap: var(--spacing-divider);
+    background: var(--body-bg);
+    container: form-page / inline-size;
+}
+
+.form-page {
+    display: flex;
+    flex: 1 1 auto;
+    gap: var(--spacing-divider);
+    min-height: 0;
+}
+
+/* A grid, because the items of a flexbox column would shrink instead of making the content scroll. */
+.form-page .page-scroll-layout__content {
+    display: grid;
+    flex: 1 1 0;
+    grid-template-columns: minmax(0, 1fr);
+    align-content: start;
+    gap: var(--spacing-divider);
+    min-width: 0;
+    padding: 0;
+}
+
+/* Folds that follow each other are as far apart as the sections. The view encapsulation does not match two hosts side by side. */
+jhi-form-fold + jhi-form-fold {
+    margin-top: var(--spacing-divider);
+}
+
+@container form-page (max-width: 56rem) {
+    .form-page {
+        flex-direction: column;
+    }
+
+    /* Its height, not its width, is what the column distributes, and outside of a card it is the height of the sections. */
+    .form-page .page-scroll-layout__content {
+        flex-basis: auto;
+    }
+}
+
 .scrollable-content:has(.page-scroll-layout) {
     position: relative;
     overflow: hidden;

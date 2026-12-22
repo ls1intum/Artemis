@@ -1,0 +1,12 @@
+<section class="form-section" [attr.aria-labelledby]="titleKey()">
+    <div class="form-section-header">
+        <h3 class="form-section-title" tabindex="-1" [id]="titleKey()" [jhiTranslate]="titleKey()"></h3>
+        @if (helpKey(); as helpKey) {
+            <jhi-help-icon [text]="helpKey" />
+        }
+        <div class="form-section-actions">
+            <ng-content select="[formSectionActions]" />
+        </div>
+    </div>
+    <ng-content />
+</section>
