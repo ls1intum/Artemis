@@ -1,7 +1,7 @@
 /**
  * Vitest tests for FileUploadAssessmentService, through the generated FileUploadAssessmentApi.
  */
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { TestBed } from '@angular/core/testing';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { provideHttpClient } from '@angular/common/http';
@@ -267,9 +267,10 @@ describe('FileUploadAssessmentService', () => {
     describe('cancelAssessment', () => {
         it('should cancel the newest round without a result id and without a body', async () => {
             const submissionId = 187;
+            const next = vi.fn();
 
             const resultPromise = new Promise<void>((resolve) => {
-                service.cancelAssessment(submissionId).subscribe({ complete: () => resolve() });
+                service.cancelAssessment(submissionId).subscribe({ next, complete: () => resolve() });
             });
 
             const req = httpMock.expectOne({ url: `/api/fileupload/file-upload-submissions/${submissionId}/cancel-assessment`, method: 'PUT' });
@@ -277,16 +278,20 @@ describe('FileUploadAssessmentService', () => {
             req.flush(null, { status: 200, statusText: 'OK' });
 
             await resultPromise;
+            // The assessment page navigates back on this emission
+            expect(next).toHaveBeenCalledOnce();
         });
 
         it('should cancel the round of the given result', async () => {
+            const next = vi.fn();
             const resultPromise = new Promise<void>((resolve) => {
-                service.cancelAssessment(187, 42).subscribe({ complete: () => resolve() });
+                service.cancelAssessment(187, 42).subscribe({ next, complete: () => resolve() });
             });
 
             httpMock.expectOne({ url: '/api/fileupload/file-upload-submissions/187/cancel-assessment?resultId=42', method: 'PUT' }).flush(null, { status: 200, statusText: 'OK' });
 
             await resultPromise;
+            expect(next).toHaveBeenCalledOnce();
         });
     });
 
@@ -295,9 +300,10 @@ describe('FileUploadAssessmentService', () => {
             const participationId = 1;
             const submissionId = 187;
             const resultId = 42;
+            const next = vi.fn();
 
             const resultPromise = new Promise<void>((resolve) => {
-                service.deleteAssessment(participationId, submissionId, resultId).subscribe({ complete: () => resolve() });
+                service.deleteAssessment(participationId, submissionId, resultId).subscribe({ next, complete: () => resolve() });
             });
 
             httpMock
@@ -305,6 +311,8 @@ describe('FileUploadAssessmentService', () => {
                 .flush(null, { status: 200, statusText: 'OK' });
 
             await resultPromise;
+            // The submission list removes the result on this emission
+            expect(next).toHaveBeenCalledOnce();
         });
     });
 });
