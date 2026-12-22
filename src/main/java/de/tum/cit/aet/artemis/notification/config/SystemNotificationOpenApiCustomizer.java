@@ -32,7 +32,7 @@ public class SystemNotificationOpenApiCustomizer implements OpenApiCustomizer {
 
     @Override
     public void customise(OpenAPI openApi) {
-        NotificationOpenApiSchemas.properties(openApi, "SystemNotificationUpdate", "type").forEach(NotificationOpenApiSchemas::allowNullInEnum);
+        NotificationOpenApiSchemas.properties(openApi, "SystemNotificationUpdate", "type").forEach(NotificationOpenApiSchemas::allowNullInEnumReference);
         if (openApi.getPaths() == null) {
             return;
         }

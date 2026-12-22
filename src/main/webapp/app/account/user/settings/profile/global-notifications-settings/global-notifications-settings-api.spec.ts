@@ -4,7 +4,8 @@ import { HttpErrorResponse, provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { firstValueFrom } from 'rxjs';
 import { GlobalNotificationSettingApi } from 'app/openapi/api/global-notification-setting-api';
-import { GlobalNotificationSetting, GlobalNotificationSettingNotificationTypeEnumValues } from 'app/openapi/model/global-notification-setting';
+import { GlobalNotificationSetting } from 'app/openapi/model/global-notification-setting';
+import { GlobalNotificationTypeValues } from 'app/openapi/model/global-notification-type';
 import { GLOBAL_NOTIFICATION_TYPES } from './global-notifications-settings.component';
 
 describe('Global notification settings generated transport', () => {
@@ -20,7 +21,7 @@ describe('Global notification settings generated transport', () => {
     afterEach(() => httpMock.verify());
 
     it('should read all notification flags without dropping false values', async () => {
-        const settings = Object.fromEntries(GlobalNotificationSettingNotificationTypeEnumValues.map((type) => [type, type === 'NEW_LOGIN']));
+        const settings = Object.fromEntries(GlobalNotificationTypeValues.map((type) => [type, type === 'NEW_LOGIN']));
         const response = firstValueFrom(api.getGlobalNotificationSettings());
 
         const request = httpMock.expectOne('/api/notification/global-notification-settings');
@@ -29,10 +30,10 @@ describe('Global notification settings generated transport', () => {
         request.flush(settings);
 
         expect(await response).toEqual(settings);
-        expect(Object.values(GLOBAL_NOTIFICATION_TYPES).sort()).toEqual([...GlobalNotificationSettingNotificationTypeEnumValues].sort());
+        expect(Object.values(GLOBAL_NOTIFICATION_TYPES).sort()).toEqual([...GlobalNotificationTypeValues].sort());
     });
 
-    it.each(GlobalNotificationSettingNotificationTypeEnumValues)('should send a false update and read the persisted DTO for %s', async (type) => {
+    it.each(GlobalNotificationTypeValues)('should send a false update and read the persisted DTO for %s', async (type) => {
         const setting: GlobalNotificationSetting = { id: 1, userId: 2, notificationType: type, enabled: false };
         const response = firstValueFrom(api.updateGlobalNotificationSetting(type, { enabled: false }));
 

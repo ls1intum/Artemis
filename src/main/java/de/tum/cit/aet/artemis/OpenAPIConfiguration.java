@@ -81,10 +81,10 @@ public class OpenAPIConfiguration {
      * <li>Set the API title, version, and contact information on the OpenAPI {@link Info} object.</li>
      * <li>Register the course notification payloads and compose the discriminated notification envelopes, see
      * {@link CourseNotificationOpenApiSchema}. This runs first, so the composed schemas are renamed like every other DTO.</li>
-     * <li>Keep the component schemas that are DTOs and strip the “DTO” suffix from their names, see {@link OpenApiSchemaReferences}.
-     * Every {@code $ref} of the document, wherever it is, follows the new name.</li>
+     * <li>Keep the component schemas that are DTOs and strip the “DTO” suffix from their names, and keep enum schemas under their own name,
+     * see {@link OpenApiSchemaReferences}. Every {@code $ref} of the document, wherever it is, follows the new name.</li>
      * <li>Remove any resource-name suffix from operation tags.</li>
-     * <li>Log the references that point at a schema that is not in the document, because their schema is not a DTO. The generation of the
+     * <li>Log the references that point at a schema that is not in the document, because their schema is neither a DTO nor an enum. The generation of the
      * specification fails on such a reference inside a schema or a parameter, see {@code pruneOpenApiSpec}.</li>
      * </ul>
      *
@@ -99,7 +99,7 @@ public class OpenAPIConfiguration {
             if (components != null && components.getSchemas() != null) {
                 CourseNotificationOpenApiSchema.registerPayloads(components);
                 CourseNotificationOpenApiSchema.composeEnvelopes(components);
-                Map<String, String> specificationNames = OpenApiSchemaReferences.specificationNames(components.getSchemas().keySet());
+                Map<String, String> specificationNames = OpenApiSchemaReferences.specificationNames(components.getSchemas());
                 OpenApiSchemaReferences.renameReferences(openApi, specificationNames);
                 components.setSchemas(keepRenamedSchemas(components.getSchemas(), specificationNames));
             }
@@ -132,8 +132,8 @@ public class OpenAPIConfiguration {
     private static void logUnresolvedReferences(OpenAPI openApi) {
         OpenApiSchemaReferences.unresolvedReferences(openApi)
                 .forEach((schemaName, locations) -> log.warn(
-                        "The OpenAPI schema {} is referenced at {} place(s) but is not part of the specification, because it is not a DTO. First reference: {}", schemaName,
-                        locations.size(), locations.iterator().next()));
+                        "The OpenAPI schema {} is referenced at {} place(s) but is not part of the specification, because it is neither a DTO nor an enum. First reference: {}",
+                        schemaName, locations.size(), locations.iterator().next()));
     }
 
     private static void removeResourceSuffixFromTags(Operation operation) {

@@ -1,5 +1,5 @@
 import dayjs from 'dayjs/esm';
-import { SystemNotificationTypeEnum } from 'app/openapi/model/system-notification';
+import { SystemNotificationType as SystemNotificationTypeEnum } from 'app/openapi/model/system-notification-type';
 
 export const SystemNotificationType = {
     WARNING: SystemNotificationTypeEnum.Warning,

@@ -18,7 +18,7 @@ public class PushNotificationOpenApiCustomizer implements OpenApiCustomizer {
     @Override
     public void customise(OpenAPI openApi) {
         // Query enums are intentionally not nullable JSON values.
-        NotificationOpenApiSchemas.properties(openApi, "PushNotificationRegisterBody", "apiType").forEach(NotificationOpenApiSchemas::allowNullInEnum);
-        NotificationOpenApiSchemas.properties(openApi, "PushNotificationUnregisterRequest", "deviceType").forEach(NotificationOpenApiSchemas::allowNullInEnum);
+        NotificationOpenApiSchemas.properties(openApi, "PushNotificationRegisterBody", "apiType").forEach(NotificationOpenApiSchemas::allowNullInEnumReference);
+        NotificationOpenApiSchemas.properties(openApi, "PushNotificationUnregisterRequest", "deviceType").forEach(NotificationOpenApiSchemas::allowNullInEnumReference);
     }
 }

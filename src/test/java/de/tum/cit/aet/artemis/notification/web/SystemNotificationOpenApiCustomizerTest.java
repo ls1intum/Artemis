@@ -2,8 +2,6 @@ package de.tum.cit.aet.artemis.notification.web;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import java.util.ArrayList;
-import java.util.List;
 import java.util.Set;
 
 import org.junit.jupiter.api.Test;
@@ -26,19 +24,21 @@ class SystemNotificationOpenApiCustomizerTest {
     @ParameterizedTest
     @ValueSource(strings = { "SystemNotificationUpdateDTO", "SystemNotificationUpdate" })
     void shouldCompleteOnlyTheNullableSystemRequestEnumRegardlessOfDtoSuffixOrder(String schemaName) {
-        var type = new Schema<String>();
-        type.setTypes(Set.of("string", "null"));
-        type.setEnum(new ArrayList<>(List.of("WARNING", "INFO")));
-        var otherType = new Schema<String>();
-        otherType.setTypes(Set.of("string", "null"));
-        otherType.setEnum(new ArrayList<>(List.of("OTHER")));
+        Schema<?> type = new Schema<>().$ref("#/components/schemas/SystemNotificationType");
+        type.setTypes(Set.of("null"));
+        Schema<?> otherType = new Schema<>().$ref("#/components/schemas/OtherType");
+        otherType.setTypes(Set.of("null"));
         var api = new OpenAPI().components(
                 new Components().addSchemas(schemaName, new Schema<>().addProperty("type", type)).addSchemas("UnrelatedDTO", new Schema<>().addProperty("type", otherType)));
         var customizer = new SystemNotificationOpenApiCustomizer("artemisApp");
         customizer.customise(api);
         customizer.customise(api);
-        assertThat(type.getEnum()).containsExactly("WARNING", "INFO", null);
-        assertThat(otherType.getEnum()).containsExactly("OTHER");
+        assertThat(type.get$ref()).isNull();
+        assertThat(type.getOneOf()).hasSize(2);
+        assertThat(type.getOneOf().getFirst().get$ref()).isEqualTo("#/components/schemas/SystemNotificationType");
+        assertThat(type.getOneOf().getLast().getTypes()).containsExactly("null");
+        assertThat(otherType.get$ref()).isEqualTo("#/components/schemas/OtherType");
+        assertThat(otherType.getOneOf()).isNull();
     }
 
     @Test

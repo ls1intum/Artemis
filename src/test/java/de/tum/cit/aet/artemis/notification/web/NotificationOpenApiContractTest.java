@@ -4,7 +4,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.containsInAnyOrder;
 import static org.hamcrest.Matchers.hasItem;
 import static org.hamcrest.Matchers.hasSize;
-import static org.hamcrest.Matchers.nullValue;
 
 import java.io.IOException;
 import java.nio.file.Path;
@@ -58,12 +57,12 @@ class NotificationOpenApiContractTest {
         assertValue(update + ".parameters[0].name", "notificationType");
         assertValue(update + ".parameters[0].in", "path");
         assertValue(update + ".parameters[0].required", true);
-        assertValue(update + ".parameters[0].schema.enum", containsInAnyOrder(notificationTypes));
+        assertEnumReference(update + ".parameters[0].schema", "GlobalNotificationType", notificationTypes);
         assertValue(update + ".requestBody.required", true);
         assertValue(update + ".requestBody.content['application/json'].schema['$ref']", "#/components/schemas/UpdateGlobalNotificationSetting");
         assertValue(update + ".responses['200'].content['application/json'].schema['$ref']", "#/components/schemas/GlobalNotificationSetting");
         assertValue(settings + ".required", containsInAnyOrder("id", "userId", "notificationType", "enabled"));
-        assertValue(settings + ".properties.notificationType.enum", containsInAnyOrder(notificationTypes));
+        assertEnumReference(settings + ".properties.notificationType", "GlobalNotificationType", notificationTypes);
         assertValue(settings + ".properties.enabled.type", "boolean");
         assertDoesNotExist(input + ".required");
         assertValue(input + ".properties.enabled.type", containsInAnyOrder("boolean", "null"));
@@ -127,7 +126,7 @@ class NotificationOpenApiContractTest {
         assertValue(count + ".operationId", "getMaintenanceRecipientsCount");
         assertValue(count + ".responses['200'].content['application/json'].schema.type", "integer");
         assertValue(response + ".required", containsInAnyOrder("id"));
-        assertValue(response + ".properties.type.enum", containsInAnyOrder("WARNING", "INFO"));
+        assertEnumReference(response + ".properties.type", "SystemNotificationType", "WARNING", "INFO");
         assertValue(response + ".properties.notificationDate.format", "date-time");
         assertValue(response + ".properties.expireDate.format", "date-time");
         assertDoesNotExist(response + ".properties.author");
@@ -137,7 +136,7 @@ class NotificationOpenApiContractTest {
         assertValue(input + ".properties.title.maxLength", 255);
         assertValue(input + ".properties.text.maxLength", 2000);
         assertValue(input + ".properties.notificationDate.type", "string");
-        assertValue(input + ".properties.type.enum", hasItem(nullValue()));
+        assertNullableEnumReference(input + ".properties.type", "SystemNotificationType");
     }
 
     @Test
@@ -196,7 +195,8 @@ class NotificationOpenApiContractTest {
         assertDoesNotExist(seen + ".responses['200'].content");
         assertDoesNotExist(archive + ".responses['200'].content");
         assertValue("$.components.schemas.UserCourseNotificationStatusUpdateRequest.required", containsInAnyOrder("notificationIds", "statusType"));
-        assertValue("$.components.schemas.UserCourseNotificationStatusUpdateRequest.properties.statusType.enum", containsInAnyOrder("UNSEEN", "SEEN", "ARCHIVED"));
+        assertEnumReference("$.components.schemas.UserCourseNotificationStatusUpdateRequest.properties.statusType", "UserCourseNotificationStatusType", "UNSEEN", "SEEN",
+                "ARCHIVED");
         assertValue("$.components.schemas.UserCourseNotificationSeenRequest.required", containsInAnyOrder("notificationIds"));
         assertValue("$.components.schemas.CourseNotification.oneOf", hasSize(28));
         assertValue("$.components.schemas.CourseNotification.discriminator.propertyName", "notificationType");
@@ -222,9 +222,9 @@ class NotificationOpenApiContractTest {
         assertDoesNotExist(register + ".responses['401'].content");
         assertExists(register + ".responses['400']");
         assertExists(register + ".responses['500']");
-        assertValue(input + ".properties.deviceType.enum", containsInAnyOrder("FIREBASE", "APNS"));
-        assertValue(input + ".properties.apiType.enum", containsInAnyOrder("DEFAULT", "IOS_V2", null));
-        assertValue(input + ".properties.apiType.type", containsInAnyOrder("string", "null"));
+        assertEnumReference(input + ".properties.deviceType", "PushNotificationDeviceType", "FIREBASE", "APNS");
+        assertNullableEnumReference(input + ".properties.apiType", "PushNotificationApiType");
+        assertEnumReference("$.components.schemas.PushNotificationApiType", "PushNotificationApiType", "DEFAULT", "IOS_V2");
         assertValue(input + ".properties.apiType.default", "DEFAULT");
         assertValue(input + ".properties.versionCode.type", containsInAnyOrder("string", "null"));
         assertValue(input + ".properties.versionCode.pattern", "^\\d+\\.\\d+\\.\\d+$");
@@ -240,7 +240,7 @@ class NotificationOpenApiContractTest {
         assertValue(unregister + ".responses['400'].content['application/problem+json'].schema.type", "object");
         assertDoesNotExist(unregister + ".responses['404'].content");
         assertDoesNotExist(legacy + ".required");
-        assertValue(legacy + ".properties.deviceType.enum", containsInAnyOrder("FIREBASE", "APNS", null));
+        assertNullableEnumReference(legacy + ".properties.deviceType", "PushNotificationDeviceType");
         assertValue(legacy + ".properties.token.type", containsInAnyOrder("string", "null"));
     }
 
@@ -259,6 +259,26 @@ class NotificationOpenApiContractTest {
         Set<String> actual = paths.stream().flatMap(path -> path.getValue().properties().stream().filter(operation -> HTTP_METHODS.contains(operation.getKey()))
                 .map(operation -> operation.getKey().toUpperCase(java.util.Locale.ROOT) + " " + path.getKey())).collect(Collectors.toSet());
         assertThat(actual).containsExactlyInAnyOrderElementsOf(expected);
+    }
+
+    /**
+     * Checks that the schema at the path refers to the shared enum schema, and that the enum schema lists the values. The specification describes each enum once.
+     */
+    private void assertEnumReference(String path, String enumName, String... values) {
+        if (!path.equals("$.components.schemas." + enumName)) {
+            assertValue(path + "['$ref']", "#/components/schemas/" + enumName);
+        }
+        assertValue("$.components.schemas." + enumName + ".enum", containsInAnyOrder(values));
+    }
+
+    /**
+     * Checks that the property at the path permits a value of the shared enum schema or an explicit null.
+     */
+    private void assertNullableEnumReference(String path, String enumName) {
+        assertDoesNotExist(path + "['$ref']");
+        assertValue(path + ".oneOf", hasSize(2));
+        assertValue(path + ".oneOf[0]['$ref']", "#/components/schemas/" + enumName);
+        assertValue(path + ".oneOf[1].type", "null");
     }
 
     private void assertValue(String path, Object expected) {

@@ -2,6 +2,7 @@ package de.tum.cit.aet.artemis.notification.config;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 
 import io.swagger.v3.oas.models.OpenAPI;
 import io.swagger.v3.oas.models.media.Schema;
@@ -37,13 +38,21 @@ final class NotificationOpenApiSchemas {
     }
 
     /**
-     * Adds null to the enum of a nullable enum schema. OpenAPI 3.1 requires null in the enum as well as in the type union to permit an explicit null.
+     * Lets a nullable enum property accept null. The specification describes each enum once and refers to it, so swagger-core writes a nullable enum property
+     * as {@code {type: 'null', $ref: Enum}}. OpenAPI 3.1 applies both, so only a value that is null and one of the enum values would be valid, which none is.
+     * The property becomes {@code oneOf: [{$ref: Enum}, {type: 'null'}]}, which permits an enum value or an explicit null.
      *
-     * @param value the enum schema
+     * @param value the property schema
      */
-    static void allowNullInEnum(Schema<?> value) {
-        if (value.getTypes() != null && value.getTypes().contains("null") && value.getEnum() != null && !value.getEnum().contains(null)) {
-            value.addEnumItemObject(null);
+    static void allowNullInEnumReference(Schema<?> value) {
+        String reference = value.get$ref();
+        if (reference == null || value.getTypes() == null || !value.getTypes().contains("null")) {
+            return;
         }
+        value.set$ref(null);
+        value.setTypes(null);
+        Schema<Object> nullValue = new Schema<>();
+        nullValue.setTypes(Set.of("null"));
+        value.setOneOf(new ArrayList<>(List.of(new Schema<>().$ref(reference), nullValue)));
     }
 }
