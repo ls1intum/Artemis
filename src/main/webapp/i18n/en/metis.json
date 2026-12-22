@@ -17,7 +17,7 @@
                 "startOpensIn": "Start (opens {{ relative }})",
                 "readyTitle": "{{ count }} questions about your solution",
                 "readyText": "Each question has its own timer; it starts when the question appears. Whatever you have typed is submitted when the time is up. Metis may ask a short follow-up.",
-                "readyHint": "Takes about 10 minutes. You can only do this once.",
+                "readyHint": "You have one attempt. Start when you can answer without interruption.",
                 "beforeTitle": "Your questions are ready",
                 "beforeText": "Metis will ask you {{ count }} questions about your solution. The check opens on {{ start }} and closes on {{ end }}.",
                 "beforeTextGroup": "Metis will ask you {{ count }} questions about your solution. The check opens for {{ group }} on {{ start }} and closes on {{ end }}.",
@@ -141,7 +141,7 @@
                     "title": "Review the generated questions before students see them",
                     "help": "Questions wait for your approval until a student's window opens; questions that are still unapproved then are released automatically. Follow-ups are never reviewed."
                 },
-                "banner": "Generation starts automatically after the due date (or the individual due date) and runs in the background, so a whole cohort is ready before the first window opens. If the due date has already passed, it starts 10 minutes after you switch the check on: set the window, the hint and the review option first. For an exercise whose due date and windows lie more than 30 days back, use \"Generate missing questions\" on the dashboard. Students who opted out of AI features, and students without a submission, are listed as skipped on the dashboard.",
+                "banner": "Once you enable the check, set the window, hint and review option promptly. Artemis generates questions in the background after each student’s due date. If you enable the check later, generation may take a few minutes to start. For older exercises, use “Generate missing questions” on the dashboard. The dashboard lists students without a submission or the required AI consent as skipped.",
                 "invalid": "The comprehension check has invalid settings: check the answer windows and the time limits.",
                 "endBeforeStart": "The window end must be after its start.",
                 "minAboveMax": "The shortest limit must not exceed the longest limit."

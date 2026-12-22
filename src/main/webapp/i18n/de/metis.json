@@ -17,7 +17,7 @@
                 "startOpensIn": "Start (öffnet {{ relative }})",
                 "readyTitle": "{{ count }} Fragen zu deiner Lösung",
                 "readyText": "Jede Frage hat einen eigenen Timer, der startet, sobald die Frage erscheint. Was du bis dahin getippt hast, wird abgeschickt, wenn die Zeit um ist. Metis stellt eventuell eine kurze Nachfrage.",
-                "readyHint": "Dauert etwa 10 Minuten. Du kannst das nur einmal machen.",
+                "readyHint": "Du hast einen Versuch. Starte, wenn du die Fragen ohne Unterbrechung beantworten kannst.",
                 "beforeTitle": "Deine Fragen sind bereit",
                 "beforeText": "Metis wird dir {{ count }} Fragen zu deiner Lösung stellen. Die Prüfung öffnet am {{ start }} und schließt am {{ end }}.",
                 "beforeTextGroup": "Metis wird dir {{ count }} Fragen zu deiner Lösung stellen. Die Prüfung öffnet für {{ group }} am {{ start }} und schließt am {{ end }}.",
@@ -141,7 +141,7 @@
                     "title": "Generierte Fragen prüfen, bevor Studierende sie sehen",
                     "help": "Fragen warten auf deine Freigabe, bis das Fenster einer Person öffnet; dann noch nicht freigegebene Fragen werden automatisch freigegeben. Nachfragen werden nie geprüft."
                 },
-                "banner": "Die Generierung startet automatisch nach der Abgabefrist (oder der individuellen Abgabefrist) und läuft im Hintergrund, sodass eine ganze Kohorte bereit ist, bevor das erste Fenster öffnet. Ist die Abgabefrist schon vorbei, startet sie 10 Minuten nach dem Einschalten: lege vorher Fenster, Hinweis und Freigabe fest. Für eine Aufgabe, deren Abgabefrist und Fenster mehr als 30 Tage zurückliegen, nutze „Fehlende Fragen erzeugen“ im Dashboard. Studierende, die KI-Funktionen abgelehnt haben, und Studierende ohne Abgabe werden im Dashboard als übersprungen geführt.",
+                "banner": "Lege Zeitfenster, Hinweis und Freigabe gleich nach dem Einschalten fest. Artemis erzeugt die Fragen im Hintergrund nach der jeweiligen Abgabefrist. Wenn du die Prüfung später einschaltest, kann es einige Minuten dauern, bis die Generierung beginnt. Nutze bei älteren Aufgaben „Fehlende Fragen erzeugen“ auf dem Dashboard. Dort werden Studierende ohne Abgabe oder ohne die erforderliche KI-Zustimmung als übersprungen angezeigt.",
                 "invalid": "Die Verständnisprüfung hat ungültige Einstellungen: Prüfe die Antwortfenster und die Zeitlimits.",
                 "endBeforeStart": "Das Ende des Fensters muss nach dem Beginn liegen.",
                 "minAboveMax": "Das kürzeste Limit darf das längste Limit nicht überschreiten."
