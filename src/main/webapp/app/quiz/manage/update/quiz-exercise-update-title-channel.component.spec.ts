@@ -185,7 +185,7 @@ describe('QuizExerciseUpdateComponent editor modes and title validation', () => 
     it('puts the title and the guide into the title bar', async () => {
         await open();
         await titleBar.whenStable();
-        expect(inTitleBar('h4#jhi-quiz-exercise-heading-edit')).not.toBeNull();
+        expect(inTitleBar('h5#jhi-quiz-exercise-heading-edit')).not.toBeNull();
         expect(inTitleBar('jhi-documentation-button')).not.toBeNull();
         expect(fixture.nativeElement.querySelector('jhi-documentation-button')).toBeNull();
     });
@@ -193,10 +193,10 @@ describe('QuizExerciseUpdateComponent editor modes and title validation', () => 
     it('names a new and an imported quiz in the title bar', async () => {
         await open({ imported: true });
         await titleBar.whenStable();
-        expect(inTitleBar('h4#jhi-quiz-exercise-heading-import')).not.toBeNull();
+        expect(inTitleBar('h5#jhi-quiz-exercise-heading-import')).not.toBeNull();
         comp.isImport.set(false);
         await titleBar.whenStable();
-        expect(inTitleBar('h4#jhi-quiz-exercise-heading-create')).not.toBeNull();
+        expect(inTitleBar('h5#jhi-quiz-exercise-heading-create')).not.toBeNull();
         expect(modeSwitch()).not.toBeNull();
     });
 
@@ -222,7 +222,7 @@ describe('QuizExerciseUpdateComponent editor modes and title validation', () => 
         { isEditable: false, quizEnded: true },
     ])('offers no mode switch for a quiz that cannot be edited %o', async (state) => {
         await renderSavedQuiz(state);
-        expect(inTitleBar('h4')).not.toBeNull();
+        expect(inTitleBar('h5')).not.toBeNull();
         expect(modeSwitch()).toBeNull();
     });
 
@@ -607,7 +607,7 @@ describe('QuizExerciseUpdateComponent editor modes and title validation', () => 
     it('should keep exam quizzes on the full exam form', async () => {
         await open({ exam: true });
         await titleBar.whenStable();
-        expect(inTitleBar('h4')).not.toBeNull();
+        expect(inTitleBar('h5')).not.toBeNull();
         expect(modeSwitch()).toBeNull();
         expect(controls().simpleMode()).toBe(false);
         expect(fixture.nativeElement.querySelector('#competencies')).toBeNull();

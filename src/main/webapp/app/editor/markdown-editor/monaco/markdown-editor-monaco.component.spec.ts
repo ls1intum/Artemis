@@ -1442,6 +1442,62 @@ describe('MarkdownEditorMonacoComponent', () => {
             expect(fullscreenAction.element).toBe(comp.fullElement().nativeElement);
         });
 
+        describe('that is narrow', () => {
+            const toggle = () => query<HTMLButtonElement>('[data-testid="markdown-toolbar-toggle"]');
+            const buttons = () => fixture.nativeElement.querySelectorAll('[data-testid="markdown-toolbar-actions"] .md-toolbar-btn').length;
+            const resizeTo = (width: number) => {
+                vi.spyOn(comp.wrapper().nativeElement, 'clientWidth', 'get').mockReturnValue(width);
+                comp.adjustEditorDimensions();
+                fixture.detectChanges();
+            };
+
+            it('shows three buttons, and all of them on request', () => {
+                fixture.detectChanges();
+                const all = buttons();
+                expect(toggle()).toBeNull();
+
+                resizeTo(300);
+                expect(buttons()).toBe(3);
+                expect(toggle()!.getAttribute('aria-expanded')).toBe('false');
+                expect(query('#' + CSS.escape(toggle()!.getAttribute('aria-controls')!))).not.toBeNull();
+
+                toggle()!.click();
+                fixture.detectChanges();
+                expect(buttons()).toBe(all);
+                expect(toggle()!.getAttribute('aria-expanded')).toBe('true');
+
+                resizeTo(900);
+                expect(buttons()).toBe(all);
+                expect(toggle()).toBeNull();
+            });
+
+            it('shows the tabs as icons and keeps their names for screen readers', () => {
+                fixture.detectChanges();
+                expect(query('[role="tab"] fa-icon')).toBeNull();
+
+                resizeTo(300);
+                const tabs = Array.from<HTMLElement>(fixture.nativeElement.querySelectorAll('[role="tab"]'));
+                expect(tabs).toHaveLength(2);
+                tabs.forEach((tab) => {
+                    expect(tab.querySelector('fa-icon')).not.toBeNull();
+                    expect(tab.querySelector('span.sr-only')).not.toBeNull();
+                });
+
+                comp.onTabChange(TAB_PREVIEW);
+                fixture.detectChanges();
+                expect(toggle()).toBeNull();
+            });
+
+            it('keeps all buttons outside a frame', () => {
+                fixture.componentRef.setInput('framed', false);
+                fixture.detectChanges();
+                const all = buttons();
+                resizeTo(300);
+                expect(buttons()).toBe(all);
+                expect(toggle()).toBeNull();
+            });
+        });
+
         it('is only used where it is asked for', () => {
             fixture.componentRef.setInput('framed', false);
             fixture.detectChanges();

@@ -8,6 +8,7 @@ import {
     OnDestroy,
     ViewContainerRef,
     afterNextRender,
+    computed,
     effect,
     inject,
     input,
@@ -36,7 +37,12 @@ import { AttachmentAction } from 'app/editor/monaco-editor/model/actions/attachm
 import { BulletedListAction } from 'app/editor/monaco-editor/model/actions/bulleted-list.action';
 import { StrikethroughAction } from 'app/editor/monaco-editor/model/actions/strikethrough.action';
 import { OrderedListAction } from 'app/editor/monaco-editor/model/actions/ordered-list.action';
+import { faChevronLeft } from '@fortawesome/free-solid-svg-icons/faChevronLeft';
+import { faEllipsis } from '@fortawesome/free-solid-svg-icons/faEllipsis';
+import { faEye } from '@fortawesome/free-solid-svg-icons/faEye';
 import { faGripLines } from '@fortawesome/free-solid-svg-icons/faGripLines';
+import { faObjectGroup } from '@fortawesome/free-solid-svg-icons/faObjectGroup';
+import { faPen } from '@fortawesome/free-solid-svg-icons/faPen';
 import { faQuestionCircle } from '@fortawesome/free-solid-svg-icons/faQuestionCircle';
 import { faSpinner } from '@fortawesome/free-solid-svg-icons/faSpinner';
 import { ExerciseStatementStylesDirective } from 'app/foundation/directives/exercise-statement-styles.directive';
@@ -103,8 +109,10 @@ export type TextWithDomainAction = { text: string; action?: TextEditorDomainActi
  */
 const BORDER_WIDTH_OFFSET = 3;
 const BORDER_HEIGHT_OFFSET = 2;
-/** The height (in px) that is left for the text in a frame, also if the toolbar needs many lines on a phone. */
+/** The height (in px) that is left for the text in a frame, below the toolbar. */
 const MIN_TEXT_HEIGHT_IN_FRAME = 160;
+/** The width (in px) of a framed editor below which the toolbar shows only the essential buttons, as on a phone. */
+const COMPACT_TOOLBAR_MAX_WIDTH = 560;
 const PROBLEM_STATEMENT_FILE_PATH = 'problem_statement.md';
 const REVIEW_COMMENT_HOVER_BUTTON_CLASS = 'monaco-add-review-comment-button';
 
@@ -333,6 +341,28 @@ export class MarkdownEditorMonacoComponent implements AfterContentInit, AfterVie
         meta: [],
     });
 
+    /** Whether a framed editor is so narrow that the toolbar shows the essential buttons and the tabs as icons. */
+    protected readonly compactToolbar = signal(false);
+    /** Whether the compact toolbar shows all buttons, in one line that scrolls. */
+    protected readonly toolbarExpanded = signal(false);
+    protected readonly toolbarToggleLabel = computed(() => 'artemisApp.markdownEditor.' + (this.toolbarExpanded() ? 'fewerOptions' : 'moreOptions'));
+    protected readonly toolbarActionsId = computed(() => 'markdown-toolbar-' + this.uniqueMarkdownEditorId());
+    protected readonly toolbarActions = computed<MarkdownActionsByGroup>(() => {
+        const actions = this.displayedActions();
+        if (!this.compactToolbar() || this.toolbarExpanded()) {
+            return actions;
+        }
+        return {
+            style: actions.style.filter((action) => [BoldAction, ItalicAction, BulletedListAction].some((essential) => action instanceof essential)),
+            standard: [],
+            header: [],
+            color: undefined,
+            domain: { withoutOptions: [], withOptions: [] },
+            artemisIntelligence: [],
+            meta: [],
+        };
+    });
+
     /**
      * Color mapping from hex codes to CSS class names.
      */
@@ -356,7 +386,12 @@ export class MarkdownEditorMonacoComponent implements AfterContentInit, AfterVie
     // Icons
     protected readonly faQuestionCircle = faQuestionCircle;
     protected readonly faSpinner = faSpinner;
+    protected readonly faChevronLeft = faChevronLeft;
+    protected readonly faEllipsis = faEllipsis;
+    protected readonly faEye = faEye;
     protected readonly faGripLines = faGripLines;
+    protected readonly faObjectGroup = faObjectGroup;
+    protected readonly faPen = faPen;
     protected readonly facArtemisIntelligence = facArtemisIntelligence;
     // We cannot reference these static fields in the template, so we expose them here.
     protected readonly TAB_EDIT = MarkdownEditorMonacoComponent.TAB_EDIT;
@@ -768,10 +803,17 @@ export class MarkdownEditorMonacoComponent implements AfterContentInit, AfterVie
         return this.wrapper().nativeElement.clientWidth - BORDER_WIDTH_OFFSET;
     }
 
+    /** An editor that has no width yet, as in a hidden part of the page, does not count as narrow. */
+    private isNarrow(): boolean {
+        const width = this.wrapper().nativeElement.clientWidth;
+        return width > 0 && width < COMPACT_TOOLBAR_MAX_WIDTH;
+    }
+
     /**
      * Adjust the dimensions of the editor to fit the available space.
      */
     adjustEditorDimensions(): void {
+        this.compactToolbar.set(this.framed() && this.isNarrow());
         this.minWrapperHeight.set(this.getMinWrapperHeight());
         this.onContentHeightChanged(this.monacoEditor()!.getContentHeight());
         const editorHeight = this.getEditorHeight();

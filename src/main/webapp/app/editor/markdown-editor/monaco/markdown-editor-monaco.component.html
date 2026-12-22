@@ -11,29 +11,29 @@
         [style.min-height.px]="minWrapperHeight()"
     >
         <!-- Tab header row: tabs and (in edit mode) the action toolbar share one wrapping flex row. -->
-        <div #actionPalette class="md-action-palette flex items-center flex-wrap gap-x-[0.1rem]">
+        <div #actionPalette class="md-action-palette flex items-center flex-wrap gap-x-[0.1rem]" [class.md-action-palette--compact]="compactToolbar()">
             @if (!framed()) {
                 <ng-container [ngTemplateOutlet]="tabs" />
             }
 
             @if (inEditMode()) {
-                <div class="flex items-center flex-wrap">
+                <div class="flex items-center flex-wrap" [id]="toolbarActionsId()" data-testid="markdown-toolbar-actions">
                     <!-- Standard -->
-                    @for (action of displayedActions().style; track action.id) {
+                    @for (action of toolbarActions().style; track action.id) {
                         <ng-container [ngTemplateOutlet]="simpleActionButton" [ngTemplateOutletContext]="{ action }" />
                     }
-                    @for (action of displayedActions().standard; track action.id) {
+                    @for (action of toolbarActions().standard; track action.id) {
                         <ng-container [ngTemplateOutlet]="simpleActionButton" [ngTemplateOutletContext]="{ action }" />
                     }
                     <!-- Headers -->
-                    @if (displayedActions().header.length) {
+                    @if (toolbarActions().header.length) {
                         <div class="flex" role="group" aria-label="Button group with nested dropdown">
                             <button class="md-toolbar-btn" type="button" [tumAetUiPopoverTrigger]="headerPopover">
                                 <span [jhiTranslate]="headerActions()?.translationKey ?? ''"></span>
                             </button>
                             <tumaet-ui-popover #headerPopover padding="none" [ariaLabel]="headerActions()?.translationKey ?? '' | artemisTranslate">
                                 <div class="md-action-popover" [class.md-action-popover--framed]="framed()">
-                                    @for (action of displayedActions().header; track action.id) {
+                                    @for (action of toolbarActions().header; track action.id) {
                                         <button type="button" class="md-dropdown-item" (click)="runFromPopover(headerPopover, () => action.executeInCurrentEditor())">
                                             <span [jhiTranslate]="action.translationKey"></span>
                                         </button>
@@ -42,7 +42,7 @@
                             </tumaet-ui-popover>
                         </div>
                     }
-                    @if (displayedActions().color; as color) {
+                    @if (toolbarActions().color; as color) {
                         <div class="flex">
                             <button type="button" class="color-preview md-toolbar-btn" [tumAetUiPopoverTrigger]="colorPopover">
                                 <span [jhiTranslate]="color.translationKey"></span>
@@ -62,11 +62,11 @@
                         </div>
                     }
                     <!-- Domain (without options) -->
-                    @for (action of displayedActions().domain.withoutOptions; track action.id) {
+                    @for (action of toolbarActions().domain.withoutOptions; track action.id) {
                         <ng-container [ngTemplateOutlet]="simpleActionButton" [ngTemplateOutletContext]="{ action }" />
                     }
                     <!-- Domain (with options) -->
-                    @for (action of displayedActions().domain.withOptions; track action.id) {
+                    @for (action of toolbarActions().domain.withOptions; track action.id) {
                         <div class="flex" role="group" aria-label="Button group with nested dropdown">
                             <button class="md-toolbar-btn" type="button" [tumAetUiPopoverTrigger]="domainPopover">
                                 <span [jhiTranslate]="action.translationKey"></span>
@@ -92,7 +92,7 @@
                     }
                     <!-- Special case: Lecture attachment reference (nested PrimeNG tiered menu). -->
                     <!-- AI Assistance -->
-                    @if (showArtemisIntelligence() && displayedActions().artemisIntelligence.length > 0) {
+                    @if (showArtemisIntelligence() && toolbarActions().artemisIntelligence.length > 0) {
                         @if (artemisIntelligenceService.isLoading() || isAiLoading()) {
                             <fa-icon [icon]="faSpinner" animation="spin" />
                         } @else {
@@ -108,7 +108,7 @@
                                 </button>
                                 <tumaet-ui-popover #aiPopover padding="none" [ariaLabel]="'artemisApp.markdownEditor.artemisIntelligence.tooltip' | artemisTranslate">
                                     <div class="md-action-popover" [class.md-action-popover--framed]="framed()">
-                                        @for (action of displayedActions().artemisIntelligence; track action.id) {
+                                        @for (action of toolbarActions().artemisIntelligence; track action.id) {
                                             <button type="button" class="md-dropdown-item" (click)="runFromPopover(aiPopover, () => action.executeInCurrentEditor())">
                                                 <span [jhiTranslate]="action.translationKey"></span>
                                             </button>
@@ -119,10 +119,25 @@
                         }
                     }
                     <!-- Meta -->
-                    @for (action of displayedActions().meta; track action.id) {
+                    @for (action of toolbarActions().meta; track action.id) {
                         <ng-container [ngTemplateOutlet]="simpleActionButton" [ngTemplateOutletContext]="{ action }" />
                     }
                 </div>
+            }
+            @if (compactToolbar() && inEditMode()) {
+                <button
+                    type="button"
+                    class="md-toolbar-btn shrink-0"
+                    data-testid="markdown-toolbar-toggle"
+                    [attr.aria-label]="toolbarToggleLabel() | artemisTranslate"
+                    [attr.aria-expanded]="toolbarExpanded()"
+                    [attr.aria-controls]="toolbarActionsId()"
+                    [tumAetUiTooltip]="toolbarToggleLabel() | artemisTranslate"
+                    tumAetUiTooltipDescribesHost="false"
+                    (click)="toolbarExpanded.set(!toolbarExpanded())"
+                >
+                    <fa-icon [icon]="toolbarExpanded() ? faChevronLeft : faEllipsis" />
+                </button>
             }
             @if (framed() && (showPreviewButton() || showVisualButton())) {
                 <ng-container [ngTemplateOutlet]="tabs" />
@@ -254,13 +269,28 @@
     <tumaet-ui-tabs [value]="activeTab()" (valueChange)="onTabChange($event)" class="shrink-0 w-auto">
         <tumaet-ui-tab-list class="border-b-0">
             @if (showEditButton()) {
-                <tumaet-ui-tab [value]="TAB_EDIT" class="py-[0.1rem] px-[0.5rem] text-[0.9rem] font-normal"><span jhiTranslate="entity.action.edit"></span></tumaet-ui-tab>
+                <tumaet-ui-tab [value]="TAB_EDIT" class="py-[0.1rem] px-[0.5rem] text-[0.9rem] font-normal">
+                    @if (compactToolbar()) {
+                        <fa-icon [icon]="faPen" />
+                    }
+                    <span [class.sr-only]="compactToolbar()" jhiTranslate="entity.action.edit"></span>
+                </tumaet-ui-tab>
             }
             @if (showVisualButton()) {
-                <tumaet-ui-tab [value]="TAB_VISUAL" class="py-[0.1rem] px-[0.5rem] text-[0.9rem] font-normal"><span jhiTranslate="entity.action.visual"></span></tumaet-ui-tab>
+                <tumaet-ui-tab [value]="TAB_VISUAL" class="py-[0.1rem] px-[0.5rem] text-[0.9rem] font-normal">
+                    @if (compactToolbar()) {
+                        <fa-icon [icon]="faObjectGroup" />
+                    }
+                    <span [class.sr-only]="compactToolbar()" jhiTranslate="entity.action.visual"></span>
+                </tumaet-ui-tab>
             }
             @if (showPreviewButton()) {
-                <tumaet-ui-tab [value]="TAB_PREVIEW" class="py-[0.1rem] px-[0.5rem] text-[0.9rem] font-normal"><span jhiTranslate="entity.action.preview"></span></tumaet-ui-tab>
+                <tumaet-ui-tab [value]="TAB_PREVIEW" class="py-[0.1rem] px-[0.5rem] text-[0.9rem] font-normal">
+                    @if (compactToolbar()) {
+                        <fa-icon [icon]="faEye" />
+                    }
+                    <span [class.sr-only]="compactToolbar()" jhiTranslate="entity.action.preview"></span>
+                </tumaet-ui-tab>
             }
         </tumaet-ui-tab-list>
     </tumaet-ui-tabs>

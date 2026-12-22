@@ -95,27 +95,42 @@
 
 .md-frame .md-action-palette,
 .md-frame-footer {
+    --md-frame-bar-background: color-mix(in srgb, var(--body-color) 3%, var(--md-editor-background));
+
     padding: 4px 6px;
-    background-color: color-mix(in srgb, var(--body-color) 3%, var(--md-editor-background));
+    background-color: var(--md-frame-bar-background);
 }
 
+/* One line in every frame: the buttons scroll sideways if they do not fit, and the tabs stay in place. */
 .md-frame .md-action-palette {
-    row-gap: 4px;
+    flex-wrap: nowrap;
     border-bottom: 1px solid var(--tumaet-ui-border-color);
 }
 
-/* The tabs are in the last line of the buttons if a narrow toolbar has several. */
 .md-frame .md-action-palette > div {
-    display: contents;
+    flex-wrap: nowrap;
+    min-width: 0;
+    column-gap: 0.1rem;
+    overflow-x: auto;
+    scrollbar-width: thin;
+
+    /* A shadow on each side that has more buttons: the first two layers move with the buttons and cover it at the end. */
+    background:
+        linear-gradient(to right, var(--md-frame-bar-background) 50%, transparent) left / 32px 100% no-repeat local,
+        linear-gradient(to left, var(--md-frame-bar-background) 50%, transparent) right / 32px 100% no-repeat local,
+        linear-gradient(to right, color-mix(in srgb, var(--body-color) 12%, transparent), transparent) left / 12px 100% no-repeat scroll,
+        linear-gradient(to left, color-mix(in srgb, var(--body-color) 12%, transparent), transparent) right / 12px 100% no-repeat scroll;
 }
 
 .md-frame .md-toolbar-btn {
     display: inline-flex;
     align-items: center;
     justify-content: center;
+    flex-shrink: 0;
     min-width: 32px;
     min-height: 32px;
     line-height: 20px;
+    white-space: nowrap;
     font-weight: 500;
     border-radius: var(--tumaet-ui-radius-md);
 }
@@ -124,8 +139,14 @@
     background-color: var(--tumaet-ui-hover-background);
 }
 
+.md-frame .md-action-palette--compact .md-toolbar-btn {
+    padding-inline: 6px;
+}
+
 /* The tabs look like the segmented controls of the form and stay tabs for the keyboard and for screen readers. */
 .md-frame tumaet-ui-tabs {
+    flex-shrink: 0;
+    padding-inline-start: 6px;
     margin-inline-start: auto;
 }
 
@@ -143,6 +164,10 @@
     background-color: var(--tumaet-ui-hover-background);
     border: 1px solid var(--tumaet-ui-border-color);
     border-inline-start-width: 0;
+}
+
+.md-frame .md-action-palette--compact tumaet-ui-tab {
+    padding: 0 7px;
 }
 
 .md-frame tumaet-ui-tab:first-child {

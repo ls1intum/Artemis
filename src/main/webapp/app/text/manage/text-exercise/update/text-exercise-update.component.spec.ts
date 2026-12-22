@@ -375,7 +375,7 @@ describe('TextExercise Management Update Component', () => {
 
         it('puts the title and the mode switch into the title bar, and every section into a panel', async () => {
             await renderForm('new', createExercise(createCourse()));
-            expect(inTitleBar('h4#jhi-text-exercise-heading-create')).not.toBeNull();
+            expect(inTitleBar('h5#jhi-text-exercise-heading-create')).not.toBeNull();
             expect(fixture.nativeElement.querySelectorAll('hr, h2')).toHaveLength(0);
             expect(headingIds()).toEqual(['general', 'problem', 'schedule', 'grading']);
 
@@ -392,13 +392,13 @@ describe('TextExercise Management Update Component', () => {
         ])('shows the title and the mode switch for %s', async (path, heading) => {
             await renderForm(path, createExistingExercise());
             expect(inTitleBar(heading)).not.toBeNull();
-            expect(titleBar.nativeElement.querySelectorAll('h4')).toHaveLength(1);
+            expect(titleBar.nativeElement.querySelectorAll('h5')).toHaveLength(1);
             expect(inTitleBar('[data-testid="editor-mode-switch"]')).not.toBeNull();
         });
 
         it('offers no mode switch in an exam', async () => {
             await renderForm('exercise-groups', createExercise(undefined, new ExerciseGroup()));
-            expect(inTitleBar('h4')).not.toBeNull();
+            expect(inTitleBar('h5')).not.toBeNull();
             expect(inTitleBar('[data-testid="editor-mode-switch"]')).toBeNull();
         });
 

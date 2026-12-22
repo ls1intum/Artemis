@@ -11,6 +11,8 @@
             "guide": "Formatierungen mit Markdown sind möglich",
             "attachFiles": "Dateien anhängen",
             "help": "Hilfe zu Markdown",
+            "moreOptions": "Weitere Optionen",
+            "fewerOptions": "Weniger Optionen",
             "color": "Farbe",
             "preview": {
                 "slideNotFound": "Referenzierte Folie wurde nicht gefunden",

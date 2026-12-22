@@ -11,6 +11,8 @@
             "guide": "Styling with Markdown is possible",
             "attachFiles": "Attach files",
             "help": "Markdown help",
+            "moreOptions": "More options",
+            "fewerOptions": "Fewer options",
             "color": "Color",
             "preview": {
                 "slideNotFound": "Referenced slide was not found",
