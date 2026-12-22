@@ -202,7 +202,7 @@ Approval is layered:
 
 - **AI reviewers** (Claudia and CodeRabbit) check every pull request for defects.
 - For authors who are not Artemis maintainers, a **code owner** of the affected area approves the change.
-  High-risk changes, for example to exam mode, grading or the database schema, need a second human approval
+  Their high-risk changes, for example to exam mode, grading or the database schema, need a second human approval
   and a manual test by a second person.
 - **Artemis maintainers** can merge their own changes without a human approval. They are accountable for the
   scope, the AI reviews and the manual test.
@@ -254,7 +254,8 @@ line coverage above 90% on changed files together with meaningful assertions.
 CodeQL static security analysis runs in parallel as an advisory check rather than a merge blocker, and
 a scheduled scan covers `develop` and `main` independently of pull requests.
 
-Beyond automation, changes are expected to be tested manually on a test server. Test server
+Beyond automation, every change is tested manually, and the
+[required reviews](/developer/development-process#required-reviews) state who tests it and where. Test server
 deployments are managed through [Helios](https://helios.aet.cit.tum.de/); see the
 [test server documentation](/developer/test-servers).
 

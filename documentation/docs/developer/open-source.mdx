@@ -41,9 +41,9 @@ the same steps, which are described in full in the [development process](develop
 | Scope contract | The issue states the problem, what is out of scope, and the expected size before the implementation starts | [Development process](development-process#scope-contract) |
 | Implementation | Code on a conventionally named branch, following the coding and design guidelines | [Guidelines](/developer/guidelines/) |
 | Automated tests | Server tests (JUnit), client tests (Vitest), and end-to-end tests (Playwright), with per-module coverage thresholds | [Server tests](guidelines/server-tests), [Client tests](guidelines/client-tests), [E2E tests](e2e-testing-playwright) |
-| Manual verification | The author tests the change with every affected user role and provides evidence; a second person tests high-risk changes on a test server | [Test servers](test-servers) |
+| Manual verification | The author or an agent tests the change with every affected user role and provides evidence; for authors who are not Artemis maintainers, a second person tests high-risk changes on a test server | [Test servers](test-servers) |
 | AI review | Claudia and CodeRabbit check every pull request for defects | [Review rules](https://github.com/ls1intum/Artemis/blob/develop/REVIEW.md) |
-| Human review | A code owner approves changes by authors who are not Artemis maintainers; high-risk changes need a second approval | [Required reviews](development-process#required-reviews) |
+| Human review | A code owner approves changes by authors who are not Artemis maintainers; their high-risk changes need a second approval | [Required reviews](development-process#required-reviews) |
 | Merge | An Artemis maintainer verifies the requirements and merges into `develop` | [Project governance](/about/governance) |
 
 A pull request is only ready to merge once the
