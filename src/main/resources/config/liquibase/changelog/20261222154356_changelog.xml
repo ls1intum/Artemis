@@ -1,0 +1,179 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+
+    <!-- Unused since 20261221100538-01, but release 10.10 still reads this index. Before restarting 10.10, roll back every changeset down to
+         and including 20261221100538-01, which rebuilds the index from the message timestamps. -->
+    <changeSet id="20261222154356-01-drop-iris-message-order" author="krusche">
+        <dropColumn tableName="iris_message" columnName="iris_message_order"/>
+        <rollback>
+            <addColumn tableName="iris_message">
+                <column name="iris_message_order" type="int"/>
+            </addColumn>
+        </rollback>
+    </changeSet>
+
+    <!-- Unused since 20261205193624, which shipped with 10.10. That changelog deleted every row with material_changed set. -->
+    <changeSet id="20261222154356-02-drop-quiz-question-pool-item-flagged" author="krusche">
+        <dropColumn tableName="quiz_question_pool_item" columnName="flagged"/>
+        <rollback>
+            <addColumn tableName="quiz_question_pool_item">
+                <column name="flagged" type="boolean"/>
+            </addColumn>
+        </rollback>
+    </changeSet>
+
+    <changeSet id="20261222154356-03-drop-quiz-question-pool-item-material-changed" author="krusche">
+        <dropColumn tableName="quiz_question_pool_item" columnName="material_changed"/>
+        <rollback>
+            <addColumn tableName="quiz_question_pool_item">
+                <column name="material_changed" type="boolean" defaultValueBoolean="false">
+                    <constraints nullable="false"/>
+                </column>
+            </addColumn>
+        </rollback>
+    </changeSet>
+
+    <!-- Releases since 10.9 find an upload by its public path. -->
+    <changeSet id="20261222154356-04-drop-file-upload-server-file-path" author="krusche">
+        <dropColumn tableName="file_upload" columnName="server_file_path"/>
+        <rollback>
+            <addColumn tableName="file_upload">
+                <column name="server_file_path" type="varchar(255)"/>
+            </addColumn>
+        </rollback>
+    </changeSet>
+
+    <!-- The costs are in total_cost_usd since 20261119105132, which converted the rows that had usable rates. The foreign key on trace_id keeps
+         idx_llm_token_usage_request_trace_usd, which MySQL requires. -->
+    <changeSet id="20261222154356-05-drop-idx-llm-token-usage-request-trace-cost-cache" author="krusche">
+        <dropIndex tableName="llm_token_usage_request" indexName="idx_llm_token_usage_request_trace_cost_cache"/>
+        <rollback>
+            <createIndex tableName="llm_token_usage_request" indexName="idx_llm_token_usage_request_trace_cost_cache">
+                <column name="trace_id"/>
+                <column name="num_input_tokens"/>
+                <column name="cost_per_million_input_tokens"/>
+                <column name="num_output_tokens"/>
+                <column name="cost_per_million_output_tokens"/>
+                <column name="num_cached_input_tokens"/>
+                <column name="cost_per_million_cached_input_tokens"/>
+                <column name="num_cache_write_input_tokens"/>
+                <column name="cost_per_million_cache_write_input_tokens"/>
+            </createIndex>
+        </rollback>
+    </changeSet>
+
+    <changeSet id="20261222154356-06-drop-llm-input-rate" author="krusche">
+        <dropColumn tableName="llm_token_usage_request" columnName="cost_per_million_input_tokens"/>
+        <rollback>
+            <addColumn tableName="llm_token_usage_request">
+                <column name="cost_per_million_input_tokens" type="float(12)" defaultValueNumeric="0"/>
+            </addColumn>
+        </rollback>
+    </changeSet>
+
+    <changeSet id="20261222154356-07-drop-llm-output-rate" author="krusche">
+        <dropColumn tableName="llm_token_usage_request" columnName="cost_per_million_output_tokens"/>
+        <rollback>
+            <addColumn tableName="llm_token_usage_request">
+                <column name="cost_per_million_output_tokens" type="float(12)" defaultValueNumeric="0"/>
+            </addColumn>
+        </rollback>
+    </changeSet>
+
+    <changeSet id="20261222154356-08-drop-llm-cached-input-rate" author="krusche">
+        <dropColumn tableName="llm_token_usage_request" columnName="cost_per_million_cached_input_tokens"/>
+        <rollback>
+            <addColumn tableName="llm_token_usage_request">
+                <column name="cost_per_million_cached_input_tokens" type="float(12)" defaultValueNumeric="0">
+                    <constraints nullable="false"/>
+                </column>
+            </addColumn>
+        </rollback>
+    </changeSet>
+
+    <changeSet id="20261222154356-09-drop-llm-cache-write-input-rate" author="krusche">
+        <dropColumn tableName="llm_token_usage_request" columnName="cost_per_million_cache_write_input_tokens"/>
+        <rollback>
+            <addColumn tableName="llm_token_usage_request">
+                <column name="cost_per_million_cache_write_input_tokens" type="float(12)" defaultValueNumeric="0">
+                    <constraints nullable="false"/>
+                </column>
+            </addColumn>
+        </rollback>
+    </changeSet>
+
+    <!-- 20261124081403 copied the conversations to the Spring AI session tables, which releases since 10.8 use. The rollback restores the empty table. -->
+    <changeSet id="20261222154356-10-drop-spring-ai-chat-memory-mysql" author="krusche" dbms="mysql">
+        <dropTable tableName="spring_ai_chat_memory"/>
+        <rollback>
+            <createTable tableName="spring_ai_chat_memory">
+                <column name="id" type="bigint" autoIncrement="true">
+                    <constraints nullable="false" primaryKey="true"/>
+                </column>
+                <column name="conversation_id" type="varchar(255)" remarks="Server-generated session ID in format: course_{courseId}_user_{userId}">
+                    <constraints nullable="false"/>
+                </column>
+                <column name="content" type="text">
+                    <constraints nullable="false"/>
+                </column>
+                <column name="timestamp" type="datetime(3)">
+                    <constraints nullable="false"/>
+                </column>
+                <column name="sequence_id" type="bigint" defaultValueNumeric="0">
+                    <constraints nullable="false"/>
+                </column>
+                <column name="type" type="enum('USER','ASSISTANT','SYSTEM','TOOL')">
+                    <constraints nullable="false"/>
+                </column>
+            </createTable>
+            <createIndex tableName="spring_ai_chat_memory" indexName="idx_chat_memory_conversation_id">
+                <column name="conversation_id"/>
+            </createIndex>
+            <createIndex tableName="spring_ai_chat_memory" indexName="idx_chat_memory_conversation_id_sequence_id">
+                <column name="conversation_id"/>
+                <column name="sequence_id"/>
+            </createIndex>
+            <createIndex tableName="spring_ai_chat_memory" indexName="idx_chat_memory_timestamp">
+                <column name="timestamp"/>
+            </createIndex>
+        </rollback>
+    </changeSet>
+
+    <changeSet id="20261222154356-11-drop-spring-ai-chat-memory-postgresql" author="krusche" dbms="postgresql">
+        <dropTable tableName="spring_ai_chat_memory"/>
+        <rollback>
+            <createTable tableName="spring_ai_chat_memory">
+                <column name="id" type="bigint" autoIncrement="true">
+                    <constraints nullable="false" primaryKey="true"/>
+                </column>
+                <column name="conversation_id" type="varchar(255)" remarks="Server-generated session ID in format: course_{courseId}_user_{userId}">
+                    <constraints nullable="false"/>
+                </column>
+                <column name="content" type="text">
+                    <constraints nullable="false"/>
+                </column>
+                <column name="timestamp" type="datetime(3)">
+                    <constraints nullable="false"/>
+                </column>
+                <column name="sequence_id" type="bigint" defaultValueNumeric="0">
+                    <constraints nullable="false"/>
+                </column>
+                <column name="type" type="text">
+                    <constraints nullable="false"/>
+                </column>
+            </createTable>
+            <createIndex tableName="spring_ai_chat_memory" indexName="idx_chat_memory_conversation_id">
+                <column name="conversation_id"/>
+            </createIndex>
+            <createIndex tableName="spring_ai_chat_memory" indexName="idx_chat_memory_conversation_id_sequence_id">
+                <column name="conversation_id"/>
+                <column name="sequence_id"/>
+            </createIndex>
+            <createIndex tableName="spring_ai_chat_memory" indexName="idx_chat_memory_timestamp">
+                <column name="timestamp"/>
+            </createIndex>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>
