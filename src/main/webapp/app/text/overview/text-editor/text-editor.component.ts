@@ -46,7 +46,7 @@ import { GeneralFeedbackComponent } from 'app/exercise/general-feedback/general-
 import { FeedbackBottomPanelComponent } from 'app/exercise/feedback-bottom-panel/feedback-bottom-panel.component';
 import { FeedbackSplitComponent } from 'app/exercise/feedback-bottom-panel/feedback-split.component';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
-import { MarkdownDirective } from 'app/foundation/directives/markdown.directive';
+import { ProblemStatementDirective } from 'app/exercise/shared/problem-statement.directive';
 import { onTextEditorTab } from 'app/foundation/util/text.utils';
 import { TranslateService } from '@ngx-translate/core';
 import { cloneWith } from 'app/foundation/util/deep-clone.util';
@@ -78,7 +78,7 @@ import { FeedbackService } from 'app/exercise/feedback/services/feedback.service
         NgTemplateOutlet,
         RatingComponent,
         FaIconComponent,
-        MarkdownDirective,
+        ProblemStatementDirective,
         AssessmentSubmissionPanelComponent,
         TumAetUiTagComponent,
         ArtemisTranslatePipe,

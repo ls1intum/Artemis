@@ -55,7 +55,9 @@ The GET endpoint checks release and course access. It only uses the latest visib
 
 See the [UML component diagrams and call counts](/developer/system-design#rendering-services) for the default Java Plain Gradle exercise and the exam PDF export.
 
-The web application's local problem statement renderer is deprecated. It remains active while clients migrate independently.
+The web app uses the saved statement endpoint for course readers and the preview endpoint for programming exercise drafts with an exercise ID. A new exercise, issued exam statement or historical view uses the stateless endpoint. The app extracts and sanitizes the statement body, reuses its own stylesheet and mounts Angular task controls from the test markers. A result update requests a new rendering.
+
+The deprecated local renderer handles disabled installations, offline use and comparisons of exam revisions. Live exams require a separate switch. The web app pins the setting for the exam session and stores only feedback-free rendered copies for the same user, exam, participation, theme, language and Markdown revision in tab storage. The original issued text remains available. Other clients can adopt these APIs independently.
 
 ## Run the renderer locally
 

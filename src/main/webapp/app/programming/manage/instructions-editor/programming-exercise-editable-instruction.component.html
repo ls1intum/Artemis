@@ -39,6 +39,7 @@
             <div id="previewMonaco" class="instructions-preview-wrapper">
                 @if (showPreview() && (participation() ?? exercise().templateParticipation)) {
                     <jhi-programming-exercise-instructions
+                        statementSource="preview"
                         class="instructions-preview"
                         [exercise]="exercise()"
                         [participation]="(participation() ?? exercise().templateParticipation)!"

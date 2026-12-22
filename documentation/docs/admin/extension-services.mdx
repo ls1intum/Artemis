@@ -222,7 +222,7 @@ The optional [RaTeX service](https://github.com/ls1intum/Artemis/tree/develop/se
 
 Production and test-server Compose stacks run `ghcr.io/ls1intum/artemis-math-renderer` with the Artemis tag. Only the core server shares its internal `math` network. Keep the renderer off the public reverse proxy. For local development, start `deployment/docker/math-renderer-local.yml` with Docker Compose and use `http://localhost:8077`.
 
-Deploy the renderer and the PDF service that reads versions 2 and 3 before enabling these settings on the core nodes. Both switches default to `false`.
+Deploy the renderer and the PDF service that reads versions 2 and 3 before enabling these settings on the core nodes. All three switches default to `false`.
 
 ```yaml
 artemis:
@@ -230,10 +230,12 @@ artemis:
         url: http://math-renderer:8080
         pdf-enabled: true
         html-enabled: true
+        live-exams-enabled: false
 ```
 
 - `pdf-enabled` typesets formulas in individual PDFs and exam archives. When the math service is unavailable, the export reports a temporary error. An unsupported formula remains readable as source.
-- `html-enabled` enables typeset math for the [saved statement and preview APIs](/developer/exam-summary-pdf#problem-statement-api). Existing POST clients keep legacy math unless they request `SERVER_SVG`. If a batch fails, affected formulas show their source and the response carries `Cache-Control: no-store`.
+- `html-enabled` switches the web app to server rendering for course statements and previews and enables typeset math for the [saved statement and preview APIs](/developer/exam-summary-pdf#problem-statement-api). Existing POST clients keep legacy math unless they request `SERVER_SVG`. If a batch fails, affected formulas show their source and the response carries `Cache-Control: no-store`.
+- `live-exams-enabled` also enables web rendering for newly started exams when `html-enabled` is active. Validate peak load and offline recovery first. Keep both settings stable throughout an exam.
 
 HTML and PDF requests share the same RaTeX worker queue. No slots are reserved for exports. Before enabling both, test the [combined rendering load](/developer/system-design#rendering-services) with the expected number of readers and a concurrent archive. If exports need all available capacity, leave HTML math disabled.
 

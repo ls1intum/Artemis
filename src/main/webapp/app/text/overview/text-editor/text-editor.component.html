@@ -144,7 +144,12 @@
             <ng-container right-body>
                 @if (textExercise()!.problemStatement) {
                     <p class="markdown-preview mb-4">
-                        <span jhiExerciseStatement [jhiMarkdown]="textExercise()!.problemStatement!"></span>
+                        <span
+                            jhiExerciseStatement
+                            [savedExerciseId]="textExercise()?.exerciseGroup ? undefined : textExercise()?.id"
+                            [liveExamId]="textExercise()?.exerciseGroup && !isExamSummary() ? textExercise()?.id : undefined"
+                            [jhiProblemStatement]="textExercise()!.problemStatement!"
+                        ></span>
                     </p>
                 }
             </ng-container>
