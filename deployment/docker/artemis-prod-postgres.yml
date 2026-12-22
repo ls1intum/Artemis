@@ -20,6 +20,8 @@ services:
             - ./.docker-data/artemis-data:/opt/artemis/data
         env_file:
             - ./artemis/config/exam-pdf.env
+            # listed again, so that it overrides the file above
+            - ./artemis/config/prod.env
             - ./artemis/config/postgres.env
     postgres:
         extends:

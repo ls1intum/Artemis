@@ -42,6 +42,7 @@ jobs:
           labels: org.opencontainers.image.revision=${{ inputs.commit_sha }}
           tags: |
             type=raw,value=sha-${{ inputs.commit_sha }}
+            type=raw,value=latest,enable=${{ inputs.aliases && github.ref_name == github.event.repository.default_branch }}
             type=ref,event=tag,enable=${{ inputs.aliases }}
             type=ref,event=branch,enable=${{ inputs.aliases }}
             type=ref,event=pr,enable=${{ inputs.aliases }}

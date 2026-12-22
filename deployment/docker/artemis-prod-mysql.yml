@@ -17,6 +17,8 @@ services:
         networks: [artemis, documents]
         env_file:
             - ./artemis/config/exam-pdf.env
+            # listed again, so that it overrides the file above
+            - ./artemis/config/prod.env
         depends_on:
             mysql:
                 condition: service_healthy
