@@ -1,7 +1,4 @@
 <form [formGroup]="form">
-    <jhi-help-icon placement="bottom auto" text="artemisApp.plagiarism.continuousPlagiarismControlTooltip" />
-    <tumaet-ui-tag severity="warn" rounded class="ms-1" value="BETA" />
-
     <div class="plagiarism-option flex items-center gap-2 py-1">
         <tumaet-ui-checkbox inputId="continuous_plagiarism_control_enabled" formControlName="continuousPlagiarismControlEnabled" />
         <label
@@ -9,6 +6,8 @@
             class="plagiarism-option-label mb-0 cursor-pointer"
             jhiTranslate="artemisApp.plagiarism.continuousPlagiarismControlEnabled"
         ></label>
+        <jhi-help-icon placement="bottom auto" text="artemisApp.plagiarism.continuousPlagiarismControlTooltip" />
+        <tumaet-ui-tag severity="warn" rounded value="BETA" />
     </div>
 
     <div class="plagiarism-option flex items-center gap-2 py-1">
@@ -20,14 +19,10 @@
         ></label>
     </div>
 
-    <div class="grid grid-cols-1 gap-x-6 md:grid-cols-2 min-[1200px]:grid-cols-4">
-        <div class="flex h-full flex-col py-2.5">
-            <div class="mb-2 inline-flex min-w-0 items-start gap-1.5">
-                <label
-                    class="min-w-0 flex-1 basis-0 leading-normal whitespace-normal [overflow-wrap:anywhere]"
-                    for="plagiarism-similarity-threshold"
-                    jhiTranslate="artemisApp.plagiarism.similarityThreshold"
-                ></label>
+    <div class="form-fields mt-2">
+        <div class="flex min-w-0 flex-col">
+            <div class="flex items-start gap-1.5">
+                <label class="min-w-0 [overflow-wrap:anywhere]" for="plagiarism-similarity-threshold" jhiTranslate="artemisApp.plagiarism.similarityThreshold"></label>
                 <jhi-help-icon class="shrink-0" placement="bottom auto" text="artemisApp.plagiarism.similarityThresholdTooltip" />
             </div>
             <input
@@ -46,13 +41,9 @@
             }
         </div>
 
-        <div class="flex h-full flex-col py-2.5">
-            <div class="mb-2 inline-flex min-w-0 items-start gap-1.5">
-                <label
-                    class="min-w-0 flex-1 basis-0 leading-normal whitespace-normal [overflow-wrap:anywhere]"
-                    for="plagiarism-minimum-score"
-                    jhiTranslate="artemisApp.plagiarism.minimumScore"
-                ></label>
+        <div class="flex min-w-0 flex-col">
+            <div class="flex items-start gap-1.5">
+                <label class="min-w-0 [overflow-wrap:anywhere]" for="plagiarism-minimum-score" jhiTranslate="artemisApp.plagiarism.minimumScore"></label>
                 <jhi-help-icon class="shrink-0" placement="bottom auto" text="artemisApp.plagiarism.minimumScoreTooltip" />
             </div>
             <input
@@ -71,13 +62,9 @@
             }
         </div>
 
-        <div class="flex h-full flex-col py-2.5">
-            <div class="mb-2 inline-flex min-w-0 items-start gap-1.5">
-                <label
-                    class="min-w-0 flex-1 basis-0 leading-normal whitespace-normal [overflow-wrap:anywhere]"
-                    for="plagiarism-minimum-size"
-                    [jhiTranslate]="getMinimumSizeLabel()"
-                ></label>
+        <div class="flex min-w-0 flex-col">
+            <div class="flex items-start gap-1.5">
+                <label class="min-w-0 [overflow-wrap:anywhere]" for="plagiarism-minimum-size" [jhiTranslate]="getMinimumSizeLabel()"></label>
                 <jhi-help-icon class="shrink-0" placement="bottom auto" [text]="getMinimumSizeTooltip()" />
             </div>
             <input
@@ -95,10 +82,10 @@
             }
         </div>
 
-        <div class="flex h-full flex-col py-2.5" data-testid="plagiarism-response-period-field">
-            <div class="mb-2 inline-flex min-w-0 items-start gap-1.5" data-testid="plagiarism-response-period-label-row">
+        <div class="flex min-w-0 flex-col" data-testid="plagiarism-response-period-field">
+            <div class="flex items-start gap-1.5" data-testid="plagiarism-response-period-label-row">
                 <label
-                    class="min-w-0 flex-1 basis-0 leading-normal whitespace-normal [overflow-wrap:anywhere]"
+                    class="min-w-0 [overflow-wrap:anywhere]"
                     for="plagiarism-case-response-period"
                     data-testid="plagiarism-response-period-label"
                     jhiTranslate="artemisApp.plagiarism.plagiarismCaseResponsePeriod"

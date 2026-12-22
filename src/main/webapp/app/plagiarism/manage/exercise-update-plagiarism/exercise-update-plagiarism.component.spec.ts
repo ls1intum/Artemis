@@ -76,6 +76,10 @@ describe('Exercise Update Plagiarism Component', () => {
         expect(fixture.nativeElement.querySelector('[aria-expanded], [hidden]')).toBeNull();
         expect(fixture.nativeElement.querySelector('#continuous_plagiarism_control_enabled')).not.toBeNull();
         expect(fixture.nativeElement.querySelector('jhi-help-icon')).not.toBeNull();
+        // The explanation and the mark for beta belong to the option that turns the control on.
+        const option = fixture.nativeElement.querySelector('label[for="continuous_plagiarism_control_enabled"]').parentElement;
+        expect(option.querySelector('jhi-help-icon')).not.toBeNull();
+        expect(option.querySelector('tumaet-ui-tag')).not.toBeNull();
     });
 
     it('should use default if exercise does not have plagiarism checks config', () => {

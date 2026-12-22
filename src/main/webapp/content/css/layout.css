@@ -229,7 +229,8 @@ jhi-form-fold + jhi-form-fold {
 }
 
 /* Labels: buttons, segmented controls, tags, the heads of tables and what a component marks as important. */
-:is(.form-page, .page-bottom-bar) :is(.tumaet-ui-btn, .tumaet-ui-select-button-option, .tumaet-ui-tag):not(jhi-markdown-editor-monaco *, jhi-modeling-editor *),
+:is(.form-page, .page-bottom-bar)
+    :is(.tumaet-ui-btn, .tumaet-ui-select-button-option, tumaet-ui-tag, tumaet-ui-tag > span):not(jhi-markdown-editor-monaco *, jhi-modeling-editor *),
 :root:has(.form-page) .title-bar-controls :is(.tumaet-ui-btn, .tumaet-ui-select-button-option),
 .form-page :is(th, strong, .font-medium, .font-semibold, .font-bold):not(jhi-markdown-editor-monaco *, jhi-modeling-editor *) {
     font-size: 0.875rem;

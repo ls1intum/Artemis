@@ -7,8 +7,9 @@
     <div class="flex flex-col gap-4">
         @if (isOpen()) {
             <p class="m-0">
-                <span jhiTranslate="artemisApp.programmingExercise.buildTimeWindow.message"></span>
-                <jhi-help-icon text="artemisApp.programmingExercise.buildTimeWindow.description" />
+                <span jhiTranslate="artemisApp.programmingExercise.buildTimeWindow.message"></span>&nbsp;<jhi-help-icon
+                    text="artemisApp.programmingExercise.buildTimeWindow.description"
+                />
             </p>
             <div class="grid gap-6 sm:grid-cols-2">
                 <tumaet-ui-date-picker
@@ -47,8 +48,9 @@
             </div>
         } @else {
             <p class="m-0">
-                <span jhiTranslate="artemisApp.programmingExercise.buildTimeWindow.collapsedMessage"></span>
-                <jhi-help-icon text="artemisApp.programmingExercise.buildTimeWindow.description" />
+                <span jhiTranslate="artemisApp.programmingExercise.buildTimeWindow.collapsedMessage"></span>&nbsp;<jhi-help-icon
+                    text="artemisApp.programmingExercise.buildTimeWindow.description"
+                />
             </p>
             <div>
                 <button type="button" tumAetUiButton size="small" variant="outlined" data-testid="build-time-window-add" (click)="open()">
