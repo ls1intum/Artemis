@@ -11,6 +11,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.TreeMap;
+import java.util.stream.Stream;
 
 import org.springdoc.core.customizers.OpenApiCustomizer;
 import org.springframework.beans.factory.config.BeanDefinition;
@@ -38,7 +39,9 @@ import io.swagger.v3.oas.models.media.Schema;
  * schema with {@value #PARENT_EXTENSION}, which makes the generator emit {@code interface Child extends Parent}. The JSON on the wire
  * is unchanged: only the specification's description of it changes.
  * <p>
- * A schema is rewritten only when it repeats every field of the embedded schema exactly, with the same required fields. A member of a
+ * A schema is rewritten only when it repeats every field of the embedded schema exactly, with the same required fields, and neither of the
+ * two has a rule for the object as a whole, such as {@code additionalProperties: false}. Each entry of an {@code allOf} is checked on its
+ * own, so such a rule would reject the fields of the other entry. A member of a
  * discriminated union, which swagger-core writes as {@code allOf} of a back-reference to the union and its fields, keeps the
  * back-reference that {@code pruneOpenApiSpec} removes and gets the embedded schema as a second entry. A record that unwraps more than
  * one component keeps its flat schema. It runs before {@code OpenAPIConfiguration#schemaCustomizer}, which strips the DTO suffix from
@@ -102,7 +105,8 @@ public class UnwrappedSchemaOpenApiCustomizer implements OpenApiCustomizer {
             Schema<?> child = schemas.get(childName);
             Schema<?> parent = schemas.get(parentName);
             Schema<?> fields = child == null ? null : fieldsOf(child);
-            if (fields != null && parent != null && repeatsFieldsOf(child, fields, parent)) {
+            if (fields != null && parent != null && repeatsFieldsOf(child, fields, parent)
+                    && Stream.of(child, fields, parent).noneMatch(UnwrappedSchemaOpenApiCustomizer::hasObjectRule)) {
                 composed.put(childName, compose(child, fields, parentName, parent));
             }
         });
@@ -121,6 +125,16 @@ public class UnwrappedSchemaOpenApiCustomizer implements OpenApiCustomizer {
         childRequired.addAll(required(fields));
         childRequired.retainAll(parent.getProperties().keySet());
         return sameFields && childRequired.equals(new HashSet<>(required(parent)));
+    }
+
+    /**
+     * Whether a schema restricts the object as a whole and not only its fields.
+     */
+    private static boolean hasObjectRule(Schema<?> schema) {
+        return Stream
+                .of(schema.getAdditionalProperties(), schema.getUnevaluatedProperties(), schema.getPatternProperties(), schema.getPropertyNames(), schema.getMinProperties(),
+                        schema.getMaxProperties(), schema.getDependentRequired(), schema.getDependentSchemas(), schema.getNot(), schema.getIf(), schema.getThen(), schema.getElse())
+                .anyMatch(Objects::nonNull);
     }
 
     /**
