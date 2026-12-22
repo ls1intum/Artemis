@@ -45,7 +45,7 @@ import de.tum.cit.aet.artemis.plagiarism.dto.PlagiarismCaseDetailDTO;
 import de.tum.cit.aet.artemis.plagiarism.dto.PlagiarismCaseInfoDTO;
 import de.tum.cit.aet.artemis.plagiarism.dto.PlagiarismCaseOverviewDTO;
 import de.tum.cit.aet.artemis.plagiarism.dto.PlagiarismCaseVerdictResponseDTO;
-import de.tum.cit.aet.artemis.plagiarism.dto.PlagiarismVerdictDTO;
+import de.tum.cit.aet.artemis.plagiarism.dto.PlagiarismVerdictRequestDTO;
 import de.tum.cit.aet.artemis.plagiarism.repository.PlagiarismCaseRepository;
 import de.tum.cit.aet.artemis.plagiarism.service.PlagiarismCaseService;
 
@@ -182,7 +182,7 @@ public class PlagiarismCaseResource {
     @PutMapping("courses/{courseId}/plagiarism-cases/{plagiarismCaseId}/verdict")
     @EnforceAtLeastInstructorInCourse
     public ResponseEntity<PlagiarismCaseVerdictResponseDTO> savePlagiarismCaseVerdict(@PathVariable long courseId, @PathVariable long plagiarismCaseId,
-            @Valid @RequestBody PlagiarismVerdictDTO plagiarismVerdictDTO) {
+            @Valid @RequestBody PlagiarismVerdictRequestDTO plagiarismVerdictDTO) {
         log.debug("REST request to save plagiarism verdict for plagiarism case with id: {}", plagiarismCaseId);
         validatePlagiarismCaseCourse(plagiarismCaseId, courseId);
         var plagiarismCase = plagiarismCaseService.updatePlagiarismCaseVerdict(plagiarismCaseId, plagiarismVerdictDTO);

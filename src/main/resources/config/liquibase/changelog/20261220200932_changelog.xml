@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+
+    <!-- Run the check before any DDL, including on MySQL where DDL commits implicitly. Each duplicate may own different exercises and submissions. -->
+    <changeSet id="20261220200932-01-student-exam-mode" author="krusche">
+        <preConditions onFail="HALT" onFailMessage="Duplicate real student exams. Review the affected attempts and submissions using the preflight query in the upgrade guide.">
+            <sqlCheck expectedResult="0">
+                SELECT COUNT(*) FROM (
+                    SELECT se.exam_id, se.user_id
+                    FROM student_exam se JOIN exam e ON e.id = se.exam_id
+                    WHERE e.exam_mode = 'REAL' AND se.test_run IS NOT TRUE AND se.user_id IS NOT NULL
+                    GROUP BY se.exam_id, se.user_id HAVING COUNT(*) > 1
+                ) duplicates
+            </sqlCheck>
+        </preConditions>
+        <sql dbms="postgresql">ALTER TABLE student_exam ADD COLUMN exam_mode VARCHAR(50)</sql>
+        <sql dbms="mysql">ALTER TABLE student_exam ADD COLUMN exam_mode ENUM('REAL','PRACTICE','PRACTICE_WITH_SUPERVISED_SESSION')</sql>
+        <rollback>
+            <dropColumn tableName="student_exam" columnName="exam_mode"/>
+        </rollback>
+    </changeSet>
+
+    <changeSet id="20261220200932-02-backfill-student-exam-mode" author="krusche">
+        <sql>UPDATE student_exam SET exam_mode = (SELECT e.exam_mode FROM exam e WHERE e.id = student_exam.exam_id)</sql>
+        <sql dbms="postgresql">ALTER TABLE student_exam ALTER COLUMN exam_mode SET NOT NULL</sql>
+        <sql dbms="mysql">ALTER TABLE student_exam MODIFY exam_mode ENUM('REAL','PRACTICE','PRACTICE_WITH_SUPERVISED_SESSION') NOT NULL</sql>
+        <rollback>
+            <sql dbms="postgresql">ALTER TABLE student_exam ALTER COLUMN exam_mode DROP NOT NULL</sql>
+            <sql dbms="mysql">ALTER TABLE student_exam MODIFY exam_mode ENUM('REAL','PRACTICE','PRACTICE_WITH_SUPERVISED_SESSION') NULL</sql>
+        </rollback>
+    </changeSet>
+
+    <!-- An index cannot read exam.exam_mode. The composite foreign key keeps the local copy in sync with its parent. -->
+    <changeSet id="20261220200932-03-exam-id-mode" author="krusche">
+        <addUniqueConstraint tableName="exam" columnNames="id, exam_mode" constraintName="uq_exam_id_mode"/>
+    </changeSet>
+
+    <changeSet id="20261220200932-04-student-exam-mode-reference" author="krusche">
+        <addForeignKeyConstraint baseTableName="student_exam" baseColumnNames="exam_id, exam_mode"
+                                 referencedTableName="exam" referencedColumnNames="id, exam_mode" constraintName="fk_student_exam_mode"/>
+    </changeSet>
+
+    <!-- Only real attempts have a non-null third key. Both databases allow repeated NULL keys for practice attempts and instructor test runs.
+         A legacy NULL test_run means the same as false in StudentExam.isTestRun(). -->
+    <changeSet id="20261220200932-05-unique-real-student-exam" author="krusche">
+        <sql>
+            CREATE UNIQUE INDEX uq_student_exam_real ON student_exam (
+                exam_id, user_id, (NULLIF(exam_mode = 'REAL' AND test_run IS NOT TRUE, FALSE))
+            )
+        </sql>
+        <rollback>
+            <dropIndex tableName="student_exam" indexName="uq_student_exam_real"/>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>

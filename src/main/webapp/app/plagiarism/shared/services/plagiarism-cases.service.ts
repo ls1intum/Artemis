@@ -2,7 +2,7 @@ import { Service, inject } from '@angular/core';
 import { Observable, map } from 'rxjs';
 import { PlagiarismApi } from 'app/openapi/api/plagiarism-api';
 import { PlagiarismCaseApi } from 'app/openapi/api/plagiarism-case-api';
-import { PlagiarismVerdict as PlagiarismVerdictRequest } from 'app/openapi/model/plagiarism-verdict';
+import { PlagiarismVerdictRequest } from 'app/openapi/model/plagiarism-verdict-request';
 import { PlagiarismCase, PlagiarismCaseDTO, PlagiarismCaseVerdictResponse } from 'app/plagiarism/shared/entities/PlagiarismCase';
 import { PlagiarismStatus } from 'app/plagiarism/shared/entities/PlagiarismStatus';
 import { PlagiarismSplitViewComparison } from 'app/plagiarism/shared/entities/PlagiarismComparison';

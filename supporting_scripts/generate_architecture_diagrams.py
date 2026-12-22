@@ -221,7 +221,7 @@ def top_level():
     # what the server requires, one box per interface at the height of its connector
     right_x = cont_x + cont_w + 125
     right = [("PostgreSQL", ["relational database"], "Hibernate (JDBC)"),
-             ("User Management", ["LDAP, SAML2, OIDC"], "Authentication"),
+             ("User Management", ["SAML2, OIDC"], "Authentication"),
              ("Optional AI Services", ["Iris, Athena, Hyperion, Weaviate"], "Service APIs")]
     right_w = max(s.size_comp(n, sub)[0] for n, sub, _ in right)
     for i, (name, sub, iface) in enumerate(right):
