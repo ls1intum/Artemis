@@ -148,8 +148,13 @@ class BuildJobContainerServiceTest extends AbstractArtemisBuildAgentTest {
             assertThat(buildJobContainerService.matchesGradleContainerConfig(new DockerRunConfig(null, null, 0, 0, 0))).isTrue();
             assertThat(buildJobContainerService.matchesGradleContainerConfig(new DockerRunConfig(List.of(), " bridge ", 2, 2048, 2048))).isTrue();
             assertThat(buildJobContainerService.matchesGradleContainerConfig(new DockerRunConfig(List.of(), "", 4, 4096, 4096))).isTrue();
+            assertThat(buildJobContainerService.matchesGradleContainerConfig(new DockerRunConfig(null, null, 0, 0, 1024)))
+                    .as("Docker's total memory and swap limit is raised to the default 2048 MB of memory").isTrue();
+            ReflectionTestUtils.setField(buildJobContainerService, "maxMemorySwap", 4096);
+            assertThat(buildJobContainerService.matchesGradleContainerConfig(new DockerRunConfig(null, null, 0, 0, 4096))).as("a job with additional swap needs its own container")
+                    .isFalse();
             for (var config : List.of(new DockerRunConfig(null, "none", 0, 0, 0), new DockerRunConfig(null, "host", 0, 0, 0), new DockerRunConfig(null, "mirror", 0, 0, 0),
-                    new DockerRunConfig(null, null, 1, 0, 0), new DockerRunConfig(null, null, 0, 1024, 0), new DockerRunConfig(null, null, 0, 0, 1024))) {
+                    new DockerRunConfig(null, null, 1, 0, 0), new DockerRunConfig(null, null, 0, 1024, 0))) {
                 assertThat(buildJobContainerService.matchesGradleContainerConfig(config)).as("custom flags %s", config).isFalse();
             }
 
@@ -498,7 +503,7 @@ class BuildJobContainerServiceTest extends AbstractArtemisBuildAgentTest {
         when(copyCmd.withTarInputStream(any())).thenReturn(copyCmd);
 
         buildJobContainerService.populateBuildJobContainer(DUMMY_CONTAINER_ID, "build-job-1", assignmentRepositoryPath, testRepositoryPath, null, new Path[0], new String[0],
-                ProgrammingLanguage.JAVA, "assignment_checkout", "instructor_tests_checkout", "solution_checkout");
+                ProgrammingLanguage.JAVA, "assignment_checkout", "instructor_tests_checkout", "solution_checkout", null);
 
         ArgumentCaptor<String[]> commandCaptor = ArgumentCaptor.forClass(String[].class);
         verify(execCreateCmd, atLeastOnce()).withCmd(commandCaptor.capture());
