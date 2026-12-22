@@ -18,4 +18,13 @@ export interface WorkingTimeUpdateEvent extends ExamLiveEventBase {
     courseWide?: boolean;
     newStartDate?: string;
     newEndDate?: string;
+    eventType: WorkingTimeUpdateEventEventTypeEnum;
 }
+
+export type WorkingTimeUpdateEventEventTypeEnum = 'workingTimeUpdate';
+
+export const WorkingTimeUpdateEventEventTypeEnum = {
+    WorkingTimeUpdate: 'workingTimeUpdate' as const,
+} as const;
+
+export const WorkingTimeUpdateEventEventTypeEnumValues = ['workingTimeUpdate'] as const;

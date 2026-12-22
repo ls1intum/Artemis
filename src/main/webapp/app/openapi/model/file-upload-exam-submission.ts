@@ -11,4 +11,13 @@
 
 export interface FileUploadExamSubmission {
     id?: number;
+    submissionExerciseType: FileUploadExamSubmissionSubmissionExerciseTypeEnum;
 }
+
+export type FileUploadExamSubmissionSubmissionExerciseTypeEnum = 'file-upload';
+
+export const FileUploadExamSubmissionSubmissionExerciseTypeEnum = {
+    FileUpload: 'file-upload' as const,
+} as const;
+
+export const FileUploadExamSubmissionSubmissionExerciseTypeEnumValues = ['file-upload'] as const;

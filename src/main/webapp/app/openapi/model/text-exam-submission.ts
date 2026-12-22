@@ -14,4 +14,13 @@ export interface TextExamSubmission {
     id?: number;
     text?: string;
     language?: Language;
+    submissionExerciseType: TextExamSubmissionSubmissionExerciseTypeEnum;
 }
+
+export type TextExamSubmissionSubmissionExerciseTypeEnum = 'text';
+
+export const TextExamSubmissionSubmissionExerciseTypeEnum = {
+    Text: 'text' as const,
+} as const;
+
+export const TextExamSubmissionSubmissionExerciseTypeEnumValues = ['text'] as const;

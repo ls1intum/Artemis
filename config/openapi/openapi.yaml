@@ -5061,7 +5061,7 @@ paths:
           content:
             application/json:
               schema:
-                oneOf:
+                anyOf:
                 - {$ref: '#/components/schemas/Exam'}
                 - {$ref: '#/components/schemas/ExamWithExerciseGroups'}
     delete:
@@ -10278,22 +10278,38 @@ components:
           id: {type: integer, format: int64}
           createdDate: {type: string, format: date-time}
           text: {type: string}
-      required: [createdDate, id]
+          eventType:
+            type: string
+            enum: [examAttendanceCheck]
+      required: [createdDate, eventType, id]
     FileUploadExamSubmission:
+      required: [submissionExerciseType]
       type: object
       properties:
         id: {type: integer, format: int64}
+        submissionExerciseType:
+          type: string
+          enum: [file-upload]
     ModelingExamSubmission:
+      required: [submissionExerciseType]
       type: object
       properties:
         id: {type: integer, format: int64}
         model: {type: string}
         explanationText: {type: string}
+        submissionExerciseType:
+          type: string
+          enum: [modeling]
     ProgrammingExamSubmission:
+      required: [submissionExerciseType]
       type: object
       properties:
         id: {type: integer, format: int64}
+        submissionExerciseType:
+          type: string
+          enum: [programming]
     QuizExamSubmission:
+      required: [submissionExerciseType]
       type: object
       properties:
         id: {type: integer, format: int64}
@@ -10301,6 +10317,9 @@ components:
           type: array
           items: {$ref: '#/components/schemas/SubmittedAnswerFromLiveClient'}
           uniqueItems: true
+        submissionExerciseType:
+          type: string
+          enum: [quiz]
     SubmitExamExercise:
       type: object
       properties:
@@ -10338,11 +10357,15 @@ components:
           type: array
           items: {$ref: '#/components/schemas/SubmitExamExercise'}
     TextExamSubmission:
+      required: [submissionExerciseType]
       type: object
       properties:
         id: {type: integer, format: int64}
         text: {type: string}
         language: {$ref: '#/components/schemas/Language'}
+        submissionExerciseType:
+          type: string
+          enum: [text]
     ReseatInformation:
       type: object
       properties:
@@ -10408,7 +10431,10 @@ components:
           id: {type: integer, format: int64}
           createdDate: {type: string, format: date-time}
           text: {type: string}
-      required: [createdDate, id]
+          eventType:
+            type: string
+            enum: [examWideAnnouncement]
+      required: [createdDate, eventType, id]
     ExamImport:
       allOf:
       - {$ref: '#/components/schemas/ExamUpdate'}
@@ -12386,11 +12412,11 @@ components:
         title: {type: string}
         isMandatory: {type: boolean}
     QuizQuestionForExam:
-      description: 'Exam quiz question projection: solution-hidden during conduction
-        and before results are published, full solutions afterwards (and on test runs)'
-      oneOf:
+      anyOf:
       - {$ref: '#/components/schemas/QuizQuestionWithSolution'}
       - {$ref: '#/components/schemas/QuizQuestionWithoutSolution'}
+      description: 'Exam quiz question projection: solution-hidden during conduction
+        and before results are published, full solutions afterwards (and on test runs)'
     ResultForConduction:
       type: object
       properties:
@@ -12673,7 +12699,10 @@ components:
           problemStatement: {type: string}
           exerciseId: {type: integer, format: int64}
           exerciseName: {type: string}
-      required: [createdDate, id]
+          eventType:
+            type: string
+            enum: [problemStatementUpdate]
+      required: [createdDate, eventType, id]
     WorkingTimeUpdateEvent:
       allOf:
       - {$ref: '#/components/schemas/ExamLiveEventBase'}
@@ -12686,7 +12715,10 @@ components:
           courseWide: {type: boolean}
           newStartDate: {type: string, format: date-time}
           newEndDate: {type: string, format: date-time}
-      required: [createdDate, id]
+          eventType:
+            type: string
+            enum: [workingTimeUpdate]
+      required: [createdDate, eventType, id]
     StatsForDashboard:
       type: object
       properties:

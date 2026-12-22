@@ -403,7 +403,7 @@ export class ExamParticipationLiveEventsService {
 
     /**
      * Converts an event of the REST response into the event the client works with, with dayjs dates. An event of an unknown
-     * type is skipped: the generated model types the event type as a string, not as the known types.
+     * type is skipped: a newer server can send a type that this client does not know yet.
      */
     private toExamLiveEvent(event: GetExamLiveEvents200ResponseInner): ExamLiveEvent[] {
         const { id, createdDate, eventType, ...fields } = event;

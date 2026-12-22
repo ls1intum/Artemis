@@ -913,7 +913,7 @@ public class ExamResource {
     @GetMapping("courses/{courseId}/exams/{examId}")
     @EnforceAtLeastStudent
     @ManualConfig
-    @ApiResponse(responseCode = "200", description = "The exam, either the scalar core (withExerciseGroups=false) or the variant with its exercise groups (withExerciseGroups=true)", content = @Content(schema = @Schema(oneOf = {
+    @ApiResponse(responseCode = "200", description = "The exam, either the scalar core (withExerciseGroups=false) or the variant with its exercise groups (withExerciseGroups=true)", content = @Content(schema = @Schema(anyOf = {
             ExamDTO.class, ExamWithExerciseGroupsDTO.class })))
     public ResponseEntity<ExamResponseDTO> getExam(@PathVariable Long courseId, @PathVariable Long examId, @RequestParam(defaultValue = "false") boolean withExerciseGroups) {
         log.debug("REST request to get exam : {}", examId);

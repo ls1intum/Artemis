@@ -11,4 +11,13 @@
 
 export interface ProgrammingExamSubmission {
     id?: number;
+    submissionExerciseType: ProgrammingExamSubmissionSubmissionExerciseTypeEnum;
 }
+
+export type ProgrammingExamSubmissionSubmissionExerciseTypeEnum = 'programming';
+
+export const ProgrammingExamSubmissionSubmissionExerciseTypeEnum = {
+    Programming: 'programming' as const,
+} as const;
+
+export const ProgrammingExamSubmissionSubmissionExerciseTypeEnumValues = ['programming'] as const;

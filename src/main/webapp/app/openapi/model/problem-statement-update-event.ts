@@ -17,4 +17,13 @@ export interface ProblemStatementUpdateEvent extends ExamLiveEventBase {
     problemStatement?: string;
     exerciseId?: number;
     exerciseName?: string;
+    eventType: ProblemStatementUpdateEventEventTypeEnum;
 }
+
+export type ProblemStatementUpdateEventEventTypeEnum = 'problemStatementUpdate';
+
+export const ProblemStatementUpdateEventEventTypeEnum = {
+    ProblemStatementUpdate: 'problemStatementUpdate' as const,
+} as const;
+
+export const ProblemStatementUpdateEventEventTypeEnumValues = ['problemStatementUpdate'] as const;

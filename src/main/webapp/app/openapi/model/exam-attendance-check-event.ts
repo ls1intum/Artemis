@@ -14,4 +14,13 @@ export interface ExamAttendanceCheckEvent extends ExamLiveEventBase {
     id: number;
     createdDate: string;
     text?: string;
+    eventType: ExamAttendanceCheckEventEventTypeEnum;
 }
+
+export type ExamAttendanceCheckEventEventTypeEnum = 'examAttendanceCheck';
+
+export const ExamAttendanceCheckEventEventTypeEnum = {
+    ExamAttendanceCheck: 'examAttendanceCheck' as const,
+} as const;
+
+export const ExamAttendanceCheckEventEventTypeEnumValues = ['examAttendanceCheck'] as const;

@@ -7,11 +7,7 @@
  *
  * NOTE: This file is auto-generated. Do not edit manually.
  */
-
-import type { QuizQuestionWithSolution } from './quiz-question-with-solution';
-import type { QuizQuestionWithoutSolution } from './quiz-question-without-solution';
-
 /**
  * Exam quiz question projection: solution-hidden during conduction and before results are published, full solutions afterwards (and on test runs)
  */
-export type QuizQuestionForExam = QuizQuestionWithSolution | QuizQuestionWithoutSolution;
+export type QuizQuestionForExam = Record<string, unknown>;

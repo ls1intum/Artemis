@@ -14,6 +14,4 @@ import type { QuizExamSubmission } from './quiz-exam-submission';
 import type { ProgrammingExamSubmission } from './programming-exam-submission';
 import type { FileUploadExamSubmission } from './file-upload-exam-submission';
 
-export type SubmitExamSubmission = (TextExamSubmission | ModelingExamSubmission | QuizExamSubmission | ProgrammingExamSubmission | FileUploadExamSubmission) & {
-    submissionExerciseType: string;
-};
+export type SubmitExamSubmission = TextExamSubmission | ModelingExamSubmission | QuizExamSubmission | ProgrammingExamSubmission | FileUploadExamSubmission;

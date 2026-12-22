@@ -13,4 +13,13 @@ import type { SubmittedAnswerFromLiveClient } from './submitted-answer-from-live
 export interface QuizExamSubmission {
     id?: number;
     submittedAnswers?: Array<SubmittedAnswerFromLiveClient>;
+    submissionExerciseType: QuizExamSubmissionSubmissionExerciseTypeEnum;
 }
+
+export type QuizExamSubmissionSubmissionExerciseTypeEnum = 'quiz';
+
+export const QuizExamSubmissionSubmissionExerciseTypeEnum = {
+    Quiz: 'quiz' as const,
+} as const;
+
+export const QuizExamSubmissionSubmissionExerciseTypeEnumValues = ['quiz'] as const;

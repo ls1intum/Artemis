@@ -14,4 +14,13 @@ export interface ExamWideAnnouncementEvent extends ExamLiveEventBase {
     id: number;
     createdDate: string;
     text?: string;
+    eventType: ExamWideAnnouncementEventEventTypeEnum;
 }
+
+export type ExamWideAnnouncementEventEventTypeEnum = 'examWideAnnouncement';
+
+export const ExamWideAnnouncementEventEventTypeEnum = {
+    ExamWideAnnouncement: 'examWideAnnouncement' as const,
+} as const;
+
+export const ExamWideAnnouncementEventEventTypeEnumValues = ['examWideAnnouncement'] as const;
