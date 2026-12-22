@@ -52,6 +52,7 @@ var (
 	directiveStart   = regexp.MustCompile(`(?m)(?:^|\r|'/)[\s\v\p{Z}\x{FEFF}]*!`)
 	allowedDirective = regexp.MustCompile(`(?i)^(?:theme|pragma)\b`)
 	blockComment     = regexp.MustCompile(`(?s)/'.*?'/`)
+	imageDataURL     = regexp.MustCompile(`(?i)data:image/`)
 )
 
 func unsupportedDirective(source string) bool {
@@ -121,8 +122,14 @@ func handler(pool *workerPool) http.Handler {
 		run := pool.run
 		if r.Header.Get("X-Artemis-Public-Render") == "1" {
 			// Check both interpretations since the renderer recognizes comments based on their position.
-			if unsupportedDirective(input.Source) || unsupportedDirective(blockComment.ReplaceAllString(input.Source, "")) {
+			plain := blockComment.ReplaceAllString(input.Source, "")
+			if unsupportedDirective(input.Source) || unsupportedDirective(plain) {
 				http.Error(w, "Only the directives !theme and !pragma are supported in a diagram", http.StatusBadRequest)
+				return
+			}
+			// Even SVG output can decode an embedded raster before any output limit applies.
+			if imageDataURL.MatchString(input.Source) || imageDataURL.MatchString(plain) {
+				http.Error(w, "Public diagrams cannot contain image data URLs", http.StatusBadRequest)
 				return
 			}
 			run = runPublic

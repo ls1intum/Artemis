@@ -157,6 +157,9 @@ On each public route, discard incoming headers and set `X-Artemis-Public-Render`
 any private proxy between the gateway and the renderer. The supplied nginx configurations do both. The renderer
 uses the marker to apply the same directive restrictions as the authenticated API before sending a diagram to
 a worker. Public requests containing directives other than `!theme` and `!pragma` receive HTTP 400.
+Both public routes also reject sources containing `data:image/` with HTTP 400. Even an SVG render can require
+substantial memory to decode an embedded raster image. Use the authenticated Artemis endpoints for diagrams
+with inline images.
 
 The renderer admits one public job at a time to the shared pool and queues up to eight more separately. This keeps at least one
 worker available for private traffic. Internal calls can use both workers when no public job is running.

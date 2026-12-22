@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"errors"
 	"hash/crc32"
+	"image"
 	"image/png"
 	"io"
 	"net/http"
@@ -364,7 +365,7 @@ func TestHTTPContracts(t *testing.T) {
 }
 
 // Keep these cases aligned with PlantUmlIntegrationTest. The public nginx route bypasses the Java service.
-func TestPublicDirectivePolicy(t *testing.T) {
+func TestPublicDiagramPolicy(t *testing.T) {
 	h := testService(t)
 	public := func(path, source string) int {
 		t.Helper()
@@ -379,7 +380,18 @@ func TestPublicDirectivePolicy(t *testing.T) {
 		h.ServeHTTP(w, r)
 		return w.Code
 	}
+	var pixel bytes.Buffer
+	if err := png.Encode(&pixel, image.NewRGBA(image.Rect(0, 0, 1, 1))); err != nil {
+		t.Fatal(err)
+	}
+	withImage := "@startuml\nrectangle \"<img:data:image/png;base64," + base64.StdEncoding.EncodeToString(pixel.Bytes()) + ">\" as R\n@enduml"
 	for _, path := range []string{"/render/svg", "/render/png"} {
+		if code := public(path, withImage); code != http.StatusBadRequest {
+			t.Errorf("%s with inline image returned %d, want 400", path, code)
+		}
+		if w := post(t, h, path, withImage, false); w.Code != http.StatusOK {
+			t.Errorf("private %s with inline image returned %d", path, w.Code)
+		}
 		for _, directive := range []string{
 			"!$count = 3", "  !while $count > 0", "!procedure $draw()", "!function $name()", "!foreach $item in $items",
 			"!include other.puml", "!define NAME value", "!IF %true()", "/'c'/!$count = 3", "/' a\n comment '/ !$count = 3",
