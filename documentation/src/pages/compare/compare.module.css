@@ -1,5 +1,92 @@
 .compareMain {
+    --line: var(--ifm-color-emphasis-200);
+    --muted: var(--ifm-color-emphasis-700);
+    --accent: var(--ifm-color-primary-dark);
+    --surface: var(--ifm-background-surface-color);
+    max-width: 74rem;
     width: 100%;
-    max-width: 900px;
     margin: 0 auto;
+    padding: clamp(1.5rem, 4vw, 3.5rem) clamp(0.75rem, 3vw, 2rem);
+}
+
+[data-theme='dark'] .compareMain {
+    --accent: var(--ifm-color-primary-lightest);
+}
+
+.filters {
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+    margin: 2rem 0 1rem;
+    font-size: 0.9375rem;
+}
+
+.search {
+    flex: 1;
+    position: relative;
+    min-width: 0;
+}
+
+.search svg {
+    position: absolute;
+    top: 50%;
+    transform: translateY(-50%);
+    left: 0.9rem;
+    color: var(--muted);
+    pointer-events: none;
+}
+
+.search input,
+.filters select {
+    background: var(--surface);
+    font: inherit;
+    color: inherit;
+    height: 2.75rem;
+    border-radius: 0.5rem;
+    border: 1px solid var(--ifm-color-emphasis-400);
+    padding: 0 0.75rem;
+    min-width: 0;
+}
+
+.search input {
+    width: 100%;
+    padding-left: 2.5rem;
+}
+
+.search input::placeholder {
+    color: var(--muted);
+}
+
+.differences {
+    display: flex;
+    gap: 0.55rem;
+    cursor: pointer;
+    align-items: center;
+    white-space: nowrap;
+    min-height: 2.75rem;
+}
+
+.differences input {
+    width: 1.1rem;
+    height: 1.1rem;
+    margin: 0;
+    accent-color: var(--ifm-color-primary);
+    cursor: pointer;
+}
+
+@media (max-width: 720px) {
+    .filters {
+        flex-wrap: wrap;
+        gap: 0.6rem;
+        margin-top: 1.25rem;
+        font-size: 0.875rem;
+    }
+
+    .search {
+        flex-basis: 100%;
+    }
+
+    .filters select {
+        flex: 1;
+    }
 }
