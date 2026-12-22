@@ -1567,6 +1567,18 @@ describe('GradingInstructionsDetailsComponent', () => {
         expect(exercise.gradingInstructions).toBe('original text');
     });
 
+    it('accepts a rejected text again as soon as the user empties it, although an empty text is not parsed', () => {
+        component.ngOnInit();
+        component.showEditMode.set(false);
+        component.onDomainActionsFound(parseMarkdownForDomainActions('[criterion] A\n\t[instruction]\n\t[credits] 1\n', component.domainActionsForMainEditor));
+        expect(component.isTextAccepted()).toBe(false);
+        Object.defineProperty(component, 'markdownEditor', { value: () => ({ currentMarkdown: () => '', flushLiveMarkdownAndParse: () => {} }) });
+
+        component.onMarkdownChange();
+
+        expect(component.isTextAccepted()).toBe(true);
+    });
+
     it('rejects a missing usage-count marker before a second persisted instruction', () => {
         const secondInstruction = { id: 2, credits: 2, gradingScale: 'second', instructionDescription: 'second', feedback: 'second', usageCount: 0 } as GradingInstruction;
         gradingCriterion.structuredGradingInstructions.push(secondInstruction);

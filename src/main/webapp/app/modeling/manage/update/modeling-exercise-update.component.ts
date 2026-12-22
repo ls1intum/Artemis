@@ -356,9 +356,11 @@ export class ModelingExerciseUpdateComponent implements OnDestroy, OnInit {
             return;
         }
 
+        // The markdown editors contain a file input that nobody can see.
         const focusableElements = Array.from(
             formRoot.querySelectorAll<HTMLElement>(
-                'input:not([disabled]):not([readonly]):not([tabindex="-1"]):not([hidden]):not([type="hidden"]), ' + 'select:not([disabled]):not([tabindex="-1"]):not([hidden])',
+                'input:not([disabled]):not([readonly]):not([tabindex="-1"]):not([hidden]):not([type="hidden"]):not([type="file"]), ' +
+                    'select:not([disabled]):not([tabindex="-1"]):not([hidden])',
             ),
         );
 

@@ -1121,6 +1121,22 @@ describe('ModelingExerciseUpdateComponent', () => {
             await fixture.whenStable();
         });
 
+        // The markdown editors contain such an input. It is transparent and has no size, so the focus would seem to be lost.
+        it('skips a file input between two fields', () => {
+            const [before, file, after] = ['text', 'file', 'text'].map((type) => {
+                const field = document.createElement('input');
+                field.type = type;
+                return field;
+            });
+            document.body.append(fixture.nativeElement);
+            fixture.nativeElement.querySelector('#field_problemStatement').append(before, file, after);
+            before.focus();
+
+            comp.handleEnterKeyNavigation(new Event('click'));
+
+            expect(document.activeElement).toBe(after);
+        });
+
         it('should prevent default and stop propagation', () => {
             const mockEvent = {
                 preventDefault: vi.fn(),
