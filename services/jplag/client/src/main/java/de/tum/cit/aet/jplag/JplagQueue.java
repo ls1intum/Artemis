@@ -26,6 +26,7 @@ import org.redisson.api.RBlockingQueue;
 import org.redisson.api.RList;
 import org.redisson.api.RMap;
 import org.redisson.api.RScoredSortedSet;
+import org.redisson.api.RScript;
 import org.redisson.api.RStream;
 import org.redisson.api.RedissonClient;
 import org.redisson.api.stream.StreamMessageId;
@@ -48,6 +49,39 @@ public final class JplagQueue implements JplagClient, AutoCloseable {
 
     private static final String JOBS = PREFIX + "jobs";
 
+    // Check ownership and change the pending entry in the same store operation. A worker can resume after another
+    // worker has taken over, even between its last heartbeat and the publication of a terminal failure.
+    private static final String CHECK_OWNER = """
+            local pending = redis.call('XPENDING', KEYS[1], ARGV[1], ARGV[2], ARGV[2], 1)
+            if #pending == 0 or pending[1][2] ~= ARGV[3] then return 0 end
+            """;
+
+    // JUSTID leaves the delivery count intact. It counts attempts across takeovers without a separate counter key.
+    private static final String RENEW = CHECK_OWNER + """
+            redis.call('XCLAIM', KEYS[1], ARGV[1], ARGV[3], 0, ARGV[2], 'JUSTID')
+            return pending[1][4]
+            """;
+
+    private static final String COMPLETE = CHECK_OWNER + """
+            if ARGV[4] ~= '' then
+                redis.call('RPUSH', KEYS[2], ARGV[4])
+                redis.call('PEXPIREAT', KEYS[2], ARGV[5])
+            end
+            redis.call('XACK', KEYS[1], ARGV[1], ARGV[2])
+            redis.call('XDEL', KEYS[1], ARGV[2])
+            return 1
+            """;
+
+    private static final String IN_FLIGHT = PREFIX + "in-flight";
+
+    // Every core must reserve space before uploading any bytes. A crashed caller holds its slot only until its payload expires.
+    private static final String RESERVE = """
+            redis.call('ZREMRANGEBYSCORE', KEYS[1], '-inf', ARGV[1])
+            if redis.call('ZCARD', KEYS[1]) >= tonumber(ARGV[2]) then return 0 end
+            redis.call('ZADD', KEYS[1], ARGV[3], ARGV[4])
+            return 1
+            """;
+
     private static final String WORKERS = PREFIX + "workers";
 
     static final String GROUP = "workers";
@@ -67,6 +101,8 @@ public final class JplagQueue implements JplagClient, AutoCloseable {
     private final RedissonClient redis;
 
     private final long timeoutMillis;
+
+    private final int maxInFlight;
 
     private final long livenessMillis;
 
@@ -92,8 +128,8 @@ public final class JplagQueue implements JplagClient, AutoCloseable {
     }
 
     /** A core node's view of the queue. The caller keeps ownership of the client. */
-    public JplagQueue(RedissonClient redis, Duration timeout) {
-        this(redis, timeout, Path.of(System.getProperty("java.io.tmpdir")), Duration.ofSeconds(30));
+    public JplagQueue(RedissonClient redis, Duration timeout, int maxInFlight) {
+        this(redis, timeout, Path.of(System.getProperty("java.io.tmpdir")), Duration.ofSeconds(30), maxInFlight);
     }
 
     /**
@@ -101,6 +137,14 @@ public final class JplagQueue implements JplagClient, AutoCloseable {
      * @param liveness      how long a worker may stay silent before core nodes ignore it and other workers take over its job
      */
     public JplagQueue(RedissonClient redis, Duration timeout, Path workDirectory, Duration liveness) {
+        this(redis, timeout, workDirectory, liveness, 2);
+    }
+
+    private JplagQueue(RedissonClient redis, Duration timeout, Path workDirectory, Duration liveness, int maxInFlight) {
+        if (maxInFlight < 1) {
+            throw new IllegalArgumentException("The number of simultaneous JPlag uploads must be positive");
+        }
+        this.maxInFlight = maxInFlight;
         this.redis = Objects.requireNonNull(redis);
         this.workDirectory = Objects.requireNonNull(workDirectory);
         this.timeoutMillis = timeout.toMillis();
@@ -125,6 +169,11 @@ public final class JplagQueue implements JplagClient, AutoCloseable {
         try {
             try {
                 requireWorker();
+                boolean reserved = redis.getScript(StringCodec.INSTANCE).<Boolean>eval(RScript.Mode.READ_WRITE, RESERVE, RScript.ReturnType.BOOLEAN, List.of(IN_FLIGHT),
+                        Long.toString(System.currentTimeMillis()), Integer.toString(maxInFlight), Long.toString(expiry(expiration).toEpochMilli()), id);
+                if (!reserved) {
+                    throw new WorkerUnavailableException("The shared JPlag queue is full. Try again after a check finishes");
+                }
                 SourceArchive.pack(sources, archive, expiration, options.language());
                 // Stage on the target filesystem so a timeout, interrupted download or rejection preserves any existing report. The file is created before the job
                 // is published: if it cannot be created, no worker runs an analysis whose result nobody receives.
@@ -139,9 +188,11 @@ public final class JplagQueue implements JplagClient, AutoCloseable {
                 if (options.baseCodeDirectory() != null) {
                     job.put("baseCodeDirectory", options.baseCodeDirectory());
                 }
-                var description = description(id);
-                description.putAll(job);
-                description.expire(expiry(expiration));
+                var batch = redis.createBatch(BatchOptions.defaults().executionMode(BatchOptions.ExecutionMode.IN_MEMORY_ATOMIC));
+                var description = batch.<String, String>getMap(key(id, "job"), StringCodec.INSTANCE);
+                description.putAllAsync(job);
+                description.expireAsync(expiry(expiration));
+                batch.execute();
                 entry = jobs().add(StreamAddArgs.entry("id", id));
             }
             finally {
@@ -183,7 +234,7 @@ public final class JplagQueue implements JplagClient, AutoCloseable {
     }
 
     private String awaitStatus(String id, long expiration) throws IOException, InterruptedException {
-        RBlockingQueue<String> done = redis.getBlockingQueue(key(id, "done"), StringCodec.INSTANCE);
+        RBlockingQueue<String> done = redis.getBlockingQueue(completionKey(id), StringCodec.INSTANCE);
         while (true) {
             long wait = Math.min(POLL_MILLIS, remaining(expiration));
             try {
@@ -211,13 +262,15 @@ public final class JplagQueue implements JplagClient, AutoCloseable {
         boolean interrupted = Thread.interrupted();
         try {
             if (entry != null) {
+                jobs().ack(GROUP, entry);
                 jobs().remove(entry);
             }
-            var keys = new ArrayList<>(List.of(key(id, "job"), key(id, "in"), key(id, "done"), key(id, "attempts")));
+            var keys = new ArrayList<>(List.of(key(id, "job"), key(id, "in"), completionKey(id)));
             for (int attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
                 keys.add(key(id, "out:" + attempt));
             }
             redis.getKeys().unlink(keys.toArray(String[]::new));
+            redis.getScoredSortedSet(IN_FLIGHT, StringCodec.INSTANCE).remove(id);
         }
         catch (RedisException e) {
             LOG.log(System.Logger.Level.WARNING, "Could not remove JPlag job " + id + " from the store. Its keys expire with the job.", e);
@@ -329,8 +382,7 @@ public final class JplagQueue implements JplagClient, AutoCloseable {
         if (entry == null) {
             return;
         }
-        jobs().fastClaim(GROUP, consumer, 0, TimeUnit.MILLISECONDS, entry);
-        if (!description(job).isExists()) {
+        if (renew(entry) == 0 || !description(job).isExists()) {
             synchronized (claim) {
                 if (entry.equals(claimedEntry) && !withdrawn) {
                     withdrawn = true;
@@ -341,12 +393,16 @@ public final class JplagQueue implements JplagClient, AutoCloseable {
     }
 
     private void process(StreamMessageId entry, Map<String, String> fields, Handler handler) throws IOException, InterruptedException {
+        long attempt = renew(entry);
+        if (attempt == 0) {
+            return;
+        }
         String id = fields == null ? null : fields.get("id");
         Map<String, String> job = id == null || id.length() != 36 ? Map.of() : description(id).readAllMap();
         long expiration = parseExpiration(job.get("expiration"));
         if (expiration <= System.currentTimeMillis()) {
             // The caller withdrew the job or its deadline passed.
-            settle(entry);
+            settle(entry, id, null, 0);
             return;
         }
         synchronized (claim) {
@@ -356,9 +412,6 @@ public final class JplagQueue implements JplagClient, AutoCloseable {
         }
         Path temp = null;
         try {
-            var attempts = redis.getAtomicLong(key(id, "attempts"));
-            long attempt = attempts.incrementAndGet();
-            attempts.expire(expiry(expiration));
             String status;
             try {
                 if (attempt > MAX_ATTEMPTS) {
@@ -392,7 +445,7 @@ public final class JplagQueue implements JplagClient, AutoCloseable {
             }
             catch (Exception e) {
                 if (isWithdrawn()) {
-                    LOG.log(System.Logger.Level.INFO, "Stopped JPlag job " + id + " because its caller no longer waits for it");
+                    LOG.log(System.Logger.Level.INFO, "Stopped JPlag job " + id + " because the caller withdrew it or the worker lost its claim");
                     status = null;
                 }
                 else if (e instanceof InterruptedException interruption) {
@@ -417,12 +470,7 @@ public final class JplagQueue implements JplagClient, AutoCloseable {
                     status = "failed";
                 }
             }
-            if (status != null && System.currentTimeMillis() < expiration) {
-                RBlockingQueue<String> done = redis.getBlockingQueue(key(id, "done"), StringCodec.INSTANCE);
-                done.add(status);
-                done.expire(expiry(expiration));
-            }
-            settle(entry);
+            settle(entry, id, System.currentTimeMillis() < expiration ? status : null, expiration);
         }
         finally {
             synchronized (claim) {
@@ -435,12 +483,7 @@ public final class JplagQueue implements JplagClient, AutoCloseable {
                 }
             }
             if (temp != null) {
-                try {
-                    SourceArchive.deleteTree(temp);
-                }
-                catch (IOException e) {
-                    LOG.log(System.Logger.Level.WARNING, "Could not reclaim JPlag job directory " + temp, e);
-                }
+                SourceArchive.deleteTemporaryDirectory(temp);
             }
         }
     }
@@ -451,9 +494,19 @@ public final class JplagQueue implements JplagClient, AutoCloseable {
         }
     }
 
-    private void settle(StreamMessageId entry) {
-        jobs().ack(GROUP, entry);
-        jobs().remove(entry);
+    private long renew(StreamMessageId entry) {
+        return redis.getScript(StringCodec.INSTANCE).<Long>eval(RScript.Mode.READ_WRITE, RENEW, RScript.ReturnType.LONG, List.of(JOBS), GROUP, entry.toString(), consumer);
+    }
+
+    private void settle(StreamMessageId entry, String id, String status, long expiration) {
+        List<Object> keys = status == null ? List.of(JOBS) : List.of(JOBS, completionKey(id));
+        redis.getScript(StringCodec.INSTANCE).eval(RScript.Mode.READ_WRITE, COMPLETE, RScript.ReturnType.LONG, keys, GROUP, entry.toString(), consumer,
+                status == null ? "" : status, Long.toString(expiry(expiration).toEpochMilli()));
+    }
+
+    // Only the completion queue shares the stream's cluster slot. Bulk payloads stay partitioned by job.
+    private static String completionKey(String id) {
+        return PREFIX + "{" + JOBS + "}:" + id + ":done";
     }
 
     private static long parseExpiration(String value) {

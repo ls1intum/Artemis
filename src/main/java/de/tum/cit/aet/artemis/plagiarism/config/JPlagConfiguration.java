@@ -42,7 +42,7 @@ public class JPlagConfiguration {
     @Bean(destroyMethod = "close")
     JplagClient jplagClient(Environment environment, ObjectProvider<RedissonClient> redisson, @Value("${artemis.jplag.mode:}") String configuredMode,
             @Value("${artemis.jplag.engine-path:artemis-jplag}") String enginePath, @Value("${artemis.jplag.engine-max-heap:2g}") String engineMaxHeap,
-            @Value("${artemis.jplag.timeout:3600s}") Duration timeout) {
+            @Value("${artemis.jplag.timeout:3600s}") Duration timeout, @Value("${artemis.jplag.max-in-flight:2}") int maxInFlight) {
         boolean redis = DistributedDataProviderResolver.isProvider(environment, REDIS);
         String mode = configuredMode.isBlank() ? (redis ? REMOTE : EMBEDDED) : configuredMode.strip();
         if (EMBEDDED.equalsIgnoreCase(mode)) {
@@ -51,7 +51,7 @@ public class JPlagConfiguration {
         }
         if (REMOTE.equalsIgnoreCase(mode) && redis) {
             log.info("JPlag jobs are sent to JPlag workers through the distributed data store");
-            return new JplagQueue(redisson.getObject(), timeout);
+            return new JplagQueue(redisson.getObject(), timeout, maxInFlight);
         }
         throw new IllegalStateException("artemis.jplag.mode must be 'embedded', or 'remote' together with the Redis distributed data provider, but is '" + mode + "'");
     }

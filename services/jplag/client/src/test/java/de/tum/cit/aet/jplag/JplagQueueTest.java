@@ -133,6 +133,26 @@ class JplagQueueTest {
     }
 
     @Test
+    void boundsConcurrentUploadsAcrossCoresAndReusesExpiredReservations() throws Exception {
+        work((options, files, result, remaining) -> Files.copy(files.resolve(SOURCE), result));
+        var slots = redis.getScoredSortedSet("artemis:jplag:v1:in-flight", StringCodec.INSTANCE);
+        long now = System.currentTimeMillis();
+        slots.add(now + 30_000, "another-core");
+        slots.add(now + 30_000, "busy-worker");
+        var sources = sources("limited", new byte[] { 42 });
+        var result = temp.resolve("limited-result");
+        assertThrows(WorkerUnavailableException.class, () -> core.submit(OPTIONS, sources, result));
+        assertEquals(2, slots.size());
+        assertFalse(Files.exists(result));
+        assertOnlyWorkerRegistrationRemains();
+
+        slots.add(now - 1, "another-core");
+        core.submit(OPTIONS, sources, result);
+        assertArrayEquals(new byte[] { 42 }, Files.readAllBytes(result));
+        assertEquals(java.util.List.of("busy-worker"), new ArrayList<>(slots.readAll()));
+    }
+
+    @Test
     void rejectsAJobImmediatelyWhileNoWorkerIsConnected() throws Exception {
         var sources = sources("unattended", new byte[] { 0 });
         assertThrows(WorkerUnavailableException.class, () -> core.submit(OPTIONS, sources, temp.resolve("output")));
@@ -165,6 +185,65 @@ class JplagQueueTest {
         work((options, files, result, remaining) -> Files.copy(files.resolve(SOURCE), result));
         submission.get(20, TimeUnit.SECONDS);
         assertArrayEquals(new byte[] { 42 }, Files.readAllBytes(output));
+    }
+
+    @Test
+    void aReplacedWorkerCannotPublishARejectionOrSettleTheNewOwnersJob() throws Exception {
+        var stream = redis.getStream("artemis:jplag:v1:jobs", StringCodec.INSTANCE);
+        var received = new CountDownLatch(1);
+        var release = new CountDownLatch(1);
+        var first = work((options, files, result, remaining) -> {
+            received.countDown();
+            release.await();
+            var pending = stream.listPending(JplagQueue.GROUP, StreamMessageId.MIN, StreamMessageId.MAX, 1).getFirst();
+            stream.claim(JplagQueue.GROUP, "replacement", 0, TimeUnit.MILLISECONDS, pending.getId());
+            throw new AnalysisRejectedException("stale worker");
+        });
+        var sources = sources("takeover", new byte[] { 42 });
+        var output = temp.resolve("recovered");
+        var submission = tasks.submit(() -> {
+            core.submit(OPTIONS, sources, output);
+            return null;
+        });
+        // The first worker must finish its current call without picking up another job.
+        assertTrue(received.await(10, TimeUnit.SECONDS));
+        workers.getFirst().close();
+        release.countDown();
+        first.get(10, TimeUnit.SECONDS);
+        assertEquals(1, stream.size());
+        assertFalse(submission.isDone());
+        work((options, files, result, remaining) -> Files.copy(files.resolve(SOURCE), result));
+        submission.get(20, TimeUnit.SECONDS);
+        assertArrayEquals(new byte[] { 42 }, Files.readAllBytes(output));
+        assertOnlyWorkerRegistrationRemains();
+    }
+
+    @Test
+    void heartbeatStopsTheOldAnalysisInsteadOfTakingBackTheClaim() throws Exception {
+        var stream = redis.getStream("artemis:jplag:v1:jobs", StringCodec.INSTANCE);
+        var received = new CountDownLatch(1);
+        var stopped = new CountDownLatch(1);
+        work((options, files, result, remaining) -> {
+            received.countDown();
+            try {
+                new CountDownLatch(1).await();
+            }
+            finally {
+                stopped.countDown();
+            }
+        });
+        var sources = sources("claimed", new byte[] { 42 });
+        var submission = tasks.submit(() -> {
+            core.submit(OPTIONS, sources, temp.resolve("result"));
+            return null;
+        });
+        assertTrue(received.await(10, TimeUnit.SECONDS));
+        workers.getFirst().close();
+        var entry = stream.listPending(JplagQueue.GROUP, StreamMessageId.MIN, StreamMessageId.MAX, 1).getFirst();
+        stream.claim(JplagQueue.GROUP, "replacement", 0, TimeUnit.MILLISECONDS, entry.getId());
+        assertTrue(stopped.await(5, TimeUnit.SECONDS));
+        assertEquals("replacement", stream.listPending(JplagQueue.GROUP, entry.getId(), entry.getId(), 1).getFirst().getConsumerName());
+        submission.cancel(true);
     }
 
     @Test
