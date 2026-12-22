@@ -226,6 +226,10 @@ generate_credentials() {
             require_command openssl
             printf 'REDIS_PASSWORD=%s\n' "$(openssl rand -hex 24)" >>"$CREDENTIALS_FILE"
         fi
+        if ! grep -q '^JPLAG_REDIS_PASSWORD=' "$CREDENTIALS_FILE"; then
+            require_command openssl
+            printf 'JPLAG_REDIS_PASSWORD=%s\n' "$(openssl rand -hex 24)" >>"$CREDENTIALS_FILE"
+        fi
         log "Reusing the credentials in ${CREDENTIALS_FILE}"
         return
     fi
@@ -236,6 +240,7 @@ generate_credentials() {
         printf 'ARTEMIS_JWT_BASE64_SECRET=%s\n' "$(openssl rand -base64 64 | tr -d '\n')"
         printf 'POSTGRES_PASSWORD=%s\n' "$(openssl rand -base64 24 | tr -d '\n/+=' | cut -c1-24)"
         printf 'REDIS_PASSWORD=%s\n' "$(openssl rand -base64 24 | tr -d '\n/+=' | cut -c1-24)"
+        printf 'JPLAG_REDIS_PASSWORD=%s\n' "$(openssl rand -hex 24)"
         printf 'BROKER_PASSWORD=%s\n' "$(openssl rand -base64 24 | tr -d '\n/+=' | cut -c1-24)"
     } >"$CREDENTIALS_FILE"
     chmod 600 "$CREDENTIALS_FILE"
@@ -296,6 +301,7 @@ postgresql:
 
 redis:
   password: "${REDIS_PASSWORD}"
+  jplagPassword: "${JPLAG_REDIS_PASSWORD}"
 
 broker:
   deploy: true

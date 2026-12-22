@@ -123,7 +123,9 @@ Update the workers together with the cores, because the image tag is the Artemis
 
 ### Kubernetes
 
-With `artemis.distributedDataProvider: Redis` the chart deploys the workers and connects them to its Valkey. Set `jplag.replicas` to run more checks at once. Each worker gets a private scratch volume of the size `jplag.workSize`. With `Local` the chart deploys no worker and the single core starts the engine from its image.
+With `artemis.distributedDataProvider: Redis` the chart deploys the workers and connects them to its Valkey. Set a separate random `redis.jplagPassword` in your values file. The chart gives the worker a dedicated `jplag` account limited to `artemis:jplag:*`. The Ubuntu installer generates this password and keeps it across upgrades. Set `jplag.replicas` to run more checks at once. Each worker gets a private scratch volume of the size `jplag.workSize`. With `Local` the chart deploys no worker and the single core starts the engine from its image.
+
+The chart sets the Valkey container memory limit to 6 GiB. The two default slots can hold up to 4 GiB of payloads. Allow for other workloads, persistence and Valkey overhead when setting `redis.resources.limits.memory` and the corresponding request. Check free space on the persistent volume before upgrading. An append-only file rewrite needs space for the existing file and its replacement. Size `redis.persistence.size` for your workload and expand existing volumes separately if needed.
 
 ### Run the engine in a core instead
 
@@ -147,9 +149,9 @@ Each core then runs its own checks, and no worker is needed. The default with th
 
 The store does two things here, and it suits them differently.
 
-**Job queue.** A Redis stream with one consumer group hands each job to exactly one worker and remembers who holds it. A working worker renews its claim every 5 seconds. After 30 seconds of silence another worker can take over. Only the current owner can renew the claim, publish a result or acknowledge the job. A job that ends its worker three times is reported as failed. This is the same kind of work the store already does for the build queue, and the load is tiny: a few commands for each check.
+**Job queue.** A Redis stream with one consumer group hands each job to exactly one worker and remembers who holds it. A working worker renews its claim every 5 seconds. After 30 seconds of silence another worker can take over. Only the current owner can renew the claim, publish a result or acknowledge the job. A job that ends its worker three times is reported as failed. The worker records the completion status when it acknowledges the job. The core can read that status again after a connection loss while the job remains in the store. Before using a comparison, the core checks that both submissions belong to the exported inputs for this check. Native programming reports and regular comparisons share the same limit of one active check per course.
 
-**Payload.** The sources and the result also travel through the store, so that workers need no shared file system and no HTTP access to a core. Redis and Valkey keep data in memory and run commands on one thread, which makes a large value expensive. Artemis therefore compresses both directions and writes them as list elements of at most 512 KiB, so that no command blocks the store for long. The core removes the job keys and releases its slot when the request ends. If a core stops, its payload keys expire one minute after the deadline and the next submission can reclaim its slot.
+**Payload.** The sources and the result also travel through the store, so that workers need no shared file system and no HTTP access to a core. Redis and Valkey keep data in memory and run commands on one thread, which makes a large value expensive. Artemis therefore compresses both directions and writes them as list elements of at most 512 KiB, so that no command blocks the store for long. The core removes the job keys and releases its slot when the request ends. Each append checks that the job still exists, so a late worker cannot recreate a withdrawn result. If a core stops, its payload keys expire one minute after the deadline and the next submission can reclaim its slot.
 
 <Callout variant={CalloutVariant.info}>
 
@@ -160,7 +162,7 @@ The store does two things here, and it suits them differently.
 
 </Callout>
 
-Protect the store like the submissions themselves: restrict network access to the Artemis processes and the workers, use TLS across hosts, and remember that a persistence file or backup taken during a check contains student work until the keys expire.
+Limit access to the store to Artemis processes and workers. Use TLS across hosts. Persistence files, snapshots and backups taken during a check can contain student submissions and results. Key expiry applies only to the live store. Protect these copies as student data and set separate retention and deletion policies for them.
 
 ## Deadlines and recovery
 

@@ -69,6 +69,7 @@ postgresql:
 
 redis:
   password: ""  # CHANGE ME
+  jplagPassword: ""  # CHANGE ME, distinct from the password above
 
 broker:
   # ActiveMQ relays WebSocket messages between core nodes. Required once artemis.replicaCount > 1.

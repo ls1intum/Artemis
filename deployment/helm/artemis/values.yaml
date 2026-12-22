@@ -315,6 +315,7 @@ redis:
     tag: "9.2.2"
     pullPolicy: IfNotPresent
   password: ""  # Required for the Redis provider.
+  jplagPassword: ""  # Required for Redis. Give the worker its own password.
   persistence:
     storageClassName: ""
     size: 5Gi
@@ -324,7 +325,8 @@ redis:
       memory: "512Mi"
     limits:
       cpu: "1000m"
-      memory: "1Gi"
+      # Two JPlag slots can retain up to 4 GiB. Size the remaining space for other shared state and Valkey overhead.
+      memory: "6Gi"
 
 # -----------------------------------------------------------------------------
 # ActiveMQ broker - STOMP relay distributing WebSocket messages across nodes.

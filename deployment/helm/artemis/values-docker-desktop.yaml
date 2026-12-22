@@ -53,6 +53,7 @@ postgresql:
 
 redis:
   password: admin
+  jplagPassword: local-jplag
 
 broker:
   auth:

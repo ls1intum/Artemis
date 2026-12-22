@@ -2,7 +2,7 @@
 id: build-runners
 title: LocalCI Build Runners
 sidebar_label: LocalCI Build Runners
-last_reviewed: 2026-11-28
+last_reviewed: 2026-12-22
 ---
 
 import Callout from "../../../src/components/Callout/Callout";
@@ -252,7 +252,7 @@ Five things need a decision before that command:
 
 5. **Data services.** The bundled PostgreSQL is a single instance with no backup or failover. Set `postgresql.deploy`
    to `false` and fill in `postgresql.external` to use a managed database. The chart defaults to `artemis.distributedDataProvider: Redis` and provisions Valkey for the shared queues and maps.
-   Set `redis.password` and choose the volume size and storage class under `redis.persistence`. Use `Local` only for
+   Set distinct passwords in `redis.password` and `redis.jplagPassword`. Choose the volume size and storage class under `redis.persistence`. Use `Local` only for
    a single core with `buildAgents.enabled: false` and no external agents or workers.
 
 Ingress is up to the cluster. The chart ships Gateway API resources (`gateway.enabled`), which need a controller such
