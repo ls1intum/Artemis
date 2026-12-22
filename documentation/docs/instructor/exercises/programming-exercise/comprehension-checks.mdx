@@ -1,0 +1,93 @@
+---
+id: comprehension-checks
+title: Run a Comprehension Check with Metis
+sidebar_label: Comprehension Checks
+last_reviewed: 2026-12-22
+---
+
+import Image, {ImageSize} from "../../../../src/components/Image/Image";
+import windows from '../assets/programming/metis-answer-windows.png';
+import settings from '../assets/programming/metis-question-settings.png';
+import review from '../assets/programming/metis-review.png';
+import dashboard from '../assets/programming/metis-dashboard.png';
+import thread from '../assets/programming/metis-thread.png';
+
+A student’s sorting program passes the tests. Can they explain why the inner loop gets shorter on each pass?
+With **Metis**, students answer timed questions about the code they submitted. You can review the questions
+and use the answers to plan your next tutorial. **The check has no effect on exercise points or grades.**
+
+## Set the answer window
+
+You need an existing **individual programming exercise** in a course with a due date and integrated version
+control. Team exercises, practice participations and exams are excluded. If the section is missing, check
+that an administrator has [enabled Metis](/admin/metis) and that you have editor or instructor access.
+
+1. In **Course management**, open **Exercises**, select your programming exercise and choose **Edit**.
+2. Select **Switch to advanced mode** and open **Comprehension check (Metis)**. Turn on the check.
+   Valid changes in this section save automatically. Save changes to the exercise itself, such as a new due date, separately.
+3. Set **Window start** and **Window end**. Leave the start empty to open after the due date.
+   To review questions first, allow time between the deadline and the start. A student with an extension
+   can start only after their individual deadline.
+4. If groups meet at different times, use **Add window for group**. Students without a group window use
+   the exercise window. If several group windows apply, the earliest starting one counts.
+
+<Image src={windows} alt="The exercise window runs from 16:35 to 17:35 and Tuesday Lab has a separate window from 17:05 to 18:05" size={ImageSize.large}
+       caption="Tuesday Lab starts half an hour later and still has a full hour." />
+
+## Choose what to ask
+
+For a short discussion, try two main questions and at most one follow-up per question. Under **Hints for the
+question generator (optional)**, name a concept you want students to explain. In this example, a hint about
+loop bounds leads to a question students can answer by tracing three numbers. The hint goes to the model,
+so leave out private information.
+
+<Image src={settings} alt="Two main questions, one possible follow-up per question and a hint about loop bounds, stability and merging" size={ImageSize.large}
+       caption="Answer length and question complexity guide the model. The hint describes the learning goal." />
+
+- Under **Timer**, choose the shortest and longest time per question. Allow time to read the code and type.
+  Leave enough time in the window for follow-ups. A new question needs at least the minimum time remaining.
+- Under **Rating**, choose 5 or 7 points and a follow-up threshold. With a threshold of 3, a rating of 3 or
+  below can trigger a follow-up. The scale locks as soon as the first student starts.
+- Turn on **Review the generated questions before students see them** if you want to check the wording.
+  **The window opens even if you have questions left to review.** Live follow-ups go directly to the student.
+
+## Review questions before the window opens
+
+After the due date, Metis compares each eligible submission with the template and generates questions about
+changed files. Open the exercise, choose **Comprehension check**, then **Review questions**.
+
+1. Filter by tutorial group or review status. Check the file, the time limit and whether the question fits the code.
+2. Use **Edit** to make a question concrete. For example, replace “Why is it written that way?” with
+   “Trace the first pass of Bubble Sort on [3, 1, 2]. Why can the next pass stop one position earlier?”
+   Choose **Regenerate** to request a different question.
+3. Choose **Approve** for one question or approve a student’s whole set. **Approve all remaining** covers
+   the exercise, including other pages. Approval does not let a student start early. Once they start,
+   their questions are locked.
+
+<Image src={review} alt="Leo’s two approved questions and Maya’s two questions awaiting review, with actions for each question" size={ImageSize.large}
+       caption="Leo’s first question was edited and his second was regenerated. Maya’s questions still await review." />
+
+See [the student walkthrough](/student/exercises/comprehension-checks) for the timer, follow-ups and feedback.
+
+## Discuss the results
+
+Return to **Comprehension check**. Use **by tutorial group** to plan a group discussion or **by focus file**
+to find code worth revisiting. The average and chart use rated first answers to main questions from completed
+checks. Follow-ups are counted separately.
+
+<Image src={dashboard} alt="Dashboard with two completed checks, three follow-ups and two students skipped for different reasons" size={ImageSize.large}
+       caption="The class average of 3.3 comes from six first answers. A skipped check does not count as zero." />
+
+Search for a student and choose **Open thread**. Read the answer alongside the model’s explanation.
+In this example, Maya’s first answer earns 2 out of 5. Her follow-up explains exactly why the next pass
+can skip the last position. Ask her to demonstrate that reasoning before drawing conclusions from the first rating.
+
+<Image src={thread} alt="Maya’s original Bubble Sort answer, her worked example in a follow-up and the model’s explanations for both ratings" size={ImageSize.large}
+       caption="The follow-up earns 4 out of 5. The original rating stays visible." />
+
+**Export CSV** downloads the whole exercise, including student names, logins, answers, ratings and reasons for
+skipped checks. Treat the file as student data.
+
+If a student is missing, check their deadline, submission and [AI choice](/admin/metis#whose-code-is-sent).
+**Generate missing questions** asks the scheduler to create missing checks and retry eligible failures.
+It cannot supply a missing submission or override an opt-out.
