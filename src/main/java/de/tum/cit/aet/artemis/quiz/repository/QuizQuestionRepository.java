@@ -3,6 +3,7 @@ package de.tum.cit.aet.artemis.quiz.repository;
 import static de.tum.cit.aet.artemis.core.config.Constants.PROFILE_CORE;
 
 import java.time.ZonedDateTime;
+import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 
@@ -26,14 +27,13 @@ import de.tum.cit.aet.artemis.quiz.domain.QuizQuestion;
 @Repository
 public interface QuizQuestionRepository extends ArtemisJpaRepository<QuizQuestion, Long> {
 
-    Set<QuizQuestion> findByExercise_Id(long id);
-
     @Query("""
             SELECT question
             FROM QuizQuestion question
             WHERE question.exercise.id IN :exerciseIds
+            ORDER BY question.exercise.id, question.sortOrder, question.id
             """)
-    Set<QuizQuestion> findAllByExerciseIds(@Param("exerciseIds") Set<Long> exerciseIds);
+    List<QuizQuestion> findAllByExerciseIds(@Param("exerciseIds") Set<Long> exerciseIds);
 
     @Query("""
             SELECT question

@@ -73,7 +73,7 @@ public class IrisProactiveEpisodeWriteRepositoryImpl implements IrisProactiveEpi
     public @Nullable Boolean recordAmbientOfferUnderLock(long userId, long exerciseId, String episodeId, String hintText) {
         var episode = lockEpisode(episodeId, userId, exerciseId);
         // No row despite the caller's registration means retention removed it in between. Treat it as terminal
-        // rather than announcing a pointer at an episode nothing can resolve. Nothing is appended, so no session lock.
+        // rather than announcing a pointer at an episode nothing can resolve.
         if (episode == null || isTerminal(episode, episodeId, userId, exerciseId)) {
             return null;
         }
@@ -103,8 +103,7 @@ public class IrisProactiveEpisodeWriteRepositoryImpl implements IrisProactiveEpi
             throw new ConflictException("The ambient hint for this episode can no longer be revealed", "IrisMessage", "revealEpisodeTerminal");
         }
         // The message rows have to be consulted too, because an outcome that committed while registration was
-        // carrying over leaves the registry row open. After the session lock, for the reasons isTerminal gives.
-        irisSessionRepository.getObject().findByIdWithWriteLockElseThrow(sessionId);
+        // carrying over leaves the registry row open.
         if (isTerminal(null, episodeId, userId, exerciseId)) {
             throw new ConflictException("The ambient hint for this episode can no longer be revealed", "IrisMessage", "revealEpisodeTerminal");
         }
@@ -114,8 +113,6 @@ public class IrisProactiveEpisodeWriteRepositoryImpl implements IrisProactiveEpi
             throw new ConflictException("No ambient hint was offered for this episode", "IrisMessage", "revealWithoutDecision");
         }
 
-        // The guarded helper re-checks the session's exercise binding under the session write lock: the ambient lock
-        // says nothing about the session, and a run for another exercise can switch it between resolution and write.
         var saved = irisSessionRepository.getObject().appendProactiveMessage(sessionId, exerciseId, episode.getHintText(), episodeId);
         if (saved == null) {
             // Fail the whole reveal rather than consuming the offer, so the student can reveal it again once the
@@ -131,14 +128,8 @@ public class IrisProactiveEpisodeWriteRepositoryImpl implements IrisProactiveEpi
     public ProactiveAppendOutcome appendProactiveMessageWithOutcome(long sessionId, long userId, long exerciseId, String text, @Nullable String episodeId,
             @Nullable IrisProactiveOutcome outcomeOnSuccess) {
         var episode = episodeId == null ? null : lockEpisode(episodeId, userId, exerciseId);
-        if (episodeId != null) {
-            // Session write lock before deciding, so the decision and the append it guards are one unit and the
-            // terminal read runs on a view opened after that mutex was won. The append re-takes it, re-entrantly.
-            irisSessionRepository.getObject().findByIdWithWriteLockElseThrow(sessionId);
-            if (isTerminal(episode, episodeId, userId, exerciseId)) {
-                // Nothing was written yet, so this commits rather than rolls back.
-                return new ProactiveAppendOutcome(true, null);
-            }
+        if (episodeId != null && isTerminal(episode, episodeId, userId, exerciseId)) {
+            return new ProactiveAppendOutcome(true, null);
         }
         var saved = irisSessionRepository.getObject().appendProactiveMessage(sessionId, exerciseId, text, episodeId);
         if (saved != null && episodeId != null && outcomeOnSuccess != null) {
@@ -206,9 +197,8 @@ public class IrisProactiveEpisodeWriteRepositoryImpl implements IrisProactiveEpi
     }
 
     // A projection of the registry's decision onto a message row, so the history replayed to Pyris carries it.
-    // Walks the candidates in id order because the superseded-message delete holds the session row while this holds
-    // the episode row, so a delete can take the row this was aiming at. The episode-wide pre-check is what keeps a
-    // first row that already carries an outcome from looking like a deleted one and stamping a second row.
+    // A concurrent delete can remove the first candidate. Try the remaining rows in ID order, but stop if
+    // an outcome already exists so the same decision never lands on a second message.
     private void mirrorOutcomeOntoMessageRow(String episodeId, long userId, long exerciseId, IrisProactiveOutcome outcome) {
         var episodeRowIds = irisMessageRepository.findEpisodeRowIdsForUserOrderByIdAsc(episodeId, userId, exerciseId);
         if (episodeRowIds.isEmpty() || !irisMessageRepository.findEpisodeOutcomes(episodeId, userId, exerciseId).isEmpty()) {
@@ -230,19 +220,12 @@ public class IrisProactiveEpisodeWriteRepositoryImpl implements IrisProactiveEpi
         irisProactiveEpisodeRepository.getObject().save(episode);
     }
 
-    // Locking is a separate step from deciding terminality, because that read also touches the message rows and has
-    // to happen after the session lock, which is the caller's business.
     private @Nullable IrisProactiveEpisode lockEpisode(String episodeId, long userId, long exerciseId) {
         return irisProactiveEpisodeRepository.getObject().findForUpdate(userId, exerciseId, episodeId).orElse(null);
     }
 
     // Either record closes the episode: an open registry row does not settle it, because registration carries a
-    // pre-registry outcome over with an unlocked read. The message read is deliberately not a locking one and every
-    // appending caller runs it after taking the session write lock. A locking read would scan the (episode, exercise)
-    // index and, under REPEATABLE READ, hold every row it scanned, taking message locks before the session lock while
-    // deleteSupersededProactiveMessageAndCompact takes them the other way round, which deadlocks with no retry on
-    // either side. Running after the session lock keeps the plain read current: the repeatable-read view opens once
-    // the append's mutex is held, so it sees everything committed before the append could begin.
+    // pre-registry outcome over with an unlocked read.
     private boolean isTerminal(@Nullable IrisProactiveEpisode episode, String episodeId, long userId, long exerciseId) {
         return (episode != null && episode.getOutcome() != null) || !irisMessageRepository.findEpisodeOutcomes(episodeId, userId, exerciseId).isEmpty();
     }
