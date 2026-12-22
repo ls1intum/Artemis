@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { Component, signal, viewChild } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { ProfileService } from 'app/core/layouts/profiles/shared/profile.service';
 import { By } from '@angular/platform-browser';
@@ -32,6 +33,28 @@ import dayjs from 'dayjs/esm';
 import { AlertService } from 'app/foundation/service/alert.service';
 import { ProgrammingExercise } from 'app/programming/shared/entities/programming-exercise.model';
 import { ProgrammingExerciseStudentParticipation } from 'app/exercise/shared/entities/participation/programming-exercise-student-participation.model';
+
+/** Binds the actions through a template like CodeEditorContainerComponent, so saved files reach the input only on change detection. */
+@Component({
+    template: `<jhi-code-editor-actions
+        [unsavedFiles]="files()"
+        [disableAutoSave]="true"
+        [(editorState)]="editorState"
+        [(commitState)]="commitState"
+        (onSavedFiles)="onSavedFiles($event)"
+    />`,
+    imports: [CodeEditorActionsComponent],
+})
+class SaveBeforeSwitchingHostComponent {
+    readonly actions = viewChild.required(CodeEditorActionsComponent);
+    readonly files = signal<Record<string, string>>({ 'file.txt': 'edited content' });
+    editorState = EditorState.UNSAVED_CHANGES;
+    commitState = CommitState.UNCOMMITTED_CHANGES;
+
+    onSavedFiles(submission: FileSubmission) {
+        this.files.set(Object.fromEntries(Object.entries(this.files()).filter(([fileName]) => submission[fileName])));
+    }
+}
 
 // Cartesian product helper function
 const cartesianConcatHelper = (a: any[], b: any[]): any[][] => ([] as any[][]).concat(...a.map((a2) => b.map((b2) => ([] as any[]).concat(a2, b2))));
@@ -332,20 +355,60 @@ describe('CodeEditorActionsComponent', () => {
         comp.onSave();
         fixture.componentRef.setInput('unsavedFiles', { 'file.txt': 'newer content' });
         comp.editorState.set(EditorState.UNSAVED_CHANGES);
-        const switched = vi.fn();
-        const switching = comp.saveBeforeSwitching().then(switched);
-        expect(switched).not.toHaveBeenCalled();
+        const stepCompleted = vi.fn();
+        const awaitingActiveSave = comp.saveBeforeSwitching().then(stepCompleted);
+        expect(stepCompleted).not.toHaveBeenCalled();
         activeSave.next({ 'file.txt': null });
         activeSave.complete();
-        await Promise.resolve();
+        await awaitingActiveSave;
+        expect(updateFilesStub).toHaveBeenCalledOnce();
+        // The caller repeats the step while edits remain.
+        const savingNewerEdits = comp.saveBeforeSwitching().then(stepCompleted);
         expect(updateFilesStub).toHaveBeenCalledTimes(2);
         expect(updateFilesStub.mock.calls[1][0]).toEqual([{ fileName: 'file.txt', fileContent: 'newer content' }]);
         expect(updateFilesStub.mock.calls[1][2]).toBe('api/programming/participations/1/repository');
-        expect(switched).not.toHaveBeenCalled();
+        expect(stepCompleted).toHaveBeenCalledOnce();
         newerSave.next({ 'file.txt': null });
         newerSave.complete();
-        await switching;
-        expect(switched).toHaveBeenCalledOnce();
+        await savingNewerEdits;
+        expect(stepCompleted).toHaveBeenCalledTimes(2);
+    });
+
+    it('should upload unchanged files once before a switch although the bound input updates only on change detection', async () => {
+        TestBed.resetTestingModule();
+        TestBed.configureTestingModule({
+            imports: [SaveBeforeSwitchingHostComponent],
+            providers: [
+                { provide: CodeEditorRepositoryService, useClass: MockCodeEditorRepositoryService },
+                { provide: CodeEditorRepositoryFileService, useClass: MockCodeEditorRepositoryFileService },
+                { provide: CodeEditorConflictStateService, useClass: MockCodeEditorConflictStateService },
+                { provide: TumAetUiDialogService, useClass: MockDialogService },
+                LocalStorageService,
+                SessionStorageService,
+                { provide: TranslateService, useClass: MockTranslateService },
+                { provide: ProfileService, useClass: MockProfileService },
+                { provide: ActivatedRoute, useValue: new MockActivatedRoute({ id: 123 }) },
+                provideHttpClient(),
+                provideHttpClientTesting(),
+            ],
+        });
+        const hostFixture = TestBed.createComponent(SaveBeforeSwitchingHostComponent);
+        await hostFixture.whenStable();
+        const updateFiles = vi.spyOn(TestBed.inject(CodeEditorRepositoryFileService), 'updateFiles').mockImplementation(() => {
+            // Answer in a later task, as HttpClient does, so no change detection runs before the save resolves.
+            const response = new Subject<FileSubmission>();
+            setTimeout(() => {
+                response.next({ 'file.txt': undefined });
+                response.complete();
+            });
+            return response;
+        });
+
+        await hostFixture.componentInstance.actions().saveBeforeSwitching();
+
+        expect(updateFiles).toHaveBeenCalledExactlyOnceWith([{ fileName: 'file.txt', fileContent: 'edited content' }], false, 'api/programming/participations/1/repository');
+        await hostFixture.whenStable();
+        expect(hostFixture.componentInstance.files()).toEqual({});
     });
 
     it('suspends autosave while discard awaits navigation and resumes after cancellation', () => {

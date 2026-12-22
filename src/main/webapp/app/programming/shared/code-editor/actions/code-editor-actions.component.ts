@@ -283,15 +283,18 @@ export class CodeEditorActionsComponent implements OnInit, OnDestroy {
             .subscribe();
     }
 
+    /**
+     * Completes one save step before a repository switch: awaits the active save, or saves the unsaved files once.
+     * The unsavedFiles input reflects a completed save only after the parent's next change detection, so the caller
+     * refreshes the bindings and repeats this step until no unsaved files remain.
+     */
     async saveBeforeSwitching(): Promise<void> {
-        while (this.saveInProgress || !_isEmpty(this.unsavedFiles())) {
-            if (this.saveInProgress) {
-                if (!(await firstValueFrom(this.saveFinished))) {
-                    throw new Error('The pending save failed');
-                }
-            } else {
-                await firstValueFrom(this.saveChangedFiles());
+        if (this.saveInProgress) {
+            if (!(await firstValueFrom(this.saveFinished))) {
+                throw new Error('The pending save failed');
             }
+        } else if (!_isEmpty(this.unsavedFiles())) {
+            await firstValueFrom(this.saveChangedFiles());
         }
     }
 
