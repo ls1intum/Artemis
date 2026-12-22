@@ -1603,13 +1603,12 @@ public interface UserRepository extends ArtemisJpaRepository<User, Long>, JpaSpe
      * @return the delivery details of the non-deleted recipients
      */
     @Query("""
-            SELECT u.id, u.login, u.email, u.langKey, u.firstName, u.lastName, u.isTestUser
-            FROM User u
-            WHERE u.deleted = FALSE
-                AND EXISTS (
-                    SELECT 1 FROM UserCourseRole r
-                    WHERE r.user = u AND r.course.id = :courseId AND r.role IN :roles
-                )
+            SELECT DISTINCT u.id, u.login, u.email, u.langKey, u.firstName, u.lastName, u.isTestUser
+            FROM UserCourseRole r
+                JOIN r.user u
+            WHERE r.course.id = :courseId
+                AND r.role IN :roles
+                AND u.deleted = FALSE
             """)
     List<CourseNotificationRecipientDTO> findCourseNotificationRecipients(@Param("courseId") long courseId, @Param("roles") Set<CourseRole> roles);
 

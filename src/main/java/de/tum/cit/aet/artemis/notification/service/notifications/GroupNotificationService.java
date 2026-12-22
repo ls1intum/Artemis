@@ -27,7 +27,6 @@ import de.tum.cit.aet.artemis.lecture.domain.Attachment;
 import de.tum.cit.aet.artemis.lecture.domain.Lecture;
 import de.tum.cit.aet.artemis.notification.domain.course_notifications.AttachmentChangedNotification;
 import de.tum.cit.aet.artemis.notification.domain.course_notifications.DuplicateTestCaseNotification;
-import de.tum.cit.aet.artemis.notification.domain.course_notifications.ExerciseOpenForPracticeNotification;
 import de.tum.cit.aet.artemis.notification.domain.course_notifications.ExerciseUpdatedNotification;
 import de.tum.cit.aet.artemis.notification.domain.course_notifications.NewExerciseNotification;
 import de.tum.cit.aet.artemis.notification.domain.course_notifications.ProgrammingBuildRunUpdateNotification;
@@ -116,26 +115,6 @@ public class GroupNotificationService {
                 null, lecture.getId(), normalizeNotificationText(notificationText));
 
         courseNotificationService.sendCourseNotificationToRecipients(attachmentChangedNotification, recipients);
-    }
-
-    /**
-     * Notify students about an exercise opened for practice.
-     *
-     * @param exercise that has been opened for practice
-     */
-    public void notifyStudentGroupAboutExercisePractice(Exercise exercise) {
-        if (exercise.isExamExercise()) {
-            // Exam exercises have their own participation flow; do not send practice notifications to students.
-            return;
-        }
-
-        var course = exercise.getCourseViaExerciseGroupOrCourseMemberElseThrow();
-        var recipients = userRepository.findCourseNotificationRecipients(course.getId(), Set.of(CourseRole.STUDENT));
-
-        var exerciseOpenForPracticeNotification = new ExerciseOpenForPracticeNotification(course.getId(), course.getTitle(), course.getCourseIcon(), exercise.getId(),
-                exercise.getExerciseNotificationTitle());
-
-        courseNotificationService.sendCourseNotificationToRecipients(exerciseOpenForPracticeNotification, recipients);
     }
 
     /**

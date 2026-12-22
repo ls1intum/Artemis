@@ -418,20 +418,6 @@ class GroupNotificationServiceTest extends AbstractSpringIntegrationIndependentT
     }
 
     @Test
-    void shouldCreateExercisePracticeNotificationWhenCourseSpecificNotificationsEnabled() {
-        groupNotificationService.notifyStudentGroupAboutExercisePractice(exercise);
-
-        await().atMost(5, TimeUnit.SECONDS).untilAsserted(() -> {
-            List<CourseNotification> notifications = courseNotificationRepository.findAll();
-
-            boolean hasExercisePracticeNotification = notifications.stream().filter(notification -> notification.getCourse().getId().equals(course.getId()))
-                    .anyMatch(notification -> notification.getType() == 6);
-
-            assertThat(hasExercisePracticeNotification).isTrue();
-        });
-    }
-
-    @Test
     void shouldCreateQuizExerciseStartedNotificationWhenCourseSpecificNotificationsEnabled() {
         groupNotificationService.notifyStudentsAboutQuizExerciseStartAsync(course.getId(), course.getTitle(), course.getCourseIcon(), quizExercise.getId(),
                 quizExercise.getExerciseNotificationTitle());
