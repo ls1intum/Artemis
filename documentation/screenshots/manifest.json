@@ -294,7 +294,7 @@
             "route": "/course-management/{courseId}/file-upload-exercises/new",
             "viewport": {
                 "width": 1250,
-                "height": 1180
+                "height": 1300
             },
             "waitFor": "[data-testid=editor-mode-switch] button",
             "steps": [
@@ -823,6 +823,10 @@
             "pages": ["instructor/course-management/course-requests.mdx"],
             "user": "instructor",
             "route": "/course-requests",
+            "viewport": {
+                "width": 1440,
+                "height": 1100
+            },
             "selector": "div.mx-auto.max-w-5xl",
             "steps": [
                 {
