@@ -13,7 +13,5 @@ export class ModelingExamSummaryComponent {
     readonly viewingPurpose = input<EditorViewingPurpose>('owner');
     readonly exercise = input<ModelingExercise>(undefined!);
     readonly submission = input<ModelingSubmission>(undefined!);
-    readonly isPrinting = input(false);
-    readonly expandProblemStatement = input(false);
     readonly isAfterResultsArePublished = input(false);
 }

@@ -7,6 +7,7 @@ import static de.tum.cit.aet.artemis.core.config.Constants.ATLASLLM_ENABLED_PROP
 import static de.tum.cit.aet.artemis.core.config.Constants.ATLAS_ENABLED_PROPERTY_NAME;
 import static de.tum.cit.aet.artemis.core.config.Constants.DEIMOS_ENABLED_PROPERTY_NAME;
 import static de.tum.cit.aet.artemis.core.config.Constants.EXAM_ENABLED_PROPERTY_NAME;
+import static de.tum.cit.aet.artemis.core.config.Constants.EXAM_PDF_ENABLED_PROPERTY_NAME;
 import static de.tum.cit.aet.artemis.core.config.Constants.HYPERION_ENABLED_PROPERTY_NAME;
 import static de.tum.cit.aet.artemis.core.config.Constants.HYPERION_EXERCISE_GENERATION_ENABLED_PROPERTY_NAME;
 import static de.tum.cit.aet.artemis.core.config.Constants.IRIS_ENABLED_PROPERTY_NAME;
@@ -259,6 +260,16 @@ public class ArtemisConfigHelper {
     }
 
     /**
+     * Check if the exam PDF renderer is enabled.
+     *
+     * @param environment the Spring environment
+     * @return true if the exam summary can be rendered to a PDF, false otherwise
+     */
+    public boolean isExamPdfEnabled(Environment environment) {
+        return getPropertyOrExitArtemis(EXAM_PDF_ENABLED_PROPERTY_NAME, environment);
+    }
+
+    /**
      * Check if LDAP-based user synchronization is enabled.
      *
      * @param environment the Spring environment
@@ -384,6 +395,9 @@ public class ArtemisConfigHelper {
         }
         if (isApollonEnabled(environment)) {
             enabledFeatures.add(Constants.MODULE_FEATURE_APOLLON);
+        }
+        if (isExamPdfEnabled(environment)) {
+            enabledFeatures.add(Constants.MODULE_FEATURE_EXAM_PDF);
         }
         if (isLdapEnabled(environment)) {
             enabledFeatures.add(Constants.MODULE_FEATURE_LDAP);
