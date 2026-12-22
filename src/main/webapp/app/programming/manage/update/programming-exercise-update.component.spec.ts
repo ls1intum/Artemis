@@ -1659,6 +1659,19 @@ describe('ProgrammingExerciseUpdateComponent', () => {
             expect(variantButton()).toBeNull();
         });
 
+        it('does not ask for the short name after the simple mode derived it from a title that was entered at once', async () => {
+            comp.preferredSimpleMode.set(true);
+            await fixture.whenStable();
+            const title = fixture.nativeElement.querySelector('#field_title') as HTMLInputElement;
+            title.value = 'Sorting Lists';
+            title.dispatchEvent(new Event('input'));
+            await fixture.whenStable();
+
+            expect(comp.programmingExercise.shortName).toBe('SortingLists');
+            const reasons = (footer().componentInstance as FormFooterComponent).invalidReasons().map((reason) => reason.translateKey);
+            expect(reasons).toEqual(['artemisApp.exercise.form.packageName.undefined', 'artemisApp.exercise.form.points.undefined']);
+        });
+
         // what a user has to fill in to get a valid exercise, written into the exercise the page edits
         const fillInRequiredFields = () => {
             comp.programmingExercise.title = 'Valid title';

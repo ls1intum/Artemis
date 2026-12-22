@@ -59,7 +59,7 @@
                 (exerciseChange)="programmingExercise = $event"
             />
             <jhi-programming-exercise-info
-                [programmingExercise]="programmingExercise"
+                [(programmingExercise)]="programmingExercise"
                 [programmingExerciseCreationConfig]="getProgrammingExerciseCreationConfig()"
                 [isExamMode]="isExamMode()"
                 [isImport]="importing()"

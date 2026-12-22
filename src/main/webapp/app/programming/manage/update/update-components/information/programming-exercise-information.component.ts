@@ -1,4 +1,4 @@
-import { Component, effect, inject, input, linkedSignal, model, signal, viewChild } from '@angular/core';
+import { Component, effect, inject, input, linkedSignal, model, output, signal, viewChild } from '@angular/core';
 import { FormsModule, NgModel } from '@angular/forms';
 import { PROGRAMMING_EXERCISE_SHORT_NAME_MAX_LENGTH, SHORT_NAME_PATTERN } from 'app/foundation/constants/input.constants';
 import { ProgrammingExercise } from 'app/programming/shared/entities/programming-exercise.model';
@@ -65,6 +65,8 @@ export class ProgrammingExerciseInformationComponent {
     courseId = input<number>();
     /** Whether the short name is valid or cannot be edited here. */
     readonly isShortNameFieldValid = model<boolean>(false);
+    /** Emits the exercise after a derived short name was written onto it. The form was checked before that and has to look for problems again. */
+    readonly programmingExerciseChange = output<ProgrammingExercise>();
 
     exerciseTitleChannelComponent = viewChild.required(ExerciseTitleChannelNameComponent);
 
@@ -173,7 +175,12 @@ export class ProgrammingExerciseInformationComponent {
 
         const derivedShortName = deriveShortName(newShortName);
         if (derivedShortName) {
-            this.programmingExercise().shortName = this.ensureShortNameIsUnique(derivedShortName);
+            const exercise = this.programmingExercise();
+            const uniqueShortName = this.ensureShortNameIsUnique(derivedShortName);
+            if (exercise.shortName !== uniqueShortName) {
+                exercise.shortName = uniqueShortName;
+                this.programmingExerciseChange.emit(exercise);
+            }
         }
 
         this.updateIsShortNameValid();
