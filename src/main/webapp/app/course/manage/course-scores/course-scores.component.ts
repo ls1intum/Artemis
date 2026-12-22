@@ -5,7 +5,7 @@ import { TumAetUiTableLayoutComponent } from '@tumaet/ui-angular/table-layout';
 import { TumAetUiTooltipDirective } from '@tumaet/ui-angular/tooltip';
 import { ChangeDetectionStrategy, Component, DestroyRef, OnInit, computed, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { forkJoin, of } from 'rxjs';
+import { Observable, forkJoin, of } from 'rxjs';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import dayjs from 'dayjs/esm';
 import { sum } from 'lodash-es';
@@ -292,19 +292,19 @@ export class CourseScoresComponent implements OnInit {
      */
     private async calculateCourseStatistics(courseId: number) {
         const findGradeScoresObservable = this.courseManagementService.findGradeScores(courseId);
-        // alternative course scores calculation using participant scores table
         // find grading scale if it exists for course
         const gradingScaleObservable = this.gradingService.findGradingScaleForCourse(courseId).pipe(catchError(() => of(new HttpResponse<GradingScaleDTO>())));
 
-        const plagiarismCasesObservable = this.plagiarismEnabled()
+        // Without the plagiarism module there are no cases, and the grade calculation runs without plagiarism grades.
+        const plagiarismCasesObservable: Observable<PlagiarismCaseScoreDTO[]> = this.plagiarismEnabled()
             ? this.plagiarismCasesService.getCoursePlagiarismCasesForScores(courseId)
-            : of(new HttpResponse<PlagiarismCaseScoreDTO[]>());
+            : of([]);
 
         forkJoin([findGradeScoresObservable, gradingScaleObservable, plagiarismCasesObservable]).subscribe(([courseGradeInformation, gradingScaleResponse, plagiarismCases]) => {
             // A server of another version, for instance during a rollout, can answer without the fields the deductions are applied by.
             // Showing or exporting scores calculated without them would look plausible but be wrong, so no scores are shown at all,
             // not even those of a course shown before in this component.
-            if (!CourseScoresComponent.arePlagiarismCasesForScores(plagiarismCases.body ?? [])) {
+            if (!CourseScoresComponent.arePlagiarismCasesForScores(plagiarismCases)) {
                 this.studentStatistics.set([]);
                 this.scoresToDisplay.set([]);
                 this.exportReady.set(false);
@@ -321,11 +321,11 @@ export class CourseScoresComponent implements OnInit {
             this.calculateExerciseLevelStatistics();
             this.exerciseTypesWithExercises = this.filterExercisesTypesWithExercises();
 
-            this.calculateStudentLevelStatistics(plagiarismCases.body ?? []);
+            this.calculateStudentLevelStatistics(plagiarismCases);
 
             // if grading scale exists set properties
             if (this.gradingScaleExists()) {
-                this.calculateGradingScaleInformation(plagiarismCases.body ?? undefined);
+                this.calculateGradingScaleInformation(plagiarismCases);
             }
 
             this.calculateAverageAndMedianScores();

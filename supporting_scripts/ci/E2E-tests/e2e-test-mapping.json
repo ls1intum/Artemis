@@ -883,6 +883,20 @@
             "quiz",
             "text"
         ],
+        "e2e/exam/ExamSummaryPdf.spec.ts": [
+            "assessment",
+            "communication",
+            "core",
+            "course",
+            "exam",
+            "exam-management-client",
+            "exercise",
+            "fileupload",
+            "modeling",
+            "programming",
+            "quiz",
+            "text"
+        ],
         "e2e/exam/ExamSummaryPublicationDate.spec.ts": [
             "assessment",
             "communication",
@@ -1297,6 +1311,7 @@
         "README.md",
         "CLAUDE.md",
         "AGENTS.md",
+        "REVIEW.md",
         "CONTRIBUTING.md",
         ".github/PULL_REQUEST_TEMPLATE.md",
         ".agents/",

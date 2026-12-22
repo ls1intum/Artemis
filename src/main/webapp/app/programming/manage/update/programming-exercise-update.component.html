@@ -83,6 +83,7 @@
                 <hr class="mb-12" />
             }
             <jhi-programming-exercise-problem
+                [problemStatementLoaded]="problemStatementLoaded()"
                 [editingLocked]="generationEditingLocked()"
                 [beforeStatementSave]="generationExerciseId() !== undefined ? beforeStatementSave : undefined"
                 [programmingExercise]="programmingExercise"
@@ -106,6 +107,10 @@
                 [editable]="!isSaving()"
                 (criteriaGenerated)="editForm.form.markAsDirty()"
             />
+            @if (isMetisSectionDisplayed()) {
+                <hr class="mb-5" />
+                <jhi-metis-exercise-settings [exercise]="programmingExercise" [courseId]="courseId()" />
+            }
             @if (isEditFieldDisplayedRecord().plagiarismControl && !isExamMode()) {
                 <jhi-feature-overlay [enabled]="plagiarismEnabled()" placement="right">
                     <jhi-exercise-update-plagiarism [teamMode]="programmingExercise.mode === ExerciseMode.TEAM" [(exercise)]="programmingExercise" />

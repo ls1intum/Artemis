@@ -5,8 +5,8 @@ import { PlagiarismCasesService } from 'app/plagiarism/shared/services/plagiaris
 import { ActivatedRoute, Params } from '@angular/router';
 import { SessionStorageService } from 'app/foundation/service/session-storage.service';
 import { WebsocketService } from 'app/foundation/service/websocket.service';
-import { BehaviorSubject, Observable, Subject, of, throwError } from 'rxjs';
-import { HttpErrorResponse, HttpResponse, provideHttpClient } from '@angular/common/http';
+import { BehaviorSubject, Subject, of, throwError } from 'rxjs';
+import { HttpErrorResponse, provideHttpClient } from '@angular/common/http';
 import { PlagiarismCase, PlagiarismCaseExercise } from 'app/plagiarism/shared/entities/PlagiarismCase';
 import { PlagiarismVerdict } from 'app/plagiarism/shared/entities/PlagiarismVerdict';
 import dayjs from 'dayjs/esm';
@@ -67,14 +67,11 @@ describe('Plagiarism Cases Student View Component', () => {
         component = fixture.componentInstance;
         plagiarismCasesService = TestBed.inject(PlagiarismCasesService);
         plagiarismCasesServiceSpy = vi.spyOn(plagiarismCasesService, 'getPlagiarismCaseDetailForStudent');
-        plagiarismCasesServiceSpy.mockImplementation(
-            (courseId: number, plagiarismCaseId: number) =>
-                of({
-                    body: {
-                        ...plagiarismCase,
-                        id: plagiarismCaseId,
-                    },
-                }) as Observable<HttpResponse<PlagiarismCase>>,
+        plagiarismCasesServiceSpy.mockImplementation((courseId: number, plagiarismCaseId: number) =>
+            of<PlagiarismCase>({
+                ...plagiarismCase,
+                id: plagiarismCaseId,
+            }),
         );
     });
 
@@ -95,7 +92,7 @@ describe('Plagiarism Cases Student View Component', () => {
 
     it('should set isAfterDueDate', async () => {
         const now = dayjs();
-        exercise.dueDate = now.add(1, 'day');
+        exercise.dueDate = now.add(1, 'day').toISOString();
         component.ngOnInit();
         await Promise.resolve();
         expect(component.isAfterDueDate()).toBe(false);
@@ -103,7 +100,7 @@ describe('Plagiarism Cases Student View Component', () => {
 
     it('should unset isAfterDueDate', async () => {
         const now = dayjs();
-        exercise.dueDate = now.subtract(1, 'day');
+        exercise.dueDate = now.subtract(1, 'day').toISOString();
         component.ngOnInit();
         await Promise.resolve();
         expect(component.isAfterDueDate()).toBe(true);
@@ -158,9 +155,7 @@ describe('Plagiarism Cases Student View Component', () => {
     it('should show that an unavailable case cannot be shown and load the next case', () => {
         routeParamsSubject.next({ plagiarismCaseId: 5 });
         plagiarismCasesServiceSpy.mockImplementation((courseId: number, plagiarismCaseId: number) =>
-            plagiarismCaseId === 6
-                ? throwError(() => new HttpErrorResponse({ status: 404 }))
-                : (of({ body: { ...plagiarismCase, id: plagiarismCaseId } }) as Observable<HttpResponse<PlagiarismCase>>),
+            plagiarismCaseId === 6 ? throwError(() => new HttpErrorResponse({ status: 404 })) : of({ ...plagiarismCase, id: plagiarismCaseId }),
         );
         fixture.detectChanges();
         expect(component.plagiarismCase()?.id).toBe(5);
@@ -178,14 +173,14 @@ describe('Plagiarism Cases Student View Component', () => {
 
     it('should ignore the answer for a case the route left', () => {
         routeParamsSubject.next({ plagiarismCaseId: 8 });
-        const slowAnswer = new Subject<HttpResponse<PlagiarismCase>>();
+        const slowAnswer = new Subject<PlagiarismCase>();
         plagiarismCasesServiceSpy.mockImplementation((courseId: number, plagiarismCaseId: number) =>
-            plagiarismCaseId === 8 ? slowAnswer.asObservable() : (of({ body: { ...plagiarismCase, id: plagiarismCaseId } }) as Observable<HttpResponse<PlagiarismCase>>),
+            plagiarismCaseId === 8 ? slowAnswer.asObservable() : of({ ...plagiarismCase, id: plagiarismCaseId }),
         );
         component.ngOnInit();
 
         routeParamsSubject.next({ plagiarismCaseId: 9 });
-        slowAnswer.next({ body: { ...plagiarismCase, id: 8 } } as HttpResponse<PlagiarismCase>);
+        slowAnswer.next({ ...plagiarismCase, id: 8 });
 
         expect(component.plagiarismCase()?.id).toBe(9);
     });

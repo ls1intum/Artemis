@@ -9,6 +9,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
 
+import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.annotation.Conditional;
@@ -27,6 +28,7 @@ import de.tum.cit.aet.artemis.exercise.domain.Submission;
 import de.tum.cit.aet.artemis.exercise.repository.ExerciseRepository;
 import de.tum.cit.aet.artemis.exercise.repository.StudentParticipationRepository;
 import de.tum.cit.aet.artemis.iris.config.IrisEnabled;
+import de.tum.cit.aet.artemis.iris.domain.message.IrisMessage;
 import de.tum.cit.aet.artemis.iris.domain.session.IrisChatMode;
 import de.tum.cit.aet.artemis.iris.domain.session.IrisChatSession;
 import de.tum.cit.aet.artemis.iris.domain.session.IrisSession;
@@ -145,18 +147,20 @@ public class IrisChatPipelineExecutionService {
      * @param latestSubmission optional programming submission already resolved by the caller
      * @param uncommittedFiles uncommitted file changes from the client (empty map when not applicable)
      * @param context          list of context information (e.g. current page, video timestamp, fullscreen mode) sent to Pyris for contextual responses
-     * @param clientId         identifies the browser tab that started the run, so a command Iris issues mid-pipeline is addressed back to that tab instead of all of the user's
-     *                             tabs. Null for runs nobody is waiting in front of, such as the event-triggered ones.
+     * @param trigger          the user message and originating browser tab, or null for a run without a user message
      */
     public void execute(IrisChatSession session, Optional<String> event, Optional<IrisCourseSettings> settings, Optional<ProgrammingSubmission> latestSubmission,
-            Map<String, String> uncommittedFiles, List<IrisMessageContextDTO> context, String clientId) {
+            Map<String, String> uncommittedFiles, List<IrisMessageContextDTO> context, @Nullable IrisChatTrigger trigger) {
         IrisSession loadedSession = irisSessionRepository.findByIdWithMessagesAndContents(session.getId());
         if (loadedSession == null) {
             throw new EntityNotFoundException("IrisSession", session.getId());
         }
-        if (!(loadedSession instanceof IrisChatSession chatSession)) {
+        if (!(loadedSession instanceof IrisChatSession reloaded)) {
             throw new IllegalStateException("Expected IrisChatSession for session id " + session.getId() + " but got " + loadedSession.getClass().getSimpleName());
         }
+        // A later send may already have switched context. Keep the authorized context of the
+        // accepted request, and only reload its transcript. Events use the current session.
+        var chatSession = trigger == null ? reloaded : session;
         var course = courseRepository.findByIdElseThrow(chatSession.getCourseId());
         var actualSettings = settings.orElseGet(() -> irisSettingsService.getSettingsForCourse(course));
         if (!actualSettings.enabled()) {
@@ -171,21 +175,23 @@ public class IrisChatPipelineExecutionService {
             }
         }
 
-        pyrisPipelineService.executeChatPipeline(actualSettings.variant().jsonValue(), actualSettings.supportLevel().jsonValue(), chatSession, event, clientId,
-                (executionDto, user, pyrisUser) -> buildChatDTO(chatSession.getMode(), chatSession, executionDto, actualSettings.customInstructions(), course, user, pyrisUser,
-                        latestSubmission, uncommittedFiles, context));
+        var history = reloaded.getMessages();
+        var input = new ChatInput(trigger == null ? history : trigger.historyThroughMessage(history), latestSubmission, uncommittedFiles, context);
+        pyrisPipelineService.executeChatPipeline(actualSettings.variant().jsonValue(), actualSettings.supportLevel().jsonValue(), chatSession, event, trigger,
+                (executionDto, user, pyrisUser) -> buildChatDTO(chatSession, executionDto, actualSettings.customInstructions(), course, user, pyrisUser, input));
+    }
+
+    private record ChatInput(List<IrisMessage> transcript, Optional<ProgrammingSubmission> latestSubmission, Map<String, String> uncommittedFiles,
+            List<IrisMessageContextDTO> context) {
     }
 
     /**
-     * Builds the {@link PyrisChatPipelineExecutionDTO} for the given chat context.
-     * Loads mode-specific data (exercise, lecture, submission) on top of the shared course and metrics base.
-     *
-     * @param context Optional list of context objects providing information about what the user is viewing (not persisted, only sent to Pyris)
+     * Build the chat payload from the accepted transcript and the mode-specific exercise or lecture data.
      */
-    private PyrisChatPipelineExecutionDTO buildChatDTO(IrisChatMode chatMode, IrisChatSession session, PyrisPipelineExecutionDTO executionDto, String customInstructions,
-            Course course, User user, PyrisUserDTO pyrisUser, Optional<ProgrammingSubmission> latestSubmission, Map<String, String> uncommittedFiles,
-            List<IrisMessageContextDTO> context) {
-        var messages = pyrisDTOService.toPyrisMessageDTOList(session.getMessages());
+    private PyrisChatPipelineExecutionDTO buildChatDTO(IrisChatSession session, PyrisPipelineExecutionDTO executionDto, String customInstructions, Course course, User user,
+            PyrisUserDTO pyrisUser, ChatInput input) {
+        var chatMode = session.getMode();
+        var messages = pyrisDTOService.toPyrisMessageDTOList(input.transcript());
 
         // Base data shared across all chat modes (course chat is the baseline)
         long courseLoadStart = System.nanoTime();
@@ -217,9 +223,9 @@ public class IrisChatPipelineExecutionService {
                 // Reload via the eager graph instead of trusting the caller-supplied entity: latestSubmission may be an event
                 // payload handed off across a thread boundary (e.g. CompletableFuture.runAsync) with no Hibernate session,
                 // so its lazy buildLogEntries/results associations would throw LazyInitializationException otherwise.
-                var actualSubmission = latestSubmission.flatMap(s -> programmingSubmissionRepository.findWithEagerResultsAndFeedbacksAndBuildLogsById(s.getId()))
+                var actualSubmission = input.latestSubmission().flatMap(s -> programmingSubmissionRepository.findWithEagerResultsAndFeedbacksAndBuildLogsById(s.getId()))
                         .or(() -> getLatestSubmissionIfExists(progExercise, user));
-                progSubmission = actualSubmission.map(s -> pyrisDTOService.toPyrisSubmissionDTO(s, uncommittedFiles)).orElse(null);
+                progSubmission = actualSubmission.map(s -> pyrisDTOService.toPyrisSubmissionDTO(s, input.uncommittedFiles())).orElse(null);
             }
             case TEXT_EXERCISE_CHAT -> {
                 var exercise = textRepositoryApi.orElseThrow(() -> new TextApiNotPresentException(TextApi.class)).findByIdElseThrow(session.getEntityId());
@@ -248,7 +254,7 @@ public class IrisChatPipelineExecutionService {
 
                 // Only forward context whose lectureUnitId belongs to this session's lecture.
                 Set<Long> validUnitIds = lectureUnits.stream().map(PyrisLectureUnitDTO::lectureUnitId).collect(Collectors.toSet());
-                safeContext = context.stream().filter(ctx -> switch (ctx) {
+                safeContext = input.context().stream().filter(ctx -> switch (ctx) {
                     case IrisVideoContextDTO v -> validUnitIds.contains(v.lectureUnitId());
                     case IrisSlidesContextDTO s -> validUnitIds.contains(s.lectureUnitId());
                     case IrisCombinedViewContextDTO f -> isValidCombinedViewContext(f, validUnitIds);

@@ -7,6 +7,7 @@ import org.jspecify.annotations.Nullable;
 import com.fasterxml.jackson.annotation.JsonInclude;
 
 import de.tum.cit.aet.artemis.plagiarism.domain.PlagiarismVerdict;
+import io.swagger.v3.oas.annotations.media.Schema;
 
 /**
  * The plagiarism information needed by the course score calculation.
@@ -17,7 +18,8 @@ import de.tum.cit.aet.artemis.plagiarism.domain.PlagiarismVerdict;
  * @param pointDeduction the percentage deducted from the exercise score for a point-deduction verdict, 0 for any other verdict
  */
 @JsonInclude(JsonInclude.Include.NON_EMPTY)
-public record PlagiarismCaseScoreDTO(long studentId, long exerciseId, @Nullable PlagiarismVerdict verdict, int pointDeduction) {
+public record PlagiarismCaseScoreDTO(@Schema(requiredMode = Schema.RequiredMode.REQUIRED) long studentId, @Schema(requiredMode = Schema.RequiredMode.REQUIRED) long exerciseId,
+        @Nullable PlagiarismVerdict verdict, @Schema(requiredMode = Schema.RequiredMode.REQUIRED) int pointDeduction) {
 
     /**
      * Keeps a percentage stored with another verdict, see {@link PlagiarismVerdict#pointDeductionOf}, out of the score calculation.

@@ -39,7 +39,7 @@ import de.tum.cit.aet.artemis.plagiarism.domain.PlagiarismSubmissionElement;
 import de.tum.cit.aet.artemis.plagiarism.domain.PlagiarismVerdict;
 import de.tum.cit.aet.artemis.plagiarism.dto.PlagiarismComparisonDTO;
 import de.tum.cit.aet.artemis.plagiarism.dto.PlagiarismComparisonStatusDTO;
-import de.tum.cit.aet.artemis.plagiarism.dto.PlagiarismVerdictDTO;
+import de.tum.cit.aet.artemis.plagiarism.dto.PlagiarismVerdictRequestDTO;
 import de.tum.cit.aet.artemis.plagiarism.repository.PlagiarismCaseRepository;
 import de.tum.cit.aet.artemis.plagiarism.repository.PlagiarismComparisonRepository;
 import de.tum.cit.aet.artemis.plagiarism.repository.PlagiarismResultRepository;
@@ -480,7 +480,7 @@ class PlagiarismIntegrationTest extends AbstractSpringIntegrationIndependentTest
                 HttpStatus.OK);
 
         request.put("/api/plagiarism/courses/" + course.getId() + "/plagiarism-cases/" + plagiarismCase.getId() + "/verdict",
-                new PlagiarismVerdictDTO(PlagiarismVerdict.PLAGIARISM, null, 0), HttpStatus.CONFLICT);
+                new PlagiarismVerdictRequestDTO(PlagiarismVerdict.PLAGIARISM, null, 0), HttpStatus.CONFLICT);
 
         assertThat(plagiarismCaseRepository.findByIdElseThrow(plagiarismCase.getId()).getVerdict()).as("a verdict needs a confirmed comparison as evidence").isNull();
     }
@@ -494,7 +494,7 @@ class PlagiarismIntegrationTest extends AbstractSpringIntegrationIndependentTest
                 HttpStatus.OK);
 
         request.put("/api/plagiarism/courses/" + course.getId() + "/plagiarism-cases/" + plagiarismCase.getId() + "/verdict",
-                new PlagiarismVerdictDTO(PlagiarismVerdict.PLAGIARISM, null, 0), HttpStatus.CONFLICT);
+                new PlagiarismVerdictRequestDTO(PlagiarismVerdict.PLAGIARISM, null, 0), HttpStatus.CONFLICT);
 
         assertThat(plagiarismCaseRepository.findByIdElseThrow(plagiarismCase.getId()).getVerdict()).as("a verdict needs a comparison as evidence").isNull();
     }

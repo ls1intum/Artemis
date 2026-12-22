@@ -29,6 +29,7 @@ import java.util.stream.IntStream;
 import java.util.stream.Stream;
 
 import org.apache.commons.io.FileUtils;
+import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -141,6 +142,7 @@ class LocalCIResourceIntegrationTest extends AbstractProgrammingIntegrationLocal
         sharedQueueProcessingService.removeListenerAndCancelScheduledFuture();
         // Reset pause state to ensure clean state for each test (prevents issues if a previous test left isPaused=true)
         sharedQueueProcessingService.setPauseState(false);
+        clearResultQueues();
 
         JobTimingInfo jobTimingInfo1 = new JobTimingInfo(ZonedDateTime.now().plusMinutes(1), ZonedDateTime.now().plusMinutes(2), ZonedDateTime.now().plusMinutes(3), null, 20);
         JobTimingInfo jobTimingInfo2 = new JobTimingInfo(ZonedDateTime.now(), ZonedDateTime.now().plusMinutes(1), ZonedDateTime.now().plusMinutes(2), null, 20);
@@ -195,31 +197,39 @@ class LocalCIResourceIntegrationTest extends AbstractProgrammingIntegrationLocal
         processingJobs = distributedDataAccessService.getDistributedProcessingJobs();
         buildAgentInformation = distributedDataAccessService.getDistributedBuildAgentInformation();
 
+        buildAgentInformation.put(buildAgentShortName, agent1);
         processingJobs.put(job1.id(), job1);
         processingJobs.put(job2.id(), job2);
-
-        buildAgentInformation.put(buildAgentShortName, agent1);
     }
 
     @AfterEach
     void clearDataStructures() {
-        // Shutdown the test executor
+        sharedQueueProcessingService.removeListenerAndCancelScheduledFuture();
         if (testExecutor != null) {
-            testExecutor.shutdown();
-            try {
-                testExecutor.awaitTermination(5, TimeUnit.SECONDS);
-            }
-            catch (InterruptedException e) {
-                Thread.currentThread().interrupt();
-            }
+            testExecutor.close();
         }
-        // Reset pause state to ensure clean state for next test (in case this test failed during pause/resume)
         sharedQueueProcessingService.setPauseState(false);
-        sharedQueueProcessingService.init();
         queuedJobs.clear();
+        clearJobsAndAgents();
+        clearResultQueues();
+        buildJobRepository.deleteAll();
+    }
+
+    private void clearJobsAndAgents() {
+        // Removing an agent asynchronously requeues its processing jobs as orphans. Discard the fixture jobs first.
         processingJobs.clear();
         buildAgentInformation.clear();
-        buildJobRepository.deleteAll();
+    }
+
+    private void clearResultQueues() {
+        distributedDataAccessService.getDistributedBuildResultQueue().clear();
+        distributedDataAccessService.getDistributedDeferredBuildResultQueue().clear();
+    }
+
+    @AfterAll
+    void restoreBuildAgentListeners() {
+        sharedQueueProcessingService.resetInitializedState();
+        sharedQueueProcessingService.init();
     }
 
     @Test
@@ -559,7 +569,7 @@ class LocalCIResourceIntegrationTest extends AbstractProgrammingIntegrationLocal
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void testFinishedBuildJobViewsOfACourseOmitTheAddressOfTheBuildAgent() throws Exception {
         finishedJob1.setBuildAgentAddress("[10.20.30.40]:5701");
-        buildAgentInformation.clear();
+        clearJobsAndAgents();
         buildJobRepository.save(finishedJob1);
         PageableSearchDTO<String> pageableSearchDTO = pageableSearchUtilService.configureFinishedJobsSearchDTO();
 
@@ -587,7 +597,7 @@ class LocalCIResourceIntegrationTest extends AbstractProgrammingIntegrationLocal
         var finishedJob = new BuildJob(queueItem, BuildStatus.SUCCESSFUL, null);
         finishedJob.setBuildJobId("long-agent-name-job");
         buildJobRepository.save(finishedJob);
-        buildAgentInformation.clear();
+        clearJobsAndAgents();
 
         var single = request.get("/api/localci/courses/" + course.getId() + "/build-jobs/" + finishedJob.getBuildJobId(), HttpStatus.OK, Map.class);
 
@@ -713,22 +723,7 @@ class LocalCIResourceIntegrationTest extends AbstractProgrammingIntegrationLocal
     @Test
     @WithMockUser(username = TEST_PREFIX + "admin", roles = "ADMIN")
     void testPauseBuildAgent() throws Exception {
-        // Clear the manually added agent from BeforeEach - we want the service to manage its own agent
-        buildAgentInformation.clear();
-        // We need to clear the processing jobs to avoid the agent being set to ACTIVE again
-        processingJobs.clear();
-        // Reset initialized state so init() will re-register all listeners (including pause/resume topic listeners)
-        sharedQueueProcessingService.resetInitializedState();
-        // Re-initialize to register pause/resume topic listeners (they are removed in @BeforeEach)
-        sharedQueueProcessingService.init();
-        // Force immediate agent registration instead of waiting for the 10-second scheduled delay
-        sharedQueueProcessingService.updateBuildAgentInformation();
-
-        // Verify agent is registered (should be immediate after updateBuildAgentInformation, await is a safety net)
-        await().atMost(Duration.ofSeconds(10)).pollInterval(Duration.ofMillis(200)).until(() -> {
-            var agent = buildAgentInformation.get(buildAgentShortName);
-            return agent != null && (agent.status() == BuildAgentStatus.IDLE || agent.status() == BuildAgentStatus.ACTIVE);
-        });
+        registerIdleBuildAgent();
 
         request.put("/api/admin/agents/" + URLEncoder.encode(buildAgentShortName, StandardCharsets.UTF_8) + "/pause", null, HttpStatus.NO_CONTENT);
         await().atMost(Duration.ofSeconds(30)).until(() -> {
@@ -749,24 +744,13 @@ class LocalCIResourceIntegrationTest extends AbstractProgrammingIntegrationLocal
             log.info("Current status of agent after resume operation {} : {}", agent.buildAgent().displayName(), agent.status());
             return agent.status() == BuildAgentStatus.IDLE;
         });
+        assertThat(testExecutor.getTaskCount()).as("Pausing and resuming an idle agent must not start a build").isZero();
     }
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "admin", roles = "ADMIN")
     void testPauseAllBuildAgents() throws Exception {
-        // Clear the manually added agent from BeforeEach - we want the service to manage its own agent
-        buildAgentInformation.clear();
-        // We need to clear the processing jobs to avoid the agent being set to ACTIVE again
-        processingJobs.clear();
-        // Reset initialized state so init() will re-register all listeners (including pause/resume topic listeners)
-        sharedQueueProcessingService.resetInitializedState();
-        // Re-initialize to register pause/resume topic listeners (they are removed in @BeforeEach)
-        sharedQueueProcessingService.init();
-        // Force immediate agent registration instead of waiting for the 10-second scheduled delay
-        sharedQueueProcessingService.updateBuildAgentInformation();
-
-        // Verify agent is registered (should be immediate after updateBuildAgentInformation, await is a safety net)
-        await().atMost(Duration.ofSeconds(10)).pollInterval(Duration.ofMillis(200)).until(() -> !buildAgentInformation.values().isEmpty());
+        registerIdleBuildAgent();
 
         request.put("/api/admin/agents/pause-all", null, HttpStatus.NO_CONTENT);
         await().atMost(Duration.ofSeconds(30)).until(() -> {
@@ -780,6 +764,18 @@ class LocalCIResourceIntegrationTest extends AbstractProgrammingIntegrationLocal
             var agents = buildAgentInformation.values();
             printAgentInformation(agents);
             return !agents.isEmpty() && agents.stream().allMatch(agent -> agent.status() == BuildAgentStatus.IDLE);
+        });
+        assertThat(testExecutor.getTaskCount()).as("Pausing and resuming an idle agent must not start a build").isZero();
+    }
+
+    private void registerIdleBuildAgent() {
+        clearJobsAndAgents();
+        sharedQueueProcessingService.resetInitializedState();
+        sharedQueueProcessingService.init();
+        sharedQueueProcessingService.updateBuildAgentInformation();
+        await().atMost(Duration.ofSeconds(10)).pollInterval(Duration.ofMillis(200)).until(() -> {
+            var agent = buildAgentInformation.get(buildAgentShortName);
+            return agent != null && agent.status() == BuildAgentStatus.IDLE;
         });
     }
 

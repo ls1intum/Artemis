@@ -32,6 +32,7 @@
             "athena": "Athena",
             "plantuml": "PlantUML-Diagrammrenderer",
             "apollon": "Apollon Conversion Server",
+            "examPdf": "Klausur-PDF-Renderer",
             "pyris": "Pyris",
             "ssl": "SSL",
             "hermes": "Hermes Push Notifications",

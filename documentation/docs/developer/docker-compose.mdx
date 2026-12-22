@@ -22,7 +22,7 @@ For a different working directory or a run without `dev`, set `JPLAG_ENGINE_PATH
 
    We **DON'T support** the usage of the **Compose standalone** binary (`docker-compose` command) as its installation method [is no longer supported by Docker](https://docs.docker.com/compose/install/).
 
-   Use Docker Compose 2.20.0 or later. The stacks use the [Compose include directive](https://docs.docker.com/reference/compose-file/include/) to share the diagram renderer. See [Deploy the diagram renderer](/admin/production-setup/diagram-renderer).
+   Use Docker Compose 2.20.0 or later. The stacks use the [Compose include directive](https://docs.docker.com/reference/compose-file/include/) to share the diagram renderer and the exam PDF renderer. See [Deploy the diagram renderer](/admin/production-setup/diagram-renderer) and [Exam summary PDF](/developer/exam-summary-pdf).
 
    <Callout variant={CalloutVariant.info}>
        Make sure that Docker Desktop has enough memory (~ 6GB). To adapt it, go to `Settings -> Resources`.

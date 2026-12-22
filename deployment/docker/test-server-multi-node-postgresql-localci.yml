@@ -10,6 +10,7 @@
 
 include:
     - plantuml.yml
+    - exam-pdf.yml
 
 services:
     artemis-app-jplag:
@@ -22,6 +23,7 @@ services:
         extends:
             file: ./test-server-services.yml
             service: artemis-app-localci-core
+        networks: [artemis, documents]
         depends_on: &depends-on-base
             artemis-app-plantuml:
                 condition: service_healthy
@@ -35,6 +37,7 @@ services:
             ARTEMIS_VERSIONCONTROL_SSHPROXYPROTOCOL_TRUSTEDSOURCES: '172.16.0.0/12,10.0.0.0/8,192.168.0.0/16'
             SPRING_DATA_REDIS_CLIENTNAME: artemis-node-1
         env_file:
+            - ./artemis/config/exam-pdf.env
             - ./artemis/config/postgres.env
             - ./artemis/config/test-server-localci.env
             - ${ARTEMIS_ENV_FILE:-./artemis/config/prod-multinode.env}
@@ -56,6 +59,7 @@ services:
             ARTEMIS_VERSIONCONTROL_SSHPROXYPROTOCOL_TRUSTEDSOURCES: '172.16.0.0/12,10.0.0.0/8,192.168.0.0/16'
             SPRING_DATA_REDIS_CLIENTNAME: artemis-node-2
         env_file:
+            - ./artemis/config/exam-pdf.env
             - ./artemis/config/postgres.env
             - ./artemis/config/test-server-localci.env
             - ${ARTEMIS_ENV_FILE:-./artemis/config/prod-multinode.env}

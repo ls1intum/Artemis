@@ -4,7 +4,7 @@ import { PlagiarismCaseReviewComponent } from 'app/plagiarism/shared/review/plag
 import { PlagiarismCase } from 'app/plagiarism/shared/entities/PlagiarismCase';
 import { PlagiarismCasesService } from 'app/plagiarism/shared/services/plagiarism-cases.service';
 import { ActivatedRoute, Params, RouterLink } from '@angular/router';
-import { HttpErrorResponse, HttpResponse } from '@angular/common/http';
+import { HttpErrorResponse } from '@angular/common/http';
 
 import { EMPTY, Subscription, catchError, combineLatest, switchMap } from 'rxjs';
 import { CommunicationService } from 'app/communication/service/communication.service';
@@ -92,8 +92,7 @@ export class PlagiarismCaseStudentDetailViewComponent implements OnInit, OnDestr
                     );
                 }),
             )
-            .subscribe((res: HttpResponse<PlagiarismCase>) => {
-                const plagiarismCase = res.body!;
+            .subscribe((plagiarismCase: PlagiarismCase) => {
                 this.plagiarismCase.set(plagiarismCase);
 
                 const examId = plagiarismCase.exercise?.examId;

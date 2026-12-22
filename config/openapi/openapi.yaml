@@ -199,6 +199,26 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/TutorialGroupConfiguration'}
+  /api/sandbox/programming-exercises/{exerciseId}/configuration/framework-version:
+    put:
+      tags: [sandbox]
+      operationId: updateFrameworkVersion
+      parameters:
+      - name: exerciseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      requestBody:
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/SandboxFrameworkVersion'}
+        required: true
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/SandboxConfiguration'}
   /api/quiz/quiz-exercises/{quizExerciseId}/{action}:
     put:
       tags: [quiz-exercise]
@@ -367,6 +387,148 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/QuizSubmissionBeforeEvaluation'}
+  /api/plagiarism/courses/{courseId}/plagiarism-comparisons/{comparisonId}/status:
+    put:
+      tags: [plagiarism]
+      operationId: updatePlagiarismComparisonStatus
+      parameters:
+      - name: courseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      - name: comparisonId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      requestBody:
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/PlagiarismComparisonStatus'}
+        required: true
+      responses:
+        '200': {description: OK}
+  /api/plagiarism/courses/{courseId}/plagiarism-cases/{plagiarismCaseId}/verdict:
+    put:
+      tags: [plagiarism-case]
+      operationId: savePlagiarismCaseVerdict
+      parameters:
+      - name: courseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      - name: plagiarismCaseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      requestBody:
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/PlagiarismVerdictRequest'}
+        required: true
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PlagiarismCaseVerdictResponse'}
+  /api/metis/exercises/{exerciseId}/questions/{questionId}/text:
+    put:
+      tags: [metis-question-review]
+      operationId: updateQuestionText
+      parameters:
+      - name: exerciseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      - name: questionId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      requestBody:
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/MetisQuestionTextRequest'}
+        required: true
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/MetisQuestion'}
+  /api/metis/exercises/{exerciseId}/group-windows:
+    get:
+      tags: [metis-exercise-config]
+      operationId: getGroupWindows
+      parameters:
+      - name: exerciseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/MetisGroupWindow'}
+    put:
+      tags: [metis-exercise-config]
+      operationId: updateGroupWindows
+      parameters:
+      - name: exerciseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: array
+              items: {$ref: '#/components/schemas/MetisGroupWindow'}
+        required: true
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/MetisGroupWindow'}
+  /api/metis/exercises/{exerciseId}/config:
+    get:
+      tags: [metis-exercise-config]
+      operationId: getConfig
+      parameters:
+      - name: exerciseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/MetisExerciseConfig'}
+    put:
+      tags: [metis-exercise-config]
+      operationId: updateConfig
+      parameters:
+      - name: exerciseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      requestBody:
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/MetisExerciseConfig'}
+        required: true
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/MetisExerciseConfig'}
   /api/lecture/lectures:
     get:
       tags: [lecture]
@@ -1279,6 +1441,71 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/TutorialGroupConfiguration'}
+  /api/sandbox/programming-exercises/{exerciseId}/configuration/resume-processing:
+    post:
+      tags: [sandbox]
+      operationId: resumeProcessing
+      parameters:
+      - name: exerciseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/SandboxConfiguration'}
+  /api/sandbox/programming-exercises/{exerciseId}/configuration/deactivate:
+    post:
+      tags: [sandbox]
+      operationId: deactivate
+      parameters:
+      - name: exerciseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/SandboxConfiguration'}
+  /api/sandbox/programming-exercises/{exerciseId}/configuration/add-missing-test-classes:
+    post:
+      tags: [sandbox]
+      operationId: addMissingTestClasses
+      parameters:
+      - name: exerciseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/SandboxConfiguration'}
+  /api/sandbox/programming-exercises/{exerciseId}/configuration/activate:
+    post:
+      tags: [sandbox]
+      operationId: activate
+      parameters:
+      - name: exerciseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      requestBody:
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/SandboxFrameworkVersion'}
+        required: true
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/SandboxConfiguration'}
   /api/quiz/quiz-exercises/{quizExerciseId}/join:
     post:
       tags: [quiz-exercise-batch]
@@ -1562,6 +1789,114 @@ paths:
         required: true
       responses:
         '200': {description: OK}
+  /api/metis/exercises/{exerciseId}/questions/{questionId}/regenerate:
+    post:
+      tags: [metis-question-review]
+      operationId: regenerateQuestion
+      parameters:
+      - name: exerciseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      - name: questionId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/MetisQuestion'}
+  /api/metis/exercises/{exerciseId}/questions/{questionId}/approve:
+    post:
+      tags: [metis-question-review]
+      operationId: approveQuestion
+      parameters:
+      - name: exerciseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      - name: questionId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      requestBody:
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/MetisQuestionApprovalRequest'}
+        required: true
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/MetisQuestion'}
+  /api/metis/exercises/{exerciseId}/questions/approve-all:
+    post:
+      tags: [metis-question-review]
+      operationId: approveAllQuestions
+      parameters:
+      - name: exerciseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      responses:
+        '200': {description: OK}
+  /api/metis/exercises/{exerciseId}/checks/generate:
+    post:
+      tags: [metis-dashboard]
+      operationId: generateChecks
+      parameters:
+      - name: exerciseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/MetisGenerateResult'}
+  /api/metis/exercises/{exerciseId}/check/start:
+    post:
+      tags: [metis-student-check]
+      operationId: startOwnCheck
+      parameters:
+      - name: exerciseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/MetisStudentCheck'}
+  /api/metis/exercises/{exerciseId}/check/questions/{questionId}/answer:
+    post:
+      tags: [metis-student-check]
+      operationId: submitAnswer
+      parameters:
+      - name: exerciseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      - name: questionId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      requestBody:
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/MetisAnswerRequest'}
+        required: true
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/MetisStudentCheck'}
   /api/lecture/lectures/{lectureId}/lecture-units/{lectureUnitId}/retry-processing:
     post:
       tags: [lecture-unit]
@@ -3021,6 +3356,36 @@ paths:
               schema:
                 type: array
                 items: {$ref: '#/components/schemas/CourseForSearchFilter'}
+  /api/sandbox/programming-exercises/{exerciseId}/framework-versions:
+    get:
+      tags: [sandbox]
+      operationId: getFrameworkVersions
+      parameters:
+      - name: exerciseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/SandboxFrameworkVersions'}
+  /api/sandbox/programming-exercises/{exerciseId}/configuration:
+    get:
+      tags: [sandbox]
+      operationId: getConfiguration
+      parameters:
+      - name: exerciseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/SandboxConfiguration'}
   /api/quiz/quiz-exercises:
     get:
       tags: [quiz-exercise-retrieval]
@@ -3234,6 +3599,326 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/LeaderboardWithCurrentUserEntry'}
+  /api/plagiarism/exercises/{exerciseId}/potential-plagiarism-count:
+    get:
+      tags: [plagiarism]
+      operationId: getNumberOfPotentialPlagiarismCasesForExercise
+      parameters:
+      - name: exerciseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {type: integer, format: int64}
+  /api/plagiarism/courses/{courseId}/plagiarism-comparisons/{comparisonId}/for-split-view:
+    get:
+      tags: [plagiarism]
+      operationId: getPlagiarismComparisonForSplitView
+      parameters:
+      - name: courseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      - name: comparisonId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PlagiarismComparison'}
+  /api/plagiarism/courses/{courseId}/plagiarism-cases:
+    get:
+      tags: [plagiarism-case]
+      operationId: getPlagiarismCasesForExercisesForStudent
+      parameters:
+      - name: courseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      - name: exerciseId
+        in: query
+        required: true
+        schema:
+          type: array
+          items: {type: integer, format: int64}
+          uniqueItems: true
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {$ref: '#/components/schemas/PlagiarismCaseInfo'}
+  /api/plagiarism/courses/{courseId}/plagiarism-cases/{plagiarismCaseId}/for-student:
+    get:
+      tags: [plagiarism-case]
+      operationId: getPlagiarismCaseForStudent
+      parameters:
+      - name: courseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      - name: plagiarismCaseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PlagiarismCaseDetail'}
+  /api/plagiarism/courses/{courseId}/plagiarism-cases/{plagiarismCaseId}/for-instructor:
+    get:
+      tags: [plagiarism-case]
+      operationId: getPlagiarismCaseForInstructor
+      parameters:
+      - name: courseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      - name: plagiarismCaseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PlagiarismCaseDetail'}
+  /api/plagiarism/courses/{courseId}/plagiarism-cases/for-scores:
+    get:
+      tags: [plagiarism-case]
+      operationId: getPlagiarismCasesForCourseScores
+      parameters:
+      - name: courseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/PlagiarismCaseScore'}
+  /api/plagiarism/courses/{courseId}/plagiarism-cases/for-instructor:
+    get:
+      tags: [plagiarism-case]
+      operationId: getPlagiarismCasesForCourseForInstructor
+      parameters:
+      - name: courseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/PlagiarismCaseOverview'}
+  /api/plagiarism/courses/{courseId}/exercises/{exerciseId}/plagiarism-cases-count:
+    get:
+      tags: [plagiarism-case]
+      operationId: getNumberOfPlagiarismCasesForExercise
+      parameters:
+      - name: courseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      - name: exerciseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {type: integer, format: int64}
+  /api/plagiarism/courses/{courseId}/exercises/{exerciseId}/plagiarism-case:
+    get:
+      tags: [plagiarism-case]
+      operationId: getPlagiarismCaseForExerciseForStudent
+      parameters:
+      - name: courseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      - name: exerciseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PlagiarismCaseInfo'}
+  /api/plagiarism/courses/{courseId}/exams/{examId}/plagiarism-cases/for-instructor:
+    get:
+      tags: [plagiarism-case]
+      operationId: getPlagiarismCasesForExamForInstructor
+      parameters:
+      - name: courseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      - name: examId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/PlagiarismCaseOverview'}
+  /api/metis/exercises/{exerciseId}/status:
+    get:
+      tags: [metis-student-check]
+      operationId: getExerciseStatus
+      parameters:
+      - name: exerciseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/MetisExerciseStatus'}
+  /api/metis/exercises/{exerciseId}/review:
+    get:
+      tags: [metis-question-review]
+      operationId: getReviewPage
+      parameters:
+      - name: exerciseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      - name: tutorialGroupTitle
+        in: query
+        required: false
+        schema: {type: string}
+      - name: statuses
+        in: query
+        required: false
+        schema:
+          type: array
+          items: {$ref: '#/components/schemas/MetisCheckStatus'}
+      - name: page
+        in: query
+        required: false
+        schema: {type: integer, format: int32, default: 0, minimum: 0}
+      - name: size
+        in: query
+        required: false
+        schema: {type: integer, format: int32, default: 20, maximum: 100, minimum: 1}
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/MetisReviewPage'}
+  /api/metis/exercises/{exerciseId}/export:
+    get:
+      tags: [metis-dashboard]
+      operationId: exportCsv
+      parameters:
+      - name: exerciseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      responses:
+        '200':
+          description: OK
+          content:
+            text/csv:
+              schema: {type: string, format: binary}
+  /api/metis/exercises/{exerciseId}/dashboard:
+    get:
+      tags: [metis-dashboard]
+      operationId: getDashboard
+      parameters:
+      - name: exerciseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/MetisDashboard'}
+  /api/metis/exercises/{exerciseId}/checks/{checkId}/questions:
+    get:
+      tags: [metis-dashboard]
+      operationId: getQuestions
+      parameters:
+      - name: exerciseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      - name: checkId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/MetisQuestion'}
+  /api/metis/exercises/{exerciseId}/check:
+    get:
+      tags: [metis-student-check]
+      operationId: getOwnCheck
+      parameters:
+      - name: exerciseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/MetisStudentCheck'}
+  /api/metis/courses/{courseId}/tutorial-groups:
+    get:
+      tags: [metis-exercise-config]
+      operationId: getTutorialGroups
+      parameters:
+      - name: courseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/MetisTutorialGroup'}
   /api/lecture/lectures/{lectureId}:
     get:
       tags: [lecture]
@@ -5021,6 +5706,25 @@ paths:
         schema: {type: integer, format: int64}
       responses:
         '200': {description: OK}
+  /api/plagiarism/exercises/{exerciseId}/plagiarism-results/{plagiarismResultId}/plagiarism-comparisons:
+    delete:
+      tags: [plagiarism]
+      operationId: deletePlagiarismComparisons
+      parameters:
+      - name: exerciseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      - name: plagiarismResultId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      - name: deleteAll
+        in: query
+        required: true
+        schema: {type: boolean}
+      responses:
+        '200': {description: OK}
   /api/lecture/lectures/{lectureId}/lecture-units/{lectureUnitId}:
     delete:
       tags: [lecture-unit]
@@ -5108,121 +5812,6 @@ paths:
         schema: {type: string}
       responses:
         '200': {description: OK}
-  /api/sandbox/programming-exercises/{exerciseId}/configuration:
-    get:
-      tags: [sandbox]
-      operationId: getConfiguration
-      parameters:
-      - name: exerciseId
-        in: path
-        required: true
-        schema: {type: integer, format: int64}
-      responses:
-        '200':
-          description: OK
-          content:
-            application/json:
-              schema: {$ref: '#/components/schemas/SandboxConfiguration'}
-  /api/sandbox/programming-exercises/{exerciseId}/framework-versions:
-    get:
-      tags: [sandbox]
-      operationId: getFrameworkVersions
-      parameters:
-      - name: exerciseId
-        in: path
-        required: true
-        schema: {type: integer, format: int64}
-      responses:
-        '200':
-          description: OK
-          content:
-            application/json:
-              schema: {$ref: '#/components/schemas/SandboxFrameworkVersions'}
-  /api/sandbox/programming-exercises/{exerciseId}/configuration/activate:
-    post:
-      tags: [sandbox]
-      operationId: activate
-      parameters:
-      - name: exerciseId
-        in: path
-        required: true
-        schema: {type: integer, format: int64}
-      requestBody:
-        content:
-          application/json:
-            schema: {$ref: '#/components/schemas/SandboxFrameworkVersion'}
-        required: true
-      responses:
-        '200':
-          description: OK
-          content:
-            application/json:
-              schema: {$ref: '#/components/schemas/SandboxConfiguration'}
-  /api/sandbox/programming-exercises/{exerciseId}/configuration/deactivate:
-    post:
-      tags: [sandbox]
-      operationId: deactivate
-      parameters:
-      - name: exerciseId
-        in: path
-        required: true
-        schema: {type: integer, format: int64}
-      responses:
-        '200':
-          description: OK
-          content:
-            application/json:
-              schema: {$ref: '#/components/schemas/SandboxConfiguration'}
-  /api/sandbox/programming-exercises/{exerciseId}/configuration/resume-processing:
-    post:
-      tags: [sandbox]
-      operationId: resumeProcessing
-      parameters:
-      - name: exerciseId
-        in: path
-        required: true
-        schema: {type: integer, format: int64}
-      responses:
-        '200':
-          description: OK
-          content:
-            application/json:
-              schema: {$ref: '#/components/schemas/SandboxConfiguration'}
-  /api/sandbox/programming-exercises/{exerciseId}/configuration/framework-version:
-    put:
-      tags: [sandbox]
-      operationId: updateFrameworkVersion
-      parameters:
-      - name: exerciseId
-        in: path
-        required: true
-        schema: {type: integer, format: int64}
-      requestBody:
-        content:
-          application/json:
-            schema: {$ref: '#/components/schemas/SandboxFrameworkVersion'}
-        required: true
-      responses:
-        '200':
-          description: OK
-          content:
-            application/json:
-              schema: {$ref: '#/components/schemas/SandboxConfiguration'}
-  /api/sandbox/programming-exercises/{exerciseId}/configuration/add-missing-test-classes:
-    post:
-      tags: [sandbox]
-      operationId: addMissingTestClasses
-      parameters:
-      - name: exerciseId
-        in: path
-        required: true
-        schema: {type: integer, format: int64}
-      responses:
-        '200':
-          description: OK
-          content:
-            application/json:
-              schema: {$ref: '#/components/schemas/SandboxConfiguration'}
 components:
   schemas:
     CreateOrUpdateTutorialGroupRequest:
@@ -5307,6 +5896,80 @@ components:
         end: {type: string}
         reason: {type: string}
       required: [end, start]
+    SandboxFrameworkVersion:
+      type: object
+      properties:
+        frameworkVersion: {type: string, minLength: 1}
+      required: [frameworkVersion]
+    CompatibilityVerdict:
+      type: string
+      enum: [COMPATIBLE, INCOMPATIBLE, UNVERIFIED]
+    PolicyFileProblem:
+      type: string
+      enum: [INVALID_PATH, MISSING, TOO_LARGE, UNPARSEABLE, TEST_CLASS_LIST_NOT_FOUND]
+    SandboxAresApiUse:
+      type: object
+      properties:
+        location: {type: string}
+        api: {type: string}
+    SandboxConfiguration:
+      type: object
+      properties:
+        status: {$ref: '#/components/schemas/SandboxStatus'}
+        frameworkVersion: {type: string}
+        disabledTestClasses:
+          type: array
+          items: {type: string}
+        policyFiles:
+          type: array
+          items: {$ref: '#/components/schemas/SandboxPolicyFile'}
+        unsupportedReasons:
+          type: array
+          items: {$ref: '#/components/schemas/SandboxUnsupportedReason'}
+        versionCompatibilities:
+          type: array
+          items: {$ref: '#/components/schemas/SandboxVersionCompatibility'}
+        aresApiUses:
+          type: array
+          items: {$ref: '#/components/schemas/SandboxAresApiUse'}
+        upgradeNotes:
+          type: object
+          additionalProperties:
+            type: array
+            items: {type: string}
+    SandboxPolicyFile:
+      type: object
+      properties:
+        policyPath: {type: string}
+        referencedBy:
+          type: array
+          items: {type: string}
+        problem: {$ref: '#/components/schemas/PolicyFileProblem'}
+        missingTestClasses:
+          type: array
+          items: {type: string}
+    SandboxStatus:
+      type: string
+      enum: [INACTIVE, CONFIGURED, MISCONFIGURED, UNSUPPORTED]
+    SandboxUnsupportedReason:
+      type: object
+      properties:
+        location: {type: string}
+        type: {$ref: '#/components/schemas/UnsupportedReasonType'}
+    SandboxVersionCompatibility:
+      type: object
+      properties:
+        version: {type: string}
+        verdict: {$ref: '#/components/schemas/CompatibilityVerdict'}
+        incompatibilities:
+          type: array
+          items: {type: string}
+    UnsupportedReasonType:
+      type: string
+      enum: [UNEVALUABLE_ARGUMENTS, POLICY_NOT_ON_TOP_LEVEL_TYPE, POLICY_ON_ANNOTATION_TYPE,
+        MULTIPLE_TOP_LEVEL_TYPES, TESTS_IN_NESTED_TYPE, TEST_CLASS_WITHOUT_POLICY,
+        TEST_CLASS_WITHOUT_ARES, ARES_1, NO_ARES_2, NO_ARES_VERSION_PINNED, ARES_VERSION_IN_MAVEN_PROFILE,
+        SOURCE_TOO_LARGE, UNICODE_ESCAPE]
     QuizExerciseDates:
       type: object
       properties:
@@ -6229,6 +6892,95 @@ components:
       properties:
         type: {type: string}
       required: [type]
+    PlagiarismComparisonStatus:
+      type: object
+      properties:
+        status: {$ref: '#/components/schemas/PlagiarismStatus'}
+      required: [status]
+    PlagiarismStatus:
+      type: string
+      enum: [CONFIRMED, DENIED, NONE]
+    PlagiarismVerdict:
+      type: string
+      enum: [PLAGIARISM, POINT_DEDUCTION, WARNING, NO_PLAGIARISM]
+    PlagiarismVerdictRequest:
+      type: object
+      properties:
+        verdict: {$ref: '#/components/schemas/PlagiarismVerdict'}
+        verdictMessage: {type: string, maxLength: 1000, minLength: 0}
+        verdictPointDeduction: {type: integer, format: int32, maximum: 100, minimum: 0}
+      required: [verdict]
+    PlagiarismCaseUser:
+      type: object
+      properties:
+        id: {type: integer, format: int64}
+        login: {type: string}
+        name: {type: string}
+        visibleRegistrationNumber: {type: string}
+      required: [id]
+    PlagiarismCaseVerdictResponse:
+      type: object
+      properties:
+        verdict: {$ref: '#/components/schemas/PlagiarismVerdict'}
+        verdictMessage: {type: string}
+        verdictPointDeduction: {type: integer, format: int32}
+        verdictBy: {$ref: '#/components/schemas/PlagiarismCaseUser'}
+        verdictDate: {type: string, format: date-time}
+      required: [verdict, verdictBy, verdictDate, verdictPointDeduction]
+    MetisQuestionTextRequest:
+      type: object
+      properties:
+        questionText: {type: string, maxLength: 2000, minLength: 1}
+      required: [questionText]
+    MetisQuestion:
+      type: object
+      properties:
+        id: {type: integer, format: int64}
+        checkId: {type: integer, format: int64}
+        questionOrder: {type: integer, format: int32}
+        parentQuestionId: {type: integer, format: int64}
+        focusFilePath: {type: string}
+        focusFileChangedLines: {type: integer, format: int32}
+        questionText: {type: string}
+        timeLimitSeconds: {type: integer, format: int32}
+        regenerationCount: {type: integer, format: int32}
+        approvedAt: {type: string, format: date-time}
+        shownAt: {type: string, format: date-time}
+        answerText: {type: string}
+        answeredAt: {type: string, format: date-time}
+        llmScore: {type: integer, format: int32}
+        llmRationale: {type: string}
+        llmRatedAt: {type: string, format: date-time}
+      required: [checkId, id, questionOrder, questionText, regenerationCount, timeLimitSeconds]
+    MetisGroupWindow:
+      type: object
+      properties:
+        id: {type: integer, format: int64}
+        exerciseId: {type: integer, format: int64}
+        tutorialGroupId: {type: integer, format: int64}
+        windowStart: {type: string, format: date-time}
+        windowEnd: {type: string, format: date-time}
+      required: [tutorialGroupId, windowEnd, windowStart]
+    MetisExerciseConfig:
+      type: object
+      properties:
+        exerciseId: {type: integer, format: int64}
+        enabled: {type: boolean}
+        windowStart: {type: string, format: date-time}
+        windowEnd: {type: string, format: date-time}
+        mainQuestionCount: {type: integer, format: int32, maximum: 5, minimum: 1}
+        maxFollowUpsPerQuestion: {type: integer, format: int32, maximum: 3, minimum: 0}
+        minSecondsPerQuestion: {type: integer, format: int32, maximum: 3600, minimum: 30}
+        maxSecondsPerQuestion: {type: integer, format: int32, maximum: 3600, minimum: 30}
+        answerLength: {type: integer, format: int32, maximum: 5, minimum: 1}
+        complexity: {type: integer, format: int32, maximum: 5, minimum: 1}
+        likertScalePoints: {type: integer, format: int32, maximum: 7, minimum: 5}
+        followUpThreshold: {type: integer, format: int32, maximum: 6, minimum: 1}
+        reviewRequired: {type: boolean}
+        instructorHint: {type: string, maxLength: 2000, minLength: 0}
+      required: [answerLength, complexity, enabled, exerciseId, followUpThreshold,
+        likertScalePoints, mainQuestionCount, maxFollowUpsPerQuestion, maxSecondsPerQuestion,
+        minSecondsPerQuestion, reviewRequired]
     SimpleLectureCourse:
       type: object
       properties:
@@ -7323,6 +8075,44 @@ components:
         isNewSession: {type: boolean}
         id: {type: integer, format: int64}
       required: [quizQuestionWithSolutionDTO]
+    MetisQuestionApprovalRequest:
+      type: object
+      properties:
+        questionText: {type: string, maxLength: 2000, minLength: 1}
+        regenerationCount: {type: integer, format: int32, minimum: 0}
+      required: [questionText, regenerationCount]
+    MetisGenerateResult:
+      type: object
+      properties:
+        createdChecks: {type: integer, format: int32}
+        requeuedChecks: {type: integer, format: int32}
+      required: [createdChecks, requeuedChecks]
+    MetisCheckStatus:
+      type: string
+      enum: [PENDING, GENERATING, IN_REVIEW, READY, IN_PROGRESS, COMPLETED, FAILED,
+        SKIPPED]
+    MetisStudentCheck:
+      type: object
+      properties:
+        status: {$ref: '#/components/schemas/MetisCheckStatus'}
+        windowStart: {type: string, format: date-time}
+        windowEnd: {type: string, format: date-time}
+        newQuestionsUntil: {type: string, format: date-time}
+        tutorialGroupTitle: {type: string}
+        mainQuestionCount: {type: integer, format: int32}
+        likertScalePoints: {type: integer, format: int32}
+        currentQuestion: {$ref: '#/components/schemas/MetisQuestion'}
+        answeredQuestions:
+          type: array
+          items: {$ref: '#/components/schemas/MetisQuestion'}
+        ratingsVisible: {type: boolean}
+        failureReason: {type: string}
+      required: [answeredQuestions, likertScalePoints, mainQuestionCount, ratingsVisible,
+        status]
+    MetisAnswerRequest:
+      type: object
+      properties:
+        answerText: {type: string, maxLength: 20000, minLength: 0}
     LectureUnitCombinedStatus:
       type: object
       properties:
@@ -8327,12 +9117,6 @@ components:
     PlagiarismComparisonSide:
       type: string
       enum: [FIRST, SECOND]
-    PlagiarismStatus:
-      type: string
-      enum: [CONFIRMED, DENIED, NONE]
-    PlagiarismVerdict:
-      type: string
-      enum: [PLAGIARISM, POINT_DEDUCTION, WARNING, NO_PLAGIARISM]
     PrefixConfiguration:
       type: string
       enum: [ALL_PREFIXED_ADDRESSES_ARE_SUBNETS, PREFIXED_ZERO_HOSTS_ARE_SUBNETS,
@@ -8494,6 +9278,15 @@ components:
         title: {type: string}
         active: {type: boolean}
       required: [active, id]
+    SandboxFrameworkVersions:
+      type: object
+      properties:
+        selectableVersions:
+          type: array
+          items: {type: string}
+        templateVersions:
+          type: object
+          additionalProperties: {type: string}
     SortingOrder:
       type: string
       enum: [ASCENDING, DESCENDING]
@@ -8752,6 +9545,225 @@ components:
         currentUserEntry: {$ref: '#/components/schemas/LeaderboardEntry'}
         currentTime: {type: string, format: date-time}
       required: [currentTime, currentUserEntry, leaderboardEntries]
+    PlagiarismComparison:
+      type: object
+      properties:
+        id: {type: integer, format: int64}
+        submissionA: {$ref: '#/components/schemas/PlagiarismSubmission'}
+        submissionB: {$ref: '#/components/schemas/PlagiarismSubmission'}
+        matches:
+          type: array
+          items: {$ref: '#/components/schemas/PlagiarismMatch'}
+          uniqueItems: true
+        similarity: {type: number, format: double}
+        status: {$ref: '#/components/schemas/PlagiarismStatus'}
+      required: [id, similarity]
+    PlagiarismMatch:
+      type: object
+      properties:
+        startA: {type: integer, format: int32}
+        startB: {type: integer, format: int32}
+        length: {type: integer, format: int32}
+      required: [length, startA, startB]
+    PlagiarismSubmission:
+      type: object
+      properties:
+        id: {type: integer, format: int64}
+        submissionId: {type: integer, format: int64}
+        studentLogin: {type: string}
+        elements:
+          type: array
+          items: {$ref: '#/components/schemas/PlagiarismSubmissionElement'}
+        size: {type: integer, format: int32}
+        score: {type: number, format: double}
+      required: [id, size, submissionId]
+    PlagiarismSubmissionElement:
+      type: object
+      properties:
+        id: {type: integer, format: int64}
+        column: {type: integer, format: int32}
+        line: {type: integer, format: int32}
+        file: {type: string}
+        length: {type: integer, format: int32}
+        endLine: {type: integer, format: int32}
+        endColumn: {type: integer, format: int32}
+      required: [column, id, length, line]
+    PlagiarismCaseInfo:
+      type: object
+      properties:
+        id: {type: integer, format: int64}
+        verdict: {$ref: '#/components/schemas/PlagiarismVerdict'}
+        createdByContinuousPlagiarismControl: {type: boolean}
+      required: [createdByContinuousPlagiarismControl, id]
+    PlagiarismCaseDetail:
+      type: object
+      properties:
+        id: {type: integer, format: int64}
+        exercise: {$ref: '#/components/schemas/PlagiarismCaseExercise'}
+        student: {$ref: '#/components/schemas/PlagiarismCaseUser'}
+        post: {$ref: '#/components/schemas/PlagiarismCasePostSummary'}
+        verdict: {$ref: '#/components/schemas/PlagiarismVerdict'}
+        verdictDate: {type: string, format: date-time}
+        verdictBy: {$ref: '#/components/schemas/PlagiarismCaseUser'}
+        plagiarismSubmissionCount: {type: integer, format: int32}
+        createdByContinuousPlagiarismControl: {type: boolean}
+        verdictMessage: {type: string}
+        verdictPointDeduction: {type: integer, format: int32}
+        plagiarismSubmissions:
+          type: array
+          items: {$ref: '#/components/schemas/PlagiarismSubmissionForCase'}
+      required: [createdByContinuousPlagiarismControl, exercise, id, plagiarismSubmissionCount,
+        verdictPointDeduction]
+    PlagiarismCaseExercise:
+      type: object
+      properties:
+        id: {type: integer, format: int64}
+        title: {type: string}
+        shortName: {type: string}
+        type: {$ref: '#/components/schemas/ExerciseType'}
+        dueDate: {type: string, format: date-time}
+        courseId: {type: integer, format: int64}
+        courseTitle: {type: string}
+        examId: {type: integer, format: int64}
+        examTitle: {type: string}
+        continuousPlagiarismControlPlagiarismCaseStudentResponsePeriod: {type: integer,
+          format: int32}
+      required: [id, type]
+    PlagiarismCasePostSummary:
+      type: object
+      properties:
+        id: {type: integer, format: int64}
+        creationDate: {type: string, format: date-time}
+      required: [id]
+    PlagiarismComparisonSummary:
+      type: object
+      properties:
+        id: {type: integer, format: int64}
+        similarity: {type: number, format: double}
+        status: {$ref: '#/components/schemas/PlagiarismStatus'}
+      required: [id, similarity]
+    PlagiarismSubmissionForCase:
+      type: object
+      properties:
+        id: {type: integer, format: int64}
+        submissionId: {type: integer, format: int64}
+        studentLogin: {type: string}
+        size: {type: integer, format: int32}
+        score: {type: number, format: double}
+        plagiarismComparison: {$ref: '#/components/schemas/PlagiarismComparisonSummary'}
+      required: [id, size, submissionId]
+    PlagiarismCaseScore:
+      type: object
+      properties:
+        studentId: {type: integer, format: int64}
+        exerciseId: {type: integer, format: int64}
+        verdict: {$ref: '#/components/schemas/PlagiarismVerdict'}
+        pointDeduction: {type: integer, format: int32}
+      required: [exerciseId, pointDeduction, studentId]
+    PlagiarismCaseOverview:
+      type: object
+      properties:
+        id: {type: integer, format: int64}
+        exercise: {$ref: '#/components/schemas/PlagiarismCaseExercise'}
+        student: {$ref: '#/components/schemas/PlagiarismCaseUser'}
+        post: {$ref: '#/components/schemas/PlagiarismCasePostSummary'}
+        verdict: {$ref: '#/components/schemas/PlagiarismVerdict'}
+        verdictDate: {type: string, format: date-time}
+        verdictBy: {$ref: '#/components/schemas/PlagiarismCaseUser'}
+        plagiarismSubmissionCount: {type: integer, format: int32}
+        createdByContinuousPlagiarismControl: {type: boolean}
+        hasStudentAnswer: {type: boolean}
+      required: [createdByContinuousPlagiarismControl, exercise, hasStudentAnswer,
+        id, plagiarismSubmissionCount]
+    MetisExerciseStatus:
+      type: object
+      properties:
+        enabled: {type: boolean}
+      required: [enabled]
+    MetisCheck:
+      type: object
+      properties:
+        id: {type: integer, format: int64}
+        participationId: {type: integer, format: int64}
+        status: {$ref: '#/components/schemas/MetisCheckStatus'}
+        commitHash: {type: string}
+        llmModel: {type: string}
+        promptVersion: {type: string}
+        failureReason: {type: string}
+        generatedAt: {type: string, format: date-time}
+        startedAt: {type: string, format: date-time}
+        completedAt: {type: string, format: date-time}
+      required: [id, participationId, status]
+    MetisReviewPage:
+      type: object
+      properties:
+        page: {type: integer, format: int32}
+        totalRows: {type: integer, format: int32}
+        statusCounts:
+          type: object
+          additionalProperties: {type: integer, format: int64}
+        tutorialGroupTitles:
+          type: array
+          items: {type: string}
+        rows:
+          type: array
+          items: {$ref: '#/components/schemas/MetisReviewRow'}
+      required: [page, rows, statusCounts, totalRows, tutorialGroupTitles]
+    MetisReviewRow:
+      type: object
+      properties:
+        participationId: {type: integer, format: int64}
+        studentName: {type: string}
+        tutorialGroupTitle: {type: string}
+        check: {$ref: '#/components/schemas/MetisCheck'}
+        questions:
+          type: array
+          items: {$ref: '#/components/schemas/MetisQuestion'}
+      required: [check, participationId, questions, studentName]
+    MetisDashboard:
+      type: object
+      properties:
+        summary: {$ref: '#/components/schemas/MetisDashboardSummary'}
+        rows:
+          type: array
+          items: {$ref: '#/components/schemas/MetisDashboardRow'}
+      required: [rows, summary]
+    MetisDashboardRow:
+      type: object
+      properties:
+        participationId: {type: integer, format: int64}
+        studentName: {type: string}
+        studentLogin: {type: string}
+        tutorialGroupTitle: {type: string}
+        check: {$ref: '#/components/schemas/MetisCheck'}
+        ratings:
+          type: array
+          items: {$ref: '#/components/schemas/MetisRating'}
+        followUps: {type: integer, format: int32}
+      required: [check, followUps, participationId, ratings, studentLogin, studentName]
+    MetisDashboardSummary:
+      type: object
+      properties:
+        participants: {type: integer, format: int32}
+        completed: {type: integer, format: int32}
+        inProgress: {type: integer, format: int32}
+        notStarted: {type: integer, format: int32}
+        skippedOrFailed: {type: integer, format: int32}
+        averageScore: {type: number, format: double}
+        followUps: {type: integer, format: int32}
+        windowEnd: {type: string, format: date-time}
+      required: [completed, followUps, inProgress, notStarted, participants, skippedOrFailed]
+    MetisRating:
+      type: object
+      properties:
+        focusFilePath: {type: string}
+        llmScore: {type: integer, format: int32}
+    MetisTutorialGroup:
+      type: object
+      properties:
+        id: {type: integer, format: int64}
+        title: {type: string}
+      required: [id, title]
     SearchResultPageDTOSimpleLecture:
       type: object
       properties:
@@ -10015,82 +11027,3 @@ components:
       properties:
         deleted: {type: integer, format: int64, description: How many items were deleted}
       required: [deleted]
-    SandboxConfiguration:
-      type: object
-      properties:
-        status:
-          type: string
-          enum: [INACTIVE, CONFIGURED, MISCONFIGURED, UNSUPPORTED]
-        frameworkVersion: {type: string}
-        disabledTestClasses:
-          type: array
-          items: {type: string}
-        policyFiles:
-          type: array
-          items: {$ref: '#/components/schemas/SandboxPolicyFile'}
-        unsupportedReasons:
-          type: array
-          items: {$ref: '#/components/schemas/SandboxUnsupportedReason'}
-        versionCompatibilities:
-          type: array
-          items: {$ref: '#/components/schemas/SandboxVersionCompatibility'}
-        aresApiUses:
-          type: array
-          items: {$ref: '#/components/schemas/SandboxAresApiUse'}
-        upgradeNotes:
-          type: object
-          additionalProperties:
-            type: array
-            items: {type: string}
-    SandboxPolicyFile:
-      type: object
-      properties:
-        policyPath: {type: string}
-        referencedBy:
-          type: array
-          items: {type: string}
-        problem:
-          type: string
-          enum: [INVALID_PATH, MISSING, TOO_LARGE, UNPARSEABLE, TEST_CLASS_LIST_NOT_FOUND]
-        missingTestClasses:
-          type: array
-          items: {type: string}
-    SandboxUnsupportedReason:
-      type: object
-      properties:
-        location: {type: string}
-        type:
-          type: string
-          enum: [UNEVALUABLE_ARGUMENTS, POLICY_NOT_ON_TOP_LEVEL_TYPE, POLICY_ON_ANNOTATION_TYPE,
-            MULTIPLE_TOP_LEVEL_TYPES, TESTS_IN_NESTED_TYPE, TEST_CLASS_WITHOUT_POLICY,
-            TEST_CLASS_WITHOUT_ARES, ARES_1, NO_ARES_2, NO_ARES_VERSION_PINNED, ARES_VERSION_IN_MAVEN_PROFILE, SOURCE_TOO_LARGE,
-            UNICODE_ESCAPE]
-    SandboxVersionCompatibility:
-      type: object
-      properties:
-        version: {type: string}
-        verdict:
-          type: string
-          enum: [COMPATIBLE, INCOMPATIBLE, UNVERIFIED]
-        incompatibilities:
-          type: array
-          items: {type: string}
-    SandboxAresApiUse:
-      type: object
-      properties:
-        location: {type: string}
-        api: {type: string}
-    SandboxFrameworkVersions:
-      type: object
-      properties:
-        selectableVersions:
-          type: array
-          items: {type: string}
-        templateVersions:
-          type: object
-          additionalProperties: {type: string}
-    SandboxFrameworkVersion:
-      type: object
-      properties:
-        frameworkVersion: {type: string, minLength: 1}
-      required: [frameworkVersion]

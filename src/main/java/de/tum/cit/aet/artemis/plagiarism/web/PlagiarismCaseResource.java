@@ -46,7 +46,7 @@ import de.tum.cit.aet.artemis.plagiarism.dto.PlagiarismCaseDetailDTO;
 import de.tum.cit.aet.artemis.plagiarism.dto.PlagiarismCaseInfoDTO;
 import de.tum.cit.aet.artemis.plagiarism.dto.PlagiarismCaseOverviewDTO;
 import de.tum.cit.aet.artemis.plagiarism.dto.PlagiarismCaseVerdictResponseDTO;
-import de.tum.cit.aet.artemis.plagiarism.dto.PlagiarismVerdictDTO;
+import de.tum.cit.aet.artemis.plagiarism.dto.PlagiarismVerdictRequestDTO;
 import de.tum.cit.aet.artemis.plagiarism.repository.PlagiarismCaseRepository;
 import de.tum.cit.aet.artemis.plagiarism.service.PlagiarismCaseService;
 
@@ -183,7 +183,7 @@ public class PlagiarismCaseResource {
     @PutMapping("courses/{courseId}/plagiarism-cases/{plagiarismCaseId}/verdict")
     @EnforceAtLeastInstructorInCourse
     public ResponseEntity<PlagiarismCaseVerdictResponseDTO> savePlagiarismCaseVerdict(@PathVariable long courseId, @PathVariable long plagiarismCaseId,
-            @Valid @RequestBody PlagiarismVerdictDTO plagiarismVerdictDTO) {
+            @Valid @RequestBody PlagiarismVerdictRequestDTO plagiarismVerdictDTO) {
         log.debug("REST request to save plagiarism verdict for plagiarism case with id: {}", plagiarismCaseId);
         validatePlagiarismCaseCourse(plagiarismCaseId, courseId);
         var plagiarismCase = plagiarismCaseService.updatePlagiarismCaseVerdict(plagiarismCaseId, plagiarismVerdictDTO);
@@ -195,7 +195,8 @@ public class PlagiarismCaseResource {
      *
      * @param courseId   the id of the course
      * @param exerciseId the id of the exercise
-     * @return the plagiarism case id for the exercise and student if and only if the comparison was confirmed and the student was notified
+     * @return the ResponseEntity with status 200 (OK) and with body the plagiarism case info for the exercise and student if and only if the comparison was confirmed
+     *         and the student was notified, otherwise status 200 (OK) with an empty body
      */
     @GetMapping("courses/{courseId}/exercises/{exerciseId}/plagiarism-case")
     @EnforceAtLeastStudent
