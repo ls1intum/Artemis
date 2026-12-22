@@ -56,6 +56,8 @@ export class FormFooterComponent {
     isCreation = input<boolean>();
     /** The text of the save button while something new is created. */
     createKey = input('artemisApp.exercise.form.create');
+    /** Whether Enter in a single-line field of the surrounding form saves as well. */
+    readonly submitsWithEnter = input(false);
 
     notificationTextChange = output<string>();
     save = output<void>();

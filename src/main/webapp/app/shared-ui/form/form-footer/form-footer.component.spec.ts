@@ -67,6 +67,16 @@ describe('FormFooterComponent', () => {
         expect(fixture.debugElement.query(By.directive(ExerciseUpdateNotificationComponent))).toBeNull();
     });
 
+    it('saves with Enter only where the form asks for it', async () => {
+        const button = (): HTMLButtonElement => fixture.nativeElement.querySelector('#save-entity');
+        await fixture.whenStable();
+        expect(button().type).toBe('button');
+
+        fixture.componentRef.setInput('submitsWithEnter', true);
+        await fixture.whenStable();
+        expect(button().type).toBe('submit');
+    });
+
     it('update title depending on input signals', () => {
         fixture.componentRef.setInput('isCreation', true);
         fixture.componentRef.setInput('isImport', false);
