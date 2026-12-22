@@ -16,9 +16,12 @@ import { HttpClient } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
 import { Observable } from 'rxjs';
 import { IrisDashboardBreakdownEntry } from '../model/iris-dashboard-breakdown-entry';
+import { IrisDashboardAiSelection } from '../model/iris-dashboard-ai-selection';
+import { IrisDashboardBreakdownDimension } from '../model/iris-dashboard-breakdown-dimension';
 import { IrisDashboardConfig } from '../model/iris-dashboard-config';
 import { IrisDashboardOverview } from '../model/iris-dashboard-overview';
 import { IrisDashboardTimeSeries } from '../model/iris-dashboard-time-series';
+import { IrisDashboardMetric } from '../model/iris-dashboard-metric';
 import { appendQueryParam } from './query-params';
 
 @Injectable({ providedIn: 'root' })
@@ -35,7 +38,7 @@ export class IrisAdminDashboardApi {
      * @param aiSelection
      * @param options the HttpContext and extra headers of this request; a declared header parameter overrides a header of the same name
      */
-    getBreakdown(from: string, to: string, dimension: 'CHAT_MODE' | 'COURSE' | 'MODEL', aiSelection?: 'ALL' | 'CLOUD' | 'LOCAL', options?: import('./request-options').RequestOptions): Observable<Array<IrisDashboardBreakdownEntry>> {
+    getBreakdown(from: string, to: string, dimension: IrisDashboardBreakdownDimension, aiSelection?: IrisDashboardAiSelection, options?: import('./request-options').RequestOptions): Observable<Array<IrisDashboardBreakdownEntry>> {
         const queryParams = new URLSearchParams();
         appendQueryParam(queryParams, 'from', from);
         appendQueryParam(queryParams, 'to', to);
@@ -64,7 +67,7 @@ export class IrisAdminDashboardApi {
      * @param aiSelection
      * @param options the HttpContext and extra headers of this request; a declared header parameter overrides a header of the same name
      */
-    getOverview(from: string, to: string, aiSelection?: 'ALL' | 'CLOUD' | 'LOCAL', options?: import('./request-options').RequestOptions): Observable<IrisDashboardOverview> {
+    getOverview(from: string, to: string, aiSelection?: IrisDashboardAiSelection, options?: import('./request-options').RequestOptions): Observable<IrisDashboardOverview> {
         const queryParams = new URLSearchParams();
         appendQueryParam(queryParams, 'from', from);
         appendQueryParam(queryParams, 'to', to);
@@ -84,7 +87,7 @@ export class IrisAdminDashboardApi {
      * @param aiSelection
      * @param options the HttpContext and extra headers of this request; a declared header parameter overrides a header of the same name
      */
-    getTimeSeries(from: string, to: string, span: string, metric: 'SESSIONS' | 'MESSAGES' | 'NO_RESPONSE_RATE' | 'RESPONSE_TIME' | 'RATINGS' | 'TOKEN_COST' | 'ENGAGEMENT', aiSelection?: 'ALL' | 'CLOUD' | 'LOCAL', options?: import('./request-options').RequestOptions): Observable<IrisDashboardTimeSeries> {
+    getTimeSeries(from: string, to: string, span: string, metric: IrisDashboardMetric, aiSelection?: IrisDashboardAiSelection, options?: import('./request-options').RequestOptions): Observable<IrisDashboardTimeSeries> {
         const queryParams = new URLSearchParams();
         appendQueryParam(queryParams, 'from', from);
         appendQueryParam(queryParams, 'to', to);

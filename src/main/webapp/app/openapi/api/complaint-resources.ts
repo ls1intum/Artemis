@@ -15,6 +15,7 @@
  */
 import { httpResource, HttpResourceRef } from '@angular/common/http';
 import { Signal } from '@angular/core';
+import { ComplaintType } from '../model/complaint-type';
 import { GetComplaintBySubmissionId200Response } from '../model/get-complaint-by-submission-id200response';
 import { Complaint } from '../model/complaint';
 import { appendQueryParam } from './query-params';
@@ -27,7 +28,7 @@ const BASE_PATH = '';
 export interface GetComplaintBySubmissionIdParams {
     submissionId: number;
     exerciseId: number;
-    complaintType: 'COMPLAINT' | 'MORE_FEEDBACK';
+    complaintType: ComplaintType;
     tutorId?: number;
     allComplaintsForTutor?: boolean;
     courseId: number;
@@ -84,7 +85,7 @@ export function getComplaintBySubmissionIdForAssessmentResource(params: Signal<G
  */
 export interface GetComplaintsForTutorByExerciseIdParams {
     exerciseId: number;
-    complaintType: 'COMPLAINT' | 'MORE_FEEDBACK';
+    complaintType: ComplaintType;
     allComplaintsForTutor?: boolean;
     courseId: number;
 }

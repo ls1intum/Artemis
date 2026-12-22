@@ -16,9 +16,12 @@
 import { httpResource, HttpResourceRef } from '@angular/common/http';
 import { Signal } from '@angular/core';
 import { IrisDashboardBreakdownEntry } from '../model/iris-dashboard-breakdown-entry';
+import { IrisDashboardAiSelection } from '../model/iris-dashboard-ai-selection';
+import { IrisDashboardBreakdownDimension } from '../model/iris-dashboard-breakdown-dimension';
 import { IrisDashboardConfig } from '../model/iris-dashboard-config';
 import { IrisDashboardOverview } from '../model/iris-dashboard-overview';
 import { IrisDashboardTimeSeries } from '../model/iris-dashboard-time-series';
+import { IrisDashboardMetric } from '../model/iris-dashboard-metric';
 import { appendQueryParam } from './query-params';
 
 const BASE_PATH = '';
@@ -29,8 +32,8 @@ const BASE_PATH = '';
 export interface GetBreakdownParams {
     from: string;
     to: string;
-    dimension: 'CHAT_MODE' | 'COURSE' | 'MODEL';
-    aiSelection?: 'ALL' | 'CLOUD' | 'LOCAL';
+    dimension: IrisDashboardBreakdownDimension;
+    aiSelection?: IrisDashboardAiSelection;
 }
 
 /**
@@ -69,7 +72,7 @@ export function getConfigResource(): HttpResourceRef<IrisDashboardConfig | undef
 export interface GetOverviewParams {
     from: string;
     to: string;
-    aiSelection?: 'ALL' | 'CLOUD' | 'LOCAL';
+    aiSelection?: IrisDashboardAiSelection;
 }
 
 /**
@@ -97,8 +100,8 @@ export interface GetTimeSeriesParams {
     from: string;
     to: string;
     span: string;
-    metric: 'SESSIONS' | 'MESSAGES' | 'NO_RESPONSE_RATE' | 'RESPONSE_TIME' | 'RATINGS' | 'TOKEN_COST' | 'ENGAGEMENT';
-    aiSelection?: 'ALL' | 'CLOUD' | 'LOCAL';
+    metric: IrisDashboardMetric;
+    aiSelection?: IrisDashboardAiSelection;
 }
 
 /**

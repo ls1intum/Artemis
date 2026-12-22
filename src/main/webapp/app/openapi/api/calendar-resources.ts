@@ -15,6 +15,8 @@
  */
 import { httpResource, HttpResourceRef } from '@angular/common/http';
 import { Signal } from '@angular/core';
+import { Language } from '../model/language';
+import { CalendarSubscriptionFilterOption } from '../model/calendar-subscription-filter-option';
 import { CalendarEvent } from '../model/calendar-event';
 import { appendQueryParam } from './query-params';
 
@@ -25,8 +27,8 @@ const BASE_PATH = '';
  */
 export interface GetCalendarEventSubscriptionFileParams {
     token: string;
-    filterOptions: Array<'LECTURES' | 'TUTORIALS' | 'EXAMS' | 'EXERCISES'>;
-    language: 'ENGLISH' | 'GERMAN';
+    filterOptions: Array<CalendarSubscriptionFilterOption>;
+    language: Language;
 }
 
 /**
@@ -69,7 +71,7 @@ export function getCalendarEventSubscriptionTokenResource(): HttpResourceRef<str
 export interface GetCalendarEventsOverlappingMonthsParams {
     monthKeys: Array<string>;
     timeZone: string;
-    language: 'ENGLISH' | 'GERMAN';
+    language: Language;
 }
 
 /**

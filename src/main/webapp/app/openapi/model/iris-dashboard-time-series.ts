@@ -9,22 +9,9 @@
  */
 
 import type { IrisDashboardTimeSeriesEntry } from './iris-dashboard-time-series-entry';
+import type { IrisDashboardMetric } from './iris-dashboard-metric';
 
 export interface IrisDashboardTimeSeries {
-    metric: IrisDashboardTimeSeriesMetricEnum;
+    metric: IrisDashboardMetric;
     entries: Array<IrisDashboardTimeSeriesEntry>;
 }
-
-export type IrisDashboardTimeSeriesMetricEnum = 'SESSIONS' | 'MESSAGES' | 'NO_RESPONSE_RATE' | 'RESPONSE_TIME' | 'RATINGS' | 'TOKEN_COST' | 'ENGAGEMENT';
-
-export const IrisDashboardTimeSeriesMetricEnum = {
-    Sessions: 'SESSIONS' as const,
-    Messages: 'MESSAGES' as const,
-    NoResponseRate: 'NO_RESPONSE_RATE' as const,
-    ResponseTime: 'RESPONSE_TIME' as const,
-    Ratings: 'RATINGS' as const,
-    TokenCost: 'TOKEN_COST' as const,
-    Engagement: 'ENGAGEMENT' as const,
-} as const;
-
-export const IrisDashboardTimeSeriesMetricEnumValues = ['SESSIONS', 'MESSAGES', 'NO_RESPONSE_RATE', 'RESPONSE_TIME', 'RATINGS', 'TOKEN_COST', 'ENGAGEMENT'] as const;

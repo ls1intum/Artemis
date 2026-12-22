@@ -17,6 +17,7 @@ import { httpResource, HttpResourceRef } from '@angular/common/http';
 import { Signal } from '@angular/core';
 import { IndexOverview } from '../model/index-overview';
 import { IngestionCoverage } from '../model/ingestion-coverage';
+import { IngestionCoverageStatus } from '../model/ingestion-coverage-status';
 import { appendQueryParam } from './query-params';
 
 const BASE_PATH = '';
@@ -65,7 +66,7 @@ export function getLiveCoveragePageResource(params?: Signal<GetLiveCoveragePageP
  * Query parameters for getStoredCoverage
  */
 export interface GetStoredCoverageParams {
-    status?: 'COMPLETE' | 'INCOMPLETE' | 'EMPTY';
+    status?: IngestionCoverageStatus;
     active?: boolean;
     search?: string;
     page?: number;

@@ -7,7 +7,8 @@ import { IrisAdminDashboardApi } from 'app/openapi/api/iris-admin-dashboard-api'
 import { IrisDashboardOverview } from 'app/openapi/model/iris-dashboard-overview';
 import { IrisDashboardConfig } from 'app/openapi/model/iris-dashboard-config';
 import { IrisDashboardBreakdownEntry } from 'app/openapi/model/iris-dashboard-breakdown-entry';
-import { IrisDashboardTimeSeries, IrisDashboardTimeSeriesMetricEnumValues } from 'app/openapi/model/iris-dashboard-time-series';
+import { IrisDashboardTimeSeries } from 'app/openapi/model/iris-dashboard-time-series';
+import { IrisDashboardMetricValues } from 'app/openapi/model/iris-dashboard-metric';
 
 const baseUrl = '/api/iris/admin/dashboard/';
 const from = '2026-10-29T12:34:56.789Z';
@@ -108,7 +109,7 @@ describe('Iris dashboard generated HTTP boundary', () => {
         expect(actual).toEqual(config);
     });
 
-    it.each(IrisDashboardTimeSeriesMetricEnumValues)('generates the unused time-series endpoint for %s without a feature wrapper', (metric) => {
+    it.each(IrisDashboardMetricValues)('generates the unused time-series endpoint for %s without a feature wrapper', (metric) => {
         const series: IrisDashboardTimeSeries = { metric, entries: [{ bucketStart: from, series: { total: 0, other: 1.25 } }] };
         let actual: IrisDashboardTimeSeries | undefined;
         api.getTimeSeries(from, to, 'YEAR', metric, 'CLOUD').subscribe((value) => (actual = value));

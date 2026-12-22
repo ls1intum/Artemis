@@ -17,6 +17,7 @@ import { httpResource, HttpResourceRef } from '@angular/common/http';
 import { Signal } from '@angular/core';
 import { FeedbackAffectedStudent } from '../model/feedback-affected-student';
 import { FeedbackAnalysisResponse } from '../model/feedback-analysis-response';
+import { SortingOrder } from '../model/sorting-order';
 import { Feedback } from '../model/feedback';
 import { ResultWithPointsPerGradingCriterion } from '../model/result-with-points-per-grading-criterion';
 import { ExternalSubmissionCandidate } from '../model/external-submission-candidate';
@@ -88,7 +89,7 @@ export interface GetFeedbackDetailsPagedParams {
     filterErrorCategories?: Array<string>;
     page?: number;
     pageSize?: number;
-    sortingOrder?: 'ASCENDING' | 'DESCENDING';
+    sortingOrder?: SortingOrder;
     sortedColumn?: string;
 }
 

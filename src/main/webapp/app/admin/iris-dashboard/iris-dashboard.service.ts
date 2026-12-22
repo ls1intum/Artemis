@@ -3,7 +3,8 @@ import { Observable } from 'rxjs';
 import { IrisAdminDashboardApi } from 'app/openapi/api/iris-admin-dashboard-api';
 import { IrisDashboardBreakdownEntry } from 'app/openapi/model/iris-dashboard-breakdown-entry';
 import { IrisDashboardOverview } from 'app/openapi/model/iris-dashboard-overview';
-import { IrisDashboardAiSelection, IrisDashboardBreakdownDimension } from './iris-dashboard.model';
+import { IrisDashboardAiSelection } from 'app/openapi/model/iris-dashboard-ai-selection';
+import { IrisDashboardBreakdownDimension } from 'app/openapi/model/iris-dashboard-breakdown-dimension';
 
 /** Dashboard feature facade; generated transport keeps the reads cold and cancellable. */
 @Service()

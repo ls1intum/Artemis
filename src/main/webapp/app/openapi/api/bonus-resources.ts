@@ -15,6 +15,7 @@
  */
 import { httpResource, HttpResourceRef } from '@angular/common/http';
 import { Signal } from '@angular/core';
+import { BonusStrategy } from '../model/bonus-strategy';
 import { BonusExample } from '../model/bonus-example';
 import { BonusResponse } from '../model/bonus-response';
 import { appendQueryParam } from './query-params';
@@ -25,7 +26,7 @@ const BASE_PATH = '';
  * Query parameters for calculateGradeWithBonus
  */
 export interface CalculateGradeWithBonusParams {
-    bonusStrategy: 'GRADES_DISCRETE' | 'GRADES_CONTINUOUS' | 'POINTS';
+    bonusStrategy: BonusStrategy;
     calculationSign: number;
     bonusToPoints: number;
     sourceGradingScaleId: number;

@@ -15,6 +15,7 @@
  */
 import { httpResource, HttpResourceRef } from '@angular/common/http';
 import { Signal } from '@angular/core';
+import { SortingOrder } from '../model/sorting-order';
 import { SearchResultPageDTOGradingScale } from '../model/search-result-page-dto-grading-scale';
 import { GradingScale } from '../model/grading-scale';
 import { appendQueryParam } from './query-params';
@@ -28,7 +29,7 @@ export interface GetAllGradingScalesInInstructorGroupOnPageParams {
     searchTerm: string;
     page?: number;
     pageSize?: number;
-    sortingOrder?: 'ASCENDING' | 'DESCENDING';
+    sortingOrder?: SortingOrder;
 }
 
 /**
