@@ -121,7 +121,10 @@ export class ProgrammingExerciseProblemComponent implements OnInit, OnDestroy {
         // The template of a new exercise arrives after ngOnInit and is written onto the same exercise object.
         effect(() => {
             if (this.problemStatementLoaded()) {
-                this.aiOps.currentProblemStatement.set(untracked(this.programmingExercise)?.problemStatement ?? '');
+                const exercise = untracked(this.programmingExercise);
+                this.aiOps.currentProblemStatement.set(exercise?.problemStatement ?? '');
+                // The language or project type may have changed, and an untouched template must still count as one.
+                untracked(() => this.aiOps.loadTemplate(exercise));
             }
         });
     }
@@ -130,7 +133,6 @@ export class ProgrammingExerciseProblemComponent implements OnInit, OnDestroy {
         const exercise = this.programmingExercise();
         this.activeCompetencyLinks.set([...(exercise?.competencyLinks ?? [])]);
         this.aiOps.currentProblemStatement.set(exercise?.problemStatement ?? '');
-        this.aiOps.loadTemplate(exercise);
     }
 
     ngOnDestroy(): void {

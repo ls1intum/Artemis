@@ -13,10 +13,12 @@ vi.mock('y-monaco', () => ({
 
 import { MockComponent } from 'ng-mocks';
 import { cloneWith } from 'app/foundation/util/deep-clone.util';
+import { setInputs } from 'app/foundation/util/set-inputs.util';
+import { FileService } from 'app/foundation/service/file.service';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
 import { ActivatedRoute, convertToParamMap } from '@angular/router';
-import { of, throwError } from 'rxjs';
+import { Subject, of, throwError } from 'rxjs';
 import { Subscription } from 'rxjs';
 import { TranslateService } from '@ngx-translate/core';
 import { DiffReviewBannerComponent } from 'app/programming/shared/diff-review-banner/diff-review-banner.component';
@@ -144,6 +146,31 @@ describe('ProgrammingExerciseProblemComponent', () => {
         comp.aiOps.isGeneratingOrRefining.set(true);
         fixture.detectChanges();
         expect(banner.actionsDisabled()).toBe(true);
+    });
+
+    it('should compare the problem statement with the template of the selected language', () => {
+        const templates = { [ProgrammingLanguage.JAVA]: new Subject<string>(), [ProgrammingLanguage.PYTHON]: new Subject<string>() };
+        vi.spyOn(TestBed.inject(FileService), 'getTemplateFile').mockImplementation((language) => templates[language as keyof typeof templates]);
+        const exercise = new ProgrammingExercise(undefined, undefined);
+        // The update component writes the language and its template onto the same exercise object.
+        const showTemplate = (language: ProgrammingLanguage, problemStatement: string) => {
+            setInputs(fixture.componentRef, { programmingExercise: exercise, problemStatementLoaded: false });
+            fixture.detectChanges();
+            exercise.programmingLanguage = language;
+            exercise.problemStatement = problemStatement;
+            setInputs(fixture.componentRef, { problemStatementLoaded: true });
+            fixture.detectChanges();
+        };
+
+        showTemplate(ProgrammingLanguage.JAVA, '# Java');
+        showTemplate(ProgrammingLanguage.PYTHON, '# Python');
+        templates[ProgrammingLanguage.PYTHON].next('# Python');
+        // A late response for the previous language must not replace the template.
+        templates[ProgrammingLanguage.JAVA].next('# Java');
+        expect(comp.shouldShowGenerateButton()).toBe(true);
+
+        comp.onInstructionChange('# Edited');
+        expect(comp.shouldShowGenerateButton()).toBe(false);
     });
 
     it('should initialize and store exercise', () => {
