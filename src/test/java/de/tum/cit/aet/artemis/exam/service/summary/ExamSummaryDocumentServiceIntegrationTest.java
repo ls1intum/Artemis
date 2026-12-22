@@ -165,6 +165,8 @@ class ExamSummaryDocumentServiceIntegrationTest extends AbstractSpringIntegratio
         assertThat(document.student().login()).isEqualTo(student.getLogin());
         assertThat(document.student().submitted()).isTrue();
         assertThat(document.exam().title()).isEqualTo(exam.getTitle());
+        assertThat(exam.getCourseName()).as("the exam has no course name of its own").isNull();
+        assertThat(document.exam().courseTitle()).isEqualTo(exam.getCourse().getTitle());
         var result = document.result();
         assertThat(result).isNotNull();
         assertThat(result.maxPoints()).isEqualTo(gradeSummary.maxPoints());

@@ -13,6 +13,7 @@ import java.util.Objects;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
+import org.apache.commons.lang3.StringUtils;
 import org.jspecify.annotations.Nullable;
 import org.springframework.context.annotation.Conditional;
 import org.springframework.context.annotation.Lazy;
@@ -201,7 +202,9 @@ public class ExamSummaryDocumentService {
     }
 
     private static ExamInfoDTO buildExamInfo(Exam exam, Course course) {
-        return new ExamInfoDTO(exam.getId(), course.getId(), exam.getTitle(), exam.getModuleNumber(), exam.getCourseName(), exam.getExaminer(), exam.getExamMode(),
+        // the name of the course on the exam is an optional setting
+        String courseTitle = StringUtils.isBlank(exam.getCourseName()) ? course.getTitle() : exam.getCourseName();
+        return new ExamInfoDTO(exam.getId(), course.getId(), exam.getTitle(), exam.getModuleNumber(), courseTitle, exam.getExaminer(), exam.getExamMode(),
                 toInstant(exam.getStartDate()), toInstant(exam.getEndDate()), exam.getWorkingTime(), exam.getGracePeriod(), toInstant(exam.getExamStudentReviewStart()),
                 toInstant(exam.getExamStudentReviewEnd()));
     }
