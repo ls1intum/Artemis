@@ -33,10 +33,10 @@ On success, `rendererVersion` identifies the RaTeX, font and SVG revisions. Each
 | Unsupported command, invalid input, unresolved glyph or excessive formula | `UNSUPPORTED_COMMAND`, `INVALID_FORMULA`, `MISSING_GLYPH` or `LIMIT` for that ID |
 | Invalid envelope, repeated ID, empty batch or more than 64 inputs | HTTP 400 |
 | Body exceeds 1 MiB | HTTP 413 |
-| Both worker slots occupied or worker failed | HTTP 503 |
+| Queue full, wait exceeded 250 ms or worker failed | HTTP 503 |
 | Two-second worker deadline exceeded | HTTP 504 |
 
-Each batch runs in a child process that is killed on timeout. A source may occupy 8 KiB, an SVG 512 KiB and a response 4 MiB. Keep the service on its private, internal Compose network. Do not log request or response bodies. The image includes the pinned Noto Sans font and KaTeX glyphs. See `notices` for licenses.
+Two batches can run at once. Up to 16 more can wait for a worker for 250 ms. Each batch runs in a child process that is killed on timeout. A source may occupy 8 KiB, an SVG 512 KiB and a response 4 MiB. Keep the service on its private, internal Compose network. Do not log request or response bodies. The image includes the pinned Noto Sans font and KaTeX glyphs. See `notices` for licenses.
 
 ## Compatibility checks
 

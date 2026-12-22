@@ -12,6 +12,9 @@ use std::{collections::HashSet, io, path::PathBuf, process::Stdio, sync::Arc, ti
 use tokio::{io::AsyncWriteExt, process::Command, sync::Semaphore, time::timeout};
 
 const VERSION: &str = "ratex-0.1.16+fonts.1+svg.1";
+const WORKERS: usize = 2;
+const QUEUE_SIZE: usize = 16;
+const MAX_WAIT: Duration = Duration::from_millis(250);
 const MAX_RESPONSE: usize = 4 * 1024 * 1024;
 
 #[derive(Clone, Copy, Deserialize, Serialize)]
@@ -40,6 +43,7 @@ struct Formula {
 struct Server {
     program: PathBuf,
     slots: Arc<Semaphore>,
+    admission: Arc<Semaphore>,
 }
 
 /// Check parsing, layout and embedded glyphs before accepting requests.
@@ -65,7 +69,8 @@ pub fn app(program: PathBuf) -> Router {
         .layer(DefaultBodyLimit::max(1024 * 1024))
         .with_state(Server {
             program,
-            slots: Arc::new(Semaphore::new(2)),
+            slots: Arc::new(Semaphore::new(WORKERS)),
+            admission: Arc::new(Semaphore::new(WORKERS + QUEUE_SIZE)),
         })
 }
 
@@ -87,9 +92,14 @@ async fn render_batch(
     {
         return Err(StatusCode::BAD_REQUEST);
     }
-    let _slot = server
-        .slots
+    // Absorb short bursts without accumulating unbounded requests or starting more CPU jobs.
+    let _admitted = server
+        .admission
         .try_acquire()
+        .map_err(|_| StatusCode::SERVICE_UNAVAILABLE)?;
+    let _slot = timeout(MAX_WAIT, server.slots.acquire())
+        .await
+        .map_err(|_| StatusCode::SERVICE_UNAVAILABLE)?
         .map_err(|_| StatusCode::SERVICE_UNAVAILABLE)?;
     let input = serde_json::to_vec(&batch).map_err(|_| StatusCode::BAD_REQUEST)?;
     let output = timeout(Duration::from_secs(2), async {

@@ -237,7 +237,7 @@ artemis:
 - `html-enabled` enables server-rendered statements for web previews, exercise views and existing HTML clients. The effective mode is `SERVER_SVG`. If a batch fails, affected formulas show their source and the response carries `Cache-Control: no-store`.
 - `live-exams-enabled` also allows the web client to request rendered statements during exam conduction. Enable this only after checking offline reloads, publication boundaries and peak demand on a test server. Keep the setting stable during an exam.
 
-Check `GET /health` inside the private network for the renderer version. Each instance allows two concurrent batches. Monitor HTTP 503 and 504 responses, the public statement endpoint's 30 requests per minute per user, and PDF export errors. Avoid logging formula bodies. To roll back, turn off live exams after active sessions finish, then disable HTML or PDF math independently. Stop all version 3 writers before reverting the PDF service. No stored Markdown or archive needs conversion.
+Check `GET /health` inside the private network for the renderer version. Each instance processes two batches concurrently and queues up to 16 more for at most 250 ms. Monitor HTTP 503 and 504 responses, the public statement endpoint's 30 requests per minute per user, and PDF export errors. Avoid logging formula bodies. To roll back, turn off live exams after active sessions finish, then disable HTML or PDF math independently. Stop all version 3 writers before reverting the PDF service. No stored Markdown or archive needs conversion.
 
 ### Exam PDF Renderer
 

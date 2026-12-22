@@ -81,3 +81,36 @@ async fn equation_numbers_are_separated_from_the_expression() {
     let items = &response["items"];
     assert!(items[0]["widthEm"].as_f64().unwrap() > items[1]["widthEm"].as_f64().unwrap() + 1.0);
 }
+
+#[cfg(unix)]
+#[tokio::test]
+async fn busy_workers_reject_extra_batches_and_time_out() {
+    let service = app(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/stalled-worker.sh").into());
+    let submit = || {
+        service.clone().oneshot(
+            Request::post("/v1/render")
+                .header("Content-Type", "application/json")
+                .body(Body::from(
+                    r#"{"theme":"light","items":[{"id":0,"source":"x","display":false}]}"#,
+                ))
+                .unwrap(),
+        )
+    };
+    // Poll in order so the first two requests own the slots as the third arrives.
+    let queued = async {
+        let start = std::time::Instant::now();
+        let response = submit().await;
+        assert!(start.elapsed() >= std::time::Duration::from_millis(250));
+        response
+    };
+    let (a, b, busy) = tokio::join!(biased; submit(), submit(), queued);
+    assert_eq!(busy.unwrap().status(), StatusCode::SERVICE_UNAVAILABLE);
+    for expired in [a, b] {
+        assert_eq!(expired.unwrap().status(), StatusCode::GATEWAY_TIMEOUT);
+    }
+    let health = service
+        .oneshot(Request::get("/health").body(Body::empty()).unwrap())
+        .await
+        .unwrap();
+    assert_eq!(health.status(), StatusCode::OK);
+}
