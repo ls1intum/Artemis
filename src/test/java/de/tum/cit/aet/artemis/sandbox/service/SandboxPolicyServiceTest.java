@@ -1678,6 +1678,49 @@ class SandboxPolicyServiceTest {
     }
 
     @Test
+    void aRetryDoesNotTrustACommitThatAssignsTheTestCasesOfARequestedClassOneByOne() throws Exception {
+        SandboxPoliciesDTO loaded = policyService.getPolicies(exercise());
+        SandboxPolicyChangeDTO change = change(loaded, edited(withFiles(loadedPolicy(loaded), List.of(LOGS)), BOTH_CLASSES));
+        doThrow(new VersionControlException("Build trigger failed")).when(localVCPushProcessingService).processNewPushWithoutVersion(anyString(), any(), any());
+        assertThatExceptionOfType(InternalServerErrorAlertException.class).isThrownBy(() -> policyService.save(exercise(), change, user));
+        String trailer;
+        try (var repository = new FileRepositoryBuilder().setGitDir(testsRemote.toFile()).setBare().build(); RevWalk revWalk = new RevWalk(repository)) {
+            trailer = revWalk.parseCommit(repository.resolve("refs/heads/main")).getFullMessage().lines().filter(line -> line.startsWith("Sandbox-Policy-Change: ")).findFirst()
+                    .orElseThrow();
+        }
+        // A later commit with the copied trailer assigns every test case, but not the class, so a test case added to it would use the strict default policy.
+        pushToTests(Map.of(SORTING_TEST_PATH, SORTING_TEST.replace("@de.tum.cit.ase.ares.api.Policy(value = \"SecurityPolicy.yaml\")", "@de.tum.cit.ase.ares.api.Policy")
+                .replace("    @Test\n", "    @de.tum.cit.ase.ares.api.Policy(value = \"SecurityPolicy.yaml\")\n    @Test\n")), "Assign the test cases\n\n" + trailer + "\n");
+        String later = pushedHead();
+        doNothing().when(localVCPushProcessingService).processNewPushWithoutVersion(anyString(), any(), any());
+
+        assertThatExceptionOfType(ConflictException.class).isThrownBy(() -> policyService.save(exercise(), change, user))
+                .satisfies(exception -> assertThat(exception.getErrorKey()).isEqualTo("sandboxPolicyChanged"));
+        assertThat(pushedHead()).isEqualTo(later);
+    }
+
+    @Test
+    void aRetryDoesNotTrustACommitThatAssignsTheClassOfTestCasesRequestedOneByOne() throws Exception {
+        SandboxPoliciesDTO loaded = policyService.getPolicies(exercise());
+        SandboxPolicyChangeDTO change = change(loaded, edited(withFiles(loadedPolicy(loaded), List.of(LOGS)), List.of("de.example.SortingTest#testBubbleSort", "de.example.SortingTest#testMergeSort", "de.example.StressTest")));
+        doThrow(new VersionControlException("Build trigger failed")).when(localVCPushProcessingService).processNewPushWithoutVersion(anyString(), any(), any());
+        assertThatExceptionOfType(InternalServerErrorAlertException.class).isThrownBy(() -> policyService.save(exercise(), change, user));
+        String trailer;
+        try (var repository = new FileRepositoryBuilder().setGitDir(testsRemote.toFile()).setBare().build(); RevWalk revWalk = new RevWalk(repository)) {
+            trailer = revWalk.parseCommit(repository.resolve("refs/heads/main")).getFullMessage().lines().filter(line -> line.startsWith("Sandbox-Policy-Change: ")).findFirst()
+                    .orElseThrow();
+        }
+        // A later commit with the copied trailer assigns the class, so a test case added to it would use the policy instead of the strict default one.
+        pushToTests(Map.of(SORTING_TEST_PATH, SORTING_TEST), "Assign the class\n\n" + trailer + "\n");
+        String later = pushedHead();
+        doNothing().when(localVCPushProcessingService).processNewPushWithoutVersion(anyString(), any(), any());
+
+        assertThatExceptionOfType(ConflictException.class).isThrownBy(() -> policyService.save(exercise(), change, user))
+                .satisfies(exception -> assertThat(exception.getErrorKey()).isEqualTo("sandboxPolicyChanged"));
+        assertThat(pushedHead()).isEqualTo(later);
+    }
+
+    @Test
     void aRetryConflictsIfALaterCommitRevertedTheChange() throws Exception {
         SandboxPoliciesDTO loaded = policyService.getPolicies(exercise());
         SandboxPolicyChangeDTO change = change(loaded, edited(withFiles(loadedPolicy(loaded), List.of(LOGS)), BOTH_CLASSES));
