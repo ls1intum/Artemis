@@ -61,7 +61,7 @@ The generated client files are stored in the `src/main/webapp/app/openapi` direc
 ### Which Schemas Are Part of the Specification
 
 Only DTOs and the enums they use are part of the specification. A DTO is listed under its name without the `DTO` suffix: `TutorialGroupSummaryDTO` becomes `TutorialGroupSummary`. A generic type that has the name of its type arguments appended, such as `SearchTermPageableSearchDTO<String>`, is called `SearchTermPageableSearchDTOString` and keeps that name.
-An enum that a DTO or a parameter uses is part of the specification under its own name, so the generated client has one type per enum.
+An enum that a DTO or a parameter uses is part of the specification under its own name, so the generated client has one type per enum. `pruneOpenApiSpec` removes the enums that nothing in the specification uses.
 `OpenApiSchemaReferences` decides this in one place and updates every `$ref` of the document accordingly, in request bodies, responses, parameters, headers and schema properties.
 
 Two enums with the same simple name, such as a nested `Type` in two DTOs, would share one schema. The generation fails on them, and the server log names both. Give one of them its own name with `@Schema(name = "...")` on the enum.
