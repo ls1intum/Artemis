@@ -12,6 +12,7 @@ import org.springframework.web.client.RestClient;
 
 import de.tum.cit.aet.artemis.core.service.FileService;
 import de.tum.cit.aet.artemis.core.util.JsonObjectMapper;
+import de.tum.cit.aet.artemis.exercise.domain.MathMode;
 import de.tum.cit.aet.artemis.programming.service.PlantUmlService;
 
 /** Opt-in test against the local, pinned container. Exercises the actual Spring serialization and SVG validation. */
@@ -48,7 +49,7 @@ class MathRendererContractTest {
                 Return the result as `[5, 11]`.
                 """;
         for (boolean dark : new boolean[] { false, true }) {
-            var result = service.render(statement, null, null, Locale.ENGLISH, dark, false, true, false, null);
+            var result = service.render(statement, null, null, Locale.ENGLISH, dark, false, true, false, MathMode.SERVER_SVG);
             assertThat(result.mathDiagnostics()).isEmpty();
             assertThat(result.html()).contains("artemis-task", "<code>[5, 11]</code>").doesNotContain("katex", "<script");
             assertThat(org.jsoup.Jsoup.parse(result.html()).select(".artemis-math img")).hasSize(6);

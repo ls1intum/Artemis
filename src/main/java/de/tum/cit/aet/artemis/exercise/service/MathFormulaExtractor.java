@@ -130,7 +130,7 @@ public final class MathFormulaExtractor {
             int closing = line.indexOf("$$", open == start ? 2 : 0);
             if (open >= 0 && closing >= 0) {
                 if (closing + 2 == line.length()) {
-                    String latex = markdown.substring(open + 2, end - 2).trim();
+                    String latex = markdown.substring(open + 2, end - 2).strip();
                     if (!latex.isEmpty()) {
                         result.append(markdown, copied, open).append(PLACEHOLDER_PREFIX).append(formulas.size()).append(PLACEHOLDER_SUFFIX);
                         formulas.add(new Formula(latex, true));

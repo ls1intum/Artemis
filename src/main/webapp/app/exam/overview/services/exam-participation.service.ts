@@ -1,4 +1,3 @@
-import { ProblemStatementRenderService } from 'app/exercise/services/problem-statement-render.service';
 import { HttpClient, HttpContext, HttpErrorResponse, HttpResponse } from '@angular/common/http';
 import { TranslateService } from '@ngx-translate/core';
 import { Service, inject, signal } from '@angular/core';
@@ -32,7 +31,6 @@ export type ButtonTooltipType = 'submitted' | 'submittedSubmissionLimitReached' 
 
 @Service()
 export class ExamParticipationService {
-    private readonly statements = inject(ProblemStatementRenderService);
     private httpClient = inject(HttpClient);
     private localStorageService = inject(LocalStorageService);
     private sessionStorageService = inject(SessionStorageService);
@@ -131,7 +129,6 @@ export class ExamParticipationService {
             // During the conduction, blocking the student on a failed request would be worse than letting them work on
             // the copy cached on this device, which is a faithful snapshot of the exam they were handed.
             catchError(() => of(this.getStudentExamFromLocalStorage(courseId, examId))),
-            tap((exam) => this.prepareStatements(exam)),
         );
     }
 
@@ -142,14 +139,7 @@ export class ExamParticipationService {
      * @param examId the id of the exam
      */
     public loadStudentExamWithExercisesForConductionFromLocalStorage(courseId: number, examId: number): Observable<StudentExam | undefined> {
-        return of(this.getStudentExamFromLocalStorage(courseId, examId)).pipe(tap((exam) => this.prepareStatements(exam)));
-    }
-
-    private prepareStatements(exam?: StudentExam) {
-        // This opportunistic work must never block start or offline recovery.
-        if (exam) {
-            this.statements.openExam(exam);
-        }
+        return of(this.getStudentExamFromLocalStorage(courseId, examId));
     }
 
     /**
@@ -321,7 +311,6 @@ export class ExamParticipationService {
         const submitStudentExamDTO = toSubmitStudentExamDTO(studentExam);
 
         return this.httpClient.post<void>(url, submitStudentExamDTO).pipe(
-            tap(() => this.statements.closeExam()),
             catchError((error: HttpErrorResponse) => {
                 if (error.status === 403 && error.headers.get('x-null-error') === 'error.submissionNotInTime') {
                     return throwError(() => new Error('artemisApp.studentExam.submissionNotInTime'));

@@ -9,20 +9,13 @@ import { HeaderExercisePageWithDetailsComponent } from '../exercise-headers/with
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
 import { ModelingEditorComponent } from '../../modeling/shared/modeling-editor/modeling-editor.component';
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
-import { ProblemStatementDirective } from 'app/exercise/shared/problem-statement.directive';
+import { MarkdownDirective } from 'app/foundation/directives/markdown.directive';
 
 @Component({
     selector: 'jhi-example-solution',
     host: { '[attr.aria-busy]': '!exercise() || (!!exampleSolutionInfo()?.exampleSolutionUML && !!exampleSolutionInfo()?.modelingExercise && !exampleDiagram())' },
     templateUrl: './example-solution.component.html',
-    imports: [
-        ExerciseStatementStylesDirective,
-        HeaderExercisePageWithDetailsComponent,
-        TranslateDirective,
-        ModelingEditorComponent,
-        ArtemisTranslatePipe,
-        ProblemStatementDirective,
-    ],
+    imports: [ExerciseStatementStylesDirective, HeaderExercisePageWithDetailsComponent, TranslateDirective, ModelingEditorComponent, ArtemisTranslatePipe, MarkdownDirective],
 })
 export class ExampleSolutionComponent implements OnInit {
     private exerciseService = inject(ExerciseService);

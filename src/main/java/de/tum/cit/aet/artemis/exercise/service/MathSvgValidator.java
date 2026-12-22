@@ -20,7 +20,7 @@ final class MathSvgValidator {
 
     private static final Pattern NUMBER = Pattern.compile("-?\\d{1,6}(?:\\.\\d{1,12})?");
 
-    private static final Pattern COLOR = Pattern.compile("none|rgba\\(\\d{1,3},\\d{1,3},\\d{1,3},[01](?:\\.\\d{1,8})?\\)");
+    private static final Pattern COLOR = Pattern.compile("none|rgba\\(\\d{1,3},\\d{1,3},\\d{1,3},(?:0(?:\\.\\d{1,12})?|1(?:\\.0{1,12})?)\\)");
 
     private MathSvgValidator() {
     }

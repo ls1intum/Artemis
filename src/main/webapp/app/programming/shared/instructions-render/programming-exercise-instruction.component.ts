@@ -1,10 +1,8 @@
-import { ProblemStatementRenderService } from 'app/exercise/services/problem-statement-render.service';
 import {
     ApplicationRef,
     ChangeDetectionStrategy,
     Component,
     ComponentRef,
-    ElementRef,
     EnvironmentInjector,
     OnDestroy,
     OnInit,
@@ -25,7 +23,7 @@ import { ThemeService } from 'app/core/theme/shared/theme.service';
 import { ProgrammingExerciseGradingService } from 'app/programming/manage/services/programming-exercise-grading.service';
 import { ExerciseStatementStylesDirective } from 'app/foundation/directives/exercise-statement-styles.directive';
 import type { MarkdownItPlugin } from 'app/foundation/util/markdown-it.types';
-import { catchError, debounceTime, filter, map, mergeMap, switchMap, takeUntil, tap } from 'rxjs/operators';
+import { catchError, debounceTime, filter, map, mergeMap, switchMap, tap } from 'rxjs/operators';
 import { Observable, Subject, Subscription, merge, of } from 'rxjs';
 import { ParticipationWebsocketService } from 'app/course/shared/services/participation-websocket.service';
 import { ProgrammingExerciseTaskExtensionWrapper, taskRegex } from './extensions/programming-exercise-task.extension';
@@ -64,8 +62,6 @@ import { setInputs } from 'app/foundation/util/set-inputs.util';
 export class ProgrammingExerciseInstructionComponent implements OnInit, OnDestroy {
     private static nextInstanceId = 0;
 
-    private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
-    private readonly statementRenderer = inject(ProblemStatementRenderService);
     private viewContainerRef = inject(ViewContainerRef);
     private resultApi = inject(ResultApi);
     private participationWebsocketService = inject(ParticipationWebsocketService);
@@ -97,10 +93,6 @@ export class ProgrammingExerciseInstructionComponent implements OnInit, OnDestro
     faFileAlt = faFileAlt;
 
     private problemStatement: string | undefined;
-    readonly liveExam = input(false);
-    private readonly resultReset = new Subject<void>();
-    private renderRevision = 0;
-    private statementSubscription?: Subscription;
     private participationSubscription?: Subscription;
     private testCasesSubscription?: Subscription;
 
@@ -177,21 +169,7 @@ export class ProgrammingExerciseInstructionComponent implements OnInit, OnDestro
             const generateHtmlEventsChanged = generateHtmlEvents !== this.lastSeenGenerateHtmlEvents;
             this.lastSeenParticipation = participation;
             this.lastSeenGenerateHtmlEvents = generateHtmlEvents;
-            untracked(() => {
-                if (participationChanged) {
-                    this.resultReset.next();
-                    this.statementSubscription?.unsubscribe();
-                    this.renderRevision++;
-                    this.latestResult = undefined;
-                    this.tasks.set([]);
-                    this.renderedMarkdown.set(undefined);
-                    this.destroyTaskComponents();
-                    this.isLoading.set(false);
-                    this.lastSeenProblemStatement = undefined;
-                    this.lastRenderedProblemStatement = undefined;
-                }
-                this.processInputChanges({ participationChanged, generateHtmlEventsChanged });
-            });
+            this.processInputChanges({ participationChanged, generateHtmlEventsChanged });
         });
     }
 
@@ -256,25 +234,18 @@ export class ProgrammingExerciseInstructionComponent implements OnInit, OnDestro
                 switchMap((participationHasChanged: boolean) => {
                     const currentExercise = this.exercise();
                     if (!this.isLoading() && currentExercise && this.participation() && (this.isInitial || participationHasChanged)) {
-                        const showIssued = this.liveExam() && this.statementRenderer.enabled(true);
-                        this.isLoading.set(!showIssued);
-                        if (showIssued) {
-                            this.updateMarkdown(true);
-                        }
+                        this.isLoading.set(true);
                         return of(currentExercise.problemStatement).pipe(
                             tap((problemStatement) => {
                                 this.problemStatement = problemStatement?.trim() || undefined;
                                 this.lastSeenProblemStatement = currentExercise.problemStatement;
                             }),
                             switchMap(() => this.loadInitialResult()),
-                            takeUntil(this.resultReset),
                             tap((latestResult) => {
                                 this.latestResult = latestResult;
                             }),
                             tap(() => {
-                                if (!showIssued || this.latestResult !== undefined || currentExercise.problemStatement?.trim() !== this.lastRenderedProblemStatement) {
-                                    this.updateMarkdown();
-                                }
+                                this.updateMarkdown();
                                 this.isInitial = false;
                                 this.isLoading.set(false);
                             }),
@@ -329,8 +300,6 @@ export class ProgrammingExerciseInstructionComponent implements OnInit, OnDestro
             .subscribeForLatestResultOfParticipation(this.participation()!.id!, this.personalParticipation(), this.exercise())
             .pipe(filter((result) => !!result))
             .subscribe((result: Result) => {
-                this.resultReset.next();
-                this.isLoading.set(false);
                 this.latestResult = result;
                 this.programmingExercisePlantUmlWrapper.setLatestResult(this.latestResult);
                 // Invalidate the render cache since the result changed (test status colors need updating)
@@ -455,9 +424,8 @@ export class ProgrammingExerciseInstructionComponent implements OnInit, OnDestro
         );
     }
 
+    /** @deprecated Client-side statement rendering remains for compatibility. Use the server statement API for new readers. */
     private renderMarkdown(): void {
-        this.renderRevision++;
-        this.statementSubscription?.unsubscribe();
         // Highlight differences between previous and current markdown
         const examExerciseUpdateHighlighterComponent = this.examExerciseUpdateHighlighterComponent();
         if (
@@ -476,25 +444,12 @@ export class ProgrammingExerciseInstructionComponent implements OnInit, OnDestro
             this.scheduleContentInjection(true);
         } else if (this.exercise()?.problemStatement?.trim()) {
             this.injectableContentForMarkdownCallbacks = [];
-            const source = this.exercise()!.problemStatement!;
-            const render = this.statementRenderer.enabled(this.liveExam())
-                ? this.statementRenderer.render(source, this.latestResult, this.liveExam() ? this.exercise()?.id : undefined)
-                : of(undefined);
-            // Stay readable while an online device waits for a slow or unreachable server. Never expose raw markup to innerHTML.
-            const issued = document.createElement('pre');
-            issued.textContent = source;
-            this.renderedMarkdown.set(issued.outerHTML);
-            this.tasks.set([]);
-            this.statementSubscription = render.subscribe((html) => {
-                if (this.exercise()?.problemStatement !== source) {
-                    return;
-                }
-                const markdownWithoutTasks = html === undefined ? this.prepareTasks(htmlForMarkdown(source, this.markdownExtensions ?? [])) : this.prepareServerTasks(html);
-                const markdownWithTableStyles = this.addStylesForTables(markdownWithoutTasks);
-                // Both paths use DOMPurify. The task anchors are constructed with DOM methods from numeric IDs.
-                this.renderedMarkdown.set(this.sanitizer.bypassSecurityTrustHtml(markdownWithTableStyles ?? markdownWithoutTasks)); // NOSONAR // nosemgrep
-                this.scheduleContentInjection(false);
-            });
+            const renderedProblemStatement = htmlForMarkdown(this.exercise()!.problemStatement, this.markdownExtensions ?? []);
+            const markdownWithoutTasks = this.prepareTasks(renderedProblemStatement);
+            const markdownWithTableStyles = this.addStylesForTables(markdownWithoutTasks);
+            // Reviewed false positive (Sonar S6268): htmlForMarkdown sanitizes the rendered HTML with DOMPurify, the later steps only add classes and task markers.
+            this.renderedMarkdown.set(this.sanitizer.bypassSecurityTrustHtml(markdownWithTableStyles ?? markdownWithoutTasks)); // NOSONAR // nosemgrep
+            this.scheduleContentInjection(false);
         } else {
             // Clear the rendered markdown when problem statement is empty or whitespace-only
             this.renderedMarkdown.set(undefined);
@@ -511,12 +466,8 @@ export class ProgrammingExerciseInstructionComponent implements OnInit, OnDestro
      * @param onlyLastCallback If true, only invokes the last callback (for diff mode where only current UML matters)
      */
     private scheduleContentInjection(onlyLastCallback: boolean): void {
-        const revision = this.renderRevision;
         afterNextRender(
             () => {
-                if (revision !== this.renderRevision) {
-                    return;
-                }
                 if (onlyLastCallback) {
                     const lastCallback = this.injectableContentForMarkdownCallbacks[this.injectableContentForMarkdownCallbacks.length - 1];
                     if (lastCallback) {
@@ -554,29 +505,6 @@ export class ProgrammingExerciseInstructionComponent implements OnInit, OnDestro
         }
     }
 
-    /** Replace task status spans with the same Angular controls used for local rendering and the step wizard. */
-    private prepareServerTasks(html: string): string {
-        const doc = new DOMParser().parseFromString(html, 'text/html');
-        const tasks: TaskArray = [];
-        for (const marker of doc.querySelectorAll<HTMLElement>('.artemis-task[data-task-name][data-test-ids]')) {
-            const id = tasks.length;
-            const taskName = marker.dataset.taskName ?? '';
-            const testIds = marker.dataset.testRefs
-                ? this.programmingExerciseInstructionService.convertTestListToIds(marker.dataset.testRefs, this.testCases)
-                : (marker.dataset.testIds ?? '')
-                      .split(',')
-                      .filter((value) => /^\d+$/.test(value))
-                      .map(Number);
-            tasks.push({ id, taskName, testIds, completeString: marker.outerHTML });
-            const anchor = doc.createElement('span');
-            anchor.className = `pe-${this.exercise()?.id}-task-${id} flex`;
-            anchor.textContent = '\u200b';
-            marker.replaceWith(anchor);
-        }
-        this.tasks.set(tasks);
-        return doc.body.innerHTML;
-    }
-
     prepareTasks(problemStatementHtml: string) {
         const tasks = Array.from(problemStatementHtml.matchAll(taskRegex));
         if (!tasks) {
@@ -611,7 +539,7 @@ export class ProgrammingExerciseInstructionComponent implements OnInit, OnDestro
 
     private injectTasksIntoDocument = () => {
         this.tasks().forEach(({ id, taskName, testIds }) => {
-            const taskHtmlContainers = this.host.nativeElement.getElementsByClassName(`pe-${this.exercise()?.id}-task-${id}`);
+            const taskHtmlContainers = document.getElementsByClassName(`pe-${this.exercise()?.id}-task-${id}`);
 
             for (let i = 0; i < taskHtmlContainers.length; i++) {
                 const taskHtmlContainer = taskHtmlContainers[i];
@@ -645,9 +573,6 @@ export class ProgrammingExerciseInstructionComponent implements OnInit, OnDestro
     // Effects and problemStatementUpdateSubject clean themselves up via DestroyRef / takeUntilDestroyed;
     // only manual rxjs subscriptions are unsubscribed below.
     ngOnDestroy() {
-        this.renderRevision++;
-        this.resultReset.next();
-        this.statementSubscription?.unsubscribe();
         // Destroy dynamically created task components
         this.destroyTaskComponents();
         if (this.participationSubscription) {

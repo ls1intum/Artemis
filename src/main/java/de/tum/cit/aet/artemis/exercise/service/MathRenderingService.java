@@ -98,7 +98,13 @@ public class MathRenderingService {
         long start = System.nanoTime();
         // Reserve the connection and read timeouts (3.5 s) before starting another batch.
         int offset = 0;
-        while (offset < inputs.size() && System.nanoTime() - start < Duration.ofMillis(1500).toNanos()) {
+        while (offset < inputs.size()) {
+            if (System.nanoTime() - start >= Duration.ofMillis(1500).toNanos()) {
+                for (Input item : inputs.subList(offset, inputs.size())) {
+                    unique.put(new Formula(item.source(), item.display()), Outcome.failed("LIMIT"));
+                }
+                break;
+            }
             int end = offset;
             int requestBytes = 128;
             while (end < inputs.size() && end - offset < 64) {

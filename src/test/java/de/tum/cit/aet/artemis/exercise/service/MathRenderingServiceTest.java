@@ -34,6 +34,13 @@ class MathRenderingServiceTest {
     }
 
     @Test
+    void acceptsFullPrecisionAlphaButRejectsOpacityAboveOne() {
+        String svg = "<svg xmlns='http://www.w3.org/2000/svg'><path fill='rgba(0,0,0,0.003921569)' d='M1 0L2 3'/></svg>";
+        assertThat(MathSvgValidator.valid(svg)).isTrue();
+        assertThat(MathSvgValidator.valid(svg.replace("0.003921569", "1.01"))).isFalse();
+    }
+
+    @Test
     void render_deduplicatesAndRestoresOriginalOrder() {
         server.expect(requestTo("http://math:8080/v1/render")).andExpect(content().json("""
                 {"theme":"dark","items":[{"id":0,"source":"x","display":false},{"id":1,"source":"x","display":true}]}

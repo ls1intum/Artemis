@@ -37,9 +37,23 @@ Artemis prints the summary of a student exam on the server. It collects the cont
 
 The [math renderer](/admin/extensions-setup#math-renderer) supplies path-only SVG and sizes in em. `MathRenderingService` checks identifiers, dimensions and SVG structure. The version 3 PDF request holds one drawing per key in `images` and one set of metrics in `math`. Typst gives the image the formula source as alternative text. It centers display equations and adjusts inline baselines. Version 2 remains the format for disabled installations and documents without formulas.
 
-`ProblemStatementRenderingService` uses the same adapter for `POST /api/exercise/problem-statement/render`. Omit `mathMode` for the installation default or request `LEGACY` or `SERVER_SVG`. Inspect the returned `mathMode` before applying any client typesetter. In server mode the images are self-contained even when `inlineImages` is false. Use `includeJs: false` to omit task interaction scripts as well. Each `mathDiagnostics` entry identifies a zero-based occurrence and error code. The rendered span carries a localized explanation.
+## Problem statement API
 
-The web client sanitizes just the statement fragment. It replaces task markers with Angular controls. For live exams, copies without feedback are kept separately in session storage and matched by account, exam, participation, exercise, exact request and theme. Copies are limited to one million characters in total. A missing copy or a request beyond the API limits leaves the issued Markdown available to the existing client renderer. Rendering never changes the submission DTO.
+`ProblemStatementRenderingService` also uses the math renderer for HTML. All three entry points below return the effective `mathMode`, HTML, a content hash and a renderer version. Inspect `mathMode` before applying a client typesetter. In `SERVER_SVG` mode the math images are self-contained even when `inlineImages` is false. Each `mathDiagnostics` entry identifies a zero-based occurrence and error code. The rendered span carries a localized explanation.
+
+| Request under `/api/exercise` | Use |
+| --- | --- |
+| `GET /exercises/{exerciseId}/problem-statement` | Read a saved course statement. Optional query parameters are `participationId`, `darkMode`, `locale` and `includeCss`. The response is script-free and carries `Cache-Control: no-store`. |
+| `POST /exercises/{exerciseId}/problem-statement/preview` | Tutors and instructors can preview unsaved Markdown. The server resolves active test names in tasks and PlantUML the same way it does when saving. It leaves code examples untouched. |
+| `POST /problem-statement/render` | Render Markdown with optional test outcomes. This endpoint remains stateless. |
+
+GET requests opt into SVG math when enabled. Both POST endpoints take the existing rendering request. Explicitly request `mathMode: "SERVER_SVG"` for server math and `includeJs: false` to omit task interaction scripts. Omitting `mathMode` keeps legacy behavior even on an enabled installation.
+
+The GET endpoint checks release and course access. It only uses the latest visible result of an authorized participation in that exercise. Its response excludes feedback messages and grades. With no participation, the statement is neutral. The endpoint refuses exam exercises. Only the exam delivery path may issue an exam statement.
+
+The default Java Plain Gradle template has seven tasks and ten color references in one diagram. Resolving their 13 distinct tests takes no per-test HTTP calls. On a diagram cache miss the core sends one request to `POST /render/svg`. The per-node cache is keyed by resolved source and theme. The template has no formulas, so it makes no math request. For statements with formulas the core calls `POST /v1/render` in batches of up to 64 distinct formulas. Both renderers return to the core independently. For a PDF, the core passes the validated images to the PDF service in the document request.
+
+The web application's local problem statement renderer is deprecated. It remains active while clients migrate independently.
 
 ## Run the renderer locally
 

@@ -101,8 +101,6 @@ export const MODULE_FEATURE_ATHENA = 'athena';
 export const MODULE_FEATURE_APOLLON = 'apollon';
 
 export const MODULE_FEATURE_EXAM_PDF = 'examPdf';
-export const MODULE_FEATURE_SERVER_STATEMENTS = 'serverProblemStatements';
-export const MODULE_FEATURE_SERVER_EXAM_STATEMENTS = 'serverExamStatements';
 
 export const MODULE_FEATURE_LDAP = 'ldap';
 
@@ -138,8 +136,6 @@ export type ModuleFeature =
     | typeof MODULE_FEATURE_ATHENA
     | typeof MODULE_FEATURE_APOLLON
     | typeof MODULE_FEATURE_EXAM_PDF
-    | typeof MODULE_FEATURE_SERVER_STATEMENTS
-    | typeof MODULE_FEATURE_SERVER_EXAM_STATEMENTS
     | typeof MODULE_FEATURE_LDAP
     | typeof MODULE_FEATURE_SAML2
     | typeof MODULE_FEATURE_THEIA

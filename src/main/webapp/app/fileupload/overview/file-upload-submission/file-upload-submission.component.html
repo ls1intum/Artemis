@@ -100,11 +100,7 @@
         <span id="problem-statement" right-header jhiTranslate="artemisApp.exercise.problemStatement"></span>
         <p right-body class="mb-4 markdown-preview">
             @if (fileUploadExercise()?.problemStatement; as problemStatement) {
-                <span
-                    jhiExerciseStatement
-                    [liveExamId]="fileUploadExercise()?.exerciseGroup && !displayedInExamSummary() ? fileUploadExercise()?.id : undefined"
-                    [jhiProblemStatement]="problemStatement"
-                ></span>
+                <span jhiExerciseStatement [jhiMarkdown]="problemStatement"></span>
             }
         </p>
         <!--endregion-->

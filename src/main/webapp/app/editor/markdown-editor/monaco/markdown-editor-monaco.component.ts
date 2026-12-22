@@ -49,9 +49,7 @@ import { CdkDrag, CdkDragMove, Point } from '@angular/cdk/drag-drop';
 import { TextEditorDomainAction } from 'app/editor/monaco-editor/model/actions/text-editor-domain-action.model';
 import { TextEditorDomainActionWithOptions } from 'app/editor/monaco-editor/model/actions/text-editor-domain-action-with-options.model';
 import { MonacoEditorOptionPreset } from 'app/editor/monaco-editor/model/monaco-editor-option-preset.model';
-import { Subscription, of, switchMap, timer } from 'rxjs';
-import { ProblemStatementRenderService } from 'app/exercise/services/problem-statement-render.service';
-import { DomSanitizer, SafeHtml } from '@angular/platform-browser';
+import { SafeHtml } from '@angular/platform-browser';
 import { ActivatedRouteSnapshot, Router } from '@angular/router';
 import { ArtemisMarkdownService } from 'app/foundation/service/markdown.service';
 import { parseMarkdownForDomainActions } from 'app/editor/markdown-editor/monaco/markdown-editor-parsing.helper';
@@ -140,8 +138,6 @@ const TAB_VISUAL_ID = 'editor_visual';
     ],
 })
 export class MarkdownEditorMonacoComponent implements AfterContentInit, AfterViewInit, OnDestroy {
-    private readonly statementRenderer = inject(ProblemStatementRenderService);
-    private readonly statementSanitizer = inject(DomSanitizer);
     private readonly alertService = inject(AlertService);
     private readonly translateService = inject(TranslateService);
     private readonly fileUploaderService = inject(FileUploaderService);
@@ -281,7 +277,6 @@ export class MarkdownEditorMonacoComponent implements AfterContentInit, AfterVie
     /** Emits when user selects lines in the editor (includes selectedText, position, and column info for inline refinement) */
     readonly onSelectionChange = output<EditorSelectionWithPosition | undefined>();
 
-    private previewSubscription?: Subscription;
     readonly defaultPreviewHtml = signal<SafeHtml | undefined>(undefined);
     /** The id of the currently active tab. */
     readonly activeTab = signal<string>(TAB_EDIT_ID);
@@ -639,7 +634,6 @@ export class MarkdownEditorMonacoComponent implements AfterContentInit, AfterVie
     };
 
     ngOnDestroy(): void {
-        this.previewSubscription?.unsubscribe();
         this.resizeObserver?.disconnect();
         this.selectionChangeDisposable?.dispose();
         this.scrollChangeDisposable?.dispose();
@@ -844,17 +838,9 @@ export class MarkdownEditorMonacoComponent implements AfterContentInit, AfterVie
 
     parseMarkdown(domainActionsToCheck: TextEditorDomainAction[] = this.domainActions()): void {
         const markdown = this.currentMarkdown();
-        this.previewSubscription?.unsubscribe();
         if (this.showDefaultPreview()) {
-            const render =
-                this.exerciseStatementPreview() && markdown && this.statementRenderer.enabled()
-                    ? timer(600).pipe(switchMap(() => this.statementRenderer.render(markdown)))
-                    : of(undefined);
-            this.previewSubscription = render.subscribe((html) => {
-                // The statement service has extracted and sanitized the body with DOMPurify.
-                this.defaultPreviewHtml.set(html === undefined ? this.artemisMarkdown.safeHtmlForMarkdown(markdown) : this.statementSanitizer.bypassSecurityTrustHtml(html)); // NOSONAR // nosemgrep
-                this.onDefaultPreviewHtmlChanged.emit(this.defaultPreviewHtml());
-            });
+            this.defaultPreviewHtml.set(this.artemisMarkdown.safeHtmlForMarkdown(markdown));
+            this.onDefaultPreviewHtmlChanged.emit(this.defaultPreviewHtml());
         }
         if (domainActionsToCheck.length && markdown) {
             this.textWithDomainActionsFound.emit(parseMarkdownForDomainActions(markdown, domainActionsToCheck));

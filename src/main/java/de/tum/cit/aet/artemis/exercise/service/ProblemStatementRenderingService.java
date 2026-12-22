@@ -19,6 +19,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
+import java.util.function.UnaryOperator;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
@@ -174,13 +175,19 @@ public class ProblemStatementRenderingService {
      * @param darkMode      if {@code true}, PlantUML renders in dark theme and the container carries a dark marker class
      * @param includeJs     if {@code true}, the interactive feedback modal JS is included
      * @param includeCss    if {@code true}, embedded CSS and KaTeX CSS are included
-     * @param requestedMode explicit legacy requests retain the KaTeX placeholders
+     * @param requestedMode only an explicit server request opts into SVGs
      * @param inlineImages  if {@code true}, images are embedded as Base64 data URIs; otherwise they stay as absolute URLs
      * @return the rendered problem statement DTO
      */
     public RenderedProblemStatementDTO render(String markdown, @Nullable Map<Long, TestFeedbackInputDTO> testResults, @Nullable ResultSummaryInputDTO resultSummary, Locale locale,
             boolean darkMode, boolean includeJs, boolean includeCss, boolean inlineImages, @Nullable MathMode requestedMode) {
-        boolean serverMath = serverMathEnabled && requestedMode != MathMode.LEGACY;
+        return render(markdown, testResults, resultSummary, locale, darkMode, includeJs, includeCss, inlineImages, requestedMode, UnaryOperator.identity());
+    }
+
+    /** Apply an authorized draft's reference resolver only to Markdown outside code spans and fenced blocks. */
+    public RenderedProblemStatementDTO render(String markdown, @Nullable Map<Long, TestFeedbackInputDTO> testResults, @Nullable ResultSummaryInputDTO resultSummary, Locale locale,
+            boolean darkMode, boolean includeJs, boolean includeCss, boolean inlineImages, @Nullable MathMode requestedMode, UnaryOperator<String> resolveReferences) {
+        boolean serverMath = serverMathEnabled && requestedMode == MathMode.SERVER_SVG;
         MathMode mode = serverMath ? MathMode.SERVER_SVG : MathMode.LEGACY;
         String version = serverMath ? "2.0.0+" + MathRenderingService.VERSION : RENDERER_VERSION;
         var diagnostics = new ArrayList<MathDiagnosticDTO>();
@@ -192,6 +199,8 @@ public class ProblemStatementRenderingService {
         // 1. Mask code blocks so downstream passes skip over them.
         List<String> codeBlocks = new ArrayList<>();
         String processed = MarkdownCodeMask.mask(markdown, codeBlocks, index -> CODE_BLOCK_PLACEHOLDER_PREFIX + index + CODE_BLOCK_PLACEHOLDER_SUFFIX);
+
+        processed = resolveReferences.apply(processed);
 
         // 2. Extract PlantUML diagrams. The sanitized SVG is held out and re-injected after CommonMark.
         List<String> inlineSvgs = new ArrayList<>();
@@ -211,11 +220,11 @@ public class ProblemStatementRenderingService {
 
         // 6. Restore masked content.
         processed = restoreCodeBlocks(processed, codeBlocks);
+        mathFormulas.replaceAll(formula -> new MathFormulaExtractor.Formula(restoreCodeBlocks(formula.latex(), codeBlocks), formula.displayMode()));
         // A nonce prevents authored spans (including ones encoded as HTML entities) from requesting trusted images.
         String marker = "<span data-formula=\"" + UUID.randomUUID() + "-";
         String suffix = "\"></span>";
         if (serverMath) {
-            mathFormulas.replaceAll(formula -> new MathFormulaExtractor.Formula(restoreCodeBlocks(formula.latex(), codeBlocks), formula.displayMode()));
             processed = IndexedPlaceholders.replaceAll(processed, MathFormulaExtractor.PLACEHOLDER_PREFIX, MathFormulaExtractor.PLACEHOLDER_SUFFIX, mathFormulas.size(),
                     index -> marker + index + suffix);
         }

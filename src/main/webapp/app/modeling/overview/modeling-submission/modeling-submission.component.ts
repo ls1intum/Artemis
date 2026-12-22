@@ -44,7 +44,7 @@ import { EditorViewingPurpose, ExerciseSubmission } from 'app/exercise/shared/ex
 import { ModelingAssessmentPanelDirective } from 'app/modeling/manage/assess/modeling-assessment-panel.directive';
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
-import { ProblemStatementDirective } from 'app/exercise/shared/problem-statement.directive';
+import { MarkdownDirective } from 'app/foundation/directives/markdown.directive';
 import { ResizeableContainerComponent } from 'app/shared-ui/resizeable-container/resizeable-container.component';
 import { AlertService } from 'app/foundation/service/alert.service';
 import { LocaleConversionService } from 'app/foundation/service/locale-conversion.service';
@@ -76,7 +76,7 @@ const FEEDBACK_PREVIEW_HIGHLIGHT = 'var(--apollon-interactive-selection)';
         TranslateDirective,
         RatingComponent,
         ComplaintsStudentViewComponent,
-        ProblemStatementDirective,
+        MarkdownDirective,
         ArtemisTranslatePipe,
         ModelingAssessmentPanelDirective,
         NgTemplateOutlet,
