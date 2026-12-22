@@ -95,9 +95,7 @@ jhi-modeling-assessment {
     overflow: hidden;
 }
 
-/* The diagram above and the general feedback panel below share the layout's height; a splitter divides them. With a panel under
-   it the diagram may shrink below its usual minimum, so the split can hand the panel its share. Stacked on a narrow screen, the
-   diagram has no share to fill and keeps its minimum, or it would be as high as its content: nothing. */
+/* Let a splitter resize the canvas. In a stacked layout the canvas needs its own minimum height. */
 .modeling-submission-split {
     flex: 1 1 auto;
     min-height: 0;
@@ -161,17 +159,10 @@ jhi-modeling-assessment {
     list-style: none;
 }
 
-/* Wraps a <jhi-unified-feedback> card, which supplies its own border/background/radius —
-   this stays a plain interactive shell (click/hover/keyboard/selected affordances only) so
-   referenced feedback doesn't end up double-boxed. */
 .feedback-row {
     display: block;
     border-radius: var(--apollon-radius-md, 6px);
     transition: box-shadow 120ms ease;
-
-    /* The card's own margin-bottom (spacing meant for a plain vertical stack) would otherwise sit
-     inside this flex item's box, pushing the box-shadow ring below past the card's visible edge.
-     .feedback-list's own `gap` already spaces rows, so drop the card's redundant margin here. */
 }
 
 .feedback-row ::ng-deep .unified-feedback {
@@ -182,15 +173,12 @@ jhi-modeling-assessment {
     cursor: pointer;
 }
 
-.feedback-row[role='button']:hover {
-    box-shadow: 0 0 0 2px var(--apollon-interactive-selection, var(--warning));
-}
-
 .feedback-row:focus-visible {
     outline: 2px solid var(--apollon-primary);
     outline-offset: 2px;
 }
 
+.feedback-row[role='button']:hover,
 .feedback-row--selected {
     box-shadow: 0 0 0 2px var(--apollon-interactive-selection, var(--warning));
 }

@@ -63,25 +63,25 @@ export function getModelEdges(model: UMLModel | ApollonModelData | undefined): A
     return Array.isArray(collection) ? collection : Object.values(collection);
 }
 
-function getNestedNodeElements(model: UMLModel | ApollonModelData | undefined): Array<{ id: string; [key: string]: unknown }> {
-    return getModelNodes(model).flatMap((node) => {
-        const data = node.data as Record<string, unknown> | undefined;
-        const nestedCollections = [data?.attributes, data?.methods, data?.actionRows];
-
-        return nestedCollections.flatMap((collection) => {
-            if (!Array.isArray(collection)) {
-                return [];
-            }
-
-            return collection.filter(
-                (item): item is { id: string; [key: string]: unknown } => !!item && typeof item === 'object' && typeof (item as { id?: unknown }).id === 'string',
-            );
-        });
+function getNodeMembers(node: { [key: string]: unknown }): Array<{ id: string; [key: string]: unknown }> {
+    const data = node.data as Record<string, unknown> | undefined;
+    return [data?.attributes, data?.methods, data?.actionRows].flatMap((collection) => {
+        if (!Array.isArray(collection)) {
+            return [];
+        }
+        return collection.filter((item): item is { id: string; [key: string]: unknown } => !!item && typeof item === 'object' && typeof (item as { id?: unknown }).id === 'string');
     });
 }
 
+/** Keep each class together with its members in diagram order, followed by relationships. */
+export function getModelElementDisplayOrder(model: UMLModel | ApollonModelData | undefined): string[] {
+    const ids = getModelNodes(model).flatMap((node) => [node.id, ...getNodeMembers(node).map((member) => member.id)]);
+    return ids.concat(getModelEdges(model).map((edge) => edge.id));
+}
+
 export function countModelElements(model: UMLModel | ApollonModelData | undefined): number {
-    return getModelNodes(model).length + getNestedNodeElements(model).length + getModelEdges(model).length;
+    const nodes = getModelNodes(model);
+    return nodes.length + nodes.flatMap(getNodeMembers).length + getModelEdges(model).length;
 }
 
 export function isModelEmpty(model: UMLModel | ApollonModelData | undefined): boolean {
@@ -94,15 +94,17 @@ export function getModelElementType(model: UMLModel | ApollonModelData | undefin
         return undefined;
     }
 
-    const candidates = [...getModelNodes(model), ...getModelEdges(model), ...getNestedNodeElements(model)];
+    const nodes = getModelNodes(model);
+    const candidates = [...nodes, ...getModelEdges(model), ...nodes.flatMap(getNodeMembers)];
     const match = candidates.find((element) => element.id === elementId);
     const type = match?.type;
     return typeof type === 'string' ? type : undefined;
 }
 
 export function getModelElementIds(model: UMLModel | ApollonModelData | undefined): Set<string> {
-    const nodeIds = getModelNodes(model).map((node) => node.id);
-    const nestedNodeElementIds = getNestedNodeElements(model).map((element) => element.id);
+    const nodes = getModelNodes(model);
+    const nodeIds = nodes.map((node) => node.id);
+    const nestedNodeElementIds = nodes.flatMap(getNodeMembers).map((element) => element.id);
     const edgeIds = getModelEdges(model).map((edge) => edge.id);
     return new Set([...nodeIds, ...nestedNodeElementIds, ...edgeIds]);
 }
@@ -150,31 +152,4 @@ export function hasModelElements(model: UMLModel | ApollonModelData | undefined)
 
 export function hasQuizRelevantElements(model: UMLModel | ApollonModelData | undefined): boolean {
     return getQuizRelevantElementIds(model).length > 0;
-}
-
-/**
- * The diagram's own display order: each node followed by its attributes then its methods (both in the
- * order Apollon stores them, i.e. the order they appear in the class box), before moving to the next
- * node; edges/relationships come last. Used to lay out per-element feedback the same way the diagram
- * itself groups a class's members, instead of the arbitrary order feedback was saved in.
- */
-export function getModelElementDisplayOrder(model: UMLModel | ApollonModelData | undefined): string[] {
-    if (!model) {
-        return [];
-    }
-
-    const orderedIds: string[] = [];
-    for (const node of getModelNodes(model)) {
-        orderedIds.push(node.id);
-        const data = node.data as Record<string, unknown> | undefined;
-        const members = [data?.attributes, data?.methods, data?.actionRows].flatMap((collection) =>
-            Array.isArray(collection)
-                ? collection.filter((item): item is { id: string } => !!item && typeof item === 'object' && typeof (item as { id?: unknown }).id === 'string')
-                : [],
-        );
-        orderedIds.push(...members.map((member) => member.id));
-    }
-    orderedIds.push(...getModelEdges(model).map((edge) => edge.id));
-
-    return orderedIds;
 }

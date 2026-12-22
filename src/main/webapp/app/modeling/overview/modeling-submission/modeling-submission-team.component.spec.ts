@@ -537,8 +537,9 @@ describe('ModelingSubmissionComponent', () => {
             } as Feedback,
         ];
 
-        const unreferencedFeedback = comp.unreferencedFeedback;
-        const referencedFeedback = comp.referencedFeedback;
+        comp['prepareAssessmentData']();
+        const unreferencedFeedback = comp.unreferencedFeedback();
+        const referencedFeedback = comp.referencedFeedback();
 
         expect(unreferencedFeedback).toBeDefined();
         expect(unreferencedFeedback).toHaveLength(1);

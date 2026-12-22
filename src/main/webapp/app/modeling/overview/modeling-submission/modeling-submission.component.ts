@@ -4,11 +4,10 @@ import { ActivatedRoute } from '@angular/router';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
 import { faListAlt } from '@fortawesome/free-regular-svg-icons/faListAlt';
 import { faDownLeftAndUpRightToCenter } from '@fortawesome/free-solid-svg-icons/faDownLeftAndUpRightToCenter';
-import { faExclamationTriangle } from '@fortawesome/free-solid-svg-icons/faExclamationTriangle';
 import { faUpRightAndDownLeftFromCenter } from '@fortawesome/free-solid-svg-icons/faUpRightAndDownLeftFromCenter';
 import { TranslateService } from '@ngx-translate/core';
 import { captureException } from 'app/core/error-reporting/capture-exception';
-import { type CollaborationUser, DEFAULT_LABELS, collabColorFromName } from '@tumaet/apollon';
+import { type CollaborationUser, collabColorFromName } from '@tumaet/apollon';
 import { UMLDiagramType, UMLModel, importDiagram } from '@tumaet/apollon/model';
 import { AssessmentType } from 'app/assessment/shared/entities/assessment-type.model';
 import { Feedback, buildFeedbackTextForReview, checkSubsequentFeedbackInAssessment } from 'app/assessment/shared/entities/feedback.model';
@@ -30,7 +29,7 @@ import { ModelingSubmissionService } from 'app/modeling/overview/modeling-submis
 import { ModelingExercise } from 'app/modeling/shared/entities/modeling-exercise.model';
 import { ModelingSubmission } from 'app/modeling/shared/entities/modeling-submission.model';
 import { ModelingEditorComponent } from 'app/modeling/shared/modeling-editor/modeling-editor.component';
-import { createApollonLabels } from 'app/modeling/shared/modeling-editor/apollon-labels';
+import { getApollonNodeTypeLabel } from 'app/modeling/shared/modeling-editor/apollon-labels';
 import { ExerciseStatementStylesDirective } from 'app/foundation/directives/exercise-statement-styles.directive';
 import { AUTOSAVE_CHECK_INTERVAL, AUTOSAVE_EXERCISE_INTERVAL, AUTOSAVE_TEAM_EXERCISE_INTERVAL } from 'app/foundation/constants/exercise-exam-constants';
 import { ComponentCanDeactivate } from 'app/foundation/guard/can-deactivate.model';
@@ -100,25 +99,12 @@ export class ModelingSubmissionComponent implements OnInit, OnDestroy, Component
     protected readonly faExitFullscreen = faDownLeftAndUpRightToCenter;
 
     protected feedbackElementName(feedback: Feedback): string | undefined {
-        const assessment = this.assessmentFor(feedback);
-        return assessment?.name ? assessment.name.replace('::', ' › ') : undefined;
-    }
-
-    // Reuses Apollon's own (translated) type-label wording (e.g. "attribute" -> "Attribute") so the type shown
-    // here next to a feedback item reads the same as the type shown in Apollon's own feedback popup.
-    protected feedbackElementType(feedback: Feedback): string | undefined {
-        const assessment = this.assessmentFor(feedback);
-        if (!assessment?.type) {
+        const assessment = feedback.referenceId ? this.assessmentsNames()[feedback.referenceId] : undefined;
+        if (!assessment?.name) {
             return undefined;
         }
-        const nodeTypeLabel = createApollonLabels(this.translateService).nodeTypeLabel ?? DEFAULT_LABELS.nodeTypeLabel;
-        return nodeTypeLabel(assessment.type);
-    }
-
-    private assessmentFor(feedback: Feedback) {
-        const names = this.assessmentsNames();
-        const referenceId = feedback.referenceId;
-        return names && referenceId ? names[referenceId] : undefined;
+        const name = assessment.name.replace('::', ' › ');
+        return assessment.type ? `${getApollonNodeTypeLabel(this.translateService, assessment.type)} ${name}` : name;
     }
 
     viewingPurpose = input<EditorViewingPurpose>('owner');
@@ -163,7 +149,6 @@ export class ModelingSubmissionComponent implements OnInit, OnDestroy, Component
     /** {@link assessmentResult} once its feedback has loaded, and until then, or if that fails, the result it belongs to. */
     readonly displayedResult = computed(() => this.assessmentResult() ?? this.result());
     readonly assessmentsNames = signal<AssessmentNamesForModelId>({});
-    totalScore = 0;
 
     readonly umlModel = signal<UMLModel>(undefined!);
     readonly hasElements = signal(false);
@@ -188,7 +173,6 @@ export class ModelingSubmissionComponent implements OnInit, OnDestroy, Component
     protected submissionPatchObservable = new Subject<SubmissionPatch>();
 
     farListAlt = faListAlt;
-    faExclamationTriangle = faExclamationTriangle;
 
     readonly isFeedbackView = signal(false);
 
@@ -196,13 +180,8 @@ export class ModelingSubmissionComponent implements OnInit, OnDestroy, Component
         return !!this.assessmentResult()?.feedbacks?.length || !!this.result();
     }
 
-    /**
-     * Whether the general feedback sits in the panel under the diagram, as in the code editor. An exam summary is one long page
-     * that a fixed panel would cut, so it keeps the feedback in the side panel.
-     */
-    get showsGeneralFeedbackPanel(): boolean {
-        return !this.isExamSummary() && !!this.unreferencedFeedback?.length;
-    }
+    /** Exam summaries keep all feedback beside the diagram in the scrolling page. */
+    readonly showsGeneralFeedbackPanel = computed(() => !this.isExamSummary() && !!this.unreferencedFeedback()?.length);
 
     toggleGeneralFeedback(): void {
         this.generalFeedbackExpanded.update((expanded) => !expanded);
@@ -210,7 +189,7 @@ export class ModelingSubmissionComponent implements OnInit, OnDestroy, Component
 
     /** Whether the side panel next to the diagram has anything to show: general feedback alone has its own panel below it, but the rating of AI feedback stays here. */
     protected sidePanelHasContent(): boolean {
-        return this.hasAssessmentToShow() && (!this.showsGeneralFeedbackPanel || !!this.referencedFeedback?.length || this.isAutomaticResult);
+        return this.hasAssessmentToShow() && (!this.showsGeneralFeedbackPanel() || !!this.referencedFeedback()?.length || this.isAutomaticResult);
     }
 
     readonly canSubmitExercise = computed(() => this.shouldShowLiveEditor());
@@ -383,7 +362,6 @@ export class ModelingSubmissionComponent implements OnInit, OnDestroy, Component
         this.result.set(undefined);
         this.assessmentResult.set(undefined);
         this.assessmentsNames.set({});
-        this.totalScore = 0;
         this.selectedElementIds.set([]);
         this.previewedFeedbackReferenceId.set(undefined);
         this.retryStarted.set(false);
@@ -510,7 +488,10 @@ export class ModelingSubmissionComponent implements OnInit, OnDestroy, Component
             return;
         }
 
-        const resultStream$ = this.participationWebsocketService.subscribeForLatestResultOfParticipation(this.participation().id!, true);
+        // A newer assessment for the participation must not replace the result selected in history.
+        const resultStream$ = this.participationWebsocketService
+            .subscribeForLatestResultOfParticipation(this.participation().id!, true)
+            .pipe(filter((result) => !this.isFeedbackView() || result?.id === this.result()?.id));
 
         this.manualResultUpdateListener = resultStream$
             .pipe(
@@ -707,30 +688,21 @@ export class ModelingSubmissionComponent implements OnInit, OnDestroy, Component
         this.athenaResultUpdateListener?.unsubscribe();
     }
 
-    get unreferencedFeedback(): Feedback[] | undefined {
-        const feedbacks = this.assessmentResult()?.feedbacks;
-        if (feedbacks) {
-            checkSubsequentFeedbackInAssessment(feedbacks);
-            return getUnreferencedFeedback(feedbacks);
-        }
-        return undefined;
-    }
+    readonly unreferencedFeedback = computed(() => getUnreferencedFeedback(this.assessmentResult()?.feedbacks));
 
-    get referencedFeedback(): Feedback[] | undefined {
-        const feedbacks = this.assessmentResult()?.feedbacks;
-        if (feedbacks) {
-            checkSubsequentFeedbackInAssessment(feedbacks);
-            const referenced = feedbacks.filter((feedbackElement) => feedbackElement.reference != undefined);
-            // Group by the diagram's own layout (a class's attributes and methods one under another) instead
-            // of the arbitrary order feedback happens to be stored in.
-            const displayOrder = new Map(getModelElementDisplayOrder(this.umlModel()).map((id, index) => [id, index]));
-            return [...referenced].sort((a, b) => (displayOrder.get(a.referenceId!) ?? Number.MAX_SAFE_INTEGER) - (displayOrder.get(b.referenceId!) ?? Number.MAX_SAFE_INTEGER));
+    /** Sort a separate list so the order used to count grading instruction applications stays intact. */
+    readonly referencedFeedback = computed(() => {
+        const feedbacks = this.assessmentResult()?.feedbacks?.filter((feedback) => !!feedback.reference);
+        if (!feedbacks || feedbacks.length < 2) {
+            return feedbacks;
         }
-        return undefined;
-    }
+        const order = new Map(getModelElementDisplayOrder(this.umlModel()).map((id, index) => [id, index]));
+        const position = (feedback: Feedback) => order.get(feedback.referenceId!) ?? order.size;
+        return feedbacks.sort((a, b) => position(a) - position(b));
+    });
 
     get isAutomaticResult(): boolean {
-        return this.result()?.assessmentType === AssessmentType.AUTOMATIC_ATHENA;
+        return this.displayedResult()?.assessmentType === AssessmentType.AUTOMATIC_ATHENA;
     }
 
     get hasAthenaResultForLatestSubmission(): boolean {
@@ -756,18 +728,13 @@ export class ModelingSubmissionComponent implements OnInit, OnDestroy, Component
     }
 
     private prepareAssessmentData(): void {
-        this.initializeAssessmentInfo();
-    }
-
-    private initializeAssessmentInfo(): void {
         const assessmentResult = this.assessmentResult();
-        if (assessmentResult?.feedbacks && this.umlModel()) {
+        if (!assessmentResult?.feedbacks) {
+            return;
+        }
+        checkSubsequentFeedbackInAssessment(assessmentResult.feedbacks);
+        if (this.umlModel()) {
             this.assessmentsNames.set(getNamesForAssessments(assessmentResult, this.umlModel()));
-            let totalScore = 0;
-            for (const feedback of assessmentResult.feedbacks) {
-                totalScore += feedback.credits!;
-            }
-            this.totalScore = totalScore;
         }
     }
 

@@ -227,9 +227,15 @@ export class ExerciseSplitPanelComponent {
         return type === ExerciseType.TEXT || type === ExerciseType.MODELING || type === ExerciseType.FILE_UPLOAD || type === ExerciseType.QUIZ || this.showCodeEditor();
     });
 
+    private readonly detailsOfferAssessmentResponses = computed(() => {
+        const type = this.exercise().type;
+        return type === ExerciseType.PROGRAMMING || type === ExerciseType.TEXT || type === ExerciseType.FILE_UPLOAD || type === ExerciseType.MODELING;
+    });
+
     readonly showComplaintView = computed(() => {
         const result = this.resultToComplainAbout();
         return (
+            this.detailsOfferAssessmentResponses() &&
             !!this.gradedStudentParticipation() &&
             !!result &&
             (result.assessmentType === AssessmentType.MANUAL || result.assessmentType === AssessmentType.SEMI_AUTOMATIC || this.allowComplaintsForAutomaticAssessments())
@@ -257,7 +263,7 @@ export class ExerciseSplitPanelComponent {
         return assessment?.rated ? assessment : undefined;
     });
 
-    readonly showRating = computed(() => !!this.gradedStudentParticipation() && !!this.assessmentToRate());
+    readonly showRating = computed(() => this.detailsOfferAssessmentResponses() && !!this.gradedStudentParticipation() && !!this.assessmentToRate());
 
     constructor() {
         // Keep _quizBatchStarted / _quizEnded in sync with the exercise input.

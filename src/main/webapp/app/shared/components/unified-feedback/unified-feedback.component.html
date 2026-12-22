@@ -1,39 +1,17 @@
 @let instruction = feedback()?.gradingInstruction;
 <div class="unified-feedback" [ngClass]="inferredAlertClass()" [class.unified-feedback--assessment]="assessmentLayout()">
     <div class="unified-feedback-content">
-        @if ((inferredReference() && showReference()) || linkedCriterionTitle()) {
+        @if (inferredReference() && showReference()) {
             <div class="unified-feedback-reference">
-                @if (inferredReference() && showReference()) {
-                    @if (referenceType()) {
-                        <span class="unified-feedback-reference-label">{{ referenceType() }}</span>
-                    }
-                    <span #referenceText class="unified-feedback-reference-text" [tumAetUiTooltip]="referenceTooltip() || referenceTruncated() ? inferredReference()! : ''">{{
-                        inferredReference()
-                    }}</span>
-                }
-                @if (linkedCriterionTitle()) {
-                    <span class="unified-feedback-criterion" data-testid="linked-criterion">
-                        <span class="unified-feedback-criterion-content" [tumAetUiTooltip]="linkedCriterionTooltip()">
-                            <fa-icon class="unified-feedback-criterion-icon" [icon]="faLink" />
-                            <span class="sr-only">{{ 'artemisApp.assessment.linkedCriterion' | artemisTranslate }}</span>
-                            <span #criterionTitle class="unified-feedback-criterion-title">{{ linkedCriterionTitle() }}</span>
-                            @if (isLinkedCriterionKnown()) {
-                                <span class="unified-feedback-criterion-suffix">{{ 'artemisApp.assessment.linkedCriterionSuffix' | artemisTranslate }}</span>
-                            }
-                        </span>
-                        @if (linkedGradingScale()) {
-                            <span #gradingScaleSegment class="unified-feedback-criterion-scale" [tumAetUiTooltip]="linkedCriterionTooltip()">{{ linkedGradingScale() }}</span>
-                        }
-                    </span>
-                }
+                <span class="unified-feedback-reference-text" [tumAetUiTooltip]="inferredReference()!">{{ inferredReference() }}</span>
             </div>
         }
 
         <div class="unified-feedback-main">
             @if (assessmentLayout()) {
-                <!-- A linked instruction owns the title, so the card shows only an explicitly supplied one, such as the criterion unless the chip already names it. -->
+                <!-- A linked instruction owns the title, so the card shows only an explicitly supplied one, such as the criterion. -->
                 @let showTitleField = showTitle() && editable() && titleEditable() && !instruction;
-                @let showTitleText = !showTitleField && showTitle() && !!inferredTitle() && (!instruction || (!!title() && title() !== linkedCriterionTitle()));
+                @let showTitleText = !showTitleField && showTitle() && !!inferredTitle() && (!instruction || !!title());
                 <div class="assessment-header" [class.assessment-header--title-field]="showTitleField" [class.assessment-header--compact]="!editable()">
                     @if (showTitleField) {
                         <label class="unified-feedback-section-label assessment-title-label" [for]="titleInputId">{{
@@ -43,18 +21,18 @@
                     }
                     @if (editable() && !instruction) {
                         <ng-container *ngTemplateOutlet="pointsInput" />
-                    } @else {
+                    } @else if (showPoints()) {
                         <ng-container *ngTemplateOutlet="pointsPill" />
                     }
                     @if (showTitleText && !editable()) {
-                        <ng-container *ngTemplateOutlet="titleDisplay" />
+                        <ng-container *ngTemplateOutlet="titleText" />
                     }
                     @if (editable() || !readOnly()) {
                         <ng-container *ngTemplateOutlet="toolbar" />
                     }
                 </div>
                 @if (showTitleText && editable()) {
-                    <ng-container *ngTemplateOutlet="titleDisplay" />
+                    <ng-container *ngTemplateOutlet="titleText" />
                 }
             } @else {
                 <div class="unified-feedback-header">
@@ -63,11 +41,13 @@
                             <fa-icon [icon]="inferredIcon()" class="unified-feedback-icon" />
                         </span>
                         @if (showTitle() && inferredTitle()) {
-                            <ng-container *ngTemplateOutlet="titleDisplay" />
+                            <ng-container *ngTemplateOutlet="titleText" />
                         }
                     </div>
                     <div class="unified-feedback-header-right">
-                        <ng-container *ngTemplateOutlet="pointsPill" />
+                        @if (showPoints()) {
+                            <ng-container *ngTemplateOutlet="pointsPill" />
+                        }
                     </div>
                 </div>
             }
@@ -110,7 +90,6 @@
                         [class.unified-feedback-detail-input-missing]="isDetailMissing()"
                         [attr.aria-invalid]="isDetailMissing() || null"
                         rows="2"
-                        [maxlength]="DETAIL_MAX_LENGTH"
                         [ngModel]="feedbackDetail() ?? ''"
                         (ngModelChange)="onDetailChange($event)"
                         (input)="onDetailInput()"
@@ -118,7 +97,6 @@
                         [placeholder]="detailPlaceholder()"
                     ></textarea>
                 </div>
-                <div class="unified-feedback-detail-counter">{{ detailLength() }}/{{ DETAIL_MAX_LENGTH }}</div>
                 @if (correctionStatusLabel()) {
                     <div class="unified-feedback-correction-status">
                         <span
@@ -154,7 +132,6 @@
         class="unified-feedback-title-input"
         [id]="titleInputId"
         rows="1"
-        [maxlength]="TITLE_MAX_LENGTH"
         [ngModel]="displayTitle()"
         (ngModelChange)="onTitleInput($event)"
         (input)="onTitleTextareaInput()"
@@ -163,8 +140,8 @@
     ></textarea>
 </ng-template>
 
-<ng-template #titleDisplay>
-    <span #titleText class="unified-feedback-title" [tumAetUiTooltip]="titleTruncated() ? inferredTitle()! : ''">{{ inferredTitle() }}</span>
+<ng-template #titleText>
+    <span class="unified-feedback-title" [tumAetUiTooltip]="inferredTitle()!">{{ inferredTitle() }}</span>
 </ng-template>
 
 <ng-template #pointsInput>
@@ -202,7 +179,7 @@
     <div class="unified-feedback-toolbar" (click)="$event.stopPropagation()" (keydown.enter)="stopToolbarEnterPropagation($event)">
         <ng-content select="[unifiedFeedbackViewControls]" />
         @if (editable() && !readOnly() && feedback()?.gradingInstruction) {
-            <jhi-grading-instruction-link-icon [feedback]="feedback()!" (linkRemoved)="onInstructionLinkRemoved()" />
+            <jhi-grading-instruction-link-icon [feedback]="feedback()!" (linkRemoved)="instructionUnlinked.emit()" />
         }
         @if (!readOnly() && deletable()) {
             <jhi-confirm-icon

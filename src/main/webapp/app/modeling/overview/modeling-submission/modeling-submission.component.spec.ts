@@ -508,6 +508,9 @@ describe('ModelingSubmissionComponent', () => {
         const olderResult = { id: 24, completionDate: dayjs().subtract(2, 'hours'), assessmentType: AssessmentType.MANUAL, score: 50, feedbacks: [olderFeedback] } as Result;
         const serverSubmission = { id: 20, submitted: true, participation, results: [newerResult, olderResult] } as ModelingSubmission;
 
+        const liveResults = new BehaviorSubject<Result | undefined>(undefined);
+        vi.spyOn(TestBed.inject(ParticipationWebsocketService), 'subscribeForLatestResultOfParticipation').mockReturnValue(liveResults);
+
         // Answer the HTTP requests, not the service, so the real ModelingSubmissionService conversion runs on the server payload.
         const httpMock = TestBed.inject(HttpTestingController);
         comp.ngOnInit();
@@ -516,6 +519,10 @@ describe('ModelingSubmissionComponent', () => {
 
         expect(comp.submission()?.results?.map((result) => result.id)).toEqual([25, 24]);
         expect(comp.result()?.id).toBe(24);
+        expect(comp.assessmentResult()?.feedbacks).toEqual([olderFeedback]);
+
+        liveResults.next(newerResult);
+        expect(comp.displayedResult()?.id).toBe(24);
         expect(comp.assessmentResult()?.feedbacks).toEqual([olderFeedback]);
     });
 
@@ -578,8 +585,7 @@ describe('ModelingSubmissionComponent', () => {
             expect(comp.assessmentResult()?.id).toBe(99);
             expect(comp.assessmentResult()?.score).toBe(50);
             expect(comp.assessmentResult()?.feedbacks).toEqual(serverSubmission.results[1].feedbacks);
-            expect(comp.unreferencedFeedback).toEqual(serverSubmission.results[1].feedbacks);
-            expect(comp.totalScore).toBe(5);
+            expect(comp.unreferencedFeedback()).toEqual(serverSubmission.results[1].feedbacks);
 
             // The header and quota guards still need the newest request, including its pending lease.
             for (const loadedSubmission of [comp.submission(), comp.participation().submissions![0]]) {
@@ -608,8 +614,7 @@ describe('ModelingSubmissionComponent', () => {
 
             expect(comp.result()).toBeUndefined();
             expect(comp.assessmentResult()).toBeUndefined();
-            expect(comp.unreferencedFeedback).toBeUndefined();
-            expect(comp.totalScore).toBe(0);
+            expect(comp.unreferencedFeedback()).toBeUndefined();
             expect(comp['hasAssessmentToShow']()).toBe(false);
             for (const loadedSubmission of [comp.submission(), comp.participation().submissions![0]]) {
                 expect(loadedSubmission.results).toHaveLength(1);
@@ -837,8 +842,7 @@ describe('ModelingSubmissionComponent', () => {
 
         expect(comp.result()).toBe(manualResult);
         expect(comp.assessmentResult()).toBe(manualResult);
-        expect(comp.unreferencedFeedback).toEqual([previousFeedback]);
-        expect(comp.totalScore).toBe(5);
+        expect(comp.unreferencedFeedback()).toEqual([previousFeedback]);
 
         errorAlertSpy.mockClear();
         successAlertSpy.mockClear();
@@ -856,8 +860,7 @@ describe('ModelingSubmissionComponent', () => {
         expect(infoAlertSpy).not.toHaveBeenCalled();
         expect(comp.result()).toBe(manualResult);
         expect(comp.assessmentResult()).toBe(manualResult);
-        expect(comp.unreferencedFeedback).toEqual([previousFeedback]);
-        expect(comp.totalScore).toBe(5);
+        expect(comp.unreferencedFeedback()).toEqual([previousFeedback]);
     });
 
     it('should display successful feedback when the same pending Athena result completes', async () => {
@@ -918,7 +921,6 @@ describe('ModelingSubmissionComponent', () => {
         expect(comp.result()).toBe(athenaResult);
         expect(comp.assessmentResult()).toBe(athenaResult);
         expect(comp.assessmentResult()?.feedbacks).toEqual([newFeedback]);
-        expect(comp.totalScore).toBe(7.5);
         expect(alertServiceSuccessSpy).toHaveBeenCalledExactlyOnceWith('artemisApp.exercise.athenaFeedbackSuccessful', { title: comp.modelingExercise()?.title ?? '' });
         expect(alertServiceErrorSpy).not.toHaveBeenCalled();
     });
@@ -1187,8 +1189,9 @@ describe('ModelingSubmissionComponent', () => {
             } as Feedback,
         ];
 
-        const unreferencedFeedback = comp.unreferencedFeedback;
-        const referencedFeedback = comp.referencedFeedback;
+        comp['prepareAssessmentData']();
+        const unreferencedFeedback = comp.unreferencedFeedback();
+        const referencedFeedback = comp.referencedFeedback();
 
         expect(unreferencedFeedback).toBeDefined();
         expect(unreferencedFeedback).toHaveLength(1);
@@ -1308,7 +1311,7 @@ describe('ModelingSubmissionComponent', () => {
         it('should show the general feedback in a panel under the diagram when a course assessment has some', () => {
             assess([general, referenced]);
 
-            expect(comp.showsGeneralFeedbackPanel).toBe(true);
+            expect(comp.showsGeneralFeedbackPanel()).toBe(true);
             // The side panel keeps the feedback on the diagram
             expect(comp['sidePanelHasContent']()).toBe(true);
         });
@@ -1316,28 +1319,28 @@ describe('ModelingSubmissionComponent', () => {
         it('should keep the general feedback in the side panel of an exam summary, which is one long page', () => {
             assess([general, referenced], true);
 
-            expect(comp.showsGeneralFeedbackPanel).toBe(false);
+            expect(comp.showsGeneralFeedbackPanel()).toBe(false);
             expect(comp['sidePanelHasContent']()).toBe(true);
         });
 
         it('should show no panel without general feedback', () => {
             assess([referenced]);
 
-            expect(comp.showsGeneralFeedbackPanel).toBe(false);
+            expect(comp.showsGeneralFeedbackPanel()).toBe(false);
             expect(comp['sidePanelHasContent']()).toBe(true);
         });
 
         it('should leave the side panel empty-handed when general feedback is all there is, since the panel below holds it', () => {
             assess([general]);
 
-            expect(comp.showsGeneralFeedbackPanel).toBe(true);
+            expect(comp.showsGeneralFeedbackPanel()).toBe(true);
             expect(comp['sidePanelHasContent']()).toBe(false);
         });
 
         it('should still show the side panel for an assessment without any feedback, which explains that there is none', () => {
             assess([]);
 
-            expect(comp.showsGeneralFeedbackPanel).toBe(false);
+            expect(comp.showsGeneralFeedbackPanel()).toBe(false);
             expect(comp['hasAssessmentToShow']()).toBe(false);
             comp.result.set({ id: 1 } as Result);
             expect(comp['sidePanelHasContent']()).toBe(true);
@@ -1356,32 +1359,30 @@ describe('ModelingSubmissionComponent', () => {
     });
 
     describe('feedback presentation', () => {
-        it('should name the element, soften the Apollon owner separator, and stay silent without one', () => {
+        it('uses the translated type and element name as the card reference', () => {
             createModelingSubmissionComponent();
-            comp.assessmentsNames.set({ ref1: { name: 'Course::+ title: String', type: 'attribute' } });
+            comp.assessmentsNames.set({ attr: { name: 'Course::+ title: String', type: 'attribute' }, owner: { name: 'Course', type: 'class' } });
 
-            expect(comp['feedbackElementName']({ referenceId: 'ref1' } as Feedback)).toBe('Course › + title: String');
-            comp.assessmentsNames.set({ ref1: { name: 'TestClass', type: 'class' } });
-            expect(comp['feedbackElementName']({ referenceId: 'ref1' } as Feedback)).toBe('TestClass');
-            comp.assessmentsNames.set({ ref1: { name: 'Course::+ title: String', type: 'attribute' } });
-            expect(comp['feedbackElementName']({} as Feedback)).toBeUndefined();
+            expect(comp['feedbackElementName']({ referenceId: 'attr' } as Feedback)).toBe('Attribute Course › + title: String');
+            expect(comp['feedbackElementName']({ referenceId: 'owner' } as Feedback)).toBe('Class Course');
             expect(comp['feedbackElementName']({ referenceId: 'unknown' } as Feedback)).toBeUndefined();
-            comp.assessmentsNames.set({ ref1: { name: '', type: 'attribute' } });
-            expect(comp['feedbackElementName']({ referenceId: 'ref1' } as Feedback)).toBeUndefined();
         });
 
-        it('should label the element type the same way Apollon does, and stay silent without one', () => {
+        it('groups members with their class before relationships and keeps the original grading order', () => {
             createModelingSubmissionComponent();
-            comp.assessmentsNames.set({ ref1: { name: 'Course::+ title: String', type: 'attribute' } });
+            comp.umlModel.set({
+                nodes: [
+                    { id: 'course', data: { attributes: [{ id: 'title' }], methods: [{ id: 'start' }] } },
+                    { id: 'student', data: {} },
+                ],
+                edges: [{ id: 'enrolled' }],
+            } as unknown as UMLModel);
+            const ids = ['enrolled', 'start', 'student', 'title', 'course'];
+            const feedbacks = ids.map((referenceId) => ({ reference: 'element:' + referenceId, referenceId }) as Feedback);
+            comp.assessmentResult.set({ feedbacks } as Result);
 
-            expect(comp['feedbackElementType']({ referenceId: 'ref1' } as Feedback)).toBe('Attribute');
-            comp.assessmentsNames.set({ ref1: { name: 'Course::+ getTitle()', type: 'method' } });
-            expect(comp['feedbackElementType']({ referenceId: 'ref1' } as Feedback)).toBe('Method');
-            comp.assessmentsNames.set({ ref1: { name: 'TestClass', type: 'Class' } });
-            expect(comp['feedbackElementType']({ referenceId: 'ref1' } as Feedback)).toBe('Class');
-            comp.assessmentsNames.set({ ref1: { name: 'TestClass', type: '' } });
-            expect(comp['feedbackElementType']({ referenceId: 'ref1' } as Feedback)).toBeUndefined();
-            expect(comp['feedbackElementType']({ referenceId: 'unknown' } as Feedback)).toBeUndefined();
+            expect(comp.referencedFeedback()?.map((feedback) => feedback.referenceId)).toEqual(['course', 'title', 'start', 'student', 'enrolled']);
+            expect(feedbacks.map((feedback) => feedback.referenceId)).toEqual(ids);
         });
     });
 

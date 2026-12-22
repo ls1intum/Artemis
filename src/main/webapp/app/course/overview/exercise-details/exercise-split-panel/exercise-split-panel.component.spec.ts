@@ -270,6 +270,15 @@ describe('ExerciseSplitPanelComponent', () => {
         },
     );
 
+    it('keeps quiz results out of the tutor rating and complaint controls', () => {
+        fixture.componentRef.setInput('exercise', { id: 1, type: ExerciseType.QUIZ } as Exercise);
+        fixture.componentRef.setInput('gradedStudentParticipation', { id: 5 } as StudentParticipation);
+        fixture.componentRef.setInput('latestRatedResult', { id: 3, assessmentType: AssessmentType.AUTOMATIC } as Result);
+        fixture.componentRef.setInput('allowComplaintsForAutomaticAssessments', true);
+
+        expect(component.showComplaintView()).toBe(false);
+    });
+
     it('should offer the rating, but no complaint, for the assessment of a late submission, which is not rated', () => {
         fixture.componentRef.setInput('exercise', { id: 1, type: ExerciseType.TEXT } as Exercise);
         fixture.componentRef.setInput('gradedStudentParticipation', { id: 5 } as StudentParticipation);
@@ -279,11 +288,11 @@ describe('ExerciseSplitPanelComponent', () => {
         expect(component.showComplaintView()).toBe(false);
     });
 
-    it('should offer the rating and the complaint for the assessment on screen, not for a later one', () => {
+    it.each([ExerciseType.TEXT, ExerciseType.MODELING])('uses the displayed %s assessment for ratings and complaints', (type) => {
         const latest = { id: 3, rated: true, completionDate: dayjs(), assessmentType: AssessmentType.MANUAL } as Result;
         const earlier = { id: 2, rated: true, completionDate: dayjs(), assessmentType: AssessmentType.MANUAL } as Result;
         const displayedResult = signal<Result | undefined>(earlier);
-        fixture.componentRef.setInput('exercise', { id: 1, type: ExerciseType.TEXT } as Exercise);
+        fixture.componentRef.setInput('exercise', { id: 1, type } as Exercise);
         fixture.componentRef.setInput('gradedStudentParticipation', { id: 5 } as StudentParticipation);
         fixture.componentRef.setInput('latestTutorAssessment', latest);
         fixture.componentRef.setInput('latestRatedResult', latest);

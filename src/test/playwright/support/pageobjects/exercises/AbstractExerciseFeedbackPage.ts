@@ -1,6 +1,13 @@
 import { BASE_API } from '../../constants';
-import { Page, expect } from '@playwright/test';
+import { Locator, Page, expect } from '@playwright/test';
 import { Commands } from '../../commands';
+
+/** Match the comment and its points on the same feedback card. */
+export async function expectFeedbackCard(container: Locator, points: number, feedbackText: string) {
+    const card = container.locator('jhi-unified-feedback').filter({ hasText: feedbackText });
+    await expect(card.getByTestId('unified-feedback-text').filter({ hasText: feedbackText })).toBeVisible();
+    await expect(card.getByTestId('unified-feedback-points').filter({ hasText: points.toString() })).toBeVisible();
+}
 
 /**
  * Parent class for all exercise feedback pages (/course/./exercise/./participate/.)
@@ -17,9 +24,7 @@ export abstract class AbstractExerciseFeedback {
     }
 
     async shouldShowAdditionalFeedback(points: number, feedbackText: string) {
-        const additionalFeedbackElement = this.page.locator(this.ADDITIONAL_FEEDBACK_SELECTOR);
-        await expect(additionalFeedbackElement.locator('.unified-feedback-points, .feedback-row__score', { hasText: points.toString() })).toBeVisible();
-        await expect(additionalFeedbackElement.locator('.unified-feedback-text, .feedback-row__text', { hasText: feedbackText })).toBeVisible();
+        await expectFeedbackCard(this.page.locator(this.ADDITIONAL_FEEDBACK_SELECTOR), points, feedbackText);
     }
 
     async shouldShowScore(percentage: number) {

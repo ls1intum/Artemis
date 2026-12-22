@@ -38,6 +38,15 @@ function createTranslatedCallback(translator: ApollonLabelTranslator, key: strin
     return (...values) => translate(translator, key, Object.fromEntries(parameters.map((parameter, index) => [parameter, values[index]])));
 }
 
+/** Use the same localized diagram element type on the canvas and in the feedback list. */
+export function getApollonNodeTypeLabel(translator: ApollonLabelTranslator, nodeType?: string): string {
+    if (!nodeType) {
+        return translate(translator, 'node');
+    }
+    const translated = translate(translator, `nodeTypes.${nodeType}`);
+    return translated === `${APOLLON_TRANSLATION_PREFIX}.nodeTypes.${nodeType}` ? DEFAULT_LABELS.nodeTypeLabel(nodeType) : translated;
+}
+
 export function createApollonLabels(translator: ApollonLabelTranslator): Partial<ApollonLabels> {
     const translationTree = translator.instant(APOLLON_TRANSLATION_PREFIX);
     if (!isRecord(translationTree)) {
@@ -57,14 +66,7 @@ export function createApollonLabels(translator: ApollonLabelTranslator): Partial
         }
     }
     if (isRecord(translationTree.nodeTypes) && typeof translationTree.node === 'string') {
-        labels.nodeTypeLabel = (nodeType) => {
-            if (!nodeType) {
-                return translate(translator, 'node');
-            }
-            const translated = translate(translator, `nodeTypes.${nodeType}`);
-            const translationKey = `${APOLLON_TRANSLATION_PREFIX}.nodeTypes.${nodeType}`;
-            return translated === translationKey ? DEFAULT_LABELS.nodeTypeLabel(nodeType) : translated;
-        };
+        labels.nodeTypeLabel = (nodeType) => getApollonNodeTypeLabel(translator, nodeType);
     }
     if (['stereotypeToggleTooltip', 'show', 'hide'].every((key) => typeof translationTree[key] === 'string')) {
         labels.stereotypeToggleTooltip = (shown, name) =>
