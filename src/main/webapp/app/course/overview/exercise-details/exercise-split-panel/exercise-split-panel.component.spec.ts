@@ -304,24 +304,28 @@ describe('ExerciseSplitPanelComponent', () => {
         expect(component.assessmentToRate()).toBe(earlier);
         expect(component.resultToComplainAbout()).toBe(earlier);
 
-        // The assessment of a late submission is not rated, so there is nothing to complain about
+        // An existing complaint on another submission must not replace the assessment on screen.
+        fixture.componentRef.setInput('resultWithComplaint', latest);
+        expect(component.resultToComplainAbout()).toBe(earlier);
+
         const late = { ...earlier, rated: false } as Result;
         displayedResult.set(late);
         expect(component.assessmentToRate()).toBe(late);
-        expect(component.resultToComplainAbout()).toBe(latest);
+        expect(component.resultToComplainAbout()).toBeUndefined();
+        expect(component.showComplaintView()).toBe(false);
 
-        // A complaint about another submission must not hide that this assessment can be complained about
-        fixture.componentRef.setInput('resultWithComplaint', latest);
-        displayedResult.set(earlier);
-        expect(component.resultToComplainAbout()).toBe(earlier);
-
+        // Neither an unfinished assessment nor an AI suggestion should offer actions on a different result.
         displayedResult.set({ ...earlier, completionDate: undefined } as Result);
-        expect(component.assessmentToRate()).toBe(latest);
-        expect(component.resultToComplainAbout()).toBe(latest);
+        expect(component.showRating()).toBe(false);
+        expect(component.showComplaintView()).toBe(false);
 
-        // AI feedback is rated beside the feedback itself
         displayedResult.set({ id: 4, assessmentType: AssessmentType.AUTOMATIC_ATHENA } as Result);
-        expect(component.assessmentToRate()).toBe(latest);
+        expect(component.showRating()).toBe(false);
+        expect(component.showComplaintView()).toBe(false);
+
+        displayedResult.set(earlier);
+        expect(component.assessmentToRate()).toBe(earlier);
+        expect(component.resultToComplainAbout()).toBe(earlier);
     });
 
     it('should not offer the rating or the complaint for an automatic result unless complaints about it are allowed', () => {

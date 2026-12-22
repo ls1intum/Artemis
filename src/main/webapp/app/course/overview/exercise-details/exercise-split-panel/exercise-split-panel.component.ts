@@ -243,19 +243,25 @@ export class ExerciseSplitPanelComponent {
         );
     });
 
-    /** The finished tutor assessment the student reads, which is an earlier one than the latest if an earlier submission is open. */
-    private readonly displayedAssessment = computed(() => {
-        const displayed = this._submissionComponent()?.displayedResult?.();
-        const isTutorAssessment = displayed?.assessmentType === AssessmentType.MANUAL || displayed?.assessmentType === AssessmentType.SEMI_AUTOMATIC;
-        return isTutorAssessment && displayed?.completionDate ? displayed : undefined;
+    /** Only fall back to the latest assessment when the editor has no result of its own. */
+    private readonly submissionResult = computed(() => this._submissionComponent()?.displayedResult?.());
+
+    readonly assessmentToRate = computed(() => {
+        const displayed = this.submissionResult();
+        if (!displayed) {
+            return this.latestTutorAssessment();
+        }
+        const isTutorAssessment = displayed.assessmentType === AssessmentType.MANUAL || displayed.assessmentType === AssessmentType.SEMI_AUTOMATIC;
+        return isTutorAssessment && displayed.completionDate ? displayed : undefined;
     });
 
-    readonly assessmentToRate = computed(() => this.displayedAssessment() ?? this.latestTutorAssessment());
-
-    /** Unlike a rating, a complaint needs a rated result. */
+    /** A late assessment can be rated, but the student cannot complain about it. */
     readonly resultToComplainAbout = computed(() => {
-        const displayed = this.displayedAssessment();
-        return displayed?.rated ? displayed : (this.resultWithComplaint() ?? this.latestRatedResult());
+        if (!this.submissionResult()) {
+            return this.resultWithComplaint() ?? this.latestRatedResult();
+        }
+        const assessment = this.assessmentToRate();
+        return assessment?.rated ? assessment : undefined;
     });
 
     readonly showRating = computed(() => this.detailsOfferAssessmentResponses() && !!this.gradedStudentParticipation() && !!this.assessmentToRate());
