@@ -43,7 +43,7 @@ elif [ "$CONFIGURATION" = "postgres-localci" ]; then
     BUILD_SERVICES=("artemis-app")
 elif [ "$CONFIGURATION" = "multi-node" ]; then
     COMPOSE_FILE="playwright-E2E-tests-multi-node.yml"
-    BUILD_SERVICES=("artemis-app-node-1" "artemis-app-node-2" "artemis-app-node-3")
+    BUILD_SERVICES=("artemis-app-node-1" "artemis-app-node-2" "artemis-app-node-3" "artemis-app-jplag")
 else
     echo "Invalid configuration. Choose: postgres, postgres-localci, or multi-node"
     exit 1

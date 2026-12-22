@@ -7,6 +7,13 @@ include:
     - exam-pdf.yml
 
 services:
+  artemis-app-jplag:
+    extends:
+      file: ./jplag.yml
+      service: artemis-app-jplag
+    depends_on:
+      redis:
+        condition: service_healthy
 
   artemis-app-node-1:
     &artemis-app-base

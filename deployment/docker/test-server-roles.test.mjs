@@ -85,6 +85,12 @@ test('test servers render role-specific images and profiles with Ansible overrid
                 }
             }
             if (localci) {
+                const worker = services['artemis-app-jplag'];
+                assert.equal(worker.environment.JPLAG_REDIS_USERNAME, 'jplag');
+                assert.match(worker.environment.JPLAG_REDIS_PASSWORD, /^[a-f0-9]{64}$/);
+                assert.equal(worker.environment.JPLAG_REDIS_PASSWORD, services.redis.environment.JPLAG_REDIS_PASSWORD);
+                assert(!JSON.stringify(worker).includes(env.REDIS_PASSWORD));
+                assert(services.redis.entrypoint.join(' ').includes('~artemis:jplag:*'));
                 const participants = [...cores.map(([, service]) => service), agent];
                 assert.equal(services.redis.environment.REDISCLI_AUTH, env.REDIS_PASSWORD);
                 assert(services.redis.command.includes('>' + env.REDIS_PASSWORD));

@@ -61,6 +61,12 @@ services:
             file: ./test-server-redis.yml
             service: redis
 
+    # The core and its build agent share Valkey, so plagiarism checks run in a worker on the same store.
+    artemis-app-jplag:
+        extends:
+            file: ./test-server-services.yml
+            service: artemis-app-jplag
+
     nginx:
         extends:
             file: ./nginx.yml
@@ -76,14 +82,14 @@ services:
         volumes:
             - type: bind
               source: ${NGINX_PROXY_SSL_CERTIFICATE_PATH:-../../src/test/playwright/certs/artemis-nginx+4.pem}
-              target: "/certs/fullchain.pem"
+              target: '/certs/fullchain.pem'
             - type: bind
               source: ${NGINX_PROXY_SSL_CERTIFICATE_KEY_PATH:-../../src/test/playwright/certs/artemis-nginx+4-key.pem}
-              target: "/certs/priv_key.pem"
+              target: '/certs/priv_key.pem'
 
 networks:
     artemis:
-        driver: "bridge"
+        driver: 'bridge'
         name: artemis
 
 volumes:

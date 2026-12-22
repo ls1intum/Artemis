@@ -1,0 +1,35 @@
+# ----------------------------------------------------------------------------------------------------------------------
+# JPlag worker
+#
+# Runs plagiarism checks for core nodes that use the Redis distributed data provider. It takes its jobs from the same
+# Redis or Valkey store and opens no port. A single core with the Local provider does not need it: that core starts
+# the engine bundled in its own image.
+# ----------------------------------------------------------------------------------------------------------------------
+
+services:
+    artemis-app-jplag:
+        image: ghcr.io/ls1intum/artemis-jplag:${ARTEMIS_DOCKER_TAG:-latest}
+        build:
+            context: ../..
+            dockerfile: services/jplag/Dockerfile
+        environment:
+            JPLAG_REDIS_URL: ${JPLAG_REDIS_URL:-redis://redis:6379}
+            JPLAG_REDIS_USERNAME: ${JPLAG_REDIS_USERNAME:-}
+            JPLAG_REDIS_PASSWORD: ${JPLAG_REDIS_PASSWORD:-}
+            JPLAG_TIMEOUT_SECONDS: ${JPLAG_TIMEOUT_SECONDS:-3600}
+        networks: [artemis]
+        restart: unless-stopped
+        init: true
+        read_only: true
+        cap_drop: [ALL]
+        security_opt: [no-new-privileges:true]
+        volumes:
+            - /work
+        cpus: 2
+        mem_limit: 4g
+        pids_limit: 256
+
+networks:
+    artemis:
+        driver: "bridge"
+        name: artemis

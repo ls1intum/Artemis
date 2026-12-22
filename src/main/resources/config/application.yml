@@ -23,9 +23,6 @@ logging:
         tech.jhipster: INFO
         org.springframework.web.socket.config: INFO
         liquibase: INFO
-        de.jplag.Submission: ERROR
-        de.jplag.logging: WARN
-        de.jplag.reporting: WARN
     logback:
         rollingpolicy:
             max-history: 90
@@ -34,6 +31,16 @@ logging:
 artemis:
     plantuml:
         url: http://localhost:8079
+    jplag:
+        # Empty selects by the distributed data provider: Local runs the installed engine on this host, Redis sends jobs to JPlag workers.
+        # Set "embedded" to run the installed engine on a core node that uses Redis.
+        mode: ${JPLAG_MODE:}
+        # The unpacked artemis-jplag.zip of the same release. Only read in embedded mode.
+        engine-path: ${JPLAG_ENGINE_PATH:artemis-jplag}
+        engine-max-heap: ${JPLAG_ENGINE_MAX_HEAP:2g}
+        timeout: ${JPLAG_TIMEOUT_SECONDS:3600}s
+        # Across all cores using this store. Includes uploads, waiting jobs and results pending download.
+        max-in-flight: ${JPLAG_MAX_IN_FLIGHT:2}
     cache:
         time-to-live-seconds: 3600
     course-home:

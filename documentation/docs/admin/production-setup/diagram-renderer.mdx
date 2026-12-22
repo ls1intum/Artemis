@@ -25,7 +25,7 @@ notices for its Go runtime, renderer, layout engine and embedded assets under `/
 ## Host JVMs and multiple VMs
 
 For local development or a single WAR installation, start the renderer and its private gateway from the repository root.
-This command builds the renderer from the checkout and publishes its gateway on loopback.
+This command builds the renderer from the checkout and publishes its gateway on loopback. In IntelliJ, the run configuration **PlantUML** runs the same Compose file.
 
 ```bash
 docker compose --env-file .env -f deployment/docker/plantuml-local.yml up -d --build --wait
