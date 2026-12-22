@@ -18,7 +18,7 @@ import de.tum.cit.aet.artemis.exercise.dto.CourseGradeInformationDTO.StudentCour
  * @param studentPoints credited totals by student id, including presentation points, variant caps and plagiarism verdicts
  */
 @JsonInclude(JsonInclude.Include.NON_EMPTY)
-public record CourseGradeOverviewDTO(List<GradeDTO> gradeScores, Collection<StudentDTO> students, Map<Long, StudentCoursePointsDTO> studentPoints) {
+public record CourseGradeOverviewDTO(List<CourseGradeOverviewRowDTO> gradeScores, Collection<StudentDTO> students, Map<Long, StudentCoursePointsDTO> studentPoints) {
 
     /**
      * The page already knows each exercise's type and only receives rated grades.
@@ -29,7 +29,7 @@ public record CourseGradeOverviewDTO(List<GradeDTO> gradeScores, Collection<Stud
      * @param presentationScore presentation score, when recorded
      */
     @JsonInclude(JsonInclude.Include.NON_EMPTY)
-    public record GradeDTO(long userId, long exerciseId, double score, @Nullable Double presentationScore) {
+    public record CourseGradeOverviewRowDTO(long userId, long exerciseId, double score, @Nullable Double presentationScore) {
     }
 
     /**
@@ -39,7 +39,8 @@ public record CourseGradeOverviewDTO(List<GradeDTO> gradeScores, Collection<Stud
      * @return the fields required for statistics and exports
      */
     public static CourseGradeOverviewDTO of(CourseGradeInformationDTO information) {
-        var grades = information.gradeScores().stream().map(grade -> new GradeDTO(grade.userId(), grade.exerciseId(), grade.score(), grade.presentationScore())).toList();
+        var grades = information.gradeScores().stream().map(grade -> new CourseGradeOverviewRowDTO(grade.userId(), grade.exerciseId(), grade.score(), grade.presentationScore()))
+                .toList();
         return new CourseGradeOverviewDTO(grades, information.students(), information.studentPoints());
     }
 }

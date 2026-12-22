@@ -5470,6 +5470,21 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/CourseGradeInformation'}
+  /api/assessment/courses/{courseId}/grade-scores/overview:
+    get:
+      tags: [participant-score]
+      operationId: getGradeOverviewForCourse
+      parameters:
+      - name: courseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/CourseGradeOverview'}
   /api/assessment/courses/{courseId}/exercises/{exerciseId}/tutor-effort:
     get:
       tags: [tutor-effort]
@@ -10960,6 +10975,9 @@ components:
         students:
           type: array
           items: {$ref: '#/components/schemas/Student'}
+        studentPoints:
+          type: object
+          additionalProperties: {$ref: '#/components/schemas/StudentCoursePoints'}
     CourseGradeScore:
       type: object
       properties:
@@ -10971,6 +10989,34 @@ components:
         presentationScore: {type: number, format: double}
         type: {$ref: '#/components/schemas/ExerciseType'}
       required: [type]
+    StudentCoursePoints:
+      type: object
+      properties:
+        overallPoints: {type: number, format: double}
+        uncappedPoints: {type: number, format: double}
+        presentationPoints: {type: number, format: double}
+        pointsByType:
+          type: object
+          additionalProperties: {type: number, format: double}
+    CourseGradeOverview:
+      type: object
+      properties:
+        gradeScores:
+          type: array
+          items: {$ref: '#/components/schemas/CourseGradeOverviewRow'}
+        students:
+          type: array
+          items: {$ref: '#/components/schemas/Student'}
+        studentPoints:
+          type: object
+          additionalProperties: {$ref: '#/components/schemas/StudentCoursePoints'}
+    CourseGradeOverviewRow:
+      type: object
+      properties:
+        userId: {type: integer, format: int64}
+        exerciseId: {type: integer, format: int64}
+        score: {type: number, format: double}
+        presentationScore: {type: number, format: double}
     TutorEffort:
       type: object
       properties:
