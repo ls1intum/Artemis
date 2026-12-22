@@ -232,7 +232,7 @@ jhi-form-fold + jhi-form-fold {
 :is(.form-page, .page-bottom-bar)
     :is(.tumaet-ui-btn, .tumaet-ui-select-button-option, tumaet-ui-tag, tumaet-ui-tag > span):not(jhi-markdown-editor-monaco *, jhi-modeling-editor *),
 :root:has(.form-page) .title-bar-controls :is(.tumaet-ui-btn, .tumaet-ui-select-button-option),
-.form-page :is(th, strong, .font-medium, .font-semibold, .font-bold):not(jhi-markdown-editor-monaco *, jhi-modeling-editor *) {
+.form-page :is(th:not(.font-normal), strong, .font-medium, .font-semibold, .font-bold):not(jhi-markdown-editor-monaco *, jhi-modeling-editor *) {
     font-size: 0.875rem;
     font-weight: 500;
 }
@@ -261,6 +261,11 @@ jhi-form-fold + jhi-form-fold {
     font-weight: 500;
     line-height: 20px;
     vertical-align: top;
+}
+
+/* The wrapper that covers a feature that is switched off is as wide as its content. The fields in it take the whole width, like the others. */
+.form-page jhi-feature-overlay > .inline-block {
+    display: block;
 }
 
 /* The form field of the kit has a gap of 6px below its label. */
