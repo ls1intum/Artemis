@@ -1,0 +1,317 @@
+package de.tum.cit.aet.artemis.sandbox.util;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
+
+/**
+ * Tests that {@link AresPolicyAnnotations} rewrites exactly the Ares {@code @Policy} annotations of a source file, and only their activation flag.
+ */
+class AresPolicyAnnotationsTest {
+
+    /**
+     * @return whether the source contains an Ares {@code @Policy} annotation that switches enforcement off
+     */
+    private static boolean isDeactivated(String source) {
+        return AresPolicyAnnotations.find(source).stream().anyMatch(annotation -> !annotation.isActivated());
+    }
+
+    private static String source(String imports, String annotation) {
+        return "package de.example;\n\n" + imports + "\n" + annotation + "\nclass SortingTest {\n}\n";
+    }
+
+    @Test
+    void findsTheAnnotationBelowALineCommentInAFileWithCarriageReturnLineEndings() {
+        String source = "package de.example;\r\r// The policy of the sorting tests\r@de.tum.cit.ase.ares.api.Policy(value = \"SecurityPolicy.yaml\")\rclass SortingTest {\r}\r";
+
+        assertThat(AresPolicyAnnotations.find(source)).singleElement().satisfies(annotation -> assertThat(annotation.policyPath()).contains("SecurityPolicy.yaml"));
+        assertThat(AresPolicyAnnotations.mask(source)).hasSameSizeAs(source).contains("\r@de.tum.cit.ase.ares.api.Policy(value = \"                   \")\r");
+    }
+
+    @Test
+    @Timeout(value = 5, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
+    void readsPoliciesNestedInTheArgumentsOfAPolicyQuickly() {
+        // A policy in the arguments of another one annotates no type, so the arguments are read once, not again for every policy in them.
+        String nested = "@de.tum.cit.ase.ares.api.Policy(".repeat(30_000) + "\"SecurityPolicy.yaml\"" + ")".repeat(30_000);
+        String source = source("", nested);
+        assertThat((long) source.length()).isLessThan(TestRepositoryFiles.MAX_SOURCE_SIZE);
+
+        assertThat(AresPolicyAnnotations.find(source)).singleElement().satisfies(annotation -> assertThat(annotation.isEvaluable()).isFalse());
+    }
+
+    @Test
+    @Timeout(value = 5, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
+    void readsADeeplyParenthesizedArgumentQuickly() {
+        // The parentheses around the flag are matched once, not again for every pair that encloses it.
+        String flag = "(".repeat(200_000) + "false" + ")".repeat(200_000);
+        String source = source("", "@de.tum.cit.ase.ares.api.Policy(value = \"SecurityPolicy.yaml\", activated = " + flag + ")");
+        assertThat((long) source.length()).isLessThan(TestRepositoryFiles.MAX_SOURCE_SIZE);
+
+        assertThat(AresPolicyAnnotations.find(source)).singleElement().satisfies(annotation -> {
+            assertThat(annotation.isEvaluable()).isTrue();
+            assertThat(annotation.isActivated()).isFalse();
+            assertThat(annotation.policyPath()).contains("SecurityPolicy.yaml");
+        });
+        // Parentheses that do not enclose the whole expression stay.
+        String grouped = source("", "@de.tum.cit.ase.ares.api.Policy(activated = ((false) || (true)))");
+        assertThat(AresPolicyAnnotations.find(grouped)).singleElement().satisfies(annotation -> assertThat(annotation.isEvaluable()).isFalse());
+    }
+
+    @Test
+    @Timeout(value = 5, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
+    void readsANamedArgumentWithALongLiteralQuickly() {
+        // The content of the literal is masked as whitespace, which is not tried as the end of the argument at every offset.
+        String path = "a".repeat(500_000) + ".yaml";
+        String source = source("", "@de.tum.cit.ase.ares.api.Policy(value = \"" + path + "\", activated = false)");
+        assertThat((long) source.length()).isLessThan(TestRepositoryFiles.MAX_SOURCE_SIZE);
+
+        assertThat(AresPolicyAnnotations.find(source)).singleElement().satisfies(annotation -> {
+            assertThat(annotation.policyPath()).contains(path);
+            assertThat(annotation.isActivated()).isFalse();
+        });
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = { "\"SecurityPolicy.yaml\"", "\"./SecurityPolicy.yaml\"", "(\"test/../SecurityPolicy.yaml\")", "\"././SecurityPolicy.yaml\"" })
+    void normalizesThePolicyPathRelativeToTheRepositoryRoot(String value) {
+        AresPolicyAnnotations.Annotation annotation = AresPolicyAnnotations.find(source("", "@de.tum.cit.ase.ares.api.Policy(value = " + value + ")")).getFirst();
+
+        assertThat(annotation.policyPath()).contains("SecurityPolicy.yaml");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = { "", "(\"SecurityPolicy.yaml\")", "(value = (\"SecurityPolicy.yaml\"))", "(value = /* file */ \"SecurityPolicy.yaml\", activated = (false))",
+            "(activated = true)", "(value = \"SecurityPolicy.yaml\", withinPath = \"src\" + \"/main\")" })
+    void evaluatesLiteralArguments(String arguments) {
+        AresPolicyAnnotations.Annotation annotation = AresPolicyAnnotations.find(source("", "@de.tum.cit.ase.ares.api.Policy" + arguments)).getFirst();
+
+        assertThat(annotation.isEvaluable()).isTrue();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = { "(value = \"Security\" + \"Policy.yaml\")", "(activated = !true)", "(value = PolicyFiles.DEFAULT)", "(activated = Flags.OFF)",
+            "(value = \"\"\"\n        SecurityPolicy.yaml\"\"\")", "(value = \"Security\\u0050olicy.yaml\")" })
+    void doesNotEvaluateOtherExpressions(String arguments) {
+        AresPolicyAnnotations.Annotation annotation = AresPolicyAnnotations.find(source("", "@de.tum.cit.ase.ares.api.Policy" + arguments)).getFirst();
+
+        assertThat(annotation.isEvaluable()).isFalse();
+    }
+
+    @Test
+    void aNestedPolicyTypeShadowsTheAresAnnotationOnlyWithinItsBody() {
+        String original = """
+                package de.example;
+
+                import de.tum.cit.ase.ares.api.*;
+
+                @Policy("SecurityPolicy.yaml")
+                class SortingTest {
+
+                    static class Helper {
+
+                        @interface Policy {
+                            String value();
+                        }
+
+                        @Policy("helper")
+                        static class Inner {
+                        }
+                    }
+                }
+                """;
+
+        // Only the annotation on SortingTest refers to Ares; the one inside Helper refers to Helper.Policy.
+        assertThat(AresPolicyAnnotations.find(original)).singleElement().satisfies(annotation -> assertThat(annotation.policyPath()).contains("SecurityPolicy.yaml"));
+    }
+
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', value = { "import de.tum.cit.ase.ares.api.*;|@Policy|0", "import de.tum.cit.ase.ares.api.Policy;|@Policy|1",
+            "import de.tum.cit.ase.ares.api.*;|@de.tum.cit.ase.ares.api.Policy|1" })
+    void aPolicyTypeOfThePackageShadowsOnlyTheAresPolicyOfAWildcardImport(String importDeclaration, String annotation, int found) {
+        String original = "package de.example;\n\n" + importDeclaration + "\n\n" + annotation + "(\"SecurityPolicy.yaml\")\nclass SortingTest {\n}\n";
+
+        assertThat(AresPolicyAnnotations.find(original, true)).hasSize(found);
+        assertThat(AresPolicyAnnotations.find(original, false)).hasSize(1);
+    }
+
+    @Test
+    void maskingKeepsEveryOffset() {
+        String original = "class A { String s = \"a(b\"; char c = ')'; /* ( */ // )\n}";
+
+        assertThat(AresPolicyAnnotations.mask(original)).hasSameSizeAs(original).doesNotContain("a(b").contains("class A");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = { "class A { /* ( never closed", "class A { } // ( at the end", "class A { String s = \"( never closed", "class A { String s = \"(\\",
+            "class A { /* (\n( */ }" })
+    void masksCommentsAndLiteralsThatRunToTheEndOfTheFile(String original) {
+        String masked = AresPolicyAnnotations.mask(original);
+
+        assertThat(masked).hasSameSizeAs(original).startsWith("class A {").doesNotContain("(");
+    }
+
+    @Test
+    void readsTheActivationFlagAndThePolicyPath() {
+        AresPolicyAnnotations.Annotation withoutArguments = AresPolicyAnnotations.find(source("", "@de.tum.cit.ase.ares.api.Policy")).getFirst();
+        AresPolicyAnnotations.Annotation activated = AresPolicyAnnotations.find(source("", "@de.tum.cit.ase.ares.api.Policy(activated = true)")).getFirst();
+
+        assertThat(withoutArguments.isActivated()).isTrue();
+        assertThat(withoutArguments.policyPath()).isEmpty();
+        assertThat(activated.isActivated()).isTrue();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = { "./", "a\u0000b.yaml" })
+    void keepsAPolicyPathAsWrittenIfItHasNoNormalizedForm(String path) {
+        AresPolicyAnnotations.Annotation annotation = AresPolicyAnnotations.find(source("", "@de.tum.cit.ase.ares.api.Policy(\"" + path + "\")")).getFirst();
+
+        assertThat(annotation.isEvaluable()).isTrue();
+        assertThat(annotation.policyPath()).contains(path);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = { "(value = \"SecurityPolicy.yaml\", withinPath = { \"src\", \"test\" })", "(value = \"SecurityPolicy.yaml\", /* nothing else */)" })
+    void evaluatesTheArgumentsBesideArraysAndEmptyArguments(String arguments) {
+        AresPolicyAnnotations.Annotation annotation = AresPolicyAnnotations.find(source("", "@de.tum.cit.ase.ares.api.Policy" + arguments)).getFirst();
+
+        assertThat(annotation.isEvaluable()).isTrue();
+        assertThat(annotation.policyPath()).contains("SecurityPolicy.yaml");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = { "(value = 1)", "(value = \"SecurityPolicy\" + YAML)", "(value = PolicyFiles.NAMES[0])", "(activated = (true) == (false))", "(activated = ( ))",
+            "(value = )" })
+    void doesNotEvaluateNonLiteralExpressions(String arguments) {
+        AresPolicyAnnotations.Annotation annotation = AresPolicyAnnotations.find(source("", "@de.tum.cit.ase.ares.api.Policy" + arguments)).getFirst();
+
+        assertThat(annotation.isEvaluable()).isFalse();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = { "class SortingTest {\n}\n@de.tum.cit.ase.ares.api.Policy(value = \"SecurityPolicy.yaml\"",
+            "class SortingTest {\n    java.lang.@Policy String name;\n}\n" })
+    void findsNoAnnotationThatIsIncompleteOrPartOfATypeName(String body) {
+        String original = "package de.example;\n\nimport de.tum.cit.ase.ares.api.*;\n\n" + body;
+
+        assertThat(AresPolicyAnnotations.find(original)).isEmpty();
+    }
+
+    @Test
+    void findsTheSimpleNameAtTheStartOfTheFile() {
+        String original = "@Policy(\"SecurityPolicy.yaml\")\nclass SortingTest {\n}\nimport de.tum.cit.ase.ares.api.Policy;\n";
+
+        assertThat(AresPolicyAnnotations.find(original)).singleElement().satisfies(annotation -> assertThat(annotation.start()).isZero());
+    }
+
+    @Test
+    void findsAnAnnotationWithoutArgumentsAtTheEndOfTheFile() {
+        String original = "package de.example;\n\nclass SortingTest {\n}\n@de.tum.cit.ase.ares.api.Policy  ";
+
+        assertThat(AresPolicyAnnotations.find(original)).singleElement().satisfies(annotation -> assertThat(annotation.arguments()).isEmpty());
+    }
+
+    @Test
+    void aNestedPolicyTypeDoesNotShadowTheAresAnnotationBeforeOrAfterItsBody() {
+        String original = """
+                package de.example;
+
+                import de.tum.cit.ase.ares.api.*;
+
+                @Policy("first")
+                class SortingTest {
+
+                    static class Helper {
+
+                        void helps() {
+                        }
+
+                        @interface Policy {
+                            String value();
+                        }
+                    }
+                }
+
+                @Policy("second")
+                class OtherTest {
+                """;
+
+        assertThat(AresPolicyAnnotations.find(original)).extracting(annotation -> annotation.policyPath().orElseThrow()).containsExactly("first", "second");
+    }
+
+    @Test
+    void aPolicyTypeInABodyThatIsNeverClosedShadowsTheRestOfTheFile() {
+        String original = """
+                package de.example;
+
+                import de.tum.cit.ase.ares.api.*;
+
+                class Helper {
+
+                    @interface Policy {
+                    }
+
+                    @Policy("helper")
+                    void helps() {
+                """;
+
+        assertThat(AresPolicyAnnotations.find(original)).isEmpty();
+    }
+
+    @Test
+    void evaluatesArgumentsWithWhitespaceInsideTheirParentheses() {
+        String source = source("", "@de.tum.cit.ase.ares.api.Policy(value = ( \"SecurityPolicy.yaml\" ), activated = ( ( false ) ))");
+
+        assertThat(AresPolicyAnnotations.find(source)).singleElement().satisfies(annotation -> {
+            assertThat(annotation.isEvaluable()).isTrue();
+            assertThat(annotation.isActivated()).isFalse();
+            assertThat(annotation.policyPath()).contains("SecurityPolicy.yaml");
+        });
+    }
+
+    @Test
+    void aClosingParenthesisWithoutAnOpeningOneLeavesTheArgumentsUnevaluated() {
+        // The brackets of a source that does not compile may be mismatched, so that an argument starts with a closing parenthesis.
+        String source = source("", "@de.tum.cit.ase.ares.api.Policy(activated = ( ], value = ) [)");
+
+        assertThat(AresPolicyAnnotations.find(source)).singleElement().satisfies(annotation -> {
+            assertThat(annotation.arguments()).containsOnlyKeys("activated", "value");
+            assertThat(annotation.isEvaluable()).isFalse();
+        });
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = { "// the default", "/* see https://example.org */ // the default", "/* the default */" })
+    void readsThePolicyPathOfAnArgumentWithComments(String comment) {
+        String source = source("", "@de.tum.cit.ase.ares.api.Policy(value = \"SecurityPolicy.yaml\" " + comment + "\n)");
+
+        assertThat(AresPolicyAnnotations.find(source)).singleElement().satisfies(annotation -> assertThat(annotation.policyPath()).contains("SecurityPolicy.yaml"));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = { "@de.tum.cit.ase.ares.api.Policy", "@de.tum.cit.ase.ares.api.Policy(\"SecurityPolicy.yaml\")" })
+    void findsAnAnnotationThatEndsTheFile(String annotation) {
+        String original = "package de.example;\n\nclass SortingTest {\n}\n" + annotation;
+
+        assertThat(AresPolicyAnnotations.find(original)).singleElement().satisfies(found -> assertThat(found.end()).isEqualTo(original.length()));
+    }
+
+    @Test
+    void aStrayClosingBracketDoesNotUnbalanceTheBracketsAfterIt() {
+        String source = source("", ") }\n@de.tum.cit.ase.ares.api.Policy(value = \"SecurityPolicy.yaml\")");
+
+        assertThat(AresPolicyAnnotations.find(source)).singleElement().satisfies(annotation -> assertThat(annotation.policyPath()).contains("SecurityPolicy.yaml"));
+    }
+
+    @Test
+    void aDeclaredTypeShadowsItsNameOnlyWithinTheSource() {
+        String masked = AresPolicyAnnotations.mask("class Policy {\n}\n");
+        JavaSourceIndex index = JavaSourceIndex.of(masked);
+
+        assertThat(index.isShadowedAt("Policy", 0)).isTrue();
+        assertThat(index.isShadowedAt("Policy", masked.length())).isFalse();
+    }
+}
