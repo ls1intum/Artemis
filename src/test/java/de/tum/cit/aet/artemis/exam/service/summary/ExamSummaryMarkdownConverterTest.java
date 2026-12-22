@@ -351,4 +351,10 @@ class ExamSummaryMarkdownConverterTest {
         assertThat(json).contains("\"type\":\"heading\"").contains("\"type\":\"paragraph\"").contains("\"type\":\"strong\"").contains("\"type\":\"break\"")
                 .contains("\"type\":\"rule\"").contains("\"type\":\"code\"");
     }
+
+    @Test
+    void convert_multilineAligned_preservesSource() {
+        String body = "\\begin{aligned}\na &= b+c \\\\\nd &= e\n\\end{aligned}";
+        assertThat(contentOfFirstParagraph(convert("$$\n" + body + "\n$$"))).containsExactly(new FormulaDTO(body, true));
+    }
 }
