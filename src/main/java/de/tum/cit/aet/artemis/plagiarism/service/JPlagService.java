@@ -2,8 +2,11 @@ package de.tum.cit.aet.artemis.plagiarism.service;
 
 import java.io.File;
 import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Set;
 import java.util.stream.Collectors;
 
 import org.apache.commons.lang3.Strings;
@@ -65,6 +68,17 @@ public class JPlagService {
     PlagiarismResult compare(Exercise exercise, Path sources, String language, double threshold, @Nullable String baseCode) {
         // Each request owns the parent of its submission directory, including this sibling result file.
         Path output = sources.resolveSibling("result.json");
+        // Bind both the ID and the login to an entry prepared by this core before contacting the worker.
+        Set<String> exported;
+        try (var entries = Files.list(sources)) {
+            exported = entries
+                    .filter(path -> exercise.getExerciseType() == ExerciseType.TEXT ? Files.isRegularFile(path, LinkOption.NOFOLLOW_LINKS)
+                            : Files.isDirectory(path, LinkOption.NOFOLLOW_LINKS))
+                    .map(path -> path.getFileName().toString()).filter(name -> !name.equals(baseCode)).collect(Collectors.toSet());
+        }
+        catch (IOException ex) {
+            throw new InternalServerErrorException("Could not read the exported JPlag submissions", ex);
+        }
         submit(new JobOptions(language, threshold, baseCode, false), sources, output);
         final AnalysisResult response;
         try {
@@ -73,11 +87,17 @@ public class JPlagService {
         catch (JacksonException ex) {
             throw new InternalServerErrorException("Could not read the JPlag worker response", ex);
         }
+        if (response == null || response.comparisons() == null || response.submissions() == null || !exported.containsAll(response.submissions().keySet())) {
+            throw new InternalServerErrorException("Invalid submissions in JPlag worker response");
+        }
         var result = new PlagiarismResult();
         result.setExercise(exercise);
         result.setDuration(response.duration());
         result.setSimilarityDistribution(response.similarityDistribution());
         for (var pair : response.comparisons()) {
+            if (pair == null || response.submissions().get(pair.first()) == null || response.submissions().get(pair.second()) == null || pair.first().equals(pair.second())) {
+                throw new InternalServerErrorException("Invalid submission pair in JPlag worker response");
+            }
             var comparison = new PlagiarismComparison();
             comparison.setSubmissionA(toSubmission(pair.first(), response.submissions().get(pair.first()), exercise));
             comparison.setSubmissionB(toSubmission(pair.second(), response.submissions().get(pair.second()), exercise));

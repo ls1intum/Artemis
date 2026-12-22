@@ -12,6 +12,7 @@ import static org.mockito.Mockito.when;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
@@ -66,11 +67,20 @@ class JPlagServiceTest {
     }
 
     private void assertComparison(Exercise exercise, String name, String expectedLogin, String language, String template, String file) throws IOException {
-        var sources = temporaryDirectory.resolve("submissions");
+        var sources = Files.createDirectory(temporaryDirectory.resolve("submissions"));
+        var other = template == null ? "2-other.txt" : "2-other";
+        if (template == null) {
+            Files.createFile(sources.resolve(name));
+            Files.createFile(sources.resolve(other));
+        }
+        else {
+            Files.createDirectory(sources.resolve(name));
+            Files.createDirectory(sources.resolve(other));
+        }
         var token = new AnalysisResult.Element(file, 1, 2, 7, 2, 4);
         var submission = new AnalysisResult.Submission(1, List.of(token));
-        var pair = new AnalysisResult.Comparison(name, "2-other", 77.5, List.of(new AnalysisResult.Match(0, 0, 1)));
-        var response = new AnalysisResult(1234, new int[] { 0, 0, 0, 0, 0, 0, 0, 1, 0, 0 }, List.of(pair), Map.of(name, submission, "2-other", submission));
+        var pair = new AnalysisResult.Comparison(name, other, 77.5, List.of(new AnalysisResult.Match(0, 0, 1)));
+        var response = new AnalysisResult(1234, new int[] { 0, 0, 0, 0, 0, 0, 0, 1, 0, 0 }, List.of(pair), Map.of(name, submission, other, submission));
         doAnswer(invocation -> {
             Path output = invocation.getArgument(2);
             mapper.writeValue(output.toFile(), response);
@@ -128,31 +138,48 @@ class JPlagServiceTest {
         };
     }
 
+    @ParameterizedTest
+    @CsvSource({ "2-outside", "99-bob", "template", "2-bob" })
+    void rejectsWorkerIdentitiesOutsideTheExportOrMissingFromTheResponse(String returned) throws IOException {
+        var sources = Files.createDirectory(temporaryDirectory.resolve("sources"));
+        Files.createDirectory(sources.resolve("1-alice"));
+        Files.createDirectory(sources.resolve("2-bob"));
+        Files.createDirectory(sources.resolve("template"));
+        var submission = new AnalysisResult.Submission(1, List.of());
+        var pair = new AnalysisResult.Comparison("1-alice", returned, 99, List.of());
+        var submissions = returned.equals("2-bob") ? Map.of("1-alice", submission) : Map.of("1-alice", submission, returned, submission);
+        var response = new AnalysisResult(1, new int[10], List.of(pair), submissions);
+        doAnswer(writeResponse(mapper.writeValueAsString(response))).when(jplag).submit(any(), any(), any());
+
+        assertThatThrownBy(() -> service.compare(new ProgrammingExercise(), sources, "JAVA", 50, "template")).isInstanceOf(InternalServerErrorException.class)
+                .hasMessageContaining("submission");
+    }
+
     @Test
     void rejectsInvalidSubmissions() throws IOException {
         doThrow(new AnalysisRejectedException("Insufficient submissions")).when(jplag).submit(any(), any(), any());
-        assertThatThrownBy(() -> service.compare(new TextExercise(), temporaryDirectory.resolve("sources"), "TEXT", 50, null)).isInstanceOf(BadRequestAlertException.class)
-                .hasMessageContaining("Insufficient submissions");
+        assertThatThrownBy(() -> service.compare(new TextExercise(), Files.createDirectory(temporaryDirectory.resolve("sources")), "TEXT", 50, null))
+                .isInstanceOf(BadRequestAlertException.class).hasMessageContaining("Insufficient submissions");
     }
 
     @Test
     void reportsInvalidWorkerJsonAsServerError() throws IOException {
         doAnswer(writeResponse("incomplete response")).when(jplag).submit(any(), any(), any());
-        assertThatThrownBy(() -> service.compare(new TextExercise(), temporaryDirectory.resolve("sources"), "TEXT", 50, null)).isInstanceOf(InternalServerErrorException.class)
-                .hasMessageContaining("JPlag worker response");
+        assertThatThrownBy(() -> service.compare(new TextExercise(), Files.createDirectory(temporaryDirectory.resolve("sources")), "TEXT", 50, null))
+                .isInstanceOf(InternalServerErrorException.class).hasMessageContaining("JPlag worker response");
     }
 
     @Test
     void reportsAMissingWorkerOrEngineAsUnavailableWithoutDeploymentDetails() throws IOException {
         doThrow(new WorkerUnavailableException("The JPlag engine is not installed in /opt/artemis/artemis-jplag")).when(jplag).submit(any(), any(), any());
-        assertThatThrownBy(() -> service.compare(new TextExercise(), temporaryDirectory.resolve("sources"), "TEXT", 50, null)).isInstanceOf(ServiceUnavailableException.class)
-                .hasMessageNotContaining("/opt/artemis");
+        assertThatThrownBy(() -> service.compare(new TextExercise(), Files.createDirectory(temporaryDirectory.resolve("sources")), "TEXT", 50, null))
+                .isInstanceOf(ServiceUnavailableException.class).hasMessageNotContaining("/opt/artemis");
     }
 
     @Test
     void reportsFailedWorkerAsServerError() throws IOException {
         doThrow(new IOException("Worker timed out")).when(jplag).submit(any(), any(), any());
-        assertThatThrownBy(() -> service.compare(new TextExercise(), temporaryDirectory.resolve("sources"), "TEXT", 50, null)).isInstanceOf(InternalServerErrorException.class)
-                .hasRootCauseMessage("Worker timed out");
+        assertThatThrownBy(() -> service.compare(new TextExercise(), Files.createDirectory(temporaryDirectory.resolve("sources")), "TEXT", 50, null))
+                .isInstanceOf(InternalServerErrorException.class).hasRootCauseMessage("Worker timed out");
     }
 }

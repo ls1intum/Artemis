@@ -104,15 +104,7 @@ public class ProgrammingPlagiarismDetectionService {
 
         final var programmingExercise = programmingExerciseRepository.findByIdWithTemplateAndSolutionParticipationElseThrow(programmingExerciseId);
 
-        // Only one plagiarism check per course allowed
-        var courseId = programmingExercise.getCourseViaExerciseGroupOrCourseMemberElseThrow().getId();
-
-        // Claim the course before entering the try block: the finally below releases the course, and a caller that was
-        // refused must not release the check somebody else is running.
-        if (!plagiarismCacheService.tryStartPlagiarismCheck(courseId)) {
-            throw new BadRequestAlertException("Only one active plagiarism check per course allowed", "PlagiarismCheck", "oneActivePlagiarismCheck");
-        }
-
+        var courseId = claimCourse(programmingExercise);
         try {
             Map<Long, String> comparedCommitHashes = new ConcurrentHashMap<>();
             var result = withRepositories(programmingExercise, minimumScore, minimumSize, comparedCommitHashes,
@@ -139,8 +131,23 @@ public class ProgrammingPlagiarismDetectionService {
      */
     public File checkPlagiarismWithJPlagReport(long programmingExerciseId, float similarityThreshold, int minimumScore, int minimumSize) {
         var exercise = programmingExerciseRepository.findByIdWithTemplateAndSolutionParticipationElseThrow(programmingExerciseId);
-        return withRepositories(exercise, minimumScore, minimumSize, new ConcurrentHashMap<>(),
-                (sources, template) -> jplagService.report(exercise, sources, similarityThreshold, template));
+        var courseId = claimCourse(exercise);
+        try {
+            return withRepositories(exercise, minimumScore, minimumSize, new ConcurrentHashMap<>(),
+                    (sources, template) -> jplagService.report(exercise, sources, similarityThreshold, template));
+        }
+        finally {
+            plagiarismCacheService.finishPlagiarismCheck(courseId);
+        }
+    }
+
+    // Always claim before entering the try block. A refused caller must never release the active check.
+    private Long claimCourse(ProgrammingExercise exercise) {
+        var courseId = exercise.getCourseViaExerciseGroupOrCourseMemberElseThrow().getId();
+        if (!plagiarismCacheService.tryStartPlagiarismCheck(courseId)) {
+            throw new BadRequestAlertException("Only one active plagiarism check per course allowed", "PlagiarismCheck", "oneActivePlagiarismCheck");
+        }
+        return courseId;
     }
 
     private <T> T withRepositories(ProgrammingExercise exercise, int minimumScore, int minimumSize, Map<Long, String> comparedCommitHashes, BiFunction<Path, String, T> compare) {
