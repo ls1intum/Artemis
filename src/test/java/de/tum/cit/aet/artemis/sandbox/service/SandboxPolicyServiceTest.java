@@ -1689,8 +1689,10 @@ class SandboxPolicyServiceTest {
                     .orElseThrow();
         }
         // A later commit with the copied trailer assigns every test case, but not the class, so a test case added to it would use the strict default policy.
-        pushToTests(Map.of(SORTING_TEST_PATH, SORTING_TEST.replace("@de.tum.cit.ase.ares.api.Policy(value = \"SecurityPolicy.yaml\")", "@de.tum.cit.ase.ares.api.Policy")
-                .replace("    @Test\n", "    @de.tum.cit.ase.ares.api.Policy(value = \"SecurityPolicy.yaml\")\n    @Test\n")), "Assign the test cases\n\n" + trailer + "\n");
+        pushToTests(
+                Map.of(SORTING_TEST_PATH, SORTING_TEST.replace("@de.tum.cit.ase.ares.api.Policy(value = \"SecurityPolicy.yaml\")", "@de.tum.cit.ase.ares.api.Policy")
+                        .replace("    @Test\n", "    @de.tum.cit.ase.ares.api.Policy(value = \"SecurityPolicy.yaml\")\n    @Test\n")),
+                "Assign the test cases\n\n" + trailer + "\n");
         String later = pushedHead();
         doNothing().when(localVCPushProcessingService).processNewPushWithoutVersion(anyString(), any(), any());
 
@@ -1702,7 +1704,8 @@ class SandboxPolicyServiceTest {
     @Test
     void aRetryDoesNotTrustACommitThatAssignsTheClassOfTestCasesRequestedOneByOne() throws Exception {
         SandboxPoliciesDTO loaded = policyService.getPolicies(exercise());
-        SandboxPolicyChangeDTO change = change(loaded, edited(withFiles(loadedPolicy(loaded), List.of(LOGS)), List.of("de.example.SortingTest#testBubbleSort", "de.example.SortingTest#testMergeSort", "de.example.StressTest")));
+        SandboxPolicyChangeDTO change = change(loaded, edited(withFiles(loadedPolicy(loaded), List.of(LOGS)),
+                List.of("de.example.SortingTest#testBubbleSort", "de.example.SortingTest#testMergeSort", "de.example.StressTest")));
         doThrow(new VersionControlException("Build trigger failed")).when(localVCPushProcessingService).processNewPushWithoutVersion(anyString(), any(), any());
         assertThatExceptionOfType(InternalServerErrorAlertException.class).isThrownBy(() -> policyService.save(exercise(), change, user));
         String trailer;
