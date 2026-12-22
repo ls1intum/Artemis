@@ -1,4 +1,4 @@
-import { Component, computed, input, model, viewChild } from '@angular/core';
+import { Component, computed, input, viewChild } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { TumAetUiCheckboxComponent } from '@tumaet/ui-angular/checkbox';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
@@ -51,7 +51,6 @@ export class ProgrammingExerciseBuildComponent {
     readonly showBuildTimeWindow = input(false);
     /** Whether the user may configure the sandbox. The card is in the page in both modes and visible in the advanced mode. */
     readonly showSandbox = input(false);
-    readonly isAuxiliaryRepositoryInputValid = model.required<boolean>();
 
     readonly buildTimeWindowComponent = viewChild(ProgrammingExerciseBuildTimeWindowComponent);
     private readonly sandboxCard = viewChild(SandboxConfigurationCardComponent);

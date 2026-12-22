@@ -46,6 +46,7 @@
                 name="checkoutSolutionRepository"
                 inputId="field_checkoutSolutionRepository"
                 [(ngModel)]="programmingExercise().buildConfig!.checkoutSolutionRepository"
+                (changed)="programmingExerciseCreationConfig().onCheckoutSolutionRepositoryChanged()"
             />
             <label class="mb-0" for="field_checkoutSolutionRepository" jhiTranslate="artemisApp.programmingExercise.checkoutSolutionRepository.title"></label>
             <jhi-help-icon placement="auto" text="artemisApp.programmingExercise.checkoutSolutionRepository.description" />
@@ -81,7 +82,6 @@
                     [showAuxiliaryRepositories]="!!displayedSettings()?.auxiliaryRepositories"
                     [programmingLanguage]="displayedSettings()?.programmingLanguage"
                     [checkoutSolutionRepository]="!!programmingExercise().buildConfig?.checkoutSolutionRepository"
-                    [(isAuxiliaryRepositoryInputValid)]="isAuxiliaryRepositoryInputValid"
                 />
             </jhi-form-fold>
         }

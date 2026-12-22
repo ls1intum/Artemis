@@ -122,16 +122,16 @@ describe('ProgrammingExerciseLanguageComponent', () => {
     });
 
     it.each([
-        ['a new exercise', false, undefined, false],
-        ['a saved exercise', false, 42, true],
-        ['an import', true, undefined, true],
-    ])('says for %s whether the project can still be changed', (_case, isImport, id, locked) => {
+        ['a new exercise', false, undefined, undefined],
+        ['a saved exercise', false, 42, 'artemisApp.programmingExercise.projectIdentityLocked'],
+        ['an import', true, undefined, 'artemisApp.programmingExercise.projectIdentityImported'],
+    ])('says for %s why the project cannot be changed', (_case, isImport, id, hint) => {
         const exercise = new ProgrammingExercise(undefined, undefined);
         exercise.id = id;
         fixture.componentRef.setInput('programmingExercise', exercise);
         fixture.componentRef.setInput('isImport', isImport);
         fixture.detectChanges();
-        expect(!!fixture.nativeElement.querySelector('[jhiTranslate="artemisApp.programmingExercise.projectIdentityLocked"]')).toBe(locked);
+        expect(fixture.nativeElement.querySelector('[data-testid="project-identity-hint"]')?.textContent.trim()).toBe(hint);
     });
 
     describe('project type picker', () => {

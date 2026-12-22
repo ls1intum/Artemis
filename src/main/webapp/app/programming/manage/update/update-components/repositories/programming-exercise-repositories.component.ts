@@ -1,4 +1,4 @@
-import { Component, computed, effect, inject, input, model, signal, viewChild, viewChildren } from '@angular/core';
+import { Component, computed, inject, input, signal, viewChild } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { PROFILE_LOCALCI } from 'app/app.constants';
 import { ProfileService } from 'app/core/layouts/profiles/shared/profile.service';
@@ -62,9 +62,6 @@ export class ProgrammingExerciseRepositoriesComponent {
     /** The language and the checkout of the solution are passed separately, because the form changes them in place, which would not update the preview. */
     readonly programmingLanguage = input<ProgrammingLanguage>();
     readonly checkoutSolutionRepository = input(false);
-    readonly isAuxiliaryRepositoryInputValid = model.required<boolean>();
-
-    private readonly tableEditableFields = viewChildren(TableEditableFieldComponent);
 
     readonly auxRepoNameTemplate = viewChild<CellTemplateRef<AuxiliaryRepository>>('auxRepoNameTemplate');
     readonly auxCheckoutDirTemplate = viewChild<CellTemplateRef<AuxiliaryRepository>>('auxCheckoutDirTemplate');
@@ -101,28 +98,8 @@ export class ProgrammingExerciseRepositoriesComponent {
 
     protected readonly isLocalCIEnabled = signal(this.profileService.isProfileActive(PROFILE_LOCALCI));
 
-    constructor() {
-        effect((onCleanup) => {
-            const subscriptions = this.tableEditableFields().map((field) => field.editingInput?.valueChanges?.subscribe(() => this.updateIsAuxiliaryRepositoryInputValid()));
-            onCleanup(() => subscriptions.forEach((subscription) => subscription?.unsubscribe()));
-            this.updateIsAuxiliaryRepositoryInputValid();
-        });
-    }
-
     protected checkoutPathsEditable(): boolean {
         return this.isLocalCIEnabled() && !this.isImport() && !this.programmingExerciseCreationConfig().isEdit && this.isEditFieldDisplayedRecord().editRepositoriesCheckoutPath;
-    }
-
-    private updateIsAuxiliaryRepositoryInputValid(): void {
-        // While editing is not possible the inputs are not in the page, so nothing can be said about the values.
-        if (this.isEditFieldDisplayedRecord().addAuxiliaryRepository) {
-            const config = this.programmingExerciseCreationConfig();
-            const inputsValid = this.tableEditableFields().every((field) => field.editingInput?.valid);
-            this.isAuxiliaryRepositoryInputValid.set(
-                !this.programmingExercise().auxiliaryRepositories?.length ||
-                    (inputsValid && !config.auxiliaryRepositoryDuplicateDirectories && !config.auxiliaryRepositoryDuplicateNames),
-            );
-        }
     }
 
     /** The table can show the repositories in another order than the exercise. */

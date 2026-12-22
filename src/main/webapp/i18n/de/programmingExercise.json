@@ -224,9 +224,10 @@
                 "customize": "Sie können den Checkout-Pfad anpassen, in dem die Repositories im Docker-Container geklont werden. Stellen Sie sicher, dass Sie einen gültigen absoluten UNIX-Pfad angeben. Der Standardpfad ist /var/tmp.",
                 "alert": "Checkout-Pfade dürfen nur Wörter, '_', '-', und '/' enthalten, dürfen jedoch nicht mit einem '/' beginnen oder enden. Die Pfade müssen für jedes Repository unterschiedlich sein.",
                 "edit": "Checkout-Pfad der Repositories bearbeiten",
-                "assignment": "Checkout-Pfad für das Aufgaben-Repository. Das kann nach der Erstellung nicht bearbeitet werden.",
-                "solution": "Checkout-Pfad für das Lösungs-Repository. Das kann nach der Erstellung nicht bearbeitet werden.",
-                "tests": "Checkout-Pfad für das Tests-Repository. Das kann nach der Erstellung nicht bearbeitet werden.",
+                "assignment": "Checkout-Pfad für das Aufgaben-Repository",
+                "solution": "Checkout-Pfad für das Lösungs-Repository",
+                "tests": "Checkout-Pfad für das Tests-Repository",
+                "fixedAfterCreation": "Die Checkout-Pfade können nach der Erstellung nicht bearbeitet werden.",
                 "invalid": "Ungültige Checkout-Pfade.",
                 "warning": "Das Ändern der Checkout-Pfade kann zu Build-Fehlern führen. Einige Programmiersprachen verlassen sich auf Docker-Images, die bestimmte Verzeichnisstrukturen für den Code voraussetzen.",
                 "warningBuildScript": "Stellen Sie sicher, dass Sie das Build-Skript und die Repositories entsprechend anpassen."
@@ -859,6 +860,7 @@
             "withDependencies": "Beispielabhängigkeit einbinden",
             "withDependenciesTooltip": "Fügt dem generierten Projekt eine externe Apache commons-lang-Abhängigkeit als Beispiel dafür hinzu, wie Maven-Abhängigkeiten mit Artemis-Aufgaben verwendet werden sollten.",
             "projectIdentityLocked": "Sprache, Package-Name und Projekttyp können nach dem Erstellen nicht mehr geändert werden.",
+            "projectIdentityImported": "Sprache, Package-Name und Projekttyp werden von der importierten Aufgabe übernommen.",
             "coveredLineRatio": "Anteil Test-Abgedeckter Zeilen",
             "studentDownloadTestsTooltip": "Hier kannst du die Tests runterladen. Die Beispiellösung wird automatisch an der Stelle eingefügt an der du deine Lösung platzieren musst, um diese zu testen.",
             "commitInfo": {

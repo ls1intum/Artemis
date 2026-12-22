@@ -23,7 +23,7 @@
     @if (formType !== 'import') {
         <jhi-editor-mode-switch
             [simple]="isSimpleMode()"
-            [disabledReason]="isAuxiliaryRepositoryInputValid() ? undefined : 'artemisApp.programmingExercise.auxiliaryRepository.invalidConfigurationPreventsSwitchingEditMode'"
+            [disabledReason]="auxiliaryRepositoriesValid() ? undefined : 'artemisApp.programmingExercise.auxiliaryRepository.invalidConfigurationPreventsSwitchingEditMode'"
             (simpleChange)="selectMode($event)"
         />
     }
@@ -87,7 +87,6 @@
                 [buildTimeWindowError]="getBuildTimeWindowError()"
                 [showBuildTimeWindow]="isBuildTimeWindowDisplayed()"
                 [showSandbox]="sandboxCardAvailable()"
-                [(isAuxiliaryRepositoryInputValid)]="isAuxiliaryRepositoryInputValid"
             />
             <jhi-programming-exercise-problem
                 [problemStatementLoaded]="problemStatementLoaded()"

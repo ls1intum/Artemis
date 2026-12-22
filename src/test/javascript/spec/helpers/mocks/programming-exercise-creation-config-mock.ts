@@ -29,6 +29,7 @@ export const programmingExerciseCreationConfigMock: ProgrammingExerciseCreationC
         return projectType;
     },
     onStaticCodeAnalysisChanged(): void {},
+    onCheckoutSolutionRepositoryChanged(): void {},
     onWithDependenciesChanged(_withDependencies: boolean): boolean {
         return false;
     },

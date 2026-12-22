@@ -118,7 +118,6 @@ const FIELD_OF_REASON: Record<string, [labelKey: string, elementId: string]> = {
     'artemisApp.programmingExercise.checkoutPath.': ['artemisApp.programmingExercise.checkoutPath.assignment', 'field_assignmentRepositoryCheckoutPath'],
     'artemisApp.programmingExercise.timeout.': ['artemisApp.programmingExercise.timeout.title', 'field_timeout'],
     'artemisApp.programmingExercise.buildTimeWindow.endNotAfterStart': ['artemisApp.programmingExercise.buildTimeWindow.end', 'build-time-window-end'],
-    'artemisApp.programmingExercise.buildTimeWindow.outsideExerciseDates': ['artemisApp.programmingExercise.buildTimeWindow.start', 'build-time-window-start'],
     'artemisApp.programmingExercise.problemStatement.': ['artemisApp.programmingExercise.problemStatement.title', 'field_problemStatement'],
     'artemisApp.programmingExercise.submissionPolicy.submissionLimitWarning.': ['artemisApp.programmingExercise.submissionPolicy.submissionLimitTitle', 'field_submissionLimit'],
     'artemisApp.programmingExercise.submissionPolicy.submissionPenalty.': [
@@ -327,9 +326,36 @@ describe('ProgrammingExerciseUpdateComponent', () => {
         it('says why the mode cannot be changed while an auxiliary repository is invalid', async () => {
             await renderForm('new');
             expect(modeSwitch()!.disabledReason()).toBeUndefined();
-            comp.isAuxiliaryRepositoryInputValid.set(false);
+            comp.auxiliaryRepositoriesValid.set(false);
             await update();
             expect(modeSwitch()!.disabledReason()).toBe(auxiliaryRepositoryReason);
+        });
+
+        it('unlocks the mode switch as soon as a missing or duplicate name of an auxiliary repository is corrected', async () => {
+            await renderForm('new');
+            const addRepository = async () => {
+                (fixture.nativeElement.querySelector('jhi-add-auxiliary-repository-button button') as HTMLButtonElement).click();
+                await update();
+            };
+            const enterName = async (index: number, value: string) => {
+                const name = fixture.nativeElement.querySelector(`#auxiliary-repository-${index}-name`) as HTMLInputElement;
+                name.value = value;
+                name.dispatchEvent(new Event('input'));
+                await update();
+                name.dispatchEvent(new Event('blur'));
+                await update();
+            };
+            await addRepository();
+            expect(modeSwitch()!.disabledReason()).toBe(auxiliaryRepositoryReason);
+            await enterName(0, 'same');
+            expect(modeSwitch()!.disabledReason()).toBeUndefined();
+            await addRepository();
+            await enterName(1, 'same');
+            expect(modeSwitch()!.disabledReason()).toBe(auxiliaryRepositoryReason);
+
+            await enterName(1, 'other');
+            expect(comp.getInvalidReasons().map((reason) => reason.translateKey)).not.toContain('artemisApp.programmingExercise.auxiliaryRepository.error');
+            expect(modeSwitch()!.disabledReason()).toBeUndefined();
         });
 
         it.each([true, false])('renders a panel with a heading for every section of the navigation (simple mode: %s)', async (simple) => {
@@ -1694,11 +1720,36 @@ describe('ProgrammingExerciseUpdateComponent', () => {
             expect(comp.getInvalidReasons()).toContainEqual(reasonWithField('artemisApp.programmingExercise.buildTimeWindow.endNotAfterStart'));
         });
 
-        it('adds a reason when the window lies outside the exercise dates', () => {
-            comp.programmingExercise.buildConfig!.advancedSettings = { buildTimeWindow: { start: windowStart, end: windowEnd } };
-            comp.programmingExercise.releaseDate = windowStart.add(1, 'minute');
+        describe('outside the exercise dates', () => {
+            const outsideReason = (bound: 'start' | 'end'): ValidationReason => ({
+                translateKey: 'artemisApp.programmingExercise.buildTimeWindow.outsideExerciseDates',
+                translateValues: {},
+                field: { labelKey: `artemisApp.programmingExercise.buildTimeWindow.${bound}`, elementId: `build-time-window-${bound}` },
+            });
+            const windowReasons = () => comp.getInvalidReasons().filter((reason) => reason.translateKey.includes('buildTimeWindow'));
+            const tooEarly = windowStart.subtract(1, 'day');
+            const tooLate = windowEnd.add(1, 'day');
 
-            expect(comp.getInvalidReasons()).toContainEqual(reasonWithField('artemisApp.programmingExercise.buildTimeWindow.outsideExerciseDates'));
+            beforeEach(() => {
+                comp.programmingExercise.releaseDate = windowStart;
+                comp.programmingExercise.dueDate = windowEnd;
+            });
+
+            it.each([
+                ['the start when only the start is outside', { start: tooEarly, end: windowEnd }, 'start'],
+                ['the end when only the end is outside', { start: windowStart, end: tooLate }, 'end'],
+                ['the end when only an end is set', { end: tooLate }, 'end'],
+            ] as const)('names %s', (_case, buildTimeWindow, bound) => {
+                comp.programmingExercise.buildConfig!.advancedSettings = { buildTimeWindow };
+                expect(windowReasons()).toEqual([outsideReason(bound)]);
+            });
+
+            it('names the end after the start is corrected when both are outside', () => {
+                comp.programmingExercise.buildConfig!.advancedSettings = { buildTimeWindow: { start: tooEarly, end: tooLate } };
+                expect(windowReasons()).toEqual([outsideReason('start')]);
+                comp.programmingExercise.buildConfig!.advancedSettings = { buildTimeWindow: { start: windowStart, end: tooLate } };
+                expect(windowReasons()).toEqual([outsideReason('end')]);
+            });
         });
 
         it('adds a reason when a picker holds text that is not a date', () => {
@@ -3371,6 +3422,32 @@ describe('ProgrammingExerciseUpdateComponent', () => {
             comp.selectMode(false);
             comp.selectMode(true);
             expect(comp.isEditFieldDisplayedRecord().shortName).toBe(false);
+        });
+
+        it('shows the short name of a new exercise in the simple mode when the title does not yield one', async () => {
+            const exercise = validExercise();
+            exercise.title = 'Abc';
+            exercise.shortName = undefined;
+            await setUp('new', exercise, true);
+            const shortName = () => fixture.nativeElement.querySelector('#field_shortName') as HTMLInputElement | null;
+            expect(comp.getInvalidReasons().map((reason) => reason.field?.elementId)).toEqual(['field_shortName']);
+            expect(shortName()).not.toBeNull();
+            shortName()!.value = 'abcd';
+            shortName()!.dispatchEvent(new Event('input'));
+            await update();
+            expect(comp.getInvalidReasons()).toEqual([]);
+            expect(shortName()!.value).toBe('abcd');
+        });
+
+        it.each([true, false])('removes custom checkout paths when the checkout of the solution is toggled (simple: %s)', async (simple) => {
+            await setUp('new', validExercise(ProgrammingLanguage.HASKELL), simple);
+            const buildConfig = comp.programmingExercise.buildConfig!;
+            buildConfig.assignmentCheckoutPath = 'custom';
+            buildConfig.testCheckoutPath = 'tests';
+            buildConfig.solutionCheckoutPath = 'solution';
+            fixture.nativeElement.querySelector('#field_checkoutSolutionRepository').click();
+            await update();
+            expect(comp.programmingExercise.buildConfig).toMatchObject({ assignmentCheckoutPath: undefined, testCheckoutPath: undefined, solutionCheckoutPath: undefined });
         });
 
         it('still blocks a grading entry that no named check reports', async () => {

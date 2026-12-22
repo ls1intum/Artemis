@@ -70,7 +70,12 @@ import { FormsModule, NgForm } from '@angular/forms';
 import { ProgrammingExerciseProblemComponent } from 'app/programming/manage/update/update-components/problem/programming-exercise-problem.component';
 import { loadCourseExerciseCategories } from 'app/exercise/course-exercises/course-utils';
 import { ProgrammingExerciseBuildComponent } from 'app/programming/manage/update/update-components/build/programming-exercise-build.component';
-import { BUILD_TIME_WINDOW_ERROR_TRANSLATION_KEYS, BuildTimeWindowError, getBuildTimeWindowError } from 'app/programming/shared/utils/build-time-window.utils';
+import {
+    BUILD_TIME_WINDOW_ERROR_TRANSLATION_KEYS,
+    BuildTimeWindowError,
+    getBoundOutsideExerciseDates,
+    getBuildTimeWindowError,
+} from 'app/programming/shared/utils/build-time-window.utils';
 import { CourseTitleBarActionsDirective } from 'app/course/shared/directives/course-title-bar-actions.directive';
 import { CourseTitleBarTitleDirective } from 'app/course/shared/directives/course-title-bar-title.directive';
 import { EditorModeSwitchComponent } from 'app/shared-ui/form/editor-mode-switch/editor-mode-switch.component';
@@ -194,7 +199,6 @@ export class ProgrammingExerciseUpdateComponent implements OnDestroy, OnInit {
     private buildTimeWindowKeptVisible = false;
     /** Settings with a value that blocks saving. The simple mode shows them although it normally hides them, so that they can be corrected. */
     private readonly settingsKeptVisible = signal<ReadonlySet<ProgrammingExerciseInputField>>(new Set());
-    isAuxiliaryRepositoryInputValid = signal<boolean>(true);
     protected readonly shortNameValid = signal(false);
     private displayedBuildSettings?: DisplayedBuildSettings;
 
@@ -216,6 +220,7 @@ export class ProgrammingExerciseUpdateComponent implements OnDestroy, OnInit {
     categoriesChanged = (categories: ExerciseCategory[]) => this.updateCategories(categories);
     projectTypeChanged = (projectType: ProjectType) => this.onProjectTypeChange(projectType);
     staticCodeAnalysisChanged = () => this.onStaticCodeAnalysisChanged();
+    checkoutSolutionRepositoryChanged = () => this.resetCheckoutPaths();
     // The child components call the callbacks of the creation config as methods of the config, so they must be bound to this component.
     recreateBuildPlanChanged = () => this.onRecreateBuildPlanChange();
     repositoryNameUpdater = (editedAuxiliaryRepository: AuxiliaryRepository) => this.updateRepositoryName(editedAuxiliaryRepository);
@@ -493,10 +498,7 @@ export class ProgrammingExerciseUpdateComponent implements OnDestroy, OnInit {
             this.withDependenciesValue = false;
             if (this.programmingExercise.buildConfig) {
                 this.programmingExercise.buildConfig.buildPlanConfiguration = undefined;
-                // The paths belong to the previous language. The preview resets them as well, but it is not in the page in the simple mode.
-                this.programmingExercise.buildConfig.assignmentCheckoutPath = undefined;
-                this.programmingExercise.buildConfig.testCheckoutPath = undefined;
-                this.programmingExercise.buildConfig.solutionCheckoutPath = undefined;
+                this.resetCheckoutPaths();
                 // The image of the online IDE belongs to the previous language as well. The Participation section selects the first one of the new language.
                 this.programmingExercise.buildConfig.theiaImage = undefined;
             } else {
@@ -1211,6 +1213,17 @@ export class ProgrammingExerciseUpdateComponent implements OnDestroy, OnInit {
         }
     }
 
+    /**
+     * Custom checkout paths belong to one language and one choice whether the solution is checked out. The preview of the repositories resets them as well, but it is not
+     * in the page in the simple mode.
+     */
+    private resetCheckoutPaths(): void {
+        const buildConfig = this.programmingExercise.buildConfig!;
+        buildConfig.assignmentCheckoutPath = undefined;
+        buildConfig.testCheckoutPath = undefined;
+        buildConfig.solutionCheckoutPath = undefined;
+    }
+
     onRecreateBuildPlanChange() {
         if (!this.importOptions.recreateBuildPlans) {
             this.programmingExercise.staticCodeAnalysisEnabled = this.originalStaticCodeAnalysisEnabled;
@@ -1231,7 +1244,7 @@ export class ProgrammingExerciseUpdateComponent implements OnDestroy, OnInit {
 
     private keepInvalidSettingsVisible(): void {
         const settings = this.getProblems().map((problem) => problem.setting);
-        // The simple mode derives the short name of a new exercise from the title, so there it is never up to the user to correct it.
+        // The simple mode derives the short name of a new exercise from the title. The General section shows the field itself while a title does not yield one.
         const shownSettings = this.programmingExercise.id ? settings : settings.filter((setting) => setting !== ProgrammingExerciseInputField.SHORT_NAME);
         this.settingsKeptVisible.set(new Set(shownSettings));
     }
@@ -1410,9 +1423,8 @@ export class ProgrammingExerciseUpdateComponent implements OnDestroy, OnInit {
         const problems: ProgrammingFormProblem[] = [];
         const error = this.getBuildTimeWindowError();
         if (error) {
-            const hasStart = !!this.programmingExercise.buildConfig?.advancedSettings?.buildTimeWindow?.start;
-            const isEndWrong = error === BuildTimeWindowError.END_NOT_AFTER_START || !hasStart;
-            problems.push(createProblem(isEndWrong ? buildTimeWindowEnd : buildTimeWindowStart, BUILD_TIME_WINDOW_ERROR_TRANSLATION_KEYS[error]));
+            const isStartWrong = error === BuildTimeWindowError.OUTSIDE_EXERCISE_DATES && getBoundOutsideExerciseDates(this.programmingExercise) === 'start';
+            problems.push(createProblem(isStartWrong ? buildTimeWindowStart : buildTimeWindowEnd, BUILD_TIME_WINDOW_ERROR_TRANSLATION_KEYS[error]));
         }
         const buildTimeWindow = this.buildTimeWindowComponent();
         if (buildTimeWindow?.isInputValid() === false) {
@@ -1661,7 +1673,7 @@ export class ProgrammingExerciseUpdateComponent implements OnDestroy, OnInit {
      * call so the value bound to the child components' {@link ProgrammingExerciseCreationConfig} input keeps
      * a stable identity. Returning a fresh object on every change-detection pass (as the template binding
      * does) would, under zoneless change detection, repeatedly notify the children's input signals; a child
-     * effect that both reads the config and writes back a two-way model() (e.g. isAuxiliaryRepositoryInputValid)
+     * effect that both reads the config and writes back a two-way model() (e.g. isShortNameFieldValid)
      * then re-dirties the parent every pass, producing an infinite change-detection loop (NG0103).
      */
     private readonly programmingExerciseCreationConfig: Partial<ProgrammingExerciseCreationConfig> = {};
@@ -1711,6 +1723,7 @@ export class ProgrammingExerciseUpdateComponent implements OnDestroy, OnInit {
         config.sequentialTestRunsAllowed = this.sequentialTestRunsAllowed;
         config.staticCodeAnalysisAllowed = this.staticCodeAnalysisAllowed;
         config.onStaticCodeAnalysisChanged = this.staticCodeAnalysisChanged;
+        config.onCheckoutSolutionRepositoryChanged = this.checkoutSolutionRepositoryChanged;
         config.maxPenaltyPattern = this.maxPenaltyPattern;
         config.templateParticipationResultLoaded = this.templateParticipationResultLoaded;
         config.hasUnsavedChanges = this.hasUnsavedChanges;

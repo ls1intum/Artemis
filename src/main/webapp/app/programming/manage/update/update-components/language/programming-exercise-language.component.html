@@ -1,7 +1,11 @@
 @let projectIdentityLocked = isImport() || !!programmingExercise().id;
 <jhi-form-section titleKey="artemisApp.exercise.form.sections.language">
     @if (projectIdentityLocked) {
-        <p class="text-muted-color" jhiTranslate="artemisApp.programmingExercise.projectIdentityLocked"></p>
+        <p
+            class="text-muted-color"
+            data-testid="project-identity-hint"
+            [jhiTranslate]="'artemisApp.programmingExercise.' + (isImport() ? 'projectIdentityImported' : 'projectIdentityLocked')"
+        ></p>
     }
     @if (isEditFieldDisplayedRecord().programmingLanguage) {
         <div class="mb-4">

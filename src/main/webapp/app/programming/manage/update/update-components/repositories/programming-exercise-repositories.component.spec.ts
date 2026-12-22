@@ -38,7 +38,6 @@ describe('ProgrammingExerciseRepositoriesComponent', () => {
         fixture.componentRef.setInput('isImport', false);
         fixture.componentRef.setInput('shortNameValid', true);
         fixture.componentRef.setInput('showAuxiliaryRepositories', true);
-        fixture.componentRef.setInput('isAuxiliaryRepositoryInputValid', true);
     });
 
     afterEach(() => {
@@ -50,28 +49,6 @@ describe('ProgrammingExerciseRepositoriesComponent', () => {
         fixture.detectChanges();
         expect(!!fixture.nativeElement.querySelector('jhi-programming-exercise-repository-and-build-plan-details')).toBe(valid);
         expect(fixture.nativeElement.querySelector('jhi-add-auxiliary-repository-button')).not.toBeNull();
-    });
-
-    it('reports a new auxiliary repository without a name as invalid until it gets one', async () => {
-        fixture.detectChanges();
-        await fixture.whenStable();
-        expect(comp.isAuxiliaryRepositoryInputValid()).toBe(true);
-        (fixture.nativeElement.querySelector('jhi-add-auxiliary-repository-button button') as HTMLButtonElement).click();
-        await fixture.whenStable();
-        await fixture.whenStable();
-        expect(comp.isAuxiliaryRepositoryInputValid()).toBe(false);
-
-        const name = fixture.nativeElement.querySelector('#auxiliary-repository-0-name') as HTMLInputElement;
-        fixture.componentRef.setInput('programmingExerciseCreationConfig', {
-            ...programmingExerciseCreationConfigMock,
-            auxiliaryRepositoriesSupported: true,
-            invalidRepositoryNamePattern: /^\w+$/,
-        });
-        await fixture.whenStable();
-        name.value = 'helpers';
-        name.dispatchEvent(new Event('input'));
-        await fixture.whenStable();
-        expect(comp.isAuxiliaryRepositoryInputValid()).toBe(true);
     });
 
     it.each(['file', 'sharing', 'create', 'edit'])('preserves the allowed auxiliary repository edits during %s', async (operation) => {

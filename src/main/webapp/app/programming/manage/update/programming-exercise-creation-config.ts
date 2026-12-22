@@ -35,6 +35,7 @@ export type ProgrammingExerciseCreationConfig = {
     onProjectTypeChange: (projectType: ProjectType) => ProjectType | undefined;
     staticCodeAnalysisAllowed: boolean;
     onStaticCodeAnalysisChanged: () => void;
+    onCheckoutSolutionRepositoryChanged: () => void;
     maxPenaltyPattern: string;
     sequentialTestRunsAllowed: boolean;
     templateParticipationResultLoaded: boolean;

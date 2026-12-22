@@ -1,6 +1,6 @@
-import { Component, effect, inject, input, model, signal, viewChild } from '@angular/core';
+import { Component, computed, effect, inject, input, model, signal, viewChild } from '@angular/core';
 import { FormsModule, NgModel } from '@angular/forms';
-import { PROGRAMMING_EXERCISE_SHORT_NAME_MAX_LENGTH } from 'app/foundation/constants/input.constants';
+import { PROGRAMMING_EXERCISE_SHORT_NAME_MAX_LENGTH, SHORT_NAME_PATTERN } from 'app/foundation/constants/input.constants';
 import { ProgrammingExercise } from 'app/programming/shared/entities/programming-exercise.model';
 import { ProgrammingExerciseCreationConfig } from 'app/programming/manage/update/programming-exercise-creation-config';
 import { ExerciseTitleChannelNameComponent } from 'app/exercise/exercise-title-channel-name/exercise-title-channel-name.component';
@@ -21,6 +21,17 @@ import { TumAetUiMessageComponent } from '@tumaet/ui-angular/message';
 import { FormSectionComponent } from 'app/shared-ui/form/form-section/form-section.component';
 
 const MAXIMUM_TRIES_TO_GENERATE_UNIQUE_SHORT_NAME = 200;
+/** A shorter title is invalid, so it is corrected first. */
+const MINIMUM_TITLE_LENGTH = 3;
+
+/** The short name that follows from a title, or undefined when the title is too short or its Latin letters and digits do not form a valid one. */
+function deriveShortName(title: string | undefined): string | undefined {
+    if (!title || title.length <= MINIMUM_TITLE_LENGTH) {
+        return undefined;
+    }
+    const shortName = removeSpecialCharacters(title).slice(0, PROGRAMMING_EXERCISE_SHORT_NAME_MAX_LENGTH);
+    return SHORT_NAME_PATTERN.test(shortName) ? shortName : undefined;
+}
 
 @Component({
     selector: 'jhi-programming-exercise-info',
@@ -68,6 +79,19 @@ export class ProgrammingExerciseInformationComponent {
     alreadyUsedShortNames = signal<Set<string>>(new Set());
 
     exerciseTitle = signal<string | undefined>(undefined);
+
+    /**
+     * The simple mode derives the short name of a new exercise from the title and hides the field. It shows the field while the title does not yield a short name, because
+     * the user has to enter one then. That depends on the title and not on the entered name, so that the field does not disappear while the user types.
+     */
+    protected readonly isShortNameDisplayed = computed(() => {
+        if (this.isEditFieldDisplayedRecord().shortName) {
+            return true;
+        }
+        const title = this.exerciseTitle();
+        const isDerived = this.isSimpleMode() && !this.programmingExerciseCreationConfig().isEdit && !this.isShortNameFromAdvancedMode();
+        return isDerived && !!title && title.length >= MINIMUM_TITLE_LENGTH && !deriveShortName(title);
+    });
 
     constructor() {
         effect(() => {
@@ -123,11 +147,9 @@ export class ProgrammingExerciseInformationComponent {
             newShortName = this.programmingExercise().shortName;
         }
 
-        if (newShortName && newShortName.length > 3) {
-            const sanitizedShortName = removeSpecialCharacters(newShortName).slice(0, PROGRAMMING_EXERCISE_SHORT_NAME_MAX_LENGTH);
-            // noinspection UnnecessaryLocalVariableJS: not inlined because the variable name improves readability
-            const uniqueShortName = this.ensureShortNameIsUnique(sanitizedShortName);
-            this.programmingExercise().shortName = uniqueShortName;
+        const derivedShortName = deriveShortName(newShortName);
+        if (derivedShortName) {
+            this.programmingExercise().shortName = this.ensureShortNameIsUnique(derivedShortName);
         }
 
         this.updateIsShortNameValid();

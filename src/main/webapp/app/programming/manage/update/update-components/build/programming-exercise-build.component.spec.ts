@@ -73,7 +73,6 @@ describe('ProgrammingExerciseBuildComponent', () => {
             repositoriesInvalid: rest.repositoriesInvalid ?? false,
             showBuildTimeWindow: !simple,
             showSandbox: false,
-            isAuxiliaryRepositoryInputValid: true,
         };
         Object.entries(inputs).forEach(([name, value]) => fixture.componentRef.setInput(name, value));
         fixture.detectChanges();

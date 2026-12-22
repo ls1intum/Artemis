@@ -15,9 +15,9 @@
             (onTitleChange)="updateShortName($event)"
         />
     </div>
-    @if (isEditFieldDisplayedRecord().shortName || (!programmingExerciseCreationConfig().isExamMode && isEditFieldDisplayedRecord().categories)) {
+    @if (isShortNameDisplayed() || (!programmingExerciseCreationConfig().isExamMode && isEditFieldDisplayedRecord().categories)) {
         <div class="flex flex-wrap -mx-2">
-            @if (isEditFieldDisplayedRecord().shortName) {
+            @if (isShortNameDisplayed()) {
                 <div class="mb-4 w-full px-2 min-[992px]:w-1/2">
                     <div>
                         <label class="inline-block mb-[0.1rem]" jhiTranslate="artemisApp.exercise.shortName" for="field_shortName"></label
@@ -53,7 +53,7 @@
                 </div>
             }
             @if (!programmingExerciseCreationConfig().isExamMode && isEditFieldDisplayedRecord().categories) {
-                <div class="w-full px-2" [class]="isEditFieldDisplayedRecord().shortName ? 'min-[992px]:w-1/2' : ''" id="creation-config-selector">
+                <div class="w-full px-2" [class]="isShortNameDisplayed() ? 'min-[992px]:w-1/2' : ''" id="creation-config-selector">
                     <div>
                         <label class="inline-block mb-[0.1rem]" jhiTranslate="artemisApp.exercise.categories"></label>
                         <jhi-help-icon text="artemisApp.exercise.categoriesTooltip" />
