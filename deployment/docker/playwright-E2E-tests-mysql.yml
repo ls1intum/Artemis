@@ -3,6 +3,9 @@
 # Playwright Setup MySQL
 # ----------------------------------------------------------------------------------------------------------------------
 
+include:
+    - plantuml.yml
+
 services:
     mysql:
         extends:
@@ -15,6 +18,8 @@ services:
             file: ./artemis.yml
             service: artemis-app
         depends_on:
+            artemis-app-plantuml:
+                condition: service_healthy
             mysql:
                 condition: service_healthy
         env_file:

@@ -390,6 +390,21 @@ public interface ProgrammingSubmissionRepository extends ArtemisJpaRepository<Pr
             @Param("filterLateSubmissionsIndividualDueDate") ZonedDateTime filterLateSubmissionsIndividualDueDate, @Param("exerciseDueDate") ZonedDateTime exerciseDueDate);
 
     /**
+     * Checks whether a build of a commit has finished for a participation, whatever was built after it.
+     *
+     * @param participationId the participation, e.g. the template or solution participation of an exercise
+     * @param commitHash      the commit, e.g. one of the tests repository that started the build
+     * @return whether a submission of the participation for the commit has a result
+     */
+    @Query("""
+            SELECT COUNT(r) > 0
+            FROM ProgrammingSubmission ps
+                JOIN ps.results r
+            WHERE ps.participation.id = :participationId AND ps.commitHash = :commitHash
+            """)
+    boolean existsResultForParticipationAndCommitHash(@Param("participationId") long participationId, @Param("commitHash") String commitHash);
+
+    /**
      * Checks whether a successful TEST build result newer than the pre-trigger baseline exists.
      *
      * @param participationId        the solution participation id

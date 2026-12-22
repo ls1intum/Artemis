@@ -2,7 +2,7 @@
 id: setup
 title: Setup Guide
 sidebar_label: Setup Guide
-last_reviewed: 2026-12-18
+last_reviewed: 2026-12-22
 ---
 
 import TumLiveVideo from "../../src/components/TumLiveVideo/TumLiveVideo";
@@ -55,7 +55,7 @@ Before installing Artemis, install and configure the following dependencies:
    After that, any `pnpm` command run inside the Artemis repository automatically uses the pinned version. Verify the setup with:
 
    ```bash
-   pnpm --version          # should print 12.29.0 (matches packageManager in package.json)
+   pnpm --version          # should print 12.30.1 (matches packageManager in package.json)
    which pnpm              # should point at the Corepack shim, e.g. ~/.nvm/.../bin/pnpm
    ```
 
@@ -74,12 +74,16 @@ Before installing Artemis, install and configure the following dependencies:
 
    We migrated from npm to pnpm to get deterministic, content-addressable installs (faster cold installs locally and in CI, byte-identical `node_modules` across machines, stricter override semantics, and patch application via `pnpm.patchedDependencies` instead of a `postinstall` `patch-package` step).
 
-5. **Graphviz (Optional, but Recommended for Production Setups)**
-   Install from [Graphviz](https://www.graphviz.org/download/) to enable graph generation in exercise descriptions.
+5. **Companion services**. Two features need a helper next to your server. Everything else works without them. A feature that misses its helper fails, and the server log names the cause.
 
-<Callout variant={CalloutVariant.warning}>
-    Missing Graphviz in production may cause rendering errors for exercise descriptions.
-</Callout>
+   | Feature                                                          | Needs                                                  | How to provide it                                                                                                                                                                                                     |
+   | ---------------------------------------------------------------- | ------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+   | Diagrams in exercises and Hyperion problem-statement validation  | The diagram renderer, a container on port 8079         | Run the IntelliJ run configuration **PlantUML**, or `docker compose --env-file .env -f deployment/docker/plantuml-local.yml up -d --build --wait` from the repository root. Start it once, it keeps running.          |
+   | Plagiarism checks                                                | The JPlag engine, which the server starts as a process | `./gradlew bootRun` builds it for you. From an IntelliJ run configuration, run `./gradlew -p services/jplag :worker:installDist` once, and again after you pull changes below `services/jplag`. It takes seconds when nothing changed. |
+
+   The renderer listens on `http://localhost:8079`, which is the default of `artemis.plantuml.url`. If another program uses port 8079, stop it, because the Compose file publishes this port. Stop the renderer with `docker compose --env-file .env -f deployment/docker/plantuml-local.yml down`.
+
+   Check both after the server has started. **Administration → Monitoring → Health** lists **PlantUML diagram renderer** and **JPlag plagiarism workers** in the group **Integrations**, and both must show `UP`. A development server also writes a warning to its log at startup if the renderer is not reachable or the engine is missing, and the warning contains the command that fixes it. For several servers that share a store, for a services node and for test servers, see [Deploy the diagram renderer](/admin/production-setup/diagram-renderer) and [Running JPlag for Plagiarism Checks](/admin/production-setup/jplag-worker).
 
 ### IDE Setup
 
@@ -325,6 +329,7 @@ The recommended way is to run the server and the client separately. This provide
 - **Artemis Server (Dev, LocalCI+BuildAgent, Athena):** The server will be started separated from the client with the profiles `dev,localci,localvc,artemis,scheduling,buildagent,core,local`. Enable Athena via `artemis.athena.enabled=true` in your `application-local.yml`.
 - **Artemis Server (Dev, LocalCI+BuildAgent, Iris):** The server will be started separated from the client with the profiles `dev,localci,localvc,artemis,scheduling,buildagent,core,local` and the VM option `-Dartemis.iris.enabled=true`.
 - **Artemis BuildAgent (Prod):** The server will be started separated from the client with the profiles `buildagent,local`. This configuration is used to run the build agent for the local CI. This configuration is rarely needed for development.
+- **PlantUML:** Starts the diagram renderer in Docker, like the **MySQL** and **PostgreSQL** configurations start a database. Run it once before the server that you want to use diagrams with (see [step 5 of Required Dependencies](#required-dependencies)).
 - **Artemis Server (Prod, Core, LocalCI):** The server will be started separated from the client with the profiles `prod,core,localvc,localci,scheduling,local`. Enable LDAP via `artemis.user-management.ldap.enabled=true` in your environment config. This configuration is used for production-like testing.
 
 ### Run the server via Docker
@@ -598,6 +603,13 @@ For further instructions on how to develop with JHipster, have a look at [Using 
     ```./gradlew liquibaseClearChecksums```
   - You can manually adjust the checksum for a breaking changelog: <br />
     ```UPDATE `DATABASECHANGELOG` SET `MD5SUM` = NULL WHERE `ID` = '<changelogId>'```
+
+### Diagrams and plagiarism checks
+
+- **A diagram does not render and the page shows a server error, or the server log says `The PlantUML renderer is not reachable`:** the renderer container is not running. Start it with the **PlantUML** run configuration or the command from [step 5 of Required Dependencies](#required-dependencies), then reload the page. There is nothing to restart in the server. The health entry **PlantUML diagram renderer** shows `UP` again within a minute.
+- **The renderer container fails to start with `port is already allocated`:** another program uses port 8079. Stop that program and run the command again.
+- **A plagiarism check ends with HTTP 503, or the server log says `The JPlag engine is not installed in ...`:** the engine of the JPlag analysis is not built. Run `./gradlew -p services/jplag :worker:installDist` and repeat the check. You do not need to restart the server, because the server looks for the engine on every check. The setting `artemis.jplag.engine-path` is preset for development, see `application-dev.yml`.
+- **A plagiarism check fails after you pulled new changes:** the server and the engine exchange a versioned format, so build the engine again with the command above.
 
 ### Client
 
