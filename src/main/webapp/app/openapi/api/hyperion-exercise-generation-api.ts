@@ -21,6 +21,7 @@ import { ExerciseGenerationStatus } from '../model/exercise-generation-status';
 import { ExerciseGenerationCapabilities } from '../model/exercise-generation-capabilities';
 import { ExerciseGenerationEffortProfile } from '../model/exercise-generation-effort-profile';
 import { ExerciseGenerationRetainedArtifacts } from '../model/exercise-generation-retained-artifacts';
+import { ProgrammingLanguage } from '../model/programming-language';
 import { ExerciseGenerationRevertResult } from '../model/exercise-generation-revert-result';
 import { ExerciseGenerationMetadataSuggestionRequest } from '../model/exercise-generation-metadata-suggestion-request';
 import { ExerciseGenerationMetadataSuggestionResponse } from '../model/exercise-generation-metadata-suggestion-response';
@@ -103,9 +104,9 @@ export class HyperionExerciseGenerationApi {
      *
      * @param options the HttpContext and extra headers of this request; a declared header parameter overrides a header of the same name
      */
-    getSupportedGenerationLanguages(options?: import('./request-options').RequestOptions): Observable<Array<string>> {
+    getSupportedGenerationLanguages(options?: import('./request-options').RequestOptions): Observable<Array<ProgrammingLanguage>> {
         const url = `${this.basePath}/api/hyperion/programming-exercises/generation/supported-languages`;
-        return this.http.get<Array<string>>(url, options && { ...(options.context !== undefined && { context: options.context }), ...(options.headers !== undefined && { headers: options.headers }) });
+        return this.http.get<Array<ProgrammingLanguage>>(url, options && { ...(options.context !== undefined && { context: options.context }), ...(options.headers !== undefined && { headers: options.headers }) });
     }
 
     /**

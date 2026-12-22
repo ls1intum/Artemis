@@ -8,6 +8,7 @@
  * NOTE: This file is auto-generated. Do not edit manually.
  */
 
+import type { AssessmentType } from './assessment-type';
 
 export interface ResultAfterEvaluation {
     id?: number;
@@ -15,16 +16,5 @@ export interface ResultAfterEvaluation {
     successful?: boolean;
     score?: number;
     rated?: boolean;
-    assessmentType?: ResultAfterEvaluationAssessmentTypeEnum;
+    assessmentType?: AssessmentType;
 }
-
-export type ResultAfterEvaluationAssessmentTypeEnum = 'AUTOMATIC' | 'SEMI_AUTOMATIC' | 'MANUAL' | 'AUTOMATIC_ATHENA';
-
-export const ResultAfterEvaluationAssessmentTypeEnum = {
-    Automatic: 'AUTOMATIC' as const,
-    SemiAutomatic: 'SEMI_AUTOMATIC' as const,
-    Manual: 'MANUAL' as const,
-    AutomaticAthena: 'AUTOMATIC_ATHENA' as const,
-} as const;
-
-export const ResultAfterEvaluationAssessmentTypeEnumValues = ['AUTOMATIC', 'SEMI_AUTOMATIC', 'MANUAL', 'AUTOMATIC_ATHENA'] as const;

@@ -8,21 +8,11 @@
  * NOTE: This file is auto-generated. Do not edit manually.
  */
 
+import type { PlacementType } from './placement-type';
 import type { CreateExerciseVariantGroup } from './create-exercise-variant-group';
 
 export interface VariantPlacement {
-    type?: VariantPlacementTypeEnum;
+    type?: PlacementType;
     existingGroupId?: number;
     newGroup?: CreateExerciseVariantGroup;
 }
-
-export type VariantPlacementTypeEnum = 'EXISTING_GROUP' | 'NEW_GROUP' | 'STANDALONE' | 'SAME_EXAM_GROUP';
-
-export const VariantPlacementTypeEnum = {
-    ExistingGroup: 'EXISTING_GROUP' as const,
-    NewGroup: 'NEW_GROUP' as const,
-    Standalone: 'STANDALONE' as const,
-    SameExamGroup: 'SAME_EXAM_GROUP' as const,
-} as const;
-
-export const VariantPlacementTypeEnumValues = ['EXISTING_GROUP', 'NEW_GROUP', 'STANDALONE', 'SAME_EXAM_GROUP'] as const;

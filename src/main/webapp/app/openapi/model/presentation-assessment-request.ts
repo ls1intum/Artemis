@@ -8,25 +8,16 @@
  * NOTE: This file is auto-generated. Do not edit manually.
  */
 
+import type { PresentationGradingMethod } from './presentation-grading-method';
 import type { PresentationRubricCriterion } from './presentation-rubric-criterion';
 
 export interface PresentationAssessmentRequest {
     id?: number;
     title: string;
     description?: string;
-    gradingMethod: PresentationAssessmentRequestGradingMethodEnum;
+    gradingMethod: PresentationGradingMethod;
     maxPoints?: number;
     courseId?: number;
     exerciseId?: number;
     rubricCriteria?: Array<PresentationRubricCriterion>;
 }
-
-export type PresentationAssessmentRequestGradingMethodEnum = 'PASS_FAIL' | 'SCORE' | 'RUBRIC';
-
-export const PresentationAssessmentRequestGradingMethodEnum = {
-    PassFail: 'PASS_FAIL' as const,
-    Score: 'SCORE' as const,
-    Rubric: 'RUBRIC' as const,
-} as const;
-
-export const PresentationAssessmentRequestGradingMethodEnumValues = ['PASS_FAIL', 'SCORE', 'RUBRIC'] as const;

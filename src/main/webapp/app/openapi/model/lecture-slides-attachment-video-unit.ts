@@ -10,6 +10,7 @@
 
 import type { Slide } from './slide';
 import type { LectureSlidesAttachment } from './lecture-slides-attachment';
+import type { VideoSourceType } from './video-source-type';
 
 export interface LectureSlidesAttachmentVideoUnit {
     id?: number;
@@ -19,15 +20,6 @@ export interface LectureSlidesAttachmentVideoUnit {
     releaseDate?: string;
     type?: string;
     videoSource?: string;
-    videoSourceType?: LectureSlidesAttachmentVideoUnitVideoSourceTypeEnum;
+    videoSourceType?: VideoSourceType;
     youtubeVideoId?: string;
 }
-
-export type LectureSlidesAttachmentVideoUnitVideoSourceTypeEnum = 'TUM_LIVE' | 'YOUTUBE';
-
-export const LectureSlidesAttachmentVideoUnitVideoSourceTypeEnum = {
-    TumLive: 'TUM_LIVE' as const,
-    Youtube: 'YOUTUBE' as const,
-} as const;
-
-export const LectureSlidesAttachmentVideoUnitVideoSourceTypeEnumValues = ['TUM_LIVE', 'YOUTUBE'] as const;

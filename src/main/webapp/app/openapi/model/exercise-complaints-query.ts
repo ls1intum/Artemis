@@ -8,19 +8,11 @@
  * NOTE: This file is auto-generated. Do not edit manually.
  */
 
+import type { ComplaintType } from './complaint-type';
 
 export interface ExerciseComplaintsQuery {
     allComplaintsForTutor?: boolean;
-    complaintType: ExerciseComplaintsQueryComplaintTypeEnum;
+    complaintType: ComplaintType;
     exerciseId: number;
     tutorId?: number;
 }
-
-export type ExerciseComplaintsQueryComplaintTypeEnum = 'COMPLAINT' | 'MORE_FEEDBACK';
-
-export const ExerciseComplaintsQueryComplaintTypeEnum = {
-    Complaint: 'COMPLAINT' as const,
-    MoreFeedback: 'MORE_FEEDBACK' as const,
-} as const;
-
-export const ExerciseComplaintsQueryComplaintTypeEnumValues = ['COMPLAINT', 'MORE_FEEDBACK'] as const;

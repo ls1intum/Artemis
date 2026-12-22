@@ -10,6 +10,8 @@ import java.util.Set;
 import jakarta.persistence.CascadeType;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
 import jakarta.persistence.FetchType;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.JoinTable;
@@ -55,6 +57,11 @@ public class StudentExam extends AbstractAuditingEntity {
     @Column(name = "submission_date")
     private ZonedDateTime submissionDate;
 
+    // The unique index on real attempts needs the mode on this row. The composite foreign key verifies it against the exam.
+    @Enumerated(EnumType.STRING)
+    @Column(name = "exam_mode", nullable = false, updatable = false, length = 50)
+    private ExamMode examMode;
+
     @Column(name = "test_run")
     private Boolean testRun;
 
@@ -99,7 +106,7 @@ public class StudentExam extends AbstractAuditingEntity {
 
     @JsonIgnore
     public ExamMode getExamMode() {
-        return exam.getExamMode();
+        return examMode;
     }
 
     public void setTestRun(boolean testRun) {
@@ -159,6 +166,7 @@ public class StudentExam extends AbstractAuditingEntity {
 
     public void setExam(Exam exam) {
         this.exam = exam;
+        this.examMode = exam == null ? null : exam.getExamMode();
     }
 
     public User getUser() {

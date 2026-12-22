@@ -8,6 +8,7 @@
  * NOTE: This file is auto-generated. Do not edit manually.
  */
 
+import type { FeedbackSeverity } from './feedback-severity';
 
 export interface ProgrammingFeedback {
     id?: number;
@@ -20,15 +21,5 @@ export interface ProgrammingFeedback {
     filePath?: string;
     lineStart?: number;
     lineEnd?: number;
-    severity?: ProgrammingFeedbackSeverityEnum;
+    severity?: FeedbackSeverity;
 }
-
-export type ProgrammingFeedbackSeverityEnum = 'high' | 'medium' | 'low';
-
-export const ProgrammingFeedbackSeverityEnum = {
-    High: 'high' as const,
-    Medium: 'medium' as const,
-    Low: 'low' as const,
-} as const;
-
-export const ProgrammingFeedbackSeverityEnumValues = ['high', 'medium', 'low'] as const;

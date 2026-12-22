@@ -509,7 +509,15 @@ export class ModelingAssessmentEditorComponent implements OnInit {
     get readOnly(): boolean {
         return (
             this.lockLost() ||
-            !isAllowedToModifyFeedback(this.isTestRun(), this.isAssessor(), this.hasAssessmentDueDatePassed(), this.result(), this.complaint(), this.modelingExercise())
+            !isAllowedToModifyFeedback(
+                this.isTestRun(),
+                this.isAssessor(),
+                this.hasAssessmentDueDatePassed(),
+                this.result(),
+                this.complaint(),
+                this.modelingExercise(),
+                this.submission()?.participation,
+            )
         );
     }
 

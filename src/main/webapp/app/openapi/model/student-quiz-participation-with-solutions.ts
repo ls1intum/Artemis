@@ -8,6 +8,7 @@
  * NOTE: This file is auto-generated. Do not edit manually.
  */
 
+import type { InitializationState } from './initialization-state';
 import type { QuizExerciseWithSolution } from './quiz-exercise-with-solution';
 import type { QuizSubmissionAfterEvaluation } from './quiz-submission-after-evaluation';
 import type { DomainObject } from './domain-object';
@@ -15,28 +16,13 @@ import type { DomainObject } from './domain-object';
 export interface StudentQuizParticipationWithSolutions {
     id?: number;
     type?: string;
-    initializationState?: StudentQuizParticipationWithSolutionsInitializationStateEnum;
+    initializationState?: InitializationState;
     initializationDate?: string;
     student?: DomainObject;
     exercise?: QuizExerciseWithSolution;
     submissions?: Array<QuizSubmissionAfterEvaluation>;
     quizQuestionsType: StudentQuizParticipationWithSolutionsQuizQuestionsTypeEnum;
 }
-
-export type StudentQuizParticipationWithSolutionsInitializationStateEnum = 'UNINITIALIZED' | 'REPO_COPIED' | 'REPO_CONFIGURED' | 'INACTIVE' | 'BUILD_PLAN_COPIED' | 'BUILD_PLAN_CONFIGURED' | 'INITIALIZED' | 'FINISHED';
-
-export const StudentQuizParticipationWithSolutionsInitializationStateEnum = {
-    Uninitialized: 'UNINITIALIZED' as const,
-    RepoCopied: 'REPO_COPIED' as const,
-    RepoConfigured: 'REPO_CONFIGURED' as const,
-    Inactive: 'INACTIVE' as const,
-    BuildPlanCopied: 'BUILD_PLAN_COPIED' as const,
-    BuildPlanConfigured: 'BUILD_PLAN_CONFIGURED' as const,
-    Initialized: 'INITIALIZED' as const,
-    Finished: 'FINISHED' as const,
-} as const;
-
-export const StudentQuizParticipationWithSolutionsInitializationStateEnumValues = ['UNINITIALIZED', 'REPO_COPIED', 'REPO_CONFIGURED', 'INACTIVE', 'BUILD_PLAN_COPIED', 'BUILD_PLAN_CONFIGURED', 'INITIALIZED', 'FINISHED'] as const;
 
 export type StudentQuizParticipationWithSolutionsQuizQuestionsTypeEnum = 'after-quiz-end';
 

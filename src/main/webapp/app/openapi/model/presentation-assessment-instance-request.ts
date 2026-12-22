@@ -9,6 +9,7 @@
  */
 
 import type { PresentationRubricRating } from './presentation-rubric-rating';
+import type { PresentationAssessmentMode } from './presentation-assessment-mode';
 
 export interface PresentationAssessmentInstanceRequest {
     id?: number;
@@ -17,19 +18,10 @@ export interface PresentationAssessmentInstanceRequest {
     passed?: boolean;
     studentLogin: string;
     language: string;
-    mode: PresentationAssessmentInstanceRequestModeEnum;
+    mode: PresentationAssessmentMode;
     location?: string;
     meetingLink?: string;
     remark?: string;
     ratings?: Array<PresentationRubricRating>;
     assessorLogin?: string;
 }
-
-export type PresentationAssessmentInstanceRequestModeEnum = 'ONLINE' | 'IN_PERSON';
-
-export const PresentationAssessmentInstanceRequestModeEnum = {
-    Online: 'ONLINE' as const,
-    InPerson: 'IN_PERSON' as const,
-} as const;
-
-export const PresentationAssessmentInstanceRequestModeEnumValues = ['ONLINE', 'IN_PERSON'] as const;

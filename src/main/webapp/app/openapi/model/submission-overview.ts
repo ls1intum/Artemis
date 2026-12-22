@@ -9,27 +9,15 @@
  */
 
 import type { ResultOverview } from './result-overview';
+import type { SubmissionType } from './submission-type';
 
 export interface SubmissionOverview {
     id?: number;
     submissionDate?: string;
     submitted?: boolean;
-    type?: SubmissionOverviewTypeEnum;
+    type?: SubmissionType;
     submissionExerciseType?: string;
     buildFailed?: boolean;
     commitHash?: string;
     results?: Array<ResultOverview>;
 }
-
-export type SubmissionOverviewTypeEnum = 'MANUAL' | 'TIMEOUT' | 'TEST' | 'OTHER' | 'INSTRUCTOR' | 'EXTERNAL';
-
-export const SubmissionOverviewTypeEnum = {
-    Manual: 'MANUAL' as const,
-    Timeout: 'TIMEOUT' as const,
-    Test: 'TEST' as const,
-    Other: 'OTHER' as const,
-    Instructor: 'INSTRUCTOR' as const,
-    External: 'EXTERNAL' as const,
-} as const;
-
-export const SubmissionOverviewTypeEnumValues = ['MANUAL', 'TIMEOUT', 'TEST', 'OTHER', 'INSTRUCTOR', 'EXTERNAL'] as const;

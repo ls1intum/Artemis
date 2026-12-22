@@ -18,6 +18,7 @@ import { Observable } from 'rxjs';
 import { SimpleLecture } from '../model/simple-lecture';
 import { LectureSeriesCreateLecture } from '../model/lecture-series-create-lecture';
 import { SearchResultPageDTOSimpleLecture } from '../model/search-result-page-dto-simple-lecture';
+import { SortingOrder } from '../model/sorting-order';
 import { LectureLearningStatistics } from '../model/lecture-learning-statistics';
 import { LectureDetails } from '../model/lecture-details';
 import { LectureForOverview } from '../model/lecture-for-overview';
@@ -77,7 +78,7 @@ export class LectureApi {
      * @param searchTerm
      * @param options the HttpContext and extra headers of this request; a declared header parameter overrides a header of the same name
      */
-    getAllLecturesOnPage(page: number, pageSize: number, sortingOrder: 'ASCENDING' | 'DESCENDING', sortedColumn: string, searchTerm?: string, options?: import('./request-options').RequestOptions): Observable<SearchResultPageDTOSimpleLecture> {
+    getAllLecturesOnPage(page: number, pageSize: number, sortingOrder: SortingOrder, sortedColumn: string, searchTerm?: string, options?: import('./request-options').RequestOptions): Observable<SearchResultPageDTOSimpleLecture> {
         const queryParams = new URLSearchParams();
         appendQueryParam(queryParams, 'page', page);
         appendQueryParam(queryParams, 'pageSize', pageSize);

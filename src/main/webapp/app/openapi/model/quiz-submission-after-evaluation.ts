@@ -9,28 +9,16 @@
  */
 
 import type { ResultAfterEvaluation } from './result-after-evaluation';
+import type { SubmissionType } from './submission-type';
 import type { SubmittedAnswerAfterEvaluation } from './submitted-answer-after-evaluation';
 
 export interface QuizSubmissionAfterEvaluation {
     id?: number;
     submissionExerciseType?: string;
     submitted?: boolean;
-    type?: QuizSubmissionAfterEvaluationTypeEnum;
+    type?: SubmissionType;
     submissionDate?: string;
     scoreInPoints?: number;
     submittedAnswers?: Array<SubmittedAnswerAfterEvaluation>;
     results?: Array<ResultAfterEvaluation>;
 }
-
-export type QuizSubmissionAfterEvaluationTypeEnum = 'MANUAL' | 'TIMEOUT' | 'TEST' | 'OTHER' | 'INSTRUCTOR' | 'EXTERNAL';
-
-export const QuizSubmissionAfterEvaluationTypeEnum = {
-    Manual: 'MANUAL' as const,
-    Timeout: 'TIMEOUT' as const,
-    Test: 'TEST' as const,
-    Other: 'OTHER' as const,
-    Instructor: 'INSTRUCTOR' as const,
-    External: 'EXTERNAL' as const,
-} as const;
-
-export const QuizSubmissionAfterEvaluationTypeEnumValues = ['MANUAL', 'TIMEOUT', 'TEST', 'OTHER', 'INSTRUCTOR', 'EXTERNAL'] as const;

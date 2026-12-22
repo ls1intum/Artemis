@@ -9,31 +9,13 @@
  */
 
 import type { VariantPlacement } from './variant-placement';
+import type { DifficultyLevel } from './difficulty-level';
+import type { VariantNarrativeStyle } from './variant-narrative-style';
 
 export interface VariantGenerationRequest {
-    targetDifficulty?: VariantGenerationRequestTargetDifficultyEnum;
+    targetDifficulty?: DifficultyLevel;
     domainText?: string;
-    narrativeStyle?: VariantGenerationRequestNarrativeStyleEnum;
+    narrativeStyle?: VariantNarrativeStyle;
     additionalInstructions?: string;
     placement?: VariantPlacement;
 }
-
-export type VariantGenerationRequestTargetDifficultyEnum = 'EASY' | 'MEDIUM' | 'HARD';
-
-export const VariantGenerationRequestTargetDifficultyEnum = {
-    Easy: 'EASY' as const,
-    Medium: 'MEDIUM' as const,
-    Hard: 'HARD' as const,
-} as const;
-
-export const VariantGenerationRequestTargetDifficultyEnumValues = ['EASY', 'MEDIUM', 'HARD'] as const;
-
-export type VariantGenerationRequestNarrativeStyleEnum = 'TECHNICAL' | 'REALISTIC' | 'CREATIVE';
-
-export const VariantGenerationRequestNarrativeStyleEnum = {
-    Technical: 'TECHNICAL' as const,
-    Realistic: 'REALISTIC' as const,
-    Creative: 'CREATIVE' as const,
-} as const;
-
-export const VariantGenerationRequestNarrativeStyleEnumValues = ['TECHNICAL', 'REALISTIC', 'CREATIVE'] as const;

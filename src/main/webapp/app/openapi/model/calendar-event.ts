@@ -8,27 +8,13 @@
  * NOTE: This file is auto-generated. Do not edit manually.
  */
 
+import type { CalendarEventType } from './calendar-event-type';
 
 export interface CalendarEvent {
-    type: CalendarEventTypeEnum;
+    type: CalendarEventType;
     title: string;
     startDate: string;
     endDate?: string;
     location?: string;
     facilitator?: string;
 }
-
-export type CalendarEventTypeEnum = 'LECTURE' | 'TUTORIAL' | 'EXAM' | 'QUIZ_EXERCISE' | 'TEXT_EXERCISE' | 'MODELING_EXERCISE' | 'PROGRAMMING_EXERCISE' | 'FILE_UPLOAD_EXERCISE';
-
-export const CalendarEventTypeEnum = {
-    Lecture: 'LECTURE' as const,
-    Tutorial: 'TUTORIAL' as const,
-    Exam: 'EXAM' as const,
-    QuizExercise: 'QUIZ_EXERCISE' as const,
-    TextExercise: 'TEXT_EXERCISE' as const,
-    ModelingExercise: 'MODELING_EXERCISE' as const,
-    ProgrammingExercise: 'PROGRAMMING_EXERCISE' as const,
-    FileUploadExercise: 'FILE_UPLOAD_EXERCISE' as const,
-} as const;
-
-export const CalendarEventTypeEnumValues = ['LECTURE', 'TUTORIAL', 'EXAM', 'QUIZ_EXERCISE', 'TEXT_EXERCISE', 'MODELING_EXERCISE', 'PROGRAMMING_EXERCISE', 'FILE_UPLOAD_EXERCISE'] as const;

@@ -5,7 +5,9 @@ import { TumAetUiTableLayoutComponent } from '@tumaet/ui-angular/table-layout';
 import { TumAetUiTooltipDirective } from '@tumaet/ui-angular/tooltip';
 import { Component, OnInit, inject, signal } from '@angular/core';
 import { RatingApi } from 'app/openapi/api/rating-api';
-import { RatingListItem, RatingListItemAssessmentTypeEnum, RatingListItemExerciseTypeEnum } from 'app/openapi/model/rating-list-item';
+import { RatingListItem } from 'app/openapi/model/rating-list-item';
+import { AssessmentType as ApiAssessmentType } from 'app/openapi/model/assessment-type';
+import { ExerciseType as ApiExerciseType } from 'app/openapi/model/exercise-type';
 import { toPageableResult } from 'app/foundation/pagination/pageable-table';
 import { ActivatedRoute, Router } from '@angular/router';
 import { ExerciseType, getIcon, getIconTooltip } from 'app/exercise/shared/entities/exercise/exercise.model';
@@ -16,7 +18,7 @@ import { StarRatingComponent } from '../star-rating/star-rating.component';
 import { IconProp } from '@fortawesome/fontawesome-svg-core';
 import { map } from 'rxjs/operators';
 
-const exerciseTypeByResponse: Record<RatingListItemExerciseTypeEnum, ExerciseType> = {
+const exerciseTypeByResponse: Record<ApiExerciseType, ExerciseType> = {
     text: ExerciseType.TEXT,
     programming: ExerciseType.PROGRAMMING,
     modeling: ExerciseType.MODELING,
@@ -110,7 +112,7 @@ export class RatingListComponent implements OnInit {
         // Navigate to the appropriate assessment view based on exercise type
         const exerciseTypePath = this.getExerciseTypePath(rating.exerciseType);
 
-        if (rating.exerciseType === RatingListItemExerciseTypeEnum.Programming) {
+        if (rating.exerciseType === ApiExerciseType.Programming) {
             // Programming exercises use a different route structure (no resultId)
             void this.router.navigate(['/course-management', this.courseId, exerciseTypePath, rating.exerciseId, 'submissions', rating.submissionId, 'assessment']);
         } else {
@@ -133,13 +135,13 @@ export class RatingListComponent implements OnInit {
      */
     private getExerciseTypePath(exerciseType?: RatingListItem['exerciseType']): string {
         switch (exerciseType) {
-            case RatingListItemExerciseTypeEnum.Text:
+            case ApiExerciseType.Text:
                 return 'text-exercises';
-            case RatingListItemExerciseTypeEnum.Programming:
+            case ApiExerciseType.Programming:
                 return 'programming-exercises';
-            case RatingListItemExerciseTypeEnum.Modeling:
+            case ApiExerciseType.Modeling:
                 return 'modeling-exercises';
-            case RatingListItemExerciseTypeEnum.FileUpload:
+            case ApiExerciseType.FileUpload:
                 return 'file-upload-exercises';
             default:
                 return 'exercises';
@@ -170,5 +172,5 @@ export class RatingListComponent implements OnInit {
         return `artemisApp.AssessmentType.${assessmentType}`;
     }
 
-    protected readonly AssessmentType = RatingListItemAssessmentTypeEnum;
+    protected readonly AssessmentType = ApiAssessmentType;
 }

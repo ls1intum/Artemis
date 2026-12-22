@@ -8,6 +8,7 @@
  * NOTE: This file is auto-generated. Do not edit manually.
  */
 
+import type { DifficultyLevel } from './difficulty-level';
 
 /**
  * The metadata Artemis derives for an exercise it is about to generate
@@ -16,16 +17,6 @@ export interface ExerciseGenerationMetadataSuggestionResponse {
     title: string;
     shortName: string;
     packageName: string;
-    difficulty: ExerciseGenerationMetadataSuggestionResponseDifficultyEnum;
+    difficulty: DifficultyLevel;
     maxPoints: number;
 }
-
-export type ExerciseGenerationMetadataSuggestionResponseDifficultyEnum = 'EASY' | 'MEDIUM' | 'HARD';
-
-export const ExerciseGenerationMetadataSuggestionResponseDifficultyEnum = {
-    Easy: 'EASY' as const,
-    Medium: 'MEDIUM' as const,
-    Hard: 'HARD' as const,
-} as const;
-
-export const ExerciseGenerationMetadataSuggestionResponseDifficultyEnumValues = ['EASY', 'MEDIUM', 'HARD'] as const;

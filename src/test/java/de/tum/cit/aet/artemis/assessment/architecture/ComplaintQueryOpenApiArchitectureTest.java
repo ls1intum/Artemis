@@ -31,6 +31,7 @@ import io.swagger.v3.oas.models.PathItem;
 import io.swagger.v3.oas.models.Paths;
 import io.swagger.v3.oas.models.media.IntegerSchema;
 import io.swagger.v3.oas.models.media.Schema;
+import io.swagger.v3.oas.models.media.StringSchema;
 import io.swagger.v3.oas.models.parameters.Parameter;
 
 /**
@@ -59,7 +60,10 @@ class ComplaintQueryOpenApiArchitectureTest extends AbstractArchitectureTest {
         Paths paths = new Paths();
         OPERATION_IDS.keySet().forEach(path -> paths.addPathItem(path, new PathItem().get(new Operation().operationId("mergedBySpringdoc")
                 .addParametersItem(new Parameter().name("courseId").in("query").required(true).schema(new IntegerSchema().format("int64"))))));
-        customized = new OpenAPI().paths(paths).components(new Components().schemas(new TreeMap<>()));
+        // springdoc registers the enum of the handlers' complaintType parameter as a shared schema, which the query shapes reference.
+        Map<String, Schema> schemas = new TreeMap<>();
+        schemas.put(ComplaintType.class.getSimpleName(), new StringSchema()._enum(Arrays.stream(ComplaintType.values()).map(Enum::name).toList()));
+        customized = new OpenAPI().paths(paths).components(new Components().schemas(schemas));
 
         List<OpenApiCustomizer> customizers = new ArrayList<>(List.of(new OpenAPIConfiguration().schemaCustomizer(), new ComplaintQueryOpenApiCustomizer()));
         // springdoc applies the OpenApiCustomizer beans in this order, see SpringDocCustomizers#getOpenApiCustomizersStream.
@@ -107,7 +111,8 @@ class ComplaintQueryOpenApiArchitectureTest extends AbstractArchitectureTest {
         return schema;
     }
 
-    private static String describe(String name, boolean required, Schema<?> property) {
+    private static String describe(String name, boolean required, Schema<?> propertyOrReference) {
+        Schema<?> property = propertyOrReference.get$ref() != null ? resolve(propertyOrReference) : propertyOrReference;
         String type = property.getEnum() != null ? property.getType() + property.getEnum() : property.getType() + (property.getFormat() != null ? "/" + property.getFormat() : "");
         return name + (required ? "" : "?") + ": " + type;
     }

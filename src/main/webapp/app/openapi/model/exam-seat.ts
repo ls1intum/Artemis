@@ -8,21 +8,11 @@
  * NOTE: This file is auto-generated. Do not edit manually.
  */
 
+import type { SeatCondition } from './seat-condition';
 
 export interface ExamSeat {
     name: string;
-    condition: ExamSeatConditionEnum;
+    condition: SeatCondition;
     x?: number;
     y?: number;
 }
-
-export type ExamSeatConditionEnum = 'USABLE' | 'NO_TABLE' | 'DEFECT' | 'WHEELCHAIR';
-
-export const ExamSeatConditionEnum = {
-    Usable: 'USABLE' as const,
-    NoTable: 'NO_TABLE' as const,
-    Defect: 'DEFECT' as const,
-    Wheelchair: 'WHEELCHAIR' as const,
-} as const;
-
-export const ExamSeatConditionEnumValues = ['USABLE', 'NO_TABLE', 'DEFECT', 'WHEELCHAIR'] as const;

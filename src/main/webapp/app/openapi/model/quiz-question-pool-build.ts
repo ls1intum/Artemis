@@ -8,6 +8,7 @@
  * NOTE: This file is auto-generated. Do not edit manually.
  */
 
+import type { QuizQuestionPoolBuildTrigger } from './quiz-question-pool-build-trigger';
 
 /**
  * One build of a course\'s quiz question pool
@@ -16,7 +17,7 @@ export interface QuizQuestionPoolBuild {
     /** Id of the build */
     id: number;
     /** What started the build */
-    trigger: QuizQuestionPoolBuildTriggerEnum;
+    trigger: QuizQuestionPoolBuildTrigger;
     /** When the build started */
     startedAt: string;
     /** When the build ended, absent while it runs */
@@ -36,12 +37,3 @@ export interface QuizQuestionPoolBuild {
     /** Why the build stopped early, absent when it ran through */
     failure?: string;
 }
-
-export type QuizQuestionPoolBuildTriggerEnum = 'MANUAL' | 'SCHEDULED';
-
-export const QuizQuestionPoolBuildTriggerEnum = {
-    Manual: 'MANUAL' as const,
-    Scheduled: 'SCHEDULED' as const,
-} as const;
-
-export const QuizQuestionPoolBuildTriggerEnumValues = ['MANUAL', 'SCHEDULED'] as const;

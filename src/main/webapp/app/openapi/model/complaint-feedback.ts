@@ -8,6 +8,8 @@
  * NOTE: This file is auto-generated. Do not edit manually.
  */
 
+import type { FeedbackType } from './feedback-type';
+import type { Visibility } from './visibility';
 import type { GradingInstruction } from './grading-instruction';
 
 export interface ComplaintFeedback {
@@ -18,29 +20,8 @@ export interface ComplaintFeedback {
     reference?: string;
     credits?: number;
     positive?: boolean;
-    type?: ComplaintFeedbackTypeEnum;
-    visibility?: ComplaintFeedbackVisibilityEnum;
+    type?: FeedbackType;
+    visibility?: Visibility;
     testCaseName?: string;
     gradingInstruction?: GradingInstruction;
 }
-
-export type ComplaintFeedbackTypeEnum = 'MANUAL' | 'MANUAL_UNREFERENCED' | 'AUTOMATIC_ADAPTED' | 'AUTOMATIC';
-
-export const ComplaintFeedbackTypeEnum = {
-    Manual: 'MANUAL' as const,
-    ManualUnreferenced: 'MANUAL_UNREFERENCED' as const,
-    AutomaticAdapted: 'AUTOMATIC_ADAPTED' as const,
-    Automatic: 'AUTOMATIC' as const,
-} as const;
-
-export const ComplaintFeedbackTypeEnumValues = ['MANUAL', 'MANUAL_UNREFERENCED', 'AUTOMATIC_ADAPTED', 'AUTOMATIC'] as const;
-
-export type ComplaintFeedbackVisibilityEnum = 'ALWAYS' | 'AFTER_DUE_DATE' | 'NEVER';
-
-export const ComplaintFeedbackVisibilityEnum = {
-    Always: 'ALWAYS' as const,
-    AfterDueDate: 'AFTER_DUE_DATE' as const,
-    Never: 'NEVER' as const,
-} as const;
-
-export const ComplaintFeedbackVisibilityEnumValues = ['ALWAYS', 'AFTER_DUE_DATE', 'NEVER'] as const;

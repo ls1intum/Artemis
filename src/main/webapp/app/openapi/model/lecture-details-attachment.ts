@@ -8,6 +8,7 @@
  * NOTE: This file is auto-generated. Do not edit manually.
  */
 
+import type { AttachmentType } from './attachment-type';
 
 export interface LectureDetailsAttachment {
     id?: number;
@@ -16,16 +17,7 @@ export interface LectureDetailsAttachment {
     releaseDate?: string;
     uploadDate?: string;
     version?: number;
-    attachmentType?: LectureDetailsAttachmentAttachmentTypeEnum;
+    attachmentType?: AttachmentType;
     studentVersion?: string;
     displayPageNumbers?: Array<number>;
 }
-
-export type LectureDetailsAttachmentAttachmentTypeEnum = 'FILE' | 'URL';
-
-export const LectureDetailsAttachmentAttachmentTypeEnum = {
-    File: 'FILE' as const,
-    Url: 'URL' as const,
-} as const;
-
-export const LectureDetailsAttachmentAttachmentTypeEnumValues = ['FILE', 'URL'] as const;

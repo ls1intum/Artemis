@@ -8,26 +8,14 @@
  * NOTE: This file is auto-generated. Do not edit manually.
  */
 
+import type { SubmissionType } from './submission-type';
 import type { SubmittedAnswerBeforeEvaluation } from './submitted-answer-before-evaluation';
 
 export interface QuizSubmissionBeforeEvaluation {
     id?: number;
     submissionExerciseType?: string;
     submitted?: boolean;
-    type?: QuizSubmissionBeforeEvaluationTypeEnum;
+    type?: SubmissionType;
     submissionDate?: string;
     submittedAnswers?: Array<SubmittedAnswerBeforeEvaluation>;
 }
-
-export type QuizSubmissionBeforeEvaluationTypeEnum = 'MANUAL' | 'TIMEOUT' | 'TEST' | 'OTHER' | 'INSTRUCTOR' | 'EXTERNAL';
-
-export const QuizSubmissionBeforeEvaluationTypeEnum = {
-    Manual: 'MANUAL' as const,
-    Timeout: 'TIMEOUT' as const,
-    Test: 'TEST' as const,
-    Other: 'OTHER' as const,
-    Instructor: 'INSTRUCTOR' as const,
-    External: 'EXTERNAL' as const,
-} as const;
-
-export const QuizSubmissionBeforeEvaluationTypeEnumValues = ['MANUAL', 'TIMEOUT', 'TEST', 'OTHER', 'INSTRUCTOR', 'EXTERNAL'] as const;

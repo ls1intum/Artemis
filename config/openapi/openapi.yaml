@@ -2,7 +2,7 @@ openapi: 3.1.0
 info:
   title: Artemis Application Server API
   contact: {name: Stephan Krusche, email: krusche@tum.de}
-  version: "10.10"
+  version: "10.11"
 servers:
 - {url: 'http://localhost:8080', description: Generated server url}
 tags:
@@ -383,9 +383,7 @@ paths:
       - name: sortingOrder
         in: query
         required: true
-        schema:
-          type: string
-          enum: [ASCENDING, DESCENDING]
+        schema: {$ref: '#/components/schemas/SortingOrder'}
       - name: sortedColumn
         in: query
         required: true
@@ -2222,9 +2220,7 @@ paths:
       - name: section
         in: path
         required: true
-        schema:
-          type: string
-          enum: [COMPETENCIES, DIFFICULTY, QUALITY]
+        schema: {$ref: '#/components/schemas/ChecklistSection'}
       requestBody:
         content:
           application/json:
@@ -3019,9 +3015,7 @@ paths:
       - name: sortingOrder
         in: query
         required: true
-        schema:
-          type: string
-          enum: [ASCENDING, DESCENDING]
+        schema: {$ref: '#/components/schemas/SortingOrder'}
       - name: sortedColumn
         in: query
         required: true
@@ -3725,11 +3719,7 @@ paths:
             application/json:
               schema:
                 type: array
-                items:
-                  type: string
-                  enum: [EMPTY, JAVA, PYTHON, C, HASKELL, KOTLIN, VHDL, ASSEMBLER,
-                    SWIFT, OCAML, JAVASCRIPT, C_SHARP, C_PLUS_PLUS, SQL, R, TYPESCRIPT,
-                    RUST, GO, MATLAB, BASH, RUBY, POWERSHELL, ADA, DART, PHP]
+                items: {$ref: '#/components/schemas/ProgrammingLanguage'}
   /api/hyperion/programming-exercises/generation/effort-profiles:
     get:
       tags: [hyperion-exercise-generation]
@@ -3927,9 +3917,7 @@ paths:
       - name: status
         in: query
         required: false
-        schema:
-          type: string
-          enum: [COMPLETE, INCOMPLETE, EMPTY]
+        schema: {$ref: '#/components/schemas/IngestionCoverageStatus'}
       - name: active
         in: query
         required: false
@@ -4101,9 +4089,7 @@ paths:
       - name: language
         in: query
         required: true
-        schema:
-          type: string
-          enum: [ENGLISH, GERMAN]
+        schema: {$ref: '#/components/schemas/Language'}
       responses:
         '200':
           description: OK
@@ -4132,16 +4118,12 @@ paths:
         required: true
         schema:
           type: array
-          items:
-            type: string
-            enum: [LECTURES, TUTORIALS, EXAMS, EXERCISES]
+          items: {$ref: '#/components/schemas/CalendarSubscriptionFilterOption'}
           uniqueItems: true
       - name: language
         in: query
         required: true
-        schema:
-          type: string
-          enum: [ENGLISH, GERMAN]
+        schema: {$ref: '#/components/schemas/Language'}
       responses:
         '200':
           description: OK
@@ -4284,9 +4266,7 @@ paths:
       - name: sortingOrder
         in: query
         required: false
-        schema:
-          type: string
-          enum: [ASCENDING, DESCENDING]
+        schema: {$ref: '#/components/schemas/SortingOrder'}
       - name: sortedColumn
         in: query
         description: The column to sort by
@@ -4401,9 +4381,7 @@ paths:
       - name: sortingOrder
         in: query
         required: false
-        schema:
-          type: string
-          enum: [ASCENDING, DESCENDING]
+        schema: {$ref: '#/components/schemas/SortingOrder'}
       - name: sortedColumn
         in: query
         required: false
@@ -4666,10 +4644,7 @@ paths:
       - name: direction
         in: query
         required: false
-        schema:
-          type: string
-          default: ASC
-          enum: [ASC, DESC]
+        schema: {$ref: '#/components/schemas/Direction', default: ASC}
       responses:
         '200':
           description: OK
@@ -4905,9 +4880,7 @@ paths:
       - name: bonusStrategy
         in: query
         required: true
-        schema:
-          type: string
-          enum: [GRADES_DISCRETE, GRADES_CONTINUOUS, POINTS]
+        schema: {$ref: '#/components/schemas/BonusStrategy'}
       - name: calculationSign
         in: query
         required: true
@@ -5234,9 +5207,7 @@ components:
         text: {type: string}
         hint: {type: string}
         explanation: {type: string}
-        scoringType:
-          type: string
-          enum: [ALL_OR_NOTHING, PROPORTIONAL_WITH_PENALTY, PROPORTIONAL_WITHOUT_PENALTY]
+        scoringType: {$ref: '#/components/schemas/ScoringType'}
         randomizeOrder: {type: boolean}
         invalid: {type: boolean}
         dropLocations:
@@ -5269,15 +5240,16 @@ components:
         id: {type: integer, format: int64}
         invalid: {type: boolean}
       required: [id, invalid]
+    IncludedInOverallScore:
+      type: string
+      enum: [INCLUDED_COMPLETELY, INCLUDED_AS_BONUS, NOT_INCLUDED]
     MultipleChoiceQuestionReEvaluate:
       required: [answerOptions, id, invalid, randomizeOrder, scoringType, title, type]
       type: object
       properties:
         id: {type: integer, format: int64}
         title: {type: string, minLength: 1}
-        scoringType:
-          type: string
-          enum: [ALL_OR_NOTHING, PROPORTIONAL_WITH_PENALTY, PROPORTIONAL_WITHOUT_PENALTY]
+        scoringType: {$ref: '#/components/schemas/ScoringType'}
         randomizeOrder: {type: boolean}
         invalid: {type: boolean}
         text: {type: string}
@@ -5295,9 +5267,7 @@ components:
       type: object
       properties:
         title: {type: string, minLength: 1}
-        includedInOverallScore:
-          type: string
-          enum: [INCLUDED_COMPLETELY, INCLUDED_AS_BONUS, NOT_INCLUDED]
+        includedInOverallScore: {$ref: '#/components/schemas/IncludedInOverallScore'}
         randomizeQuestionOrder: {type: boolean}
         quizQuestions:
           type: array
@@ -5316,6 +5286,9 @@ components:
       properties:
         type: {type: string}
       required: [type]
+    ScoringType:
+      type: string
+      enum: [ALL_OR_NOTHING, PROPORTIONAL_WITH_PENALTY, PROPORTIONAL_WITHOUT_PENALTY]
     ShortAnswerMappingReEvaluate:
       type: object
       properties:
@@ -5331,9 +5304,7 @@ components:
         id: {type: integer, format: int64}
         title: {type: string, minLength: 1}
         text: {type: string}
-        scoringType:
-          type: string
-          enum: [ALL_OR_NOTHING, PROPORTIONAL_WITH_PENALTY, PROPORTIONAL_WITHOUT_PENALTY]
+        scoringType: {$ref: '#/components/schemas/ScoringType'}
         randomizeOrder: {type: boolean}
         invalid: {type: boolean}
         similarityValue: {type: integer, format: int32}
@@ -5375,14 +5346,13 @@ components:
         startTime: {type: string, format: date-time}
         started: {type: boolean}
         ended: {type: boolean}
+      x-parent: true
     QuizBatchWithPassword:
-      type: object
-      properties:
-        id: {type: integer, format: int64}
-        startTime: {type: string, format: date-time}
-        started: {type: boolean}
-        ended: {type: boolean}
-        password: {type: string}
+      allOf:
+      - {$ref: '#/components/schemas/QuizBatch'}
+      - type: object
+        properties:
+          password: {type: string}
     AnswerOptionFromEditor:
       type: object
       properties:
@@ -5403,6 +5373,9 @@ components:
         competency: {$ref: '#/components/schemas/Competency'}
         weight: {type: number, format: double}
         generatedByAi: {type: boolean, readOnly: true}
+    DifficultyLevel:
+      type: string
+      enum: [EASY, MEDIUM, HARD]
     DragAndDropMappingFromEditor:
       type: object
       properties:
@@ -5420,9 +5393,7 @@ components:
         hint: {type: string}
         explanation: {type: string}
         points: {type: number, format: double, exclusiveMinimum: 0}
-        scoringType:
-          type: string
-          enum: [ALL_OR_NOTHING, PROPORTIONAL_WITH_PENALTY, PROPORTIONAL_WITHOUT_PENALTY]
+        scoringType: {$ref: '#/components/schemas/ScoringType'}
         randomizeOrder: {type: boolean}
         backgroundFilePath: {type: string}
         dropLocations:
@@ -5468,9 +5439,7 @@ components:
         hint: {type: string}
         explanation: {type: string}
         points: {type: number, format: double, exclusiveMinimum: 0}
-        scoringType:
-          type: string
-          enum: [ALL_OR_NOTHING, PROPORTIONAL_WITH_PENALTY, PROPORTIONAL_WITHOUT_PENALTY]
+        scoringType: {$ref: '#/components/schemas/ScoringType'}
         randomizeOrder: {type: boolean}
         answerOptions:
           type: array
@@ -5487,6 +5456,9 @@ components:
         id: {type: integer, format: int64}
         startTime: {type: string, format: date-time}
         password: {type: string}
+    QuizMode:
+      type: string
+      enum: [SYNCHRONIZED, BATCHED, INDIVIDUAL]
     QuizQuestionFromEditor:
       discriminator:
         propertyName: type
@@ -5516,9 +5488,7 @@ components:
         hint: {type: string}
         explanation: {type: string}
         points: {type: number, format: double, exclusiveMinimum: 0}
-        scoringType:
-          type: string
-          enum: [ALL_OR_NOTHING, PROPORTIONAL_WITH_PENALTY, PROPORTIONAL_WITHOUT_PENALTY]
+        scoringType: {$ref: '#/components/schemas/ScoringType'}
         randomizeOrder: {type: boolean}
         spots:
           type: array
@@ -5566,14 +5536,10 @@ components:
           type: array
           items: {$ref: '#/components/schemas/CompetencyLink'}
           uniqueItems: true
-        difficulty:
-          type: string
-          enum: [EASY, MEDIUM, HARD]
+        difficulty: {$ref: '#/components/schemas/DifficultyLevel'}
         duration: {type: integer, format: int32}
         randomizeQuestionOrder: {type: boolean}
-        quizMode:
-          type: string
-          enum: [SYNCHRONIZED, BATCHED, INDIVIDUAL]
+        quizMode: {$ref: '#/components/schemas/QuizMode'}
         quizBatches:
           type: array
           items: {$ref: '#/components/schemas/QuizBatchFromEditor'}
@@ -5581,21 +5547,17 @@ components:
         releaseDate: {type: string, format: date-time}
         startDate: {type: string, format: date-time}
         dueDate: {type: string, format: date-time}
-        includedInOverallScore:
-          type: string
-          enum: [INCLUDED_COMPLETELY, INCLUDED_AS_BONUS, NOT_INCLUDED]
+        includedInOverallScore: {$ref: '#/components/schemas/IncludedInOverallScore'}
         quizQuestions:
           type: array
           items: {$ref: '#/components/schemas/QuizQuestionFromEditor'}
     AnswerOptionWithSolution:
-      type: object
-      properties:
-        id: {type: integer, format: int64}
-        text: {type: string}
-        hint: {type: string}
-        invalid: {type: boolean}
-        explanation: {type: string}
-        isCorrect: {type: boolean}
+      allOf:
+      - {$ref: '#/components/schemas/AnswerOptionWithoutSolution'}
+      - type: object
+        properties:
+          explanation: {type: string}
+          isCorrect: {type: boolean}
     AnswerOptionWithoutSolution:
       type: object
       properties:
@@ -5603,21 +5565,23 @@ components:
         text: {type: string}
         hint: {type: string}
         invalid: {type: boolean}
+      x-parent: true
     CompetencyExerciseLink:
       type: object
       properties:
         weight: {type: number, format: double}
         generatedByAi: {type: boolean}
         competency: {$ref: '#/components/schemas/CourseCompetency'}
+    CompetencyTaxonomy:
+      type: string
+      enum: [REMEMBER, UNDERSTAND, APPLY, ANALYZE, EVALUATE, CREATE]
     CourseCompetency:
       type: object
       properties:
         id: {type: integer, format: int64}
         title: {type: string}
         description: {type: string}
-        taxonomy:
-          type: string
-          enum: [REMEMBER, UNDERSTAND, APPLY, ANALYZE, EVALUATE, CREATE]
+        taxonomy: {$ref: '#/components/schemas/CompetencyTaxonomy'}
         softDueDate: {type: string, format: date-time}
         masteryThreshold: {type: integer, format: int32}
         optional: {type: boolean}
@@ -5637,18 +5601,10 @@ components:
         unenrollmentEndDate: {type: string, format: date-time}
         semester: {type: string}
         testCourse: {type: boolean}
-        language:
-          type: string
-          enum: [ENGLISH, GERMAN]
-        defaultProgrammingLanguage:
-          type: string
-          enum: [EMPTY, JAVA, PYTHON, C, HASKELL, KOTLIN, VHDL, ASSEMBLER, SWIFT,
-            OCAML, JAVASCRIPT, C_SHARP, C_PLUS_PLUS, SQL, R, TYPESCRIPT, RUST, GO,
-            MATLAB, BASH, RUBY, POWERSHELL, ADA, DART, PHP]
+        language: {$ref: '#/components/schemas/Language'}
+        defaultProgrammingLanguage: {$ref: '#/components/schemas/ProgrammingLanguage'}
         onlineCourse: {type: boolean}
-        courseInformationSharingConfiguration:
-          type: string
-          enum: [DISABLED, COMMUNICATION_AND_MESSAGING, COMMUNICATION_ONLY]
+        courseInformationSharingConfiguration: {$ref: '#/components/schemas/CourseInformationSharingConfiguration'}
         maxComplaints: {type: integer, format: int32}
         maxTeamComplaints: {type: integer, format: int32}
         maxComplaintTimeDays: {type: integer, format: int32}
@@ -5660,6 +5616,9 @@ components:
         accuracyOfScores: {type: integer, format: int32}
         athenaGradingFeedbackEnabled: {type: boolean}
         athenaFormativeFeedbackEnabled: {type: boolean}
+    CourseInformationSharingConfiguration:
+      type: string
+      enum: [DISABLED, COMMUNICATION_AND_MESSAGING, COMMUNICATION_ONLY]
     CourseWithId:
       type: object
       properties:
@@ -5682,9 +5641,7 @@ components:
         text: {type: string}
         hint: {type: string}
         points: {type: number, format: double}
-        scoringType:
-          type: string
-          enum: [ALL_OR_NOTHING, PROPORTIONAL_WITH_PENALTY, PROPORTIONAL_WITHOUT_PENALTY]
+        scoringType: {$ref: '#/components/schemas/ScoringType'}
         randomizeOrder: {type: boolean}
         invalid: {type: boolean}
         type:
@@ -5728,6 +5685,9 @@ components:
       properties:
         id: {type: integer, format: int64}
         exam: {$ref: '#/components/schemas/ExamWithIdAndCourse'}
+    ExerciseMode:
+      type: string
+      enum: [INDIVIDUAL, TEAM]
     ExerciseVariantGroupReference:
       type: object
       properties:
@@ -5756,6 +5716,9 @@ components:
         instructionDescription: {type: string}
         feedback: {type: string}
         usageCount: {type: integer, format: int32}
+    Language:
+      type: string
+      enum: [ENGLISH, GERMAN]
     MultipleChoiceQuizQuestionWithSolution:
       required: [type]
       type: object
@@ -5765,9 +5728,7 @@ components:
         text: {type: string}
         hint: {type: string}
         points: {type: number, format: double}
-        scoringType:
-          type: string
-          enum: [ALL_OR_NOTHING, PROPORTIONAL_WITH_PENALTY, PROPORTIONAL_WITHOUT_PENALTY]
+        scoringType: {$ref: '#/components/schemas/ScoringType'}
         randomizeOrder: {type: boolean}
         invalid: {type: boolean}
         type:
@@ -5779,63 +5740,35 @@ components:
           type: array
           items: {$ref: '#/components/schemas/AnswerOptionWithSolution'}
         singleChoice: {type: boolean}
+    ProgrammingLanguage:
+      type: string
+      enum: [EMPTY, JAVA, PYTHON, C, HASKELL, KOTLIN, VHDL, ASSEMBLER, SWIFT, OCAML,
+        JAVASCRIPT, C_SHARP, C_PLUS_PLUS, SQL, R, TYPESCRIPT, RUST, GO, MATLAB, BASH,
+        RUBY, POWERSHELL, ADA, DART, PHP]
     QuizExerciseDetails:
-      type: object
-      properties:
-        id: {type: integer, format: int64}
-        title: {type: string}
-        shortName: {type: string}
-        releaseDate: {type: string, format: date-time}
-        startDate: {type: string, format: date-time}
-        dueDate: {type: string, format: date-time}
-        assessmentDueDate: {type: string, format: date-time}
-        difficulty:
-          type: string
-          enum: [EASY, MEDIUM, HARD]
-        visibleToStudents: {type: boolean}
-        course: {$ref: '#/components/schemas/CourseForQuizExercise'}
-        type: {type: string}
-        randomizeQuestionOrder: {type: boolean}
-        allowedNumberOfAttempts: {type: integer, format: int32}
-        remainingNumberOfAttempts: {type: integer, format: int32}
-        quizMode:
-          type: string
-          enum: [SYNCHRONIZED, BATCHED, INDIVIDUAL]
-        duration: {type: integer, format: int32}
-        quizBatches:
-          type: array
-          items: {$ref: '#/components/schemas/QuizBatch'}
-          uniqueItems: true
-        quizStarted: {type: boolean}
-        quizEnded: {type: boolean}
-        includedInOverallScore:
-          type: string
-          enum: [INCLUDED_COMPLETELY, INCLUDED_AS_BONUS, NOT_INCLUDED]
-        mode:
-          type: string
-          enum: [INDIVIDUAL, TEAM]
-        maxPoints: {type: number, format: double}
-        bonusPoints: {type: number, format: double}
-        exerciseVariantGroup: {$ref: '#/components/schemas/ExerciseVariantGroupReference'}
-        quizQuestions:
-          type: array
-          items: {$ref: '#/components/schemas/QuizQuestionWithSolution'}
-        categories:
-          type: array
-          items: {type: string}
-          uniqueItems: true
-        competencyLinks:
-          type: array
-          items: {$ref: '#/components/schemas/CompetencyExerciseLink'}
-          uniqueItems: true
-        gradingCriteria:
-          type: array
-          items: {$ref: '#/components/schemas/GradingCriterion'}
-        channelName: {type: string}
-        testRunParticipationsExist: {type: boolean}
-        isEditable: {type: boolean}
-        canBeEvaluated: {type: boolean}
-        exerciseGroup: {$ref: '#/components/schemas/ExerciseGroupWithIdAndExam'}
+      allOf:
+      - {$ref: '#/components/schemas/QuizExerciseWithoutQuestions'}
+      - type: object
+        properties:
+          quizQuestions:
+            type: array
+            items: {$ref: '#/components/schemas/QuizQuestionWithSolution'}
+          categories:
+            type: array
+            items: {type: string}
+            uniqueItems: true
+          competencyLinks:
+            type: array
+            items: {$ref: '#/components/schemas/CompetencyExerciseLink'}
+            uniqueItems: true
+          gradingCriteria:
+            type: array
+            items: {$ref: '#/components/schemas/GradingCriterion'}
+          channelName: {type: string}
+          testRunParticipationsExist: {type: boolean}
+          isEditable: {type: boolean}
+          canBeEvaluated: {type: boolean}
+          exerciseGroup: {$ref: '#/components/schemas/ExerciseGroupWithIdAndExam'}
     QuizExerciseWithoutQuestions:
       type: object
       properties:
@@ -5846,18 +5779,14 @@ components:
         startDate: {type: string, format: date-time}
         dueDate: {type: string, format: date-time}
         assessmentDueDate: {type: string, format: date-time}
-        difficulty:
-          type: string
-          enum: [EASY, MEDIUM, HARD]
+        difficulty: {$ref: '#/components/schemas/DifficultyLevel'}
         visibleToStudents: {type: boolean}
         course: {$ref: '#/components/schemas/CourseForQuizExercise'}
         type: {type: string}
         randomizeQuestionOrder: {type: boolean}
         allowedNumberOfAttempts: {type: integer, format: int32}
         remainingNumberOfAttempts: {type: integer, format: int32}
-        quizMode:
-          type: string
-          enum: [SYNCHRONIZED, BATCHED, INDIVIDUAL]
+        quizMode: {$ref: '#/components/schemas/QuizMode'}
         duration: {type: integer, format: int32}
         quizBatches:
           type: array
@@ -5865,15 +5794,12 @@ components:
           uniqueItems: true
         quizStarted: {type: boolean}
         quizEnded: {type: boolean}
-        includedInOverallScore:
-          type: string
-          enum: [INCLUDED_COMPLETELY, INCLUDED_AS_BONUS, NOT_INCLUDED]
-        mode:
-          type: string
-          enum: [INDIVIDUAL, TEAM]
+        includedInOverallScore: {$ref: '#/components/schemas/IncludedInOverallScore'}
+        mode: {$ref: '#/components/schemas/ExerciseMode'}
         maxPoints: {type: number, format: double}
         bonusPoints: {type: number, format: double}
         exerciseVariantGroup: {$ref: '#/components/schemas/ExerciseVariantGroupReference'}
+      x-parent: true
     QuizQuestionWithSolution:
       discriminator:
         propertyName: type
@@ -5905,9 +5831,7 @@ components:
         text: {type: string}
         hint: {type: string}
         points: {type: number, format: double}
-        scoringType:
-          type: string
-          enum: [ALL_OR_NOTHING, PROPORTIONAL_WITH_PENALTY, PROPORTIONAL_WITHOUT_PENALTY]
+        scoringType: {$ref: '#/components/schemas/ScoringType'}
         randomizeOrder: {type: boolean}
         invalid: {type: boolean}
         type:
@@ -6026,9 +5950,7 @@ components:
         text: {type: string}
         hint: {type: string}
         points: {type: number, format: double}
-        scoringType:
-          type: string
-          enum: [ALL_OR_NOTHING, PROPORTIONAL_WITH_PENALTY, PROPORTIONAL_WITHOUT_PENALTY]
+        scoringType: {$ref: '#/components/schemas/ScoringType'}
         randomizeOrder: {type: boolean}
         invalid: {type: boolean}
         type:
@@ -6065,9 +5987,7 @@ components:
         text: {type: string}
         hint: {type: string}
         points: {type: number, format: double}
-        scoringType:
-          type: string
-          enum: [ALL_OR_NOTHING, PROPORTIONAL_WITH_PENALTY, PROPORTIONAL_WITHOUT_PENALTY]
+        scoringType: {$ref: '#/components/schemas/ScoringType'}
         randomizeOrder: {type: boolean}
         invalid: {type: boolean}
         type:
@@ -6111,9 +6031,7 @@ components:
         id: {type: integer, format: int64}
         submissionExerciseType: {type: string}
         submitted: {type: boolean}
-        type:
-          type: string
-          enum: [MANUAL, TIMEOUT, TEST, OTHER, INSTRUCTOR, EXTERNAL]
+        type: {$ref: '#/components/schemas/SubmissionType'}
         submissionDate: {type: string, format: date-time}
         submittedAnswers:
           type: array
@@ -6128,9 +6046,7 @@ components:
         text: {type: string}
         hint: {type: string}
         points: {type: number, format: double}
-        scoringType:
-          type: string
-          enum: [ALL_OR_NOTHING, PROPORTIONAL_WITH_PENALTY, PROPORTIONAL_WITHOUT_PENALTY]
+        scoringType: {$ref: '#/components/schemas/ScoringType'}
         randomizeOrder: {type: boolean}
         invalid: {type: boolean}
         type:
@@ -6165,6 +6081,9 @@ components:
         text: {type: string}
         isCorrect: {type: boolean}
         spot: {$ref: '#/components/schemas/ShortAnswerSpot'}
+    SubmissionType:
+      type: string
+      enum: [MANUAL, TIMEOUT, TEST, OTHER, INSTRUCTOR, EXTERNAL]
     SubmittedAnswerBeforeEvaluation:
       discriminator:
         propertyName: type
@@ -6230,10 +6149,14 @@ components:
         version: {type: integer, format: int32}
         uploadDate: {type: string, format: date-time}
         releaseDate: {type: string, format: date-time}
-        attachmentType:
-          type: string
-          enum: [FILE, URL]
+        attachmentType: {$ref: '#/components/schemas/AttachmentType'}
         studentVersion: {type: string}
+    AttachmentType:
+      type: string
+      enum: [FILE, URL]
+    AttachmentUpdateIntent:
+      type: string
+      enum: [NO_FILE_CHANGE, FILE_UPLOAD, EDITOR_PDF_CONTENT_CHANGED]
     AttachmentVideoUnit:
       type: object
       properties:
@@ -6254,15 +6177,16 @@ components:
         completed: {type: boolean}
         visibleToStudents: {type: boolean}
         lecture: {$ref: '#/components/schemas/AttachmentVideoUnitLectureReference'}
-        attachmentUpdateIntent:
-          type: string
-          enum: [NO_FILE_CHANGE, FILE_UPLOAD, EDITOR_PDF_CONTENT_CHANGED]
+        attachmentUpdateIntent: {$ref: '#/components/schemas/AttachmentUpdateIntent'}
         loadedVideoSource: {type: string}
         type: {type: string}
     AttachmentVideoUnitLectureReference:
       type: object
       properties:
         id: {type: integer, format: int64}
+    ExerciseType:
+      type: string
+      enum: [text, programming, modeling, file-upload, quiz]
     ExerciseUnit:
       type: object
       properties:
@@ -6283,9 +6207,7 @@ components:
         id: {type: integer, format: int64}
         title: {type: string}
         releaseDate: {type: string, format: date-time}
-        type:
-          type: string
-          enum: [text, programming, modeling, file-upload, quiz]
+        type: {$ref: '#/components/schemas/ExerciseType'}
     LectureUnit:
       discriminator:
         propertyName: type
@@ -6399,10 +6321,8 @@ components:
       type: object
       description: One generated quiz question
       properties:
-        type:
-          type: string
-          description: Question type
-          enum: [single-choice, multiple-choice, true-false]
+        type: {$ref: '#/components/schemas/QuizQuestionGenerationType', description: Question
+            type}
         title: {type: string, description: Question title, maxLength: 500, minLength: 1}
         questionText: {type: string, description: Question text, maxLength: 10000,
           minLength: 1}
@@ -6416,6 +6336,15 @@ components:
         explanation: {type: string, description: Optional explanation for the overall
             question, maxLength: 2000, minLength: 0}
       required: [options, questionText, title, type]
+    QuizQuestionDifficulty:
+      type: string
+      enum: [EASY, MEDIUM, HARD]
+    QuizQuestionGenerationLanguage:
+      type: string
+      enum: [en, de]
+    QuizQuestionGenerationType:
+      type: string
+      enum: [single-choice, multiple-choice, true-false]
     QuizQuestionPoolCompetency:
       type: object
       description: A competency with questions in the quiz question pool
@@ -6437,18 +6366,12 @@ components:
             unit the question is grounded in}
         lectureUnitName: {type: string, description: Name of the lecture unit the
             question is grounded in}
-        language:
-          type: string
-          description: Language of the question
-          enum: [en, de]
-        questionType:
-          type: string
-          description: Type of the question
-          enum: [single-choice, multiple-choice, true-false]
-        difficulty:
-          type: string
-          description: Difficulty band of the question
-          enum: [EASY, MEDIUM, HARD]
+        language: {$ref: '#/components/schemas/QuizQuestionGenerationLanguage', description: Language
+            of the question}
+        questionType: {$ref: '#/components/schemas/QuizQuestionGenerationType', description: Type
+            of the question}
+        difficulty: {$ref: '#/components/schemas/QuizQuestionDifficulty', description: Difficulty
+            band of the question}
         reviewState:
           type: string
           description: Whether an instructor excluded the question; a question that
@@ -6492,17 +6415,20 @@ components:
         reference: {type: string}
         credits: {type: number, format: double}
         positive: {type: boolean}
-        type:
-          type: string
-          enum: [MANUAL, MANUAL_UNREFERENCED, AUTOMATIC_ADAPTED, AUTOMATIC]
-        visibility:
-          type: string
-          enum: [ALWAYS, AFTER_DUE_DATE, NEVER]
+        type: {$ref: '#/components/schemas/FeedbackType'}
+        visibility: {$ref: '#/components/schemas/Visibility'}
         gradingInstruction: {$ref: '#/components/schemas/GradingInstruction'}
         testCase: {$ref: '#/components/schemas/TestCase'}
-        severity:
-          type: string
-          enum: [high, medium, low]
+        severity: {$ref: '#/components/schemas/FeedbackSeverity'}
+    FeedbackSeverity:
+      type: string
+      enum: [high, medium, low]
+    FeedbackType:
+      type: string
+      enum: [MANUAL, MANUAL_UNREFERENCED, AUTOMATIC_ADAPTED, AUTOMATIC]
+    ProgrammingExerciseTestCaseType:
+      type: string
+      enum: [STRUCTURAL, BEHAVIORAL, DEFAULT]
     ResultRequest:
       type: object
       properties:
@@ -6526,14 +6452,13 @@ components:
         testName: {type: string}
         weight: {type: number, format: double}
         active: {type: boolean}
-        visibility:
-          type: string
-          enum: [ALWAYS, AFTER_DUE_DATE, NEVER]
+        visibility: {$ref: '#/components/schemas/Visibility'}
         bonusMultiplier: {type: number, format: double}
         bonusPoints: {type: number, format: double}
-        type:
-          type: string
-          enum: [STRUCTURAL, BEHAVIORAL, DEFAULT]
+        type: {$ref: '#/components/schemas/ProgrammingExerciseTestCaseType'}
+    Visibility:
+      type: string
+      enum: [ALWAYS, AFTER_DUE_DATE, NEVER]
     ExampleSubmissionDetail:
       type: object
       properties:
@@ -6547,9 +6472,7 @@ components:
         id: {type: integer, format: int64}
         submissionExerciseType: {type: string}
         text: {type: string}
-        language:
-          type: string
-          enum: [ENGLISH, GERMAN]
+        language: {$ref: '#/components/schemas/Language'}
         blocks:
           type: array
           items: {$ref: '#/components/schemas/TextBlock'}
@@ -6562,18 +6485,17 @@ components:
         text: {type: string}
         startIndex: {type: integer, format: int32}
         endIndex: {type: integer, format: int32}
-        type:
-          type: string
-          enum: [AUTOMATIC, MANUAL]
+        type: {$ref: '#/components/schemas/TextBlockType'}
+    TextBlockType:
+      type: string
+      enum: [AUTOMATIC, MANUAL]
     PresentationAssessmentRequest:
       type: object
       properties:
         id: {type: integer, format: int64}
         title: {type: string, maxLength: 255, minLength: 0}
         description: {type: string, maxLength: 1000, minLength: 0}
-        gradingMethod:
-          type: string
-          enum: [PASS_FAIL, SCORE, RUBRIC]
+        gradingMethod: {$ref: '#/components/schemas/PresentationGradingMethod'}
         maxPoints: {type: number, format: double, exclusiveMinimum: 0, maximum: 10000}
         courseId: {type: integer, format: int64}
         exerciseId: {type: integer, format: int64}
@@ -6583,6 +6505,9 @@ components:
           maxItems: 20
           minItems: 1
       required: [gradingMethod, title]
+    PresentationGradingMethod:
+      type: string
+      enum: [PASS_FAIL, SCORE, RUBRIC]
     PresentationRubricCriterion:
       type: object
       properties:
@@ -6590,9 +6515,7 @@ components:
         name: {type: string, maxLength: 255, minLength: 0}
         description: {type: string, maxLength: 1000, minLength: 0}
         weight: {type: integer, format: int32, maximum: 100, minimum: 1}
-        scale:
-          type: string
-          enum: [THREE_POINT, FIVE_POINT]
+        scale: {$ref: '#/components/schemas/PresentationRubricScale'}
         levels:
           type: array
           items: {$ref: '#/components/schemas/PresentationRubricLevel'}
@@ -6602,15 +6525,16 @@ components:
       properties:
         id: {type: integer, format: int64}
         description: {type: string, maxLength: 1000, minLength: 0}
+    PresentationRubricScale:
+      type: string
+      enum: [THREE_POINT, FIVE_POINT]
     PresentationAssessment:
       type: object
       properties:
         id: {type: integer, format: int64}
         title: {type: string}
         description: {type: string}
-        gradingMethod:
-          type: string
-          enum: [PASS_FAIL, SCORE, RUBRIC]
+        gradingMethod: {$ref: '#/components/schemas/PresentationGradingMethod'}
         maxPoints: {type: number, format: double}
         courseId: {type: integer, format: int64}
         exerciseId: {type: integer, format: int64}
@@ -6624,9 +6548,7 @@ components:
         passed: {type: boolean}
         studentLogin: {type: string, minLength: 1}
         language: {type: string, maxLength: 10, minLength: 0}
-        mode:
-          type: string
-          enum: [ONLINE, IN_PERSON]
+        mode: {$ref: '#/components/schemas/PresentationAssessmentMode'}
         location: {type: string, maxLength: 255, minLength: 0}
         meetingLink: {type: string, maxLength: 1000, minLength: 0, pattern: '^https?://\S+$'}
         remark: {type: string, maxLength: 1000, minLength: 0}
@@ -6637,6 +6559,9 @@ components:
           minItems: 1
         assessorLogin: {type: string, maxLength: 50, minLength: 0}
       required: [language, mode, presentationDate, studentLogin]
+    PresentationAssessmentMode:
+      type: string
+      enum: [ONLINE, IN_PERSON]
     PresentationRubricRating:
       type: object
       properties:
@@ -6653,9 +6578,7 @@ components:
         passed: {type: boolean}
         rubricScore: {type: number, format: double}
         language: {type: string, maxLength: 10, minLength: 0}
-        mode:
-          type: string
-          enum: [ONLINE, IN_PERSON]
+        mode: {$ref: '#/components/schemas/PresentationAssessmentMode'}
         location: {type: string, maxLength: 255, minLength: 0}
         meetingLink: {type: string, maxLength: 1000, minLength: 0}
         remark: {type: string, maxLength: 1000, minLength: 0}
@@ -6676,15 +6599,17 @@ components:
       properties:
         name: {type: string}
         login: {type: string}
+    BonusStrategy:
+      type: string
+      enum: [GRADES_DISCRETE, GRADES_CONTINUOUS, POINTS]
+    GradeType:
+      type: string
+      enum: [NONE, BONUS, GRADE]
     GradingScaleUpdate:
       type: object
       properties:
-        gradeType:
-          type: string
-          enum: [NONE, BONUS, GRADE]
-        bonusStrategy:
-          type: string
-          enum: [GRADES_DISCRETE, GRADES_CONTINUOUS, POINTS]
+        gradeType: {$ref: '#/components/schemas/GradeType'}
+        bonusStrategy: {$ref: '#/components/schemas/BonusStrategy'}
         plagiarismGrade: {type: string, maxLength: 100, minLength: 0}
         noParticipationGrade: {type: string, maxLength: 100, minLength: 0}
         presentationsNumber: {type: integer, format: int32, maximum: 100, minimum: 1}
@@ -6729,9 +6654,7 @@ components:
       type: object
       properties:
         title: {type: string}
-        gradeType:
-          type: string
-          enum: [NONE, BONUS, GRADE]
+        gradeType: {$ref: '#/components/schemas/GradeType'}
         gradeSteps:
           type: array
           items: {$ref: '#/components/schemas/GradeStep'}
@@ -6746,9 +6669,7 @@ components:
       properties:
         id: {type: integer, format: int64}
         gradeSteps: {$ref: '#/components/schemas/GradeSteps'}
-        bonusStrategy:
-          type: string
-          enum: [GRADES_DISCRETE, GRADES_CONTINUOUS, POINTS]
+        bonusStrategy: {$ref: '#/components/schemas/BonusStrategy'}
         bonusFrom:
           type: array
           items: {$ref: '#/components/schemas/Bonus'}
@@ -6759,9 +6680,7 @@ components:
       properties:
         id: {type: integer, format: int64}
         weight: {type: number, format: double}
-        bonusStrategy:
-          type: string
-          enum: [GRADES_DISCRETE, GRADES_CONTINUOUS, POINTS]
+        bonusStrategy: {$ref: '#/components/schemas/BonusStrategy'}
         sourceGradingScale: {$ref: '#/components/schemas/GradingScaleId'}
     GradingScaleId:
       type: object
@@ -6772,9 +6691,7 @@ components:
       properties:
         id: {type: integer, format: int64}
         weight: {type: number, format: double}
-        bonusStrategy:
-          type: string
-          enum: [GRADES_DISCRETE, GRADES_CONTINUOUS, POINTS]
+        bonusStrategy: {$ref: '#/components/schemas/BonusStrategy'}
         sourceGradingScale: {$ref: '#/components/schemas/GradingScaleForBonus'}
         bonusToGradingScale: {$ref: '#/components/schemas/GradingScaleForBonus'}
     CourseForBonus:
@@ -6795,12 +6712,8 @@ components:
       type: object
       properties:
         id: {type: integer, format: int64}
-        gradeType:
-          type: string
-          enum: [NONE, BONUS, GRADE]
-        bonusStrategy:
-          type: string
-          enum: [GRADES_DISCRETE, GRADES_CONTINUOUS, POINTS]
+        gradeType: {$ref: '#/components/schemas/GradeType'}
+        bonusStrategy: {$ref: '#/components/schemas/BonusStrategy'}
         plagiarismGrade: {type: string}
         noParticipationGrade: {type: string}
         presentationsNumber: {type: integer, format: int32}
@@ -6831,18 +6744,22 @@ components:
         title: {type: string}
         student: {$ref: '#/components/schemas/Student'}
         importSuccessful: {type: boolean}
-        error:
-          type: string
-          enum: [NO_TITLE, NO_USER_FOUND, MULTIPLE_REGISTRATIONS]
+        error: {$ref: '#/components/schemas/TutorialGroupImportErrors'}
         campus: {type: string}
         capacity: {type: integer, format: int32}
         language: {type: string}
         additionalInformation: {type: string}
         isOnline: {type: boolean}
+    TutorialGroupImportErrors:
+      type: string
+      enum: [NO_TITLE, NO_USER_FOUND, MULTIPLE_REGISTRATIONS]
     QuizBatchJoin:
       type: object
       properties:
         password: {type: string}
+    AssessmentType:
+      type: string
+      enum: [AUTOMATIC, SEMI_AUTOMATIC, MANUAL, AUTOMATIC_ATHENA]
     DomainObject:
       type: object
       properties:
@@ -6862,6 +6779,10 @@ components:
           type: string
           default: drag-and-drop
           enum: [drag-and-drop]
+    InitializationState:
+      type: string
+      enum: [UNINITIALIZED, REPO_COPIED, REPO_CONFIGURED, INACTIVE, BUILD_PLAN_COPIED,
+        BUILD_PLAN_CONFIGURED, INITIALIZED, FINISHED]
     MultipleChoiceSubmittedAnswerAfterEvaluation:
       required: [type]
       type: object
@@ -6878,96 +6799,30 @@ components:
           default: multiple-choice
           enum: [multiple-choice]
     QuizExerciseWithQuestions:
-      type: object
-      properties:
-        id: {type: integer, format: int64}
-        title: {type: string}
-        shortName: {type: string}
-        releaseDate: {type: string, format: date-time}
-        startDate: {type: string, format: date-time}
-        dueDate: {type: string, format: date-time}
-        assessmentDueDate: {type: string, format: date-time}
-        difficulty:
-          type: string
-          enum: [EASY, MEDIUM, HARD]
-        visibleToStudents: {type: boolean}
-        course: {$ref: '#/components/schemas/CourseForQuizExercise'}
-        type: {type: string}
-        randomizeQuestionOrder: {type: boolean}
-        allowedNumberOfAttempts: {type: integer, format: int32}
-        remainingNumberOfAttempts: {type: integer, format: int32}
-        quizMode:
-          type: string
-          enum: [SYNCHRONIZED, BATCHED, INDIVIDUAL]
-        duration: {type: integer, format: int32}
-        quizBatches:
-          type: array
-          items: {$ref: '#/components/schemas/QuizBatch'}
-          uniqueItems: true
-        quizStarted: {type: boolean}
-        quizEnded: {type: boolean}
-        includedInOverallScore:
-          type: string
-          enum: [INCLUDED_COMPLETELY, INCLUDED_AS_BONUS, NOT_INCLUDED]
-        mode:
-          type: string
-          enum: [INDIVIDUAL, TEAM]
-        maxPoints: {type: number, format: double}
-        bonusPoints: {type: number, format: double}
-        exerciseVariantGroup: {$ref: '#/components/schemas/ExerciseVariantGroupReference'}
-        quizQuestions:
-          type: array
-          items: {$ref: '#/components/schemas/QuizQuestionWithoutSolution'}
+      allOf:
+      - {$ref: '#/components/schemas/QuizExerciseWithoutQuestions'}
+      - type: object
+        properties:
+          quizQuestions:
+            type: array
+            items: {$ref: '#/components/schemas/QuizQuestionWithoutSolution'}
+      x-parent: true
     QuizExerciseWithSolution:
-      type: object
-      properties:
-        id: {type: integer, format: int64}
-        title: {type: string}
-        shortName: {type: string}
-        releaseDate: {type: string, format: date-time}
-        startDate: {type: string, format: date-time}
-        dueDate: {type: string, format: date-time}
-        assessmentDueDate: {type: string, format: date-time}
-        difficulty:
-          type: string
-          enum: [EASY, MEDIUM, HARD]
-        visibleToStudents: {type: boolean}
-        course: {$ref: '#/components/schemas/CourseForQuizExercise'}
-        type: {type: string}
-        randomizeQuestionOrder: {type: boolean}
-        allowedNumberOfAttempts: {type: integer, format: int32}
-        remainingNumberOfAttempts: {type: integer, format: int32}
-        quizMode:
-          type: string
-          enum: [SYNCHRONIZED, BATCHED, INDIVIDUAL]
-        duration: {type: integer, format: int32}
-        quizBatches:
-          type: array
-          items: {$ref: '#/components/schemas/QuizBatch'}
-          uniqueItems: true
-        quizStarted: {type: boolean}
-        quizEnded: {type: boolean}
-        includedInOverallScore:
-          type: string
-          enum: [INCLUDED_COMPLETELY, INCLUDED_AS_BONUS, NOT_INCLUDED]
-        mode:
-          type: string
-          enum: [INDIVIDUAL, TEAM]
-        maxPoints: {type: number, format: double}
-        bonusPoints: {type: number, format: double}
-        exerciseVariantGroup: {$ref: '#/components/schemas/ExerciseVariantGroupReference'}
-        quizQuestions:
-          type: array
-          items: {$ref: '#/components/schemas/QuizQuestionWithSolution'}
+      allOf:
+      - {$ref: '#/components/schemas/QuizExerciseWithoutQuestions'}
+      - type: object
+        properties:
+          quizQuestions:
+            type: array
+            items: {$ref: '#/components/schemas/QuizQuestionWithSolution'}
+      x-parent: true
     QuizSubmissionAfterEvaluation:
       type: object
       properties:
         id: {type: integer, format: int64}
         submissionExerciseType: {type: string}
         submitted: {type: boolean}
-        type:
-          type: string
-          enum: [MANUAL, TIMEOUT, TEST, OTHER, INSTRUCTOR, EXTERNAL]
+        type: {$ref: '#/components/schemas/SubmissionType'}
         submissionDate: {type: string, format: date-time}
         scoreInPoints: {type: number, format: double}
         submittedAnswers:
@@ -6977,6 +6832,7 @@ components:
         results:
           type: array
           items: {$ref: '#/components/schemas/ResultAfterEvaluation'}
+      x-parent: true
     ResultAfterEvaluation:
       type: object
       properties:
@@ -6985,9 +6841,8 @@ components:
         successful: {type: boolean}
         score: {type: number, format: double}
         rated: {type: boolean}
-        assessmentType:
-          type: string
-          enum: [AUTOMATIC, SEMI_AUTOMATIC, MANUAL, AUTOMATIC_ATHENA]
+        assessmentType: {$ref: '#/components/schemas/AssessmentType'}
+      x-parent: true
     ShortAnswerSubmittedAnswerAfterEvaluation:
       required: [type]
       type: object
@@ -7022,10 +6877,7 @@ components:
       properties:
         id: {type: integer, format: int64}
         type: {type: string}
-        initializationState:
-          type: string
-          enum: [UNINITIALIZED, REPO_COPIED, REPO_CONFIGURED, INACTIVE, BUILD_PLAN_COPIED,
-            BUILD_PLAN_CONFIGURED, INITIALIZED, FINISHED]
+        initializationState: {$ref: '#/components/schemas/InitializationState'}
         initializationDate: {type: string, format: date-time}
         student: {$ref: '#/components/schemas/DomainObject'}
         exercise: {$ref: '#/components/schemas/QuizExerciseWithQuestions'}
@@ -7043,10 +6895,7 @@ components:
       properties:
         id: {type: integer, format: int64}
         type: {type: string}
-        initializationState:
-          type: string
-          enum: [UNINITIALIZED, REPO_COPIED, REPO_CONFIGURED, INACTIVE, BUILD_PLAN_COPIED,
-            BUILD_PLAN_CONFIGURED, INITIALIZED, FINISHED]
+        initializationState: {$ref: '#/components/schemas/InitializationState'}
         initializationDate: {type: string, format: date-time}
         student: {$ref: '#/components/schemas/DomainObject'}
         exercise: {$ref: '#/components/schemas/QuizExerciseWithSolution'}
@@ -7064,10 +6913,7 @@ components:
       properties:
         id: {type: integer, format: int64}
         type: {type: string}
-        initializationState:
-          type: string
-          enum: [UNINITIALIZED, REPO_COPIED, REPO_CONFIGURED, INACTIVE, BUILD_PLAN_COPIED,
-            BUILD_PLAN_CONFIGURED, INITIALIZED, FINISHED]
+        initializationState: {$ref: '#/components/schemas/InitializationState'}
         initializationDate: {type: string, format: date-time}
         student: {$ref: '#/components/schemas/DomainObject'}
         exercise: {$ref: '#/components/schemas/QuizExerciseWithoutQuestions'}
@@ -7157,36 +7003,17 @@ components:
         type: {type: string}
       required: [type]
     QuizSubmissionForResult:
-      type: object
-      properties:
-        id: {type: integer, format: int64}
-        submissionExerciseType: {type: string}
-        submitted: {type: boolean}
-        type:
-          type: string
-          enum: [MANUAL, TIMEOUT, TEST, OTHER, INSTRUCTOR, EXTERNAL]
-        submissionDate: {type: string, format: date-time}
-        scoreInPoints: {type: number, format: double}
-        submittedAnswers:
-          type: array
-          items: {$ref: '#/components/schemas/SubmittedAnswerAfterEvaluation'}
-          uniqueItems: true
-        results:
-          type: array
-          items: {$ref: '#/components/schemas/ResultAfterEvaluation'}
-        participation: {$ref: '#/components/schemas/StudentQuizParticipationWithSolutions'}
+      allOf:
+      - {$ref: '#/components/schemas/QuizSubmissionAfterEvaluation'}
+      - type: object
+        properties:
+          participation: {$ref: '#/components/schemas/StudentQuizParticipationWithSolutions'}
     ResultAfterEvaluationWithSubmission:
-      type: object
-      properties:
-        id: {type: integer, format: int64}
-        completionDate: {type: string, format: date-time}
-        successful: {type: boolean}
-        score: {type: number, format: double}
-        rated: {type: boolean}
-        assessmentType:
-          type: string
-          enum: [AUTOMATIC, SEMI_AUTOMATIC, MANUAL, AUTOMATIC_ATHENA]
-        submission: {$ref: '#/components/schemas/QuizSubmissionForResult'}
+      allOf:
+      - {$ref: '#/components/schemas/ResultAfterEvaluation'}
+      - type: object
+        properties:
+          submission: {$ref: '#/components/schemas/QuizSubmissionForResult'}
     AnswerOptionCreate:
       type: object
       properties:
@@ -7211,9 +7038,7 @@ components:
         hint: {type: string}
         explanation: {type: string}
         points: {type: number, format: double, exclusiveMinimum: 0}
-        scoringType:
-          type: string
-          enum: [ALL_OR_NOTHING, PROPORTIONAL_WITH_PENALTY, PROPORTIONAL_WITHOUT_PENALTY]
+        scoringType: {$ref: '#/components/schemas/ScoringType'}
         randomizeOrder: {type: boolean}
         backgroundFilePath: {type: string}
         dropLocations:
@@ -7257,9 +7082,7 @@ components:
         hint: {type: string}
         explanation: {type: string}
         points: {type: number, format: double, exclusiveMinimum: 0}
-        scoringType:
-          type: string
-          enum: [ALL_OR_NOTHING, PROPORTIONAL_WITH_PENALTY, PROPORTIONAL_WITHOUT_PENALTY]
+        scoringType: {$ref: '#/components/schemas/ScoringType'}
         randomizeOrder: {type: boolean}
         answerOptions:
           type: array
@@ -7282,15 +7105,9 @@ components:
         releaseDate: {type: string, format: date-time}
         startDate: {type: string, format: date-time}
         dueDate: {type: string, format: date-time}
-        difficulty:
-          type: string
-          enum: [EASY, MEDIUM, HARD]
-        mode:
-          type: string
-          enum: [INDIVIDUAL, TEAM]
-        includedInOverallScore:
-          type: string
-          enum: [INCLUDED_COMPLETELY, INCLUDED_AS_BONUS, NOT_INCLUDED]
+        difficulty: {$ref: '#/components/schemas/DifficultyLevel'}
+        mode: {$ref: '#/components/schemas/ExerciseMode'}
+        includedInOverallScore: {$ref: '#/components/schemas/IncludedInOverallScore'}
         competencyLinks:
           type: array
           items: {$ref: '#/components/schemas/CompetencyLink'}
@@ -7301,9 +7118,7 @@ components:
           uniqueItems: true
         channelName: {type: string}
         randomizeQuestionOrder: {type: boolean}
-        quizMode:
-          type: string
-          enum: [SYNCHRONIZED, BATCHED, INDIVIDUAL]
+        quizMode: {$ref: '#/components/schemas/QuizMode'}
         duration: {type: integer, format: int32}
         quizBatches:
           type: array
@@ -7342,9 +7157,7 @@ components:
         hint: {type: string}
         explanation: {type: string}
         points: {type: number, format: double, exclusiveMinimum: 0}
-        scoringType:
-          type: string
-          enum: [ALL_OR_NOTHING, PROPORTIONAL_WITH_PENALTY, PROPORTIONAL_WITHOUT_PENALTY]
+        scoringType: {$ref: '#/components/schemas/ScoringType'}
         randomizeOrder: {type: boolean}
         spots:
           type: array
@@ -7393,19 +7206,21 @@ components:
       type: object
       properties:
         lectureUnitId: {type: integer, format: int64}
-        processingPhase:
-          type: string
-          enum: [IDLE, TRANSCRIBING, INGESTING, DONE, FAILED, SKIPPED]
+        processingPhase: {$ref: '#/components/schemas/ProcessingPhase'}
         retryCount: {type: integer, format: int32}
         startedAt: {type: string, format: date-time}
         processingErrorKey: {type: string}
-        transcriptionStatus:
-          type: string
-          enum: [PENDING, COMPLETED, FAILED]
+        transcriptionStatus: {$ref: '#/components/schemas/TranscriptionStatus'}
         stageName: {type: string}
         stageProgress: {type: integer, format: int32}
         stageTotal: {type: integer, format: int32}
         lastHeartbeatAt: {type: string, format: date-time}
+    ProcessingPhase:
+      type: string
+      enum: [IDLE, TRANSCRIBING, INGESTING, DONE, FAILED, SKIPPED]
+    TranscriptionStatus:
+      type: string
+      enum: [PENDING, COMPLETED, FAILED]
     LectureUnitSplit:
       type: object
       properties:
@@ -7444,24 +7259,24 @@ components:
         assessmentDueDate: {type: string, format: date-time}
         exampleSolutionPublicationDate: {type: string, format: date-time}
       required: [title]
+    PlacementType:
+      type: string
+      enum: [EXISTING_GROUP, NEW_GROUP, STANDALONE, SAME_EXAM_GROUP]
     VariantGenerationRequest:
       type: object
       properties:
-        targetDifficulty:
-          type: string
-          enum: [EASY, MEDIUM, HARD]
+        targetDifficulty: {$ref: '#/components/schemas/DifficultyLevel'}
         domainText: {type: string, maxLength: 2000, minLength: 0}
-        narrativeStyle:
-          type: string
-          enum: [TECHNICAL, REALISTIC, CREATIVE]
+        narrativeStyle: {$ref: '#/components/schemas/VariantNarrativeStyle'}
         additionalInstructions: {type: string, maxLength: 2000, minLength: 0}
         placement: {$ref: '#/components/schemas/VariantPlacement'}
+    VariantNarrativeStyle:
+      type: string
+      enum: [TECHNICAL, REALISTIC, CREATIVE]
     VariantPlacement:
       type: object
       properties:
-        type:
-          type: string
-          enum: [EXISTING_GROUP, NEW_GROUP, STANDALONE, SAME_EXAM_GROUP]
+        type: {$ref: '#/components/schemas/PlacementType'}
         existingGroupId: {type: integer, format: int64}
         newGroup: {$ref: '#/components/schemas/CreateExerciseVariantGroup'}
     ExerciseGenerationJobStart:
@@ -7487,9 +7302,7 @@ components:
     ExerciseGenerationRequest:
       type: object
       properties:
-        mode:
-          type: string
-          enum: [GENERATE, ADAPT]
+        mode: {$ref: '#/components/schemas/GenerationMode'}
         prompt: {type: string, maxLength: 8000, minLength: 0}
         selectedFeedbackThreadIds:
           type: array
@@ -7500,6 +7313,9 @@ components:
         maxTokens: {type: integer, format: int64, exclusiveMinimum: 0}
         maxJobDuration: {type: string, format: duration}
       required: [mode]
+    GenerationMode:
+      type: string
+      enum: [GENERATE, ADAPT]
     CodeGenerationRequest:
       type: object
       properties:
@@ -7521,11 +7337,8 @@ components:
       type: object
       description: Location information for artifacts
       properties:
-        type:
-          type: string
-          description: Type of artifact
-          enum: [PROBLEM_STATEMENT, TEMPLATE_REPOSITORY, SOLUTION_REPOSITORY, TESTS_REPOSITORY]
-          example: PROBLEM_STATEMENT
+        type: {$ref: '#/components/schemas/ArtifactType', description: Type of artifact,
+          example: PROBLEM_STATEMENT}
         filePath: {type: string, description: 'Path to file, empty or problem_statement.md
             for problem statement', example: src/main/java/Main.java}
         startLine: {type: integer, format: int32, description: Start line number (1-based)}
@@ -7534,6 +7347,9 @@ components:
           type: [string, 'null']
           description: Optional inline replacement code for this location
       required: [endLine, filePath, startLine, type]
+    ArtifactType:
+      type: string
+      enum: [PROBLEM_STATEMENT, TEMPLATE_REPOSITORY, SOLUTION_REPOSITORY, TESTS_REPOSITORY]
     ConsistencyCheckResponse:
       type: object
       description: Response containing consistency check results
@@ -7549,22 +7365,19 @@ components:
         tokens: {$ref: '#/components/schemas/Tokens', description: Token usage statistics}
         costs: {$ref: '#/components/schemas/Costs', description: Costs statistics}
       required: [issues, timestamp]
+    ConsistencyIssueCategory:
+      type: string
+      enum: [METHOD_RETURN_TYPE_MISMATCH, METHOD_PARAMETER_MISMATCH, CONSTRUCTOR_PARAMETER_MISMATCH,
+        ATTRIBUTE_TYPE_MISMATCH, VISIBILITY_MISMATCH, IDENTIFIER_NAMING_INCONSISTENCY,
+        GENERATION_REVIEW_REQUIRED]
     ConsistencyIssue:
       type: object
       description: Individual consistency issue details
       properties:
-        severity:
-          type: string
-          description: Severity of the issue
-          enum: [LOW, MEDIUM, HIGH]
-          example: HIGH
-        category:
-          type: string
-          description: Category of the issue
-          enum: [METHOD_RETURN_TYPE_MISMATCH, METHOD_PARAMETER_MISMATCH, CONSTRUCTOR_PARAMETER_MISMATCH,
-            ATTRIBUTE_TYPE_MISMATCH, VISIBILITY_MISMATCH, IDENTIFIER_NAMING_INCONSISTENCY,
-            GENERATION_REVIEW_REQUIRED]
-          example: METHOD_RETURN_TYPE_MISMATCH
+        severity: {$ref: '#/components/schemas/Severity', description: Severity of
+            the issue, example: HIGH}
+        category: {$ref: '#/components/schemas/ConsistencyIssueCategory', description: Category
+            of the issue, example: METHOD_RETURN_TYPE_MISMATCH}
         description: {type: string, description: Detailed description of the issue,
           example: Problem statement does not match test cases}
         suggestedFix: {type: string, description: Suggested fix for the issue, example: Update
@@ -7583,6 +7396,9 @@ components:
         totalUsdComplete: {type: boolean, description: Whether every recorded request
             has a USD cost}
       required: [totalUsdComplete]
+    Severity:
+      type: string
+      enum: [LOW, MEDIUM, HIGH]
     Timing:
       type: object
       description: Response containing consistency check timing
@@ -7623,15 +7439,11 @@ components:
         questionTypes:
           type: array
           description: Question types to draw; every type when absent
-          items:
-            type: string
-            enum: [single-choice, multiple-choice, true-false]
+          items: {$ref: '#/components/schemas/QuizQuestionGenerationType'}
         difficulties:
           type: array
           description: Difficulties to draw; every difficulty when absent
-          items:
-            type: string
-            enum: [EASY, MEDIUM, HARD]
+          items: {$ref: '#/components/schemas/QuizQuestionDifficulty'}
       required: [competencyIds, count]
     QuizQuestionPoolSelection:
       type: object
@@ -7738,16 +7550,12 @@ components:
           minItems: 1
         optionalPrompt: {type: string, description: Optional additional instructions,
           maxLength: 2000, minLength: 0}
-        language:
-          type: string
-          description: Target language for the generated quiz
-          enum: [en, de]
+        language: {$ref: '#/components/schemas/QuizQuestionGenerationLanguage', description: Target
+            language for the generated quiz}
         questionTypes:
           type: array
           description: Question types to include
-          items:
-            type: string
-            enum: [single-choice, multiple-choice, true-false]
+          items: {$ref: '#/components/schemas/QuizQuestionGenerationType'}
           minItems: 1
           uniqueItems: true
         numberOfQuestions: {type: integer, format: int32, description: Number of questions
@@ -7772,12 +7580,13 @@ components:
       properties:
         prompt: {type: string, description: The instructor's brief for the exercise
             to be generated, maxLength: 8000, minLength: 0}
-        projectType:
-          type: string
-          description: The project type the exercise will use
-          enum: [MAVEN_MAVEN, PLAIN_MAVEN, PLAIN, XCODE, FACT, GCC, PLAIN_GRADLE,
-            GRADLE_GRADLE, MAVEN_BLACKBOX]
+        projectType: {$ref: '#/components/schemas/ProjectType', description: The project
+            type the exercise will use}
       required: [prompt]
+    ProjectType:
+      type: string
+      enum: [MAVEN_MAVEN, PLAIN_MAVEN, PLAIN, XCODE, FACT, GCC, PLAIN_GRADLE, GRADLE_GRADLE,
+        MAVEN_BLACKBOX]
     ExerciseGenerationMetadataSuggestionResponse:
       type: object
       description: The metadata Artemis derives for an exercise it is about to generate
@@ -7785,9 +7594,7 @@ components:
         title: {type: string}
         shortName: {type: string}
         packageName: {type: string}
-        difficulty:
-          type: string
-          enum: [EASY, MEDIUM, HARD]
+        difficulty: {$ref: '#/components/schemas/DifficultyLevel'}
         maxPoints: {type: number, format: double}
       required: [difficulty, maxPoints, packageName, shortName, title]
     ProblemStatementRewriteRequest:
@@ -7922,17 +7729,16 @@ components:
     DifficultyAssessment:
       type: object
       properties:
-        suggested:
-          type: string
-          enum: [EASY, MEDIUM, HARD, UNKNOWN]
+        suggested: {$ref: '#/components/schemas/SuggestedDifficulty'}
         confidence: {type: number, format: double}
         reasoning: {type: string}
         matchesDeclared: {type: boolean}
-        delta:
-          type: string
-          enum: [LOWER, MATCH, HIGHER, UNKNOWN]
+        delta: {$ref: '#/components/schemas/DifficultyDelta'}
         taskCount: {type: integer, format: int32}
         testCount: {type: integer, format: int32}
+    DifficultyDelta:
+      type: string
+      enum: [LOWER, MATCH, HIGHER, UNKNOWN]
     InferredCompetency:
       type: object
       properties:
@@ -7952,18 +7758,17 @@ components:
           type: array
           items: {type: string}
         matchedCourseCompetencyId: {type: integer, format: int64}
+    QualityIssueCategory:
+      type: string
+      enum: [CLARITY, COHERENCE, COMPLETENESS]
     QualityIssue:
       type: object
       description: A quality issue found in the problem statement
       properties:
-        category:
-          type: string
-          description: 'Issue category: CLARITY, COHERENCE, or COMPLETENESS'
-          enum: [CLARITY, COHERENCE, COMPLETENESS]
-        severity:
-          type: string
-          description: 'Issue severity: LOW, MEDIUM, or HIGH'
-          enum: [LOW, MEDIUM, HIGH]
+        category: {$ref: '#/components/schemas/QualityIssueCategory', description: 'Issue
+            category: CLARITY, COHERENCE, or COMPLETENESS'}
+        severity: {$ref: '#/components/schemas/Severity', description: 'Issue severity:
+            LOW, MEDIUM, or HIGH'}
         description: {type: string, description: Description of what is wrong}
         location: {$ref: '#/components/schemas/QualityIssueLocation', description: Location
             in the problem statement}
@@ -7978,15 +7783,22 @@ components:
             (1-indexed)}
         endLine: {type: integer, format: int32, description: 'Ending line number (1-indexed,
             inclusive)'}
+    SuggestedDifficulty:
+      type: string
+      enum: [EASY, MEDIUM, HARD, UNKNOWN]
+    ChecklistSection:
+      type: string
+      enum: [COMPETENCIES, DIFFICULTY, QUALITY]
+    ActionType:
+      type: string
+      enum: [FIX_QUALITY_ISSUE, FIX_ALL_QUALITY_ISSUES, ADAPT_DIFFICULTY]
     ChecklistActionRequest:
       type: object
       description: Request to apply an AI-powered checklist action to the problem
         statement
       properties:
-        actionType:
-          type: string
-          description: Type of action to apply
-          enum: [FIX_QUALITY_ISSUE, FIX_ALL_QUALITY_ISSUES, ADAPT_DIFFICULTY]
+        actionType: {$ref: '#/components/schemas/ActionType', description: Type of
+            action to apply}
         problemStatementMarkdown: {type: string, description: Current problem statement
             markdown, maxLength: 50000, minLength: 1}
         context:
@@ -8071,25 +7883,27 @@ components:
         id: {type: integer, format: int64}
         exerciseId: {type: integer, format: int64}
         tutorId: {type: integer, format: int64}
-        status:
-          type: string
-          enum: [NOT_PARTICIPATED, REVIEWED_INSTRUCTIONS, TRAINED, COMPLETED]
+        status: {$ref: '#/components/schemas/TutorParticipationStatus'}
         trainedExampleSubmissions:
           type: array
           items: {$ref: '#/components/schemas/ExampleSubmission'}
           uniqueItems: true
       required: [status]
+    TutorParticipationStatus:
+      type: string
+      enum: [NOT_PARTICIPATED, REVIEWED_INSTRUCTIONS, TRAINED, COMPLETED]
     AssessmentUploadError:
       type: object
       properties:
         identifier: {type: string}
-        type:
-          type: string
-          enum: [MISSING_CSV, MULTIPLE_CSV, EMPTY_CSV, MALFORMED_CSV, MISSING_MANUAL_POINTS_COLUMN,
-            MISSING_IDENTIFIER, INVALID_IDENTIFIER_FORMAT, DUPLICATE_IDENTIFIER, PARTICIPATION_NOT_FOUND,
-            IDENTIFIER_MISMATCH, EXISTING_COMPLAINT, INVALID_POINTS, DUPLICATE_TEXT_FILE,
-            AMBIGUOUS_TEXT_FILE, MISSING_TEXT_FILE, UNMATCHED_TEXT_FILE]
+        type: {$ref: '#/components/schemas/AssessmentUploadErrorType'}
         detail: {type: string}
+    AssessmentUploadErrorType:
+      type: string
+      enum: [MISSING_CSV, MULTIPLE_CSV, EMPTY_CSV, MALFORMED_CSV, MISSING_MANUAL_POINTS_COLUMN,
+        MISSING_IDENTIFIER, INVALID_IDENTIFIER_FORMAT, DUPLICATE_IDENTIFIER, PARTICIPATION_NOT_FOUND,
+        IDENTIFIER_MISMATCH, EXISTING_COMPLAINT, INVALID_POINTS, DUPLICATE_TEXT_FILE,
+        AMBIGUOUS_TEXT_FILE, MISSING_TEXT_FILE, UNMATCHED_TEXT_FILE]
     AssessmentUploadResult:
       type: object
       properties:
@@ -8124,23 +7938,16 @@ components:
         id: {type: integer, format: int64}
         testRun: {type: boolean}
         type: {type: string}
-        initializationState:
-          type: string
-          enum: [UNINITIALIZED, REPO_COPIED, REPO_CONFIGURED, INACTIVE, BUILD_PLAN_COPIED,
-            BUILD_PLAN_CONFIGURED, INITIALIZED, FINISHED]
+        initializationState: {$ref: '#/components/schemas/InitializationState'}
         submissionCount: {type: integer, format: int32}
         exercise: {$ref: '#/components/schemas/ParticipationExercise'}
     ParticipationExercise:
       type: object
       properties:
         id: {type: integer, format: int64}
-        exerciseType:
-          type: string
-          enum: [text, programming, modeling, file-upload, quiz]
+        exerciseType: {$ref: '#/components/schemas/ExerciseType'}
         type: {type: string}
-        assessmentType:
-          type: string
-          enum: [AUTOMATIC, SEMI_AUTOMATIC, MANUAL, AUTOMATIC_ATHENA]
+        assessmentType: {$ref: '#/components/schemas/AssessmentType'}
         dueDate: {type: string, format: date-time}
         assessmentDueDate: {type: string, format: date-time}
         maxPoints: {type: number, format: double}
@@ -8158,9 +7965,7 @@ components:
         feedbacks:
           type: array
           items: {$ref: '#/components/schemas/Feedback'}
-        assessmentType:
-          type: string
-          enum: [AUTOMATIC, SEMI_AUTOMATIC, MANUAL, AUTOMATIC_ATHENA]
+        assessmentType: {$ref: '#/components/schemas/AssessmentType'}
         correctionRound: {type: integer, format: int32}
         hasComplaint: {type: boolean}
         exampleResult: {type: boolean}
@@ -8172,9 +7977,7 @@ components:
       properties:
         id: {type: integer, format: int64}
         submitted: {type: boolean}
-        type:
-          type: string
-          enum: [MANUAL, TIMEOUT, TEST, OTHER, INSTRUCTOR, EXTERNAL]
+        type: {$ref: '#/components/schemas/SubmissionType'}
         exampleSubmission: {type: boolean}
         submissionDate: {type: string, format: date-time}
         commitHash: {type: string}
@@ -8202,9 +8005,7 @@ components:
           maxItems: 500
           minItems: 0
         language: {type: string, maxLength: 10, minLength: 0}
-        mode:
-          type: string
-          enum: [ONLINE, IN_PERSON]
+        mode: {$ref: '#/components/schemas/PresentationAssessmentMode'}
         location: {type: string, maxLength: 255, minLength: 0}
         meetingLink: {type: string, maxLength: 1000, minLength: 0, pattern: '^https?://\S+$'}
         remark: {type: string, maxLength: 1000, minLength: 0}
@@ -8220,19 +8021,18 @@ components:
       properties:
         resultId: {type: integer, format: int64}
         complaintText: {type: string}
-        complaintType:
-          type: string
-          enum: [COMPLAINT, MORE_FEEDBACK]
+        complaintType: {$ref: '#/components/schemas/ComplaintType'}
         examId: {type: integer, format: int64}
+    ComplaintType:
+      type: string
+      enum: [COMPLAINT, MORE_FEEDBACK]
     Complaint:
       type: object
       properties:
         id: {type: integer, format: int64}
         complaintText: {type: string}
         submittedTime: {type: string, format: date-time}
-        complaintType:
-          type: string
-          enum: [COMPLAINT, MORE_FEEDBACK]
+        complaintType: {$ref: '#/components/schemas/ComplaintType'}
         complaintIsAccepted: {type: boolean}
         complaintResponse: {$ref: '#/components/schemas/ComplaintResponse'}
         result: {$ref: '#/components/schemas/ResultSimple'}
@@ -8249,12 +8049,8 @@ components:
         reference: {type: string}
         credits: {type: number, format: double}
         positive: {type: boolean}
-        type:
-          type: string
-          enum: [MANUAL, MANUAL_UNREFERENCED, AUTOMATIC_ADAPTED, AUTOMATIC]
-        visibility:
-          type: string
-          enum: [ALWAYS, AFTER_DUE_DATE, NEVER]
+        type: {$ref: '#/components/schemas/FeedbackType'}
+        visibility: {$ref: '#/components/schemas/Visibility'}
         testCaseName: {type: string}
         gradingInstruction: {$ref: '#/components/schemas/GradingInstruction'}
     ComplaintResponse:
@@ -8273,9 +8069,7 @@ components:
       type: object
       properties:
         id: {type: integer, format: int64}
-        type:
-          type: string
-          enum: [text, programming, modeling, file-upload, quiz]
+        type: {$ref: '#/components/schemas/ExerciseType'}
     Participant:
       type: object
       properties:
@@ -8296,9 +8090,7 @@ components:
         score: {type: number, format: double}
         rated: {type: boolean}
         successful: {type: boolean}
-        assessmentType:
-          type: string
-          enum: [AUTOMATIC, SEMI_AUTOMATIC, MANUAL, AUTOMATIC_ATHENA]
+        assessmentType: {$ref: '#/components/schemas/AssessmentType'}
         submission: {$ref: '#/components/schemas/SubmissionWithParticipation'}
         assessor: {$ref: '#/components/schemas/UserPublicInfo'}
         feedbacks:
@@ -8323,14 +8115,18 @@ components:
         isEditor: {type: boolean}
         isTeachingAssistant: {type: boolean}
         isStudent: {type: boolean}
+    ComplaintAction:
+      type: string
+      enum: [REFRESH_LOCK, RESOLVE_COMPLAINT]
     ComplaintResponseUpdate:
       type: object
       properties:
         responseText: {type: string}
         complaintIsAccepted: {type: boolean}
-        action:
-          type: string
-          enum: [REFRESH_LOCK, RESOLVE_COMPLAINT]
+        action: {$ref: '#/components/schemas/ComplaintAction'}
+    CategoryState:
+      type: string
+      enum: [INACTIVE, FEEDBACK, GRADED]
     Channel:
       type: object
       properties:
@@ -8358,21 +8154,26 @@ components:
         isChannelModerator: {type: boolean}
         tutorialGroupId: {type: integer, format: int64}
         tutorialGroupTitle: {type: string}
-        subType:
-          type: string
-          enum: [general, exercise, lecture, exam, feedbackDiscussion]
+        subType: {$ref: '#/components/schemas/ChannelSubType'}
         subTypeReferenceId: {type: integer, format: int64}
         subTypeReferenceStartDate: {type: string, format: date-time}
         subTypeReferenceEndDate: {type: string, format: date-time}
         subTypeReferenceDates: {$ref: '#/components/schemas/ChannelSubTypeReferenceDates',
           writeOnly: true}
         subTypeWithReferenceFromChannel: {$ref: '#/components/schemas/Channel', writeOnly: true}
+    ChannelSubType:
+      type: string
+      enum: [general, exercise, lecture, exam, feedbackDiscussion]
     ChannelSubTypeReferenceDates:
       type: object
       properties:
         channelId: {type: integer, format: int64}
         startDate: {type: string, format: date-time}
         endDate: {type: string, format: date-time}
+    CompetencyProgressConfidenceReason:
+      type: string
+      enum: [NO_REASON, RECENT_SCORES_LOWER, RECENT_SCORES_HIGHER, MORE_EASY_POINTS,
+        MORE_HARD_POINTS, QUICKLY_SOLVED_EXERCISES, MORE_LOW_WEIGHTED_EXERCISES, MORE_HIGH_WEIGHTED_EXERCISES]
     ConversationUser:
       type: object
       properties:
@@ -8388,16 +8189,61 @@ components:
         isStudent: {type: boolean}
         isChannelModerator: {type: boolean}
         isRequestingUser: {type: boolean}
+    DiagramType:
+      type: string
+      enum: [ClassDiagram, ObjectDiagram, ActivityDiagram, UseCaseDiagram, CommunicationDiagram,
+        ComponentDiagram, DeploymentDiagram, PetriNet, SyntaxTree, Flowchart, BPMN,
+        Sfc]
+    DisplayPriority:
+      type: string
+      enum: [PINNED, ARCHIVED, NONE]
+    ExamMode:
+      type: string
+      enum: [REAL, PRACTICE, PRACTICE_WITH_SUPERVISED_SESSION]
     ExamSeat:
       type: object
       properties:
         name: {type: string}
-        condition:
-          type: string
-          enum: [USABLE, NO_TABLE, DEFECT, WHEELCHAIR]
+        condition: {$ref: '#/components/schemas/SeatCondition'}
         x: {type: number, format: double, minimum: 0}
         y: {type: number, format: double, minimum: 0}
       required: [condition, name]
+    IPVersion:
+      type: string
+      enum: [IPv4, IPv6]
+    InitialCommitAuthorMode:
+      type: string
+      enum: [EXERCISE_CREATOR, PLACEHOLDER, CUSTOM]
+    LayoutStrategyType:
+      type: string
+      enum: [FIXED_SELECTION, RELATIVE_DISTANCE]
+    PlagiarismComparisonSide:
+      type: string
+      enum: [FIRST, SECOND]
+    PlagiarismStatus:
+      type: string
+      enum: [CONFIRMED, DENIED, NONE]
+    PlagiarismVerdict:
+      type: string
+      enum: [PLAGIARISM, POINT_DEDUCTION, WARNING, NO_PLAGIARISM]
+    PrefixConfiguration:
+      type: string
+      enum: [ALL_PREFIXED_ADDRESSES_ARE_SUBNETS, PREFIXED_ZERO_HOSTS_ARE_SUBNETS,
+        EXPLICIT_SUBNETS]
+    SeatCondition:
+      type: string
+      enum: [USABLE, NO_TABLE, DEFECT, WHEELCHAIR]
+    SuspiciousSessionReason:
+      type: string
+      enum: [DIFFERENT_STUDENT_EXAMS_SAME_IP_ADDRESS, DIFFERENT_STUDENT_EXAMS_SAME_BROWSER_FINGERPRINT,
+        SAME_STUDENT_EXAM_DIFFERENT_IP_ADDRESSES, SAME_STUDENT_EXAM_DIFFERENT_BROWSER_FINGERPRINTS,
+        IP_ADDRESS_OUTSIDE_OF_RANGE]
+    TutorialGroupRegistrationType:
+      type: string
+      enum: [SELF_REGISTRATION, INSTRUCTOR_REGISTRATION]
+    TutorialGroupSessionStatus:
+      type: string
+      enum: [ACTIVE, CANCELLED]
     TutorialGroupSummary:
       type: object
       properties:
@@ -8441,13 +8287,14 @@ components:
         id: {type: integer, format: int64}
         start: {type: string, format: date-time}
         end: {type: string, format: date-time}
-        status:
-          type: string
-          enum: [ACTIVE, CANCELLED]
+        status: {$ref: '#/components/schemas/TutorialGroupSessionStatus'}
         statusExplanation: {type: string}
         location: {type: string}
         tutorialGroupFreePeriod: {$ref: '#/components/schemas/TutorialGroupFreePeriod'}
         attendanceCount: {type: integer, format: int32}
+    UserRole:
+      type: string
+      enum: [INSTRUCTOR, TUTOR, USER]
     TutorialGroupDetailData:
       type: object
       properties:
@@ -8540,6 +8387,9 @@ components:
         title: {type: string}
         active: {type: boolean}
       required: [active, id]
+    SortingOrder:
+      type: string
+      enum: [ASCENDING, DESCENDING]
     QuizExerciseForSearch:
       type: object
       properties:
@@ -8625,45 +8475,12 @@ components:
         type: {type: string}
       required: [type]
     QuizQuestionStatisticResponse:
-      type: object
-      properties:
-        id: {type: integer, format: int64}
-        title: {type: string}
-        shortName: {type: string}
-        releaseDate: {type: string, format: date-time}
-        startDate: {type: string, format: date-time}
-        dueDate: {type: string, format: date-time}
-        assessmentDueDate: {type: string, format: date-time}
-        difficulty:
-          type: string
-          enum: [EASY, MEDIUM, HARD]
-        visibleToStudents: {type: boolean}
-        course: {$ref: '#/components/schemas/CourseForQuizExercise'}
-        type: {type: string}
-        randomizeQuestionOrder: {type: boolean}
-        allowedNumberOfAttempts: {type: integer, format: int32}
-        remainingNumberOfAttempts: {type: integer, format: int32}
-        quizMode:
-          type: string
-          enum: [SYNCHRONIZED, BATCHED, INDIVIDUAL]
-        duration: {type: integer, format: int32}
-        quizBatches:
-          type: array
-          items: {$ref: '#/components/schemas/QuizBatch'}
-          uniqueItems: true
-        quizStarted: {type: boolean}
-        quizEnded: {type: boolean}
-        includedInOverallScore:
-          type: string
-          enum: [INCLUDED_COMPLETELY, INCLUDED_AS_BONUS, NOT_INCLUDED]
-        mode:
-          type: string
-          enum: [INDIVIDUAL, TEAM]
-        maxPoints: {type: number, format: double}
-        bonusPoints: {type: number, format: double}
-        exerciseVariantGroup: {$ref: '#/components/schemas/ExerciseVariantGroupReference'}
-        quizQuestion: {$ref: '#/components/schemas/QuizQuestionWithSolution'}
-        quizQuestionStatistic: {$ref: '#/components/schemas/QuizQuestionStatistic'}
+      allOf:
+      - {$ref: '#/components/schemas/QuizExerciseWithoutQuestions'}
+      - type: object
+        properties:
+          quizQuestion: {$ref: '#/components/schemas/QuizQuestionWithSolution'}
+          quizQuestionStatistic: {$ref: '#/components/schemas/QuizQuestionStatistic'}
     ShortAnswerQuestionStatistic:
       required: [type]
       type: object
@@ -8702,47 +8519,14 @@ components:
         participantsRated: {type: integer, format: int32}
         participantsUnrated: {type: integer, format: int32}
     QuizPointStatistics:
-      type: object
-      properties:
-        id: {type: integer, format: int64}
-        title: {type: string}
-        shortName: {type: string}
-        releaseDate: {type: string, format: date-time}
-        startDate: {type: string, format: date-time}
-        dueDate: {type: string, format: date-time}
-        assessmentDueDate: {type: string, format: date-time}
-        difficulty:
-          type: string
-          enum: [EASY, MEDIUM, HARD]
-        visibleToStudents: {type: boolean}
-        course: {$ref: '#/components/schemas/CourseForQuizExercise'}
-        type: {type: string}
-        randomizeQuestionOrder: {type: boolean}
-        allowedNumberOfAttempts: {type: integer, format: int32}
-        remainingNumberOfAttempts: {type: integer, format: int32}
-        quizMode:
-          type: string
-          enum: [SYNCHRONIZED, BATCHED, INDIVIDUAL]
-        duration: {type: integer, format: int32}
-        quizBatches:
-          type: array
-          items: {$ref: '#/components/schemas/QuizBatch'}
-          uniqueItems: true
-        quizStarted: {type: boolean}
-        quizEnded: {type: boolean}
-        includedInOverallScore:
-          type: string
-          enum: [INCLUDED_COMPLETELY, INCLUDED_AS_BONUS, NOT_INCLUDED]
-        mode:
-          type: string
-          enum: [INDIVIDUAL, TEAM]
-        maxPoints: {type: number, format: double}
-        bonusPoints: {type: number, format: double}
-        exerciseVariantGroup: {$ref: '#/components/schemas/ExerciseVariantGroupReference'}
-        quizQuestions:
-          type: array
-          items: {$ref: '#/components/schemas/QuizQuestionWithSolution'}
-        quizPointStatistic: {$ref: '#/components/schemas/QuizPointStatistic'}
+      allOf:
+      - {$ref: '#/components/schemas/QuizExerciseWithoutQuestions'}
+      - type: object
+        properties:
+          quizQuestions:
+            type: array
+            items: {$ref: '#/components/schemas/QuizQuestionWithSolution'}
+          quizPointStatistic: {$ref: '#/components/schemas/QuizPointStatistic'}
     QuestionStatistics:
       type: object
       properties:
@@ -8752,48 +8536,15 @@ components:
         invalid: {type: boolean}
         quizQuestionStatistic: {$ref: '#/components/schemas/QuizQuestionStatistic'}
     QuizStatisticsOverview:
-      type: object
-      properties:
-        id: {type: integer, format: int64}
-        title: {type: string}
-        shortName: {type: string}
-        releaseDate: {type: string, format: date-time}
-        startDate: {type: string, format: date-time}
-        dueDate: {type: string, format: date-time}
-        assessmentDueDate: {type: string, format: date-time}
-        difficulty:
-          type: string
-          enum: [EASY, MEDIUM, HARD]
-        visibleToStudents: {type: boolean}
-        course: {$ref: '#/components/schemas/CourseForQuizExercise'}
-        type: {type: string}
-        randomizeQuestionOrder: {type: boolean}
-        allowedNumberOfAttempts: {type: integer, format: int32}
-        remainingNumberOfAttempts: {type: integer, format: int32}
-        quizMode:
-          type: string
-          enum: [SYNCHRONIZED, BATCHED, INDIVIDUAL]
-        duration: {type: integer, format: int32}
-        quizBatches:
-          type: array
-          items: {$ref: '#/components/schemas/QuizBatch'}
-          uniqueItems: true
-        quizStarted: {type: boolean}
-        quizEnded: {type: boolean}
-        includedInOverallScore:
-          type: string
-          enum: [INCLUDED_COMPLETELY, INCLUDED_AS_BONUS, NOT_INCLUDED]
-        mode:
-          type: string
-          enum: [INDIVIDUAL, TEAM]
-        maxPoints: {type: number, format: double}
-        bonusPoints: {type: number, format: double}
-        exerciseVariantGroup: {$ref: '#/components/schemas/ExerciseVariantGroupReference'}
-        quizQuestions:
-          type: array
-          items: {$ref: '#/components/schemas/QuestionStatistics'}
-        participantsRated: {type: integer, format: int32}
-        participantsUnrated: {type: integer, format: int32}
+      allOf:
+      - {$ref: '#/components/schemas/QuizExerciseWithoutQuestions'}
+      - type: object
+        properties:
+          quizQuestions:
+            type: array
+            items: {$ref: '#/components/schemas/QuestionStatistics'}
+          participantsRated: {type: integer, format: int32}
+          participantsUnrated: {type: integer, format: int32}
     QuizExerciseForStudentResponse:
       discriminator:
         propertyName: quizQuestionsType
@@ -8807,140 +8558,35 @@ components:
         quizQuestionsType: {type: string}
       required: [quizQuestionsType]
     QuizExerciseWithQuestionsForStudent:
+      allOf:
+      - {$ref: '#/components/schemas/QuizExerciseWithQuestions'}
+      - type: object
+        properties:
+          quizQuestionsType:
+            type: string
+            default: live-quiz
+            enum: [live-quiz]
       required: [quizQuestionsType]
-      type: object
-      properties:
-        id: {type: integer, format: int64}
-        title: {type: string}
-        shortName: {type: string}
-        releaseDate: {type: string, format: date-time}
-        startDate: {type: string, format: date-time}
-        dueDate: {type: string, format: date-time}
-        assessmentDueDate: {type: string, format: date-time}
-        difficulty:
-          type: string
-          enum: [EASY, MEDIUM, HARD]
-        visibleToStudents: {type: boolean}
-        course: {$ref: '#/components/schemas/CourseForQuizExercise'}
-        type: {type: string}
-        randomizeQuestionOrder: {type: boolean}
-        allowedNumberOfAttempts: {type: integer, format: int32}
-        remainingNumberOfAttempts: {type: integer, format: int32}
-        quizMode:
-          type: string
-          enum: [SYNCHRONIZED, BATCHED, INDIVIDUAL]
-        duration: {type: integer, format: int32}
-        quizBatches:
-          type: array
-          items: {$ref: '#/components/schemas/QuizBatch'}
-          uniqueItems: true
-        quizStarted: {type: boolean}
-        quizEnded: {type: boolean}
-        includedInOverallScore:
-          type: string
-          enum: [INCLUDED_COMPLETELY, INCLUDED_AS_BONUS, NOT_INCLUDED]
-        mode:
-          type: string
-          enum: [INDIVIDUAL, TEAM]
-        maxPoints: {type: number, format: double}
-        bonusPoints: {type: number, format: double}
-        exerciseVariantGroup: {$ref: '#/components/schemas/ExerciseVariantGroupReference'}
-        quizQuestions:
-          type: array
-          items: {$ref: '#/components/schemas/QuizQuestionWithoutSolution'}
-        quizQuestionsType:
-          type: string
-          default: live-quiz
-          enum: [live-quiz]
     QuizExerciseWithSolutionForStudent:
+      allOf:
+      - {$ref: '#/components/schemas/QuizExerciseWithSolution'}
+      - type: object
+        properties:
+          quizQuestionsType:
+            type: string
+            default: after-quiz-end
+            enum: [after-quiz-end]
       required: [quizQuestionsType]
-      type: object
-      properties:
-        id: {type: integer, format: int64}
-        title: {type: string}
-        shortName: {type: string}
-        releaseDate: {type: string, format: date-time}
-        startDate: {type: string, format: date-time}
-        dueDate: {type: string, format: date-time}
-        assessmentDueDate: {type: string, format: date-time}
-        difficulty:
-          type: string
-          enum: [EASY, MEDIUM, HARD]
-        visibleToStudents: {type: boolean}
-        course: {$ref: '#/components/schemas/CourseForQuizExercise'}
-        type: {type: string}
-        randomizeQuestionOrder: {type: boolean}
-        allowedNumberOfAttempts: {type: integer, format: int32}
-        remainingNumberOfAttempts: {type: integer, format: int32}
-        quizMode:
-          type: string
-          enum: [SYNCHRONIZED, BATCHED, INDIVIDUAL]
-        duration: {type: integer, format: int32}
-        quizBatches:
-          type: array
-          items: {$ref: '#/components/schemas/QuizBatch'}
-          uniqueItems: true
-        quizStarted: {type: boolean}
-        quizEnded: {type: boolean}
-        includedInOverallScore:
-          type: string
-          enum: [INCLUDED_COMPLETELY, INCLUDED_AS_BONUS, NOT_INCLUDED]
-        mode:
-          type: string
-          enum: [INDIVIDUAL, TEAM]
-        maxPoints: {type: number, format: double}
-        bonusPoints: {type: number, format: double}
-        exerciseVariantGroup: {$ref: '#/components/schemas/ExerciseVariantGroupReference'}
-        quizQuestions:
-          type: array
-          items: {$ref: '#/components/schemas/QuizQuestionWithSolution'}
-        quizQuestionsType:
-          type: string
-          default: after-quiz-end
-          enum: [after-quiz-end]
     QuizExerciseWithoutQuestionsForStudent:
+      allOf:
+      - {$ref: '#/components/schemas/QuizExerciseWithoutQuestions'}
+      - type: object
+        properties:
+          quizQuestionsType:
+            type: string
+            default: before-quiz-start
+            enum: [before-quiz-start]
       required: [quizQuestionsType]
-      type: object
-      properties:
-        id: {type: integer, format: int64}
-        title: {type: string}
-        shortName: {type: string}
-        releaseDate: {type: string, format: date-time}
-        startDate: {type: string, format: date-time}
-        dueDate: {type: string, format: date-time}
-        assessmentDueDate: {type: string, format: date-time}
-        difficulty:
-          type: string
-          enum: [EASY, MEDIUM, HARD]
-        visibleToStudents: {type: boolean}
-        course: {$ref: '#/components/schemas/CourseForQuizExercise'}
-        type: {type: string}
-        randomizeQuestionOrder: {type: boolean}
-        allowedNumberOfAttempts: {type: integer, format: int32}
-        remainingNumberOfAttempts: {type: integer, format: int32}
-        quizMode:
-          type: string
-          enum: [SYNCHRONIZED, BATCHED, INDIVIDUAL]
-        duration: {type: integer, format: int32}
-        quizBatches:
-          type: array
-          items: {$ref: '#/components/schemas/QuizBatch'}
-          uniqueItems: true
-        quizStarted: {type: boolean}
-        quizEnded: {type: boolean}
-        includedInOverallScore:
-          type: string
-          enum: [INCLUDED_COMPLETELY, INCLUDED_AS_BONUS, NOT_INCLUDED]
-        mode:
-          type: string
-          enum: [INDIVIDUAL, TEAM]
-        maxPoints: {type: number, format: double}
-        bonusPoints: {type: number, format: double}
-        exerciseVariantGroup: {$ref: '#/components/schemas/ExerciseVariantGroupReference'}
-        quizQuestionsType:
-          type: string
-          default: before-quiz-start
-          enum: [before-quiz-start]
     QuizBatchForCourse:
       type: object
       properties:
@@ -8962,16 +8608,12 @@ components:
         releaseDate: {type: string, format: date-time}
         startDate: {type: string, format: date-time}
         dueDate: {type: string, format: date-time}
-        includedInOverallScore:
-          type: string
-          enum: [INCLUDED_COMPLETELY, INCLUDED_AS_BONUS, NOT_INCLUDED]
+        includedInOverallScore: {$ref: '#/components/schemas/IncludedInOverallScore'}
         quizBatches:
           type: array
           items: {$ref: '#/components/schemas/QuizBatchForCourse'}
           uniqueItems: true
-        quizMode:
-          type: string
-          enum: [SYNCHRONIZED, BATCHED, INDIVIDUAL]
+        quizMode: {$ref: '#/components/schemas/QuizMode'}
         categories:
           type: array
           items: {type: string}
@@ -9013,9 +8655,7 @@ components:
     ExerciseOverview:
       type: object
       properties:
-        type:
-          type: string
-          enum: [text, programming, modeling, file-upload, quiz]
+        type: {$ref: '#/components/schemas/ExerciseType'}
         id: {type: integer, format: int64}
         title: {type: string}
         maxPoints: {type: number, format: double}
@@ -9024,19 +8664,11 @@ components:
         startDate: {type: string, format: date-time}
         dueDate: {type: string, format: date-time}
         assessmentDueDate: {type: string, format: date-time}
-        assessmentType:
-          type: string
-          enum: [AUTOMATIC, SEMI_AUTOMATIC, MANUAL, AUTOMATIC_ATHENA]
-        difficulty:
-          type: string
-          enum: [EASY, MEDIUM, HARD]
-        mode:
-          type: string
-          enum: [INDIVIDUAL, TEAM]
+        assessmentType: {$ref: '#/components/schemas/AssessmentType'}
+        difficulty: {$ref: '#/components/schemas/DifficultyLevel'}
+        mode: {$ref: '#/components/schemas/ExerciseMode'}
         teamMode: {type: boolean}
-        includedInOverallScore:
-          type: string
-          enum: [INCLUDED_COMPLETELY, INCLUDED_AS_BONUS, NOT_INCLUDED]
+        includedInOverallScore: {$ref: '#/components/schemas/IncludedInOverallScore'}
         categories:
           type: array
           items: {type: string}
@@ -9047,11 +8679,7 @@ components:
         allowOfflineIde: {type: boolean}
         staticCodeAnalysisEnabled: {type: boolean}
         allowOnlineIde: {type: boolean}
-        programmingLanguage:
-          type: string
-          enum: [EMPTY, JAVA, PYTHON, C, HASKELL, KOTLIN, VHDL, ASSEMBLER, SWIFT,
-            OCAML, JAVASCRIPT, C_SHARP, C_PLUS_PLUS, SQL, R, TYPESCRIPT, RUST, GO,
-            MATLAB, BASH, RUBY, POWERSHELL, ADA, DART, PHP]
+        programmingLanguage: {$ref: '#/components/schemas/ProgrammingLanguage'}
         buildAndTestStudentSubmissionsAfterDueDate: {type: string, format: date-time}
         showTestNamesToStudents: {type: boolean}
         maxStaticCodeAnalysisPenalty: {type: integer, format: int32}
@@ -9076,9 +8704,7 @@ components:
         releaseDate: {type: string, format: date-time}
         uploadDate: {type: string, format: date-time}
         version: {type: integer, format: int32}
-        attachmentType:
-          type: string
-          enum: [FILE, URL]
+        attachmentType: {$ref: '#/components/schemas/AttachmentType'}
         studentVersion: {type: string}
         displayPageNumbers:
           type: array
@@ -9100,9 +8726,7 @@ components:
           attachment: {$ref: '#/components/schemas/LectureDetailsAttachment'}
           description: {type: string}
           videoSource: {type: string}
-          videoSourceType:
-            type: string
-            enum: [TUM_LIVE, YOUTUBE]
+          videoSourceType: {$ref: '#/components/schemas/VideoSourceType'}
           youtubeVideoId: {type: string}
           type: {type: string}
     LectureDetailsCompetency:
@@ -9110,9 +8734,7 @@ components:
       properties:
         id: {type: integer, format: int64}
         title: {type: string}
-        taxonomy:
-          type: string
-          enum: [REMEMBER, UNDERSTAND, APPLY, ANALYZE, EVALUATE, CREATE]
+        taxonomy: {$ref: '#/components/schemas/CompetencyTaxonomy'}
     LectureDetailsCompetencyLink:
       type: object
       properties:
@@ -9125,9 +8747,7 @@ components:
         id: {type: integer, format: int64}
         title: {type: string}
         shortName: {type: string}
-        courseInformationSharingConfiguration:
-          type: string
-          enum: [DISABLED, COMMUNICATION_AND_MESSAGING, COMMUNICATION_ONLY]
+        courseInformationSharingConfiguration: {$ref: '#/components/schemas/CourseInformationSharingConfiguration'}
         athenaFormativeFeedbackEnabled: {type: boolean}
     LectureDetails:
       type: object
@@ -9212,10 +8832,7 @@ components:
       properties:
         id: {type: integer, format: int64}
         type: {type: string}
-        initializationState:
-          type: string
-          enum: [UNINITIALIZED, REPO_COPIED, REPO_CONFIGURED, INACTIVE, BUILD_PLAN_COPIED,
-            BUILD_PLAN_CONFIGURED, INITIALIZED, FINISHED]
+        initializationState: {$ref: '#/components/schemas/InitializationState'}
         initializationDate: {type: string, format: date-time}
         testRun: {type: boolean}
         individualDueDate: {type: string, format: date-time}
@@ -9237,9 +8854,7 @@ components:
         score: {type: number, format: double}
         rated: {type: boolean}
         successful: {type: boolean}
-        assessmentType:
-          type: string
-          enum: [AUTOMATIC, SEMI_AUTOMATIC, MANUAL, AUTOMATIC_ATHENA]
+        assessmentType: {$ref: '#/components/schemas/AssessmentType'}
         codeIssueCount: {type: integer, format: int32}
         testCaseCount: {type: integer, format: int32}
         passedTestCaseCount: {type: integer, format: int32}
@@ -9249,15 +8864,16 @@ components:
         id: {type: integer, format: int64}
         submissionDate: {type: string, format: date-time}
         submitted: {type: boolean}
-        type:
-          type: string
-          enum: [MANUAL, TIMEOUT, TEST, OTHER, INSTRUCTOR, EXTERNAL]
+        type: {$ref: '#/components/schemas/SubmissionType'}
         submissionExerciseType: {type: string}
         buildFailed: {type: boolean}
         commitHash: {type: string}
         results:
           type: array
           items: {$ref: '#/components/schemas/ResultOverview'}
+    VideoSourceType:
+      type: string
+      enum: [TUM_LIVE, YOUTUBE]
     OnlineResource:
       type: object
       properties:
@@ -9346,9 +8962,7 @@ components:
         releaseDate: {type: string, format: date-time}
         type: {type: string}
         videoSource: {type: string}
-        videoSourceType:
-          type: string
-          enum: [TUM_LIVE, YOUTUBE]
+        videoSourceType: {$ref: '#/components/schemas/VideoSourceType'}
         youtubeVideoId: {type: string}
     LectureForOverview:
       type: object
@@ -9373,17 +8987,9 @@ components:
         sourceExerciseId: {type: integer, format: int64}
         courseId: {type: integer, format: int64}
         sourceExerciseTitle: {type: string}
-        exerciseType:
-          type: string
-          enum: [text, programming, modeling, file-upload, quiz]
-        phase:
-          type: string
-          enum: [ANALYZING, PLANNING, PROVISIONING, TRANSFORMING, VERIFYING, REPAIRING,
-            FINALIZING, COMPLETED, DRAFT_WITH_WARNINGS, FAILED, CANCELLED]
-        failedInPhase:
-          type: string
-          enum: [ANALYZING, PLANNING, PROVISIONING, TRANSFORMING, VERIFYING, REPAIRING,
-            FINALIZING, COMPLETED, DRAFT_WITH_WARNINGS, FAILED, CANCELLED]
+        exerciseType: {$ref: '#/components/schemas/ExerciseType'}
+        phase: {$ref: '#/components/schemas/VariantJobPhase'}
+        failedInPhase: {$ref: '#/components/schemas/VariantJobPhase'}
         failureDetail: {type: string}
         instructorSummary: {type: string}
         attempt: {type: integer, format: int32}
@@ -9397,6 +9003,10 @@ components:
         totalTokensUsed: {type: integer, format: int64}
         startedAt: {type: string, format: date-time}
         finishedAt: {type: string, format: date-time}
+    VariantJobPhase:
+      type: string
+      enum: [ANALYZING, PLANNING, PROVISIONING, TRANSFORMING, VERIFYING, REPAIRING,
+        FINALIZING, COMPLETED, DRAFT_WITH_WARNINGS, FAILED, CANCELLED]
     StepOutput:
       type: object
       properties:
@@ -9420,12 +9030,8 @@ components:
         sourceExerciseId: {type: integer, format: int64}
         courseId: {type: integer, format: int64}
         exerciseTitle: {type: string}
-        kind:
-          type: string
-          enum: [CREATE, ADAPT, VARIANT]
-        status:
-          type: string
-          enum: [QUEUED, SAVED, NEEDS_REVIEW, PARTIAL, ERROR, CANCELLED, UNKNOWN]
+        kind: {$ref: '#/components/schemas/Kind'}
+        status: {$ref: '#/components/schemas/Status'}
         running: {type: boolean}
         startedAt: {type: string, format: date-time}
         finishedAt: {type: string, format: date-time}
@@ -9433,6 +9039,14 @@ components:
         afterVersionId: {type: integer, format: int64}
         revertedAt: {type: string, format: date-time}
       required: [courseId, exerciseId, jobId, kind, running, startedAt, status]
+    CompletionStatus:
+      type: string
+      enum: [SUCCESS, NEEDS_REVIEW, PARTIAL]
+    ExerciseGenerationAccountingState:
+      type: string
+      description: Whether the reported usage is a complete account of a generation
+        run's provider spend
+      enum: [PENDING, COMPLETE, INCOMPLETE]
     ExerciseGenerationActivity:
       type: object
       description: What a generation run is doing right now, so a long synchronous
@@ -9458,20 +9072,13 @@ components:
       description: A progress event streamed to the instructor while an agentic whole-exercise
         generation or adaptation runs
       properties:
-        type:
-          type: string
-          description: The event kind
-          enum: [STARTED, PROGRESS, DONE, CANCELLED, ERROR]
+        type: {$ref: '#/components/schemas/Type', description: The event kind}
         message: {type: string, description: Human-readable progress or result message}
-        phase:
-          type: string
-          description: Stable instructor-facing phase of the generation journey
-          enum: [PREPARING, DESIGNING, VERIFYING, REVIEWING, REPAIRING, SAVING]
-        completionStatus:
-          type: string
-          description: On a terminal DONE event, whether the run succeeded, needs
-            review, or partially completed
-          enum: [SUCCESS, NEEDS_REVIEW, PARTIAL]
+        phase: {$ref: '#/components/schemas/Phase', description: Stable instructor-facing
+            phase of the generation journey}
+        completionStatus: {$ref: '#/components/schemas/CompletionStatus', description: 'On
+            a terminal DONE event, whether the run succeeded, needs review, or partially
+            completed'}
         verdict: {$ref: '#/components/schemas/ExerciseGenerationVerdict', description: 'On
             a terminal event, the structured verification verdict'}
         liveExerciseChanged: {type: boolean, description: 'On a terminal event, whether
@@ -9482,14 +9089,8 @@ components:
           description: Exact saved commit hashes keyed by repository name
         savedExerciseVersionId: {type: integer, format: int64, description: 'The exact
             saved exercise version id, on a successful terminal event'}
-        terminationReason:
-          type: string
-          description: On a terminal event, why the generation run ended
-          enum: [CONVERGED, REPAIR_BUDGET_EXHAUSTED, ATTEMPT_CAP_REACHED, MECHANICAL_REPAIR_EXHAUSTED,
-            POST_REPAIR_CORRECTION_EXHAUSTED, NO_SCHEDULABLE_SURFACE, REVIEW_UNAVAILABLE,
-            UNCHANGED_CANDIDATE_RESUBMITTED, REPAIR_DID_NOT_IMPROVE, NO_ADMISSIBLE_CONCEPT,
-            CONCEPT_ADMITTED_WITH_FINDINGS, CANCELLED, DEADLINE_EXCEEDED, TOKEN_BUDGET_EXHAUSTED,
-            AGENT_ERROR, ENVIRONMENT_UNAVAILABLE, RUN_FAILED, NOT_STARTED]
+        terminationReason: {$ref: '#/components/schemas/TerminationReason', description: 'On
+            a terminal event, why the generation run ended'}
         repairRound: {$ref: '#/components/schemas/ExerciseGenerationRepairRound',
           description: 'On a repair-round progress event, that round''s finding bookkeeping'}
         activity: {$ref: '#/components/schemas/ExerciseGenerationActivity', description: 'On
@@ -9587,9 +9188,7 @@ components:
       properties:
         jobId: {type: string}
         running: {type: boolean}
-        mode:
-          type: string
-          enum: [GENERATE, ADAPT]
+        mode: {$ref: '#/components/schemas/GenerationMode'}
         events:
           type: array
           items: {$ref: '#/components/schemas/ExerciseGenerationEvent'}
@@ -9598,18 +9197,14 @@ components:
           items: {$ref: '#/components/schemas/ExerciseGenerationFileChange'}
         revertAvailable: {type: boolean}
         revertJobId: {type: string}
-        revertMode:
-          type: string
-          enum: [GENERATE, ADAPT]
+        revertMode: {$ref: '#/components/schemas/GenerationMode'}
         ownedByCaller: {type: boolean}
         cancellable: {type: boolean}
         specDocument: {type: string}
         usage: {$ref: '#/components/schemas/ExerciseGenerationUsage'}
-        accountingState:
-          type: string
+        accountingState: {$ref: '#/components/schemas/ExerciseGenerationAccountingState',
           description: Whether the reported usage is a complete account of a generation
-            run's provider spend
-          enum: [PENDING, COMPLETE, INCOMPLETE]
+            run's provider spend}
         effortProfile: {type: string}
         artifactsRetained: {type: boolean, description: Whether a current or retained
             candidate snapshot from this run is readable}
@@ -9659,6 +9254,25 @@ components:
             mechanically verified)
           items: {type: string}
       required: [mechanicallyVerified, reasons, solutionPassed, templateFailed, testCount]
+    Kind:
+      type: string
+      enum: [CREATE, ADAPT, VARIANT]
+    Phase:
+      type: string
+      enum: [PREPARING, DESIGNING, VERIFYING, REVIEWING, REPAIRING, SAVING]
+    Status:
+      type: string
+      enum: [QUEUED, SAVED, NEEDS_REVIEW, PARTIAL, ERROR, CANCELLED, UNKNOWN]
+    TerminationReason:
+      type: string
+      enum: [CONVERGED, REPAIR_BUDGET_EXHAUSTED, ATTEMPT_CAP_REACHED, MECHANICAL_REPAIR_EXHAUSTED,
+        POST_REPAIR_CORRECTION_EXHAUSTED, NO_SCHEDULABLE_SURFACE, REVIEW_UNAVAILABLE,
+        UNCHANGED_CANDIDATE_RESUBMITTED, REPAIR_DID_NOT_IMPROVE, NO_ADMISSIBLE_CONCEPT,
+        CONCEPT_ADMITTED_WITH_FINDINGS, CANCELLED, DEADLINE_EXCEEDED, TOKEN_BUDGET_EXHAUSTED,
+        AGENT_ERROR, ENVIRONMENT_UNAVAILABLE, RUN_FAILED, NOT_STARTED]
+    Type:
+      type: string
+      enum: [STARTED, PROGRESS, DONE, CANCELLED, ERROR]
     ExerciseGenerationCapabilities:
       type: object
       properties:
@@ -9669,17 +9283,18 @@ components:
         busy: {type: boolean}
         capacityAvailable: {type: boolean}
         restriction: {type: string}
+    ExerciseGenerationArtifactCompleteness:
+      type: string
+      enum: [COMPLETE, PARTIAL]
     ExerciseGenerationRetainedArtifacts:
       type: object
       description: The current bounded, read-only generated candidate, also retained
         for inspection when an unsaved run ends
       properties:
         jobId: {type: string}
-        completeness:
-          type: string
+        completeness: {$ref: '#/components/schemas/ExerciseGenerationArtifactCompleteness',
           description: Whether the retained files are a complete account of what the
-            run produced
-          enum: [COMPLETE, PARTIAL]
+            run produced}
         problemStatement: {type: string}
         specDocument: {type: string}
         files:
@@ -9714,14 +9329,9 @@ components:
         competencyId: {type: integer, format: int64, description: Id of the competency}
         lectureUnitId: {type: integer, format: int64, description: Id of the lecture
             unit}
-        questionType:
-          type: string
-          description: Question type
-          enum: [single-choice, multiple-choice, true-false]
-        difficulty:
-          type: string
-          description: Difficulty
-          enum: [EASY, MEDIUM, HARD]
+        questionType: {$ref: '#/components/schemas/QuizQuestionGenerationType', description: Question
+            type}
+        difficulty: {$ref: '#/components/schemas/QuizQuestionDifficulty', description: Difficulty}
       required: [difficulty, questionType]
     QuizQuestionPoolPage:
       type: object
@@ -9745,10 +9355,8 @@ components:
       description: One build of a course's quiz question pool
       properties:
         id: {type: integer, format: int64, description: Id of the build}
-        trigger:
-          type: string
-          description: What started the build
-          enum: [MANUAL, SCHEDULED]
+        trigger: {$ref: '#/components/schemas/QuizQuestionPoolBuildTrigger', description: What
+            started the build}
         startedAt: {type: string, format: date-time, description: When the build started}
         finishedAt: {type: string, format: date-time, description: 'When the build
             ended, absent while it runs'}
@@ -9765,6 +9373,9 @@ components:
         failure: {type: string, description: 'Why the build stopped early, absent
             when it ran through'}
       required: [id, startedAt, trigger]
+    QuizQuestionPoolBuildTrigger:
+      type: string
+      enum: [MANUAL, SCHEDULED]
     QuizQuestionPoolProgress:
       type: object
       description: Progress of a course's quiz question pool build
@@ -9847,9 +9458,7 @@ components:
         startedAt: {type: string, format: date-time}
         cancellable: {type: boolean}
         cancellationRequested: {type: boolean}
-        mode:
-          type: string
-          enum: [GENERATE, ADAPT]
+        mode: {$ref: '#/components/schemas/GenerationMode'}
         exerciseTitle: {type: string}
         courseId: {type: integer, format: int64}
     ExerciseGenerationWedgedSlot:
@@ -9879,6 +9488,9 @@ components:
         count: {type: integer, format: int64}
         readable: {type: boolean}
       required: [collection, readable]
+    IngestionCoverageStatus:
+      type: string
+      enum: [COMPLETE, INCOMPLETE, EMPTY]
     IngestionCoverage:
       type: object
       properties:
@@ -9891,9 +9503,7 @@ components:
         active: {type: boolean}
         semester:
           type: [string, 'null']
-        status:
-          type: string
-          enum: [COMPLETE, INCOMPLETE, EMPTY]
+        status: {$ref: '#/components/schemas/IngestionCoverageStatus'}
         coverageGapScore: {type: integer, format: int32}
         computedAt: {type: string, format: date-time}
         lastIngestedAt:
@@ -10007,16 +9617,20 @@ components:
     CalendarEvent:
       type: object
       properties:
-        type:
-          type: string
-          enum: [LECTURE, TUTORIAL, EXAM, QUIZ_EXERCISE, TEXT_EXERCISE, MODELING_EXERCISE,
-            PROGRAMMING_EXERCISE, FILE_UPLOAD_EXERCISE]
+        type: {$ref: '#/components/schemas/CalendarEventType'}
         title: {type: string}
         startDate: {type: string, format: date-time}
         endDate: {type: string, format: date-time}
         location: {type: string}
         facilitator: {type: string}
       required: [startDate, title, type]
+    CalendarEventType:
+      type: string
+      enum: [LECTURE, TUTORIAL, EXAM, QUIZ_EXERCISE, TEXT_EXERCISE, MODELING_EXERCISE,
+        PROGRAMMING_EXERCISE, FILE_UPLOAD_EXERCISE]
+    CalendarSubscriptionFilterOption:
+      type: string
+      enum: [LECTURES, TUTORIALS, EXAMS, EXERCISES]
     TextFeedback:
       type: object
       properties:
@@ -10042,9 +9656,7 @@ components:
         filePath: {type: string}
         lineStart: {type: integer, format: int32}
         lineEnd: {type: integer, format: int32}
-        severity:
-          type: string
-          enum: [high, medium, low]
+        severity: {$ref: '#/components/schemas/FeedbackSeverity'}
     ModelingFeedback:
       type: object
       properties:
@@ -10154,9 +9766,10 @@ components:
       properties:
         login: {type: string}
         name: {type: string}
-        ineligibility:
-          type: string
-          enum: [NOT_IN_COURSE, NO_STUDENT_EXAM, EXERCISE_NOT_IN_STUDENT_EXAM, RESULT_ALREADY_EXISTS]
+        ineligibility: {$ref: '#/components/schemas/ExternalSubmissionIneligibility'}
+    ExternalSubmissionIneligibility:
+      type: string
+      enum: [NOT_IN_COURSE, NO_STUDENT_EXAM, EXERCISE_NOT_IN_STUDENT_EXAM, RESULT_ALREADY_EXISTS]
     Score:
       type: object
       properties:
@@ -10170,9 +9783,7 @@ components:
       properties:
         id: {type: integer, format: int64}
         rating: {type: integer, format: int32}
-        assessmentType:
-          type: string
-          enum: [AUTOMATIC, SEMI_AUTOMATIC, MANUAL, AUTOMATIC_ATHENA]
+        assessmentType: {$ref: '#/components/schemas/AssessmentType'}
         assessorLogin: {type: string}
         assessorName: {type: string}
         resultId: {type: integer, format: int64}
@@ -10180,9 +9791,7 @@ components:
         participationId: {type: integer, format: int64}
         exerciseId: {type: integer, format: int64}
         exerciseTitle: {type: string}
-        exerciseType:
-          type: string
-          enum: [text, programming, modeling, file-upload, quiz]
+        exerciseType: {$ref: '#/components/schemas/ExerciseType'}
     PresentationRubric:
       type: object
       properties:
@@ -10190,6 +9799,9 @@ components:
           type: array
           items: {$ref: '#/components/schemas/PresentationRubricCriterion'}
         assessedInstanceCount: {type: integer, format: int64}
+    Direction:
+      type: string
+      enum: [ASC, DESC]
     PresentationAssessmentStudentRow:
       type: object
       properties:
@@ -10210,9 +9822,7 @@ components:
         passed: {type: boolean}
         rubricScore: {type: number, format: double}
         language: {type: string}
-        mode:
-          type: string
-          enum: [ONLINE, IN_PERSON]
+        mode: {$ref: '#/components/schemas/PresentationAssessmentMode'}
         location: {type: string}
         meetingLink: {type: string}
         remark: {type: string}
@@ -10221,9 +9831,7 @@ components:
       properties:
         gradeName: {type: string}
         isPassingGrade: {type: boolean}
-        gradeType:
-          type: string
-          enum: [NONE, BONUS, GRADE]
+        gradeType: {$ref: '#/components/schemas/GradeType'}
     CourseGradeInformation:
       type: object
       properties:
@@ -10253,9 +9861,7 @@ components:
         score: {type: number, format: double}
         rated: {type: boolean}
         presentationScore: {type: number, format: double}
-        type:
-          type: string
-          enum: [text, programming, modeling, file-upload, quiz]
+        type: {$ref: '#/components/schemas/ExerciseType'}
       required: [exerciseId, participationId, score, type, userId]
     TutorEffort:
       type: object
@@ -10282,13 +9888,14 @@ components:
         executionId: {type: string, format: uuid}
         jobId: {type: string}
         resourceId: {type: string}
+    WorkerState:
+      type: string
+      enum: [OFFLINE, NOT_READY, AVAILABLE, RESERVED, BUSY]
     WorkerStatus:
       type: object
       properties:
         workerId: {type: string}
-        state:
-          type: string
-          enum: [OFFLINE, NOT_READY, AVAILABLE, RESERVED, BUSY]
+        state: {$ref: '#/components/schemas/WorkerState'}
         lastHeartbeat: {type: string, format: date-time}
         imageDigest: {type: string}
         incarnation: {type: string, format: uuid}
@@ -10329,9 +9936,7 @@ components:
       additionalProperties: false
       properties:
         allComplaintsForTutor: {type: boolean}
-        complaintType:
-          type: string
-          enum: [COMPLAINT, MORE_FEEDBACK]
+        complaintType: {$ref: '#/components/schemas/ComplaintType'}
         courseId: {type: integer, format: int64}
         tutorId: {type: integer, format: int64}
       required: [complaintType, courseId]
@@ -10340,9 +9945,7 @@ components:
       additionalProperties: false
       properties:
         allComplaintsForTutor: {type: boolean}
-        complaintType:
-          type: string
-          enum: [COMPLAINT, MORE_FEEDBACK]
+        complaintType: {$ref: '#/components/schemas/ComplaintType'}
         exerciseId: {type: integer, format: int64}
         tutorId: {type: integer, format: int64}
       required: [complaintType, exerciseId]
@@ -10365,9 +9968,7 @@ components:
       additionalProperties: false
       properties:
         allComplaintsForTutor: {type: boolean}
-        complaintType:
-          type: string
-          enum: [COMPLAINT, MORE_FEEDBACK]
+        complaintType: {$ref: '#/components/schemas/ComplaintType'}
         courseId: {type: integer, format: int64}
       required: [complaintType, courseId]
     ExerciseComplaintsForTutorQuery:
@@ -10375,9 +9976,7 @@ components:
       additionalProperties: false
       properties:
         allComplaintsForTutor: {type: boolean}
-        complaintType:
-          type: string
-          enum: [COMPLAINT, MORE_FEEDBACK]
+        complaintType: {$ref: '#/components/schemas/ComplaintType'}
         exerciseId: {type: integer, format: int64}
       required: [complaintType, exerciseId]
     ComplaintsForTutorQuery:

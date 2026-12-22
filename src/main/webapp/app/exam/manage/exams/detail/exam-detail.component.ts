@@ -24,7 +24,7 @@ import { faUser } from '@fortawesome/free-solid-svg-icons/faUser';
 import { faWrench } from '@fortawesome/free-solid-svg-icons/faWrench';
 import { AlertService } from 'app/foundation/service/alert.service';
 import { GradingScaleApi } from 'app/openapi/api/grading-scale-api';
-import { GradeStepsGradeTypeEnum } from 'app/openapi/model/grade-steps';
+import { GradeType } from 'app/openapi/model/grade-type';
 import { DetailOverviewListComponent, DetailOverviewSection, DetailType } from 'app/shared-ui/detail-overview-list/detail-overview-list.component';
 import { ArtemisDurationFromSecondsPipe } from 'app/foundation/pipes/artemis-duration-from-seconds.pipe';
 import { scrollToTopOfPage } from 'app/foundation/util/utils';
@@ -124,7 +124,7 @@ export class ExamDetailComponent implements OnInit, OnDestroy {
 
             this.gradingScaleApi.getGradingScaleForExam(this.exam().course!.id!, this.exam().id!).subscribe((gradingScale) => {
                 if (gradingScale) {
-                    this.canHaveBonus.set(gradingScale.gradeSteps.gradeType === GradeStepsGradeTypeEnum.Grade);
+                    this.canHaveBonus.set(gradingScale.gradeSteps.gradeType === GradeType.Grade);
                 }
             });
         });

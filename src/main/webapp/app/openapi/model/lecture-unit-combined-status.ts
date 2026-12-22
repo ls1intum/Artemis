@@ -8,39 +8,18 @@
  * NOTE: This file is auto-generated. Do not edit manually.
  */
 
+import type { ProcessingPhase } from './processing-phase';
+import type { TranscriptionStatus } from './transcription-status';
 
 export interface LectureUnitCombinedStatus {
     lectureUnitId?: number;
-    processingPhase?: LectureUnitCombinedStatusProcessingPhaseEnum;
+    processingPhase?: ProcessingPhase;
     retryCount?: number;
     startedAt?: string;
     processingErrorKey?: string;
-    transcriptionStatus?: LectureUnitCombinedStatusTranscriptionStatusEnum;
+    transcriptionStatus?: TranscriptionStatus;
     stageName?: string;
     stageProgress?: number;
     stageTotal?: number;
     lastHeartbeatAt?: string;
 }
-
-export type LectureUnitCombinedStatusProcessingPhaseEnum = 'IDLE' | 'TRANSCRIBING' | 'INGESTING' | 'DONE' | 'FAILED' | 'SKIPPED';
-
-export const LectureUnitCombinedStatusProcessingPhaseEnum = {
-    Idle: 'IDLE' as const,
-    Transcribing: 'TRANSCRIBING' as const,
-    Ingesting: 'INGESTING' as const,
-    Done: 'DONE' as const,
-    Failed: 'FAILED' as const,
-    Skipped: 'SKIPPED' as const,
-} as const;
-
-export const LectureUnitCombinedStatusProcessingPhaseEnumValues = ['IDLE', 'TRANSCRIBING', 'INGESTING', 'DONE', 'FAILED', 'SKIPPED'] as const;
-
-export type LectureUnitCombinedStatusTranscriptionStatusEnum = 'PENDING' | 'COMPLETED' | 'FAILED';
-
-export const LectureUnitCombinedStatusTranscriptionStatusEnum = {
-    Pending: 'PENDING' as const,
-    Completed: 'COMPLETED' as const,
-    Failed: 'FAILED' as const,
-} as const;
-
-export const LectureUnitCombinedStatusTranscriptionStatusEnumValues = ['PENDING', 'COMPLETED', 'FAILED'] as const;

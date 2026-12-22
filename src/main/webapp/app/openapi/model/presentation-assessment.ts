@@ -8,24 +8,15 @@
  * NOTE: This file is auto-generated. Do not edit manually.
  */
 
+import type { PresentationGradingMethod } from './presentation-grading-method';
 
 export interface PresentationAssessment {
     id?: number;
     title?: string;
     description?: string;
-    gradingMethod?: PresentationAssessmentGradingMethodEnum;
+    gradingMethod?: PresentationGradingMethod;
     maxPoints?: number;
     courseId?: number;
     exerciseId?: number;
     exerciseTitle?: string;
 }
-
-export type PresentationAssessmentGradingMethodEnum = 'PASS_FAIL' | 'SCORE' | 'RUBRIC';
-
-export const PresentationAssessmentGradingMethodEnum = {
-    PassFail: 'PASS_FAIL' as const,
-    Score: 'SCORE' as const,
-    Rubric: 'RUBRIC' as const,
-} as const;
-
-export const PresentationAssessmentGradingMethodEnumValues = ['PASS_FAIL', 'SCORE', 'RUBRIC'] as const;

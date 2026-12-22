@@ -8,11 +8,8 @@
  * NOTE: This file is auto-generated. Do not edit manually.
  */
 
+import type { QuizBatch } from './quiz-batch';
 
-export interface QuizBatchWithPassword {
-    id?: number;
-    startTime?: string;
-    started?: boolean;
-    ended?: boolean;
+export interface QuizBatchWithPassword extends QuizBatch {
     password?: string;
 }

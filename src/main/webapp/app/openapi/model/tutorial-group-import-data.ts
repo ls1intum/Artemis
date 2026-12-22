@@ -8,26 +8,17 @@
  * NOTE: This file is auto-generated. Do not edit manually.
  */
 
+import type { TutorialGroupImportErrors } from './tutorial-group-import-errors';
 import type { Student } from './student';
 
 export interface TutorialGroupImportData {
     title?: string;
     student?: Student;
     importSuccessful?: boolean;
-    error?: TutorialGroupImportDataErrorEnum;
+    error?: TutorialGroupImportErrors;
     campus?: string;
     capacity?: number;
     language?: string;
     additionalInformation?: string;
     isOnline?: boolean;
 }
-
-export type TutorialGroupImportDataErrorEnum = 'NO_TITLE' | 'NO_USER_FOUND' | 'MULTIPLE_REGISTRATIONS';
-
-export const TutorialGroupImportDataErrorEnum = {
-    NoTitle: 'NO_TITLE' as const,
-    NoUserFound: 'NO_USER_FOUND' as const,
-    MultipleRegistrations: 'MULTIPLE_REGISTRATIONS' as const,
-} as const;
-
-export const TutorialGroupImportDataErrorEnumValues = ['NO_TITLE', 'NO_USER_FOUND', 'MULTIPLE_REGISTRATIONS'] as const;

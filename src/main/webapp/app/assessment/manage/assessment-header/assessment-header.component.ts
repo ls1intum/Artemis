@@ -139,10 +139,23 @@ export class AssessmentHeaderComponent {
         }
     }
 
+    /**
+     * Points typed into a feedback field are rounded to the course accuracy when the field is left. A keyboard shortcut does not leave it,
+     * so the field is left and entered again before the assessment is saved or submitted, otherwise the unrounded value would be sent.
+     */
+    private commitFocusedInput(): void {
+        const active = document.activeElement;
+        if (active instanceof HTMLInputElement) {
+            active.blur();
+            active.focus();
+        }
+    }
+
     @HostListener('document:keydown.control.s', ['$event'])
     saveOnControlAndS(event: Event) {
         event.preventDefault();
         if (!this.saveDisabled) {
+            this.commitFocusedInput();
             this.save.emit();
         }
     }
@@ -151,8 +164,10 @@ export class AssessmentHeaderComponent {
     submitOnControlAndEnter(event: Event) {
         event.preventDefault();
         if (!this.overrideDisabled) {
+            this.commitFocusedInput();
             this.onSubmit.emit();
         } else if (!this.submitDisabled) {
+            this.commitFocusedInput();
             this.onSubmit.emit();
             this.sendSubmitAssessmentEventToAnalytics();
         }

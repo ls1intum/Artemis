@@ -8,6 +8,7 @@
  * NOTE: This file is auto-generated. Do not edit manually.
  */
 
+import type { ScoringType } from './scoring-type';
 import type { DragItem } from './drag-item';
 import type { DropLocation } from './drop-location';
 
@@ -17,7 +18,7 @@ export interface DragAndDropQuizQuestionWithoutSolution {
     text?: string;
     hint?: string;
     points?: number;
-    scoringType?: DragAndDropQuizQuestionWithoutSolutionScoringTypeEnum;
+    scoringType?: ScoringType;
     randomizeOrder?: boolean;
     invalid?: boolean;
     type: DragAndDropQuizQuestionWithoutSolutionTypeEnum;
@@ -25,16 +26,6 @@ export interface DragAndDropQuizQuestionWithoutSolution {
     dropLocations?: Array<DropLocation>;
     dragItems?: Array<DragItem>;
 }
-
-export type DragAndDropQuizQuestionWithoutSolutionScoringTypeEnum = 'ALL_OR_NOTHING' | 'PROPORTIONAL_WITH_PENALTY' | 'PROPORTIONAL_WITHOUT_PENALTY';
-
-export const DragAndDropQuizQuestionWithoutSolutionScoringTypeEnum = {
-    AllOrNothing: 'ALL_OR_NOTHING' as const,
-    ProportionalWithPenalty: 'PROPORTIONAL_WITH_PENALTY' as const,
-    ProportionalWithoutPenalty: 'PROPORTIONAL_WITHOUT_PENALTY' as const,
-} as const;
-
-export const DragAndDropQuizQuestionWithoutSolutionScoringTypeEnumValues = ['ALL_OR_NOTHING', 'PROPORTIONAL_WITH_PENALTY', 'PROPORTIONAL_WITHOUT_PENALTY'] as const;
 
 export type DragAndDropQuizQuestionWithoutSolutionTypeEnum = 'drag-and-drop';
 

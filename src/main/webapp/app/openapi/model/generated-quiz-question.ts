@@ -9,13 +9,14 @@
  */
 
 import type { GeneratedQuizAnswerOption } from './generated-quiz-answer-option';
+import type { QuizQuestionGenerationType } from './quiz-question-generation-type';
 
 /**
  * One generated quiz question
  */
 export interface GeneratedQuizQuestion {
     /** Question type */
-    type: GeneratedQuizQuestionTypeEnum;
+    type: QuizQuestionGenerationType;
     /** Question title */
     title: string;
     /** Question text */
@@ -27,13 +28,3 @@ export interface GeneratedQuizQuestion {
     /** Optional explanation for the overall question */
     explanation?: string;
 }
-
-export type GeneratedQuizQuestionTypeEnum = 'single-choice' | 'multiple-choice' | 'true-false';
-
-export const GeneratedQuizQuestionTypeEnum = {
-    SingleChoice: 'single-choice' as const,
-    MultipleChoice: 'multiple-choice' as const,
-    TrueFalse: 'true-false' as const,
-} as const;
-
-export const GeneratedQuizQuestionTypeEnumValues = ['single-choice', 'multiple-choice', 'true-false'] as const;

@@ -8,28 +8,16 @@
  * NOTE: This file is auto-generated. Do not edit manually.
  */
 
+import type { CompetencyTaxonomy } from './competency-taxonomy';
 
 export interface CourseCompetency {
     id?: number;
     title?: string;
     description?: string;
-    taxonomy?: CourseCompetencyTaxonomyEnum;
+    taxonomy?: CompetencyTaxonomy;
     softDueDate?: string;
     masteryThreshold?: number;
     optional?: boolean;
     generatedByAi?: boolean;
     type?: string;
 }
-
-export type CourseCompetencyTaxonomyEnum = 'REMEMBER' | 'UNDERSTAND' | 'APPLY' | 'ANALYZE' | 'EVALUATE' | 'CREATE';
-
-export const CourseCompetencyTaxonomyEnum = {
-    Remember: 'REMEMBER' as const,
-    Understand: 'UNDERSTAND' as const,
-    Apply: 'APPLY' as const,
-    Analyze: 'ANALYZE' as const,
-    Evaluate: 'EVALUATE' as const,
-    Create: 'CREATE' as const,
-} as const;
-
-export const CourseCompetencyTaxonomyEnumValues = ['REMEMBER', 'UNDERSTAND', 'APPLY', 'ANALYZE', 'EVALUATE', 'CREATE'] as const;

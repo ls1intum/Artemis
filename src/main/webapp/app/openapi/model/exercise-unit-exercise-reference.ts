@@ -8,22 +8,11 @@
  * NOTE: This file is auto-generated. Do not edit manually.
  */
 
+import type { ExerciseType } from './exercise-type';
 
 export interface ExerciseUnitExerciseReference {
     id?: number;
     title?: string;
     releaseDate?: string;
-    type?: ExerciseUnitExerciseReferenceTypeEnum;
+    type?: ExerciseType;
 }
-
-export type ExerciseUnitExerciseReferenceTypeEnum = 'text' | 'programming' | 'modeling' | 'file-upload' | 'quiz';
-
-export const ExerciseUnitExerciseReferenceTypeEnum = {
-    Text: 'text' as const,
-    Programming: 'programming' as const,
-    Modeling: 'modeling' as const,
-    FileUpload: 'file-upload' as const,
-    Quiz: 'quiz' as const,
-} as const;
-
-export const ExerciseUnitExerciseReferenceTypeEnumValues = ['text', 'programming', 'modeling', 'file-upload', 'quiz'] as const;

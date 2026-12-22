@@ -19,6 +19,7 @@ import { ExternalSubmissionResult } from '../model/external-submission-result';
 import { Result } from '../model/result';
 import { FeedbackAffectedStudent } from '../model/feedback-affected-student';
 import { FeedbackAnalysisResponse } from '../model/feedback-analysis-response';
+import { SortingOrder } from '../model/sorting-order';
 import { Feedback } from '../model/feedback';
 import { ResultWithPointsPerGradingCriterion } from '../model/result-with-points-per-grading-criterion';
 import { ExternalSubmissionCandidate } from '../model/external-submission-candidate';
@@ -95,7 +96,7 @@ export class ResultApi {
      * @param sortedColumn
      * @param options the HttpContext and extra headers of this request; a declared header parameter overrides a header of the same name
      */
-    getFeedbackDetailsPaged(exerciseId: number, groupFeedback: boolean, filterTasks?: Array<string>, filterTestCases?: Array<string>, filterOccurrence?: Array<string>, searchTerm?: string, filterErrorCategories?: Array<string>, page?: number, pageSize?: number, sortingOrder?: 'ASCENDING' | 'DESCENDING', sortedColumn?: string, options?: import('./request-options').RequestOptions): Observable<FeedbackAnalysisResponse> {
+    getFeedbackDetailsPaged(exerciseId: number, groupFeedback: boolean, filterTasks?: Array<string>, filterTestCases?: Array<string>, filterOccurrence?: Array<string>, searchTerm?: string, filterErrorCategories?: Array<string>, page?: number, pageSize?: number, sortingOrder?: SortingOrder, sortedColumn?: string, options?: import('./request-options').RequestOptions): Observable<FeedbackAnalysisResponse> {
         const queryParams = new URLSearchParams();
         appendQueryParam(queryParams, 'groupFeedback', groupFeedback);
         appendQueryParam(queryParams, 'filterTasks', filterTasks);

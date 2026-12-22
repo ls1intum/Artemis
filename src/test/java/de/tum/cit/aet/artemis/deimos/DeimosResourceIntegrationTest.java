@@ -186,6 +186,24 @@ class DeimosResourceIntegrationTest extends AbstractProgrammingIntegrationIndepe
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void triggerCourseBatch_futureWindow_returnsBadRequest() throws Exception {
+        ZonedDateTime now = ZonedDateTime.now();
+
+        request.performMvcRequest(post(COURSE_ENDPOINT, course.getId()).contentType(MediaType.APPLICATION_JSON).content(body(now.minusHours(1), now.plusHours(1))))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void triggerExerciseBatch_futureWindow_returnsBadRequest() throws Exception {
+        ZonedDateTime now = ZonedDateTime.now();
+
+        request.performMvcRequest(post(EXERCISE_ENDPOINT, programmingExercise.getId()).contentType(MediaType.APPLICATION_JSON).content(body(now.plusHours(1), now.plusHours(2))))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void triggerCourseBatch_windowTooLarge_returnsBadRequest() throws Exception {
         ZonedDateTime now = ZonedDateTime.now();
 

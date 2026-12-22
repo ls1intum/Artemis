@@ -9,23 +9,15 @@
  */
 
 import type { TutorialGroupFreePeriod } from './tutorial-group-free-period';
+import type { TutorialGroupSessionStatus } from './tutorial-group-session-status';
 
 export interface TutorialGroupSummarySession {
     id?: number;
     start?: string;
     end?: string;
-    status?: TutorialGroupSummarySessionStatusEnum;
+    status?: TutorialGroupSessionStatus;
     statusExplanation?: string;
     location?: string;
     tutorialGroupFreePeriod?: TutorialGroupFreePeriod;
     attendanceCount?: number;
 }
-
-export type TutorialGroupSummarySessionStatusEnum = 'ACTIVE' | 'CANCELLED';
-
-export const TutorialGroupSummarySessionStatusEnum = {
-    Active: 'ACTIVE' as const,
-    Cancelled: 'CANCELLED' as const,
-} as const;
-
-export const TutorialGroupSummarySessionStatusEnumValues = ['ACTIVE', 'CANCELLED'] as const;

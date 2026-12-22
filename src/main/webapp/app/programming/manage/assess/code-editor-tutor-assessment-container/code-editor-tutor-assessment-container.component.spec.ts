@@ -378,6 +378,7 @@ describe('CodeEditorTutorAssessmentContainerComponent', () => {
         comp.exercise.set(exercise);
         comp.submission.set(submission);
         comp.manualResult.set(result);
+        comp.isAssessor.set(true);
         const response = new Subject<HttpResponse<Result>>();
         const save = vi.spyOn(programmingAssessmentManualResultService, 'saveAssessment').mockReturnValue(response);
 

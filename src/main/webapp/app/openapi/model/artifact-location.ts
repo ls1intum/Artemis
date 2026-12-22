@@ -8,13 +8,14 @@
  * NOTE: This file is auto-generated. Do not edit manually.
  */
 
+import type { ArtifactType } from './artifact-type';
 
 /**
  * Location information for artifacts
  */
 export interface ArtifactLocation {
     /** Type of artifact */
-    type: ArtifactLocationTypeEnum;
+    type: ArtifactType;
     /** Path to file, empty or problem_statement.md for problem statement */
     filePath: string;
     /** Start line number (1-based) */
@@ -24,14 +25,3 @@ export interface ArtifactLocation {
     /** Optional inline replacement code for this location */
     suggestedInlineFix?: string | null;
 }
-
-export type ArtifactLocationTypeEnum = 'PROBLEM_STATEMENT' | 'TEMPLATE_REPOSITORY' | 'SOLUTION_REPOSITORY' | 'TESTS_REPOSITORY';
-
-export const ArtifactLocationTypeEnum = {
-    ProblemStatement: 'PROBLEM_STATEMENT' as const,
-    TemplateRepository: 'TEMPLATE_REPOSITORY' as const,
-    SolutionRepository: 'SOLUTION_REPOSITORY' as const,
-    TestsRepository: 'TESTS_REPOSITORY' as const,
-} as const;
-
-export const ArtifactLocationTypeEnumValues = ['PROBLEM_STATEMENT', 'TEMPLATE_REPOSITORY', 'SOLUTION_REPOSITORY', 'TESTS_REPOSITORY'] as const;

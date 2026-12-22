@@ -8,6 +8,8 @@
  * NOTE: This file is auto-generated. Do not edit manually.
  */
 
+import type { Status } from './status';
+import type { Kind } from './kind';
 
 export interface AuthoringRun {
     jobId: string;
@@ -15,8 +17,8 @@ export interface AuthoringRun {
     sourceExerciseId?: number;
     courseId: number;
     exerciseTitle?: string;
-    kind: AuthoringRunKindEnum;
-    status: AuthoringRunStatusEnum;
+    kind: Kind;
+    status: Status;
     running: boolean;
     startedAt: string;
     finishedAt?: string;
@@ -24,27 +26,3 @@ export interface AuthoringRun {
     afterVersionId?: number;
     revertedAt?: string;
 }
-
-export type AuthoringRunKindEnum = 'CREATE' | 'ADAPT' | 'VARIANT';
-
-export const AuthoringRunKindEnum = {
-    Create: 'CREATE' as const,
-    Adapt: 'ADAPT' as const,
-    Variant: 'VARIANT' as const,
-} as const;
-
-export const AuthoringRunKindEnumValues = ['CREATE', 'ADAPT', 'VARIANT'] as const;
-
-export type AuthoringRunStatusEnum = 'QUEUED' | 'SAVED' | 'NEEDS_REVIEW' | 'PARTIAL' | 'ERROR' | 'CANCELLED' | 'UNKNOWN';
-
-export const AuthoringRunStatusEnum = {
-    Queued: 'QUEUED' as const,
-    Saved: 'SAVED' as const,
-    NeedsReview: 'NEEDS_REVIEW' as const,
-    Partial: 'PARTIAL' as const,
-    Error: 'ERROR' as const,
-    Cancelled: 'CANCELLED' as const,
-    Unknown: 'UNKNOWN' as const,
-} as const;
-
-export const AuthoringRunStatusEnumValues = ['QUEUED', 'SAVED', 'NEEDS_REVIEW', 'PARTIAL', 'ERROR', 'CANCELLED', 'UNKNOWN'] as const;

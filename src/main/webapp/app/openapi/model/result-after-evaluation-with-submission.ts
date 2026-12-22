@@ -8,25 +8,9 @@
  * NOTE: This file is auto-generated. Do not edit manually.
  */
 
+import type { ResultAfterEvaluation } from './result-after-evaluation';
 import type { QuizSubmissionForResult } from './quiz-submission-for-result';
 
-export interface ResultAfterEvaluationWithSubmission {
-    id?: number;
-    completionDate?: string;
-    successful?: boolean;
-    score?: number;
-    rated?: boolean;
-    assessmentType?: ResultAfterEvaluationWithSubmissionAssessmentTypeEnum;
+export interface ResultAfterEvaluationWithSubmission extends ResultAfterEvaluation {
     submission?: QuizSubmissionForResult;
 }
-
-export type ResultAfterEvaluationWithSubmissionAssessmentTypeEnum = 'AUTOMATIC' | 'SEMI_AUTOMATIC' | 'MANUAL' | 'AUTOMATIC_ATHENA';
-
-export const ResultAfterEvaluationWithSubmissionAssessmentTypeEnum = {
-    Automatic: 'AUTOMATIC' as const,
-    SemiAutomatic: 'SEMI_AUTOMATIC' as const,
-    Manual: 'MANUAL' as const,
-    AutomaticAthena: 'AUTOMATIC_ATHENA' as const,
-} as const;
-
-export const ResultAfterEvaluationWithSubmissionAssessmentTypeEnumValues = ['AUTOMATIC', 'SEMI_AUTOMATIC', 'MANUAL', 'AUTOMATIC_ATHENA'] as const;

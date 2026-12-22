@@ -8,21 +8,12 @@
  * NOTE: This file is auto-generated. Do not edit manually.
  */
 
+import type { CourseInformationSharingConfiguration } from './course-information-sharing-configuration';
 
 export interface LectureDetailsCourse {
     id?: number;
     title?: string;
     shortName?: string;
-    courseInformationSharingConfiguration?: LectureDetailsCourseCourseInformationSharingConfigurationEnum;
+    courseInformationSharingConfiguration?: CourseInformationSharingConfiguration;
     athenaFormativeFeedbackEnabled?: boolean;
 }
-
-export type LectureDetailsCourseCourseInformationSharingConfigurationEnum = 'DISABLED' | 'COMMUNICATION_AND_MESSAGING' | 'COMMUNICATION_ONLY';
-
-export const LectureDetailsCourseCourseInformationSharingConfigurationEnum = {
-    Disabled: 'DISABLED' as const,
-    CommunicationAndMessaging: 'COMMUNICATION_AND_MESSAGING' as const,
-    CommunicationOnly: 'COMMUNICATION_ONLY' as const,
-} as const;
-
-export const LectureDetailsCourseCourseInformationSharingConfigurationEnumValues = ['DISABLED', 'COMMUNICATION_AND_MESSAGING', 'COMMUNICATION_ONLY'] as const;

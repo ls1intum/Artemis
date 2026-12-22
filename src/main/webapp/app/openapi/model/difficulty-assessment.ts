@@ -8,35 +8,15 @@
  * NOTE: This file is auto-generated. Do not edit manually.
  */
 
+import type { SuggestedDifficulty } from './suggested-difficulty';
+import type { DifficultyDelta } from './difficulty-delta';
 
 export interface DifficultyAssessment {
-    suggested?: DifficultyAssessmentSuggestedEnum;
+    suggested?: SuggestedDifficulty;
     confidence?: number;
     reasoning?: string;
     matchesDeclared?: boolean;
-    delta?: DifficultyAssessmentDeltaEnum;
+    delta?: DifficultyDelta;
     taskCount?: number;
     testCount?: number;
 }
-
-export type DifficultyAssessmentSuggestedEnum = 'EASY' | 'MEDIUM' | 'HARD' | 'UNKNOWN';
-
-export const DifficultyAssessmentSuggestedEnum = {
-    Easy: 'EASY' as const,
-    Medium: 'MEDIUM' as const,
-    Hard: 'HARD' as const,
-    Unknown: 'UNKNOWN' as const,
-} as const;
-
-export const DifficultyAssessmentSuggestedEnumValues = ['EASY', 'MEDIUM', 'HARD', 'UNKNOWN'] as const;
-
-export type DifficultyAssessmentDeltaEnum = 'LOWER' | 'MATCH' | 'HIGHER' | 'UNKNOWN';
-
-export const DifficultyAssessmentDeltaEnum = {
-    Lower: 'LOWER' as const,
-    Match: 'MATCH' as const,
-    Higher: 'HIGHER' as const,
-    Unknown: 'UNKNOWN' as const,
-} as const;
-
-export const DifficultyAssessmentDeltaEnumValues = ['LOWER', 'MATCH', 'HIGHER', 'UNKNOWN'] as const;

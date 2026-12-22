@@ -9,21 +9,13 @@
  */
 
 import type { PresentationRubricLevel } from './presentation-rubric-level';
+import type { PresentationRubricScale } from './presentation-rubric-scale';
 
 export interface PresentationRubricCriterion {
     id?: number;
     name: string;
     description?: string;
     weight: number;
-    scale: PresentationRubricCriterionScaleEnum;
+    scale: PresentationRubricScale;
     levels: Array<PresentationRubricLevel>;
 }
-
-export type PresentationRubricCriterionScaleEnum = 'THREE_POINT' | 'FIVE_POINT';
-
-export const PresentationRubricCriterionScaleEnum = {
-    ThreePoint: 'THREE_POINT' as const,
-    FivePoint: 'FIVE_POINT' as const,
-} as const;
-
-export const PresentationRubricCriterionScaleEnumValues = ['THREE_POINT', 'FIVE_POINT'] as const;

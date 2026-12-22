@@ -9,6 +9,7 @@
  */
 
 import type { AnswerOptionFromEditor } from './answer-option-from-editor';
+import type { ScoringType } from './scoring-type';
 
 export interface MultipleChoiceQuestionFromEditor {
     id?: number;
@@ -17,22 +18,12 @@ export interface MultipleChoiceQuestionFromEditor {
     hint?: string;
     explanation?: string;
     points: number;
-    scoringType: MultipleChoiceQuestionFromEditorScoringTypeEnum;
+    scoringType: ScoringType;
     randomizeOrder?: boolean;
     answerOptions: Array<AnswerOptionFromEditor>;
     singleChoice: boolean;
     type: MultipleChoiceQuestionFromEditorTypeEnum;
 }
-
-export type MultipleChoiceQuestionFromEditorScoringTypeEnum = 'ALL_OR_NOTHING' | 'PROPORTIONAL_WITH_PENALTY' | 'PROPORTIONAL_WITHOUT_PENALTY';
-
-export const MultipleChoiceQuestionFromEditorScoringTypeEnum = {
-    AllOrNothing: 'ALL_OR_NOTHING' as const,
-    ProportionalWithPenalty: 'PROPORTIONAL_WITH_PENALTY' as const,
-    ProportionalWithoutPenalty: 'PROPORTIONAL_WITHOUT_PENALTY' as const,
-} as const;
-
-export const MultipleChoiceQuestionFromEditorScoringTypeEnumValues = ['ALL_OR_NOTHING', 'PROPORTIONAL_WITH_PENALTY', 'PROPORTIONAL_WITHOUT_PENALTY'] as const;
 
 export type MultipleChoiceQuestionFromEditorTypeEnum = 'multiple-choice';
 

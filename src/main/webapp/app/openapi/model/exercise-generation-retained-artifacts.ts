@@ -8,6 +8,7 @@
  * NOTE: This file is auto-generated. Do not edit manually.
  */
 
+import type { ExerciseGenerationArtifactCompleteness } from './exercise-generation-artifact-completeness';
 import type { ExerciseGenerationRetainedFile } from './exercise-generation-retained-file';
 
 /**
@@ -16,18 +17,9 @@ import type { ExerciseGenerationRetainedFile } from './exercise-generation-retai
 export interface ExerciseGenerationRetainedArtifacts {
     jobId: string;
     /** Whether the retained files are a complete account of what the run produced */
-    completeness: ExerciseGenerationRetainedArtifactsCompletenessEnum;
+    completeness: ExerciseGenerationArtifactCompleteness;
     problemStatement?: string;
     specDocument?: string;
     files: Array<ExerciseGenerationRetainedFile>;
     empty?: boolean;
 }
-
-export type ExerciseGenerationRetainedArtifactsCompletenessEnum = 'COMPLETE' | 'PARTIAL';
-
-export const ExerciseGenerationRetainedArtifactsCompletenessEnum = {
-    Complete: 'COMPLETE' as const,
-    Partial: 'PARTIAL' as const,
-} as const;
-
-export const ExerciseGenerationRetainedArtifactsCompletenessEnumValues = ['COMPLETE', 'PARTIAL'] as const;

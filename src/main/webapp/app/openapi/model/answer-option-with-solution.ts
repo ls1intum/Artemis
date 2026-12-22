@@ -8,12 +8,9 @@
  * NOTE: This file is auto-generated. Do not edit manually.
  */
 
+import type { AnswerOptionWithoutSolution } from './answer-option-without-solution';
 
-export interface AnswerOptionWithSolution {
-    id?: number;
-    text?: string;
-    hint?: string;
-    invalid?: boolean;
+export interface AnswerOptionWithSolution extends AnswerOptionWithoutSolution {
     explanation?: string;
     isCorrect?: boolean;
 }

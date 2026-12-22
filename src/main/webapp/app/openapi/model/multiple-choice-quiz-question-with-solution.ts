@@ -9,6 +9,7 @@
  */
 
 import type { AnswerOptionWithSolution } from './answer-option-with-solution';
+import type { ScoringType } from './scoring-type';
 
 export interface MultipleChoiceQuizQuestionWithSolution {
     id?: number;
@@ -16,7 +17,7 @@ export interface MultipleChoiceQuizQuestionWithSolution {
     text?: string;
     hint?: string;
     points?: number;
-    scoringType?: MultipleChoiceQuizQuestionWithSolutionScoringTypeEnum;
+    scoringType?: ScoringType;
     randomizeOrder?: boolean;
     invalid?: boolean;
     type: MultipleChoiceQuizQuestionWithSolutionTypeEnum;
@@ -24,16 +25,6 @@ export interface MultipleChoiceQuizQuestionWithSolution {
     answerOptions?: Array<AnswerOptionWithSolution>;
     singleChoice?: boolean;
 }
-
-export type MultipleChoiceQuizQuestionWithSolutionScoringTypeEnum = 'ALL_OR_NOTHING' | 'PROPORTIONAL_WITH_PENALTY' | 'PROPORTIONAL_WITHOUT_PENALTY';
-
-export const MultipleChoiceQuizQuestionWithSolutionScoringTypeEnum = {
-    AllOrNothing: 'ALL_OR_NOTHING' as const,
-    ProportionalWithPenalty: 'PROPORTIONAL_WITH_PENALTY' as const,
-    ProportionalWithoutPenalty: 'PROPORTIONAL_WITHOUT_PENALTY' as const,
-} as const;
-
-export const MultipleChoiceQuizQuestionWithSolutionScoringTypeEnumValues = ['ALL_OR_NOTHING', 'PROPORTIONAL_WITH_PENALTY', 'PROPORTIONAL_WITHOUT_PENALTY'] as const;
 
 export type MultipleChoiceQuizQuestionWithSolutionTypeEnum = 'multiple-choice';
 

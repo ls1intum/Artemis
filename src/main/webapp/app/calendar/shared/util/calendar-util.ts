@@ -7,9 +7,9 @@ import { faFont } from '@fortawesome/free-solid-svg-icons/faFont';
 import { faGraduationCap } from '@fortawesome/free-solid-svg-icons/faGraduationCap';
 import { faKeyboard } from '@fortawesome/free-solid-svg-icons/faKeyboard';
 import { faPersonChalkboard } from '@fortawesome/free-solid-svg-icons/faPersonChalkboard';
-import { CalendarEventTypeEnum } from 'app/openapi/model/calendar-event';
+import { CalendarEventType } from 'app/openapi/model/calendar-event-type';
 
-const eventTypeIconMap: Record<CalendarEventTypeEnum, IconProp> = {
+const eventTypeIconMap: Record<CalendarEventType, IconProp> = {
     ['LECTURE']: faChalkboardUser,
     ['TUTORIAL']: faPersonChalkboard,
     ['EXAM']: faGraduationCap,
@@ -20,7 +20,7 @@ const eventTypeIconMap: Record<CalendarEventTypeEnum, IconProp> = {
     ['FILE_UPLOAD_EXERCISE']: faFileArrowUp,
 };
 
-export function getIconForEventType(type: CalendarEventTypeEnum): IconProp {
+export function getIconForEventType(type: CalendarEventType): IconProp {
     return eventTypeIconMap[type];
 }
 
@@ -43,7 +43,7 @@ export enum CalendarEventFilterOption {
     ExerciseEvents = 'exerciseEvents',
 }
 
-const eventTypeToColorClassMap: Record<CalendarEventTypeEnum, string> = {
+const eventTypeToColorClassMap: Record<CalendarEventType, string> = {
     ['EXAM']: 'var(--pastel-teal)',
     ['LECTURE']: 'var(--pastel-blue)',
     ['TUTORIAL']: 'var(--pastel-purple)',
@@ -54,6 +54,6 @@ const eventTypeToColorClassMap: Record<CalendarEventTypeEnum, string> = {
     ['QUIZ_EXERCISE']: 'var(--pastel-cyan)',
 };
 
-export function getColorForEventType(type: CalendarEventTypeEnum): string {
+export function getColorForEventType(type: CalendarEventType): string {
     return eventTypeToColorClassMap[type];
 }

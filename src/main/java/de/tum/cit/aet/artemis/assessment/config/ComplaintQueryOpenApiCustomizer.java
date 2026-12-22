@@ -2,7 +2,6 @@ package de.tum.cit.aet.artemis.assessment.config;
 
 import static de.tum.cit.aet.artemis.core.config.Constants.PROFILE_CORE;
 
-import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
@@ -23,7 +22,6 @@ import io.swagger.v3.oas.models.media.ComposedSchema;
 import io.swagger.v3.oas.models.media.IntegerSchema;
 import io.swagger.v3.oas.models.media.ObjectSchema;
 import io.swagger.v3.oas.models.media.Schema;
-import io.swagger.v3.oas.models.media.StringSchema;
 import io.swagger.v3.oas.models.parameters.Parameter;
 
 /**
@@ -114,7 +112,10 @@ public class ComplaintQueryOpenApiCustomizer implements OpenApiCustomizer {
         return new IntegerSchema().format("int64");
     }
 
+    /**
+     * The shared enum schema, which springdoc registers for the handlers' {@code complaintType} parameter, so the client keeps one type per enum.
+     */
     private static Schema<?> complaintType() {
-        return new StringSchema()._enum(Arrays.stream(ComplaintType.values()).map(Enum::name).toList());
+        return reference(ComplaintType.class.getSimpleName());
     }
 }

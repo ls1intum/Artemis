@@ -19,6 +19,7 @@ import { PresentationAssessmentRequest } from '../model/presentation-assessment-
 import { PresentationAssessment } from '../model/presentation-assessment';
 import { PresentationAssessmentStatistics } from '../model/presentation-assessment-statistics';
 import { PresentationAssessmentStudentRow } from '../model/presentation-assessment-student-row';
+import { Direction } from '../model/direction';
 import { PresentationRubric } from '../model/presentation-rubric';
 import { PresentationRubricRating } from '../model/presentation-rubric-rating';
 import { StudentPresentationAssessment } from '../model/student-presentation-assessment';
@@ -95,7 +96,7 @@ export class PresentationAssessmentApi {
      * @param direction
      * @param options the HttpContext and extra headers of this request; a declared header parameter overrides a header of the same name
      */
-    getPresentationAssessmentStudentRows(courseId: number, assessmentId?: number, assessed?: boolean, linkedToExercise?: boolean, searchTerm?: string, page?: number, size?: number, sortField?: string, direction?: 'ASC' | 'DESC', options?: import('./request-options').RequestOptions): Observable<Array<PresentationAssessmentStudentRow>> {
+    getPresentationAssessmentStudentRows(courseId: number, assessmentId?: number, assessed?: boolean, linkedToExercise?: boolean, searchTerm?: string, page?: number, size?: number, sortField?: string, direction?: Direction, options?: import('./request-options').RequestOptions): Observable<Array<PresentationAssessmentStudentRow>> {
         const queryParams = new URLSearchParams();
         appendQueryParam(queryParams, 'assessmentId', assessmentId);
         appendQueryParam(queryParams, 'assessed', assessed);

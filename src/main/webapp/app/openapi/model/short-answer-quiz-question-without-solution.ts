@@ -9,6 +9,7 @@
  */
 
 import type { ShortAnswerSpot } from './short-answer-spot';
+import type { ScoringType } from './scoring-type';
 import type { ShortAnswerSolution } from './short-answer-solution';
 
 export interface ShortAnswerQuizQuestionWithoutSolution {
@@ -17,7 +18,7 @@ export interface ShortAnswerQuizQuestionWithoutSolution {
     text?: string;
     hint?: string;
     points?: number;
-    scoringType?: ShortAnswerQuizQuestionWithoutSolutionScoringTypeEnum;
+    scoringType?: ScoringType;
     randomizeOrder?: boolean;
     invalid?: boolean;
     type: ShortAnswerQuizQuestionWithoutSolutionTypeEnum;
@@ -26,16 +27,6 @@ export interface ShortAnswerQuizQuestionWithoutSolution {
     similarityValue?: number;
     matchLetterCase?: boolean;
 }
-
-export type ShortAnswerQuizQuestionWithoutSolutionScoringTypeEnum = 'ALL_OR_NOTHING' | 'PROPORTIONAL_WITH_PENALTY' | 'PROPORTIONAL_WITHOUT_PENALTY';
-
-export const ShortAnswerQuizQuestionWithoutSolutionScoringTypeEnum = {
-    AllOrNothing: 'ALL_OR_NOTHING' as const,
-    ProportionalWithPenalty: 'PROPORTIONAL_WITH_PENALTY' as const,
-    ProportionalWithoutPenalty: 'PROPORTIONAL_WITHOUT_PENALTY' as const,
-} as const;
-
-export const ShortAnswerQuizQuestionWithoutSolutionScoringTypeEnumValues = ['ALL_OR_NOTHING', 'PROPORTIONAL_WITH_PENALTY', 'PROPORTIONAL_WITHOUT_PENALTY'] as const;
 
 export type ShortAnswerQuizQuestionWithoutSolutionTypeEnum = 'short-answer';
 
