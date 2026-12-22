@@ -62,13 +62,15 @@ test.describe('Programming Exercise Management', { tag: '@fast' }, () => {
             await page.waitForURL(`**/programming-exercises/${exercise.id}**`);
         });
 
-        test('Creates a Java exercise in the simple mode', async ({ login, exerciseForm, programmingExerciseCreation }) => {
+        test('Creates a Java exercise in the simple mode', async ({ login, page, exerciseForm, programmingExerciseCreation }) => {
             await login(admin, `/course-management/${course.id}/programming-exercises/new`);
             await expect(exerciseForm.modeSwitch.getByRole('button', { name: 'Simple mode', exact: true })).toHaveAttribute('aria-pressed', 'true');
             const title = 'Java exercise ' + generateUUID();
             const releaseDate = dayjs().add(1, 'day').startOf('minute');
             const dueDate = releaseDate.add(1, 'day');
             await programmingExerciseCreation.setTitle(title);
+            // The simple mode derives the short name from the title and hides its field, so the footer names the next field that is visible.
+            await expect(page.getByTestId('form-footer-hint')).toContainText('Package Name');
             await programmingExerciseCreation.setPackageName('de.test');
             await programmingExerciseCreation.setReleaseDate(releaseDate);
             await programmingExerciseCreation.setDueDate(dueDate);
