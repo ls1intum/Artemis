@@ -403,6 +403,7 @@
                 "fileUploadEditor": "File Upload",
                 "quizEditor": "Quiz",
                 "iris": "Iris",
+                "metis": "Comprehension check",
                 "collapsePanel": "Collapse panel",
                 "unreadCount": "{{ count }} unread",
                 "dismissNotice": "Dismiss",

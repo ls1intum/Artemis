@@ -1,9 +1,9 @@
 import { beforeEach, describe, expect, it } from 'vitest';
+import { PolicyReadOnlyReason } from 'app/openapi/model/policy-read-only-reason';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { TranslateService } from '@ngx-translate/core';
 import { MockTranslateService } from 'test/helpers/mocks/service/mock-translate.service';
 
-import { SandboxPolicyReadOnlyReasonEnum } from 'app/openapi/model/sandbox-policy';
 import { PolicyFile } from 'app/sandbox/manage/policy-editor/sandbox-policy-editor.model';
 import { EditorPolicy, editorPolicyOf, summarizeChanges, withRows } from 'app/sandbox/manage/policy-editor/sandbox-policy-editor.util';
 import { SandboxPolicyPanelComponent } from 'app/sandbox/manage/policy-editor/sandbox-policy-panel.component';
@@ -169,7 +169,7 @@ describe('SandboxPolicyPanelComponent', () => {
     });
 
     it('shows a policy it cannot edit as read-only with the reason', () => {
-        create(editorPolicyOf({ ...FILE, document: undefined, readOnlyReason: SandboxPolicyReadOnlyReasonEnum.YamlError, errorLine: 3 }));
+        create(editorPolicyOf({ ...FILE, document: undefined, readOnlyReason: PolicyReadOnlyReason.YamlError, errorLine: 3 }));
         comp.collapsed.set(false);
         fixture.detectChanges();
 
