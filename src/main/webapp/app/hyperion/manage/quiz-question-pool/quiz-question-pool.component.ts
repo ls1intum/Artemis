@@ -76,6 +76,7 @@ import {
     PoolSetupGap,
     PoolSetupMaterial,
 } from 'app/hyperion/manage/quiz-question-pool/quiz-question-pool.types';
+import { CompetencyOrchestrationStatus } from 'app/atlas/shared/dto/competency-orchestration-dto';
 
 /** What the delete button deletes: every question of the course, or the questions of some competencies, of some lecture units or of both. */
 interface DeleteScope {
@@ -929,9 +930,11 @@ export class QuizQuestionPoolComponent implements OnInit, OnDestroy {
     /**
      * Links the unlinked lecture units Atlas can read to competencies with the Atlas orchestrator, one unit after another, since Atlas refuses a
      * second run while one runs in the course; Atlas creates competencies where none fits. The setup button waits meanwhile. Afterwards the page
-     * reads the material again, says how many units a competency links now and how many runs failed, and loads the plan and the lecture units
-     * again, so that the estimate and the setup become available. Leaving the page stops after the current unit; the units not linked yet stay
-     * unlinked, and the setup card offers them again.
+     * reads the material again, says how many units a competency links now and how many runs did not finish, and loads the plan and the lecture
+     * units again, so that the estimate and the setup become available. A run does not finish when Atlas refuses or fails it, and when Atlas
+     * finishes it only in part: its language model failed after Atlas had already created or linked competencies. Atlas answers the latter with
+     * `207 Multi-Status` and the status `PARTIAL`, which the HTTP client delivers as a response rather than an error. Leaving the page stops
+     * after the current unit; the units not linked yet stay unlinked, and the setup card offers them again.
      */
     linkWithAtlas(): void {
         const courseId = this.courseId();
@@ -945,11 +948,10 @@ export class QuizQuestionPoolComponent implements OnInit, OnDestroy {
             .pipe(
                 concatMap((unitId, index) => {
                     this.atlasLinking.set({ current: index + 1, total: unitIds.length });
+                    // emits whether the run did not finish: Atlas finished it only in part, or refused or failed it
                     return this.poolService.linkWithAtlas(unitId).pipe(
-                        catchError(() => {
-                            failed++;
-                            return of(undefined);
-                        }),
+                        map((result) => result.status === CompetencyOrchestrationStatus.Partial),
+                        catchError(() => of(true)),
                     );
                 }),
                 finalize(() => this.atlasLinking.set(undefined)),
@@ -957,6 +959,11 @@ export class QuizQuestionPoolComponent implements OnInit, OnDestroy {
                 takeUntilDestroyed(this.destroyRef),
             )
             .subscribe({
+                next: (unfinished) => {
+                    if (unfinished) {
+                        failed++;
+                    }
+                },
                 complete: () => {
                     if (!this.isCurrent(courseId)) {
                         return;

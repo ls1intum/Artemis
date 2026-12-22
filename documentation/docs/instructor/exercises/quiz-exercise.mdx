@@ -227,11 +227,13 @@ When the page finds nothing to generate from, it says why:
 
 When the Atlas AI features are available in your Artemis instance, the page offers **Link with Atlas** instead of the
 manual button. It runs the Atlas competency orchestrator on every unlinked unit, one after another, shows which unit it
-works on ("Linking 3 of 15 …") and then says how many units are linked now and how many runs failed, with a link to review
-the competencies in the competency management. Atlas links a unit to fitting competencies and creates competencies where
-none fits, so review them before you set up Smart Quizzes. Atlas reads the text of a text unit and the description of a unit
-with slides, not its PDF: link units without a description by hand. If you leave the page during the run, the units not
-linked yet stay unlinked, and the page offers them again on your next visit.
+works on ("Linking 3 of 15 …") and then says how many units are linked now and how many runs did not finish, with a link
+to review the competencies in the competency management. A run that did not finish may still have created or linked
+competencies. Atlas links a unit to fitting competencies and creates competencies where none fits, so review them before
+you set up Smart Quizzes. Atlas reads the text of a text unit and the description of a unit
+with slides, not its PDF: link units without a description by hand. When the course has no competencies yet, the page
+offers **Create competencies** next to **Link with Atlas**, since the units Atlas cannot read need competencies you create.
+If you leave the page during the run, the units not linked yet stay unlinked, and the page offers them again on your next visit.
 
 Choose **Set up Smart Quizzes** to start generation immediately and keep the pool up to date overnight, or
 **Customize generation** to adjust the settings first. The **Smart Quizzes** tab opens to students automatically once

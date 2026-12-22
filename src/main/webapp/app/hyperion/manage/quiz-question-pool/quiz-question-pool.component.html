@@ -129,15 +129,32 @@
                             </output>
                             <p class="m-0 text-sm text-muted-color" jhiTranslate="artemisApp.hyperion.quizQuestionPool.setup.atlasLeaveHint"></p>
                         } @else {
-                            <button tumAetUiButton type="button" data-testid="pool-setup-link-atlas" [disabled]="isStartingBuild()" (click)="linkWithAtlas()">
-                                <fa-icon [icon]="faWandMagicSparkles" />
-                                <span jhiTranslate="artemisApp.hyperion.quizQuestionPool.setup.linkWithAtlas"></span>
-                            </button>
+                            <div class="flex flex-wrap gap-2">
+                                <button tumAetUiButton type="button" data-testid="pool-setup-link-atlas" [disabled]="isStartingBuild()" (click)="linkWithAtlas()">
+                                    <fa-icon [icon]="faWandMagicSparkles" />
+                                    <span jhiTranslate="artemisApp.hyperion.quizQuestionPool.setup.linkWithAtlas"></span>
+                                </button>
+                                <!-- Atlas creates competencies where none fits; instructors may still create their own, and must for the units Atlas cannot read. -->
+                                @if (missingCompetencies) {
+                                    <a
+                                        tumAetUiButton
+                                        severity="primary"
+                                        variant="outlined"
+                                        data-testid="pool-setup-create-competencies"
+                                        [routerLink]="['/course-management', courseId(), 'competency-management']"
+                                        >{{ 'artemisApp.hyperion.quizQuestionPool.setup.createCompetencies' | artemisTranslate }}</a
+                                    >
+                                }
+                            </div>
                             @if (atlasUnreadableUnitCount(); as unreadable) {
                                 <p
                                     class="m-0 text-sm text-muted-color"
                                     data-testid="pool-setup-atlas-unreadable"
-                                    jhiTranslate="artemisApp.hyperion.quizQuestionPool.setup.atlasUnreadable"
+                                    [jhiTranslate]="
+                                        missingCompetencies
+                                            ? 'artemisApp.hyperion.quizQuestionPool.setup.atlasUnreadableNoCompetencies'
+                                            : 'artemisApp.hyperion.quizQuestionPool.setup.atlasUnreadable'
+                                    "
                                     [translateValues]="{ count: unreadable }"
                                 ></p>
                             }

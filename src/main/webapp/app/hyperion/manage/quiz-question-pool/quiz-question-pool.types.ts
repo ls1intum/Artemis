@@ -190,7 +190,7 @@ export interface PoolAtlasLinking {
     total: number;
 }
 
-/** The outcome of linking with Atlas: of the `total` units it was run on, how many a competency links now and how many runs failed. */
+/** The outcome of linking with Atlas: of the `total` units it was run on, how many a competency links now and how many runs did not finish. */
 export interface PoolAtlasLinkResult {
     total: number;
     linked: number;

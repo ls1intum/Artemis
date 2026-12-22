@@ -131,10 +131,10 @@ export class QuizQuestionPoolService {
     /**
      * Runs the Atlas competency orchestrator on one lecture unit, which links it to fitting competencies and creates competencies where none fits.
      * Atlas refuses a second run while one runs in the course, so the caller runs one unit after another. A refusal is not shown as an alert, since
-     * the page counts the failures of a series of runs.
+     * the page counts the runs of a series that did not finish.
      *
      * @param lectureUnitId the lecture unit
-     * @returns the outcome Atlas reports
+     * @returns the outcome Atlas reports, also for a run it finished only in part (`207 Multi-Status` with the status `PARTIAL`), which is no error
      */
     linkWithAtlas(lectureUnitId: number): Observable<CompetencyOrchestrationResultDTO> {
         return this.http.post<CompetencyOrchestrationResultDTO>(`api/atlas/orchestrator/lecture-units/${lectureUnitId}/run`, null, { context: this.withoutErrorAlert() });

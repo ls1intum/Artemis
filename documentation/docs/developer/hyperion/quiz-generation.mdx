@@ -218,11 +218,15 @@ competency links (`findLinkedUnitIds`), each with `atlasReadable`, which mirrors
 (`ContentExtractionService.isLectureUnitEligibleForOrchestration`: the content of a text unit, the description of an attachment video unit).
 Without a unit with material the card keeps its general message; without competencies it offers the competency management, and with
 units no competency links it names them and offers the lectures, also next to an estimate. While Atlas's AI features are available (the
-`atlas` and `atlasllm` module features and the `AtlasAgent` feature toggle, as for Atlas's own orchestration trigger), a single "Link with
-Atlas" replaces the manual button: the page posts `api/atlas/orchestrator/lecture-units/{id}/run` for every unlinked unit Atlas can read,
+`atlas` and `atlasllm` module features and the `AtlasAgent` feature toggle, as for Atlas's own orchestration trigger), "Link with Atlas"
+replaces the manual button; for a course without competencies, the page keeps the link to the competency management beside it as a
+secondary button, hidden while Atlas runs, since the units Atlas cannot read need competencies the instructor creates. With "Link with
+Atlas", the page posts `api/atlas/orchestrator/lecture-units/{id}/run` for every unlinked unit Atlas can read,
 one after another since Atlas refuses a second run in the course, shows the unit it works on, keeps the setup button disabled, and afterwards
-reads the setup material, the plan and the lecture units again and reports the units a competency links now and the failed runs, with a
-link to the competency management. Leaving the page cancels the remaining runs; their units stay unlinked and are offered again. Setup opts the course into
+reads the setup material, the plan and the lecture units again and reports the units a competency links now and the runs that did not
+finish, with a link to the competency management. A run did not finish when Atlas answered with an error, and also when Atlas finished it
+only in part (`PARTIAL`: the language model failed after Atlas had applied actions) and answered `207 Multi-Status`, which `HttpClient`
+delivers as a response rather than an error; the page therefore checks the status of the result. Leaving the page cancels the remaining runs; their units stay unlinked and are offered again. Setup opts the course into
 overnight generation, turns student practice on (`PUT …/quiz-question-pool/student-practice` with `whenPoolComplete` set in `QuizQuestionPoolStudentPracticeDTO`), then starts the manual build. The
 practice endpoint opens practice at once only when the pool holds a question students can practice (`QuizQuestionPoolItemRepository.hasPracticeEligibleQuestions`,
 see `PRACTICE_ELIGIBLE_ITEMS`); without one, as before the first build, it sets `open_student_practice_when_complete` of `hyperion_course_settings`

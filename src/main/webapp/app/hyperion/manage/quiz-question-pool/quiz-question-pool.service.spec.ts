@@ -143,6 +143,17 @@ describe('QuizQuestionPoolService', () => {
         expect(result).toEqual({ status: 'SUCCESS' });
     });
 
+    it('should emit a run Atlas finished only partly as a value, not as an error, so the page checks its status', () => {
+        let result: unknown;
+        let error: unknown;
+        service.linkWithAtlas(41).subscribe({ next: (value) => (result = value), error: (failure) => (error = failure) });
+        const partial = { status: 'PARTIAL', appliedActions: [{ type: 'CREATE', competencyId: 9, competencyTitle: 'Loops' }], failureReason: 'LLM_ERROR' };
+        httpMock.expectOne({ method: 'POST', url: 'api/atlas/orchestrator/lecture-units/41/run' }).flush(partial, { status: 207, statusText: 'Multi-Status' });
+
+        expect(error).toBeUndefined();
+        expect(result).toEqual(partial);
+    });
+
     it('should load the plan of the stored settings', () => {
         let result: { planned: number; missing: number } | undefined;
         service.getPlan(7).subscribe((plan) => (result = plan));

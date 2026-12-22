@@ -37,7 +37,12 @@ import {
 import { ProfileService } from 'app/core/layouts/profiles/shared/profile.service';
 import { FeatureToggle, FeatureToggleService } from 'app/foundation/feature-toggle/feature-toggle.service';
 import { MODULE_FEATURE_ATLAS, MODULE_FEATURE_ATLASLLM } from 'app/app.constants';
-import { CompetencyOrchestrationResultDTO, CompetencyOrchestrationStatus } from 'app/atlas/shared/dto/competency-orchestration-dto';
+import {
+    AppliedActionType,
+    CompetencyOrchestrationFailureReason,
+    CompetencyOrchestrationResultDTO,
+    CompetencyOrchestrationStatus,
+} from 'app/atlas/shared/dto/competency-orchestration-dto';
 
 describe('QuizQuestionPoolComponent', () => {
     let fixture: ComponentFixture<QuizQuestionPoolComponent>;
@@ -1794,17 +1799,44 @@ describe('QuizQuestionPoolComponent', () => {
             expect(byTestId('pool-setup-link-lectures')).not.toBeNull();
         });
 
-        it.each([
-            ['no competencies', withoutCompetencies, 1],
-            ['unlinked units', partlyUnlinked, 1],
-        ])('offers one button that links with Atlas instead of the manual one when Atlas can link (%s)', (_case, material, unreadable) => {
+        it('offers to create competencies next to Atlas when the course has none, and tells to create them for the units Atlas cannot read', () => {
             const translate = vi.spyOn(MockTranslateService.prototype, 'get');
-            showSetup(material, { atlas: true });
+            showSetup({ competencyCount: 0, unitsWithMaterial: 2, unlinkedUnits: [unit(41), unit(42, false)] }, { atlas: true });
+
+            const atlasButton = byTestId('pool-setup-link-atlas');
+            const createCompetencies = byTestId('pool-setup-create-competencies');
+            expect(atlasButton.textContent).toContain('artemisApp.hyperion.quizQuestionPool.setup.linkWithAtlas');
+            expect(createCompetencies.textContent).toContain('artemisApp.hyperion.quizQuestionPool.setup.createCompetencies');
+            expect(createCompetencies.getAttribute('href')).toBe('/course-management/1/competency-management');
+            // both buttons share one row
+            expect(createCompetencies.parentElement).toBe(atlasButton.parentElement);
+            expect(byTestId('pool-setup-link-lectures')).toBeNull();
+            expect(translate).toHaveBeenCalledWith('artemisApp.hyperion.quizQuestionPool.setup.atlasUnreadableNoCompetencies', { count: 1 });
+            expect(translate).not.toHaveBeenCalledWith('artemisApp.hyperion.quizQuestionPool.setup.atlasUnreadable', expect.anything());
+        });
+
+        it('offers only Atlas when the course has competencies, and tells to link the units Atlas cannot read by hand', () => {
+            const translate = vi.spyOn(MockTranslateService.prototype, 'get');
+            showSetup(partlyUnlinked, { atlas: true });
 
             expect(byTestId('pool-setup-link-atlas').textContent).toContain('artemisApp.hyperion.quizQuestionPool.setup.linkWithAtlas');
             expect(byTestId('pool-setup-create-competencies')).toBeNull();
             expect(byTestId('pool-setup-link-lectures')).toBeNull();
-            expect(translate).toHaveBeenCalledWith('artemisApp.hyperion.quizQuestionPool.setup.atlasUnreadable', { count: unreadable });
+            expect(translate).toHaveBeenCalledWith('artemisApp.hyperion.quizQuestionPool.setup.atlasUnreadable', { count: 1 });
+            expect(translate).not.toHaveBeenCalledWith('artemisApp.hyperion.quizQuestionPool.setup.atlasUnreadableNoCompetencies', expect.anything());
+        });
+
+        it('hides the button that creates competencies while Atlas links', () => {
+            showSetup(withoutCompetencies, { atlas: true });
+            vi.spyOn(poolService, 'linkWithAtlas').mockReturnValue(new Subject<CompetencyOrchestrationResultDTO>().asObservable());
+            expect(byTestId('pool-setup-create-competencies')).not.toBeNull();
+
+            byTestId<HTMLButtonElement>('pool-setup-link-atlas').click();
+            fixture.detectChanges();
+
+            expect(byTestId('pool-setup-atlas-progress')).not.toBeNull();
+            expect(byTestId('pool-setup-create-competencies')).toBeNull();
+            expect(byTestId('pool-setup-atlas-unreadable')).toBeNull();
         });
 
         it.each([
@@ -1869,6 +1901,29 @@ describe('QuizQuestionPoolComponent', () => {
             expect(text('pool-setup-gap')).toContain('artemisApp.hyperion.quizQuestionPool.setup.unlinkedUnits');
             expect(byTestId('pool-setup-link-atlas')).not.toBeNull();
             expect(byTestId<HTMLButtonElement>('pool-setup-button').disabled).toBe(false);
+        });
+
+        it('counts a run Atlas finished only partly as not finished and warns', () => {
+            showSetup({ competencyCount: 0, unitsWithMaterial: 2, unlinkedUnits: [unit(41), unit(42)] }, { atlas: true });
+            // the language model failed on the first unit after Atlas had created a competency and linked the unit to it
+            const partial: CompetencyOrchestrationResultDTO = {
+                status: CompetencyOrchestrationStatus.Partial,
+                appliedActions: [
+                    { type: AppliedActionType.Create, competencyId: 9, competencyTitle: 'Loops', detail: 'Created', justification: 'No competency covers loops' },
+                    { type: AppliedActionType.Assign, competencyId: 9, competencyTitle: 'Loops', lectureUnitId: 41, detail: 'Linked', justification: 'The unit teaches loops' },
+                ],
+                failureReason: CompetencyOrchestrationFailureReason.LlmError,
+            };
+            vi.spyOn(poolService, 'linkWithAtlas').mockImplementation((id) => of(id === 41 ? partial : success));
+            vi.mocked(poolService.getSetupMaterial).mockReturnValue(of({ competencyCount: 1, unitsWithMaterial: 2, unlinkedUnits: [] }));
+            const translate = vi.spyOn(MockTranslateService.prototype, 'get');
+
+            component.linkWithAtlas();
+            fixture.detectChanges();
+
+            expect(component.atlasLinkResult()).toEqual({ total: 2, linked: 2, failed: 1 });
+            expect(byTestId('pool-setup-atlas-result').getAttribute('data-severity')).toBe('warn');
+            expect(translate).toHaveBeenCalledWith('artemisApp.hyperion.quizQuestionPool.setup.atlasFailed', { failed: 1 });
         });
 
         it('stops after the current unit when another course is shown, leaving the other units unlinked', () => {
