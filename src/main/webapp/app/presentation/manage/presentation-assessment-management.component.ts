@@ -184,7 +184,7 @@ export class PresentationAssessmentManagementComponent implements OnInit {
     /** Only instructors delete presentations. */
     readonly isAtLeastInstructor = computed(() => this.course()?.isAtLeastInstructor ?? false);
     readonly presentationAssessments = signal<PresentationAssessment[]>([]);
-    private readonly presentationAssessmentsLoaded = signal(false);
+    protected readonly presentationAssessmentsLoaded = signal(false);
     readonly presentationLoadFailed = signal(false);
     readonly isSaving = signal(false);
     readonly exercises = signal<ExerciseTitle[]>([]);
@@ -643,6 +643,7 @@ export class PresentationAssessmentManagementComponent implements OnInit {
     handlePresentationDialogSave(result: PresentationAssessmentFormDialogResult): void {
         const courseId = this.courseId();
         const generation = this.courseContextGeneration;
+        const routeSelection = this.routeSelection();
 
         this.isSaving.set(true);
         const presentationAssessment = result.presentationAssessment;
@@ -674,7 +675,8 @@ export class PresentationAssessmentManagementComponent implements OnInit {
                         if (this.selectedPresentationId() === undefined) {
                             this.selectedPresentationId.set(savedAssessment.id);
                         }
-                        if (!isUpdate) {
+                        // The component is reused when another presentation is selected, so a late response must not leave that selection.
+                        if (!isUpdate && routeSelection === this.routeSelection()) {
                             this.navigateToPresentation(savedAssessment);
                         }
                     } else {
