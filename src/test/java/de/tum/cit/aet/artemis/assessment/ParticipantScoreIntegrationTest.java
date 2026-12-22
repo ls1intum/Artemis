@@ -493,7 +493,7 @@ class ParticipantScoreIntegrationTest extends AbstractSpringIntegrationLocalCILo
         var overview = request.get("/api/assessment/courses/" + course.getId() + "/grade-scores/overview", HttpStatus.OK, CourseGradeOverviewDTO.class);
         assertThat(overview.students()).containsExactlyInAnyOrderElementsOf(courseGradeInformationDTO.students());
         assertThat(overview.gradeScores()).containsExactlyInAnyOrderElementsOf(courseGradeScoreDTOS.stream()
-                .map(grade -> new CourseGradeOverviewDTO.GradeDTO(grade.userId(), grade.exerciseId(), grade.score(), grade.presentationScore())).toList());
+                .map(grade -> new CourseGradeOverviewDTO.CourseGradeOverviewRowDTO(grade.userId(), grade.exerciseId(), grade.score(), grade.presentationScore())).toList());
 
         Map<Long, IdsMapValue> expectedValuesMap = new HashMap<>();
         expectedValuesMap.put(programmingParticipation.getId(), new IdsMapValue(programmingExercise.getId(), programmingParticipation.getParticipant().getId(), 100.00));
@@ -630,7 +630,7 @@ class ParticipantScoreIntegrationTest extends AbstractSpringIntegrationLocalCILo
         assertThat(gradeInformation.students()).extracting(StudentDTO::id).containsExactlyInAnyOrder(student1.getId(), student2.getId());
 
         var overview = request.get("/api/assessment/courses/" + courseId + "/grade-scores/overview", HttpStatus.OK, CourseGradeOverviewDTO.class);
-        assertThat(overview.gradeScores()).extracting(CourseGradeOverviewDTO.GradeDTO::userId).containsOnly(student1.getId(), student2.getId());
+        assertThat(overview.gradeScores()).extracting(CourseGradeOverviewDTO.CourseGradeOverviewRowDTO::userId).containsOnly(student1.getId(), student2.getId());
         assertThat(overview.students()).extracting(StudentDTO::id).containsExactlyInAnyOrder(student1.getId(), student2.getId());
     }
 
