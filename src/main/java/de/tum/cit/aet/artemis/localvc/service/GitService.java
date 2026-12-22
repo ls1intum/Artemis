@@ -262,6 +262,18 @@ public class GitService extends AbstractGitService {
                 () -> checkoutRepositoryLocked(sourceRepoUri, targetRepoUri, localPath, pullOnGet, defaultBranch, writeAccess, selectCloneBranch));
     }
 
+    /**
+     * Rejects edits before they can leave unpushable changes in a shared working copy.
+     *
+     * @param repoUri the remote repository
+     * @throws AccessForbiddenException if the repository is archived
+     */
+    public void requireUnarchivedRepository(LocalVCRepositoryUri repoUri) {
+        if (isArchived(repoUri)) {
+            throw new AccessForbiddenException("The repository is archived and read-only");
+        }
+    }
+
     private boolean isArchived(LocalVCRepositoryUri repoUri) {
         var gitUri = getGitUri(repoUri);
         return "file".equals(gitUri.getScheme()) && RepositoryArchive.isArchived(Path.of(gitUri));
@@ -794,11 +806,7 @@ public class GitService extends AbstractGitService {
         Path localPath = getLocalPathOfRepo(repoClonePath, repoUri);
         try {
             workingCopyLocks.withLock(localPath, () -> {
-                // The replacement is committed in the working copy and then pushed. An archived repository refuses the push, and the commit would stay in the working
-                // copy that every later read of the repository uses.
-                if (isArchived(repoUri)) {
-                    throw new AccessForbiddenException("The repository is archived and read-only");
-                }
+                requireUnarchivedRepository(repoUri);
                 try {
                     replacement.replace(getOrCheckoutRepositoryDiscardingLocalChanges(repoUri, true));
                 }

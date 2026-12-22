@@ -68,6 +68,7 @@ import de.tum.cit.aet.artemis.exercise.domain.participation.StudentParticipation
 import de.tum.cit.aet.artemis.exercise.util.ExerciseUtilService;
 import de.tum.cit.aet.artemis.localvc.service.GitService;
 import de.tum.cit.aet.artemis.localvc.service.LocalVCRepositoryUri;
+import de.tum.cit.aet.artemis.localvc.service.RepositoryArchive;
 import de.tum.cit.aet.artemis.localvc.util.LocalVCTestRepository;
 import de.tum.cit.aet.artemis.plagiarism.domain.PlagiarismCase;
 import de.tum.cit.aet.artemis.plagiarism.domain.PlagiarismComparison;
@@ -1276,6 +1277,23 @@ class RepositoryIntegrationTest extends AbstractProgrammingIntegrationLocalCILoc
         var testRepoCommits = studentRepository.workingCopyCommits();
         assertThat(testRepoCommits).hasSize(1);
         assertThat(userUtilService.getUserByLogin(TEST_PREFIX + "student1").getName()).isEqualTo(testRepoCommits.getFirst().getAuthorIdent().getName());
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = { false, true })
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void testSaveFilesRejectsArchivedParticipation(boolean commit) throws Exception {
+        try (var checkout = gitService.getOrCheckoutRepository(participation.getVcsRepositoryUri(), true, false)) {
+            var file = checkout.getWorkTree().toPath().resolve(currentLocalFileName);
+            var originalContent = Files.readString(file);
+            var originalHead = checkout.resolve("HEAD");
+            assertThat(RepositoryArchive.archive(studentRepository.bareRepositoryPath())).isTrue();
+
+            request.put(participationsBaseUrl + participation.getId() + "/repository/files?commit=" + commit, getFileSubmissions("updatedFileContent"), HttpStatus.FORBIDDEN);
+
+            assertThat(Files.readString(file)).isEqualTo(originalContent);
+            assertThat(checkout.resolve("HEAD")).isEqualTo(originalHead);
+        }
     }
 
     @Test
