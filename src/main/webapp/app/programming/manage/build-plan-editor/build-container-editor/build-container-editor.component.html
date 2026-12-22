@@ -58,6 +58,7 @@
                 variant="outlined"
                 [icon]="faTrash"
                 data-testid="remove-container-button"
+                [ariaLabel]="'artemisApp.programmingExercise.buildContainersEditor.removeContainerLabel' | artemisTranslate: { name: container().name || containerIndex() + 1 }"
                 (clicked)="remove.emit()"
                 [tumAetUiTooltip]="'artemisApp.programmingExercise.buildContainersEditor.removeContainer' | artemisTranslate"
             />
@@ -223,6 +224,7 @@
                                 variant="outlined"
                                 [icon]="faTrash"
                                 data-testid="remove-container-env-var-button"
+                                [ariaLabel]="'artemisApp.programmingExercise.buildContainersEditor.removeEnvVarLabel' | artemisTranslate: { name: row[0] || $index + 1 }"
                                 (clicked)="removeEnvVar($index)"
                                 [tumAetUiTooltip]="'artemisApp.programmingExercise.dockerFlags.envVars.removeEnvVar' | artemisTranslate"
                             />

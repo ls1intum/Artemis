@@ -37,6 +37,7 @@ public class BuildLogEntry extends DomainObject {
     // The build container that produced this line, null for a single-container build. Not persisted: only the files of
     // FailedBuildLogService carry it, since nothing writes this table any more.
     @Transient
+    @JsonIgnore
     private String containerName;
 
     @ManyToOne

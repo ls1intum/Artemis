@@ -36,8 +36,16 @@ test.describe('Build plan editor', { tag: '@fast' }, () => {
     test('Shows the settings of a build container only once the build plan needs them', async ({ login, page }) => {
         // saving triggers the template and solution builds of both containers, on top of the setup's builds
         test.setTimeout(600000);
-        await login(instructor, `/course-management/${course.id}/programming-exercises/${exercise.id}/edit-build-plan`);
+        await login(instructor, `/course-management/${course.id}/programming-exercises/${exercise.id}/edit`);
         await dismissPasskeyReminderIfPresent(page);
+        const warning = page.getByTestId('active-exercise-build-warning');
+        await expect(warning).toBeVisible();
+        await expect(warning).toContainText('students’ scores');
+        await page.goto(`/course-management/${course.id}/programming-exercises/${exercise.id}/edit-build-plan`);
+        await dismissPasskeyReminderIfPresent(page);
+
+        await expect(warning).toBeVisible();
+        await expect(warning).toContainText('students’ scores');
 
         // a plain build plan: its only container shows its image and phases, and nothing the exercise's settings cover
         await expect(containerEditors(page)).toHaveCount(1);
@@ -56,15 +64,29 @@ test.describe('Build plan editor', { tag: '@fast' }, () => {
         await secondContainer.getByTestId('container-name-input').fill('student_tests');
         await secondContainer.getByTestId('add-phase-button').click();
         await secondContainer.getByTestId('phase-name-input').first().fill('checks');
+        await expect(secondContainer.getByTestId('remove-container-button').getByRole('button')).toHaveAccessibleName('Remove container student_tests');
+        await expect(secondContainer.getByRole('button', { name: 'Delete build phase checks' })).toBeVisible();
         const saved = page.waitForResponse((response) => response.request().method() === 'PUT' && response.url().includes(`programming-exercises/${exercise.id}/build`));
         await page.getByTestId('submit-build-plan-button').getByRole('button').click();
         expect((await saved).ok()).toBe(true);
 
         await page.reload();
+        await expect(warning).toBeVisible();
         await expect(containerEditors(page)).toHaveCount(2);
         await expect(containerEditors(page).first().getByTestId('container-name-input')).toHaveValue('default');
         await expect(containerEditors(page).nth(1).getByTestId('container-name-input')).toHaveValue('student_tests');
         await expect(containerEditors(page).nth(1).getByTestId('phase-name-input').first()).toHaveValue('checks');
+
+        // The name of the remove button should identify the variable without including its value.
+        await secondContainer.getByTestId('container-docker-flags-checkbox').click();
+        await secondContainer.getByTestId('add-container-env-var-button').click();
+        const envRow = secondContainer.getByTestId('container-env-var-row');
+        await envRow.getByRole('textbox').first().fill('TEST_MODE');
+        await envRow.getByRole('textbox').last().fill('private value');
+        const removeVariable = envRow.getByTestId('remove-container-env-var-button').getByRole('button');
+        await expect(removeVariable).toHaveAccessibleName('Remove environment variable TEST_MODE');
+        await removeVariable.click();
+        await expect(envRow).toHaveCount(0);
 
         // back to one container without settings of its own, the settings give way again
         await containerEditors(page).nth(1).getByTestId('remove-container-button').getByRole('button').click();

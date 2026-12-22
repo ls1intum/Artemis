@@ -325,6 +325,15 @@ describe('BuildContainerEditorComponent as the only container of a build plan', 
     const isShown = (id: string) => fixture.nativeElement.querySelector(`#${id}`) !== null;
     const settingFields = ['field_container_name_0', 'field_container_timeout_0', 'field_container_scoped_0', 'field_container_docker_flags_0'];
 
+    it('names the native remove buttons for containers and environment variables', () => {
+        fixture.componentRef.setInput('canRemove', true);
+        render({ ...plainContainer, dockerFlags: { env: { TEST_MODE: 'private value' } } }, 2);
+
+        const removeLabel = (id: string) => fixture.nativeElement.querySelector(`[data-testid="${id}"] button`).getAttribute('aria-label');
+        expect(removeLabel('remove-container-button')).toContain('buildContainersEditor.removeContainerLabel');
+        expect(removeLabel('remove-container-env-var-button')).toContain('buildContainersEditor.removeEnvVarLabel');
+    });
+
     it('should show only the image and the phases of a plain container', () => {
         render(plainContainer, 1);
 

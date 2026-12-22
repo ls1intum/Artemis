@@ -564,18 +564,21 @@ class RepositoryProgrammingExerciseParticipationResourceTest {
     }
 
     @Test
-    void getBuildLogs_forAMultiContainerBuild_carriesTheContainerName() {
-        // The client groups the build output by the container that produced each line, so the name must reach it.
+    void getBuildLogs_onlyCourseStaffReceiveContainerNames() {
         var submission = submissionWithResult(50L, 90L, true);
         participation.setSubmissions(Set.of(submission));
-        var log = new BuildLogEntry(java.time.ZonedDateTime.now(), "student container terminated");
-        log.setContainerName("student_tests");
+        var log = new BuildLogEntry(java.time.ZonedDateTime.now(), "compilation failed");
+        log.setContainerName("private_checks");
         when(participationService.findProgrammingExerciseParticipationWithLatestSubmissionAndResult(PARTICIPATION_ID)).thenReturn(participation);
         when(buildLogService.getLatestBuildLogs(submission)).thenReturn(List.of(log));
 
-        var body = resource.getBuildLogs(PARTICIPATION_ID, Optional.empty()).getBody();
-        assertThat(body).hasSize(1);
-        assertThat(body.getFirst().containerName()).isEqualTo("student_tests");
+        when(programmingExerciseRepository.getProgrammingExerciseFromParticipationElseThrow(participation)).thenReturn(exercise);
+        var studentLogs = resource.getBuildLogs(PARTICIPATION_ID, Optional.empty()).getBody();
+        assertThat(studentLogs).containsExactly(new BuildLogEntryDTO(null, log.getTime(), log.getLog(), null));
+
+        when(authCheckService.isAtLeastTeachingAssistantInExercise(EXERCISE_ID)).thenReturn(true);
+        var staffLogs = resource.getBuildLogs(PARTICIPATION_ID, Optional.empty()).getBody();
+        assertThat(staffLogs).containsExactly(new BuildLogEntryDTO(null, log.getTime(), log.getLog(), "private_checks"));
     }
 
     @Test

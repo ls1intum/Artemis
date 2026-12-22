@@ -230,14 +230,28 @@ test.describe('Multi-container build', { tag: '@slow' }, () => {
         expect(result.successful).toBe(false);
         expect(submission.buildFailed).toBe(true);
 
-        // only the failed container keeps its build log, labelled with its name
-        const logsResponse = await page.request.get(`api/programming/participations/${participation.id}/buildlogs`);
+        // Students can read the failure without learning the internal container name.
+        const logsUrl = `api/programming/participations/${participation.id}/buildlogs`;
+        const logsResponse = await page.request.get(logsUrl);
         expect(logsResponse.ok()).toBe(true);
-        const containerNames = new Set(((await logsResponse.json()) as BuildLogEntry[]).map((entry) => entry.containerName));
-        expect([...containerNames]).toEqual([TIMED_OUT_CONTAINER]);
+        const studentLogs = (await logsResponse.json()) as BuildLogEntry[];
+        const outputText = studentLogs.map((entry) => entry.log).join('\n');
+        expect(outputText).toContain('waiting for the timeout');
+        expect(outputText).not.toContain(TIMED_OUT_CONTAINER);
+        expect(outputText).not.toMatch(/Started Docker execution [^~]/);
+        expect(studentLogs.every((entry) => !('containerName' in entry))).toBe(true);
 
-        // which the student sees in the build output of the online editor
         await page.goto(`/courses/${course.id}/exercises/programming-exercises/${exerciseId}/code-editor/${participation.id}`);
-        await expect(page.getByTestId('cardBuildOutput').getByText(TIMED_OUT_CONTAINER)).toBeVisible();
+        const output = page.getByTestId('cardBuildOutput');
+        await expect(output).toContainText('waiting for the timeout');
+        await expect(output).not.toContainText(TIMED_OUT_CONTAINER);
+
+        // Staff can identify the failed container in the very same log.
+        await login(admin);
+        const staffResponse = await page.request.get(logsUrl);
+        expect(staffResponse.ok()).toBe(true);
+        const staffLogs = (await staffResponse.json()) as BuildLogEntry[];
+        expect(staffLogs.map((entry) => entry.log)).toEqual(studentLogs.map((entry) => entry.log));
+        expect([...new Set(staffLogs.map((entry) => entry.containerName))]).toEqual([TIMED_OUT_CONTAINER]);
     });
 });

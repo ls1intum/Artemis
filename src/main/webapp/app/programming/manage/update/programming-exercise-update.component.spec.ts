@@ -204,6 +204,34 @@ describe('ProgrammingExerciseUpdateComponent', () => {
         vi.restoreAllMocks();
     });
 
+    it('warns about build changes throughout editing based on the saved exercise dates', () => {
+        vi.useFakeTimers();
+        try {
+            const exercise = new ProgrammingExercise(course, undefined);
+            exercise.id = 42;
+            exercise.programmingLanguage = ProgrammingLanguage.JAVA;
+            exercise.releaseDate = dayjs().subtract(1, 'day');
+            exercise.dueDate = dayjs().add(1, 'day');
+            route.data = of({ programmingExercise: exercise });
+            route.url = of([{ path: 'edit' } as UrlSegment]);
+            route.params = of({ courseId, exerciseId: exercise.id });
+            fixture.detectChanges();
+            const warning = () => fixture.nativeElement.querySelector('[data-testid="active-exercise-build-warning"]');
+            expect(warning()).not.toBeNull();
+
+            comp.programmingExercise.dueDate = dayjs().subtract(1, 'hour');
+            vi.advanceTimersByTime(1000);
+            fixture.detectChanges();
+            expect(warning()).not.toBeNull();
+
+            comp.isImportFromExistingExercise = true;
+            fixture.detectChanges();
+            expect(warning()).toBeNull();
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+
     it('captures the settings document before saving and acknowledges only its successful response', () => {
         const response = new Subject<HttpResponse<ProgrammingExercise>>();
         const acknowledge = vi.fn();

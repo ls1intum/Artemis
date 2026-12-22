@@ -153,6 +153,7 @@
             "buildplans": "Build Plans",
             "buildplan": "Build Plan",
             "buildConfiguration": "Build Configuration",
+            "activeExerciseBuildWarning": "This exercise is in progress. Changing the build settings now may affect students’ scores, especially if builds are still running.",
             "buildPlanEditor": "Build Plan Editor",
             "buildPlanConfiguration": {
                 "saved": "The build plan configuration was saved successfully. The template and solution builds were triggered.",
@@ -176,6 +177,8 @@
                 "title": "Build Containers",
                 "help": "A build container runs its own Docker image and executes its build phases inside it. Containers are independent of each other, so a container can be given only the repositories its phases need, which keeps student code away from the instructor's test files.",
                 "addContainer": "Add Container",
+                "removeContainerLabel": "Remove container {{ name }}",
+                "removeEnvVarLabel": "Remove environment variable {{ name }}",
                 "removeContainer": "Remove this container",
                 "detailTitle": "Build Containers / Phases",
                 "defaultImage": "Default image of the programming language",
@@ -234,6 +237,7 @@
                 "addResultPath": "Add Result Path",
                 "moveUp": "Move up",
                 "moveDown": "Move down",
+                "deletePhaseLabel": "Delete build phase {{ name }}",
                 "delete": "Delete",
                 "conditions": {
                     "always": "Always",

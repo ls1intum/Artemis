@@ -148,6 +148,7 @@
             "buildplans": "Build-Pläne",
             "buildplan": "Build-Plan",
             "buildConfiguration": "Build Konfiguration",
+            "activeExerciseBuildWarning": "Diese Aufgabe läuft gerade. Änderungen an den Build-Einstellungen können die Punktzahlen der Studierenden beeinflussen, besonders wenn noch Builds laufen.",
             "buildPlanEditor": "Build-Plan-Editor",
             "buildPlanConfiguration": {
                 "saved": "Die Build-Plan-Konfiguration wurde erfolgreich gespeichert. Die Vorlagen- und Musterlösungs-Builds wurden ausgelöst.",
@@ -168,6 +169,8 @@
                 "title": "Build-Container",
                 "help": "Ein Build-Container führt sein eigenes Docker-Image aus und darin seine Build-Phasen. Container sind unabhängig voneinander, sodass ein Container nur die Repositories erhalten kann, die seine Phasen benötigen. So bleibt Studierenden-Code von den Testdateien der Lehrenden getrennt.",
                 "addContainer": "Container hinzufügen",
+                "removeContainerLabel": "Container {{ name }} entfernen",
+                "removeEnvVarLabel": "Umgebungsvariable {{ name }} entfernen",
                 "removeContainer": "Diesen Container entfernen",
                 "detailTitle": "Build-Container / Phasen",
                 "defaultImage": "Standard-Image der Programmiersprache",
@@ -226,6 +229,7 @@
                 "addResultPath": "Ergebnispfad hinzufügen",
                 "moveUp": "Nach oben verschieben",
                 "moveDown": "Nach unten verschieben",
+                "deletePhaseLabel": "Build-Phase {{ name }} löschen",
                 "delete": "Löschen",
                 "conditions": {
                     "always": "Immer",

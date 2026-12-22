@@ -2,7 +2,7 @@
 id: configure-the-build
 title: Configure the Build
 sidebar_label: Configure the Build
-last_reviewed: 2026-12-10
+last_reviewed: 2026-12-22
 ---
 
 import Callout from "../../../../src/components/Callout/Callout";
@@ -153,6 +153,10 @@ We plan to add more options to the container configuration in the future.
 
 **Only available with [Integrated Code Lifecycle](/instructor/integrations/integrated-code-lifecycle)**
 
+Changing build settings while students can submit solutions may affect their scores, especially if builds are
+still running. Both the exercise editor and the build plan editor warn you during this period. You can still save
+your changes.
+
 You configure the containers in the build plan editor (see [Adapt Build Phases](#adapt-build-phases-optional)). A new
 exercise has one container, and the editor then shows only the **Docker Image**, the **Build Phases** and **Add Container**.
 The settings of the exercise already apply to a single container, so the editor hides the container's own settings.
@@ -163,7 +167,7 @@ Choose **Add Container** to add a second container. Every container then shows t
 
 <Image src={secondContainer} alt="The build plan editor with the settings of a build container" size={ImageSize.large} caption="The settings of a build container" />
 
-- **Container Name**: identifies the container, for example in the build logs. Use only letters, digits and
+- **Container Name** identifies the container in the build logs for course staff. Use only letters, digits and
   underscores, do not start with a digit, and give every container a different name.
 - **Docker Image**: the image the container runs. Leave it empty to use the default image of the programming language.
 - **Timeout (seconds)**: the maximum duration of this container. Leave it empty to use the timeout of the exercise. A
@@ -203,7 +207,13 @@ The student receives one result for the submission, which stays in progress unti
 then grades the tests of all containers together, as if a single container had reported them. A test reported by
 several containers counts once, and if it failed in any of them, it counts as failed. The build counts as failed when a
 container fails to build or does not finish, for example because of its timeout, even if the other containers passed
-all of their tests. The build logs of a failed container are shown with the name of the container.
+all of their tests. Course staff can see which container produced each log entry. Students see the log messages
+without the internal container names.
+
+Give each distinct test a unique name across all test classes and containers. Artemis currently cannot distinguish
+different tests with identical names, even if they belong to different classes or run in different containers.
+For example, name two different tests `sortEmptyList` and `searchEmptyList` instead of naming both `emptyList`.
+If you intentionally run the same test in multiple containers, keep its name the same so it counts only once.
 
 The solution build determines the test cases of the exercise, as usual. With several containers, the test cases of all
 containers count, so a test case is only deactivated when no container reports it.

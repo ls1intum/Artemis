@@ -10,6 +10,9 @@
             }
             <jhi-documentation-button [type]="documentationType" />
         </div>
+        @if (isEdit && !importing()) {
+            <jhi-programming-exercise-build-warning [exercise]="backupExercise" />
+        }
         <tumaet-ui-confirm-dialog key="hyperionSettingsReloadConfirmation" />
         @if (generationSaveBlocked()) {
             <div role="status" class="my-4 flex flex-wrap items-center gap-2" data-testid="hyperion-settings-save-blocked">

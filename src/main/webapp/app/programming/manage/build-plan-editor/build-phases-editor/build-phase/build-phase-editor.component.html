@@ -42,6 +42,7 @@
                     [id]="idPrefix() + 'delete-phase-button-' + index()"
                     class="ms-2!"
                     tumAetUiButton
+                    [attr.aria-label]="'artemisApp.programmingExercise.buildPhasesEditor.deletePhaseLabel' | artemisTranslate: { name: phase().name || displayedNumber() }"
                     [tumAetUiTooltip]="'artemisApp.programmingExercise.buildPhasesEditor.delete' | artemisTranslate"
                     tumAetUiTooltipPlacement="bottom"
                     variant="text"
