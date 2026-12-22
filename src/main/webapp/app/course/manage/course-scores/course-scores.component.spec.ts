@@ -41,7 +41,7 @@ import { PlagiarismCasesService } from 'app/plagiarism/shared/services/plagiaris
 import { PlagiarismCaseDTO } from 'app/plagiarism/shared/entities/PlagiarismCase';
 import { NgClass } from '@angular/common';
 import { PlagiarismVerdict } from 'app/plagiarism/shared/entities/PlagiarismVerdict';
-import { provideHttpClientTesting } from '@angular/common/http/testing';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { AccountService } from 'app/core/auth/account.service';
 import { MockAccountService } from 'test/helpers/mocks/service/mock-account.service';
 import { ExerciseTypeStatisticsMap } from 'app/course/manage/course-scores/exercise-type-statistics-map';
@@ -129,7 +129,7 @@ describe('CourseScoresComponent', () => {
     } as Exercise;
 
     const course = {
-        courseId: 1,
+        id: 1,
         exercises: [
             quizIncludedWith10Points0BonusPoints,
             exerciseWithFutureReleaseDate,
@@ -405,6 +405,17 @@ describe('CourseScoresComponent', () => {
         expect(student.pointsPerExercise.get(1)).toBe(10);
         expect(student.presentationScore).toBe(100);
         expect(student.numberOfParticipatedExercises).toBe(1);
+    });
+
+    it('loads the grade overview without requesting participant scores', () => {
+        vi.mocked(courseManagementService.findGradeScores).mockRestore();
+        const http = TestBed.inject(HttpTestingController);
+        setupMocks();
+
+        http.expectOne({ method: 'GET', url: 'api/assessment/courses/1/grade-scores/overview' }).flush(courseGradeInformation);
+        http.expectNone((request) => request.url.endsWith('/course-scores'));
+        expect(component.studentStatistics()).toHaveLength(2);
+        expect(component.exportReady()).toBe(true);
     });
 
     it('should calculate per student score', () => {
