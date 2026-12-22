@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { HttpClient, provideHttpClient } from '@angular/common/http';
-import { provideHttpClientTesting } from '@angular/common/http/testing';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { ActivatedRoute, ActivatedRouteSnapshot, Router, convertToParamMap } from '@angular/router';
 import { AccountService } from 'app/core/auth/account.service';
@@ -318,17 +318,11 @@ describe('Lti13ExerciseLaunchComponent', () => {
     });
 
     it('should send request with proper parameters', () => {
-        const httpSpy = vi.spyOn(http, 'post').mockReturnValue(of({ targetLinkUri: 'test' }));
-        vi.spyOn(comp, 'replaceWindowLocationWrapper').mockImplementation(() => {});
-
         comp.sendRequest();
 
-        expect(httpSpy).toHaveBeenCalledWith(
-            '/api/lti/public/lti13/auth-login',
-            'state=state&id_token=id_token',
-            expect.objectContaining({
-                headers: expect.anything(),
-            }),
-        );
+        const { request } = TestBed.inject(HttpTestingController).expectOne('/api/lti/public/lti13/auth-login');
+        expect(request.method).toBe('POST');
+        expect(request.headers.get('Content-Type')).toBe('application/x-www-form-urlencoded');
+        expect(request.body).toBe('state=state&id_token=id_token');
     });
 });

@@ -2,11 +2,14 @@ package de.tum.cit.aet.artemis.lti.config;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.lang.reflect.RecordComponent;
+import java.util.Arrays;
 import java.util.List;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.core.Ordered;
 
+import de.tum.cit.aet.artemis.lti.dto.Lti13AuthenticationResponse;
 import io.swagger.v3.oas.models.Components;
 import io.swagger.v3.oas.models.OpenAPI;
 import io.swagger.v3.oas.models.Operation;
@@ -50,8 +53,8 @@ class LtiLaunchOpenApiCustomizerTest {
             assertThat(response.getContent().get("application/json").getSchema().get$ref()).isEqualTo(RESPONSE_REFERENCE);
         }
         assertThat(login.getResponses().get("401").getHeaders()).containsOnlyKeys("ltiSuccessLoginRequired");
-        assertThat(openApi.getComponents().getSchemas().get("Lti13AuthenticationResponseDTO").getProperties()).containsOnlyKeys("targetLinkUri", "ltiIdToken",
-                "clientRegistrationId");
+        String[] responseFields = Arrays.stream(Lti13AuthenticationResponse.class.getRecordComponents()).map(RecordComponent::getName).toArray(String[]::new);
+        assertThat(openApi.getComponents().getSchemas().get("Lti13AuthenticationResponseDTO").getProperties()).containsOnlyKeys(responseFields);
     }
 
     @Test
