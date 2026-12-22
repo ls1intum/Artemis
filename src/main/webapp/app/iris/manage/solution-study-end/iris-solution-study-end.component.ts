@@ -96,15 +96,20 @@ export class IrisSolutionStudyEndComponent implements OnInit {
         this.active.set(this.running());
         // An ended study shows its data until it is deleted; only that needs a request.
         if (!this.running()) {
-            this.irisSolutionStudyService.hasData(this.exerciseId()).subscribe((hasData) => this.hasData.set(hasData));
+            this.loadHasData();
         }
+    }
+
+    private loadHasData(): void {
+        this.irisSolutionStudyService.hasData(this.exerciseId()).subscribe((hasData) => this.hasData.set(hasData));
     }
 
     protected confirmEnd(): void {
         this.confirm('end', 'endConfirm', () =>
             this.run(this.irisSolutionStudyService.end(this.exerciseId()), () => {
                 this.active.set(false);
-                this.hasData.set(true);
+                // A study ended before anyone was started has no data to export.
+                this.loadHasData();
             }),
         );
     }

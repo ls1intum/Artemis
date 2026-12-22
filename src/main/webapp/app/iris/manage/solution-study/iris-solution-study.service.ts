@@ -4,7 +4,8 @@ import { Observable } from 'rxjs';
 
 export interface StudyStudent {
     id: number;
-    name?: string;
+    /** The login for a student without a name. */
+    name: string;
 }
 
 @Service()

@@ -140,8 +140,14 @@ class IrisSolutionStudyParticipationIntegrationTest extends AbstractIrisChatSess
     void tutorStartsAStudyExerciseForAStudentFromTheUnstartedOnes() throws Exception {
         // A tutor who is also enrolled as a student cannot be started by another tutor, so the list leaves them out
         userCourseRoleRepository.save(new UserCourseRole(userUtilService.getUserByLogin(TEST_PREFIX + "tutor1"), course, CourseRole.STUDENT));
-        assertThat(request.getList(unstartedUrl(programmingExercise.getId()), HttpStatus.OK, UserNameRefDTO.class)).extracting(UserNameRefDTO::id)
-                .contains(userUtilService.getUserByLogin(TEST_PREFIX + "student2").getId()).doesNotContain(userUtilService.getUserByLogin(TEST_PREFIX + "tutor1").getId());
+        // A student without a name is listed by the login, so the tutor can still identify and start them
+        var unnamed = userUtilService.getUserByLogin(TEST_PREFIX + "student2");
+        unnamed.setFirstName(null);
+        unnamed.setLastName(null);
+        userTestRepository.save(unnamed);
+        assertThat(request.getList(unstartedUrl(programmingExercise.getId()), HttpStatus.OK, UserNameRefDTO.class))
+                .contains(new UserNameRefDTO(unnamed.getId(), unnamed.getLogin())).extracting(UserNameRefDTO::id)
+                .doesNotContain(userUtilService.getUserByLogin(TEST_PREFIX + "tutor1").getId());
 
         request.postWithoutResponseBody(startUrl(programmingExercise.getId(), "student2"), null, HttpStatus.NO_CONTENT);
 
@@ -187,6 +193,9 @@ class IrisSolutionStudyParticipationIntegrationTest extends AbstractIrisChatSess
     @WithMockUser(username = TEST_PREFIX + "tutor1", roles = "USER")
     void theTutorsStartAssignsTheGroupAndTheInstructorEndsExportsAndDeletesTheStudy() throws Exception {
         var student = userUtilService.getUserByLogin(TEST_PREFIX + "student2");
+        // A name that a spreadsheet would run as a formula is exported as text
+        student.setFirstName("=1+1");
+        student = userTestRepository.save(student);
         var session = irisChatSessionRepository.save(new IrisChatSession(programmingExercise, student, IrisChatMode.PROGRAMMING_EXERCISE_CHAT));
         saveMessage(session, "Before the start");
         assertThat(irisSolutionStudyService.groupOf(programmingExercise.getId(), student.getId())).isNull();
@@ -210,7 +219,7 @@ class IrisSolutionStudyParticipationIntegrationTest extends AbstractIrisChatSess
         var files = unzip(
                 request.postWithoutResponseBody(studyUrl(programmingExercise.getId()) + "/export?until=" + Instant.now(), null, HttpStatus.OK, null).getContentAsByteArray());
         assertThat(files.get("groups.csv").lines()).hasSize(2).first().isEqualTo("login,name,group,assigned_at");
-        assertThat(files.get("groups.csv").lines().toList().getLast()).startsWith(student.getLogin() + ",\"" + student.getName() + "\"," + group + ",");
+        assertThat(files.get("groups.csv").lines().toList().getLast()).startsWith(student.getLogin() + ",\"'" + student.getName() + "\"," + group + ",");
         assertThat(files.get("chats.json")).contains("\"login\" : \"" + student.getLogin() + "\"", "After the start").doesNotContain("Before the start");
 
         // The export can be repeated until the data is deleted; the chats stay.

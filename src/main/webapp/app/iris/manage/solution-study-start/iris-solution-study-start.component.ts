@@ -53,7 +53,7 @@ import { finalize } from 'rxjs';
                                     tumAetUiButton
                                     size="small"
                                     [attr.data-testid]="'iris-solution-study-start-' + student.id"
-                                    [disabled]="isStarting() || !student.name"
+                                    [disabled]="isStarting()"
                                     (click)="start(student)"
                                     jhiTranslate="artemisApp.iris.solutionStudyStart.start"
                                 ></button>
@@ -98,7 +98,7 @@ export class IrisSolutionStudyStartComponent {
     protected readonly students = signal<StudyStudent[] | undefined>(undefined);
     protected readonly shownStudents = computed(() => {
         const filter = this.filter().trim().toLowerCase();
-        return (this.students() ?? []).filter((student) => (student.name ?? '').toLowerCase().includes(filter));
+        return (this.students() ?? []).filter((student) => student.name.toLowerCase().includes(filter));
     });
 
     /** Loads the students on every opening, so students who started elsewhere in the meantime disappear. */

@@ -233,8 +233,8 @@ public class IrisMessageResource {
         if (message == null) {
             throw new BadRequestException("The solution offer is no longer available for this choice");
         }
-        irisSessionService.sendOverWebsocket(message, chat);
         try {
+            irisSessionService.sendOverWebsocket(message, chat);
             if (choice != IrisSolutionChoice.SKIP_SUMMARY) {
                 irisSessionService.requestMessageFromIris(chat, Map.of(), List.of(), request.clientId(), messageId, choice);
             }

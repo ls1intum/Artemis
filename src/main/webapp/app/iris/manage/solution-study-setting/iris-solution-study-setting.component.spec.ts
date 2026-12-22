@@ -1,10 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { TranslateService } from '@ngx-translate/core';
 import { AccountService } from 'app/core/auth/account.service';
 import { ExerciseMode } from 'app/exercise/shared/entities/exercise/exercise.model';
 import { ProfileService } from 'app/core/layouts/profiles/shared/profile.service';
 import { IrisSolutionStudySettingComponent } from 'app/iris/manage/solution-study-setting/iris-solution-study-setting.component';
 import { MockJhiTranslateDirective } from 'test/helpers/mocks/directive/mock-jhi-translate-directive.directive';
+import { MockTranslateService } from 'test/helpers/mocks/service/mock-translate.service';
 
 describe('IrisSolutionStudySettingComponent', () => {
     let fixture: ComponentFixture<IrisSolutionStudySettingComponent>;
@@ -14,6 +16,7 @@ describe('IrisSolutionStudySettingComponent', () => {
             providers: [
                 { provide: ProfileService, useValue: { isModuleFeatureActive: () => true } },
                 { provide: AccountService, useValue: { isAtLeastInstructorInCourseWithId: () => isInstructor } },
+                { provide: TranslateService, useClass: MockTranslateService },
             ],
         });
         fixture = TestBed.createComponent(IrisSolutionStudySettingComponent);

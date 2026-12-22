@@ -60,14 +60,22 @@ describe('IrisSolutionStudyEndComponent', () => {
         expect(element('iris-solution-study-export')).toBeNull();
     });
 
-    it('ends a running study without asking for data, then offers export and deletion', () => {
-        render(true);
+    it('ends a running study, then asks for its data and offers export and deletion', () => {
+        render(true, true);
         expect(study.hasData).not.toHaveBeenCalled();
         expect(element('iris-solution-study-delete')).toBeNull();
         clickAndConfirm('iris-solution-study-end');
         expect(study.end).toHaveBeenCalledExactlyOnceWith(7);
+        expect(study.hasData).toHaveBeenCalledExactlyOnceWith(7);
         expect(element('iris-solution-study-end')).toBeNull();
         expect(element('iris-solution-study-delete')).not.toBeNull();
+    });
+
+    it('offers no export after ending a study that nobody was started for', () => {
+        render(true);
+        clickAndConfirm('iris-solution-study-end');
+        expect(element('iris-solution-study-export')).toBeNull();
+        expect(element('iris-solution-study-deleted')).not.toBeNull();
     });
 
     it('exports through the chosen time as often as needed', () => {

@@ -34,7 +34,7 @@ public interface IrisSolutionStudyParticipantRepository extends ArtemisJpaReposi
 
     // A partial start remains retryable until both the participation and the assignment exist.
     @Query("""
-            SELECT new de.tum.cit.aet.artemis.account.dto.UserNameRefDTO(ucr.user.id, ucr.user.firstName, ucr.user.lastName)
+            SELECT new de.tum.cit.aet.artemis.account.dto.UserNameRefDTO(ucr.user.id, ucr.user.firstName, ucr.user.lastName, ucr.user.login)
             FROM UserCourseRole ucr
             WHERE ucr.course.id = :courseId
                 AND ucr.role = de.tum.cit.aet.artemis.core.domain.CourseRole.STUDENT

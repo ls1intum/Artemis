@@ -133,8 +133,7 @@ public class IrisSolutionStudyService {
         var now = ZonedDateTime.now(ZoneOffset.UTC);
         for (var participant : participantRepository.findAllForExport(exerciseId)) {
             var name = Objects.requireNonNullElse(User.displayName(participant.firstName(), participant.lastName(), null), "");
-            groups.append(participant.login()).append(",\"").append(name.replace("\"", "\"\"")).append("\",").append(participant.group()).append(',')
-                    .append(participant.assignedAt()).append('\n');
+            groups.append(participant.login()).append(',').append(csvText(name)).append(',').append(participant.group()).append(',').append(participant.assignedAt()).append('\n');
             for (var session : irisChatSessionRepository.findForStudyExport(courseId, participant.userId(), participant.assignedAt().atZone(ZoneOffset.UTC), now)) {
                 var messages = exportMessages(studyMessages(session, exerciseId, participant.assignedAt(), until), exerciseId, until);
                 if (!messages.isEmpty()) {
@@ -143,6 +142,12 @@ public class IrisSolutionStudyService {
             }
         }
         return zip(groups.toString(), jsonMapper.writerWithDefaultPrettyPrinter().writeValueAsString(chats));
+    }
+
+    /** A spreadsheet runs text that begins like a formula, so a leading quote keeps it as text. */
+    private static String csvText(String value) {
+        var text = !value.isEmpty() && "=+-@\t\r".indexOf(value.charAt(0)) >= 0 ? "'" + value : value;
+        return '"' + text.replace("\"", "\"\"") + '"';
     }
 
     /**

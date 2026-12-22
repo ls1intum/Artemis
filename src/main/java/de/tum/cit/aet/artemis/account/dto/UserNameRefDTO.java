@@ -21,9 +21,9 @@ import de.tum.cit.aet.artemis.account.domain.User;
 @JsonInclude(JsonInclude.Include.NON_EMPTY)
 public record UserNameRefDTO(Long id, @Nullable String name) {
 
-    /** Projects name parts without falling back to the login when the name is missing. */
-    public UserNameRefDTO(Long id, @Nullable String firstName, @Nullable String lastName) {
-        this(id, User.displayName(firstName, lastName, null));
+    /** Projects name parts like {@link User#getName()}, which falls back to the login when the name is missing. */
+    public UserNameRefDTO(Long id, @Nullable String firstName, @Nullable String lastName, String login) {
+        this(id, User.displayName(firstName, lastName, login));
     }
 
     /**

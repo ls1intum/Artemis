@@ -9,7 +9,7 @@
                 "teamExercise": "Only individual exercises can be part of the study, since the groups and the start are per student.",
                 "runningHint": "The study is running. End it only after everyone has finished: afterwards, Iris answers everyone as usual and everyone can start the exercise themselves. The group assignments stay for the export.",
                 "endedHint": "The study has ended. The group assignments stay until you delete them. Export the data first.",
-                "deletedHint": "This exercise was part of the solution study. The study has ended and its data has been deleted; the exercise is an ordinary exercise.",
+                "deletedHint": "This exercise was part of the solution study. The study has ended and no study data is stored; the exercise is an ordinary exercise.",
                 "until": "Include chat messages through (local time)",
                 "end": "End study",
                 "endConfirm": "This ends the study for everyone: Iris answers as usual again and everyone can start the exercise themselves. This cannot be undone. The group assignments stay for the export.",
