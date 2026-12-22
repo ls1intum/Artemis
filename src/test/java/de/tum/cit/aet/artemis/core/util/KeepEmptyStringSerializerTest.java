@@ -8,8 +8,10 @@ import org.junit.jupiter.api.Test;
 
 import de.tum.cit.aet.artemis.assessment.domain.Feedback;
 import de.tum.cit.aet.artemis.assessment.domain.Result;
+import de.tum.cit.aet.artemis.assessment.dto.FeedbackDTO;
 import de.tum.cit.aet.artemis.exercise.dto.SubmissionResponseDTO;
 import de.tum.cit.aet.artemis.programming.dto.ProgrammingParticipationLatestResultDTO;
+import de.tum.cit.aet.artemis.programming.dto.ResultResponseDTO;
 import de.tum.cit.aet.artemis.text.domain.TextSubmission;
 
 class KeepEmptyStringSerializerTest {
@@ -30,6 +32,7 @@ class KeepEmptyStringSerializerTest {
         result.addFeedback(feedback);
         TextSubmission submission = new TextSubmission();
         submission.addResult(result);
-        return List.of(ProgrammingParticipationLatestResultDTO.FeedbackRefDTO.of(feedback), SubmissionResponseDTO.of(submission));
+        return List.of(FeedbackDTO.of(feedback), ResultResponseDTO.FeedbackDTO.of(feedback), ProgrammingParticipationLatestResultDTO.FeedbackRefDTO.of(feedback),
+                SubmissionResponseDTO.of(submission));
     }
 }
