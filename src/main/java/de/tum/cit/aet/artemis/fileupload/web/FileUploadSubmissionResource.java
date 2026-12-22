@@ -61,6 +61,8 @@ import de.tum.cit.aet.artemis.fileupload.repository.FileUploadExerciseRepository
 import de.tum.cit.aet.artemis.fileupload.repository.FileUploadSubmissionRepository;
 import de.tum.cit.aet.artemis.fileupload.service.FileUploadSubmissionService;
 import de.tum.cit.aet.artemis.notification.service.notifications.SingleUserNotificationService;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
 
 /**
  * REST controller for managing FileUploadSubmission.
@@ -115,6 +117,8 @@ public class FileUploadSubmissionResource extends AbstractSubmissionResource {
      */
     @PostMapping(value = "exercises/{exerciseId}/file-upload-submissions", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     @EnforceAtLeastStudent
+    // Both parts are required, so the body is too; the parts alone leave it optional in the specification.
+    @io.swagger.v3.oas.annotations.parameters.RequestBody(required = true)
     public ResponseEntity<FileUploadSubmissionDTO> createFileUploadSubmission(@PathVariable long exerciseId,
             @RequestPart("submission") FileUploadSubmissionInputDTO fileUploadSubmissionInput, @RequestPart("file") MultipartFile file) {
         log.debug("REST request to submit new file upload submission : {}", fileUploadSubmissionInput);
@@ -297,6 +301,8 @@ public class FileUploadSubmissionResource extends AbstractSubmissionResource {
     @GetMapping("exercises/{exerciseId}/file-upload-submission-without-assessment")
     @EnforceAtLeastTutorInExercise
     @NullableSuccessBody
+    @ApiResponse(responseCode = "200", description = "The submission, or an empty body if none is eligible for assessment and lock is false")
+    @ApiResponse(responseCode = "404", description = "No submission is eligible for assessment and lock is true", content = @Content)
     public ResponseEntity<FileUploadSubmissionDTO> getFileUploadSubmissionWithoutAssessment(@PathVariable Long exerciseId,
             @RequestParam(value = "lock", defaultValue = "false") boolean lockSubmission, @RequestParam(value = "correction-round", defaultValue = "0") int correctionRound) {
         log.debug("REST request to get a file upload submission without assessment");

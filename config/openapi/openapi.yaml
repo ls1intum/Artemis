@@ -2572,6 +2572,7 @@ paths:
                 submission: {$ref: '#/components/schemas/FileUploadSubmissionInput'}
                 file: {type: string, format: binary}
               required: [file, submission]
+        required: true
       responses:
         '200':
           description: OK
@@ -4508,13 +4509,16 @@ paths:
         schema: {type: integer, format: int32, default: 0}
       responses:
         '200':
-          description: OK
+          description: The submission, or an empty body if none is eligible for assessment
+            and lock is false
           content:
             application/json:
               schema:
                 oneOf:
                 - {$ref: '#/components/schemas/FileUploadSubmission'}
                 - {type: 'null'}
+        '404': {description: No submission is eligible for assessment and lock is
+            true}
   /api/fileupload/courses/{courseId}/file-upload-exercises:
     get:
       tags: [file-upload-exercise]

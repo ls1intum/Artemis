@@ -112,10 +112,14 @@ class OpenApiSpecificationTest {
         assertThat(descriptions).containsExactly("#/components/schemas/FileUploadSubmission", "null");
     }
 
+    /**
+     * Spring requires both parts, so the request body is required too: OpenAPI 3.1 treats a request body without {@code required: true} as optional.
+     */
     @Test
     void fileUploadSubmissionIsAMultipartRequestWithASubmissionAndAFile() {
-        JsonNode schema = specification.path("paths").path(FILE_UPLOAD_SUBMISSION_CREATION).path("post").path("requestBody").path("content").path("multipart/form-data")
-                .path("schema");
+        JsonNode requestBody = specification.path("paths").path(FILE_UPLOAD_SUBMISSION_CREATION).path("post").path("requestBody");
+        assertThat(requestBody.path("required").asBoolean(false)).isTrue();
+        JsonNode schema = requestBody.path("content").path("multipart/form-data").path("schema");
         assertThat(schema.path("properties").path("submission").path("$ref").asString()).isEqualTo("#/components/schemas/FileUploadSubmissionInput");
         assertThat(schema.path("properties").path("file").path("format").asString()).isEqualTo("binary");
         List<String> required = new ArrayList<>();
