@@ -78,6 +78,7 @@ const sidebars: SidebarsConfig = {
         'openapi',
         'agent-access',
         'docker-compose',
+        'exam-summary-pdf',
         'mailpit-setup',
         'keycloak-saml2-setup',
         'keycloak-oidc-setup',
