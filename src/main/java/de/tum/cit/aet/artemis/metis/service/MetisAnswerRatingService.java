@@ -269,7 +269,11 @@ public class MetisAnswerRatingService {
         }
         catch (MetisLlmException e) {
             log.info("The rating of the stored answer to Metis question {} failed as {}", questionId, e.getKind());
-            return e.getKind() == MetisLlmException.Kind.UNAVAILABLE ? BackfillOutcome.UNAVAILABLE : BackfillOutcome.FAILED;
+            return switch (e.getKind()) {
+                case NO_CONSENT -> BackfillOutcome.NO_CONSENT;
+                case UNAVAILABLE -> BackfillOutcome.UNAVAILABLE;
+                case REJECTED, INVALID_OUTPUT -> BackfillOutcome.FAILED;
+            };
         }
         catch (RuntimeException e) {
             log.error("The rating of the stored answer to Metis question {} failed unexpectedly", questionId, e);

@@ -322,7 +322,7 @@ public class MetisQuestionGenerationService {
             throw notEditable();
         }
         if (!consentService.hasConsent(target.studentId())) {
-            throw new ConflictException("The student has not agreed to AI processing, so no new question can be generated.", ENTITY_NAME, "metis.aiConsentMissing");
+            throw missingConsent();
         }
         // Every programming exercise has its configuration row; the defaults only stand in for an inconsistent database
         MetisExerciseConfig config = configRepository.findById(exerciseId).orElseGet(MetisExerciseConfig::new);
@@ -486,6 +486,7 @@ public class MetisQuestionGenerationService {
      */
     private Outcome onLlmFailure(Run run, MetisLlmException failure, String commitHash) {
         return switch (failure.getKind()) {
+            case NO_CONSENT -> end(run, MetisCheckStatus.SKIPPED, MetisFailureReason.NO_AI_CONSENT, null);
             case UNAVAILABLE -> {
                 if (run.lastAttempt()) {
                     end(run, MetisCheckStatus.FAILED, MetisFailureReason.LLM_UNAVAILABLE, commitHash);
@@ -824,7 +825,7 @@ public class MetisQuestionGenerationService {
         String systemPrompt = systemPrompt(config, 1);
         String userPrompt = regenerationUserPrompt(config, context, question, otherQuestions, focusFile);
         // A regeneration is billed to the editor who asked for it
-        var attribution = new MetisLlmService.Attribution(target.courseId(), target.exerciseId(), userRepository.getUserIdElseThrow());
+        var attribution = new MetisLlmService.Attribution(target.courseId(), target.exerciseId(), target.studentId(), userRepository.getUserIdElseThrow());
         GeneratedQuestionOutput output = regenerate(systemPrompt, userPrompt, attribution, question.getId());
         // An editor may have regenerated or edited the question while the model was working; neither may be overwritten unseen
         int replaced = questionRepository.replaceAfterRegenerationSharingTheCheck(target.checkId(), question.getId(), questionText(output.question()),
@@ -853,11 +854,18 @@ public class MetisQuestionGenerationService {
         }
         catch (MetisLlmException e) {
             log.info("The regeneration of the Metis question {} failed as {}", questionId, e.getKind());
+            if (e.getKind() == MetisLlmException.Kind.NO_CONSENT) {
+                throw missingConsent();
+            }
             if (e.getKind() == MetisLlmException.Kind.INVALID_OUTPUT) {
                 throw new InternalServerErrorAlertException("The language model returned an unusable answer. Try again.", ENTITY_NAME, "metis.invalidLlmResponse");
             }
             throw new InternalServerErrorAlertException("The language model is not reachable at the moment. Try again later.", ENTITY_NAME, "metis.llmUnavailable");
         }
+    }
+
+    private static ConflictException missingConsent() {
+        return new ConflictException("The student has not agreed to AI processing, so no new question can be generated.", ENTITY_NAME, "metis.aiConsentMissing");
     }
 
     /**

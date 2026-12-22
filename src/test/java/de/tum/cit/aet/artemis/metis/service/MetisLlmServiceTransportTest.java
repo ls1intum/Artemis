@@ -8,6 +8,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
 
 import java.io.IOException;
 import java.net.InetAddress;
@@ -33,6 +34,7 @@ import com.sun.net.httpserver.HttpServer;
 import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.json.JsonMapper;
 
+import de.tum.cit.aet.artemis.account.service.UserAiPreferenceService;
 import de.tum.cit.aet.artemis.admin.domain.LLMServiceType;
 import de.tum.cit.aet.artemis.admin.service.LLMTokenUsageService;
 import de.tum.cit.aet.artemis.core.config.llm.LlmProperties;
@@ -40,6 +42,7 @@ import de.tum.cit.aet.artemis.core.config.llm.LlmProperties.Api;
 import de.tum.cit.aet.artemis.core.config.llm.LlmProperties.Endpoint;
 import de.tum.cit.aet.artemis.core.config.llm.LlmProperties.EndpointType;
 import de.tum.cit.aet.artemis.core.config.llm.LlmProperties.Preset;
+import de.tum.cit.aet.artemis.core.domain.AiSelectionDecision;
 import de.tum.cit.aet.artemis.core.service.llm.LlmClientService;
 import de.tum.cit.aet.artemis.metis.service.MetisLlmService.Mode;
 import de.tum.cit.aet.artemis.metis.service.MetisLlmService.Pipeline;
@@ -68,6 +71,8 @@ class MetisLlmServiceTransportTest {
 
     private final CountDownLatch endpointReleased = new CountDownLatch(1);
 
+    private final UserAiPreferenceService preferences = mock(UserAiPreferenceService.class);
+
     private final LLMTokenUsageService llmTokenUsageService = mock(LLMTokenUsageService.class);
 
     private HttpServer endpoint;
@@ -84,6 +89,7 @@ class MetisLlmServiceTransportTest {
 
     @BeforeEach
     void startTheEndpoint() throws IOException {
+        when(preferences.findDecision(ATTRIBUTION.studentId())).thenReturn(AiSelectionDecision.LOCAL_AI);
         endpoint = HttpServer.create(new InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0);
         endpoint.createContext("/", exchange -> {
             String body = new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
@@ -197,19 +203,55 @@ class MetisLlmServiceTransportTest {
         verify(llmTokenUsageService).trackChatResponseTokenUsage(any(), eq(LLMServiceType.METIS), eq("METIS_QUESTION_GENERATION"), any());
     }
 
-    /**
-     * The service over the real chat models of a catalog with one endpoint, the one of this test, and one preset on it.
-     *
-     * @param metisKeys keys relative to {@code artemis.metis} beside the preset
-     * @return the service
-     */
+    @Test
+    void shouldRouteGenerationRegenerationAndRatingsByStudentEvenWhenAnInstructorPays() {
+        answer = completed("ok");
+        var service = llmService(Map.of("cloud-llm-preset", "external"));
+        long instructor = 44L;
+        var regeneration = new MetisLlmService.Attribution(11L, 22L, ATTRIBUTION.studentId(), instructor);
+        when(preferences.findDecision(instructor)).thenReturn(AiSelectionDecision.CLOUD_AI);
+
+        service.complete(Pipeline.QUESTION_GENERATION, Mode.BATCH, "system", STUDENT_CODE, ATTRIBUTION);
+        service.complete(Pipeline.QUESTION_REGENERATION, Mode.INTERACTIVE, "system", STUDENT_CODE, regeneration);
+        when(preferences.findDecision(ATTRIBUTION.studentId())).thenReturn(AiSelectionDecision.CLOUD_AI);
+        service.complete(Pipeline.ANSWER_RATING, Mode.INTERACTIVE, "system", "answer", ATTRIBUTION);
+        service.complete(Pipeline.ANSWER_RATING, Mode.BATCH, "system", "backfill", ATTRIBUTION);
+        when(preferences.findDecision(ATTRIBUTION.studentId())).thenReturn(AiSelectionDecision.NO_AI);
+        assertKind(() -> service.complete(Pipeline.ANSWER_RATING, Mode.BATCH, "system", "revoked", ATTRIBUTION), MetisLlmException.Kind.NO_CONSENT);
+
+        assertThat(requests).extracting(Request::path).containsExactly("/v1/responses", "/v1/responses", "/external/v1/responses", "/external/v1/responses");
+        assertThat(requests.get(2).body()).contains("cloud-model").doesNotContain(STUDENT_CODE);
+        assertThat(requests.get(3).authorization()).isEqualTo("Bearer cloud-key");
+    }
+
+    @Test
+    void shouldNeverRetryLocalPromptsOnTheCloudAndKeepInteractiveFailuresSeparate() {
+        var service = llmService(Map.of("cloud-llm-preset", "external"));
+        answer = new Answer(503, "unavailable", Duration.ZERO);
+        for (int i = 0; i < 4; i++) {
+            assertKind(() -> service.complete(Pipeline.ANSWER_RATING, Mode.INTERACTIVE, "system", STUDENT_CODE, ATTRIBUTION), MetisLlmException.Kind.UNAVAILABLE);
+        }
+        assertThat(requests).hasSize(3).allMatch(request -> request.path().equals("/v1/responses"));
+        when(preferences.findDecision(55L)).thenReturn(AiSelectionDecision.CLOUD_AI);
+        answer = completed("ok");
+        service.complete(Pipeline.ANSWER_RATING, Mode.INTERACTIVE, "system", "other", new MetisLlmService.Attribution(11L, 22L, 55L));
+        assertThat(requests.getLast().path()).isEqualTo("/external/v1/responses");
+    }
+
+    /** Both catalog endpoints are served on loopback with distinct request paths and credentials. */
     private MetisLlmService llmService(Map<String, String> metisKeys) {
-        String baseUrl = "http://" + endpoint.getAddress().getHostString() + ":" + endpoint.getAddress().getPort() + "/v1";
-        var catalog = new LlmProperties(Map.of("local", new Endpoint(EndpointType.OPENAI, baseUrl, API_KEY, Duration.ofSeconds(300), 3, null, null, Map.of(), List.of())),
-                Map.of(PRESET, new Preset("local", MODEL_OF_THE_PRESET, Api.RESPONSES, null, 0.2, null, null, null, null, null, null)), null);
+        String baseUrl = "http://" + endpoint.getAddress().getHostString() + ":" + endpoint.getAddress().getPort();
+        var local = new Endpoint(EndpointType.OPENAI, baseUrl + "/v1", API_KEY, Duration.ofSeconds(300), 3, null, null, Map.of(), List.of());
+        var cloud = new Endpoint(EndpointType.OPENAI, baseUrl + "/external/v1", "cloud-key", Duration.ofSeconds(300), 3, null, null, Map.of(), List.of());
+        var catalog = new LlmProperties(Map.of("local", local, "cloud", cloud),
+                Map.of(PRESET, new Preset("local", MODEL_OF_THE_PRESET, Api.RESPONSES, null, 0.2, null, null, null, null, null, null), "external",
+                        new Preset("cloud", "cloud-model", Api.RESPONSES, null, 0.2, null, null, null, null, null, null)),
+                null);
         Map<String, String> keys = new HashMap<>(metisKeys);
-        keys.put("llm-preset", PRESET);
-        return new MetisLlmService(new LlmClientService(catalog, new JsonMapper(), ObservationRegistry.NOOP), MetisTestProperties.with(keys), llmTokenUsageService);
+        keys.put("local-llm-preset", PRESET);
+        var properties = MetisTestProperties.with(keys);
+        return new MetisLlmService(new LlmClientService(catalog, new JsonMapper(), ObservationRegistry.NOOP), properties, llmTokenUsageService,
+                new MetisAiConsentService(preferences, properties));
     }
 
     private static Answer completed(String text) {

@@ -19,7 +19,9 @@ public class MetisLlmException extends RuntimeException {
         /** The endpoint refused this request (for example a context that is too long); the same request will never succeed. */
         REJECTED,
         /** The endpoint answered, but the answer is empty or cannot be used. */
-        INVALID_OUTPUT
+        INVALID_OUTPUT,
+        /** The student's current preference no longer permits a request on a configured route. */
+        NO_CONSENT
     }
 
     private final Kind kind;

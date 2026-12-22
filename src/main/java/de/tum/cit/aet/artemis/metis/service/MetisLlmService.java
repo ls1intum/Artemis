@@ -3,7 +3,9 @@ package de.tum.cit.aet.artemis.metis.service;
 import java.io.IOException;
 import java.time.Duration;
 import java.time.ZonedDateTime;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.Semaphore;
@@ -33,10 +35,9 @@ import de.tum.cit.aet.artemis.metis.config.MetisProperties;
 /**
  * The transport of every Metis LLM call: generation, regeneration and rating all go through {@link #complete}.
  * <p>
- * The calls go to the model of the preset under {@code artemis.metis.llm-preset}, through two isolated chat models of {@link LlmClientService}: one
- * for batch calls, with the batch time limit and HTTP retries, and one for interactive calls, with the interactive time limit and without retries,
- * because a student or an instructor waits for it and its time limit alone bounds that wait. Isolated models record no observations, so the code
- * and the answers of students never reach tracing.
+ * Each preset has isolated batch and interactive clients. Batch work can retry, while a live request has a single attempt.
+ * The isolated clients never send code or answers to tracing. The student's current choice determines the preset after
+ * the call acquires its permit, even if a different user initiated it.
  * <p>
  * It bounds the calls of this node with a fair semaphore of {@code artemis.metis.llm.max-concurrent-calls} permits.
  * Batch calls (generation and rating backfill on the Metis executor) wait for a permit as long as it takes; interactive
@@ -73,14 +74,9 @@ public class MetisLlmService {
     /** Bounds the walk along a cause chain, which could in theory loop back onto itself. */
     private static final int MAX_CAUSE_DEPTH = 32;
 
-    /** The client of generation and rating backfill, with HTTP retries. */
-    private final ChatClient batchClient;
+    private final Map<String, Route> routes = new HashMap<>();
 
-    /** The client of the calls a person waits for, without retries. */
-    private final ChatClient interactiveClient;
-
-    /** The model of the preset, the fallback when the endpoint reports none. */
-    private final String configuredModel;
+    private final MetisAiConsentService consentService;
 
     private final LLMTokenUsageService llmTokenUsageService;
 
@@ -89,13 +85,6 @@ public class MetisLlmService {
     private final int interactivePermitWaitSeconds;
 
     private final AtomicInteger interactiveWaiting = new AtomicInteger();
-
-    /** Guarded by {@code this}. */
-    private int consecutiveInteractiveFailures;
-
-    /** Guarded by {@code this}. */
-    @Nullable
-    private ZonedDateTime interactivePausedUntil;
 
     /**
      * How a call waits for its permit and which client it uses.
@@ -140,9 +129,15 @@ public class MetisLlmService {
      *
      * @param courseId   the course of the exercise
      * @param exerciseId the exercise
+     * @param studentId  the owner of the submitted code, whose current AI preference selects the preset
      * @param userId     the student whose code is processed, or the instructor who asked for a regeneration
      */
-    public record Attribution(long courseId, long exerciseId, @Nullable Long userId) {
+    public record Attribution(long courseId, long exerciseId, long studentId, long userId) {
+
+        /** Ordinary calls are billed to the student. */
+        public Attribution(long courseId, long exerciseId, long studentId) {
+            this(courseId, exerciseId, studentId, studentId);
+        }
     }
 
     /**
@@ -154,14 +149,14 @@ public class MetisLlmService {
     public record Completion(String text, String model) {
     }
 
-    public MetisLlmService(LlmClientService llmClientService, MetisProperties properties, LLMTokenUsageService llmTokenUsageService) {
-        String preset = properties.llmPreset();
+    public MetisLlmService(LlmClientService llmClientService, MetisProperties properties, LLMTokenUsageService llmTokenUsageService, MetisAiConsentService consentService) {
+        this.consentService = consentService;
         MetisProperties.Llm llm = properties.llm();
-        // Building the models opens no connection
-        this.batchClient = ChatClient.create(llmClientService.isolatedChatModel(preset, Duration.ofSeconds(llm.batchTimeoutSeconds()), llm.batchMaxRetries()));
-        this.interactiveClient = ChatClient.create(llmClientService.isolatedChatModel(preset, Duration.ofSeconds(llm.interactiveTimeoutSeconds()), 0));
-        this.configuredModel = Objects.requireNonNullElse(llmClientService.preset(preset).model(), "");
-        log.info("Metis uses the LLM preset {} (model {}, hosting {})", preset, configuredModel, llm.hosting());
+        for (String preset : List.of(properties.localPreset(), properties.cloudPreset())) {
+            if (!preset.isEmpty()) {
+                routes.put(preset, new Route(llmClientService, llm, preset));
+            }
+        }
         this.llmTokenUsageService = llmTokenUsageService;
         int maxConcurrentCalls = llm.maxConcurrentCalls();
         this.permits = new Semaphore(maxConcurrentCalls, true);
@@ -193,19 +188,19 @@ public class MetisLlmService {
      * @param userPrompt   the rendered user prompt
      * @param attribution  who the call is billed to
      * @return the text of the answer and the model that produced it
-     * @throws MetisLlmException {@code UNAVAILABLE} if the endpoint is not reachable, interactive calls are paused or no
-     *                               permit became free in time; {@code REJECTED} if the endpoint refused the request;
+     * @throws MetisLlmException {@code NO_CONSENT} if the current choice excludes every preset,
+     *                               {@code UNAVAILABLE} if the endpoint or permit is unavailable,
+     *                               {@code REJECTED} if the endpoint refused the request, or
      *                               {@code INVALID_OUTPUT} if the answer has no text
      */
     public Completion complete(Pipeline pipeline, Mode mode, String systemPrompt, String userPrompt, Attribution attribution) {
-        ChatClient client = mode == Mode.INTERACTIVE ? interactiveClient : batchClient;
-        if (mode == Mode.INTERACTIVE && isInteractivePaused(TimeUtil.now())) {
-            throw new MetisLlmException(MetisLlmException.Kind.UNAVAILABLE, "Interactive Metis LLM calls are paused after repeated failures of the endpoint");
-        }
         ChatResponse response;
+        Route route;
         acquirePermit(mode);
         try {
-            response = call(client, pipeline, mode, systemPrompt, userPrompt);
+            route = consentService.presetForStudent(attribution.studentId()).map(routes::get)
+                    .orElseThrow(() -> new MetisLlmException(MetisLlmException.Kind.NO_CONSENT, "No Metis preset is authorized for this student"));
+            response = route.call(pipeline, mode, systemPrompt, userPrompt);
         }
         finally {
             permits.release();
@@ -217,7 +212,7 @@ public class MetisLlmService {
         if (response == null || text == null || text.isBlank()) {
             throw new MetisLlmException(MetisLlmException.Kind.INVALID_OUTPUT, "The Metis LLM endpoint returned no text for " + pipeline.pipelineId());
         }
-        return new Completion(text, reportedModel(response));
+        return new Completion(text, route.reportedModel(response));
     }
 
     /**
@@ -271,32 +266,6 @@ public class MetisLlmService {
         }
     }
 
-    @Nullable
-    private ChatResponse call(ChatClient client, Pipeline pipeline, Mode mode, String systemPrompt, String userPrompt) {
-        try {
-            ChatResponse response = client.prompt().system(systemPrompt).user(userPrompt).call().chatResponse();
-            if (mode == Mode.INTERACTIVE) {
-                recordInteractiveAnswer();
-            }
-            return response;
-        }
-        catch (Exception e) {
-            MetisLlmException.Kind kind = classify(e);
-            if (mode == Mode.INTERACTIVE) {
-                if (kind == MetisLlmException.Kind.UNAVAILABLE) {
-                    recordInteractiveUnavailable();
-                }
-                else {
-                    recordInteractiveAnswer();
-                }
-            }
-            // Neither the message nor the cause goes on: either can quote the prompt, and the exception may be logged on its way up
-            String failure = describe(e);
-            log.debug("Metis LLM call {} ({}) failed as {}: {}", pipeline.pipelineId(), mode, kind, failure);
-            throw new MetisLlmException(kind, "The Metis LLM call " + pipeline.pipelineId() + " failed: " + failure);
-        }
-    }
-
     /**
      * Describes the failure of a call without any of its messages: the types along its cause chain, with the status code the endpoint answered with. A message
      * can quote the prompt, and with it the student's code or answers, for instance when the endpoint names the input it refused.
@@ -333,31 +302,83 @@ public class MetisLlmService {
         return response == null ? null : new ChatResponse(List.of(), response.getMetadata());
     }
 
-    private String reportedModel(ChatResponse response) {
-        // A response always has metadata, since Spring AI puts empty metadata into one that comes without; an endpoint may still leave the model out of it
-        String reported = response.getMetadata().getModel();
-        String model = StringUtils.hasText(reported) ? reported.strip() : configuredModel;
-        return model.length() > MAX_MODEL_LENGTH ? model.substring(0, MAX_MODEL_LENGTH) : model;
-    }
+    /** A failure on one preset must never redirect a prompt or pause interactive calls to the other preset. */
+    private static final class Route {
 
-    private synchronized boolean isInteractivePaused(ZonedDateTime now) {
-        return interactivePausedUntil != null && now.isBefore(interactivePausedUntil);
-    }
+        private final ChatClient batchClient;
 
-    /**
-     * The endpoint answered an interactive call, even if only to refuse it, so it is not broken.
-     */
-    private synchronized void recordInteractiveAnswer() {
-        consecutiveInteractiveFailures = 0;
-    }
+        private final ChatClient interactiveClient;
 
-    private synchronized void recordInteractiveUnavailable() {
-        consecutiveInteractiveFailures++;
-        if (consecutiveInteractiveFailures >= INTERACTIVE_FAILURES_BEFORE_PAUSE) {
+        private final String configuredModel;
+
+        private int consecutiveInteractiveFailures;
+
+        @Nullable
+        private ZonedDateTime interactivePausedUntil;
+
+        private Route(LlmClientService llmClientService, MetisProperties.Llm llm, String preset) {
+            batchClient = ChatClient.create(llmClientService.isolatedChatModel(preset, Duration.ofSeconds(llm.batchTimeoutSeconds()), llm.batchMaxRetries()));
+            interactiveClient = ChatClient.create(llmClientService.isolatedChatModel(preset, Duration.ofSeconds(llm.interactiveTimeoutSeconds()), 0));
+            configuredModel = Objects.requireNonNullElse(llmClientService.preset(preset).model(), "");
+            log.info("Metis uses the LLM preset {} (model {})", preset, configuredModel);
+        }
+
+        @Nullable
+        private ChatResponse call(Pipeline pipeline, Mode mode, String systemPrompt, String userPrompt) {
+            if (mode == Mode.INTERACTIVE && isInteractivePaused(TimeUtil.now())) {
+                throw new MetisLlmException(MetisLlmException.Kind.UNAVAILABLE, "Interactive Metis LLM calls are paused after repeated failures of the endpoint");
+            }
+            ChatClient client = mode == Mode.INTERACTIVE ? interactiveClient : batchClient;
+            try {
+                ChatResponse response = client.prompt().system(systemPrompt).user(userPrompt).call().chatResponse();
+                if (mode == Mode.INTERACTIVE) {
+                    recordInteractiveAnswer();
+                }
+                return response;
+            }
+            catch (Exception e) {
+                MetisLlmException.Kind kind = classify(e);
+                if (mode == Mode.INTERACTIVE) {
+                    if (kind == MetisLlmException.Kind.UNAVAILABLE) {
+                        recordInteractiveUnavailable();
+                    }
+                    else {
+                        recordInteractiveAnswer();
+                    }
+                }
+                // Neither the message nor the cause goes on: either can quote the prompt, and the exception may be logged on its way up
+                String failure = describe(e);
+                log.debug("Metis LLM call {} ({}) failed as {}: {}", pipeline.pipelineId(), mode, kind, failure);
+                throw new MetisLlmException(kind, "The Metis LLM call " + pipeline.pipelineId() + " failed: " + failure);
+            }
+        }
+
+        private String reportedModel(ChatResponse response) {
+            // A response always has metadata, since Spring AI puts empty metadata into one that comes without; an endpoint may still leave the model out of it
+            String reported = response.getMetadata().getModel();
+            String model = StringUtils.hasText(reported) ? reported.strip() : configuredModel;
+            return model.length() > MAX_MODEL_LENGTH ? model.substring(0, MAX_MODEL_LENGTH) : model;
+        }
+
+        private synchronized boolean isInteractivePaused(ZonedDateTime now) {
+            return interactivePausedUntil != null && now.isBefore(interactivePausedUntil);
+        }
+
+        /**
+         * The endpoint answered an interactive call, even if only to refuse it, so it is not broken.
+         */
+        private synchronized void recordInteractiveAnswer() {
             consecutiveInteractiveFailures = 0;
-            interactivePausedUntil = TimeUtil.now().plus(INTERACTIVE_PAUSE);
-            log.warn("The Metis LLM endpoint was unavailable for {} interactive calls in a row; interactive calls fail fast until {}", INTERACTIVE_FAILURES_BEFORE_PAUSE,
-                    interactivePausedUntil);
+        }
+
+        private synchronized void recordInteractiveUnavailable() {
+            consecutiveInteractiveFailures++;
+            if (consecutiveInteractiveFailures >= INTERACTIVE_FAILURES_BEFORE_PAUSE) {
+                consecutiveInteractiveFailures = 0;
+                interactivePausedUntil = TimeUtil.now().plus(INTERACTIVE_PAUSE);
+                log.warn("The Metis LLM endpoint was unavailable for {} interactive calls in a row; interactive calls fail fast until {}", INTERACTIVE_FAILURES_BEFORE_PAUSE,
+                        interactivePausedUntil);
+            }
         }
     }
 }

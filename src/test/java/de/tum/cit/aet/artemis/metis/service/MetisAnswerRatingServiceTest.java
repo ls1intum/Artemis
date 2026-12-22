@@ -508,6 +508,14 @@ class MetisAnswerRatingServiceTest {
         }
 
         @Test
+        void shouldDeferBackfillWhenConsentChangesBeforeDispatch() {
+            when(llmService.complete(any(), any(), anyString(), anyString(), any())).thenThrow(new MetisLlmException(MetisLlmException.Kind.NO_CONSENT, "withdrawn"));
+
+            assertThat(ratingService.rateStoredAnswer(stored.getId())).isEqualTo(BackfillOutcome.NO_CONSENT);
+            verify(questionRepository, never()).saveRating(anyLong(), anyInt(), anyString(), any());
+        }
+
+        @Test
         void shouldReportAnUnavailableEndpoint() {
             when(llmService.complete(any(), any(), anyString(), anyString(), any())).thenThrow(new MetisLlmException(MetisLlmException.Kind.UNAVAILABLE, "down"));
 
