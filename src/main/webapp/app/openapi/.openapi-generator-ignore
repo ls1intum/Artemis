@@ -43,6 +43,7 @@ api/quiz-training-resources.ts
 api/lecture-transcription-resources.ts
 api/example-submission-resources.ts
 api/metis-exercise-config-resources.ts
+api/sandbox-resources.ts
 api/hyperion-code-generation-resources.ts
 api/quiz-participation-resources.ts
 api/hyperion-assessment-criteria-generation-resources.ts

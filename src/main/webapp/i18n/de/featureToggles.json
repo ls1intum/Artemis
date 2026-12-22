@@ -114,8 +114,8 @@
                     "description": "Aktiviert den Apollon-UML-Modellierungseditor zum Erstellen und Bearbeiten von Diagrammen in Modellierungsaufgaben."
                 },
                 "ldap": {
-                    "name": "LDAP-Authentifizierung & Synchronisation",
-                    "description": "Aktiviert die LDAP-basierte Authentifizierung und Benutzersynchronisation zur Überprüfung von Anmeldedaten und zum Laden von Benutzerdetails aus institutionellen Verzeichnisdiensten."
+                    "name": "LDAP-Synchronisation",
+                    "description": "Aktiviert die Synchronisation von Benutzerdetails, etwa der Matrikelnummer, aus institutionellen Verzeichnisdiensten. Passwörter werden nie gegen das Verzeichnis geprüft."
                 },
                 "saml2": {
                     "name": "SAML2-Authentifizierung",

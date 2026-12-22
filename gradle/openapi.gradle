@@ -115,7 +115,7 @@
                 // picked by an annotation instead, so it has to scan everything: the global setting applies to its group too.
                 "-Dspringdoc.packages-to-scan=" + (openApiGroup
                     ? "de.tum.cit.aet.artemis"
-                    : "de.tum.cit.aet.artemis.aiworker.web,de.tum.cit.aet.artemis.tutorialgroup.web,de.tum.cit.aet.artemis.hyperion.web,de.tum.cit.aet.artemis.calendar.web,de.tum.cit.aet.artemis.globalsearch.web,de.tum.cit.aet.artemis.quiz.web,de.tum.cit.aet.artemis.athena.web,de.tum.cit.aet.artemis.lecture.web,de.tum.cit.aet.artemis.assessment.web,de.tum.cit.aet.artemis.metis.web"),
+                    : "de.tum.cit.aet.artemis.aiworker.web,de.tum.cit.aet.artemis.tutorialgroup.web,de.tum.cit.aet.artemis.hyperion.web,de.tum.cit.aet.artemis.calendar.web,de.tum.cit.aet.artemis.globalsearch.web,de.tum.cit.aet.artemis.quiz.web,de.tum.cit.aet.artemis.athena.web,de.tum.cit.aet.artemis.lecture.web,de.tum.cit.aet.artemis.assessment.web,de.tum.cit.aet.artemis.sandbox.web,de.tum.cit.aet.artemis.metis.web"),
                 // Legacy URL aliases stay mapped in Java for old clients (canonical path first, legacy second), but are kept out
                 // of the specification: in the generated client each alias would become a name/name_ method pair.
                 "-Dspringdoc.paths-to-exclude=/api/athena/internal/**,/api/quiz/quiz-exercises/*/start-batch,/api/tutorialgroup/courses/*/tutorial-groups-configuration,/api/tutorialgroup/courses/*/tutorial-groups-configuration/**",
@@ -137,6 +137,7 @@
                 "-Dartemis.metis.llm-preset=docs",
                 "-Dartemis.weaviate.enabled=true",
                 "-Dartemis.openapi-docs-generation=true",
+                "-Denums-as-ref=true",
                 "-Dartemis.iris.enabled=true",
                 "-Dspringdoc.api-docs.enabled=true",
                 "-Dspringdoc.pre-loading-enabled=true",
@@ -446,8 +447,8 @@
     /**
      * Fails when a schema or a parameter refers to a schema that is not part of the specification.
      *
-     * <p>Only DTOs are part of the specification. An operation whose request or response body is not a DTO is dropped on purpose,
-     * see {@link #removeOperationsWithNullSchemas}. A DTO property or a parameter that refers to a non-DTO schema is different:
+     * <p>Only DTOs and enums are part of the specification. An operation whose request or response body is not a DTO is dropped on purpose,
+     * see {@link #removeOperationsWithNullSchemas}. A DTO property or a parameter that refers to any other schema is different:
      * {@code pruneInvalidReferences} would remove just that property or parameter, and the generated client would lack it with no
      * sign of why. Fix it by letting the Java type end with {@code DTO} or by hiding the member with {@code @Hidden} or
      * {@code @JsonIgnore}.</p>
@@ -488,7 +489,7 @@
                 + locationsByMissingSchema.collect { String schemaName, List<String> locations ->
                     "  ${schemaName} (${locations.size()} reference(s)), for example at ${locations.first()}"
                 }.join('\n')
-                + "\nOnly DTOs are part of the specification: let the Java type end with DTO or hide the member with @Hidden or @JsonIgnore.")
+                + "\nOnly DTOs and enums are part of the specification: let the Java type end with DTO or hide the member with @Hidden or @JsonIgnore.")
         }
     }
 

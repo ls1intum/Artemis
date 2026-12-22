@@ -31,6 +31,12 @@ import de.tum.cit.aet.artemis.core.security.Role;
  * @param viewCount            views across all catalogue features in the window
  * @param automaticCount       automatic calls across all catalogue features in the window
  * @param systemCount          calls by other systems across all catalogue features in the window
+ * @param previousUseCount     actions and views across all catalogue features in the equally long window before this one, so the
+ *                                 headline can show a direction
+ * @param previousUsedFeatures of the features offered now, how many saw an action or a view in that earlier window
+ * @param useTrend             actions and views of the whole catalogue per slice of the window, oldest first, at most 30 slices, for the
+ *                                 headline chart
+ * @param previousUseTrend     the same for the equally long window before it, slice for slice, so the chart can draw both on one axis
  * @param inventoryRefreshedAt the most recent time any node reported its endpoints; an entry whose
  *                                 {@code lastRegisteredAt} is clearly older than this no longer exists
  * @param recordingSince       when this deployment started recording. Without it the report would imply more evidence
@@ -43,6 +49,7 @@ import de.tum.cit.aet.artemis.core.security.Role;
  */
 @JsonInclude(JsonInclude.Include.NON_EMPTY)
 public record FeatureUsageOverviewDTO(int days, LocalDate from, @Nullable Role callerRole, long availableFeatures, long usedFeatures, long onlyAutomatic, long unusedFeatures,
-        long notAvailable, long noActions, long retiredEndpoints, long actionCount, long viewCount, long automaticCount, long systemCount, Instant inventoryRefreshedAt,
-        @Nullable Instant recordingSince, List<UserFeatureUsageDTO> features, List<FeatureUsageEntryDTO> endpoints, List<FeatureUsageRoleShareDTO> roleDistribution) {
+        long notAvailable, long noActions, long retiredEndpoints, long actionCount, long viewCount, long automaticCount, long systemCount, long previousUseCount,
+        long previousUsedFeatures, List<Long> useTrend, List<Long> previousUseTrend, Instant inventoryRefreshedAt, @Nullable Instant recordingSince,
+        List<UserFeatureUsageDTO> features, List<FeatureUsageEntryDTO> endpoints, List<FeatureUsageRoleShareDTO> roleDistribution) {
 }

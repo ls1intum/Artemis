@@ -18,6 +18,8 @@ artemis:
         enabled: false
     metis:
         enabled: false
+    sandbox:
+        enabled: false
     exam:
         enabled: false
     plagiarism:

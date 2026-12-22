@@ -22,7 +22,8 @@ import { MetisDashboardApi } from 'app/openapi/api/metis-dashboard-api';
 import { MetisExerciseConfigApi } from 'app/openapi/api/metis-exercise-config-api';
 import { MetisQuestionReviewApi } from 'app/openapi/api/metis-question-review-api';
 import { MetisStudentCheckApi } from 'app/openapi/api/metis-student-check-api';
-import { MetisCheck, MetisCheckStatusEnum } from 'app/openapi/model/metis-check';
+import { MetisCheck } from 'app/openapi/model/metis-check';
+import { MetisCheckStatus as ApiMetisCheckStatus } from 'app/openapi/model/metis-check-status';
 import { MetisDashboard } from 'app/openapi/model/metis-dashboard';
 import { MetisDashboardRow } from 'app/openapi/model/metis-dashboard-row';
 import { MetisDashboardSummary } from 'app/openapi/model/metis-dashboard-summary';
@@ -36,7 +37,7 @@ import { MetisStudentCheck } from 'app/openapi/model/metis-student-check';
 import { MetisTutorialGroup } from 'app/openapi/model/metis-tutorial-group';
 
 /** The client's status for every status the server sends; both generated status unions name the same eight constants. */
-const CHECK_STATUS: Record<MetisCheckStatusEnum, MetisCheckStatus> = {
+const CHECK_STATUS: Record<ApiMetisCheckStatus, MetisCheckStatus> = {
     PENDING: MetisCheckStatus.PENDING,
     GENERATING: MetisCheckStatus.GENERATING,
     IN_REVIEW: MetisCheckStatus.IN_REVIEW,

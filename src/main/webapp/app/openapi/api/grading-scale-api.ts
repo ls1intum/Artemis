@@ -17,6 +17,7 @@ import { inject, Injectable } from '@angular/core';
 import { Observable } from 'rxjs';
 import { GradingScale } from '../model/grading-scale';
 import { GradingScaleUpdate } from '../model/grading-scale-update';
+import { SortingOrder } from '../model/sorting-order';
 import { SearchResultPageDTOGradingScale } from '../model/search-result-page-dto-grading-scale';
 import { appendQueryParam } from './query-params';
 
@@ -82,7 +83,7 @@ export class GradingScaleApi {
      * @param sortingOrder
      * @param options the HttpContext and extra headers of this request; a declared header parameter overrides a header of the same name
      */
-    getAllGradingScalesInInstructorGroupOnPage(searchTerm: string, page?: number, pageSize?: number, sortingOrder?: 'ASCENDING' | 'DESCENDING', options?: import('./request-options').RequestOptions): Observable<SearchResultPageDTOGradingScale> {
+    getAllGradingScalesInInstructorGroupOnPage(searchTerm: string, page?: number, pageSize?: number, sortingOrder?: SortingOrder, options?: import('./request-options').RequestOptions): Observable<SearchResultPageDTOGradingScale> {
         const queryParams = new URLSearchParams();
         appendQueryParam(queryParams, 'searchTerm', searchTerm);
         appendQueryParam(queryParams, 'page', page);

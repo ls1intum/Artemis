@@ -8,6 +8,7 @@
  * NOTE: This file is auto-generated. Do not edit manually.
  */
 
+import type { ChannelSubType } from './channel-sub-type';
 import type { ChannelSubTypeReferenceDates } from './channel-sub-type-reference-dates';
 import type { ConversationUser } from './conversation-user';
 
@@ -36,22 +37,10 @@ export interface Channel {
     isChannelModerator?: boolean;
     tutorialGroupId?: number;
     tutorialGroupTitle?: string;
-    subType?: ChannelSubTypeEnum;
+    subType?: ChannelSubType;
     subTypeReferenceId?: number;
     subTypeReferenceStartDate?: string;
     subTypeReferenceEndDate?: string;
-    subTypeWithReferenceFromChannel?: Channel;
     subTypeReferenceDates?: ChannelSubTypeReferenceDates;
+    subTypeWithReferenceFromChannel?: Channel;
 }
-
-export type ChannelSubTypeEnum = 'general' | 'exercise' | 'lecture' | 'exam' | 'feedbackDiscussion';
-
-export const ChannelSubTypeEnum = {
-    General: 'general' as const,
-    Exercise: 'exercise' as const,
-    Lecture: 'lecture' as const,
-    Exam: 'exam' as const,
-    FeedbackDiscussion: 'feedbackDiscussion' as const,
-} as const;
-
-export const ChannelSubTypeEnumValues = ['general', 'exercise', 'lecture', 'exam', 'feedbackDiscussion'] as const;

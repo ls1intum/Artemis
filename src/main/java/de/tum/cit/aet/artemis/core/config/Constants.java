@@ -332,10 +332,6 @@ public final class Constants {
 
     public static final String ALLOWED_COURSE_REGISTRATION_USERNAME_PATTERN = "allowedCourseRegistrationUsernamePattern";
 
-    public static final String PLAGIARISM_CACHE_PREFIX = "plagiarism-";
-
-    public static final String ACTIVE_PLAGIARISM_CHECKS_PER_COURSE_CACHE = PLAGIARISM_CACHE_PREFIX + "active-plagiarism-checks-per-course-cache";
-
     public static final String VERSION_CONTROL_URL = "versionControlUrl";
 
     public static final String VERSION_CONTROL_NAME = "versionControlName";
@@ -520,6 +516,11 @@ public final class Constants {
      * The name of the module feature used for Metis comprehension check functionality.
      */
     public static final String MODULE_FEATURE_METIS = "metis";
+
+    /**
+     * The name of the module feature used for the sandbox, which switches the Ares security policy of Java programming exercises on and off.
+     */
+    public static final String MODULE_FEATURE_SANDBOX = "sandbox";
 
     /**
      * The name of the module feature used for Iris / Pyris functionality.
@@ -749,6 +750,11 @@ public final class Constants {
      * The name of the property used to enable or disable the Metis comprehension check module.
      */
     public static final String METIS_ENABLED_PROPERTY_NAME = "artemis.metis.enabled";
+
+    /**
+     * The name of the property used to enable or disable the sandbox module.
+     */
+    public static final String SANDBOX_ENABLED_PROPERTY_NAME = "artemis.sandbox.enabled";
 
     /**
      * The name of the property that selects how build agents authenticate against the local VC of the core nodes: with

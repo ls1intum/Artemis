@@ -17,7 +17,6 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.HttpStatus;
-import org.springframework.security.ldap.SpringSecurityLdapTemplate;
 import org.springframework.test.context.bean.override.mockito.MockReset;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
@@ -134,9 +133,6 @@ public abstract class AbstractSpringIntegrationLocalCILocalVCTestBase extends Ab
 
     @MockitoSpyBean
     protected LdapUserService ldapUserService;
-
-    @MockitoSpyBean
-    protected SpringSecurityLdapTemplate ldapTemplate;
 
     @Autowired
     protected LocalVCService versionControlService;
@@ -265,21 +261,17 @@ public abstract class AbstractSpringIntegrationLocalCILocalVCTestBase extends Ab
     }
 
     /**
-     * Puts the two LDAP spies into a known state before every test.
+     * Puts the LDAP spy into a known state before every test.
      * <p>
-     * They spy on beans that talk to a directory server which does not exist here, so what they do is decided
-     * entirely by stubbing - and resetting them after each test, as the suite must, would otherwise leave the next
-     * test calling the real thing. Rejecting by default is the safe baseline: a test that needs LDAP to accept says
-     * so itself, and its own {@code @BeforeEach} runs after this one, so the more specific stub wins.
-     * <p>
-     * Without this, whatever the previous test stubbed decided the outcome. {@code LocalVCLocalCIIntegrationTest}
-     * sorts before every {@code localvc} class and stubs {@code compare} to accept any password, which is how tests
-     * asserting that a deactivated account cannot authenticate saw it authenticate anyway.
+     * It spies on a bean that talks to a directory server which does not exist here, so what it does is decided
+     * entirely by stubbing - and resetting it after each test, as the suite must, would otherwise leave the next
+     * test calling the real thing. A directory that has no user for a login is the safe baseline: a test that needs a user
+     * from the directory says so itself, and its own {@code @BeforeEach} runs after this one, so the more
+     * specific stub wins.
      */
     @BeforeEach
-    void rejectLdapAuthenticationByDefault() {
+    void stubDirectoryWithoutUsers() {
         Mockito.doReturn(Optional.empty()).when(ldapUserService).findByLogin(ArgumentMatchers.anyString());
-        Mockito.doReturn(false).when(ldapTemplate).compare(ArgumentMatchers.anyString(), ArgumentMatchers.anyString(), ArgumentMatchers.any());
     }
 
     @AfterEach
@@ -287,7 +279,7 @@ public abstract class AbstractSpringIntegrationLocalCILocalVCTestBase extends Ab
     protected void resetSpyBeans() {
         Mockito.reset(gitServiceSpy, bareGitRepositoryServiceSpy, continuousIntegrationService, localCITriggerService, resourceLoaderService, programmingMessagingService,
                 competencyProgressService, competencyProgressApi, irisCitationService, irisChatSessionService, irisSessionPresenceService, pyrisPipelineService, pyrisEventService,
-                ldapUserService, ldapTemplate, examLiveEventsService, pyrisFaqApi, azureOpenAiChatModel, quizQuestionPoolModelService, staffGitTokenService,
+                ldapUserService, examLiveEventsService, pyrisFaqApi, azureOpenAiChatModel, quizQuestionPoolModelService, staffGitTokenService,
                 fallbackBuildLogEntryService, metisLlmService);
         ingestionBrowserServiceSpy.ifPresent(Mockito::reset);
         ingestionBrowserReadServiceSpy.ifPresent(Mockito::reset);

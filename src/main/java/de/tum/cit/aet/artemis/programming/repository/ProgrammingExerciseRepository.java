@@ -25,6 +25,7 @@ import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
 
+import de.tum.cit.aet.artemis.assessment.domain.AssessmentType;
 import de.tum.cit.aet.artemis.assessment.domain.Visibility;
 import de.tum.cit.aet.artemis.assessment.dto.dashboard.ExerciseMapEntryDTO;
 import de.tum.cit.aet.artemis.core.exception.BadRequestAlertException;
@@ -32,8 +33,11 @@ import de.tum.cit.aet.artemis.core.exception.EntityNotFoundException;
 import de.tum.cit.aet.artemis.core.repository.base.DynamicSpecificationRepository;
 import de.tum.cit.aet.artemis.core.repository.base.FetchOptions;
 import de.tum.cit.aet.artemis.course.domain.Course;
+import de.tum.cit.aet.artemis.deimos.dto.DeimosExerciseRouteDTO;
 import de.tum.cit.aet.artemis.deimos.dto.DeimosExerciseScopeInfoDTO;
 import de.tum.cit.aet.artemis.exercise.domain.Exercise_;
+import de.tum.cit.aet.artemis.exercise.domain.InitializationState;
+import de.tum.cit.aet.artemis.exercise.domain.SubmissionType;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExerciseParticipation;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExerciseStudentParticipation;
@@ -46,6 +50,8 @@ import de.tum.cit.aet.artemis.programming.domain.TemplateProgrammingExercisePart
 import de.tum.cit.aet.artemis.programming.dto.ExerciseAndCourseTitlesDTO;
 import de.tum.cit.aet.artemis.programming.dto.GitRepositoryAccessDTO;
 import de.tum.cit.aet.artemis.programming.dto.ProgrammingExerciseNamesDTO;
+import de.tum.cit.aet.artemis.programming.dto.ProgrammingSubmissionWithResultsDTO;
+import de.tum.cit.aet.artemis.programming.dto.ResultResponseDTO;
 import de.tum.cit.aet.artemis.programming.dto.SubmissionPolicyValuesDTO;
 import de.tum.cit.aet.artemis.programming.repository.ProgrammingExerciseRepository.ProgrammingExerciseFetchOptions;
 
@@ -281,8 +287,69 @@ public interface ProgrammingExerciseRepository extends DynamicSpecificationRepos
 
     List<ProgrammingExercise> findAllByProjectKey(String projectKey);
 
-    @EntityGraph(type = LOAD, attributePaths = { "categories", "exerciseVariantGroup" })
+    @EntityGraph(attributePaths = { "categories", "exerciseVariantGroup" })
     List<ProgrammingExercise> findAllWithCategoriesByCourseId(Long courseId);
+
+    record ListParticipations(long exerciseId, Long templateId, String templateUri, String templatePlan, InitializationState templateState, Long solutionId, String solutionUri,
+            String solutionPlan, InitializationState solutionState) {
+    }
+
+    /**
+     * Project both sides without initializing the inverse one-to-one exercise links for each participation.
+     *
+     * @param courseId the course to list
+     * @return the template and solution metadata per exercise
+     */
+    @Query("""
+            SELECT e.id, t.id, t.repositoryUri, t.buildPlanId, t.initializationState, s.id, s.repositoryUri, s.buildPlanId, s.initializationState
+            FROM ProgrammingExercise e
+                LEFT JOIN e.templateParticipation t
+                LEFT JOIN e.solutionParticipation s
+            WHERE e.course.id = :courseId
+            """)
+    List<ListParticipations> findListParticipations(@Param("courseId") long courseId);
+
+    /** Only the latest submission and result fields shown in the exercise list. */
+    record LatestSubmission(long participationId, Long id, SubmissionType type, Boolean submitted, ZonedDateTime date, String commitHash, boolean buildFailed, Long resultId,
+            ZonedDateTime completionDate, Boolean successful, Double score, Boolean rated, AssessmentType assessmentType, Integer correctionRound, Boolean hasComplaint,
+            Boolean exampleResult, Integer testCaseCount, Integer passedTestCaseCount, Integer codeIssueCount) {
+
+        /**
+         * @return the same nested submission as the exercise response, without loading result entities
+         */
+        public ProgrammingSubmissionWithResultsDTO toDto() {
+            var results = resultId == null ? null
+                    : List.of(new ResultResponseDTO(resultId, completionDate, successful, score, Boolean.TRUE.equals(rated), null, null, null, assessmentType, correctionRound,
+                            hasComplaint, exampleResult, testCaseCount, passedTestCaseCount, codeIssueCount));
+            return new ProgrammingSubmissionWithResultsDTO(id, ProgrammingSubmissionWithResultsDTO.SUBMISSION_EXERCISE_TYPE, type, Boolean.TRUE.equals(submitted), date, commitHash,
+                    buildFailed, results);
+        }
+    }
+
+    /**
+     * Fetch both participation types together, retaining submissions that have no result yet.
+     * Ignore running automatic builds in both joins so a rebuild cannot hide the previous finished result.
+     *
+     * @param ids the template and solution participation ids
+     * @return the latest submission per participation where one exists
+     */
+    @Query("""
+            SELECT s.participation.id, s.id, s.type, s.submitted, s.submissionDate, s.commitHash, s.buildFailed,
+                r.id, r.completionDate, r.successful, r.score, r.rated, r.assessmentType, r.correctionRound,
+                r.hasComplaint, r.exampleResult, r.testCaseCount, r.passedTestCaseCount, r.codeIssueCount
+            FROM ProgrammingSubmission s
+                LEFT JOIN s.results r ON (r.assessmentType IS NULL OR r.assessmentType <> de.tum.cit.aet.artemis.assessment.domain.AssessmentType.AUTOMATIC OR r.completionDate IS NOT NULL)
+                LEFT JOIN s.results newer ON newer.id > r.id
+                AND (newer.assessmentType IS NULL OR newer.assessmentType <> de.tum.cit.aet.artemis.assessment.domain.AssessmentType.AUTOMATIC OR newer.completionDate IS NOT NULL)
+            WHERE newer.id IS NULL
+                AND s.id IN (
+                    SELECT MAX(submission.id)
+                    FROM Submission submission
+                    WHERE submission.participation.id IN :ids
+                    GROUP BY submission.participation.id
+                )
+            """)
+    List<LatestSubmission> findLatestSubmissions(@Param("ids") Set<Long> ids);
 
     @EntityGraph(type = LOAD, attributePaths = { "templateParticipation", "solutionParticipation", "auxiliaryRepositories" })
     List<ProgrammingExercise> findAllWithTemplateAndSolutionParticipationAndAuxiliaryRepositoriesByCourseId(long courseId);
@@ -1336,19 +1403,17 @@ public interface ProgrammingExerciseRepository extends DynamicSpecificationRepos
      * Resolve the exercise and owning course metadata for Deimos manual exercise-scope runs.
      * Supports both regular course exercises and exam exercises.
      * <p>
-     * The three course values are taken from the same branch, so they always describe one course: an exam exercise is owned by the course of its exam, and a row that named both
-     * would otherwise pair that course's id with the other course's title and icon.
+     * Both course values are taken from the same branch, so they always describe one course: an exam exercise is owned by the course of its exam, and a row that named both
+     * would otherwise pair that course's id with the other course's title.
      *
      * @param exerciseId the id of the programming exercise
      * @return projection containing exercise and course metadata
      */
     @Query("""
             SELECT new de.tum.cit.aet.artemis.deimos.dto.DeimosExerciseScopeInfoDTO(
-                p.id,
                 p.title,
                 CASE WHEN eg.id IS NOT NULL THEN ec.id ELSE c.id END,
-                CASE WHEN eg.id IS NOT NULL THEN ec.title ELSE c.title END,
-                CASE WHEN eg.id IS NOT NULL THEN ec.courseIcon ELSE c.courseIcon END)
+                CASE WHEN eg.id IS NOT NULL THEN ec.title ELSE c.title END)
             FROM ProgrammingExercise p
                 LEFT JOIN p.course c
                 LEFT JOIN p.exerciseGroup eg
@@ -1357,6 +1422,24 @@ public interface ProgrammingExerciseRepository extends DynamicSpecificationRepos
             WHERE p.id = :exerciseId
             """)
     Optional<DeimosExerciseScopeInfoDTO> findDeimosExerciseScopeInfoById(@Param("exerciseId") long exerciseId);
+
+    /**
+     * Resolve all reported exercises in a single query, excluding exercises deleted or moved out of the course during analysis.
+     *
+     * @param courseId    the course receiving the report
+     * @param exerciseIds the exercise ids with findings
+     * @return route segments for each exercise that still belongs to the course
+     */
+    @Query("""
+            SELECT new de.tum.cit.aet.artemis.deimos.dto.DeimosExerciseRouteDTO(p.id, e.id, eg.id)
+            FROM ProgrammingExercise p
+                LEFT JOIN p.course c
+                LEFT JOIN p.exerciseGroup eg
+                LEFT JOIN eg.exam e
+            WHERE p.id IN :exerciseIds
+                AND (CASE WHEN eg.id IS NOT NULL THEN e.course.id ELSE c.id END) = :courseId
+            """)
+    List<DeimosExerciseRouteDTO> findDeimosExerciseRoutes(@Param("courseId") long courseId, @Param("exerciseIds") Set<Long> exerciseIds);
 
     /**
      * Fetch options for the {@link ProgrammingExercise} entity.
