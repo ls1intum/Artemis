@@ -33,6 +33,9 @@ import io.swagger.v3.oas.models.media.Schema;
  * logs an exception of a converter and carries on without the schema.
  * <p>
  * Two enums with the same values are rejected as well. They would only share a schema until one of them gets a new value.
+ * <p>
+ * The check sees every enum that swagger-core describes, also one that only entities use and that {@code pruneOpenApiSpec} would remove later. Two such enums with
+ * one name stop the generation too, and a {@code @Schema(name = "...")} on one of them solves it.
  */
 @Component
 @Profile(PROFILE_CORE)
