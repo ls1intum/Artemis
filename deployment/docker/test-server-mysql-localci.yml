@@ -6,6 +6,7 @@
 # ----------------------------------------------------------------------------------------------------------------------
 
 include:
+    - plantuml.yml
     - exam-pdf.yml
 
 services:
@@ -16,6 +17,8 @@ services:
             service: artemis-app-localci-core
         networks: [artemis, documents]
         depends_on:
+            artemis-app-plantuml:
+                condition: service_healthy
             redis:
                 condition: service_healthy
             mysql:

@@ -128,9 +128,9 @@ public class SystemHealthService {
      * status of this one. These services therefore show no history.
      */
     /** The external systems that Artemis can work without. A failure of one of them degrades the system, it does not take it down. */
-    private static final Set<String> OPTIONAL_SERVICES = Set.of("pyris", "athena", "weaviate", "hyperionGenerationCapacity", "hermes", "apollon", "examPdf", "sharing");
+    private static final Set<String> OPTIONAL_SERVICES = Set.of("pyris", "athena", "weaviate", "hyperionGenerationCapacity", "hermes", "apollon", "plantuml", "examPdf", "sharing");
 
-    private static final Set<String> NODE_LOCAL_SERVICES = Set.of(DISK_SPACE, "websocketBroker", "ssl", "ping", "livenessState", "readinessState");
+    private static final Set<String> NODE_LOCAL_SERVICES = Set.of(DISK_SPACE, "websocketBroker", "plantuml", "ssl", "ping", "livenessState", "readinessState");
 
     /**
      * The group of every known service, in the order that the services are shown in. A service that is not listed here (a new indicator that nobody has assigned yet)
@@ -138,7 +138,8 @@ public class SystemHealthService {
      */
     private static final Map<String, List<String>> GROUPS = Map.of("infrastructure",
             List.of("db", "redis", "websocketBroker", DISK_SPACE, "ping", "ssl", "livenessState", "readinessState"), "build", List.of("continuousIntegrationServer"),
-            "intelligence", List.of("pyris", "athena", "weaviate", "hyperionGenerationCapacity"), "integrations", List.of("mail", "hermes", "apollon", "examPdf", "sharing"));
+            "intelligence", List.of("pyris", "athena", "weaviate", "hyperionGenerationCapacity"), "integrations",
+            List.of("mail", "hermes", "apollon", "plantuml", "examPdf", "sharing"));
 
     /** The order in which the groups are shown. */
     private static final List<String> GROUP_ORDER = List.of("infrastructure", "build", "intelligence", "integrations", DEFAULT_GROUP);

@@ -4,6 +4,7 @@
 # ----------------------------------------------------------------------------------------------------------------------
 
 include:
+    - plantuml.yml
     - exam-pdf.yml
 
 services:
@@ -21,6 +22,8 @@ services:
         networks: [artemis, documents]
         depends_on:
             artemis-app-exam-pdf:
+                condition: service_healthy
+            artemis-app-plantuml:
                 condition: service_healthy
             mysql:
                 condition: service_healthy

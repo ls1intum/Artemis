@@ -9,7 +9,8 @@
 # ----------------------------------------------------------------------------------------------------------------------
 
 include:
-  - exam-pdf-local.yml
+    - plantuml-local.yml
+    - exam-pdf-local.yml
 
 services:
   redis:
@@ -80,6 +81,7 @@ services:
         target: "/certs/priv_key.pem"
     networks:
       - artemis
+      - diagrams
 
 networks:
   artemis:

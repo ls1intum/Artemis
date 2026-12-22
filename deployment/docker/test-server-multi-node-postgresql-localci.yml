@@ -9,6 +9,7 @@
 # ----------------------------------------------------------------------------------------------------------------------
 
 include:
+    - plantuml.yml
     - exam-pdf.yml
 
 services:
@@ -22,6 +23,8 @@ services:
         networks: [artemis, documents]
         depends_on:
             &depends-on-base
+            artemis-app-plantuml:
+                condition: service_healthy
             postgres:
                 condition: service_healthy
             redis:

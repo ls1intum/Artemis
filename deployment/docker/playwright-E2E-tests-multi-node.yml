@@ -3,7 +3,8 @@
 # ----------------------------------------------------------------------------------------------------------------------
 
 include:
-  - exam-pdf.yml
+    - plantuml.yml
+    - exam-pdf.yml
 
 services:
 
@@ -19,6 +20,8 @@ services:
     depends_on:
       &depends-on-base
       artemis-app-exam-pdf:
+        condition: service_healthy
+      artemis-app-plantuml:
         condition: service_healthy
       postgres:
         condition: service_healthy
