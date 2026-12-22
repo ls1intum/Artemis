@@ -9,7 +9,7 @@ The documentation pages are the specification. `supporting_scripts/check-docs-fr
 
 A selected page obliges you to check its claims that bear on the change. It is not context to attach, and a selection proves nothing by itself.
 
-Read only. Never edit, commit or push in the checkout under test, and never edit a page during a run, not even its `last_reviewed`.
+Read only. Never edit, commit or push in the checkout under test, and never edit a page during a run, not even its `last_reviewed`. The renderer in step 6 and browser-qa in step 7 build and run the pinned commit on your machine, so use them only for a commit you trust to run, and leave their claims `not-checkable` otherwise.
 
 ## Run dir
 
@@ -34,7 +34,7 @@ node <run>/tree/supporting_scripts/check-docs-freshness.mjs --select --files-fro
 
 The script finds the pages from its own location, so the copy reads `<run>/tree`. With `-z`, it reads the file as the output of `git diff --name-status -z`, which keeps a path with spaces or non-ASCII characters as it is.
 
-When the checkout under test carries the same script, `node supporting_scripts/check-docs-freshness.mjs --select --base <merge-base> --json > <run>/selection.json` run inside it gives the same result. The script never fails, so read its output rather than its exit code.
+When the checkout under test carries the same script, `node supporting_scripts/check-docs-freshness.mjs --select --base <merge-base> --json > <run>/selection.json` run inside it gives the same result. The selection never changes the exit code, not even above the cap, but an input the script cannot read, such as a wrong base, exits non-zero without a report. Stop when the exit code is not 0: an empty `selection.json` does not mean that no page is affected.
 
 Read `pages` (each page with the changed paths that selected it and the reason: `globs`, `manifest`, `mentions` or `edited`), `unmatched`, `max_pages` and `over_cap`.
 
@@ -56,6 +56,8 @@ Count the distinct pages after step 3: the pages in `selection.json` and the pag
 ## 5. Extract the claims
 
 For each selected page, read the page at `<sha>` and list the claims a reviewer can check that bear on the changed code: a field shown, a value saved, a rule enforced, a role allowed or refused. Skip claims the change cannot affect.
+
+Then go through every path in `changed`. A path that no listed claim bears on needs a caller trace or a written reason as in step 3, even when a page claims it: a match shows that the page may describe the file, not that a claim about it was checked. One reason can cover several paths, such as test files.
 
 Name each claim by `<page>:<line>` at the pinned commit, plus a few words to tell claims on one line apart. Never copy the page's text into the record, so the record does not become another description of the feature.
 
@@ -86,7 +88,7 @@ Per claim:
 
 Overall:
 
-- `verified` only when every claim passed and every changed path is claimed by a page or excused.
+- `verified` only when every claim passed and every changed path has a claim that bears on it or a written reason.
 - `failed` when any claim failed.
 - `incomplete` otherwise, including every run that went over the cap.
 

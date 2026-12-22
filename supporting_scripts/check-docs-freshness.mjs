@@ -13,7 +13,7 @@
  *     The table names the owner of each page from .github/CODEOWNERS, so that the review has an addressee.
  *   * `--impact` lists the pages that mention a file or a class that the change touched, which is how a
  *     pull request finds out which pages it may have made wrong. A page is listed when an inline code span names a
- *     changed repository path or the class of a changed Java file. It is advice, so it never fails.
+ *     changed repository path or the class of a changed Java file. It is advice: the pages it lists never fail the run.
  *   * `--unreviewed` lists the pages that the change touched without updating `last_reviewed`, because whoever
  *     edits a page has compared it with the code. It is advice as well.
  *   * A page may carry `globs: [src/main/webapp/app/lecture/manage/**, 'src/main/java/.../lecture/dto/**']` in its
@@ -25,12 +25,15 @@
  *     when one of its globs matches a changed path, when a screenshot of documentation/screenshots/manifest.json shows
  *     it and has a changed `source`, when it mentions a changed file as `--impact` does, or when the change edits it.
  *     It also lists every changed path below src/main/ that no page claims, and warns when more than `--max-pages`
- *     pages are selected. `--json` prints the same as JSON for a script. It is advice, so it never fails.
+ *     pages are selected. `--json` prints the same as JSON for a script. It is advice: the selection never fails the run,
+ *     not even above the cap.
  *
  * The change is the difference between `--base` and HEAD, or the file names in the file of `--files-from`, which is
  * how a workflow with a shallow checkout passes the list of the files of a pull request. A renamed file contributes its
  * old and its new path; in a `--files-from` file, a line `old<TAB>new` names a rename. With `-z`, the file of
- * `--files-from` holds the output of `git diff --name-status -z -M`, which never quotes a path.
+ * `--files-from` holds the output of `git diff --name-status -z -M`, which never quotes a path. An input that cannot be
+ * read, such as a base that does not exist or a missing file, stops `--impact`, `--unreviewed` and `--select` with a
+ * non-zero exit code and without a report.
  *
  * The script finds the pages from its own location, so a copy in another tree reads the pages of that tree.
  *
