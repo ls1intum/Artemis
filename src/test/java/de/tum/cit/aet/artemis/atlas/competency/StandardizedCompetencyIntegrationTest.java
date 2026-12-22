@@ -59,17 +59,20 @@ class StandardizedCompetencyIntegrationTest extends AbstractAtlasIntegrationTest
     class PreAuthorize {
 
         // The catalogue of standardized competencies is static data that every authenticated user may read.
+        // Teaching roles are course roles, so tutors and instructors carry the global USER role and hold their teaching role in a course.
         @Test
-        @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "INSTRUCTOR")
+        @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
         void shouldAllowInstructorReads() throws Exception {
+            courseUtilService.createEnrolledCourse(TEST_PREFIX);
             request.get("/api/atlas/standardized-competencies/" + standardizedCompetency.getId(), HttpStatus.OK, StandardizedCompetencyResultDTO.class);
             request.getList("/api/atlas/standardized-competencies/for-tree-view", HttpStatus.OK, KnowledgeAreaResultDTO.class);
             request.getList("/api/atlas/standardized-competencies/sources", HttpStatus.OK, SourceDTO.class);
         }
 
         @Test
-        @WithMockUser(username = TEST_PREFIX + "tutor1", roles = "TA")
+        @WithMockUser(username = TEST_PREFIX + "tutor1", roles = "USER")
         void shouldAllowTutorReads() throws Exception {
+            courseUtilService.createEnrolledCourse(TEST_PREFIX);
             request.get("/api/atlas/standardized-competencies/" + standardizedCompetency.getId(), HttpStatus.OK, StandardizedCompetencyResultDTO.class);
             request.getList("/api/atlas/standardized-competencies/for-tree-view", HttpStatus.OK, KnowledgeAreaResultDTO.class);
             request.getList("/api/atlas/standardized-competencies/sources", HttpStatus.OK, SourceDTO.class);
