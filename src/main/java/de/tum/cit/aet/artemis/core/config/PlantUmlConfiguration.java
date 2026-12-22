@@ -1,5 +1,6 @@
 package de.tum.cit.aet.artemis.core.config;
 
+import static de.tum.cit.aet.artemis.core.config.ArtemisConstants.SPRING_PROFILE_DEVELOPMENT;
 import static de.tum.cit.aet.artemis.core.config.Constants.PROFILE_CORE;
 
 import java.time.Duration;
@@ -15,6 +16,7 @@ import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.web.client.RestClient;
 
 import de.tum.cit.aet.artemis.core.service.PlantUmlClientService;
+import de.tum.cit.aet.artemis.core.service.connectors.PlantUmlDevelopmentHint;
 import de.tum.cit.aet.artemis.core.service.connectors.PlantUmlHealthIndicator;
 
 @Lazy
@@ -46,6 +48,19 @@ public class PlantUmlConfiguration {
     public static PlantUmlHealthIndicator plantumlHealthIndicator(@Qualifier("plantUmlRestClient") RestClient client, Environment environment) {
         var probe = client.mutate().requestFactory(requestFactory(Duration.ofSeconds(1), Duration.ofSeconds(1))).build();
         return new PlantUmlHealthIndicator(new PlantUmlClientService(probe), environment.getRequiredProperty("artemis.plantuml.url"));
+    }
+
+    /**
+     * Warns a developer at startup when the renderer container is not running.
+     *
+     * @param indicator   the health check of the renderer
+     * @param environment configuration containing the base URL of the PlantUML service
+     * @return the listener that logs the hint
+     */
+    @Bean
+    @Profile(PROFILE_CORE + " & " + SPRING_PROFILE_DEVELOPMENT)
+    public static PlantUmlDevelopmentHint plantUmlDevelopmentHint(PlantUmlHealthIndicator indicator, Environment environment) {
+        return new PlantUmlDevelopmentHint(indicator, environment.getRequiredProperty("artemis.plantuml.url"));
     }
 
     private static SimpleClientHttpRequestFactory requestFactory(Duration connectTimeout, Duration readTimeout) {

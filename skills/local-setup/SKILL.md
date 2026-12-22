@@ -68,6 +68,21 @@ Expect roughly thirty seconds of startup. That is the normal cold start, not a s
 feature modules barely changes it, because most of it is Spring context work that lazy
 initialisation already defers.
 
+## Companion services
+
+Two features need a helper next to the server. The rest of Artemis works without them. A feature
+that misses its helper fails, and the server log names the cause.
+
+| Feature                               | Needs                                              | Provide it                                                                                                                                                  |
+| ------------------------------------- | -------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Diagrams, Hyperion problem statements | The diagram renderer, a container on port 8079     | IntelliJ run configuration **PlantUML**, or `docker compose --env-file .env -f deployment/docker/plantuml-local.yml up -d --build --wait`. Start it once.   |
+| Plagiarism checks                     | The JPlag engine, a process that the server starts | `./gradlew bootRun` builds it. For an IDE run: `./gradlew -p services/jplag :worker:installDist` once, and again after pulling changes in `services/jplag`. |
+
+Both show on the admin health page in the group Integrations (**PlantUML diagram renderer**,
+**JPlag plagiarism workers**). A development server logs a warning at startup, with the fixing
+command, if the renderer is unreachable or the engine is missing. Details and symptoms are in
+`documentation/docs/developer/setup.mdx`.
+
 ## Test users
 
 The users you log in as locally are seeded by Liquibase, not created by a script.
@@ -119,7 +134,9 @@ values such as `Admin`, `Your University` or `<name>` are rejected), or set `inf
 an `autoconfigure.exclude` is replacing rather than merging the expected exclusions.
 
 **Aggregate health reports DEGRADED.** An optional external system (Athena, Pyris, Hermes, Apollon,
-Weaviate, the sharing platform, the Hyperion workers) is not reachable or not configured. This is not
+PlantUML, Weaviate, the sharing platform, the Hyperion workers, the JPlag workers) is not reachable
+or not configured. In a development run, the usual cause is a missing companion service, see
+"Companion services". This is not
 an error: the aggregate answers HTTP 200 and the admin health page names the component. A `DOWN`
 (HTTP 503) means a critical component fails, such as the database. For "is the server up?" use the
 readiness endpoint and look for "Started ArtemisApp" in the log.

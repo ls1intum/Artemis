@@ -9,6 +9,7 @@ readonly ARTEMIS_NAMESPACE="artemis"
 readonly BUILD_NAMESPACE="artemis-builds"
 readonly APPLICATION_IMAGE="artemis-localci-app:local"
 readonly RENDERER_IMAGE="artemis-localci-plantuml:local"
+readonly JPLAG_IMAGE="artemis-localci-jplag:local"
 readonly HELPER_IMAGE="artemis-localci-helper:local"
 readonly EXERCISE_IMAGE="ubuntu:24.04"
 readonly STATE_DIRECTORY="${LOCALCI_K8S_STATE_DIR:-${TMPDIR:-/tmp}/artemis-localci-kubernetes-${UID}}"
@@ -219,12 +220,14 @@ build_images() {
     docker build --build-arg WAR_FILE_STAGE=external_builder --file "${REPO_ROOT}/deployment/docker/artemis/Dockerfile" --tag "$APPLICATION_IMAGE" "$REPO_ROOT"
     log "Building $RENDERER_IMAGE"
     docker build --tag "$RENDERER_IMAGE" "${REPO_ROOT}/services/plantuml"
+    log "Building $JPLAG_IMAGE"
+    docker build --file "${REPO_ROOT}/services/jplag/Dockerfile" --tag "$JPLAG_IMAGE" "$REPO_ROOT"
     log "Building $HELPER_IMAGE"
     docker build --file "${REPO_ROOT}/deployment/docker/localci-kubernetes-helper/Dockerfile" --tag "$HELPER_IMAGE" "${REPO_ROOT}/deployment/docker/localci-kubernetes-helper"
     log "Caching the acceptance exercise image"
     docker pull "$EXERCISE_IMAGE"
 
-    docker image inspect "$APPLICATION_IMAGE" "$RENDERER_IMAGE" "$HELPER_IMAGE" "$EXERCISE_IMAGE" >/dev/null
+    docker image inspect "$APPLICATION_IMAGE" "$RENDERER_IMAGE" "$JPLAG_IMAGE" "$HELPER_IMAGE" "$EXERCISE_IMAGE" >/dev/null
     log "Local images are available through Docker Desktop's shared containerd image store"
 }
 
@@ -331,7 +334,7 @@ deploy_chart() {
     if [[ "$SKIP_BUILD" != true ]]; then
         build_images
     else
-        docker image inspect "$APPLICATION_IMAGE" "$RENDERER_IMAGE" "$HELPER_IMAGE" "$EXERCISE_IMAGE" >/dev/null \
+        docker image inspect "$APPLICATION_IMAGE" "$RENDERER_IMAGE" "$JPLAG_IMAGE" "$HELPER_IMAGE" "$EXERCISE_IMAGE" >/dev/null \
             || fail "--skip-build was requested, but one or more required images are missing"
     fi
 

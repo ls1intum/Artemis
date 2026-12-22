@@ -6,6 +6,14 @@ include:
     - plantuml.yml
 
 services:
+  artemis-app-jplag:
+    extends:
+      file: ./jplag.yml
+      service: artemis-app-jplag
+    depends_on:
+      redis:
+        condition: service_healthy
+
   artemis-app-node-1:
     &artemis-app-base
     image: ghcr.io/ls1intum/artemis:${ARTEMIS_DOCKER_TAG}
