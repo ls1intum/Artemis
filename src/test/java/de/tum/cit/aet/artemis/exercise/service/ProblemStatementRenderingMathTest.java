@@ -20,8 +20,19 @@ class ProblemStatementRenderingMathTest {
 
     private final MathRenderingService math = mock(MathRenderingService.class);
 
-    private final ProblemStatementRenderingService service = new ProblemStatementRenderingService(mock(PlantUmlService.class), JsonObjectMapper.get(), new StaticMessageSource(),
+    private final StaticMessageSource messages = new StaticMessageSource();
+
+    private final ProblemStatementRenderingService service = new ProblemStatementRenderingService(mock(PlantUmlService.class), JsonObjectMapper.get(), messages,
             mock(FileService.class), "https://artemis.example.org", "", math, true);
+
+    @Test
+    void render_preservesCodeAndNamedTestReferences() {
+        messages.addMessage("exercise.problemStatement.noResult", Locale.ENGLISH, "No result");
+        String source = "~~~java\n$x$\n~~~\n\n    $indented$\n\n``a ` $inline$``\n\n[task][A](<testid>1</testid>,fails)\n\n````\n```\n$unclosed$";
+        String html = service.render(source, null, null, Locale.ENGLISH, false, false, false, false, null).html();
+        assertThat(html).contains("$x$", "$indented$", "$inline$", "$unclosed$").doesNotContain("data-formula");
+        assertThat(org.jsoup.Jsoup.parse(html).select(".artemis-task").attr("data-test-refs")).isEqualTo("<testid>1</testid>,fails");
+    }
 
     @Test
     void render_serverSvg_isCompleteWithoutScripts() {

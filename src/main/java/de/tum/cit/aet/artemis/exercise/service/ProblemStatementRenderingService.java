@@ -119,9 +119,6 @@ public class ProblemStatementRenderingService {
 
     private static final String CODE_BLOCK_PLACEHOLDER_SUFFIX = "\u0000";
 
-    /** Fenced code blocks ({@code ```...```}) and inline code ({@code `...`}). */
-    private static final Pattern CODE_BLOCK_PATTERN = Pattern.compile("```[\\s\\S]*?```|`[^`\n]+`");
-
     private static final Pattern PLANTUML_PATTERN = Pattern.compile("@startuml([\\s\\S]*?)@enduml");
 
     private static final String SVG_PLACEHOLDER_PREFIX = "<span class=\"artemis-svg-placeholder\" data-svg-index=\"";
@@ -194,7 +191,7 @@ public class ProblemStatementRenderingService {
 
         // 1. Mask code blocks so downstream passes skip over them.
         List<String> codeBlocks = new ArrayList<>();
-        String processed = maskCodeBlocks(markdown, codeBlocks);
+        String processed = MarkdownCodeMask.mask(markdown, codeBlocks, index -> CODE_BLOCK_PLACEHOLDER_PREFIX + index + CODE_BLOCK_PLACEHOLDER_SUFFIX);
 
         // 2. Extract PlantUML diagrams. The sanitized SVG is held out and re-injected after CommonMark.
         List<String> inlineSvgs = new ArrayList<>();
@@ -389,13 +386,13 @@ public class ProblemStatementRenderingService {
         while (matcher.find()) {
             ProblemStatementTask task = ProblemStatementTask.of(matcher, testResults);
             boolean hasFeedback = testResults != null && !task.testIds().isEmpty();
-            matcher.appendReplacement(sb, Matcher.quoteReplacement(buildTaskHtml(task, hasFeedback ? testResults : null, locale)));
+            matcher.appendReplacement(sb, Matcher.quoteReplacement(buildTaskHtml(task, matcher.group("tests"), hasFeedback ? testResults : null, locale)));
         }
         matcher.appendTail(sb);
         return sb.toString();
     }
 
-    private String buildTaskHtml(ProblemStatementTask task, @Nullable Map<Long, TestFeedbackInputDTO> testResults, Locale locale) {
+    private String buildTaskHtml(ProblemStatementTask task, String references, @Nullable Map<Long, TestFeedbackInputDTO> testResults, Locale locale) {
         String taskName = task.name();
         List<Long> testIds = task.testIds();
         String testStatus = task.status().name().toLowerCase(Locale.ROOT).replace('_', '-');
@@ -403,7 +400,8 @@ public class ProblemStatementRenderingService {
 
         StringBuilder html = new StringBuilder();
         html.append("<span class=\"artemis-task artemis-task-").append(testStatus).append("\" data-task-name=\"").append(HtmlEscaper.escapeAttribute(taskName))
-                .append("\" data-test-ids=\"").append(testIdsStr).append("\" data-test-status=\"").append(testStatus).append("\"");
+                .append("\" data-test-ids=\"").append(testIdsStr).append("\" data-test-refs=\"").append(HtmlEscaper.escapeAttribute(references)).append("\" data-test-status=\"")
+                .append(testStatus).append("\"");
 
         if (testResults != null) {
             html.append(" data-feedback=\"").append(buildFeedbackJson(testIds, testResults)).append("\"");
@@ -632,22 +630,6 @@ public class ProblemStatementRenderingService {
         return doc.body().html();
     }
 
-    /**
-     * Replaces fenced code blocks and inline code with opaque placeholders so downstream passes
-     * (PlantUML, math, tasks, testid stripping) skip their contents.
-     */
-    private static String maskCodeBlocks(String markdown, List<String> codeBlocks) {
-        Matcher matcher = CODE_BLOCK_PATTERN.matcher(markdown);
-        StringBuilder sb = new StringBuilder();
-        while (matcher.find()) {
-            int index = codeBlocks.size();
-            codeBlocks.add(matcher.group());
-            matcher.appendReplacement(sb, Matcher.quoteReplacement(CODE_BLOCK_PLACEHOLDER_PREFIX + index + CODE_BLOCK_PLACEHOLDER_SUFFIX));
-        }
-        matcher.appendTail(sb);
-        return sb.toString();
-    }
-
     private static String restoreCodeBlocks(String markdown, List<String> codeBlocks) {
         return IndexedPlaceholders.replaceAll(markdown, CODE_BLOCK_PLACEHOLDER_PREFIX, CODE_BLOCK_PLACEHOLDER_SUFFIX, codeBlocks.size(), codeBlocks::get);
     }
@@ -655,7 +637,8 @@ public class ProblemStatementRenderingService {
     private static Safelist buildSafelist() {
         Safelist safelist = Safelist.relaxed();
         safelist.addAttributes("div", "class", "data-diagram-id", "data-result");
-        safelist.addAttributes("span", "class", "data-task-name", "data-test-ids", "data-test-status", "data-feedback", "data-svg-index", "data-formula", "data-display-mode");
+        safelist.addAttributes("span", "class", "data-task-name", "data-test-ids", "data-test-refs", "data-test-status", "data-feedback", "data-svg-index", "data-formula",
+                "data-display-mode");
         safelist.addAttributes("code", "class");
         safelist.addAttributes("pre", "class");
         safelist.addAttributes("p", "class");
