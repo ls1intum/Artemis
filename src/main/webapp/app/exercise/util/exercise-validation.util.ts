@@ -37,9 +37,17 @@ export interface ExerciseValidationViewState {
     timelineStatus: TimelineStatus;
 }
 
-/** The checks every exercise type shares; type-specific ones are added by the calling component. */
+/**
+ * The checks every exercise type shares; type-specific ones are added by the calling component. The reasons are in the order of the
+ * fields on the page, because the footer leads to the field of the first one.
+ */
 export function getCommonExerciseInvalidReasons(exercise: Exercise, viewState: ExerciseValidationViewState): ValidationReason[] {
-    return [...getGeneralSectionInvalidReasons(exercise, viewState), ...getModeSectionInvalidReasons(exercise), ...getGradingSectionInvalidReasons(exercise, viewState)];
+    return [
+        ...getGeneralSectionInvalidReasons(exercise, viewState),
+        ...getModeSectionInvalidReasons(exercise),
+        ...getScheduleSectionInvalidReasons(exercise, viewState),
+        ...getGradingSectionInvalidReasons(exercise),
+    ];
 }
 
 /** The title and the channel name, which make up the general section of every form. */
@@ -57,15 +65,22 @@ export function getModeSectionInvalidReasons(exercise: Exercise): ValidationReas
     return reasons;
 }
 
-/** The points, the bonus points and, outside exams, the timeline. */
-export function getGradingSectionInvalidReasons(exercise: Exercise, viewState: ExerciseValidationViewState): ValidationReason[] {
+/** The dates of the timeline. The exam sets the dates of its exercises, so there is nothing to check in one. */
+export function getScheduleSectionInvalidReasons(exercise: Exercise, viewState: ExerciseValidationViewState): ValidationReason[] {
+    if (viewState.isExamMode) {
+        return [];
+    }
+    const reasons = getTimelineInvalidReasons(viewState.timelineStatus);
+    // The last date of the timeline.
+    validateExampleSolutionPublicationDate(exercise, viewState.timelineStatus, reasons);
+    return reasons;
+}
+
+/** The points and the bonus points. */
+export function getGradingSectionInvalidReasons(exercise: Exercise): ValidationReason[] {
     const reasons: ValidationReason[] = [];
     validatePoints(exercise, reasons);
     reasons.push(...getBonusPointsInvalidReasons(exercise));
-    if (!viewState.isExamMode) {
-        validateExampleSolutionPublicationDate(exercise, viewState.timelineStatus, reasons);
-        reasons.push(...getTimelineInvalidReasons(viewState.timelineStatus));
-    }
     return reasons;
 }
 

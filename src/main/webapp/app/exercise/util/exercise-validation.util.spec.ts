@@ -11,6 +11,7 @@ import {
     getGradingSectionInvalidReasons,
     getModeSectionInvalidReasons,
     getPlagiarismInvalidReasons,
+    getScheduleSectionInvalidReasons,
 } from 'app/exercise/util/exercise-validation.util';
 import { InvalidTimelineItem } from 'app/shared-ui/timeline/timeline.component';
 import { ExerciseUpdatePlagiarismComponent } from 'app/plagiarism/manage/exercise-update-plagiarism/exercise-update-plagiarism.component';
@@ -418,16 +419,18 @@ describe('ExerciseValidationUtil', () => {
             exercise.mode = ExerciseMode.TEAM;
             exercise.teamAssignmentConfig = undefined;
             exercise.maxPoints = undefined;
-            const viewState = validViewState();
+            const viewState: ExerciseValidationViewState = { ...validViewState(), timelineStatus: { valid: false, empty: false, invalidItems: [dueDateItem] } };
 
             const general = keys(getGeneralSectionInvalidReasons(exercise, viewState));
             const mode = keys(getModeSectionInvalidReasons(exercise));
-            const grading = keys(getGradingSectionInvalidReasons(exercise, viewState));
+            const schedule = keys(getScheduleSectionInvalidReasons(exercise, viewState));
+            const grading = keys(getGradingSectionInvalidReasons(exercise));
 
             expect(general).toEqual(['artemisApp.exercise.form.title.undefined']);
             expect(mode).toEqual(['artemisApp.exercise.form.minTeamSize.required', 'artemisApp.exercise.form.maxTeamSize.required']);
+            expect(schedule).toEqual(['artemisApp.exercise.form.timeline.order']);
             expect(grading).toEqual(['artemisApp.exercise.form.points.undefined']);
-            expect(translateKeys(exercise, viewState)).toEqual([...general, ...mode, ...grading]);
+            expect(translateKeys(exercise, viewState)).toEqual([...general, ...mode, ...schedule, ...grading]);
         });
 
         it('should put the channel name into the general section', () => {
@@ -435,21 +438,30 @@ describe('ExerciseValidationUtil', () => {
             exercise.channelName = undefined;
 
             expect(keys(getGeneralSectionInvalidReasons(exercise, validViewState()))).toEqual(['artemisApp.exercise.form.channelName.empty']);
-            expect(getGradingSectionInvalidReasons(exercise, validViewState())).toEqual([]);
+            expect(getGradingSectionInvalidReasons(exercise)).toEqual([]);
         });
 
-        it('should leave the timeline out of the grading section in exam mode', () => {
-            const viewState: ExerciseValidationViewState = {
-                ...validViewState(),
-                isExamMode: true,
-                timelineStatus: {
-                    valid: false,
-                    empty: false,
-                    invalidItems: [dueDateItem],
-                },
-            };
+        it('should report dates in the schedule and points in the grading', () => {
+            const exercise = validExercise();
+            exercise.maxPoints = undefined;
+            const viewState: ExerciseValidationViewState = { ...validViewState(), timelineStatus: { valid: false, empty: false, invalidItems: [dueDateItem] } };
 
-            expect(getGradingSectionInvalidReasons(validExercise(), viewState)).toEqual([]);
+            expect(keys(getGradingSectionInvalidReasons(exercise))).toEqual(['artemisApp.exercise.form.points.undefined']);
+            expect(keys(getScheduleSectionInvalidReasons(exercise, viewState))).toEqual(['artemisApp.exercise.form.timeline.order']);
+            expect(getScheduleSectionInvalidReasons(exercise, { ...viewState, isExamMode: true })).toEqual([]);
+        });
+
+        // The footer leads to the first reason, and the publication date is the last date of the timeline.
+        it('should report the dates in the order of the timeline', () => {
+            const exercise = validExercise();
+            exercise.dueDate = dayjs().add(2, 'days');
+            exercise.exampleSolutionPublicationDate = exercise.dueDate.subtract(1, 'day');
+            const viewState: ExerciseValidationViewState = { ...validViewState(), timelineStatus: { valid: false, empty: false, invalidItems: [dueDateItem] } };
+
+            expect(keys(getScheduleSectionInvalidReasons(exercise, viewState))).toEqual([
+                'artemisApp.exercise.form.timeline.order',
+                'artemisApp.exercise.exampleSolutionPublicationDateError',
+            ]);
         });
     });
 });

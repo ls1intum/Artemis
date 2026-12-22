@@ -49,6 +49,7 @@ import {
     getGeneralSectionInvalidReasons,
     getGradingSectionInvalidReasons,
     getModeSectionInvalidReasons,
+    getScheduleSectionInvalidReasons,
 } from 'app/exercise/util/exercise-validation.util';
 import { ExerciseFormState } from 'app/exercise/util/exercise-form-state';
 import { deepClone } from 'app/foundation/util/deep-clone.util';
@@ -217,7 +218,9 @@ export class FileUploadExerciseUpdateComponent implements OnInit {
                 : []),
             {
                 title: 'artemisApp.exercise.sections.grading',
-                valid: getGradingSectionInvalidReasons(exercise, viewState).length === 0 && (this.editorMode.simple() || !this.filePatternInvalidReasons().length),
+                valid:
+                    ![...getScheduleSectionInvalidReasons(exercise, viewState), ...getGradingSectionInvalidReasons(exercise)].length &&
+                    (this.editorMode.simple() || !this.filePatternInvalidReasons().length),
                 empty: !viewState.isExamMode && viewState.timelineStatus.empty,
             },
         ];

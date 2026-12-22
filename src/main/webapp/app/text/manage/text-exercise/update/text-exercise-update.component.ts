@@ -52,6 +52,7 @@ import {
     getGradingSectionInvalidReasons,
     getModeSectionInvalidReasons,
     getPlagiarismInvalidReasons,
+    getScheduleSectionInvalidReasons,
 } from 'app/exercise/util/exercise-validation.util';
 import { ExerciseFormState } from 'app/exercise/util/exercise-form-state';
 import { deepClone } from 'app/foundation/util/deep-clone.util';
@@ -174,7 +175,9 @@ export class TextExerciseUpdateComponent implements OnInit {
                 // The example solution publication date lives in the timeline (as for programming exercises), so
                 // its validity is part of the grading section.
                 title: 'artemisApp.exercise.sections.grading',
-                valid: getGradingSectionInvalidReasons(exercise, viewState).length === 0 && (isExamMode || this.exerciseUpdatePlagiarismComponent()?.isFormValid() !== false),
+                valid:
+                    ![...getScheduleSectionInvalidReasons(exercise, viewState), ...getGradingSectionInvalidReasons(exercise)].length &&
+                    (isExamMode || this.exerciseUpdatePlagiarismComponent()?.isFormValid() !== false),
                 empty: !isExamMode && viewState.timelineStatus.empty,
             },
         ];

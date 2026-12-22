@@ -50,6 +50,7 @@ import {
     getGeneralSectionInvalidReasons,
     getGradingSectionInvalidReasons,
     getModeSectionInvalidReasons,
+    getScheduleSectionInvalidReasons,
 } from 'app/exercise/util/exercise-validation.util';
 import { CourseExerciseEditor } from 'app/exercise/course-exercise-editor/course-exercise-editor';
 import { CourseExerciseGeneralSettingsComponent } from 'app/exercise/course-exercise-editor/course-exercise-general-settings.component';
@@ -210,7 +211,7 @@ export class ModelingExerciseUpdateComponent implements OnDestroy, OnInit {
             },
             {
                 title: 'artemisApp.exercise.sections.grading',
-                valid: getGradingSectionInvalidReasons(exercise, viewState).length === 0,
+                valid: ![...getScheduleSectionInvalidReasons(exercise, viewState), ...getGradingSectionInvalidReasons(exercise)].length,
                 empty: !viewState.isExamMode && viewState.timelineStatus.empty,
             },
         ];
