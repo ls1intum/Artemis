@@ -8,10 +8,11 @@
  * NOTE: This file is auto-generated. Do not edit manually.
  */
 
+import type { GocastBindingConnectionStatus } from './gocast-binding-connection-status';
 
 export interface GocastBinding {
     available: boolean;
-    status: GocastBindingStatusEnum;
+    status: GocastBindingConnectionStatus;
     courseId?: number;
     courseName?: string;
     courseSlug?: string;
@@ -19,15 +20,3 @@ export interface GocastBinding {
     expiresAt?: string;
     upstreamUnavailable: boolean;
 }
-
-export type GocastBindingStatusEnum = 'UNLINKED' | 'PENDING' | 'EXPIRED' | 'ACTIVE' | 'REVOKED';
-
-export const GocastBindingStatusEnum = {
-    Unlinked: 'UNLINKED' as const,
-    Pending: 'PENDING' as const,
-    Expired: 'EXPIRED' as const,
-    Active: 'ACTIVE' as const,
-    Revoked: 'REVOKED' as const,
-} as const;
-
-export const GocastBindingStatusEnumValues = ['UNLINKED', 'PENDING', 'EXPIRED', 'ACTIVE', 'REVOKED'] as const;

@@ -2,7 +2,7 @@
 id: websocket
 title: WebSocket Topics
 sidebar_label: WebSocket Topics
-last_reviewed: 2026-11-03
+last_reviewed: 2026-12-13
 ---
 
 import Callout from '../../../src/components/Callout/Callout';
@@ -147,7 +147,7 @@ accepted if it has no `Origin` (the mobile apps and the VS Code extension send n
 handshake request itself (scheme, host and port; behind a proxy as forwarded with `Host` and `X-Forwarded-Proto`), the
 origin of `server.url`, or an origin that `jhipster.cors` allows for the REST API.
 
-Every frame a client sends passes two checks on the inbound channel, both configured in `WebsocketConfiguration`:
+Every frame a client sends passes these checks on the inbound channel, all configured in `WebsocketConfiguration`:
 
 1. **Spring Security** (`WebsocketSecurityConfiguration`) authenticates every frame and restricts what a client may send:
    subscriptions to `/topic/**` and `/user/topic/**`, messages to `/app/**`, nothing else. A SEND or SUBSCRIBE frame
@@ -160,6 +160,14 @@ Every frame a client sends passes two checks on the inbound channel, both config
    subscription is dropped silently, so the client keeps its connection and its other subscriptions. Destinations
    with wildcard characters, the internal topics of an external broker and destinations of undeclared topics are
    rejected without any rule for them.
+3. **The check for repeated subscriptions** (`RepeatedSubscriptionInterceptor`) drops a SUBSCRIBE frame that repeats
+   a subscription of its session: the same subscription id for the same destination. An external broker answers such a
+   frame with an ERROR frame, which ends the session with all its subscriptions. The client already receives the
+   messages of the destination, so the repeated frame is ignored and the session stays open. A frame that reuses an id
+   for another destination still reaches the broker.
+
+A client must give every subscription of a session an id of its own, as the Artemis web client does with a counter. The
+third check only protects clients that use the destination as the id and subscribe to it twice.
 
 The server logs every rejected subscription with its reason. A warning that names an undeclared destination usually
 means that a client subscribes to a topic that nobody declares.

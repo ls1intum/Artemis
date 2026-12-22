@@ -9,6 +9,7 @@ import { TextAssessmentEventType } from 'app/text/shared/entities/text-assesment
 import { TextAssessmentAnalytics } from 'app/text/manage/assess/analytics/text-assessment-analytics.service';
 import { faCaretDown } from '@fortawesome/free-solid-svg-icons/faCaretDown';
 import { GradingCriterion } from 'app/exercise/structured-grading-criterion/grading-criterion.model';
+import { Course } from 'app/course/shared/entities/course.model';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
 import { HelpIconComponent } from 'app/shared-ui/components/help-icon/help-icon.component';
 import { GradingInstruction } from 'app/exercise/structured-grading-criterion/grading-instruction.model';
@@ -45,6 +46,8 @@ export class TextBlockFeedbackEditorComponent {
     readOnly = input<boolean>(false);
     highlightDifferences = input<boolean>(false);
     criteria = input<GradingCriterion[]>();
+    /** The course of the assessed exercise; its score accuracy decides to how many decimal places typed credits are rounded. */
+    course = input<Course>();
 
     private readonly unifiedFeedback = viewChild.required(UnifiedFeedbackComponent);
 
@@ -88,6 +91,13 @@ export class TextBlockFeedbackEditorComponent {
         this.unifiedFeedback().focusTextarea();
     }
 
+    /** Links the armed grading instruction; {@link didChange} marks an accepted suggestion as adapted. */
+    applyArmedInstruction(): void {
+        if (!this.readOnly() && this.structuredGradingCriterionService.applyArmedInstructionToFeedback(this.feedback())) {
+            this.onScoreChange();
+        }
+    }
+
     /**
      * Hook to indicate a score change; resets the correction status because it is now stale
      */
@@ -120,14 +130,20 @@ export class TextBlockFeedbackEditorComponent {
         }
     }
 
+    /** Whether the menu offers the instruction: once its usage limit is reached, it can only stay linked where it already is. */
+    protected canChooseInstruction(instruction: GradingInstruction): boolean {
+        return this.structuredGradingCriterionService.canLinkInstruction(this.feedback(), instruction);
+    }
+
     /**
-     * Connects the feedback with the structured grading instruction that was chosen in the menu.
+     * Connects the feedback with the structured grading instruction that was chosen in the menu, within the instruction's usage limit.
      * @param instruction the chosen grading instruction
      */
     updateAssessmentWithDropdown(instruction: GradingInstruction): void {
         const feedbackValue = this.feedback();
-        feedbackValue.gradingInstruction = instruction;
-        feedbackValue.credits = instruction.credits;
+        if (!this.structuredGradingCriterionService.linkInstruction(feedbackValue, instruction)) {
+            return;
+        }
 
         // Reset the feedback correction status upon setting grading instruction in order to hide it.
         feedbackValue.correctionStatus = undefined;
@@ -152,7 +168,9 @@ export class TextBlockFeedbackEditorComponent {
 
     connectFeedbackWithInstruction(event: Event) {
         const feedbackValue = this.feedback();
-        this.structuredGradingCriterionService.updateFeedbackWithStructuredGradingInstructionEvent(feedbackValue, event);
+        if (!this.structuredGradingCriterionService.updateFeedbackWithStructuredGradingInstructionEvent(feedbackValue, event)) {
+            return;
+        }
 
         // Reset the feedback correction status upon setting grading instruction in order to hide it.
         feedbackValue.correctionStatus = undefined;

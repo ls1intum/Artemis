@@ -1,0 +1,81 @@
+package de.tum.cit.aet.artemis.core;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.http.HttpStatus;
+import org.springframework.security.test.context.support.WithMockUser;
+
+import de.tum.cit.aet.artemis.core.dto.health.ServiceHealthDTO;
+import de.tum.cit.aet.artemis.core.dto.health.SystemHealthOverviewDTO;
+import de.tum.cit.aet.artemis.shared.base.AbstractSpringIntegrationIndependentTest;
+
+class AdminHealthIntegrationTest extends AbstractSpringIntegrationIndependentTest {
+
+    private static final String TEST_PREFIX = "adminhealth";
+
+    private static final String HEALTH_ENDPOINT = "/api/core/admin/health";
+
+    @BeforeEach
+    void setUp() {
+        userUtilService.addUsers(TEST_PREFIX, 1, 0, 0, 1);
+        // the admin endpoints resolve the authenticated login against the database
+        userUtilService.addAdmin(TEST_PREFIX);
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "admin", roles = "ADMIN")
+    void administratorGetsTheGroupedOverviewWithTheDatabaseIdentified() throws Exception {
+        SystemHealthOverviewDTO overview = request.get(HEALTH_ENDPOINT, HttpStatus.OK, SystemHealthOverviewDTO.class);
+
+        assertThat(overview.status()).isIn("UP", "DEGRADED", "DOWN");
+        assertThat(overview.serviceCount()).isEqualTo(overview.groups().stream().mapToInt(group -> group.services().size()).sum());
+        ServiceHealthDTO database = overview.groups().stream().flatMap(group -> group.services().stream()).filter(service -> service.key().equals("db")).findFirst().orElseThrow();
+        assertThat(database.group()).isEqualTo("infrastructure");
+        assertThat(database.product()).isNotBlank();
+        assertThat(database.version()).isNotBlank();
+        assertThat(database.history()).hasSize(30);
+        // what the database reports is shown in dedicated fields and not once more in the raw details
+        assertThat(database.details()).doesNotContainKeys("product", "version", "url");
+        // a JDBC URL carries its parameters, and with them possibly a password
+        assertThat(database.url()).doesNotContain("?").doesNotContain("password");
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "admin", roles = "ADMIN")
+    void theOverviewIsNeverCached() throws Exception {
+        var response = request.performMvcRequest(get(HEALTH_ENDPOINT)).andReturn().getResponse();
+
+        assertThat(response.getStatus()).isEqualTo(HttpStatus.OK.value());
+        assertThat(response.getHeader("Cache-Control")).contains("no-store");
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "admin", roles = "ADMIN")
+    void theDefaultRequestIsServedFromTheStoredCheckAndTheLiveParameterIsAccepted() throws Exception {
+        SystemHealthOverviewDTO live = request.get(HEALTH_ENDPOINT + "?live=true", HttpStatus.OK, SystemHealthOverviewDTO.class);
+        SystemHealthOverviewDTO stored = request.get(HEALTH_ENDPOINT, HttpStatus.OK, SystemHealthOverviewDTO.class);
+
+        assertThat(live.ageSeconds()).isZero();
+        // the stored check keeps the time of the live check that wrote it, in milliseconds
+        assertThat(stored.checkedAt().toEpochMilli()).isEqualTo(live.checkedAt().toEpochMilli());
+        assertThat(stored.serviceCount()).isEqualTo(live.serviceCount());
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "admin", roles = "ADMIN")
+    void theLiveCheckIsNeverCachedEither() throws Exception {
+        var response = request.performMvcRequest(get(HEALTH_ENDPOINT).param("live", "true")).andReturn().getResponse();
+
+        assertThat(response.getStatus()).isEqualTo(HttpStatus.OK.value());
+        assertThat(response.getHeader("Cache-Control")).contains("no-store");
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
+    void studentsAreRefused() throws Exception {
+        request.get(HEALTH_ENDPOINT, HttpStatus.FORBIDDEN, SystemHealthOverviewDTO.class);
+    }
+}

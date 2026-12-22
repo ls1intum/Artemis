@@ -289,12 +289,12 @@ refuses a row without its parent. `Held by the parent` is the inverse one-to-one
 | `BuildLogEntry` | ProgrammingSubmission `programming_submission_id` | Required | No |  |
 | `BuildPlan` | Exercise `exercise.build_plan_id` | Held by the parent | **Yes** | The exercise points at it; nothing points back. |
 | `Ide` | — | Root | No | Reference data. |
-| `ParticipationVCSAccessToken` | Participation `participation_id` and User `user_id` | Required (all) | No |  |
+| `StudentGitToken` | Participation `participation_id` and User `user_id` | Required (all) | No |  |
 | `ProgrammingExerciseBuildConfig` | Exercise `exercise_id` | Required | No | Cascades on exercise deletion. The exercise carries no association to it. |
 | `ProgrammingExerciseBuildStatistics` | — | Root | No | Keyed by exercise id as a plain column with no foreign key. |
 | `ProgrammingExerciseTask` | ProgrammingExercise `exercise_id` | Required | No |  |
 | `ProgrammingExerciseTestCase` | ProgrammingExercise `exercise_id` | Required | No |  |
-| `RepositoryVCSAccessToken` | Exercise `exercise_id` and User `user_id` | Required | No |  |
+| `StaffGitToken` | Exercise `exercise_id` and User `user_id` | Required | No |  |
 | `StaticCodeAnalysisCategory` | ProgrammingExercise `exercise_id` | Required | No |  |
 | `SubmissionPolicy` and 2 subclasses | Exercise `exercise.submission_policy_id` | Held by the parent | **Yes** | The exercise points at it; nothing points back. |
 | `UserIdeMapping` | Ide `ide_id` and User `user_id` | Required (all) | No |  |

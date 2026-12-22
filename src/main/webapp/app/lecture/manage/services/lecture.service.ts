@@ -16,7 +16,8 @@ export class LectureService {
     private accountService = inject(AccountService);
     private entityTitleService = inject(EntityTitleService);
 
-    currentTutorialLectureId: number | undefined = undefined;
+    /** The tutorial lecture that the tutorial groups page of a student shows as the current one, with the course it belongs to. */
+    currentTutorialLecture: { courseId: number; lectureId: number } | undefined = undefined;
 
     create(lecture: Lecture): Observable<Lecture> {
         return this.lectureApi.createLecture(toSimpleLectureRequest(lecture)).pipe(map(toLecture));

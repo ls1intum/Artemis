@@ -22,11 +22,12 @@
                         severity="secondary"
                         variant="text"
                         [rounded]="true"
+                        data-testid="search-chat-history"
                         [icon]="faMagnifyingGlass"
                         [ariaLabel]="'artemisApp.iris.chatHistory.searchChatHistory' | artemisTranslate"
                         [tumAetUiTooltip]="'artemisApp.iris.chatHistory.searchChatHistory' | artemisTranslate"
                         [tumAetUiTooltipDescribesHost]="false"
-                        (clicked)="setChatHistoryVisibility(true)"
+                        (clicked)="openChatHistorySearch()"
                     />
                     <tumaet-ui-button
                         size="small"

@@ -23,7 +23,7 @@ function stylesheets(directory) {
 /** Every `!important` declaration of the source: `{ file, line, selector, property }`. */
 function sourceDeclarations() {
     const declarations = [];
-    for (const file of [...stylesheets(join(repositoryRoot, 'src/main/webapp')), ...stylesheets(join(repositoryRoot, 'packages/tum-aet-ui/src'))]) {
+    for (const file of stylesheets(join(repositoryRoot, 'src/main/webapp'))) {
         postcss.parse(readFileSync(file, 'utf8')).walkDecls((declaration) => {
             if (declaration.important && declaration.parent.type === 'rule') {
                 declarations.push({

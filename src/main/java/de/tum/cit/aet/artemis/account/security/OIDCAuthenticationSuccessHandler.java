@@ -20,7 +20,6 @@ import org.springframework.security.oauth2.core.oidc.user.OidcUser;
 import org.springframework.security.web.authentication.AuthenticationSuccessHandler;
 import org.springframework.stereotype.Component;
 import org.thymeleaf.TemplateEngine;
-import org.thymeleaf.context.Context;
 
 import de.tum.cit.aet.artemis.account.config.OIDCConstants;
 import de.tum.cit.aet.artemis.account.config.OIDCEnabled;
@@ -95,19 +94,21 @@ public class OIDCAuthenticationSuccessHandler implements AuthenticationSuccessHa
         if (OIDCConstants.VS_CODE_REDIRECT_TARGET.equals(redirectTarget)) {
             // If code challenge is invalid, then reject the native redirect request
             if (!oidcExchangeCodeService.isValidCodeChallenge(codeChallenge)) {
-                renderCallbackPage(response, OIDCConstants.VS_CODE_DEEP_LINK_BASE + "?error=invalid_request", true, "Invalid authentication request parameters.");
+                VsCodeCallbackPage.render(templateEngine, response, OIDCConstants.VS_CODE_DEEP_LINK_BASE + "?error=invalid_request", true,
+                        "Invalid authentication request parameters.");
                 return;
             }
 
             String jwtToken = jwtCookie.getValue();
             String exchangeCode = oidcExchangeCodeService.storeJwtAndGenerateCode(jwtToken, codeChallenge);
             if (exchangeCode == null) {
-                renderCallbackPage(response, OIDCConstants.VS_CODE_DEEP_LINK_BASE + "?error=server_error", true, "Could not generate authorization exchange code.");
+                VsCodeCallbackPage.render(templateEngine, response, OIDCConstants.VS_CODE_DEEP_LINK_BASE + "?error=server_error", true,
+                        "Could not generate authorization exchange code.");
                 return;
             }
 
             String vscodeDeepLink = OIDCConstants.VS_CODE_DEEP_LINK_BASE + "?code=" + exchangeCode;
-            renderCallbackPage(response, vscodeDeepLink, false, null);
+            VsCodeCallbackPage.render(templateEngine, response, vscodeDeepLink, false, null);
         }
         else if (OIDCConstants.IOS_REDIRECT_TARGET.equals(redirectTarget)) {
             if (!oidcExchangeCodeService.isValidCodeChallenge(codeChallenge)) {
@@ -127,25 +128,5 @@ public class OIDCAuthenticationSuccessHandler implements AuthenticationSuccessHa
         else {
             response.sendRedirect("/");
         }
-    }
-
-    /**
-     * Renders a 200 OK HTML landing page that launches the custom URI scheme via JavaScript.
-     * Prevents Service Worker fetch failures caused by HTTP 302 redirects to non-HTTP protocols.
-     */
-    private void renderCallbackPage(HttpServletResponse response, String deepLink, boolean isError, String errorMessage) throws IOException {
-        response.setStatus(HttpServletResponse.SC_OK);
-        response.setContentType("text/html;charset=UTF-8");
-        response.setHeader(HttpHeaders.CACHE_CONTROL, "no-store");
-        response.setHeader(HttpHeaders.PRAGMA, "no-cache");
-
-        Context context = new Context();
-        context.setVariable("deepLink", deepLink);
-        context.setVariable("isError", isError);
-        context.setVariable("errorMessage", errorMessage);
-
-        String htmlContent = templateEngine.process("account/vscode-callback", context);
-        response.getWriter().write(htmlContent);
-        response.getWriter().flush();
     }
 }

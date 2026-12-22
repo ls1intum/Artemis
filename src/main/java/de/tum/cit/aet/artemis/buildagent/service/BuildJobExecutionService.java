@@ -69,7 +69,22 @@ public class BuildJobExecutionService {
 
     private final BuildLogsMap buildLogsMap;
 
-    private static final int MAX_CLONE_RETRIES = 3;
+    /**
+     * The waits before the second and every later attempt to clone a repository. A repository that the server has just created, for example for the first
+     * builds of a new exercise, can take some seconds to become visible to the other server nodes on shared storage, and the clone of the build agent may
+     * reach one of them. Attempts without a wait all fail within the same second.
+     */
+    static final List<Duration> CLONE_RETRY_DELAYS = List.of(Duration.ofSeconds(5), Duration.ofSeconds(15), Duration.ofSeconds(30));
+
+    private static final int MAX_CLONE_ATTEMPTS = CLONE_RETRY_DELAYS.size() + 1;
+
+    /** Waits between two attempts; replaced in tests so that they do not wait. */
+    interface CloneRetryWait {
+
+        void waitFor(Duration delay) throws InterruptedException;
+    }
+
+    private CloneRetryWait cloneRetryWait = delay -> Thread.sleep(delay);
 
     /** The largest result file that is read into memory. */
     static final long MAX_RESULT_FILE_BYTES = 16L * 1024 * 1024;
@@ -196,7 +211,9 @@ public class BuildJobExecutionService {
         log.debug(startMessage);
 
         LocalVCRepositoryUri assignmentRepositoryUri = new LocalVCRepositoryUri(buildJob.repositoryInfo().assignmentRepositoryUri());
-        LocalVCRepositoryUri testRepositoryUri = new LocalVCRepositoryUri(buildJob.repositoryInfo().testRepositoryUri());
+        // A container scoped to exclude the test repository has a null test URI; it is then neither cloned nor mounted.
+        LocalVCRepositoryUri testRepositoryUri = buildJob.repositoryInfo().testRepositoryUri() != null ? new LocalVCRepositoryUri(buildJob.repositoryInfo().testRepositoryUri())
+                : null;
         LocalVCRepositoryUri solutionRepositoryUri = null;
         LocalVCRepositoryUri[] auxiliaryRepositoryUris = new LocalVCRepositoryUri[buildJob.repositoryInfo().auxiliaryRepositoryUris().length];
         Path assignmentRepositoryPath = null;
@@ -204,7 +221,8 @@ public class BuildJobExecutionService {
         Path solutionRepositoryPath = null;
         Path[] auxiliaryRepositoryPaths = new Path[auxiliaryRepositoryUris.length];
         String assignmentCommitHash = resolveCommitHash(buildJob, assignmentRepositoryUri, buildJob.buildConfig().assignmentCommitHash(), "assignment");
-        String testCommitHash = resolveCommitHash(buildJob, testRepositoryUri, buildJob.buildConfig().testCommitHash(), "test");
+        String testCommitHash = testRepositoryUri != null ? resolveCommitHash(buildJob, testRepositoryUri, buildJob.buildConfig().testCommitHash(), "test")
+                : buildJob.buildConfig().testCommitHash();
         BuildResult buildResult;
 
         try {
@@ -212,7 +230,7 @@ public class BuildJobExecutionService {
                     && buildJob.repositoryInfo().triggeredByPushTo() != RepositoryType.AUXILIARY;
             assignmentRepositoryPath = cloneRepository(assignmentRepositoryUri, useSpecificAssignmentCommit ? assignmentCommitHash : null, useSpecificAssignmentCommit,
                     buildJob.id());
-            testRepositoryPath = cloneRepository(testRepositoryUri, null, false, buildJob.id());
+            testRepositoryPath = testRepositoryUri != null ? cloneRepository(testRepositoryUri, null, false, buildJob.id()) : null;
 
             if (buildJob.repositoryInfo().solutionRepositoryUri() != null) {
                 solutionRepositoryUri = new LocalVCRepositoryUri(buildJob.repositoryInfo().solutionRepositoryUri());
@@ -285,13 +303,13 @@ public class BuildJobExecutionService {
         }
     }
 
-    private void cleanupRepositories(String buildJobId, LocalVCRepositoryUri assignmentRepositoryUri, LocalVCRepositoryUri testRepositoryUri,
+    private void cleanupRepositories(String buildJobId, LocalVCRepositoryUri assignmentRepositoryUri, @Nullable LocalVCRepositoryUri testRepositoryUri,
             @Nullable LocalVCRepositoryUri solutionRepositoryUri, LocalVCRepositoryUri[] auxiliaryRepositoryUris, @Nullable Path assignmentRepositoryPath,
             @Nullable Path testRepositoryPath, @Nullable Path solutionRepositoryPath, Path[] auxiliaryRepositoryPaths) {
         if (assignmentRepositoryPath != null) {
             deleteCloneRepo(assignmentRepositoryUri, buildJobId, assignmentRepositoryPath);
         }
-        if (testRepositoryPath != null) {
+        if (testRepositoryUri != null && testRepositoryPath != null) {
             deleteCloneRepo(testRepositoryUri, buildJobId, testRepositoryPath);
         }
         if (solutionRepositoryUri != null && solutionRepositoryPath != null && !Objects.equals(assignmentRepositoryUri.repositorySlug(), solutionRepositoryUri.repositorySlug())) {
@@ -476,6 +494,17 @@ public class BuildJobExecutionService {
                 staticCodeAnalysisReports, true, buildScriptExitCode);
     }
 
+    private void waitBeforeNextCloneAttempt(Duration delay, LocalVCRepositoryUri repositoryUri) {
+        try {
+            cloneRetryWait.waitFor(delay);
+        }
+        catch (InterruptedException e) {
+            // the build job was cancelled or the agent shuts down
+            Thread.currentThread().interrupt();
+            throw new LocalCIException("Interrupted while waiting to clone repository " + repositoryUri.repositorySlug() + " again", e);
+        }
+    }
+
     /**
      * Clones a repository into a build-job-specific directory and optionally checks out a specific commit.
      * <p>
@@ -504,7 +533,7 @@ public class BuildJobExecutionService {
     private Path cloneRepository(LocalVCRepositoryUri repositoryUri, @Nullable String commitHash, boolean checkout, String buildJobId) {
         Repository repository = null;
 
-        for (int attempt = 1; attempt <= MAX_CLONE_RETRIES; attempt++) {
+        for (int attempt = 1; attempt <= MAX_CLONE_ATTEMPTS; attempt++) {
             try {
                 // Clone into a build-job-specific directory: {checkedOutReposPath}/{buildJobId}/{repoFolder}
                 // Using buildJobId (not commitHash) ensures complete isolation between concurrent build jobs
@@ -512,13 +541,15 @@ public class BuildJobExecutionService {
                 break;
             }
             catch (GitAPIException | IOException | URISyntaxException e) {
-                if (attempt >= MAX_CLONE_RETRIES) {
-                    String msg = "Error while cloning repository " + repositoryUri.repositorySlug() + " with uri " + repositoryUri + " after " + MAX_CLONE_RETRIES + " attempts";
+                if (attempt >= MAX_CLONE_ATTEMPTS) {
+                    String msg = "Error while cloning repository " + repositoryUri.repositorySlug() + " with uri " + repositoryUri + " after " + MAX_CLONE_ATTEMPTS + " attempts";
                     buildLogsMap.appendBuildLogEntry(buildJobId, msg);
                     throw new LocalCIException(msg, e);
                 }
-                buildLogsMap.appendBuildLogEntry(buildJobId,
-                        "Attempt " + attempt + " to clone repository " + repositoryUri.repositorySlug() + " failed due to " + e.getMessage() + ". Retrying...");
+                Duration delay = CLONE_RETRY_DELAYS.get(attempt - 1);
+                buildLogsMap.appendBuildLogEntry(buildJobId, "Attempt " + attempt + " to clone repository " + repositoryUri.repositorySlug() + " failed due to " + e.getMessage()
+                        + ". Retrying in " + delay.toSeconds() + " seconds...");
+                waitBeforeNextCloneAttempt(delay, repositoryUri);
             }
         }
 

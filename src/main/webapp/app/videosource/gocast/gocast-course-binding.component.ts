@@ -12,9 +12,10 @@ import { ArtemisDatePipe } from 'app/foundation/pipes/artemis-date.pipe';
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
 import { GocastIntegrationApi } from 'app/openapi/api/gocast-integration-api';
-import { GocastBinding, GocastBindingStatusEnum } from 'app/openapi/model/gocast-binding';
+import { GocastBinding } from 'app/openapi/model/gocast-binding';
+import { GocastBindingConnectionStatus } from 'app/openapi/model/gocast-binding-connection-status';
 
-const STATUS_SEVERITY: Record<GocastBindingStatusEnum, TumAetUiTagSeverity> = {
+const STATUS_SEVERITY: Record<GocastBindingConnectionStatus, TumAetUiTagSeverity> = {
     UNLINKED: 'secondary',
     PENDING: 'info',
     EXPIRED: 'warn',

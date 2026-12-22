@@ -45,10 +45,8 @@ next night, and how you verify a change to the workflow itself.
 
 ## Iris E2E
 
-Iris is the AI tutor, and it is served by Pyris, which lives in
-[`ls1intum/edutelligence`](https://github.com/ls1intum/edutelligence) rather than here. Because the two repositories
-release independently, a merge on either side can break the contract between them without any test in either
-repository noticing.
+The [Pyris service](https://github.com/ls1intum/Pyris) powers the Iris AI tutor. Artemis and Pyris release
+independently, so a change in either repository can break the integration.
 
 The nightly run boots the real thing: real Pyris, real Weaviate, and a deterministic OpenAI-compatible mock in place
 of the model. Only the LLM is faked, so endpoint paths, DTO field mapping, authentication, and the asynchronous
@@ -61,10 +59,9 @@ accepted-then-callback protocol are all exercised for real. It then runs the Pla
 | `IrisLectureChat.spec.ts` | The lecture chat panel, collapsing to the icon rail, and a reply streamed back from Pyris |
 | `IrisActivityFeed.spec.ts` | That the live tool call shown is the real one rather than a placeholder rotation, and that the trail persists on the answer |
 
-By default the workflow pulls `ghcr.io/ls1intum/edutelligence/iris:latest`, the image edutelligence's own CI publishes
-on every push to `main`, instead of checking out that repository and building from source. To test an unmerged
-edutelligence branch, dispatch the workflow manually and pass that ref as `edutelligence_ref`; the workflow then
-builds the image itself, because no published image exists for an unmerged branch.
+The workflow resolves Pyris `main` to a commit and pulls the corresponding `pyris-main-<full SHA>` image
+from `ghcr.io/ls1intum/pyris`. If the pull fails, it builds the same commit from source. To test a different
+Pyris branch, tag, or commit, dispatch the workflow manually with `pyris_ref`.
 
 [E2E Testing Iris](./e2e-testing-iris.mdx) documents the stack, the mock LLM, and how to run the same suite locally.
 
@@ -175,9 +172,9 @@ The Iris suite has now passed every scheduled night since 12 August 2026. The on
 
 <Callout variant={CalloutVariant.info}>
 
-    Because Iris runs against edutelligence `main` rather than a pinned version, its failures cluster: a contract
-    change lands over there and every night fails until one side catches up. The August streak has that shape. Read a
-    single red night as a question about both repositories, not as flakiness.
+    During the August runs, Iris tracked EduTelligence `main`. An integration change could fail every run
+    until Artemis and Pyris agreed on the contract again. The current workflow tracks Pyris `main` and records
+    the exact commit for each run. Check both repositories when investigating a failure.
 
 </Callout>
 

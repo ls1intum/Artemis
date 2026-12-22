@@ -1,5 +1,5 @@
 import { TumAetUiTableDirective } from '@tumaet/ui-angular/table-directive';
-import { TumAetUiTableLayoutComponent } from '@tumaet/ui-angular/table-layout';
+import { TumAetUiTableEmptyLayoutActionsDirective, TumAetUiTableLayoutComponent } from '@tumaet/ui-angular/table-layout';
 import { Component, computed, inject, input, output, signal, viewChild } from '@angular/core';
 import { NgClass } from '@angular/common';
 import dayjs, { Dayjs } from 'dayjs/esm';
@@ -33,7 +33,7 @@ import { TumAetUiDoughnutChartComponent, TumAetUiDoughnutChartConfig } from '@tu
 import { TumAetUiSelectButtonComponent } from '@tumaet/ui-angular/select-button';
 import { TranslateService } from '@ngx-translate/core';
 import { TutorialGroupDetailSessionStatusIndicatorComponent } from 'app/tutorialgroup/shared/tutorial-group-detail-session-status-indicator/tutorial-group-detail-session-status-indicator.component';
-import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { Router, RouterLink } from '@angular/router';
 import { OneToOneChatService } from 'app/communication/conversations/service/one-to-one-chat.service';
 import { AlertService } from 'app/foundation/service/alert.service';
 import { getCurrentLocaleSignal } from 'app/foundation/util/global.utils';
@@ -107,6 +107,7 @@ export enum TutorialGroupDetailAccessLevel {
     selector: 'jhi-tutorial-group-detail',
     imports: [
         TumAetUiTableDirective,
+        TumAetUiTableEmptyLayoutActionsDirective,
         TumAetUiTableLayoutComponent,
         ProfilePictureComponent,
         FaIconComponent,
@@ -128,13 +129,12 @@ export enum TutorialGroupDetailAccessLevel {
     styleUrl: './tutorial-group-detail.component.css',
 })
 export class TutorialGroupDetailComponent {
-    protected readonly currentTutorialLectureId = inject(LectureService).currentTutorialLectureId;
+    private readonly currentTutorialLecture = inject(LectureService).currentTutorialLecture;
     private translateService = inject(TranslateService);
     private oneToOneChatService = inject(OneToOneChatService);
     private alertService = inject(AlertService);
     private confirmationService = inject(TumAetUiConfirmationService);
     private router = inject(Router);
-    activatedRoute = inject(ActivatedRoute);
 
     protected readonly faFlag = faFlag;
     protected readonly faUsers = faUsers;
@@ -161,6 +161,11 @@ export class TutorialGroupDetailComponent {
 
     tutorialGroup = input.required<TutorialGroupDetailData>();
     courseId = input.required<number>();
+    /**
+     * The current tutorial lecture of this course, which the tutorial groups page of a student determines. The link goes to the page of a student, also
+     * from course management, and a tutorial lecture of another course that the user visited before is not shown.
+     */
+    protected readonly currentTutorialLectureId = computed(() => (this.currentTutorialLecture?.courseId === this.courseId() ? this.currentTutorialLecture.lectureId : undefined));
     isMessagingEnabled = input.required<boolean>();
     loggedInUserAccessLevel = input.required<TutorialGroupDetailAccessLevel>();
     readonly isSidebarCollapsed = input(false);

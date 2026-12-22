@@ -28,6 +28,8 @@ export const LANDING_NAMESPACES = [
     'artemisApp.disconnectedAlert',
     'artemisApp.error',
     'artemisApp.git',
+    'artemisApp.lazyRouteLoadFailedAction',
+    'artemisApp.lazyRouteLoadFailedAlert',
     'artemisApp.legal.imprint.title',
     'artemisApp.legal.privacy',
     'artemisApp.lti.ltiSuccessLoginRequired',
@@ -36,4 +38,5 @@ export const LANDING_NAMESPACES = [
     'artemisApp.theme',
     'artemisApp.userSettings.passkeySettingsPage.error',
     'artemisApp.userSettings.setupPasskeyModal',
+    'artemisApp.userSettings.personalVcsAccessTokenNudge',
 ];
