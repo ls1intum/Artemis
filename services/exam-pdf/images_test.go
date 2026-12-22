@@ -160,10 +160,22 @@ func TestKeepsNoReferenceOutOfADrawing(t *testing.T) {
 		"empty":              {"", ""},
 	} {
 		t.Run(name, func(t *testing.T) {
-			if out, _ := selfContainedSVG(c.in, func(extension string, size int) bool { return extension != "" && size <= maxPixelsPerImage }); out != c.out {
+			if out, _ := selfContainedSVG(c.in, func(size int) bool { return size <= maxPixelsPerImage }); out != c.out {
 				t.Errorf("got %s", out)
 			}
 		})
+	}
+}
+
+// A GIF is decoded by the service itself, so the budget has to refuse it before that: a small file can declare the largest picture, and a request holds many files.
+func TestAGIFIsNotDecodedWithoutBudget(t *testing.T) {
+	value := encoded(t, "gif", func(out *bytes.Buffer) error { return gif.Encode(out, picture(), nil) })
+	asked := 0
+
+	content, extension := rasterImage(value, func(size int) bool { asked = size; return false })
+
+	if asked != 40*30 || content != nil || extension != "" {
+		t.Errorf("asked for %d pixels, got %d bytes of type %q", asked, len(content), extension)
 	}
 }
 

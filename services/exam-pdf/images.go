@@ -39,9 +39,9 @@ func takeImages(root map[string]any) map[string][]byte {
 	}
 	files := map[string][]byte{}
 	pixels := 0
-	// accept counts the pixels of a picture, and refuses one that is not supported or does not fit
-	accept := func(extension string, size int) bool {
-		if extension == "" || size > maxPixelsPerImage || pixels+size > maxPixelsPerRequest {
+	// accept counts the pixels of a picture, and refuses one that does not fit. It is asked before a picture is decoded here or by the compiler.
+	accept := func(size int) bool {
+		if size > maxPixelsPerImage || pixels+size > maxPixelsPerRequest {
 			return false
 		}
 		pixels += size
@@ -59,8 +59,8 @@ func takeImages(root map[string]any) map[string][]byte {
 			images[key] = svg
 			continue
 		}
-		content, extension, size := rasterImage(value)
-		if !accept(extension, size) {
+		content, extension := rasterImage(value, accept)
+		if extension == "" {
 			delete(images, key)
 			continue
 		}
@@ -73,7 +73,7 @@ func takeImages(root map[string]any) map[string][]byte {
 
 // selfContainedSVG returns the drawing without references to anything but a part of itself ("#id") or an embedded picture that is accepted, for example without the links of a
 // diagram. An embedded drawing is refused, because its own references would not be seen here. Typst refuses paths outside of its root and the container has no network, but a drawing has no reason to try. A document type or an entity is refused.
-func selfContainedSVG(svg string, accept func(extension string, size int) bool) (string, bool) {
+func selfContainedSVG(svg string, accept func(size int) bool) (string, bool) {
 	if !svgStartOfImage.MatchString(svg) || svgDeclaration.MatchString(svg) {
 		return "", false
 	}
@@ -83,22 +83,22 @@ func selfContainedSVG(svg string, accept func(extension string, size int) bool) 
 		if strings.HasPrefix(target, "#") {
 			return reference
 		}
-		if content, extension, size := rasterImage(target); accept(extension, size) {
+		if content, extension := rasterImage(target, accept); extension != "" {
 			return match[1] + `"data:image/` + strings.Replace(extension, "jpg", "jpeg", 1) + ";base64," + base64.StdEncoding.EncodeToString(content) + `"`
 		}
 		return match[1] + `"#"`
 	}), true
 }
 
-// rasterImage decodes a data: address and returns the bytes, the extension of the real format and the number of pixels, or no extension if it is not a supported picture.
-func rasterImage(value string) ([]byte, string, int) {
+// rasterImage decodes a data: address and returns the bytes and the extension of the real format, or no extension if it is not a supported picture or not accepted.
+func rasterImage(value string, accept func(size int) bool) ([]byte, string) {
 	prefix := dataURL.FindString(value)
 	if prefix == "" {
-		return nil, "", 0
+		return nil, ""
 	}
 	content, err := base64.StdEncoding.DecodeString(value[len(prefix):])
 	if err != nil {
-		return nil, "", 0
+		return nil, ""
 	}
 	width, height, extension := 0, 0, ""
 	if string(content[:min(4, len(content))]) == "RIFF" {
@@ -111,17 +111,20 @@ func rasterImage(value string) ([]byte, string, int) {
 			extension = "png"
 		case format == "jpeg" && jpegFrames(content) == 1:
 			extension = "jpg"
-		case format == "gif" && width*height <= maxPixelsPerImage:
-			content = firstFrameAsPNG(content)
-			if content != nil {
-				extension = "png"
-			}
+		case format == "gif":
+			extension = "gif"
 		}
 	}
-	if extension == "" || width <= 0 || height <= 0 || width > maxPixelsPerImage || height > maxPixelsPerImage {
-		return nil, "", 0
+	if extension == "" || width <= 0 || height <= 0 || width > maxPixelsPerImage || height > maxPixelsPerImage || !accept(width*height) {
+		return nil, ""
 	}
-	return content, extension, width * height
+	if extension == "gif" {
+		if content = firstFrameAsPNG(content); content == nil {
+			return nil, ""
+		}
+		extension = "png"
+	}
+	return content, extension
 }
 
 // firstFrameAsPNG replaces a GIF, whose frames have sizes of their own. The decoder of the standard library refuses a frame that is larger than the declared picture.

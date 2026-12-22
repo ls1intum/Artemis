@@ -93,7 +93,7 @@ func (s *server) serveRender(w http.ResponseWriter, r *http.Request) {
 	_, _ = w.Write(pdf)
 }
 
-// prepare checks the request, takes the pictures out of it and cleans its strings. A problem is described for the caller, and never quotes the request.
+// prepare checks the request. A problem is described for the caller, and never quotes the request.
 func (s *server) prepare(body []byte) (request *job, problem string) {
 	root, err := decodeRequest(body)
 	if err != nil {
@@ -109,12 +109,7 @@ func (s *server) prepare(body []byte) (request *job, problem string) {
 	if err != nil || !hasDocument || !hasLabels {
 		return nil, "Expected createdAtEpochSeconds, labels and document"
 	}
-	covers := func(rune) bool { return true }
-	if s.glyphs != nil {
-		covers = s.glyphs.covers
-	}
-	files := takeImages(root)
-	return &job{root: root, files: files, createdAt: createdAt, replaced: sanitize(root, covers)}, ""
+	return &job{root: root, createdAt: createdAt}, ""
 }
 
 func envOr(name, fallback string) string {

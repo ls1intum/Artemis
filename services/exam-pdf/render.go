@@ -73,6 +73,13 @@ func (s *server) render(ctx context.Context, request *job) ([]byte, error) {
 
 	runCtx, cancel := context.WithTimeout(ctx, s.cfg.renderTimeout)
 	defer cancel()
+	// pictures are decoded here, so this needs a slot as well
+	request.files = takeImages(request.root)
+	covers := func(rune) bool { return true }
+	if s.glyphs != nil {
+		covers = s.glyphs.covers
+	}
+	request.replaced = sanitize(request.root, covers)
 	pdf, err := s.compile(runCtx, request)
 	if _, hasImages := request.root["images"]; hasImages && errors.Is(err, errRenderFailed) {
 		s.logf("rendering again without the pictures")

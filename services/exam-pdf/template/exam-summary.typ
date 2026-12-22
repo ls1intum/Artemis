@@ -20,6 +20,9 @@
 
 #let get(dict, key, default: none) = dict.at(key, default: default)
 
+/// A text of the request. Artemis leaves out every text and list that is empty, so a field without a value is not an error.
+#let str-of(dict, key) = dict.at(key, default: "")
+
 /// A string that may be longer than a line gets break opportunities. Typst cannot break a word without a space and would clip it.
 #let breakable(s) = s.replace(regex("[^\s\u{200B}]{30}"), m => m.text + "\u{200B}")
 
@@ -97,11 +100,11 @@
 /// One inline node. Formulas and code are printed as the source they were written as.
 #let render-inline(n) = {
   let k = n.type
-  if k == "text" { breakable(n.text) }
-  else if k == "code" { text(font: mono, size: 0.92em, fill: luma(40), raw(breakable(n.text))) }
-  else if k == "emphasis" { emph(get(n, "content", default: ()).map(render-inline).join()) }
-  else if k == "strong" { strong(get(n, "content", default: ()).map(render-inline).join()) }
-  else if k == "strikethrough" { strike(get(n, "content", default: ()).map(render-inline).join()) }
+  if k == "text" { breakable(str-of(n, "text")) }
+  else if k == "code" { text(font: mono, size: 0.92em, fill: luma(40), raw(breakable(str-of(n, "text")))) }
+  else if k == "emphasis" { emph([] + get(n, "content", default: ()).map(render-inline).join()) }
+  else if k == "strong" { strong([] + get(n, "content", default: ()).map(render-inline).join()) }
+  else if k == "strikethrough" { strike([] + get(n, "content", default: ()).map(render-inline).join()) }
   else if k == "link" {
     get(n, "content", default: ()).map(render-inline).join()
     if get(n, "destination") != none { text(fill: muted, size: 0.9em)[ (#breakable(n.destination))] }
@@ -112,15 +115,23 @@
   }
   else if k == "task" {
     let status = t("task." + n.status).replace("{0}", str(n.passedTests)).replace("{1}", str(n.totalTests))
-    [#strong(breakable(n.name)) #text(size: 0.92em, fill: if n.status == "SUCCESS" { ok-color } else if n.status == "FAIL" { bad-color } else { muted })[(#status)]]
+    [#strong(breakable(str-of(n, "name"))) #text(size: 0.92em, fill: if n.status == "SUCCESS" { ok-color } else if n.status == "FAIL" { bad-color } else { muted })[(#status)]]
   }
   else if k == "spot" { box(stroke: (bottom: 0.7pt + muted), outset: (bottom: 2pt), inset: (x: 3pt))[#text(size: 0.8em, fill: muted)[#str(n.number):] #if get(n, "text") != none { breakable(n.text) } else [–]] }
-  else if k == "formula" { text(font: mono, size: 0.92em, fill: luma(40), raw((if n.display { "$$" } else { "$" }) + breakable(n.source) + (if n.display { "$$" } else { "$" }))) }
+  else if k == "formula" { text(font: mono, size: 0.92em, fill: luma(40), raw((if n.display { "$$" } else { "$" }) + breakable(str-of(n, "source")) + (if n.display { "$$" } else { "$" }))) }
   else if k == "break" { linebreak() }
   else { none }
 }
 
-#let render-inlines(nodes) = nodes.map(render-inline).join()
+/// The inline nodes of a paragraph, a heading or a table cell.
+#let render-inlines(parent) = [] + get(parent, "content", default: ()).map(render-inline).join()
+
+/// Whether a node prints any text. A heading without text, for example one that is only a picture, would make the PDF invalid.
+#let has-text(n) = {
+  if n.type in ("text", "code") { str-of(n, "text").trim() != "" }
+  else if n.type == "formula" { true }
+  else { get(n, "content", default: ()).any(has-text) }
+}
 
 #let render-code(b) = {
   let lines = get(b, "lines", default: ())
@@ -130,7 +141,7 @@
     #for l in lines {
       grid(columns: (9pt, 1fr),
         text(fill: muted)[#if get(l, "continuation", default: false) [»]],
-        raw(if l.text == "" { " " } else { l.text }))
+        raw(if str-of(l, "text") == "" { " " } else { l.text }))
     }
     #if get(b, "omittedLines", default: 0) > 0 {
       omission((omitted: b.omittedLines, sha256: b.sha256), t("md.omittedLines"))
@@ -141,11 +152,12 @@
 /// One block node. Headings are all level 3, whatever the author wrote, so that the outline of the document stays valid; their size shows the author's level.
 #let render-block(b) = {
   let k = b.type
-  if k == "paragraph" { par(render-inlines(b.content)) }
+  if k == "paragraph" { par(render-inlines(b)) }
+  else if k == "heading" and not has-text(b) { par(render-inlines(b)) }
   else if k == "heading" {
     let sizes = (1.35em, 1.2em, 1.1em, 1.0em, 0.95em, 0.9em)
     block(above: 1em, below: 0.6em, sticky: true)[
-      #heading(level: 3, outlined: false, text(size: sizes.at(b.level - 1), render-inlines(b.content)))
+      #heading(level: 3, outlined: false, text(size: sizes.at(b.level - 1), render-inlines(b)))
     ]
   }
   else if k == "code" { render-code(b) }
@@ -155,7 +167,7 @@
     ]
   }
   else if k == "list" {
-    let items = get(b, "items", default: ()).map(item => item.map(render-block).join())
+    let items = get(b, "items", default: ()).map(item => [] + item.map(render-block).join())
     if b.ordered { enum(start: b.start, ..items) } else { list(..items) }
   }
   else if k == "table" {
@@ -168,7 +180,7 @@
         if a == "center" { center } else if a == "right" { right } else { left }
       })
       let cell(c, header) = {
-        let content = render-inlines(get(c, "content", default: ()))
+        let content = render-inlines(c)
         if header { strong(content) } else { content }
       }
       let padded(r) = {
@@ -200,7 +212,7 @@
 // ---------------------------------------------------------------------------------------------------------------------------
 // Document
 
-#set document(title: t("title") + ": " + doc.exam.title, author: doc.student.name + " (" + doc.student.login + ")", keywords: (doc.exam.title,))
+#set document(title: t("title") + ": " + str-of(doc.exam, "title"), author: str-of(doc.student, "name") + " (" + doc.student.login + ")", keywords: (str-of(doc.exam, "title"),))
 #set text(font: sans, size: 9.5pt, lang: meta.language, fallback: true)
 #set par(justify: false, leading: 0.62em, spacing: 0.9em)
 #set page(
@@ -208,7 +220,7 @@
   margin: (x: 18mm, top: 26mm, bottom: 24mm),
   header: context {
     set text(size: 8pt, fill: muted)
-    grid(columns: (1fr, auto), breakable(doc.exam.title + " · " + doc.student.name + " (" + doc.student.login + ")"), t("profile." + meta.viewProfile) + " · " + t("header.exam") + " " + str(doc.exam.examId) + " · " + t("header.studentExam") + " " + str(doc.student.studentExamId))
+    grid(columns: (1fr, auto), breakable(str-of(doc.exam, "title") + " · " + str-of(doc.student, "name") + " (" + doc.student.login + ")"), t("profile." + meta.viewProfile) + " · " + t("header.exam") + " " + str(doc.exam.examId) + " · " + t("header.studentExam") + " " + str(doc.student.studentExamId))
     v(-4pt)
     line(length: 100%, stroke: 0.5pt + line-color)
   },
@@ -231,11 +243,11 @@
 
 #title[#t("title")]
 
-#text(size: 13pt, weight: "semibold")[#breakable(doc.exam.title)]
+#text(size: 13pt, weight: "semibold")[#breakable(str-of(doc.exam, "title"))]
 
 #v(2pt)
 #key-value((
-  (t("exam.course"), breakable(doc.exam.courseTitle)),
+  ..if get(doc.exam, "courseTitle") != none { ((t("exam.course"), breakable(doc.exam.courseTitle)),) } else { () },
   ..if get(doc.exam, "moduleNumber") != none { ((t("exam.module"), breakable(doc.exam.moduleNumber)),) } else { () },
   ..if get(doc.exam, "examiner") != none { ((t("exam.examiner"), breakable(doc.exam.examiner)),) } else { () },
   (t("exam.mode"), t("examMode." + doc.exam.examMode)),
@@ -253,7 +265,7 @@
 #v(2pt)
 
 #key-value((
-  (t("student.name"), breakable(doc.student.name)),
+  (t("student.name"), breakable(str-of(doc.student, "name"))),
   (t("student.login"), breakable(doc.student.login)),
   ..if get(doc.student, "registrationNumber") != none { ((t("student.registrationNumber"), breakable(doc.student.registrationNumber)),) } else { () },
   (t("student.studentExamId"), str(doc.student.studentExamId)),
@@ -280,7 +292,7 @@
 #let grade-key(steps) = table(columns: (1fr, auto, auto), align: (left, right, left), stroke: (x, y) => (bottom: 0.5pt + line-color), inset: (x: 5pt, y: 4pt),
   table.header(..(t("gradeKey.col.grade"), t("gradeKey.col.range"), t("gradeKey.col.passing")).map(strong)),
   ..steps.map(g => (
-    if g.achieved { strong(breakable(g.gradeName) + " (" + t("gradeKey.yours") + ")") } else { breakable(g.gradeName) },
+    if g.achieved { strong(breakable(str-of(g, "gradeName")) + " (" + t("gradeKey.yours") + ")") } else { breakable(str-of(g, "gradeName")) },
     num(g.lowerBound) + " % " + (if g.lowerInclusive { "≤" } else { "<" }) + " … " + (if g.upperInclusive { "≤" } else { "<" }) + " " + num(g.upperBound) + " %",
     if g.passing { t("gradeKey.passing") } else { t("gradeKey.failing") },
   )).flatten())
@@ -314,7 +326,7 @@
     table.header(..(t("result.col.number"), t("result.col.title"), t("result.col.type"), t("result.col.points"), t("result.col.percentage")).map(strong)),
     ..rows.map(r => (
       str(r.position),
-      breakable(r.title) + if r.included != "INCLUDED_COMPLETELY" { text(fill: muted, size: 0.9em)[ (#t("included." + r.included))] },
+      breakable(str-of(r, "title")) + if r.included != "INCLUDED_COMPLETELY" { text(fill: muted, size: 0.9em)[ (#t("included." + r.included))] },
       t("exerciseType." + r.type),
       points(get(r, "achievedPoints")) + " / " + points(get(r, "maxPoints")) + if get(r, "bonusPoints", default: 0) > 0 { " (+" + points(r.bonusPoints) + ")" } else { "" },
       pct(get(r, "percentage")),
@@ -384,7 +396,7 @@
 /// A text answer whose parts are marked with the number of the feedback about them.
 #let answer-segments(segments) = answer-block(segments.map(segment => {
   let number = get(segment, "feedbackNumber")
-  if number == none { lines(segment.text) } else { [#underline(stroke: 0.7pt + accent, offset: 2pt, lines(segment.text))#feedback-number(number)] }
+  if number == none { lines(str-of(segment, "text")) } else { [#underline(stroke: 0.7pt + accent, offset: 2pt, lines(str-of(segment, "text")))#feedback-number(number)] }
 }).join())
 
 /// A complaint or a request for more feedback of the student and the answer to it.
@@ -426,7 +438,7 @@
   for (i, a) in get(sub, "answers", default: ()).enumerate() {
     let key = "e" + str(ex.exerciseId) + ".q" + str(i)
     block(width: 100%, stroke: 0.5pt + line-color, inset: 8pt, radius: 2pt, above: 8pt, below: 0pt)[
-      #strong[#(i + 1). #breakable(a.questionTitle)] #h(8pt) #quiz-meta(a, key)
+      #strong[#(i + 1). #breakable(str-of(a, "questionTitle"))] #h(8pt) #quiz-meta(a, key)
       #v(3pt)
       #markdown(key + ".text")
       #if not get(a, "answered", default: false) [#text(fill: muted, style: "italic")[#t("quiz.unanswered")]]
@@ -448,7 +460,7 @@
           )).flatten())
       } else if a.kind == "dragAndDrop" {
         let items = get(a, "dragItems", default: ())
-        if key + ".picture" in images { drawing(key + ".picture", t("quiz.pictureAlt") + " " + a.questionTitle) }
+        if key + ".picture" in images { drawing(key + ".picture", t("quiz.pictureAlt") + " " + str-of(a, "questionTitle")) }
         table(columns: (auto, 1fr), stroke: (x, y) => (bottom: 0.5pt + line-color), inset: (x: 5pt, y: 3pt), align: left,
           table.header(..(t("quiz.col.item"), t("quiz.col.text")).map(strong)),
           ..items.map(it => (
@@ -477,7 +489,7 @@
 
 #for ex in doc.exercises {
   let sub = get(ex, "submission")
-  heading(level: 1)[#str(ex.position). #breakable(ex.title)]
+  heading(level: 1)[#str(ex.position). #breakable(str-of(ex, "title"))]
   let facts = (t("exerciseType." + ex.type),)
   if get(ex, "groupTitle") != none { facts.push(breakable(ex.groupTitle)) }
   if get(ex, "difficulty") != none { facts.push(t("difficulty." + ex.difficulty)) }
@@ -528,7 +540,7 @@
     } else if sub.kind == "modeling" {
       let key = "e" + str(ex.exerciseId) + ".diagram"
       if key in images {
-        drawing(key, t("modeling.diagramAlt") + " " + ex.title)
+        drawing(key, t("modeling.diagramAlt") + " " + str-of(ex, "title"))
       } else {
         text(fill: muted)[#t("modeling.diagramUnavailable")]
       }
