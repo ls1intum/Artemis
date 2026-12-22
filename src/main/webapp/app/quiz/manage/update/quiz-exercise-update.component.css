@@ -9,9 +9,9 @@ jhi-quiz-question-list-edit {
     box-sizing: border-box;
     height: var(--title-bar-content-height);
     padding: 0 0.7rem;
-    border-radius: 0.5rem;
+    border-radius: var(--tumaet-ui-radius-md);
     border: 1px solid;
-    font-size: 0.8rem;
+    font-size: 0.875rem;
     font-weight: 500;
     white-space: nowrap;
 }

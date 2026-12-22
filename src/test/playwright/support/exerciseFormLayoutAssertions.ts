@@ -26,11 +26,8 @@ export async function expectExerciseFormLayout(page: Page, title: Locator): Prom
                     { message: `the title and the mode switch are on one line at ${width}px` },
                 )
                 .toBeLessThan(4);
-            // On a phone the fields are higher, because their font is larger.
-            if (width === 1440) {
-                await expectHeight(page.locator('#field_title'), 34, { name: 'title field', tolerance: 1 });
-                await expectHeight(form.segmentedControl, 30, { name: 'segmented control', tolerance: 1 });
-            }
+            await expectHeight(page.locator('#field_title'), 32, { name: 'title field', tolerance: 1 });
+            await expectHeight(form.segmentedControl, 32, { name: 'segmented control', tolerance: 1 });
             await expectNoOverlap([title, form.modeSwitch], { name: 'the title and the mode switch' });
 
             await form.openSection('Grading');

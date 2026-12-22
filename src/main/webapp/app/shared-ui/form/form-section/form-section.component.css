@@ -11,7 +11,7 @@
     display: flow-root;
     padding: 20px 20px 0;
     background: var(--module-bg);
-    border-radius: 8px;
+    border-radius: var(--tumaet-ui-radius-md);
 }
 
 /* Actions that do not fit beside the title move to a line of their own and stay at the right. */
@@ -20,7 +20,7 @@
     flex-wrap: wrap;
     align-items: center;
     gap: 8px;
-    min-height: 28px;
+    min-height: 32px;
     margin-bottom: 16px;
 }
 

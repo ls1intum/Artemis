@@ -15,7 +15,7 @@
 <div *titleBarActions class="flex items-center gap-2">
     @if (formType === 'edit') {
         <jhi-create-variant-with-ai-button
-            styleClass="flex-row! items-center! [&>tumaet-ui-button]:h-7"
+            styleClass="flex-row! items-center! [&>tumaet-ui-button]:h-(--title-bar-content-height)"
             [collapsibleLabel]="true"
             [exercise]="programmingExercise"
             [disabledReason]="editForm.dirty || variantSourceHasUnsavedChanges || isSaving() ? 'artemisApp.hyperion.generation.blocker.saveBeforeVariant' : undefined"

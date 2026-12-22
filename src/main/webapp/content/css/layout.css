@@ -165,7 +165,7 @@
 .form-page-panel {
     padding: 20px;
     background: var(--module-bg);
-    border-radius: 8px;
+    border-radius: var(--tumaet-ui-radius-md);
 }
 
 /* Folds that follow each other are as far apart as the sections. The view encapsulation does not match two hosts side by side. */
@@ -179,11 +179,22 @@ jhi-form-fold + jhi-form-fold {
 }
 
 /*
- * Compact controls: fields are 34px high, segmented controls 30px and labels 13px. 34px is what `size="small"` of the kit gives, but the
- * autocomplete has no size, the small select button is 38px high, and many fields belong to components that dialogs and lectures use as
- * well, in their normal size. Rules for the page keep all fields alike without a size input in each of these components.
+ * One look for everything in a form: controls are 32px high, corners have the radius of the kit, and below the title of the page there
+ * are three text styles: the heading of a section (18px, semibold), the label (14px, medium) and the text (14px). Many parts belong to
+ * components that dialogs, lectures and other pages use as well, in their own sizes, so the rules are here and not in each of them.
+ * The editors for Markdown and for diagrams, and what they render, are content and keep their own look.
  * The heights are minimums, so that nothing is cut when a text wraps.
  */
+.page-scroll-layout:has(.form-page) {
+    font-size: 0.875rem;
+}
+
+/* The bars above and below a form take the controls of the form. Less padding keeps them at `--title-bar-height`. */
+:root:has(.form-page) {
+    --title-bar-content-height: 32px;
+    --title-bar-padding-block: 4px;
+}
+
 .form-page
     :is(
         .tumaet-ui-input,
@@ -194,8 +205,8 @@ jhi-form-fold + jhi-form-fold {
         .tumaet-ui-multi-select-trigger,
         .tumaet-ui-autocomplete-container
     ) {
-    min-height: 34px;
-    padding-block: 6px;
+    min-height: 32px;
+    padding-block: 5px;
     font-size: 0.875rem;
     line-height: 1.25rem;
 }
@@ -205,24 +216,38 @@ jhi-form-fold + jhi-form-fold {
     line-height: inherit;
 }
 
+.form-page .tumaet-ui-btn:not(jhi-markdown-editor-monaco *, jhi-modeling-editor *) {
+    min-height: 32px;
+    padding-block: 5px;
+    line-height: 20px;
+}
+
 .form-page .tumaet-ui-select-button-option {
-    min-height: 30px;
-    padding: 4px 12px;
-    font-size: 13px;
+    min-height: 32px;
+    padding: 5px 12px;
     line-height: 20px;
 }
 
-/* The switch in the title bar is as high as the ones in the form. The margin keeps the bar at `--title-bar-height`. */
-.title-bar-controls jhi-editor-mode-switch :is(.tumaet-ui-select-button, .tumaet-ui-select-button-option) {
-    height: 30px;
-    line-height: 20px;
+/* Labels: buttons, segmented controls, tags, the heads of tables and what a component marks as important. */
+:is(.form-page, .page-bottom-bar) :is(.tumaet-ui-btn, .tumaet-ui-select-button-option, .tumaet-ui-tag):not(jhi-markdown-editor-monaco *, jhi-modeling-editor *),
+:root:has(.form-page) .title-bar-controls :is(.tumaet-ui-btn, .tumaet-ui-select-button-option),
+.form-page :is(th, strong, .font-medium, .font-semibold, .font-bold):not(jhi-markdown-editor-monaco *, jhi-modeling-editor *) {
+    font-size: 0.875rem;
+    font-weight: 500;
 }
 
-.title-bar-controls jhi-editor-mode-switch .tumaet-ui-select-button {
-    margin-block: -1px;
+.form-page .tumaet-ui-message-text,
+.form-page :is(small, .text-xs):not(jhi-markdown-editor-monaco *),
+.page-bottom-bar .tumaet-ui-input {
+    font-size: 0.875rem;
+    font-weight: 400;
 }
 
-/* The label of a field, always as far above it, so that fields side by side are in line. What stands beside a checkbox or around it is an option and keeps the size of the text, as do the labels inside the editors. */
+.form-page jhi-competency-selection .rounded {
+    border-radius: var(--tumaet-ui-radius-md);
+}
+
+/* The label of a field, always as far above it, so that fields side by side are in line. What stands beside a checkbox or around it is an option and keeps the style of the text, as do the labels inside the editors. */
 .form-page
     :is(label, legend, .form-field-label):not(
         :is(tumaet-ui-checkbox, tumaet-ui-radio-button) + label,
@@ -231,7 +256,7 @@ jhi-form-fold + jhi-form-fold {
         jhi-modeling-editor *
     ) {
     margin-bottom: 4px;
-    font-size: 13px;
+    font-size: 0.875rem;
     font-weight: 500;
     line-height: 20px;
     vertical-align: top;
@@ -291,7 +316,6 @@ jhi-form-fold + jhi-form-fold {
         ),
     .page-bottom-bar .tumaet-ui-input {
         font-size: 1rem;
-        line-height: 1.5rem;
     }
 }
 

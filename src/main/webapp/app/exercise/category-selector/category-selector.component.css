@@ -23,23 +23,16 @@
     align-items: center;
     gap: 4px;
     box-sizing: border-box;
-    min-height: 34px;
+    min-height: 32px;
     padding: 2px 4px;
     background: var(--tumaet-ui-control-background);
     border: 1px solid var(--tumaet-ui-control-border-color);
-    border-radius: 6px;
+    border-radius: var(--tumaet-ui-radius-md);
 }
 
 :host-context(.form-page) .category-field:focus-within {
     outline: 2px solid var(--tumaet-ui-focus-color);
     outline-offset: 2px;
-}
-
-/* As high as the other fields on a phone, where the font is larger. */
-@container form-page (max-width: 40rem) {
-    :host-context(.form-page) .category-field {
-        min-height: 38px;
-    }
 }
 
 :host-context(.form-page) .category-chips {
@@ -49,6 +42,7 @@
 :host-context(.form-page) .custom-tag {
     max-width: 100%;
     padding-block: 2px;
+    border-radius: var(--tumaet-ui-radius-md);
     line-height: 20px;
 }
 
@@ -58,7 +52,7 @@
 }
 
 :host-context(.form-page) .category-field ::ng-deep .tumaet-ui-autocomplete-container {
-    min-height: 28px;
+    min-height: 26px;
     padding: 2px 8px;
     border: 0;
     outline: 0;

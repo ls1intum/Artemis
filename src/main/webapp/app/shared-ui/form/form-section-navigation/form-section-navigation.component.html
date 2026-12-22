@@ -17,7 +17,7 @@
             [translateValues]="{ current: activeIndex() + 1, total: sections().length }"
         ></span>
         @if (invalidCount(); as count) {
-            <span class="form-section-menu-info font-semibold text-state-danger" jhiTranslate="artemisApp.exercise.form.navigation.toFix" [translateValues]="{ count }"></span>
+            <span class="form-section-menu-info font-medium text-state-danger" jhiTranslate="artemisApp.exercise.form.navigation.toFix" [translateValues]="{ count }"></span>
         }
         <fa-icon class="form-section-menu-arrow" [icon]="faChevronDown" />
     </button>
