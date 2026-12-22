@@ -8,6 +8,7 @@
 include:
     - plantuml.yml
     - exam-pdf.yml
+    - math-renderer.yml
 
 services:
 
@@ -15,7 +16,7 @@ services:
         extends:
             file: ./test-server-services.yml
             service: artemis-app-core
-        networks: [artemis, documents]
+        networks: [artemis, documents, math]
         depends_on:
             artemis-app-plantuml:
                 condition: service_healthy
@@ -25,6 +26,7 @@ services:
             SPRING_JPA_DATABASE: MYSQL
         env_file:
             - ./artemis/config/exam-pdf.env
+            - ./artemis/config/math-renderer.env
             - ${ARTEMIS_ENV_FILE:-./artemis/config/prod.env}
             - ./artemis/config/prod-singlenode.env
         volumes:
