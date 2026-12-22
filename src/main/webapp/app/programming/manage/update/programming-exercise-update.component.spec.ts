@@ -204,38 +204,19 @@ describe('ProgrammingExerciseUpdateComponent', () => {
         vi.restoreAllMocks();
     });
 
-    it('shows the warning only beside the build settings and uses the saved exercise dates', () => {
-        vi.useFakeTimers();
-        try {
-            const exercise = new ProgrammingExercise(course, undefined);
-            exercise.id = 42;
-            exercise.programmingLanguage = ProgrammingLanguage.JAVA;
-            exercise.releaseDate = dayjs().subtract(1, 'day');
-            exercise.dueDate = dayjs().add(1, 'day');
-            route.data = of({ programmingExercise: exercise });
-            route.url = of([{ path: 'edit' } as UrlSegment]);
-            route.params = of({ courseId, exerciseId: exercise.id });
-            fixture.detectChanges();
-            const warning = () => fixture.nativeElement.querySelector('[data-testid="active-exercise-build-warning"]');
-            expect(warning()).not.toBeNull();
-            expect(warning().closest('[data-testid="build-time-window"]')).not.toBeNull();
+    it('shows the build time window without the build plan warning when editing an active exercise', () => {
+        const exercise = new ProgrammingExercise(course, undefined);
+        exercise.id = 42;
+        exercise.programmingLanguage = ProgrammingLanguage.JAVA;
+        exercise.releaseDate = dayjs().subtract(1, 'day');
+        exercise.dueDate = dayjs().add(1, 'day');
+        route.data = of({ programmingExercise: exercise });
+        route.url = of([{ path: 'edit' } as UrlSegment]);
+        route.params = of({ courseId, exerciseId: exercise.id });
+        fixture.detectChanges();
 
-            comp.preferredSimpleMode.set(true);
-            fixture.detectChanges();
-            expect(warning()).toBeNull();
-
-            comp.preferredSimpleMode.set(false);
-            comp.programmingExercise.dueDate = dayjs().subtract(1, 'hour');
-            vi.advanceTimersByTime(1000);
-            fixture.detectChanges();
-            expect(warning()).not.toBeNull();
-
-            comp.isImportFromExistingExercise = true;
-            fixture.detectChanges();
-            expect(warning()).toBeNull();
-        } finally {
-            vi.useRealTimers();
-        }
+        expect(fixture.nativeElement.querySelector('[data-testid="build-time-window"]')).not.toBeNull();
+        expect(fixture.nativeElement.querySelector('[data-testid="active-exercise-build-warning"]')).toBeNull();
     });
 
     it('captures the settings document before saving and acknowledges only its successful response', () => {

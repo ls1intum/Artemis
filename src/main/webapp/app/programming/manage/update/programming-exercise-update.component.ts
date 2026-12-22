@@ -74,7 +74,6 @@ import { ExerciseUpdatePlagiarismComponent } from 'app/plagiarism/manage/exercis
 import { ProgrammingExerciseBuildTimeWindowComponent } from 'app/programming/manage/update/update-components/build-time-window/programming-exercise-build-time-window.component';
 import { BUILD_TIME_WINDOW_ERROR_TRANSLATION_KEYS, BuildTimeWindowError, getBuildTimeWindowError } from 'app/programming/shared/utils/build-time-window.utils';
 import { ProgrammingExerciseVersionControlComponent } from 'app/programming/manage/update/update-components/version-control/programming-exercise-version-control.component';
-import { ProgrammingExerciseBuildWarningComponent } from 'app/programming/manage/build-plan-editor/programming-exercise-build-warning.component';
 import { FormSectionStatus, FormStatusBarComponent } from 'app/shared-ui/form/form-status-bar/form-status-bar.component';
 import { FormFooterComponent } from 'app/shared-ui/form/form-footer/form-footer.component';
 import { FileService } from 'app/foundation/service/file.service';
@@ -121,7 +120,6 @@ const GRADING_FIELD_REASON_KEYS = new Set([
         TranslateDirective,
         DocumentationButtonComponent,
         FormStatusBarComponent,
-        ProgrammingExerciseBuildWarningComponent,
         FormsModule,
         ProgrammingExerciseInformationComponent,
         ProgrammingExerciseModeComponent,

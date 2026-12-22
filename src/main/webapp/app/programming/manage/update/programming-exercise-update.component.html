@@ -79,11 +79,7 @@
                     [programmingExercise]="programmingExercise"
                     [buildTimeWindow]="programmingExercise.buildConfig?.advancedSettings?.buildTimeWindow"
                     [error]="getBuildTimeWindowError()"
-                >
-                    @if (isEdit && !importing()) {
-                        <jhi-programming-exercise-build-warning [exercise]="backupExercise" />
-                    }
-                </jhi-programming-exercise-build-time-window>
+                />
                 <hr class="mb-12" />
             }
             <jhi-programming-exercise-problem
