@@ -113,6 +113,7 @@ describe('ProgrammingExerciseProblemComponent', () => {
 
         fixture.componentRef.setInput('programmingExercise', new ProgrammingExercise(undefined, undefined));
         fixture.componentRef.setInput('programmingExerciseCreationConfig', programmingExerciseCreationConfigMock);
+        fixture.componentRef.setInput('problemStatementLoaded', false);
     });
 
     afterEach(() => {
@@ -121,10 +122,8 @@ describe('ProgrammingExerciseProblemComponent', () => {
     });
 
     it('binds the shared diff banner to the problem form state and callbacks', () => {
-        fixture.componentRef.setInput(
-            'programmingExerciseCreationConfig',
-            cloneWith(programmingExerciseCreationConfigMock, { problemStatementLoaded: true, templateParticipationResultLoaded: true }),
-        );
+        fixture.componentRef.setInput('programmingExerciseCreationConfig', cloneWith(programmingExerciseCreationConfigMock, { templateParticipationResultLoaded: true }));
+        fixture.componentRef.setInput('problemStatementLoaded', true);
         comp.showDiff.set(true);
         comp.allowSplitView.set(true);
         comp.addedLineCount.set(6);

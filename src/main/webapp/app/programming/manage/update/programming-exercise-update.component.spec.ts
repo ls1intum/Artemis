@@ -1,3 +1,4 @@
+import { FileService } from 'app/foundation/service/file.service';
 import { TumAetUiDialogRef, TumAetUiDialogService } from '@tumaet/ui-angular/dialog';
 import { ExerciseUpdateWarningService } from 'app/exercise/exercise-update-warning/exercise-update-warning.service';
 import { ExerciseUpdateWarningComponent } from 'app/exercise/exercise-update-warning/exercise-update-warning.component';
@@ -232,6 +233,50 @@ describe('ProgrammingExerciseUpdateComponent', () => {
         comp.exerciseProblemComponent = (() => undefined) as unknown as typeof comp.exerciseProblemComponent;
         response.next(new HttpResponse({ body: { id: 42, problemStatement: 'saved by settings' } as ProgrammingExercise }));
         expect(acknowledge).toHaveBeenCalledExactlyOnceWith('saved by settings');
+    });
+
+    describe('problem statement editor of a new exercise', () => {
+        const editorSelector = 'jhi-programming-exercise-editable-instructions';
+
+        // Never calls detectChanges: the editor must appear because the response schedules a render, as it does in the browser.
+        it.each(['template', 'course'])('should show the editor when the %s response arrives last', async (last) => {
+            const template = new Subject<string>();
+            const course = new Subject<HttpResponse<Course>>();
+            vi.spyOn(TestBed.inject(FileService), 'getTemplateFile').mockReturnValue(template);
+            vi.spyOn(courseService, 'findForManagement').mockReturnValue(course);
+            route.params = of({ courseId: 1 });
+            route.url = of([{ path: 'new' } as UrlSegment]);
+            const creationFixture = TestBed.createComponent(ProgrammingExerciseUpdateComponent);
+            await creationFixture.whenStable();
+            expect(creationFixture.nativeElement.querySelector(editorSelector)).toBeNull();
+
+            const respondWithTemplate = () => template.next('# Template');
+            const respondWithCourse = () => course.next(new HttpResponse({ body: { id: 1 } as Course }));
+            for (const respond of last === 'template' ? [respondWithCourse, respondWithTemplate] : [respondWithTemplate, respondWithCourse]) {
+                respond();
+                await creationFixture.whenStable();
+            }
+
+            expect(creationFixture.nativeElement.querySelector(editorSelector)).not.toBeNull();
+            expect(creationFixture.componentInstance.programmingExercise.problemStatement).toBe('# Template');
+            expect(creationFixture.nativeElement.querySelector('#field_problemStatement small').textContent.trim()).toBe(
+                `${'# Template'.length}/${MAX_PROGRAMMING_EXERCISE_PROBLEM_STATEMENT_LENGTH}`,
+            );
+        });
+
+        it('should show an empty editor when the template cannot be loaded', async () => {
+            const template = new Subject<string>();
+            vi.spyOn(TestBed.inject(FileService), 'getTemplateFile').mockReturnValue(template);
+            route.params = of({ courseId: 1 });
+            route.url = of([{ path: 'new' } as UrlSegment]);
+            const creationFixture = TestBed.createComponent(ProgrammingExerciseUpdateComponent);
+            await creationFixture.whenStable();
+
+            template.error(new Error('not found'));
+            await creationFixture.whenStable();
+
+            expect(creationFixture.nativeElement.querySelector(editorSelector)).not.toBeNull();
+        });
     });
 
     describe('allowEnter', () => {
