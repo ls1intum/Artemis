@@ -8,7 +8,6 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
-import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.PriorityQueue;
@@ -46,7 +45,6 @@ import de.tum.cit.aet.artemis.core.service.distributed.api.map.listener.MapEntry
 import de.tum.cit.aet.artemis.core.service.distributed.api.map.listener.MapEntryRemovedEvent;
 import de.tum.cit.aet.artemis.core.service.distributed.api.map.listener.MapEntryUpdatedEvent;
 import de.tum.cit.aet.artemis.core.util.TimeLogUtil;
-import de.tum.cit.aet.artemis.localci.domain.BuildJob;
 import de.tum.cit.aet.artemis.localci.repository.BuildJobRepository;
 import de.tum.cit.aet.artemis.programming.domain.build.BuildStatus;
 
@@ -386,7 +384,7 @@ public class SharedQueueManagementService {
      * @param courseId the id of the course
      * @return the page of build jobs
      */
-    public Slice<BuildJob> getFilteredFinishedBuildJobs(FinishedBuildJobPageableSearchDTO search, Long courseId) {
+    public Slice<FinishedBuildJobDTO> getFilteredFinishedBuildJobs(FinishedBuildJobPageableSearchDTO search, Long courseId) {
         Duration buildDurationLower = search.buildDurationLower() == null ? null : Duration.ofSeconds(search.buildDurationLower());
         Duration buildDurationUpper = search.buildDurationUpper() == null ? null : Duration.ofSeconds(search.buildDurationUpper());
 
@@ -411,15 +409,13 @@ public class SharedQueueManagementService {
                 TimeLogUtil.formatDurationFrom(start), courseId, search.buildStatus(), search.startDate(), search.endDate(), buildDurationLower, buildDurationUpper,
                 search.buildAgentAddress() != null, search.pageable().getSearchTerm() != null && !search.pageable().getSearchTerm().isBlank(), search.pageable().getPage());
 
-        List<Long> buildJobIds = buildJobIdsSlice.toList();
-        // Fetch the build jobs with results. Since this query used "IN" clause, the order of the results is not guaranteed. We need to order them by the order of the ids.
-        List<BuildJob> unorderedBuildJobs = buildJobRepository.findWithDataByIdIn(buildJobIds);
-
-        Map<Long, BuildJob> buildJobMap = unorderedBuildJobs.stream().collect(Collectors.toMap(BuildJob::getId, Function.identity()));
-
-        List<BuildJob> orderedBuildJobs = buildJobIds.stream().map(buildJobMap::get).toList();
-
-        return new SliceImpl<>(orderedBuildJobs, buildJobIdsSlice.getPageable(), buildJobIdsSlice.hasNext());
+        // The IN query has no guaranteed order. Preserve the sort and paging metadata of the id slice.
+        if (!buildJobIdsSlice.hasContent()) {
+            return new SliceImpl<>(List.of(), buildJobIdsSlice.getPageable(), buildJobIdsSlice.hasNext());
+        }
+        var jobs = buildJobRepository.findWithDataByIdIn(buildJobIdsSlice.getContent()).stream()
+                .collect(Collectors.toMap(row -> row.job().getId(), FinishedBuildJobMapper::fromRow));
+        return buildJobIdsSlice.map(jobs::get);
     }
 
     /**

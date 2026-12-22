@@ -8,26 +8,14 @@
  * NOTE: This file is auto-generated. Do not edit manually.
  */
 
+import type { CompetencyTaxonomy } from './competency-taxonomy';
 
 export interface StandardizedCompetencyResult {
     id: number;
     title?: string;
     description?: string;
-    taxonomy?: StandardizedCompetencyResultTaxonomyEnum;
+    taxonomy?: CompetencyTaxonomy;
     version?: string;
     knowledgeAreaId?: number;
     sourceId?: number;
 }
-
-export type StandardizedCompetencyResultTaxonomyEnum = 'REMEMBER' | 'UNDERSTAND' | 'APPLY' | 'ANALYZE' | 'EVALUATE' | 'CREATE';
-
-export const StandardizedCompetencyResultTaxonomyEnum = {
-    Remember: 'REMEMBER' as const,
-    Understand: 'UNDERSTAND' as const,
-    Apply: 'APPLY' as const,
-    Analyze: 'ANALYZE' as const,
-    Evaluate: 'EVALUATE' as const,
-    Create: 'CREATE' as const,
-} as const;
-
-export const StandardizedCompetencyResultTaxonomyEnumValues = ['REMEMBER', 'UNDERSTAND', 'APPLY', 'ANALYZE', 'EVALUATE', 'CREATE'] as const;

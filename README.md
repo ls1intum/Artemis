@@ -103,15 +103,15 @@ Each entry links to the full documentation. The
 
 ### AI services
 
-Artemis integrates with the [EduTelligence](https://github.com/ls1intum/edutelligence) suite of
-AI services. **Iris** is an LLM-based virtual tutor that guides students with hints and leading
-questions, and **Athena** suggests feedback for text, modeling, and programming exercises.
+**Iris** is an LLM-based virtual tutor that guides students with hints and leading questions.
+The [Pyris service](https://github.com/ls1intum/Pyris) powers Iris.
+[Athena](https://github.com/ls1intum/Athena) suggests feedback for text, modeling, and programming exercises.
 **Hyperion** is Artemis-native AI-assisted exercise authoring built on Spring AI. All of them are
 optional and gated by configuration.
 
-EduTelligence maintains a
-[compatibility matrix](https://github.com/ls1intum/edutelligence#-artemis-compatibility) that states
-which service versions match which Artemis versions.
+Check the [Pyris compatibility matrix](https://github.com/ls1intum/Pyris#artemis-compatibility)
+and the [Athena compatibility matrix](https://github.com/ls1intum/Athena#artemis-compatibility)
+for the service versions that match your Artemis release.
 [Artemis Intelligence](https://docs.artemis.tum.de/admin/artemis-intelligence) documents which
 capability is native to Artemis, which is an external service, and where the boundaries are.
 
@@ -167,7 +167,7 @@ file into `build/libs` first; see the
 The following command automates deployment to a test server:
 
 ```shell
-./deployment/artemis-server-cli deploy username@artemis-test0.artemis.in.tum.de -w build/libs/Artemis-10.10.war
+./deployment/artemis-server-cli deploy username@artemis-test0.artemis.in.tum.de -w build/libs/Artemis-10.11.war
 ```
 
 ## Repository layout
@@ -175,7 +175,6 @@ The following command automates deployment to a test server:
 | Directory | Contents |
 | --- | --- |
 | `src/` | Application sources, resources, and tests |
-| `packages/` | Shared packages, including TUM AET UI |
 | `config/` | Quality-tool settings, client configs, dependency patches, and the OpenAPI specification |
 | `deployment/` | Docker Compose setups, Helm charts, deployment CLI, and Kubernetes runners |
 | `supporting_scripts/` | Developer tooling, CI helpers, client prebuild, and local E2E runners |

@@ -9,6 +9,7 @@
  */
 
 import type { IngestionTypeCount } from './ingestion-type-count';
+import type { IngestionCoverageStatus } from './ingestion-coverage-status';
 
 export interface IngestionCoverage {
     courseId: number;
@@ -16,19 +17,9 @@ export interface IngestionCoverage {
     releaseDate: string | null;
     active: boolean;
     semester: string | null;
-    status: IngestionCoverageStatusEnum;
+    status: IngestionCoverageStatus;
     coverageGapScore: number;
     computedAt: string;
     lastIngestedAt: string | null;
     typeCounts: Array<IngestionTypeCount>;
 }
-
-export type IngestionCoverageStatusEnum = 'COMPLETE' | 'INCOMPLETE' | 'EMPTY';
-
-export const IngestionCoverageStatusEnum = {
-    Complete: 'COMPLETE' as const,
-    Incomplete: 'INCOMPLETE' as const,
-    Empty: 'EMPTY' as const,
-} as const;
-
-export const IngestionCoverageStatusEnumValues = ['COMPLETE', 'INCOMPLETE', 'EMPTY'] as const;

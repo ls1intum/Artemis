@@ -15,6 +15,7 @@
 import { HttpClient } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
 import { Observable } from 'rxjs';
+import { BonusStrategy } from '../model/bonus-strategy';
 import { BonusExample } from '../model/bonus-example';
 import { BonusResponse } from '../model/bonus-response';
 import { BonusRequest } from '../model/bonus-request';
@@ -37,7 +38,7 @@ export class BonusApi {
      * @param sourcePoints
      * @param options the HttpContext and extra headers of this request; a declared header parameter overrides a header of the same name
      */
-    calculateGradeWithBonus(courseId: number, examId: number, bonusStrategy: 'GRADES_DISCRETE' | 'GRADES_CONTINUOUS' | 'POINTS', calculationSign: number, bonusToPoints: number, sourceGradingScaleId: number, sourcePoints: number, options?: import('./request-options').RequestOptions): Observable<BonusExample> {
+    calculateGradeWithBonus(courseId: number, examId: number, bonusStrategy: BonusStrategy, calculationSign: number, bonusToPoints: number, sourceGradingScaleId: number, sourcePoints: number, options?: import('./request-options').RequestOptions): Observable<BonusExample> {
         const queryParams = new URLSearchParams();
         appendQueryParam(queryParams, 'bonusStrategy', bonusStrategy);
         appendQueryParam(queryParams, 'calculationSign', calculationSign);

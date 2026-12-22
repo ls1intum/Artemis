@@ -77,8 +77,8 @@ export function getQuizQuestionPoolProgressResource(courseId: Signal<number | un
  * Query parameters for getQuizQuestionPoolQuestions
  */
 export interface GetQuizQuestionPoolQuestionsParams {
-    competencyId?: number;
-    flagged?: boolean;
+    competencyIds?: Array<number>;
+    lectureUnitIds?: Array<number>;
     page?: number;
     size?: number;
 }
@@ -98,8 +98,8 @@ export function getQuizQuestionPoolQuestionsResource(courseId: Signal<number | u
         }
         const queryParams = params?.() ?? {};
         const searchParams = new URLSearchParams();
-        appendQueryParam(searchParams, 'competencyId', queryParams.competencyId);
-        appendQueryParam(searchParams, 'flagged', queryParams.flagged);
+        appendQueryParam(searchParams, 'competencyIds', queryParams.competencyIds);
+        appendQueryParam(searchParams, 'lectureUnitIds', queryParams.lectureUnitIds);
         appendQueryParam(searchParams, 'page', queryParams.page);
         appendQueryParam(searchParams, 'size', queryParams.size);
         const query = searchParams.toString();

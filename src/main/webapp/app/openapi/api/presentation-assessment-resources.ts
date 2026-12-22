@@ -17,7 +17,12 @@ import { httpResource, HttpResourceRef } from '@angular/common/http';
 import { Signal } from '@angular/core';
 import { PresentationAssessmentStatistics } from '../model/presentation-assessment-statistics';
 import { PresentationAssessmentStudentRow } from '../model/presentation-assessment-student-row';
+import { Direction } from '../model/direction';
 import { PresentationAssessment } from '../model/presentation-assessment';
+import { PresentationRubric } from '../model/presentation-rubric';
+import { PresentationRubricRating } from '../model/presentation-rubric-rating';
+import { StudentPresentationAssessment } from '../model/student-presentation-assessment';
+import { UserNameAndLogin } from '../model/user-name-and-login';
 import { appendQueryParam } from './query-params';
 
 const BASE_PATH = '';
@@ -49,7 +54,7 @@ export interface GetPresentationAssessmentStudentRowsParams {
     page?: number;
     size?: number;
     sortField?: string;
-    direction?: 'ASC' | 'DESC';
+    direction?: Direction;
 }
 
 /**
@@ -93,5 +98,96 @@ export function getPresentationAssessmentsResource(courseId: Signal<number | und
             return undefined;
         }
         return `${BASE_PATH}/api/assessment/courses/${courseIdValue}/presentation-assessments`;
+    });
+}
+
+/**
+ *
+ *
+ * Creates a reactive HTTP resource that automatically refetches when signals change.
+ * @param courseId
+ * @param assessmentId
+ */
+export function getPresentationRubricResource(courseId: Signal<number | undefined> | number, assessmentId: Signal<number | undefined> | number): HttpResourceRef<PresentationRubric | undefined> {
+    return httpResource<PresentationRubric>(() => {
+        const courseIdValue = typeof courseId === 'function' ? courseId() : courseId;
+        if (courseIdValue === undefined) {
+            return undefined;
+        }
+        const assessmentIdValue = typeof assessmentId === 'function' ? assessmentId() : assessmentId;
+        if (assessmentIdValue === undefined) {
+            return undefined;
+        }
+        return `${BASE_PATH}/api/assessment/courses/${courseIdValue}/presentation-assessments/${assessmentIdValue}/rubric`;
+    });
+}
+
+/**
+ *
+ *
+ * Creates a reactive HTTP resource that automatically refetches when signals change.
+ * @param courseId
+ * @param assessmentId
+ * @param instanceId
+ */
+export function getPresentationRubricRatingsResource(courseId: Signal<number | undefined> | number, assessmentId: Signal<number | undefined> | number, instanceId: Signal<number | undefined> | number): HttpResourceRef<Array<PresentationRubricRating> | undefined> {
+    return httpResource<Array<PresentationRubricRating>>(() => {
+        const courseIdValue = typeof courseId === 'function' ? courseId() : courseId;
+        if (courseIdValue === undefined) {
+            return undefined;
+        }
+        const assessmentIdValue = typeof assessmentId === 'function' ? assessmentId() : assessmentId;
+        if (assessmentIdValue === undefined) {
+            return undefined;
+        }
+        const instanceIdValue = typeof instanceId === 'function' ? instanceId() : instanceId;
+        if (instanceIdValue === undefined) {
+            return undefined;
+        }
+        return `${BASE_PATH}/api/assessment/courses/${courseIdValue}/presentation-assessments/${assessmentIdValue}/instances/${instanceIdValue}/ratings`;
+    });
+}
+
+/**
+ *
+ *
+ * Creates a reactive HTTP resource that automatically refetches when signals change.
+ * @param courseId
+ */
+export function getPresentationsForStudentResource(courseId: Signal<number | undefined> | number): HttpResourceRef<Array<StudentPresentationAssessment> | undefined> {
+    return httpResource<Array<StudentPresentationAssessment>>(() => {
+        const courseIdValue = typeof courseId === 'function' ? courseId() : courseId;
+        if (courseIdValue === undefined) {
+            return undefined;
+        }
+        return `${BASE_PATH}/api/assessment/courses/${courseIdValue}/presentation-assessments/for-student`;
+    });
+}
+
+/**
+ * Query parameters for searchPresentationAssessors
+ */
+export interface SearchPresentationAssessorsParams {
+    searchTerm: string;
+}
+
+/**
+ *
+ *
+ * Creates a reactive HTTP resource that automatically refetches when signals change.
+ * @param courseId
+ * @param params Optional signal containing query parameters
+ */
+export function searchPresentationAssessorsResource(courseId: Signal<number | undefined> | number, params: Signal<SearchPresentationAssessorsParams>): HttpResourceRef<Array<UserNameAndLogin> | undefined> {
+    return httpResource<Array<UserNameAndLogin>>(() => {
+        const courseIdValue = typeof courseId === 'function' ? courseId() : courseId;
+        if (courseIdValue === undefined) {
+            return undefined;
+        }
+        const queryParams = params();
+        const searchParams = new URLSearchParams();
+        appendQueryParam(searchParams, 'searchTerm', queryParams.searchTerm);
+        const query = searchParams.toString();
+        return `${BASE_PATH}/api/assessment/courses/${courseIdValue}/presentation-assessments/assessors${query ? `?${query}` : ''}`;
     });
 }

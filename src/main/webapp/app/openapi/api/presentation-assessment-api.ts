@@ -15,11 +15,17 @@
 import { HttpClient } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
 import { Observable } from 'rxjs';
+import { PresentationAssessmentRequest } from '../model/presentation-assessment-request';
 import { PresentationAssessment } from '../model/presentation-assessment';
 import { PresentationAssessmentStatistics } from '../model/presentation-assessment-statistics';
 import { PresentationAssessmentStudentRow } from '../model/presentation-assessment-student-row';
+import { Direction } from '../model/direction';
+import { PresentationRubric } from '../model/presentation-rubric';
+import { PresentationRubricRating } from '../model/presentation-rubric-rating';
+import { StudentPresentationAssessment } from '../model/student-presentation-assessment';
 import { PresentationAssessmentInstancesBatchCreate } from '../model/presentation-assessment-instances-batch-create';
 import { PresentationAssessmentInstance } from '../model/presentation-assessment-instance';
+import { UserNameAndLogin } from '../model/user-name-and-login';
 import { PresentationAssessmentInstanceRequest } from '../model/presentation-assessment-instance-request';
 import { appendQueryParam } from './query-params';
 
@@ -32,12 +38,12 @@ export class PresentationAssessmentApi {
      *
      *
      * @param courseId
-     * @param presentationAssessment
+     * @param presentationAssessmentRequest
      * @param options the HttpContext and extra headers of this request; a declared header parameter overrides a header of the same name
      */
-    createPresentationAssessment(courseId: number, presentationAssessment: PresentationAssessment, options?: import('./request-options').RequestOptions): Observable<PresentationAssessment> {
+    createPresentationAssessment(courseId: number, presentationAssessmentRequest: PresentationAssessmentRequest, options?: import('./request-options').RequestOptions): Observable<PresentationAssessment> {
         const url = `${this.basePath}/api/assessment/courses/${courseId}/presentation-assessments`;
-        return this.http.post<PresentationAssessment>(url, presentationAssessment, options && { ...(options.context !== undefined && { context: options.context }), ...(options.headers !== undefined && { headers: options.headers }) });
+        return this.http.post<PresentationAssessment>(url, presentationAssessmentRequest, options && { ...(options.context !== undefined && { context: options.context }), ...(options.headers !== undefined && { headers: options.headers }) });
     }
 
     /**
@@ -90,7 +96,7 @@ export class PresentationAssessmentApi {
      * @param direction
      * @param options the HttpContext and extra headers of this request; a declared header parameter overrides a header of the same name
      */
-    getPresentationAssessmentStudentRows(courseId: number, assessmentId?: number, assessed?: boolean, linkedToExercise?: boolean, searchTerm?: string, page?: number, size?: number, sortField?: string, direction?: 'ASC' | 'DESC', options?: import('./request-options').RequestOptions): Observable<Array<PresentationAssessmentStudentRow>> {
+    getPresentationAssessmentStudentRows(courseId: number, assessmentId?: number, assessed?: boolean, linkedToExercise?: boolean, searchTerm?: string, page?: number, size?: number, sortField?: string, direction?: Direction, options?: import('./request-options').RequestOptions): Observable<Array<PresentationAssessmentStudentRow>> {
         const queryParams = new URLSearchParams();
         appendQueryParam(queryParams, 'assessmentId', assessmentId);
         appendQueryParam(queryParams, 'assessed', assessed);
@@ -121,6 +127,42 @@ export class PresentationAssessmentApi {
      *
      * @param courseId
      * @param assessmentId
+     * @param options the HttpContext and extra headers of this request; a declared header parameter overrides a header of the same name
+     */
+    getPresentationRubric(courseId: number, assessmentId: number, options?: import('./request-options').RequestOptions): Observable<PresentationRubric> {
+        const url = `${this.basePath}/api/assessment/courses/${courseId}/presentation-assessments/${assessmentId}/rubric`;
+        return this.http.get<PresentationRubric>(url, options && { ...(options.context !== undefined && { context: options.context }), ...(options.headers !== undefined && { headers: options.headers }) });
+    }
+
+    /**
+     *
+     *
+     * @param courseId
+     * @param assessmentId
+     * @param instanceId
+     * @param options the HttpContext and extra headers of this request; a declared header parameter overrides a header of the same name
+     */
+    getPresentationRubricRatings(courseId: number, assessmentId: number, instanceId: number, options?: import('./request-options').RequestOptions): Observable<Array<PresentationRubricRating>> {
+        const url = `${this.basePath}/api/assessment/courses/${courseId}/presentation-assessments/${assessmentId}/instances/${instanceId}/ratings`;
+        return this.http.get<Array<PresentationRubricRating>>(url, options && { ...(options.context !== undefined && { context: options.context }), ...(options.headers !== undefined && { headers: options.headers }) });
+    }
+
+    /**
+     *
+     *
+     * @param courseId
+     * @param options the HttpContext and extra headers of this request; a declared header parameter overrides a header of the same name
+     */
+    getPresentationsForStudent(courseId: number, options?: import('./request-options').RequestOptions): Observable<Array<StudentPresentationAssessment>> {
+        const url = `${this.basePath}/api/assessment/courses/${courseId}/presentation-assessments/for-student`;
+        return this.http.get<Array<StudentPresentationAssessment>>(url, options && { ...(options.context !== undefined && { context: options.context }), ...(options.headers !== undefined && { headers: options.headers }) });
+    }
+
+    /**
+     *
+     *
+     * @param courseId
+     * @param assessmentId
      * @param presentationAssessmentInstancesBatchCreate
      * @param options the HttpContext and extra headers of this request; a declared header parameter overrides a header of the same name
      */
@@ -133,13 +175,28 @@ export class PresentationAssessmentApi {
      *
      *
      * @param courseId
-     * @param assessmentId
-     * @param presentationAssessment
+     * @param searchTerm
      * @param options the HttpContext and extra headers of this request; a declared header parameter overrides a header of the same name
      */
-    updatePresentationAssessment(courseId: number, assessmentId: number, presentationAssessment: PresentationAssessment, options?: import('./request-options').RequestOptions): Observable<PresentationAssessment> {
+    searchPresentationAssessors(courseId: number, searchTerm: string, options?: import('./request-options').RequestOptions): Observable<Array<UserNameAndLogin>> {
+        const queryParams = new URLSearchParams();
+        appendQueryParam(queryParams, 'searchTerm', searchTerm);
+        const queryString = queryParams.toString();
+        const url = `${this.basePath}/api/assessment/courses/${courseId}/presentation-assessments/assessors${queryString ? `?${queryString}` : ''}`;
+        return this.http.get<Array<UserNameAndLogin>>(url, options && { ...(options.context !== undefined && { context: options.context }), ...(options.headers !== undefined && { headers: options.headers }) });
+    }
+
+    /**
+     *
+     *
+     * @param courseId
+     * @param assessmentId
+     * @param presentationAssessmentRequest
+     * @param options the HttpContext and extra headers of this request; a declared header parameter overrides a header of the same name
+     */
+    updatePresentationAssessment(courseId: number, assessmentId: number, presentationAssessmentRequest: PresentationAssessmentRequest, options?: import('./request-options').RequestOptions): Observable<PresentationAssessment> {
         const url = `${this.basePath}/api/assessment/courses/${courseId}/presentation-assessments/${assessmentId}`;
-        return this.http.put<PresentationAssessment>(url, presentationAssessment, options && { ...(options.context !== undefined && { context: options.context }), ...(options.headers !== undefined && { headers: options.headers }) });
+        return this.http.put<PresentationAssessment>(url, presentationAssessmentRequest, options && { ...(options.context !== undefined && { context: options.context }), ...(options.headers !== undefined && { headers: options.headers }) });
     }
 
     /**

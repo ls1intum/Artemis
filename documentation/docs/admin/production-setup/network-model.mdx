@@ -37,7 +37,7 @@ The services that hold the state of the installation need special care:
 
 ## Extension Services
 
-The extension services of the [EduTelligence](https://github.com/ls1intum/edutelligence) suite, such as Iris with its service Pyris and Athena, and the Weaviate instances behind Iris and global search, are called by the
+[Pyris](https://github.com/ls1intum/Pyris), [Athena](https://github.com/ls1intum/Athena), and the Weaviate instances behind Iris and global search are called by the
 core nodes. Besides the core nodes, only the services that work together need to reach each other, for example Iris and its Weaviate, so keep them on the private network:
 
 - **Reachable from the core nodes**, which pass requests on to them and receive their callbacks. The services can reach each other where they need to, and they reach the addresses they work with, such as the

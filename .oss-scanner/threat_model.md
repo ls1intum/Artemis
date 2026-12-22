@@ -7,7 +7,8 @@ self-host it, so the security boundaries below are the ones Artemis itself must 
 ## What this project does and where untrusted input enters
 
 The server is Java 25 with Spring Boot (`src/main/java/de/tum/cit/aet/artemis/`, one package per module). The client is
-Angular (`src/main/webapp/app/`). `packages/tum-aet-ui` is the client's component library.
+Angular (`src/main/webapp/app/`). Its component library is the npm package `@tumaet/ui-angular`, developed in the separate
+repository ls1intum/tum-aet-ui-angular.
 
 The lowest trust level is an authenticated **Student**. Instances can enable self-registration, so assume anyone can
 obtain a Student account. Unauthenticated callers are below that. Assume both are hostile.
@@ -37,7 +38,7 @@ Untrusted input enters through:
   network. Its members are trusted: a node in the cluster can already read any build job's clone token.
 - **User content shown to other users:** Markdown, LaTeX, PlantUML, HTML in problem statements, posts, lecture units and
   feedback; uploaded files and images; Apollon diagrams; imported programming exercise archives (ZIP).
-- **Authentication:** internal accounts, LDAP, SAML2, OIDC, LTI 1.3 launches, passkeys (WebAuthn), and JWTs in HTTP-only
+- **Authentication:** internal accounts, SAML2, OIDC, LTI 1.3 launches, passkeys (WebAuthn), and JWTs in HTTP-only
   cookies.
 - **Service callbacks** from Iris/Pyris, Athena, Jenkins (when the Jenkins profile is on) and the sharing platform.
   `/api/*/internal/**` is restricted by `@Internal` to an IP allowlist. Pyris status callbacks also carry a per-job token,

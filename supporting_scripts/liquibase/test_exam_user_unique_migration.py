@@ -1,6 +1,6 @@
-"""Exercise the exam registration migration against populated PostgreSQL and MySQL databases.
+"""Exercise the exam registration and student exam migrations against populated PostgreSQL and MySQL databases.
 
-Run with Docker available: python3 supporting_scripts/liquibase/test_exam_user_unique_migration.py
+Run with Docker and Node.js available: python3 supporting_scripts/liquibase/test_exam_user_unique_migration.py
 Uses the same pinned Liquibase image and JDBC drivers as verify_schema.py.
 """
 
@@ -73,6 +73,105 @@ class ExamUserUniqueMigrationTest(unittest.TestCase):
                     result = self.sql(database, ROW + "(99, 1, 10, NULL, NULL, NULL, NULL, FALSE, FALSE, FALSE, FALSE, NULL, NULL);", check=False)
                     self.assertNotEqual(result.returncode, 0)
                     self.assertEqual(self.sql(database, "SELECT COUNT(*) FROM exam_user;"), "9")
+
+    def test_real_attempts_are_unique_and_practice_attempts_and_test_runs_can_repeat(self):
+        ensure_drivers()
+        changelog = "20261220200932_changelog.xml"
+        with tempfile.TemporaryDirectory(prefix="student-exam-migration-") as directory:
+            workspace = Path(directory)
+            shutil.copy2(LIQUIBASE_DIR / "changelog" / changelog, workspace / changelog)
+            liquibase = Liquibase(workspace)
+            for offset, name in enumerate(self.databases):
+                engine = ENGINES[name]
+                mode = "TEXT" if name == "postgres" else "ENUM('REAL','PRACTICE','PRACTICE_WITH_SUPERVISED_SESSION')"
+                with self.subTest(database=name), Database(engine, "student-exam-data", 16400 + offset) as database:
+                    self.sql(database, f"""
+                        CREATE TABLE exam (id BIGINT PRIMARY KEY, exam_mode {mode} NOT NULL);
+                        CREATE TABLE student_exam (
+                            id BIGINT PRIMARY KEY, exam_id BIGINT NOT NULL, user_id BIGINT, test_run BOOLEAN, working_time INT,
+                            started BOOLEAN, submitted BOOLEAN, created_date TIMESTAMP NULL, started_date TIMESTAMP NULL,
+                            submission_date TIMESTAMP NULL, athena_feedback_requested_date TIMESTAMP NULL
+                        );
+                        CREATE TABLE student_exam_exercise (student_exam_id BIGINT REFERENCES student_exam(id), exercise_id BIGINT, exercise_order INT);
+                        CREATE TABLE student_exam_participation (student_exam_id BIGINT);
+                        CREATE TABLE exam_live_event (student_exam_id BIGINT);
+                        CREATE TABLE exam_session (student_exam_id BIGINT);
+                        CREATE TABLE participation (student_id BIGINT, exercise_id BIGINT);
+                        INSERT INTO exam VALUES (1, 'REAL'), (2, 'PRACTICE'), (3, 'PRACTICE_WITH_SUPERVISED_SESSION');
+                        INSERT INTO student_exam (id, exam_id, user_id, test_run) VALUES (1, 1, 10, NULL), (2, 1, 10, TRUE), (3, 1, 10, TRUE),
+                            (4, 2, 10, FALSE), (5, 2, 10, FALSE), (6, 3, 10, FALSE), (7, 3, 10, FALSE), (8, 1, 10, FALSE);
+                        INSERT INTO student_exam_exercise VALUES (1, 20, 0), (8, 20, 0);
+                    """)
+                    # An ambiguous pair must stop the upgrade before even MySQL has committed DDL.
+                    failure = liquibase.command(database, changelog, "update")
+                    self.assertNotEqual(failure.returncode, 0)
+                    self.assertIn("Duplicate real student exams", failure.stdout + failure.stderr)
+                    self.assertNotIn("exam_mode", database.schema().tables["student_exam"]["columns"])
+                    self.assertEqual(database.row_count("student_exam"), 8)
+                    self.check_student_exam_recovery(database)
+                    liquibase.apply(database, changelog)
+
+                    self.assertEqual(self.sql(database, """
+                        SELECT COUNT(*) FROM student_exam se JOIN exam e ON e.id = se.exam_id WHERE se.exam_mode = e.exam_mode;
+                    """), "7")
+                    insert = "INSERT INTO student_exam (id, exam_id, user_id, test_run, exam_mode) VALUES "
+                    self.sql(database, insert + """(9, 1, 11, FALSE, 'REAL'), (10, 1, 10, TRUE, 'REAL'),
+                        (11, 2, 10, FALSE, 'PRACTICE'), (12, 3, 10, FALSE, 'PRACTICE_WITH_SUPERVISED_SESSION');""")
+                    for row, constraint in [("(13, 1, 10, FALSE, 'REAL')", "uq_student_exam_real"),
+                                            ("(14, 1, 11, NULL, 'REAL')", "uq_student_exam_real"),
+                                            ("(15, 1, 10, FALSE, 'PRACTICE')", "fk_student_exam_mode")]:
+                        rejected = self.sql(database, insert + row + ";", check=False)
+                        self.assertNotEqual(rejected.returncode, 0)
+                        self.assertIn(constraint, rejected.stderr)
+                    if name == "mysql":
+                        index = database.schema().tables["student_exam"]["constraints"]["uq_student_exam_real"]
+                        self.assertIn("test_run", index["definition"])
+
+    def check_student_exam_recovery(self, database):
+        def generate(*args):
+            result = run(["node", str(Path(__file__).with_name("review-duplicate-student-exams.mjs")), *args])
+            self.assertEqual(result.returncode, 0, result.stderr)
+            return result.stdout
+
+        report = generate()
+        review = self.sql(database, report).splitlines()
+        self.assertEqual([line.split("\t")[3:5] for line in review], [["1", "8"], ["8", "1"]])
+        self.assertTrue(all(line.endswith("Eligible") for line in review))
+        self.assertEqual(database.row_count("student_exam"), 8)
+        apply = generate("--apply", "--keep", "1", "--remove", "8")
+        for keep, remove in [(1, 2), (4, 5), (6, 7), (8, 99)]:
+            rejected = generate("--apply", "--keep", str(keep), "--remove", str(remove))
+            self.assertEqual(self.sql(database, rejected).splitlines()[-1], "0")
+
+        # Approval can be stale. Reuse the same SQL after each change and check that neither row nor assignment is lost.
+        for change, reset in [
+            ("INSERT INTO student_exam (id, exam_id, user_id) VALUES (99, 1, 10)", "DELETE FROM student_exam WHERE id = 99"),
+            ("UPDATE student_exam SET started = TRUE WHERE id = 8", "UPDATE student_exam SET started = NULL"),
+            ("UPDATE student_exam SET submission_date = CURRENT_TIMESTAMP WHERE id = 8", "UPDATE student_exam SET submission_date = NULL"),
+            ("UPDATE student_exam SET working_time = 60 WHERE id = 8", "UPDATE student_exam SET working_time = NULL"),
+            ("UPDATE student_exam_exercise SET exercise_order = 1 WHERE student_exam_id = 8", "UPDATE student_exam_exercise SET exercise_order = 0"),
+            ("INSERT INTO participation VALUES (10, 20)", "DELETE FROM participation"),
+            *((f"INSERT INTO {table} VALUES (8)", f"DELETE FROM {table}") for table in ("exam_session", "exam_live_event", "student_exam_participation")),
+        ]:
+            with self.subTest(change=change):
+                self.assertEqual(self.sql(database, f"{change};\n{apply}").splitlines()[-1], "0")
+                self.sql(database, reset + ";")
+                self.assertEqual(database.row_count("student_exam"), 8)
+                self.assertEqual(database.row_count("student_exam_exercise"), 2)
+
+        # If a further reference blocks the delete, the exercise assignments must roll back too.
+        self.sql(database, """
+            CREATE TABLE extra_reference (attempt_id BIGINT, FOREIGN KEY (attempt_id) REFERENCES student_exam(id));
+            INSERT INTO extra_reference VALUES (8);
+        """)
+        self.assertNotEqual(self.sql(database, apply, check=False).returncode, 0)
+        self.assertEqual(database.row_count("student_exam_exercise"), 2)
+        self.sql(database, "DROP TABLE extra_reference;")
+
+        self.assertEqual(self.sql(database, apply).splitlines()[-1], "1")
+        self.assertEqual(self.sql(database, "SELECT student_exam_id FROM student_exam_exercise;"), "1")
+        self.assertEqual(self.sql(database, report), "")
+        self.assertEqual(self.sql(database, apply).splitlines()[-1], "0")
 
     def sql(self, database, query, check=True):
         if database.engine.name == "postgres":

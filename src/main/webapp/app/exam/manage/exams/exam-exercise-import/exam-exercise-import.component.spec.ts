@@ -17,7 +17,7 @@ import { faFileUpload } from '@fortawesome/free-solid-svg-icons/faFileUpload';
 import { faFont } from '@fortawesome/free-solid-svg-icons/faFont';
 import { faKeyboard } from '@fortawesome/free-solid-svg-icons/faKeyboard';
 import { faProjectDiagram } from '@fortawesome/free-solid-svg-icons/faProjectDiagram';
-import { UMLDiagramType } from '@tumaet/apollon';
+import { UMLDiagramType } from '@tumaet/apollon/model';
 import { MockTranslateService } from 'test/helpers/mocks/service/mock-translate.service';
 import { TranslateService } from '@ngx-translate/core';
 import { FontAwesomeTestingModule } from '@fortawesome/angular-fontawesome/testing';
@@ -337,6 +337,12 @@ describe('Exam Exercise Import Component', () => {
         expect(component.getProgrammingExerciseTitleError(programmingExercise)).toBe(prefix + 'titleRequired');
         programmingExercise.title = '//';
         expect(component.getProgrammingExerciseTitleError(programmingExercise)).toBe(prefix + 'titlePattern');
+        // The whole title must match, not only its beginning
+        programmingExercise.title = 'Exercise: 1';
+        expect(component.getProgrammingExerciseTitleError(programmingExercise)).toBe(prefix + 'titlePattern');
+        // Letters beyond ASCII are allowed, as on the server
+        programmingExercise.title = 'Übung 1';
+        expect(component.getProgrammingExerciseTitleError(programmingExercise)).toBeUndefined();
         programmingExercise.title = 'ProgrammingExercise';
         component.exercisesWithDuplicatedTitles.set(programmingExercise.id!, 'ProgrammingExercise');
         expect(component.getProgrammingExerciseTitleError(programmingExercise)).toBe(prefix + 'titleDuplicate');

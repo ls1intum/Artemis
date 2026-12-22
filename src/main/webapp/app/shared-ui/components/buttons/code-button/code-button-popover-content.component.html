@@ -24,19 +24,6 @@
                 </tumaet-ui-message>
             }
         }
-        @if (selectedMethodData.authenticationMethod === RepositoryAuthenticationMethod.Password && alternativeAuthenticationMethodAvailable()) {
-            <tumaet-ui-message severity="warn">
-                <span class="flex w-full items-center gap-2 text-sm">
-                    <span jhiTranslate="artemisApp.exerciseActions.passwordAuthenticationWarning"></span>
-                    <fa-icon
-                        class="ms-auto text-muted-color"
-                        [icon]="faQuestionCircle"
-                        [tumAetUiTooltip]="'artemisApp.exerciseActions.passwordAuthenticationWarningTooltip' | artemisTranslate"
-                        tumAetUiTooltipPlacement="left"
-                    />
-                </span>
-            </tumaet-ui-message>
-        }
 
         <div class="flex items-center gap-2">
             <div class="flex min-w-0 flex-1">

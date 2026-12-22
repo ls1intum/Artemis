@@ -15,6 +15,7 @@
  */
 import { httpResource, HttpResourceRef } from '@angular/common/http';
 import { Signal } from '@angular/core';
+import { SortingOrder } from '../model/sorting-order';
 import { SearchResultPageDTOQuizExerciseForSearch } from '../model/search-result-page-dto-quiz-exercise-for-search';
 import { QuizExerciseDetails } from '../model/quiz-exercise-details';
 import { QuizExerciseForStudentResponse } from '../model/quiz-exercise-for-student-response';
@@ -29,7 +30,7 @@ const BASE_PATH = '';
 export interface GetAllExercisesOnPageParams {
     page: number;
     pageSize: number;
-    sortingOrder: 'ASCENDING' | 'DESCENDING';
+    sortingOrder: SortingOrder;
     sortedColumn: string;
     searchTerm?: string;
     isCourseFilter?: boolean;

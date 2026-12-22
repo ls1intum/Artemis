@@ -2,13 +2,13 @@ import { TumAetUiButtonDirective } from '@tumaet/ui-angular/button';
 import { TumAetUiMessageComponent } from '@tumaet/ui-angular/message';
 import { Component, HostListener, OnDestroy, OnInit, computed, inject, input, output, signal, viewChild } from '@angular/core';
 import { IncludedInScoreBadgeComponent } from 'app/exercise/exercise-headers/included-in-score-badge/included-in-score-badge.component';
-import { cloneWith } from 'app/foundation/util/deep-clone.util';
+import { cloneWith, deepClone } from 'app/foundation/util/deep-clone.util';
 import { ResultComponent } from 'app/exercise/result/result.component';
 import { UnreferencedFeedbackComponent } from 'app/exercise/unreferenced-feedback/unreferenced-feedback.component';
 import { EMPTY, Observable, Subscription, firstValueFrom } from 'rxjs';
 import dayjs from 'dayjs/esm';
 import { TranslateService } from '@ngx-translate/core';
-import { ActivatedRoute, CanDeactivateFn, Router, RouterLink } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { AlertService } from 'app/foundation/service/alert.service';
 import { ButtonSize } from 'app/shared-ui/components/buttons/button/button.component';
 import { DomainService } from 'app/programming/shared/code-editor/services/code-editor-domain.service';
@@ -639,9 +639,35 @@ export class CodeEditorTutorAssessmentContainerComponent implements OnInit, OnDe
     }
 
     /**
+     * Inline cards debounce their reports, so their last edit has to reach the result before it is sent.
+     * @returns whether an edit was reported
+     */
+    private flushInlineFeedback(): boolean {
+        return this.codeEditorContainer()?.flushInlineFeedback() ?? false;
+    }
+
+    /**
+     * Reports the edits the inline cards still hold back. The header enabled Save or Submit without them, for example on
+     * Ctrl+S right after typing, so the assessment is checked again when an edit arrives.
+     * @param incompleteAllowed whether the assessment may be sent even if it is not valid
+     * @returns whether the assessment may be sent
+     */
+    private flushInlineFeedbackBeforeSending(incompleteAllowed: boolean): boolean {
+        if (!this.flushInlineFeedback() || incompleteAllowed || this.assessmentsAreValid()) {
+            return true;
+        }
+        this.alertService.error('artemisApp.programmingAssessment.invalidAssessments');
+        return false;
+    }
+
+    /**
      * Save the assessment
      */
     save(): void {
+        // Like the Save button, an assessment note allows saving incomplete feedback.
+        if (!this.flushInlineFeedbackBeforeSending(Result.hasNonEmptyAssessmentNote(this.manualResult()))) {
+            return;
+        }
         this.saveBusy.set(true);
         this.handleSaveOrSubmit(undefined, 'artemisApp.textAssessment.saveSuccessful');
     }
@@ -650,6 +676,9 @@ export class CodeEditorTutorAssessmentContainerComponent implements OnInit, OnDe
      * Submit the assessment
      */
     async submit(): Promise<void> {
+        if (!this.flushInlineFeedbackBeforeSending(false)) {
+            return;
+        }
         this.submitBusy.set(true);
         this.handleSaveOrSubmit(true, 'artemisApp.textAssessment.submitSuccessful');
     }
@@ -661,8 +690,9 @@ export class CodeEditorTutorAssessmentContainerComponent implements OnInit, OnDe
      * @param translationKey key for the alert to be shown on success
      */
     private handleSaveOrSubmit(submit: boolean | undefined, translationKey: string) {
-        this.avoidCircularStructure();
-        this.manualResultService.saveAssessment(this.participation().id!, this.manualResult()!, submit).subscribe({
+        const requestResult = deepClone(this.manualResult()!);
+        breakCircularResultBackReferences(requestResult);
+        this.manualResultService.saveAssessment(this.participation().id!, requestResult, submit).subscribe({
             next: (response) => this.handleSaveOrSubmitSuccessWithAlert(response, translationKey),
             error: (error: HttpErrorResponse) => {
                 if (!alertIfAssessmentNotPossibleYet(error, this.alertService, this.datePipe)) {
@@ -751,6 +781,7 @@ export class CodeEditorTutorAssessmentContainerComponent implements OnInit, OnDe
      * @param assessmentAfterComplaint the response to the complaint that is sent to the server along with the assessment update along with onSuccess and onError callbacks
      */
     onUpdateAssessmentAfterComplaint(assessmentAfterComplaint: AssessmentAfterComplaint): void {
+        this.flushInlineFeedback();
         this.validateFeedback();
         if (!this.assessmentsAreValid()) {
             this.alertService.error('artemisApp.programmingAssessment.invalidAssessments');
@@ -833,7 +864,7 @@ export class CodeEditorTutorAssessmentContainerComponent implements OnInit, OnDe
         // Filter out other feedback than manual feedback
         this.referencedFeedback.set(feedbacks.filter((feedbackElement) => feedbackElement.reference != undefined && feedbackElement.type === FeedbackType.MANUAL));
         // Re-derive automatic feedback from the same emitted array: editing an inline automatic/static-analysis
-        // feedback retags it to MANUAL (see CodeEditorTutorAssessmentInlineFeedbackComponent.commitFeedback), and
+        // feedback retags it to MANUAL (see CodeEditorTutorAssessmentInlineFeedbackComponent.updateFeedback), and
         // without this it would remain in this signal's previous, now-stale value and be counted twice.
         this.automaticFeedback.set(feedbacks.filter((feedbackElement) => feedbackElement.type === FeedbackType.AUTOMATIC));
         this.validateFeedback();
@@ -889,9 +920,20 @@ export class CodeEditorTutorAssessmentContainerComponent implements OnInit, OnDe
     readOnly() {
         return (
             this.lockLost() ||
-            !isAllowedToModifyFeedback(this.isTestRun(), this.isAssessor(), this.hasAssessmentDueDatePassed(), this.manualResult(), this.complaint(), this.exercise())
+            !isAllowedToModifyFeedback(
+                this.isTestRun(),
+                this.isAssessor(),
+                this.hasAssessmentDueDatePassed(),
+                this.manualResult(),
+                this.complaint(),
+                this.exercise(),
+                this.participation(),
+            )
         );
     }
+
+    /** Inline cards are read-only while a save or submit is in flight, so no edit can be lost to the response. */
+    readonly inlineFeedbackReadOnly = computed(() => this.readOnly() || this.saveBusy() || this.submitBusy());
 
     private handleSaveOrSubmitSuccessWithAlert(response: HttpResponse<Result>, translationKey: string): void {
         const result = response.body!;
@@ -979,13 +1021,6 @@ export class CodeEditorTutorAssessmentContainerComponent implements OnInit, OnDe
         this.manualResult.set(manualResult);
     }
 
-    private avoidCircularStructure() {
-        const manualResult = this.manualResult();
-        if (manualResult) {
-            breakCircularResultBackReferences(manualResult);
-        }
-    }
-
     private calculateTotalScore() {
         const feedbacks = [...this.referencedFeedback(), ...this.unreferencedFeedback(), ...this.automaticFeedback()];
         const totalScore = this.calculateTotalScoreOfFeedbacks(feedbacks);
@@ -998,11 +1033,3 @@ export class CodeEditorTutorAssessmentContainerComponent implements OnInit, OnDe
         return this.structuredGradingCriterionService.computeAssessmentScore(feedbacks, getTotalMaxPoints(this.exercise()), true).total;
     }
 }
-
-export const canLeaveCodeEditorTutorAssessmentContainer: CanDeactivateFn<CodeEditorTutorAssessmentContainerComponent> = (component) => {
-    if (component.hasPendingChanges && component.submission() !== undefined) {
-        const translate = inject(TranslateService);
-        return window.confirm(translate.instant('artemisApp.programmingAssessment.confirmLeave'));
-    }
-    return true;
-};

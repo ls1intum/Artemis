@@ -19,6 +19,7 @@ import { ExerciseGenerationStatus } from '../model/exercise-generation-status';
 import { ExerciseGenerationCapabilities } from '../model/exercise-generation-capabilities';
 import { ExerciseGenerationEffortProfile } from '../model/exercise-generation-effort-profile';
 import { ExerciseGenerationRetainedArtifacts } from '../model/exercise-generation-retained-artifacts';
+import { ProgrammingLanguage } from '../model/programming-language';
 
 const BASE_PATH = '';
 
@@ -86,8 +87,8 @@ export function getRetainedGenerationArtifactsResource(exerciseId: Signal<number
  *
  * Creates a reactive HTTP resource that automatically refetches when signals change.
  */
-export function getSupportedGenerationLanguagesResource(): HttpResourceRef<Array<string> | undefined> {
-    return httpResource<Array<string>>(() => {
+export function getSupportedGenerationLanguagesResource(): HttpResourceRef<Array<ProgrammingLanguage> | undefined> {
+    return httpResource<Array<ProgrammingLanguage>>(() => {
         return `${BASE_PATH}/api/hyperion/programming-exercises/generation/supported-languages`;
     });
 }

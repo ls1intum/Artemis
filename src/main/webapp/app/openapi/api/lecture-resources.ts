@@ -16,6 +16,7 @@
 import { httpResource, HttpResourceRef } from '@angular/common/http';
 import { Signal } from '@angular/core';
 import { SearchResultPageDTOSimpleLecture } from '../model/search-result-page-dto-simple-lecture';
+import { SortingOrder } from '../model/sorting-order';
 import { LectureLearningStatistics } from '../model/lecture-learning-statistics';
 import { SimpleLecture } from '../model/simple-lecture';
 import { LectureDetails } from '../model/lecture-details';
@@ -31,7 +32,7 @@ const BASE_PATH = '';
 export interface GetAllLecturesOnPageParams {
     page: number;
     pageSize: number;
-    sortingOrder: 'ASCENDING' | 'DESCENDING';
+    sortingOrder: SortingOrder;
     sortedColumn: string;
     searchTerm?: string;
 }
