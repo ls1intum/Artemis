@@ -31,6 +31,7 @@ import { ModelingExercise } from 'app/modeling/shared/entities/modeling-exercise
 import { ModelingSubmission } from 'app/modeling/shared/entities/modeling-submission.model';
 import { ModelingEditorComponent } from 'app/modeling/shared/modeling-editor/modeling-editor.component';
 import { createApollonLabels } from 'app/modeling/shared/modeling-editor/apollon-labels';
+import { ExerciseStatementStylesDirective } from 'app/foundation/directives/exercise-statement-styles.directive';
 import { AUTOSAVE_CHECK_INTERVAL, AUTOSAVE_EXERCISE_INTERVAL, AUTOSAVE_TEAM_EXERCISE_INTERVAL } from 'app/foundation/constants/exercise-exam-constants';
 import { ComponentCanDeactivate } from 'app/foundation/guard/can-deactivate.model';
 import { EditorViewingPurpose, ExerciseSubmission } from 'app/exercise/shared/exercise-submission.interface';
@@ -63,6 +64,7 @@ const FEEDBACK_PREVIEW_HIGHLIGHT = 'var(--apollon-interactive-selection)';
     templateUrl: './modeling-submission.component.html',
     styleUrls: ['./modeling-submission.component.css'],
     imports: [
+        ExerciseStatementStylesDirective,
         ResizeableContainerComponent,
         ModelingEditorComponent,
         FaIconComponent,
@@ -127,8 +129,6 @@ export class ModelingSubmissionComponent implements OnInit, OnDestroy, Component
 
     isExamSummary = input(false);
     displayHeader = input(true);
-    isPrinting = input(false);
-    expandProblemStatement = input(false);
     showProblemStatement = input(true);
 
     private subscription?: Subscription;

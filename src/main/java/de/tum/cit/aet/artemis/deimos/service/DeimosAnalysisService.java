@@ -170,22 +170,26 @@ public class DeimosAnalysisService {
      * would be rejected the same way. The participations not reached are reported in one batch-level failure.
      *
      * @param runId            the unique id of the current batch run
-     * @param triggerType      the trigger type that started the analysis
+     * @param triggerType      how this run started, recorded in the batch summary
      * @param scope            the scope the run belongs to (course or exercise)
      * @param from             the start of the selected analysis window
      * @param to               the end of the selected analysis window
+     * @param langKey          the initiating instructor’s language for the rationale (defaults to English)
      * @param participationIds the participation ids to analyze
      * @return the aggregated analysis summary for the run
      */
-    public DeimosBatchSummaryDTO analyze(String runId, DeimosTriggerType triggerType, DeimosBatchScope scope, ZonedDateTime from, ZonedDateTime to, List<Long> participationIds) {
+    public DeimosBatchSummaryDTO analyze(String runId, DeimosTriggerType triggerType, DeimosBatchScope scope, ZonedDateTime from, ZonedDateTime to, @Nullable String langKey,
+            List<Long> participationIds) {
         long analyzed = 0;
         Map<DeimosVerdict, Long> verdictCounts = new EnumMap<>(DeimosVerdict.class);
         long failed = 0;
         List<ParticipationAnalysis> analyzedParticipations = new ArrayList<>();
         List<FailedAnalysis> failedAnalyses = new ArrayList<>();
 
+        // Only fixed language names go into the system prompt, never a user-provided value.
+        String language = "de".equals(langKey) ? "German" : "English";
         for (int index = 0; index < participationIds.size(); index++) {
-            ParticipationOutcome outcome = analyzeParticipation(participationIds.get(index));
+            ParticipationOutcome outcome = analyzeParticipation(participationIds.get(index), language);
             if (outcome.analysis() != null) {
                 analyzedParticipations.add(outcome.analysis());
                 analyzed++;
@@ -226,11 +230,15 @@ public class DeimosAnalysisService {
     private record ParticipationOutcome(@Nullable ParticipationAnalysis analysis, @Nullable FailedAnalysis failure, boolean credentialsRejected) {
     }
 
-    private ParticipationOutcome analyzeParticipation(long participationId) {
+    private ParticipationOutcome analyzeParticipation(long participationId, String language) {
         var evidence = new ParticipationEvidence();
         long exerciseId = 0L;
         try {
-            var participation = studentParticipationRepository.findById(participationId).orElseThrow();
+            var participation = studentParticipationRepository.findById(participationId).orElse(null);
+            if (participation == null) {
+                log.warn("Participation {} no longer exists, skipping Deimos analysis", participationId);
+                return new ParticipationOutcome(null, new FailedAnalysis(participationId, DeimosFailureType.OTHER, "Participation no longer exists"), false);
+            }
             if (!(participation instanceof ProgrammingExerciseParticipation programmingParticipation)) {
                 log.warn("Participation {} is not a ProgrammingExerciseParticipation, skipping", participationId);
                 return new ParticipationOutcome(null, new FailedAnalysis(participationId, DeimosFailureType.OTHER, "Not a programming exercise participation"), false);
@@ -257,7 +265,7 @@ public class DeimosAnalysisService {
                         new FailedAnalysis(participationId, DeimosFailureType.NO_SNAPSHOT_HISTORY, "No observed submission snapshot history available"), false);
             }
 
-            DeimosLlmRequest request = buildPrompt(participationId, snapshotHistory.payload(), sentinel);
+            DeimosLlmRequest request = buildPrompt(participationId, snapshotHistory.payload(), sentinel, language);
             DeimosLlmResponse response = deimosLlmClient.analyze(request);
             return new ParticipationOutcome(toAnalysis(participationId, exerciseId, resolveVerdict(evidence, response), response, null, evidence), null, false);
         }
@@ -337,7 +345,7 @@ public class DeimosAnalysisService {
         return HexFormat.of().formatHex(bytes);
     }
 
-    private DeimosLlmRequest buildPrompt(long participationId, String snapshotHistory, String sentinel) {
+    private DeimosLlmRequest buildPrompt(long participationId, String snapshotHistory, String sentinel, String language) {
         // A sentinel occurring inside the payload would let a student close the untrusted region early and have the rest
         // of their file read as instructions. Regenerate rather than strip, so the evidence is never altered.
         String effectiveSentinel = sentinel;
@@ -345,7 +353,7 @@ public class DeimosAnalysisService {
             log.warn("The prompt sentinel occurred in the payload of participation {}, regenerating it", participationId);
             effectiveSentinel = generateSentinel();
         }
-        String systemPrompt = deimosPromptTemplateService.render(SYSTEM_PROMPT_PATH, Map.of("sentinel", effectiveSentinel));
+        String systemPrompt = deimosPromptTemplateService.render(SYSTEM_PROMPT_PATH, Map.of("sentinel", effectiveSentinel, "language", language));
         String userPrompt = deimosPromptTemplateService.render(USER_PROMPT_PATH,
                 Map.of("participationId", String.valueOf(participationId), "sentinel", effectiveSentinel, "snapshotHistory", snapshotHistory));
         return new DeimosLlmRequest(participationId, systemPrompt, userPrompt);

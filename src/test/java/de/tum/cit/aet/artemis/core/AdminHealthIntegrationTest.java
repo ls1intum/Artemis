@@ -53,6 +53,27 @@ class AdminHealthIntegrationTest extends AbstractSpringIntegrationIndependentTes
     }
 
     @Test
+    @WithMockUser(username = TEST_PREFIX + "admin", roles = "ADMIN")
+    void theDefaultRequestIsServedFromTheStoredCheckAndTheLiveParameterIsAccepted() throws Exception {
+        SystemHealthOverviewDTO live = request.get(HEALTH_ENDPOINT + "?live=true", HttpStatus.OK, SystemHealthOverviewDTO.class);
+        SystemHealthOverviewDTO stored = request.get(HEALTH_ENDPOINT, HttpStatus.OK, SystemHealthOverviewDTO.class);
+
+        assertThat(live.ageSeconds()).isZero();
+        // the stored check keeps the time of the live check that wrote it, in milliseconds
+        assertThat(stored.checkedAt().toEpochMilli()).isEqualTo(live.checkedAt().toEpochMilli());
+        assertThat(stored.serviceCount()).isEqualTo(live.serviceCount());
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "admin", roles = "ADMIN")
+    void theLiveCheckIsNeverCachedEither() throws Exception {
+        var response = request.performMvcRequest(get(HEALTH_ENDPOINT).param("live", "true")).andReturn().getResponse();
+
+        assertThat(response.getStatus()).isEqualTo(HttpStatus.OK.value());
+        assertThat(response.getHeader("Cache-Control")).contains("no-store");
+    }
+
+    @Test
     @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
     void studentsAreRefused() throws Exception {
         request.get(HEALTH_ENDPOINT, HttpStatus.FORBIDDEN, SystemHealthOverviewDTO.class);

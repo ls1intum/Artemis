@@ -27,6 +27,7 @@ import { ParticipationType } from 'app/exercise/shared/entities/participation/pa
 import { getLatestSubmissionResult } from 'app/exercise/shared/entities/submission/submission.model';
 import { TextSubmission } from 'app/text/shared/entities/text-submission.model';
 import { Result } from 'app/exercise/shared/entities/result/result.model';
+import { User } from 'app/account/user/user.model';
 import dayjs from 'dayjs/esm';
 import { StudentParticipation } from 'app/exercise/shared/entities/participation/student-participation.model';
 import { ActivatedRoute, ParamMap, Router, convertToParamMap, provideRouter } from '@angular/router';
@@ -291,6 +292,20 @@ describe('TextSubmissionAssessmentComponent', () => {
             expect(suggestionsSpy).toHaveBeenCalled();
         });
 
+        it('should not load feedback suggestions into the draft of another tutor', async () => {
+            vi.spyOn(TestBed.inject(AiExperienceOptInService), 'hasAcceptedAiUsage').mockReturnValue(true);
+            vi.spyOn(TestBed.inject(AiExperienceOptInService), 'refreshAiExperience').mockReturnValue(of(LLMSelectionDecision.CLOUD_AI));
+            const suggestionsSpy = vi.spyOn(athenaService, 'getTextFeedbackSuggestions').mockReturnValue(of([]));
+            const participation = buildNewAssessmentParticipation();
+            participation.submissions![0].results![0].assessor = { id: 424242 } as User;
+
+            component['setPropertiesFromServerResponse']({ participation, correctionRound: 0 });
+            await fixture.whenStable();
+
+            expect(component.readOnly).toBe(true);
+            expect(suggestionsSpy).not.toHaveBeenCalled();
+        });
+
         it('should re-check the AI Experience choice before auto-fetching, so a No AI choice made in another tab is honored', async () => {
             // Regression test: the assessor accepted AI usage earlier, but switched to No AI in another tab since;
             // this tab's cached AiExperienceOptInService state is still stale until refreshed.
@@ -452,6 +467,23 @@ describe('TextSubmissionAssessmentComponent', () => {
             expect(component.assessmentNotPossibleYet()).toBeUndefined();
             expect(fixture.debugElement.query(By.css('#assessment-not-possible-yet'))).toBeNull();
         });
+    });
+
+    it('should explain the lock and clear the message when subsequently opening a missing submission', async () => {
+        component['setPropertiesFromServerResponse']({ submissionLocked: true, correctionRound: 1 });
+        fixture.detectChanges();
+        await fixture.whenStable();
+
+        const lockMessage = '[jhiTranslate="artemisApp.textAssessment.lockedByAnotherTutor"]';
+        expect(fixture.debugElement.query(By.css(lockMessage))).not.toBeNull();
+        expect(fixture.nativeElement.textContent).not.toContain('No Submission for specified ID');
+
+        component['setPropertiesFromServerResponse']({ correctionRound: 1 });
+        fixture.detectChanges();
+        await fixture.whenStable();
+
+        expect(fixture.debugElement.query(By.css(lockMessage))).toBeNull();
+        expect(fixture.nativeElement.textContent).toContain('No Submission for specified ID');
     });
 
     it('should update score', async () => {

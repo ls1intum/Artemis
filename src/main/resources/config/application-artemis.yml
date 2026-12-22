@@ -33,7 +33,7 @@ artemis:
   bcrypt-salt-rounds: 11  # The number of salt rounds for the bcrypt password hashing. Lower numbers make it faster but more unsecure and vice versa.
   # Please use the bcrypt benchmark tool to determine the best number of rounds for your system. https://github.com/ls1intum/bcrypt-Benchmark
   user-management:
-    use-external: true # enables ldap authentication
+    use-external: true # only affects the client: the password reset page points users to the links below, because an external identity provider manages their password. It does not enable an identity provider
     # A "remember me" session is silently extended while it stays in use, so an active user is not signed out every time
     # the token expires. This is the one bound on how long that can go on: the session may never live longer than this
     # after the original login, whatever the request pattern. An inactive session still ends when its current token
@@ -49,7 +49,7 @@ artemis:
       links: # The password reset links for different languages
         en: '<link>'
         de: '<link>'
-    ldap: # the whole section is optional: whether user details (such as the registration number) can be obtained from a LDAP service
+    ldap: # the whole section is optional: whether user details (such as the registration number) can be obtained from a LDAP service. Artemis only reads from it. It never checks a password against it, users sign in with OpenID Connect, SAML2, a passkey or an internal account
       url: <url>
       user-dn: <user-dn>
       password: <password>
@@ -101,8 +101,7 @@ artemis:
     # max-tests-and-solution-repository-size-mb: 50    # The same limit for tests and solution repositories.
     # See documentation/docs/instructor/exercises/programming-exercise/write-code-and-tests.mdx#keep-repositories-small.
     default-branch: main            # The branch that should be used as default branch for all newly created repositories. This does NOT have to be equal to the default branch of the VCS
-    repository-authentication-mechanisms: token,ssh,password # the order of authentication mechanisms in the code button pop up. Removing parts removes them from the drop-down
-    # password-authentication-end-date: 2027-01-15  # ISO date on which you plan to stop accepting account passwords for Git. Only announced in the email and the push message sent to users who still use a password; Artemis does not reject passwords on that day
+    repository-authentication-mechanisms: token,ssh # the order of authentication mechanisms in the code button pop up. Removing parts removes them from the drop-down. Account passwords are not accepted for Git, so there is no password entry
   # REMOVE_IN_ARTEMIS_11 (Jenkins): user, password, token, url, vcs-credentials, artemis-authentication-token-* and build-timeout are Jenkins-only keys
   continuous-integration:
     user: <username>                # e.g. ga12abc
@@ -163,6 +162,9 @@ artemis:
     secret: abcdef12345
   apollon:
     conversion-service-url: http://localhost:8080
+  exam-pdf:
+    url: http://localhost:8078
+    # archive-time-zone: Europe/Berlin  # The time zone of the timestamps in the PDFs of exam archives, UTC by default
   hyperion:
     enabled: false  # Set this to true to enable the hyperion service on startup; it requires the presets below (see artemis.llm).
     # llm-presets:                  # Every task needs a preset; a task without its own key uses default.
@@ -190,18 +192,25 @@ artemis:
       # The pool sends lecture material to the presets below. Set both or neither; without them the pool is off.
       # generator-llm-preset: selfhosted   # Preset that generates pool questions.
       # judge-llm-preset: selfhosted       # Preset that judges generated questions.
-      # Questions requested per generation call; a cell larger than this is filled in several calls.
-      generation-batch-size: 8
+      # Questions requested per generation call. A lecture unit's questions of a type, its slides times the course's questions per slide,
+      # are rounded up to whole calls, and the unit is cut into one page range per call.
+      generation-batch-size: 10
       # A generation or filter claim older than this is treated as abandoned by a dead node and released at the next build.
       stale-claim-minutes: 30
       # Characters of a lecture unit's text (slide PDF, transcript or text unit) that a generation prompt receives at most.
       max-material-characters: 60000
       # When the overnight run over the courses that enabled overnight generation starts; a Spring cron expression on the node with the scheduling profile.
-      schedule-cron: "0 0 0 * * *"
-      # How long the overnight run lasts at most (1-23); afterwards it starts no further course and the running build stops after its current unit of work.
+      schedule-cron: "0 0 22 * * *"
+      # How long the overnight run lasts at most (1-23); afterwards it starts no further turn and the running builds stop after their current unit of work.
       schedule-window-hours: 7
-      # How long a running build holds its course's lease without a heartbeat before another node may build the course.
-      build-lease-minutes: 10
+      # How many courses the overnight run builds at the same time (1-8); each lane sends one model call at a time.
+      schedule-lanes: 2
+      # How many questions a course generates per turn before the next course in the queue gets a turn; a course with questions left then waits at the back.
+      schedule-questions-per-turn: 12
+      # How long the overnight run waits after the generator stopped answering, for example while the model server restarts, before it tries again.
+      schedule-generator-pause: PT5M
+      # How long a running build holds its course's lease without a heartbeat before another node may build the course; keep it longer than one model call.
+      build-lease-minutes: 20
   aiworker:
     enabled: false # Optional standalone coordination; Hyperion generation enables this automatically on eligible core nodes.
     # ids: [worker-1]
@@ -358,6 +367,10 @@ artemis:
       core-pool-size: 2
       max-pool-size: 4
       queue-capacity: 25
+
+  # Metis asks students comprehension questions about their own solution after the due date of a programming exercise
+  metis:
+    enabled: false
 
   weaviate:
     enabled: false

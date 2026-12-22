@@ -21,6 +21,7 @@ import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 import org.jspecify.annotations.NonNull;
+import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -86,16 +87,33 @@ public abstract class PostingService {
      * @param post post that should be broadcast
      */
     public void preparePostForBroadcast(Post post) {
+        setSavedFlags(List.of(post), null);
+    }
+
+    /**
+     * Resolve the user's saved posts and answers once per page. Broadcasts may have no authenticated user.
+     *
+     * @param posts          the posts to annotate
+     * @param requestingUser the page viewer, or null to resolve the current user for a broadcast
+     */
+    public void setSavedFlags(List<Post> posts, @Nullable User requestingUser) {
+        if (posts.isEmpty()) {
+            return;
+        }
         try {
-            var user = userRepository.getUser();
-            var savedPostIds = savedPostRepository.findSavedPostIdsByUserIdAndPostType(user.getId(), PostingType.POST);
-            post.setIsSaved(savedPostIds.contains(post.getId()));
-            var savedAnswerIds = savedPostRepository.findSavedPostIdsByUserIdAndPostType(user.getId(), PostingType.ANSWER);
-            post.getAnswers().forEach(answer -> answer.setIsSaved(savedAnswerIds.contains(answer.getId())));
+            long userId = (requestingUser != null ? requestingUser : userRepository.getUser()).getId();
+            var savedPosts = new HashSet<>(savedPostRepository.findSavedPostIdsByUserIdAndPostType(userId, PostingType.POST));
+            var savedAnswers = new HashSet<>(savedPostRepository.findSavedPostIdsByUserIdAndPostType(userId, PostingType.ANSWER));
+            for (var post : posts) {
+                post.setIsSaved(savedPosts.contains(post.getId()));
+                post.getAnswers().forEach(answer -> answer.setIsSaved(savedAnswers.contains(answer.getId())));
+            }
         }
         catch (Exception e) {
-            post.setIsSaved(false);
-            post.getAnswers().forEach(answer -> answer.setIsSaved(false));
+            for (var post : posts) {
+                post.setIsSaved(false);
+                post.getAnswers().forEach(answer -> answer.setIsSaved(false));
+            }
         }
     }
 

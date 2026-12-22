@@ -283,7 +283,11 @@ export class ExerciseActionBarComponent {
         const countHidden = this.countHiddenIds();
         const actions = this.orderedItems().filter((action) => !countHidden.has(action.id));
         const widths = this.buttonWidths();
-        if (actions.length === 0 || actions.some((action) => !widths.has(this.signatureOf(action)))) {
+        // A menu-only row has no inline buttons to measure. Reporting zero would let the actions column take the full table width.
+        if (actions.length === 0) {
+            return countHidden.size > 0 ? ELLIPSIS_WIDTH_PX : undefined;
+        }
+        if (actions.some((action) => !widths.has(this.signatureOf(action)))) {
             return undefined;
         }
         const buttons = actions.reduce((sum, action) => sum + (widths.get(this.signatureOf(action)) ?? 0), 0) + (actions.length - 1) * GAP_PX;

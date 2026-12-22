@@ -448,7 +448,7 @@ public class TutorialGroupService {
         var tutorialGroupsMentionedInRegistrations = new HashSet<>(foundTutorialGroups);
         tutorialGroupsMentionedInRegistrations.addAll(tutorialGroupRepository.saveAll(tutorialGroupsToCreate));
 
-        tutorialGroupsMentionedInRegistrations.forEach(tutorialGroupChannelManagementService::createChannelForTutorialGroup);
+        tutorialGroupChannelManagementService.createChannelsForImportedGroups(course, tutorialGroupsMentionedInRegistrations);
 
         return tutorialGroupsMentionedInRegistrations;
     }

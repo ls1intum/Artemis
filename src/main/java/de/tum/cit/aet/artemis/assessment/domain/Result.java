@@ -71,6 +71,11 @@ public class Result extends DomainObject implements Comparable<Result> {
     @Column(name = "jhi_successful")
     private Boolean successful;
 
+    // A multi-container build can earn full points even when a container times out. Keep the verdict after build jobs expire.
+    @JsonIgnore
+    @Column(name = "build_container_failed", nullable = false)
+    private boolean buildContainerFailed;
+
     /**
      * Relative score in % (typically between 0 ... 100, can also be larger if bonus points are available)
      */
@@ -201,6 +206,17 @@ public class Result extends DomainObject implements Comparable<Result> {
         this.successful = successful;
     }
 
+    public boolean isBuildContainerFailed() {
+        return buildContainerFailed;
+    }
+
+    public void setBuildContainerFailed(boolean buildContainerFailed) {
+        this.buildContainerFailed = buildContainerFailed;
+        if (buildContainerFailed) {
+            this.successful = false;
+        }
+    }
+
     public Double getScore() {
         return score;
     }
@@ -238,13 +254,13 @@ public class Result extends DomainObject implements Comparable<Result> {
             // We need to round the score to four decimal places to have a score of 99.999999 to be rounded to 100.0.
             // Otherwise, a result would not be successful.
             this.score = roundToNDecimalPlaces(score, 4);
-            this.successful = this.score >= 100.0;
+            this.successful = !buildContainerFailed && this.score >= 100.0;
         }
     }
 
     /**
      * 1. set score and round it to the specified accuracy in the course
-     * 2. set successful = true, if score >= 100 or false if not
+     * 2. mark the result successful if the score reaches 100 and no container failed
      *
      * @param score  new score
      * @param course the course that specifies the accuracy
@@ -816,6 +832,17 @@ public class Result extends DomainObject implements Comparable<Result> {
     }
 
     /**
+     * Checks whether the result belongs to a build that has not finished yet. A multi-container build creates its automatic result when its first
+     * container finishes and sets the completion date once the last one has, so until then the result holds only part of the feedback and no score.
+     *
+     * @return true if the result is an automatic result without a completion date
+     */
+    @JsonIgnore
+    public boolean isBuildInProgress() {
+        return AssessmentType.AUTOMATIC == assessmentType && completionDate == null;
+    }
+
+    /**
      * Checks whether the result is a manual result. A manual result can be from type MANUAL or SEMI_AUTOMATIC
      *
      * @return true if the result is a manual result
@@ -933,14 +960,15 @@ public class Result extends DomainObject implements Comparable<Result> {
     }
 
     /**
-     * Copies the relevant counters for programming exercises i.e. amount of (passed) test cases and code issues into this result
+     * Copies the test and code issue counts and the build verdict into this result.
      *
      * @param originalResult the source for the values
      */
-    public void copyProgrammingExerciseCounters(Result originalResult) {
+    public void copyProgrammingExerciseBuildOutcome(Result originalResult) {
         setTestCaseCount(originalResult.getTestCaseCount());
         setPassedTestCaseCount(originalResult.getPassedTestCaseCount());
         setCodeIssueCount(originalResult.getCodeIssueCount());
+        setBuildContainerFailed(originalResult.isBuildContainerFailed());
     }
 
     /**

@@ -129,7 +129,9 @@ export class StructuredGradingCriterionService {
                 manualScore += feedback.credits ?? 0;
             }
 
-            const contribution = manualScore - scoreBeforeFeedback;
+            // The credits themselves, not the difference of the running score, which loses precision: 1.15 - 1 is 0.1499999999999999, so a credit of 0.15 would round differently than alone.
+            // An instruction that reached its usage limit left the score as it was and contributes nothing.
+            const contribution = manualScore === scoreBeforeFeedback ? 0 : (feedback.credits ?? 0);
             contributions.set(feedback, contribution);
             if (contribution > 0) {
                 awarded += contribution;
