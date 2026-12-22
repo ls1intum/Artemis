@@ -28,6 +28,7 @@ import org.springframework.context.annotation.Lazy;
 import org.springframework.core.env.Environment;
 import org.springframework.stereotype.Component;
 
+import de.tum.cit.aet.artemis.core.config.CoreOrHyperionWorkerEnabled;
 import de.tum.cit.aet.artemis.core.config.llm.LlmProperties.Api;
 import de.tum.cit.aet.artemis.core.config.llm.LlmProperties.Endpoint;
 import de.tum.cit.aet.artemis.core.config.llm.LlmProperties.EndpointType;
@@ -40,7 +41,7 @@ import de.tum.cit.aet.artemis.core.config.llm.LlmProperties.Price;
  * Old configuration keys that the explicit configuration replaced only produce a warning. A node that still has only the old configuration fails because
  * its active modules miss their new assignments.
  */
-@Conditional(LlmEnabled.class)
+@Conditional(CoreOrHyperionWorkerEnabled.class)
 @Component
 @Lazy(false)
 public class LlmConfigurationValidator {
