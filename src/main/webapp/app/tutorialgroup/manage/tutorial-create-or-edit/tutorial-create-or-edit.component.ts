@@ -1,10 +1,10 @@
 import { Component, computed, effect, inject, input, output, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { RouterLink } from '@angular/router';
+import { CdkScrollable } from '@angular/cdk/scrolling';
+import { ActivatedRoute, Router } from '@angular/router';
 import { TutorialGroupDetailData, TutorialGroupTutor } from 'app/tutorialgroup/shared/entities/tutorial-group.model';
 import { TutorialEditLanguagesInputComponent } from 'app/tutorialgroup/manage/tutorial-edit-languages-input/tutorial-edit-languages-input.component';
 import dayjs from 'dayjs/esm';
-import { TumAetUiButtonDirective } from '@tumaet/ui-angular/button';
 import { TumAetUiConfirmDialogComponent, TumAetUiConfirmationService } from '@tumaet/ui-angular/confirm-dialog';
 import { TumAetUiDatePickerComponent } from '@tumaet/ui-angular/date-picker';
 import { TumAetUiFormFieldComponent } from '@tumaet/ui-angular/form-field';
@@ -12,13 +12,17 @@ import { TumAetUiInputDirective } from '@tumaet/ui-angular/input';
 import { TumAetUiInputNumberComponent } from '@tumaet/ui-angular/input-number';
 import { TumAetUiSelectComponent } from '@tumaet/ui-angular/select';
 import { TumAetUiToggleSwitchComponent } from '@tumaet/ui-angular/toggle-switch';
-import { TumAetUiTooltipDirective } from '@tumaet/ui-angular/tooltip';
+import { CourseTitleBarTitleDirective } from 'app/course/shared/directives/course-title-bar-title.directive';
+import { ValidationReason } from 'app/exercise/shared/entities/exercise/exercise.model';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
 import { TranslateService } from '@ngx-translate/core';
 import { AlertService } from 'app/foundation/service/alert.service';
-import { getCurrentLocaleSignal } from 'app/foundation/util/global.utils';
 import { Validation, ValidationStatus } from 'app/foundation/util/validation';
+import { FormFooterComponent } from 'app/shared-ui/form/form-footer/form-footer.component';
+import { FormSectionNavigationComponent } from 'app/shared-ui/form/form-section-navigation/form-section-navigation.component';
+import { FormSectionStatus, formSectionKey } from 'app/shared-ui/form/form-section/form-section-status';
+import { FormSectionComponent } from 'app/shared-ui/form/form-section/form-section.component';
 import { TutorialGroupApi } from 'app/openapi/api/tutorial-group-api';
 import { CreateOrUpdateTutorialGroupRequest } from 'app/openapi/model/create-or-update-tutorial-group-request';
 import { TutorialGroupSchedule } from 'app/openapi/model/tutorial-group-schedule';
@@ -42,14 +46,16 @@ export interface UpdateTutorialGroupEvent {
 @Component({
     selector: 'jhi-tutorial-edit',
     imports: [
+        CdkScrollable,
+        CourseTitleBarTitleDirective,
+        FormFooterComponent,
+        FormSectionComponent,
+        FormSectionNavigationComponent,
         FormsModule,
-        RouterLink,
-        TumAetUiButtonDirective,
         TumAetUiDatePickerComponent,
         TumAetUiFormFieldComponent,
         TumAetUiInputDirective,
         TumAetUiSelectComponent,
-        TumAetUiTooltipDirective,
         TutorialEditLanguagesInputComponent,
         TumAetUiInputNumberComponent,
         TumAetUiToggleSwitchComponent,
@@ -59,22 +65,27 @@ export interface UpdateTutorialGroupEvent {
     ],
     providers: [TumAetUiConfirmationService],
     templateUrl: './tutorial-create-or-edit.component.html',
-    styleUrl: './tutorial-create-or-edit.component.css',
 })
 export class TutorialCreateOrEditComponent {
     private confirmationService = inject(TumAetUiConfirmationService);
     private tutorialGroupApiService = inject(TutorialGroupApi);
     private translateService = inject(TranslateService);
     private alertService = inject(AlertService);
-    private currentLocale = getCurrentLocaleSignal(this.translateService);
+    private router = inject(Router);
+    private activatedRoute = inject(ActivatedRoute);
 
     private readonly titleRegex = /^[A-Za-z0-9][A-Za-z0-9: -]*$/;
     protected readonly ValidationStatus = ValidationStatus;
+    protected readonly generalSectionKey = formSectionKey('general');
+    protected readonly sessionScheduleSectionKey = 'artemisApp.pages.createOrEditTutorialGroup.sessionSchedule';
+    /** The title of the page and the text of the save button while a group is created. */
+    protected readonly createKey = 'artemisApp.pages.createOrEditTutorialGroup.title.create';
 
     courseId = input.required<number>();
     tutors = input.required<TutorialGroupTutor[]>();
     tutorialGroup = input<TutorialGroupDetailData>();
     schedule = input<TutorialGroupSchedule>();
+    isSaving = input(false);
 
     title = signal('');
     titleValidationResult = computed<Validation>(() => this.computeTitleValidation());
@@ -116,15 +127,30 @@ export class TutorialCreateOrEditComponent {
 
     onUpdate = output<UpdateTutorialGroupEvent>();
     onCreate = output<CreateTutorialGroupEvent>();
-    // What blocks saving, as a list of localized reasons shown on the disabled button - so it explains itself rather
-    // than being an unexplained greyed-out control.
-    saveDisabledReasons = computed<string[]>(() => this.computeSaveDisabledReasons());
-    // The disabled button's tooltip needs the reasons as finished text, re-translated when the language changes.
-    saveDisabledReasonTexts = computed<string[]>(() => {
-        this.currentLocale();
-        return this.saveDisabledReasons().map((key) => this.translateService.instant(key));
+    private generalInvalidReasons = computed<ValidationReason[]>(() => [
+        ...this.toReasons(this.titleValidationResult(), 'title', 'title-input'),
+        ...this.toReasons(this.tutorValidationResult(), 'tutor', 'tutor-input'),
+        ...this.toReasons(this.languageValidationResult(), 'language', 'tutorial-edit-language-input'),
+        ...this.toReasons(this.campusValidationResult(), 'campus', 'campus-input'),
+        ...this.toReasons(this.additionalInformationValidationResult(), 'additionalInformation', 'additional-information-input'),
+    ]);
+    private sessionScheduleInvalidReasons = computed<ValidationReason[]>(() => {
+        if (!this.configureSessionPlan()) {
+            return [];
+        }
+        return [
+            ...this.toReasons(this.firstSessionStartValidationResult(), 'firstSessionStart', 'first-session-start-input'),
+            ...this.toReasons(this.firstSessionEndValidationResult(), 'firstSessionEnd', 'first-session-end-input'),
+            ...this.toReasons(this.tutorialPeriodEndValidationResult(), 'tutorialPeriodEnd', 'tutorial-period-end-input'),
+            ...this.toReasons(this.locationValidationResult(), 'location', 'location-input'),
+        ];
     });
-    saveButtonDisabled = computed<boolean>(() => this.saveDisabledReasons().length > 0);
+    // What the user has to correct before saving, in the order of the page. The footer names the first field and jumps to it.
+    invalidReasons = computed<ValidationReason[]>(() => [...this.generalInvalidReasons(), ...this.sessionScheduleInvalidReasons()]);
+    formSections = computed<FormSectionStatus[]>(() => [
+        { title: this.generalSectionKey, valid: !this.generalInvalidReasons().length },
+        { title: this.sessionScheduleSectionKey, valid: !this.sessionScheduleInvalidReasons().length, empty: !this.configureSessionPlan() },
+    ]);
     isEditMode = computed<boolean>(() => this.tutorialGroup() !== undefined);
 
     constructor() {
@@ -168,11 +194,7 @@ export class TutorialCreateOrEditComponent {
     }
 
     save() {
-        // aria-disabled keeps the button focusable so it can explain itself, which also leaves it clickable.
-        if (this.saveButtonDisabled()) {
-            return;
-        }
-        // Save is disabled without a tutor; reading it here also narrows the type for the request.
+        // The footer only saves a valid form, so there is a tutor; reading it here narrows the type for the request.
         const tutorId = this.selectedTutorId();
         if (tutorId === undefined) {
             return;
@@ -191,6 +213,10 @@ export class TutorialCreateOrEditComponent {
         } else {
             this.onCreate.emit({ courseId: courseId, createTutorialGroupDTO: request });
         }
+    }
+
+    protected cancel() {
+        void this.router.navigate(['..'], { relativeTo: this.activatedRoute });
     }
 
     private confirmScheduleChangingSave(courseId: number, tutorialGroupId: number, updateTutorialGroupRequest: CreateOrUpdateTutorialGroupRequest) {
@@ -413,46 +439,11 @@ export class TutorialCreateOrEditComponent {
         return this.scheduleFieldsChanged(schedule);
     }
 
-    private computeSaveDisabledReasons(): string[] {
-        const reasons: string[] = [];
-        this.addReason(reasons, this.titleValidationResult());
-        this.addReason(reasons, this.tutorValidationResult());
-        this.addReason(reasons, this.languageValidationResult());
-        this.addReason(reasons, this.campusValidationResult());
-        this.addReason(reasons, this.additionalInformationValidationResult());
-        if (this.configureSessionPlan()) {
-            this.addReason(reasons, this.firstSessionStartValidationResult());
-            this.addReason(reasons, this.firstSessionEndValidationResult());
-            this.addReason(reasons, this.tutorialPeriodEndValidationResult());
-            this.addReason(reasons, this.locationValidationResult());
+    private toReasons(validation: Validation, label: string, elementId: string): ValidationReason[] {
+        if (validation.status !== ValidationStatus.INVALID || !validation.message) {
+            return [];
         }
-        // In edit mode a save that changes nothing has nothing to do; say so rather than leaving the button dead.
-        const tutorialGroup = this.tutorialGroup();
-        if (reasons.length === 0 && tutorialGroup && !this.checkIfTutorialGroupChanged(tutorialGroup, this.schedule())) {
-            reasons.push('artemisApp.pages.createOrEditTutorialGroup.validationError.noChanges');
-        }
-        return reasons;
-    }
-
-    private addReason(reasons: string[], validation: Validation): void {
-        if (validation.status === ValidationStatus.INVALID && validation.message) {
-            reasons.push(validation.message);
-        }
-    }
-
-    private checkIfTutorialGroupChanged(tutorialGroup: TutorialGroupDetailData, schedule?: TutorialGroupSchedule): boolean {
-        const titleChanged = this.title() !== tutorialGroup.title;
-        const tutorChanged = this.selectedTutorId() !== tutorialGroup.tutorId;
-        const languageChanged = this.selectedLanguage() !== tutorialGroup.language;
-        const modeChanged = (this.selectedMode() === Mode.OFFLINE && tutorialGroup.isOnline) || (this.selectedMode() === Mode.ONLINE && !tutorialGroup.isOnline);
-        const campusChanged = this.campus() !== (tutorialGroup.campus ?? '');
-        const capacityChanged = this.capacity() !== tutorialGroup.capacity;
-        const additionalInformationChanged = this.additionalInformation() !== (tutorialGroup.additionalInformation ?? '');
-        const tutorialGroupChanged = titleChanged || tutorChanged || languageChanged || modeChanged || campusChanged || capacityChanged || additionalInformationChanged;
-        if (schedule) {
-            const scheduleChanged = !this.configureSessionPlan() || this.scheduleFieldsChanged(schedule);
-            return tutorialGroupChanged || scheduleChanged;
-        }
-        return tutorialGroupChanged || this.configureSessionPlan();
+        const field = { labelKey: `artemisApp.pages.createOrEditTutorialGroup.inputLabel.${label}`, elementId };
+        return [{ translateKey: validation.message, translateValues: {}, field }];
     }
 }

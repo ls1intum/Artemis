@@ -186,6 +186,18 @@ describe('TutorialEditContainerComponent', () => {
         expect(component.tutorialGroup()).toBeUndefined();
     });
 
+    it('should show the form only once the group is loaded, because it would create a group otherwise', () => {
+        tutorialGroupApiService.getTutorialGroupSchedule.mockReturnValue(of(createSchedule()));
+        createComponent();
+        const form = () => fixture.nativeElement.querySelector('jhi-tutorial-edit');
+        expect(form()).toBeNull();
+
+        tutorialGroupCourseAndGroupService.tutorialGroup.set(createTutorialGroup());
+        fixture.detectChanges();
+
+        expect(form()).not.toBeNull();
+    });
+
     it('cancels a previous schedule request when the route switches groups', () => {
         const first = new Subject<TutorialGroupSchedule>();
         const second = new Subject<TutorialGroupSchedule>();

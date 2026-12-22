@@ -1,11 +1,16 @@
-<div>
-    @let courseIdToPass = courseId();
-    @if (courseIdToPass) {
-        <div class="flex flex-col items-center">
-            <jhi-tutorial-edit [courseId]="courseIdToPass" [tutorialGroup]="tutorialGroup()" [tutors]="tutors()" [schedule]="schedule()" (onUpdate)="updateTutorialGroup($event)" />
-        </div>
-    }
-    @if (isLoading()) {
-        <jhi-loading-indicator-overlay />
-    }
-</div>
+@let courseIdToPass = courseId();
+<!-- Without its group the form would offer to create one. -->
+@let group = tutorialGroup();
+@if (courseIdToPass && group) {
+    <jhi-tutorial-edit
+        [courseId]="courseIdToPass"
+        [tutorialGroup]="group"
+        [tutors]="tutors()"
+        [schedule]="schedule()"
+        [isSaving]="isTutorialGroupLoading()"
+        (onUpdate)="updateTutorialGroup($event)"
+    />
+}
+@if (isLoading()) {
+    <jhi-loading-indicator-overlay />
+}

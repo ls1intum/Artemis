@@ -2,7 +2,7 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { TranslateService } from '@ngx-translate/core';
 import { MockComponent, MockDirective } from 'ng-mocks';
-import { ActivatedRoute, RouterLink } from '@angular/router';
+import { ActivatedRoute, Router } from '@angular/router';
 import { By } from '@angular/platform-browser';
 import { Observable, of, throwError } from 'rxjs';
 import dayjs from 'dayjs/esm';
@@ -30,6 +30,8 @@ describe('TutorialCreateOrEditComponent', () => {
     let tutorialGroupApiService: { getUniqueLanguageValues: ReturnType<typeof vi.fn> };
     let alertService: { addErrorAlert: ReturnType<typeof vi.fn> };
 
+    const activatedRoute = {};
+    const router = { navigate: vi.fn() };
     const mockTranslateService = new MockTranslateService();
     const tutors: TutorialGroupTutor[] = [
         { id: 11, nameAndLogin: 'Ada Lovelace (ada)' },
@@ -45,12 +47,13 @@ describe('TutorialCreateOrEditComponent', () => {
         };
 
         await TestBed.configureTestingModule({
-            imports: [TutorialCreateOrEditComponent, MockDirective(TranslateDirective), MockDirective(RouterLink)],
+            imports: [TutorialCreateOrEditComponent, MockDirective(TranslateDirective)],
             providers: [
                 { provide: TranslateService, useValue: mockTranslateService },
                 { provide: TutorialGroupApi, useValue: tutorialGroupApiService },
                 { provide: AlertService, useValue: alertService },
-                { provide: ActivatedRoute, useValue: {} },
+                { provide: ActivatedRoute, useValue: activatedRoute },
+                { provide: Router, useValue: router },
             ],
         })
             .overrideComponent(TutorialCreateOrEditComponent, {
@@ -105,6 +108,15 @@ describe('TutorialCreateOrEditComponent', () => {
         fixture.componentRef.setInput('tutors', tutors);
         fixture.detectChanges();
         await fixture.whenStable();
+    }
+
+    function reasonKeys(): string[] {
+        return component.invalidReasons().map((reason) => reason.translateKey);
+    }
+
+    function isSaveBlocked(): boolean {
+        fixture.detectChanges();
+        return fixture.nativeElement.querySelector('#save-entity').getAttribute('aria-disabled') === 'true';
     }
 
     function setValidGeneralInputs() {
@@ -377,11 +389,11 @@ describe('TutorialCreateOrEditComponent', () => {
     it('should keep the save button enabled with a valid group while the schedule toggle is off', async () => {
         await createComponentWithLanguageValues(of(['English', 'German']));
 
-        expect(component.saveButtonDisabled()).toBe(true);
+        expect(isSaveBlocked()).toBe(true);
 
         setValidGeneralInputs();
         expect(component.configureSessionPlan()).toBe(false);
-        expect(component.saveButtonDisabled()).toBe(false);
+        expect(isSaveBlocked()).toBe(false);
     });
 
     it('should require the schedule fields once the schedule toggle is on', async () => {
@@ -390,15 +402,15 @@ describe('TutorialCreateOrEditComponent', () => {
 
         // Toggle on but no schedule fields filled -> save is blocked and says which fields are missing.
         component.configureSessionPlan.set(true);
-        expect(component.saveButtonDisabled()).toBe(true);
-        expect(component.saveDisabledReasons()).toContain('artemisApp.pages.createOrEditTutorialGroup.validationError.firstSessionStartRequired');
-        expect(component.saveDisabledReasons()).toContain('artemisApp.pages.createOrEditTutorialGroup.validationError.firstSessionEndRequired');
-        expect(component.saveDisabledReasons()).toContain('artemisApp.pages.createOrEditTutorialGroup.validationError.teachingPeriodRequired');
-        expect(component.saveDisabledReasons()).toContain('artemisApp.pages.createOrEditTutorialGroup.validationError.locationRequired');
+        expect(isSaveBlocked()).toBe(true);
+        expect(reasonKeys()).toContain('artemisApp.pages.createOrEditTutorialGroup.validationError.firstSessionStartRequired');
+        expect(reasonKeys()).toContain('artemisApp.pages.createOrEditTutorialGroup.validationError.firstSessionEndRequired');
+        expect(reasonKeys()).toContain('artemisApp.pages.createOrEditTutorialGroup.validationError.teachingPeriodRequired');
+        expect(reasonKeys()).toContain('artemisApp.pages.createOrEditTutorialGroup.validationError.locationRequired');
 
         setValidScheduleInputs();
-        expect(component.saveButtonDisabled()).toBe(false);
-        expect(component.saveDisabledReasons()).toEqual([]);
+        expect(isSaveBlocked()).toBe(false);
+        expect(component.invalidReasons()).toEqual([]);
     });
 
     it('should block saving when a schedule date is edited into invalid text and unblock once corrected', async () => {
@@ -407,7 +419,7 @@ describe('TutorialCreateOrEditComponent', () => {
         setValidScheduleInputs();
         fixture.detectChanges();
         await fixture.whenStable();
-        expect(component.saveButtonDisabled()).toBe(false);
+        expect(isSaveBlocked()).toBe(false);
 
         // The first picker keeps its last committed date but reports the unparseable text through inputValidityChange.
         const startPicker = fixture.debugElement.query(By.directive(TumAetUiDatePickerComponent));
@@ -415,22 +427,22 @@ describe('TutorialCreateOrEditComponent', () => {
         fixture.detectChanges();
 
         expect(component.firstSessionStart()).toEqual(dayjs('2026-04-20T10:15'));
-        expect(component.saveButtonDisabled()).toBe(true);
-        expect(component.saveDisabledReasons()).toContain('artemisApp.pages.createOrEditTutorialGroup.validationError.firstSessionStartInvalid');
+        expect(isSaveBlocked()).toBe(true);
+        expect(reasonKeys()).toContain('artemisApp.pages.createOrEditTutorialGroup.validationError.firstSessionStartInvalid');
 
         startPicker.componentInstance.inputValidityChange.emit(true);
         fixture.detectChanges();
-        expect(component.saveButtonDisabled()).toBe(false);
+        expect(isSaveBlocked()).toBe(false);
     });
 
     it('should list the missing general-information fields as reasons the save button is disabled', async () => {
         await createComponentWithLanguageValues(of(['English', 'German']));
 
-        expect(component.saveDisabledReasons()).toContain('artemisApp.pages.createOrEditTutorialGroup.validationError.titleContent');
-        expect(component.saveDisabledReasons()).toContain('artemisApp.pages.createOrEditTutorialGroup.validationError.tutorRequired');
+        expect(reasonKeys()).toContain('artemisApp.pages.createOrEditTutorialGroup.validationError.titleContent');
+        expect(reasonKeys()).toContain('artemisApp.pages.createOrEditTutorialGroup.validationError.tutorRequired');
     });
 
-    it('should disable the save button in edit mode until something changes', async () => {
+    it('should let an existing group be saved without a change, as the other forms do', async () => {
         await createComponentWithLanguageValues(of(['English', 'German']));
 
         const tutorialGroup = createTutorialGroupDetailData();
@@ -442,11 +454,57 @@ describe('TutorialCreateOrEditComponent', () => {
         await fixture.whenStable();
 
         expect(component.isEditMode()).toBe(true);
-        expect(component.saveButtonDisabled()).toBe(true);
-        expect(component.saveDisabledReasons()).toEqual(['artemisApp.pages.createOrEditTutorialGroup.validationError.noChanges']);
+        expect(component.invalidReasons()).toEqual([]);
+        expect(isSaveBlocked()).toBe(false);
+    });
 
-        component.additionalInformation.set('Updated info');
-        expect(component.saveButtonDisabled()).toBe(false);
+    it('should name the first field to correct and mark the sections that need attention', async () => {
+        await createComponentWithLanguageValues(of(['English', 'German']));
+        const sectionsValid = () => component.formSections().map((section) => section.valid);
+
+        expect(component.invalidReasons()[0].field).toEqual({ labelKey: 'artemisApp.pages.createOrEditTutorialGroup.inputLabel.title', elementId: 'title-input' });
+        expect(sectionsValid()).toEqual([false, true]);
+        expect(component.formSections()[1].empty).toBe(true);
+
+        setValidGeneralInputs();
+        setValidScheduleInputs();
+        component.location.set('');
+
+        expect(component.invalidReasons().map((reason) => reason.field?.elementId)).toEqual(['location-input']);
+        expect(sectionsValid()).toEqual([true, false]);
+        expect(component.formSections()[1].empty).toBe(false);
+    });
+
+    it('should point every reason to an input of the form', async () => {
+        await createComponentWithLanguageValues(of(['English', 'German']));
+        component.configureSessionPlan.set(true);
+        component.campus.set('a'.repeat(256));
+        component.additionalInformation.set('a'.repeat(256));
+        fixture.detectChanges();
+
+        const elementIds = component.invalidReasons().map((reason) => reason.field!.elementId);
+        expect(elementIds).toHaveLength(8);
+        for (const elementId of elementIds) {
+            expect(fixture.nativeElement.querySelector(`#${elementId}`)).not.toBeNull();
+        }
+    });
+
+    it('should not save while a save is running', async () => {
+        await createComponentWithLanguageValues(of(['English', 'German']));
+        setValidGeneralInputs();
+        expect(isSaveBlocked()).toBe(false);
+
+        fixture.componentRef.setInput('isSaving', true);
+
+        expect(isSaveBlocked()).toBe(true);
+    });
+
+    it('should return to the parent page on cancel', async () => {
+        await createComponentWithLanguageValues(of(['English', 'German']));
+
+        fixture.nativeElement.querySelector('#cancel-save').click();
+
+        expect(router.navigate).toHaveBeenCalledWith(['..'], { relativeTo: activatedRoute });
     });
 
     it('should emit onCreate with assembled dto when saving a new tutorial group', async () => {
@@ -460,7 +518,7 @@ describe('TutorialCreateOrEditComponent', () => {
         fixture.detectChanges();
         await fixture.whenStable();
 
-        fixture.nativeElement.querySelector('[data-testid="save-button"]').click();
+        fixture.nativeElement.querySelector('#save-entity').click();
 
         expect(onCreateSpy).toHaveBeenCalledWith({
             courseId: 1,
@@ -498,7 +556,7 @@ describe('TutorialCreateOrEditComponent', () => {
         fixture.detectChanges();
         await fixture.whenStable();
 
-        fixture.nativeElement.querySelector('[data-testid="save-button"]').click();
+        fixture.nativeElement.querySelector('#save-entity').click();
 
         expect(onUpdateSpy).toHaveBeenCalledWith({
             courseId: 1,
@@ -537,7 +595,7 @@ describe('TutorialCreateOrEditComponent', () => {
         fixture.detectChanges();
         await fixture.whenStable();
 
-        fixture.nativeElement.querySelector('[data-testid="save-button"]').click();
+        fixture.nativeElement.querySelector('#save-entity').click();
 
         expect(confirmSpy).not.toHaveBeenCalled();
         expect(onUpdateSpy).toHaveBeenCalledOnce();
@@ -561,7 +619,7 @@ describe('TutorialCreateOrEditComponent', () => {
         fixture.detectChanges();
         await fixture.whenStable();
 
-        fixture.nativeElement.querySelector('[data-testid="save-button"]').click();
+        fixture.nativeElement.querySelector('#save-entity').click();
 
         expect(onUpdateSpy).toHaveBeenCalledOnce();
         const emittedSchedule = onUpdateSpy.mock.calls[0][0].updateTutorialGroupDTO.tutorialGroupSchedule;
@@ -591,7 +649,7 @@ describe('TutorialCreateOrEditComponent', () => {
         fixture.detectChanges();
         await fixture.whenStable();
 
-        fixture.nativeElement.querySelector('[data-testid="save-button"]').click();
+        fixture.nativeElement.querySelector('#save-entity').click();
 
         expect(confirmSpy).toHaveBeenCalledOnce();
         expect(onUpdateSpy).toHaveBeenCalledWith({
