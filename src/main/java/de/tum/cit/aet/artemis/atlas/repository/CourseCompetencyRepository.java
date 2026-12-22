@@ -355,7 +355,7 @@ public interface CourseCompetencyRepository extends ArtemisJpaRepository<CourseC
 
     // Keep the filters on the join so competencies without qualifying progress remain in the graph.
     @Query("""
-            SELECT c.id, c.title, c.softDueDate, COALESCE(GREATEST(0.0, LEAST(1.0, AVG(cp.progress * cp.confidence / c.masteryThreshold))), 0.0)
+            SELECT c.id, c.title, c.softDueDate, GREATEST(0.0, LEAST(1.0, COALESCE(AVG(cp.progress * cp.confidence / c.masteryThreshold), 0.0)))
             FROM CourseCompetency c
                 LEFT JOIN c.userProgress cp ON cp.progress > 0 AND cp.user.id IN (
                     SELECT r.user.id

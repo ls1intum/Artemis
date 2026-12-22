@@ -229,7 +229,7 @@ public class LearningPathResource {
 
         checkLearningPathAccessElseThrow(Optional.of(learningPath.getCourse()), learningPath, Optional.of(user));
 
-        return ResponseEntity.ok(learningPathService.generateLearningPathCompetencyGraph(learningPath.getCourse().getId(), user.getId()));
+        return ResponseEntity.ok(learningPathService.generateLearningPathCompetencyGraph(learningPath.getCourse().getId(), learningPath.getUser().getId()));
     }
 
     /**

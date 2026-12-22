@@ -444,6 +444,21 @@ class LearningPathIntegrationTest extends AbstractAtlasIntegrationTest {
     }
 
     @Test
+    @WithMockUser(username = INSTRUCTOR_OF_COURSE, roles = "USER")
+    void instructorViewingStudentPathSeesTheOwnersProgress() throws Exception {
+        course = learningPathUtilService.enableAndGenerateLearningPathsForCourse(course);
+        var student = userTestRepository.findOneByLogin(STUDENT1_OF_COURSE).orElseThrow();
+        var instructor = userTestRepository.findOneByLogin(INSTRUCTOR_OF_COURSE).orElseThrow();
+        var path = learningPathRepository.findByCourseIdAndUserIdElseThrow(course.getId(), student.getId());
+        competencyProgressUtilService.createCompetencyProgress(competencies[0], student, 30, 1);
+        competencyProgressUtilService.createCompetencyProgress(competencies[0], instructor, 100, 1);
+
+        var graph = request.get("/api/atlas/learning-paths/" + path.getId() + "/competency-graph", HttpStatus.OK, LearningPathCompetencyGraphDTO.class);
+
+        assertThat(graph.nodes()).filteredOn(node -> node.id().equals(competencies[0].getId().toString())).extracting(CompetencyGraphNodeDTO::value).containsExactly(50.0);
+    }
+
+    @Test
     @WithMockUser(username = STUDENT1_OF_COURSE, roles = "USER")
     void studentGraphIncludesPrerequisitesWithoutLoadingOtherStudentsProgress() {
         var student = userTestRepository.findOneByLogin(STUDENT1_OF_COURSE).orElseThrow();
@@ -477,6 +492,7 @@ class LearningPathIntegrationTest extends AbstractAtlasIntegrationTest {
         assertThat(graph.nodes()).hasSize(5).allMatch(node -> node.valueType() == CompetencyGraphNodeDTO.CompetencyNodeValueType.AVERAGE_MASTERY_PROGRESS);
         assertThat(graph.nodes()).filteredOn(node -> node.id().equals(competencies[0].getId().toString())).extracting(CompetencyGraphNodeDTO::value).containsExactly(0.5);
         assertThat(graph.nodes()).filteredOn(node -> node.id().equals(competencies[1].getId().toString())).extracting(CompetencyGraphNodeDTO::value).containsExactly(1.0);
+        assertThat(graph.nodes()).filteredOn(node -> node.id().equals(competencies[2].getId().toString())).extracting(CompetencyGraphNodeDTO::value).containsExactly(0.0);
         var response = request.get("/api/atlas/courses/" + course.getId() + "/learning-path/competency-instructor-graph", HttpStatus.OK, LearningPathCompetencyGraphDTO.class);
         assertThat(response).isEqualTo(graph);
     }
