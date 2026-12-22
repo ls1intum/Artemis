@@ -100,12 +100,21 @@ Compose proxy already uses `plantuml:8080` on that network. This arrangement req
    ```
 
 2. For the supplied Compose proxy, set `PLANTUML_NGINX_CLIENTS_FILE` to the absolute path of this file and recreate
-   the nginx service. For a host-managed nginx, install the file under `plantuml-clients/` beside `nginx.conf`
-   with a `.conf` suffix, apply the renderer locations from `deployment/docker/nginx/artemis-server.conf` to the
-   existing HTTPS server, check with `nginx -t`, and reload. If a load balancer or NAT gives public clients and
-   workers the same source address, use a separate private listener or configure trusted client address forwarding
-   on the load balancer and nginx before granting access. Allowing a shared public proxy address grants access to
-   everyone behind it.
+   the nginx service. For a host-managed nginx, make these changes instead:
+
+   - Install the file under `plantuml-clients/` beside `nginx.conf` with a `.conf` suffix.
+   - Copy the `limit_req_zone` line for the zone `diagramrender` from `deployment/docker/nginx/artemis-nginx.conf` into
+     the `http` block. The public render location refers to this zone.
+   - Copy the renderer locations and the line `set $plantuml_renderer` from `deployment/docker/nginx/artemis-server.conf`
+     into the existing HTTPS `server` block. Set the variable to the address and port at which nginx reaches the
+     renderer, for example `127.0.0.1:8079`.
+   - If that address is a hostname, also set `resolver` to a DNS server that nginx can use. An IP address needs none.
+     The resolver `127.0.0.11` in the supplied file exists only inside Docker networks.
+   - Check the configuration with `nginx -t`, and reload.
+
+   If a load balancer or NAT gives public clients and workers the same source address, use a separate private listener
+   or configure trusted client address forwarding on the load balancer and nginx before granting access. Allowing a
+   shared public proxy address grants access to everyone behind it.
 
 3. Set the following base URL on each core and Hyperion generation worker and restart those processes. Use your
    deployment's HTTPS hostname and a certificate trusted by the JVM.
