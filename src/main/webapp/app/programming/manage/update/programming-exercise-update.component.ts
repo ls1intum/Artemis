@@ -938,6 +938,7 @@ export class ProgrammingExerciseUpdateComponent implements OnDestroy, OnInit {
         }
         // Flush before isSaving / modal so pending Monaco text is on the DTO even if the user confirms
         // immediately. A rejected parse aborts: the model still holds the previous grading criteria.
+        this.exerciseProblemComponent()?.editableInstructions()?.markdownEditorMonaco()?.flushPendingTextChange();
         if (this.exerciseGradingComponent()?.prepareForSave() === false) {
             return;
         }

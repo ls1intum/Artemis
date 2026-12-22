@@ -25,7 +25,7 @@ import { ExerciseMode, ExerciseType, IncludedInOverallScore, ValidationReason } 
 import { ExerciseService } from 'app/exercise/services/exercise.service';
 import { SessionStorageService } from 'app/foundation/service/session-storage.service';
 import { WebsocketService } from 'app/foundation/service/websocket.service';
-import { NEVER, Subject, map, of, throwError } from 'rxjs';
+import { EMPTY, NEVER, Subject, map, of, throwError } from 'rxjs';
 import dayjs from 'dayjs/esm';
 import { ProgrammingExerciseBuildTimeWindowComponent } from 'app/programming/manage/update/update-components/build-time-window/programming-exercise-build-time-window.component';
 import { BuildTimeWindowError } from 'app/programming/shared/utils/build-time-window.utils';
@@ -47,7 +47,7 @@ import * as Utils from 'app/exercise/course-exercises/course-utils';
 import { AuxiliaryRepository } from 'app/programming/shared/entities/programming-exercise-auxiliary-repository-model';
 import { AlertService, AlertType } from 'app/foundation/service/alert.service';
 import { ProfileService } from 'app/core/layouts/profiles/shared/profile.service';
-import { MODULE_FEATURE_HYPERION, MODULE_FEATURE_METIS, MODULE_FEATURE_SANDBOX, MODULE_FEATURE_THEIA } from 'app/app.constants';
+import { MODULE_FEATURE_HYPERION, MODULE_FEATURE_HYPERION_EXERCISE_GENERATION, MODULE_FEATURE_METIS, MODULE_FEATURE_SANDBOX, MODULE_FEATURE_THEIA } from 'app/app.constants';
 import { MetisService } from 'app/metis/shared/services/metis.service';
 import { METIS_DEFAULT_CONFIG } from 'app/metis/shared/entities/metis.model';
 import { AccountService } from 'app/core/auth/account.service';
@@ -835,7 +835,9 @@ describe('ProgrammingExerciseUpdateComponent', () => {
         it.each(['generation', 'statement'])('checks both delayed update-modal callbacks while %s is active', async (busy) => {
             const activity = protectedSettings();
             const savingInstructions = signal(false);
-            comp.exerciseProblemComponent = (() => ({ editableInstructions: () => ({ savingInstructions }) })) as unknown as typeof comp.exerciseProblemComponent;
+            comp.exerciseProblemComponent = (() => ({
+                editableInstructions: () => ({ savingInstructions, markdownEditorMonaco: () => undefined }),
+            })) as unknown as typeof comp.exerciseProblemComponent;
             const confirmed = new Subject<void>();
             const reEvaluated = new Subject<void>();
             vi.spyOn(comp['modalService'], 'hasOpenDialogs').mockReturnValue(true);
@@ -1092,6 +1094,56 @@ describe('ProgrammingExerciseUpdateComponent', () => {
             comp.generationRefreshPending.set(true);
             warning.reEvaluated.next();
             expect(updateSpy).not.toHaveBeenCalled();
+        });
+    });
+
+    describe('statement saved with the form', () => {
+        const typed = '# Statement that was just typed';
+        const saveExternally = vi.fn(() => EMPTY);
+        const openForm = async (path: string, generation: boolean) => {
+            const exercise = Object.assign(new ProgrammingExercise(course, undefined), {
+                id: path === 'edit' ? 42 : undefined,
+                title: 'Exercise',
+                programmingLanguage: ProgrammingLanguage.JAVA,
+                projectType: ProjectType.PLAIN_GRADLE,
+                isAtLeastEditor: true,
+                releaseDate: dayjs().add(1, 'day'),
+                problemStatement: '# Original statement',
+            });
+            vi.spyOn(profileService, 'isModuleFeatureActive').mockImplementation((feature) => generation && feature === MODULE_FEATURE_HYPERION_EXERCISE_GENERATION);
+            vi.spyOn(courseService, 'findForManagement').mockReturnValue(of(new HttpResponse({ body: course })));
+            vi.spyOn(TestBed.inject(FileService), 'getTemplateFile').mockReturnValue(of('# Template'));
+            vi.spyOn(programmingExerciseService, 'find').mockImplementation(() => of(new HttpResponse({ body: deepClone(comp.backupExercise) })));
+            route.data = of(path === 'import-from-sharing' ? { externalImport: { exercise, save: saveExternally } } : { programmingExercise: exercise });
+            route.url = of([{ path } as UrlSegment]);
+            route.params = of({ courseId });
+            window.history.pushState({ programmingExerciseForImportFromFile: exercise }, '');
+            await fixture.whenStable();
+            comp.programmingExercise.releaseDate = exercise.releaseDate;
+        };
+        const type = (text: string) => comp.exerciseProblemComponent()!.editableInstructions()!.markdownEditorMonaco()!.monacoEditor()!.setText(text);
+
+        // The editor reports a change with a delay, so a click right after typing must not send the statement from before.
+        it.each([
+            { path: 'edit', generation: false },
+            { path: 'edit', generation: true },
+            { path: 'new', generation: false },
+            { path: 'new', generation: true },
+            { path: 'import-from-file', generation: false },
+            { path: 'import-from-sharing', generation: false },
+        ])('sends what was just typed ($path, exercise generation: $generation)', async ({ path, generation }) => {
+            const saveMethods = [
+                vi.spyOn(programmingExerciseService, 'update').mockReturnValue(EMPTY),
+                vi.spyOn(programmingExerciseService, 'automaticSetup').mockReturnValue(EMPTY),
+                vi.spyOn(programmingExerciseService, 'importFromFile').mockReturnValue(EMPTY),
+                saveExternally,
+            ];
+            await openForm(path, generation);
+            expect(comp['generationExerciseId']()).toBe(generation && path === 'edit' ? 42 : undefined);
+            type(typed);
+            comp.save();
+            const saved = saveMethods.flatMap((method) => method.mock.calls as unknown as [ProgrammingExercise][]);
+            expect(saved.map(([exercise]) => exercise.problemStatement)).toEqual([typed]);
         });
     });
 
