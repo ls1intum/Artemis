@@ -108,8 +108,15 @@ public class ProgrammingAssessmentResource extends AssessmentResource {
             throw new AccessForbiddenException();
         }
 
-        Result result = programmingAssessmentService.updateAssessmentAfterComplaint(programmingSubmission.getLatestResult(), programmingExercise,
-                assessmentUpdate.toAssessmentUpdate());
+        // A submission can have several complained results and a pending rebuild. Only the stored response identifies the right result.
+        if (assessmentUpdate.complaintResponse() == null || assessmentUpdate.complaintResponse().id() == null) {
+            throw new BadRequestAlertException("A complaint response with an id is required", "complaintResponse", "notnull");
+        }
+        Result complainedResult = resultRepository.findResultIdByComplaintResponseIdAndSubmissionId(assessmentUpdate.complaintResponse().id(), submissionId)
+                .flatMap(resultId -> programmingSubmission.getResults().stream().filter(result -> resultId.equals(result.getId())).findFirst())
+                .orElseThrow(() -> new BadRequestAlertException("The complaint response does not belong to this submission", "complaintResponse", "complaintResultMismatch"));
+        complainedResult.setSubmission(programmingSubmission);
+        Result result = programmingAssessmentService.updateAssessmentAfterComplaint(complainedResult, programmingExercise, assessmentUpdate.toAssessmentUpdate());
         // Load the sub-graphs the response carries: the editor decides whether the current user may still override the
         // assessment from result.assessor, and it replaces its in-memory result with this one. Without the explicit
         // reload the assessor would arrive as null and the override controls would wrongly stay enabled.
