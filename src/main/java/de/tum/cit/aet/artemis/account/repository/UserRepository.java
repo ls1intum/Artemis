@@ -62,6 +62,8 @@ import de.tum.cit.aet.artemis.core.security.SecurityUtils;
 import de.tum.cit.aet.artemis.core.util.StringUtil;
 import de.tum.cit.aet.artemis.course.domain.Course;
 import de.tum.cit.aet.artemis.exercise.dto.StudentDTO;
+import de.tum.cit.aet.artemis.notification.dto.CourseNotificationRecipientDTO;
+import de.tum.cit.aet.artemis.notification.dto.NotificationSettingsUserDTO;
 
 /**
  * Spring Data JPA repository for the User entity.<br>
@@ -1378,6 +1380,20 @@ public interface UserRepository extends ArtemisJpaRepository<User, Long>, JpaSpe
         return getArbitraryValueElseThrow(findIdByLogin(currentUserLogin), currentUserLogin);
     }
 
+    @Query("""
+            SELECT u.id, u.isTestUser
+            FROM User u
+            WHERE u.login = :login
+            """)
+    Optional<NotificationSettingsUserDTO> findNotificationSettingsUserByLogin(@Param("login") String login);
+
+    /**
+     * @return the current account ID and the test account flag used to choose notification defaults
+     */
+    default NotificationSettingsUserDTO getCurrentNotificationSettingsUser() {
+        return getArbitraryValueElseThrow(findNotificationSettingsUserByLogin(getCurrentUserLogin()));
+    }
+
     /**
      * Retrieve a user by its login, or else throw exception
      *
@@ -1577,6 +1593,32 @@ public interface UserRepository extends ArtemisJpaRepository<User, Long>, JpaSpe
      */
     default Set<User> getInstructors(Course course) {
         return findAllByCourseIdAndCourseRolesIn(course.getId(), Set.of(CourseRole.INSTRUCTOR));
+    }
+
+    /**
+     * Select only the fields needed by the notification channels. An account with multiple matching roles receives one notification.
+     *
+     * @param courseId the course to notify
+     * @param roles    the course roles eligible for the notification
+     * @return the delivery details of the non-deleted recipients
+     */
+    @Query("""
+            SELECT u.id, u.login, u.email, u.langKey, u.firstName, u.lastName, u.isTestUser
+            FROM User u
+            WHERE u.deleted = FALSE
+                AND EXISTS (
+                    SELECT 1 FROM UserCourseRole r
+                    WHERE r.user = u AND r.course.id = :courseId AND r.role IN :roles
+                )
+            """)
+    List<CourseNotificationRecipientDTO> findCourseNotificationRecipients(@Param("courseId") long courseId, @Param("roles") Set<CourseRole> roles);
+
+    /**
+     * @param courseId the course to notify
+     * @return delivery details for all course members
+     */
+    default List<CourseNotificationRecipientDTO> findAllCourseNotificationRecipients(long courseId) {
+        return findCourseNotificationRecipients(courseId, Set.of(CourseRole.STUDENT, CourseRole.TEACHING_ASSISTANT, CourseRole.EDITOR, CourseRole.INSTRUCTOR));
     }
 
     /**

@@ -110,12 +110,12 @@ public class GroupNotificationService {
         }
 
         var course = lecture.getCourse();
-        var recipients = userRepository.getStudents(course);
+        var recipients = userRepository.findCourseNotificationRecipients(course.getId(), Set.of(CourseRole.STUDENT));
 
         var attachmentChangedNotification = new AttachmentChangedNotification(course.getId(), course.getTitle(), course.getCourseIcon(), attachment.getName(), lecture.getTitle(),
                 null, lecture.getId(), normalizeNotificationText(notificationText));
 
-        courseNotificationService.sendCourseNotification(attachmentChangedNotification, recipients.stream().toList());
+        courseNotificationService.sendCourseNotificationToRecipients(attachmentChangedNotification, recipients);
     }
 
     /**
@@ -130,12 +130,12 @@ public class GroupNotificationService {
         }
 
         var course = exercise.getCourseViaExerciseGroupOrCourseMemberElseThrow();
-        var recipients = userRepository.getStudents(course);
+        var recipients = userRepository.findCourseNotificationRecipients(course.getId(), Set.of(CourseRole.STUDENT));
 
         var exerciseOpenForPracticeNotification = new ExerciseOpenForPracticeNotification(course.getId(), course.getTitle(), course.getCourseIcon(), exercise.getId(),
                 exercise.getExerciseNotificationTitle());
 
-        courseNotificationService.sendCourseNotification(exerciseOpenForPracticeNotification, recipients.stream().toList());
+        courseNotificationService.sendCourseNotificationToRecipients(exerciseOpenForPracticeNotification, recipients);
     }
 
     /**
@@ -162,9 +162,9 @@ public class GroupNotificationService {
     @Async
     public void notifyStudentsAboutQuizExerciseStartAsync(long courseId, String courseTitle, String courseIcon, long quizExerciseId, String notificationTitle) {
         try {
-            var recipients = userRepository.findAllByCourseIdAndCourseRolesIn(courseId, Set.of(CourseRole.STUDENT));
+            var recipients = userRepository.findCourseNotificationRecipients(courseId, Set.of(CourseRole.STUDENT));
             var quizExerciseStartedNotification = new QuizExerciseStartedNotification(courseId, courseTitle, courseIcon, quizExerciseId, notificationTitle);
-            courseNotificationService.sendCourseNotification(quizExerciseStartedNotification, recipients.stream().toList());
+            courseNotificationService.sendCourseNotificationToRecipients(quizExerciseStartedNotification, recipients);
         }
         catch (Exception e) {
             log.warn("Failed to send quiz-started notification for quiz {}: {}", quizExerciseId, e.getMessage(), e);
@@ -194,12 +194,12 @@ public class GroupNotificationService {
         }
 
         var course = exercise.getCourseViaExerciseGroupOrCourseMemberElseThrow();
-        var recipients = userRepository.findAllByCourseIdAndCourseRolesIn(course.getId(), Set.of(CourseRole.EDITOR, CourseRole.INSTRUCTOR, CourseRole.STUDENT));
+        var recipients = userRepository.findCourseNotificationRecipients(course.getId(), Set.of(CourseRole.EDITOR, CourseRole.INSTRUCTOR, CourseRole.STUDENT));
 
         var exerciseUpdatedNotification = new ExerciseUpdatedNotification(course.getId(), course.getTitle(), course.getCourseIcon(), exercise.getId(),
                 exercise.getExerciseNotificationTitle(), null, null, exercise.getType(), normalizeNotificationText(notificationText));
 
-        courseNotificationService.sendCourseNotification(exerciseUpdatedNotification, recipients.stream().toList());
+        courseNotificationService.sendCourseNotificationToRecipients(exerciseUpdatedNotification, recipients);
     }
 
     /**
@@ -215,13 +215,13 @@ public class GroupNotificationService {
         }
 
         var course = exercise.getCourseViaExerciseGroupOrCourseMemberElseThrow();
-        var recipients = userRepository.getUsersInCourse(course);
+        var recipients = userRepository.findAllCourseNotificationRecipients(course.getId());
 
         var newExerciseNotification = new NewExerciseNotification(course.getId(), course.getTitle(), course.getCourseIcon(), exercise.getId(),
                 exercise.getExerciseNotificationTitle(), exercise.getDifficulty() == null ? null : exercise.getDifficulty().toString(),
                 formatDateInCourseTimeZone(exercise.getReleaseDate(), course), formatDateInCourseTimeZone(exercise.getDueDate(), course), exercise.getMaxPoints().longValue());
 
-        courseNotificationService.sendCourseNotification(newExerciseNotification, recipients.stream().toList());
+        courseNotificationService.sendCourseNotificationToRecipients(newExerciseNotification, recipients);
     }
 
     /**
@@ -231,14 +231,14 @@ public class GroupNotificationService {
      */
     public void notifyEditorAndInstructorGroupAboutExerciseUpdate(Exercise exercise) {
         var course = exercise.getCourseViaExerciseGroupOrCourseMemberElseThrow();
-        var recipients = userRepository.findAllByCourseIdAndCourseRolesIn(course.getId(), Set.of(CourseRole.EDITOR, CourseRole.INSTRUCTOR));
+        var recipients = userRepository.findCourseNotificationRecipients(course.getId(), Set.of(CourseRole.EDITOR, CourseRole.INSTRUCTOR));
 
         ExerciseGroup exerciseGroup = exercise.isExamExercise() ? exercise.getExerciseGroup() : null;
         var exerciseUpdatedNotification = new ExerciseUpdatedNotification(course.getId(), course.getTitle(), course.getCourseIcon(), exercise.getId(),
                 exercise.getExerciseNotificationTitle(), exerciseGroup != null ? exerciseGroup.getExam().getId() : null, exerciseGroup != null ? exerciseGroup.getId() : null,
                 exercise.getType(), null);
 
-        courseNotificationService.sendCourseNotification(exerciseUpdatedNotification, recipients.stream().toList());
+        courseNotificationService.sendCourseNotificationToRecipients(exerciseUpdatedNotification, recipients);
     }
 
     /**
@@ -248,13 +248,13 @@ public class GroupNotificationService {
      */
     public void notifyEditorAndInstructorGroupsAboutChangedTestCasesForProgrammingExercise(ProgrammingExercise exercise) {
         var course = exercise.getCourseViaExerciseGroupOrCourseMemberElseThrow();
-        var recipients = userRepository.findAllByCourseIdAndCourseRolesIn(course.getId(), Set.of(CourseRole.EDITOR, CourseRole.INSTRUCTOR));
+        var recipients = userRepository.findCourseNotificationRecipients(course.getId(), Set.of(CourseRole.EDITOR, CourseRole.INSTRUCTOR));
 
         ExerciseGroup exerciseGroup = exercise.isExamExercise() ? exercise.getExerciseGroup() : null;
         var programmingTestCasesChangedNotification = new ProgrammingTestCasesChangedNotification(course.getId(), course.getTitle(), course.getCourseIcon(), exercise.getId(),
                 exercise.getExerciseNotificationTitle(), exerciseGroup != null ? exerciseGroup.getExam().getId() : null, exerciseGroup != null ? exerciseGroup.getId() : null);
 
-        courseNotificationService.sendCourseNotification(programmingTestCasesChangedNotification, recipients.stream().toList());
+        courseNotificationService.sendCourseNotificationToRecipients(programmingTestCasesChangedNotification, recipients);
     }
 
     /**
@@ -264,13 +264,13 @@ public class GroupNotificationService {
      */
     public void notifyEditorAndInstructorGroupsAboutBuildRunUpdate(ProgrammingExercise exercise) {
         var course = exercise.getCourseViaExerciseGroupOrCourseMemberElseThrow();
-        var recipients = userRepository.findAllByCourseIdAndCourseRolesIn(course.getId(), Set.of(CourseRole.EDITOR, CourseRole.INSTRUCTOR));
+        var recipients = userRepository.findCourseNotificationRecipients(course.getId(), Set.of(CourseRole.EDITOR, CourseRole.INSTRUCTOR));
 
         ExerciseGroup exerciseGroup = exercise.isExamExercise() ? exercise.getExerciseGroup() : null;
         var programmingBuildRunUpdateNotification = new ProgrammingBuildRunUpdateNotification(course.getId(), course.getTitle(), course.getCourseIcon(), exercise.getId(),
                 exercise.getExerciseNotificationTitle(), exerciseGroup != null ? exerciseGroup.getExam().getId() : null, exerciseGroup != null ? exerciseGroup.getId() : null);
 
-        courseNotificationService.sendCourseNotification(programmingBuildRunUpdateNotification, recipients.stream().toList());
+        courseNotificationService.sendCourseNotificationToRecipients(programmingBuildRunUpdateNotification, recipients);
     }
 
     /**
@@ -280,7 +280,7 @@ public class GroupNotificationService {
      */
     public void notifyEditorAndInstructorGroupAboutDuplicateTestCasesForExercise(Exercise exercise) {
         var course = exercise.getCourseViaExerciseGroupOrCourseMemberElseThrow();
-        var recipients = userRepository.findAllByCourseIdAndCourseRolesIn(course.getId(), Set.of(CourseRole.EDITOR, CourseRole.INSTRUCTOR));
+        var recipients = userRepository.findCourseNotificationRecipients(course.getId(), Set.of(CourseRole.EDITOR, CourseRole.INSTRUCTOR));
         var formattedReleaseDate = Objects.requireNonNullElse(formatDateInCourseTimeZone(exercise.getReleaseDate(), course), "-");
         var formattedDueDate = Objects.requireNonNullElse(formatDateInCourseTimeZone(exercise.getDueDate(), course), "-");
 
@@ -289,7 +289,7 @@ public class GroupNotificationService {
                 exercise.getExerciseNotificationTitle(), formattedReleaseDate, formattedDueDate, exerciseGroup != null ? exerciseGroup.getExam().getId() : null,
                 exerciseGroup != null ? exerciseGroup.getId() : null);
 
-        courseNotificationService.sendCourseNotification(duplicateTestCaseNotification, recipients.stream().toList());
+        courseNotificationService.sendCourseNotificationToRecipients(duplicateTestCaseNotification, recipients);
     }
 
     /**

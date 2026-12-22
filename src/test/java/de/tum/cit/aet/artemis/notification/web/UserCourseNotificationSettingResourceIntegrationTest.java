@@ -20,8 +20,11 @@ import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.core.service.feature.FeatureToggleService;
 import de.tum.cit.aet.artemis.course.domain.Course;
 import de.tum.cit.aet.artemis.notification.domain.NotificationChannelOption;
+import de.tum.cit.aet.artemis.notification.domain.UserCourseNotificationSettingPreset;
+import de.tum.cit.aet.artemis.notification.dto.CourseNotificationPresetDTO;
 import de.tum.cit.aet.artemis.notification.dto.CourseNotificationSettingInfoDTO;
 import de.tum.cit.aet.artemis.notification.dto.CourseNotificationSettingSpecificationRequestDTO;
+import de.tum.cit.aet.artemis.notification.service.CourseNotificationSettingService;
 import de.tum.cit.aet.artemis.notification.test_repository.UserCourseNotificationSettingPresetTestRepository;
 import de.tum.cit.aet.artemis.notification.test_repository.UserCourseNotificationSettingSpecificationTestRepository;
 import de.tum.cit.aet.artemis.shared.base.AbstractSpringIntegrationIndependentTest;
@@ -45,6 +48,9 @@ class UserCourseNotificationSettingResourceIntegrationTest extends AbstractSprin
     @Autowired
     private CacheManager cacheManager;
 
+    @Autowired
+    private CourseNotificationSettingService settingService;
+
     private User user;
 
     private Course course;
@@ -58,6 +64,24 @@ class UserCourseNotificationSettingResourceIntegrationTest extends AbstractSprin
         user = userUtilService.getUserByLogin(TEST_PREFIX + "student1");
 
         course = courseUtilService.createEnrolledCourse(TEST_PREFIX);
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
+    void settingsReadIncludesOnlyTheRequestedCourseAndPreservesMissingChoices() {
+        var other = courseUtilService.createCourse();
+        user.setTestUser(true);
+        userTestRepository.save(user);
+        userCourseNotificationSettingPresetRepository.save(new UserCourseNotificationSettingPreset(user, other, (short) 1));
+
+        var defaults = assertThatDb(() -> settingService.getSettingInfo(user.getLogin(), course.getId())).hasBeenCalledTimes(1);
+        assertThat(defaults.selectedPreset()).isZero();
+        assertThat(defaults.notificationTypeChannels().values()).allSatisfy(channels -> assertThat(channels).containsEntry(NotificationChannelOption.EMAIL, false));
+        var chosen = assertThatDb(() -> settingService.getSettingInfo(user.getLogin(), other.getId())).hasBeenCalledTimes(1);
+        assertThat(chosen.selectedPreset()).isEqualTo((short) 1);
+        assertThat(userCourseNotificationSettingPresetRepository.findUserAndPresetByLoginAndCourseId(user.getLogin(), course.getId()))
+                .contains(new CourseNotificationPresetDTO(user.getId(), true, null));
+        assertThat(userCourseNotificationSettingPresetRepository.findUserAndPresetByLoginAndCourseId(TEST_PREFIX + "missing", course.getId())).isEmpty();
     }
 
     @Test

@@ -1139,6 +1139,31 @@ class ChannelIntegrationTest extends AbstractConversationTest {
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void createChannel_courseWideNotifiesMembersButSkipsCreator() throws Exception {
+        var channel = new ChannelDTO();
+        channel.setName(TEST_PREFIX + "wide");
+        channel.setIsPublic(true);
+        channel.setIsAnnouncementChannel(false);
+        channel.setIsCourseWide(true);
+        var creator = userUtilService.getUserByLogin(TEST_PREFIX + "instructor1");
+        var student = userUtilService.getUserByLogin(TEST_PREFIX + "student1");
+        var existing = courseNotificationRepository.findAll().stream().map(CourseNotification::getId).collect(Collectors.toSet());
+
+        var created = request.postWithResponseBody("/api/communication/courses/" + exampleCourseId + "/channels", channel, ChannelDTO.class, HttpStatus.CREATED);
+
+        assertThat(created.getIsCourseWide()).isTrue();
+        var notifications = courseNotificationRepository.findAll().stream()
+                .filter(notification -> !existing.contains(notification.getId()) && notification.getCourse().getId().equals(exampleCourseId) && notification.getType() == 19)
+                .toList();
+        assertThat(notifications).singleElement().satisfies(notification -> {
+            var statuses = userCourseNotificationStatusRepository.findAllByCourseNotificationId(notification.getId());
+            assertThat(statuses).extracting(status -> status.getUser().getId()).contains(student.getId()).doesNotContain(creator.getId()).doesNotHaveDuplicates();
+        });
+        conversationRepository.deleteById(created.getId());
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void createChannel_announcementChannelAsInstructor_shouldCreateChannel() throws Exception {
         var channelDTO = new ChannelDTO();
         channelDTO.setName(TEST_PREFIX + "announce");
