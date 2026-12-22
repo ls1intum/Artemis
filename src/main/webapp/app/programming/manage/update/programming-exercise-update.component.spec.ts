@@ -1,3 +1,4 @@
+import { FileService } from 'app/foundation/service/file.service';
 import { TumAetUiDialogRef, TumAetUiDialogService } from '@tumaet/ui-angular/dialog';
 import { ExerciseUpdateWarningService } from 'app/exercise/exercise-update-warning/exercise-update-warning.service';
 import { ExerciseUpdateWarningComponent } from 'app/exercise/exercise-update-warning/exercise-update-warning.component';
@@ -40,7 +41,8 @@ import * as Utils from 'app/exercise/course-exercises/course-utils';
 import { AuxiliaryRepository } from 'app/programming/shared/entities/programming-exercise-auxiliary-repository-model';
 import { AlertService, AlertType } from 'app/foundation/service/alert.service';
 import { ProfileService } from 'app/core/layouts/profiles/shared/profile.service';
-import { MODULE_FEATURE_HYPERION, MODULE_FEATURE_THEIA } from 'app/app.constants';
+import { MODULE_FEATURE_HYPERION, MODULE_FEATURE_SANDBOX, MODULE_FEATURE_THEIA } from 'app/app.constants';
+import { AccountService } from 'app/core/auth/account.service';
 import { FormFooterComponent } from 'app/shared-ui/form/form-footer/form-footer.component';
 import {
     APP_NAME_PATTERN_FOR_SWIFT,
@@ -69,6 +71,7 @@ import { ExerciseMetadataSyncService } from 'app/exercise/synchronization/servic
 import { CategorySelectorComponent } from 'app/exercise/category-selector/category-selector.component';
 import { ProblemStatementSyncService } from 'app/exercise/synchronization/services/problem-statement-sync.service';
 import { AssessmentType } from 'app/assessment/shared/entities/assessment-type.model';
+import { SandboxConfigurationCardComponent } from 'app/sandbox/manage/sandbox-configuration-card/sandbox-configuration-card.component';
 
 vi.mock('y-monaco', () => ({
     // Use a real `function` (not an arrow) so the production code can invoke it with `new`.
@@ -202,6 +205,21 @@ describe('ProgrammingExerciseUpdateComponent', () => {
         vi.restoreAllMocks();
     });
 
+    it('shows the build time window without the build plan warning when editing an active exercise', () => {
+        const exercise = new ProgrammingExercise(course, undefined);
+        exercise.id = 42;
+        exercise.programmingLanguage = ProgrammingLanguage.JAVA;
+        exercise.releaseDate = dayjs().subtract(1, 'day');
+        exercise.dueDate = dayjs().add(1, 'day');
+        route.data = of({ programmingExercise: exercise });
+        route.url = of([{ path: 'edit' } as UrlSegment]);
+        route.params = of({ courseId, exerciseId: exercise.id });
+        fixture.detectChanges();
+
+        expect(fixture.nativeElement.querySelector('[data-testid="build-time-window"]')).not.toBeNull();
+        expect(fixture.nativeElement.querySelector('[data-testid="active-exercise-build-warning"]')).toBeNull();
+    });
+
     it('captures the settings document before saving and acknowledges only its successful response', () => {
         const response = new Subject<HttpResponse<ProgrammingExercise>>();
         const acknowledge = vi.fn();
@@ -215,6 +233,72 @@ describe('ProgrammingExerciseUpdateComponent', () => {
         comp.exerciseProblemComponent = (() => undefined) as unknown as typeof comp.exerciseProblemComponent;
         response.next(new HttpResponse({ body: { id: 42, problemStatement: 'saved by settings' } as ProgrammingExercise }));
         expect(acknowledge).toHaveBeenCalledExactlyOnceWith('saved by settings');
+    });
+
+    describe('problem statement editor of a new exercise', () => {
+        const editorSelector = 'jhi-programming-exercise-editable-instructions';
+
+        // Never calls detectChanges: the editor must appear because the response schedules a render, as it does in the browser.
+        it.each(['template', 'course'])('should show the editor when the %s response arrives last', async (last) => {
+            const template = new Subject<string>();
+            const course = new Subject<HttpResponse<Course>>();
+            vi.spyOn(TestBed.inject(FileService), 'getTemplateFile').mockReturnValue(template);
+            vi.spyOn(courseService, 'findForManagement').mockReturnValue(course);
+            route.params = of({ courseId: 1 });
+            route.url = of([{ path: 'new' } as UrlSegment]);
+            const creationFixture = TestBed.createComponent(ProgrammingExerciseUpdateComponent);
+            await creationFixture.whenStable();
+            expect(creationFixture.nativeElement.querySelector(editorSelector)).toBeNull();
+
+            const respondWithTemplate = () => template.next('# Template');
+            const respondWithCourse = () => course.next(new HttpResponse({ body: { id: 1 } as Course }));
+            for (const respond of last === 'template' ? [respondWithCourse, respondWithTemplate] : [respondWithTemplate, respondWithCourse]) {
+                respond();
+                await creationFixture.whenStable();
+            }
+
+            expect(creationFixture.nativeElement.querySelector(editorSelector)).not.toBeNull();
+            expect(creationFixture.componentInstance.programmingExercise.problemStatement).toBe('# Template');
+            expect(creationFixture.nativeElement.querySelector('#field_problemStatement small').textContent.trim()).toBe(
+                `${'# Template'.length}/${MAX_PROGRAMMING_EXERCISE_PROBLEM_STATEMENT_LENGTH}`,
+            );
+        });
+
+        it('should ignore the template of a language that is no longer selected', async () => {
+            const javaTemplate = new Subject<string>();
+            const pythonTemplate = new Subject<string>();
+            vi.spyOn(TestBed.inject(FileService), 'getTemplateFile').mockImplementation((language) => (language === ProgrammingLanguage.PYTHON ? pythonTemplate : javaTemplate));
+            route.params = of({ courseId: 1 });
+            route.url = of([{ path: 'new' } as UrlSegment]);
+            const creationFixture = TestBed.createComponent(ProgrammingExerciseUpdateComponent);
+            await creationFixture.whenStable();
+
+            creationFixture.componentInstance.onProgrammingLanguageChange(ProgrammingLanguage.PYTHON);
+            javaTemplate.next('# Java');
+            await creationFixture.whenStable();
+            expect(creationFixture.nativeElement.querySelector(editorSelector)).toBeNull();
+
+            pythonTemplate.next('# Python template');
+            await creationFixture.whenStable();
+            expect(creationFixture.componentInstance.programmingExercise.problemStatement).toBe('# Python template');
+            expect(creationFixture.nativeElement.querySelector('#field_problemStatement small').textContent.trim()).toBe(
+                `${'# Python template'.length}/${MAX_PROGRAMMING_EXERCISE_PROBLEM_STATEMENT_LENGTH}`,
+            );
+        });
+
+        it('should show an empty editor when the template cannot be loaded', async () => {
+            const template = new Subject<string>();
+            vi.spyOn(TestBed.inject(FileService), 'getTemplateFile').mockReturnValue(template);
+            route.params = of({ courseId: 1 });
+            route.url = of([{ path: 'new' } as UrlSegment]);
+            const creationFixture = TestBed.createComponent(ProgrammingExerciseUpdateComponent);
+            await creationFixture.whenStable();
+
+            template.error(new Error('not found'));
+            await creationFixture.whenStable();
+
+            expect(creationFixture.nativeElement.querySelector(editorSelector)).not.toBeNull();
+        });
     });
 
     describe('allowEnter', () => {
@@ -546,6 +630,89 @@ describe('ProgrammingExerciseUpdateComponent', () => {
                 state.set(false);
             }
             expect(find).not.toHaveBeenCalled();
+        });
+    });
+
+    describe('sandbox card', () => {
+        let accountService: AccountService;
+
+        beforeEach(() => {
+            accountService = TestBed.inject(AccountService);
+            comp.programmingExercise = new ProgrammingExercise(course, undefined);
+            comp.programmingExercise.id = 42;
+            comp.isEdit = true;
+            comp.isImportFromExistingExercise = false;
+            comp.isImportFromFile = false;
+            comp['externalImport'].set(undefined);
+        });
+
+        it('is available when an editor or instructor edits an existing exercise and the sandbox module is enabled', () => {
+            const moduleFeature = vi.spyOn(profileService, 'isModuleFeatureActive').mockImplementation((feature) => feature === MODULE_FEATURE_SANDBOX);
+            const editor = vi.spyOn(accountService, 'isAtLeastEditorForExercise').mockReturnValue(true);
+
+            comp['updateSandboxCardAvailability']();
+
+            expect(editor).toHaveBeenCalledWith(comp.programmingExercise);
+
+            expect(moduleFeature).toHaveBeenCalledWith(MODULE_FEATURE_SANDBOX);
+            expect(comp.sandboxCardAvailable()).toBe(true);
+        });
+
+        const sandboxCard = (): SandboxConfigurationCardComponent =>
+            fixture.debugElement.query(By.directive(SandboxConfigurationCardComponent)).componentInstance as SandboxConfigurationCardComponent;
+
+        it('only hides the card in the simple mode, so a change that is still running settles in the card the advanced mode shows again', () => {
+            fixture.detectChanges();
+            comp.programmingExercise = new ProgrammingExercise(course, undefined);
+            comp.sandboxCardAvailable.set(true);
+            comp.preferredSimpleMode.set(false);
+            fixture.detectChanges();
+            const card = fixture.debugElement.query(By.css('jhi-sandbox-configuration-card'))?.nativeElement as HTMLElement;
+            const container = fixture.debugElement.query(By.css('[data-testid="sandbox-card-container"]')).nativeElement as HTMLElement;
+            expect(card).toBeDefined();
+            expect(container.hidden).toBe(false);
+
+            comp.preferredSimpleMode.set(true);
+            fixture.detectChanges();
+
+            expect(container.hidden).toBe(true);
+            expect(fixture.debugElement.query(By.css('jhi-sandbox-configuration-card')).nativeElement).toBe(card);
+            expect(sandboxCard().visible()).toBe(false);
+
+            comp.preferredSimpleMode.set(false);
+            fixture.detectChanges();
+
+            expect(container.hidden).toBe(false);
+            expect(fixture.debugElement.query(By.css('jhi-sandbox-configuration-card')).nativeElement).toBe(card);
+            // The card reloads its configuration when it is shown again, because the tests repository may have changed meanwhile.
+            expect(sandboxCard().visible()).toBe(true);
+        });
+
+        it('is not available without the sandbox module, for a tutor or student, or while creating or importing an exercise', () => {
+            const moduleFeature = vi.spyOn(profileService, 'isModuleFeatureActive').mockReturnValue(false);
+            const editor = vi.spyOn(accountService, 'isAtLeastEditorForExercise').mockReturnValue(true);
+            comp['updateSandboxCardAvailability']();
+            expect(comp.sandboxCardAvailable()).toBe(false);
+
+            moduleFeature.mockReturnValue(true);
+            editor.mockReturnValue(false);
+            comp['updateSandboxCardAvailability']();
+            expect(comp.sandboxCardAvailable()).toBe(false);
+
+            editor.mockReturnValue(true);
+            comp.isImportFromExistingExercise = true;
+            comp['updateSandboxCardAvailability']();
+            expect(comp.sandboxCardAvailable()).toBe(false);
+
+            comp.isImportFromExistingExercise = false;
+            comp['externalImport'].set({ exercise: comp.programmingExercise, save: vi.fn() });
+            comp['updateSandboxCardAvailability']();
+            expect(comp.sandboxCardAvailable()).toBe(false);
+
+            comp['externalImport'].set(undefined);
+            comp.programmingExercise.id = undefined;
+            comp['updateSandboxCardAvailability']();
+            expect(comp.sandboxCardAvailable()).toBe(false);
         });
     });
 

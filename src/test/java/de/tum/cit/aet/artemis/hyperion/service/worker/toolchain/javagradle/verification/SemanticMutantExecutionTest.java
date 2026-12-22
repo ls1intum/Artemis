@@ -254,7 +254,7 @@ class SemanticMutantExecutionTest {
         SandboxBuildCommands commands = mock(SandboxBuildCommands.class);
         when(commands.verifyScriptContent(any())).thenReturn("#!/bin/sh\n");
         when(commands.pristineSolutionBuildCommand()).thenReturn("sh /hyperion-pristine/verify.sh solution");
-        return new DifferentialVerifier(commands);
+        return new DifferentialVerifier(commands, _ -> true);
     }
 
     private static GenerationInput javaExercise() {

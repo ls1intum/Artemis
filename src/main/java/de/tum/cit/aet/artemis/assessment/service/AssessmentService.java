@@ -165,7 +165,7 @@ public class AssessmentService {
             newResult.calculateScoreForProgrammingExercise(programmingExercise, calculateTestCasePoints(programmingExercise, newResult));
             newResult.setCompletionDate(ZonedDateTime.now());
             newResult.setRated(true);
-            newResult.copyProgrammingExerciseCounters(originalResult);
+            newResult.copyProgrammingExerciseBuildOutcome(originalResult);
 
             Result savedResult = resultRepository.save(newResult);
             // eagerly load the assessor and the manual feedback the response serializes

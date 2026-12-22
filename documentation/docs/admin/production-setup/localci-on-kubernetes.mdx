@@ -3,7 +3,7 @@ id: localci-on-kubernetes
 title: Operating LocalCI on Kubernetes
 sidebar_label: LocalCI on Kubernetes
 description: Configure, size, scale, update and monitor an Artemis installation that runs LocalCI builds as Kubernetes Jobs, using the Helm chart in the repository.
-last_reviewed: 2026-11-28
+last_reviewed: 2026-12-22
 ---
 
 import Callout from "../../../src/components/Callout/Callout";
@@ -42,7 +42,7 @@ This is why the controllers are a StatefulSet and not a Deployment, and why the 
 The chart sets `artemis.distributedDataProvider: Redis` and provisions Valkey even with just one core.
 Keep this setting when scaling down so queues and runtime state remain in the same store. For a single core with
 `buildAgents.enabled: false` and no external workers or agents, you can explicitly choose `Local` and omit
-`redis.password`. If you later add a process, [drain work and switch providers](/admin/upgrade-guide#select-the-distributed-data-provider)
+`redis.password` and `redis.jplagPassword`. If you later add a process, [drain work and switch providers](/admin/upgrade-guide#select-the-distributed-data-provider)
 before scaling up.
 
 Three places hold configuration, depending on what the setting is.
@@ -50,7 +50,7 @@ Three places hold configuration, depending on what the setting is.
 | What | Where |
 | --- | --- |
 | Settings that the chart knows | The values file, see the sections `artemis`, `buildAgents`, `postgresql`, `redis`, `broker`, `gateway` and `sharedStorage` in `values.yaml`. |
-| Secrets and the installation metadata | The values `artemis.config.admin.password`, `artemis.config.jwtBase64Secret`, `postgresql.auth.password`, `redis.password`, `broker.auth.password` and `artemis.config.operator.*`. Supply `redis.password` for the Redis provider and the credentials for other enabled services. |
+| Secrets and the installation metadata | The values `artemis.config.admin.password`, `artemis.config.jwtBase64Secret`, `postgresql.auth.password`, `redis.password`, `broker.auth.password` and `artemis.config.operator.*`. With Redis, also set a distinct `redis.jplagPassword` for the [JPlag worker](/admin/production-setup/jplag-worker#kubernetes). |
 | Any other Artemis property of the core nodes | `artemis.extraEnv`, a list of environment variables, and `artemis.extraProfiles` for additional Spring profiles. |
 
 An Artemis property becomes an environment variable by upper-casing it and removing the dashes and dots, for example

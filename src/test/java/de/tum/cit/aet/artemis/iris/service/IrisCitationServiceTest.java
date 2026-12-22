@@ -389,7 +389,7 @@ class IrisCitationServiceTest {
     void enrichmentReloadsUninitializedMessagesAndWritesResolvedMetadataToOriginalSession() {
         var original = new de.tum.cit.aet.artemis.iris.domain.session.IrisChatSession();
         original.setId(12L);
-        original.setMessages(new org.hibernate.collection.spi.PersistentBag<>());
+        org.springframework.test.util.ReflectionTestUtils.setField(original, "messages", new org.hibernate.collection.spi.PersistentSet<>());
         var loaded = new de.tum.cit.aet.artemis.iris.domain.session.IrisChatSession();
         var message = new IrisMessage();
         message.addContent(new IrisTextMessageContent("[cite:L:42:::::]"));
