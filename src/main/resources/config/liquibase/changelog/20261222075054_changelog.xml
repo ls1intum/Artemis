@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<databaseChangeLog
+    xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <!-- The requested commit does not identify both repositories a solution container actually built.
+         Earlier jobs have no reliable report to backfill, so their revisions stay unknown. -->
+    <changeSet id="20261222075054-01-build-job-reported-revisions" author="krusche">
+        <addColumn tableName="build_job">
+            <column name="reported_solution_commit_hash" type="varchar(64)"/>
+            <column name="reported_tests_commit_hash" type="varchar(64)"/>
+        </addColumn>
+    </changeSet>
+</databaseChangeLog>
