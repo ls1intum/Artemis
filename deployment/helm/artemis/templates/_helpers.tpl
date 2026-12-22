@@ -78,6 +78,7 @@ app.kubernetes.io/component: artemis
 {{- define "artemis.postgresName" -}}{{ include "artemis.fullname" . }}-postgres{{- end }}
 {{- define "artemis.redisName" -}}{{ include "artemis.fullname" . }}-redis{{- end }}
 {{- define "artemis.brokerName"   -}}{{ include "artemis.fullname" . }}-broker{{- end }}
+{{- define "artemis.examPdfName"  -}}{{ include "artemis.fullname" . }}-exam-pdf{{- end }}
 {{- define "artemis.buildAgentName" -}}{{ include "artemis.fullname" . }}-build-agent{{- end }}
 
 {{- /*
@@ -240,6 +241,12 @@ containers:
     securityContext:
       {{- toYaml $.Values.artemis.containerSecurityContext | nindent 6 }}
     env:
+      {{- if $.Values.apollon.enabled }}
+      - name: ARTEMIS_APOLLON_ENABLED
+        value: "true"
+      - name: ARTEMIS_APOLLON_CONVERSIONSERVICEURL
+        value: "http://{{ include "artemis.fullname" $ }}-apollon:8000"
+      {{- end }}
       - name: ARTEMIS_JAVA_OPTS
         value: {{ $.Values.artemis.javaOpts | quote }}
       - name: SPRING_PROFILES_ACTIVE

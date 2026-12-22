@@ -228,10 +228,10 @@ jobs:
               commentBody += `---\n`;
               commentBody += `**To resolve:**\n`;
               if (checkboxIssue) {
-                commentBody += `- Check all task checkboxes in the PR description (both Checklist and Review Progress sections)\n`;
+                commentBody += `- Check all task checkboxes in the PR description, and delete those that do not apply\n`;
               }
               if (threadIssue) {
-                commentBody += `- Resolve all review comment threads\n`;
+                commentBody += `- Resolve all review comment threads: fix the finding, or reply why it is out of scope or an accepted risk\n`;
               }
               commentBody += `\nOnce resolved, you can re-add the "ready to merge" label.`;
 

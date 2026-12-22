@@ -25,6 +25,7 @@ import de.tum.cit.aet.artemis.exam.config.ExamEnabled;
 import de.tum.cit.aet.artemis.exam.domain.Exam;
 import de.tum.cit.aet.artemis.exam.domain.ExerciseGroup;
 import de.tum.cit.aet.artemis.exam.dto.ExamIdAndTitleDTO;
+import de.tum.cit.aet.artemis.exam.dto.ExamImportDTO;
 import de.tum.cit.aet.artemis.exam.dto.ExamImportErrorExerciseGroupDTO;
 import de.tum.cit.aet.artemis.exam.dto.ExamImportResultDTO;
 import de.tum.cit.aet.artemis.exam.dto.ExerciseGroupDTO;
@@ -172,30 +173,29 @@ public class ExamImportService {
      * @return the result of the import, containing the copied exam and the titles of any exercises that could not be imported
      */
     public ExamImportResultDTO importExamWithExercises(Exam examToCopy, long targetCourseId) throws IOException {
-        return importExamWithExercises(examToCopy, targetCourseId, null, null);
+        // Use the same import data as the exam editor. Reusing the detached exam would also carry over
+        // Hibernate's original collections and their orphan-removal snapshots into the new exam.
+        Course targetCourse = courseRepository.findByIdElseThrow(targetCourseId);
+        return importExamWithExercises(ExamImportDTO.of(examToCopy, targetCourseId).toEntity(targetCourse), null, null);
     }
 
     /**
      * Imports the given Exam with ExerciseGroups and Exercises to the given target Course, reporting live progress to the importing user over a websocket.
      *
-     * @param examToCopy     the exam which should be copied together with exercise groups and exercises
-     * @param targetCourseId the course to which the exam should be imported
-     * @param importId       a client-supplied id identifying this import (used as the websocket progress channel), or {@code null} to disable progress reporting
-     * @param userLogin      the login of the importing user (progress is sent only to them), or {@code null} to disable progress reporting
+     * @param examToCopy a new exam built from the import data and associated with the target course
+     * @param importId   a client-supplied id identifying this import (used as the websocket progress channel), or {@code null} to disable progress reporting
+     * @param userLogin  the login of the importing user (progress is sent only to them), or {@code null} to disable progress reporting
      * @return the result of the import, containing the copied exam and the titles of any exercises that could not be imported
      */
-    public ExamImportResultDTO importExamWithExercises(Exam examToCopy, long targetCourseId, String importId, String userLogin) throws IOException {
+    public ExamImportResultDTO importExamWithExercises(Exam examToCopy, String importId, String userLogin) throws IOException {
         ExamImportProgressNotifier progressNotifier = new ExamImportProgressNotifier(websocketMessagingService, userLogin, importId);
 
-        Course targetCourse = courseRepository.findByIdElseThrow(targetCourseId);
-
-        preCheckProgrammingExercisesForTitleAndShortNameUniqueness(examToCopy.getExerciseGroups(), targetCourse.getShortName());
-
-        // 1st: Save the exam without exercises to the database and create a new channel for the exam
+        // Save the new exam before copying its groups. The snapshot keeps their order after clearing the collection.
         List<ExerciseGroup> exerciseGroupsToCopy = examToCopy.getExerciseGroups();
+        preCheckProgrammingExercisesForTitleAndShortNameUniqueness(exerciseGroupsToCopy, examToCopy.getCourse().getShortName());
         progressNotifier.start(countExercises(exerciseGroupsToCopy));
-        examToCopy.setExerciseGroups(new ArrayList<>());
-        Exam examCopied = createCopyOfExamWithoutConductionSpecificAttributes(examToCopy, targetCourse);
+        examToCopy.setExerciseGroups(List.of());
+        Exam examCopied = examRepository.save(examToCopy);
 
         // 2nd: Copy the exercise groups to the exam. The import is intentionally resilient: if a single exercise fails to
         // import (e.g. a programming-exercise repository copy timing out), that exercise is skipped and its title collected,
@@ -210,8 +210,8 @@ public class ExamImportService {
         channelService.createExamChannel(examCopied, Optional.ofNullable(examToCopy.getChannelName()));
 
         if (!skippedExerciseTitles.isEmpty() || !incompleteExerciseTitles.isEmpty()) {
-            log.warn("Imported exam {} into course {}; skipped exercises (not imported): {}; incomplete exercises (may need review): {}", examCopied.getId(), targetCourseId,
-                    skippedExerciseTitles, incompleteExerciseTitles);
+            log.warn("Imported exam {} into course {}; skipped exercises (not imported): {}; incomplete exercises (may need review): {}", examCopied.getId(),
+                    examCopied.getCourse().getId(), skippedExerciseTitles, incompleteExerciseTitles);
         }
         progressNotifier.finished(skippedExerciseTitles, incompleteExerciseTitles);
 
@@ -420,9 +420,7 @@ public class ExamImportService {
         // A group whose exercises all failed to import is intentionally left in place (empty), not deleted: the failed
         // exercises are reported to the instructor via the skipped/incomplete lists, and an empty exercise group is rejected
         // later with a clear message by ExamService.validateForStudentExamGeneration ("all exercise groups must have at
-        // least one exercise") when the instructor generates student exams. Deleting the group here is both unnecessary and
-        // unsafe: Exam.exerciseGroups is an @OrderColumn list, so removing a non-last element mid-import can leave a gap in
-        // the order column that Hibernate reloads as a null element, corrupting the exam.
+        // least one exercise") when the instructor generates student exams.
     }
 
     /**
@@ -607,20 +605,5 @@ public class ExamImportService {
         newExercise.copyImportSettingsFrom(originalExercise);
         newExercise.setMode(originalExercise.getMode());
         newExercise.setProblemStatement(originalExercise.getProblemStatement());
-    }
-
-    /**
-     * Helper method to create a copy of the given Exam without conduction specific attributes
-     *
-     * @param examToCopy the exam to be copied
-     * @return a copy of the given exam without conduction specific attributes
-     */
-    private Exam createCopyOfExamWithoutConductionSpecificAttributes(Exam examToCopy, Course targetCourse) {
-        examToCopy.setExerciseGroups(new ArrayList<>());
-        examToCopy.setExamUsers(new HashSet<>());
-        examToCopy.setStudentExams(new HashSet<>());
-        examToCopy.setId(null);
-        examToCopy.setCourse(targetCourse);
-        return examRepository.save(examToCopy);
     }
 }

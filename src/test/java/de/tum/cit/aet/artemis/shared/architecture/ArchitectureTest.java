@@ -678,46 +678,13 @@ class ArchitectureTest extends AbstractArchitectureTest {
 
     @Test
     void testOrderColumnUsage() {
-        String reason = "Misuse of @OrderColumn caused production incidents #12574 and #12584. The unidirectional shape "
-                + "(@OneToMany + @JoinColumn + @OrderColumn) makes Hibernate DELETE+INSERT the entire child collection on every parent save, "
-                + "regenerating primary keys and breaking in-flight references. Required pattern: @OneToMany(mappedBy = \"...\") with the child "
-                + "owning the FK via @ManyToOne + @JoinColumn(name = \"...\"), an explicit @OrderColumn(name = \"...\"), and a "
-                + "@PrePersist/@PreUpdate hook on the parent that re-asserts child back-references. Prefer Set + @OrderBy on a domain field "
-                + "(see Lecture.lectureUnits) when the order can be derived from a domain attribute. "
-                + "Full rationale: documentation/docs/developer/guidelines/database.mdx → \"Ordered Collection with Duplicates (List)\".";
-
-        // Rule 1: @OrderColumn must not coexist with @JoinColumn on the same field. The parent's @OneToMany must use mappedBy
-        // and let the child @ManyToOne own the FK column. Carrying both annotations is the unidirectional shape that caused #12584.
-        ArchRule noUnidirectionalOrderColumn = noFields().that().areAnnotatedWith(OrderColumn.class).should().beAnnotatedWith(JoinColumn.class)
-                .because("@OrderColumn must not coexist with @JoinColumn on the same field. " + reason);
-
-        // Rule 2: every @OneToMany + @OrderColumn must have a non-empty mappedBy. Catches the same shape from the other side
-        // — fields that omit @JoinColumn but also omit mappedBy are still unidirectional and equally dangerous.
-        ArchRule oneToManyOrderColumnHasMappedBy = fields().that().areAnnotatedWith(OrderColumn.class).and().areAnnotatedWith(OneToMany.class).should(haveBidirectionalOneToMany())
-                .because("@OneToMany combined with @OrderColumn must specify mappedBy = \"...\" to be bidirectional. " + reason);
-
-        // Rule 3: @OrderColumn must have an explicit `name`. Relying on Hibernate's default-naming heuristic
-        // (e.g. <field>_order) is brittle across schema and Hibernate version changes.
-        ArchRule orderColumnHasExplicitName = fields().that().areAnnotatedWith(OrderColumn.class).should(haveOrderColumnNameSet())
-                .because("@OrderColumn must specify an explicit name attribute. " + reason);
-
-        noUnidirectionalOrderColumn.check(productionClasses);
-        oneToManyOrderColumnHasMappedBy.check(productionClasses);
-        orderColumnHasExplicitName.check(productionClasses);
-    }
-
-    private ArchCondition<JavaField> haveBidirectionalOneToMany() {
-        return new ArchCondition<>("have @OneToMany(mappedBy = \"...\") set") {
-
-            @Override
-            public void check(JavaField field, ConditionEvents events) {
-                JavaAnnotation<?> annotation = findJavaAnnotation(field, OneToMany.class);
-                Object mappedBy = annotation.getProperties().get("mappedBy");
-                if (!(mappedBy instanceof String value) || value.isBlank()) {
-                    events.add(violated(field, field.getFullName() + " is annotated with @OneToMany + @OrderColumn but does not specify mappedBy"));
-                }
-            }
-        };
+        noFields().that().areAnnotatedWith(OrderColumn.class).should().beAnnotatedWith(OneToMany.class).because(
+                "Hibernate warns about @OrderColumn on inverse associations (#12491). Use an ordered set with @OrderBy and a child-owned position like Lecture.lectureUnits.")
+                .check(productionClasses);
+        noFields().that().areAnnotatedWith(OrderColumn.class).should().beAnnotatedWith(JoinColumn.class)
+                .because("A unidirectional ordered collection can recreate child rows and change their IDs (#12574, #12584).").check(productionClasses);
+        fields().that().areAnnotatedWith(OrderColumn.class).should(haveOrderColumnNameSet()).because("The join table order column must have an explicit name.")
+                .check(productionClasses);
     }
 
     private ArchCondition<JavaField> haveOrderColumnNameSet() {
@@ -964,7 +931,7 @@ class ArchitectureTest extends AbstractArchitectureTest {
                 "AppleAppSiteAssociationResourceTest", "AbstractModuleResourceArchitectureTest", "CommunicationResourceArchitectureTest", "CourseResourceArchitectureTest",
                 "LocalCIResourceArchitectureTest", "LocalVCResourceArchitectureTest", "NotificationResourceArchitectureTest", "SharingResourceArchitectureTest",
                 "PlagiarismApiArchitectureTest", "LtiApiArchitectureTest", "IrisTutorSuggestionIntegrationTest", "IrisAutonomousTutorPipelineIntegrationTest",
-                "HyperionCodeGenerationResourceTest", "HyperionExerciseGenerationResourceTest",
+                "HyperionCodeGenerationResourceTest", "HyperionExerciseGenerationResourceTest", "CoreResourceArchitectureTest", "PublicSecurityTxtResourceTest",
                 // Unit tests of the logic a resource performs around its endpoints: the argument validation, the mapping of a
                 // failure to a status, and the access checks made inside the method rather than by its annotations. They call
                 // the resource directly on purpose; the annotations and the routing stay covered by the integration tests.

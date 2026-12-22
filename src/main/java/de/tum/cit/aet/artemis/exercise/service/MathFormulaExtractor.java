@@ -271,6 +271,45 @@ public final class MathFormulaExtractor {
         return result.toString();
     }
 
+    /** A part of a text that holds placeholders: plain text, or a formula that {@link #extract} took out. */
+    public sealed interface Segment {
+
+        /** @param text the text between two formulas */
+        record Text(String text) implements Segment {
+        }
+
+        /** @param formula the formula at this position */
+        record FormulaAt(Formula formula) implements Segment {
+        }
+    }
+
+    /**
+     * Cuts a text, which was part of the markdown given to {@link #extract}, at the placeholders.
+     *
+     * @param text     the text holding placeholders
+     * @param formulas the list {@link #extract} appended to
+     * @return the text and formula parts in the order of the text; a placeholder that was not handed out stays in the text
+     */
+    public static List<Segment> splitAtFormulas(String text, List<Formula> formulas) {
+        return IndexedPlaceholders.split(text, PLACEHOLDER_PREFIX, PLACEHOLDER_SUFFIX, formulas.size(), Segment.Text::new, index -> new Segment.FormulaAt(formulas.get(index)));
+    }
+
+    /**
+     * Puts the formulas back as the source they were written as, for text that is not math, such as a code block.
+     * The delimiters are the ones of the formula's mode; spaces inside {@code $$ $$} are not restored.
+     *
+     * @param text     the text holding placeholders
+     * @param formulas the list {@link #extract} appended to
+     * @return the text with every placeholder replaced by {@code $latex$} or {@code $$latex$$}
+     */
+    public static String restoreAsSource(String text, List<Formula> formulas) {
+        return IndexedPlaceholders.replaceAll(text, PLACEHOLDER_PREFIX, PLACEHOLDER_SUFFIX, formulas.size(), index -> {
+            Formula formula = formulas.get(index);
+            String delimiter = formula.displayMode() ? "$$" : "$";
+            return delimiter + formula.latex() + delimiter;
+        });
+    }
+
     /**
      * Replaces the placeholders produced by {@link #extract} with {@code <span class="katex-formula">}
      * elements that client-side KaTeX can render. The LaTeX source is HTML-escaped for attribute context.

@@ -205,7 +205,7 @@ class UserDeletionEveryReferenceTest extends AbstractSpringIntegrationIndependen
         Timestamp now = Timestamp.from(seededAt);
         Timestamp inSixMonths = Timestamp.from(seededAt.plus(180, ChronoUnit.DAYS));
 
-        long exerciseId = insert("exercise", values("discriminator", "T", "title", "Exercise", "course_id", courseId));
+        long exerciseId = insert("exercise", values("discriminator", "T", "title", "Exercise", "course_id", courseId, "max_points", 10, "bonus_points", 0));
         long participationId = insert("participation", values("discriminator", "SP", "exercise_id", exerciseId, "student_id", bystander.getId()));
         long submissionId = insert("submission", values("discriminator", "T", "participation_id", participationId));
         long resultId = insert("result", values("submission_id", submissionId, "exercise_id", exerciseId));
@@ -223,7 +223,7 @@ class UserDeletionEveryReferenceTest extends AbstractSpringIntegrationIndependen
         long organizationId = insert("organization", values("email_pattern", ".*", "name", TEST_PREFIX + "org", "short_name", TEST_PREFIX));
         long ideId = insert("ide", values("name", "IDE", "deep_link", "ide://open"));
         long courseNotificationId = insert("course_notification", values("course_id", courseId, "type", 1, "creation_date", now, "deletion_date", now));
-        long threadId = insert("review_comment_thread", values("exercise_id", exerciseId, "initial_line_number", 1, "target_type", "FILE"));
+        long threadId = insert("review_comment_thread", values("exercise_id", exerciseId, "initial_line_number", 1, "target_type", "PROBLEM_STATEMENT"));
         long presentationAssessmentId = insert("presentation_assessment", values("title", "Presentation", "max_points", 10, "course_id", courseId));
         long gradedPresentationAssessmentId = insert("presentation_assessment", values("title", "Graded presentation", "max_points", 10, "course_id", courseId));
         insertInto("presentation_assessment_instance",
@@ -242,8 +242,8 @@ class UserDeletionEveryReferenceTest extends AbstractSpringIntegrationIndependen
         seed(UserDeletionReferencePolicy.ORGANIZATION_MEMBERSHIP, userId, values("organization_id", organizationId));
         seed(UserDeletionReferencePolicy.SSH_PUBLIC_KEY, userId, values("label", "key", "public_key", "ssh-ed25519 AAAA", "key_hash", TEST_PREFIX + "hash", "creation_date", now));
         seed(UserDeletionReferencePolicy.IDE_MAPPING, userId, values("programming_language", "JAVA", "ide_id", ideId));
-        seed(UserDeletionReferencePolicy.PASSKEY, userId, values("credential_id", TEST_PREFIX + "cred", "last_used", now, "created_by", "test", "created_date", now,
-                "credential_type", "public-key", "public_key_cose", new byte[] { 1, 2, 3 }));
+        seed(UserDeletionReferencePolicy.PASSKEY, userId, values("credential_id", TEST_PREFIX + "cred", "last_used", now, "created_by", "test", "created_date", now, "is_approved",
+                false, "credential_type", "PUBLIC_KEY", "public_key_cose", new byte[] { 1, 2, 3 }));
         seed(UserDeletionReferencePolicy.AGENT_TOKEN, userId, values("name", "agent", "token_prefix", "art_pat_abcd", "token_hash", TEST_PREFIX + "tokenhash", "scopes",
                 "courses:read", "created_date", now, "expiry_date", inSixMonths));
         seed(UserDeletionReferencePolicy.SAVED_POST, userId, values("post_id", postId));
@@ -262,7 +262,7 @@ class UserDeletionEveryReferenceTest extends AbstractSpringIntegrationIndependen
         // The course request carries a semester and both dates because all three are mandatory on the table.
         seed(UserDeletionReferencePolicy.COURSE_REQUEST, userId, values("title", "Requested course", "short_name", TEST_PREFIX + "req", "reason", "because", "created_date", now,
                 "semester", "WS24/25", "start_date", now, "end_date", inSixMonths));
-        seed(UserDeletionReferencePolicy.CONVERSATION_MEMBERSHIP, userId, values("conversation_id", conversationId));
+        seed(UserDeletionReferencePolicy.CONVERSATION_MEMBERSHIP, userId, values("conversation_id", conversationId, "is_favorite", false, "is_hidden", false));
         seed(UserDeletionReferencePolicy.CONVERSATION_CREATOR, userId,
                 values("discriminator", "C", "course_id", courseId, "creation_date", now, "name", "own", "is_course_wide", true));
         seed(UserDeletionReferencePolicy.POST_AUTHOR, userId, values("creation_date", now, "conversation_id", conversationId));
@@ -288,14 +288,14 @@ class UserDeletionEveryReferenceTest extends AbstractSpringIntegrationIndependen
         seed(UserDeletionReferencePolicy.EXERCISE_VERSION_AUTHOR, userId,
                 values("exercise_id", exerciseId, "exercise_snapshot", new Json("{}"), "created_by", "test", "created_date", now));
         seed(UserDeletionReferencePolicy.REVIEW_COMMENT_AUTHOR, userId,
-                values("thread_id", threadId, "content", new Json("{}"), "created_date", now, "created_by", "test", "type", "COMMENT"));
+                values("thread_id", threadId, "content", new Json("{}"), "created_date", now, "created_by", "test", "type", "USER"));
         seed(UserDeletionReferencePolicy.TEAM_MEMBERSHIP, userId, values("team_id", teamId));
         seed(UserDeletionReferencePolicy.TEAM_OWNER, userId, values("exercise_id", exerciseId, "short_name", "own", "created_by", "test"));
 
         // EXAM, TUTORIAL GROUP, PLAGIARISM, LTI and the learning analytics
         seed(UserDeletionReferencePolicy.EXAM_REGISTRATION, userId,
                 values("exam_id", examId, "did_check_login", false, "did_check_name", false, "did_check_registration_number", false, "did_check_image", false));
-        seed(UserDeletionReferencePolicy.STUDENT_EXAM, userId, values("exam_id", examId));
+        seed(UserDeletionReferencePolicy.STUDENT_EXAM, userId, values("exam_id", examId, "exam_mode", "REAL"));
         seed(UserDeletionReferencePolicy.TUTORIAL_GROUP_REGISTRATION, userId, values("tutorial_group_id", tutorialGroupId));
         seed(UserDeletionReferencePolicy.TUTORIAL_GROUP_TEACHING_ASSISTANT, userId, values("title", "Taught", "course_id", courseId));
         seed(UserDeletionReferencePolicy.PLAGIARISM_CASE_STUDENT, userId, values("exercise_id", exerciseId, "created_by", "test"));
