@@ -453,7 +453,7 @@ describe('ProgrammingExerciseUpdateComponent', () => {
 
             expect(creationFixture.nativeElement.querySelector(editorSelector)).not.toBeNull();
             expect(creationFixture.componentInstance.programmingExercise.problemStatement).toBe('# Template');
-            expect(creationFixture.nativeElement.querySelector('#field_problemStatement small').textContent.trim()).toBe(
+            expect(creationFixture.nativeElement.querySelector('#field_problemStatement .md-frame-status').textContent.trim()).toBe(
                 `${'# Template'.length}/${MAX_PROGRAMMING_EXERCISE_PROBLEM_STATEMENT_LENGTH}`,
             );
         });
@@ -475,7 +475,7 @@ describe('ProgrammingExerciseUpdateComponent', () => {
             pythonTemplate.next('# Python template');
             await creationFixture.whenStable();
             expect(creationFixture.componentInstance.programmingExercise.problemStatement).toBe('# Python template');
-            expect(creationFixture.nativeElement.querySelector('#field_problemStatement small').textContent.trim()).toBe(
+            expect(creationFixture.nativeElement.querySelector('#field_problemStatement .md-frame-status').textContent.trim()).toBe(
                 `${'# Python template'.length}/${MAX_PROGRAMMING_EXERCISE_PROBLEM_STATEMENT_LENGTH}`,
             );
         });

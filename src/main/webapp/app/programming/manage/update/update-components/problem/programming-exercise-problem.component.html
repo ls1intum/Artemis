@@ -137,7 +137,7 @@
                     [canonicalBaseIsolation]="canonicalBaseIsolation()"
                     [exercise]="programmingExercise()!"
                     [initialEditorHeight]="MarkdownEditorHeight.MEDIUM"
-                    [savedSeparately]="false"
+                    [inForm]="true"
                     [isGeneratingOrRefining]="isGeneratingOrRefining() || editingLocked()"
                     [mode]="showDiff() ? 'diff' : 'normal'"
                     (instructionChange)="onInstructionChange($event)"
@@ -146,11 +146,9 @@
                     [aiActionsVisible]="aiPanelOpen()"
                     (diffLineChange)="onDiffLineChange($event)"
                     [forceRender]="programmingExerciseCreationConfig().rerenderSubject"
-                    class="form__editable-instructions"
-                />
-                <div class="flex justify-end mt-1">
-                    <small [class.text-state-danger]="isProblemStatementTooLong()"> {{ problemStatementLength() }}/{{ maxProblemStatementLength }} </small>
-                </div>
+                >
+                    <span editorStatus [class.text-state-danger]="isProblemStatementTooLong()">{{ problemStatementLength() }}/{{ maxProblemStatementLength }}</span>
+                </jhi-programming-exercise-editable-instructions>
 
                 @if (isProblemStatementTooLong()) {
                     <tumaet-ui-message severity="error" class="w-full mt-2">

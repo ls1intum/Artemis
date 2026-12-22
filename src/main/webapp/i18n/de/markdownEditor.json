@@ -9,6 +9,8 @@
             "fileUpload": "Füge Dateien durch Drag-and-Drop oder durch Auswählen hinzu.",
             "fileUploadShort": "Füge Dateien hier hinzu",
             "guide": "Formatierungen mit Markdown sind möglich",
+            "attachFiles": "Dateien anhängen",
+            "help": "Hilfe zu Markdown",
             "color": "Farbe",
             "preview": {
                 "slideNotFound": "Referenzierte Folie wurde nicht gefunden",

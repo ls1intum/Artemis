@@ -1,4 +1,5 @@
 import { AfterViewInit, Component, ElementRef, HostListener, OnDestroy, ViewEncapsulation, computed, effect, inject, input, output, signal, viewChild } from '@angular/core';
+import { NgTemplateOutlet } from '@angular/common';
 import { AlertService } from 'app/foundation/service/alert.service';
 import { EMPTY, Observable, Subject, Subscription, of } from 'rxjs';
 import { catchError, finalize, map, switchMap, tap } from 'rxjs/operators';
@@ -59,6 +60,7 @@ import { CommentType } from 'app/exercise/shared/entities/review/comment.model';
     styleUrls: ['./programming-exercise-editable-instruction.css'],
     encapsulation: ViewEncapsulation.None,
     imports: [
+        NgTemplateOutlet,
         MarkdownEditorMonacoComponent,
         FaIconComponent,
         TranslateDirective,
@@ -133,8 +135,8 @@ export class ProgrammingExerciseEditableInstructionComponent implements AfterVie
     readonly markdownEditorMonaco = viewChild(MarkdownEditorMonacoComponent);
     private readonly markdownEditorHost = viewChild<MarkdownEditorMonacoComponent, ElementRef<HTMLElement>>(MarkdownEditorMonacoComponent, { read: ElementRef });
 
-    /** Whether the statement is saved on its own, with a button, a status and Ctrl+S, instead of together with the form around the editor. */
-    readonly savedSeparately = input(true);
+    /** In a form the editor is one of its fields, in a frame and saved with the form. Elsewhere it saves the statement itself, with a button, a status and Ctrl+S. */
+    readonly inForm = input(false);
     readonly canonicalBaseIsolation = input(false);
     readonly awaitingCanonicalSync = signal(false);
     readonly enableResize = input<boolean>(true);
@@ -321,7 +323,7 @@ export class ProgrammingExerciseEditableInstructionComponent implements AfterVie
 
     @HostListener('document:keydown.control.s', ['$event'])
     saveOnControlAndS(event: Event) {
-        if (this.savedSeparately() && !navigator.userAgent.includes('Mac')) {
+        if (!this.inForm() && !navigator.userAgent.includes('Mac')) {
             event.preventDefault();
             this.saveInstructions(event);
         }
@@ -329,7 +331,7 @@ export class ProgrammingExerciseEditableInstructionComponent implements AfterVie
 
     @HostListener('document:keydown.meta.s', ['$event'])
     saveOnCommandAndS(event: Event) {
-        if (this.savedSeparately() && navigator.userAgent.includes('Mac')) {
+        if (!this.inForm() && navigator.userAgent.includes('Mac')) {
             event.preventDefault();
             this.saveInstructions(event);
         }

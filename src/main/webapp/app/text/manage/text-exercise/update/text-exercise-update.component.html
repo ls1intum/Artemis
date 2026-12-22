@@ -45,6 +45,7 @@
                         #assignmentMarkdown
                         id="problemStatement"
                         class="markdown-editor"
+                        [framed]="true"
                         [domainActions]="domainActionsProblemStatement"
                         [exerciseStatementPreview]="true"
                         [markdown]="textExercise.problemStatement"
@@ -85,6 +86,7 @@
                             #assignmentMarkdown
                             id="exampleSolution"
                             class="markdown-editor"
+                            [framed]="true"
                             [domainActions]="domainActionsExampleSolution"
                             [markdown]="textExercise.exampleSolution"
                             (markdownChange)="exerciseState.patch('exampleSolution', $event)"

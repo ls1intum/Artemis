@@ -526,7 +526,7 @@ describe('ProgrammingExerciseEditableInstructionComponent', () => {
     });
 
     it('should not try to query test cases or solution participation results if the exercise is being created (there can be no test cases yet)', () => {
-        fixture.componentRef.setInput('savedSeparately', false);
+        fixture.componentRef.setInput('inForm', true);
         const newExercise = { ...exercise, id: undefined };
 
         setRequiredInputs(fixture, newExercise as ProgrammingExercise);
@@ -807,27 +807,30 @@ describe('ProgrammingExerciseEditableInstructionComponent', () => {
     });
 
     it.each([
-        { savedSeparately: true, platform: 'Mac', key: { metaKey: true } },
-        { savedSeparately: true, platform: 'Linux', key: { ctrlKey: true } },
-        { savedSeparately: false, platform: 'Mac', key: { metaKey: true } },
-        { savedSeparately: false, platform: 'Linux', key: { ctrlKey: true } },
-    ])('offers its own save only where the statement is saved separately %o', ({ savedSeparately, platform, key }) => {
+        { inForm: false, platform: 'Mac', key: { metaKey: true } },
+        { inForm: false, platform: 'Linux', key: { ctrlKey: true } },
+        { inForm: true, platform: 'Mac', key: { metaKey: true } },
+        { inForm: true, platform: 'Linux', key: { ctrlKey: true } },
+    ])('offers its own save only outside of a form %o', ({ inForm, platform, key }) => {
         vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue(platform);
         const update = vi.spyOn(programmingExerciseService, 'updateProblemStatement').mockReturnValue(of(new HttpResponse({ body: exercise })));
-        fixture.componentRef.setInput('savedSeparately', savedSeparately);
+        fixture.componentRef.setInput('inForm', inForm);
         setRequiredInputs(fixture, exercise);
         fixture.detectChanges();
 
-        expect(!!debugElement.query(By.css('#save-instructions-button'))).toBe(savedSeparately);
-        expect(!!debugElement.query(By.css('.instructions-status'))).toBe(savedSeparately);
-        // The checks of the test cases stay in both places.
-        expect(debugElement.query(By.directive(ProgrammingExerciseInstructionAnalysisComponent))).not.toBeNull();
+        expect(!!debugElement.query(By.css('#save-instructions-button'))).toBe(!inForm);
+        expect(!!debugElement.query(By.css('.instructions-status'))).toBe(!inForm);
+        // The checks of the test cases stay in both places: in the frame of the editor in a form, in the row with the status otherwise.
+        const checks = debugElement.queryAll(By.css('jhi-programming-exercise-instruction-instructor-analysis'));
+        expect(checks).toHaveLength(1);
+        expect(!!checks[0].nativeElement.closest('jhi-markdown-editor-monaco')).toBe(inForm);
+        expect(!!checks[0].nativeElement.closest('.editable-instruction-container__status')).toBe(!inForm);
 
         // In the form the shortcut is left to the browser, as in the other forms.
         const shortcut = new KeyboardEvent('keydown', Object.assign({ key: 's', bubbles: true, cancelable: true }, key));
         document.dispatchEvent(shortcut);
-        expect(shortcut.defaultPrevented).toBe(savedSeparately);
-        expect(update).toHaveBeenCalledTimes(savedSeparately ? 1 : 0);
+        expect(shortcut.defaultPrevented).toBe(!inForm);
+        expect(update).toHaveBeenCalledTimes(inForm ? 0 : 1);
     });
 
     it('should have intelligence actions when Hyperion is active', () => {

@@ -23,12 +23,6 @@
     height: 100%;
 }
 
-.editable-instruction-container .markdown-editor {
-    border-left: var(--border-color) 1px solid;
-    border-right: var(--border-color) 1px solid;
-    border-bottom: var(--border-color) 1px solid;
-}
-
 .editable-instruction-container jhi-markdown-editor-monaco .markdown-editor-wrapper {
     /*
      * The child's scoped rule is .markdown-editor-wrapper[_ngcontent-*] (0,2,0) and loads after this stylesheet.
@@ -90,37 +84,15 @@
     text-align: center;
 }
 
-/* A form on a phone has no room for the save button above the toolbar, nor for the save status and the two checks side by side. */
-@container form-page (max-width: 40rem) {
-    .editable-instruction-container__save {
-        position: static;
-        align-self: flex-end;
-        margin-block: 0.5rem;
-    }
+/* In the last row of the frame the checks are as quiet as what is beside them, and only their icons have a colour. */
+.md-frame-status .editable-instruction-container__status__testcase > .editable-instruction-container__status__container {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 2px 16px;
+    padding-left: 0;
+    border-left: 0;
+}
 
-    .editable-instruction-container__status {
-        grid-template-columns: minmax(0, 1fr);
-        gap: 0.25rem;
-        white-space: normal;
-    }
-
-    .editable-instruction-container__status .instructions-status {
-        justify-content: flex-start;
-    }
-
-    .editable-instruction-container__status__testcase {
-        grid-column: 1;
-    }
-
-    .editable-instruction-container__status__testcase > .editable-instruction-container__status__container {
-        grid-template-columns: minmax(0, 1fr);
-        gap: 0.25rem;
-        border-left: 0;
-        padding-left: 0;
-    }
-
-    .editable-instruction-container__status__testcase > .editable-instruction-container__status__container > * {
-        justify-self: start;
-        text-align: start;
-    }
+.md-frame-status .editable-instruction-container__status__item .text-state-info {
+    color: inherit;
 }

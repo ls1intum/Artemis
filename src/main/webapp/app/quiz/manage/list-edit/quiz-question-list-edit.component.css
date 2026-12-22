@@ -157,6 +157,11 @@
     height: 350px;
 }
 
+/* The editor has its own height, which the user can change and which grows with the lines of the toolbar on a phone. */
+.edit-quiz .question .question-content > jhi-markdown-editor-monaco {
+    height: auto;
+}
+
 /** css style for child components end **/
 .edit-quiz .existing-question-container {
     flex-direction: column;

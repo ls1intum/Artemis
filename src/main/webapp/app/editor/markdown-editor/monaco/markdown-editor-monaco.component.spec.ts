@@ -1366,4 +1366,88 @@ describe('MarkdownEditorMonacoComponent', () => {
             expect(getManagerSpy).not.toHaveBeenCalled();
         });
     });
+
+    describe('in one frame', () => {
+        const query = <T extends HTMLElement>(selector: string) => fixture.nativeElement.querySelector(selector) as T | null;
+        const footer = () => query('[data-testid="markdown-editor-footer"]');
+
+        beforeEach(() => fixture.componentRef.setInput('framed', true));
+
+        it('has the tabs behind the buttons of the toolbar and one row below the text', () => {
+            fixture.detectChanges();
+            expect(query('[jhiTranslate="artemisApp.markdownEditor.infoText"]')).toBeNull();
+            const tabList = query('[role="tablist"]')!;
+            expect(query('.md-toolbar-btn')!.compareDocumentPosition(tabList)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+            expect(tabList.querySelectorAll('[role="tab"]')).toHaveLength(2);
+
+            expect(query('[data-testid="markdown-editor"]')!.contains(footer())).toBe(false);
+            expect(footer()!.querySelector('label')!.htmlFor).toBe(footer()!.querySelector<HTMLInputElement>('input[type="file"]')!.id);
+            expect(footer()!.querySelector('a')!.href).toBe('https://markdown-it.github.io/');
+            expect(footer()!.contains(comp.resizePlaceholder()!.nativeElement)).toBe(true);
+        });
+
+        it('keeps the row in the preview, without what belongs to the text field', () => {
+            fixture.detectChanges();
+            comp.onTabChange(TAB_PREVIEW);
+            fixture.detectChanges();
+            expect(footer()!.querySelector('a')).not.toBeNull();
+            expect(footer()!.querySelector('input[type="file"]')).toBeNull();
+            expect(comp.resizePlaceholder()).toBeUndefined();
+        });
+
+        it('takes files that are dropped on the row below the text', () => {
+            fixture.detectChanges();
+            const embed = vi.spyOn(comp, 'embedFiles').mockImplementation(() => {});
+            const file = new File(['image'], 'dropped-image.png', { type: 'image/png' });
+            const dragOver = new Event('dragover', { bubbles: true, cancelable: true });
+            const drop = new Event('drop', { bubbles: true, cancelable: true });
+            Object.defineProperty(drop, 'dataTransfer', { value: { files: [file] } });
+            footer()!.dispatchEvent(dragOver);
+            footer()!.dispatchEvent(drop);
+            // Without these the browser would open the file and leave the form.
+            expect([dragOver.defaultPrevented, drop.defaultPrevented]).toEqual([true, true]);
+            expect(embed).toHaveBeenCalledExactlyOnceWith([file]);
+        });
+
+        it.each([
+            { lines: 'one line', toolbar: 41, minimum: MarkdownEditorHeight.SMALL },
+            { lines: 'many lines', toolbar: 290, minimum: 450 },
+        ])('leaves room for the text below a toolbar of $lines', ({ toolbar, minimum }) => {
+            fixture.detectChanges();
+            const palette = fixture.nativeElement.querySelector('.md-action-palette');
+            vi.spyOn(palette, 'clientHeight', 'get').mockReturnValue(toolbar);
+            comp.adjustEditorDimensions();
+            fixture.detectChanges();
+            const wrapper: HTMLElement = fixture.nativeElement.querySelector('.markdown-editor-wrapper');
+            expect(wrapper.style.minHeight).toBe(`${minimum}px`);
+            // Dragging stops at the same height.
+            vi.spyOn(wrapper, 'getBoundingClientRect').mockReturnValue({ top: 0 } as DOMRect);
+            expect(comp.constrainDragPosition({ x: 0, y: 10 })).toEqual({ x: 0, y: minimum });
+        });
+
+        it('has no tabs if there is only the text to show', () => {
+            fixture.componentRef.setInput('showPreviewButton', false);
+            fixture.detectChanges();
+            expect(query('[role="tablist"]')).toBeNull();
+            fixture.componentRef.setInput('showVisualButton', true);
+            fixture.detectChanges();
+            expect(query('[role="tablist"]')).not.toBeNull();
+        });
+
+        it('fills the screen with the whole frame', () => {
+            fixture.componentRef.setInput('externalHeight', false);
+            const fullscreenAction = new FullscreenAction();
+            fixture.componentRef.setInput('metaActions', [fullscreenAction]);
+            fixture.detectChanges();
+            expect(fullscreenAction.element).toBe(comp.fullElement().nativeElement);
+        });
+
+        it('is only used where it is asked for', () => {
+            fixture.componentRef.setInput('framed', false);
+            fixture.detectChanges();
+            expect(footer()).toBeNull();
+            expect(query('[jhiTranslate="artemisApp.markdownEditor.infoText"]')).not.toBeNull();
+            expect(query('[role="tablist"]')!.compareDocumentPosition(query('.md-toolbar-btn')!)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+        });
+    });
 });

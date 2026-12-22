@@ -9,6 +9,8 @@
             "fileUpload": "Attach files by dragging & dropping or selecting them.",
             "fileUploadShort": "Attach files here",
             "guide": "Styling with Markdown is possible",
+            "attachFiles": "Attach files",
+            "help": "Markdown help",
             "color": "Color",
             "preview": {
                 "slideNotFound": "Referenced slide was not found",

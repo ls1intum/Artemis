@@ -103,6 +103,8 @@ export type TextWithDomainAction = { text: string; action?: TextEditorDomainActi
  */
 const BORDER_WIDTH_OFFSET = 3;
 const BORDER_HEIGHT_OFFSET = 2;
+/** The height (in px) that is left for the text in a frame, also if the toolbar needs many lines on a phone. */
+const MIN_TEXT_HEIGHT_IN_FRAME = 160;
 const PROBLEM_STATEMENT_FILE_PATH = 'problem_statement.md';
 const REVIEW_COMMENT_HOVER_BUTTON_CLASS = 'monaco-add-review-comment-button';
 
@@ -255,6 +257,11 @@ export class MarkdownEditorMonacoComponent implements AfterContentInit, AfterVie
 
     readonly isAiLoading = input<boolean>(false);
     readonly showMarkdownInfoText = input<boolean>(true);
+    /**
+     * Shows the editor as a field of a form: one frame around the toolbar, the text and a single row for the attachments, the Markdown help
+     * and what is projected as `editorStatus`.
+     */
+    readonly framed = input(false);
     /** Whether the editor is read-only */
     readonly isReadOnly = input<boolean>(false);
 
@@ -473,7 +480,7 @@ export class MarkdownEditorMonacoComponent implements AfterContentInit, AfterVie
     ngAfterContentInit(): void {
         // Affects the template - done in this method to avoid ExpressionChangedAfterItHasBeenCheckedErrors.
         this.targetWrapperHeight.set(!this.externalHeight() ? this.initialEditorHeight().valueOf() : undefined);
-        this.minWrapperHeight.set(this.resizableMinHeight().valueOf());
+        this.minWrapperHeight.set(this.getMinWrapperHeight());
         // Snapshot the displayed actions once, in lock-step with the registration performed in ngAfterViewInit.
         this.displayedActions.set(this.buildDisplayedActions());
     }
@@ -533,8 +540,8 @@ export class MarkdownEditorMonacoComponent implements AfterContentInit, AfterVie
             .flat()
             .forEach((action) => {
                 if (action instanceof FullscreenAction) {
-                    // We include the full element if the initial height is set to 'external' so the editor is resized to fill the screen.
-                    action.element = this.isHeightManagedExternally() ? this.fullElement().nativeElement : this.wrapper().nativeElement;
+                    // We include the full element if the initial height is set to 'external' so the editor is resized to fill the screen, and in a frame to keep its last row.
+                    action.element = this.isHeightManagedExternally() || this.framed() ? this.fullElement().nativeElement : this.wrapper().nativeElement;
                 } else if (this.enableFileUpload() && action instanceof AttachmentAction) {
                     action.setUploadCallback(this.embedFiles.bind(this));
                     action.setOpenFileDialogCallback(this.openFilePicker.bind(this));
@@ -627,7 +634,7 @@ export class MarkdownEditorMonacoComponent implements AfterContentInit, AfterVie
     constrainDragPosition = (pointerPosition: Point): Point => {
         // We do not want to drag past the minimum or maximum height.
         // x is not used, so we can ignore it.
-        const minY = this.wrapper().nativeElement.getBoundingClientRect().top + this.resizableMinHeight();
+        const minY = this.wrapper().nativeElement.getBoundingClientRect().top + this.getMinWrapperHeight();
         const maxY = this.wrapper().nativeElement.getBoundingClientRect().top + this.resizableMaxHeight();
         return {
             x: pointerPosition.x,
@@ -718,11 +725,19 @@ export class MarkdownEditorMonacoComponent implements AfterContentInit, AfterVie
      */
     onContentHeightChanged(newContentHeight: number | undefined): void {
         // Upon switching back from the preview tab, the file upload footer will briefly have a height of 0. We ignore this case to avoid an incorrect height.
-        if (this.linkEditorHeightToContentHeight() && !(this.enableFileUpload() && this.getElementClientHeight(this.fileUploadFooter()) === 0)) {
+        if (this.linkEditorHeightToContentHeight() && !(this.fileUploadFooter() && this.getElementClientHeight(this.fileUploadFooter()) === 0)) {
             const totalHeight = (newContentHeight ?? 0) + this.getElementClientHeight(this.fileUploadFooter()) + this.getElementClientHeight(this.actionPalette());
             // Clamp the height so it is between the minimum and maximum height.
-            this.targetWrapperHeight.set(Math.max(this.resizableMinHeight(), Math.min(this.resizableMaxHeight(), totalHeight)));
+            this.targetWrapperHeight.set(Math.max(this.getMinWrapperHeight(), Math.min(this.resizableMaxHeight(), totalHeight)));
         }
+    }
+
+    /**
+     * Computes the minimum height of the toolbar and the text together. In a frame it grows with the toolbar, so that the text never disappears.
+     */
+    private getMinWrapperHeight(): number {
+        const minHeight = this.resizableMinHeight().valueOf();
+        return this.framed() ? Math.max(minHeight, this.getElementClientHeight(this.actionPalette()) + MIN_TEXT_HEIGHT_IN_FRAME) : minHeight;
     }
 
     /**
@@ -757,6 +772,7 @@ export class MarkdownEditorMonacoComponent implements AfterContentInit, AfterVie
      * Adjust the dimensions of the editor to fit the available space.
      */
     adjustEditorDimensions(): void {
+        this.minWrapperHeight.set(this.getMinWrapperHeight());
         this.onContentHeightChanged(this.monacoEditor()!.getContentHeight());
         const editorHeight = this.getEditorHeight();
         this.monacoEditor()!.layoutWithFixedSize(this.getEditorWidth(), editorHeight);

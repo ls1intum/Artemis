@@ -45,6 +45,7 @@
                     <jhi-markdown-editor-monaco
                         #assignmentMarkdown
                         class="markdown-editor"
+                        [framed]="true"
                         [domainActions]="domainActionsProblemStatement"
                         [exerciseStatementPreview]="true"
                         [markdown]="fileUploadExercise().problemStatement"
@@ -119,6 +120,7 @@
                         <jhi-markdown-editor-monaco
                             #assignmentMarkdown
                             class="markdown-editor"
+                            [framed]="true"
                             [domainActions]="domainActionsExampleSolution"
                             [markdown]="fileUploadExercise().exampleSolution"
                             (markdownChange)="exerciseState.patch('exampleSolution', $event)"
