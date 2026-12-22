@@ -459,7 +459,7 @@ public class SubmissionService {
             feedbackService.copyTypedFeedbackToResult(newResult, previousRoundResult);
             newResult.setScore(previousRoundResult.getScore());
             newResult.setRated(previousRoundResult.isRated());
-            newResult.copyProgrammingExerciseCounters(previousRoundResult);
+            newResult.copyProgrammingExerciseBuildOutcome(previousRoundResult);
         }
         return newResult;
     }
@@ -528,7 +528,7 @@ public class SubmissionService {
     private Result copyResultContentAndAddToSubmission(Submission submission, Result newResult, Result oldResult) {
         newResult.setScore(oldResult.getScore());
         newResult.setRated(oldResult.isRated());
-        newResult.copyProgrammingExerciseCounters(oldResult);
+        newResult.copyProgrammingExerciseBuildOutcome(oldResult);
         newResult.setSubmission(submission);
         var savedResult = resultRepository.save(newResult);
         submission.addResult(savedResult);
