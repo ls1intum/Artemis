@@ -37,6 +37,23 @@ image:
 imagePullSecrets: []
 
 # -----------------------------------------------------------------------------
+# Exam PDF renderer - prints the summary of student exams for the PDF export and
+# the exam archive. Artemis hides the export without it. The tag follows image.tag,
+# so enable it only with an Artemis version that publishes the renderer.
+# -----------------------------------------------------------------------------
+examPdf:
+  enabled: false
+  replicas: 1
+  repository: ghcr.io/ls1intum/artemis-exam-pdf
+  resources:
+    requests:
+      cpu: 100m
+      memory: 128Mi
+    limits:
+      cpu: "2"
+      memory: 1Gi
+
+# -----------------------------------------------------------------------------
 # Artemis application nodes ("core" pool)
 # -----------------------------------------------------------------------------
 artemis:

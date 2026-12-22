@@ -5,11 +5,18 @@
 # this is the default artemis production setup also linked to in the docker-compose.yml in the project root
 # ----------------------------------------------------------------------------------------------------------------------
 
+include:
+    - exam-pdf.yml
+
 services:
+
     artemis-app:
         extends:
             file: ./artemis.yml
             service: artemis-app
+        networks: [artemis, documents]
+        env_file:
+            - ./artemis/config/exam-pdf.env
         depends_on:
             mysql:
                 condition: service_healthy

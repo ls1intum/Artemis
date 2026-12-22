@@ -20,6 +20,12 @@ data:
   SPRING_DATASOURCE_URL: {{ include "artemis.jdbcUrl" . | quote }}
   SPRING_DATASOURCE_USERNAME: {{ .Values.postgresql.auth.username | quote }}
 
+  {{- if .Values.examPdf.enabled }}
+  # ---- PDF export of exam summaries ----
+  ARTEMIS_EXAMPDF_ENABLED: "true"
+  ARTEMIS_EXAMPDF_URL: "http://{{ include "artemis.examPdfName" . }}:8080"
+  {{- end }}
+
   # ---- Storage. Build logs must be shared because any core can serve them. ----
   ARTEMIS_COURSEARCHIVESPATH: "/opt/artemis/data/course-archives"
   ARTEMIS_REPOCLONEPATH: "/opt/artemis/data/repos"

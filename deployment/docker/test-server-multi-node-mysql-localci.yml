@@ -5,12 +5,17 @@
 # It is designed to take in a lot of environment variables to take in all the configuration of the test server.
 # ----------------------------------------------------------------------------------------------------------------------
 
+include:
+    - exam-pdf.yml
+
 services:
+
     artemis-app-node-1:
         container_name: artemis-app-node-1
         extends:
             file: ./test-server-services.yml
             service: artemis-app-localci-core
+        networks: [artemis, documents]
         depends_on:
             mysql:
                 condition: service_healthy
@@ -23,6 +28,7 @@ services:
             SPRING_JPA_DATABASE: MYSQL
             SPRING_DATA_REDIS_CLIENTNAME: artemis-node-1
         env_file:
+            - ./artemis/config/exam-pdf.env
             - ./artemis/config/test-server-localci.env
             - ${ARTEMIS_ENV_FILE:-./artemis/config/prod-multinode.env}
             - ${ARTEMIS_NODE_1_ENV_FILE:-./artemis/config/node1.env}
@@ -37,6 +43,7 @@ services:
         extends:
             file: ./test-server-services.yml
             service: artemis-app-localci-core
+        networks: [artemis, documents]
         depends_on:
             mysql:
                 condition: service_healthy
@@ -51,6 +58,7 @@ services:
             SPRING_JPA_DATABASE: MYSQL
             SPRING_DATA_REDIS_CLIENTNAME: artemis-node-2
         env_file:
+            - ./artemis/config/exam-pdf.env
             - ./artemis/config/test-server-localci.env
             - ${ARTEMIS_ENV_FILE:-./artemis/config/prod-multinode.env}
             - ${ARTEMIS_NODE_2_ENV_FILE:-./artemis/config/node2.env}

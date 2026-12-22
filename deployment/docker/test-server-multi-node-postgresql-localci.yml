@@ -8,13 +8,18 @@
 # All three processes connect to the same Valkey service using REDIS_PASSWORD.
 # ----------------------------------------------------------------------------------------------------------------------
 
+include:
+    - exam-pdf.yml
+
 services:
+
     artemis-app-node-1:
         &artemis-app-base
         container_name: artemis-app-node-1
         extends:
             file: ./test-server-services.yml
             service: artemis-app-localci-core
+        networks: [artemis, documents]
         depends_on:
             &depends-on-base
             postgres:
@@ -27,6 +32,7 @@ services:
             ARTEMIS_VERSIONCONTROL_SSHPROXYPROTOCOL_TRUSTEDSOURCES: "172.16.0.0/12,10.0.0.0/8,192.168.0.0/16"
             SPRING_DATA_REDIS_CLIENTNAME: artemis-node-1
         env_file:
+            - ./artemis/config/exam-pdf.env
             - ./artemis/config/postgres.env
             - ./artemis/config/test-server-localci.env
             - ${ARTEMIS_ENV_FILE:-./artemis/config/prod-multinode.env}
@@ -48,6 +54,7 @@ services:
             ARTEMIS_VERSIONCONTROL_SSHPROXYPROTOCOL_TRUSTEDSOURCES: "172.16.0.0/12,10.0.0.0/8,192.168.0.0/16"
             SPRING_DATA_REDIS_CLIENTNAME: artemis-node-2
         env_file:
+            - ./artemis/config/exam-pdf.env
             - ./artemis/config/postgres.env
             - ./artemis/config/test-server-localci.env
             - ${ARTEMIS_ENV_FILE:-./artemis/config/prod-multinode.env}

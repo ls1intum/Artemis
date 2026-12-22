@@ -53,6 +53,7 @@ jobs:
       build_matrix: ${{ steps.images.outputs.build_matrix }}
       server_image: ${{ steps.images.outputs.server_image }}
       role_topology: ${{ steps.images.outputs.role_topology }}
+      exam_pdf: ${{ steps.images.outputs.exam_pdf }}
       branch_tip: ${{ steps.resolve.outputs.branch_tip }}
     steps:
       - name: Resolve deploy target (commit / PR / branch)
@@ -165,14 +166,28 @@ jobs:
       docker-file: ${{ needs.determine-build-context.outputs.docker_file }}
       tags: ${{ needs.determine-build-context.outputs.tag }}
 
+  conditional-exam-pdf:
+    name: Build Exam PDF Renderer On-The-Fly
+    if: ${{ needs.determine-build-context.outputs.needs_build == 'true' && needs.determine-build-context.outputs.exam_pdf == 'true' }}
+    needs: determine-build-context
+    permissions:
+      contents: read
+      packages: write
+    uses: ./.github/workflows/ci-exam-pdf.yml
+    with:
+      commit_sha: ${{ needs.determine-build-context.outputs.head_sha }}
+      publish: true
+
   deploy:
     name: Deploy to Test-Server
     needs:
       - determine-build-context
       - conditional-build
+      - conditional-exam-pdf
     if: >-
       !cancelled() && needs.determine-build-context.result == 'success'
       && (needs.conditional-build.result == 'success' || needs.conditional-build.result == 'skipped')
+      && (needs.conditional-exam-pdf.result == 'success' || needs.conditional-exam-pdf.result == 'skipped')
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
@@ -222,12 +237,16 @@ jobs:
           SHA: ${{ needs.determine-build-context.outputs.head_sha }}
           SERVER_IMAGE: ${{ needs.determine-build-context.outputs.server_image }}
           ROLE_TOPOLOGY: ${{ needs.determine-build-context.outputs.role_topology }}
+          EXAM_PDF: ${{ needs.determine-build-context.outputs.exam_pdf }}
           REGISTRY_USER: ${{ github.actor }}
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -Eeuo pipefail
           verify="${WORKFLOW_CHECKOUT_ROOT}/deploy-cli/.github/actions/verify-image-build/verify-image-build.sh"
           IMAGE="ghcr.io/ls1intum/$SERVER_IMAGE" bash "$verify"
+          if [[ "$EXAM_PDF" == true ]]; then
+            IMAGE=ghcr.io/ls1intum/artemis-exam-pdf bash "$verify"
+          fi
           if [[ "$ROLE_TOPOLOGY" == true ]]; then
             [[ "$DEPLOYMENT_FOLDER" =~ ^/[A-Za-z0-9_./-]+$ ]]
             topology=$(ssh -J "$GATEWAY_USER@$GATEWAY_HOST" -o StrictHostKeyChecking=no "$DEPLOYMENT_USER@$DEPLOYMENT_HOSTS" \
