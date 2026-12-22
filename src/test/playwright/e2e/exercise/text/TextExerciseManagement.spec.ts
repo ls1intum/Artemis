@@ -7,6 +7,7 @@ import { expect, Locator, Page } from '@playwright/test';
 import { ExampleSubmission } from 'app/assessment/shared/entities/example-submission.model';
 import { TextSubmission } from 'app/text/shared/entities/text-submission.model';
 import { SEED_COURSES } from '../../../support/seedData';
+import { expectExerciseFormLayout } from '../../../support/exerciseFormLayoutAssertions';
 import { expectInside, expectNoHorizontalOverflow, expectNoOverlap, measure } from '../../../support/layout';
 
 const course = { id: SEED_COURSES.exerciseManagement.id } as any;
@@ -52,6 +53,7 @@ test.describe('Text exercise management', { tag: '@slow' }, () => {
             navigationBar,
             courseManagement,
             courseManagementExercises,
+            exerciseForm,
             textExerciseCreation,
             textExerciseExampleSubmissions,
             textExerciseExampleSubmissionCreation,
@@ -65,7 +67,7 @@ test.describe('Text exercise management', { tag: '@slow' }, () => {
             await navigationBar.openCourseManagement();
             await courseManagement.openExercisesOfCourse(course.id!);
             await courseManagementExercises.createTextExercise();
-            await page.getByTestId('switch-edit-mode-button').getByRole('button', { name: 'Switch to advanced mode', exact: true }).click();
+            await exerciseForm.switchMode('Advanced');
 
             // Fill out text exercise form
             const exerciseTitle = 'text exercise' + generateUUID();
@@ -141,6 +143,11 @@ test.describe('Text exercise management', { tag: '@slow' }, () => {
         });
     });
 
+    test('Keeps the form header on one line and opens a section at every width', async ({ login, page }) => {
+        await login(admin, `/course-management/${course.id}/text-exercises/new`);
+        await expectExerciseFormLayout(page, page.locator('#jhi-text-exercise-heading-create'));
+    });
+
     test.describe('Text exercise deletion', () => {
         let exercise: TextExercise;
 
@@ -173,17 +180,14 @@ test.describe('Text exercise management', { tag: '@slow' }, () => {
         });
 
         for (const language of ['en', 'de'] as const) {
-            test(`keeps the complete plagiarism response label, help and input usable in ${language}`, async ({ page }, testInfo) => {
+            test(`keeps the complete plagiarism response label, help and input usable in ${language}`, async ({ page, exerciseForm }, testInfo) => {
                 await usePageLanguage(page, language);
                 await page.goto(`/course-management/${course.id}/text-exercises/${exercise.id}/edit`);
                 await expect(page.locator('html')).toHaveAttribute('lang', language);
-                await page
-                    .getByTestId('switch-edit-mode-button')
-                    .getByRole('button', { name: language === 'en' ? 'Switch to advanced mode' : 'Zum erweiterten Modus wechseln', exact: true })
-                    .click();
+                await exerciseForm.switchMode('Advanced', language);
+                await exerciseForm.openFold(language === 'en' ? 'Plagiarism control' : 'Plagiatskontrolle');
                 const settings = page.getByTestId('plagiarism-fold');
                 const toggle = settings.getByRole('button', { name: language === 'en' ? /^Plagiarism control/ : /^Plagiatskontrolle/ });
-                await toggle.click();
                 await page
                     .getByRole('checkbox', { name: language === 'en' ? 'Enable Continuous Plagiarism Control' : 'Aktiviere Kontinuierliche Plagiatskontrolle', exact: true })
                     .check();

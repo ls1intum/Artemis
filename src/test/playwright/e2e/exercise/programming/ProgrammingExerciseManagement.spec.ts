@@ -8,6 +8,8 @@ import { generateUUID, readResponseJson } from '../../../support/utils';
 import { expect } from '@playwright/test';
 import { Exercise, ExerciseMode, ProgrammingLanguage } from '../../../support/constants';
 import { SEED_COURSES } from '../../../support/seedData';
+import { expectExerciseFormLayout } from '../../../support/exerciseFormLayoutAssertions';
+import { TIMELINE_DATE_FORMAT } from '../../../support/pageobjects/exercises/programming/ProgrammingExerciseCreationPage';
 import { expectInside, expectNoOverlap, forEachViewport, measure } from '../../../support/layout';
 
 const course = { id: SEED_COURSES.programmingManagement.id } as any;
@@ -24,7 +26,15 @@ test.describe('Programming Exercise Management', { tag: '@fast' }, () => {
             }
         });
 
-        test('Creates a new programming exercise', async ({ login, page, navigationBar, courseManagement, courseManagementExercises, programmingExerciseCreation }) => {
+        test('Creates a new programming exercise', async ({
+            login,
+            page,
+            navigationBar,
+            courseManagement,
+            courseManagementExercises,
+            exerciseForm,
+            programmingExerciseCreation,
+        }) => {
             await login(admin, '/');
             // The passkey setup reminder is a CDK overlay whose backdrop swallows the next click without failing it:
             // createProgrammingExercise clicks twice, so the first click dismisses the backdrop and the second only
@@ -37,16 +47,14 @@ test.describe('Programming Exercise Management', { tag: '@fast' }, () => {
             await page.waitForURL('**/programming-exercises/new**');
             await expect(page.getByRole('button', { name: /generate with ai/i })).toHaveCount(0);
             const exerciseTitle = 'Programming exercise ' + generateUUID();
-            await programmingExerciseCreation.changeEditMode();
+            await exerciseForm.switchMode('Advanced');
             await programmingExerciseCreation.setProgrammingLanguage(ProgrammingLanguage.C);
             await programmingExerciseCreation.setTitle(exerciseTitle);
             await programmingExerciseCreation.setShortName('programming' + generateUUID());
             await programmingExerciseCreation.setPoints(100);
             await programmingExerciseCreation.checkAllowOnlineEditor();
             // Avoid the immediate-release confirmation, which is skipped when the course is marked as a test course.
-            const releaseDate = page.getByLabel('Release Date', { exact: true });
-            await releaseDate.fill(dayjs().add(1, 'day').format('DD.MM.YYYY HH:mm'));
-            await releaseDate.press('Tab');
+            await programmingExerciseCreation.setReleaseDate(dayjs().add(1, 'day'));
             const response = await programmingExerciseCreation.generate();
             const exercise: Exercise = await readResponseJson(response);
             createdExerciseId = exercise.id;
@@ -54,40 +62,80 @@ test.describe('Programming Exercise Management', { tag: '@fast' }, () => {
             await page.waitForURL(`**/programming-exercises/${exercise.id}**`);
         });
 
-        test('FormStatusBar scrolls to the correct section with headline visible after scroll', async ({
-            login,
-            page,
-            navigationBar,
-            courseManagement,
-            courseManagementExercises,
-            programmingExerciseCreation,
-        }) => {
-            await login(admin, '/');
-            // Same overlay as in the test above, and the same silent symptom: without this, the double click in
-            // createProgrammingExercise is spent dismissing the backdrop and opening the menu, so the page stays on the
-            // exercise list and waitForURL below times out after a minute with nothing to say why.
-            await dismissPasskeyReminderIfPresent(page);
-            await navigationBar.openCourseManagement();
-            await courseManagement.openExercisesOfCourse(course.id!);
-            await courseManagementExercises.createProgrammingExercise();
-            await page.waitForURL('**/programming-exercises/new**');
-            await page.waitForLoadState('domcontentloaded');
-            await programmingExerciseCreation.changeEditMode();
+        test('Creates a Java exercise in the simple mode', async ({ login, exerciseForm, programmingExerciseCreation }) => {
+            await login(admin, `/course-management/${course.id}/programming-exercises/new`);
+            await expect(exerciseForm.modeSwitch.getByRole('button', { name: 'Simple mode', exact: true })).toHaveAttribute('aria-pressed', 'true');
+            const title = 'Java exercise ' + generateUUID();
+            const releaseDate = dayjs().add(1, 'day').startOf('minute');
+            const dueDate = releaseDate.add(1, 'day');
+            await programmingExerciseCreation.setTitle(title);
+            await programmingExerciseCreation.setPackageName('de.test');
+            await programmingExerciseCreation.setReleaseDate(releaseDate);
+            await programmingExerciseCreation.setDueDate(dueDate);
+            await programmingExerciseCreation.setPoints(10);
 
-            const firstSectionHeadline = 'General';
-            const firstSectionStatusBarId = 0;
-            const fourthSectionHeadline = 'Problem';
-            const fourthSectionStatusBarId = 3;
+            const response = await programmingExerciseCreation.generate();
+            expect(response.status()).toBe(201);
+            const exercise: ProgrammingExercise = await readResponseJson(response);
+            createdExerciseId = exercise.id;
+            expect(exercise.title).toBe(title);
+            expect(exercise.programmingLanguage).toBe(ProgrammingLanguage.JAVA);
+            expect(exercise.packageName).toBe('de.test');
+            expect(exercise.maxPoints).toBe(10);
+            expect(dayjs(exercise.releaseDate).isSame(releaseDate)).toBe(true);
+            expect(dayjs(exercise.dueDate).isSame(dueDate)).toBe(true);
+        });
+
+        test('Keeps the form header on one line and opens a section at every width', async ({ login, page }) => {
+            await login(admin, `/course-management/${course.id}/programming-exercises/new`);
+            await expectExerciseFormLayout(page, page.locator('#jhi-programming-exercise-heading-create'));
+        });
+
+        test('Scrolls the other sections out of view when a section is opened', async ({ login, exerciseForm }) => {
+            await login(admin, `/course-management/${course.id}/programming-exercises/new`);
+            await exerciseForm.switchMode('Advanced');
 
             // scroll down
-            await programmingExerciseCreation.clickFormStatusBarSection(fourthSectionStatusBarId);
-            await programmingExerciseCreation.checkIsHeadlineVisibleToUser(firstSectionHeadline, false);
-            await programmingExerciseCreation.checkIsHeadlineVisibleToUser(fourthSectionHeadline, true);
+            await exerciseForm.openSection('Grading');
+            await expect(exerciseForm.getSectionHeading('General')).not.toBeInViewport();
+            await exerciseForm.expectSectionInView('Grading');
 
             // scroll up
-            await programmingExerciseCreation.clickFormStatusBarSection(firstSectionStatusBarId);
-            await programmingExerciseCreation.checkIsHeadlineVisibleToUser(firstSectionHeadline, true);
-            await programmingExerciseCreation.checkIsHeadlineVisibleToUser(fourthSectionHeadline, false);
+            await exerciseForm.openSection('General');
+            await exerciseForm.expectSectionInView('General');
+            await expect(exerciseForm.getSectionHeading('Grading')).not.toBeInViewport();
+        });
+    });
+
+    test.describe('Programming exercise editing', () => {
+        let exercise: ProgrammingExercise;
+
+        test.beforeEach('Create programming exercise', async ({ login, exerciseAPIRequests }) => {
+            await login(admin);
+            exercise = await exerciseAPIRequests.createProgrammingExercise({ course, programmingLanguage: ProgrammingLanguage.C });
+        });
+
+        test.afterEach('Delete programming exercise', async ({ login, exerciseAPIRequests }) => {
+            await login(admin);
+            await exerciseAPIRequests.deleteProgrammingExercise(exercise.id!);
+        });
+
+        test('Keeps a start date that the simple mode hides', async ({ page, exerciseForm, programmingExerciseCreation }) => {
+            const editUrl = `/course-management/${course.id}/programming-exercises/${exercise.id}/edit`;
+            const startDate = dayjs().add(1, 'hour').startOf('minute');
+            await page.goto(editUrl);
+            await exerciseForm.switchMode('Advanced');
+            await programmingExerciseCreation.setStartDate(startDate);
+            await exerciseForm.switchMode('Simple');
+            await expect(programmingExerciseCreation.getStartDate()).toBeHidden();
+            const response = await programmingExerciseCreation.update();
+            expect(response.status()).toBe(200);
+            // The form opens the exercise after saving. Without waiting, that navigation could interrupt the next one.
+            await page.waitForURL(`**/programming-exercises/${exercise.id}`);
+
+            await page.goto(editUrl);
+            await exerciseForm.switchMode('Advanced');
+            await expect(programmingExerciseCreation.getStartDate()).toHaveValue(startDate.format(TIMELINE_DATE_FORMAT));
         });
     });
 

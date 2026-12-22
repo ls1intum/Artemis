@@ -7,6 +7,7 @@ import { expect } from '@playwright/test';
 import { promises as fs } from 'fs';
 import { SEED_COURSES } from '../../../support/seedData';
 import dayjs from 'dayjs';
+import { expectExerciseFormLayout } from '../../../support/exerciseFormLayoutAssertions';
 import { expectInside, expectNoOverlap, forEachViewport, measure } from '../../../support/layout';
 
 const course = { id: SEED_COURSES.exerciseManagement.id } as any;
@@ -103,6 +104,11 @@ test.describe('Quiz Exercise Management', { tag: '@fast' }, () => {
             // visible text can take >5s default-expect-timeout to appear. Extend to 30s.
             await expect(page.getByText(quizQuestionTitle)).toBeVisible({ timeout: 30000 });
         });
+    });
+
+    test('Keeps the form header on one line and opens a section at every width', async ({ login, page }) => {
+        await login(admin, `/course-management/${course.id}/quiz-exercises/new`);
+        await expectExerciseFormLayout(page, page.locator('#jhi-quiz-exercise-heading-create'));
     });
 
     test.describe('Quiz Exercise Deletion', () => {
