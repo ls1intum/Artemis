@@ -6,7 +6,7 @@ import { ActivatedRoute } from '@angular/router';
 import { TranslateService } from '@ngx-translate/core';
 import { of } from 'rxjs';
 import { ProfileService } from 'app/core/layouts/profiles/shared/profile.service';
-import { ProgrammingExerciseBuildComponent } from 'app/programming/manage/update/update-components/build/programming-exercise-build.component';
+import { ProgrammingExerciseBuildComponent } from 'app/programming/manage/update/update-components/build-settings/programming-exercise-build.component';
 import { ProgrammingExerciseCreationConfig } from 'app/programming/manage/update/programming-exercise-creation-config';
 import { getDisplayedBuildSettings } from 'app/programming/manage/update/programming-exercise-form-sections';
 import { IS_DISPLAYED_IN_SIMPLE_MODE, ProgrammingExerciseInputField } from 'app/programming/manage/update/programming-exercise-update.helper';

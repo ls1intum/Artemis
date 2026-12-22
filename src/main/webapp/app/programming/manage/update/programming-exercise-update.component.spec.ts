@@ -19,12 +19,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
 import { HttpErrorResponse, HttpHeaders, HttpResponse, provideHttpClient } from '@angular/common/http';
-import { ActivatedRoute, Params, Router, UrlSegment, convertToParamMap } from '@angular/router';
+import { ActivatedRoute, Data, Params, Router, UrlSegment, convertToParamMap } from '@angular/router';
 import { ExerciseMode, ExerciseType, IncludedInOverallScore, ValidationReason } from 'app/exercise/shared/entities/exercise/exercise.model';
 import { ExerciseService } from 'app/exercise/services/exercise.service';
 import { SessionStorageService } from 'app/foundation/service/session-storage.service';
 import { WebsocketService } from 'app/foundation/service/websocket.service';
-import { EMPTY, NEVER, Subject, of, throwError } from 'rxjs';
+import { BehaviorSubject, EMPTY, NEVER, Subject, of, throwError } from 'rxjs';
 import dayjs from 'dayjs/esm';
 import { ProgrammingExerciseBuildTimeWindowComponent } from 'app/programming/manage/update/update-components/build-time-window/programming-exercise-build-time-window.component';
 import { BuildTimeWindowError } from 'app/programming/shared/utils/build-time-window.utils';
@@ -415,6 +415,7 @@ describe('ProgrammingExerciseUpdateComponent', () => {
     });
 
     it('captures the settings document before saving and acknowledges only its successful response', () => {
+        comp.programmingExercise = Object.assign(new ProgrammingExercise(course, undefined), { id: 42 });
         const response = new Subject<HttpResponse<ProgrammingExercise>>();
         const acknowledge = vi.fn();
         const capture = vi.fn(() => acknowledge);
@@ -537,7 +538,7 @@ describe('ProgrammingExerciseUpdateComponent', () => {
 
             it.each([false, true])('keeps a statement that was typed in the meantime (exam: %s)', async (inExam) => {
                 const { respond } = await createPage(inExam);
-                comp.exerciseProblemComponent()!.editableInstructions()!.instructionChange.emit('Own text');
+                comp.exerciseProblemComponent()!.editableInstructions()!.markdownEditorMonaco()!.monacoEditor()!.setText('Own text');
                 await respond(ProgrammingLanguage.PYTHON);
                 expect(comp.programmingExercise.problemStatement).toBe('Own text');
                 expect(comp.selectedProgrammingLanguage).toBe(ProgrammingLanguage.JAVA);
@@ -1034,12 +1035,16 @@ describe('ProgrammingExerciseUpdateComponent', () => {
             vi.spyOn(courseService, 'findForManagement').mockReturnValue(of(new HttpResponse({ body: course })));
             vi.spyOn(TestBed.inject(FileService), 'getTemplateFile').mockReturnValue(of('# Template'));
             vi.spyOn(programmingExerciseService, 'find').mockImplementation(() => of(new HttpResponse({ body: deepClone(comp.backupExercise) })));
-            route.data = of(path === 'import-from-sharing' ? { externalImport: { exercise, save: saveExternally } } : { programmingExercise: exercise });
+            const routeData = new BehaviorSubject<Data>(
+                path === 'import-from-sharing' ? { externalImport: { exercise, save: saveExternally } } : { programmingExercise: exercise },
+            );
+            route.data = routeData;
             route.url = of([{ path } as UrlSegment]);
             route.params = of({ courseId });
             window.history.pushState({ programmingExerciseForImportFromFile: exercise }, '');
             await fixture.whenStable();
             comp.programmingExercise.releaseDate = exercise.releaseDate;
+            return routeData;
         };
         const type = (text: string) => comp.exerciseProblemComponent()!.editableInstructions()!.markdownEditorMonaco()!.monacoEditor()!.setText(text);
 
@@ -1069,11 +1074,12 @@ describe('ProgrammingExerciseUpdateComponent', () => {
         // The server keeps the stored statement if an update has none, so the form stores an emptied statement with a request of its own.
         describe('when it was emptied', () => {
             const setup = async (generation = false) => {
-                await openForm('edit', generation);
+                const routeData = await openForm('edit', generation);
                 vi.spyOn(TestBed.inject(ProblemStatementSyncService), 'isAwaitingInitialSync').mockReturnValue(false);
                 const updated = new Subject<HttpResponse<ProgrammingExercise>>();
                 const emptied = new Subject<HttpResponse<ProgrammingExercise>>();
                 return {
+                    routeData,
                     updated,
                     emptied,
                     update: vi.spyOn(programmingExerciseService, 'update').mockReturnValue(updated),
@@ -1104,6 +1110,29 @@ describe('ProgrammingExerciseUpdateComponent', () => {
                 emptied.next(emptiedResponse());
                 expect(leave).toHaveBeenCalledOnce();
                 expect(comp.isSaving()).toBe(false);
+            });
+
+            it.each([true, false])('only clears the original exercise when the edit route is reused (clear succeeds: %s)', async (success) => {
+                const { routeData, updated, emptied, empty, leave, storedResponse } = await setup();
+                type('');
+                comp.save();
+                const stored = storedResponse();
+                const other = Object.assign(deepClone(stored.body!), { id: 43, problemStatement: '# Other exercise' });
+                routeData.next({ programmingExercise: other });
+
+                updated.next(stored);
+                expect(empty).toHaveBeenCalledExactlyOnceWith(42, undefined);
+                if (success) {
+                    emptied.next(stored);
+                } else {
+                    vi.spyOn(programmingExerciseService, 'find').mockReturnValue(of(stored));
+                    emptied.error(new HttpErrorResponse({ status: 500 }));
+                }
+
+                expect(leave).not.toHaveBeenCalled();
+                expect(comp.isSaving()).toBe(false);
+                expect(comp.backupExercise.id).toBe(43);
+                expect(comp.programmingExercise.problemStatement).toBe('# Other exercise');
             });
 
             it('empties the stored statement after a re-evaluation as well', async () => {
@@ -1380,6 +1409,7 @@ describe('ProgrammingExerciseUpdateComponent', () => {
 
         describe('should set project type in invalid default value is selected', () => {
             beforeEach(() => {
+                vi.spyOn(TestBed.inject(FileService), 'getTemplateFile').mockReturnValue(of('# Template'));
                 const programmingExercise = new ProgrammingExercise(undefined, undefined);
                 programmingExercise.releaseDate = dayjs(); // We will get a warning if we do not set a release date
                 programmingExercise.projectType = ProjectType.PLAIN_GRADLE;
@@ -1642,6 +1672,7 @@ describe('ProgrammingExerciseUpdateComponent', () => {
         const saveButton = () => footer().nativeElement.querySelector('#save-entity') as HTMLButtonElement;
 
         beforeEach(() => {
+            vi.spyOn(TestBed.inject(FileService), 'getTemplateFile').mockReturnValue(of('# Template'));
             const route = TestBed.inject(ActivatedRoute);
             route.params = of({ courseId });
             route.url = of([{ path: 'new' } as UrlSegment]);
@@ -3413,6 +3444,8 @@ describe('ProgrammingExerciseUpdateComponent', () => {
                     .filter((button) => button.getAttribute('aria-pressed') === 'true')
                     .map((button) => button.textContent!.trim().split('.').pop());
             const problem = () => comp.exerciseProblemComponent()!;
+            const editor = () => problem().editableInstructions()!.markdownEditorMonaco()!.monacoEditor()!;
+            const saveButton = () => fixture.nativeElement.querySelector('#save-entity') as HTMLButtonElement;
             const byTestId = (testId: string) => fixture.nativeElement.querySelector(`[data-testid="${testId}"]`) as HTMLButtonElement | null;
             const lockedReason = () => fixture.nativeElement.querySelector('[jhiTranslate="artemisApp.programmingExercise.languageLockedByAi"]');
             const settle = async () => {
@@ -3485,8 +3518,8 @@ describe('ProgrammingExerciseUpdateComponent', () => {
                 expect(confirm).not.toHaveBeenCalled();
             });
 
-            it('keeps the typed statement and the language when the question is refused', async () => {
-                await type('Own text');
+            it('keeps a just-pasted statement and the language when the question is refused', async () => {
+                editor().setText('Own text');
                 await chooseLanguage(ProgrammingLanguage.PYTHON);
                 expect(confirm).toHaveBeenCalledExactlyOnceWith('artemisApp.programmingExercise.unsavedChangesLanguageChange');
                 expect(comp.programmingExercise.problemStatement).toBe('Own text');
@@ -3502,8 +3535,8 @@ describe('ProgrammingExerciseUpdateComponent', () => {
                 expect(languageSelect().textContent).toContain('artemisApp.ProgrammingLanguage.PYTHON');
             });
 
-            it('keeps the typed statement and the project type when the question is refused', async () => {
-                await type('Own text');
+            it('keeps a just-pasted statement and the project type when the question is refused', async () => {
+                editor().setText('Own text');
                 await chooseGradle();
                 expect(confirm).toHaveBeenCalledExactlyOnceWith('artemisApp.programmingExercise.unsavedChangesProjectTypeChange');
                 expect(comp.programmingExercise.problemStatement).toBe('Own text');
@@ -3514,6 +3547,45 @@ describe('ProgrammingExerciseUpdateComponent', () => {
                 await chooseGradle();
                 expect(comp.programmingExercise.problemStatement).toBe(templateOf(ProgrammingLanguage.JAVA, ProjectType.PLAIN_GRADLE));
                 expect(chosenProjectType()).toEqual([ProjectType.PLAIN_GRADLE]);
+            });
+
+            it.each([true, false])('waits for the new language template before creating the exercise (load succeeds: %s)', async (success) => {
+                comp.programmingExercise.releaseDate = dayjs().add(1, 'day');
+                await type('Java statement');
+                confirm.mockReturnValue(true);
+                const template = new Subject<string>();
+                getTemplateFile.mockReturnValue(template);
+                await chooseLanguage(ProgrammingLanguage.PYTHON);
+                const http = TestBed.inject(HttpTestingController);
+                const setupUrl = 'api/programming/programming-exercises/setup';
+                expect(saveButton().getAttribute('aria-disabled')).toBe('true');
+                saveButton().click();
+                comp.save();
+                http.expectNone(({ url }) => url === setupUrl);
+
+                if (success) {
+                    template.next('Python statement');
+                } else {
+                    template.error(new Error('Missing template'));
+                }
+                await settle();
+                expect(saveButton().getAttribute('aria-disabled')).toBe('false');
+                saveButton().click();
+                expect(http.expectOne(({ url }) => url === setupUrl).request.body).toMatchObject({
+                    programmingLanguage: ProgrammingLanguage.PYTHON,
+                    problemStatement: success ? 'Python statement' : '',
+                });
+            });
+
+            it('checks the length of a just-pasted statement before creating the exercise', () => {
+                comp.programmingExercise.releaseDate = dayjs().add(1, 'day');
+                const create = vi.spyOn(programmingExerciseService, 'automaticSetup').mockReturnValue(EMPTY);
+                const limit = MAX_PROGRAMMING_EXERCISE_PROBLEM_STATEMENT_LENGTH;
+                editor().setText('123456789\n'.repeat(limit / 10) + 'x');
+                saveButton().click();
+                expect(comp.getInvalidReasons()).toContainEqual(reasonWithField('artemisApp.programmingExercise.problemStatement.tooLong', { max: limit }));
+                expect(create).not.toHaveBeenCalled();
+                expect(comp.isSaving()).toBe(false);
             });
 
             it('asks before a statement is lost that was typed because the template could not be loaded', async () => {
@@ -4217,6 +4289,7 @@ describe('ProgrammingExerciseUpdateComponent', () => {
                     ? Object.assign(getProgrammingLanguageFeature(language), { projectTypes: javaTypes })
                     : getProgrammingLanguageFeature(language);
             const open = async (path: 'new' | 'edit' | 'import', exercise: ProgrammingExercise, simple = false) => {
+                vi.spyOn(TestBed.inject(FileService), 'getTemplateFile').mockReturnValue(of('# Template'));
                 await setUp(path, exercise, simple, { courseId }, allJavaTypes);
                 // An import starts without dates. Without a release date a dialog asks before the exercise is saved.
                 comp.programmingExercise.releaseDate = dayjs();
@@ -4507,6 +4580,7 @@ describe('ProgrammingExerciseUpdateComponent', () => {
         });
 
         it('leads to the assessment instructions each time they cannot be saved, and marks them until they are corrected', async () => {
+            vi.spyOn(TestBed.inject(FileService), 'getTemplateFile').mockReturnValue(of('# Template'));
             const accepted = signal(true);
             vi.spyOn(GradingInstructionsDetailsComponent.prototype, 'isTextAccepted').mockImplementation(accepted);
             vi.spyOn(GradingInstructionsDetailsComponent.prototype, 'prepareForSave').mockImplementation(accepted);

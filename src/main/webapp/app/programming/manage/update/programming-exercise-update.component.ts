@@ -74,7 +74,7 @@ import { TranslateDirective } from 'app/foundation/language/translate.directive'
 import { FormsModule, NgForm } from '@angular/forms';
 import { ProgrammingExerciseProblemComponent } from 'app/programming/manage/update/update-components/problem/programming-exercise-problem.component';
 import { loadCourseExerciseCategories } from 'app/exercise/course-exercises/course-utils';
-import { ProgrammingExerciseBuildComponent } from 'app/programming/manage/update/update-components/build/programming-exercise-build.component';
+import { ProgrammingExerciseBuildComponent } from 'app/programming/manage/update/update-components/build-settings/programming-exercise-build.component';
 import {
     BUILD_TIME_WINDOW_ERROR_TRANSLATION_KEYS,
     BuildTimeWindowError,
@@ -348,8 +348,9 @@ export class ProgrammingExerciseUpdateComponent implements OnDestroy, OnInit {
     }
     readonly isSaving = signal<boolean>(undefined!);
     goBackAfterSaving = false;
-    /** A signal, because the template of a new exercise arrives asynchronously and its response has to schedule the render that shows the editor. */
-    readonly problemStatementLoaded = signal(false);
+    /** Edits and imports already have a statement. Only a new exercise waits for a template. */
+    readonly problemStatementLoaded = signal(true);
+    protected readonly saveBlocked = computed(() => !this.problemStatementLoaded() || this.generationSaveBlocked());
     templateParticipationResultLoaded = true;
     notificationText?: string;
     readonly courseId = signal<number>(undefined!);
@@ -644,11 +645,11 @@ export class ProgrammingExerciseUpdateComponent implements OnDestroy, OnInit {
      * Sets the values for the creation/update of a programming exercise
      */
     ngOnInit() {
-        this.isSaving.set(false);
-        this.notificationText = undefined;
         this.activatedRoute.data
             .pipe(
                 tap(({ programmingExercise, externalImport }) => {
+                    this.isSaving.set(false);
+                    this.notificationText = undefined;
                     this.externalImport.set(externalImport);
                     this.programmingExercise = this.externalImport()?.exercise ?? programmingExercise;
                     this.backupExercise = deepClone(this.programmingExercise);
@@ -685,8 +686,8 @@ export class ProgrammingExerciseUpdateComponent implements OnDestroy, OnInit {
                             this.exerciseGroupService.find(params['courseId'], params['examId'], params['exerciseGroupId']).subscribe((res) => {
                                 this.programmingExercise.exerciseGroup = res.body!;
                                 this.changeDetector.markForCheck();
-                                this.showCourseInSections();
                                 this.selectDefaultLanguage(this.programmingExercise.exerciseGroup.exam?.course?.defaultProgrammingLanguage);
+                                this.showCourseInSections();
                             });
                             // we need the course id  to make the request to the server if it's an import from file
                             if (this.isImportFromFile || this.isExternalImport) {
@@ -699,8 +700,8 @@ export class ProgrammingExerciseUpdateComponent implements OnDestroy, OnInit {
                             this.courseService.findForManagement(this.courseId()).subscribe((res) => {
                                 this.programmingExercise.course = res.body!;
                                 this.changeDetector.markForCheck();
-                                this.showCourseInSections();
                                 this.selectDefaultLanguage(this.programmingExercise.course.defaultProgrammingLanguage);
+                                this.showCourseInSections();
                                 this.exerciseCategories = this.programmingExercise.categories || [];
 
                                 this.loadCourseExerciseCategories(this.programmingExercise.course.id);
@@ -724,9 +725,6 @@ export class ProgrammingExerciseUpdateComponent implements OnDestroy, OnInit {
 
         // If an exercise is created, load our readme template so the problemStatement is not empty
         this.selectedProgrammingLanguage = this.programmingExercise.programmingLanguage!;
-        if (this.programmingExercise.id || this.isImportFromFile || this.isExternalImport) {
-            this.problemStatementLoaded.set(true);
-        }
         // Select the correct pattern
         this.setPackageNamePattern(this.selectedProgrammingLanguage);
 
@@ -916,10 +914,9 @@ export class ProgrammingExerciseUpdateComponent implements OnDestroy, OnInit {
             () => this.saveExercise(),
             (reference) => {
                 const requestOptions = { deleteFeedback: reference.componentInstance.deleteFeedback() };
-                if (this.generationSaveBlocked()) return;
+                if (this.saveBlocked()) return;
                 this.revalidateGenerationContents().subscribe((valid) => {
-                    if (valid && !this.generationSaveBlocked())
-                        this.updateStoredExercise(this.programmingExerciseService.reevaluateAndUpdate(this.programmingExercise, requestOptions));
+                    if (valid && !this.saveBlocked()) this.updateStoredExercise(this.programmingExerciseService.reevaluateAndUpdate(this.programmingExercise, requestOptions));
                 });
             },
         );
@@ -929,13 +926,12 @@ export class ProgrammingExerciseUpdateComponent implements OnDestroy, OnInit {
         onConfirmed: () => void,
         onReEvaluated: (reference: Awaited<ReturnType<ExerciseUpdateWarningService['checkExerciseBeforeUpdate']>>) => void = () => onConfirmed(),
     ) {
-        if (this.isSaving() || this.generationSaveBlocked()) {
+        if (this.isSaving() || this.saveBlocked()) {
             return;
         }
-        // Flush before isSaving / modal so pending Monaco text is on the DTO even if the user confirms
-        // immediately. A rejected parse aborts: the model still holds the previous grading criteria.
-        this.exerciseProblemComponent()?.editableInstructions()?.markdownEditorMonaco()?.flushPendingTextChange();
-        if (this.exerciseGradingComponent()?.prepareForSave() === false) {
+        // The footer checked the previous text if the user clicked Save immediately after typing.
+        this.flushPendingStatement();
+        if (this.validateProblemStatementLength().length || this.exerciseGradingComponent()?.prepareForSave() === false) {
             return;
         }
         const preUpdateModalRef = this.popupService.checkExerciseBeforeUpdate(this.programmingExercise, this.backupExercise, this.isExamMode());
@@ -953,9 +949,9 @@ export class ProgrammingExerciseUpdateComponent implements OnDestroy, OnInit {
     }
 
     saveExercise() {
-        if (this.generationSaveBlocked()) return;
+        if (this.saveBlocked()) return;
         this.revalidateGenerationContents().subscribe((valid) => {
-            if (valid && !this.generationSaveBlocked()) this.persistExercise();
+            if (valid && !this.saveBlocked()) this.persistExercise();
         });
     }
 
@@ -1094,22 +1090,30 @@ export class ProgrammingExerciseUpdateComponent implements OnDestroy, OnInit {
     }
 
     private emptyStoredStatement(updateResponse: HttpResponse<ProgrammingExercise>): Observable<HttpResponse<ProgrammingExercise>> {
-        return this.programmingExerciseService.updateProblemStatement(this.programmingExercise.id!, undefined).pipe(
-            tap(() => (updateResponse.body!.problemStatement = undefined)),
+        // The router can reuse this form for another exercise while the first request is in flight.
+        const updated = updateResponse.body!;
+        return this.programmingExerciseService.updateProblemStatement(updated.id!, undefined).pipe(
+            tap(() => (updated.problemStatement = undefined)),
             map(() => updateResponse),
-            catchError(() => this.adoptStoredSettings(updateResponse.body!)),
+            catchError(() => this.adoptStoredSettings(updated)),
         );
+    }
+
+    private isCurrentExercise(exerciseId: number | undefined): boolean {
+        return !this.destroyRef.destroyed && this.programmingExercise.id === exerciseId;
     }
 
     /** Only the settings were stored: they become the baseline of the next attempt, which must neither create a repository twice nor notify the students again. */
     private adoptStoredSettings(updated: ProgrammingExercise): Observable<never> {
         const exerciseId = updated.id!;
+        if (!this.isCurrentExercise(exerciseId)) return EMPTY;
         // Loaded as when the form was opened, because the response of an update does not have to contain every relation that is compared.
         const loaded = this.isExamMode() ? this.programmingExerciseService.findForExam(exerciseId, true) : this.programmingExerciseService.find(exerciseId, true);
         return loaded.pipe(
             map((response) => response.body ?? updated),
             catchError(() => of(updated)),
             tap((stored) => {
+                if (!this.isCurrentExercise(exerciseId)) return;
                 this.backupExercise = deepClone(stored);
                 this.programmingExercise.auxiliaryRepositories?.forEach((repository) => {
                     repository.id ??= stored.auxiliaryRepositories?.find((storedRepository) => storedRepository.name === repository.name)?.id;
@@ -1123,14 +1127,16 @@ export class ProgrammingExerciseUpdateComponent implements OnDestroy, OnInit {
     }
 
     private subscribeToSaveResponse(result: Observable<HttpResponse<ProgrammingExercise>>) {
+        const exerciseId = this.programmingExercise.id;
         const acknowledgeCanonicalSave = this.exerciseProblemComponent()?.editableInstructions()?.createCanonicalSaveAcknowledgement();
         result.subscribe({
             next: (response: HttpResponse<ProgrammingExercise>) => {
+                if (!this.isCurrentExercise(exerciseId)) return;
                 acknowledgeCanonicalSave?.(response.body?.problemStatement);
                 this.onSaveSuccess(response.body!);
             },
             error: (error: HttpErrorResponse) => {
-                this.onSaveError(error);
+                if (this.isCurrentExercise(exerciseId)) this.onSaveError(error);
             },
         });
     }
@@ -1208,13 +1214,20 @@ export class ProgrammingExerciseUpdateComponent implements OnDestroy, OnInit {
         return !this.hasStatementWork() || window.confirm(this.translateService.instant(this.translationBasePath + questionKey));
     }
 
+    /** Apply edits still waiting for Monaco's change event before saving or replacing the statement. */
+    private flushPendingStatement(): void {
+        this.exerciseProblemComponent()?.editableInstructions()?.markdownEditorMonaco()?.flushPendingTextChange();
+    }
+
     /**
      * Whether the statement differs from the template or a suggestion for it is under review. While a template is loading
      * the user has already agreed to replace the statement.
      */
     private hasStatementWork(): boolean {
+        if (!this.problemStatementLoaded()) return false;
+        this.flushPendingStatement();
         const edited = !isTemplateOrEmpty(this.programmingExercise.problemStatement, this.loadedTemplate, true);
-        return this.problemStatementLoaded() && (edited || !!this.exerciseProblemComponent()?.showDiff());
+        return edited || !!this.exerciseProblemComponent()?.showDiff();
     }
 
     /**
