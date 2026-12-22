@@ -2,7 +2,7 @@
 id: intro
 title: General Information
 sidebar_label: General Information
-last_reviewed: 2026-11-08
+last_reviewed: 2026-12-22
 ---
 
 import Image, { ImageSize } from '../../../src/components/Image/Image';
@@ -28,6 +28,27 @@ Exercises of the same topic can be bundled into a **variant group**, which gives
 share a points cap, and shows them to students as one entry. Artemis can also generate a variant of an existing
 exercise with AI. See [Exercise Variants](/instructor/exercises/exercise-variants) and
 [Generate Variants with AI](/instructor/exercises/variant-generation).
+
+## The Exercise Form
+
+Creating, editing and importing a programming, text, modeling, file upload or quiz exercise uses the same layout:
+one page without tabs, divided into sections.
+
+- **Sections.** The list at the left names the sections and jumps to them. It marks complete sections and those
+  that need attention. On a small screen, one button shows the current section, its position and the number of
+  sections to fix, and opens the list.
+- **Simple** and **Advanced.** The switch in the title bar chooses how much the form shows. The simple mode holds
+  what a basic exercise needs and does not list advanced settings that are in use. Hidden settings keep their
+  values. A hidden setting that blocks saving is shown even in the simple mode, until you correct it. Exam
+  exercises always show the full form and have no switch.
+- **Folds.** Rarely used groups, such as **Competencies** or **Assessment Instructions**, are closed rows with a
+  one-line summary. Select a row to open it. A fold with an error opens on its own.
+- **Footer.** While something is missing or invalid, the footer counts the fields to correct and names the first
+  one. Select its name to jump to it. **Cancel** and the main button, **Create exercise**, **Import** or **Save**,
+  stay at the right. While editing, the field **What did you change?** takes a message to students.
+
+Text, modeling, file upload and quiz exercises share one Simple/Advanced preference in your browser. The
+[programming exercise form](/instructor/exercises/programming-exercise/create-an-exercise) remembers its own.
 
 ## Exercise Details for Course Staff
 
