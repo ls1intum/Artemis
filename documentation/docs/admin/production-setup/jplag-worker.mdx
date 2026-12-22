@@ -2,7 +2,7 @@
 id: jplag-worker
 title: Running JPlag for Plagiarism Checks
 sidebar_label: JPlag
-last_reviewed: 2026-12-15
+last_reviewed: 2026-12-22
 ---
 
 import Callout from "../../../src/components/Callout/Callout";
@@ -56,15 +56,19 @@ Both values are the defaults. Reserve memory for the engine on the host in addit
 
 With the `Redis` provider every core sends its checks to JPlag workers. A worker is a small Java program without Spring Boot. It connects to the Redis or Valkey store that the cores and build agents already share, and it opens no port. A worker on one VM can therefore serve a check from a core on another VM, and neither needs a shared file system for it.
 
-Each worker runs one check at a time. Add workers to run more checks at once. All workers take jobs from the same stream.
+Each worker runs one check at a time. All workers take jobs from the same stream.
+The cores admit up to two checks across the entire store by default, including uploads, queued work and results waiting for download.
+Set `artemis.jplag.max-in-flight` (`JPLAG_MAX_IN_FLIGHT`) to the same positive number on every core. Size the store before raising this limit or adding workers.
 
 <Callout variant={CalloutVariant.warning}>
 
-  With the `Redis` provider, plagiarism checks need at least one connected worker. Without one, a check ends at once with HTTP 503, and continuous plagiarism control keeps its previous results. Start the worker together with the upgrade.
+  With the `Redis` provider, plagiarism checks need at least one connected worker. Without one, a check ends at once with HTTP 503, and continuous plagiarism control keeps its previous results. Drain pending checks before upgrading and deploy matching worker and core versions together.
 
 </Callout>
 
 ### Docker Compose
+
+The LocalCI test-server presets use a separate `jplag` account. During deployment, `prepare-test-server-agent.sh` appends `.jplag.env` to the name of the rendered environment file and stores the worker password in that separate file. Restarts reuse the password. Only Valkey and the JPlag worker load it. The checked-in credential is for local Compose fixtures only.
 
 The Compose files for several nodes and the test server files with a dedicated build agent already contain the service `artemis-app-jplag` from `deployment/docker/jplag.yml`. Use the same image tag for the server and the worker.
 
@@ -143,13 +147,16 @@ Each core then runs its own checks, and no worker is needed. The default with th
 
 The store does two things here, and it suits them differently.
 
-**Job queue.** A Redis stream with one consumer group hands each job to exactly one worker and remembers who holds it. A working worker renews its claim every 5 seconds. If it stays silent for 30 seconds, another worker takes the job over. A job that ends its worker three times is reported as failed. This is the same kind of work the store already does for the build queue, and the load is tiny: a few commands for each check.
+**Job queue.** A Redis stream with one consumer group hands each job to exactly one worker and remembers who holds it. A working worker renews its claim every 5 seconds. After 30 seconds of silence another worker can take over. Only the current owner can renew the claim, publish a result or acknowledge the job. A job that ends its worker three times is reported as failed. This is the same kind of work the store already does for the build queue, and the load is tiny: a few commands for each check.
 
-**Payload.** The sources and the result also travel through the store, so that workers need no shared file system and no HTTP access to a core. Redis and Valkey keep data in memory and run commands on one thread, which makes a large value expensive. Artemis therefore compresses both directions and writes them as list elements of at most 512 KiB, so that no command blocks the store for long. Every key of a job expires at the deadline of the job, and the core deletes them as soon as its request ends.
+**Payload.** The sources and the result also travel through the store, so that workers need no shared file system and no HTTP access to a core. Redis and Valkey keep data in memory and run commands on one thread, which makes a large value expensive. Artemis therefore compresses both directions and writes them as list elements of at most 512 KiB, so that no command blocks the store for long. The core removes the job keys and releases its slot when the request ends. If a core stops, its payload keys expire one minute after the deadline and the next submission can reclaim its slot.
 
 <Callout variant={CalloutVariant.info}>
 
-  Plan the memory of the store for the largest course you check. While a check runs, the store holds the compressed sources and, at the end, the compressed result. The hard limit is 512 MiB for each of them and 50,000 files. Typical courses stay far below it, because source code compresses well. Set `maxmemory` high enough and keep the eviction policy `noeviction`, as for the build queue.
+  Reserve room for build jobs, caches, locks and store overhead before allocating memory to plagiarism checks.
+  Each slot can hold up to 512 MiB of compressed sources and 512 MiB of compressed results per attempt. Allow up to 2 GiB per slot if all three attempts leave results behind.
+  Two slots therefore need up to 4 GiB of payload space in addition to the other workloads. Actual usage depends on compression and retries.
+  The admission limit controls concurrent checks. It does not partition the store's memory. Keep the eviction policy at `noeviction`.
 
 </Callout>
 
@@ -165,6 +172,7 @@ Protect the store like the submissions themselves: restrict network access to th
 | The store restarts | With persistence, the core resumes waiting and the worker continues. Without persistence the job is lost and the core reports the failure. |
 | The request is cancelled or reaches its deadline | The core deletes the job. A worker that still analyses it stops within a few seconds. |
 | The core that sent the job stops | The instructor starts the check again. The orphaned keys expire with the deadline. |
+| All slots are in use | The core returns HTTP 503 before uploading any submissions. Retry after a check finishes. |
 | No worker is connected | The check ends at once with HTTP 503. |
 
 ## Verify the setup
@@ -172,7 +180,8 @@ Protect the store like the submissions themselves: restrict network access to th
 Run a plagiarism check on two similar programming submissions, inspect the highlighted matches, then download and open the native JPlag report. With the `Redis` provider, this command lists the connected workers and the time of their last heartbeat:
 
 ```bash
-redis-cli ZRANGE artemis:jplag:v1:workers 0 -1 WITHSCORES
+cutoff_ms=$(python3 -c 'import time; print(time.time_ns() // 1_000_000 - 30_000)')
+redis-cli ZRANGE artemis:jplag:v1:workers "$cutoff_ms" +inf BYSCORE WITHSCORES
 ```
 
-An empty answer means that no worker reaches the store. Check the URL, the credentials and the ACL of the worker, and look for `JPlag worker started` in its log.
+An empty answer means that no worker sent a heartbeat in the last 30 seconds. Run the command on a host whose clock matches the cores. Check the URL, the credentials and the ACL of the worker, and look for `JPlag worker started` in its log.

@@ -2,7 +2,7 @@
 id: docker-compose
 title: Docker Compose Setup
 sidebar_label: Docker Compose
-last_reviewed: 2026-12-12
+last_reviewed: 2026-12-22
 ---
 
 import Callout from "../../src/components/Callout/Callout";
@@ -10,7 +10,11 @@ import {CalloutVariant} from "../../src/components/Callout/Callout.types";
 import Image, {ImageSize} from "../../src/components/Image/Image";
 import dockerStructure from './assets/artemis-docker-file-structure.drawio.png';
 
-A server started with `./gradlew bootRun` builds the JPlag engine for plagiarism checks itself. For an IDE run configuration, build it once with `./gradlew -p services/jplag :worker:installDist`. See [Running JPlag for Plagiarism Checks](/admin/production-setup/jplag-worker).
+With the Local provider, `./gradlew bootRun` builds the [JPlag engine](/admin/production-setup/jplag-worker) before starting the server.
+For an IDE run, first run `./gradlew -p services/jplag :worker:installDist` from the repository root.
+Both launchers can use the `dev` profile with the repository root as the working directory.
+That profile sets `artemis.jplag.engine-path` to `services/jplag/worker/build/install/artemis-jplag`.
+For a different working directory or a run without `dev`, set `JPLAG_ENGINE_PATH` to the absolute path of that directory in the IDE or the shell that starts `bootRun`.
 
 ## Getting Started with Docker Compose
 
