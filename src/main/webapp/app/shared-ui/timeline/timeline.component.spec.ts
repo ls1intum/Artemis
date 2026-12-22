@@ -101,8 +101,25 @@ describe('ExerciseTimeline', () => {
         fixture.detectChanges();
 
         const dueRequired = [{ labelStringKey: 'due', reasonKey: 'artemisApp.exercise.form.timeline.required', dateName: 'due', elementId: 'datepicker-1' }];
-        expect(component.timelineStatus()).toEqual({ valid: false, empty: true, invalidItems: dueRequired });
-        expect(emittedStatuses.at(-1)).toEqual({ valid: false, empty: true, invalidItems: dueRequired });
+        expect(component.timelineStatus()).toEqual({ valid: false, empty: false, invalidItems: dueRequired });
+        expect(emittedStatuses.at(-1)).toEqual({ valid: false, empty: false, invalidItems: dueRequired });
+    });
+
+    it('is empty only while none of the visible dates is set', () => {
+        const release = signal<dayjs.Dayjs | undefined>(undefined);
+        const start = signal<dayjs.Dayjs | undefined>(undefined);
+        fixture.componentRef.setInput('timelineItems', [
+            { kind: 'optional', labelStringKey: 'release', date: release },
+            { kind: 'optional', labelStringKey: 'start', date: start },
+            { kind: 'optional', labelStringKey: 'publication', date: signal(dayjs('2026-02-01T10:00:00Z')), collapsed: true },
+        ] satisfies TimelineItem[]);
+        expect(component.timelineStatus()).toMatchObject({ valid: true, empty: true });
+
+        release.set(dayjs('2026-01-01T10:00:00Z'));
+        expect(component.timelineStatus()).toMatchObject({ valid: true, empty: false });
+
+        fixture.componentRef.setInput('timelineItems', []);
+        expect(component.timelineStatus()).toMatchObject({ valid: true, empty: false });
     });
 
     it('should reject equal dates', () => {

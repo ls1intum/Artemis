@@ -173,11 +173,13 @@ export class TimelineComponent {
     private computeExerciseTimelineStatus(): TimelineStatus {
         const invalidItems = this.invalidItems();
         const showAllDates = this.showAllDates();
+        const visibleItems = this.internalTimelineItems().filter((item) => !item.collapsed || showAllDates);
         return {
             // Derived from the reasons rather than enumerated separately, so validity and the explanation of it cannot
             // drift apart. determineInvalidReasonKey covers exactly the flags develop gates validity on.
             valid: invalidItems.length === 0,
-            empty: this.internalTimelineItems().some((item) => (!item.collapsed || showAllDates) && item.date() === undefined),
+            // Most dates are optional, so one that is set is enough to mark the section as filled in.
+            empty: visibleItems.length > 0 && visibleItems.every((item) => item.date() === undefined),
             invalidItems,
         };
     }
