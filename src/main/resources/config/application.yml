@@ -29,6 +29,8 @@ logging:
             total-size-cap: "10GB"
 
 artemis:
+    plantuml:
+        url: http://localhost:8079
     jplag:
         # Empty selects by the distributed data provider: Local runs the installed engine on this host, Redis sends jobs to JPlag workers.
         # Set "embedded" to run the installed engine on a core node that uses Redis.
