@@ -90,9 +90,10 @@ reviews:
     - '!**/*.pb.gw.go'
     - '!**/*.lock'
     - '!**/*.ttf'
-    - '!**/*.yaml'
-    - '!**/*.yml'
-    - '!**/*.xml'
+    - '!**/pnpm-lock.yaml'
+    - '!**/openapi.yaml'
+    - '!src/main/resources/config/liquibase/baseline/**'
+    - '!src/main/resources/config/liquibase/history/**'
     - '!**/*.cfg'
     - '!**/*.toml'
     - '!**/*.ini'
@@ -132,10 +133,12 @@ reviews:
         Follow REVIEW.md. Judge the change against the scope contract in the linked issue or the PR description.
         Comment on a line only if this PR causes the problem, a realistic trigger exists that you can name, and the
         impact matters (broken feature, security, privacy, data loss, grades, exams, or performance in large courses).
-        Do not comment on hypothetical concurrency, unlikely edge cases, problems that existed before, or style
-        preferences. Never propose locks, transactions, retries, constraints or migrations unless a realistic trigger
+        A violated rule in AGENTS.md also counts, and so does a rare but possible trigger for security, data loss, grades
+        or exams. Otherwise, do not comment on hypothetical concurrency, unlikely edge cases, problems that existed
+        before, or style preferences. Never propose locks, transactions, retries, constraints or migrations unless a realistic trigger
         justifies them. Prefer the simplest fix. Point out code that the scope does not need. Accept "out of scope" and
         "accepted risk" with a reason as an answer and resolve the thread.
+        If you disagree, ask a maintainer to decide.
     - path: src/main/webapp/**/*.ts
       instructions: >-
         angular_style:https://angular.io/guide/styleguide;methods_in_html:false;lazy_loading:true;code_reuse:true;tests:meaningful;types:PascalCase;enums:PascalCase;funcs:camelCase;props:camelCase;no_priv_prefix:true;strings:single_quotes;localize:true;btns:functionality;links:navigation;icons_text:newline;labels:associate;code_style:arrow_funcs,curly_braces,open_braces_same_line,indent_4;memory_leak_prevention:true;routes:naming_schema;chart_framework:ngx-charts;responsive_layout:true

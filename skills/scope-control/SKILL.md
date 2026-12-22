@@ -63,7 +63,7 @@ Before you open a PR, and after every round of review fixes, compare the change 
 
 ```bash
 git fetch origin develop
-git diff --shortstat origin/develop...HEAD -- src/main services ':!src/main/webapp/i18n' ':!src/main/webapp/app/openapi' ':!*.spec.ts'
+git diff --shortstat origin/develop...HEAD -- src/main services ':!src/main/webapp/i18n' ':!src/main/resources/i18n' ':!services/**/test/**' ':!*_test.go' ':!src/main/webapp/app/openapi' ':!*.spec.ts'
 ```
 
 At more than twice the expected size, stop. Remove what the contract does not need, split the PR, or explain

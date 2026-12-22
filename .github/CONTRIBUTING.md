@@ -85,7 +85,7 @@ What to expect:
 
 - AI reviewers check the code for defects. The [review rules](https://github.com/ls1intum/Artemis/blob/develop/REVIEW.md)
   define what may block a pull request. You may answer a finding with "out of scope" or "accepted risk" and a reason.
-- A code owner of the affected area approves the change. High-risk changes need a second human approval and a
+- For authors who are not Artemis maintainers, a code owner of the affected area approves the change. Their high-risk changes need a second human approval and a
   manual test by a second person on a test server. [Reviewer guidelines](https://docs.artemis.tum.de/developer/reviewer-guidelines)
   describes what a good review covers.
 - An Artemis maintainer verifies the requirements and merges into `develop`.

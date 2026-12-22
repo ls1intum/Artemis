@@ -25,8 +25,8 @@ Artemis distinguishes three contributor roles in its development process.
 | Role | Who | Responsibility |
 | --- | --- | --- |
 | Contributor | Anyone, inside or outside the organization | Proposes features and bug fixes, implements changes, reviews and tests pull requests |
-| Feature maintainer | Named per feature, module, or goal area (see below) | Owns the direction of an area, reviews changes in that area, and approves them before final review |
-| Artemis maintainer | Contributors with merge rights on `develop` | Performs the final review, merges changes, and decides on cross-cutting and release-relevant questions |
+| Feature maintainer | Named per feature, module, or goal area (see below) | Owns the direction of an area, reviews changes in that area, and approves them as a code owner |
+| Artemis maintainer | Contributors with merge rights on `develop` | Verifies the merge requirements, merges changes, and decides on cross-cutting and release-relevant questions |
 
 Contributors are expected to follow the [contribution guidelines](https://github.com/ls1intum/Artemis/blob/develop/.github/CONTRIBUTING.md),
 including the identity and transparency policy, and the [Code of Conduct](https://github.com/ls1intum/Artemis/blob/develop/.github/CODE_OF_CONDUCT.md).
@@ -194,8 +194,8 @@ The [development process](/developer/development-process) is the authoritative d
 ## Review and approval
 
 Reviewing is a shared responsibility of all developers, and the
-[reviewer guidelines](/developer/reviewer-guidelines) describe what a review has to cover: deploying
-the change to a test server, executing the documented testing steps, checking related functionality
+[reviewer guidelines](/developer/reviewer-guidelines) describe what a review covers: executing
+the documented testing steps, on a test server for high-risk changes, checking related functionality
 for regressions, and assessing code quality, correctness, performance, and security.
 
 Approval is layered:
