@@ -41,7 +41,6 @@ import de.tum.cit.aet.artemis.plagiarism.domain.PlagiarismCheckState;
 import de.tum.cit.aet.artemis.plagiarism.domain.PlagiarismComparison;
 import de.tum.cit.aet.artemis.plagiarism.domain.PlagiarismResult;
 import de.tum.cit.aet.artemis.plagiarism.domain.PlagiarismSubmission;
-import de.tum.cit.aet.artemis.plagiarism.service.cache.PlagiarismCacheService;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExerciseParticipation;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExerciseStudentParticipation;
@@ -73,11 +72,11 @@ public class ProgrammingPlagiarismDetectionService {
 
     private final PlagiarismWebsocketService plagiarismWebsocketService;
 
-    private final PlagiarismCacheService plagiarismCacheService;
+    private final PlagiarismCheckLockService checkLockService;
 
     public ProgrammingPlagiarismDetectionService(TempFileUtilService tempFileUtilService, ProgrammingExerciseRepository programmingExerciseRepository,
             PlagiarismService plagiarismService, GitService gitService, StudentParticipationRepository studentParticipationRepository, JPlagService jplagService,
-            PlagiarismWebsocketService plagiarismWebsocketService, PlagiarismCacheService plagiarismCacheService) {
+            PlagiarismWebsocketService plagiarismWebsocketService, PlagiarismCheckLockService checkLockService) {
         this.tempFileUtilService = tempFileUtilService;
         this.programmingExerciseRepository = programmingExerciseRepository;
         this.plagiarismService = plagiarismService;
@@ -85,7 +84,7 @@ public class ProgrammingPlagiarismDetectionService {
         this.studentParticipationRepository = studentParticipationRepository;
         this.jplagService = jplagService;
         this.plagiarismWebsocketService = plagiarismWebsocketService;
-        this.plagiarismCacheService = plagiarismCacheService;
+        this.checkLockService = checkLockService;
     }
 
     /**
@@ -104,7 +103,7 @@ public class ProgrammingPlagiarismDetectionService {
 
         final var programmingExercise = programmingExerciseRepository.findByIdWithTemplateAndSolutionParticipationElseThrow(programmingExerciseId);
 
-        var courseId = claimCourse(programmingExercise);
+        var lock = checkLockService.claimCourse(programmingExercise.getCourseViaExerciseGroupOrCourseMemberElseThrow().getId());
         try {
             Map<Long, String> comparedCommitHashes = new ConcurrentHashMap<>();
             var result = withRepositories(programmingExercise, minimumScore, minimumSize, comparedCommitHashes,
@@ -116,7 +115,7 @@ public class ProgrammingPlagiarismDetectionService {
             return result;
         }
         finally {
-            plagiarismCacheService.finishPlagiarismCheck(courseId);
+            lock.unlock();
         }
     }
 
@@ -131,23 +130,14 @@ public class ProgrammingPlagiarismDetectionService {
      */
     public File checkPlagiarismWithJPlagReport(long programmingExerciseId, float similarityThreshold, int minimumScore, int minimumSize) {
         var exercise = programmingExerciseRepository.findByIdWithTemplateAndSolutionParticipationElseThrow(programmingExerciseId);
-        var courseId = claimCourse(exercise);
+        var lock = checkLockService.claimCourse(exercise.getCourseViaExerciseGroupOrCourseMemberElseThrow().getId());
         try {
             return withRepositories(exercise, minimumScore, minimumSize, new ConcurrentHashMap<>(),
                     (sources, template) -> jplagService.report(exercise, sources, similarityThreshold, template));
         }
         finally {
-            plagiarismCacheService.finishPlagiarismCheck(courseId);
+            lock.unlock();
         }
-    }
-
-    // Always claim before entering the try block. A refused caller must never release the active check.
-    private Long claimCourse(ProgrammingExercise exercise) {
-        var courseId = exercise.getCourseViaExerciseGroupOrCourseMemberElseThrow().getId();
-        if (!plagiarismCacheService.tryStartPlagiarismCheck(courseId)) {
-            throw new BadRequestAlertException("Only one active plagiarism check per course allowed", "PlagiarismCheck", "oneActivePlagiarismCheck");
-        }
-        return courseId;
     }
 
     private <T> T withRepositories(ProgrammingExercise exercise, int minimumScore, int minimumSize, Map<Long, String> comparedCommitHashes, BiFunction<Path, String, T> compare) {

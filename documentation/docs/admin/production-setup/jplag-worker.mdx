@@ -66,6 +66,14 @@ Set `artemis.jplag.max-in-flight` (`JPLAG_MAX_IN_FLIGHT`) to the same positive n
 
 </Callout>
 
+### Worker access and trust
+
+Run the worker only on hosts you trust with student work and assessment results. The core verifies the submission names against its exports. It relies on the worker for matches and similarity scores. Someone who controls the worker or its store credentials could supply false comparisons between real submissions. Continuous plagiarism control can open cases and send notifications in an instructor's name from those results.
+
+The worker account can write only JPlag keys in the supplied Helm and LocalCI test-server setups. These keys share memory with builds, locks and caches. The admission and size limits apply to the JPlag software. Valkey has no per-account memory quota in this configuration. A compromised writer could exhaust shared capacity.
+
+If you suspect a compromise, suspend continuous checks, isolate the worker, revoke its credentials and disconnect its store sessions. Check store capacity and investigate retained payloads before resuming checks. Review the affected cases and notifications with the instructors. Restarting a worker leaves those records in place.
+
 ### Docker Compose
 
 The LocalCI test-server presets use a separate `jplag` account. During deployment, `prepare-test-server-agent.sh` appends `.jplag.env` to the name of the rendered environment file and stores the worker password in that separate file. Restarts reuse the password. Only Valkey and the JPlag worker load it. The checked-in credential is for local Compose fixtures only.
@@ -147,11 +155,11 @@ Each core then runs its own checks, and no worker is needed. The default with th
     alt={"The core checks for a live worker, stores the compressed sources and appends the job to a stream. One worker claims the job, runs the engine, stores the result and pushes a status. The core reads the result and deletes all keys of the job."}
 />
 
-The store does two things here, and it suits them differently.
+The core acquires the course lock before preparing a check or report. With Redis, the provider renews this lock for a live core. A lost connection or a failover can interrupt renewal. Drain checks before upgrading because earlier cores used a separate persistent course marker.
 
 **Job queue.** A Redis stream with one consumer group hands each job to exactly one worker and remembers who holds it. A working worker renews its claim every 5 seconds. After 30 seconds of silence another worker can take over. Only the current owner can renew the claim, publish a result or acknowledge the job. A job that ends its worker three times is reported as failed. The worker records the completion status when it acknowledges the job. The core can read that status again after a connection loss while the job remains in the store. Before using a comparison, the core checks that both submissions belong to the exported inputs for this check. Native programming reports and regular comparisons share the same limit of one active check per course.
 
-**Payload.** The sources and the result also travel through the store, so that workers need no shared file system and no HTTP access to a core. Redis and Valkey keep data in memory and run commands on one thread, which makes a large value expensive. Artemis therefore compresses both directions and writes them as list elements of at most 512 KiB, so that no command blocks the store for long. The core removes the job keys and releases its slot when the request ends. Each append checks that the job still exists, so a late worker cannot recreate a withdrawn result. If a core stops, its payload keys expire one minute after the deadline and the next submission can reclaim its slot.
+**Payload.** The sources and the result also travel through the store, so that workers need no shared file system and no HTTP access to a core. Redis and Valkey keep data in memory and run commands on one thread, which makes a large value expensive. Artemis therefore compresses both directions and writes them as list elements of at most 512 KiB, so that no command blocks the store for long. At the end of the request the core removes the job keys. It releases the slot after the store confirms deletion of the payloads. If both deletion attempts fail, the slot stays reserved until the payload deadline plus one minute. Each append checks that the job still exists, so a late worker cannot recreate a withdrawn result. If a core stops, its payload keys expire one minute after the deadline and the next submission can reclaim its slot.
 
 <Callout variant={CalloutVariant.info}>
 
@@ -171,9 +179,9 @@ Limit access to the store to Artemis processes and workers. Use TLS across hosts
 | Event | What happens |
 | --- | --- |
 | A worker stops during a check | Another worker takes the job over after 30 seconds. With a single worker, the job continues when that worker is back. |
-| The store restarts | With persistence, the core resumes waiting and the worker continues. Without persistence the job is lost and the core reports the failure. |
-| The request is cancelled or reaches its deadline | The core deletes the job. A worker that still analyses it stops within a few seconds. |
-| The core that sent the job stops | The instructor starts the check again. The orphaned keys expire with the deadline. |
+| The store restarts | If the store retains the job and result, the core can resume waiting and retry interrupted result transfers within the original deadline. Missing or incomplete data can still cause the check to fail. |
+| The request is cancelled or reaches its deadline | The core requests deletion of the job. A worker stops once it detects withdrawal. If the store is unavailable, the expiry still limits retention. |
+| The core that sent the job stops | The course lock expires once its owner stops renewing it. The instructor can start a new check when the lock and a queue slot are available. Orphaned payloads expire one minute after their deadline. |
 | All slots are in use | The core returns HTTP 503 before uploading any submissions. Retry after a check finishes. |
 | No worker is connected | The check ends at once with HTTP 503. |
 

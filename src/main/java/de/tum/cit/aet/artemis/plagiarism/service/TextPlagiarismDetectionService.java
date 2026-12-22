@@ -24,7 +24,6 @@ import de.tum.cit.aet.artemis.exercise.domain.participation.StudentParticipation
 import de.tum.cit.aet.artemis.plagiarism.config.PlagiarismEnabled;
 import de.tum.cit.aet.artemis.plagiarism.domain.PlagiarismCheckState;
 import de.tum.cit.aet.artemis.plagiarism.domain.PlagiarismResult;
-import de.tum.cit.aet.artemis.plagiarism.service.cache.PlagiarismCacheService;
 import de.tum.cit.aet.artemis.text.api.TextSubmissionExportApi;
 import de.tum.cit.aet.artemis.text.config.TextApiNotPresentException;
 import de.tum.cit.aet.artemis.text.domain.TextExercise;
@@ -41,7 +40,7 @@ public class TextPlagiarismDetectionService {
 
     private final PlagiarismWebsocketService plagiarismWebsocketService;
 
-    private final PlagiarismCacheService plagiarismCacheService;
+    private final PlagiarismCheckLockService checkLockService;
 
     private final PlagiarismService plagiarismService;
 
@@ -50,10 +49,10 @@ public class TextPlagiarismDetectionService {
     private final JPlagService jplagService;
 
     public TextPlagiarismDetectionService(Optional<TextSubmissionExportApi> textSubmissionExportApi, PlagiarismWebsocketService plagiarismWebsocketService,
-            PlagiarismCacheService plagiarismCacheService, PlagiarismService plagiarismService, TempFileUtilService tempFileUtilService, JPlagService jplagService) {
+            PlagiarismCheckLockService checkLockService, PlagiarismService plagiarismService, TempFileUtilService tempFileUtilService, JPlagService jplagService) {
         this.textSubmissionExportApi = textSubmissionExportApi;
         this.plagiarismWebsocketService = plagiarismWebsocketService;
-        this.plagiarismCacheService = plagiarismCacheService;
+        this.checkLockService = checkLockService;
         this.plagiarismService = plagiarismService;
         this.tempFileUtilService = tempFileUtilService;
         this.jplagService = jplagService;
@@ -96,13 +95,7 @@ public class TextPlagiarismDetectionService {
             throw new BadRequestAlertException("Insufficient amount of valid and long enough submissions available for comparison", "Plagiarism Check", "notEnoughSubmissions");
         }
 
-        // Only one plagiarism check per course allowed. Claiming happens before the try block because the finally below
-        // releases the course, and a caller that was refused must not release the check somebody else is running.
-        var courseId = textExercise.getCourseViaExerciseGroupOrCourseMemberElseThrow().getId();
-        if (!plagiarismCacheService.tryStartPlagiarismCheck(courseId)) {
-            throw new BadRequestAlertException("Only one active plagiarism check per course allowed", "PlagiarismCheck", "oneActivePlagiarismCheck");
-        }
-
+        var lock = checkLockService.claimCourse(textExercise.getCourseViaExerciseGroupOrCourseMemberElseThrow().getId());
         Path workspace = null;
         try {
             long start = System.nanoTime();
@@ -128,10 +121,14 @@ public class TextPlagiarismDetectionService {
             throw new InternalServerErrorException("Could not prepare text submissions for the plagiarism check", ex);
         }
         finally {
-            if (workspace != null && !FileSystemUtils.deleteRecursively(workspace.toFile())) {
-                log.warn("Could not delete JPlag working directory {}", workspace);
+            try {
+                if (workspace != null && !FileSystemUtils.deleteRecursively(workspace.toFile())) {
+                    log.warn("Could not delete JPlag working directory {}", workspace);
+                }
             }
-            plagiarismCacheService.finishPlagiarismCheck(courseId);
+            finally {
+                lock.unlock();
+            }
         }
     }
 }
