@@ -26,6 +26,7 @@
             "predefineTextBlocks": "Add Text Blocks automatically",
             "lock": "You now have the lock on this submission. Only you can assess this submission. Please assess this submission before opening other submissions.",
             "submissionLocked": "submission locked",
+            "lockedByAnotherTutor": "This submission is being assessed by another tutor.",
             "studentSubmission": "Student submission",
             "instructions": "&nbsp; Instructions &nbsp;",
             "editor": {
