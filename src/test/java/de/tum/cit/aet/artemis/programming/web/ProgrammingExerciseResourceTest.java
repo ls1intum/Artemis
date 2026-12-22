@@ -22,6 +22,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
@@ -33,6 +34,7 @@ import org.springframework.test.web.servlet.request.MockMvcRequestBuilders;
 import tools.jackson.core.JacksonException;
 
 import de.tum.cit.aet.artemis.account.util.UserUtilService;
+import de.tum.cit.aet.artemis.assessment.domain.AssessmentType;
 import de.tum.cit.aet.artemis.assessment.dto.GradingCriterionDTO;
 import de.tum.cit.aet.artemis.assessment.repository.GradingCriterionRepository;
 import de.tum.cit.aet.artemis.atlas.competency.util.CompetencyUtilService;
@@ -1429,6 +1431,92 @@ class ProgrammingExerciseResourceTest extends AbstractSpringIntegrationLocalCILo
             assertThat(response.buildAndTestStudentSubmissionsAfterDueDate().toInstant()).isCloseTo(exerciseFromDb.getBuildAndTestStudentSubmissionsAfterDueDate().toInstant(),
                     within(1, java.time.temporal.ChronoUnit.SECONDS));
         }
+    }
+
+    /** The "Edit selected" dialog changes the assessment options of several exercises through the timeline endpoint. */
+    @ParameterizedTest
+    @ValueSource(booleans = { true, false })
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void testUpdateProgrammingExerciseTimeline_storesAssessmentOptions(boolean enabled) throws Exception {
+        addInstructorToCourse();
+        storeAssessmentOptions(!enabled);
+        ZonedDateTime dueDate = ZonedDateTime.now().plusDays(3);
+        Map<String, Object> timeline = Map.of("id", programmingExercise.getId(), "dueDate", dueDate, "exampleSolutionPublicationDate", dueDate.plusDays(1), "assessmentType",
+                AssessmentType.AUTOMATIC, "allowComplaintsForAutomaticAssessments", enabled, "showTestNamesToStudents", enabled, "releaseTestsWithExampleSolution", enabled);
+
+        var response = request.putWithResponseBody("/api/programming/programming-exercises/timeline", timeline, ProgrammingExerciseResponseDTO.class, HttpStatus.OK);
+
+        assertThat(response.allowComplaintsForAutomaticAssessments()).isEqualTo(enabled);
+        assertThat(response.showTestNamesToStudents()).isEqualTo(enabled);
+        assertThat(response.releaseTestsWithExampleSolution()).isEqualTo(enabled);
+        assertStoredAssessmentOptions(enabled);
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = { true, false })
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void testUpdateProgrammingExerciseTimeline_keepsMissingAssessmentOptions(boolean enabled) throws Exception {
+        addInstructorToCourse();
+        storeAssessmentOptions(enabled);
+        Map<String, Object> timeline = Map.of("id", programmingExercise.getId(), "dueDate", ZonedDateTime.now().plusDays(3), "assessmentType", AssessmentType.AUTOMATIC);
+
+        request.put("/api/programming/programming-exercises/timeline", timeline, HttpStatus.OK);
+
+        assertStoredAssessmentOptions(enabled);
+    }
+
+    /** The full update stores the options as sent, whatever the assessment type and the dates are, so the timeline endpoint must not differ. */
+    @ParameterizedTest
+    @EnumSource(value = AssessmentType.class, names = { "AUTOMATIC", "SEMI_AUTOMATIC" })
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void testUpdateProgrammingExerciseTimeline_treatsAssessmentOptionsWithoutDatesLikeTheFullUpdate(AssessmentType assessmentType) throws Exception {
+        addInstructorToCourse();
+        storeAssessmentOptions(false);
+        Map<String, Object> timeline = Map.of("id", programmingExercise.getId(), "assessmentType", assessmentType, "allowComplaintsForAutomaticAssessments", true,
+                "showTestNamesToStudents", true, "releaseTestsWithExampleSolution", true);
+
+        request.put("/api/programming/programming-exercises/timeline", timeline, HttpStatus.OK);
+        assertStoredAssessmentOptions(true);
+
+        storeAssessmentOptions(false);
+        programmingExercise = programmingExerciseUtilService.findWithPlagiarismDetectionConfigAndGradingCriteriaById(programmingExercise.getId()).orElseThrow();
+        assertThat(programmingExercise.getDueDate()).isNull();
+        assertThat(programmingExercise.getAssessmentType()).isEqualTo(assessmentType);
+        programmingExercise.setAllowComplaintsForAutomaticAssessments(true);
+        programmingExercise.setShowTestNamesToStudents(true);
+        programmingExercise.setReleaseTestsWithExampleSolution(true);
+        request.put("/api/programming/programming-exercises",
+                UpdateProgrammingExerciseDTO.of(programmingExercise, programmingExerciseUtilService.buildConfigOf(programmingExercise)), HttpStatus.OK);
+        assertStoredAssessmentOptions(true);
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void testUpdateProgrammingExerciseTimeline_invalidDatesDoNotStoreAssessmentOptions() throws Exception {
+        addInstructorToCourse();
+        storeAssessmentOptions(false);
+        ZonedDateTime releaseDate = ZonedDateTime.now().plusDays(3);
+        Map<String, Object> timeline = Map.of("id", programmingExercise.getId(), "releaseDate", releaseDate, "dueDate", releaseDate.minusDays(1), "assessmentType",
+                AssessmentType.AUTOMATIC, "allowComplaintsForAutomaticAssessments", true, "showTestNamesToStudents", true, "releaseTestsWithExampleSolution", true);
+
+        request.put("/api/programming/programming-exercises/timeline", timeline, HttpStatus.BAD_REQUEST);
+
+        assertStoredAssessmentOptions(false);
+    }
+
+    private void storeAssessmentOptions(boolean enabled) {
+        var exercise = programmingExerciseRepository.findByIdElseThrow(programmingExercise.getId());
+        exercise.setAllowComplaintsForAutomaticAssessments(enabled);
+        exercise.setShowTestNamesToStudents(enabled);
+        exercise.setReleaseTestsWithExampleSolution(enabled);
+        programmingExerciseRepository.save(exercise);
+    }
+
+    private void assertStoredAssessmentOptions(boolean enabled) {
+        var exercise = programmingExerciseRepository.findByIdElseThrow(programmingExercise.getId());
+        assertThat(exercise.getAllowComplaintsForAutomaticAssessments()).isEqualTo(enabled);
+        assertThat(exercise.getShowTestNamesToStudents()).isEqualTo(enabled);
+        assertThat(exercise.isReleaseTestsWithExampleSolution()).isEqualTo(enabled);
     }
 
     /**

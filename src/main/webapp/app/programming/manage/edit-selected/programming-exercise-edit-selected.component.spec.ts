@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { HttpErrorResponse, HttpResponse, provideHttpClient } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { By } from '@angular/platform-browser';
 import { ActivatedRoute } from '@angular/router';
 import { LocalStorageService } from 'app/foundation/service/local-storage.service';
 import { SessionStorageService } from 'app/foundation/service/session-storage.service';
@@ -14,7 +16,10 @@ import { ProgrammingExerciseService } from 'app/programming/manage/services/prog
 import { ProgrammingExercise } from 'app/programming/shared/entities/programming-exercise.model';
 import { MockTranslateService } from 'test/helpers/mocks/service/mock-translate.service';
 import { TranslateService } from '@ngx-translate/core';
+import { MockProfileService } from 'test/helpers/mocks/service/mock-profile.service';
+import { ProfileService } from 'app/core/layouts/profiles/shared/profile.service';
 import { Course } from 'app/course/shared/entities/course.model';
+import { AssessmentType } from 'app/assessment/shared/entities/assessment-type.model';
 import { MockActivatedRoute } from 'test/helpers/mocks/activated-route/mock-activated-route';
 import { ProgrammingExerciseEditSelectedComponent } from 'app/programming/manage/edit-selected/programming-exercise-edit-selected.component';
 
@@ -167,5 +172,112 @@ describe('ProgrammingExercise Edit Selected Component template', () => {
         const layout = document.querySelector('tumaet-ui-table-layout')!;
         expect(Array.from(layout.querySelectorAll('tbody td')).map((cell) => cell.textContent!.trim())).toEqual(['Graphs']);
         expect(document.querySelectorAll('tumaet-ui-table-layout')).toHaveLength(1);
+    });
+});
+
+describe('ProgrammingExercise Edit Selected Component assessment options', () => {
+    let comp: ProgrammingExerciseEditSelectedComponent;
+    let fixture: ComponentFixture<ProgrammingExerciseEditSelectedComponent>;
+    let httpMock: HttpTestingController;
+
+    beforeEach(async () => {
+        TestBed.configureTestingModule({
+            providers: [
+                LocalStorageService,
+                SessionStorageService,
+                { provide: TranslateService, useClass: MockTranslateService },
+                { provide: ActivatedRoute, useValue: new MockActivatedRoute() },
+                provideHttpClient(),
+                provideHttpClientTesting(),
+                { provide: ProfileService, useClass: MockProfileService },
+            ],
+        });
+        httpMock = TestBed.inject(HttpTestingController);
+        vi.spyOn(window, 'confirm').mockReturnValue(true);
+        fixture = TestBed.createComponent(ProgrammingExerciseEditSelectedComponent);
+        comp = fixture.componentInstance;
+        // The exercise list of the course does not contain the stored options, so the exercises have the defaults of the model.
+        const exercises = [1, 2].map((id) => {
+            const exercise = new ProgrammingExercise(undefined, undefined);
+            exercise.id = id;
+            return exercise;
+        });
+        fixture.componentRef.setInput('selectedProgrammingExercises', exercises);
+        fixture.componentRef.setInput('visible', true);
+        fixture.detectChanges();
+        await fixture.whenStable();
+    });
+
+    afterEach(() => {
+        fixture.destroy();
+        vi.restoreAllMocks();
+    });
+
+    const timeline = () => fixture.debugElement.query(By.directive(ProgrammingExerciseTimelineComponent)).componentInstance as ProgrammingExerciseTimelineComponent;
+
+    const checkbox = (id: string) => document.getElementById(id) as HTMLInputElement;
+
+    const savedBodies = () => {
+        comp.saveAll();
+        return httpMock.match({ method: 'PUT', url: 'api/programming/programming-exercises/timeline' }).map((request) => request.request.body);
+    };
+
+    it('should send the checked options for every selected exercise', async () => {
+        checkbox('field_showTestNamesToStudents').click();
+        checkbox('exampleSolutionPublicationDateEnabled').click();
+        await fixture.whenStable();
+        // The tests can only be published together with an example solution.
+        expect(checkbox('releaseTestsWithExampleSolution').disabled).toBe(true);
+        timeline().exampleSolutionPublicationDate.set(dayjs().add(1, 'day'));
+        await fixture.whenStable();
+        checkbox('releaseTestsWithExampleSolution').click();
+        await fixture.whenStable();
+
+        const bodies = savedBodies();
+
+        expect(bodies.map((body) => body.id)).toEqual([1, 2]);
+        bodies.forEach((body) => {
+            expect(body.showTestNamesToStudents).toBe(true);
+            expect(body.releaseTestsWithExampleSolution).toBe(true);
+        });
+    });
+
+    it('should switch the unchecked options off for every selected exercise', () => {
+        comp.selectedProgrammingExercises().forEach((exercise) => {
+            exercise.showTestNamesToStudents = true;
+            exercise.releaseTestsWithExampleSolution = true;
+        });
+
+        const bodies = savedBodies();
+
+        expect(bodies).toHaveLength(2);
+        bodies.forEach((body) => {
+            expect(body.showTestNamesToStudents).toBe(false);
+            expect(body.releaseTestsWithExampleSolution).toBe(false);
+        });
+    });
+
+    it('should keep the stored complaint setting for automatic assessment, because the dialog does not show it', () => {
+        expect(checkbox('allowComplaintsForAutomaticAssessment')).toBeNull();
+
+        const bodies = savedBodies();
+
+        expect(bodies).toHaveLength(2);
+        bodies.forEach((body) => {
+            expect(body.assessmentType).toBe(AssessmentType.AUTOMATIC);
+            expect(body.allowComplaintsForAutomaticAssessments).toBeUndefined();
+        });
+    });
+
+    it('should switch complaints about automatic assessments off for manual assessment', async () => {
+        timeline().dueDate.set(dayjs().add(1, 'day'));
+        await fixture.whenStable();
+        checkbox('manualAssessmentEnabled').click();
+        await fixture.whenStable();
+
+        const bodies = savedBodies();
+
+        expect(bodies).toHaveLength(2);
+        bodies.forEach((body) => expect(body.allowComplaintsForAutomaticAssessments).toBe(false));
     });
 });
