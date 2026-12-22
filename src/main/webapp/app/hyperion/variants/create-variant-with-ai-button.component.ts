@@ -42,7 +42,7 @@ import { ProfileService } from 'app/core/layouts/profiles/shared/profile.service
                     (clicked)="openWizard()"
                     data-testid="create-variant-ai-button"
                 >
-                    <span jhiTranslate="artemisApp.exerciseManagement.action.createVariantWithAi"></span>
+                    <span class="title-bar-collapsible-label" jhiTranslate="artemisApp.exerciseManagement.action.createVariantWithAi"></span>
                 </tumaet-ui-button>
                 @if (canRetry()) {
                     <tumaet-ui-button severity="secondary" variant="text" size="small" (clicked)="generationCapabilities.reload()" data-testid="create-variant-ai-retry">

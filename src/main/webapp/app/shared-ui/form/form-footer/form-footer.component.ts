@@ -52,7 +52,7 @@ export class FormFooterComponent {
      * picker still processes a blur and a selection), so a click that they block is checked against the form again.
      */
     revalidate = input<(() => ValidationReason[]) | undefined>();
-    /** The sections of the form. The hint names the first invalid one if no reason names its field. */
+    /** The sections of the form. The hint names the first invalid one if the first reason does not name its field. */
     sections = input<FormSectionStatus[]>([]);
     notificationText = input<string | undefined>();
     switchEditMode = input<(() => void) | undefined>();
@@ -82,7 +82,8 @@ export class FormFooterComponent {
     /** How many fields the user has to correct. A field can have several reasons. */
     readonly fieldCount = computed<number>(() => new Set(this.invalidReasons().map((reason) => reason.field?.elementId ?? reason.translateKey)).size);
 
-    private readonly firstField = computed<ValidationField | undefined>(() => this.invalidReasons().find((reason) => reason.field)?.field);
+    /** The field of the first reason. If that reason has none, a later one must not take its place: the hint then names the section. */
+    private readonly firstField = computed<ValidationField | undefined>(() => this.invalidReasons()[0]?.field);
     private readonly firstInvalidSection = computed<string | undefined>(() => this.sections().find((section) => !section.valid)?.title);
 
     /** The label of the place the hint leads to. */

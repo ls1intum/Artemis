@@ -1,8 +1,4 @@
-<section>
-    <h3
-        jhiTranslate="artemisApp.programmingExercise.wizardMode.detailedSteps.difficultyStepTitle"
-        id="artemisApp.programmingExercise.wizardMode.detailedSteps.difficultyStepTitle"
-    ></h3>
+<jhi-form-section titleKey="artemisApp.programmingExercise.wizardMode.detailedSteps.difficultyStepTitle">
     <p jhiTranslate="artemisApp.programmingExercise.wizardMode.detailedSteps.difficultyStepMessage"></p>
     @if (isEditFieldDisplayedRecord().difficulty) {
         <jhi-programming-exercise-difficulty [programmingExercise]="programmingExercise()" />
@@ -102,4 +98,4 @@
             </div>
         }
     </div>
-</section>
+</jhi-form-section>

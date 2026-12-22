@@ -25,12 +25,14 @@ import { KeyValuePipe } from '@angular/common';
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
 import { TimelineStatus } from 'app/shared-ui/timeline/timeline.component';
 import { PointsInputComponent } from 'app/shared-ui/tum-aet-ui-integration/points-input/points-input.component';
+import { FormSectionComponent } from 'app/shared-ui/form/form-section/form-section.component';
 
 @Component({
     selector: 'jhi-programming-exercise-grading',
     templateUrl: './programming-exercise-grading.component.html',
     styleUrls: ['../../../../shared/programming-exercise-form.css'],
     imports: [
+        FormSectionComponent,
         TranslateDirective,
         IncludedInOverallScorePickerComponent,
         FormsModule,
@@ -48,6 +50,7 @@ import { PointsInputComponent } from 'app/shared-ui/tum-aet-ui-integration/point
         ArtemisTranslatePipe,
         PointsInputComponent,
     ],
+    host: { class: 'contents' },
 })
 export class ProgrammingExerciseGradingComponent implements AfterViewInit {
     private translateService = inject(TranslateService);

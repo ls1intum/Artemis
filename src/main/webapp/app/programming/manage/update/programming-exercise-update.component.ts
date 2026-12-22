@@ -74,7 +74,10 @@ import { ExerciseUpdatePlagiarismComponent } from 'app/plagiarism/manage/exercis
 import { ProgrammingExerciseBuildTimeWindowComponent } from 'app/programming/manage/update/update-components/build-time-window/programming-exercise-build-time-window.component';
 import { BUILD_TIME_WINDOW_ERROR_TRANSLATION_KEYS, BuildTimeWindowError, getBuildTimeWindowError } from 'app/programming/shared/utils/build-time-window.utils';
 import { ProgrammingExerciseVersionControlComponent } from 'app/programming/manage/update/update-components/version-control/programming-exercise-version-control.component';
-import { FormStatusBarComponent } from 'app/shared-ui/form/form-status-bar/form-status-bar.component';
+import { CourseTitleBarActionsDirective } from 'app/course/shared/directives/course-title-bar-actions.directive';
+import { CourseTitleBarTitleDirective } from 'app/course/shared/directives/course-title-bar-title.directive';
+import { EditorModeSwitchComponent } from 'app/shared-ui/form/editor-mode-switch/editor-mode-switch.component';
+import { FormSectionNavigationComponent } from 'app/shared-ui/form/form-section-navigation/form-section-navigation.component';
 import { FormSectionStatus } from 'app/shared-ui/form/form-section/form-section-status';
 import { FormFooterComponent } from 'app/shared-ui/form/form-footer/form-footer.component';
 import { FileService } from 'app/foundation/service/file.service';
@@ -120,7 +123,10 @@ const GRADING_FIELD_REASON_KEYS = new Set([
         CreateVariantWithAiButtonComponent,
         TranslateDirective,
         DocumentationButtonComponent,
-        FormStatusBarComponent,
+        CourseTitleBarTitleDirective,
+        CourseTitleBarActionsDirective,
+        EditorModeSwitchComponent,
+        FormSectionNavigationComponent,
         FormsModule,
         ProgrammingExerciseInformationComponent,
         ProgrammingExerciseModeComponent,
@@ -185,6 +191,15 @@ export class ProgrammingExerciseUpdateComponent implements AfterViewInit, OnDest
     readonly preferredSimpleMode = signal(this.localStorageService.retrieve<boolean>(LOCAL_STORAGE_KEY_IS_SIMPLE_MODE) ?? true);
     readonly importing = computed(() => this.isImportFromExistingExercise || this.isImportFromFile || this.isExternalImport);
     readonly isSimpleMode = computed(() => !this.importing() && this.preferredSimpleMode());
+
+    /** What the form does. The title bar reads it before {@link ngOnInit} has set the exercise, because the shell renders before the page. */
+    protected get formType(): 'create' | 'edit' | 'import' {
+        if (this.importing()) {
+            return 'import';
+        }
+        return this.programmingExercise?.id ? 'edit' : 'create';
+    }
+
     private buildTimeWindowKeptVisible = false;
     isAuxiliaryRepositoryInputValid = signal<boolean>(true);
 
@@ -390,10 +405,10 @@ export class ProgrammingExerciseUpdateComponent implements AfterViewInit, OnDest
 
         effect(() => {
             // Recalculate whenever the edit mode changes — in BOTH directions. Simple and detailed mode expose a
-            // different set (and therefore a different ordering/indexing) of status-bar sections: simple mode drops
+            // different set (and therefore a different ordering/indexing) of navigation sections: simple mode drops
             // the difficulty/mode section, so e.g. "Problem" sits at a different index. Recalculating only when
             // entering simple mode left the sections stale (still simple-mode-shaped) after switching to detailed
-            // mode, so the status bar pointed each section circle at the wrong headline.
+            // mode, so the navigation pointed each section at the wrong headline.
             this.isSimpleMode();
             this.calculateFormStatusSections();
         });
@@ -1261,10 +1276,12 @@ export class ProgrammingExerciseUpdateComponent implements AfterViewInit, OnDest
         }
     }
 
-    switchEditMode = () => {
-        this.preferredSimpleMode.update((simple) => !simple);
-        this.localStorageService.store(LOCAL_STORAGE_KEY_IS_SIMPLE_MODE, this.preferredSimpleMode());
-    };
+    selectMode(simple: boolean): void {
+        if (simple !== this.preferredSimpleMode()) {
+            this.preferredSimpleMode.set(simple);
+            this.localStorageService.store(LOCAL_STORAGE_KEY_IS_SIMPLE_MODE, simple);
+        }
+    }
 
     /** Lets the form footer check the form again when the reasons it displays block a click. */
     readonly revalidate = (): ValidationReason[] => this.getInvalidReasons();

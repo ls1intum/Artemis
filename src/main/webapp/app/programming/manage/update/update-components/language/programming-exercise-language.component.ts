@@ -21,12 +21,14 @@ import { FaIconComponent } from '@fortawesome/angular-fontawesome';
 import { KeyValuePipe } from '@angular/common';
 import { RemoveKeysPipe } from 'app/foundation/pipes/remove-keys.pipe';
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
+import { FormSectionComponent } from 'app/shared-ui/form/form-section/form-section.component';
 
 @Component({
     selector: 'jhi-programming-exercise-language',
     templateUrl: './programming-exercise-language.component.html',
     styleUrls: ['../../../../shared/programming-exercise-form.css'],
     imports: [
+        FormSectionComponent,
         TranslateDirective,
         FormsModule,
         HelpIconComponent,
@@ -41,6 +43,7 @@ import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pip
         TumAetUiSelectButtonComponent,
         TumAetUiSelectComponent,
     ],
+    host: { class: 'contents' },
 })
 export class ProgrammingExerciseLanguageComponent implements AfterViewChecked, AfterViewInit, OnDestroy {
     private readonly translateService = inject(TranslateService);

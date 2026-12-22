@@ -161,9 +161,22 @@
     padding: 0;
 }
 
+/* A panel between the sections that has no title of its own, such as a message. It looks like a section (`jhi-form-section`). */
+.form-page-panel {
+    padding: 20px;
+    background: var(--module-bg);
+    border-radius: 8px;
+}
+
 /* Folds that follow each other are as far apart as the sections. The view encapsulation does not match two hosts side by side. */
 jhi-form-fold + jhi-form-fold {
     margin-top: var(--spacing-divider);
+}
+
+@container form-page (max-width: 40rem) {
+    .form-page-panel {
+        padding-inline: 14px;
+    }
 }
 
 @container form-page (max-width: 56rem) {
@@ -175,6 +188,19 @@ jhi-form-fold + jhi-form-fold {
     .form-page .page-scroll-layout__content {
         flex-basis: auto;
     }
+}
+
+/*
+ * The title bar of an exam lets its actions wrap. Above a form it stays on one line like the one of a course: the title of the
+ * exam and the title of the page are cut with an ellipsis instead.
+ */
+.exam-management-layout:has(.form-page) .title-bar-actions-wrapper {
+    flex-wrap: nowrap;
+}
+
+.exam-management-layout:has(.form-page) .exam-management-title-wrapper > * {
+    flex-shrink: 1;
+    overflow: hidden;
 }
 
 .scrollable-content:has(.page-scroll-layout) {

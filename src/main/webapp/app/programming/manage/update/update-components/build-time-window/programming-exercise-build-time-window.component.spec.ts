@@ -40,6 +40,15 @@ describe('ProgrammingExerciseBuildTimeWindowComponent', () => {
         fixture.detectChanges();
     };
 
+    it('is folded until it is opened or its window has to be corrected', () => {
+        const trigger = () => fixture.nativeElement.querySelector('[data-testid="build-time-window"] [aria-expanded]') as HTMLButtonElement;
+        expect(trigger().textContent).toContain('artemisApp.programmingExercise.buildTimeWindow.title');
+        expect(trigger().getAttribute('aria-expanded')).toBe('false');
+        fixture.componentRef.setInput('error', BuildTimeWindowError.OUTSIDE_EXERCISE_DATES);
+        fixture.detectChanges();
+        expect(trigger().getAttribute('aria-expanded')).toBe('true');
+    });
+
     it('shows only an explanation and a button without a window, and no pickers', () => {
         expect(pickers()).toHaveLength(0);
         expect(fixture.nativeElement.querySelector('[data-testid="build-time-window-add"]')).not.toBeNull();

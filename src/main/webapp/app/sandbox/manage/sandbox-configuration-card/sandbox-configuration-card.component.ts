@@ -39,6 +39,7 @@ import {
     sandboxProblemMessages,
     toCardState,
 } from 'app/sandbox/shared/entities/sandbox-card-state.model';
+import { FormSectionComponent } from 'app/shared-ui/form/form-section/form-section.component';
 
 const ACTIVATE_CONFIRMATION_KEY = 'sandboxActivateConfirmation';
 const DEACTIVATE_CONFIRMATION_KEY = 'sandboxDeactivateConfirmation';
@@ -58,6 +59,7 @@ const UPGRADE_CONFIRMATION_KEY = 'sandboxUpgradeConfirmation';
     styleUrl: './sandbox-configuration-card.component.css',
     providers: [TumAetUiConfirmationService],
     imports: [
+        FormSectionComponent,
         FormsModule,
         NgTemplateOutlet,
         TranslateDirective,

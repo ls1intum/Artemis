@@ -1,5 +1,4 @@
-<section class="mb-12">
-    <h3 jhiTranslate="artemisApp.programmingExercise.wizardMode.detailedSteps.gradingStepTitle" id="artemisApp.programmingExercise.wizardMode.detailedSteps.gradingStepTitle"></h3>
+<jhi-form-section titleKey="artemisApp.programmingExercise.wizardMode.detailedSteps.gradingStepTitle">
     <p jhiTranslate="artemisApp.programmingExercise.wizardMode.detailedSteps.gradingStepMessage"></p>
     @if (isEditFieldDisplayedRecord().includeExerciseInCourseScoreCalculation) {
         <div class="mb-4">
@@ -166,4 +165,4 @@
     @if (programmingExerciseCreationConfig().showSummary) {
         <h6>{{ getGradingSummary() }}</h6>
     }
-</section>
+</jhi-form-section>

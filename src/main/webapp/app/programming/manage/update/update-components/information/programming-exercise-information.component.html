@@ -1,8 +1,4 @@
-<section>
-    <h3
-        jhiTranslate="artemisApp.programmingExercise.wizardMode.detailedSteps.generalInfoStepTitle"
-        id="artemisApp.programmingExercise.wizardMode.detailedSteps.generalInfoStepTitle"
-    ></h3>
+<jhi-form-section titleKey="artemisApp.programmingExercise.wizardMode.detailedSteps.generalInfoStepTitle">
     <p jhiTranslate="artemisApp.programmingExercise.wizardMode.detailedSteps.generalInfoStepMessage"></p>
     <div class="mb-4">
         <jhi-exercise-title-channel-name
@@ -171,7 +167,7 @@
     @if (isSimpleMode()) {
         <jhi-programming-exercise-difficulty [programmingExercise]="programmingExercise()" />
     }
-</section>
+</jhi-form-section>
 
 <!-- Auxiliary repository cell templates -->
 <ng-template #auxRepoNameTemplate let-cell>

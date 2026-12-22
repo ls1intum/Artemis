@@ -21,6 +21,8 @@ export class EditorModeSwitchComponent {
     readonly disabledReason = input<string>();
     readonly simpleChange = output<boolean>();
 
+    protected readonly reasonId = 'editor-mode-switch-reason';
+
     protected readonly options = [
         {
             simple: true,

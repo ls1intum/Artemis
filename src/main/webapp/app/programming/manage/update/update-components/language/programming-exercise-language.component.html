@@ -1,9 +1,5 @@
 @let projectIdentityLocked = isImport() || !!programmingExercise().id;
-<section>
-    <h3
-        jhiTranslate="artemisApp.programmingExercise.wizardMode.detailedSteps.languageStepTitle"
-        id="artemisApp.programmingExercise.wizardMode.detailedSteps.languageStepTitle"
-    ></h3>
+<jhi-form-section titleKey="artemisApp.programmingExercise.wizardMode.detailedSteps.languageStepTitle">
     <p jhiTranslate="artemisApp.programmingExercise.wizardMode.detailedSteps.languageStepMessage"></p>
     @if (isEditFieldDisplayedRecord().programmingLanguage) {
         <div class="mb-4">
@@ -225,4 +221,4 @@
             <jhi-help-icon placement="auto" text="artemisApp.programmingExercise.checkoutSolutionRepository.description" />
         </div>
     }
-</section>
+</jhi-form-section>

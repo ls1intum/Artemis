@@ -14,7 +14,13 @@
     [disabled]="!!disabledReason()"
     [itemTemplate]="mode"
     [tumAetUiTooltip]="disabledReason() | artemisTranslate"
+    [tumAetUiTooltipDescribesHost]="false"
+    [attr.aria-describedby]="disabledReason() ? reasonId : undefined"
     [ngModel]="simple()"
     [ngModelOptions]="{ standalone: true }"
     (changed)="simpleChange.emit($event === true)"
 />
+@if (disabledReason(); as reason) {
+    <!-- The tooltip needs a pointer, because the disabled buttons cannot take the focus. Screen readers read this text with the switch. -->
+    <span class="sr-only" [id]="reasonId" [jhiTranslate]="reason"></span>
+}

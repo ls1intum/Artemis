@@ -62,7 +62,12 @@ import { MockRouter } from 'test/helpers/mocks/mock-router';
 import { MockProfileService } from 'test/helpers/mocks/service/mock-profile.service';
 import { ExerciseUpdatePlagiarismComponent } from 'app/plagiarism/manage/exercise-update-plagiarism/exercise-update-plagiarism.component';
 import { ProfileInfo, ProgrammingLanguageFeature } from 'app/core/layouts/profiles/profile-info.model';
-import { ChangeDetectorRef, Signal, computed, signal } from '@angular/core';
+import { ChangeDetectorRef, Component, Signal, computed, inject, signal } from '@angular/core';
+import { NgTemplateOutlet } from '@angular/common';
+import { CourseTitleBarService } from 'app/course/shared/services/course-title-bar.service';
+import { EditorModeSwitchComponent } from 'app/shared-ui/form/editor-mode-switch/editor-mode-switch.component';
+import { FormSectionComponent } from 'app/shared-ui/form/form-section/form-section.component';
+import { FormSectionNavigationComponent } from 'app/shared-ui/form/form-section-navigation/form-section-navigation.component';
 import { CalendarService } from 'app/calendar/shared/service/calendar.service';
 import { LocalStorageService } from 'app/foundation/service/local-storage.service';
 import { MockWebsocketService } from 'test/helpers/mocks/service/mock-websocket.service';
@@ -92,6 +97,18 @@ type ProgrammingExerciseUpdateInternals = ProgrammingExerciseUpdateComponent & {
     exercisePlagiarismComponent: Signal<ExerciseUpdatePlagiarismComponent | undefined>;
 };
 const internals = (c: ProgrammingExerciseUpdateComponent): ProgrammingExerciseUpdateInternals => c as ProgrammingExerciseUpdateInternals;
+
+/** Renders the title and the actions of the page like the title bar of the shell does. */
+@Component({
+    template: `
+        <ng-container [ngTemplateOutlet]="titleBar.titleTemplate() ?? null" />
+        <ng-container [ngTemplateOutlet]="titleBar.actionsTemplate() ?? null" />
+    `,
+    imports: [NgTemplateOutlet],
+})
+class TitleBarComponent {
+    readonly titleBar = inject(CourseTitleBarService);
+}
 
 describe('ProgrammingExerciseUpdateComponent', () => {
     const courseId = 1;
@@ -203,6 +220,86 @@ describe('ProgrammingExerciseUpdateComponent', () => {
 
     afterEach(() => {
         vi.restoreAllMocks();
+    });
+
+    describe('form layout', () => {
+        const auxiliaryRepositoryReason = 'artemisApp.programmingExercise.auxiliaryRepository.invalidConfigurationPreventsSwitchingEditMode';
+        let titleBar: ComponentFixture<TitleBarComponent>;
+
+        // The shell is rendered before the page in it, so the title bar must also cope with a page that is not initialized yet.
+        const renderForm = async (path: string, exercise = new ProgrammingExercise(undefined, undefined)) => {
+            exercise.programmingLanguage = ProgrammingLanguage.JAVA;
+            route.data = of({ programmingExercise: exercise });
+            route.url = of([{ path } as UrlSegment]);
+            route.params = of({ courseId });
+            vi.spyOn(courseService, 'findForManagement').mockReturnValue(of(new HttpResponse({ body: course })));
+            titleBar = TestBed.createComponent(TitleBarComponent);
+            titleBar.detectChanges();
+            await update();
+        };
+        const update = async () => {
+            await fixture.whenStable();
+            await titleBar.whenStable();
+        };
+        const inTitleBar = (selector: string) => titleBar.nativeElement.querySelector(selector) as HTMLElement | null;
+        const modeSwitch = () => titleBar.debugElement.query(By.directive(EditorModeSwitchComponent))?.componentInstance as EditorModeSwitchComponent | undefined;
+        const savedExercise = () => Object.assign(new ProgrammingExercise(undefined, undefined), { id: 42, isAtLeastEditor: true });
+
+        it('puts the title and the mode switch into the title bar', async () => {
+            await renderForm('new');
+            expect(inTitleBar('#jhi-programming-exercise-heading-create')).not.toBeNull();
+            expect(inTitleBar('[data-testid="editor-mode-switch"]')).not.toBeNull();
+            expect(inTitleBar('jhi-create-variant-with-ai-button')).toBeNull();
+            expect(fixture.nativeElement.querySelector('jhi-form-status-bar')).toBeNull();
+            expect(fixture.nativeElement.querySelector('jhi-switch-edit-mode-button')).toBeNull();
+            expect(fixture.nativeElement.querySelectorAll('hr')).toHaveLength(0);
+        });
+
+        it('offers no mode switch when importing', async () => {
+            await renderForm('import');
+            expect(inTitleBar('#jhi-programming-exercise-heading-import')).not.toBeNull();
+            expect(inTitleBar('[data-testid="editor-mode-switch"]')).toBeNull();
+            expect(inTitleBar('jhi-create-variant-with-ai-button')).toBeNull();
+        });
+
+        it('offers the variant only while editing', async () => {
+            await renderForm('edit', savedExercise());
+            expect(inTitleBar('#jhi-programming-exercise-heading-edit')).not.toBeNull();
+            expect(inTitleBar('[data-testid="editor-mode-switch"]')).not.toBeNull();
+            expect(inTitleBar('jhi-create-variant-with-ai-button')).not.toBeNull();
+            expect(fixture.nativeElement.querySelector('jhi-create-variant-with-ai-button')).toBeNull();
+        });
+
+        it('changes the mode with the switch', async () => {
+            await renderForm('new');
+            const [simple] = Array.from(titleBar.nativeElement.querySelectorAll('[data-testid="editor-mode-switch"] button')) as HTMLButtonElement[];
+            expect(comp.isSimpleMode()).toBe(false);
+            simple.click();
+            await update();
+            expect(comp.isSimpleMode()).toBe(true);
+            expect(simple.getAttribute('aria-pressed')).toBe('true');
+        });
+
+        it('says why the mode cannot be changed while an auxiliary repository is invalid', async () => {
+            await renderForm('new');
+            expect(modeSwitch()!.disabledReason()).toBeUndefined();
+            comp.isAuxiliaryRepositoryInputValid.set(false);
+            await update();
+            expect(modeSwitch()!.disabledReason()).toBe(auxiliaryRepositoryReason);
+        });
+
+        it.each([true, false])('renders a panel with a heading for every section of the navigation (simple mode: %s)', async (simple) => {
+            comp.preferredSimpleMode.set(simple);
+            await renderForm('new');
+            const navigation = fixture.debugElement.query(By.directive(FormSectionNavigationComponent)).componentInstance as FormSectionNavigationComponent;
+            const titles = navigation.sections().map((section) => section.title);
+            expect(titles).toEqual(comp.formStatusSections().map((section) => section.title));
+            expect(titles).toHaveLength(simple ? 4 : 5);
+            const panels = fixture.debugElement.queryAll(By.directive(FormSectionComponent)).map((panel) => (panel.componentInstance as FormSectionComponent).titleKey());
+            expect(panels.filter((title) => titles.includes(title))).toEqual(titles);
+            expect(panels.includes('artemisApp.programmingExercise.wizardMode.detailedSteps.versionControlTitle')).toBe(!simple);
+            expect((fixture.debugElement.query(By.directive(FormFooterComponent)).componentInstance as FormFooterComponent).sections()).toBe(comp.formStatusSections());
+        });
     });
 
     it('shows the build time window without the build plan warning when editing an active exercise', () => {
@@ -746,17 +843,20 @@ describe('ProgrammingExerciseUpdateComponent', () => {
         });
     });
 
-    it('switchEditMode should toggle isSimpleMode and update local storage', () => {
+    it('selectMode should change isSimpleMode and update local storage', () => {
         localStorageService.store<boolean>(LOCAL_STORAGE_KEY_IS_SIMPLE_MODE, true);
         fixture = TestBed.createComponent(ProgrammingExerciseUpdateComponent);
         comp = fixture.componentInstance;
         fixture.detectChanges();
         expect(comp.isSimpleMode()).toBeTruthy();
 
-        comp.switchEditMode();
+        comp.selectMode(false);
 
         expect(comp.isSimpleMode()).toBeFalsy();
         expect(localStorageService.retrieve<boolean>(LOCAL_STORAGE_KEY_IS_SIMPLE_MODE)).toBe(false);
+        // selecting the current mode again keeps it
+        comp.selectMode(false);
+        expect(comp.isSimpleMode()).toBeFalsy();
     });
 
     describe('TUM update warning decisions', () => {
@@ -1253,6 +1353,13 @@ describe('ProgrammingExerciseUpdateComponent', () => {
     });
 
     describe('form footer', () => {
+        let titleBar: ComponentFixture<TitleBarComponent>;
+        const variantButton = () => titleBar.debugElement.query(By.directive(CreateVariantWithAiButtonComponent));
+        /** The page refreshes the bindings of its actions in the title bar, which then have to be rendered there. */
+        const updatePage = () => {
+            fixture.detectChanges();
+            titleBar.detectChanges();
+        };
         const footer = () => fixture.debugElement.query(By.directive(FormFooterComponent));
         const saveButton = () => footer().nativeElement.querySelector('#save-entity') as HTMLButtonElement;
 
@@ -1281,22 +1388,24 @@ describe('ProgrammingExerciseUpdateComponent', () => {
             comp.programmingExercise.id = 123;
             comp.backupExercise = deepClone(comp.programmingExercise);
             fixture.detectChanges();
-            const action = fixture.debugElement.query(By.directive(CreateVariantWithAiButtonComponent));
+            titleBar = TestBed.createComponent(TitleBarComponent);
+            updatePage();
+            const action = variantButton();
             expect(action).not.toBeNull();
             expect(action.componentInstance.exercise()).toBe(comp.programmingExercise);
             expect(action.componentInstance.disabledReason()).toBeUndefined();
 
             const form = fixture.debugElement.query(By.directive(NgForm)).injector.get(NgForm);
             form.form.markAsDirty();
-            fixture.detectChanges();
+            updatePage();
             expect(action.componentInstance.disabledReason()).toBe('artemisApp.hyperion.generation.blocker.saveBeforeVariant');
             form.form.markAsPristine();
             comp.hasUnsavedChanges = true;
-            fixture.detectChanges();
+            updatePage();
             expect(action.componentInstance.disabledReason()).toBe('artemisApp.hyperion.generation.blocker.saveBeforeVariant');
             comp.hasUnsavedChanges = false;
             comp.isSaving.set(true);
-            fixture.detectChanges();
+            updatePage();
             expect(action.componentInstance.disabledReason()).toBe('artemisApp.hyperion.generation.blocker.saveBeforeVariant');
         });
 
@@ -1323,8 +1432,9 @@ describe('ProgrammingExerciseUpdateComponent', () => {
             comp = fixture.componentInstance;
             fixture.detectChanges();
             await fixture.whenStable();
-            fixture.detectChanges();
-            const action = fixture.debugElement.query(By.directive(CreateVariantWithAiButtonComponent)).componentInstance;
+            titleBar = TestBed.createComponent(TitleBarComponent);
+            updatePage();
+            const action = variantButton().componentInstance;
             expect(loadCourse).toHaveBeenCalledExactlyOnceWith(courseId);
             expect(comp.programmingExercise.course?.title).toBe('Hydrated course');
             expect(comp.backupExercise.course?.title).toBeUndefined();
@@ -1336,7 +1446,7 @@ describe('ProgrammingExerciseUpdateComponent', () => {
             title.value = 'Unsaved title';
             title.dispatchEvent(new Event('input'));
             await fixture.whenStable();
-            fixture.detectChanges();
+            updatePage();
             expect(comp.programmingExercise.title).toBe('Unsaved title');
             expect(comp.variantSourceHasUnsavedChanges).toBe(true);
             expect(action.disabledReason()).toBe('artemisApp.hyperion.generation.blocker.saveBeforeVariant');
@@ -1367,11 +1477,13 @@ describe('ProgrammingExerciseUpdateComponent', () => {
         });
 
         it('does not offer a settings variant entry for an unsaved source or import', () => {
-            expect(fixture.debugElement.query(By.directive(CreateVariantWithAiButtonComponent))).toBeNull();
+            titleBar = TestBed.createComponent(TitleBarComponent);
+            updatePage();
+            expect(variantButton()).toBeNull();
             comp.programmingExercise.id = 123;
             comp.isImportFromExistingExercise = true;
-            fixture.detectChanges();
-            expect(fixture.debugElement.query(By.directive(CreateVariantWithAiButtonComponent))).toBeNull();
+            updatePage();
+            expect(variantButton()).toBeNull();
         });
 
         // what a user has to fill in to get a valid exercise, written into the exercise the page edits

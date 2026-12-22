@@ -12,12 +12,14 @@ import { TumAetUiCheckboxComponent } from '@tumaet/ui-angular/checkbox';
 import { TumAetUiTooltipDirective } from '@tumaet/ui-angular/tooltip';
 import { HelpIconComponent } from 'app/shared-ui/components/help-icon/help-icon.component';
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
+import { FormSectionComponent } from 'app/shared-ui/form/form-section/form-section.component';
 
 @Component({
     selector: 'jhi-programming-exercise-mode',
     templateUrl: './programming-exercise-mode.component.html',
     styleUrls: ['../../../../shared/programming-exercise-form.css'],
     imports: [
+        FormSectionComponent,
         TranslateDirective,
         ProgrammingExerciseDifficultyComponent,
         TeamConfigFormGroupComponent,
@@ -28,6 +30,7 @@ import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pip
         HelpIconComponent,
         ArtemisTranslatePipe,
     ],
+    host: { class: 'contents' },
 })
 export class ProgrammingExerciseModeComponent {
     protected readonly ProjectType = ProjectType;

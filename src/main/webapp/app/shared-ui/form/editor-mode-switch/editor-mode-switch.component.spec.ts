@@ -44,4 +44,16 @@ describe('EditorModeSwitchComponent', () => {
         const switchElement = fixture.debugElement.query(By.directive(TumAetUiSelectButtonComponent));
         expect(switchElement.injector.get(TumAetUiTooltipDirective).content()).toContain('some.reason');
     });
+
+    it('describes the switch with the reason, which a disabled button cannot show to keyboard users', async () => {
+        fixture.componentRef.setInput('simple', false);
+        await fixture.whenStable();
+        const group = fixture.nativeElement.querySelector('[role="group"]') as HTMLElement;
+        expect(group.hasAttribute('aria-describedby')).toBe(false);
+        fixture.componentRef.setInput('disabledReason', 'some.reason');
+        await fixture.whenStable();
+        const description = fixture.nativeElement.querySelector(`#${group.getAttribute('aria-describedby')}`) as HTMLElement;
+        expect(description.textContent).toContain('some.reason');
+        expect(description.classList).toContain('sr-only');
+    });
 });

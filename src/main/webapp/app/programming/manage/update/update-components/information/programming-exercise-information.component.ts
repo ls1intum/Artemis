@@ -37,6 +37,7 @@ import { TumAetUiInputDirective } from '@tumaet/ui-angular/input';
 import { TumAetUiMessageComponent } from '@tumaet/ui-angular/message';
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
 import { deepClone } from 'app/foundation/util/deep-clone.util';
+import { FormSectionComponent } from 'app/shared-ui/form/form-section/form-section.component';
 
 const MAXIMUM_TRIES_TO_GENERATE_UNIQUE_SHORT_NAME = 200;
 
@@ -45,6 +46,7 @@ const MAXIMUM_TRIES_TO_GENERATE_UNIQUE_SHORT_NAME = 200;
     templateUrl: './programming-exercise-information.component.html',
     styleUrls: ['../../../../shared/programming-exercise-form.css', 'programming-exercise-information.component.css'],
     imports: [
+        FormSectionComponent,
         TranslateDirective,
         HelpIconComponent,
         ExerciseTitleChannelNameComponent,
@@ -66,6 +68,7 @@ const MAXIMUM_TRIES_TO_GENERATE_UNIQUE_SHORT_NAME = 200;
         TumAetUiInputDirective,
         TumAetUiMessageComponent,
     ],
+    host: { class: 'contents' },
 })
 export class ProgrammingExerciseInformationComponent implements AfterViewInit, OnInit, OnDestroy {
     private readonly exerciseService = inject(ExerciseService);

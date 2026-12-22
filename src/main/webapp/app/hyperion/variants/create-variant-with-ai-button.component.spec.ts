@@ -51,6 +51,11 @@ describe('CreateVariantWithAiButtonComponent', () => {
         fixture.detectChanges();
         return fixture;
     };
+    it('gives its label the class with which a narrow title bar shows only the icon', () => {
+        const button = mount(programming()).nativeElement.querySelector('[data-testid="create-variant-ai-button"]') as HTMLElement;
+        expect(button.querySelectorAll('.title-bar-collapsible-label')).toHaveLength(1);
+    });
+
     it.each(['programming', 'quiz'])('keeps the compact warning action style for %s detail pages', (type) => {
         const source = type === 'programming' ? programming() : ({ id: 13, type: ExerciseType.QUIZ, isAtLeastEditor: true } as Exercise);
         const fixture = mount(source);

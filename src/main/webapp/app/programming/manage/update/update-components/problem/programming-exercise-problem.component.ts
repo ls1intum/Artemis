@@ -33,12 +33,14 @@ import { Observable } from 'rxjs';
 import { LineChange } from 'app/programming/shared/utils/diff.utils';
 import { ProblemStatementAiOperationsHelper } from 'app/hyperion/problem-statement/problem-statement-ai-operations.helper';
 import { DiffReviewBannerComponent } from 'app/programming/shared/diff-review-banner/diff-review-banner.component';
+import { FormSectionComponent } from 'app/shared-ui/form/form-section/form-section.component';
 
 @Component({
     selector: 'jhi-programming-exercise-problem',
     templateUrl: './programming-exercise-problem.component.html',
     styleUrls: ['../../../../shared/programming-exercise-form.css', './programming-exercise-problem.component.css'],
     imports: [
+        FormSectionComponent,
         TranslateDirective,
         ProgrammingExerciseInstructionComponent,
         ProgrammingExerciseEditableInstructionComponent,
@@ -53,6 +55,7 @@ import { DiffReviewBannerComponent } from 'app/programming/shared/diff-review-ba
         ChecklistPanelComponent,
         DiffReviewBannerComponent,
     ],
+    host: { class: 'contents' },
 })
 export class ProgrammingExerciseProblemComponent implements OnInit, OnDestroy {
     private translateService = inject(TranslateService);

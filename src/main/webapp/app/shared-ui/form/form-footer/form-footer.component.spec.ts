@@ -370,6 +370,24 @@ describe('FormFooterComponent', () => {
             expect(scrollToFormField).not.toHaveBeenCalled();
         });
 
+        it('names the section when the first reason has no field, although a later one has', async () => {
+            await render({ isCreation: true, invalidReasons: [withoutField, points], sections });
+            const hint = query('form-footer-hint');
+            expect(hint.textContent).toContain('grading');
+            expect(hint.textContent).not.toContain('label.points');
+            hint.querySelector('button')!.click();
+            expect(scrollToFormSection).toHaveBeenCalledExactlyOnceWith('grading');
+            expect(scrollToFormField).not.toHaveBeenCalled();
+        });
+
+        it('shows the first reason when it has no field and every section is valid, although a later reason has a field', async () => {
+            await render({ isCreation: true, invalidReasons: [withoutField, points], sections: [{ title: 'general', valid: true }] });
+            const hint = query('form-footer-hint');
+            expect(hint.textContent).toContain('reason');
+            expect(hint.textContent).not.toContain('label.points');
+            expect(hint.querySelector('button')).toBeNull();
+        });
+
         it('jumps to the first invalid section when the field is not in the page', async () => {
             vi.mocked(scrollToFormField).mockReturnValue(false);
             await render({ isCreation: true, invalidReasons: [packageName], sections });

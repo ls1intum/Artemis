@@ -6,6 +6,7 @@ import dayjs from 'dayjs/esm';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
 import { HelpIconComponent } from 'app/shared-ui/components/help-icon/help-icon.component';
+import { FormFoldComponent } from 'app/shared-ui/form/form-section/form-fold.component';
 import { ProgrammingExercise } from 'app/programming/shared/entities/programming-exercise.model';
 import { BuildTimeWindow } from 'app/programming/shared/entities/programming-exercise-build-advanced-settings';
 import { BUILD_TIME_WINDOW_ERROR_TRANSLATION_KEYS, BuildTimeWindowError, normalizeBuildTimeWindow } from 'app/programming/shared/utils/build-time-window.utils';
@@ -19,7 +20,7 @@ import { BUILD_TIME_WINDOW_ERROR_TRANSLATION_KEYS, BuildTimeWindowError, normali
 @Component({
     selector: 'jhi-programming-exercise-build-time-window',
     templateUrl: './programming-exercise-build-time-window.component.html',
-    imports: [TranslateDirective, ArtemisTranslatePipe, HelpIconComponent, TumAetUiButtonDirective, TumAetUiDatePickerComponent, TumAetUiMessageComponent],
+    imports: [FormFoldComponent, TranslateDirective, ArtemisTranslatePipe, HelpIconComponent, TumAetUiButtonDirective, TumAetUiDatePickerComponent, TumAetUiMessageComponent],
     changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class ProgrammingExerciseBuildTimeWindowComponent {
