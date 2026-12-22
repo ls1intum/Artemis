@@ -460,7 +460,8 @@ describe('QuizExerciseUpdateComponent', () => {
                 comp.quizExercise().dueDate = now.add(-2, 'days');
 
                 comp.validateDate();
-                expect(comp.quizExercise().dueDateError).toBe(true);
+                // A joint start has no field for the due date, so a kept one is not checked.
+                expect(comp.quizExercise().dueDateError).toBe(quizMode !== QuizMode.SYNCHRONIZED);
                 expect(comp.hasErrorInQuizBatches()).toBe(true);
 
                 comp.quizExercise()!.quizBatches![0].startTime = now.add(1, 'days');
@@ -1230,7 +1231,7 @@ describe('QuizExerciseUpdateComponent', () => {
                 comp.quizExercise().dueDate = now.add(-1, 'day');
                 comp.cacheValidation();
                 expect(comp.quizExercise().dueDateError).toBeFalsy();
-                expect(comp.quizExercise().dueDate).toBeUndefined();
+                expect(comp.quizExercise().dueDate!.isSame(now.add(-1, 'day'))).toBe(true);
             });
 
             it('should not be valid if question point is not in valid range', () => {

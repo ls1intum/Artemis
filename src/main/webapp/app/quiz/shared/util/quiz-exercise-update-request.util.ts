@@ -20,7 +20,8 @@ export function toUpdateQuizExercise(quizExercise: QuizExercise): UpdateQuizExer
             .map((batch) => ({ id: batch.id, startTime: convertDateFromClient(batch.startTime), password: batch.password })),
         releaseDate: convertDateFromClient(quizExercise.releaseDate),
         startDate: convertDateFromClient(quizExercise.startDate),
-        dueDate: convertDateFromClient(quizExercise.dueDate),
+        // The server calculates the due date of a joint start. The editor may still hold one from before the mode changed.
+        dueDate: quizExercise.quizMode === QuizMode.SYNCHRONIZED ? undefined : convertDateFromClient(quizExercise.dueDate),
         includedInOverallScore: quizExercise.includedInOverallScore,
         // Saved parts keep their ids; parts added in the editor are referenced by their client-side temporary ids.
         quizQuestions: quizExercise.quizQuestions?.map((question) => toQuizQuestionRequest(question, (part) => part.id)),

@@ -244,7 +244,7 @@ describe('QuizExerciseUpdateComponent schedule section', () => {
         it.each([
             { scheduled: false, batches: 0 },
             { scheduled: true, batches: 1 },
-        ])('keeps the duration and drops the due date for a joint start (scheduled: $scheduled)', async ({ scheduled, batches }) => {
+        ])('keeps the duration and hides the due date for a joint start (scheduled: $scheduled)', async ({ scheduled, batches }) => {
             await open(QuizMode.INDIVIDUAL, scheduled);
             comp.quizExercise().dueDate = dayjs('2030-06-02T12:00:00');
             options()[0].click();
@@ -252,8 +252,9 @@ describe('QuizExerciseUpdateComponent schedule section', () => {
 
             expect(comp.quizExercise().duration).toBe(600);
             expect(comp.duration).toEqual({ hours: 0, minutes: 10, seconds: 0 });
+            fixture.detectChanges();
             // The server sets the due date of such a quiz, and one batch holds its start time.
-            expect(comp.quizExercise().dueDate).toBeUndefined();
+            expect(picker('pick-dueDate-input')).toBeUndefined();
             expect(comp.quizExercise().quizBatches).toHaveLength(batches);
         });
 
@@ -275,9 +276,10 @@ describe('QuizExerciseUpdateComponent schedule section', () => {
             expect(comp.quizExercise().duration).toBe(600);
         });
 
-        describe('start time of a joint start that was not saved', () => {
+        describe('dates of the mode that is not chosen', () => {
             const releaseDate = dayjs('2030-06-01T12:00:00');
             const startTime = dayjs('2030-06-02T12:00:00');
+            const dueDate = dayjs('2030-07-02T12:00:00');
             const [together, inBatches, individually] = [0, 1, 2];
             const pick = async (mode: number) => {
                 options()[mode].click();
@@ -315,14 +317,14 @@ describe('QuizExerciseUpdateComponent schedule section', () => {
                 ['edit', individually, QuizMode.INDIVIDUAL],
                 ['import', inBatches, QuizMode.BATCHED],
                 ['import', individually, QuizMode.INDIVIDUAL],
-            ] as const)('is not sent with another mode (%s, option %s)', async (kind, mode, quizMode) => {
+            ] as const)('does not send the start time with another mode (%s, option %s)', async (kind, mode, quizMode) => {
                 await openForSaving(kind);
                 await pick(mode);
                 expect(await sent(kind)).toMatchObject({ quizMode, quizBatches: [] });
                 expect(comp.quizExercise().quizBatches).toEqual([expect.objectContaining({ startTime })]);
             });
 
-            it.each(['create', 'edit', 'import'] as const)('returns with the joint start and is sent then (%s)', async (kind) => {
+            it.each(['create', 'edit', 'import'] as const)('brings the start time back with the joint start and sends it then (%s)', async (kind) => {
                 await openForSaving(kind);
                 await pick(inBatches);
                 await pick(individually);
@@ -333,7 +335,7 @@ describe('QuizExerciseUpdateComponent schedule section', () => {
                 expect(quizBatches).toEqual([{ startTime: startTime.toJSON() }]);
             });
 
-            it.each(['create', 'edit', 'import'] as const)('does not block saving with another mode (%s)', async (kind) => {
+            it.each(['create', 'edit', 'import'] as const)('does not check the start time with another mode (%s)', async (kind) => {
                 await openForSaving(kind);
                 comp.onReleaseDateChange(startTime.add(1, 'day'));
                 expect(comp.isSaveDisabled()).toBe(true);
@@ -347,7 +349,71 @@ describe('QuizExerciseUpdateComponent schedule section', () => {
                 expect(comp.hasErrorInQuizBatches()).toBe(true);
             });
 
-            it('stays apart from a saved batch, which is still checked and sent', async () => {
+            const openSaved = async (quizMode: QuizMode) => {
+                const exercise = createExercise(quizMode);
+                exercise.releaseDate = releaseDate;
+                exercise.dueDate = dueDate;
+                comp.course = course;
+                comp.quizExercise.set(exercise);
+                comp.init();
+                fixture.detectChanges();
+                await fixture.whenStable();
+                Object.assign(comp.quizQuestionListEditComponent(), { fileMap: new Map() });
+            };
+
+            it.each(['create', 'edit', 'import'] as const)('keeps the due date for the way back, but does not send it for a joint start (%s)', async (kind) => {
+                await openForSaving(kind);
+                await pick(individually);
+                comp.onDueDateChange(dueDate);
+                await pick(together);
+                expect(picker('pick-dueDate-input')).toBeUndefined();
+                expect(await sent(kind)).not.toHaveProperty('dueDate');
+
+                await pick(inBatches);
+                expect(picker('pick-dueDate-input').value()!.isSame(dueDate)).toBe(true);
+                expect((await sent(kind)).dueDate).toBe(dueDate.toJSON());
+            });
+
+            it('brings a saved due date back without a change to save', async () => {
+                await openSaved(QuizMode.INDIVIDUAL);
+                await pick(together);
+                expect(comp.pendingChangesCache()).toBe(true);
+                await pick(individually);
+                expect(picker('pick-dueDate-input').value()!.isSame(dueDate)).toBe(true);
+                expect(comp.pendingChangesCache()).toBe(false);
+            });
+
+            it('does not offer the due date that the server calculated for a joint start', async () => {
+                await openSaved(QuizMode.SYNCHRONIZED);
+                expect(comp.pendingChangesCache()).toBe(false);
+                await pick(individually);
+                expect(picker('pick-dueDate-input').value()).toBeUndefined();
+                expect(await sent('edit')).not.toHaveProperty('dueDate');
+            });
+
+            it('does not offer the calculated due date after saving either', async () => {
+                await openForSaving('edit');
+                comp.save();
+                const { id, title, duration, quizMode } = comp.quizExercise();
+                TestBed.inject(HttpTestingController)
+                    .expectOne(({ method }) => method === 'PUT')
+                    .flush({ id, title, duration, quizMode, quizQuestions: [], dueDate: dueDate.toJSON() });
+                await pick(individually);
+                expect(picker('pick-dueDate-input').value()).toBeUndefined();
+            });
+
+            it('does not check the due date for a joint start', async () => {
+                await openSaved(QuizMode.INDIVIDUAL);
+                comp.onReleaseDateChange(dueDate.add(1, 'day'));
+                expect(comp.isSaveDisabled()).toBe(true);
+                await pick(together);
+                expect(comp.saveBlockedReasons()).toEqual([]);
+                expect(comp.isSaveDisabled()).toBe(false);
+                await pick(individually);
+                expect(comp.quizExercise().dueDateError).toBe(true);
+            });
+
+            it('checks and sends a saved batch', async () => {
                 await openForSaving('edit');
                 comp.quizExercise().quizBatches = [Object.assign(new QuizBatch(), { id: 7, startTime })];
                 await pick(inBatches);

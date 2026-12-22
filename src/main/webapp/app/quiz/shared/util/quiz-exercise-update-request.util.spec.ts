@@ -27,6 +27,19 @@ describe('toUpdateQuizExercise', () => {
         expect(exercise.quizBatches).toHaveLength(2);
     });
 
+    it.each([
+        [QuizMode.SYNCHRONIZED, undefined],
+        [QuizMode.BATCHED, '2030-06-02T12:00:00.000Z'],
+        [QuizMode.INDIVIDUAL, '2030-06-02T12:00:00.000Z'],
+    ])('should leave out the due date only for a joint start (mode: %s)', (quizMode, expected) => {
+        const exercise = new QuizExercise(undefined, undefined);
+        exercise.quizMode = quizMode;
+        exercise.dueDate = dayjs('2030-06-02T12:00:00.000Z');
+
+        expect(toUpdateQuizExercise(exercise).dueDate).toBe(expected);
+        expect(exercise.dueDate).toBeDefined();
+    });
+
     it('should normalize persisted drag-and-drop ids for updates', () => {
         const dragItem = new DragItem();
         dragItem.id = 21;

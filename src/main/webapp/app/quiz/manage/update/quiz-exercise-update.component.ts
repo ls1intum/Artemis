@@ -595,6 +595,10 @@ export class QuizExerciseUpdateComponent extends QuizExerciseValidationDirective
     validateDate() {
         this.exerciseService.validateDate(this.quizExercise());
         const isSynchronized = this.quizExercise().quizMode === QuizMode.SYNCHRONIZED;
+        if (isSynchronized) {
+            // A due date that the user chose for another mode. It has no field for a joint start and only stays for the way back.
+            this.quizExercise().dueDateError = false;
+        }
         const dueDate = isSynchronized ? undefined : this.quizExercise().dueDate;
         this.quizExercise()?.quizBatches?.forEach((batch) => {
             if (!isSynchronized && batch.id === undefined) {
@@ -611,7 +615,6 @@ export class QuizExerciseUpdateComponent extends QuizExerciseValidationDirective
 
     override cacheValidation() {
         if (this.quizExercise().quizMode === QuizMode.SYNCHRONIZED) {
-            this.quizExercise().dueDate = undefined; // Due date is calculated on server side
             if (this.scheduleQuizStart) {
                 if ((this.quizExercise().quizBatches?.length ?? 0) !== 1) {
                     this.quizExercise().quizBatches = [this.quizExercise().quizBatches?.[0] ?? new QuizBatch()];
@@ -874,6 +877,10 @@ export class QuizExerciseUpdateComponent extends QuizExerciseValidationDirective
             quizExercise.releaseDate = quizExercise.releaseDate ? dayjs(quizExercise.releaseDate) : dayjs();
             quizExercise.duration = Number(quizExercise.duration);
             quizExercise.duration = isNaN(quizExercise.duration) ? 10 : quizExercise.duration;
+        }
+        if (quizExercise.quizMode === QuizMode.SYNCHRONIZED) {
+            // The server calculated it from the start time. It must not look like a choice of the user once another mode shows its field.
+            quizExercise.dueDate = undefined;
         }
         // The server sends a batch start time as an ISO string, while the date picker needs a dayjs object.
         quizExercise.quizBatches?.forEach((batch) => (batch.startTime = convertDateFromServer(batch.startTime)));
