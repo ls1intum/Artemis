@@ -21,10 +21,9 @@ import de.tum.cit.aet.artemis.core.service.distributed.api.DistributedDataProvid
 import de.tum.cit.aet.artemis.core.service.distributed.api.lock.DistributedLock;
 import de.tum.cit.aet.artemis.core.service.distributed.api.map.DistributedMap;
 import de.tum.cit.aet.artemis.core.util.TimeUtil;
-import de.tum.cit.aet.artemis.iris.config.IrisDashboardAiSelection;
 import de.tum.cit.aet.artemis.iris.config.IrisDashboardProperties;
 import de.tum.cit.aet.artemis.iris.dto.IrisDashboardAlertDTO;
-import de.tum.cit.aet.artemis.iris.dto.IrisDashboardOverviewDTO;
+import de.tum.cit.aet.artemis.iris.dto.IrisDashboardResponseCountsDTO;
 import de.tum.cit.aet.artemis.iris.repository.IrisAdminDashboardRepository;
 import de.tum.cit.aet.artemis.iris.service.IrisAdminDashboardService;
 import de.tum.cit.aet.artemis.iris.service.IrisDashboardEmailService;
@@ -61,9 +60,6 @@ class IrisUsageAlertServiceTest {
         when(profileService.isDevActive()).thenReturn(false);
         properties.getAlert().setEnabled(true);
         when(emailService.canSendAlert()).thenReturn(true);
-        when(dashboardRepository.countUserMessages(any(), any())).thenReturn(100L);
-        when(dashboardRepository.countSessionsWithUserMessages(any(), any())).thenReturn(50L);
-
         distributedDataProvider = mock(DistributedDataProvider.class);
         scheduleStateMap = mock(DistributedMap.class);
         DistributedLock alertLock = mock(DistributedLock.class);
@@ -130,33 +126,21 @@ class IrisUsageAlertServiceTest {
         // but the message-time-based eligible-session count is below it. The gate must key off the latter and skip,
         // so that a high no-response rate driven by too few active sessions does not trigger a noisy alert.
         mockHighNoResponseRate();
-        when(dashboardRepository.countSessionsWithUserMessages(any(), any())).thenReturn(1L);
+        when(dashboardRepository.findResponseCounts(any(), any(), eq("ALL"))).thenReturn(new IrisDashboardResponseCountsDTO(100L, 1, 15L, 1));
         when(emailService.sendAlert(any())).thenReturn(1);
         alertService.checkAlertThresholds();
         verify(emailService, never()).sendAlert(any());
     }
 
-    // IrisDashboardOverviewDTO has 20 fields:
-    // (totalSessions, activeSessions, engagementRate, totalMessages, uniqueUsers, noResponseRate,
-    // noResponseMessageCount, noResponseSessionCount, thumbsUpRatio, thumbsDownRatio,
-    // thumbsUpAbsoluteRate, thumbsDownAbsoluteRate, sessionsWithThumbsUp, sessionsWithThumbsDown,
-    // thumbsUpCount, thumbsDownCount,
-    // avgResponseTimeSeconds, p50ResponseTimeSeconds, p95ResponseTimeSeconds, totalTokenCostUsd)
-
     private void mockHighNoResponseRate() {
-        // noResponseRate=15.0 which is > default threshold of 10.0
-        // activeSessions=50 which is >= default minimumEligibleSessions of 10
-        // The alert has no AI selection filter, so it must evaluate all users.
-        when(dashboardService.computeOverview(any(), any(), eq(IrisDashboardAiSelection.ALL)))
-                .thenReturn(new IrisDashboardOverviewDTO(100, 50, 50.0, 200, 20, 15.0, 30, 15, 80.0, 20.0, 60.0, 15.0, 40, 10, 20, 5, 5.0, 4.0, 8.0, 10.0, 0L));
+        when(dashboardRepository.findResponseCounts(any(), any(), eq("ALL"))).thenReturn(new IrisDashboardResponseCountsDTO(100L, 50, 15L, 10));
         when(dashboardService.computeStaleBefore(any(), any())).thenReturn(ZonedDateTime.of(2026, 5, 27, 11, 55, 0, 0, ZoneOffset.UTC).toInstant());
     }
 
     private void mockLowNoResponseRate() {
         // noResponseRate=5.0 which is <= default threshold of 10.0
         // The alert has no AI selection filter, so it must evaluate all users.
-        when(dashboardService.computeOverview(any(), any(), eq(IrisDashboardAiSelection.ALL)))
-                .thenReturn(new IrisDashboardOverviewDTO(100, 50, 50.0, 200, 20, 5.0, 10, 5, 80.0, 20.0, 60.0, 15.0, 40, 10, 20, 5, 5.0, 4.0, 8.0, 10.0, 0L));
+        when(dashboardRepository.findResponseCounts(any(), any(), eq("ALL"))).thenReturn(new IrisDashboardResponseCountsDTO(100L, 50, 5L, 5));
         when(dashboardService.computeStaleBefore(any(), any())).thenReturn(ZonedDateTime.of(2026, 5, 27, 11, 55, 0, 0, ZoneOffset.UTC).toInstant());
     }
 
@@ -208,7 +192,7 @@ class IrisUsageAlertServiceTest {
     @Test
     void insufficientMessagesUnlocksWithoutSending() {
         mockHighNoResponseRate();
-        when(dashboardRepository.countUserMessages(any(), any())).thenReturn(0L);
+        when(dashboardRepository.findResponseCounts(any(), any(), eq("ALL"))).thenReturn(new IrisDashboardResponseCountsDTO(0L, 50, 0L, 0));
         alertService.checkAlertThresholds();
         verify(distributedDataProvider.getLock("unused")).unlock();
         verify(emailService, never()).sendAlert(any());
