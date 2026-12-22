@@ -3008,7 +3008,7 @@ paths:
         required: true
         schema: {type: integer, format: int64}
       responses:
-        '200': {description: OK}
+        '204': {description: The course was disconnected.}
   /api/tutorialgroup/tutorial-groups/{tutorialGroupId}/title:
     get:
       tags: [tutorial-group]

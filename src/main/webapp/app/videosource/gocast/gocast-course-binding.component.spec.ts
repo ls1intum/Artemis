@@ -104,7 +104,10 @@ describe('GocastCourseBindingComponent', () => {
 
         component.connect();
         component.connect();
-        http.expectOne('/api/videosource/courses/37/binding/approval').flush({ approvalUrl: 'https://live.example/approve/id', expiresAt: '2026-09-05T03:15:00Z' });
+        http.expectOne({ method: 'POST', url: '/api/videosource/courses/37/binding/approval' }).flush({
+            approvalUrl: 'https://live.example/approve/id',
+            expiresAt: '2026-09-05T03:15:00Z',
+        });
 
         expect(navigate).toHaveBeenCalledWith('https://live.example/approve/id');
     });
