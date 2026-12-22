@@ -7,27 +7,38 @@ import (
 	"strings"
 )
 
-var errInvalidJSON = errors.New("invalid JSON")
+const maxWrappers = 3
+
+var (
+	errInvalidJSON     = errors.New("invalid JSON")
+	errTooManyWrappers = errors.New("too many model wrappers")
+)
 
 type envelope struct {
 	Version, Model, Nodes, Edges, Elements, Relationships json.RawMessage
 }
 
-// extractDiagram returns the outermost diagram, which Artemis sends as a string
-// in the model field. The renderer always follows that field, so drop it from
-// objects that are diagrams themselves. It fails only on invalid JSON and
-// leaves it to the renderer to reject unsupported models.
+// extractDiagram selects the outermost diagram. Check the object at the depth
+// limit too, since the renderer would otherwise follow its model field again.
 func extractDiagram(body []byte) ([]byte, error) {
-	for range 3 {
+	for depth := 0; ; depth++ {
 		if !json.Valid(body) {
 			return nil, errInvalidJSON
 		}
 		var e envelope
-		if json.Unmarshal(body, &e) != nil || len(e.Model) == 0 {
+		if json.Unmarshal(body, &e) != nil {
 			return body, nil
 		}
-		if e.isDiagram() {
-			return withoutModel(body)
+		// A wrapper may carry its own numeric version. Diagram versions are strings.
+		var version string
+		if len(e.Version) > 0 && json.Unmarshal(e.Version, &version) == nil && e.isDiagram(version) {
+			return e.prepareDiagram(body, version)
+		}
+		if len(e.Model) == 0 {
+			return body, nil
+		}
+		if depth == maxWrappers {
+			return nil, errTooManyWrappers
 		}
 		body = e.Model
 		if body[0] == '"' {
@@ -38,18 +49,9 @@ func extractDiagram(body []byte) ([]byte, error) {
 			body = []byte(model)
 		}
 	}
-	if !json.Valid(body) {
-		return nil, errInvalidJSON
-	}
-	return body, nil
 }
 
-func (e envelope) isDiagram() bool {
-	// A wrapper may carry its own version, even as a number. Only diagrams use a string.
-	var version string
-	if json.Unmarshal(e.Version, &version) != nil {
-		return false
-	}
+func (e envelope) isDiagram(version string) bool {
 	starts := func(raw json.RawMessage, prefix string) bool { return bytes.HasPrefix(raw, []byte(prefix)) }
 	switch {
 	case strings.HasPrefix(version, "4."):
@@ -62,15 +64,23 @@ func (e envelope) isDiagram() bool {
 	return false
 }
 
-func withoutModel(body []byte) ([]byte, error) {
+// The renderer needs a three-part version for historical Artemis 2.0 diagrams
+// and treats any model field as a wrapper. Leave all other diagrams untouched.
+func (e envelope) prepareDiagram(body []byte, version string) ([]byte, error) {
+	if len(e.Model) == 0 && version != "2.0" {
+		return body, nil
+	}
 	var fields map[string]json.RawMessage
 	if err := json.Unmarshal(body, &fields); err != nil {
 		return nil, err
 	}
 	for name := range fields {
 		// Like encoding/json, the renderer matches field names in any case.
-		if strings.EqualFold(name, "model") {
+		switch {
+		case strings.EqualFold(name, "model"):
 			delete(fields, name)
+		case version == "2.0" && strings.EqualFold(name, "version"):
+			fields[name] = json.RawMessage(`"2.0.0"`)
 		}
 	}
 	// Escaping HTML could push a diagram over the input limit.

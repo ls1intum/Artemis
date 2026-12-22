@@ -129,8 +129,16 @@ func (p *pool) convert(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	data, err = extractDiagram(data)
-	if err != nil {
+	switch {
+	case errors.Is(err, errTooManyWrappers):
+		fail(w, 422, "UNSUPPORTED_MODEL")
+		return
+	case err != nil:
 		fail(w, 400, "INVALID_JSON")
+		return
+	case len(data) > maxInput:
+		// Normalizing a legacy version can add two bytes to the worker frame.
+		fail(w, 413, "BODY_TOO_LARGE")
 		return
 	}
 	output, err := p.render(r.Context(), kind, data)

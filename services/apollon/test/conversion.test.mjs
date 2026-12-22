@@ -45,6 +45,17 @@ test('prefers a valid outer diagram over an incidental model field', async () =>
     assert.match(await response.text(), /<path\b/);
 });
 
+test('exports the visible diagram after the last supported wrapper', async () => {
+    const outer = { ...activityDiagram, model: classDiagram(20) };
+    const body = JSON.stringify({ model: JSON.stringify({ model: { model: outer } }) });
+    const response = await request('/api/converter/pdf', body);
+    assert.equal(response.status, 200);
+    const input = Buffer.from(await response.arrayBuffer());
+    const text = execFileSync('pdftotext', ['-', '-'], { input, encoding: 'utf8' });
+    assert.match(text, /Review order/);
+    assert.doesNotMatch(text, /Entity0/);
+});
+
 test('rejects invalid requests and excessive geometry', async () => {
     const post = (body, headers) => request('/api/converter/pdf', body, headers);
     assert.equal((await post('{')).status, 400);
@@ -164,7 +175,7 @@ test('legacy v2 and v3 render the same documents as v4 without modifying the sou
             return Buffer.from(await response.arrayBuffer());
         };
         const expected = await render(activityDiagram);
-        for (const input of [v2, v3]) assert.ok((await render(input)).equals(expected), input.version + ' ' + format);
+        for (const input of [v2, { ...v2, version: '2.0' }, v3]) assert.ok((await render(input)).equals(expected), input.version + ' ' + format);
     }
 });
 

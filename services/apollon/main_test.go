@@ -73,6 +73,9 @@ func TestModelEnvelopes(t *testing.T) {
 	with := func(model, field string) string { return strings.TrimSuffix(model, "}") + "," + field + "}" }
 	const v2 = `{"version":"2.0.0","type":"ClassDiagram","elements":[{"id":"c","type":"Class","name":"Invoice","bounds":{"x":0,"y":0,"width":150,"height":120},"attributes":[],"methods":[]}],"relationships":[]}`
 	const v3 = `{"version":"3.0.0","type":"ClassDiagram","elements":{"c":{"id":"c","type":"Class","name":"Invoice","bounds":{"x":0,"y":0,"width":150,"height":120},"attributes":[],"methods":[]}},"relationships":{}}`
+	shortV2 := strings.Replace(v2, "2.0.0", "2.0", 1)
+	inner := strings.Replace(example, "Invoice", "Receipt", 1)
+	nested := `{"model":{"model":` + with(example, `"model":`+inner) + `}}`
 	for name, c := range map[string]struct {
 		body string
 		want int
@@ -81,11 +84,17 @@ func TestModelEnvelopes(t *testing.T) {
 		"object":                             {`{"model":` + example + `}`, 200},
 		"string":                             {quoted(example), 200},
 		"wrapped twice":                      {`{"model":` + quoted(example) + `}`, 200},
+		"diagram after three wrappers":       {quoted(nested), 200},
+		"four wrappers":                      {quoted(quoted(quoted(quoted(example)))), 422},
 		"versioned wrapper":                  {`{"version":2,"model":` + example + `}`, 200},
 		"incidental object":                  {quoted(with(example, `"model":{}`)), 200},
 		"incidental null":                    {quoted(with(example, `"model":null`)), 200},
 		"incidental text":                    {with(example, `"model":"not-json"`), 200},
 		"incidental different case":          {with(example, `"MODEL":{}`), 200},
+		"short v2":                           {shortV2, 200},
+		"short v2 with incidental model":     {quoted(with(shortV2, `"model":`+inner)), 200},
+		"escaped short v2":                   {quoted(strings.Replace(shortV2, `"version":"2.0"`, `"Version":"\u0032.0"`, 1)), 200},
+		"unsupported short version":          {strings.Replace(shortV2, `"2.0"`, `"2.1"`, 1), 422},
 		"incidental in v2":                   {quoted(with(v2, `"model":{}`)), 200},
 		"incidental in v3":                   {quoted(with(v3, `"model":{}`)), 200},
 		"invalid JSON":                       {`{`, 400},
@@ -107,6 +116,18 @@ func TestModelEnvelopes(t *testing.T) {
 				t.Fatal("rendered a different diagram")
 			}
 		})
+	}
+}
+
+func TestNormalizedModelSizeLimit(t *testing.T) {
+	p := newPool(1, 0)
+	defer p.close()
+	// Adding the patch version to a full-size compact diagram would exceed the worker frame limit.
+	const model = `{"version":"2.0","type":"ClassDiagram","elements":[],"relationships":[],"title":""}`
+	body := strings.Replace(model, `""`, `"`+strings.Repeat("x", maxInput-len(model))+`"`, 1)
+	w := post(routes(p), "/api/converter/pdf", body)
+	if w.Code != http.StatusRequestEntityTooLarge {
+		t.Fatalf("got HTTP %d: %.100s", w.Code, w.Body)
 	}
 }
 
