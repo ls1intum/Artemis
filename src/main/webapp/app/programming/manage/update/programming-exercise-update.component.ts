@@ -6,6 +6,7 @@ import { HyperionGenerationActivityFacade } from 'app/hyperion/exercise-generati
 import { TumAetUiButtonDirective } from '@tumaet/ui-angular/button';
 import { TumAetUiConfirmDialogComponent, TumAetUiConfirmationService } from '@tumaet/ui-angular/confirm-dialog';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { isTemplateOrEmpty } from 'app/hyperion/problem-statement/problem-statement.utils';
 import { usesCanonicalProblemStatementSync } from 'app/hyperion/exercise-generation/hyperion-generation-support';
 import { ActivatedRoute, Params } from '@angular/router';
 import { ChangeDetectorRef, Component, DestroyRef, OnDestroy, OnInit, afterEveryRender, computed, inject, signal, viewChild } from '@angular/core';
@@ -265,7 +266,8 @@ export class ProgrammingExerciseUpdateComponent implements OnDestroy, OnInit {
     isCreate = false;
     readonly isExamMode = signal<boolean>(undefined!);
     isLocalCIEnabled = false;
-    hasUnsavedChanges = false;
+    /** The template that was last loaded for the statement of a new exercise. Empty when it could not be loaded. */
+    private loadedTemplate = '';
     // programmingExercise is deeply template-bound (directly via [programmingExercise]/[(exercise)] and through the
     // recomputed getProgrammingExerciseCreationConfig()) and populated asynchronously from the route resolver, so it
     // is backed by a signal to schedule change detection under zoneless. The getter/setter facade keeps the existing
@@ -285,7 +287,7 @@ export class ProgrammingExerciseUpdateComponent implements OnDestroy, OnInit {
 
     /** Compare editable metadata, not hydrated course, participation, result or presentation state. */
     get variantSourceHasUnsavedChanges(): boolean {
-        if (this.hasUnsavedChanges || !this.backupExercise) return true;
+        if (!this.backupExercise) return true;
         return this.editableSettingsDiffer(this.programmingExercise, this.backupExercise);
     }
 
@@ -1040,7 +1042,6 @@ export class ProgrammingExerciseUpdateComponent implements OnDestroy, OnInit {
 
     private hasLocalSettingsChanges(): boolean {
         return (
-            this.hasUnsavedChanges ||
             !this.backupExercise ||
             this.editableSettingsDiffer(this.programmingExercise, this.backupExercise) ||
             !!this.settingsForm()?.dirty ||
@@ -1067,7 +1068,6 @@ export class ProgrammingExerciseUpdateComponent implements OnDestroy, OnInit {
 
     private reloadSettings(): void {
         this.generationReloading.set(true);
-        this.hasUnsavedChanges = false;
         this.settingsForm()?.form.markAsPristine();
         window.location.reload();
     }
@@ -1140,17 +1140,23 @@ export class ProgrammingExerciseUpdateComponent implements OnDestroy, OnInit {
         if (language === this.selectedProgrammingLanguage) {
             return language;
         }
-        // If there are unsaved changes and the user does not confirm, the language doesn't get changed
-        if (this.hasUnsavedChanges) {
-            const confirmLanguageChangeText = this.translateService.instant(this.translationBasePath + 'unsavedChangesLanguageChange');
-            if (!window.confirm(confirmLanguageChangeText)) {
-                return this.selectedProgrammingLanguage;
-            }
+        if (!this.mayReplaceStatement('unsavedChangesLanguageChange')) {
+            return this.selectedProgrammingLanguage;
         }
         // Select the correct pattern
         this.setPackageNamePattern(language);
         this.selectedProgrammingLanguage = language;
         return language;
+    }
+
+    /**
+     * A new language or project type loads another template into the statement. The user is only asked when that would
+     * delete something: a statement that differs from the current template, or a suggestion that is still under review.
+     */
+    private mayReplaceStatement(questionKey: string): boolean {
+        const edited = this.problemStatementLoaded() && !isTemplateOrEmpty(this.programmingExercise.problemStatement, this.loadedTemplate, true);
+        const underReview = !!this.exerciseProblemComponent()?.showDiff();
+        return !(edited || underReview) || window.confirm(this.translateService.instant(this.translationBasePath + questionKey));
     }
 
     /**
@@ -1185,12 +1191,8 @@ export class ProgrammingExerciseUpdateComponent implements OnDestroy, OnInit {
      * @param projectType to switch to.
      */
     onProjectTypeChange(projectType: ProjectType) {
-        // If there are unsaved changes and the user does not confirm, the language doesn't get changed
-        if (this.hasUnsavedChanges) {
-            const confirmLanguageChangeText = this.translateService.instant(this.translationBasePath + 'unsavedChangesProjectTypeChange');
-            if (!window.confirm(confirmLanguageChangeText)) {
-                return this.selectedProjectType;
-            }
+        if (!this.mayReplaceStatement('unsavedChangesProjectTypeChange')) {
+            return this.selectedProjectType;
         }
         this.selectedProjectType = projectType;
         const useBlackboxPattern = projectType === ProjectType.MAVEN_BLACKBOX;
@@ -1272,34 +1274,32 @@ export class ProgrammingExerciseUpdateComponent implements OnDestroy, OnInit {
     /** Lets the form footer check the form again when the reasons it displays block a click. */
     readonly revalidate = (): ValidationReason[] => this.getInvalidReasons();
 
+    /** The statement of a new exercise is the template of its language and project type, until the user edits it. */
+    protected get startsWithTemplate(): boolean {
+        return !this.programmingExercise.id && !this.importing();
+    }
+
     /**
-     * Change the selected programming language for the current exercise. If there are unsaved changes, the user
-     * will see a confirmation dialog about switching to a new template
+     * Sets the programming language of the exercise and replaces the problem statement with the template of the language.
      *
      * @param language The new programming language
      */
     private loadProgrammingLanguageTemplate(language: ProgrammingLanguage) {
-        // Otherwise, just change the language and load the new template
-        this.hasUnsavedChanges = false;
         this.problemStatementLoaded.set(false);
         this.programmingExercise.programmingLanguage = language;
-        if (
-            this.profileService.isModuleFeatureActive(MODULE_FEATURE_HYPERION) &&
-            !this.programmingExercise.id &&
-            !this.isImportFromExistingExercise &&
-            !this.isImportFromFile &&
-            !this.isExternalImport
-        ) {
+        if (this.profileService.isModuleFeatureActive(MODULE_FEATURE_HYPERION) && this.startsWithTemplate) {
             this.programmingExercise = deepClone(this.programmingExercise);
         }
         // A slower response for the previous selection must not replace the template of the current one.
         this.templateSubscription?.unsubscribe();
         this.templateSubscription = this.fileService.getTemplateFile(language, this.programmingExercise.projectType).subscribe({
             next: (file) => {
+                this.loadedTemplate = file;
                 this.programmingExercise.problemStatement = file;
                 this.problemStatementLoaded.set(true);
             },
             error: () => {
+                this.loadedTemplate = '';
                 this.programmingExercise.problemStatement = '';
                 this.problemStatementLoaded.set(true);
             },
@@ -1743,7 +1743,6 @@ export class ProgrammingExerciseUpdateComponent implements OnDestroy, OnInit {
         config.onCheckoutSolutionRepositoryChanged = this.checkoutSolutionRepositoryChanged;
         config.maxPenaltyPattern = this.maxPenaltyPattern;
         config.templateParticipationResultLoaded = this.templateParticipationResultLoaded;
-        config.hasUnsavedChanges = this.hasUnsavedChanges;
         config.rerenderSubject = this.rerenderObservable;
         config.validIdeSelection = this.validIdeSelection;
         config.validOnlineIdeSelection = this.validOnlineIdeSelection;

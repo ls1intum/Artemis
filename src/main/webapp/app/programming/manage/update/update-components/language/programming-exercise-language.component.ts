@@ -53,6 +53,8 @@ export class ProgrammingExerciseLanguageComponent {
     readonly programmingExerciseCreationConfig = input.required<ProgrammingExerciseCreationConfig>();
     isEditFieldDisplayedRecord = input.required<Record<ProgrammingExerciseInputField, boolean>>();
     readonly isImport = input(false);
+    /** The answer of the AI belongs to the statement that is in the editor, which a new language or project type would replace. */
+    readonly aiRequestRunning = input(false);
 
     /** The entries of the language select, labelled in the current language. */
     readonly languageOptions = computed(() => {
@@ -89,6 +91,11 @@ export class ProgrammingExerciseLanguageComponent {
 
     protected readonly APP_NAME_PATTERN_FOR_SWIFT = APP_NAME_PATTERN_FOR_SWIFT;
     protected readonly MAX_PACKAGE_NAME_LENGTH = MAX_PACKAGE_NAME_LENGTH;
+
+    /** The change can be refused, so the control is set to the language that is in effect afterwards. */
+    protected onLanguageChosen(language: unknown, model: NgModel) {
+        model.control.setValue(this.programmingExerciseCreationConfig().onProgrammingLanguageChange(language as ProgrammingLanguage));
+    }
 
     /** The change can be refused, so the control is set to the project type that is in effect afterwards. */
     protected onProjectTypeChosen(projectType: unknown, model: NgModel) {

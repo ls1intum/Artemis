@@ -368,6 +368,9 @@
                 "tasksOfExercise": "Tasks:",
                 "draftWithAi": "Draft with AI",
                 "refineWithAi": "Refine with AI",
+                "draftPrompt": "What should the exercise be about?",
+                "refinePrompt": "What should be changed?",
+                "generateDraft": "Generate draft",
                 "generationAssistance": "Generate Draft Problem Statement",
                 "refinementAssistance": "Refine Problem Statement",
                 "generateDraftDescription": "Use this field to draft the exercise brief or refine the current statement. Your input drives both the Problem Statement and the Learning Objectives. Be concrete about requirements, concepts, and constraints.",
@@ -863,6 +866,7 @@
             "withDependenciesTooltip": "Adds an external Apache commons-lang dependency to the generated project as an example how Maven dependencies should be used with Artemis exercises.",
             "projectIdentityLocked": "The language, package name and project type cannot be changed after creation.",
             "projectIdentityImported": "The language, package name and project type are taken over from the imported exercise.",
+            "languageLockedByAi": "The language and project type cannot be changed while the AI is working on the problem statement.",
             "coveredLineRatio": "Ratio Test-Covered Lines",
             "studentDownloadTestsTooltip": "Here you can download the tests. The example solution is automatically inserted in the place where you have to put your submission for testing.",
             "commitInfo": {

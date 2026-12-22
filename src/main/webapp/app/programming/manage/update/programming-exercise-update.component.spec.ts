@@ -3,6 +3,9 @@ import { FileService } from 'app/foundation/service/file.service';
 import { TumAetUiDialogRef, TumAetUiDialogService } from '@tumaet/ui-angular/dialog';
 import { ExerciseUpdateWarningService } from 'app/exercise/exercise-update-warning/exercise-update-warning.service';
 import { ExerciseUpdateWarningComponent } from 'app/exercise/exercise-update-warning/exercise-update-warning.component';
+import { HyperionProblemStatementApi } from 'app/openapi/api/hyperion-problem-statement-api';
+import { ProblemStatementGenerationResponse } from 'app/openapi/model/problem-statement-generation-response';
+import { ProblemStatementRefinementResponse } from 'app/openapi/model/problem-statement-refinement-response';
 import { HyperionExerciseGenerationApi } from 'app/openapi/api/hyperion-exercise-generation-api';
 import { HyperionGenerationActivityFacade } from 'app/hyperion/exercise-generation/hyperion-generation-activity.facade';
 import { TumAetUiConfirmationService } from '@tumaet/ui-angular/confirm-dialog';
@@ -1476,10 +1479,11 @@ describe('ProgrammingExerciseUpdateComponent', () => {
             updatePage();
             expect(action.componentInstance.disabledReason()).toBe('artemisApp.hyperion.generation.blocker.saveBeforeVariant');
             form.form.markAsPristine();
-            comp.hasUnsavedChanges = true;
+            const savedStatement = comp.programmingExercise.problemStatement;
+            comp.programmingExercise.problemStatement = 'Edited statement';
             updatePage();
             expect(action.componentInstance.disabledReason()).toBe('artemisApp.hyperion.generation.blocker.saveBeforeVariant');
-            comp.hasUnsavedChanges = false;
+            comp.programmingExercise.problemStatement = savedStatement;
             comp.isSaving.set(true);
             updatePage();
             expect(action.componentInstance.disabledReason()).toBe('artemisApp.hyperion.generation.blocker.saveBeforeVariant');
@@ -3035,13 +3039,19 @@ describe('ProgrammingExerciseUpdateComponent', () => {
             courseInformationSharingConfiguration: CourseInformationSharingConfiguration.COMMUNICATION_ONLY,
             complaintsEnabled: true,
         } as Course;
-        const setUp = async (path: 'new' | 'edit' | 'import', exercise: ProgrammingExercise, simple = false, params: Params = { courseId }) => {
+        const setUp = async (
+            path: 'new' | 'edit' | 'import',
+            exercise: ProgrammingExercise,
+            simple = false,
+            params: Params = { courseId },
+            feature = getProgrammingLanguageFeature,
+        ) => {
             comp.preferredSimpleMode.set(simple);
             route.data = of({ programmingExercise: exercise });
             route.url = of([{ path } as UrlSegment]);
             route.params = of(params);
             vi.spyOn(courseService, 'findForManagement').mockReturnValue(of(new HttpResponse({ body: formCourse })));
-            vi.spyOn(programmingExerciseFeatureService, 'getProgrammingLanguageFeature').mockImplementation(getProgrammingLanguageFeature);
+            vi.spyOn(programmingExerciseFeatureService, 'getProgrammingLanguageFeature').mockImplementation(feature);
             fixture.detectChanges();
             // The form controls take their first values after the first rendering, which schedules another one.
             await fixture.whenStable();
@@ -3079,6 +3089,196 @@ describe('ProgrammingExerciseUpdateComponent', () => {
             await setUp('new', validExercise(language), simple);
             return comp.getFormSections().map(({ title }) => title);
         };
+
+        describe('a change of the language or the project type of a new exercise', () => {
+            const templateOf = (language: ProgrammingLanguage, projectType?: ProjectType) => `# ${language} ${projectType ?? ''} template`;
+            const javaTemplate = templateOf(ProgrammingLanguage.JAVA, ProjectType.PLAIN_MAVEN);
+            const languageSelect = () => fixture.nativeElement.querySelector('#field_programmingLanguage') as HTMLButtonElement;
+            const projectTypeButtons = () => Array.from(fixture.nativeElement.querySelectorAll('#field_projectType button')) as HTMLButtonElement[];
+            const chosenProjectType = () =>
+                projectTypeButtons()
+                    .filter((button) => button.getAttribute('aria-pressed') === 'true')
+                    .map((button) => button.textContent!.trim().split('.').pop());
+            const problem = () => comp.exerciseProblemComponent()!;
+            const byTestId = (testId: string) => fixture.nativeElement.querySelector(`[data-testid="${testId}"]`) as HTMLButtonElement | null;
+            const lockedReason = () => fixture.nativeElement.querySelector('[jhiTranslate="artemisApp.programmingExercise.languageLockedByAi"]');
+            const settle = async () => {
+                await fixture.whenStable();
+                await fixture.whenStable();
+            };
+            const click = async (button: HTMLElement) => {
+                button.click();
+                await settle();
+            };
+            const chooseLanguage = async (language: ProgrammingLanguage) => {
+                await click(languageSelect());
+                const option = Array.from(document.querySelectorAll<HTMLElement>('[role="option"]')).find((candidate) =>
+                    candidate.textContent!.includes('artemisApp.ProgrammingLanguage.' + language),
+                );
+                await click(option!);
+            };
+            const chooseGradle = () => click(projectTypeButtons().find((button) => button.textContent!.includes(ProjectType.PLAIN_GRADLE))!);
+            const type = async (statement: string) => {
+                problem().editableInstructions()!.instructionChange.emit(statement);
+                await settle();
+            };
+            const askAi = async (prompt: string) => {
+                await click(byTestId('problem-ai-toggle')!);
+                problem().userPrompt.set(prompt);
+                await settle();
+                await click(byTestId('problem-ai-submit')!);
+            };
+            let getTemplateFile: ReturnType<typeof vi.spyOn>;
+            let confirm: ReturnType<typeof vi.spyOn>;
+
+            beforeEach(async () => {
+                vi.spyOn(profileService, 'isModuleFeatureActive').mockImplementation((feature) => feature === MODULE_FEATURE_HYPERION);
+                vi.spyOn(programmingExerciseFeatureService, 'supportsProgrammingLanguage').mockImplementation((language) =>
+                    [ProgrammingLanguage.JAVA, ProgrammingLanguage.PYTHON].includes(language),
+                );
+                getTemplateFile = vi.spyOn(TestBed.inject(FileService), 'getTemplateFile').mockImplementation((language, projectType) => of(templateOf(language, projectType)));
+                confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
+                // The sections read the active modules when they are created, which is together with the page.
+                fixture.destroy();
+                fixture = TestBed.createComponent(ProgrammingExerciseUpdateComponent);
+                comp = fixture.componentInstance;
+                await setUp('new', validExercise(), false, { courseId }, (language) =>
+                    language === ProgrammingLanguage.JAVA
+                        ? Object.assign(getProgrammingLanguageFeature(language), { projectTypes: [ProjectType.PLAIN_MAVEN, ProjectType.PLAIN_GRADLE] })
+                        : getProgrammingLanguageFeature(language),
+                );
+            });
+
+            it('loads the template once when the exercise is created', () => {
+                expect(comp.programmingExercise.problemStatement).toBe(javaTemplate);
+                expect(getTemplateFile).toHaveBeenCalledOnce();
+            });
+
+            it('follows without a question while the statement is the template', async () => {
+                await chooseGradle();
+                expect(comp.programmingExercise.problemStatement).toBe(templateOf(ProgrammingLanguage.JAVA, ProjectType.PLAIN_GRADLE));
+                await chooseLanguage(ProgrammingLanguage.PYTHON);
+                expect(comp.programmingExercise.problemStatement).toBe(templateOf(ProgrammingLanguage.PYTHON));
+                expect(confirm).not.toHaveBeenCalled();
+            });
+
+            it('follows without a question when an edit was undone or the statement is empty', async () => {
+                await type('Own text');
+                await type(javaTemplate + '\n');
+                await chooseGradle();
+                await type('');
+                await chooseLanguage(ProgrammingLanguage.PYTHON);
+                expect(comp.programmingExercise.problemStatement).toBe(templateOf(ProgrammingLanguage.PYTHON));
+                expect(confirm).not.toHaveBeenCalled();
+            });
+
+            it('keeps the typed statement and the language when the question is refused', async () => {
+                await type('Own text');
+                await chooseLanguage(ProgrammingLanguage.PYTHON);
+                expect(confirm).toHaveBeenCalledExactlyOnceWith('artemisApp.programmingExercise.unsavedChangesLanguageChange');
+                expect(comp.programmingExercise.problemStatement).toBe('Own text');
+                expect(comp.programmingExercise.programmingLanguage).toBe(ProgrammingLanguage.JAVA);
+                expect(languageSelect().textContent).toContain('artemisApp.ProgrammingLanguage.JAVA');
+                expect(getTemplateFile).toHaveBeenCalledOnce();
+
+                // A second attempt asks again, and accepting it replaces the statement.
+                confirm.mockReturnValue(true);
+                await chooseLanguage(ProgrammingLanguage.PYTHON);
+                expect(confirm).toHaveBeenCalledTimes(2);
+                expect(comp.programmingExercise.problemStatement).toBe(templateOf(ProgrammingLanguage.PYTHON));
+                expect(languageSelect().textContent).toContain('artemisApp.ProgrammingLanguage.PYTHON');
+            });
+
+            it('keeps the typed statement and the project type when the question is refused', async () => {
+                await type('Own text');
+                await chooseGradle();
+                expect(confirm).toHaveBeenCalledExactlyOnceWith('artemisApp.programmingExercise.unsavedChangesProjectTypeChange');
+                expect(comp.programmingExercise.problemStatement).toBe('Own text');
+                expect(comp.programmingExercise.projectType).toBe(ProjectType.PLAIN_MAVEN);
+                expect(chosenProjectType()).toEqual([ProjectType.PLAIN_MAVEN]);
+
+                confirm.mockReturnValue(true);
+                await chooseGradle();
+                expect(comp.programmingExercise.problemStatement).toBe(templateOf(ProgrammingLanguage.JAVA, ProjectType.PLAIN_GRADLE));
+                expect(chosenProjectType()).toEqual([ProjectType.PLAIN_GRADLE]);
+            });
+
+            it('asks before a statement is lost that was typed because the template could not be loaded', async () => {
+                getTemplateFile.mockReturnValue(throwError(() => new Error('not found')));
+                await chooseGradle();
+                expect(comp.programmingExercise.problemStatement).toBe('');
+                await type('Own text');
+                await chooseLanguage(ProgrammingLanguage.PYTHON);
+                expect(confirm).toHaveBeenCalledOnce();
+                expect(comp.programmingExercise.problemStatement).toBe('Own text');
+            });
+
+            it('is locked while a draft is written, and asks before the draft is lost', async () => {
+                const response = new Subject<ProblemStatementGenerationResponse>();
+                vi.spyOn(TestBed.inject(HyperionProblemStatementApi), 'generateProblemStatement').mockReturnValue(response as never);
+                expect(lockedReason()).toBeNull();
+                await askAi('A linked list');
+                expect(languageSelect().disabled).toBe(true);
+                expect(projectTypeButtons().every((button) => button.disabled)).toBe(true);
+                expect(lockedReason()).not.toBeNull();
+
+                comp.programmingExercise.shortName = 'later';
+                response.next({ draftProblemStatement: 'A draft' });
+                response.complete();
+                await settle();
+                expect(comp.programmingExercise.shortName).toBe('later');
+                expect(languageSelect().disabled).toBe(false);
+                expect(projectTypeButtons().some((button) => button.disabled)).toBe(false);
+                expect(lockedReason()).toBeNull();
+
+                await chooseLanguage(ProgrammingLanguage.PYTHON);
+                expect(confirm).toHaveBeenCalledOnce();
+                expect(comp.programmingExercise.problemStatement).toBe('A draft');
+            });
+
+            it('is possible again after the request was cancelled', async () => {
+                vi.spyOn(TestBed.inject(HyperionProblemStatementApi), 'generateProblemStatement').mockReturnValue(new Subject() as never);
+                await askAi('A linked list');
+                await click(fixture.nativeElement.querySelector('#cancel-generation'));
+                expect(languageSelect().disabled).toBe(false);
+                expect(lockedReason()).toBeNull();
+            });
+
+            it('is locked during a refinement, and closes the suggestion only when the user agrees to lose it', async () => {
+                const response = new Subject<ProblemStatementRefinementResponse>();
+                vi.spyOn(TestBed.inject(HyperionProblemStatementApi), 'refineProblemStatementGlobally').mockReturnValue(response as never);
+                await type('Own text');
+                await askAi('Shorter');
+                expect(languageSelect().disabled).toBe(true);
+                response.next({ refinedProblemStatement: 'Text' });
+                response.complete();
+                await settle();
+                expect(problem().showDiff()).toBe(true);
+
+                await chooseLanguage(ProgrammingLanguage.PYTHON);
+                expect(confirm).toHaveBeenCalledOnce();
+                expect(problem().showDiff()).toBe(true);
+
+                // The page renders without the editor until the response arrives, as with a real request.
+                const template = new Subject<string>();
+                getTemplateFile.mockReturnValue(template);
+                confirm.mockReturnValue(true);
+                await chooseLanguage(ProgrammingLanguage.PYTHON);
+                template.next(templateOf(ProgrammingLanguage.PYTHON));
+                await settle();
+                expect(problem().showDiff()).toBe(false);
+                expect(byTestId('done-reviewing')).toBeNull();
+                expect(comp.programmingExercise.problemStatement).toBe(templateOf(ProgrammingLanguage.PYTHON));
+            });
+
+            it('asks while a suggestion for the untouched template is open', async () => {
+                problem().showDiff.set(true);
+                await settle();
+                await chooseGradle();
+                expect(confirm).toHaveBeenCalledOnce();
+                expect(problem().showDiff()).toBe(true);
+            });
+        });
 
         it('has no Build section in the simple mode for Java', async () => {
             expect(await sectionTitles({ language: ProgrammingLanguage.JAVA, simple: true })).not.toContain(formSectionKey('build'));

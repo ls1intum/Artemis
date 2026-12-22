@@ -368,6 +368,9 @@
                 "tasksOfExercise": "Teilaufgaben:",
                 "draftWithAi": "Mit KI entwerfen",
                 "refineWithAi": "Mit KI überarbeiten",
+                "draftPrompt": "Worum soll es in der Aufgabe gehen?",
+                "refinePrompt": "Was soll geändert werden?",
+                "generateDraft": "Entwurf erstellen",
                 "generationAssistance": "Entwurf der Problemstellung erstellen",
                 "refinementAssistance": "Problemstellung verfeinern",
                 "generateDraftDescription": "Verwende dieses Feld, um die Aufgabenbeschreibung zu entwerfen oder die aktuelle Formulierung zu verfeinern. Deine Eingaben steuern sowohl die Problemstellung als auch die Lernziele. Sei konkret zu Anforderungen, Konzepten und Randbedingungen.",
@@ -863,6 +866,7 @@
             "withDependenciesTooltip": "Fügt dem generierten Projekt eine externe Apache commons-lang-Abhängigkeit als Beispiel dafür hinzu, wie Maven-Abhängigkeiten mit Artemis-Aufgaben verwendet werden sollten.",
             "projectIdentityLocked": "Sprache, Package-Name und Projekttyp können nach dem Erstellen nicht mehr geändert werden.",
             "projectIdentityImported": "Sprache, Package-Name und Projekttyp werden von der importierten Aufgabe übernommen.",
+            "languageLockedByAi": "Sprache und Projekttyp können nicht geändert werden, solange die KI an der Aufgabenstellung arbeitet.",
             "coveredLineRatio": "Anteil Test-Abgedeckter Zeilen",
             "studentDownloadTestsTooltip": "Hier kannst du die Tests runterladen. Die Beispiellösung wird automatisch an der Stelle eingefügt an der du deine Lösung platzieren musst, um diese zu testen.",
             "commitInfo": {

@@ -1,5 +1,22 @@
 import { usesCanonicalProblemStatementSync } from 'app/hyperion/exercise-generation/hyperion-generation-support';
-import { Component, DestroyRef, ElementRef, Injector, OnDestroy, OnInit, computed, effect, inject, input, linkedSignal, output, signal, untracked, viewChild } from '@angular/core';
+import {
+    Component,
+    DestroyRef,
+    ElementRef,
+    Injector,
+    OnDestroy,
+    OnInit,
+    afterNextRender,
+    computed,
+    effect,
+    inject,
+    input,
+    linkedSignal,
+    output,
+    signal,
+    untracked,
+    viewChild,
+} from '@angular/core';
 import { ProgrammingExercise } from 'app/programming/shared/entities/programming-exercise.model';
 import { DifficultyLevel } from 'app/exercise/shared/entities/exercise/exercise.model';
 import { faBan } from '@fortawesome/free-solid-svg-icons/faBan';
@@ -60,6 +77,7 @@ import { FormSectionComponent } from 'app/shared-ui/form/form-section/form-secti
 })
 export class ProgrammingExerciseProblemComponent implements OnInit, OnDestroy {
     private translateService = inject(TranslateService);
+    private readonly injector = inject(Injector);
     /** Shared helper that encapsulates all AI-powered problem statement operations. */
     readonly aiOps = new ProblemStatementAiOperationsHelper(
         inject(ProblemStatementService),
@@ -67,7 +85,7 @@ export class ProgrammingExerciseProblemComponent implements OnInit, OnDestroy {
         inject(ArtemisIntelligenceService),
         inject(ProfileService),
         inject(DestroyRef),
-        inject(Injector),
+        this.injector,
     );
 
     protected readonly MarkdownEditorHeight = MarkdownEditorHeight;
@@ -76,6 +94,8 @@ export class ProgrammingExerciseProblemComponent implements OnInit, OnDestroy {
     programmingExerciseCreationConfig = input.required<ProgrammingExerciseCreationConfig>();
     /** Separate from the creation config, which keeps its identity when a field changes and therefore cannot notify this component. */
     readonly problemStatementLoaded = input.required<boolean>();
+    /** Whether the loaded statement is the template of the language, as in a new exercise. */
+    readonly startsWithTemplate = input(false);
     isEditFieldDisplayedRecord = input<Record<ProgrammingExerciseInputField, boolean>>();
     programmingExercise = input<ProgrammingExercise>();
     readonly editingLocked = input(false);
@@ -104,7 +124,7 @@ export class ProgrammingExerciseProblemComponent implements OnInit, OnDestroy {
     readonly addedLineCount = this.aiOps.addedLineCount;
     readonly removedLineCount = this.aiOps.removedLineCount;
     protected readonly templateLoaded = this.aiOps.templateLoaded;
-    protected readonly isAiApplying = this.aiOps.isAiApplying;
+    readonly isAiApplying = this.aiOps.isAiApplying;
     readonly shouldShowGenerateButton = this.aiOps.shouldShowGenerateButton;
     readonly maxProblemStatementLength = MAX_PROGRAMMING_EXERCISE_PROBLEM_STATEMENT_LENGTH;
 
@@ -116,6 +136,8 @@ export class ProgrammingExerciseProblemComponent implements OnInit, OnDestroy {
     /** A running request keeps the AI area open, because it can only be cancelled there. */
     protected readonly aiPanelOpen = computed(() => this.aiPanelRequested() || this.isAiApplying());
     private readonly aiToggle = viewChild('aiToggle', { read: ElementRef<HTMLButtonElement> });
+    private readonly promptField = viewChild('promptField', { read: ElementRef<HTMLTextAreaElement> });
+    private readonly reviewBanner = viewChild('reviewBanner', { read: ElementRef<HTMLElement> });
 
     /** How many competencies the course offers. Undefined until they are loaded. */
     protected readonly competencyCount = signal<number | undefined>(undefined);
@@ -127,10 +149,7 @@ export class ProgrammingExerciseProblemComponent implements OnInit, OnDestroy {
 
     constructor() {
         this.aiOps.setChangeHandler({
-            onContentChanged: (_content, exercise) => {
-                this.programmingExerciseCreationConfig().hasUnsavedChanges = true;
-                this.programmingExerciseChange.emit(exercise);
-            },
+            onContentChanged: (_content, exercise) => this.programmingExerciseChange.emit(exercise),
         });
         // The template of a new exercise arrives after ngOnInit and is written onto the same exercise object.
         effect(() => {
@@ -138,13 +157,22 @@ export class ProgrammingExerciseProblemComponent implements OnInit, OnDestroy {
                 const exercise = untracked(this.programmingExercise);
                 const problemStatement = exercise?.problemStatement ?? '';
                 this.aiOps.currentProblemStatement.set(problemStatement);
-                if (untracked(() => this.startsWithTemplate())) {
+                if (untracked(this.startsWithTemplate)) {
+                    // A suggestion that is still open belongs to the statement that the template replaces.
+                    this.showDiff.set(false);
                     this.aiOps.templateProblemStatement.set(problemStatement);
                     this.aiOps.templateLoaded.set(true);
                 } else {
                     // The language or project type may have changed, and an untouched template must still count as one.
                     untracked(() => this.aiOps.loadTemplate(exercise));
                 }
+            }
+        });
+        // The suggestion takes the place of the button that asked for it. Do not take the focus from a field the user went on to.
+        effect(() => {
+            const banner = this.reviewBanner()?.nativeElement;
+            if (banner && (!document.activeElement || document.activeElement === document.body)) {
+                banner.focus();
             }
         });
     }
@@ -159,12 +187,6 @@ export class ProgrammingExerciseProblemComponent implements OnInit, OnDestroy {
         this.aiOps.destroy();
     }
 
-    /** The statement of a new exercise is the template of its language, also after the language was changed. */
-    private startsWithTemplate(): boolean {
-        const { isImportFromExistingExercise, isImportFromFile, isExternalImport } = this.programmingExerciseCreationConfig();
-        return !this.programmingExercise()?.id && !isImportFromExistingExercise && !isImportFromFile && !isExternalImport;
-    }
-
     protected closeAiPanel(): void {
         this.aiPanelRequested.set(false);
         this.aiToggle()?.nativeElement.focus();
@@ -172,6 +194,8 @@ export class ProgrammingExerciseProblemComponent implements OnInit, OnDestroy {
 
     cancelAiOperation(): void {
         this.aiOps.cancelAiOperation();
+        // The cancel button is gone after rendering. NgModel enables the prompt again one microtask later.
+        afterNextRender(() => queueMicrotask(() => this.promptField()?.nativeElement.focus()), { injector: this.injector });
     }
 
     handleProblemStatementAction(): void {
@@ -213,7 +237,6 @@ export class ProgrammingExerciseProblemComponent implements OnInit, OnDestroy {
             exercise.competencyLinks = updatedLinks;
             // Update the reactive signal so the checklist panel badges update immediately.
             this.activeCompetencyLinks.set(updatedLinks);
-            this.programmingExerciseCreationConfig().hasUnsavedChanges = true;
             this.programmingExerciseChange.emit(exercise);
             this.refreshCompetencySelection(competencyLinks ?? []);
         }
@@ -237,7 +260,6 @@ export class ProgrammingExerciseProblemComponent implements OnInit, OnDestroy {
                 return;
             }
             exercise.difficulty = level;
-            this.programmingExerciseCreationConfig().hasUnsavedChanges = true;
             this.programmingExerciseChange.emit(exercise);
         }
     }
@@ -255,7 +277,6 @@ export class ProgrammingExerciseProblemComponent implements OnInit, OnDestroy {
         const previousContent = this.aiOps.currentProblemStatement();
         this.aiOps.currentProblemStatement.set(problemStatement);
         if (problemStatement !== previousContent) {
-            this.programmingExerciseCreationConfig().hasUnsavedChanges = true;
             if (exercise) {
                 exercise.problemStatement = problemStatement;
                 this.programmingExerciseChange.emit(exercise);

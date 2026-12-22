@@ -731,7 +731,12 @@ describe('ProgrammingExerciseProblemComponent', () => {
         };
         const render = async (
             statement = '',
-            { hyperion = true, config = {}, id }: { hyperion?: boolean; config?: Partial<ProgrammingExerciseCreationConfig>; id?: number } = {},
+            {
+                hyperion = true,
+                config = {},
+                id,
+                startsWithTemplate = false,
+            }: { hyperion?: boolean; config?: Partial<ProgrammingExerciseCreationConfig>; id?: number; startsWithTemplate?: boolean } = {},
         ) => {
             vi.spyOn(TestBed.inject(ProfileService), 'isModuleFeatureActive').mockImplementation((feature) => hyperion && feature === MODULE_FEATURE_HYPERION);
             const exercise = new ProgrammingExercise(undefined, undefined);
@@ -739,6 +744,7 @@ describe('ProgrammingExerciseProblemComponent', () => {
             exercise.course = { id: 42 } as Course;
             exercise.programmingLanguage = ProgrammingLanguage.JAVA;
             exercise.problemStatement = statement;
+            fixture.destroy();
             fixture = TestBed.createComponent(ProgrammingExerciseProblemComponent);
             comp = fixture.componentInstance;
             fixture.componentRef.setInput('isEditFieldDisplayedRecord', { problemStatement: true, linkedCompetencies: true });
@@ -748,6 +754,8 @@ describe('ProgrammingExerciseProblemComponent', () => {
                 cloneWith(programmingExerciseCreationConfigMock, { templateParticipationResultLoaded: true, ...config }),
             );
             fixture.componentRef.setInput('problemStatementLoaded', true);
+            fixture.componentRef.setInput('startsWithTemplate', startsWithTemplate);
+            document.body.appendChild(fixture.nativeElement);
             await fixture.whenStable();
             return exercise;
         };
@@ -784,6 +792,67 @@ describe('ProgrammingExerciseProblemComponent', () => {
             expect(query('problem-ai-toggle')!.disabled).toBe(false);
             expect(query('problem-ai-panel')).not.toBeNull();
             expect(comp.userPrompt()).toBe('A linked list');
+            expect(document.activeElement).toBe(byId('userPrompt'));
+        });
+
+        it.each([
+            ['', 'draftPrompt', 'generateDraft'],
+            ['Own text', 'refinePrompt', 'refine'],
+        ])('asks for what the AI needs to know for the statement "%s"', async (statement, label, submit) => {
+            await render(statement, { id: 1 });
+            await click(query('problem-ai-toggle'));
+            const prefix = 'artemisApp.programmingExercise.problemStatement.';
+            expect(fixture.nativeElement.querySelector('label[for="userPrompt"]').textContent.trim()).toBe(prefix + label);
+            expect(query('problem-ai-submit')!.textContent!.trim()).toBe(prefix + submit);
+        });
+
+        it('moves the focus to a suggestion that takes the place of the AI area', async () => {
+            await render('Own text', { id: 1 });
+            const response = new Subject<ProblemStatementRefinementResponse>();
+            mockHyperionApiService.refineProblemStatementGlobally.mockReturnValue(response);
+            await click(query('problem-ai-toggle'));
+            comp.userPrompt.set('Shorter');
+            await fixture.whenStable();
+            query('problem-ai-submit')!.focus();
+            await click(query('problem-ai-submit'));
+            response.next({ refinedProblemStatement: 'Text' });
+            response.complete();
+            await fixture.whenStable();
+            expect(document.activeElement).toBe(fixture.nativeElement.querySelector('jhi-diff-review-banner'));
+        });
+
+        it('leaves the focus where the user is working when a suggestion opens', async () => {
+            await render('Own text', { id: 1 });
+            const otherField = document.createElement('input');
+            fixture.nativeElement.appendChild(otherField);
+            otherField.focus();
+            comp.showDiff.set(true);
+            await fixture.whenStable();
+            expect(fixture.nativeElement.querySelector('jhi-diff-review-banner')).not.toBeNull();
+            expect(document.activeElement).toBe(otherField);
+        });
+
+        it.each([
+            ['a new exercise is already the template', true, 0],
+            ['an exercise that is imported from a file is compared with the template', false, 1],
+        ])('loads no more templates than needed: the statement of %s', async (_case, startsWithTemplate, requests) => {
+            const getTemplateFile = vi.spyOn(TestBed.inject(FileService), 'getTemplateFile').mockReturnValue(of('# Template'));
+            await render('# Template', { startsWithTemplate, config: { isImportFromFile: !startsWithTemplate } });
+            expect(getTemplateFile).toHaveBeenCalledTimes(requests);
+            expect(comp.shouldShowGenerateButton()).toBe(true);
+            comp.onInstructionChange('Own text');
+            expect(comp.shouldShowGenerateButton()).toBe(false);
+        });
+
+        it('closes an open suggestion when the template of another language is loaded', async () => {
+            await render('# Java template', { startsWithTemplate: true });
+            comp.showDiff.set(true);
+            await fixture.whenStable();
+            fixture.componentRef.setInput('problemStatementLoaded', false);
+            await fixture.whenStable();
+            fixture.componentRef.setInput('problemStatementLoaded', true);
+            await fixture.whenStable();
+            expect(comp.showDiff()).toBe(false);
         });
 
         it('opens the AI area for a request that is running', async () => {
@@ -796,7 +865,6 @@ describe('ProgrammingExerciseProblemComponent', () => {
 
         it('keeps the typed prompt when the AI area is closed', async () => {
             await render();
-            document.body.appendChild(fixture.nativeElement);
             await click(query('problem-ai-toggle'));
             const prompt = byId('userPrompt') as unknown as HTMLTextAreaElement;
             prompt.value = 'A linked list';
@@ -828,7 +896,7 @@ describe('ProgrammingExerciseProblemComponent', () => {
         });
 
         it('offers a draft for the template of every language, and a refinement once it is changed', async () => {
-            const exercise = await render('# Java template');
+            const exercise = await render('# Java template', { startsWithTemplate: true });
             const label = () => query('problem-ai-toggle')!.textContent;
             expect(label()).toContain('draftWithAi');
             fixture.componentRef.setInput('problemStatementLoaded', false);

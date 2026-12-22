@@ -27,10 +27,15 @@
     @if (hyperionEnabled && !isPreview && aiPanelOpen()) {
         <div id="problem-ai-panel" class="mb-4 rounded-md bg-primary/10 p-3" data-testid="problem-ai-panel">
             <div class="mb-2 flex items-center">
-                <label for="userPrompt" class="mb-0" jhiTranslate="artemisApp.programmingExercise.problemStatement.yourRequirements"></label>
+                <label
+                    for="userPrompt"
+                    class="mb-0"
+                    [jhiTranslate]="'artemisApp.programmingExercise.problemStatement.' + (shouldShowGenerateButton() ? 'draftPrompt' : 'refinePrompt')"
+                ></label>
                 <jhi-help-icon placement="auto" text="artemisApp.programmingExercise.problemStatement.generateDraftDescription" />
             </div>
             <textarea
+                #promptField
                 [ngModel]="userPrompt()"
                 (ngModelChange)="userPrompt.set($event)"
                 tumAetUiTextarea
@@ -56,7 +61,7 @@
                     } @else {
                         <fa-icon [icon]="facArtemisIntelligence" />
                     }
-                    <span [jhiTranslate]="'artemisApp.programmingExercise.problemStatement.' + (shouldShowGenerateButton() ? 'generate' : 'refine')"></span>
+                    <span [jhiTranslate]="'artemisApp.programmingExercise.problemStatement.' + (shouldShowGenerateButton() ? 'generateDraft' : 'refine')"></span>
                 </button>
                 @if (isGeneratingOrRefining()) {
                     <button tumAetUiButton type="button" id="cancel-generation" severity="secondary" variant="outlined" size="small" (click)="cancelAiOperation()">
@@ -115,6 +120,10 @@
                 <!-- Single Unified Editor - switches between normal and diff modes -->
                 @if (showDiff()) {
                     <jhi-diff-review-banner
+                        #reviewBanner
+                        tabindex="-1"
+                        role="group"
+                        [attr.aria-label]="'artemisApp.programmingExercise.problemStatement.reviewChanges' | artemisTranslate"
                         [(allowSplitView)]="allowSplitView"
                         [actionsDisabled]="isAiApplying()"
                         [addedLineCount]="addedLineCount()"
@@ -133,7 +142,6 @@
                     [isGeneratingOrRefining]="isGeneratingOrRefining() || editingLocked()"
                     [beforeSave]="beforeStatementSave()"
                     [mode]="showDiff() ? 'diff' : 'normal'"
-                    (hasUnsavedChanges)="programmingExerciseCreationConfig().hasUnsavedChanges = $event"
                     (instructionChange)="onInstructionChange($event)"
                     (canonicalProblemStatementSaved)="problemStatementSaved.emit($event)"
                     (onInlineRefinement)="onInlineRefinement($event)"

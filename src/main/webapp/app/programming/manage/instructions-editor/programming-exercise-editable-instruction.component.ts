@@ -222,6 +222,12 @@ export class ProgrammingExerciseEditableInstructionComponent implements AfterVie
             }
         });
 
+        // The AI area of the page opens and closes above the editor, so the position that was stored for the current selection is wrong afterwards.
+        effect(() => {
+            this.aiActionsVisible();
+            this.hideInlineRefinementButton();
+        });
+
         /**
          * React to exercise changes.
          * Note: this effect mutates `previousExercise` as an implementation detail for manual diffing.

@@ -39,7 +39,6 @@ export type ProgrammingExerciseCreationConfig = {
     maxPenaltyPattern: string;
     sequentialTestRunsAllowed: boolean;
     templateParticipationResultLoaded: boolean;
-    hasUnsavedChanges: boolean;
     rerenderSubject: Observable<void>;
     validIdeSelection: () => boolean | undefined;
     validOnlineIdeSelection: () => boolean | undefined;

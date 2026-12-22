@@ -1,4 +1,5 @@
 @let projectIdentityLocked = isImport() || !!programmingExercise().id;
+@let templateLocked = projectIdentityLocked || aiRequestRunning();
 <jhi-form-section titleKey="artemisApp.exercise.form.sections.language">
     @if (projectIdentityLocked) {
         <p
@@ -6,6 +7,8 @@
             data-testid="project-identity-hint"
             [jhiTranslate]="'artemisApp.programmingExercise.' + (isImport() ? 'projectIdentityImported' : 'projectIdentityLocked')"
         ></p>
+    } @else if (aiRequestRunning()) {
+        <p class="text-muted-color" jhiTranslate="artemisApp.programmingExercise.languageLockedByAi"></p>
     }
     @if (isEditFieldDisplayedRecord().programmingLanguage) {
         <div class="mb-4">
@@ -18,10 +21,10 @@
                 optionLabel="label"
                 optionValue="value"
                 [ngModel]="programmingExerciseCreationConfig().selectedProgrammingLanguage"
-                (ngModelChange)="select.model = programmingExerciseCreationConfig().onProgrammingLanguageChange($event)"
+                (selectionChange)="onLanguageChosen($event, select)"
                 name="programmingLanguage"
                 inputId="field_programmingLanguage"
-                [disabled]="projectIdentityLocked"
+                [disabled]="templateLocked"
             />
         </div>
     }
@@ -40,7 +43,7 @@
                     [attr.aria-label]="'artemisApp.programmingExercise.projectType' | artemisTranslate"
                     [options]="projectTypeOptions"
                     [allowEmpty]="false"
-                    [disabled]="projectIdentityLocked"
+                    [disabled]="templateLocked"
                     [itemTemplate]="projectTypeOption"
                     [ngModel]="programmingExerciseCreationConfig().selectedProjectType"
                     [ngModelOptions]="{ standalone: true }"

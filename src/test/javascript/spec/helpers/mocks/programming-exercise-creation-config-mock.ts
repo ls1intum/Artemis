@@ -11,7 +11,6 @@ export const programmingExerciseCreationConfigMock: ProgrammingExerciseCreationC
     checkoutSolutionRepositoryAllowed: false,
     exerciseCategories: [],
     existingCategories: [],
-    hasUnsavedChanges: false,
     inProductionEnvironment: false,
     invalidDirectoryNamePattern: new RegExp('(?!)'),
     invalidRepositoryNamePattern: new RegExp('(?!)'),

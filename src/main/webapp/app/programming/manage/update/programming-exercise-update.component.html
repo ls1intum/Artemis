@@ -70,6 +70,7 @@
             />
             <jhi-programming-exercise-problem
                 [problemStatementLoaded]="problemStatementLoaded()"
+                [startsWithTemplate]="startsWithTemplate"
                 [editingLocked]="generationEditingLocked()"
                 [beforeStatementSave]="generationExerciseId() !== undefined ? beforeStatementSave : undefined"
                 [programmingExercise]="programmingExercise"
@@ -80,6 +81,7 @@
             />
             <jhi-programming-exercise-language
                 [isImport]="importing()"
+                [aiRequestRunning]="!!exerciseProblemComponent()?.isAiApplying()"
                 [(programmingExercise)]="programmingExercise"
                 [programmingExerciseCreationConfig]="getProgrammingExerciseCreationConfig()"
                 [isEditFieldDisplayedRecord]="isEditFieldDisplayedRecord()"

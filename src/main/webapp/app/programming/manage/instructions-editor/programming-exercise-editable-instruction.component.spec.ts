@@ -930,18 +930,33 @@ describe('ProgrammingExerciseEditableInstructionComponent', () => {
         });
     });
 
-    it('shows the AI actions of the editor only while they are asked for', () => {
+    it('shows the AI actions of the editor only while they are asked for, and only for a selection made since then', () => {
         comp.hyperionEnabled = true;
         setRequiredInputs(fixture, exercise);
-        fixture.componentRef.setInput('aiActionsVisible', false);
-        comp.inlineRefinementPosition.set({ top: 100, left: 200 });
-        comp.selectionPositionInfo.set({ startLine: 1, endLine: 1, startColumn: 0, endColumn: 5 });
-        fixture.detectChanges();
         const button = () => fixture.nativeElement.querySelector('jhi-inline-refinement-button');
+        const select = (top: number) => {
+            comp.onEditorSelectionChange({ startLine: 1, endLine: 1, startColumn: 0, endColumn: 5, selectedText: 'text', screenPosition: { top, left: 200 } });
+            fixture.detectChanges();
+        };
+        const showAiActions = (visible: boolean) => {
+            fixture.componentRef.setInput('aiActionsVisible', visible);
+            fixture.detectChanges();
+        };
+        showAiActions(false);
+        select(100);
         expect(button()).toBeNull();
-        fixture.componentRef.setInput('aiActionsVisible', true);
-        fixture.detectChanges();
+
+        // Opening and closing the AI area moves the editor, so an earlier position is wrong.
+        showAiActions(true);
+        expect(button()).toBeNull();
+        select(300);
         expect(button()).not.toBeNull();
+        expect(comp.inlineRefinementPosition()).toEqual({ top: 300, left: 200 });
+
+        showAiActions(false);
+        expect(button()).toBeNull();
+        showAiActions(true);
+        expect(button()).toBeNull();
     });
 
     it('should hide inline refinement button when selection is empty', () => {
