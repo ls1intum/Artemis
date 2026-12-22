@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+
+<head>
+    <title th:text="#{email.deimos.analysisComplete.title}">Malicious participation analysis finished</title>
+    <th:block th:replace="~{mail/notification/fragments :: headMetaDataAndIconLink}"/>
+    <th:block th:replace="~{mail/notification/fragments :: css}"/>
+</head>
+
+<body>
+<th:block th:replace="~{mail/notification/fragments :: header}"/>
+
+<div id="message-body">
+    <th:block th:replace="~{mail/notification/fragments :: greetingsFullName}"/>
+
+    <p th:text="#{email.deimos.analysisComplete.scopeUnavailable(${runId})}">Analysis finished.</p>
+    <p>
+        <span th:text="#{email.deimos.analysisComplete.analyzed}">Analyzed participations</span>: <span th:text="${analyzed}">0</span><br/>
+        <span th:text="#{email.deimos.analysisComplete.failed}">Failed analyses</span>: <span th:text="${failed}">0</span>
+    </p>
+    <th:block th:replace="~{mail/notification/fragments :: farewell}"/>
+</div>
+
+<th:block th:replace="~{mail/notification/fragments :: footer}"/>
+</body>
+</html>

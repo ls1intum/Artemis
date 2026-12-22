@@ -53,6 +53,7 @@
                     (textBlockRefsChange)="validateFeedback()"
                     (textBlockRefsAddedRemoved)="recalculateTextBlockRefs()"
                     [criteria]="exercise!.gradingCriteria"
+                    [course]="course()"
                 />
                 <!--endregion-->
                 <!--region Right Panel-->
@@ -77,6 +78,7 @@
                     [gradingCriteria]="exercise?.gradingCriteria ?? []"
                     [allFeedbacks]="allAssessmentFeedbacks()"
                     [maxPoints]="getTotalMaxPoints(exercise)"
+                    [course]="course()"
                 />
             }
         </div>

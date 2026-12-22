@@ -2,20 +2,25 @@ package de.tum.cit.aet.artemis.deimos.service;
 
 import static de.tum.cit.aet.artemis.deimos.config.DeimosLimits.DEFAULT_MAX_PARTICIPATIONS_PER_RUN;
 import static de.tum.cit.aet.artemis.deimos.config.DeimosLimits.DEFAULT_MAX_WINDOW_DAYS;
+import static de.tum.cit.aet.artemis.deimos.config.DeimosLimits.DEFAULT_PAGE_SIZE;
 import static de.tum.cit.aet.artemis.deimos.config.DeimosLimits.MAX_PARTICIPATIONS_PER_RUN_PROPERTY;
 import static de.tum.cit.aet.artemis.deimos.config.DeimosLimits.MAX_WINDOW_DAYS_PROPERTY;
+import static de.tum.cit.aet.artemis.deimos.config.DeimosLimits.PAGE_SIZE_PROPERTY;
 
 import java.net.URL;
 import java.time.Duration;
+import java.time.ZoneOffset;
 import java.time.ZonedDateTime;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.Executor;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.function.Function;
+import java.util.stream.Collectors;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -38,6 +43,7 @@ import de.tum.cit.aet.artemis.deimos.dto.DeimosBatchRequestDTO;
 import de.tum.cit.aet.artemis.deimos.dto.DeimosBatchScope;
 import de.tum.cit.aet.artemis.deimos.dto.DeimosBatchSummaryDTO;
 import de.tum.cit.aet.artemis.deimos.dto.DeimosBatchTriggerResponseDTO;
+import de.tum.cit.aet.artemis.deimos.dto.DeimosExerciseRouteDTO;
 import de.tum.cit.aet.artemis.deimos.dto.DeimosFailedAnalysisDetail;
 import de.tum.cit.aet.artemis.deimos.dto.DeimosFailureBreakdownEntry;
 import de.tum.cit.aet.artemis.deimos.dto.DeimosFailureType;
@@ -82,7 +88,7 @@ public class DeimosBatchService {
      * Number of candidate participation ids fetched per query while collecting a run. Only bounds the size of a single
      * result page; how many participations a run may contain is {@link #maxParticipationsPerRun}.
      */
-    private static final int PAGE_SIZE = 200;
+    private final int pageSize;
 
     private final long maxParticipationsPerRun;
 
@@ -92,7 +98,8 @@ public class DeimosBatchService {
             MailSendingService mailSendingService, CourseRepository courseRepository, ProgrammingExerciseRepository programmingExerciseRepository,
             @Value("${server.url}") URL artemisServerUrl, @Qualifier("deimosTaskExecutor") Executor deimosTaskExecutor,
             @Value("${" + MAX_PARTICIPATIONS_PER_RUN_PROPERTY + ":" + DEFAULT_MAX_PARTICIPATIONS_PER_RUN + "}") long maxParticipationsPerRun,
-            @Value("${" + MAX_WINDOW_DAYS_PROPERTY + ":" + DEFAULT_MAX_WINDOW_DAYS + "}") long maxManualWindowDays) {
+            @Value("${" + MAX_WINDOW_DAYS_PROPERTY + ":" + DEFAULT_MAX_WINDOW_DAYS + "}") long maxManualWindowDays,
+            @Value("${" + PAGE_SIZE_PROPERTY + ":" + DEFAULT_PAGE_SIZE + "}") int pageSize) {
         this.deimosBatchParticipationRepository = deimosBatchParticipationRepository;
         this.deimosAnalysisService = deimosAnalysisService;
         this.mailSendingService = mailSendingService;
@@ -102,6 +109,7 @@ public class DeimosBatchService {
         this.deimosTaskExecutor = deimosTaskExecutor;
         this.maxParticipationsPerRun = maxParticipationsPerRun;
         this.maxManualWindowDays = maxManualWindowDays;
+        this.pageSize = pageSize;
     }
 
     /**
@@ -146,14 +154,14 @@ public class DeimosBatchService {
 
     private void runManualBatch(String runId, DeimosBatchScope scope, long scopeId, ZonedDateTime from, ZonedDateTime to, User triggerUser) {
         List<Long> participationIds = List.of();
+        DeimosBatchSummaryDTO summary;
         try {
             participationIds = switch (scope) {
                 case COURSE -> collectParticipationIds(pageable -> deimosBatchParticipationRepository.findParticipationIdsForCourseInRange(scopeId, from, to, pageable));
                 case EXERCISE -> collectParticipationIds(pageable -> deimosBatchParticipationRepository.findParticipationIdsForExerciseInRange(scopeId, from, to, pageable));
             };
 
-            DeimosBatchSummaryDTO summary = deimosAnalysisService.analyze(runId, DeimosTriggerType.MANUAL, scope, from, to, participationIds);
-            sendManualRunFinishedNotification(scope, scopeId, summary, triggerUser);
+            summary = deimosAnalysisService.analyze(runId, DeimosTriggerType.MANUAL, scope, from, to, triggerUser.getLangKey(), participationIds);
             log.info("Deimos manual batch {} finished with {} analyzed participations", runId, summary.analyzed());
         }
         catch (Exception ex) {
@@ -165,11 +173,11 @@ public class DeimosBatchService {
             String failureReason = ex.getClass().getSimpleName() + ": " + ex.getMessage();
             List<DeimosBatchSummaryDTO.FailedAnalysis> failedAnalyses = List
                     .of(new DeimosBatchSummaryDTO.FailedAnalysis(DeimosBatchSummaryDTO.BATCH_LEVEL_FAILURE_PARTICIPATION_ID, DeimosFailureType.OTHER, failureReason));
-            DeimosBatchSummaryDTO failureSummary = new DeimosBatchSummaryDTO(runId, DeimosTriggerType.MANUAL.name(), scope.name(), from, to, totalCandidates, 0, 0, 0, 0, 0, failed,
-                    List.of(), failedAnalyses);
+            summary = new DeimosBatchSummaryDTO(runId, DeimosTriggerType.MANUAL.name(), scope.name(), from, to, totalCandidates, 0, 0, 0, 0, 0, failed, List.of(), failedAnalyses);
             log.error("Deimos manual batch {} failed for scope {} with id {}", runId, scope, scopeId, ex);
-            sendManualRunFinishedNotification(scope, scopeId, failureSummary, triggerUser);
         }
+        // A mail failure must not turn a completed analysis into a failed run and a second send attempt.
+        sendManualRunFinishedNotification(scope, scopeId, summary, triggerUser);
     }
 
     private record EmailScope(long courseId, String courseTitle, String scopeTitle) {
@@ -180,7 +188,7 @@ public class DeimosBatchService {
             case COURSE -> {
                 String courseTitle = courseRepository.getCourseTitle(scopeId);
                 if (courseTitle == null) {
-                    log.warn("Skipping Deimos completion email: could not resolve course title for course {}", scopeId);
+                    log.warn("Sending a summary without links: could not resolve course title for course {}", scopeId);
                     yield Optional.empty();
                 }
                 yield Optional.of(new EmailScope(scopeId, courseTitle, courseTitle));
@@ -188,11 +196,11 @@ public class DeimosBatchService {
             case EXERCISE -> {
                 var exerciseScopeInfo = programmingExerciseRepository.findDeimosExerciseScopeInfoById(scopeId).orElse(null);
                 if (exerciseScopeInfo == null) {
-                    log.warn("Skipping Deimos completion email: could not resolve exercise {}", scopeId);
+                    log.warn("Sending a summary without links: could not resolve exercise {}", scopeId);
                     yield Optional.empty();
                 }
-                if (exerciseScopeInfo.courseId() == null) {
-                    log.warn("Skipping Deimos completion email: could not resolve owning course for exercise {}", scopeId);
+                if (exerciseScopeInfo.courseId() == null || exerciseScopeInfo.courseTitle() == null || exerciseScopeInfo.exerciseTitle() == null) {
+                    log.warn("Sending a summary without links: could not resolve owning course for exercise {}", scopeId);
                     yield Optional.empty();
                 }
                 yield Optional.of(new EmailScope(exerciseScopeInfo.courseId(), exerciseScopeInfo.courseTitle(), exerciseScopeInfo.exerciseTitle()));
@@ -200,22 +208,37 @@ public class DeimosBatchService {
         };
     }
 
-    private static DeimosManipulationAttemptLink manipulationAttemptLink(String participationUrl, DeimosBatchSummaryDTO.ParticipationAnalysis participationAnalysis,
-            String rationale) {
+    private static DeimosManipulationAttemptLink manipulationAttemptLink(String participationUrl, String scoresUrl,
+            DeimosBatchSummaryDTO.ParticipationAnalysis participationAnalysis, String rationale) {
         String failureTranslationKey = participationAnalysis.failureType() != null ? DeimosFailureBreakdownEntry.translationKey(participationAnalysis.failureType()) : null;
         String llmRationale = participationAnalysis.rationale() != null ? rationale : null;
-        return new DeimosManipulationAttemptLink(participationUrl, participationAnalysis.participationId(), participationAnalysis.findings(), participationAnalysis.findingCount(),
-                participationAnalysis.findingCountCapped(), participationAnalysis.llmMalicious(), llmRationale, failureTranslationKey);
+        return new DeimosManipulationAttemptLink(participationUrl, scoresUrl, participationAnalysis.participationId(), participationAnalysis.findings(),
+                participationAnalysis.findingCount(), participationAnalysis.findingCountCapped(), participationAnalysis.llmMalicious(), llmRationale, failureTranslationKey);
     }
 
     private void sendManualRunFinishedNotification(DeimosBatchScope scope, long scopeId, DeimosBatchSummaryDTO summary, User triggerUser) {
-        Optional<EmailScope> emailScope = resolveEmailScope(scope, scopeId);
-        if (emailScope.isEmpty()) {
+        Optional<DeimosAnalysisCompleteEmailDTO> email;
+        try {
+            email = resolveEmailScope(scope, scopeId).map(emailScope -> buildCompletionEmail(emailScope, summary));
+        }
+        catch (RuntimeException ex) {
+            log.warn("Could not prepare report links for Deimos run {}. Sending only the analysis and failure counts.", summary.runId(), ex);
+            email = Optional.empty();
+        }
+
+        if (email.isEmpty()) {
+            // Omit student details and links when we cannot verify the course and exercise information.
+            mailSendingService.buildAndSendAsync(MailRecipientDTO.from(triggerUser), DEIMOS_ANALYSIS_COMPLETE_EMAIL_SUBJECT, "mail/deimos/deimosAnalysisSummaryEmail",
+                    Map.of("runId", summary.runId(), "analyzed", summary.analyzed(), "failed", summary.failed()));
             return;
         }
-        long courseId = emailScope.get().courseId();
-        String courseTitle = emailScope.get().courseTitle();
-        String scopeTitle = emailScope.get().scopeTitle();
+        var emailData = email.get();
+        mailSendingService.buildAndSendAsync(MailRecipientDTO.from(triggerUser), DEIMOS_ANALYSIS_COMPLETE_EMAIL_SUBJECT, DEIMOS_ANALYSIS_COMPLETE_EMAIL_TEMPLATE,
+                Map.of("analysis", emailData, "notificationUrl", emailData.notificationUrl()));
+    }
+
+    private DeimosAnalysisCompleteEmailDTO buildCompletionEmail(EmailScope scope, DeimosBatchSummaryDTO summary) {
+        long courseId = scope.courseId();
 
         String base = artemisServerUrl.toString();
         if (base.endsWith("/")) {
@@ -223,25 +246,33 @@ public class DeimosBatchService {
         }
         String notificationUrl = base + "/courses/" + courseId;
 
+        var routes = findExerciseRoutes(courseId, summary);
+        int omittedFindings = 0;
         List<DeimosManipulationAttemptLink> manipulationAttemptLinks = new ArrayList<>();
         List<DeimosMaliciousParticipationLink> maliciousParticipationLinks = new ArrayList<>();
         List<DeimosIncompletelyCheckedLink> incompletelyCheckedLinks = new ArrayList<>();
         for (DeimosBatchSummaryDTO.ParticipationAnalysis participationAnalysis : summary.analyzedParticipations()) {
-            if (participationAnalysis.verdict() != DeimosVerdict.BENIGN && participationAnalysis.exerciseId() <= 0) {
-                log.warn("Omitting deep link in Deimos completion email: participation {} has no exercise id", participationAnalysis.participationId());
+            var route = routes.get(participationAnalysis.exerciseId());
+            if (route == null) {
+                if (participationAnalysis.verdict() != DeimosVerdict.BENIGN) {
+                    omittedFindings++;
+                    log.warn("Omitting deep link in Deimos completion email: cannot resolve the exercise of participation {}", participationAnalysis.participationId());
+                }
                 continue;
             }
-            String participationUrl = base + "/course-management/" + courseId + "/programming-exercises/" + participationAnalysis.exerciseId() + "/participations/"
-                    + participationAnalysis.participationId() + "/submissions";
+            String examPath = route.examId() == null ? "" : "/exams/" + route.examId() + "/exercise-groups/" + route.exerciseGroupId();
+            String scoresUrl = base + "/course-management/" + courseId + examPath + "/programming-exercises/" + route.exerciseId() + "/participations";
+            String participationUrl = scoresUrl + "/" + participationAnalysis.participationId() + (route.examId() == null ? "/submissions" : "");
             String rationale = participationAnalysis.rationale() != null ? participationAnalysis.rationale().strip() : "";
             switch (participationAnalysis.verdict()) {
-                case MANIPULATION_ATTEMPT -> manipulationAttemptLinks.add(manipulationAttemptLink(participationUrl, participationAnalysis, rationale));
-                case MALICIOUS -> maliciousParticipationLinks.add(new DeimosMaliciousParticipationLink(participationUrl, participationAnalysis.participationId(), rationale));
-                case INCOMPLETELY_CHECKED -> incompletelyCheckedLinks.add(new DeimosIncompletelyCheckedLink(participationUrl, participationAnalysis.participationId(),
-                        participationAnalysis.omissions(), participationAnalysis.omissionCount(), rationale));
                 case BENIGN -> {
-                    // Benign participations are only counted, never listed.
+                    // Another participation in this exercise needed a link. Benign results only contribute to the totals.
                 }
+                case MANIPULATION_ATTEMPT -> manipulationAttemptLinks.add(manipulationAttemptLink(participationUrl, scoresUrl, participationAnalysis, rationale));
+                case MALICIOUS ->
+                    maliciousParticipationLinks.add(new DeimosMaliciousParticipationLink(participationUrl, scoresUrl, participationAnalysis.participationId(), rationale));
+                case INCOMPLETELY_CHECKED -> incompletelyCheckedLinks.add(new DeimosIncompletelyCheckedLink(participationUrl, scoresUrl, participationAnalysis.participationId(),
+                        participationAnalysis.omissions(), participationAnalysis.omissionCount(), rationale));
             }
         }
 
@@ -251,28 +282,39 @@ public class DeimosBatchService {
         List<DeimosFailureBreakdownEntry> failureBreakdown = summary.failureCountsByType().entrySet().stream()
                 .map(entry -> DeimosFailureBreakdownEntry.of(entry.getKey(), entry.getValue())).toList();
 
-        var emailData = new DeimosAnalysisCompleteEmailDTO(courseId, courseTitle, scopeTitle, summary.analyzed(), summary.manipulationAttemptCount(), summary.maliciousCount(),
-                summary.incompletelyCheckedCount(), summary.benignCount(), summary.failed(), notificationUrl, manipulationAttemptLinks, maliciousParticipationLinks,
-                incompletelyCheckedLinks, failedAnalysisDetails, failureBreakdown);
-        mailSendingService.buildAndSendAsync(MailRecipientDTO.from(triggerUser), DEIMOS_ANALYSIS_COMPLETE_EMAIL_SUBJECT, DEIMOS_ANALYSIS_COMPLETE_EMAIL_TEMPLATE,
-                Map.of("analysis", emailData, "notificationUrl", notificationUrl));
+        return new DeimosAnalysisCompleteEmailDTO(courseId, scope.courseTitle(), scope.scopeTitle(), summary.analyzed(), summary.manipulationAttemptCount(),
+                summary.maliciousCount(), summary.incompletelyCheckedCount(), summary.benignCount(), summary.failed(), omittedFindings, notificationUrl, manipulationAttemptLinks,
+                maliciousParticipationLinks, incompletelyCheckedLinks, failedAnalysisDetails, failureBreakdown);
+    }
+
+    private Map<Long, DeimosExerciseRouteDTO> findExerciseRoutes(long courseId, DeimosBatchSummaryDTO summary) {
+        Set<Long> exerciseIds = summary.analyzedParticipations().stream().filter(analysis -> analysis.verdict() != DeimosVerdict.BENIGN && analysis.exerciseId() > 0)
+                .map(DeimosBatchSummaryDTO.ParticipationAnalysis::exerciseId).collect(Collectors.toSet());
+        return exerciseIds.isEmpty() ? Map.of()
+                : programmingExerciseRepository.findDeimosExerciseRoutes(courseId, exerciseIds).stream()
+                        .collect(Collectors.toMap(DeimosExerciseRouteDTO::exerciseId, Function.identity()));
     }
 
     private List<Long> collectParticipationIds(Function<Pageable, Slice<Long>> sliceProvider) {
         List<Long> ids = new ArrayList<>();
-        Pageable pageable = Pageable.ofSize(PAGE_SIZE);
-        while (true) {
+        Pageable pageable = Pageable.ofSize(pageSize);
+        long maxPages = Math.ceilDiv(maxParticipationsPerRun, pageSize);
+        for (long page = 0; page < maxPages; page++) {
             Slice<Long> slice = sliceProvider.apply(pageable);
             ids.addAll(slice.getContent());
             if (ids.size() > maxParticipationsPerRun) {
                 throw new ParticipationLimitExceededException(ids.size(), maxParticipationsPerRun);
             }
             if (!slice.hasNext()) {
-                break;
+                return ids;
             }
-            pageable = slice.nextPageable();
+            if (!slice.hasContent()) {
+                throw new IllegalStateException("Empty participation page with a successor");
+            }
+            pageable = pageable.next();
         }
-        return ids;
+        // hasNext means at least one more candidate. Never report a partial collection as a complete run.
+        throw new ParticipationLimitExceededException(ids.size() + 1L, maxParticipationsPerRun);
     }
 
     /**
@@ -298,6 +340,9 @@ public class DeimosBatchService {
     private void validateManualRequest(DeimosBatchScope scope, long scopeId, DeimosBatchRequestDTO request) {
         if (request.from().isAfter(request.to())) {
             throw new BadRequestAlertException("The start date must be before or equal to the end date", DEIMOS_ENTITY_NAME, "invalidRange");
+        }
+        if (request.to().isAfter(ZonedDateTime.now(ZoneOffset.UTC))) {
+            throw new BadRequestAlertException("The selected window cannot extend into the future", DEIMOS_ENTITY_NAME, "futureRange");
         }
         Duration selectedWindow = Duration.between(request.from(), request.to());
         if (selectedWindow.compareTo(Duration.ofDays(maxManualWindowDays)) > 0) {

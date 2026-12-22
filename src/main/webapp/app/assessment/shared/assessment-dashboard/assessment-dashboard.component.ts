@@ -149,8 +149,8 @@ export class AssessmentDashboardComponent implements OnInit {
 
     readonly tutorIssues = signal<TutorIssue[]>([]);
 
-    readonly FeatureToggle = FeatureToggle;
-    readonly deimosDateRangeModal = viewChild<DeimosDateRangeModalComponent>('deimosDateRangeModal');
+    protected readonly FeatureToggle = FeatureToggle;
+    protected deimosDateRangeModal = viewChild<DeimosDateRangeModalComponent>('deimosDateRangeModal');
     protected deimosSubmitting = signal(false);
 
     // Icons

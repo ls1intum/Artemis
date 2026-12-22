@@ -278,9 +278,10 @@ public class StudentExamResource {
             return ResponseEntity.ok().build();
         }
 
-        // checks if student exam is live (after start date, before end date + grace period)
+        // checks if student exam is live (after start date, before end date + grace period). A practice exam attempt that was
+        // never started has no individual end date and cannot be submitted.
         if (!existingStudentExam.isTestRun() && (existingStudentExam.getExam().getStartDate() != null && !now().isAfter(existingStudentExam.getExam().getStartDate())
-                || existingStudentExam.getIndividualEndDate() != null && !now().isBefore(existingStudentExam.getIndividualEndDateWithGracePeriod()))) {
+                || existingStudentExam.getIndividualEndDate() == null || !now().isBefore(existingStudentExam.getIndividualEndDateWithGracePeriod()))) {
             throw new AccessForbiddenException("You can only submit between start and end of the exam.");
         }
 
@@ -428,7 +429,7 @@ public class StudentExamResource {
         studentExamAccessService.validateExamRequestParametersElseThrow(studentExam, examId, courseId);
 
         // 3rd: check that the studentExam has been submitted, otherwise /student-exams/{studentExamId}/conduction should be used
-        if (!studentExam.isSubmitted()) {
+        if (!Boolean.TRUE.equals(studentExam.isSubmitted())) {
             throw new AccessForbiddenException("You are not allowed to access the summary of a student exam which was NOT submitted!");
         }
 
@@ -577,7 +578,7 @@ public class StudentExamResource {
     /**
      * POST /courses/{courseId}/exams/{examId}/student-exams/assess-unsubmitted-and-empty-student-exams : Assess unsubmitted student exams and empty submissions.
      * <p>
-     * Finds student exams which the students did not submit on time i.e. {@link StudentExam#isSubmitted()} is false and assesses all exercises with 0 points in
+     * Finds student exams which the students did not submit on time i.e. {@link StudentExam#isSubmitted()} is false or null, and assesses all exercises with 0 points in
      * {@link StudentExamService#assessUnsubmittedStudentExams}.
      * Additionally assess all empty exercises with 0 points in {@link StudentExamService#assessEmptySubmissionsOfStudentExams}.
      * <p>
@@ -709,7 +710,7 @@ public class StudentExamResource {
         examAccessService.checkCourseAndExamAndStudentExamAccessElseThrow(courseId, examId, studentExamId);
 
         StudentExam studentExam = studentExamRepository.findById(studentExamId).orElseThrow(() -> new EntityNotFoundException("studentExam", studentExamId));
-        if (studentExam.isSubmitted()) {
+        if (Boolean.TRUE.equals(studentExam.isSubmitted())) {
             throw new BadRequestException();
         }
         ZonedDateTime submissionTime = now();
@@ -750,7 +751,7 @@ public class StudentExamResource {
         examAccessService.checkCourseAndExamAndStudentExamAccessElseThrow(courseId, examId, studentExamId);
 
         StudentExam studentExam = studentExamRepository.findById(studentExamId).orElseThrow(() -> new EntityNotFoundException("studentExam", studentExamId));
-        if (!studentExam.isSubmitted()) {
+        if (!Boolean.TRUE.equals(studentExam.isSubmitted())) {
             throw new BadRequestException();
         }
         if (studentExam.getIndividualEndDateWithGracePeriod().isAfter(now())) {
