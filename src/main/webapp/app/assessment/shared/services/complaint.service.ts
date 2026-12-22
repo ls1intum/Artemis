@@ -54,8 +54,8 @@ const exerciseTypeByResponse: Record<NonNullable<ExerciseResponse['type']>, Exer
  */
 @Service()
 export class ComplaintService {
-    private complaintApi = inject(ComplaintApi);
-    private complaintResponseService = inject(ComplaintResponseService);
+    private readonly complaintApi = inject(ComplaintApi);
+    private readonly complaintResponseService = inject(ComplaintResponseService);
 
     /**
      * Checks if a complaint is locked for the currently logged-in user
