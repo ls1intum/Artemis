@@ -83,6 +83,7 @@
                 <hr class="mb-12" />
             }
             <jhi-programming-exercise-problem
+                [problemStatementLoaded]="problemStatementLoaded()"
                 [editingLocked]="generationEditingLocked()"
                 [beforeStatementSave]="generationExerciseId() !== undefined ? beforeStatementSave : undefined"
                 [programmingExercise]="programmingExercise"
