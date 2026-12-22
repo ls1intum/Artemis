@@ -87,6 +87,8 @@ api/rating-resources.ts
 api/request-options.ts
 api/result-api.ts
 api/result-resources.ts
+api/sandbox-api.ts
+api/sandbox-resources.ts
 api/text-unit-api.ts
 api/text-unit-resources.ts
 api/tum-live-upload-api.ts
@@ -464,6 +466,13 @@ model/result-with-points-per-grading-criterion.ts
 model/result.ts
 model/rewrite-faq-request.ts
 model/rewrite-faq-response.ts
+model/sandbox-ares-api-use.ts
+model/sandbox-configuration.ts
+model/sandbox-framework-version.ts
+model/sandbox-framework-versions.ts
+model/sandbox-policy-file.ts
+model/sandbox-unsupported-reason.ts
+model/sandbox-version-compatibility.ts
 model/score.ts
 model/scoring-type.ts
 model/search-result-page-dto-feedback-detail.ts
