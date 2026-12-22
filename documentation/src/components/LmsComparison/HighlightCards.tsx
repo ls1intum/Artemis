@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import Link from '@docusaurus/Link';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 
 import type { HighlightCardData } from './data/types';
@@ -15,7 +16,7 @@ export default function HighlightCards({ cards }: HighlightCardsProps): ReactNod
                 <div key={card.title} className={styles.highlightCard} style={{ borderLeftColor: card.borderColor }}>
                     <h3 className={styles.highlightTitle}>
                         <FontAwesomeIcon icon={card.icon} className={styles.highlightIcon} />
-                        {card.title}
+                        {card.link ? <Link to={card.link}>{card.title}</Link> : card.title}
                     </h3>
                     <p className={styles.highlightDesc}>{card.description}</p>
                 </div>
