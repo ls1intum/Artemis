@@ -1,9 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { Signal } from '@angular/core';
 import { ActivatedRoute } from '@angular/router';
 import { of } from 'rxjs';
-import { NgModel } from '@angular/forms';
 import { ProgrammingExercise, ProgrammingLanguage, ProjectType } from 'app/programming/shared/entities/programming-exercise.model';
 import { ProgrammingExerciseBuildConfig } from 'app/programming/shared/entities/programming-exercise-build.config';
 import { ProgrammingExerciseCreationConfig } from 'app/programming/manage/update/programming-exercise-creation-config';
@@ -14,15 +12,6 @@ import { TheiaService } from 'app/programming/shared/services/theia.service';
 import { MockTranslateService } from 'test/helpers/mocks/service/mock-translate.service';
 import { TranslateService } from '@ngx-translate/core';
 import { MAX_PACKAGE_NAME_LENGTH } from 'app/foundation/constants/input.constants';
-
-/**
- * Typed view onto the `packageNameField` viewChild signal so the spec can stub it directly
- * instead of depending on real NgModel validity timing in the zoneless test environment.
- */
-type LanguageInternals = ProgrammingExerciseLanguageComponent & {
-    packageNameField: Signal<NgModel | undefined>;
-};
-const internals = (c: ProgrammingExerciseLanguageComponent): LanguageInternals => c as LanguageInternals;
 
 describe('ProgrammingExerciseLanguageComponent', () => {
     let fixture: ComponentFixture<ProgrammingExerciseLanguageComponent>;
@@ -117,30 +106,22 @@ describe('ProgrammingExerciseLanguageComponent', () => {
         expect(input.disabled).toBe(true);
     });
 
-    it('should mark package name as invalid when it exceeds the maximum length', () => {
+    it.each([
+        ['a'.repeat(MAX_PACKAGE_NAME_LENGTH + 1), true],
+        ['validpackage', false],
+    ])('marks the package name %s as invalid: %s', async (packageName, invalid) => {
         const exercise = new ProgrammingExercise(undefined, undefined);
         exercise.programmingLanguage = ProgrammingLanguage.JAVA;
-        exercise.packageName = 'a'.repeat(MAX_PACKAGE_NAME_LENGTH + 1);
+        exercise.packageName = packageName;
         fixture.componentRef.setInput('programmingExercise', exercise);
         fixture.componentRef.setInput('programmingExerciseCreationConfig', Object.assign({}, programmingExerciseCreationConfigMock, { packageNameRequired: true }));
-        fixture.detectChanges();
+        await fixture.whenStable();
         const packageNameInput: HTMLInputElement = fixture.nativeElement.querySelector('#field_packageName');
         expect(packageNameInput.maxLength).toBe(MAX_PACKAGE_NAME_LENGTH);
-        vi.spyOn(internals(comp), 'packageNameField').mockReturnValue({ valid: false } as NgModel);
-        expect(comp.isPackageNameValid()).toBe(false);
-    });
-
-    it('should mark package name as valid when it is within the maximum length', () => {
-        const exercise = new ProgrammingExercise(undefined, undefined);
-        exercise.programmingLanguage = ProgrammingLanguage.JAVA;
-        exercise.packageName = 'validpackage';
-        fixture.componentRef.setInput('programmingExercise', exercise);
-        fixture.componentRef.setInput('programmingExerciseCreationConfig', Object.assign({}, programmingExerciseCreationConfigMock, { packageNameRequired: true }));
-        fixture.detectChanges();
-        const packageNameInput: HTMLInputElement = fixture.nativeElement.querySelector('#field_packageName');
-        expect(packageNameInput.maxLength).toBe(MAX_PACKAGE_NAME_LENGTH);
-        vi.spyOn(internals(comp), 'packageNameField').mockReturnValue({ valid: true } as NgModel);
-        expect(comp.isPackageNameValid()).toBe(true);
+        packageNameInput.dispatchEvent(new Event('blur'));
+        await fixture.whenStable();
+        expect(packageNameInput.getAttribute('aria-invalid') === 'true').toBe(invalid);
+        expect(!!fixture.nativeElement.querySelector('[jhiTranslate="artemisApp.exercise.form.packageName.maxlength"]')).toBe(invalid);
     });
 
     describe('sequential test runs checkbox', () => {

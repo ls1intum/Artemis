@@ -16,10 +16,15 @@ const MAX_BONUS_POINTS = 9999;
 const MIN_TEAM_SIZE = 1;
 const MAX_TEAM_SIZE = 99;
 
-const TITLE_FIELD: ValidationField = { labelKey: 'artemisApp.lecture.title', elementId: 'field_title' };
-const CHANNEL_NAME_FIELD: ValidationField = { labelKey: 'artemisApp.lecture.channelName', elementId: 'field_channel_name' };
-const POINTS_FIELD: ValidationField = { labelKey: 'artemisApp.exercise.points', elementId: 'field_points' };
-const BONUS_POINTS_FIELD: ValidationField = { labelKey: 'artemisApp.exercise.bonusPoints', elementId: 'field_bonusPoints' };
+export const TITLE_FIELD: ValidationField = { labelKey: 'artemisApp.lecture.title', elementId: 'field_title' };
+export const CHANNEL_NAME_FIELD: ValidationField = { labelKey: 'artemisApp.lecture.channelName', elementId: 'field_channel_name' };
+export const POINTS_FIELD: ValidationField = { labelKey: 'artemisApp.exercise.points', elementId: 'field_points' };
+export const BONUS_POINTS_FIELD: ValidationField = { labelKey: 'artemisApp.exercise.bonusPoints', elementId: 'field_bonusPoints' };
+// Both inputs share the label above them. Their own labels, Min and Max, do not say what is meant.
+const TEAM_SIZE_FIELDS: Record<'minTeamSize' | 'maxTeamSize', ValidationField> = {
+    minTeamSize: { labelKey: 'artemisApp.exercise.teamAssignmentConfig.teamSize', elementId: 'field_minTeamSize' },
+    maxTeamSize: { labelKey: 'artemisApp.exercise.teamAssignmentConfig.teamSize', elementId: 'field_maxTeamSize' },
+};
 const EXAMPLE_SOLUTION_PUBLICATION_DATE_LABEL = 'artemisApp.exercise.exampleSolutionPublicationDate';
 
 /** Facts a form's validity depends on that cannot be read off the exercise model itself. */
@@ -106,7 +111,8 @@ export function getPlagiarismInvalidReasons(plagiarismComponent: ExerciseUpdateP
         .map((controlName) => reasonsByControl[controlName]);
 }
 
-function getTimelineInvalidReasons(timelineStatus: TimelineStatus): ValidationReason[] {
+/** Every date of the timeline that is missing, unreadable or in the wrong order. */
+export function getTimelineInvalidReasons(timelineStatus: TimelineStatus): ValidationReason[] {
     return timelineStatus.invalidItems.map((item) => ({ translateKey: item.reasonKey, translateValues: { dateName: item.dateName }, field: getTimelineField(item) }));
 }
 
@@ -146,11 +152,14 @@ function validateTeamSize(exercise: Exercise, reasons: ValidationReason[]): void
     const config = exercise.teamAssignmentConfig;
     validateTeamSizeBound(config?.minTeamSize, 'minTeamSize', reasons);
     validateTeamSizeBound(config?.maxTeamSize, 'maxTeamSize', reasons);
+    // The inputs move the other bound along, so only a stored or synchronized exercise can have the bounds the wrong way round.
+    if (!reasons.length && config!.minTeamSize! > config!.maxTeamSize!) {
+        reasons.push({ translateKey: 'artemisApp.exercise.form.minTeamSize.greaterThanMax', translateValues: {}, field: TEAM_SIZE_FIELDS.minTeamSize });
+    }
 }
 
 function validateTeamSizeBound(teamSize: number | undefined, bound: 'minTeamSize' | 'maxTeamSize', reasons: ValidationReason[]): void {
-    // Both inputs share the label above them. Their own labels, Min and Max, do not say what is meant.
-    const field: ValidationField = { labelKey: 'artemisApp.exercise.teamAssignmentConfig.teamSize', elementId: `field_${bound}` };
+    const field = TEAM_SIZE_FIELDS[bound];
     if (teamSize === undefined || teamSize === null) {
         reasons.push({ translateKey: `artemisApp.exercise.form.${bound}.required`, translateValues: {}, field });
     } else if (teamSize < MIN_TEAM_SIZE) {

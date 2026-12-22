@@ -9,7 +9,7 @@ import { ProgrammingExerciseCreationConfig } from 'app/programming/manage/update
 import { IncludedInOverallScorePickerComponent } from 'app/exercise/included-in-overall-score-picker/included-in-overall-score-picker.component';
 import { PresentationScoreComponent } from 'app/exercise/presentation-score/presentation-score.component';
 import { GradingInstructionsDetailsComponent } from 'app/exercise/structured-grading-criterion/grading-instructions-details/grading-instructions-details.component';
-import { Observable, Subject } from 'rxjs';
+import { Observable } from 'rxjs';
 import { FormsModule, NgModel } from '@angular/forms';
 import { SubmissionPolicyUpdateComponent } from 'app/exercise/submission-policy/submission-policy-update.component';
 import { ProgrammingExerciseTimelineComponent } from '../../../../shared/programming-exercise-update-timeline/programming-exercise-timeline.component';
@@ -71,6 +71,7 @@ export class ProgrammingExerciseGradingComponent implements AfterViewInit {
     editGroupDates = output<void>();
     editable = input(true);
     criteriaGenerated = output<void>();
+    readonly timelineStatusChange = output<TimelineStatus>();
 
     submissionPolicyUpdateComponent = viewChild(SubmissionPolicyUpdateComponent);
     gradingInstructionsDetails = viewChild(GradingInstructionsDetailsComponent);
@@ -78,12 +79,12 @@ export class ProgrammingExerciseGradingComponent implements AfterViewInit {
     bonusPointsField = viewChild<NgModel>('bonusPoints');
     maxPenaltyField = viewChild<NgModel>('maxPenalty');
 
-    formValidSignal = signal<boolean>(false);
-    timelineStatus = signal<TimelineStatus>({ valid: true, empty: false, invalidItems: [] });
+    private readonly formValidity = signal<boolean | undefined>(undefined);
 
-    formValid!: boolean; // assigned in calculateFormStatus(); left unset so parent's `?? false` / `=== false` reads can distinguish "not yet computed"
-    formEmpty!: boolean; // assigned in calculateFormStatus() (see formValid)
-    formValidChanges = new Subject<boolean>();
+    /** Whether the fields of the section except the timeline hold valid values, undefined until the fields exist. */
+    get formValid(): boolean | undefined {
+        return this.formValidity();
+    }
 
     readonly editPolicyUrl = signal<string | undefined>(undefined);
 
@@ -98,7 +99,7 @@ export class ProgrammingExerciseGradingComponent implements AfterViewInit {
 
         // A field that appears or disappears changes what counts for the validity as well, for example an invalid max penalty stops
         // counting when static code analysis is switched off. Nothing is emitted for that, so the status is recalculated here.
-        // The first run only sees the fields before the first render, which the timeline status event already covers.
+        // The first run only sees the fields before the first render.
         let firstRun = true;
         effect(() => {
             this.maxScoreField();
@@ -138,19 +139,7 @@ export class ProgrammingExerciseGradingComponent implements AfterViewInit {
         const bonusPointsValidOrHidden = this.bonusPointsField()?.valid || programmingExercise.includedInOverallScore !== IncludedInOverallScore.INCLUDED_COMPLETELY;
         const maxPenaltyValidOrDisabled = this.maxPenaltyField()?.valid || !programmingExercise.staticCodeAnalysisEnabled;
         const scoreFieldsValid = this.maxScoreField()?.valid && bonusPointsValidOrHidden && maxPenaltyValidOrDisabled;
-        const timelineStatus = this.timelineStatus();
-        const dependentComponentsValid = !this.submissionPolicyUpdateComponent()?.invalid && timelineStatus.valid;
-        const newFormValidValue = Boolean(scoreFieldsValid && dependentComponentsValid);
-
-        this.formValidSignal.set(newFormValidValue);
-        this.formValid = newFormValidValue;
-        this.formEmpty = timelineStatus.empty;
-        this.formValidChanges.next(this.formValid);
-    }
-
-    onTimelineStatusChange(timelineStatus: TimelineStatus): void {
-        this.timelineStatus.set(timelineStatus);
-        this.calculateFormStatus();
+        this.formValidity.set(Boolean(scoreFieldsValid && !this.submissionPolicyUpdateComponent()?.invalid));
     }
 
     onIncludedInOverallScoreChange(includedInOverallScore: IncludedInOverallScore): void {

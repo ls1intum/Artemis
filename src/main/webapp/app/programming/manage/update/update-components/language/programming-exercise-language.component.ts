@@ -1,4 +1,4 @@
-import { AfterViewChecked, AfterViewInit, Component, EventEmitter, OnDestroy, computed, inject, input, model, viewChild } from '@angular/core';
+import { Component, computed, inject, input, model, viewChild } from '@angular/core';
 import { TranslateService } from '@ngx-translate/core';
 import { TumAetUiCheckboxComponent } from '@tumaet/ui-angular/checkbox';
 import { TumAetUiInputDirective } from '@tumaet/ui-angular/input';
@@ -11,7 +11,6 @@ import { ProgrammingExerciseCreationConfig } from 'app/programming/manage/update
 import { FormsModule, NgModel } from '@angular/forms';
 import { TumAetUiSelectButtonComponent } from '@tumaet/ui-angular/select-button';
 import { ModePickerOption } from 'app/exercise/mode-picker/mode-picker.component';
-import { Subject, Subscription } from 'rxjs';
 import { ProgrammingExerciseTheiaComponent } from 'app/programming/manage/update/update-components/theia/programming-exercise-theia.component';
 import { ProgrammingExerciseInputField } from 'app/programming/manage/update/programming-exercise-update.helper';
 import { APP_NAME_PATTERN_FOR_SWIFT, MAX_PACKAGE_NAME_LENGTH } from 'app/foundation/constants/input.constants';
@@ -45,7 +44,7 @@ import { FormSectionComponent } from 'app/shared-ui/form/form-section/form-secti
     ],
     host: { class: 'contents' },
 })
-export class ProgrammingExerciseLanguageComponent implements AfterViewChecked, AfterViewInit, OnDestroy {
+export class ProgrammingExerciseLanguageComponent {
     private readonly translateService = inject(TranslateService);
     private readonly currentLocale = getCurrentLocaleSignal(this.translateService);
 
@@ -87,14 +86,7 @@ export class ProgrammingExerciseLanguageComponent implements AfterViewChecked, A
         return this.projectTypeOptionsCache.options;
     }
 
-    readonly selectLanguageField = viewChild<NgModel>('select');
-    readonly packageNameField = viewChild<NgModel>('packageName');
     readonly programmingExerciseTheiaComponent = viewChild(ProgrammingExerciseTheiaComponent);
-
-    formValid!: boolean; // assigned in calculateFormValid() (run after view init / field changes); parent reads it via `?? false`
-    formValidChanges = new Subject<boolean>();
-
-    fieldSubscriptions: (Subscription | undefined)[] = [];
 
     faExclamationTriangle = faExclamationTriangle;
 
@@ -107,39 +99,8 @@ export class ProgrammingExerciseLanguageComponent implements AfterViewChecked, A
     protected readonly APP_NAME_PATTERN_FOR_SWIFT = APP_NAME_PATTERN_FOR_SWIFT;
     protected readonly MAX_PACKAGE_NAME_LENGTH = MAX_PACKAGE_NAME_LENGTH;
 
-    ngAfterViewInit() {
-        this.fieldSubscriptions.push(this.selectLanguageField()?.valueChanges?.subscribe(() => setTimeout(() => this.calculateFormValid())));
-    }
-
-    ngAfterViewChecked() {
-        const packageNameField = this.packageNameField();
-        if (!(packageNameField?.valueChanges as EventEmitter<string>)?.observed) {
-            this.fieldSubscriptions.push(packageNameField?.valueChanges?.subscribe(() => setTimeout(() => this.calculateFormValid())));
-        }
-    }
-
-    ngOnDestroy() {
-        for (const subscription of this.fieldSubscriptions) {
-            subscription?.unsubscribe();
-        }
-    }
-
     /** The change can be refused, so the control is set to the project type that is in effect afterwards. */
     protected onProjectTypeChosen(projectType: unknown, model: NgModel) {
         model.control.setValue(this.programmingExerciseCreationConfig().onProjectTypeChange(projectType as ProjectType));
-    }
-
-    calculateFormValid() {
-        const selectLanguageField = this.selectLanguageField();
-        const isPackageNameValid = this.isPackageNameValid();
-        this.formValid = Boolean((selectLanguageField?.isDisabled || selectLanguageField?.valid) && isPackageNameValid);
-        this.formValidChanges.next(this.formValid);
-    }
-
-    isPackageNameValid(): boolean {
-        const packageNameField = this.packageNameField();
-        const languageOrPackageExempt = !this.programmingExercise().programmingLanguage || !this.programmingExerciseCreationConfig().packageNameRequired;
-        const fieldValidOrExempt = this.programmingExercise().projectType === ProjectType.XCODE || packageNameField?.isDisabled || packageNameField?.valid;
-        return Boolean(languageOrPackageExempt || fieldValidOrExempt);
     }
 }

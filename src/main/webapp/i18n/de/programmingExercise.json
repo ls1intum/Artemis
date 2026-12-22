@@ -108,7 +108,6 @@
                     "difficultyStepMessage": "Konfiguration der Einstellungen bezüglich der Bearbeitung und Kollaboration der Aufgabe",
                     "languageStepTitle": "Sprache",
                     "languageStepMessage": "Wähle die gewünschte Programmiersprache aus und konfiguriere zusätzliche Funktionen bezüglich der Build Umgebung",
-                    "versionControlTitle": "Versionskontrolle",
                     "versionControlMessage": "Lege fest, welche Features für die Versionskontrolle erlaubt sein sollen.",
                     "versionControlDocumentationLink": "Für weitere Informationen, lies bitte die <a target=\"_blank\" href=\"https://docs.artemis.tum.de/instructor/exercises/programming-exercise/create-an-exercise\">Dokumentation</a> zur Aufgabenerstellung.",
                     "problemStepTitle": "Aufgabe",

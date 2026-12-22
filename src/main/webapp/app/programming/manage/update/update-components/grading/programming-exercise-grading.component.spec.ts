@@ -23,6 +23,8 @@ import { ProfileService } from 'app/core/layouts/profiles/shared/profile.service
 import { MockProfileService } from 'test/helpers/mocks/service/mock-profile.service';
 import { BuildPhasesTemplateService } from 'app/programming/shared/services/build-phases-template.service';
 import { ExerciseGroupDateNoticeComponent } from 'app/exercise/exercise-group-date-notice/exercise-group-date-notice.component';
+import { TimelineStatus } from 'app/shared-ui/timeline/timeline.component';
+import { ProgrammingExerciseTimelineComponent } from 'app/programming/shared/programming-exercise-update-timeline/programming-exercise-timeline.component';
 import { MAX_PENALTY_PATTERN } from 'app/foundation/constants/input.constants';
 
 /**
@@ -195,11 +197,19 @@ describe('ProgrammingExerciseGradingComponent', () => {
         policyFormChanges.next(false);
 
         expect(calculateFormStatusSpy).toHaveBeenCalledOnce();
+    });
 
-        comp.onTimelineStatusChange({ valid: false, empty: true, invalidItems: [] });
+    it('should pass the status of the timeline on without counting it as an entry of its own', () => {
+        const statuses: TimelineStatus[] = [];
+        comp.timelineStatusChange.subscribe((status) => statuses.push(status));
+        fixture.detectChanges();
+        const formValid = comp.formValid;
+        const timeline = fixture.debugElement.query(By.directive(ProgrammingExerciseTimelineComponent)).componentInstance as ProgrammingExerciseTimelineComponent;
 
-        expect(calculateFormStatusSpy).toHaveBeenCalledTimes(2);
-        expect(comp.timelineStatus()).toEqual({ valid: false, empty: true, invalidItems: [] });
+        timeline.timelineStatus.emit({ valid: false, empty: true, invalidItems: [] });
+
+        expect(statuses.at(-1)).toEqual({ valid: false, empty: true, invalidItems: [] });
+        expect(comp.formValid).toBe(formValid);
     });
 
     it('should follow the form of the submission policy component that is only built after the component itself exists', () => {
@@ -521,7 +531,6 @@ describe('ProgrammingExerciseGradingComponent', () => {
 
         vi.spyOn(internals(comp), 'maxScoreField').mockReturnValue({ valid: false } as NgModel);
         vi.spyOn(internals(comp), 'submissionPolicyUpdateComponent').mockReturnValue({ invalid: false } as SubmissionPolicyUpdateComponent);
-        comp.timelineStatus.set({ valid: true, empty: false, invalidItems: [] });
 
         comp.calculateFormStatus();
 
@@ -537,7 +546,6 @@ describe('ProgrammingExerciseGradingComponent', () => {
 
         vi.spyOn(internals(comp), 'maxScoreField').mockReturnValue({ valid: false } as NgModel);
         vi.spyOn(internals(comp), 'submissionPolicyUpdateComponent').mockReturnValue({ invalid: false } as SubmissionPolicyUpdateComponent);
-        comp.timelineStatus.set({ valid: true, empty: false, invalidItems: [] });
 
         comp.calculateFormStatus();
 

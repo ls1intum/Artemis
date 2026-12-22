@@ -6,12 +6,11 @@ import { FormsModule } from '@angular/forms';
 import { ProgrammingExerciseInputField } from 'app/programming/manage/update/programming-exercise-update.helper';
 import { ProgrammingExercise } from 'app/programming/shared/entities/programming-exercise.model';
 import { HelpIconComponent } from 'app/shared-ui/components/help-icon/help-icon.component';
-import { FormSectionComponent } from 'app/shared-ui/form/form-section/form-section.component';
 
 @Component({
     selector: 'jhi-programming-exercise-version-control',
     templateUrl: './programming-exercise-version-control.component.html',
-    imports: [FormSectionComponent, TranslateDirective, FormsModule, HelpIconComponent, TumAetUiCheckboxComponent, TumAetUiInputDirective],
+    imports: [TranslateDirective, FormsModule, HelpIconComponent, TumAetUiCheckboxComponent, TumAetUiInputDirective],
     host: { class: 'contents' },
 })
 export class ProgrammingExerciseVersionControlComponent {

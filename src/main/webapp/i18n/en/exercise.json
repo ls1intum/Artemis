@@ -407,6 +407,17 @@
                     "position": "{{current}} of {{total}}",
                     "toFix": "{{count}} to fix"
                 },
+                "sections": {
+                    "general": "General",
+                    "problem": "Problem statement",
+                    "language": "Language",
+                    "build": "Build",
+                    "participation": "Participation",
+                    "solution": "Example solution",
+                    "questions": "Questions",
+                    "schedule": "Schedule",
+                    "grading": "Grading"
+                },
                 "title": {
                     "undefined": "You need to specify a title.",
                     "pattern": "The title must only consist of alphanumeric characters and '_', '-' or whitespaces.",
@@ -451,7 +462,8 @@
                 "minTeamSize": {
                     "min": "The minimal team size must not be less than 1 person.",
                     "max": "The minimal team size must not exceed 99 people.",
-                    "required": "You need to specify the minimal team size."
+                    "required": "You need to specify the minimal team size.",
+                    "greaterThanMax": "The minimal team size must not be greater than the maximal team size."
                 },
                 "maxTeamSize": {
                     "min": "The maximal team size must not be less than 1 person.",

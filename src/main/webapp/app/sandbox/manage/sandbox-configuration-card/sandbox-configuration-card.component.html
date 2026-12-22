@@ -1,5 +1,6 @@
 @if (isAvailable()) {
-    <jhi-form-section titleKey="artemisApp.sandbox.title">
+    <section aria-labelledby="artemisApp.sandbox.title">
+        <h4 id="artemisApp.sandbox.title" class="mt-0 mb-2 text-base font-medium" jhiTranslate="artemisApp.sandbox.title"></h4>
         <p jhiTranslate="artemisApp.sandbox.description"></p>
 
         @if (loadFailed()) {
@@ -307,7 +308,7 @@
                 </div>
             </ng-template>
         }
-    </jhi-form-section>
+    </section>
 }
 
 <ng-template #testClassDetails>

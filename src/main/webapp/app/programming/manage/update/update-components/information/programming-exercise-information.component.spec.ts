@@ -3,18 +3,14 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { ProfileService } from 'app/core/layouts/profiles/shared/profile.service';
 import { MockProvider } from 'ng-mocks';
 import { ActivatedRoute } from '@angular/router';
-import { Subject, of } from 'rxjs';
+import { of } from 'rxjs';
 
 import { ProgrammingExerciseInformationComponent } from 'app/programming/manage/update/update-components/information/programming-exercise-information.component';
 import { By } from '@angular/platform-browser';
 import { ExerciseTitleChannelNameComponent } from 'app/exercise/exercise-title-channel-name/exercise-title-channel-name.component';
-import { NgModel } from '@angular/forms';
 import { ProgrammingExercise } from 'app/programming/shared/entities/programming-exercise.model';
 import { ProgrammingExerciseBuildConfig } from 'app/programming/shared/entities/programming-exercise-build.config';
 import { programmingExerciseCreationConfigMock } from 'test/helpers/mocks/programming-exercise-creation-config-mock';
-import { TableEditableFieldComponent } from 'app/shared-ui/table/editable-field/table-editable-field.component';
-import { Signal, signal } from '@angular/core';
-import { ProgrammingExerciseEditCheckoutDirectoriesComponent } from 'app/programming/shared/build-details/programming-exercise-edit-checkout-directories/programming-exercise-edit-checkout-directories.component';
 import { ExerciseService } from 'app/exercise/services/exercise.service';
 import { MockExerciseService } from 'test/helpers/mocks/service/mock-exercise.service';
 import { AlertService } from 'app/foundation/service/alert.service';
@@ -23,20 +19,6 @@ import { MockTranslateService } from 'test/helpers/mocks/service/mock-translate.
 import { TranslateService } from '@ngx-translate/core';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { provideHttpClient } from '@angular/common/http';
-
-/**
- * Typed view onto the component's view-query signals so the spec can stub the child components/form
- * controls that would otherwise only become available after a real render, without a blanket
- * `(component as any)` cast. Each property mirrors the component's declaration and is reassigned with a
- * plain `signal(...)` (a `WritableSignal` is assignable to the declared `Signal<...>` field).
- */
-type InformationInternals = ProgrammingExerciseInformationComponent & {
-    checkoutSolutionRepositoryField: Signal<NgModel | undefined>;
-    recreateBuildPlansField: Signal<NgModel | undefined>;
-    tableEditableFields: Signal<readonly TableEditableFieldComponent[]>;
-    programmingExerciseEditCheckoutDirectories: Signal<ProgrammingExerciseEditCheckoutDirectoriesComponent | undefined>;
-};
-const internals = (c: ProgrammingExerciseInformationComponent): InformationInternals => c as InformationInternals;
 
 describe('ProgrammingExerciseInformationComponent', () => {
     let fixture: ComponentFixture<ProgrammingExerciseInformationComponent>;
@@ -108,36 +90,6 @@ describe('ProgrammingExerciseInformationComponent', () => {
         if (importing) {
             expect(table.textContent).toContain('fixtures');
         }
-    });
-
-    it('should should calculate Form Sections correctly', () => {
-        const calculateFormValidSpy = vi.spyOn(comp, 'calculateFormValid');
-        const editableField = {
-            editingInput: {
-                valueChanges: new Subject(),
-                valid: true,
-            },
-        } as unknown as TableEditableFieldComponent;
-        const checkoutSolutionRepositoryField = { valueChanges: new Subject(), valid: true } as unknown as NgModel;
-        const recreateBuildPlansField = { valueChanges: new Subject(), valid: true } as unknown as NgModel;
-        const programmingExerciseEditCheckoutDirectories = {
-            formValidChanges: new Subject(),
-            formValid: signal(true),
-            areValuesUnique: () => true,
-        } as unknown as ProgrammingExerciseEditCheckoutDirectoriesComponent;
-
-        // Stub the view-query signals so registerInputFields() wires up the valueChanges subscriptions.
-        internals(comp).checkoutSolutionRepositoryField = signal(checkoutSolutionRepositoryField);
-        internals(comp).recreateBuildPlansField = signal(recreateBuildPlansField);
-        internals(comp).tableEditableFields = signal([editableField]);
-        internals(comp).programmingExerciseEditCheckoutDirectories = signal(programmingExerciseEditCheckoutDirectories);
-
-        comp.ngAfterViewInit();
-        (checkoutSolutionRepositoryField.valueChanges as Subject<boolean>).next(false);
-        (recreateBuildPlansField.valueChanges as Subject<boolean>).next(false);
-        (editableField.editingInput.valueChanges as Subject<boolean>).next(false);
-        programmingExerciseEditCheckoutDirectories.formValidChanges.next(false);
-        expect(calculateFormValidSpy).toHaveBeenCalledTimes(4);
     });
 
     it('should update checkout directories', () => {

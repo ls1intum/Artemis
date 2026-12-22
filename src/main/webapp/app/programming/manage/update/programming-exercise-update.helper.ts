@@ -27,6 +27,7 @@ export enum ProgrammingExerciseInputField {
 
     // Build time window section
     BUILD_TIME_WINDOW = 'buildTimeWindow',
+    TIMEOUT = 'timeout',
 
     // Problem section
     PROBLEM_STATEMENT = 'problemStatement',
@@ -36,6 +37,7 @@ export enum ProgrammingExerciseInputField {
     INCLUDE_EXERCISE_IN_COURSE_SCORE_CALCULATION = 'includeExerciseInCourseScoreCalculation',
     POINTS = 'points',
     BONUS_POINTS = 'bonusPoints',
+    MAX_STATIC_CODE_ANALYSIS_PENALTY = 'maxStaticCodeAnalysisPenalty',
     SUBMISSION_POLICY = 'submissionPolicy',
     TIMELINE = 'timeline',
     RELEASE_DATE = 'releaseDate',
@@ -77,6 +79,7 @@ export const IS_DISPLAYED_IN_SIMPLE_MODE: Record<ProgrammingExerciseInputField, 
     allowBranching: false,
     // Build time window section
     buildTimeWindow: false,
+    timeout: false,
     // Problem section
     problemStatement: true,
     linkedCompetencies: false,
@@ -84,6 +87,7 @@ export const IS_DISPLAYED_IN_SIMPLE_MODE: Record<ProgrammingExerciseInputField, 
     includeExerciseInCourseScoreCalculation: true,
     points: true,
     bonusPoints: true,
+    maxStaticCodeAnalysisPenalty: true,
     submissionPolicy: false,
     timeline: true,
     releaseDate: true,

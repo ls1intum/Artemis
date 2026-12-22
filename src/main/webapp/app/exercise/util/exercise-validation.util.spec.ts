@@ -230,6 +230,17 @@ describe('ExerciseValidationUtil', () => {
             expect(translateKeys(teamExercise(0, 100), validViewState())).toEqual(['artemisApp.exercise.form.minTeamSize.min', 'artemisApp.exercise.form.maxTeamSize.max']);
         });
 
+        it('should report a minimum above the maximum at the minimum', () => {
+            expect(getModeSectionInvalidReasons(teamExercise(5, 2))).toEqual([
+                {
+                    translateKey: 'artemisApp.exercise.form.minTeamSize.greaterThanMax',
+                    translateValues: {},
+                    field: { labelKey: 'artemisApp.exercise.teamAssignmentConfig.teamSize', elementId: 'field_minTeamSize' },
+                },
+            ]);
+            expect(getModeSectionInvalidReasons(teamExercise(2, 2))).toEqual([]);
+        });
+
         it('should accept valid team sizes', () => {
             expect(translateKeys(teamExercise(1, 5), validViewState())).toEqual([]);
         });

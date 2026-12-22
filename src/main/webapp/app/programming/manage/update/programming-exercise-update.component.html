@@ -30,7 +30,7 @@
 </div>
 <form class="page-scroll-layout" name="editForm" role="form" novalidate #editForm="ngForm" (keydown.enter)="allowEnter($event)">
     <div class="form-page">
-        <jhi-form-section-navigation [sections]="formStatusSections()" />
+        <jhi-form-section-navigation [sections]="getFormSections()" />
         <div class="page-scroll-layout__content" cdkScrollable>
             <!-- This dialog and the one of the lock below open in an overlay. Their hosts are hidden, because an empty box would add a gap above the first section. -->
             <tumaet-ui-confirm-dialog class="hidden" key="hyperionSettingsReloadConfirmation" />
@@ -69,16 +69,16 @@
                 [courseId]="courseId()"
                 [(isAuxiliaryRepositoryInputValid)]="isAuxiliaryRepositoryInputValid"
             />
-            @if (!isSimpleMode()) {
-                <!-- The mode section would only contain the difficulty in the simple mode,
-                in the simple mode the difficulty will be part of the general section -->
-                <jhi-programming-exercise-mode
-                    [onlineIdeAvailable]="onlineIdeAvailable()"
-                    [programmingExercise]="programmingExercise"
-                    [programmingExerciseCreationConfig]="getProgrammingExerciseCreationConfig()"
-                    [isEditFieldDisplayedRecord]="isEditFieldDisplayedRecord()"
-                    (triggerValidation)="calculateFormStatusSections()"
-                />
+            @if (isParticipationSectionDisplayed()) {
+                <jhi-form-section titleKey="artemisApp.exercise.form.sections.participation">
+                    <jhi-programming-exercise-mode
+                        [onlineIdeAvailable]="onlineIdeAvailable()"
+                        [programmingExercise]="programmingExercise"
+                        [programmingExerciseCreationConfig]="getProgrammingExerciseCreationConfig()"
+                        [isEditFieldDisplayedRecord]="isEditFieldDisplayedRecord()"
+                    />
+                    <jhi-programming-exercise-version-control [programmingExercise]="programmingExercise" [isEditFieldDisplayedRecord]="isEditFieldDisplayedRecord()" />
+                </jhi-form-section>
             }
             <jhi-programming-exercise-language
                 [isImport]="importing()"
@@ -87,25 +87,23 @@
                 [programmingExerciseCreationConfig]="getProgrammingExerciseCreationConfig()"
                 [isEditFieldDisplayedRecord]="isEditFieldDisplayedRecord()"
             />
-            @if (!isSimpleMode()) {
-                <jhi-programming-exercise-version-control [programmingExercise]="programmingExercise" [isEditFieldDisplayedRecord]="isEditFieldDisplayedRecord()" />
-            }
-            <!-- The simple mode only hides the sandbox card, so a change that is still running settles in it; the card reloads when it is shown again -->
-            @if (sandboxCardAvailable()) {
-                <div class="contents" [hidden]="isSimpleMode()" data-testid="sandbox-card-container">
-                    <jhi-sandbox-configuration-card class="contents" [programmingExercise]="programmingExercise" [visible]="!isSimpleMode()" />
-                </div>
-            }
-            <!-- Shown in the advanced mode, collapsed until a window is wanted. The simple mode shows it only for a window that a date change there invalidated, which blocks saving -->
-            @if (isBuildTimeWindowDisplayed()) {
-                <div class="form-page-panel">
+            <!-- The section stays in the page while it is hidden, because a change of the sandbox that is still running settles in its card -->
+            <jhi-form-section titleKey="artemisApp.exercise.form.sections.build" [hidden]="!isBuildSectionDisplayed()">
+                <!-- The simple mode only hides the sandbox card; the card reloads when it is shown again -->
+                @if (sandboxCardAvailable()) {
+                    <div class="contents" [hidden]="isSimpleMode()" data-testid="sandbox-card-container">
+                        <jhi-sandbox-configuration-card class="contents" [programmingExercise]="programmingExercise" [visible]="!isSimpleMode()" />
+                    </div>
+                }
+                <!-- Shown in the advanced mode, collapsed until a window is wanted. The simple mode shows it only for a window that a date change there invalidated, which blocks saving -->
+                @if (isBuildTimeWindowDisplayed()) {
                     <jhi-programming-exercise-build-time-window
                         [programmingExercise]="programmingExercise"
                         [buildTimeWindow]="programmingExercise.buildConfig?.advancedSettings?.buildTimeWindow"
                         [error]="getBuildTimeWindowError()"
                     />
-                </div>
-            }
+                }
+            </jhi-form-section>
             <jhi-programming-exercise-problem
                 [problemStatementLoaded]="problemStatementLoaded()"
                 [editingLocked]="generationEditingLocked()"
@@ -113,7 +111,6 @@
                 [programmingExercise]="programmingExercise"
                 [programmingExerciseCreationConfig]="getProgrammingExerciseCreationConfig()"
                 [isEditFieldDisplayedRecord]="isEditFieldDisplayedRecord()"
-                (problemStatementChange)="calculateFormStatusSections()"
                 (problemStatementSaved)="onCanonicalStatementSaved($event)"
                 (programmingExerciseChange)="programmingExercise = $event"
             />
@@ -128,6 +125,7 @@
                 (editGroupDates)="variantLock.openModal()"
                 [editable]="!isSaving()"
                 (criteriaGenerated)="editForm.form.markAsDirty()"
+                (timelineStatusChange)="timelineStatus.set($event)"
             />
             @if (isEditFieldDisplayedRecord().plagiarismControl && !isExamMode()) {
                 <div class="form-page-panel">
@@ -139,7 +137,7 @@
         </div>
     </div>
     <jhi-form-footer
-        [sections]="formStatusSections()"
+        [sections]="getFormSections()"
         [isCreation]="!programmingExercise.id"
         [isImport]="importing()"
         [isSaving]="isSaving()"

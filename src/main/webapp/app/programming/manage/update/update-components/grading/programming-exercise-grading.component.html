@@ -1,4 +1,4 @@
-<jhi-form-section titleKey="artemisApp.programmingExercise.wizardMode.detailedSteps.gradingStepTitle">
+<jhi-form-section titleKey="artemisApp.exercise.form.sections.grading">
     <p jhiTranslate="artemisApp.programmingExercise.wizardMode.detailedSteps.gradingStepMessage"></p>
     @if (isEditFieldDisplayedRecord().includeExerciseInCourseScoreCalculation) {
         <div class="mb-4">
@@ -138,7 +138,7 @@
                 [exercise]="programmingExerciseValue"
                 [exercisePartOfExerciseGroup]="exercisePartOfExerciseGroup()"
                 (editGroupDates)="editGroupDates.emit()"
-                (timelineStatus)="onTimelineStatusChange($event)"
+                (timelineStatus)="timelineStatusChange.emit($event)"
                 [(releaseDate)]="programmingExerciseValue.releaseDate"
                 [(startDate)]="programmingExerciseValue.startDate"
                 [(dueDate)]="programmingExerciseValue.dueDate"

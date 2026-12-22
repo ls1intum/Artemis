@@ -316,16 +316,16 @@ describe('ProgrammingExerciseProblemComponent', () => {
         expect(comp.isGeneratingOrRefining()).toBe(false);
     });
 
-    it('should handle onInstructionChange and emit problemStatementChange', () => {
+    it('should store the statement that the editor reports and emit the exercise', () => {
         const programmingExercise = new ProgrammingExercise(undefined, undefined);
         fixture.componentRef.setInput('programmingExercise', programmingExercise);
         fixture.detectChanges();
 
-        const emitSpy = vi.spyOn(comp.problemStatementChange, 'emit');
+        const emitSpy = vi.spyOn(comp.programmingExerciseChange, 'emit');
 
         comp.onInstructionChange('New problem statement');
 
-        expect(emitSpy).toHaveBeenCalledWith('New problem statement');
+        expect(emitSpy).toHaveBeenCalledWith(programmingExercise);
         expect(programmingExercise.problemStatement).toBe('New problem statement');
     });
 
@@ -695,7 +695,6 @@ describe('ProgrammingExerciseProblemComponent', () => {
         const exercise = new ProgrammingExercise(undefined, undefined);
         fixture.componentRef.setInput('programmingExercise', exercise);
 
-        const problemStatementSpy = vi.spyOn(comp.problemStatementChange, 'emit');
         const programmingExerciseSpy = vi.spyOn(comp.programmingExerciseChange, 'emit');
 
         comp.onInstructionChange('Updated statement');
@@ -703,7 +702,6 @@ describe('ProgrammingExerciseProblemComponent', () => {
         expect(programmingExerciseSpy).toHaveBeenCalledOnce();
         expect(programmingExerciseSpy).toHaveBeenCalledWith(expect.objectContaining({ problemStatement: 'Updated statement' }));
         expect(exercise.problemStatement).toBe('Updated statement');
-        expect(problemStatementSpy).toHaveBeenCalledWith('Updated statement');
     });
 
     it('should delegate onChecklistActionDiffRequest to aiOps.applyChecklistActionDiff', () => {

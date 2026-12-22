@@ -48,8 +48,8 @@ export class ProgrammingExerciseBuildTimeWindowComponent {
     protected readonly isOpen = computed(() => this.opened() || this.shownWindow() !== undefined || this.error() !== undefined);
 
     /** The pickers keep their last valid value while the typed text is not a date yet, so that text is tracked separately. */
-    protected readonly isStartTextValid = signal(true);
-    protected readonly isEndTextValid = signal(true);
+    readonly isStartTextValid = signal(true);
+    readonly isEndTextValid = signal(true);
 
     /** Whether both pickers hold a date or nothing, as opposed to text that is not a date yet. */
     readonly isInputValid = computed(() => this.isStartTextValid() && this.isEndTextValid());

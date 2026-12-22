@@ -1,17 +1,16 @@
-import { AfterViewInit, Component, OnDestroy, OnInit, computed, effect, inject, input, model, signal, viewChild, viewChildren } from '@angular/core';
+import { Component, OnInit, computed, effect, inject, input, model, signal, viewChild, viewChildren } from '@angular/core';
 import { FormsModule, NgModel } from '@angular/forms';
 import { PROFILE_LOCALCI } from 'app/app.constants';
 import { ProfileService } from 'app/core/layouts/profiles/shared/profile.service';
 import { PROGRAMMING_EXERCISE_SHORT_NAME_MAX_LENGTH } from 'app/foundation/constants/input.constants';
-import { ProgrammingExercise, ProjectType } from 'app/programming/shared/entities/programming-exercise.model';
+import { ProgrammingExercise } from 'app/programming/shared/entities/programming-exercise.model';
 import { ProgrammingExerciseCreationConfig } from 'app/programming/manage/update/programming-exercise-creation-config';
 import { ProgrammingExerciseRepositoryAndBuildPlanDetailsComponent } from 'app/programming/shared/build-details/programming-exercise-repository-and-build-plan-details/programming-exercise-repository-and-build-plan-details.component';
 import { ExerciseTitleChannelNameComponent } from 'app/exercise/exercise-title-channel-name/exercise-title-channel-name.component';
-import { Subject, Subscription } from 'rxjs';
 import { TableEditableFieldComponent } from 'app/shared-ui/table/editable-field/table-editable-field.component';
-import { every } from 'lodash-es';
 import { ImportOptions } from 'app/programming/manage/programming-exercises';
 import { ProgrammingExerciseInputField } from 'app/programming/manage/update/programming-exercise-update.helper';
+import { auxiliaryRepositoryInputId } from 'app/programming/manage/update/programming-exercise-form-sections';
 import { removeSpecialCharacters } from 'app/foundation/util/utils';
 import { CourseExistingExerciseDetailsType, ExerciseService } from 'app/exercise/services/exercise.service';
 import { AlertService } from 'app/foundation/service/alert.service';
@@ -70,12 +69,12 @@ const MAXIMUM_TRIES_TO_GENERATE_UNIQUE_SHORT_NAME = 200;
     ],
     host: { class: 'contents' },
 })
-export class ProgrammingExerciseInformationComponent implements AfterViewInit, OnInit, OnDestroy {
+export class ProgrammingExerciseInformationComponent implements OnInit {
     private readonly exerciseService = inject(ExerciseService);
     private readonly alertService = inject(AlertService);
     private readonly profileService = inject(ProfileService);
 
-    protected readonly ProjectType = ProjectType;
+    protected readonly auxiliaryRepositoryInputId = auxiliaryRepositoryInputId;
     protected readonly ButtonType = ButtonType;
     protected readonly ButtonSize = ButtonSize;
     protected readonly faPlus = faPlus;
@@ -95,9 +94,6 @@ export class ProgrammingExerciseInformationComponent implements AfterViewInit, O
     tableEditableFields = viewChildren(TableEditableFieldComponent);
 
     shortNameField = viewChild<NgModel>('shortName');
-    checkoutSolutionRepositoryField = viewChild<NgModel>('checkoutSolutionRepository');
-    recreateBuildPlansField = viewChild<NgModel>('recreateBuildPlans');
-    programmingExerciseEditCheckoutDirectories = viewChild(ProgrammingExerciseEditCheckoutDirectoriesComponent);
 
     readonly auxRepoNameTemplate = viewChild<CellTemplateRef<AuxiliaryRepository>>('auxRepoNameTemplate');
     readonly auxCheckoutDirTemplate = viewChild<CellTemplateRef<AuxiliaryRepository>>('auxCheckoutDirTemplate');
@@ -132,11 +128,6 @@ export class ProgrammingExerciseInformationComponent implements AfterViewInit, O
     isShortNameFieldValid = signal<boolean>(false);
     isShortNameFromAdvancedMode = signal<boolean>(false);
 
-    formValid!: boolean; // assigned in calculateFormValid() (run by the updateFormStatus effect); parent reads it via `?? false`
-    formValidChanges = new Subject<boolean>();
-
-    inputFieldSubscriptions: (Subscription | undefined)[] = [];
-
     alreadyUsedExerciseNames = signal<Set<string>>(new Set());
     alreadyUsedShortNames = signal<Set<string>>(new Set());
 
@@ -161,59 +152,24 @@ export class ProgrammingExerciseInformationComponent implements AfterViewInit, O
             this.generateShortNameWhenInSimpleMode();
         });
 
-        effect(() => {
-            this.registerInputFieldsWhenChildComponentsAreReady();
+        effect((onCleanup) => {
+            const subscription = this.shortNameField()?.valueChanges?.subscribe(() => this.updateIsShortNameValid());
+            onCleanup(() => subscription?.unsubscribe());
+        });
+
+        effect((onCleanup) => {
+            const subscriptions = this.tableEditableFields().map((field) => field.editingInput?.valueChanges?.subscribe(() => this.updateIsAuxiliaryRepositoryInputValid()));
+            onCleanup(() => subscriptions.forEach((subscription) => subscription?.unsubscribe()));
+            this.updateIsAuxiliaryRepositoryInputValid();
         });
 
         effect(() => {
             this.fetchAndInitializeTakenTitlesAndShortNames();
         });
-
-        effect(() => {
-            this.updateFormStatus();
-        });
-    }
-
-    private updateFormStatus() {
-        this.exerciseTitleChannelComponent()?.titleChannelNameComponent()?.isValid(); // triggers effect on change
-
-        this.calculateFormValid();
     }
 
     ngOnInit() {
         this.isLocalCIEnabled.set(this.profileService.isProfileActive(PROFILE_LOCALCI));
-    }
-
-    ngAfterViewInit() {
-        this.registerInputFields();
-    }
-
-    ngOnDestroy(): void {
-        for (const subscription of this.inputFieldSubscriptions) {
-            subscription?.unsubscribe();
-        }
-    }
-
-    registerInputFields() {
-        this.inputFieldSubscriptions.forEach((subscription) => subscription?.unsubscribe());
-
-        this.inputFieldSubscriptions.push(this.shortNameField()?.valueChanges?.subscribe(() => this.calculateFormValid()));
-        this.inputFieldSubscriptions.push(this.checkoutSolutionRepositoryField()?.valueChanges?.subscribe(() => this.calculateFormValid()));
-        this.inputFieldSubscriptions.push(this.recreateBuildPlansField()?.valueChanges?.subscribe(() => this.calculateFormValid()));
-        this.inputFieldSubscriptions.push(this.programmingExerciseEditCheckoutDirectories()?.formValidChanges.subscribe(() => this.calculateFormValid()));
-        // viewChildren() is a signal of the current list; subscribe directly. Re-registration when the
-        // list changes is driven by the registerInputFieldsWhenChildComponentsAreReady effect, which reads
-        // tableEditableFields() and re-invokes this method.
-        this.tableEditableFields().forEach((field) => this.inputFieldSubscriptions.push(field.editingInput?.valueChanges?.subscribe(() => this.calculateFormValid())));
-
-        // Title changes are handled via the (onTitleChange) output binding of jhi-exercise-title-channel-name in the
-        // template (see updateShortName). A manual subscription to the deeply-nested title NgModel is not reliable here: it
-        // is only registered once and the nested viewChild may not be resolved yet, so under zoneless change detection the
-        // auto-generated short name was never updated in simple mode.
-
-        this.shortNameField()?.valueChanges?.subscribe(() => {
-            this.updateIsShortNameValid();
-        });
     }
 
     /**
@@ -225,72 +181,22 @@ export class ProgrammingExerciseInformationComponent implements AfterViewInit, O
         this.exerciseTitle.set(newTitle);
     }
 
-    calculateFormValid() {
-        const isCheckoutSolutionRepositoryValid = this.isCheckoutSolutionRepositoryValid();
-        const isRecreateBuildPlansValid = this.isRecreateBuildPlansValid();
-        const isUpdateTemplateFilesValid = this.isUpdateTemplateFilesValid();
-        const areAuxiliaryRepositoriesValid = this.areAuxiliaryRepositoriesValid();
-        const areCheckoutPathsValid = this.areCheckoutPathsValid();
-        this.formValid = Boolean(
-            this.exerciseTitleChannelComponent().titleChannelNameComponent().isValid() &&
-            this.getIsShortNameFieldValid() &&
-            isCheckoutSolutionRepositoryValid &&
-            isRecreateBuildPlansValid &&
-            isUpdateTemplateFilesValid &&
-            areAuxiliaryRepositoriesValid &&
-            areCheckoutPathsValid,
-        );
-        this.formValidChanges.next(this.formValid);
-    }
-
-    areAuxiliaryRepositoriesValid(): boolean {
-        const areAuxiliaryRepositoriesValid =
-            (every(
-                this.tableEditableFields().map((field) => field.editingInput?.valid),
-                Boolean,
-            ) &&
-                !this.programmingExerciseCreationConfig().auxiliaryRepositoryDuplicateDirectories &&
-                !this.programmingExerciseCreationConfig().auxiliaryRepositoryDuplicateNames) ||
-            !this.programmingExercise().auxiliaryRepositories?.length;
-
-        const isAuxRepoEditingPossibleInCurrentEditMode = !this.isSimpleMode() || this.isEditFieldDisplayedRecord().addAuxiliaryRepository;
-        if (isAuxRepoEditingPossibleInCurrentEditMode) {
-            // if editing is not possible, the field will not be displayed and validity checks will evaluate to true,
-            // even if the actual current setting is invalid
-            this.isAuxiliaryRepositoryInputValid.set(areAuxiliaryRepositoriesValid);
+    private updateIsAuxiliaryRepositoryInputValid(): void {
+        const editingPossible = !this.isSimpleMode() || this.isEditFieldDisplayedRecord().addAuxiliaryRepository;
+        // While editing is not possible the inputs are not in the page, so nothing can be said about the values.
+        if (editingPossible) {
+            const config = this.programmingExerciseCreationConfig();
+            const inputsValid = this.tableEditableFields().every((field) => field.editingInput?.valid);
+            this.isAuxiliaryRepositoryInputValid.set(
+                !this.programmingExercise().auxiliaryRepositories?.length ||
+                    (inputsValid && !config.auxiliaryRepositoryDuplicateDirectories && !config.auxiliaryRepositoryDuplicateNames),
+            );
         }
-        return areAuxiliaryRepositoriesValid;
     }
 
-    isUpdateTemplateFilesValid(): boolean {
-        return (
-            !this.programmingExerciseCreationConfig().isImportFromExistingExercise ||
-            this.programmingExercise().projectType === ProjectType.PLAIN_GRADLE ||
-            this.programmingExercise().projectType === ProjectType.GRADLE_GRADLE
-        );
-    }
-
-    isRecreateBuildPlansValid(): boolean {
-        return this.recreateBuildPlansField()?.valid || !this.programmingExerciseCreationConfig().isImportFromExistingExercise;
-    }
-
-    isCheckoutSolutionRepositoryValid(): boolean {
-        const repositoryFieldValid = this.checkoutSolutionRepositoryField()?.valid || this.programmingExercise().id;
-        const repositoryNotApplicable = !this.programmingExercise().programmingLanguage || !this.programmingExerciseCreationConfig().checkoutSolutionRepositoryAllowed;
-        return Boolean(repositoryFieldValid || repositoryNotApplicable);
-    }
-
-    areCheckoutPathsValid(): boolean {
-        const editCheckoutDirectories = this.programmingExerciseEditCheckoutDirectories();
-        if (!editCheckoutDirectories) {
-            return true;
-        }
-        const checkoutPaths = [
-            this.programmingExercise().buildConfig?.assignmentCheckoutPath,
-            this.programmingExercise().buildConfig?.testCheckoutPath,
-            this.programmingExercise().buildConfig?.solutionCheckoutPath,
-        ];
-        return Boolean(editCheckoutDirectories.formValid() && editCheckoutDirectories.areValuesUnique(checkoutPaths));
+    /** The table can show the repositories in another order than the exercise. */
+    protected repositoryIndex(repository: AuxiliaryRepository): number {
+        return this.programmingExercise().auxiliaryRepositories!.indexOf(repository);
     }
 
     toggleEditRepositoryCheckoutPath() {
@@ -317,12 +223,6 @@ export class ProgrammingExerciseInformationComponent implements AfterViewInit, O
         this.programmingExercise().buildConfig!.solutionCheckoutPath = event;
         // We need to create a new object to trigger the change detection
         this.programmingExercise().buildConfig = deepClone(this.programmingExercise().buildConfig!);
-    }
-
-    private registerInputFieldsWhenChildComponentsAreReady() {
-        this.shortNameField(); // triggers effect on change
-        this.tableEditableFields(); // re-register when the set of auxiliary-repository fields changes
-        this.registerInputFields();
     }
 
     private fetchAndInitializeTakenTitlesAndShortNames() {
@@ -359,7 +259,6 @@ export class ProgrammingExerciseInformationComponent implements AfterViewInit, O
     private defineShortNameOnEditModeChangeIfNotDefinedInAdvancedMode() {
         if (this.isSimpleMode()) {
             this.updateIsShortNameValid();
-            this.calculateFormValid();
         }
     }
 

@@ -1,4 +1,4 @@
-<jhi-form-section titleKey="artemisApp.programmingExercise.wizardMode.detailedSteps.problemStepTitle">
+<jhi-form-section titleKey="artemisApp.exercise.form.sections.problem">
     <p jhiTranslate="artemisApp.programmingExercise.wizardMode.detailedSteps.problemStepMessage"></p>
     <!-- User Prompt Input -->
     @if (hyperionEnabled) {
@@ -58,7 +58,8 @@
         </div>
     }
     @if (isEditFieldDisplayedRecord()?.problemStatement) {
-        <div class="mb-4" id="field_problemStatement" name="problemStatement">
+        <!-- The editor has no id of its own. The next Tab leads from this container into it. -->
+        <div class="mb-4" id="field_problemStatement" name="problemStatement" tabindex="-1">
             <label for="field_problemStatement" jhiTranslate="artemisApp.programmingExercise.problemStatement.title"></label>
             @if (programmingExerciseCreationConfig().isImportFromExistingExercise || programmingExerciseCreationConfig().isImportFromFile) {
                 <tumaet-ui-message severity="warn">

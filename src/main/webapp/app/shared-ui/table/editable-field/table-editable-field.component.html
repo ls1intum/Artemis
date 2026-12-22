@@ -1,7 +1,7 @@
 <div class="table-editable-field flex flex-wrap! items-center">
     <input
-        [id]="id()"
         tumAetUiInput
+        [tumAetUiInputId]="id() || undefined"
         class="table-editable-field__input w-[calc(100%-0.25rem)]!"
         data-testid="table-editable-field-input"
         (blur)="sendValueUpdate($event)"

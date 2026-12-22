@@ -79,7 +79,6 @@ export class ProgrammingExerciseProblemComponent implements OnInit, OnDestroy {
     programmingExercise = input<ProgrammingExercise>();
     readonly editingLocked = input(false);
     readonly beforeStatementSave = input<(() => Observable<boolean>) | undefined>();
-    problemStatementChange = output<string>();
     readonly problemStatementSaved = output<string | undefined>();
     programmingExerciseChange = output<ProgrammingExercise>();
 
@@ -115,9 +114,8 @@ export class ProgrammingExerciseProblemComponent implements OnInit, OnDestroy {
 
     constructor() {
         this.aiOps.setChangeHandler({
-            onContentChanged: (content, exercise) => {
+            onContentChanged: (_content, exercise) => {
                 this.programmingExerciseCreationConfig().hasUnsavedChanges = true;
-                this.problemStatementChange.emit(content);
                 this.programmingExerciseChange.emit(exercise);
             },
         });
@@ -232,7 +230,6 @@ export class ProgrammingExerciseProblemComponent implements OnInit, OnDestroy {
                 exercise.problemStatement = problemStatement;
                 this.programmingExerciseChange.emit(exercise);
             }
-            this.problemStatementChange.emit(problemStatement);
         }
     }
 

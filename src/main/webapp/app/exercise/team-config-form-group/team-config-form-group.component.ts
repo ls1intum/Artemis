@@ -1,9 +1,8 @@
 import { TumAetUiInputDirective } from '@tumaet/ui-angular/input';
-import { AfterViewChecked, Component, OnDestroy, OnInit, computed, inject, input, output, signal, viewChild } from '@angular/core';
+import { Component, OnInit, computed, inject, input, output, signal } from '@angular/core';
 import { TeamAssignmentConfig } from 'app/exercise/shared/entities/team/team-assignment-config.model';
 import { Exercise, ExerciseMode } from 'app/exercise/shared/entities/exercise/exercise.model';
-import { FormsModule, NgModel } from '@angular/forms';
-import { Subject, Subscription } from 'rxjs';
+import { FormsModule } from '@angular/forms';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
 import { HelpIconComponent } from 'app/shared-ui/components/help-icon/help-icon.component';
 import { TranslateService } from '@ngx-translate/core';
@@ -20,7 +19,7 @@ import { deepClone } from 'app/foundation/util/deep-clone.util';
     styleUrls: ['./team-config-form-group.component.css'],
     imports: [TumAetUiInputDirective, TumAetUiSelectButtonComponent, TranslateDirective, ArtemisTranslatePipe, HelpIconComponent, FormsModule, KeyValuePipe, RemoveKeysPipe],
 })
-export class TeamConfigFormGroupComponent implements AfterViewChecked, OnDestroy, OnInit {
+export class TeamConfigFormGroupComponent implements OnInit {
     private readonly translateService = inject(TranslateService);
     private readonly currentLocale = getCurrentLocaleSignal(this.translateService);
 
@@ -31,12 +30,6 @@ export class TeamConfigFormGroupComponent implements AfterViewChecked, OnDestroy
     readonly isImport = input(false);
     /** Emits the exercise after its mode or team assignment config was written onto it, so that a host can bind `[(exercise)]`. */
     readonly exerciseChange = output<Exercise>();
-
-    readonly minTeamSizeField = viewChild<NgModel>('minTeamSize');
-    readonly maxTeamsizeField = viewChild<NgModel>('maxTeamSize');
-
-    formValid = false;
-    formValidChanges = new Subject<boolean>();
 
     // `config` is bound deep two-way in the template (`[(ngModel)]="config.minTeamSize/maxTeamSize"`),
     // which a bare signal cannot back. We expose a getter/setter facade over a signal so the template
@@ -61,36 +54,11 @@ export class TeamConfigFormGroupComponent implements AfterViewChecked, OnDestroy
         }));
     });
 
-    inputFieldSubscriptions: (Subscription | undefined)[] = [];
-
     /**
      * Life cycle hook to indicate component creation is done
      */
     ngOnInit() {
         this.config = this.exercise().teamAssignmentConfig || new TeamAssignmentConfig();
-        this.calculateFormValid();
-    }
-
-    ngAfterViewChecked() {
-        const minTeamSizeField = this.minTeamSizeField();
-        const maxTeamsizeField = this.maxTeamsizeField();
-        if (!(minTeamSizeField?.valueChanges as { observed?: boolean } | undefined)?.observed) {
-            this.inputFieldSubscriptions.push(minTeamSizeField?.valueChanges?.subscribe(() => this.calculateFormValid()));
-        }
-        if (!(maxTeamsizeField?.valueChanges as { observed?: boolean } | undefined)?.observed) {
-            this.inputFieldSubscriptions.push(maxTeamsizeField?.valueChanges?.subscribe(() => this.calculateFormValid()));
-        }
-    }
-
-    ngOnDestroy() {
-        for (const subscription of this.inputFieldSubscriptions) {
-            subscription?.unsubscribe();
-        }
-    }
-
-    calculateFormValid() {
-        this.formValid = Boolean(!this.exercise().mode || this.exercise().mode === ExerciseMode.INDIVIDUAL || (this.maxTeamsizeField()?.valid && this.minTeamSizeField()?.valid));
-        this.formValidChanges.next(this.formValid);
     }
 
     get changeExerciseModeDisabled(): boolean {
@@ -115,7 +83,6 @@ export class TeamConfigFormGroupComponent implements AfterViewChecked, OnDestroy
         } else {
             exercise.teamAssignmentConfig = undefined;
         }
-        this.calculateFormValid();
         this.exerciseChange.emit(exercise);
     }
 
