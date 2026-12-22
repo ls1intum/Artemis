@@ -43,6 +43,20 @@ import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
 public interface ResultRepository extends ArtemisJpaRepository<Result, Long> {
 
     /**
+     * Identifies the result addressed by a stored complaint response on the given submission.
+     *
+     * @param responseId   the complaint response being submitted
+     * @param submissionId the submission the reviewer is authorized to assess
+     * @return the result id if the complaint belongs to this submission
+     */
+    @Query("""
+            SELECT response.complaint.result.id
+            FROM ComplaintResponse response
+            WHERE response.id = :responseId AND response.complaint.result.submission.id = :submissionId
+            """)
+    Optional<Long> findResultIdByComplaintResponseIdAndSubmissionId(@Param("responseId") long responseId, @Param("submissionId") long submissionId);
+
+    /**
      * Deletes a result via JPQL bulk delete, bypassing Hibernate cascade and JPA lifecycle callbacks.
      * All child entities must be deleted first.
      * See {@link de.tum.cit.aet.artemis.assessment.service.ResultService#deleteResult ResultService.deleteResult} Path 2 for full details.
@@ -820,9 +834,10 @@ public interface ResultRepository extends ArtemisJpaRepository<Result, Long> {
     }
 
     /**
-     * Finds the highest visible result id for a participation. Automatic results (including Athena) are visible, as are completed manual
-     * assessments after the assessment due date or when no due date is set.
-     * Selecting only the id avoids loading the result history. The caller applies exam masking.
+     * Finds the highest visible result id for a participation. Completed automatic results, Athena results, and completed manual assessments after the
+     * assessment due date or when no due date is set are visible. A multi-container build's result stays without a completion date until its last container
+     * has finished, so the previous finished result stays visible meanwhile. Selecting only the id avoids loading the result history. The caller applies exam
+     * masking.
      *
      * @param participationId the participation to load the latest visible result id for
      * @param dateTime        the reference time compared against the assessment due date (usually now)
@@ -835,7 +850,7 @@ public interface ResultRepository extends ArtemisJpaRepository<Result, Long> {
                 SELECT MAX(r2.id) FROM Result r2
                     JOIN r2.submission s2 JOIN s2.participation p2 LEFT JOIN p2.exercise e2
                 WHERE p2.id = :participationId AND (
-                    r2.assessmentType = de.tum.cit.aet.artemis.assessment.domain.AssessmentType.AUTOMATIC
+                    (r2.assessmentType = de.tum.cit.aet.artemis.assessment.domain.AssessmentType.AUTOMATIC AND r2.completionDate IS NOT NULL)
                     OR r2.assessmentType = de.tum.cit.aet.artemis.assessment.domain.AssessmentType.AUTOMATIC_ATHENA
                     OR (r2.completionDate IS NOT NULL AND (e2.assessmentDueDate IS NULL OR e2.assessmentDueDate < :dateTime))
                 )
@@ -892,24 +907,11 @@ public interface ResultRepository extends ArtemisJpaRepository<Result, Long> {
         return getValueElseThrow(findByIdWithEagerFeedbacks(resultId), resultId);
     }
 
-    @Query("""
-            SELECT r
-            FROM Result r
-                LEFT JOIN FETCH r.feedbacks f
-            WHERE r.submission.id = :submissionId
-                AND r.id = (
-                    SELECT MAX(r2.id)
-                    FROM Result r2
-                    WHERE r2.submission.id = :submissionId
-               )
-            """)
-    Optional<Result> findLatestResultWithFeedbacksForSubmission(@Param("submissionId") long submissionId);
-
     /**
-     * Finds the latest results for the given submission IDs, including the assessment note.
+     * Finds the latest completed results for the given submission IDs, including the assessment note. Results still being built or assessed have no completion date yet.
      *
      * @param submissionIds the submission IDs for which to find the latest results
-     * @return a set of latest results with assessment notes
+     * @return a set of latest completed results with assessment notes
      */
     @Query("""
             SELECT r
@@ -920,7 +922,7 @@ public interface ResultRepository extends ArtemisJpaRepository<Result, Long> {
                     SELECT MAX(r2.id)
                     FROM Result r2
                     WHERE r2.submission.id = r.submission.id
-                    AND (r2.assessmentType IS NULL OR r2.assessmentType <> de.tum.cit.aet.artemis.assessment.domain.AssessmentType.AUTOMATIC_ATHENA)
+                    AND r2.completionDate IS NOT NULL AND (r2.assessmentType IS NULL OR r2.assessmentType <> de.tum.cit.aet.artemis.assessment.domain.AssessmentType.AUTOMATIC_ATHENA)
                )
             """)
     Set<Result> findLatestResultsWithAssessmentNoteBySubmissionIds(@Param("submissionIds") Set<Long> submissionIds);
@@ -937,7 +939,7 @@ public interface ResultRepository extends ArtemisJpaRepository<Result, Long> {
                         JOIN s2.results r2
                     WHERE s2.id = :submissionId
                         AND (
-                            r2.assessmentType = de.tum.cit.aet.artemis.assessment.domain.AssessmentType.AUTOMATIC
+                            (r2.assessmentType = de.tum.cit.aet.artemis.assessment.domain.AssessmentType.AUTOMATIC AND r2.completionDate IS NOT NULL)
                             OR r2.assessmentType = de.tum.cit.aet.artemis.assessment.domain.AssessmentType.AUTOMATIC_ATHENA
                             OR (
                                 r2.completionDate IS NOT NULL
@@ -952,22 +954,4 @@ public interface ResultRepository extends ArtemisJpaRepository<Result, Long> {
             ORDER BY CASE WHEN r.assessmentType = de.tum.cit.aet.artemis.assessment.domain.AssessmentType.AUTOMATIC_ATHENA THEN 1 ELSE 0 END
             """)
     List<Result> findLatestOfficialAndAthenaResultsWithFeedbacksBySubmissionId(@Param("submissionId") long submissionId, @Param("dateTime") ZonedDateTime dateTime);
-
-    /**
-     * Find the latest results for the given participation IDs.
-     *
-     * @param participationIds the participation IDs for which to find the latest results
-     * @return a set of latest results
-     */
-    @Query("""
-            SELECT r
-            FROM Result r
-            WHERE r.submission.participation.id IN :participationIds
-                AND r.id = (
-                    SELECT MAX(r2.id)
-                    FROM Result r2
-                    WHERE r2.submission.participation.id = r.submission.participation.id
-               )
-            """)
-    Set<Result> findLatestResultsByParticipationIds(@Param("participationIds") Set<Long> participationIds);
 }

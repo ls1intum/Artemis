@@ -45,7 +45,8 @@
             "409": "There was a conflict while processing your request.",
             "429": "Too many requests. Please try again later.",
             "429Wait": "Too many requests. Please try again in {{ seconds }} seconds.",
-            "500": "Internal server error."
+            "500": "Internal server error.",
+            "503": "The service is not available at the moment. Please try again later or contact your administrator."
         },
         "assessmentNotPossibleExamRunning": "Assessment is not possible yet: you can start once the exam has ended for all students on {{ date }}.",
         "assessmentNotPossibleTestsPending": "Assessment is not possible yet: the tests still have to run once more on the final submissions. You can start assessing on {{ date }}.",
@@ -108,6 +109,7 @@
         "submissionPolicyActiveNull": "Submission policies must be activated or deactivated. Activation cannot be null.",
         "submissionPolicyUpdateFailedPolicyNotExist": "The submission policy could not be updated, because the programming exercise does not have a submission policy.",
         "oneActivePlagiarismCheck": "Please wait until the current plagiarism check in this course has finished until you start another one.",
+        "plagiarismCheckQueueFull": "All slots for plagiarism checks are in use at the moment. Please try again after one of the running checks has finished.",
         "notEnoughSubmissions": "There are not enough valid submissions in this exercise to compare. At least two submissions that pass the configured minimum score and size are required.",
         "incorrectPassword": "The current password is incorrect.",
         "invalidActivationKey": "The activation key is invalid. Please use the registration form to sign up.",

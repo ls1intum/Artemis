@@ -485,6 +485,23 @@ class ParticipationServiceTest extends AbstractSpringIntegrationJenkinsLocalVCTe
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void findParticipationsForExercise_keepsManualDraftWarningDuringARebuild() {
+        var participation = participationUtilService.addStudentParticipationForProgrammingExercise(programmingExercise, TEST_PREFIX + "student1");
+        var submission = participationUtilService.addSubmission(participation, new ProgrammingSubmission());
+        Result scored = participationUtilService.addResultToSubmission(AssessmentType.AUTOMATIC, FIXED_EXERCISE_DUE_DATE.minusMinutes(10), submission, false, true, 40.0);
+        participationUtilService.addResultToSubmission(AssessmentType.SEMI_AUTOMATIC, null, submission, false, false, 0D);
+        participationUtilService.addResultToSubmission(AssessmentType.AUTOMATIC, null, submission, false, false, 0D);
+
+        var page = participationService.findParticipationsForExercise(programmingExercise, new PagedSearchDTO(0, 20, SortingOrder.ASCENDING, "id", "", "ALL"), Set.of(), null,
+                null);
+
+        var row = page.getContent().getFirst();
+        assertThat(row.lastResultIsManual()).as("the instructor must confirm a rebuild over a draft").isTrue();
+        assertThat(row.resultId()).as("the score still belongs to the completed result").isEqualTo(scored.getId());
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void findParticipationsForExercise_reportsTheScoreOfTheLatestResult() {
         var participation = participationUtilService.addStudentParticipationForProgrammingExercise(programmingExercise, TEST_PREFIX + "student1");
         var submission = participationUtilService.addSubmission(participation, new ProgrammingSubmission());
