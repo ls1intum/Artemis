@@ -1,3 +1,4 @@
+import { convertSvgDrawingStyles } from 'app/foundation/util/svg-drawing-styles.util';
 import { HttpClient, HttpContext } from '@angular/common/http';
 import { Injector, Service, inject } from '@angular/core';
 import { TranslateService } from '@ngx-translate/core';
@@ -94,7 +95,8 @@ function statementBody(html: string): string | undefined {
         return undefined;
     }
     for (const element of body.querySelectorAll('*')) {
-        // Only retain the geometry generated for math. Discard arbitrary CSS, including external resources.
+        // Keep PlantUML strokes and math geometry. Discard arbitrary CSS, including external resources.
+        convertSvgDrawingStyles(element);
         const style = element.getAttribute('style');
         element.removeAttribute('style');
         if (
@@ -156,9 +158,8 @@ export class ProblemStatementRenderService {
             // Private browsing can disable session storage.
         }
         this.session = previous?.id === id && previous.entries ? previous : { id, user, enabled: this.enabled(true), entries: {} };
-        if (this.session.enabled || previous) {
-            this.persist();
-        }
+        // Pin the disabled mode too. A server restart must not opt an ongoing exam into a new renderer.
+        this.persist();
         if (!this.session.enabled) {
             return;
         }

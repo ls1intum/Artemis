@@ -53,6 +53,29 @@ describe('ProblemStatementRenderService', () => {
         }
     });
 
+    it('preserves PlantUML lifelines without allowing arbitrary styles or paint servers', () => {
+        const callback = vi.fn();
+        service.render('diagram').subscribe(callback);
+        http.expectOne(endpoint).flush({
+            mathMode: 'SERVER_SVG',
+            html: '<div class="artemis-problem-statement"><svg><line style="stroke:#181818;stroke-width:0.5;stroke-dasharray:5,5;position:fixed;fill:url(https://example.org)"/></svg></div>',
+        });
+        expect(callback.mock.calls[0][0]).toMatch(/stroke="(#181818|rgb\(24, 24, 24\))"/);
+        expect(callback.mock.calls[0][0]).toMatch(/stroke-dasharray="5, *5"/);
+        expect(callback.mock.calls[0][0]).not.toMatch(/fixed|url|style=/);
+    });
+
+    it('keeps a disabled exam pinned when an administrator enables rendering during a reload', () => {
+        const exam = { id: 99, exam: { id: 5 }, exercises: [{ id: 7 }] } as StudentExam;
+        const profile = vi.spyOn(TestBed.inject(ProfileService), 'getProfileInfo').mockReturnValueOnce(undefined!);
+        service.openExam(exam);
+        expect(service.enabled(true)).toBe(false);
+        profile.mockRestore();
+        service.openExam(exam);
+        expect(service.enabled(true)).toBe(false);
+        service.closeExam();
+    });
+
     it('discards stale user data and handles rate limits', () => {
         const callback = vi.fn();
         service.render('one').subscribe(callback);

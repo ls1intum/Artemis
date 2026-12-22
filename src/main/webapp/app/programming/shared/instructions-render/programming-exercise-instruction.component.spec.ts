@@ -133,6 +133,56 @@ describe('ProgrammingExerciseInstructionComponent', () => {
         vi.restoreAllMocks();
     });
 
+    it('preserves both numeric and named references in a server task', () => {
+        const renderer = TestBed.inject(ProblemStatementRenderService);
+        vi.spyOn(renderer, 'enabled').mockReturnValue(true);
+        vi.spyOn(renderer, 'render').mockReturnValue(
+            of('<span class="artemis-task" data-test-ids="1" data-test-refs="&lt;testid&gt;1&lt;/testid&gt;,fails" data-task-name="A">A</span>'),
+        );
+        fixture.componentRef.setInput('exercise', { id: 3, problemStatement: '[task][A](<testid>1</testid>,fails)' });
+        comp['testCases'] = [{ id: 2, testName: 'fails' }];
+        comp.updateMarkdown(true);
+        expect(internals(comp).tasks()[0].testIds).toEqual([1, 2]);
+    });
+
+    it('shows the issued exam text before feedback loads and ignores earlier participations', () => {
+        const renderer = TestBed.inject(ProblemStatementRenderService);
+        vi.spyOn(renderer, 'enabled').mockReturnValue(true);
+        vi.spyOn(renderer, 'render').mockReturnValue(new Subject<string>());
+        const pending = new Subject<Result>();
+        getLatestResultWithFeedbacks.mockReturnValueOnce(pending).mockReturnValueOnce(of({ id: 22, feedbacks: [] }));
+        subscribeForLatestResultOfParticipationStub.mockReturnValue(new Subject<Result>());
+        fixture.componentRef.setInput('liveExam', true);
+        fixture.componentRef.setInput('exercise', { id: 3, problemStatement: 'Issued <b>text</b>' });
+        fixture.componentRef.setInput('participation', { id: 1 });
+        fixture.detectChanges();
+        expect(fixture.nativeElement.textContent).toContain('Issued <b>text</b>');
+        fixture.componentRef.setInput('participation', { id: 2 });
+        fixture.detectChanges();
+        pending.next({ id: 11, feedbacks: [] });
+        expect(comp.latestResult?.id).toBe(22);
+        expect(pending.observed).toBe(false);
+    });
+
+    it('mounts each task only inside the view of its own participation', () => {
+        const second = TestBed.createComponent(ProgrammingExerciseInstructionComponent);
+        second.componentRef.setInput('personalParticipation', true);
+        const renderer = TestBed.inject(ProblemStatementRenderService);
+        vi.spyOn(renderer, 'enabled').mockReturnValue(true);
+        vi.spyOn(renderer, 'render').mockReturnValue(of('<span class="artemis-task" data-test-ids="1" data-task-name="A">A</span>'));
+        subscribeForLatestResultOfParticipationStub.mockReturnValue(new Subject<Result>());
+        for (const [index, view] of [fixture, second].entries()) {
+            getLatestResultWithFeedbacks.mockReturnValueOnce(of({ id: index + 10, feedbacks: [] }));
+            view.componentRef.setInput('exercise', { id: 3, problemStatement: '[task][A](<testid>1</testid>)' });
+            view.componentRef.setInput('participation', { id: index + 1 });
+            view.detectChanges();
+        }
+        expect(internals(comp).taskComponentRefs).toHaveLength(1);
+        expect(internals(second.componentInstance).taskComponentRefs).toHaveLength(1);
+        expect(comp.latestResult?.id).toBe(10);
+        expect(second.componentInstance.latestResult?.id).toBe(11);
+    });
+
     it('keeps task anchors and discards late server previews', () => {
         const renderer = TestBed.inject(ProblemStatementRenderService);
         vi.spyOn(renderer, 'enabled').mockReturnValue(true);
@@ -143,6 +193,7 @@ describe('ProgrammingExerciseInstructionComponent', () => {
         comp.updateMarkdown(true);
         fixture.componentRef.setInput('exercise', { id: 3, problemStatement: 'current' });
         comp.updateMarkdown(true);
+        expect(comp['renderedMarkdown']()).toContain('current');
         current.next('<span class="artemis-task" data-test-ids="11,12" data-task-name="Add">ok</span>');
         old.next('<span class="artemis-task" data-test-ids="8" data-task-name="Stale">bad</span>');
         expect(internals(comp).tasks()).toHaveLength(1);
