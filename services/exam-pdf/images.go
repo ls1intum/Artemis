@@ -5,9 +5,9 @@ import (
 	"encoding/base64"
 	"encoding/binary"
 	"image"
-	_ "image/gif"
+	"image/gif"
 	_ "image/jpeg"
-	_ "image/png"
+	"image/png"
 	"regexp"
 	"slices"
 	"strconv"
@@ -15,7 +15,8 @@ import (
 )
 
 // The pictures of a request are SVG documents that Artemis drew, and files that were uploaded to Artemis, as data: addresses. A file is untrusted: its format is read from its
-// bytes, and its pixels are counted before the compiler decodes them, because a small file can declare a picture that does not fit into the memory.
+// bytes, and its pixels are counted before the compiler decodes them, because a small file can declare a picture that does not fit into the memory. What counts is the frame
+// that a decoder allocates, not the size that the container declares: a file that names more than one size is refused.
 const (
 	maxPixelsPerImage   = 25_000_000
 	maxPixelsPerRequest = 60_000_000
@@ -38,6 +39,14 @@ func takeImages(root map[string]any) map[string][]byte {
 	}
 	files := map[string][]byte{}
 	pixels := 0
+	// accept counts the pixels of a picture, and refuses one that is not supported or does not fit
+	accept := func(extension string, size int) bool {
+		if extension == "" || size > maxPixelsPerImage || pixels+size > maxPixelsPerRequest {
+			return false
+		}
+		pixels += size
+		return true
+	}
 	keys := make([]string, 0, len(images))
 	for key := range images {
 		keys = append(keys, key)
@@ -46,16 +55,15 @@ func takeImages(root map[string]any) map[string][]byte {
 	slices.Sort(keys)
 	for _, key := range keys {
 		value, _ := images[key].(string)
-		if svg, isSVG := selfContainedSVG(value); isSVG {
+		if svg, isSVG := selfContainedSVG(value, accept); isSVG {
 			images[key] = svg
 			continue
 		}
 		content, extension, size := rasterImage(value)
-		if extension == "" || size > maxPixelsPerImage || pixels+size > maxPixelsPerRequest {
+		if !accept(extension, size) {
 			delete(images, key)
 			continue
 		}
-		pixels += size
 		name := "image-" + strconv.Itoa(len(files)) + "." + extension
 		files[name] = content
 		images[key] = map[string]any{"file": name}
@@ -63,17 +71,20 @@ func takeImages(root map[string]any) map[string][]byte {
 	return files
 }
 
-// selfContainedSVG returns the drawing without references to anything but a part of itself ("#id") or an embedded picture ("data:image/..."), for example the links of a
-// diagram. Typst refuses paths outside of its root and the container has no network, but a drawing has no reason to try. A document type or an entity is refused.
-func selfContainedSVG(svg string) (string, bool) {
+// selfContainedSVG returns the drawing without references to anything but a part of itself ("#id") or an embedded picture that is accepted, for example without the links of a
+// diagram. An embedded drawing is refused, because its own references would not be seen here. Typst refuses paths outside of its root and the container has no network, but a drawing has no reason to try. A document type or an entity is refused.
+func selfContainedSVG(svg string, accept func(extension string, size int) bool) (string, bool) {
 	if !svgStartOfImage.MatchString(svg) || svgDeclaration.MatchString(svg) {
 		return "", false
 	}
 	return svgReference.ReplaceAllStringFunc(svg, func(reference string) string {
 		match := svgReference.FindStringSubmatch(reference)
 		target := strings.TrimSpace(match[2] + match[3])
-		if strings.HasPrefix(target, "#") || strings.HasPrefix(strings.ToLower(target), "data:image/") {
+		if strings.HasPrefix(target, "#") {
 			return reference
+		}
+		if content, extension, size := rasterImage(target); accept(extension, size) {
+			return match[1] + `"data:image/` + strings.Replace(extension, "jpg", "jpeg", 1) + ";base64," + base64.StdEncoding.EncodeToString(content) + `"`
 		}
 		return match[1] + `"#"`
 	}), true
@@ -90,31 +101,113 @@ func rasterImage(value string) ([]byte, string, int) {
 		return nil, "", 0
 	}
 	width, height, extension := 0, 0, ""
-	if w, h, ok := webpSize(content); ok {
-		width, height, extension = w, h, "webp"
-	} else if config, format, err := image.DecodeConfig(bytes.NewReader(content)); err == nil {
-		width, height, extension = config.Width, config.Height, map[string]string{"png": "png", "jpeg": "jpg", "gif": "gif"}[format]
+	if string(content[:min(4, len(content))]) == "RIFF" {
+		width, height = webpSize(content)
+		extension = "webp"
+	} else if config, format, err := image.DecodeConfig(bytes.NewReader(content)); err == nil && config.Width <= maxPixelsPerImage && config.Height <= maxPixelsPerImage {
+		width, height = config.Width, config.Height
+		switch {
+		case format == "png" && pngHeaders(content) == 1:
+			extension = "png"
+		case format == "jpeg" && jpegFrames(content) == 1:
+			extension = "jpg"
+		case format == "gif" && width*height <= maxPixelsPerImage:
+			content = firstFrameAsPNG(content)
+			if content != nil {
+				extension = "png"
+			}
+		}
 	}
-	if width <= 0 || height <= 0 || width > maxPixelsPerImage || height > maxPixelsPerImage {
+	if extension == "" || width <= 0 || height <= 0 || width > maxPixelsPerImage || height > maxPixelsPerImage {
 		return nil, "", 0
 	}
 	return content, extension, width * height
 }
 
-// webpSize reads the size from the first chunk of a WebP file. The standard library has no decoder for the format.
-func webpSize(content []byte) (width, height int, ok bool) {
-	if len(content) < 30 || string(content[:4]) != "RIFF" || string(content[8:12]) != "WEBP" {
-		return 0, 0, false
+// firstFrameAsPNG replaces a GIF, whose frames have sizes of their own. The decoder of the standard library refuses a frame that is larger than the declared picture.
+func firstFrameAsPNG(content []byte) []byte {
+	frame, err := gif.Decode(bytes.NewReader(content))
+	if err != nil {
+		return nil
 	}
-	data := content[20:]
-	switch string(content[12:16]) {
-	case "VP8X":
-		return 1 + int(uint32(data[4])|uint32(data[5])<<8|uint32(data[6])<<16), 1 + int(uint32(data[7])|uint32(data[8])<<8|uint32(data[9])<<16), true
-	case "VP8L":
-		bits := binary.LittleEndian.Uint32(data[1:5])
-		return 1 + int(bits&0x3fff), 1 + int(bits>>14&0x3fff), data[0] == 0x2f
-	case "VP8 ":
-		return int(binary.LittleEndian.Uint16(data[6:8]) & 0x3fff), int(binary.LittleEndian.Uint16(data[8:10]) & 0x3fff), true
+	var out bytes.Buffer
+	if png.Encode(&out, frame) != nil {
+		return nil
 	}
-	return 0, 0, false
+	return out.Bytes()
+}
+
+// pngHeaders counts the chunks that declare a size.
+func pngHeaders(content []byte) int {
+	count := 0
+	for rest := content[8:]; len(rest) >= 12; {
+		if string(rest[4:8]) == "IHDR" {
+			count++
+		}
+		length := int(binary.BigEndian.Uint32(rest))
+		if length > len(rest)-12 {
+			break
+		}
+		rest = rest[12+length:]
+	}
+	return count
+}
+
+// jpegFrames counts the segments that declare a size (SOF0 to SOF15 without DHT, JPG and DAC, which share the range).
+func jpegFrames(content []byte) int {
+	count := 0
+	for i := 2; i+4 <= len(content); {
+		marker := content[i+1]
+		switch {
+		case content[i] != 0xff:
+			i++ // compressed data after the start of a scan
+			continue
+		case marker == 0xff:
+			i++ // a fill byte
+			continue
+		case marker == 0 || marker == 1 || marker >= 0xd0 && marker <= 0xd9:
+			i += 2 // an escaped byte, or a marker without content
+			continue
+		case marker >= 0xc0 && marker <= 0xcf && marker != 0xc4 && marker != 0xc8 && marker != 0xcc:
+			count++
+		}
+		i += 2 + int(binary.BigEndian.Uint16(content[i+2:]))
+	}
+	return count
+}
+
+// webpSize reads the size of the frame of a WebP file, or nothing if the file is animated or its frame does not have the size that the file declares. The standard library has
+// no decoder for the format.
+func webpSize(content []byte) (width, height int) {
+	if len(content) < 20 || string(content[8:12]) != "WEBP" {
+		return 0, 0
+	}
+	canvasWidth, canvasHeight, frames := 0, 0, 0
+	for rest := content[12:]; len(rest) >= 8; {
+		length := int(binary.LittleEndian.Uint32(rest[4:]))
+		data := rest[8:]
+		if length > len(data) {
+			return 0, 0
+		}
+		data = data[:length]
+		switch kind := string(rest[:4]); {
+		case kind == "VP8X" && length >= 10:
+			canvasWidth = 1 + int(uint32(data[4])|uint32(data[5])<<8|uint32(data[6])<<16)
+			canvasHeight = 1 + int(uint32(data[7])|uint32(data[8])<<8|uint32(data[9])<<16)
+		case kind == "VP8L" && length >= 5 && data[0] == 0x2f:
+			bits := binary.LittleEndian.Uint32(data[1:])
+			width, height = 1+int(bits&0x3fff), 1+int(bits>>14&0x3fff)
+			frames++
+		case kind == "VP8 " && length >= 10:
+			width, height = int(binary.LittleEndian.Uint16(data[6:])&0x3fff), int(binary.LittleEndian.Uint16(data[8:])&0x3fff)
+			frames++
+		case kind == "VP8X" || kind == "VP8L" || kind == "VP8 " || kind == "ANIM" || kind == "ANMF":
+			return 0, 0
+		}
+		rest = rest[min(8+length+length%2, len(rest)):]
+	}
+	if frames != 1 || canvasWidth != 0 && (canvasWidth != width || canvasHeight != height) {
+		return 0, 0
+	}
+	return width, height
 }

@@ -12,6 +12,7 @@ import (
 	"image/jpeg"
 	"image/png"
 	"net/http"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -49,16 +50,59 @@ func hugePNG() string {
 	return "data:image/png;base64," + base64.StdEncoding.EncodeToString(out)
 }
 
+func decoded(value string) []byte {
+	content, _ := base64.StdEncoding.DecodeString(value[strings.Index(value, ",")+1:])
+	return content
+}
+
+func asData(content []byte) string {
+	return "data:image/png;base64," + base64.StdEncoding.EncodeToString(content)
+}
+
+func chunk(kind string, data ...byte) []byte {
+	out := binary.LittleEndian.AppendUint32([]byte(kind), uint32(len(data)))
+	return append(append(out, data...), make([]byte, len(data)%2)...)
+}
+
+func webp(chunks ...[]byte) string {
+	body := append([]byte("WEBP"), slices.Concat(chunks...)...)
+	return asData(append(binary.LittleEndian.AppendUint32([]byte("RIFF"), uint32(len(body))), body...))
+}
+
 func TestWritesUploadedPicturesAsFilesOfTheirRealFormat(t *testing.T) {
-	webp := append([]byte("RIFF\x1a\x00\x00\x00WEBPVP8X\x0a\x00\x00\x00"), 0, 0, 0, 0, 99, 0, 0, 49, 0, 0)
+	canvas := chunk("VP8X", 0, 0, 0, 0, 99, 0, 0, 49, 0, 0)
+	frame := chunk("VP8L", 0x2f, 99, 0x40, 0x0c, 0)
+	hugeFrame := chunk("VP8L", 0x2f, 0xff, 0xff, 0xff, 0x0f)
+	jpegBytes := decoded(encoded(t, "jpeg", func(out *bytes.Buffer) error { return jpeg.Encode(out, picture(), nil) }))
+	sof := bytes.Index(jpegBytes, []byte{0xff, 0xc0})
+	secondFrame := append([]byte{}, jpegBytes[sof:sof+2+int(binary.BigEndian.Uint16(jpegBytes[sof+2:]))]...)
+	binary.BigEndian.PutUint16(secondFrame[5:], 60_000)
+	binary.BigEndian.PutUint16(secondFrame[7:], 60_000)
+	gifBytes := decoded(encoded(t, "gif", func(out *bytes.Buffer) error { return gif.Encode(out, picture(), nil) }))
+	largeFrame := append([]byte{}, gifBytes...)
+	descriptor := bytes.Index(largeFrame, []byte{0x2c, 0, 0, 0, 0, 40, 0, 30, 0})
+	binary.LittleEndian.PutUint16(largeFrame[descriptor+5:], 60_000)
+	binary.LittleEndian.PutUint16(largeFrame[descriptor+7:], 60_000)
+	pngBytes := decoded(pngPicture(t))
+	secondHeader := slices.Concat(pngBytes[:33], decoded(hugePNG())[8:], pngBytes[33:])
 	for name, c := range map[string]struct {
 		value     string
 		extension string
 	}{
 		"png":                      {pngPicture(t), ".png"},
 		"jpeg":                     {encoded(t, "jpeg", func(out *bytes.Buffer) error { return jpeg.Encode(out, picture(), nil) }), ".jpg"},
-		"gif":                      {encoded(t, "gif", func(out *bytes.Buffer) error { return gif.Encode(out, picture(), nil) }), ".gif"},
-		"webp":                     {"data:image/webp;base64," + base64.StdEncoding.EncodeToString(webp), ".webp"},
+		"gif":                      {encoded(t, "gif", func(out *bytes.Buffer) error { return gif.Encode(out, picture(), nil) }), ".png"},
+		"webp":                     {webp(canvas, frame), ".webp"},
+		"webp without a canvas":    {webp(frame), ".webp"},
+		"webp with a larger frame": {webp(canvas, hugeFrame), ""},
+		"webp with two frames":     {webp(canvas, frame, hugeFrame), ""},
+		"webp without a frame":     {webp(canvas), ""},
+		"animated webp":            {webp(canvas, chunk("ANIM", 0, 0, 0, 0, 0, 0), frame), ""},
+		"webp that is cut off":     {webp(canvas, frame[:10]), ""},
+		"jpeg with two frames":     {asData(slices.Concat(jpegBytes[:sof], secondFrame, jpegBytes[sof:])), ""},
+		"jpeg with a late frame":   {asData(slices.Concat(jpegBytes[:len(jpegBytes)-2], secondFrame, jpegBytes[len(jpegBytes)-2:])), ""},
+		"gif with a larger frame":  {asData(largeFrame), ""},
+		"png with two headers":     {asData(secondHeader), ""},
 		"png that says it is jpeg": {strings.Replace(pngPicture(t), "image/png", "image/jpeg", 1), ".png"},
 		"not a picture":            {"data:image/png;base64," + base64.StdEncoding.EncodeToString([]byte("hello")), ""},
 		"not base64":               {"data:image/png;base64,***", ""},
@@ -103,7 +147,10 @@ func TestKeepsNoReferenceOutOfADrawing(t *testing.T) {
 		"plain":              {plain, plain},
 		"with declarations":  {"<?xml version=\"1.0\"?><?plantuml 1.2026.1?>\n" + plain, "<?xml version=\"1.0\"?><?plantuml 1.2026.1?>\n" + plain},
 		"internal reference": {svg(`<use href="#a"/>`), svg(`<use href="#a"/>`)},
-		"embedded image":     {svg(`<image href="data:image/png;base64,AAAA"/>`), svg(`<image href="data:image/png;base64,AAAA"/>`)},
+		"embedded image":     {svg(`<image href="` + pngPicture(t) + `"/>`), svg(`<image href="` + pngPicture(t) + `"/>`)},
+		"damaged image":      {svg(`<image href="data:image/png;base64,AAAA"/>`), svg(`<image href="#"/>`)},
+		"huge image":         {svg(`<image href="` + hugePNG() + `"/>`), svg(`<image href="#"/>`)},
+		"embedded drawing":   {svg(`<image href="data:image/svg+xml;base64,PHN2Zy8+"/>`), svg(`<image href="#"/>`)},
 		"relative file":      {svg(`<image href="data.json"/>`), svg(`<image href="#"/>`)},
 		"parent directory":   {svg(`<image xlink:href='../x.png'/>`), svg(`<image xlink:href="#"/>`)},
 		"absolute path":      {svg(`<image href = "/etc/passwd"/>`), svg(`<image href = "#"/>`)},
@@ -113,10 +160,29 @@ func TestKeepsNoReferenceOutOfADrawing(t *testing.T) {
 		"empty":              {"", ""},
 	} {
 		t.Run(name, func(t *testing.T) {
-			if out, _ := selfContainedSVG(c.in); out != c.out {
+			if out, _ := selfContainedSVG(c.in, func(extension string, size int) bool { return extension != "" && size <= maxPixelsPerImage }); out != c.out {
 				t.Errorf("got %s", out)
 			}
 		})
+	}
+}
+
+// The pictures in the drawings of a request share the budget of the request, or a hundred drawings could each hold the largest picture.
+func TestPicturesInsideOfDrawingsCount(t *testing.T) {
+	large := encoded(t, "png", func(out *bytes.Buffer) error {
+		return png.Encode(out, image.NewPaletted(image.Rect(0, 0, 5_000, 5_000), color.Palette{color.White}))
+	})
+	images := map[string]any{}
+	for _, key := range []string{"a", "b", "c"} {
+		images[key] = `<svg xmlns="http://www.w3.org/2000/svg"><image href="` + large + `"/></svg>`
+	}
+
+	takeImages(map[string]any{"images": images})
+
+	for key, embedded := range map[string]bool{"a": true, "b": true, "c": false} {
+		if strings.Contains(images[key].(string), "base64") != embedded {
+			t.Errorf("the picture in drawing %s is embedded: %v", key, !embedded)
+		}
 	}
 }
 
