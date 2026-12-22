@@ -1150,9 +1150,9 @@ class ExamRegistrationIntegrationTest extends AbstractSpringIntegrationLocalCILo
         exam1.addExamUser(examUser);
         final var exam = examRepository.save(exam1);
         final var isUserRegistered = examRegistrationService.isUserRegisteredForExam(exam.getId(), student1.getId());
-        final var isCurrentUserRegistered = examRegistrationService.isCurrentUserRegisteredForExam(exam.getId());
+        final var instructor = userUtilService.getUserByLogin(TEST_PREFIX + "instructor1");
         assertThat(isUserRegistered).isTrue();
-        assertThat(isCurrentUserRegistered).isFalse();
+        assertThat(examRegistrationService.isUserRegisteredForExam(exam.getId(), instructor.getId())).isFalse();
     }
 
     @Test

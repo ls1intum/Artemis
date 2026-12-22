@@ -1748,9 +1748,11 @@ public interface UserRepository extends ArtemisJpaRepository<User, Long>, JpaSpe
     boolean existsByLoginInCourseWithMinRole(@Param("login") String login, @Param("courseId") long courseId, @Param("roles") Collection<CourseRole> roles);
 
     @Query("""
-            SELECT u.id, u.login, EXISTS (SELECT 1 FROM UserCourseRole r WHERE r.user = u AND r.course.id = :courseId AND r.role IN :roles)
+            SELECT u.id, u.login, COUNT(r.role) > 0
             FROM User u
+                LEFT JOIN UserCourseRole r ON r.user = u AND r.course.id = :courseId AND r.role IN :roles
             WHERE u.login = :login
+            GROUP BY u.id, u.login
             """)
     Optional<UserCourseAccessDTO> findCourseAccessByLogin(@Param("login") String login, @Param("courseId") long courseId, @Param("roles") Collection<CourseRole> roles);
 
