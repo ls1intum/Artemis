@@ -60,13 +60,13 @@ the simple mode usually has no **Build** and no **Participation** section.
 
 | Section | Simple mode | Advanced mode adds |
 |---|---|---|
-| General | Title, Categories, Difficulty | Short Name, Channel Name |
+| General | Title, Categories, Difficulty, Short Name if the title does not yield one | Short Name, Channel Name |
 | Problem statement | Problem statement editor, drafting and refining with AI, Instructor Checklist | Competencies |
 | Language | Programming language, Package Name or App Name, setup instructions for **Other** | Project type, example dependency |
 | Build | Check out repository of sample solution (Haskell, OCaml), Recreate Build Plans (import) | Static code analysis, structural tests before behavior tests, Repositories, Build Time Window, Security |
 | Participation | Not shown | Work mode, Team Size, where students work, Online IDE image and experience level, student branches |
 | Schedule | Release Date, Due Date, manual assessment, Assessment Due Date | Start Date, rerun of tests after the due date, Example Solution Publication Date, tests in the example solution |
-| Grading | Score inclusion, Points, Bonus Points, Max Static Code Analysis Penalty, Assessment Instructions | Complaints on automatic assessments, Show Test Names, Submission Policy, Plagiarism control, Presentation |
+| Grading | Score inclusion, Points, Bonus Points, Assessment Instructions | Max Static Code Analysis Penalty, Complaints on automatic assessments, Show Test Names, Submission Policy, Plagiarism control, Presentation |
 
 Exam exercises have no **Schedule** section: manual assessment and the tests of the example solution are part of
 **Grading**.
@@ -76,14 +76,14 @@ Exam exercises have no **Schedule** section: manual assessment and the tests of 
 <Image src={createFormGeneral} alt="General section of the programming exercise form" size={ImageSize.large} caption="General" />
 
 - **Title**: The title of the exercise, shown to students. Can be changed after creation.
-- **Short Name**: Combined with the course short name, this identifies the exercise across Artemis, including its repository and build plan names. **Cannot be changed after creation.** Advanced mode only.
+- **Short Name**: Combined with the course short name, this identifies the exercise across Artemis, including its repository and build plan names. **Cannot be changed after creation.** Advanced mode, except as described below.
 - **Channel Name**: The communication channel created for this exercise, if the course has communication enabled. Advanced mode only, not for exam exercises.
 - **Categories**: Define up to three categories per exercise. Categories are visible to students, so use them consistently to group related exercises. Not for exam exercises.
 - **Difficulty**: Indicates to students how hard the exercise is.
 
 <Callout variant={CalloutVariant.info}>
 
-  In simple mode the short name is not shown, because Artemis derives it from the title: special characters are removed, the result is truncated to 36 characters, and a counter is appended if another exercise in the course already uses that short name. Switch to advanced mode to choose it yourself. Artemis only derives a short name while creating an exercise, never while editing one.
+  In simple mode Artemis derives the short name from the title and hides the field: special characters are removed, the result is truncated to 36 characters, and a counter is appended if another exercise in the course already uses that short name. If the title does not yield a valid short name, the field appears so that you can enter one. Switch to advanced mode to choose it yourself in any case. Artemis only derives a short name while creating an exercise, never while editing one.
 
 </Callout>
 
@@ -263,7 +263,7 @@ The course's **Decimal places for score calculations** setting applies to both *
 
 <Image src={createFormPointsPrecision} alt="Points and bonus points fields with validation messages for a course allowing one decimal place" size={ImageSize.large} />
 
-**Max Static Code Analysis Penalty** appears in both modes when static code analysis is enabled. It caps how much of the exercise's points can be lost to code quality issues, as a percentage. With 10 points and a maximum penalty of 20%, at most 2 points can be deducted. Empty means 100%.
+**Max Static Code Analysis Penalty** appears in advanced mode when static code analysis is enabled. The simple mode shows it only while its value is invalid. It caps how much of the exercise's points can be lost to code quality issues, as a percentage. With 10 points and a maximum penalty of 20%, at most 2 points can be deducted. Empty means 100%.
 
 The other options of this section are shown in advanced mode:
 
