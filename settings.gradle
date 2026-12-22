@@ -21,6 +21,8 @@ pluginManagement {
 
 rootProject.name = "Artemis"
 
+includeBuild("services/jplag")
+
 // needed for programming exercise templates
 DirectoryScanner.removeDefaultExclude "**/.gitattributes"
 DirectoryScanner.removeDefaultExclude "**/.gitignore"
