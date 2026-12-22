@@ -366,6 +366,8 @@
                 "taskCommand": "Task",
                 "testCaseCommand": "Insert Test Case",
                 "tasksOfExercise": "Tasks:",
+                "draftWithAi": "Draft with AI",
+                "refineWithAi": "Refine with AI",
                 "generationAssistance": "Generate Draft Problem Statement",
                 "refinementAssistance": "Refine Problem Statement",
                 "generateDraftDescription": "Use this field to draft the exercise brief or refine the current statement. Your input drives both the Problem Statement and the Learning Objectives. Be concrete about requirements, concepts, and constraints.",
@@ -929,6 +931,7 @@
             },
             "instructorChecklist": {
                 "title": "Instructor Checklist",
+                "notAnalyzed": "Not analyzed yet",
                 "analyze": "Analyze Problem Statement",
                 "analyzing": "Analyzing...",
                 "defaultMessage": "Click \"Analyze Problem Statement\" to check for competencies, difficulty, and quality issues.",

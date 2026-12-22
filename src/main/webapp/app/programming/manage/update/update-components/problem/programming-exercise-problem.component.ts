@@ -1,5 +1,5 @@
 import { usesCanonicalProblemStatementSync } from 'app/hyperion/exercise-generation/hyperion-generation-support';
-import { Component, DestroyRef, Injector, OnDestroy, OnInit, computed, effect, inject, input, output, signal, untracked, viewChild } from '@angular/core';
+import { Component, DestroyRef, ElementRef, Injector, OnDestroy, OnInit, computed, effect, inject, input, linkedSignal, output, signal, untracked, viewChild } from '@angular/core';
 import { ProgrammingExercise } from 'app/programming/shared/entities/programming-exercise.model';
 import { DifficultyLevel } from 'app/exercise/shared/entities/exercise/exercise.model';
 import { faBan } from '@fortawesome/free-solid-svg-icons/faBan';
@@ -33,14 +33,15 @@ import { Observable } from 'rxjs';
 import { LineChange } from 'app/programming/shared/utils/diff.utils';
 import { ProblemStatementAiOperationsHelper } from 'app/hyperion/problem-statement/problem-statement-ai-operations.helper';
 import { DiffReviewBannerComponent } from 'app/programming/shared/diff-review-banner/diff-review-banner.component';
+import { FormFoldComponent } from 'app/shared-ui/form/form-section/form-fold.component';
 import { FormSectionComponent } from 'app/shared-ui/form/form-section/form-section.component';
 
 @Component({
     selector: 'jhi-programming-exercise-problem',
     templateUrl: './programming-exercise-problem.component.html',
-    styleUrls: ['../../../../shared/programming-exercise-form.css', './programming-exercise-problem.component.css'],
     imports: [
         FormSectionComponent,
+        FormFoldComponent,
         TranslateDirective,
         ProgrammingExerciseInstructionComponent,
         ProgrammingExerciseEditableInstructionComponent,
@@ -107,6 +108,18 @@ export class ProgrammingExerciseProblemComponent implements OnInit, OnDestroy {
     readonly shouldShowGenerateButton = this.aiOps.shouldShowGenerateButton;
     readonly maxProblemStatementLength = MAX_PROGRAMMING_EXERCISE_PROBLEM_STATEMENT_LENGTH;
 
+    /** Whether the user opened the AI area. A suggestion takes its place, so that only the review is above the editor. */
+    protected readonly aiPanelRequested = linkedSignal<boolean, boolean>({
+        source: this.showDiff,
+        computation: (showDiff, previous) => !showDiff && (previous?.value ?? false),
+    });
+    /** A running request keeps the AI area open, because it can only be cancelled there. */
+    protected readonly aiPanelOpen = computed(() => this.aiPanelRequested() || this.isAiApplying());
+    private readonly aiToggle = viewChild('aiToggle', { read: ElementRef<HTMLButtonElement> });
+
+    /** How many competencies the course offers. Undefined until they are loaded. */
+    protected readonly competencyCount = signal<number | undefined>(undefined);
+
     // Icons
     facArtemisIntelligence = facArtemisIntelligence;
     faSpinner = faSpinner;
@@ -123,9 +136,15 @@ export class ProgrammingExerciseProblemComponent implements OnInit, OnDestroy {
         effect(() => {
             if (this.problemStatementLoaded()) {
                 const exercise = untracked(this.programmingExercise);
-                this.aiOps.currentProblemStatement.set(exercise?.problemStatement ?? '');
-                // The language or project type may have changed, and an untouched template must still count as one.
-                untracked(() => this.aiOps.loadTemplate(exercise));
+                const problemStatement = exercise?.problemStatement ?? '';
+                this.aiOps.currentProblemStatement.set(problemStatement);
+                if (untracked(() => this.startsWithTemplate())) {
+                    this.aiOps.templateProblemStatement.set(problemStatement);
+                    this.aiOps.templateLoaded.set(true);
+                } else {
+                    // The language or project type may have changed, and an untouched template must still count as one.
+                    untracked(() => this.aiOps.loadTemplate(exercise));
+                }
             }
         });
     }
@@ -138,6 +157,17 @@ export class ProgrammingExerciseProblemComponent implements OnInit, OnDestroy {
 
     ngOnDestroy(): void {
         this.aiOps.destroy();
+    }
+
+    /** The statement of a new exercise is the template of its language, also after the language was changed. */
+    private startsWithTemplate(): boolean {
+        const { isImportFromExistingExercise, isImportFromFile, isExternalImport } = this.programmingExerciseCreationConfig();
+        return !this.programmingExercise()?.id && !isImportFromExistingExercise && !isImportFromFile && !isExternalImport;
+    }
+
+    protected closeAiPanel(): void {
+        this.aiPanelRequested.set(false);
+        this.aiToggle()?.nativeElement.focus();
     }
 
     cancelAiOperation(): void {

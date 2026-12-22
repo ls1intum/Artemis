@@ -930,6 +930,20 @@ describe('ProgrammingExerciseEditableInstructionComponent', () => {
         });
     });
 
+    it('shows the AI actions of the editor only while they are asked for', () => {
+        comp.hyperionEnabled = true;
+        setRequiredInputs(fixture, exercise);
+        fixture.componentRef.setInput('aiActionsVisible', false);
+        comp.inlineRefinementPosition.set({ top: 100, left: 200 });
+        comp.selectionPositionInfo.set({ startLine: 1, endLine: 1, startColumn: 0, endColumn: 5 });
+        fixture.detectChanges();
+        const button = () => fixture.nativeElement.querySelector('jhi-inline-refinement-button');
+        expect(button()).toBeNull();
+        fixture.componentRef.setInput('aiActionsVisible', true);
+        fixture.detectChanges();
+        expect(button()).not.toBeNull();
+    });
+
     it('should hide inline refinement button when selection is empty', () => {
         comp.inlineRefinementPosition.set({ top: 100, left: 200 });
         comp.selectedTextForRefinement.set('some text');

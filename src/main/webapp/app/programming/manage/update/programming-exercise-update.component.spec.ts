@@ -67,6 +67,7 @@ import { GradingInstructionsDetailsComponent } from 'app/exercise/structured-gra
 import { EditorModeSwitchComponent } from 'app/shared-ui/form/editor-mode-switch/editor-mode-switch.component';
 import { FormSectionComponent } from 'app/shared-ui/form/form-section/form-section.component';
 import { scrollToFormField } from 'app/shared-ui/form/form-section/form-section-scroll';
+import { PROGRAMMING_FORM_SECTIONS } from 'app/programming/manage/update/programming-exercise-form-sections';
 import { formSectionKey } from 'app/shared-ui/form/form-section/form-section-status';
 import { InvalidTimelineItem } from 'app/shared-ui/timeline/timeline.component';
 import { TeamAssignmentConfig } from 'app/exercise/shared/entities/team/team-assignment-config.model';
@@ -364,11 +365,7 @@ describe('ProgrammingExerciseUpdateComponent', () => {
             await renderForm('new');
             const navigation = fixture.debugElement.query(By.directive(FormSectionNavigationComponent)).componentInstance as FormSectionNavigationComponent;
             const titles = navigation.sections().map((section) => section.title);
-            expect(titles).toEqual(
-                (simple ? ['general', 'language', 'problem', 'schedule', 'grading'] : ['general', 'language', 'build', 'problem', 'participation', 'schedule', 'grading']).map(
-                    formSectionKey,
-                ),
-            );
+            expect(titles).toEqual((simple ? ['general', 'problem', 'language', 'schedule', 'grading'] : [...PROGRAMMING_FORM_SECTIONS]).map(formSectionKey));
             const panels = fixture.debugElement
                 .queryAll(By.directive(FormSectionComponent))
                 .filter((panel) => !panel.nativeElement.hidden)
@@ -3289,6 +3286,29 @@ describe('ProgrammingExerciseUpdateComponent', () => {
             expect(comp.getFormSections().every((section) => section.valid)).toBe(true);
         });
 
+        it('orders the sections as agreed', async () => {
+            await setUp('new', validExercise());
+            const headings = Array.from(fixture.nativeElement.querySelectorAll('jhi-form-section h3')) as HTMLElement[];
+            expect(comp.getFormSections().map(({ title }) => title)).toEqual(PROGRAMMING_FORM_SECTIONS.map(formSectionKey));
+            expect(headings.map(({ id }) => id)).toEqual(PROGRAMMING_FORM_SECTIONS.map(formSectionKey));
+        });
+
+        it('keeps a running draft and an open suggestion when the mode changes', async () => {
+            await setUp('new', validExercise());
+            const problem = comp.exerciseProblemComponent()!;
+            problem.userPrompt.set('A linked list');
+            problem.isGeneratingOrRefining.set(true);
+            problem.showDiff.set(true);
+            for (const simple of [true, false]) {
+                comp.selectMode(simple);
+                await update();
+                expect(comp.exerciseProblemComponent()).toBe(problem);
+                expect(problem.userPrompt()).toBe('A linked list');
+                expect(problem.isGeneratingOrRefining()).toBe(true);
+                expect(problem.showDiff()).toBe(true);
+            }
+        });
+
         const makeEverySettingInvalid = () => {
             const exercise = comp.programmingExercise;
             exercise.title = undefined;
@@ -3327,6 +3347,7 @@ describe('ProgrammingExerciseUpdateComponent', () => {
                 ['general', ProgrammingExerciseInputField.TITLE, 'artemisApp.lecture.title', 'field_title'],
                 ['general', ProgrammingExerciseInputField.CHANNEL_NAME, 'artemisApp.lecture.channelName', 'field_channel_name'],
                 ['general', ProgrammingExerciseInputField.SHORT_NAME, 'artemisApp.exercise.shortName', 'field_shortName'],
+                ['problem', ProgrammingExerciseInputField.PROBLEM_STATEMENT, 'artemisApp.programmingExercise.problemStatement.title', 'field_problemStatement'],
                 ['language', ProgrammingExerciseInputField.PACKAGE_NAME, 'artemisApp.programmingExercise.packageName', 'field_packageName'],
                 [
                     'build',
@@ -3342,7 +3363,6 @@ describe('ProgrammingExerciseUpdateComponent', () => {
                 ],
                 ['build', ProgrammingExerciseInputField.BUILD_TIME_WINDOW, 'artemisApp.programmingExercise.buildTimeWindow.end', 'build-time-window-end'],
                 ['build', ProgrammingExerciseInputField.TIMEOUT, 'artemisApp.programmingExercise.timeout.title', 'field_timeout'],
-                ['problem', ProgrammingExerciseInputField.PROBLEM_STATEMENT, 'artemisApp.programmingExercise.problemStatement.title', 'field_problemStatement'],
                 ['participation', ProgrammingExerciseInputField.PARTICIPATION_MODE, 'artemisApp.exercise.teamAssignmentConfig.teamSize', 'field_minTeamSize'],
                 ['participation', ProgrammingExerciseInputField.PARTICIPATION_MODE, 'artemisApp.exercise.teamAssignmentConfig.teamSize', 'field_maxTeamSize'],
                 ['participation', ProgrammingExerciseInputField.ALLOW_OFFLINE_IDE, 'artemisApp.programmingExercise.allowOfflineIde.title', 'field_allowOfflineIde'],
@@ -3497,7 +3517,7 @@ describe('ProgrammingExerciseUpdateComponent', () => {
             comp.programmingExercise.allowOfflineIde = false;
             comp.selectMode(true);
             await update();
-            expect(comp.getFormSections().map((section) => section.title)).toEqual(['general', 'language', 'problem', 'participation', 'schedule', 'grading'].map(formSectionKey));
+            expect(comp.getFormSections().map((section) => section.title)).toEqual(['general', 'problem', 'language', 'participation', 'schedule', 'grading'].map(formSectionKey));
             expect(fixture.nativeElement.querySelector('#field_allowOfflineIde')).not.toBeNull();
             expect(fixture.nativeElement.querySelector('#field_allowBranching')).toBeNull();
             expect(fixture.nativeElement.querySelectorAll('jhi-programming-exercise-difficulty')).toHaveLength(1);

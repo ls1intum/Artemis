@@ -366,6 +366,8 @@
                 "taskCommand": "Aufgabe",
                 "testCaseCommand": "Testfall einfügen",
                 "tasksOfExercise": "Teilaufgaben:",
+                "draftWithAi": "Mit KI entwerfen",
+                "refineWithAi": "Mit KI überarbeiten",
                 "generationAssistance": "Entwurf der Problemstellung erstellen",
                 "refinementAssistance": "Problemstellung verfeinern",
                 "generateDraftDescription": "Verwende dieses Feld, um die Aufgabenbeschreibung zu entwerfen oder die aktuelle Formulierung zu verfeinern. Deine Eingaben steuern sowohl die Problemstellung als auch die Lernziele. Sei konkret zu Anforderungen, Konzepten und Randbedingungen.",
@@ -929,6 +931,7 @@
             },
             "instructorChecklist": {
                 "title": "Checkliste für Lehrende",
+                "notAnalyzed": "Noch nicht analysiert",
                 "analyze": "Problemstellung analysieren",
                 "analyzing": "Analysiere...",
                 "defaultMessage": "Klicke auf \"Problemstellung analysieren\", um nach Kompetenzbereichen, Schwierigkeitsbewertung und Qualitätsproblemen zu suchen.",

@@ -9,6 +9,7 @@
             [mode]="mode()"
             [domainActions]="domainActions"
             [artemisIntelligenceActions]="artemisIntelligenceActions()"
+            [showArtemisIntelligence]="aiActionsVisible()"
             [initialEditorHeight]="initialEditorHeight()"
             [externalHeight]="externalHeight()"
             [useDefaultMarkdownEditorOptions]="false"
@@ -48,7 +49,7 @@
         </jhi-markdown-editor-monaco>
 
         <!-- Floating inline refinement button - hidden during active refinement -->
-        @if (inlineRefinementPosition() && hyperionEnabled && !isAiApplying() && selectionPositionInfo()) {
+        @if (inlineRefinementPosition() && hyperionEnabled && aiActionsVisible() && !isAiApplying() && selectionPositionInfo()) {
             <jhi-inline-refinement-button
                 [top]="inlineRefinementPosition()!.top"
                 [left]="inlineRefinementPosition()!.left"

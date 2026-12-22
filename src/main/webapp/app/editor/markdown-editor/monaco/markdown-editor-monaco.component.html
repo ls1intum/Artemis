@@ -106,7 +106,7 @@
                     }
                     <!-- Special case: Lecture attachment reference (nested PrimeNG tiered menu). -->
                     <!-- AI Assistance -->
-                    @if (displayedActions().artemisIntelligence.length > 0) {
+                    @if (showArtemisIntelligence() && displayedActions().artemisIntelligence.length > 0) {
                         @if (artemisIntelligenceService.isLoading() || isAiLoading()) {
                             <fa-icon [icon]="faSpinner" animation="spin" />
                         } @else {
@@ -114,6 +114,7 @@
                                 <button
                                     class="md-toolbar-btn"
                                     type="button"
+                                    data-testid="artemis-intelligence-menu"
                                     [tumAetUiPopoverTrigger]="aiPopover"
                                     [tumAetUiTooltip]="'artemisApp.markdownEditor.artemisIntelligence.tooltip' | artemisTranslate"
                                 >

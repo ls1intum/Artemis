@@ -89,3 +89,38 @@
     justify-self: center;
     text-align: center;
 }
+
+/* A form on a phone has no room for the save button above the toolbar, nor for the save status and the two checks side by side. */
+@container form-page (max-width: 40rem) {
+    .editable-instruction-container__save {
+        position: static;
+        align-self: flex-end;
+        margin-block: 0.5rem;
+    }
+
+    .editable-instruction-container__status {
+        grid-template-columns: minmax(0, 1fr);
+        gap: 0.25rem;
+        white-space: normal;
+    }
+
+    .editable-instruction-container__status .instructions-status {
+        justify-content: flex-start;
+    }
+
+    .editable-instruction-container__status__testcase {
+        grid-column: 1;
+    }
+
+    .editable-instruction-container__status__testcase > .editable-instruction-container__status__container {
+        grid-template-columns: minmax(0, 1fr);
+        gap: 0.25rem;
+        border-left: 0;
+        padding-left: 0;
+    }
+
+    .editable-instruction-container__status__testcase > .editable-instruction-container__status__container > * {
+        justify-self: start;
+        text-align: start;
+    }
+}

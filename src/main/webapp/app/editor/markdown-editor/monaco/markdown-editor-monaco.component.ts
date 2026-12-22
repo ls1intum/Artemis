@@ -235,6 +235,8 @@ export class MarkdownEditorMonacoComponent implements AfterContentInit, AfterVie
     readonly colorAction = input<ColorAction | undefined>(new ColorAction());
     readonly domainActions = input<TextEditorDomainAction[]>([]);
     readonly artemisIntelligenceActions = input<TextEditorAction[]>([]);
+    /** Hides the menu with the AI actions. The actions are only read once, so removing them later has no effect. */
+    readonly showArtemisIntelligence = input(true);
     readonly metaActions = input<TextEditorAction[]>([new FullscreenAction()]);
 
     readonly enableExerciseReviewComments = input<boolean>(false);

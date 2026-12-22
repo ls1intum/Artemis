@@ -12,6 +12,7 @@ import { MockResizeObserver } from 'test/helpers/mocks/service/mock-resize-obser
 import { CdkDragMove } from '@angular/cdk/drag-drop';
 import { UrlAction } from 'app/editor/monaco-editor/model/actions/url.action';
 import { AttachmentAction } from 'app/editor/monaco-editor/model/actions/attachment.action';
+import { BoldAction } from 'app/editor/monaco-editor/model/actions/bold.action';
 import { FormulaAction } from 'app/editor/monaco-editor/model/actions/formula.action';
 import { TestCaseAction } from 'app/editor/monaco-editor/model/actions/test-case.action';
 import { TaskAction } from 'app/editor/monaco-editor/model/actions/task.action';
@@ -82,6 +83,17 @@ describe('MarkdownEditorMonacoComponent', () => {
     afterEach(() => {
         vi.restoreAllMocks();
         globalThis.ResizeObserver = originalResizeObserver;
+    });
+
+    it('shows the menu with the AI actions only while they are asked for', () => {
+        fixture.componentRef.setInput('artemisIntelligenceActions', [new BoldAction()]);
+        fixture.componentRef.setInput('showArtemisIntelligence', false);
+        fixture.detectChanges();
+        const menu = () => fixture.nativeElement.querySelector('[data-testid="artemis-intelligence-menu"]');
+        expect(menu()).toBeNull();
+        fixture.componentRef.setInput('showArtemisIntelligence', true);
+        fixture.detectChanges();
+        expect(menu()).not.toBeNull();
     });
 
     it('should limit the vertical drag position based on the input values', () => {

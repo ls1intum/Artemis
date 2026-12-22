@@ -173,6 +173,8 @@ export class ProgrammingExerciseEditableInstructionComponent implements AfterVie
     readonly enableExerciseReviewComments = input<boolean>(false);
 
     readonly isGeneratingOrRefining = input<boolean>(false);
+    /** Whether the editor offers its own AI actions: the menu in the toolbar and the button beside a selection. */
+    readonly aiActionsVisible = input(true);
 
     readonly mode = input<MonacoEditorMode>('normal');
 

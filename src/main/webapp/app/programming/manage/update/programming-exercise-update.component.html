@@ -68,6 +68,16 @@
                 [courseId]="courseId()"
                 [(isShortNameFieldValid)]="shortNameValid"
             />
+            <jhi-programming-exercise-problem
+                [problemStatementLoaded]="problemStatementLoaded()"
+                [editingLocked]="generationEditingLocked()"
+                [beforeStatementSave]="generationExerciseId() !== undefined ? beforeStatementSave : undefined"
+                [programmingExercise]="programmingExercise"
+                [programmingExerciseCreationConfig]="getProgrammingExerciseCreationConfig()"
+                [isEditFieldDisplayedRecord]="isEditFieldDisplayedRecord()"
+                (problemStatementSaved)="onCanonicalStatementSaved($event)"
+                (programmingExerciseChange)="programmingExercise = $event"
+            />
             <jhi-programming-exercise-language
                 [isImport]="importing()"
                 [(programmingExercise)]="programmingExercise"
@@ -87,16 +97,6 @@
                 [buildTimeWindowError]="getBuildTimeWindowError()"
                 [showBuildTimeWindow]="isBuildTimeWindowDisplayed()"
                 [showSandbox]="sandboxCardAvailable()"
-            />
-            <jhi-programming-exercise-problem
-                [problemStatementLoaded]="problemStatementLoaded()"
-                [editingLocked]="generationEditingLocked()"
-                [beforeStatementSave]="generationExerciseId() !== undefined ? beforeStatementSave : undefined"
-                [programmingExercise]="programmingExercise"
-                [programmingExerciseCreationConfig]="getProgrammingExerciseCreationConfig()"
-                [isEditFieldDisplayedRecord]="isEditFieldDisplayedRecord()"
-                (problemStatementSaved)="onCanonicalStatementSaved($event)"
-                (programmingExerciseChange)="programmingExercise = $event"
             />
             <jhi-programming-exercise-participation
                 [programmingExercise]="programmingExercise"
