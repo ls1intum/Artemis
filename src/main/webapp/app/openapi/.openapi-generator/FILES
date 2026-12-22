@@ -30,6 +30,10 @@ api/lecture-api.ts
 api/lecture-transcription-api.ts
 api/lecture-unit-api.ts
 api/long-feedback-text-api.ts
+api/metis-dashboard-api.ts
+api/metis-exercise-config-api.ts
+api/metis-question-review-api.ts
+api/metis-student-check-api.ts
 api/multipart.ts
 api/online-unit-api.ts
 api/participant-score-api.ts
@@ -102,6 +106,7 @@ model/checklist-analysis-response.ts
 model/checklist-section.ts
 model/code-generation-job-start.ts
 model/code-generation-request.ts
+model/compatibility-verdict.ts
 model/competency-exercise-link.ts
 model/competency-link.ts
 model/competency-progress-confidence-reason.ts
@@ -276,6 +281,24 @@ model/lecture-unit-material-versions.ts
 model/lecture-unit-split-information.ts
 model/lecture-unit-split.ts
 model/lecture-unit.ts
+model/metis-answer-request.ts
+model/metis-check-status.ts
+model/metis-check.ts
+model/metis-dashboard-row.ts
+model/metis-dashboard-summary.ts
+model/metis-dashboard.ts
+model/metis-exercise-config.ts
+model/metis-exercise-status.ts
+model/metis-generate-result.ts
+model/metis-group-window.ts
+model/metis-question-approval-request.ts
+model/metis-question-text-request.ts
+model/metis-question.ts
+model/metis-rating.ts
+model/metis-review-page.ts
+model/metis-review-row.ts
+model/metis-student-check.ts
+model/metis-tutorial-group.ts
 model/missing-content.ts
 model/missing-entity.ts
 model/modeling-feedback.ts
@@ -303,6 +326,7 @@ model/plagiarism-comparison-side.ts
 model/plagiarism-status.ts
 model/plagiarism-verdict.ts
 model/point-counter.ts
+model/policy-file-problem.ts
 model/prefix-configuration.ts
 model/presentation-assessment-instance-request.ts
 model/presentation-assessment-instance.ts
@@ -418,6 +442,7 @@ model/sandbox-configuration.ts
 model/sandbox-framework-version.ts
 model/sandbox-framework-versions.ts
 model/sandbox-policy-file.ts
+model/sandbox-status.ts
 model/sandbox-unsupported-reason.ts
 model/sandbox-version-compatibility.ts
 model/score.ts
@@ -519,6 +544,7 @@ model/tutorial-group-summary-schedule.ts
 model/tutorial-group-summary-session.ts
 model/tutorial-group-summary.ts
 model/type.ts
+model/unsupported-reason-type.ts
 model/update-quiz-exercise.ts
 model/user-name-and-login.ts
 model/user-name.ts
