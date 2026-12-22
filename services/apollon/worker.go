@@ -19,6 +19,14 @@ const (
 	embeddedSVG
 )
 
+const (
+	queueWait   = 5 * time.Second
+	renderLimit = 10 * time.Second
+	// A shutdown lets admitted requests finish within the 30 seconds that
+	// Kubernetes grants by default.
+	shutdownLimit = queueWait + renderLimit + 5*time.Second
+)
+
 var errBusy = errors.New("renderer busy")
 
 // Each slot owns a long-lived child of the same binary. A timed-out job
@@ -30,7 +38,7 @@ type pool struct {
 }
 
 func newPool(concurrency, queue int) *pool {
-	p := &pool{admitted: make(chan struct{}, concurrency+queue), idle: make(chan *worker, concurrency), wait: 5 * time.Second, timeout: 30 * time.Second}
+	p := &pool{admitted: make(chan struct{}, concurrency+queue), idle: make(chan *worker, concurrency), wait: queueWait, timeout: renderLimit}
 	for range concurrency {
 		p.idle <- new(worker)
 	}

@@ -138,7 +138,10 @@ test('embeds Inter by default and rejects unsupported font options', async () =>
     const raw = JSON.stringify({ model: activityDiagram });
     const output = await request('/api/converter/svg', raw);
     assert.equal(output.status, 200);
-    assert.equal(((await output.text()).match(/@font-face/g) ?? []).length, 4);
+    // Only the styles in use are embedded, as compressed fonts.
+    const embedded = await output.text();
+    assert.match(embedded, /@font-face\{[^}]*data:font\/woff2;base64,/);
+    assert.ok(embedded.length < 400_000, `the SVG has ${embedded.length} characters`);
     assert.equal((await request('/api/converter/svg?embedFonts=invalid', raw)).status, 400);
 });
 

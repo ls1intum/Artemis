@@ -105,6 +105,18 @@ echo "== a missing autoscaling map counts as autoscaling being off"
 render --set buildAgents.autoscaling=null > /dev/null
 expect "the build agents keep their replica count" 1 "$(count_of '  replicas: 2' <<< "$(render --set buildAgents.autoscaling=null --show-only templates/build-agents/statefulset.yaml)")"
 
+echo "== Apollon converter"
+expect "no converter by default" 0 "$(count_of 'app.kubernetes.io/component: apollon' <<< "$default_render")"
+# helm upgrade --reuse-values keeps the values of a release from before the chart had the converter.
+if without_map=$(render --set apollon=null 2>&1); then
+    expect "a missing converter map counts as the converter being off" 0 "$(count_of 'ARTEMIS_APOLLON_ENABLED' <<< "$without_map")"
+else
+    fail "a missing converter map must not break the chart: $without_map"
+fi
+converter=$(render --set apollon.enabled=true)
+expect "the converter has a Deployment, a Service and a NetworkPolicy" 3 "$(count_of '  name: artemis-apollon' <<< "$converter")"
+expect "the cores use the converter's Service" 1 "$(count_of 'value: "http://artemis-apollon:8000"' <<< "$converter")"
+
 echo "== no build agents, no autoscaling"
 without_agents=$(render -f "$values/autoscaling-values.yaml" --set buildAgents.enabled=false)
 expect "no ScaledObject without build agents" 0 "$(count_of 'kind: ScaledObject' <<< "$without_agents")"
@@ -137,7 +149,7 @@ if command -v kubeconform > /dev/null 2>&1; then
     # The schemas of resources that Kubernetes does not ship, KEDA and the Gateway API among them, come from the CRD catalog.
     # A kind that has none is skipped, so only a catalog that is unreachable for a kind that exists would hide an error.
     crd_schemas='https://raw.githubusercontent.com/datreeio/CRDs-catalog/main/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json'
-    for variant in "" "-f $values/autoscaling-values.yaml" "-f $values/gateway-values.yaml"; do
+    for variant in "" "-f $values/autoscaling-values.yaml" "-f $values/gateway-values.yaml" "--set apollon.enabled=true"; do
         # shellcheck disable=SC2086 # the variant is a list of arguments on purpose
         if render $variant | kubeconform -strict -summary -ignore-missing-schemas -schema-location default -schema-location "$crd_schemas"; then
             echo "ok: schemas${variant:+ with $variant}"

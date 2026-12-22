@@ -102,7 +102,7 @@ public class RestClientConfiguration {
     // ---- Apollon
 
     /**
-     * Allow five seconds in the converter queue, thirty seconds for rendering and a margin for the transport.
+     * Allow five seconds in the converter queue, ten seconds for rendering and a margin for the transport.
      *
      * @param restClientBuilder the builder of Spring Boot, which is a new instance for every injection
      * @return the client for the Apollon conversion service
@@ -110,7 +110,7 @@ public class RestClientConfiguration {
     @Bean
     @Conditional(ApollonEnabled.class)
     public RestClient apollonRestClient(RestClient.Builder restClientBuilder) {
-        return configured(restClientBuilder, VERY_SHORT_CONNECTION_TIMEOUT, 45_000).build();
+        return configured(restClientBuilder, VERY_SHORT_CONNECTION_TIMEOUT, 25_000).build();
     }
 
     /**

@@ -240,7 +240,7 @@ containers:
     securityContext:
       {{- toYaml $.Values.artemis.containerSecurityContext | nindent 6 }}
     env:
-      {{- if $.Values.apollon.enabled }}
+      {{- if ($.Values.apollon).enabled }}
       - name: ARTEMIS_APOLLON_ENABLED
         value: "true"
       - name: ARTEMIS_APOLLON_CONVERSIONSERVICEURL
