@@ -107,6 +107,10 @@ export class BuildOverviewComponent implements OnInit, OnDestroy {
     /** List of completed build jobs with pagination support */
     finishedBuildJobs = signal<FinishedBuildJob[]>([]);
 
+    // The change and the initial announcement travel on different topics. Keep one page of recent changes so a
+    // delayed announcement can add the job with its final result, even if it was not listed when the change arrived.
+    private readonly recentFinishedJobChanges = new Map<string, FinishedBuildJob>();
+
     /** Active WebSocket subscriptions for cleanup on destroy */
     websocketSubscriptions: Subscription[] = [];
 
@@ -300,8 +304,8 @@ export class BuildOverviewComponent implements OnInit, OnDestroy {
             return;
         }
 
-        // Calculate the duration for the new job
-        const jobWithDuration = this.calculateFinishedBuildJobDuration(finishedBuildJob);
+        const change = finishedBuildJob.id ? this.recentFinishedJobChanges.get(finishedBuildJob.id) : undefined;
+        const jobWithDuration = this.calculateFinishedBuildJobDuration(change ?? finishedBuildJob);
 
         // Add the new job at the beginning and limit to page size
         const currentJobs = this.finishedBuildJobs();
@@ -322,6 +326,12 @@ export class BuildOverviewComponent implements OnInit, OnDestroy {
      * @param finishedBuildJob the changed finished build job received via WebSocket
      */
     private handleFinishedBuildJobChange(finishedBuildJob: FinishedBuildJob) {
+        if (finishedBuildJob.id) {
+            this.recentFinishedJobChanges.set(finishedBuildJob.id, finishedBuildJob);
+            if (this.recentFinishedJobChanges.size > this.itemsPerPage) {
+                this.recentFinishedJobChanges.delete(this.recentFinishedJobChanges.keys().next().value!);
+            }
+        }
         if (!this.finishedBuildJobs().some((job) => job.id === finishedBuildJob.id)) {
             return;
         }

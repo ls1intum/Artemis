@@ -32,13 +32,8 @@ type EnvVars = { [key: string]: string };
 
 /** the environment variables the rows stand for: a row without a key is one the instructor has not filled in yet */
 function envVarsOf(rows: [string, string][]): EnvVars | undefined {
-    const env: EnvVars = {};
-    for (const [key, value] of rows) {
-        if (key.trim()) {
-            env[key] = value;
-        }
-    }
-    return Object.keys(env).length > 0 ? env : undefined;
+    const keyedRows = rows.filter(([key]) => key.trim());
+    return keyedRows.length ? Object.fromEntries(keyedRows) : undefined;
 }
 
 /** Edits a single build container of a build plan: its name, image, timeout, repositories, Docker flags and phases. */
@@ -156,34 +151,34 @@ export class BuildContainerEditorComponent {
     readonly isMemoryValid = computed(() => isDockerResourceLimitValid(this.container().dockerFlags?.memory, MIN_DOCKER_MEMORY_MB));
     readonly isMemorySwapValid = computed(() => isDockerResourceLimitValid(this.container().dockerFlags?.memorySwap, MIN_DOCKER_MEMORY_SWAP_MB));
 
-    /**
-     * The environment variables as editable rows. The container's map can hold neither a row without a key nor the
-     * order of the rows, so the rows are only rebuilt from the container when its variables changed from outside.
-     */
-    protected readonly envVarRows = linkedSignal<EnvVars | undefined, [string, string][]>({
-        source: () => this.container().dockerFlags?.env,
-        computation: (env, previous) => {
-            if (previous && JSON.stringify(envVarsOf(previous.value) ?? {}) === JSON.stringify(env ?? {})) {
-                return previous.value;
-            }
-            return Object.entries(env ?? {});
-        },
-    });
+    /** Replacing the container discards unfinished rows even when the new container has identical environment variables. */
+    protected readonly envVarRows = linkedSignal(() => Object.entries<string>(this.container().dockerFlags?.env ?? {}));
+
+    private updateContainer(changes: Partial<BuildContainer>): void {
+        const container = this.container();
+        const rows = this.envVarRows();
+        const updated = cloneWith(container, changes);
+        // Keep the phase editors and their cached paths when editing unrelated container settings.
+        updated.phases = changes.phases ?? container.phases;
+        this.container.set(updated);
+        // A local edit keeps draft rows and their order, neither of which the environment map can represent.
+        this.envVarRows.set(rows);
+    }
 
     setName(name: string): void {
-        this.container.update((container) => cloneWith(container, { name }));
+        this.updateContainer({ name });
     }
 
     setDockerImage(dockerImage: string): void {
-        this.container.update((container) => cloneWith(container, { dockerImage }));
+        this.updateContainer({ dockerImage });
     }
 
     setTimeoutSeconds(value: NumberFieldValue): void {
-        this.container.update((container) => cloneWith(container, { timeoutSeconds: numberOf(value) }));
+        this.updateContainer({ timeoutSeconds: numberOf(value) });
     }
 
     setPhases(phases: BuildPhase[]): void {
-        this.container.update((container) => cloneWith(container, { phases }));
+        this.updateContainer({ phases });
     }
 
     isRepositorySelected(type: BuildContainerRepositoryType): boolean {
@@ -195,23 +190,19 @@ export class BuildContainerEditorComponent {
      * repositories of the exercise, so that a container cannot silently widen its scope again.
      */
     toggleRepository(type: BuildContainerRepositoryType, selected: boolean): void {
-        this.container.update((container) => {
-            const repositories = container.repositories ?? [];
-            return cloneWith(container, {
-                repositories: selected ? [...repositories, { type }] : repositories.filter((repository) => repository.type !== type),
-            });
-        });
+        const repositories = this.container().repositories ?? [];
+        this.updateContainer({ repositories: selected ? [...repositories, { type }] : repositories.filter((repository) => repository.type !== type) });
     }
 
     /** Switches between checking out the repositories configured on the exercise and scoping them explicitly. */
     toggleRepositoryScoping(scoped: boolean): void {
-        this.container.update((container) => cloneWith(container, { repositories: scoped ? [] : undefined }));
+        this.updateContainer({ repositories: scoped ? [] : undefined });
     }
 
     /** Switches between running with the Docker flags of the exercise and overriding them for this container. */
     toggleDockerFlags(overridden: boolean): void {
         this.envVarRows.set([]);
-        this.container.update((container) => cloneWith(container, { dockerFlags: overridden ? {} : undefined }));
+        this.updateContainer({ dockerFlags: overridden ? {} : undefined });
     }
 
     setNetwork(network: string): void {
@@ -252,6 +243,6 @@ export class BuildContainerEditorComponent {
     }
 
     private updateDockerFlags(overrides: BuildContainerDockerFlags): void {
-        this.container.update((container) => cloneWith(container, { dockerFlags: cloneWith(container.dockerFlags ?? {}, overrides) }));
+        this.updateContainer({ dockerFlags: cloneWith(this.container().dockerFlags ?? {}, overrides) });
     }
 }

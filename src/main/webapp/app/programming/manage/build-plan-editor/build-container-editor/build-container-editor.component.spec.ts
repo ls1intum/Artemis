@@ -238,6 +238,37 @@ describe('BuildContainerEditorComponent', () => {
             expect(component.container().dockerFlags?.env).toEqual({ MODE: 'strict', LOG_LEVEL: 'info' });
         });
 
+        it('should preserve __proto__ as an own environment key and skip blank keys', () => {
+            component.toggleDockerFlags(true);
+            component.addEnvVar();
+            component.setEnvVarValue(0, 'override');
+            component.setEnvVarKey(0, '__proto__');
+            component.addEnvVar();
+            component.setEnvVarKey(1, '  ');
+            component.setName('renamed');
+
+            expect(Object.entries(component.container().dockerFlags?.env ?? {})).toEqual([['__proto__', 'override']]);
+        });
+
+        it('should discard unfinished rows on replacement even when both containers have the same environment', () => {
+            const dockerFlags = { env: { MODE: 'strict' } };
+            fixture.componentRef.setInput('container', { ...container, dockerFlags });
+            fixture.detectChanges();
+            component.addEnvVar();
+            component.setEnvVarValue(1, 'only-for-the-first');
+            component.setMemory(512);
+            fixture.detectChanges();
+            expect(getEnvVarRows()).toHaveLength(2);
+
+            fixture.componentRef.setInput('container', { ...container, dockerFlags });
+            fixture.detectChanges();
+
+            expect(getEnvVarRows()).toHaveLength(1);
+            component.addEnvVar();
+            component.setEnvVarKey(1, 'SECOND');
+            expect(component.container().dockerFlags?.env).toEqual({ MODE: 'strict', SECOND: '' });
+        });
+
         it('should remove an environment variable and leave no empty map behind', () => {
             fixture.componentRef.setInput('container', { ...container, dockerFlags: { env: { MODE: 'strict' } } });
             fixture.detectChanges();
@@ -250,7 +281,6 @@ describe('BuildContainerEditorComponent', () => {
         });
 
         it('should show the variables of another container that takes this editor', () => {
-            // the editors are tracked by position, so removing a container hands its editor the next container
             fixture.componentRef.setInput('container', { ...container, dockerFlags: { env: { MODE: 'strict' } } });
             fixture.detectChanges();
             component.addEnvVar();

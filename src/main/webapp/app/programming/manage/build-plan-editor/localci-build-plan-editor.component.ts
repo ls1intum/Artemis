@@ -85,6 +85,18 @@ export class LocalCIBuildPlanEditorComponent implements OnInit, ComponentCanDeac
 
     private readonly buildConfigurationComponent = viewChild(ProgrammingExerciseBuildConfigurationComponent);
 
+    // An edited copy keeps the original container's editor even when another container is removed.
+    private readonly containerKeys = new WeakMap<BuildContainer, BuildContainer>();
+    protected readonly containerRows = computed(() => {
+        const containers = this.containers();
+        const names = containers.map((container) => container.name);
+        return containers.map((container, index) => ({
+            container,
+            key: this.containerKeys.get(container) ?? container,
+            otherNames: names.filter((_, currentIndex) => currentIndex !== index),
+        }));
+    });
+
     /** phase names only have to be unique within their container, as containers execute independently of each other */
     readonly arePhaseNamesValid = computed(() =>
         this.containers().every((container) => {
@@ -195,14 +207,8 @@ export class LocalCIBuildPlanEditorComponent implements OnInit, ComponentCanDeac
     }
 
     updateContainer(index: number, container: BuildContainer): void {
-        this.containers.update((containers) => containers.map((current, currentIndex) => (currentIndex === index ? container : current)));
-    }
-
-    /** the names of all other containers, so that a container can detect a duplicate name */
-    otherContainerNames(index: number): string[] {
-        return this.containers()
-            .filter((_, currentIndex) => currentIndex !== index)
-            .map((container) => container.name);
+        this.containerKeys.set(container, this.containerRows()[index].key);
+        this.containers.update((containers) => containers.with(index, container));
     }
 
     ngOnInit(): void {

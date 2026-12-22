@@ -1,7 +1,7 @@
 <div class="border border-(--border-color) rounded-lg">
-    @for (phase of phases(); track $index) {
+    @for (row of phaseRows(); track row.key) {
         <jhi-build-phase
-            [phase]="phase"
+            [phase]="row.phase"
             [index]="$index"
             [idPrefix]="idPrefix()"
             [phaseNames]="phaseNames()"

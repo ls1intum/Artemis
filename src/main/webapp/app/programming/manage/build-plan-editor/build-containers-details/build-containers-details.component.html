@@ -1,7 +1,7 @@
-@for (container of containers(); track container.name) {
+@for (container of cards(); track container.name) {
     <div class="border rounded p-4 mb-4 build-container-details">
         <div class="flex flex-wrap gap-6 mb-2">
-            @if (showsSettings(container)) {
+            @if (container.showsSettings) {
                 <div>
                     <span class="font-bold" jhiTranslate="artemisApp.programmingExercise.buildContainersEditor.containerName"></span>:
                     <code class="build-container-details-name">{{ container.name }}</code>
@@ -21,7 +21,7 @@
                     <span class="build-container-details-timeout">{{ container.timeoutSeconds }} s</span>
                 </div>
             }
-            @if (showsSettings(container)) {
+            @if (container.showsSettings) {
                 <div>
                     <span class="font-bold" jhiTranslate="artemisApp.programmingExercise.buildContainersEditor.repositories"></span>:
                     @if (container.repositories) {
@@ -60,7 +60,7 @@
                             {{ 'artemisApp.programmingExercise.buildContainersEditor.memorySwap' | artemisTranslate }}: {{ dockerFlags.memorySwap }}
                         </tumaet-ui-tag>
                     }
-                    @if (envVarNames(container); as names) {
+                    @if (dockerFlags.envVarNames; as names) {
                         <!-- the names only: a value may be a credential the details page should not show -->
                         <tumaet-ui-tag class="me-1 build-container-details-docker-flag">
                             {{ 'artemisApp.programmingExercise.buildContainersEditor.envVars' | artemisTranslate }}: {{ names }}

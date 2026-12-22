@@ -124,6 +124,7 @@ describe('BuildContainersDetailsComponent', () => {
         ]);
         fixture.detectChanges();
 
+        expect(fixture.componentInstance['cards']()[0].dockerFlags).not.toHaveProperty('env');
         const flags = getContainerCards().map((card) => card.queryAll(By.css('.build-container-details-docker-flag')).map((flag) => flag.nativeElement.textContent.trim()));
         expect(flags[0]).toEqual([
             'artemisApp.programmingExercise.buildContainersEditor.network: none',

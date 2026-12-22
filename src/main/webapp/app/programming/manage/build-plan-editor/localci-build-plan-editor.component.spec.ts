@@ -16,7 +16,9 @@ import { TumAetUiTooltipDirective } from '@tumaet/ui-angular/tooltip';
 import { HelpIconComponent } from 'app/shared-ui/components/help-icon/help-icon.component';
 import { UpdatingResultComponent } from 'app/exercise/result/updating-result/updating-result.component';
 import { ProgrammingExerciseBuildConfigurationComponent } from 'app/programming/manage/build-plan-editor/programming-exercise-build-configuration/programming-exercise-build-configuration.component';
-import { BuildPhasesEditorComponent } from 'app/programming/manage/build-plan-editor/build-phases-editor/build-phases-editor.component';
+import { BuildContainerEditorComponent } from './build-container-editor/build-container-editor.component';
+import { BuildPhaseEditorComponent } from './build-phases-editor/build-phase/build-phase-editor.component';
+import { MonacoEditorFitTextComponent } from './build-phases-editor/monaco-editor-auto-size/monaco-editor-fit-text.component';
 import { ProgrammingExerciseService } from 'app/programming/manage/services/programming-exercise.service';
 import { MockProgrammingExerciseService } from 'test/helpers/mocks/service/mock-programming-exercise.service';
 import { BuildPlanConfigurationService } from 'app/programming/manage/services/build-plan-configuration.service';
@@ -89,7 +91,6 @@ describe('LocalCIBuildPlanEditorComponent', () => {
             remove: {
                 imports: [
                     ProgrammingExerciseBuildConfigurationComponent,
-                    BuildPhasesEditorComponent,
                     TumAetUiButtonComponent,
                     TumAetUiTooltipDirective,
                     HelpIconComponent,
@@ -101,7 +102,6 @@ describe('LocalCIBuildPlanEditorComponent', () => {
             add: {
                 imports: [
                     StubProgrammingExerciseBuildConfigurationComponent,
-                    MockComponent(BuildPhasesEditorComponent),
                     MockComponent(TumAetUiButtonComponent),
                     MockDirective(TumAetUiTooltipDirective),
                     MockComponent(HelpIconComponent),
@@ -110,6 +110,10 @@ describe('LocalCIBuildPlanEditorComponent', () => {
                     MockPipe(ArtemisTranslatePipe),
                 ],
             },
+        });
+        TestBed.overrideComponent(BuildPhaseEditorComponent, {
+            remove: { imports: [MonacoEditorFitTextComponent] },
+            add: { imports: [MockComponent(MonacoEditorFitTextComponent)] },
         });
         fixture = TestBed.createComponent(LocalCIBuildPlanEditorComponent);
         comp = fixture.componentInstance;
@@ -870,6 +874,37 @@ describe('LocalCIBuildPlanEditorComponent', () => {
         comp.timeout.set(0);
         comp.containers.set([{ ...container('student_tests'), timeoutSeconds: 90 }]);
         expect(comp.areContainerTimeoutsValid()).toBe(true);
+    });
+
+    it('should keep cached result paths with the edited phase when a preceding container is removed', () => {
+        const containers = [
+            { ...container('first'), phases: [{ ...phases[0], resultPaths: ['first.xml'] }] },
+            container('second'),
+            { ...container('third'), phases: [{ ...phases[0], resultPaths: ['third.xml'] }] },
+        ];
+        activatedRoute.data = of({ exercise: { id: 7, buildConfig: { buildPlanConfiguration: JSON.stringify({ containers }) } } });
+        vi.spyOn(programmingExerciseService, 'findWithTemplateAndSolutionParticipationAndLatestResults').mockReturnValue(
+            of(new HttpResponse<ProgrammingExercise>({ body: { id: 7 } as ProgrammingExercise })),
+        );
+        fixture.detectChanges();
+        const getPhaseEditors = () => fixture.debugElement.queryAll(By.directive(BuildPhaseEditorComponent)).map((element) => element.injector.get(BuildPhaseEditorComponent));
+        const getContainerEditors = () =>
+            fixture.debugElement.queryAll(By.directive(BuildContainerEditorComponent)).map((element) => element.injector.get(BuildContainerEditorComponent));
+
+        getPhaseEditors()[0].updateTestsExpected(false);
+        getPhaseEditors()[2].updateTestsExpected(false);
+        fixture.detectChanges();
+        getContainerEditors()[2].setName('renamed');
+        fixture.detectChanges();
+        getContainerEditors()[0].remove.emit();
+        fixture.detectChanges();
+        getPhaseEditors()[0].updateTestsExpected(true);
+        getPhaseEditors()[1].updateTestsExpected(true);
+
+        expect(comp.containers().map((item) => [item.name, item.phases[0].resultPaths])).toEqual([
+            ['second', ['']],
+            ['renamed', ['third.xml']],
+        ]);
     });
 
     it('should add and remove containers', () => {

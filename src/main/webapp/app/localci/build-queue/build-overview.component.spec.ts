@@ -580,6 +580,16 @@ describe('BuildQueueComponent', () => {
             expect(incrementStatisticsByStatus).not.toHaveBeenCalled();
         });
 
+        it('keeps the final result when the change arrives before the announcement', () => {
+            const job = { ...mockFinishedJobs[1], id: '7', status: 'SUCCESSFUL' };
+            websocketService.emit<FinishedBuildJob>('/topic/admin/finished-job-updates', { ...job, submissionResult: { id: 42, score: 100 } });
+            websocketService.emit<FinishedBuildJob>('/topic/admin/finished-jobs', { ...job, submissionResult: { id: 42 } });
+
+            expect(component.finishedBuildJobs().map((entry) => entry.id)).toEqual(['7', '5', '6']);
+            expect(component.finishedBuildJobs()[0].submissionResult?.score).toBe(100);
+            expect(incrementStatisticsByStatus).toHaveBeenCalledExactlyOnceWith('SUCCESSFUL');
+        });
+
         it('should still count a job that is announced as finished', () => {
             websocketService.emit<FinishedBuildJob>('/topic/admin/finished-jobs', { ...mockFinishedJobs[1], id: '7', status: 'SUCCESSFUL' });
 

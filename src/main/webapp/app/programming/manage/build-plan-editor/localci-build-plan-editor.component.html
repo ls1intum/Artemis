@@ -44,15 +44,15 @@
     @if (containers().length > 1) {
         <span class="inline-block" jhiTranslate="artemisApp.programmingExercise.buildContainersEditor.title"></span>
     }
-    @for (container of containers(); track $index) {
+    @for (row of containerRows(); track row.key) {
         <jhi-build-container-editor
-            [container]="container"
+            [container]="row.container"
             [containerIndex]="$index"
             (containerChange)="updateContainer($index, $event)"
             (remove)="removeContainer($index)"
             [canRemove]="containers().length > 1"
             [containerCount]="containers().length"
-            [otherContainerNames]="otherContainerNames($index)"
+            [otherContainerNames]="row.otherNames"
             [isExamMode]="isExamMode()"
             [dockerImagePlaceholder]="defaultDockerImage()"
             [timeoutPlaceholder]="timeout()"
