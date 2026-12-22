@@ -10,6 +10,8 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import java.time.Clock;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
@@ -41,6 +43,9 @@ import de.tum.cit.aet.artemis.tutorialgroup.api.TutorialGroupUsageStatisticsApi;
 
 class PublicUsageStatisticsServiceTest {
 
+    // One second into the winter semester in Berlin, while UTC is still in the summer semester.
+    private static final Clock CLOCK = Clock.fixed(Instant.parse("2026-09-30T22:00:01Z"), ZoneId.of("Europe/Berlin"));
+
     /**
      * The default retention period of build jobs. The newest semester started at most about half a year ago, so its builds still exist.
      */
@@ -61,7 +66,8 @@ class PublicUsageStatisticsServiceTest {
         repository = mock(PublicUsageStatisticsRepository.class);
         profileService = mock(ProfileService.class);
         when(profileService.isLocalCIActive()).thenReturn(true);
-        service = new PublicUsageStatisticsService(repository, profileService, Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), BUILD_JOB_RETENTION_DAYS);
+        service = new PublicUsageStatisticsService(repository, profileService, Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), BUILD_JOB_RETENTION_DAYS,
+                CLOCK);
     }
 
     @Test
@@ -113,7 +119,7 @@ class PublicUsageStatisticsServiceTest {
         when(examApi.summarizeRealExams(THREE_COURSES)).thenReturn(new ExamStatisticsDTO(7, 640, 512));
         when(competencyApi.countCompetencies(THREE_COURSES)).thenReturn(21L);
         service = new PublicUsageStatisticsService(repository, profileService, Optional.of(irisApi), Optional.of(tutorialGroupApi), Optional.of(examApi),
-                Optional.of(competencyApi), BUILD_JOB_RETENTION_DAYS);
+                Optional.of(competencyApi), BUILD_JOB_RETENTION_DAYS, CLOCK);
 
         var semester = service.getUsageStatistics().semesters().getFirst();
 
@@ -133,8 +139,8 @@ class PublicUsageStatisticsServiceTest {
         when(examApi.summarizeRealExams(THREE_COURSES)).thenReturn(new ExamStatisticsDTO(0, 0, 0));
         when(competencyApi.countCompetencies(THREE_COURSES)).thenReturn(5L);
 
-        service = new PublicUsageStatisticsService(repository, profileService, Optional.empty(), Optional.empty(), Optional.of(examApi), Optional.empty(),
-                BUILD_JOB_RETENTION_DAYS);
+        service = new PublicUsageStatisticsService(repository, profileService, Optional.empty(), Optional.empty(), Optional.of(examApi), Optional.empty(), BUILD_JOB_RETENTION_DAYS,
+                CLOCK);
         var onlyExams = service.getUsageStatistics().semesters().getFirst();
         // a module that is enabled without data publishes a real zero, not an absent value
         assertThat(onlyExams.exams()).isZero();
@@ -143,7 +149,7 @@ class PublicUsageStatisticsServiceTest {
         assertThat(onlyExams.competencies()).isNull();
 
         service = new PublicUsageStatisticsService(repository, profileService, Optional.empty(), Optional.empty(), Optional.empty(), Optional.of(competencyApi),
-                BUILD_JOB_RETENTION_DAYS);
+                BUILD_JOB_RETENTION_DAYS, CLOCK);
         var onlyCompetencies = service.getUsageStatistics().semesters().getFirst();
         assertThat(onlyCompetencies.exams()).isNull();
         assertThat(onlyCompetencies.examRegistrations()).isNull();
@@ -155,7 +161,7 @@ class PublicUsageStatisticsServiceTest {
         var examApi = mock(ExamUsageStatisticsApi.class);
         var competencyApi = mock(CompetencyUsageStatisticsApi.class);
         service = new PublicUsageStatisticsService(repository, profileService, Optional.empty(), Optional.empty(), Optional.of(examApi), Optional.of(competencyApi),
-                BUILD_JOB_RETENTION_DAYS);
+                BUILD_JOB_RETENTION_DAYS, CLOCK);
 
         assertThat(service.getUsageStatistics().semesters()).isEmpty();
         verifyNoInteractions(examApi, competencyApi);
@@ -186,7 +192,7 @@ class PublicUsageStatisticsServiceTest {
         givenOnlyTheNewestSemesterHasData();
         when(repository.summarizeFinishedBuildJobs(THREE_COURSES)).thenReturn(new BuildUsageDTO(100, 42.5));
         // a retention period of zero days deletes every build job that is older than now, so no semester has all of its builds
-        service = new PublicUsageStatisticsService(repository, profileService, Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), 0);
+        service = new PublicUsageStatisticsService(repository, profileService, Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), 0, CLOCK);
 
         var semester = service.getUsageStatistics().semesters().getFirst();
 
@@ -209,7 +215,7 @@ class PublicUsageStatisticsServiceTest {
     }
 
     private void givenOnlyTheNewestSemesterHasData() {
-        var now = ZonedDateTime.now();
+        var now = ZonedDateTime.now(CLOCK);
         when(repository.findRealCourses(any(), any(), anyLong()))
                 .thenReturn(List.of(new UsageCourseDTO(10, now, 5), new UsageCourseDTO(11, now, 7), new UsageCourseDTO(12, now, 7)));
         when(repository.findStudentIds(THREE_COURSES)).thenReturn(Set.of(1L, 3L, 4L, 5L, 6L, 7L, 8L));
@@ -222,8 +228,8 @@ class PublicUsageStatisticsServiceTest {
     @Test
     void separatesSemestersAtLocalMidnightAndSkipsSmallGroupsBeforeCounting() {
         givenOnlyTheNewestSemesterHasData();
-        var zone = ZoneId.systemDefault();
-        var current = UsageSemester.containing(ZonedDateTime.now(zone).toLocalDate());
+        var zone = CLOCK.getZone();
+        var current = UsageSemester.containing(LocalDate.now(CLOCK));
         var boundary = current.start(zone).withZoneSameInstant(ZoneOffset.UTC);
         var previous = boundary.minusSeconds(1);
         var older = current.previous().previous().start(zone);
@@ -245,13 +251,14 @@ class PublicUsageStatisticsServiceTest {
         var statistics = service.getUsageStatistics();
 
         assertThat(statistics.semesters()).isEmpty();
-        assertThat(statistics.generatedAt()).isNotNull();
+        assertThat(statistics.generatedAt()).isEqualTo(CLOCK.instant());
     }
 
     @Test
     void semesterBelowTheCourseThreshold_doesNotRunTheExpensiveQueries() {
         assertThat(THREE_COURSES).hasSize(PublicUsageStatisticsService.MIN_COURSES_PER_SEMESTER);
-        when(repository.findRealCourses(any(), any(), anyLong())).thenReturn(List.of(new UsageCourseDTO(1, ZonedDateTime.now(), 6), new UsageCourseDTO(2, ZonedDateTime.now(), 5)));
+        when(repository.findRealCourses(any(), any(), anyLong()))
+                .thenReturn(List.of(new UsageCourseDTO(1, ZonedDateTime.now(CLOCK), 6), new UsageCourseDTO(2, ZonedDateTime.now(CLOCK), 5)));
 
         service.getUsageStatistics();
 
@@ -306,8 +313,8 @@ class PublicUsageStatisticsServiceTest {
     void readsTheWholeReportingWindowOnceWithTheStudentThreshold() {
         service.getUsageStatistics();
 
-        var semesters = UsageSemester.lastSemesters(LocalDate.now(), PublicUsageStatisticsService.NUMBER_OF_SEMESTERS);
-        var zone = ZoneId.systemDefault();
+        var semesters = UsageSemester.lastSemesters(LocalDate.now(CLOCK), PublicUsageStatisticsService.NUMBER_OF_SEMESTERS);
+        var zone = CLOCK.getZone();
         verify(repository).findRealCourses(semesters.getLast().start(zone), semesters.getFirst().end(zone), PublicUsageStatisticsService.MIN_STUDENTS_PER_COURSE);
     }
 }

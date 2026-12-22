@@ -2,6 +2,7 @@ package de.tum.cit.aet.artemis.admin.service;
 
 import static de.tum.cit.aet.artemis.core.config.Constants.PROFILE_CORE;
 
+import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -16,6 +17,7 @@ import java.util.Set;
 import java.util.stream.Collectors;
 
 import org.apache.commons.collections4.ListUtils;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.cache.annotation.Cacheable;
 import org.springframework.context.annotation.Lazy;
@@ -92,14 +94,25 @@ public class PublicUsageStatisticsService {
 
     private final int buildJobRetentionDays;
 
+    private final Clock clock;
+
     /**
      * @param profileService        tells whether builds run on local CI, the only build system that records build jobs
      * @param buildJobRetentionDays the number of days after which build jobs are deleted. Builds of a semester that starts earlier are incomplete and are not published.
      */
+    @Autowired
     public PublicUsageStatisticsService(PublicUsageStatisticsRepository publicUsageStatisticsRepository, ProfileService profileService,
             Optional<IrisUsageStatisticsApi> irisUsageStatisticsApi, Optional<TutorialGroupUsageStatisticsApi> tutorialGroupUsageStatisticsApi,
             Optional<ExamUsageStatisticsApi> examUsageStatisticsApi, Optional<CompetencyUsageStatisticsApi> competencyUsageStatisticsApi,
             @Value("${artemis.continuous-integration.build-job.retention-period:365}") int buildJobRetentionDays) {
+        this(publicUsageStatisticsRepository, profileService, irisUsageStatisticsApi, tutorialGroupUsageStatisticsApi, examUsageStatisticsApi, competencyUsageStatisticsApi,
+                buildJobRetentionDays, Clock.systemDefaultZone());
+    }
+
+    PublicUsageStatisticsService(PublicUsageStatisticsRepository publicUsageStatisticsRepository, ProfileService profileService,
+            Optional<IrisUsageStatisticsApi> irisUsageStatisticsApi, Optional<TutorialGroupUsageStatisticsApi> tutorialGroupUsageStatisticsApi,
+            Optional<ExamUsageStatisticsApi> examUsageStatisticsApi, Optional<CompetencyUsageStatisticsApi> competencyUsageStatisticsApi, int buildJobRetentionDays, Clock clock) {
+        this.clock = clock;
         this.publicUsageStatisticsRepository = publicUsageStatisticsRepository;
         this.profileService = profileService;
         this.irisUsageStatisticsApi = irisUsageStatisticsApi;
@@ -120,8 +133,8 @@ public class PublicUsageStatisticsService {
     // or retyped in any record reachable from PublicUsageStatisticsDTO, including BuildUsageDTO and CommunicationUsageDTO.
     @Cacheable(cacheNames = CACHE_NAME, key = "'usage-5'", sync = true)
     public PublicUsageStatisticsDTO getUsageStatistics() {
-        Instant now = Instant.now();
-        ZoneId zone = ZoneId.systemDefault();
+        Instant now = clock.instant();
+        ZoneId zone = clock.getZone();
         var semesters = UsageSemester.lastSemesters(LocalDate.ofInstant(now, zone), NUMBER_OF_SEMESTERS);
         var courses = publicUsageStatisticsRepository.findRealCourses(semesters.getLast().start(zone), semesters.getFirst().end(zone), MIN_STUDENTS_PER_COURSE);
         var coursesBySemester = courses.stream().collect(Collectors.groupingBy(course -> UsageSemester.containing(course.startDate().withZoneSameInstant(zone).toLocalDate())));
