@@ -247,6 +247,35 @@ class PublicUsageStatisticsServiceTest {
     }
 
     @Test
+    void withholdsOnlyTheAffectedSemesterWhenACourseDropsBelowFiveStudentsDuringAggregation() {
+        givenOnlyTheNewestSemesterHasData();
+        var current = UsageSemester.containing(LocalDate.now(CLOCK));
+        var now = ZonedDateTime.now(CLOCK);
+        var previous = current.start(CLOCK.getZone()).minusSeconds(1);
+        var courses = List.of(new UsageCourseDTO(1, previous, 5), new UsageCourseDTO(2, previous, 6), new UsageCourseDTO(3, previous, 7), new UsageCourseDTO(10, now, 5),
+                new UsageCourseDTO(11, now, 7), new UsageCourseDTO(12, now, 7));
+        when(repository.findRealCourses(any(), any(), anyLong())).thenReturn(courses).thenReturn(courses.subList(1, courses.size()));
+
+        var semesters = service.getUsageStatistics().semesters();
+
+        assertThat(semesters).extracting(UsageSemesterDTO::label).containsExactly(current.label());
+        verify(repository, times(2)).findRealCourses(any(), any(), anyLong());
+        verify(repository).findStudentIds(Set.of(1L, 2L, 3L));
+    }
+
+    @Test
+    void withholdsAMixedEnrollmentTotalEvenWhenEveryCourseStillQualifies() {
+        givenOnlyTheNewestSemesterHasData();
+        var now = ZonedDateTime.now(CLOCK);
+        var second = new UsageCourseDTO(11, now, 7);
+        var third = new UsageCourseDTO(12, now, 7);
+        when(repository.findRealCourses(any(), any(), anyLong())).thenReturn(List.of(new UsageCourseDTO(10, now, 6), second, third))
+                .thenReturn(List.of(new UsageCourseDTO(10, now, 5), second, third));
+
+        assertThat(service.getUsageStatistics().semesters()).isEmpty();
+    }
+
+    @Test
     void semestersWithoutEnoughCourses_areNotPublished() {
         var statistics = service.getUsageStatistics();
 
@@ -310,7 +339,7 @@ class PublicUsageStatisticsServiceTest {
     }
 
     @Test
-    void readsTheWholeReportingWindowOnceWithTheStudentThreshold() {
+    void checksTheReportingWindowOnlyOnceWhenNothingQualifies() {
         service.getUsageStatistics();
 
         var semesters = UsageSemester.lastSemesters(LocalDate.now(CLOCK), PublicUsageStatisticsService.NUMBER_OF_SEMESTERS);

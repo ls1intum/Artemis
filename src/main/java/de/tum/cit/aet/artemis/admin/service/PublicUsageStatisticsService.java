@@ -136,10 +136,25 @@ public class PublicUsageStatisticsService {
         Instant now = clock.instant();
         ZoneId zone = clock.getZone();
         var semesters = UsageSemester.lastSemesters(LocalDate.ofInstant(now, zone), NUMBER_OF_SEMESTERS);
-        var courses = publicUsageStatisticsRepository.findRealCourses(semesters.getLast().start(zone), semesters.getFirst().end(zone), MIN_STUDENTS_PER_COURSE);
+        var start = semesters.getLast().start(zone);
+        var end = semesters.getFirst().end(zone);
+        var courses = publicUsageStatisticsRepository.findRealCourses(start, end, MIN_STUDENTS_PER_COURSE);
         var coursesBySemester = courses.stream().collect(Collectors.groupingBy(course -> UsageSemester.containing(course.startDate().withZoneSameInstant(zone).toLocalDate())));
-        var published = semesters.stream().filter(semester -> coursesBySemester.getOrDefault(semester, List.of()).size() >= MIN_COURSES_PER_SEMESTER)
-                .map(semester -> computeSemester(semester, coursesBySemester.get(semester), zone, now)).toList();
+        var computed = new LinkedHashMap<UsageSemester, UsageSemesterDTO>();
+        for (var semester : semesters) {
+            var members = coursesBySemester.getOrDefault(semester, List.of());
+            if (members.size() >= MIN_COURSES_PER_SEMESTER) {
+                computed.put(semester, computeSemester(semester, members, zone, now));
+            }
+        }
+        if (computed.isEmpty()) {
+            return new PublicUsageStatisticsDTO(now, List.of());
+        }
+
+        // Recheck the whole window once before caching. If a contributing course lost eligibility,
+        // moved or changed its enrollment count during aggregation, withhold that semester.
+        var confirmed = new HashSet<>(publicUsageStatisticsRepository.findRealCourses(start, end, MIN_STUDENTS_PER_COURSE));
+        var published = computed.entrySet().stream().filter(entry -> confirmed.containsAll(coursesBySemester.get(entry.getKey()))).map(Map.Entry::getValue).toList();
         return new PublicUsageStatisticsDTO(now, published);
     }
 
