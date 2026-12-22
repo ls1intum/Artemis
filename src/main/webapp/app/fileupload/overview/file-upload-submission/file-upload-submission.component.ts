@@ -3,6 +3,7 @@ import { toSignal } from '@angular/core/rxjs-interop';
 import { NgTemplateOutlet, UpperCasePipe } from '@angular/common';
 import { ActivatedRoute } from '@angular/router';
 import { HttpErrorResponse } from '@angular/common/http';
+import { ExerciseStatementStylesDirective } from 'app/foundation/directives/exercise-statement-styles.directive';
 import { AlertService } from 'app/foundation/service/alert.service';
 import { RatingComponent } from 'app/exercise/rating/rating.component';
 import dayjs from 'dayjs/esm';
@@ -48,6 +49,7 @@ import { TumAetUiTagComponent } from '@tumaet/ui-angular/tag';
     // its edges; an exam summary has its own frame.
     host: { class: 'block', '[class.file-upload-submission--fill]': 'showsAssessedSubmission()', '[class.p-2]': '!displayedInExamSummary() && !showsAssessedSubmission()' },
     imports: [
+        ExerciseStatementStylesDirective,
         ResizeableContainerComponent,
         TumAetUiTagComponent,
         TranslateDirective,

@@ -274,6 +274,10 @@
                         "name": "Programmieraufgaben importieren und exportieren",
                         "description": "Aufgaben importieren, exportieren und Repositories herunterladen."
                     },
+                    "PROGRAMMING_SECURITY_FRAMEWORK": {
+                        "name": "Sicherheitsframework",
+                        "description": "Die Sicherheitsframework-Richtlinie einer Programmieraufgabe aktivieren und versionieren."
+                    },
                     "QUIZ_LIVE": {
                         "name": "Live-Quiz",
                         "description": "Teilnahme an einem synchronisierten, gruppierten oder individuellen Quiz."
@@ -709,6 +713,10 @@
                     "LEGAL_PAGES": {
                         "name": "Impressum und Datenschutzerklärung",
                         "description": "Impressum und Datenschutzerklärung ansehen und bearbeiten."
+                    },
+                    "EXERCISE_STATEMENT_STYLESHEET": {
+                        "name": "Stylesheet für Aufgabenstellungen",
+                        "description": "Anzeigen und Bearbeiten der CSS-Datei für Aufgabenstellungen."
                     },
                     "DEPENDENCIES": {
                         "name": "Abhängigkeiten und Schwachstellen",

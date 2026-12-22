@@ -2,7 +2,7 @@
 id: user-registration
 title: User Management
 sidebar_label: User Management
-last_reviewed: 2026-11-25
+last_reviewed: 2026-12-18
 ---
 
 This page describes how Artemis accounts come into existence, how the `activated` flag governs whether
@@ -15,7 +15,7 @@ Every account is either **internal** or **external**, recorded in the `is_intern
 | | Internal account | External account |
 |---|---|---|
 | Password | Hashed and stored by Artemis | Not stored; the identity provider verifies it |
-| Authenticated by | `ArtemisInternalAuthenticationProvider` | `LdapAuthenticationProvider`, `SAML2Service`, or `OIDCService` |
+| Authenticated by | `ArtemisInternalAuthenticationProvider` | `SAML2Service` or `OIDCService` |
 | Password reset | Through Artemis | Through the institution's own account management |
 | Typical use | Admins, service accounts, guests, instances without an IdP | Students and staff of the operating institution |
 
@@ -30,7 +30,6 @@ Several paths create accounts. The important column is the last one — see
 | Provisioning path | Account type | Created activated? |
 |---|---|---|
 | Self-registration, `POST /register` | Internal | **No** — awaits activation by the user |
-| First login through LDAP | External | Yes |
 | First login through SAML2 | External | Yes |
 | First login through OIDC | External | Yes |
 | Course member import, exam registration, admin user import (resolved against LDAP) | External | Yes |
@@ -87,17 +86,15 @@ directory cannot be resolved, since Artemis has nothing else to look the person 
 
 `activated` decides whether an account may authenticate at all. It is enforced by:
 
-- every authentication provider: `ArtemisInternalAuthenticationProvider`, `LdapAuthenticationProvider`,
-  `SAML2Service`, `OIDCService`, and the passkey provider
+- every authentication provider: `ArtemisInternalAuthenticationProvider`, `SAML2Service`, `OIDCService`,
+  and the passkey provider
 - git over HTTPS (`LocalVCServletService`) and git over SSH (`GitPublickeyAuthenticatorService`)
 
 An account is created unactivated **only when its own owner is expected to activate it**, which means the
 account must be **internal**. The activation key is redeemable only through `GET /activate`, so an
-externally managed account — which authenticates against the external directory — is never sent an
-activation mail and cannot redeem a key. Creating one unactivated therefore yields an account that
-*nothing* can ever activate. Historically such an account could still pass web login on an LDAP-only
-instance, because the LDAP provider was the one provider that did not consult the flag while git and every
-other provider refused it. That gap is now closed, so an account in this state cannot authenticate at all.
+externally managed account — which authenticates with its identity provider — is never sent an
+activation mail and cannot redeem a key. Creating one unactivated therefore yields an account that its
+owner can never activate: it cannot authenticate until an administrator activates it.
 
 :::note
 `GET /activate` and the mail carrying the key are both gated behind
@@ -152,7 +149,7 @@ intruder would choose.
 - Without a configured mail server (`jhipster.mail.from` left at its default) nothing could be confirmed, so users cannot change
   their address themselves and the settings field is disabled. An administrator can still change it in the user management, which
   is also the way out for a user whose old mailbox no longer exists.
-- Accounts managed by an external provider (LDAP, SAML2 or OIDC) do not confirm a change: their address comes from the provider and the settings field is disabled.
+- Accounts managed by an external provider (SAML2 or OIDC) do not confirm a change: their address comes from the provider and the settings field is disabled.
   If an address is nevertheless saved for such an account directly through the REST API while registration is enabled, `allowed-email-pattern` applies to it.
 - A request remembers the address the account had when it was made and the moment its credentials last changed, and the address is
   applied only while both are still the same. If an administrator assigns another address, or the password is changed or reset,
@@ -300,12 +297,14 @@ change it with `artemis.rate-limiting.email-address-check-requests-per-minute`.
 
 Each of the external mechanisms is enabled by its own property. `ldap.enabled` and `saml2.enabled` have
 no default — Artemis refuses to start if they are absent — while `oidc.enabled` defaults to `false`.
+LDAP is not a way to sign in: Artemis never checks a password against the directory and only reads user
+details from it.
 
 ```yaml
 artemis:
     user-management:
         ldap:
-            enabled: true       # required; LDAP lookups for user details and LDAP authentication
+            enabled: true       # required; LDAP lookups for user details, never for passwords
             url: <url>
             user-dn: <user-dn>
             password: <password>
@@ -315,13 +314,13 @@ artemis:
             enabled: false      # required
         oidc:
             enabled: false      # optional, defaults to false
-        use-external: true      # advertises external password reset to the client; does NOT enable or disable LDAP
+        use-external: true      # advertises external password reset to the client
 ```
 
 :::warning
-`use-external` does not switch LDAP authentication on or off, despite its name. It is only reported
-through `/management/info` so the client knows whether to send users to an external password reset.
-LDAP is controlled exclusively by `artemis.user-management.ldap.enabled`.
+`use-external` only changes what the client shows. It is reported through `/management/info` so the client
+knows whether to send users to an external password reset. The directory is controlled exclusively by
+`artemis.user-management.ldap.enabled`.
 :::
 
 See [SAML2 Login and Registration](saml2-login-registration.mdx) and
@@ -386,11 +385,6 @@ revocation itself writes none. Retention is configured separately per log; see
 
 ## Troubleshooting
 
-**A user can sign in to the website but git authentication fails.**
-Their account is not activated. This combination is only possible on a version where the LDAP provider did
-not yet consult the flag, since it now does; on such a version web login succeeded while both git paths
-refused. Check `activated` for the account and activate it if it was never meant to be off.
-
 **A user reports they cannot sign in at all after being deactivated.**
 That is the intended effect: deactivation refuses authentication through every provider and revokes the
 account's tokens, SSH keys and passkeys. Only an administrator can activate the
@@ -403,7 +397,8 @@ activation mail was never delivered — verify the mail configuration and that
 
 **An imported student has no registration number.**
 Only accounts resolved through the directory carry one. An account created on first login through SAML2 or
-OIDC has one only if the provider supplies it through the configured registration-number attribute.
+OIDC has one only if the provider supplies it through the configured registration-number attribute. The OIDC login also asks the
+directory for it, if LDAP is enabled and the provider sends none, at the moment the account is created. SAML2 never does.
 
 ## Related pages
 

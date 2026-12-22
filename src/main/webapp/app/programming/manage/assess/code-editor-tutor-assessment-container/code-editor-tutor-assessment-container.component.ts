@@ -920,7 +920,15 @@ export class CodeEditorTutorAssessmentContainerComponent implements OnInit, OnDe
     readOnly() {
         return (
             this.lockLost() ||
-            !isAllowedToModifyFeedback(this.isTestRun(), this.isAssessor(), this.hasAssessmentDueDatePassed(), this.manualResult(), this.complaint(), this.exercise())
+            !isAllowedToModifyFeedback(
+                this.isTestRun(),
+                this.isAssessor(),
+                this.hasAssessmentDueDatePassed(),
+                this.manualResult(),
+                this.complaint(),
+                this.exercise(),
+                this.participation(),
+            )
         );
     }
 

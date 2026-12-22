@@ -2,7 +2,7 @@
 id: local-user-management
 title: Using Local User Management
 sidebar_label: Using Local User Management
-last_reviewed: 2026-11-03
+last_reviewed: 2026-12-18
 ---
 
 import Callout from "../../src/components/Callout/Callout";
@@ -21,6 +21,7 @@ artemis:
 ```
 
 <Callout variant={CalloutVariant.info}>
-When using local user management, Artemis will manage user accounts internally instead of delegating authentication to an external system like LDAP.
+`use-external` only decides whether the password reset page points users to an external account management. It does not enable or disable OpenID Connect or SAML2, which have their own properties, and it does not make an external account accept an Artemis password.
+For local testing, create internal accounts, for example with the admin user form, and sign in with their password.
 This is particularly useful for development and testing environments.
 </Callout>

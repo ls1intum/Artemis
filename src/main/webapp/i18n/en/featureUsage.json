@@ -274,6 +274,10 @@
                         "name": "Import and export programming exercises",
                         "description": "Importing exercises, exporting them and downloading repositories."
                     },
+                    "PROGRAMMING_SECURITY_FRAMEWORK": {
+                        "name": "Security framework",
+                        "description": "Activating and versioning the security framework policy of a programming exercise."
+                    },
                     "QUIZ_LIVE": {
                         "name": "Live quiz",
                         "description": "Taking part in a synchronized, batched or individual quiz."
@@ -709,6 +713,10 @@
                     "LEGAL_PAGES": {
                         "name": "Imprint and privacy statement",
                         "description": "Viewing and editing the imprint and the privacy statement."
+                    },
+                    "EXERCISE_STATEMENT_STYLESHEET": {
+                        "name": "Exercise statement stylesheet",
+                        "description": "Viewing and editing the CSS file for exercise statements."
                     },
                     "DEPENDENCIES": {
                         "name": "Dependencies and vulnerabilities",

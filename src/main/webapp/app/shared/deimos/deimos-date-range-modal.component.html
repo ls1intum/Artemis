@@ -10,8 +10,8 @@
             [shouldDisplayTimeZoneWarning]="false"
             [ariaRequired]="true"
             [(value)]="fromDate"
-            [invalid]="isOrderInvalid() || isWindowTooLarge()"
-            [ariaDescribedBy]="describedBy()"
+            [invalid]="!!rangeErrorId()"
+            [ariaDescribedBy]="rangeErrorId()"
             (inputValidityChange)="fromTextValid.set($event)"
         />
 
@@ -21,18 +21,19 @@
             [shouldDisplayTimeZoneWarning]="false"
             [ariaRequired]="true"
             [(value)]="toDate"
-            [invalid]="isOrderInvalid() || isWindowTooLarge()"
-            [ariaDescribedBy]="describedBy()"
+            [invalid]="!!rangeErrorId()"
+            [ariaDescribedBy]="rangeErrorId()"
             (inputValidityChange)="toTextValid.set($event)"
         />
 
         @if (!hasRequiredDates()) {
             <small id="deimos-required-error" class="text-state-danger" jhiTranslate="artemisApp.deimos.modal.validation.required"></small>
         }
-        @if (isOrderInvalid()) {
+        @if (rangeErrorId() === 'deimos-order-error') {
             <small id="deimos-order-error" class="text-state-danger" role="alert" jhiTranslate="artemisApp.deimos.modal.validation.order"></small>
-        }
-        @if (isWindowTooLarge()) {
+        } @else if (rangeErrorId() === 'deimos-future-error') {
+            <small id="deimos-future-error" class="text-state-danger" role="alert" jhiTranslate="artemisApp.deimos.modal.validation.future"></small>
+        } @else if (rangeErrorId() === 'deimos-window-error') {
             <small
                 id="deimos-window-error"
                 class="text-state-danger"

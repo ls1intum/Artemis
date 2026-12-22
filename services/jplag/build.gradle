@@ -1,0 +1,18 @@
+subprojects {
+    group = 'de.tum.cit.aet.jplag'
+    version = '1.0'
+
+    repositories {
+        maven { url = 'https://reposilite.aet.cit.tum.de/releases' }
+        mavenCentral()
+    }
+
+    plugins.withType(JavaPlugin) {
+        java {
+            toolchain.languageVersion = JavaLanguageVersion.of(25)
+        }
+        tasks.withType(Test).configureEach {
+            useJUnitPlatform()
+        }
+    }
+}
