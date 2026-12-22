@@ -718,14 +718,14 @@ public class FileUploadExerciseResource {
      *
      * @param exerciseId                                  the ID of the exercise to re-evaluate
      * @param updateFileUploadExerciseDTO                 the DTO containing updated exercise settings
-     * @param deleteFeedbackAfterGradingInstructionUpdate if true, feedback linked to removed grading instructions is deleted
+     * @param deleteFeedbackAfterGradingInstructionUpdate if true, feedback linked to removed grading instructions is deleted; false when left out
      * @return the updated exercise, or 400/409/500 on error
      */
     @PutMapping("file-upload-exercises/{exerciseId}/re-evaluate")
     @EnforceAtLeastEditorInExercise
     public ResponseEntity<FileUploadExerciseDTO> reEvaluateAndUpdateFileUploadExercise(@PathVariable long exerciseId,
             @RequestBody UpdateFileUploadExerciseDTO updateFileUploadExerciseDTO,
-            @RequestParam(value = "deleteFeedback", required = false) Boolean deleteFeedbackAfterGradingInstructionUpdate) {
+            @RequestParam(value = "deleteFeedback", defaultValue = "false") boolean deleteFeedbackAfterGradingInstructionUpdate) {
         log.debug("REST request to re-evaluate FileUploadExercise : {}", updateFileUploadExerciseDTO);
 
         authCheckService.checkGivenExerciseIdSameForExerciseRequestBodyIdElseThrow(exerciseId, updateFileUploadExerciseDTO.id());

@@ -859,7 +859,7 @@ paths:
       - name: deleteFeedback
         in: query
         required: false
-        schema: {type: boolean}
+        schema: {type: boolean, default: false}
       requestBody:
         content:
           application/json:
