@@ -207,6 +207,8 @@ export class SandboxPolicyEditorComponent {
     private readonly recovering = signal(false);
     /** The configuration of the last save, which the card settles on; the editor read the policies of that commit already. */
     private savedConfiguration: SandboxConfiguration | undefined;
+    /** Whether a change of the card was not read because of a running save; the policies are read once the save is over and its changes are gone. */
+    private reloadDeferred = false;
     /** The change of a save that failed, which Retry repeats while the unsaved changes are still the same. */
     private failedChange: SandboxPolicyChange | undefined;
     /** The number of review previews requested, so only the answer to the latest one applies. */
@@ -517,20 +519,34 @@ export class SandboxPolicyEditorComponent {
 
     constructor() {
         // The card settles on a new configuration after each of its changes, which may have changed the policies, so they are read again, and the unsaved
-        // changes are rebased onto them.
+        // changes are rebased onto them. A configuration that arrives while a save runs is read once the save is over and its changes are gone: the save may
+        // fail, e.g. because of the very change the configuration comes from, and the next changes have to start from the policies of that change.
         effect(() => {
             const exerciseId = this.exerciseId();
             const configuration = this.configuration();
             untracked(() => {
                 const ownSave = configuration !== undefined && configuration === this.savedConfiguration;
-                if (exerciseId === undefined || ownSave || this.isSaving()) {
+                if (exerciseId === undefined || ownSave) {
                     return;
                 }
-                // While a pushed save waits for its policies to be read, its draft is what was saved; the policies replace it, as the Retry of that read
-                // would, instead of bringing an edit back that someone removed since.
-                if (this.loaded() && this.totalChanges() > 0 && !this.recovering() && !this.configurationRefreshPending) {
+                if (this.isSaving()) {
+                    this.reloadDeferred = true;
+                } else if (this.loaded() && this.totalChanges() > 0 && !this.recovering() && !this.configurationRefreshPending) {
+                    // While a pushed save waits for its policies to be read, its draft is what was saved; the policies replace it, as the Retry of that read
+                    // would, instead of bringing an edit back that someone removed since.
                     this.reload(false);
                 } else {
+                    this.load(exerciseId);
+                }
+            });
+        });
+        // A change of the card that was not read because of a running save is read once the save is over and its changes are gone, e.g. after Discard, so new
+        // changes start from it.
+        effect(() => {
+            const clean = this.totalChanges() === 0 && !this.isSaving();
+            untracked(() => {
+                const exerciseId = this.exerciseId();
+                if (clean && this.reloadDeferred && exerciseId !== undefined) {
                     this.load(exerciseId);
                 }
             });
@@ -539,6 +555,7 @@ export class SandboxPolicyEditorComponent {
 
     /** Loads the policies and replaces every unsaved change. */
     private load(exerciseId: number): void {
+        this.reloadDeferred = false;
         const request = ++this.loadRequests;
         this.loading.set(true);
         this.loadFailed.set(false);
@@ -635,6 +652,7 @@ export class SandboxPolicyEditorComponent {
                         if (banner?.kind === 'conflict' || (banner?.kind === 'failed' && banner.newer)) {
                             this.banner.set(undefined);
                         }
+                        this.reloadDeferred = false;
                         this.rebaseOnto(toLoadedPolicies(policies), announce);
                         this.loading.set(false);
                         this.loadFailed.set(false);
