@@ -23,6 +23,8 @@ const (
 	// An escaped UTF-16 code unit can occupy six bytes in JSON.
 	maxRequestBytes = 64 << 10
 	maxImageBytes   = 4 << 20
+
+	publicImageMessage = "Public diagrams cannot contain image data URLs"
 )
 
 type renderRequest struct {
@@ -34,6 +36,8 @@ type job struct {
 	Source string
 	Dark   bool
 	Path   string
+	// Public marks an anonymous request, whose preprocessed source must not contain an image either.
+	Public bool
 }
 
 type response struct {
@@ -53,6 +57,8 @@ var (
 	allowedDirective = regexp.MustCompile(`(?i)^(?:theme|pragma)\b`)
 	blockComment     = regexp.MustCompile(`(?s)/'.*?'/`)
 	imageDataURL     = regexp.MustCompile(`(?i)data:image/`)
+	builtInFunction  = regexp.MustCompile(`%[A-Za-z_]\w*\s*\(`)
+	continuedLine    = regexp.MustCompile(`\\\r?\n\s*`)
 )
 
 func unsupportedDirective(source string) bool {
@@ -120,21 +126,28 @@ func handler(pool *workerPool) http.Handler {
 		ctx, cancel := context.WithTimeout(r.Context(), renderTimeout)
 		defer cancel()
 		run := pool.run
-		if r.Header.Get("X-Artemis-Public-Render") == "1" {
+		public := r.Header.Get("X-Artemis-Public-Render") == "1"
+		if public {
 			// Check both interpretations since the renderer recognizes comments based on their position.
 			plain := blockComment.ReplaceAllString(input.Source, "")
 			if unsupportedDirective(input.Source) || unsupportedDirective(plain) {
 				http.Error(w, "Only the directives !theme and !pragma are supported in a diagram", http.StatusBadRequest)
 				return
 			}
+			// The preprocessor joins continued lines and evaluates functions such as %chr, so either could hide an image.
+			joined := continuedLine.ReplaceAllString(plain, "")
+			if builtInFunction.MatchString(input.Source) || builtInFunction.MatchString(joined) {
+				http.Error(w, "Public diagrams cannot call preprocessor functions", http.StatusBadRequest)
+				return
+			}
 			// Even SVG output can decode an embedded raster before any output limit applies.
-			if imageDataURL.MatchString(input.Source) || imageDataURL.MatchString(plain) {
-				http.Error(w, "Public diagrams cannot contain image data URLs", http.StatusBadRequest)
+			if imageDataURL.MatchString(input.Source) || imageDataURL.MatchString(joined) {
+				http.Error(w, publicImageMessage, http.StatusBadRequest)
 				return
 			}
 			run = runPublic
 		}
-		res, err := run(ctx, job{input.Source, input.Dark, r.URL.Path})
+		res, err := run(ctx, job{input.Source, input.Dark, r.URL.Path, public})
 		switch {
 		case errors.Is(err, errBusy):
 			w.Header().Set("Retry-After", "1")

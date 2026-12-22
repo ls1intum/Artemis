@@ -11,6 +11,7 @@ import (
 	"io/fs"
 	"net/http"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -88,6 +89,12 @@ func render(req job) response {
 	blocks, err := gopuml.Inspect(ctx, req.Source, &opts)
 	if err != nil {
 		return message(http.StatusUnprocessableEntity, "Cannot inspect this diagram")
+	}
+	// The handler checks the submitted text. Check what the preprocessor made of it too, before an inline image is decoded.
+	if req.Public && slices.ContainsFunc(blocks, func(block *gopuml.Block) bool {
+		return imageDataURL.MatchString(strings.Join(block.Source(), "\n"))
+	}) {
+		return message(http.StatusBadRequest, publicImageMessage)
 	}
 	if req.Path == "/validate" {
 		data, _ := json.Marshal(validate(blocks))

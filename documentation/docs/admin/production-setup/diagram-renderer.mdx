@@ -157,9 +157,9 @@ On each public route, discard incoming headers and set `X-Artemis-Public-Render`
 any private proxy between the gateway and the renderer. The supplied nginx configurations do both. The renderer
 uses the marker to apply the same directive restrictions as the authenticated API before sending a diagram to
 a worker. Public requests containing directives other than `!theme` and `!pragma` receive HTTP 400.
-Both public routes also reject sources containing `data:image/` with HTTP 400. Even an SVG render can require
-substantial memory to decode an embedded raster image. Use the authenticated Artemis endpoints for diagrams
-with inline images.
+Both public routes also answer HTTP 400 to sources that contain `data:image/` or call a preprocessor function such as
+`%chr()`, which could assemble an image URL. Even an SVG render can require substantial memory to decode an embedded
+raster image. Use the authenticated Artemis endpoints for diagrams with inline images or function calls.
 
 The renderer admits one public job at a time to the shared pool and queues up to eight more separately. This keeps at least one
 worker available for private traffic. Internal calls can use both workers when no public job is running.
@@ -180,7 +180,7 @@ aggregate endpoint still returns HTTP 200. The next health check tests the conne
 
 The Go renderer supports the diagrams in all 15 programming exercise templates shipped with Artemis. Its graph
 layout can change element spacing and image dimensions. Existing diagrams that use upstream extensions or other
-diagram languages such as `@startjson` can return a diagnostic image. The renderer does not bundle the PlantUML themes
+diagram languages such as `@startebnf` and `@startregex` can return a diagnostic image. The renderer does not bundle the PlantUML themes
 `plain` and `blueprint`, whose licenses could not be verified. Diagrams that select them use versions written for Artemis
 with a similar look. Inspect examples from your courses for legible labels, test-result colours and expected output before
 switching.

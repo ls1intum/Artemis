@@ -385,12 +385,29 @@ func TestPublicDiagramPolicy(t *testing.T) {
 		t.Fatal(err)
 	}
 	withImage := "@startuml\nrectangle \"<img:data:image/png;base64," + base64.StdEncoding.EncodeToString(pixel.Bytes()) + ">\" as R\n@enduml"
+	// The worker refuses an image that the checks on the submitted text missed.
+	for isPublic, want := range map[bool]int{true: http.StatusBadRequest, false: http.StatusOK} {
+		if res := render(job{Source: strings.Replace(withImage, "data:", "%chr(100)ata:", 1), Path: "/render/svg", Public: isPublic}); res.Status != want {
+			t.Errorf("worker with public=%t returned %d for an assembled image, want %d", isPublic, res.Status, want)
+		}
+	}
 	for _, path := range []string{"/render/svg", "/render/png"} {
 		if code := public(path, withImage); code != http.StatusBadRequest {
 			t.Errorf("%s with inline image returned %d, want 400", path, code)
 		}
 		if w := post(t, h, path, withImage, false); w.Code != http.StatusOK {
 			t.Errorf("private %s with inline image returned %d", path, w.Code)
+		}
+		// The preprocessor assembles these markers, so the submitted text does not contain them.
+		for _, assembled := range []string{"%chr(100)ata:", "%string(\"da\")ta:", "%substr(\"xdata:\", 1)", "da\\\nta:", "da\\\r\n  ta:", "%chr\\\n(100)ata:"} {
+			for _, source := range []string{
+				strings.Replace(withImage, "data:", assembled, 1),
+				"@startuml\nsprite $s " + assembled + "image/png;base64," + base64.StdEncoding.EncodeToString(pixel.Bytes()) + "\nrectangle \"<$s>\" as R\n@enduml",
+			} {
+				if code := public(path, source); code != http.StatusBadRequest {
+					t.Errorf("%s with an image assembled by %q returned %d, want 400", path, assembled, code)
+				}
+			}
 		}
 		for _, directive := range []string{
 			"!$count = 3", "  !while $count > 0", "!procedure $draw()", "!function $name()", "!foreach $item in $items",
@@ -402,7 +419,7 @@ func TestPublicDiagramPolicy(t *testing.T) {
 				t.Errorf("%s with %q returned %d, want 400", path, directive, code)
 			}
 		}
-		if code := public(path, "@startuml\n!theme plain\n!pragma layout smetana\n/' a comment '/\nclass Person\nnote right of Person : Hello!\n@enduml"); code != http.StatusOK {
+		if code := public(path, "@startuml\n!theme plain\n!pragma layout smetana\n/' a comment '/\nclass Person\nnote right of Person : Hello! 100% (done)\n@enduml"); code != http.StatusOK {
 			t.Errorf("%s with theme and pragma returned %d", path, code)
 		}
 	}
