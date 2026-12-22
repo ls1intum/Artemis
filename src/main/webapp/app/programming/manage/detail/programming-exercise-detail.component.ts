@@ -1,3 +1,4 @@
+import { IrisSolutionStudyEndComponent } from 'app/iris/manage/solution-study-end/iris-solution-study-end.component';
 import { HyperionRunLinkComponent } from 'app/hyperion/exercise-generation/run/hyperion-run-link.component';
 import { HttpErrorResponse } from '@angular/common/http';
 import { Component, DestroyRef, OnDestroy, OnInit, inject, signal, viewChild } from '@angular/core';
@@ -84,6 +85,7 @@ import { downloadZipFileFromResponse } from 'app/foundation/util/download.util';
     styleUrls: ['./programming-exercise-detail.component.css'],
     imports: [
         HyperionRunLinkComponent,
+        IrisSolutionStudyEndComponent,
         TranslateDirective,
         ExerciseDetailHeaderComponent,
         ExerciseDetailActionsComponent,

@@ -1,11 +1,16 @@
 package de.tum.cit.aet.artemis.iris;
 
 import static de.tum.cit.aet.artemis.core.util.WebsocketDestinationMatchers.userTopic;
+import static de.tum.cit.aet.artemis.iris.service.pyris.dto.status.PyrisRunState.FAILED;
 import static de.tum.cit.aet.artemis.iris.service.pyris.dto.status.PyrisRunState.FINISHED;
 import static de.tum.cit.aet.artemis.iris.service.pyris.dto.status.PyrisRunState.RUNNING;
 import static de.tum.cit.aet.artemis.iris.util.IrisChatWebsocketMatchers.messageDTO;
 import static de.tum.cit.aet.artemis.iris.util.IrisChatWebsocketMatchers.statusDTO;
 import static de.tum.cit.aet.artemis.iris.util.IrisChatWebsocketMatchers.suggestionsDTO;
+import static de.tum.cit.aet.artemis.iris.util.IrisMessageContentFactory.SOLUTION_CHOICES;
+import static de.tum.cit.aet.artemis.iris.util.IrisMessageContentFactory.SUMMARY_CHOICES;
+import static de.tum.cit.aet.artemis.iris.util.IrisMessageContentFactory.solutionOffer;
+import static de.tum.cit.aet.artemis.iris.util.IrisMessageContentFactory.solutionOfferMessage;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatNoException;
 import static org.awaitility.Awaitility.await;
@@ -28,6 +33,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 import java.util.stream.IntStream;
@@ -37,7 +43,9 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.NullSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
@@ -64,9 +72,14 @@ import de.tum.cit.aet.artemis.iris.domain.message.IrisMessageContent;
 import de.tum.cit.aet.artemis.iris.domain.message.IrisMessageOrigin;
 import de.tum.cit.aet.artemis.iris.domain.message.IrisMessageSender;
 import de.tum.cit.aet.artemis.iris.domain.message.IrisProactiveOutcome;
+import de.tum.cit.aet.artemis.iris.domain.message.IrisSolutionChoice;
+import de.tum.cit.aet.artemis.iris.domain.message.IrisSolutionOffer;
+import de.tum.cit.aet.artemis.iris.domain.message.IrisSolutionOutcome;
+import de.tum.cit.aet.artemis.iris.domain.message.IrisSolutionResponseVia;
 import de.tum.cit.aet.artemis.iris.domain.message.IrisTextMessageContent;
 import de.tum.cit.aet.artemis.iris.domain.session.IrisChatMode;
 import de.tum.cit.aet.artemis.iris.domain.session.IrisChatSession;
+import de.tum.cit.aet.artemis.iris.domain.solutionstudy.IrisSolutionGroup;
 import de.tum.cit.aet.artemis.iris.dto.IrisChatWebsocketDTO;
 import de.tum.cit.aet.artemis.iris.dto.IrisCombinedViewContextDTO;
 import de.tum.cit.aet.artemis.iris.dto.IrisMcqResponseDTO;
@@ -76,6 +89,9 @@ import de.tum.cit.aet.artemis.iris.dto.IrisMessageRequestDTO;
 import de.tum.cit.aet.artemis.iris.dto.IrisMessageResponseDTO;
 import de.tum.cit.aet.artemis.iris.dto.IrisPendingContextDTO;
 import de.tum.cit.aet.artemis.iris.dto.IrisSlidesContextDTO;
+import de.tum.cit.aet.artemis.iris.dto.IrisSolutionChoiceRequestDTO;
+import de.tum.cit.aet.artemis.iris.dto.IrisSolutionOfferDTO;
+import de.tum.cit.aet.artemis.iris.dto.IrisSolutionOfferResponseDTO;
 import de.tum.cit.aet.artemis.iris.dto.IrisVideoContextDTO;
 import de.tum.cit.aet.artemis.iris.repository.IrisAdminDashboardRepository;
 import de.tum.cit.aet.artemis.iris.repository.IrisChatSessionRepository;
@@ -160,6 +176,230 @@ class IrisChatMessageIntegrationTest extends AbstractIrisChatSessionTest {
     @BeforeEach
     void initMessageTestState() {
         pipelineDone = new AtomicBoolean(false);
+    }
+
+    private IrisChatSession studySession(String student, IrisSolutionGroup group) {
+        addToSolutionStudy(programmingExercise);
+        if (group != null) {
+            putInSolutionStudyGroup(programmingExercise, userUtilService.getUserByLogin(TEST_PREFIX + student), group);
+        }
+        return createSessionForUser(IrisChatMode.PROGRAMMING_EXERCISE_CHAT, student);
+    }
+
+    @ParameterizedTest
+    @NullSource
+    @EnumSource(value = IrisSolutionChoice.class, names = { "SHOW_SOLUTION", "TRY_MYSELF" })
+    @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
+    void solutionReplyIsForwarded(IrisSolutionChoice choice) throws Exception {
+        var session = studySession("student1", IrisSolutionGroup.OFFER);
+        var offer = saveOffer(session);
+        mockChatResponse(dto -> {
+            assertThat(dto.solution().answeredOffer()).isNotNull();
+            assertThat(dto.solution().solutionChoice()).isEqualTo(choice);
+            if (choice == null) {
+                assertThat(dto.programmingExercise().solutionRepository()).isNullOrEmpty();
+                var callback = pyrisCallbackCredentials(dto.settings().authenticationToken());
+                assertThatNoException().isThrownBy(() -> request.postWithoutResponseBody("/api/iris/internal/pipelines/chat/runs/" + callback.runId() + "/show-solution", null,
+                        HttpStatus.OK, callback.headers()));
+            }
+            pipelineDone.set(true);
+        });
+        // A proactive message of Iris after the offer does not end it; only the student's own message does.
+        var hint = new IrisMessage();
+        hint.addContent(new IrisTextMessageContent("Your tests still fail; start with the sort method."));
+        irisMessageService.saveMessage(hint, session, IrisMessageSender.LLM);
+        if (choice == null) {
+            saveIntermediateMessage(session);
+            request.postWithoutResponseBody(messagesUrl(session), textRequest("yes please"), HttpStatus.CREATED);
+        }
+        else {
+            request.postWithoutResponseBody(messagesUrl(session) + "/" + offer.getId() + "/solution-choice", new IrisSolutionChoiceRequestDTO(choice, null), HttpStatus.OK);
+        }
+        await().until(pipelineDone::get);
+        var stored = storedOffer(offer);
+        assertThat(stored.response().via()).isEqualTo(choice == null ? IrisSolutionResponseVia.TEXT : IrisSolutionResponseVia.CLICK);
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
+    void resendAfterFailedTypedReplyReusesItsOffer() throws Exception {
+        var session = studySession("student1", IrisSolutionGroup.OFFER);
+        var offer = saveOffer(session);
+        mockChatResponse(dto -> {
+            assertThat(dto.solution().answeredOffer()).isNotNull();
+            assertThatNoException().isThrownBy(() -> sendOfferStatus(dto.settings().authenticationToken(), null, FAILED));
+            pipelineDone.set(true);
+        });
+        var retriedReplyId = new AtomicLong();
+        mockChatResponse(dto -> {
+            assertThat(dto.solution().answeredOffer().response().outcome()).isNull();
+            retriedReplyId.set(dto.solution().answeredOffer().response().replyMessageId());
+            assertThatNoException().isThrownBy(() -> sendOfferStatus(dto.settings().authenticationToken(), "Let’s keep going.", FINISHED));
+        });
+        request.postWithoutResponseBody(messagesUrl(session), textRequest("yes please"), HttpStatus.CREATED);
+        await().until(pipelineDone::get);
+
+        var failed = storedOffer(offer).response();
+        assertThat(failed.outcome()).isEqualTo(IrisSolutionOutcome.UNCLASSIFIED);
+        request.postWithoutResponseBody(messagesUrl(session) + "/" + failed.replyMessageId() + "/resend", null, HttpStatus.OK);
+        await().untilAsserted(() -> assertThat(retriedReplyId.get()).isEqualTo(failed.replyMessageId()));
+        await().untilAsserted(() -> {
+            var completed = storedOffer(offer).response();
+            assertThat(completed.outcome()).isEqualTo(IrisSolutionOutcome.UNCLASSIFIED);
+            assertThat(completed.answerMessageId()).isNotNull();
+        });
+    }
+
+    @Test
+    void concurrentChoicesCanOnlyClaimAnOfferOnce() throws Exception {
+        var session = studySession("student1", IrisSolutionGroup.OFFER);
+        var offer = saveOffer(session);
+        var ready = new CountDownLatch(2);
+        var start = new CountDownLatch(1);
+        try (var executor = Executors.newFixedThreadPool(2)) {
+            var claims = List.of(IrisSolutionOutcome.TRY_MYSELF, IrisSolutionOutcome.SHOW_SOLUTION).stream().map(outcome -> executor.submit(() -> {
+                ready.countDown();
+                if (!start.await(5, TimeUnit.SECONDS)) {
+                    throw new IllegalStateException("Timed out waiting to claim the offer");
+                }
+                var response = new IrisSolutionOfferResponseDTO(IrisSolutionResponseVia.CLICK, outcome, offer.getSentAt(), null, null);
+                return irisSessionRepository.claimSolutionOffer(session.getId(), offer.getId(), response) != null ? outcome : null;
+            })).toList();
+            boolean bothReady = ready.await(5, TimeUnit.SECONDS);
+            start.countDown();
+            assertThat(bothReady).isTrue();
+            var first = claims.getFirst().get(10, TimeUnit.SECONDS);
+            var second = claims.getLast().get(10, TimeUnit.SECONDS);
+            var stored = storedOffer(offer);
+            assertThat(java.util.stream.Stream.of(first, second).filter(java.util.Objects::nonNull).toList()).containsExactly(stored.response().outcome());
+        }
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
+    void delayedCloseOnlyClosesTheSpecifiedCurrentOffer() throws Exception {
+        var session = studySession("student1", IrisSolutionGroup.OFFER);
+        var oldOffer = saveOffer(session);
+        var currentOffer = saveOffer(session);
+        saveIntermediateMessage(session);
+
+        request.postWithoutResponseBody(messagesUrl(session) + "/" + oldOffer.getId() + "/close-solution-offer", null, HttpStatus.NO_CONTENT);
+        assertThat(storedOffer(currentOffer).response()).isNull();
+
+        request.postWithoutResponseBody(messagesUrl(session) + "/" + currentOffer.getId() + "/close-solution-offer", null, HttpStatus.NO_CONTENT);
+        assertThat(storedOffer(currentOffer).response().outcome()).isEqualTo(IrisSolutionOutcome.CLOSED);
+    }
+
+    @Test
+    void reflectionIsStoredOnceForEachDeliveredSolution() {
+        var session = studySession("student1", IrisSolutionGroup.OFFER);
+        var solution = new IrisMessage();
+        solution.addContent(new IrisTextMessageContent("Solution"));
+        var delivered = irisMessageService.saveMessage(solution, session, IrisMessageSender.LLM);
+        var reflection = new IrisSolutionOfferDTO(IrisSolutionOfferDTO.TYPE, session.getMode(), session.getEntityId(), SUMMARY_CHOICES, null, delivered.getId());
+        var first = new IrisMessage();
+        first.addContent(IrisJsonMessageContent.of(reflection));
+        var duplicate = new IrisMessage();
+        duplicate.addContent(IrisJsonMessageContent.of(reflection));
+
+        assertThat(irisSessionRepository.appendSolutionReflection(session.getId(), first, reflection)).isNotNull();
+        assertThat(irisSessionRepository.appendSolutionReflection(session.getId(), duplicate, reflection)).isNull();
+    }
+
+    @ParameterizedTest
+    @CsvSource({ "false, student1, ", "true, student1, ", "true, student2, CONTROL" })
+    void solutionReply_isAnOrdinaryMessageOutsideTheOfferGroup(boolean active, String student, IrisSolutionGroup expectedGroup) throws Exception {
+        userUtilService.changeUser(TEST_PREFIX + student);
+        var session = studySession(student, active ? expectedGroup : IrisSolutionGroup.OFFER);
+        if (!active) {
+            irisSolutionStudyService.end(course.getId(), programmingExercise.getId());
+        }
+        saveOffer(session);
+        mockChatResponse(dto -> {
+            assertThat(dto.solution().answeredOffer()).isNull();
+            assertThat(dto.solution().solutionChoice()).isNull();
+            assertThat(dto.solution().solutionGroup()).isEqualTo(expectedGroup);
+            assertThat(dto.programmingExercise().solutionRepository()).isNullOrEmpty();
+            pipelineDone.set(true);
+        });
+        request.postWithoutResponseBody(messagesUrl(session), textRequest("yes please"), HttpStatus.CREATED);
+        await().until(pipelineDone::get);
+        var userMessage = irisMessageRepository.findAllBySessionIdOrderBySentAtAscIdAsc(session.getId()).getLast();
+        assertThat(userMessage.getContent()).singleElement().isInstanceOf(IrisTextMessageContent.class);
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
+    void returningToTheExerciseDoesNotReopenAnOldOffer() throws Exception {
+        var session = studySession("student1", IrisSolutionGroup.OFFER);
+        var offer = saveOffer(session);
+        irisSessionRepository.switchContextAndAppendMarker(session.getId(), IrisChatMode.COURSE_CHAT, course.getId(), course.getId(), course.getTitle());
+        irisSessionRepository.switchContextAndAppendMarker(session.getId(), IrisChatMode.PROGRAMMING_EXERCISE_CHAT, programmingExercise.getId(), course.getId(),
+                programmingExercise.getTitle());
+        request.postWithoutResponseBody(messagesUrl(session) + "/" + offer.getId() + "/solution-choice", new IrisSolutionChoiceRequestDTO(IrisSolutionChoice.SHOW_SOLUTION, null),
+                HttpStatus.BAD_REQUEST);
+    }
+
+    /** A click is refused outside the offer group, even on an offer stored earlier. */
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "student2", roles = "USER")
+    void solutionChoice_isRefusedInTheControlGroup() throws Exception {
+        var session = studySession("student2", IrisSolutionGroup.CONTROL);
+        var savedOffer = saveOffer(session);
+        request.postWithoutResponseBody(messagesUrl(session) + "/" + savedOffer.getId() + "/solution-choice",
+                new IrisSolutionChoiceRequestDTO(IrisSolutionChoice.SHOW_SOLUTION, null), HttpStatus.BAD_REQUEST);
+        assertThat(storedOffer(savedOffer).response()).isNull();
+    }
+
+    /** An offer of another session, an offer bound to another exercise, a choice the offer does not make, and an offer the student wrote past. */
+    @ParameterizedTest
+    @CsvSource({ "true, false, SHOW_SOLUTION, false", "false, true, TRY_MYSELF, false", "false, false, SUMMARIZE, false", "false, false, SHOW_SOLUTION, true" })
+    @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
+    void solutionReply_rejectsAReplyThatDoesNotAnswerTheOffer(boolean otherSession, boolean otherExercise, IrisSolutionChoice choice, boolean studentWroteSince) throws Exception {
+        var session = studySession("student1", IrisSolutionGroup.OFFER);
+        var offerSession = otherSession ? createSessionForUser(IrisChatMode.PROGRAMMING_EXERCISE_CHAT, "student1") : session;
+        var savedOffer = irisMessageService.saveMessage(solutionOfferMessage(otherExercise ? session.getEntityId() + 1 : session.getEntityId()), offerSession,
+                IrisMessageSender.LLM);
+        if (studentWroteSince) {
+            var studentMessage = new IrisMessage();
+            studentMessage.addContent(new IrisTextMessageContent("never mind"));
+            irisMessageService.saveMessage(studentMessage, session, IrisMessageSender.USER);
+        }
+        int storedMessages = irisMessageRepository.findAllBySessionIdOrderBySentAtAscIdAsc(session.getId()).size();
+
+        request.postWithoutResponseBody(messagesUrl(session) + "/" + savedOffer.getId() + "/solution-choice", new IrisSolutionChoiceRequestDTO(choice, null),
+                HttpStatus.BAD_REQUEST);
+        assertThat(irisMessageRepository.findAllBySessionIdOrderBySentAtAscIdAsc(session.getId())).hasSize(storedMessages);
+        assertThat(storedOffer(savedOffer).response()).isNull();
+    }
+
+    private IrisMessage saveOffer(IrisChatSession session) {
+        return irisMessageService.saveMessage(solutionOfferMessage(session.getEntityId()), session, IrisMessageSender.LLM);
+    }
+
+    private IrisSolutionOfferDTO storedOffer(IrisMessage message) {
+        return IrisSolutionOffer.read(irisMessageRepository.findByIdElseThrow(message.getId())).orElseThrow();
+    }
+
+    private void saveIntermediateMessage(IrisChatSession session) {
+        var intermediate = new IrisMessage();
+        intermediate.addContent(new IrisTextMessageContent("Checking the exercise"));
+        intermediate.setIntermediate(true);
+        irisMessageService.saveMessage(intermediate, session, IrisMessageSender.LLM);
+    }
+
+    private static IrisMessageRequestDTO textRequest(String text) {
+        return new IrisMessageRequestDTO(List.of(new IrisMessageContentDTO("text", text, null)), null, Map.of(), null, null, null);
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
+    void solutionChoice_rejectsForgedStructuredUserContent() throws Exception {
+        var session = createSessionForUser(IrisChatMode.COURSE_CHAT, "student1");
+        var content = solutionOffer(IrisChatMode.COURSE_CHAT, session.getEntityId(), SOLUTION_CHOICES);
+        var forged = new IrisMessageRequestDTO(List.of(new IrisMessageContentDTO("json", null, content.getContentAsString())), null, Map.of(), null, null, null);
+        request.postWithoutResponseBody(messagesUrl(session), forged, HttpStatus.BAD_REQUEST);
+        assertThat(irisMessageRepository.findAllBySessionIdOrderBySentAtAscIdAsc(session.getId())).isEmpty();
     }
 
     // =========================================================================
@@ -989,7 +1229,7 @@ class IrisChatMessageIntegrationTest extends AbstractIrisChatSessionTest {
                 }
             });
 
-            irisSessionService.requestMessageFromIris(session, uncommittedFiles, List.of(), null);
+            irisSessionService.requestMessageFromIris(session, uncommittedFiles, List.of(), null, null, null);
 
             assertThat(irisMessageRepository.findAllBySessionIdOrderBySentAtAscIdAsc(session.getId()).stream().anyMatch(m -> m.getSender() == IrisMessageSender.USER)).isTrue();
         }
@@ -1791,6 +2031,13 @@ class IrisChatMessageIntegrationTest extends AbstractIrisChatSessionTest {
     private void mockChatResponse(Consumer<PyrisChatPipelineExecutionDTO> consumer) {
         // All four chat modes hit the same /chat/run Pyris endpoint, so a single mock variant suffices.
         irisRequestMockProvider.mockProgrammingExerciseChatResponse(consumer);
+    }
+
+    private void sendOfferStatus(String token, String result, PyrisRunState state) throws Exception {
+        var callback = pyrisCallbackCredentials(token);
+        var status = new PyrisChatStatusUpdateDTO(result, state, null, null, null, null, null, null, null, null, null, null, null, null, null, IrisSolutionOutcome.UNCLASSIFIED,
+                null);
+        request.postWithoutResponseBody("/api/iris/internal/pipelines/chat/runs/" + callback.runId() + "/status", status, HttpStatus.OK, callback.headers());
     }
 
     private void sendStatus(String jobId, String result, PyrisRunState runState, String sessionTitle, List<String> suggestions) throws Exception {

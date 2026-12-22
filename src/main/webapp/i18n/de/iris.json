@@ -1,6 +1,38 @@
 {
     "artemisApp": {
         "iris": {
+            "solutionStudySetting": {
+                "title": "Iris-Lösungsstudie",
+                "message": "Lege fest, ob diese Aufgabe Teil der Studie ist, die untersucht, wie Iris auf die Bitte um die vollständige Lösung antwortet.",
+                "label": "Teil der Lösungsstudie",
+                "help": "In dieser Aufgabe ist Iris Teil der Lösungsstudie: Studierende können die Aufgabe nicht selbst starten; Tutor:innen starten sie auf der Seite der Teilnahmen für jede Person einzeln. Beim Start wird die Person einer von zwei Gruppen zugeteilt: der Angebotsgruppe, in der Iris die vollständige Lösung anbieten kann, oder der Kontrollgruppe, in der Iris ablehnt. Vor dem Start antwortet Iris wie gewohnt. Das lässt sich nur beim Erstellen oder Importieren der Aufgabe festlegen, weil Studierende sie sonst schon selbst gestartet haben könnten.",
+                "teamExercise": "Nur Einzelaufgaben können Teil der Studie sein, weil Gruppen und Start pro Person gelten.",
+                "runningHint": "Die Studie läuft. Beende sie erst, wenn alle fertig sind: Danach antwortet Iris allen wie gewohnt und alle können die Aufgabe selbst starten. Die Gruppenzuordnungen bleiben für den Export erhalten.",
+                "endedHint": "Die Studie ist beendet. Die Gruppenzuordnungen bleiben erhalten, bis du sie löschst. Exportiere die Daten vorher.",
+                "deletedHint": "Diese Aufgabe war Teil der Lösungsstudie. Die Studie ist beendet und es sind keine Studiendaten gespeichert; die Aufgabe ist eine ganz normale Aufgabe.",
+                "until": "Chatverlauf bis einschließlich (Ortszeit)",
+                "end": "Studie beenden",
+                "endConfirm": "Du beendest die Studie für alle: Iris antwortet wieder wie gewohnt und alle können die Aufgabe selbst starten. Das lässt sich nicht rückgängig machen. Die Gruppenzuordnungen bleiben für den Export erhalten.",
+                "export": "Daten exportieren",
+                "delete": "Studiendaten löschen",
+                "deleteConfirm": "Achtung! Du löschst die Gruppenzuordnungen unwiderruflich, danach ist kein Export mehr möglich. Die Iris-Chats bleiben erhalten.",
+                "failed": "Das hat nicht geklappt. Lade die Seite neu und versuche es noch einmal."
+            },
+            "solutionStudyStart": {
+                "loading": "Studierende werden geladen …",
+                "startedByTutor": "Ein:e Tutor:in startet diese Aufgabe für dich.",
+                "open": "Für Studie starten",
+                "filter": "Nach Namen filtern",
+                "start": "Starten",
+                "noStudents": "Keine Studierenden des Kurses warten auf den Start.",
+                "success": "Die Aufgabe wurde für {{ name }} gestartet."
+            },
+            "solutionChoice": {
+                "tryMyself": "Selbst mit Hilfe probieren",
+                "showSolution": "Vollständige Lösung zeigen",
+                "summarize": "Ja, ich fasse es zusammen",
+                "skipSummary": "Nein, danke"
+            },
             "onboarding": {
                 "title": "Lerne Iris kennen",
                 "description": "Iris ist ein in Artemis integrierter KI-Programmier-Tutor. Sie kennt den Kontext der aktuellen Übung und deinen neuesten Code, sodass du direkt Fragen stellen kannst.",

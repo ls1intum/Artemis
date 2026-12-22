@@ -31,6 +31,7 @@ import de.tum.cit.aet.artemis.programming.domain.ProgrammingExerciseBuildConfig;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExerciseStudentParticipation;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingLanguage;
 import de.tum.cit.aet.artemis.programming.domain.ProjectType;
+import de.tum.cit.aet.artemis.programming.domain.SolutionStudyStatus;
 
 /**
  * The single response record for a programming exercise.
@@ -83,6 +84,7 @@ import de.tum.cit.aet.artemis.programming.domain.ProjectType;
  * @param showTestNamesToStudents                    whether test names are shown to students
  * @param releaseTestsWithExampleSolution            whether tests are released with the example solution
  * @param testCasesChanged                           whether the test cases changed since the last build
+ * @param solutionStudyStatus                        the status of the solution study, if any
  * @param allowOnlineEditor                          whether the online editor is allowed
  * @param allowOfflineIde                            whether the offline IDE is allowed
  * @param allowOnlineIde                             whether the online IDE is allowed
@@ -113,12 +115,13 @@ public record ProgrammingExerciseResponseDTO(Long id, String type, String title,
         Boolean allowComplaintsForAutomaticAssessments, Boolean presentationScoreEnabled, Boolean secondCorrectionEnabled, String gradingInstructions,
         List<GradingCriterionDTO> gradingCriteria, Set<CompetencyLinkDTO> competencyLinks, PlagiarismDetectionConfigDTO plagiarismDetectionConfig,
         ProgrammingLanguage programmingLanguage, String packageName, ProjectType projectType, String projectKey, String testRepositoryUri, Boolean staticCodeAnalysisEnabled,
-        Integer maxStaticCodeAnalysisPenalty, Boolean showTestNamesToStudents, Boolean releaseTestsWithExampleSolution, Boolean testCasesChanged, Boolean allowOnlineEditor,
-        Boolean allowOfflineIde, Boolean allowOnlineIde, Boolean gradingInstructionFeedbackUsed, UpdateProgrammingExerciseBuildConfigDTO buildConfig,
-        SubmissionPolicyDTO submissionPolicy, ProgrammingExerciseCourseDTO course, ProgrammingExerciseExamGroupDTO exerciseGroup,
-        TemplateSolutionParticipationDTO templateParticipation, TemplateSolutionParticipationDTO solutionParticipation, ExerciseVariantGroupReferenceDTO exerciseVariantGroup,
-        List<ProgrammingExerciseStudentParticipationDTO> studentParticipations, List<AuxiliaryRepositoryDTO> auxiliaryRepositories, ExerciseType exerciseType,
-        boolean visibleToStudents, boolean studentAssignedTeamIdComputed, Visibility defaultTestCaseVisibility) implements Serializable, CourseManagementExerciseDTO {
+        Integer maxStaticCodeAnalysisPenalty, Boolean showTestNamesToStudents, Boolean releaseTestsWithExampleSolution, Boolean testCasesChanged,
+        SolutionStudyStatus solutionStudyStatus, Boolean allowOnlineEditor, Boolean allowOfflineIde, Boolean allowOnlineIde, Boolean gradingInstructionFeedbackUsed,
+        UpdateProgrammingExerciseBuildConfigDTO buildConfig, SubmissionPolicyDTO submissionPolicy, ProgrammingExerciseCourseDTO course,
+        ProgrammingExerciseExamGroupDTO exerciseGroup, TemplateSolutionParticipationDTO templateParticipation, TemplateSolutionParticipationDTO solutionParticipation,
+        ExerciseVariantGroupReferenceDTO exerciseVariantGroup, List<ProgrammingExerciseStudentParticipationDTO> studentParticipations,
+        List<AuxiliaryRepositoryDTO> auxiliaryRepositories, ExerciseType exerciseType, boolean visibleToStudents, boolean studentAssignedTeamIdComputed,
+        Visibility defaultTestCaseVisibility) implements Serializable, CourseManagementExerciseDTO {
 
     /**
      * The constant Jackson subtype id of {@link ProgrammingExercise}.
@@ -287,10 +290,10 @@ public record ProgrammingExerciseResponseDTO(Long id, String type, String title,
                 exercise.getGradingInstructions(), gradingCriteria, competencyLinks, plagiarismDetectionConfig, exercise.getProgrammingLanguage(), exercise.getPackageName(),
                 exercise.getProjectType(), exercise.getProjectKey(), exercise.getTestRepositoryUri(), exercise.isStaticCodeAnalysisEnabled(),
                 exercise.getMaxStaticCodeAnalysisPenalty(), exercise.getShowTestNamesToStudents(), exercise.isReleaseTestsWithExampleSolution(), exercise.getTestCasesChanged(),
-                exercise.isAllowOnlineEditor(), exercise.isAllowOfflineIde(), exercise.isAllowOnlineIde(), gradingInstructionFeedbackUsed, buildConfig, submissionPolicy, course,
-                exerciseGroup, templateParticipation, solutionParticipation, ExerciseVariantGroupReferenceDTO.ofNullable(exercise.getExerciseVariantGroup()), studentParticipations,
-                auxiliaryRepositories, exercise.getExerciseType(), exercise.isVisibleToStudents(), exercise.isStudentAssignedTeamIdComputed(),
-                exercise.getDefaultTestCaseVisibility());
+                exercise.getSolutionStudyStatus(), exercise.isAllowOnlineEditor(), exercise.isAllowOfflineIde(), exercise.isAllowOnlineIde(), gradingInstructionFeedbackUsed,
+                buildConfig, submissionPolicy, course, exerciseGroup, templateParticipation, solutionParticipation,
+                ExerciseVariantGroupReferenceDTO.ofNullable(exercise.getExerciseVariantGroup()), studentParticipations, auxiliaryRepositories, exercise.getExerciseType(),
+                exercise.isVisibleToStudents(), exercise.isStudentAssignedTeamIdComputed(), exercise.getDefaultTestCaseVisibility());
     }
 
     /**
@@ -305,10 +308,10 @@ public record ProgrammingExerciseResponseDTO(Long id, String type, String title,
                 maxPoints, bonusPoints, includedInOverallScore, releaseDate, startDate, dueDate, assessmentDueDate, exampleSolutionPublicationDate,
                 buildAndTestStudentSubmissionsAfterDueDate, assessmentType, allowComplaintsForAutomaticAssessments, presentationScoreEnabled, secondCorrectionEnabled, null, null,
                 competencyLinks, null, programmingLanguage, packageName, projectType, projectKey, null, staticCodeAnalysisEnabled, maxStaticCodeAnalysisPenalty,
-                showTestNamesToStudents, releaseTestsWithExampleSolution, testCasesChanged, allowOnlineEditor, allowOfflineIde, allowOnlineIde, gradingInstructionFeedbackUsed,
-                buildConfig, submissionPolicy, course, exerciseGroup, templateParticipation == null ? null : templateParticipation.withoutRepository(),
-                solutionParticipation == null ? null : solutionParticipation.withoutRepository(), exerciseVariantGroup, studentParticipations, null, exerciseType,
-                visibleToStudents, studentAssignedTeamIdComputed, defaultTestCaseVisibility);
+                showTestNamesToStudents, releaseTestsWithExampleSolution, testCasesChanged, solutionStudyStatus, allowOnlineEditor, allowOfflineIde, allowOnlineIde,
+                gradingInstructionFeedbackUsed, buildConfig, submissionPolicy, course, exerciseGroup,
+                templateParticipation == null ? null : templateParticipation.withoutRepository(), solutionParticipation == null ? null : solutionParticipation.withoutRepository(),
+                exerciseVariantGroup, studentParticipations, null, exerciseType, visibleToStudents, studentAssignedTeamIdComputed, defaultTestCaseVisibility);
     }
 
     /**

@@ -56,6 +56,7 @@ import { ArtemisDatePipe } from 'app/foundation/pipes/artemis-date.pipe';
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
 import { RepositoryType } from 'app/programming/shared/code-editor/model/code-editor.model';
 import { ProfileService } from 'app/core/layouts/profiles/shared/profile.service';
+import { IrisSolutionStudyStartComponent } from 'app/iris/manage/solution-study-start/iris-solution-study-start.component';
 import { ParticipationManagementDTO } from './participation-management-dto.model';
 import { ParticipationSearch } from 'app/foundation/pagination/pageable-table';
 import { FilterDropdownComponent, FilterGroup } from 'app/exercise/shared/filter-dropdown/filter-dropdown.component';
@@ -104,6 +105,7 @@ export enum FilterProp {
     templateUrl: './participation.component.html',
     providers: [ExerciseCacheService],
     imports: [
+        IrisSolutionStudyStartComponent,
         TranslateDirective,
         ParticipationAccessNoticeComponent,
         FormsModule,

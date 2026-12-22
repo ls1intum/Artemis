@@ -94,6 +94,7 @@ import de.tum.cit.aet.artemis.programming.domain.ProgrammingLanguage;
 import de.tum.cit.aet.artemis.programming.domain.ProjectType;
 import de.tum.cit.aet.artemis.programming.domain.RepositoryType;
 import de.tum.cit.aet.artemis.programming.domain.SolutionProgrammingExerciseParticipation;
+import de.tum.cit.aet.artemis.programming.domain.SolutionStudyStatus;
 import de.tum.cit.aet.artemis.programming.domain.TemplateProgrammingExerciseParticipation;
 import de.tum.cit.aet.artemis.programming.domain.build.BuildPhaseCondition;
 import de.tum.cit.aet.artemis.programming.domain.submissionpolicy.LockRepositoryPolicy;
@@ -1188,6 +1189,27 @@ class ProgrammingExerciseLocalVCLocalCIIntegrationTest extends AbstractProgrammi
                 assertThat(root.getCommitterIdent().getEmailAddress()).isEqualTo(email);
             }
         }
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = { false, true })
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void studyIsOptInAtCreation(boolean optIn) throws Exception {
+        mockDockerForTheBuildsCreatingAnExerciseTriggers();
+        var exercise = ProgrammingExerciseFactory.generateProgrammingExercise(ZonedDateTime.now().minusDays(1), ZonedDateTime.now().plusDays(7), course);
+        exercise.setProjectType(ProjectType.PLAIN_GRADLE);
+        ObjectNode body = objectMapper.valueToTree(CreateProgrammingExerciseDTO.of(exercise, ProgrammingExerciseFactory.generateGradleBuildConfig()));
+        if (optIn) {
+            body.put("startSolutionStudy", true);
+        }
+        else {
+            body.remove("startSolutionStudy");
+        }
+        var response = request.postWithResponseBody("/api/programming/programming-exercises/setup", body, ProgrammingExerciseResponseDTO.class, HttpStatus.CREATED);
+        var saved = programmingExerciseRepository.findByIdElseThrow(response.id());
+        createdExercisesToCleanUp.add(saved);
+        assertThat(response.solutionStudyStatus()).isEqualTo(optIn ? SolutionStudyStatus.ACTIVE : null);
+        assertThat(saved.getSolutionStudyStatus()).isEqualTo(response.solutionStudyStatus());
     }
 
     @Test

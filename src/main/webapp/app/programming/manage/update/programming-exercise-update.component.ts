@@ -1,4 +1,5 @@
 import { CdkScrollable } from '@angular/cdk/scrolling';
+import { IrisSolutionStudySettingComponent } from 'app/iris/manage/solution-study-setting/iris-solution-study-setting.component';
 import { createExerciseMetadataHandlers } from 'app/exercise/synchronization/metadata/exercise-metadata-handlers';
 import { isEqual } from 'lodash-es';
 import { CreateVariantWithAiButtonComponent } from 'app/hyperion/variants/create-variant-with-ai-button.component';
@@ -114,6 +115,7 @@ const GRADING_FIELD_REASON_KEYS = new Set([
     providers: [HyperionGenerationActivityFacade, TumAetUiConfirmationService],
     imports: [
         CdkScrollable,
+        IrisSolutionStudySettingComponent,
         TumAetUiButtonDirective,
         TumAetUiConfirmDialogComponent,
         CreateVariantWithAiButtonComponent,
@@ -179,6 +181,7 @@ export class ProgrammingExerciseUpdateComponent implements AfterViewInit, OnDest
     exerciseGradingComponent = viewChild(ProgrammingExerciseGradingComponent);
     exercisePlagiarismComponent = viewChild(ExerciseUpdatePlagiarismComponent);
     buildTimeWindowComponent = viewChild(ProgrammingExerciseBuildTimeWindowComponent);
+    private readonly irisSolutionStudySetting = viewChild(IrisSolutionStudySettingComponent);
 
     packageNamePattern = '';
     readonly preferredSimpleMode = signal(this.localStorageService.retrieve<boolean>(LOCAL_STORAGE_KEY_IS_SIMPLE_MODE) ?? true);
@@ -1011,6 +1014,7 @@ export class ProgrammingExerciseUpdateComponent implements AfterViewInit, OnDest
             });
         }
         const externalImport = this.externalImport();
+        this.programmingExercise.startSolutionStudy = this.irisSolutionStudySetting()?.startStudy() || undefined;
         if (this.isImportFromFile) {
             this.subscribeToSaveResponse(this.programmingExerciseService.importFromFile(this.programmingExercise, this.courseId()));
         } else if (externalImport) {

@@ -1,6 +1,38 @@
 {
     "artemisApp": {
         "iris": {
+            "solutionStudySetting": {
+                "title": "Iris Solution Study",
+                "message": "Decide whether this exercise is part of the study on how Iris answers a request for the complete solution.",
+                "label": "Part of the solution study",
+                "help": "In this exercise, Iris is part of the solution study: students cannot start the exercise themselves; a tutor starts it for each student on the participations page and thereby assigns them to the offer group, in which Iris can offer the complete solution, or to the control group, in which it refuses. Before the start, Iris answers as usual. It can only be set when the exercise is created or imported, since students could otherwise already have started it.",
+                "teamExercise": "Only individual exercises can be part of the study, since the groups and the start are per student.",
+                "runningHint": "The study is running. End it only after everyone has finished: afterwards, Iris answers everyone as usual and everyone can start the exercise themselves. The group assignments stay for the export.",
+                "endedHint": "The study has ended. The group assignments stay until you delete them. Export the data first.",
+                "deletedHint": "This exercise was part of the solution study. The study has ended and no study data is stored; the exercise is an ordinary exercise.",
+                "until": "Include chat messages through (local time)",
+                "end": "End study",
+                "endConfirm": "This ends the study for everyone: Iris answers as usual again and everyone can start the exercise themselves. This cannot be undone. The group assignments stay for the export.",
+                "export": "Export data",
+                "delete": "Delete study data",
+                "deleteConfirm": "Warning! This permanently deletes the group assignments; afterwards, no export is possible. Iris chats remain available.",
+                "failed": "That did not work. Reload the page and try again."
+            },
+            "solutionStudyStart": {
+                "loading": "Loading students …",
+                "startedByTutor": "A tutor starts this exercise for you.",
+                "open": "Start for study",
+                "filter": "Filter by name",
+                "start": "Start",
+                "noStudents": "No student of the course is waiting to start.",
+                "success": "Started the exercise for {{ name }}."
+            },
+            "solutionChoice": {
+                "tryMyself": "Try it myself with help",
+                "showSolution": "Show me the complete solution",
+                "summarize": "Yes, I'll summarize it",
+                "skipSummary": "No thanks"
+            },
             "onboarding": {
                 "title": "Meet Iris",
                 "description": "Iris is an AI coding tutor built into Artemis. It has the current exercise and latest code context, so you can ask questions right away.",

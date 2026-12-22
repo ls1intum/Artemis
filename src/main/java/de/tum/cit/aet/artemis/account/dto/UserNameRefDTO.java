@@ -21,6 +21,11 @@ import de.tum.cit.aet.artemis.account.domain.User;
 @JsonInclude(JsonInclude.Include.NON_EMPTY)
 public record UserNameRefDTO(Long id, @Nullable String name) {
 
+    /** Projects name parts like {@link User#getName()}, which falls back to the login when the name is missing. */
+    public UserNameRefDTO(Long id, @Nullable String firstName, @Nullable String lastName, String login) {
+        this(id, User.displayName(firstName, lastName, login));
+    }
+
     /**
      * Build a {@link UserNameRefDTO} from a {@link User} entity. Returns {@code null} if the input is {@code null}
      * so callers can map nullable references without a separate guard.

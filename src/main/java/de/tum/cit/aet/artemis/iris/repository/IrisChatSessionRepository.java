@@ -2,6 +2,7 @@ package de.tum.cit.aet.artemis.iris.repository;
 
 import static org.springframework.data.jpa.repository.EntityGraph.EntityGraphType.LOAD;
 
+import java.time.ZonedDateTime;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Set;
@@ -112,6 +113,20 @@ public interface IrisChatSessionRepository extends ArtemisJpaRepository<IrisChat
             ORDER BY MAX(m.sentAt) DESC
             """)
     List<IrisChatSessionDAO> findByCourseIdAndUserId(@Param("courseId") long courseId, @Param("userId") long userId);
+
+    // Load the complete history of matching sessions. A switch outside the export window can identify the context inside it.
+    @Query("""
+            SELECT s
+            FROM IrisChatSession s
+                JOIN FETCH s.messages message
+                LEFT JOIN FETCH message.content
+            WHERE s.courseId = :courseId
+                AND s.userId = :userId
+                AND EXISTS (SELECT m.id FROM IrisMessage m WHERE m.session = s AND m.sentAt BETWEEN :start AND :endTime)
+            ORDER BY s.id
+            """)
+    List<IrisChatSession> findForStudyExport(@Param("courseId") long courseId, @Param("userId") long userId, @Param("start") ZonedDateTime start,
+            @Param("endTime") ZonedDateTime endTime);
 
     // -------------------------------------------------------------------------
     // Session lookup by entity (exercise, lecture, or course)

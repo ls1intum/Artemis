@@ -241,6 +241,14 @@
         "teamExercise": {
             "cannotStart": "Team exercise cannot be started without assigned team."
         },
+        "startedByTutor": "This exercise is part of a study. A tutor starts it for you once you have answered the questionnaire.",
+        "notAStudyExercise": "Only exercises of the Iris solution study can be started for students.",
+        "notAStudent": "This user is not a student of the course.",
+        "notASolutionStudyExercise": "Only an individual programming exercise of a course can be part of the solution study.",
+        "noStudyData": "This exercise has no solution study data.",
+        "studyStillRunning": "End the solution study before deleting its data.",
+        "irisSolutionContextChanged": "This solution offer no longer applies here. Just ask Iris again.",
+        "irisSolutionRunFailed": "Iris could not answer your choice. Please try again.",
         "assignmentRepositoryNotAllowed": "Assignment repositories are not supported for exam exercises. Please use the test run feature instead to try out the exercise.",
         "assessmentUpload": {
             "fileEmpty": "The uploaded file is empty",

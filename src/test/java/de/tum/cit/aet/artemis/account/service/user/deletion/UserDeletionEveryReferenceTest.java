@@ -271,6 +271,7 @@ class UserDeletionEveryReferenceTest extends AbstractSpringIntegrationIndependen
         seed(UserDeletionReferencePolicy.REACTION_AUTHOR, userId, values("post_id", postId, "emoji_id", "smiley", "creation_date", now));
         seed(UserDeletionReferencePolicy.IRIS_SESSION, userId, values("discriminator", "CHAT", "creation_date", now));
         seed(UserDeletionReferencePolicy.IRIS_PROACTIVE_EPISODE, userId, values("exercise_id", exerciseId, "episode_id", "episode-for-deletion", "last_triggered_at", now));
+        seed(UserDeletionReferencePolicy.IRIS_SOLUTION_STUDY_PARTICIPANT, userId, values("exercise_id", exerciseId, "solution_group", "OFFER", "assigned_at", now));
 
         // EXERCISES, ASSESSMENT and the rest of the course
         seed(UserDeletionReferencePolicy.PARTICIPATION, userId, values("discriminator", "SP", "exercise_id", exerciseId));

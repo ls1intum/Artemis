@@ -98,6 +98,10 @@ public class ProgrammingExercise extends Exercise {
     @OrderBy("id ASC")
     private Set<AuxiliaryRepository> auxiliaryRepositories = new LinkedHashSet<>();
 
+    @Enumerated(EnumType.STRING)
+    @Column(name = "solution_study_status", table = "programming_exercise_details", length = 16)
+    private SolutionStudyStatus solutionStudyStatus;
+
     @Column(name = "allow_online_editor", table = "programming_exercise_details")
     private Boolean allowOnlineEditor;
 
@@ -281,6 +285,14 @@ public class ProgrammingExercise extends Exercise {
         if (solutionParticipation != null && Hibernate.isInitialized(solutionParticipation)) {
             this.solutionParticipation.setBuildPlanId(solutionBuildPlanId);
         }
+    }
+
+    public SolutionStudyStatus getSolutionStudyStatus() {
+        return solutionStudyStatus;
+    }
+
+    public void setSolutionStudyStatus(SolutionStudyStatus solutionStudyStatus) {
+        this.solutionStudyStatus = solutionStudyStatus;
     }
 
     public Boolean isAllowOnlineEditor() {

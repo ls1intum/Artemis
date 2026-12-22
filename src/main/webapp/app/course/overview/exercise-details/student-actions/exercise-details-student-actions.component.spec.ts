@@ -266,6 +266,22 @@ describe('ExerciseDetailsStudentActionsComponent', () => {
         expect(startExerciseButton().componentInstance.buttonLoading()).toBe(false);
     });
 
+    it('hides practice even after the due date while a solution study is active', async () => {
+        fixture.componentRef.setInput('courseId', 1);
+        fixture.componentRef.setInput('exercise', {
+            id: 43,
+            type: ExerciseType.PROGRAMMING,
+            solutionStudyStatus: 'ACTIVE',
+            dueDate: dayjs().subtract(5, 'minutes'),
+            allowOfflineIde: true,
+            studentParticipations: [],
+        } satisfies Partial<ProgrammingExercise>);
+        fixture.detectChanges();
+        await fixture.whenStable();
+        expect(comp.isStartPracticeAvailable()).toBe(false);
+        expect(fixture.debugElement.query(By.css('jhi-start-practice-mode-button'))).toBeNull();
+    });
+
     it('should reflect the correct participation state for practice mode', async () => {
         const exerciseData = {
             id: 43,
@@ -567,6 +583,29 @@ describe('ExerciseDetailsStudentActionsComponent', () => {
             expect(startExerciseButton.componentInstance.forceDisabled()).toBe(true);
         },
     );
+
+    it.each([
+        { status: 'ACTIVE', isAtLeastTutor: false, disabled: true },
+        { status: undefined, isAtLeastTutor: false, disabled: false },
+        { status: 'ENDED', isAtLeastTutor: false, disabled: false },
+        { status: 'ACTIVE', isAtLeastTutor: true, disabled: false },
+    ] as const)('disables the start of a running Iris solution study exercise for a student only: %o', async ({ status, isAtLeastTutor, disabled }) => {
+        fixture.componentRef.setInput('courseId', 1);
+        fixture.componentRef.setInput('exercise', {
+            id: 7,
+            type: ExerciseType.PROGRAMMING,
+            course: { id: 1 },
+            isAtLeastTutor,
+            solutionStudyStatus: status,
+            allowOnlineEditor: true,
+        } as ProgrammingExercise);
+        TestBed.tick();
+        fixture.changeDetectorRef.detectChanges();
+        await fixture.whenStable();
+
+        expect(comp.startedByTutor()).toBe(disabled);
+        expect(debugElement.query(By.css('button.start-exercise')).componentInstance.forceDisabled()).toBe(disabled);
+    });
 
     describe('assignedTeamId', () => {
         it('should fall back to the exercise when the participation carries no team', () => {

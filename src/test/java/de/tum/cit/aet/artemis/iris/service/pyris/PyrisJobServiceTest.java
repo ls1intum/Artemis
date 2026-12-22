@@ -68,6 +68,7 @@ class PyrisJobServiceTest {
     void updateAndRemoveChatJobKeepClientIdLifecycleAligned() {
         var job = new ChatJob("job-1", 1L, 2L, 3L, 4L, 5L, 6L);
         when(clientIdMap.get(job.jobId())).thenReturn("tab-7");
+        when(jobMap.get(job.jobId())).thenReturn(job);
 
         service.updateJob(job);
 
@@ -75,7 +76,6 @@ class PyrisJobServiceTest {
         verify(clientIdMap).put(job.jobId(), "tab-7", Duration.ofSeconds(300));
         assertThat(service.getChatJobClientId(job.jobId())).isEqualTo("tab-7");
 
-        when(jobMap.get(job.jobId())).thenReturn(job);
         service.removeJob(job);
 
         verify(materialVersionService).refresh(job.jobId());

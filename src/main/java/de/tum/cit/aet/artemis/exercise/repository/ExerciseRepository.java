@@ -82,6 +82,7 @@ public interface ExerciseRepository extends ArtemisJpaRepository<Exercise, Long>
                 exercise.includedInOverallScore,
                 exercise.presentationScoreEnabled,
                 COALESCE(athenaConfig.formativeFeedbackEnabled, FALSE),
+                programmingExercise.solutionStudyStatus,
                 programmingExercise.allowOnlineEditor,
                 programmingExercise.allowOfflineIde,
                 programmingExercise.staticCodeAnalysisEnabled,

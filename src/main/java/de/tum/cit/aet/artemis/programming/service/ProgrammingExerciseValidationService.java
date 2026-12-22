@@ -33,6 +33,7 @@ import de.tum.cit.aet.artemis.buildagent.dto.DockerFlagsDTO;
 import de.tum.cit.aet.artemis.core.config.AllowedDockerRegistries;
 import de.tum.cit.aet.artemis.core.exception.BadRequestAlertException;
 import de.tum.cit.aet.artemis.core.exception.ErrorConstants;
+import de.tum.cit.aet.artemis.core.service.ModuleFeatureService;
 import de.tum.cit.aet.artemis.core.service.ProfileService;
 import de.tum.cit.aet.artemis.course.domain.Course;
 import de.tum.cit.aet.artemis.localci.service.ci.ContinuousIntegrationService;
@@ -44,6 +45,7 @@ import de.tum.cit.aet.artemis.programming.domain.ProgrammingExerciseBuildConfig;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExerciseTestCase;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingLanguage;
 import de.tum.cit.aet.artemis.programming.domain.ProjectType;
+import de.tum.cit.aet.artemis.programming.domain.SolutionStudyStatus;
 import de.tum.cit.aet.artemis.programming.dto.BuildContainerDTO;
 import de.tum.cit.aet.artemis.programming.dto.BuildContainerDockerFlagsDTO;
 import de.tum.cit.aet.artemis.programming.dto.BuildPlanPhasesDTO;
@@ -153,13 +155,17 @@ public class ProgrammingExerciseValidationService {
 
     private final ProfileService profileService;
 
+    private final ModuleFeatureService moduleFeatureService;
+
     private final AllowedDockerRegistries allowedDockerRegistries;
 
     public ProgrammingExerciseValidationService(ProgrammingExerciseBuildConfigRepository programmingExerciseBuildConfigRepository,
             AuxiliaryRepositoryService auxiliaryRepositoryService, ProgrammingExerciseRepository programmingExerciseRepository, SubmissionPolicyService submissionPolicyService,
             Optional<ProgrammingLanguageFeatureService> programmingLanguageFeatureService, Optional<ContinuousIntegrationService> continuousIntegrationService,
             ProgrammingExerciseBuildConfigService programmingExerciseBuildConfigService, Optional<VersionControlService> versionControlService1,
-            ProgrammingExerciseTestCaseRepository programmingExerciseTestCaseRepository, ProfileService profileService, Environment environment) {
+            ProgrammingExerciseTestCaseRepository programmingExerciseTestCaseRepository, ProfileService profileService, Environment environment,
+            ModuleFeatureService moduleFeatureService) {
+        this.moduleFeatureService = moduleFeatureService;
         this.allowedDockerRegistries = AllowedDockerRegistries.from(environment);
         this.programmingExerciseBuildConfigRepository = programmingExerciseBuildConfigRepository;
         this.auxiliaryRepositoryService = auxiliaryRepositoryService;
@@ -755,4 +761,16 @@ public class ProgrammingExerciseValidationService {
         }
     }
 
+    /**
+     * Marks the exercise as a running study exercise. Called only on an explicit opt-in when creating or importing an exercise.
+     *
+     * @param exercise the new programming exercise
+     */
+    public void enableSolutionStudy(ProgrammingExercise exercise) {
+        if (!exercise.isCourseExercise() || exercise.isTeamMode() || !moduleFeatureService.isIrisEnabled()) {
+            throw new BadRequestAlertException("The Iris solution study requires an individual programming exercise in a course.", "programmingExercise",
+                    "notASolutionStudyExercise");
+        }
+        exercise.setSolutionStudyStatus(SolutionStudyStatus.ACTIVE);
+    }
 }

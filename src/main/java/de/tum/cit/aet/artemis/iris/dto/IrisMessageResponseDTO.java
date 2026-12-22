@@ -27,7 +27,8 @@ public record IrisMessageResponseDTO(@Nullable Long id, @Nullable ZonedDateTime 
      */
     public static IrisMessageResponseDTO of(IrisMessage message) {
         var content = message.getContent();
-        List<IrisMessageContentResponseDTO> contentDTOs = content == null ? List.of() : content.stream().map(IrisMessageContentResponseDTO::of).toList();
+        List<IrisMessageContentResponseDTO> contentDTOs = content == null ? List.of()
+                : content.stream().filter(item -> !IrisSolutionRequestDTO.TYPE.equals(IrisMessageContentTypeDTO.typeOf(item))).map(IrisMessageContentResponseDTO::of).toList();
         var activities = message.getToolActivity();
         var finalResult = Boolean.TRUE.equals(message.getIntermediate()) ? Boolean.FALSE : null;
         return new IrisMessageResponseDTO(message.getId(), message.getSentAt(), message.getHelpful(), message.getSender(), message.getOrigin(), message.getProactiveOutcome(),

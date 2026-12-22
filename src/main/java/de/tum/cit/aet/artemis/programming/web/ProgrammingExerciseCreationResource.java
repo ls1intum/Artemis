@@ -149,7 +149,10 @@ public class ProgrammingExerciseCreationResource {
         // Valid exercises have set either a course or an exerciseGroup
         programmingExercise.checkCourseAndExerciseGroupExclusivity(ENTITY_NAME);
         Course course = courseService.retrieveCourseOverExerciseGroupOrCourseId(programmingExercise);
-        authCheckService.checkHasAtLeastRoleInCourseElseThrow(Role.EDITOR, course, null);
+        authCheckService.checkHasAtLeastRoleInCourseElseThrow(createDTO.startSolutionStudy() ? Role.INSTRUCTOR : Role.EDITOR, course, null);
+        if (createDTO.startSolutionStudy()) {
+            programmingExerciseValidationService.enableSolutionStudy(programmingExercise);
+        }
         // After the role check, so that a caller who may not create exercises is not told what the dates should be.
         AgentDraftRules.requireDraftDatesForCreate(createDTO.releaseDate(), createDTO.startDate());
         programmingExerciseValidationService.validateNewProgrammingExerciseSettings(programmingExercise, buildConfig, course);

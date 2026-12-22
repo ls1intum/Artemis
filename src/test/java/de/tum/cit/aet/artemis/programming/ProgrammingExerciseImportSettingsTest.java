@@ -62,15 +62,16 @@ class ProgrammingExerciseImportSettingsTest {
             Map.entry("channelNameTransient", "The name of the channel the import creates, which the caller chooses"),
             Map.entry("createdDate", "Assigned by the server when the imported exercise is first persisted, never inherited from the source"), Map.entry("releaseDate", DATE_RESET),
             Map.entry("startDate", DATE_RESET), Map.entry("dueDate", DATE_RESET), Map.entry("assessmentDueDate", DATE_RESET),
-            Map.entry("exampleSolutionPublicationDate", DATE_RESET), Map.entry("averageRatingTransient", TRANSIENT_STATE),
-            Map.entry("isGradingInstructionFeedbackUsedTransient", TRANSIENT_STATE), Map.entry("numberOfComplaintsTransient", TRANSIENT_STATE),
-            Map.entry("numberOfMoreFeedbackRequestsTransient", TRANSIENT_STATE), Map.entry("numberOfOpenComplaintsTransient", TRANSIENT_STATE),
-            Map.entry("numberOfOpenMoreFeedbackRequestsTransient", TRANSIENT_STATE), Map.entry("numberOfParticipationsTransient", TRANSIENT_STATE),
-            Map.entry("numberOfRatingsTransient", TRANSIENT_STATE), Map.entry("studentAssignedTeamIdComputedTransient", TRANSIENT_STATE),
-            Map.entry("studentAssignedTeamIdTransient", TRANSIENT_STATE), Map.entry("testRunParticipationsExistTransient", TRANSIENT_STATE),
-            Map.entry("latestExamEndDateTransient", TRANSIENT_STATE), Map.entry("assessmentPossibleFromTransient", TRANSIENT_STATE),
-            Map.entry("numberOfSubmissionsTransient", TRANSIENT_STATE), Map.entry("totalNumberOfAssessmentsTransient", TRANSIENT_STATE),
-            Map.entry("numberOfAssessmentsOfCorrectionRoundsTransient", TRANSIENT_STATE)));
+            Map.entry("exampleSolutionPublicationDate", DATE_RESET),
+            Map.entry("solutionStudyStatus", "Only the explicit choice on the import enables the Iris solution study, never the status of the source"),
+            Map.entry("averageRatingTransient", TRANSIENT_STATE), Map.entry("isGradingInstructionFeedbackUsedTransient", TRANSIENT_STATE),
+            Map.entry("numberOfComplaintsTransient", TRANSIENT_STATE), Map.entry("numberOfMoreFeedbackRequestsTransient", TRANSIENT_STATE),
+            Map.entry("numberOfOpenComplaintsTransient", TRANSIENT_STATE), Map.entry("numberOfOpenMoreFeedbackRequestsTransient", TRANSIENT_STATE),
+            Map.entry("numberOfParticipationsTransient", TRANSIENT_STATE), Map.entry("numberOfRatingsTransient", TRANSIENT_STATE),
+            Map.entry("studentAssignedTeamIdComputedTransient", TRANSIENT_STATE), Map.entry("studentAssignedTeamIdTransient", TRANSIENT_STATE),
+            Map.entry("testRunParticipationsExistTransient", TRANSIENT_STATE), Map.entry("latestExamEndDateTransient", TRANSIENT_STATE),
+            Map.entry("assessmentPossibleFromTransient", TRANSIENT_STATE), Map.entry("numberOfSubmissionsTransient", TRANSIENT_STATE),
+            Map.entry("totalNumberOfAssessmentsTransient", TRANSIENT_STATE), Map.entry("numberOfAssessmentsOfCorrectionRoundsTransient", TRANSIENT_STATE)));
 
     @Test
     void everyFieldIsCopiedOrExcludedWithAReason() throws Exception {

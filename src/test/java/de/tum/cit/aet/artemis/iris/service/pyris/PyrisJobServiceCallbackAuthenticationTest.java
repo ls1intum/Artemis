@@ -271,7 +271,7 @@ class PyrisJobServiceCallbackAuthenticationTest {
     }
 
     @Test
-    void jobsWithoutInvocationAreUpdatedAndRemovedAsBefore() {
+    void anAlreadyAuthenticatedCallbackCannotRestoreARemovedChatJob() {
         String runId = chatRun();
         var job = service.getJob(runId);
 
@@ -280,7 +280,7 @@ class PyrisJobServiceCallbackAuthenticationTest {
         service.removeJob(job);
         assertThat(service.getJob(runId)).isNull();
         service.updateJob(job);
-        assertThat(service.getJob(runId)).as("a job whose run id Artemis generated may still be stored again after it expired").isEqualTo(job);
+        assertThat(service.getJob(runId)).isNull();
     }
 
     @Test

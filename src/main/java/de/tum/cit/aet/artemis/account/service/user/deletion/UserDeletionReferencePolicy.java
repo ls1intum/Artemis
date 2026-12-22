@@ -31,6 +31,7 @@ public enum UserDeletionReferencePolicy {
     GLOBAL_NOTIFICATION_SETTING("global_notification_setting", "user_id", UserDeletionDataCategory.ACCOUNT, UserDeletionAction.DELETE, false),
     IRIS_SESSION("iris_session", "user_id", UserDeletionDataCategory.COMMUNICATION, UserDeletionAction.DELETE, true),
     IRIS_PROACTIVE_EPISODE("iris_proactive_episode", "user_id", UserDeletionDataCategory.COMMUNICATION, UserDeletionAction.DELETE, true),
+    IRIS_SOLUTION_STUDY_PARTICIPANT("iris_solution_study_participant", "user_id", UserDeletionDataCategory.PARTICIPATION, UserDeletionAction.DELETE, true),
     AUTHORITY("jhi_user_authority", "user_id", UserDeletionDataCategory.ACCOUNT, UserDeletionAction.REMOVE_MEMBERSHIP, false),
     LEARNER_PROFILE("learner_profile", "user_id", UserDeletionDataCategory.ACCOUNT, UserDeletionAction.DELETE, false),
     LEARNING_PATH("learning_path", "user_id", UserDeletionDataCategory.LEARNING_ANALYTICS, UserDeletionAction.DELETE, true),

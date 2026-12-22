@@ -1,6 +1,8 @@
 package de.tum.cit.aet.artemis.iris.repository;
 
 import java.time.ZonedDateTime;
+import java.util.Objects;
+import java.util.Optional;
 
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
@@ -13,9 +15,14 @@ import de.tum.cit.aet.artemis.iris.domain.message.IrisJsonMessageContent;
 import de.tum.cit.aet.artemis.iris.domain.message.IrisMessage;
 import de.tum.cit.aet.artemis.iris.domain.message.IrisMessageOrigin;
 import de.tum.cit.aet.artemis.iris.domain.message.IrisMessageSender;
+import de.tum.cit.aet.artemis.iris.domain.message.IrisSolutionOffer;
+import de.tum.cit.aet.artemis.iris.domain.message.IrisSolutionOutcome;
+import de.tum.cit.aet.artemis.iris.domain.message.IrisSolutionResponseVia;
 import de.tum.cit.aet.artemis.iris.domain.message.IrisTextMessageContent;
 import de.tum.cit.aet.artemis.iris.domain.session.IrisChatMode;
 import de.tum.cit.aet.artemis.iris.domain.session.IrisSession;
+import de.tum.cit.aet.artemis.iris.dto.IrisSolutionOfferDTO;
+import de.tum.cit.aet.artemis.iris.dto.IrisSolutionOfferResponseDTO;
 
 /**
  * Implementation of {@link IrisSessionWriteRepository}.
@@ -51,6 +58,49 @@ public class IrisSessionWriteRepositoryImpl implements IrisSessionWriteRepositor
     }
 
     @Override
+    public @Nullable IrisMessage appendSolutionReflection(long sessionId, IrisMessage message, IrisSolutionOfferDTO reflection) {
+        var sessions = irisSessionRepository.getObject();
+        sessions.findByIdWithWriteLockElseThrow(sessionId);
+        sessions.flush();
+        var context = sessions.findContextById(sessionId).orElseThrow();
+        if (!reflection.isFor(context.chatMode(), context.entityId())) {
+            return null;
+        }
+        var session = sessions.findByIdWithMessagesAndContents(sessionId);
+        boolean alreadyOffered = session.getMessages().stream().map(IrisSolutionOffer::read).flatMap(Optional::stream)
+                .anyMatch(offer -> Objects.equals(offer.reflectedSolutionMessageId(), reflection.reflectedSolutionMessageId()));
+        return alreadyOffered ? null : appendInCurrentTransaction(sessionId, message, IrisMessageSender.LLM);
+    }
+
+    @Override
+    public @Nullable IrisMessage claimSolutionOffer(long sessionId, long offerMessageId, IrisSolutionOfferResponseDTO response) {
+        var sessions = irisSessionRepository.getObject();
+        sessions.findByIdWithWriteLockElseThrow(sessionId);
+        sessions.flush();
+        var context = sessions.findContextById(sessionId).orElseThrow();
+        var messages = sessions.findByIdWithMessagesAndContents(sessionId).getMessages();
+        // A click answers the offer as the chat stands; a typed reply answers it as the chat stood when the reply was sent.
+        var replyIndex = response.replyMessageId() == null ? messages.size() : messages.stream().map(IrisMessage::getId).toList().indexOf(response.replyMessageId());
+        if (replyIndex < 0) {
+            return null;
+        }
+        return IrisSolutionOffer.latestIn(messages.subList(0, replyIndex))
+                .filter(entry -> Objects.equals(entry.message().getId(), offerMessageId) && entry.offer().isFor(context.chatMode(), context.entityId()))
+                .filter(entry -> entry.acceptsResponse(response.replyMessageId()))
+                .filter(entry -> response.via() != IrisSolutionResponseVia.CLICK
+                        || entry.offer().choices().stream().map(IrisSolutionOutcome::of).anyMatch(outcome -> outcome == response.outcome()))
+                .map(entry -> entry.respond(response)).orElse(null);
+    }
+
+    @Override
+    public @Nullable IrisMessage updateSolutionOfferResponse(long sessionId, long messageId, IrisSolutionOfferResponseDTO expected,
+            @Nullable IrisSolutionOfferResponseDTO response) {
+        irisSessionRepository.getObject().findByIdWithWriteLockElseThrow(sessionId);
+        return irisMessageRepository.findById(messageId).filter(message -> message.getSession().getId().equals(sessionId)).flatMap(IrisSolutionOffer::locate)
+                .filter(entry -> Objects.equals(entry.offer().response(), expected)).map(entry -> entry.respond(response)).orElse(null);
+    }
+
+    @Override
     public void appendQuestionAndAnswer(long sessionId, IrisMessage question, IrisMessage answer) {
         appendInCurrentTransaction(sessionId, question, IrisMessageSender.USER);
         appendInCurrentTransaction(sessionId, answer, IrisMessageSender.LLM);
@@ -76,7 +126,7 @@ public class IrisSessionWriteRepositoryImpl implements IrisSessionWriteRepositor
             throw new ConflictException("New context must belong to the same course as the session", "Iris", "irisCourseMismatch");
         }
 
-        var marker = IrisContextSwitchMarker.forSwitch(context.chatMode(), newMode, newEntityId, entityName);
+        var marker = IrisContextSwitchMarker.forSwitch(context.chatMode(), context.entityId(), newMode, newEntityId, entityName);
         IrisMessage markerMessage = new IrisMessage();
         markerMessage.addContent(IrisJsonMessageContent.of(marker));
         IrisMessage saved = appendInCurrentTransaction(sessionId, markerMessage, IrisMessageSender.CTXSWAP);

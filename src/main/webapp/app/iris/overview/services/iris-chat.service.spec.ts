@@ -30,6 +30,7 @@ import { IrisSessionDTO } from 'app/iris/shared/entities/iris-session-dto.model'
 import { IrisSession } from 'app/iris/shared/entities/iris-session.model';
 import { IrisChatWebsocketDTO, IrisChatWebsocketPayloadType } from 'app/iris/shared/entities/iris-chat-websocket-dto.model';
 import { IrisMessage, IrisSender } from 'app/iris/shared/entities/iris-message.model';
+import { IrisJsonMessageContent, IrisTextMessageContent } from 'app/iris/shared/entities/iris-content-type.model';
 import { MockAccountService } from 'test/helpers/mocks/service/mock-account.service';
 import { User } from 'app/account/user/user.model';
 import { LLMSelectionDecision } from 'app/account/user/shared/dto/updateLLMSelectionDecision.dto';
@@ -542,6 +543,19 @@ describe('IrisChatService', () => {
         await firstValueFrom(service.rateMessage(message, true));
 
         expect(httpService.rateMessage).toHaveBeenCalledWith(id, message.id, true);
+    });
+
+    it('updates the chosen offer from HTTP when no WebSocket echo arrived', async () => {
+        service.sessionId = id;
+        const offer = { ...mockServerMessage, id: 17 };
+        service.messages.next([offer]);
+        const updatedOffer: IrisMessageResponseDTO = { ...offer, sentAt: offer.sentAt.toISOString(), helpful: true };
+        vi.spyOn(httpService, 'chooseSolution').mockReturnValueOnce(of(updatedOffer));
+
+        await firstValueFrom(service.chooseSolution(17, 'SKIP_SUMMARY'));
+
+        expect(httpService.chooseSolution).toHaveBeenCalledWith(id, 17, 'SKIP_SUMMARY', wsMock.clientId);
+        expect(service.messages.getValue()[0]).toMatchObject({ id: 17, helpful: true });
     });
 
     it('should resend a message', async () => {
@@ -1452,6 +1466,19 @@ describe('IrisChatService', () => {
     });
 
     describe('switchToSession', () => {
+        it('closes the open offer even when Iris wrote after it', () => {
+            vi.spyOn(httpService, 'getChatSessionById').mockReturnValue(of());
+            const close = vi.spyOn(httpService, 'closeSolutionOffer').mockReturnValue(of(undefined));
+            const offer = { ...mockServerMessage, id: 17, content: [new IrisJsonMessageContent({ type: 'solution-offer', choices: ['TRY_MYSELF', 'SHOW_SOLUTION'] })] };
+            const hint = { ...mockServerMessage, id: 18, content: [new IrisTextMessageContent('Your tests still fail.')] };
+            service.sessionId = id;
+            service.messages.next([offer, hint]);
+
+            service.switchToSession({ id: 999 } as IrisSessionDTO);
+
+            expect(close).toHaveBeenCalledExactlyOnceWith(id, 17);
+        });
+
         it('should not switch if session id is the same', () => {
             const closeSpy = vi.spyOn(service as any, 'close');
             vi.spyOn(httpService, 'getChatSessionById').mockReturnValue(of());

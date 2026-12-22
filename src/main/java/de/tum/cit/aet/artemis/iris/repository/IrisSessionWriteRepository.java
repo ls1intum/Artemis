@@ -10,6 +10,8 @@ import de.tum.cit.aet.artemis.iris.config.IrisEnabled;
 import de.tum.cit.aet.artemis.iris.domain.message.IrisMessage;
 import de.tum.cit.aet.artemis.iris.domain.message.IrisMessageSender;
 import de.tum.cit.aet.artemis.iris.domain.session.IrisChatMode;
+import de.tum.cit.aet.artemis.iris.dto.IrisSolutionOfferDTO;
+import de.tum.cit.aet.artemis.iris.dto.IrisSolutionOfferResponseDTO;
 
 /**
  * The multi-statement writes against a chat session's ordered message list. A custom fragment of
@@ -39,6 +41,30 @@ public interface IrisSessionWriteRepository {
     IrisMessage appendMessage(long sessionId, IrisMessage message, IrisMessageSender sender);
 
     /**
+     * Appends a reflection only once per delivered solution and only in its exercise context.
+     *
+     * @param sessionId  the chat session
+     * @param message    the reflection message to append
+     * @param reflection the summary offer associated with the reflection
+     * @return the saved message, or {@code null} if the reflection was skipped
+     */
+    @Transactional // ok: reflection deduplication and append share the session lock
+    @Nullable
+    IrisMessage appendSolutionReflection(long sessionId, IrisMessage message, IrisSolutionOfferDTO reflection);
+
+    /**
+     * Records the first response to an offer while its context and position are still current.
+     *
+     * @param sessionId      the chat session
+     * @param offerMessageId the message containing the offer
+     * @param response       the response to record
+     * @return the updated offer message, or {@code null} if the offer could not be claimed
+     */
+    @Transactional // ok: offer validation and the response write share the session lock
+    @Nullable
+    IrisMessage claimSolutionOffer(long sessionId, long offerMessageId, IrisSolutionOfferResponseDTO response);
+
+    /**
      * Append a question and the answer to it under one write lock, so a session never holds the question without its answer.
      *
      * @param sessionId the session to append to
@@ -64,6 +90,31 @@ public interface IrisSessionWriteRepository {
     @Transactional // ok: the marker append and the context update must not be separable
     @Nullable
     IrisMessage switchContextAndAppendMarker(long sessionId, IrisChatMode newMode, long newEntityId, long expectedCourseId, String entityName);
+
+    /**
+     * Updates a response only if it still matches the one this operation observed.
+     *
+     * @param sessionId the chat session
+     * @param messageId the message containing the offer
+     * @param expected  the response observed by the caller
+     * @param response  the replacement response, or {@code null} to clear it
+     * @return the updated offer message, or {@code null} if the response no longer matches
+     */
+    @Transactional // ok: response comparison and replacement share the session lock
+    @Nullable
+    IrisMessage updateSolutionOfferResponse(long sessionId, long messageId, IrisSolutionOfferResponseDTO expected, @Nullable IrisSolutionOfferResponseDTO response);
+
+    /**
+     * Reopen a click or allow the same text message to retry, only if no later result replaced the reservation.
+     *
+     * @param sessionId the session of the offer
+     * @param messageId the offer message
+     * @param expected  the reservation the failed run made
+     * @return the updated offer message, or {@code null} if a later result replaced the reservation
+     */
+    default @Nullable IrisMessage releaseSolutionOffer(long sessionId, long messageId, IrisSolutionOfferResponseDTO expected) {
+        return updateSolutionOfferResponse(sessionId, messageId, expected, expected.afterFailedRun());
+    }
 
     /**
      * Append a proactive struggle message, re-checking the session's exercise binding under the write lock

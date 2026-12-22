@@ -161,6 +161,22 @@ public interface PlatformDataCleanupRepository extends ArtemisJpaRepository<Data
             """)
     int deleteIrisProactiveEpisodes(@Param("userId") long userId);
 
+    @Query("""
+            SELECT participant.userId AS userId, COUNT(participant) AS count
+            FROM IrisSolutionStudyParticipant participant
+            WHERE participant.userId IN :userIds
+            GROUP BY participant.userId
+            """)
+    List<UserReferenceCount> countIrisStudyParticipants(@Param("userIds") Collection<Long> userIds);
+
+    @Modifying
+    @Transactional // ok because of delete
+    @Query("""
+            DELETE FROM IrisSolutionStudyParticipant participant
+            WHERE participant.userId = :userId
+            """)
+    int deleteIrisStudyParticipants(@Param("userId") long userId);
+
     /**
      * The archives generated for the account's data exports. The rows go with the account, but the files live outside
      * the database and have to be scheduled for deletion separately.

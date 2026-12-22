@@ -176,6 +176,88 @@ describe('IrisBaseChatbotComponent', () => {
         expect(component).toBeTruthy();
     });
 
+    it('sends the choice and keeps the clicked button pressed', () => {
+        const choice = 'SHOW_SOLUTION';
+        const testId = `iris-choice-${choice}`;
+        const question = cloneWith(mockClientMessage, { id: 1, content: [new IrisTextMessageContent('Give me the solution.')] });
+        const offer = cloneWith(mockServerMessage, {
+            id: 10,
+            content: [
+                new IrisTextMessageContent('How would you like to continue?'),
+                new IrisJsonMessageContent({ type: 'solution-offer', chatMode: ChatServiceMode.PROGRAMMING_EXERCISE, entityId: 42, choices: ['TRY_MYSELF', 'SHOW_SOLUTION'] }),
+            ],
+        });
+        chatService.messages.next([question, offer]);
+        fixture.detectChanges();
+        const choose = vi.spyOn(chatService, 'chooseSolution').mockReturnValue(of(undefined));
+        fixture.nativeElement.querySelector(`[data-testid="${testId}"]`).click();
+        expect(choose).toHaveBeenCalledExactlyOnceWith(10, choice);
+
+        const answeredOffer = cloneWith(offer, {
+            content: [
+                offer.content[0],
+                new IrisJsonMessageContent({ type: 'solution-offer', choices: ['TRY_MYSELF', 'SHOW_SOLUTION'], response: { via: 'CLICK', outcome: choice } }),
+            ],
+        });
+        chatService.messages.next([question, answeredOffer]);
+        fixture.detectChanges();
+        const selected = fixture.nativeElement.querySelector(`[data-testid="${testId}"]`) as HTMLButtonElement;
+        expect(selected.getAttribute('aria-pressed')).toBe('true');
+        expect(selected.disabled).toBe(true);
+        expect(fixture.nativeElement.querySelectorAll('[data-testid="iris-solution-choice"] button')).toHaveLength(1);
+    });
+
+    it.each([[['TRY_MYSELF', 'SHOW_SOLUTION']], [undefined]])('sends a typed message normally whether an offer is open (%s)', (choices) => {
+        const latest = choices
+            ? cloneWith(mockServerMessage, {
+                  id: 10,
+                  content: [
+                      new IrisTextMessageContent('How would you like to continue?'),
+                      new IrisJsonMessageContent({ type: 'solution-offer', chatMode: ChatServiceMode.PROGRAMMING_EXERCISE, entityId: 42, choices }),
+                  ],
+              })
+            : cloneWith(mockServerMessage, { id: 10, content: [new IrisTextMessageContent('Anything else?')] });
+        loadChatSession();
+        chatService.messages.next([latest]);
+        const send = vi.spyOn(chatService, 'sendMessage').mockReturnValue(of(undefined));
+        component.newMessageTextContent.set('yes please');
+        component.onSend();
+        expect(send).toHaveBeenCalledExactlyOnceWith('yes please', {}, undefined);
+    });
+
+    it('keeps the skip button available at the response limit', () => {
+        statusMock.currentRatelimitInfo.mockReturnValue(of({ currentMessageCount: 100, rateLimit: 100, rateLimitTimeframeHours: 1 }));
+        fixture = TestBed.createComponent(IrisBaseChatbotComponent);
+        fixture.nativeElement.querySelector('.chat-body').scrollTo = vi.fn();
+        const offer = cloneWith(mockServerMessage, {
+            id: 10,
+            content: [
+                new IrisTextMessageContent('Here is the solution.'),
+                new IrisJsonMessageContent({ type: 'solution-offer', chatMode: ChatServiceMode.PROGRAMMING_EXERCISE, entityId: 42, choices: ['SUMMARIZE', 'SKIP_SUMMARY'] }),
+            ],
+        });
+        chatService.messages.next([offer, cloneWith(mockServerMessage, { id: 11, final: false })]);
+        fixture.detectChanges();
+        expect(fixture.nativeElement.querySelector('[data-testid="iris-choice-SUMMARIZE"]').disabled).toBe(true);
+        expect(fixture.nativeElement.querySelector('[data-testid="iris-choice-SKIP_SUMMARY"]').disabled).toBe(false);
+    });
+
+    it.each([
+        [IrisSender.LLM, false],
+        [IrisSender.USER, true],
+    ])('keeps the offer answerable after a later message of %s only if Iris wrote it', (sender, disabled) => {
+        const offer = cloneWith(mockServerMessage, {
+            id: 10,
+            content: [
+                new IrisTextMessageContent('Trying it yourself is worth it here.'),
+                new IrisJsonMessageContent({ type: 'solution-offer', chatMode: ChatServiceMode.PROGRAMMING_EXERCISE, entityId: 42, choices: ['TRY_MYSELF', 'SHOW_SOLUTION'] }),
+            ],
+        });
+        chatService.messages.next([offer, cloneWith(mockServerMessage, { id: 11, sender, content: [new IrisTextMessageContent('Your tests still fail.')] })]);
+        fixture.detectChanges();
+        expect(fixture.nativeElement.querySelector('[data-testid="iris-choice-SHOW_SOLUTION"]').disabled).toBe(disabled);
+    });
+
     it('names the native icon controls and keeps the composer as a TUM textarea', () => {
         fixture.componentRef.setInput('fullSize', false);
         fixture.componentRef.setInput('showCloseButton', true);
@@ -1510,6 +1592,21 @@ describe('IrisBaseChatbotComponent', () => {
             suggestionButtons.forEach((button, index) => {
                 expect(button.textContent).toBe(expectedSuggestions[index]);
             });
+        });
+
+        it('holds back suggestions while an offer waits for the choice', () => {
+            const offer = cloneWith(mockServerMessage, {
+                content: [
+                    new IrisTextMessageContent('Here is the solution.'),
+                    new IrisJsonMessageContent({ type: 'solution-offer', chatMode: ChatServiceMode.PROGRAMMING_EXERCISE, entityId: 42, choices: ['SUMMARIZE', 'SKIP_SUMMARY'] }),
+                ],
+            });
+            vi.spyOn(chatService, 'currentMessages').mockReturnValue(of([mockClientMessage, offer]));
+            fixture = TestBed.createComponent(IrisBaseChatbotComponent);
+            fixture.nativeElement.querySelector('.chat-body').scrollTo = vi.fn();
+            fixture.detectChanges();
+
+            expect(fixture.nativeElement.querySelectorAll('.iris-chat__suggestion')).toHaveLength(0);
         });
 
         it('should disable suggestion buttons if isLoading is true', () => {

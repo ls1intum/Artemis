@@ -8,6 +8,7 @@ import static org.mockito.Mockito.timeout;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 
+import java.time.Instant;
 import java.time.ZonedDateTime;
 import java.time.temporal.ChronoUnit;
 import java.util.Arrays;
@@ -21,6 +22,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.http.HttpHeaders;
 
+import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.core.config.Constants;
 import de.tum.cit.aet.artemis.core.connector.IrisRequestMockProvider;
 import de.tum.cit.aet.artemis.core.util.JsonObjectMapper;
@@ -30,9 +32,15 @@ import de.tum.cit.aet.artemis.exercise.repository.ExerciseTestRepository;
 import de.tum.cit.aet.artemis.iris.domain.settings.IrisCourseSettings;
 import de.tum.cit.aet.artemis.iris.domain.settings.IrisPipelineVariant;
 import de.tum.cit.aet.artemis.iris.domain.settings.IrisRateLimitConfiguration;
+import de.tum.cit.aet.artemis.iris.domain.solutionstudy.IrisSolutionGroup;
+import de.tum.cit.aet.artemis.iris.domain.solutionstudy.IrisSolutionStudyParticipant;
+import de.tum.cit.aet.artemis.iris.repository.IrisSolutionStudyParticipantRepository;
 import de.tum.cit.aet.artemis.iris.service.pyris.PyrisCallbackTokenService;
 import de.tum.cit.aet.artemis.iris.service.pyris.PyrisJobService;
 import de.tum.cit.aet.artemis.iris.service.settings.IrisSettingsService;
+import de.tum.cit.aet.artemis.iris.service.solutionstudy.IrisSolutionStudyService;
+import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
+import de.tum.cit.aet.artemis.programming.domain.SolutionStudyStatus;
 import de.tum.cit.aet.artemis.programming.test_repository.ProgrammingExerciseTestRepository;
 import de.tum.cit.aet.artemis.programming.util.ProgrammingExerciseUtilService;
 import de.tum.cit.aet.artemis.shared.base.AbstractSpringIntegrationLocalCILocalVCTest;
@@ -60,6 +68,12 @@ public abstract class AbstractIrisIntegrationTest extends AbstractSpringIntegrat
 
     @Autowired
     private PyrisJobService callbackJobService;
+
+    @Autowired
+    protected IrisSolutionStudyService irisSolutionStudyService;
+
+    @Autowired
+    private IrisSolutionStudyParticipantRepository irisSolutionStudyParticipantRepository;
 
     private static final long TIMEOUT_MS = 200;
 
@@ -158,6 +172,27 @@ public abstract class AbstractIrisIntegrationTest extends AbstractSpringIntegrat
         var current = irisSettingsService.getSettingsForCourse(course);
         irisSettingsService.updateCourseSettings(course.getId(), IrisCourseSettings.of(current.enabled(), current.customInstructions(), current.variant(), current.supportLevel(),
                 current.rateLimit(), current.proactiveStruggleEnabled(), enabled), true);
+    }
+
+    /**
+     * Makes the exercise part of the Iris solution study.
+     *
+     * @param exercise the exercise to add to the study
+     */
+    protected void addToSolutionStudy(ProgrammingExercise exercise) {
+        exercise.setSolutionStudyStatus(SolutionStudyStatus.ACTIVE);
+        programmingExerciseRepository.save(exercise);
+    }
+
+    /**
+     * Puts a student of a study exercise into a group, as a tutor's start does with a random group.
+     *
+     * @param exercise the study exercise
+     * @param user     the student
+     * @param group    the group
+     */
+    protected void putInSolutionStudyGroup(Exercise exercise, User user, IrisSolutionGroup group) {
+        irisSolutionStudyParticipantRepository.save(new IrisSolutionStudyParticipant(exercise.getId(), user.getId(), group, Instant.now()));
     }
 
     /**

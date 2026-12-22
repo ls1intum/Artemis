@@ -1955,6 +1955,7 @@ describe('ProgrammingExerciseUpdateComponent', () => {
             fixture.detectChanges();
             await fixture.whenStable();
 
+            expect(fixture.nativeElement.querySelector('jhi-iris-solution-study-setting')).toBeNull();
             expect(comp.programmingExercise.allowOnlineIde).toBe(true);
             expect(comp.validIdeSelection()).toBe(true);
             expect(comp.programmingExercise.includedInOverallScore).toBe(IncludedInOverallScore.NOT_INCLUDED);

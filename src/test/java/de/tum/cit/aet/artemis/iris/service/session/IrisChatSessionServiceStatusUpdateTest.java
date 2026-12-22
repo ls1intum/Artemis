@@ -1,5 +1,6 @@
 package de.tum.cit.aet.artemis.iris.service.session;
 
+import static de.tum.cit.aet.artemis.iris.util.IrisMessageContentFactory.solutionOfferMessage;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
@@ -14,6 +15,8 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import java.time.ZonedDateTime;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.CountDownLatch;
@@ -46,9 +49,15 @@ import de.tum.cit.aet.artemis.iris.config.IrisProactiveProperties;
 import de.tum.cit.aet.artemis.iris.domain.message.IrisJsonMessageContent;
 import de.tum.cit.aet.artemis.iris.domain.message.IrisMessage;
 import de.tum.cit.aet.artemis.iris.domain.message.IrisMessageSender;
+import de.tum.cit.aet.artemis.iris.domain.message.IrisSolutionOffer;
+import de.tum.cit.aet.artemis.iris.domain.message.IrisSolutionOutcome;
+import de.tum.cit.aet.artemis.iris.domain.message.IrisSolutionRequestStatus;
+import de.tum.cit.aet.artemis.iris.domain.message.IrisSolutionResponseVia;
 import de.tum.cit.aet.artemis.iris.domain.session.IrisChatMode;
 import de.tum.cit.aet.artemis.iris.domain.session.IrisChatSession;
 import de.tum.cit.aet.artemis.iris.dto.IrisMessageResponseDTO;
+import de.tum.cit.aet.artemis.iris.dto.IrisSolutionOfferResponseDTO;
+import de.tum.cit.aet.artemis.iris.dto.IrisSolutionRequestDTO;
 import de.tum.cit.aet.artemis.iris.repository.IrisChatSessionRepository;
 import de.tum.cit.aet.artemis.iris.repository.IrisMessageRepository;
 import de.tum.cit.aet.artemis.iris.repository.IrisSessionRepository;
@@ -233,7 +242,7 @@ class IrisChatSessionServiceStatusUpdateTest {
     }
 
     @Test
-    void intermediateResultPersistsWithoutJobLockAssistantClaimOrTrail() {
+    void intermediateResultPersistsOnlyForAnActiveJobWithoutClaimingTheFinalAnswer() {
         var session = new IrisChatSession();
         session.setId(2L);
         session.setUserId(5L);
@@ -241,6 +250,8 @@ class IrisChatSessionServiceStatusUpdateTest {
         when(irisSessionRepository.findByIdWithMessagesAndContents(2L)).thenReturn(session);
 
         var job = new ChatJob("run-1", 1L, 2L, 3L, null, null, null);
+        when(pyrisJobService.getJob("run-1")).thenReturn(job);
+        when(pyrisJobService.runWithJobLock(eq("run-1"), any())).thenAnswer(invocation -> invocation.<Supplier<?>>getArgument(1).get());
         when(irisMessageService.saveMessage(any(IrisMessage.class), eq(session), eq(IrisMessageSender.LLM))).thenAnswer(invocation -> {
             var message = invocation.getArgument(0, IrisMessage.class);
             message.setId(102L);
@@ -253,7 +264,6 @@ class IrisChatSessionServiceStatusUpdateTest {
         var updatedJob = irisChatSessionService.handleStatusUpdate(job, statusUpdate);
 
         assertThat(updatedJob).isSameAs(job);
-        verify(pyrisJobService, never()).runWithJobLock(eq("run-1"), any());
         verify(pyrisJobService, never()).updateJob(any(PyrisJob.class));
 
         var messageCaptor = ArgumentCaptor.forClass(IrisMessage.class);
@@ -268,6 +278,21 @@ class IrisChatSessionServiceStatusUpdateTest {
     }
 
     @Test
+    void intermediateResultFromAnInvalidatedJobIsNotSaved() {
+        var session = new IrisChatSession();
+        session.setId(2L);
+        when(irisSessionRepository.findByIdWithMessagesAndContents(2L)).thenReturn(session);
+        when(pyrisJobService.runWithJobLock(eq("run-1"), any())).thenAnswer(invocation -> invocation.<Supplier<?>>getArgument(1).get());
+
+        var job = new ChatJob("run-1", 1L, 2L, 3L, null, null, null);
+        var statusUpdate = new PyrisChatStatusUpdateDTO("Late intermediate reply", PyrisRunState.RUNNING, null, null, null, null, null, null, null, null, false);
+
+        irisChatSessionService.handleStatusUpdate(job, statusUpdate);
+
+        verify(irisMessageService, never()).saveMessage(any(), any(), any());
+    }
+
+    @Test
     void intermediateResultStoresTheStepsThatRanBeforeIt() {
         var session = new IrisChatSession();
         session.setId(2L);
@@ -276,6 +301,8 @@ class IrisChatSessionServiceStatusUpdateTest {
         when(irisSessionRepository.findByIdWithMessagesAndContents(2L)).thenReturn(session);
 
         var job = new ChatJob("run-1", 1L, 2L, 3L, null, null, null);
+        when(pyrisJobService.getJob("run-1")).thenReturn(job);
+        when(pyrisJobService.runWithJobLock(eq("run-1"), any())).thenAnswer(invocation -> invocation.<Supplier<?>>getArgument(1).get());
         when(irisMessageService.saveMessage(any(IrisMessage.class), eq(session), eq(IrisMessageSender.LLM))).thenAnswer(invocation -> invocation.getArgument(0, IrisMessage.class));
 
         var step = new PyrisActivityDTO("act-1", PyrisActivityKind.TOOL, "list_exercises", PyrisActivityState.FINISHED, null, null, 80L);
@@ -359,6 +386,92 @@ class IrisChatSessionServiceStatusUpdateTest {
         // The live view still gets the whole run.
         verify(irisChatWebsocketService).sendMessage(eq(session), eq(savedMessage), eq(PyrisRunState.RUNNING), isNull(), isNull(), anyList(), eq("run-1"), eq(wholeRun), eq(4),
                 isNull());
+    }
+
+    private static IrisMessage claimedOffer(IrisSolutionOfferResponseDTO response) {
+        var offer = solutionOfferMessage(3L);
+        offer.setId(10L);
+        offer.setSender(IrisMessageSender.LLM);
+        return IrisSolutionOffer.locate(offer).orElseThrow().respond(response);
+    }
+
+    /** The choice is stored for the offer the reply names, even when another message landed between the offer and the reply; a recognized request is marked. */
+    @Test
+    void choiceTheAnswerCarriedOutIsStoredForTheOfferTheReplyNames() {
+        var session = new IrisChatSession();
+        session.setId(2L);
+        session.setUserId(5L);
+        session.setCourseId(1L);
+        session.setMode(IrisChatMode.TEXT_EXERCISE_CHAT);
+        session.setEntityId(9L);
+        when(irisSessionRepository.findByIdWithMessagesAndContents(2L)).thenReturn(session);
+        var job = new ChatJob("run-1", 1L, 2L, 3L, null, 11L, null);
+        stubJobLock(job);
+        var offer = claimedOffer(new IrisSolutionOfferResponseDTO(IrisSolutionResponseVia.TEXT, null, ZonedDateTime.now(), 11L, null));
+        // A late answer of another run landed between the offer and the reply.
+        var between = new IrisMessage();
+        between.setId(13L);
+        between.setSender(IrisMessageSender.LLM);
+        var reply = new IrisMessage();
+        reply.setId(11L);
+        reply.setSender(IrisMessageSender.USER);
+        var storedResponse = IrisSolutionOffer.read(offer).orElseThrow().response();
+        session.setMessages(new ArrayList<>(List.of(offer, between, reply)));
+        when(irisMessageService.saveMessage(any(IrisMessage.class), eq(session), eq(IrisMessageSender.LLM))).thenAnswer(invocation -> {
+            var message = invocation.getArgument(0, IrisMessage.class);
+            message.setId(12L);
+            return message;
+        });
+        var statusUpdate = new PyrisChatStatusUpdateDTO("Here is the solution.", PyrisRunState.RUNNING, null, null, null, null, null, null, null, null, true, null, null, null,
+                null, IrisSolutionOutcome.SHOW_SOLUTION,
+                new IrisSolutionRequestDTO(IrisSolutionRequestDTO.TYPE, IrisChatMode.PROGRAMMING_EXERCISE_CHAT, 3L, IrisSolutionRequestStatus.DETECTED, null));
+
+        irisChatSessionService.handleStatusUpdate(job, statusUpdate);
+
+        var messageCaptor = ArgumentCaptor.forClass(IrisMessage.class);
+        verify(irisMessageService).saveMessage(messageCaptor.capture(), eq(session), eq(IrisMessageSender.LLM));
+        var markers = messageCaptor.getValue().getContent().stream().filter(content -> content instanceof IrisJsonMessageContent)
+                .map(content -> ((IrisJsonMessageContent) content).getContentAsString().replaceAll("\\s", "")).toList();
+        verify(irisSessionRepository).updateSolutionOfferResponse(2L, 10L, storedResponse, storedResponse.answeredBy(IrisSolutionOutcome.SHOW_SOLUTION, 12L));
+        assertThat(IrisMessageResponseDTO.of(messageCaptor.getValue()).content()).extracting(content -> content.type()).containsExactly("text");
+        assertThat(markers).anyMatch(marker -> marker.contains("\"userMessageId\":11") && marker.contains("\"type\":\"solution-request\"")
+                && marker.contains("\"chatMode\":\"PROGRAMMING_EXERCISE_CHAT\"") && marker.contains("\"entityId\":3") && marker.contains("\"status\":\"DETECTED\"")
+                && !marker.contains("group"));
+    }
+
+    @Test
+    void failedOrdinaryChatDoesNotReloadTheHistory() {
+        var session = new IrisChatSession();
+        session.setId(2L);
+        session.setUserId(5L);
+        when(irisSessionRepository.findById(2L)).thenReturn(Optional.of(session));
+        var job = new ChatJob("run-1", 1L, 2L, 3L, null, 10L, null);
+        irisChatSessionService.handleStatusUpdate(job, new PyrisChatStatusUpdateDTO(null, PyrisRunState.FAILED, null, null, null, null));
+        verify(irisSessionRepository, never()).findByIdWithMessagesAndContents(2L);
+    }
+
+    @Test
+    void failedRunIsInvalidatedBeforeItsOfferReopens() {
+        var session = new IrisChatSession();
+        session.setId(2L);
+        session.setUserId(5L);
+        when(irisSessionRepository.findById(2L)).thenReturn(Optional.of(session));
+        var job = new ChatJob("run-1", 1L, 2L, 3L, null, 10L, null);
+        stubJobLock(job);
+        var offer = claimedOffer(new IrisSolutionOfferResponseDTO(IrisSolutionResponseVia.CLICK, IrisSolutionOutcome.SHOW_SOLUTION, ZonedDateTime.now(), null, null));
+        var storedResponse = IrisSolutionOffer.read(offer).orElseThrow().response();
+        var current = new IrisChatSession();
+        current.setId(2L);
+        current.setMessages(new ArrayList<>(List.of(offer)));
+        when(irisSessionRepository.findByIdWithMessagesAndContents(2L)).thenReturn(current);
+        var statusUpdate = new PyrisChatStatusUpdateDTO(null, PyrisRunState.FAILED, null, null, null, null, null, null, null, null, null, null, null, null, null,
+                IrisSolutionOutcome.UNCLASSIFIED, null);
+
+        irisChatSessionService.handleStatusUpdate(job, statusUpdate);
+
+        var order = inOrder(pyrisJobService, irisSessionRepository);
+        order.verify(pyrisJobService).removeJob(job);
+        order.verify(irisSessionRepository).releaseSolutionOffer(2L, 10L, storedResponse);
     }
 
     @Test

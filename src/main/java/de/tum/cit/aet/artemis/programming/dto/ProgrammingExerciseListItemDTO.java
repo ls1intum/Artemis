@@ -12,6 +12,7 @@ import de.tum.cit.aet.artemis.exercise.domain.IncludedInOverallScore;
 import de.tum.cit.aet.artemis.exercise.dto.ExerciseVariantGroupReferenceDTO;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingLanguage;
+import de.tum.cit.aet.artemis.programming.domain.SolutionStudyStatus;
 
 /**
  * Slim list item for the course-management exercise table and the paged import search.
@@ -41,6 +42,7 @@ import de.tum.cit.aet.artemis.programming.domain.ProgrammingLanguage;
  * @param teamMode                                   whether the exercise is a team exercise (gates the Teams action)
  * @param testCasesChanged                           whether the test cases changed since the last build
  * @param allowOfflineIde                            whether the offline IDE is allowed
+ * @param solutionStudyStatus                        the status of the solution study, if any
  * @param allowOnlineEditor                          whether the online editor is allowed
  * @param allowOnlineIde                             whether the online IDE is allowed
  * @param projectKey                                 the VCS/CI project key
@@ -55,9 +57,9 @@ public record ProgrammingExerciseListItemDTO(Long id, String type, String title,
         ZonedDateTime releaseDate, ZonedDateTime startDate, ZonedDateTime dueDate, ZonedDateTime assessmentDueDate, ZonedDateTime exampleSolutionPublicationDate,
         ZonedDateTime buildAndTestStudentSubmissionsAfterDueDate, AssessmentType assessmentType, Double maxPoints, Double bonusPoints,
         IncludedInOverallScore includedInOverallScore, Boolean presentationScoreEnabled, ExerciseMode mode, Boolean teamMode, Boolean testCasesChanged, Boolean allowOfflineIde,
-        Boolean allowOnlineEditor, Boolean allowOnlineIde, String projectKey, ProgrammingExerciseCourseDTO course, ProgrammingExerciseExamGroupDTO exerciseGroup,
-        TemplateSolutionParticipationDTO templateParticipation, TemplateSolutionParticipationDTO solutionParticipation, ExerciseVariantGroupReferenceDTO exerciseVariantGroup)
-        implements Serializable {
+        SolutionStudyStatus solutionStudyStatus, Boolean allowOnlineEditor, Boolean allowOnlineIde, String projectKey, ProgrammingExerciseCourseDTO course,
+        ProgrammingExerciseExamGroupDTO exerciseGroup, TemplateSolutionParticipationDTO templateParticipation, TemplateSolutionParticipationDTO solutionParticipation,
+        ExerciseVariantGroupReferenceDTO exerciseVariantGroup) implements Serializable {
 
     /**
      * Creates a {@link ProgrammingExerciseListItemDTO} from the given exercise. Every lazy slot is guarded, so
@@ -93,7 +95,7 @@ public record ProgrammingExerciseListItemDTO(Long id, String type, String title,
                 exercise.getProgrammingLanguage(), categories, exercise.getReleaseDate(), exercise.getStartDate(), exercise.getDueDate(), exercise.getAssessmentDueDate(),
                 exercise.getExampleSolutionPublicationDate(), exercise.getBuildAndTestStudentSubmissionsAfterDueDate(), exercise.getAssessmentType(), exercise.getMaxPoints(),
                 exercise.getBonusPoints(), exercise.getIncludedInOverallScore(), exercise.getPresentationScoreEnabled(), exercise.getMode(), exercise.isTeamMode(),
-                exercise.getTestCasesChanged(), exercise.isAllowOfflineIde(), exercise.isAllowOnlineEditor(), exercise.isAllowOnlineIde(), exercise.getProjectKey(), course,
-                exerciseGroup, template, solution, ExerciseVariantGroupReferenceDTO.ofNullable(exercise.getExerciseVariantGroup()));
+                exercise.getTestCasesChanged(), exercise.isAllowOfflineIde(), exercise.getSolutionStudyStatus(), exercise.isAllowOnlineEditor(), exercise.isAllowOnlineIde(),
+                exercise.getProjectKey(), course, exerciseGroup, template, solution, ExerciseVariantGroupReferenceDTO.ofNullable(exercise.getExerciseVariantGroup()));
     }
 }

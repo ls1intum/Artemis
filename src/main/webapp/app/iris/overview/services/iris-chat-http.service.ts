@@ -5,6 +5,7 @@ import { IrisMessage, IrisUserMessage } from 'app/iris/shared/entities/iris-mess
 import { IrisMessageResponseDTO } from 'app/iris/shared/entities/iris-message-response-dto.model';
 import { map, tap } from 'rxjs/operators';
 import { McqResponseData } from 'app/iris/shared/entities/iris-content-type.model';
+import { IrisSolutionChoice } from 'app/iris/shared/entities/iris-solution-choice.model';
 import dayjs from 'dayjs/esm';
 import { IrisSession } from 'app/iris/shared/entities/iris-session.model';
 import { IrisSessionDTO } from 'app/iris/shared/entities/iris-session-dto.model';
@@ -55,6 +56,14 @@ export class IrisChatHttpService {
                 return response.clone<IrisMessage[]>({ body: messages });
             }),
         );
+    }
+
+    closeSolutionOffer(sessionId: number, messageId: number): Observable<void> {
+        return this.httpClient.post<void>(`${this.apiPrefix}/sessions/${sessionId}/messages/${messageId}/close-solution-offer`, {});
+    }
+
+    chooseSolution(sessionId: number, messageId: number, choice: IrisSolutionChoice, clientId: string): Observable<IrisMessageResponseDTO> {
+        return this.httpClient.post<IrisMessageResponseDTO>(`${this.apiPrefix}/sessions/${sessionId}/messages/${messageId}/solution-choice`, { choice, clientId });
     }
 
     /**
