@@ -212,13 +212,14 @@
         <ol class="jh-breadcrumb">
             @for (breadcrumb of breadcrumbs(); track breadcrumb.label; let i = $index) {
                 @if (i !== 0) {
-                    <fa-icon [icon]="faChevronRight" size="xs" class="jh-breadcrumb-divider mx-2" />
+                    <fa-icon [icon]="faChevronRight" size="xs" class="jh-breadcrumb-divider mx-1 sm:mx-2" />
                 }
                 <li class="jh-breadcrumb-item">
                     @if (breadcrumb && breadcrumb.translate) {
                         <a
                             class="jh-breadcrumb-link"
                             id="bread-crumb-{{ i }}"
+                            [title]="breadcrumb.label | artemisTranslate"
                             [routerLink]="breadcrumb.uri"
                             routerLinkActive="active"
                             [routerLinkActiveOptions]="{ exact: true }"
@@ -229,6 +230,7 @@
                         <a
                             class="jh-breadcrumb-link"
                             id="bread-crumb-plain-{{ i }}"
+                            [title]="breadcrumb.label"
                             [routerLink]="breadcrumb.uri"
                             routerLinkActive="active"
                             [routerLinkActiveOptions]="{ exact: true }"

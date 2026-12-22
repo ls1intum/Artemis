@@ -1,8 +1,8 @@
 /*
  * The host needs a box of its own: `ResizeObserver` reports nothing for a non-replaced inline element, and
  * `observeShellMetrics()` watches this element to keep `--navbar-height` in step with the rendered navbar. Left
- * inline, the height the shells size themselves from goes stale whenever the navbar grows without a navigation —
- * a system notification appearing, or breadcrumbs wrapping. `jhi-footer` declares the same for the same reason.
+ * inline, the height the shells size themselves from goes stale whenever the navbar grows without a navigation,
+ * such as when a system notification appears. `jhi-footer` declares the same for the same reason.
  */
 :host {
     display: block;
@@ -292,9 +292,16 @@ a:not(.tumaet-ui-btn, .tab-link):hover {
     min-height: 0.5rem;
 }
 
+/*
+ * The breadcrumbs always stay on one line. Every column is as wide as its label while there is room. Otherwise the columns
+ * grow equally from zero, so short labels are still shown in full and only the long ones end in an ellipsis.
+ */
 .jh-breadcrumb-container .jh-breadcrumb {
-    display: flex;
-    flex-wrap: wrap;
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(0, max-content);
+    justify-content: start;
+    align-items: baseline;
     list-style: none;
     color: var(--navbar-breadcrumb-color);
     background-color: var(--navbar-breadcrumb-background);
@@ -305,20 +312,15 @@ a:not(.tumaet-ui-btn, .tab-link):hover {
 }
 
 .jh-breadcrumb-container .jh-breadcrumb .jh-breadcrumb-link {
+    display: block;
+    overflow: hidden;
     font-weight: 300;
-    display: inline;
+    text-overflow: ellipsis;
+    white-space: nowrap;
 }
 
 .jh-breadcrumb-container .jh-breadcrumb-divider {
     color: var(--tumaet-ui-muted-color);
-}
-
-@media not all and (min-resolution: 0.001dpcm) {
-    @supports (-webkit-appearance: none) {
-        .jh-breadcrumb-item:first-of-type .jh-breadcrumb-link {
-            display: block !important;
-        }
-    }
 }
 
 @media (max-width: 960px) {
