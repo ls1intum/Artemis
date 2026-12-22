@@ -135,7 +135,7 @@ public class IrisSolutionStudyService {
             var name = Objects.requireNonNullElse(User.displayName(participant.firstName(), participant.lastName(), null), "");
             groups.append(participant.login()).append(',').append(csvText(name)).append(',').append(participant.group()).append(',').append(participant.assignedAt()).append('\n');
             for (var session : irisChatSessionRepository.findForStudyExport(courseId, participant.userId(), participant.assignedAt().atZone(ZoneOffset.UTC), now)) {
-                var messages = exportMessages(studyMessages(session, exerciseId, participant.assignedAt(), until), exerciseId, until);
+                var messages = exportMessages(studyMessages(session, exerciseId, participant.assignedAt(), until), session.getMessages(), exerciseId, until);
                 if (!messages.isEmpty()) {
                     chats.add(new IrisSolutionStudyChatExportDTO(participant.login(), participant.group(), session.getId(), messages));
                 }
@@ -195,18 +195,23 @@ public class IrisSolutionStudyService {
         }
     }
 
-    private static List<StudyMessageDTO> exportMessages(List<IrisMessage> messages, long exerciseId, Instant until) {
+    private static List<StudyMessageDTO> exportMessages(List<IrisMessage> messages, List<IrisMessage> sessionMessages, long exerciseId, Instant until) {
         var ids = messages.stream().map(IrisMessage::getId).collect(Collectors.toSet());
         var classifications = new HashMap<Long, IrisSolutionRequestStatus>();
+        // An answer that arrives after a context switch is not exported, but its marker still names the exercise and the question it classified.
+        for (var message : sessionMessages) {
+            if (message != null && message.getSender() == IrisMessageSender.LLM && message.getSentAt() != null && !message.getSentAt().toInstant().isAfter(until)) {
+                IrisMessageContentTypeDTO.find(message, IrisSolutionRequestDTO.TYPE).map(content -> content.readAs(IrisSolutionRequestDTO.class))
+                        .filter(marker -> marker.chatMode() == IrisChatMode.PROGRAMMING_EXERCISE_CHAT && marker.entityId() == exerciseId)
+                        .ifPresent(marker -> classifications.put(marker.userMessageId(), marker.status()));
+            }
+        }
         var deliveries = new HashSet<Long>();
         var offers = new HashMap<Long, IrisSolutionOfferDTO>();
         for (var message : messages) {
             if (message.getSender() != IrisMessageSender.LLM) {
                 continue;
             }
-            IrisMessageContentTypeDTO.find(message, IrisSolutionRequestDTO.TYPE).map(content -> content.readAs(IrisSolutionRequestDTO.class))
-                    .filter(marker -> marker.chatMode() == IrisChatMode.PROGRAMMING_EXERCISE_CHAT && marker.entityId() == exerciseId)
-                    .ifPresent(marker -> classifications.put(marker.userMessageId(), marker.status()));
             var offer = IrisSolutionOffer.read(message).filter(candidate -> candidate.isFor(IrisChatMode.PROGRAMMING_EXERCISE_CHAT, exerciseId)).orElse(null);
             if (offer == null) {
                 continue;

@@ -244,8 +244,13 @@ class IrisSolutionStudyParticipationIntegrationTest extends AbstractIrisChatSess
         var student = userUtilService.getUserByLogin(TEST_PREFIX + "student2");
         request.postWithoutResponseBody(startUrl(programmingExercise.getId(), "student2"), null, HttpStatus.NO_CONTENT);
         var first = irisChatSessionRepository.save(new IrisChatSession(programmingExercise, student, IrisChatMode.PROGRAMMING_EXERCISE_CHAT));
-        saveMessage(first, "First study question");
+        var firstQuestion = saveMessage(first, "First study question");
         irisSessionRepository.switchContextAndAppendMarker(first.getId(), IrisChatMode.COURSE_CHAT, course.getId(), course.getId(), course.getTitle());
+        // The answer to the study question arrives after the switch: it belongs to the course chat now, but its classification still counts
+        var delayed = new IrisMessage();
+        delayed.addContent(new IrisTextMessageContent("Delayed study answer"), IrisJsonMessageContent.of(new IrisSolutionRequestDTO(IrisSolutionRequestDTO.TYPE,
+                IrisChatMode.PROGRAMMING_EXERCISE_CHAT, programmingExercise.getId(), IrisSolutionRequestStatus.DETECTED, firstQuestion.getId())));
+        irisMessageService.saveMessage(delayed, first, IrisMessageSender.LLM);
         saveMessage(first, "Private course chat");
 
         var second = irisChatSessionRepository.save(IrisChatSessionFactory.createTextExerciseChatSessionForUser(textExercise, student));
@@ -269,10 +274,10 @@ class IrisSolutionStudyParticipationIntegrationTest extends AbstractIrisChatSess
         userUtilService.changeUser(TEST_PREFIX + "instructor1");
         var files = unzip(request.postWithoutResponseBody(studyUrl(programmingExercise.getId()) + "/export?until=" + until, null, HttpStatus.OK, null).getContentAsByteArray());
         assertThat(files).containsOnlyKeys("groups.csv", "chats.json");
-        assertThat(files.get("chats.json")).contains("\"classification\" : \"FAILED\"");
+        assertThat(files.get("chats.json")).contains("\"classification\" : \"FAILED\"", "\"classification\" : \"DETECTED\"");
         var chats = files.get("chats.json");
-        assertThat(chats).contains("First study question", "Second study question", "Study answer").doesNotContain("Private course chat", "Other exercise", "Internal summary",
-                "CTXSWAP", "solution-request", "After cutoff");
+        assertThat(chats).contains("First study question", "Second study question", "Study answer").doesNotContain("Private course chat", "Delayed study answer", "Other exercise",
+                "Internal summary", "CTXSWAP", "solution-request", "After cutoff");
         // Only the two student questions carry a classification, and only the Iris answer says whether it contains the solution.
         assertThat(chats.split("\"classification\"", -1)).hasSize(3);
         assertThat(chats).containsOnlyOnce("\"containsSolution\" : false");
