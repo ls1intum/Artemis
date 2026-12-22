@@ -63,6 +63,7 @@ import { MockProfileService } from 'test/helpers/mocks/service/mock-profile.serv
 import { ExerciseUpdatePlagiarismComponent } from 'app/plagiarism/manage/exercise-update-plagiarism/exercise-update-plagiarism.component';
 import { ProfileInfo, ProgrammingLanguageFeature } from 'app/core/layouts/profiles/profile-info.model';
 import { ChangeDetectorRef, Signal, computed, signal } from '@angular/core';
+import { GradingInstructionsDetailsComponent } from 'app/exercise/structured-grading-criterion/grading-instructions-details/grading-instructions-details.component';
 import { EditorModeSwitchComponent } from 'app/shared-ui/form/editor-mode-switch/editor-mode-switch.component';
 import { FormSectionComponent } from 'app/shared-ui/form/form-section/form-section.component';
 import { scrollToFormField } from 'app/shared-ui/form/form-section/form-section-scroll';
@@ -3724,6 +3725,51 @@ describe('ProgrammingExerciseUpdateComponent', () => {
             expect(scrollToFormField('plagiarism-similarity-threshold')).toBe(true);
             await fixture.whenStable();
             expect(toggles().map((toggle) => toggle.getAttribute('aria-expanded'))).toEqual(['true']);
+        });
+
+        it('leads to the assessment instructions each time they cannot be saved, and marks them until they are corrected', async () => {
+            const accepted = signal(true);
+            vi.spyOn(GradingInstructionsDetailsComponent.prototype, 'isTextAccepted').mockImplementation(accepted);
+            vi.spyOn(GradingInstructionsDetailsComponent.prototype, 'prepareForSave').mockImplementation(accepted);
+            const focusText = vi.spyOn(GradingInstructionsDetailsComponent.prototype, 'focusText').mockReturnValue();
+            const saveExercise = vi.spyOn(comp, 'saveExercise').mockReturnValue();
+            const exercise = validExercise();
+            // An exercise without a release date asks for a confirmation before it is saved.
+            exercise.releaseDate = dayjs().add(1, 'day');
+            exercise.dueDate = dayjs().add(1, 'week');
+            exercise.assessmentType = AssessmentType.SEMI_AUTOMATIC;
+            await setUp('new', exercise);
+            document.body.appendChild(fixture.nativeElement);
+            const content = fixture.nativeElement.querySelector('.page-scroll-layout__content') as HTMLElement;
+            content.scrollTo = vi.fn();
+            const trigger = () => fixture.nativeElement.querySelector('[data-testid="assessment-instructions-fold"] [aria-expanded]') as HTMLElement;
+            const save = () => (fixture.nativeElement.querySelector('#save-entity') as HTMLElement).click();
+            expect(trigger().getAttribute('aria-expanded')).toBe('false');
+            expect(invalidSections()).toEqual([]);
+
+            accepted.set(false);
+            // The user may close the fold without a correction. The next attempt must lead there again, so the button has to stay usable.
+            for (const attempt of [1, 2]) {
+                save();
+                await update();
+                await vi.waitFor(() => expect(focusText).toHaveBeenCalledTimes(attempt));
+                expect(content.scrollTo).toHaveBeenCalledTimes(attempt);
+                expect(trigger().getAttribute('aria-expanded')).toBe('true');
+                expect(trigger().querySelector('.form-fold-summary')!.classList).toContain('text-state-danger');
+                expect(invalidSections()).toEqual([formSectionKey('grading')]);
+                expect(comp.getInvalidReasons()).toEqual([]);
+                trigger().click();
+                await update();
+                expect(trigger().getAttribute('aria-expanded')).toBe('false');
+            }
+            expect(saveExercise).not.toHaveBeenCalled();
+
+            accepted.set(true);
+            await update();
+            expect(trigger().querySelector('.form-fold-summary')!.classList).not.toContain('text-state-danger');
+            expect(invalidSections()).toEqual([]);
+            save();
+            expect(saveExercise).toHaveBeenCalledOnce();
         });
 
         it('marks the section as soon as a field turns invalid', async () => {

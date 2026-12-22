@@ -9,6 +9,7 @@ import { ProgrammingExerciseGradingComponent } from 'app/programming/manage/upda
 import { ProgrammingExercise } from 'app/programming/shared/entities/programming-exercise.model';
 import { IncludedInOverallScore } from 'app/exercise/shared/entities/exercise/exercise.model';
 import { AssessmentType } from 'app/assessment/shared/entities/assessment-type.model';
+import { GradingInstructionsDetailsComponent } from 'app/exercise/structured-grading-criterion/grading-instructions-details/grading-instructions-details.component';
 import { SubmissionPolicyType } from 'app/exercise/shared/entities/submission/submission-policy.model';
 import { MockTranslateService } from 'test/helpers/mocks/service/mock-translate.service';
 import { TranslateService } from '@ngx-translate/core';
@@ -523,7 +524,7 @@ describe('ProgrammingExerciseGradingComponent', () => {
             fixture.componentRef.setInput('assessmentType', AssessmentType.SEMI_AUTOMATIC);
             await render();
             const summaries = () => ['submission-policy', 'assessment-instructions', 'plagiarism', 'presentation'].map((name) => foldComponent(name).summary());
-            const text = (key: string) => `artemisApp.exercise.form.foldSummary.${key}`;
+            const text = (key: string) => `artemisApp.exercise.form.folds.${key}`;
             expect(summaries()).toEqual(['artemisApp.programmingExercise.submissionPolicy.none.optionLabel', text('none'), text('off'), text('off')]);
 
             comp.submissionPolicyUpdateComponent()!.onSubmissionPolicyTypeChanged(SubmissionPolicyType.LOCK_REPOSITORY);
@@ -531,7 +532,7 @@ describe('ProgrammingExerciseGradingComponent', () => {
             fixture.nativeElement.querySelector('#continuous_plagiarism_control_enabled').click();
             fixture.nativeElement.querySelector('#field_presentationScoreEnabled').click();
             await render();
-            expect(summaries()).toEqual(['artemisApp.programmingExercise.submissionPolicy.lockRepository.optionLabel', text('added'), text('on'), text('on')]);
+            expect(summaries()).toEqual(['artemisApp.programmingExercise.submissionPolicy.lockRepository.optionLabel', text('text'), text('on'), text('on')]);
         });
 
         it('opens only for a setting that has to be corrected', async () => {
@@ -546,17 +547,29 @@ describe('ProgrammingExerciseGradingComponent', () => {
             expect(foldComponent('plagiarism').invalid()).toBe(true);
         });
 
-        it('opens the assessment instructions when they are rejected on saving', async () => {
+        it('marks rejected assessment instructions until their text is accepted, also without another attempt to save', async () => {
+            const accepted = signal(true);
+            vi.spyOn(GradingInstructionsDetailsComponent.prototype, 'isTextAccepted').mockImplementation(accepted);
+            vi.spyOn(GradingInstructionsDetailsComponent.prototype, 'prepareForSave').mockImplementation(accepted);
             fixture.componentRef.setInput('assessmentType', AssessmentType.SEMI_AUTOMATIC);
             await render();
-            const prepareForSave = vi.spyOn(comp.gradingInstructionsDetails()!, 'prepareForSave').mockReturnValue(false);
-            expect(comp.prepareForSave()).toBe(false);
-            await render();
-            expect(foldComponent('assessment-instructions').invalid()).toBe(true);
-            prepareForSave.mockReturnValue(true);
-            expect(comp.prepareForSave()).toBe(true);
+            // A text that is rejected while the user types is not marked before an attempt to save.
+            accepted.set(false);
             await render();
             expect(foldComponent('assessment-instructions').invalid()).toBe(false);
+
+            const scrollIntoView = vi.fn();
+            fixture.nativeElement.querySelector('#gradingInstructions').scrollIntoView = scrollIntoView;
+            expect(comp.prepareForSave()).toBe(false);
+            await render();
+            await vi.waitFor(() => expect(scrollIntoView).toHaveBeenCalledOnce());
+            expect(foldComponent('assessment-instructions').invalid()).toBe(true);
+            expect(comp.gradingInstructionsInvalid()).toBe(true);
+
+            accepted.set(true);
+            await render();
+            expect(foldComponent('assessment-instructions').invalid()).toBe(false);
+            expect(comp.prepareForSave()).toBe(true);
         });
 
         it('has no presentation fold when the course has no presentations', async () => {

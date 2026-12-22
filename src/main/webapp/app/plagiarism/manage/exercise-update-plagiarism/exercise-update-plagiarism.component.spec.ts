@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { ReactiveFormsModule } from '@angular/forms';
 import { FontAwesomeTestingModule } from '@fortawesome/angular-fontawesome/testing';
@@ -8,7 +8,6 @@ import { ExerciseUpdatePlagiarismComponent } from './exercise-update-plagiarism.
 import { DEFAULT_PLAGIARISM_DETECTION_CONFIG, Exercise, ExerciseType } from 'app/exercise/shared/entities/exercise/exercise.model';
 import { ProgrammingExercise } from 'app/programming/shared/entities/programming-exercise.model';
 import { getPlagiarismInvalidReasons } from 'app/exercise/util/exercise-validation.util';
-import { scrollToFormField } from 'app/shared-ui/form/form-section/form-section-scroll';
 import { MockTranslateService } from 'test/helpers/mocks/service/mock-translate.service';
 
 describe('Exercise Update Plagiarism Component', () => {
@@ -43,18 +42,6 @@ describe('Exercise Update Plagiarism Component', () => {
         expect(comp.exercise()?.plagiarismDetectionConfig).toEqual(cfg);
     });
 
-    it('opens the settings when a course editor needs a correction and keeps them open while editing', () => {
-        fixture.componentRef.setInput('revealInvalidFields', true);
-        fixture.detectChanges();
-        expect(comp.isCPCCollapsed()).toBe(true);
-        comp.form.patchValue({ continuousPlagiarismControlEnabled: true, similarityThreshold: 110 });
-        fixture.detectChanges();
-        expect(comp.isCPCCollapsed()).toBe(false);
-        comp.form.patchValue({ similarityThreshold: 90 });
-        fixture.detectChanges();
-        expect(comp.isCPCCollapsed()).toBe(false);
-    });
-
     it.each([
         { type: ExerciseType.PROGRAMMING, minimumSizeLabel: 'artemisApp.plagiarism.minimumTokenCount' },
         { type: ExerciseType.TEXT, minimumSizeLabel: 'artemisApp.plagiarism.minimumSize' },
@@ -84,26 +71,10 @@ describe('Exercise Update Plagiarism Component', () => {
         });
     });
 
-    it('opens its collapsed settings for a jump to one of them', async () => {
+    it('leaves opening and closing to the fold around it', () => {
         fixture.detectChanges();
-        comp.form.patchValue({ continuousPlagiarismControlEnabled: true, minimumScore: 110 });
-        fixture.detectChanges();
-        expect(comp.isCPCCollapsed()).toBe(true);
-        fixture.nativeElement.querySelector('#plagiarism-minimum-score').scrollIntoView = vi.fn();
-
-        expect(scrollToFormField('plagiarism-minimum-score')).toBe(true);
-        await vi.waitFor(() => expect(document.activeElement?.id).toBe('plagiarism-minimum-score'));
-
-        expect(comp.isCPCCollapsed()).toBe(false);
-        expect(fixture.nativeElement.querySelector('[data-testid="plagiarism-control-toggle"]').getAttribute('aria-expanded')).toBe('true');
-    });
-
-    it('leaves opening and closing to the fold that embeds it', () => {
-        fixture.componentRef.setInput('embedded', true);
-        fixture.detectChanges();
-        expect(fixture.nativeElement.querySelector('[data-testid="plagiarism-control-toggle"]')).toBeNull();
-        expect(fixture.nativeElement.querySelector('[aria-expanded]')).toBeNull();
-        expect(fixture.nativeElement.querySelector('#plagiarism-control-options').hidden).toBe(false);
+        expect(fixture.nativeElement.querySelector('[aria-expanded], [hidden]')).toBeNull();
+        expect(fixture.nativeElement.querySelector('#continuous_plagiarism_control_enabled')).not.toBeNull();
         expect(fixture.nativeElement.querySelector('jhi-help-icon')).not.toBeNull();
     });
 

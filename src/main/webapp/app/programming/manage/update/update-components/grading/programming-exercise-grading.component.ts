@@ -7,6 +7,7 @@ import { ProgrammingExerciseCreationConfig } from 'app/programming/manage/update
 import { IncludedInOverallScorePickerComponent } from 'app/exercise/included-in-overall-score-picker/included-in-overall-score-picker.component';
 import { PresentationScoreComponent } from 'app/exercise/presentation-score/presentation-score.component';
 import { GradingInstructionsDetailsComponent } from 'app/exercise/structured-grading-criterion/grading-instructions-details/grading-instructions-details.component';
+import { GradingInstructionsCheck } from 'app/exercise/course-exercise-editor/grading-instructions-check';
 import { Observable } from 'rxjs';
 import { FormsModule, NgModel } from '@angular/forms';
 import { SubmissionPolicyUpdateComponent } from 'app/exercise/submission-policy/submission-policy-update.component';
@@ -79,6 +80,9 @@ export class ProgrammingExerciseGradingComponent implements AfterViewInit {
     submissionPolicyUpdateComponent = viewChild(SubmissionPolicyUpdateComponent);
     gradingInstructionsDetails = viewChild(GradingInstructionsDetailsComponent);
     readonly plagiarismComponent = viewChild(ExerciseUpdatePlagiarismComponent);
+    private readonly gradingInstructionsCheck = new GradingInstructionsCheck(() => this.gradingInstructionsDetails());
+    /** Set when the assessment instructions prevent saving, until their text is accepted again. */
+    readonly gradingInstructionsInvalid = this.gradingInstructionsCheck.invalid;
     maxScoreField = viewChild<NgModel>('maxScore');
     bonusPointsField = viewChild<NgModel>('bonusPoints');
     maxPenaltyField = viewChild<NgModel>('maxPenalty');
@@ -86,7 +90,6 @@ export class ProgrammingExerciseGradingComponent implements AfterViewInit {
     private readonly formValidity = signal<boolean | undefined>(undefined);
 
     protected readonly submissionPolicyInvalid = signal(false);
-    protected readonly instructionsRejected = signal(false);
 
     /** Whether the fields of the section except the timeline hold valid values, undefined until the fields exist. */
     get formValid(): boolean | undefined {
@@ -131,14 +134,12 @@ export class ProgrammingExerciseGradingComponent implements AfterViewInit {
     }
 
     /**
-     * Flushes pending text-mode grading-instruction markdown before the host save disables this form.
+     * Flushes pending text-mode grading-instruction markdown before the host save disables this form. Leads the user to a rejected text.
      *
      * @returns false when that text was rejected and the host must abort the save.
      */
     prepareForSave(): boolean {
-        const accepted = this.gradingInstructionsDetails()?.prepareForSave() !== false;
-        this.instructionsRejected.set(!accepted);
-        return accepted;
+        return this.gradingInstructionsCheck.prepareForSave();
     }
 
     calculateFormStatus() {

@@ -83,6 +83,7 @@ import { PresentationScoreComponent } from 'app/exercise/presentation-score/pres
 import { GradingInstructionsDetailsComponent } from 'app/exercise/structured-grading-criterion/grading-instructions-details/grading-instructions-details.component';
 import { DocumentationButtonComponent } from 'app/shared-ui/components/buttons/documentation-button/documentation-button.component';
 import { FormFooterComponent } from 'app/shared-ui/form/form-footer/form-footer.component';
+import { scrollToFormField } from 'app/shared-ui/form/form-section/form-section-scroll';
 import { CategorySelectorComponent } from 'app/exercise/category-selector/category-selector.component';
 import { DifficultyPickerComponent } from 'app/exercise/difficulty-picker/difficulty-picker.component';
 import { HelpIconComponent } from 'app/shared-ui/components/help-icon/help-icon.component';
@@ -141,7 +142,7 @@ class StubExerciseTitleChannelNameComponent {
 // Stub for ExerciseUpdatePlagiarismComponent, provided under the real class for the host's viewChild
 @Component({
     selector: 'jhi-exercise-update-plagiarism',
-    template: '',
+    template: '<input id="plagiarism-similarity-threshold" />',
     standalone: true,
     providers: [{ provide: ExerciseUpdatePlagiarismComponent, useExisting: forwardRef(() => StubExerciseUpdatePlagiarismComponent) }],
 })
@@ -151,7 +152,6 @@ class StubExerciseUpdatePlagiarismComponent {
     exerciseChange = output<TextExercise>();
     isFormValid = signal(true);
     invalidControlNames = signal<string[]>([]);
-    revealInvalidFields = input(false);
     getMinimumSizeLabel = () => (this.exercise() ? 'artemisApp.plagiarism.minimumSize' : '');
 }
 
@@ -550,14 +550,60 @@ describe('TextExercise Management Update Component', () => {
             expect(footer.sections()).toEqual(component.formSections());
         });
 
-        it('puts the plagiarism settings into a panel of their own after the grading section', async () => {
-            await renderForm('new', createExercise(createCourse()));
+        it('puts the plagiarism settings into a closed fold of the grading section, between the instructions and the presentation', async () => {
+            const exercise = createExercise(createCourse());
+            exercise.plagiarismDetectionConfig = { continuousPlagiarismControlEnabled: true };
+            await renderForm('new', exercise);
+            component.isPlagiarismEnabled.set(true);
             component.editorMode.select(false);
             await update();
-            const panel = (fixture.nativeElement.querySelector('jhi-exercise-update-plagiarism') as HTMLElement).closest('.form-page-panel') as HTMLElement;
-            expect(panel.closest('jhi-form-section')).toBeNull();
-            expect(panel.previousElementSibling?.querySelector('h3')?.id).toBe(formSectionKey('grading'));
-            expect(panel.hidden).toBe(false);
+            const section = fixture.nativeElement.querySelector(`[id="${formSectionKey('grading')}"]`)!.closest('jhi-form-section') as HTMLElement;
+            const contents = ['jhi-grading-instructions-details', 'jhi-exercise-update-plagiarism', 'jhi-presentation-score-checkbox'];
+            const folds = Array.from(section.querySelectorAll('jhi-form-fold')) as HTMLElement[];
+            expect(folds.map((fold) => contents.findIndex((content) => fold.querySelector(content)))).toEqual([0, 1, 2]);
+            const plagiarism = folds[1];
+            expect(plagiarism.hidden).toBe(false);
+            expect(plagiarism.querySelector('button')!.getAttribute('aria-expanded')).toBe('false');
+            expect(plagiarism.querySelector('.form-fold-title')!.textContent).toContain('artemisApp.plagiarism.plagiarismControl');
+            const summary = () => plagiarism.querySelector('.form-fold-summary')!.textContent;
+            expect(summary()).toContain('artemisApp.exercise.form.folds.on');
+            // Without the module the settings have no effect.
+            component.isPlagiarismEnabled.set(false);
+            await update();
+            expect(summary()).toContain('artemisApp.exercise.form.folds.off');
+            expect(fixture.nativeElement.querySelector('.page-scroll-layout__content > .form-page-panel')).toBeNull();
+        });
+
+        it('opens the fold of the plagiarism settings for an invalid value, and again for a jump of the footer', async () => {
+            const exercise = createExercise(createCourse());
+            exercise.maxPoints = 10;
+            exercise.plagiarismDetectionConfig = { continuousPlagiarismControlEnabled: true };
+            await renderForm('new', exercise);
+            const plagiarism = fixture.debugElement.query(By.directive(StubExerciseUpdatePlagiarismComponent));
+            const fold = (plagiarism.nativeElement as HTMLElement).closest('jhi-form-fold') as HTMLElement;
+            const grading = () => component.formSections().find((section) => section.title === formSectionKey('grading'))?.valid;
+            // The simple mode hides the settings until one of them blocks saving.
+            expect(fold.hidden).toBe(true);
+            expect(grading()).toBe(true);
+
+            (plagiarism.componentInstance as StubExerciseUpdatePlagiarismComponent).invalidControlNames.set(['similarityThreshold']);
+            (plagiarism.componentInstance as StubExerciseUpdatePlagiarismComponent).isFormValid.set(false);
+            await update();
+            const trigger = fold.querySelector('button')!;
+            expect(fold.hidden).toBe(false);
+            expect(trigger.getAttribute('aria-expanded')).toBe('true');
+            expect(fold.querySelector('.form-fold-summary')!.classList).toContain('text-state-danger');
+            expect(grading()).toBe(false);
+
+            trigger.click();
+            await update();
+            expect(trigger.getAttribute('aria-expanded')).toBe('false');
+            fixture.nativeElement.querySelector('.page-scroll-layout__content').scrollTo = vi.fn();
+            // The footer leads to the field of the first reason.
+            expect(scrollToFormField(component.invalidReasons()[0].field!.elementId)).toBe(true);
+            await update();
+            expect(trigger.getAttribute('aria-expanded')).toBe('true');
+            await vi.waitFor(() => expect(document.activeElement?.id).toBe('plagiarism-similarity-threshold'));
         });
     });
 

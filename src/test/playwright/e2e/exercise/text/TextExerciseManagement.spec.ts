@@ -181,14 +181,13 @@ test.describe('Text exercise management', { tag: '@slow' }, () => {
                     .getByTestId('switch-edit-mode-button')
                     .getByRole('button', { name: language === 'en' ? 'Switch to advanced mode' : 'Zum erweiterten Modus wechseln', exact: true })
                     .click();
-                const showControl = language === 'en' ? 'Show Continuous Plagiarism Control' : 'Zeige Kontinuierliche Plagiatskontrolle';
-                await page.getByRole('button', { name: showControl, exact: true }).click();
+                const settings = page.getByTestId('plagiarism-fold');
+                const toggle = settings.getByRole('button', { name: language === 'en' ? /^Plagiarism control/ : /^Plagiatskontrolle/ });
+                await toggle.click();
                 await page
                     .getByRole('checkbox', { name: language === 'en' ? 'Enable Continuous Plagiarism Control' : 'Aktiviere Kontinuierliche Plagiatskontrolle', exact: true })
                     .check();
                 const field = page.getByTestId('plagiarism-response-period-field');
-                const settings = page.getByTestId('plagiarism-control-settings');
-                const toggle = page.getByTestId('plagiarism-control-toggle');
                 const label = page.getByTestId('plagiarism-response-period-label');
                 const help = page.getByTestId('plagiarism-response-period-help');
                 const input = field.getByRole('spinbutton');

@@ -9,11 +9,10 @@ import { AlertService } from 'app/foundation/service/alert.service';
 import type { ExerciseTitleChannelNameComponent } from 'app/exercise/exercise-title-channel-name/exercise-title-channel-name.component';
 import type { TimelineStatus } from 'app/shared-ui/timeline/timeline.component';
 import type { MarkdownEditorMonacoComponent } from 'app/editor/markdown-editor/monaco/markdown-editor-monaco.component';
-import type { GradingInstructionsDetailsComponent } from 'app/exercise/structured-grading-criterion/grading-instructions-details/grading-instructions-details.component';
-import { Injector, Signal, afterNextRender, computed, inject, linkedSignal, signal } from '@angular/core';
+import { Signal, computed, inject, signal } from '@angular/core';
 import { showAdvancedField } from 'app/shared-ui/form/advanced-field-visibility';
-import { scrollToFormField } from 'app/shared-ui/form/form-section/form-section-scroll';
 import { CourseExerciseEditorMode } from './course-exercise-editor-mode';
+import { CheckedGradingInstructions, GradingInstructionsCheck } from './grading-instructions-check';
 import { Exercise } from 'app/exercise/shared/entities/exercise/exercise.model';
 import { ExerciseValidationViewState, getBonusPointsInvalidReasons, getModeSectionInvalidReasons } from 'app/exercise/util/exercise-validation.util';
 
@@ -21,7 +20,6 @@ type CourseAssignment = Exercise & { exampleSolution?: string };
 
 /** View state for course assignment editors. The persisted preference contains no exercise data. */
 export class CourseExerciseEditor {
-    private readonly injector = inject(Injector);
     private readonly mode = new CourseExerciseEditorMode(() => this.exam());
     readonly simple = this.mode.simple;
     readonly advancedOpened = this.mode.advancedOpened;
@@ -39,12 +37,9 @@ export class CourseExerciseEditor {
     /** How many competencies the course has; undefined until they are loaded. Until then, only existing links show that there are some. */
     readonly competencyCount = signal<number | undefined>(undefined);
     readonly showCompetencies = computed(() => !this.simple() && !!(this.competencyCount() ?? this.exercise().competencyLinks?.length));
+    private readonly gradingInstructionsCheck = new GradingInstructionsCheck(() => this.gradingDetails());
     /** Set when the assessment instructions prevent saving or leaving the advanced mode, until their text is accepted again. */
-    private readonly gradingInstructionsRejected = linkedSignal<boolean, boolean>({
-        source: () => this.gradingDetails()?.isTextAccepted() !== false,
-        computation: (accepted, previous) => !accepted && (previous?.value ?? false),
-    });
-    readonly gradingInstructionsInvalid = this.gradingInstructionsRejected.asReadonly();
+    readonly gradingInstructionsInvalid = this.gradingInstructionsCheck.invalid;
     private readonly titleChannel = computed(() => this.titleField()?.titleChannelNameComponent());
 
     readonly validationViewState = computed<ExerciseValidationViewState>(() => ({
@@ -61,7 +56,7 @@ export class CourseExerciseEditor {
         private readonly titleField: Signal<ExerciseTitleChannelNameComponent | undefined>,
         private readonly timeline: Signal<TimelineStatus>,
         private readonly markdownEditors: Signal<readonly Pick<MarkdownEditorMonacoComponent, 'flushPendingTextChange'>[]>,
-        private readonly gradingDetails: Signal<Pick<GradingInstructionsDetailsComponent, 'prepareForSave' | 'isTextAccepted' | 'focusText'> | undefined>,
+        private readonly gradingDetails: Signal<CheckedGradingInstructions | undefined>,
         private readonly hasExampleSolution: () => boolean = () => !!this.exercise().exampleSolution,
     ) {}
 
@@ -85,7 +80,7 @@ export class CourseExerciseEditor {
     /** Validate the live editor contents before saving disables the editors and the timeline receives the new solution. */
     prepareForSave(): boolean {
         this.markdownEditors().forEach((editor) => editor.flushPendingTextChange());
-        if (!this.prepareGradingInstructions()) {
+        if (!this.gradingInstructionsCheck.prepareForSave()) {
             if (this.simple()) {
                 this.select(false);
             }
@@ -97,7 +92,7 @@ export class CourseExerciseEditor {
     /** Flush buffered input before changing which controls are visible. */
     select(simple: boolean) {
         this.markdownEditors().forEach((editor) => editor.flushPendingTextChange());
-        if (simple && !this.prepareGradingInstructions()) {
+        if (simple && !this.gradingInstructionsCheck.prepareForSave()) {
             return;
         }
         this.mode.select(simple);
@@ -110,16 +105,5 @@ export class CourseExerciseEditor {
             return 'artemisApp.exercise.form.folds.criteria';
         }
         return exercise.gradingInstructions ? 'artemisApp.exercise.form.folds.text' : 'artemisApp.exercise.form.folds.none';
-    }
-
-    private prepareGradingInstructions(): boolean {
-        const details = this.gradingDetails();
-        const accepted = details?.prepareForSave() !== false;
-        this.gradingInstructionsRejected.set(!accepted);
-        if (!accepted) {
-            // The caller may still switch to the advanced mode, and only then the instructions can take the focus.
-            afterNextRender(() => scrollToFormField('gradingInstructions', () => details?.focusText()), { injector: this.injector });
-        }
-        return accepted;
     }
 }

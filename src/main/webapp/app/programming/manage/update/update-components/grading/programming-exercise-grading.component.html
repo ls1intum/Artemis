@@ -142,25 +142,25 @@
         @if (isEditFieldDisplayedRecord().assessmentInstructions && assessmentType() === AssessmentType.SEMI_AUTOMATIC) {
             <jhi-form-fold
                 titleKey="artemisApp.exercise.assessmentInstructions"
-                [summary]="'artemisApp.exercise.form.foldSummary.' + (exercise.gradingInstructions || exercise.gradingCriteria?.length ? 'added' : 'none') | artemisTranslate"
-                [invalid]="instructionsRejected()"
+                [summary]="'artemisApp.exercise.form.folds.' + (exercise.gradingInstructions || exercise.gradingCriteria?.length ? 'text' : 'none') | artemisTranslate"
+                [invalid]="gradingInstructionsInvalid()"
                 data-testid="assessment-instructions-fold"
             >
-                <jhi-grading-instructions-details [exercise]="exercise" [editable]="editable()" (criteriaGenerated)="criteriaGenerated.emit()" />
+                <jhi-grading-instructions-details id="gradingInstructions" [exercise]="exercise" [editable]="editable()" (criteriaGenerated)="criteriaGenerated.emit()" />
             </jhi-form-fold>
         }
         @if (isEditFieldDisplayedRecord().plagiarismControl && !programmingExerciseCreationConfig().isExamMode) {
             <jhi-form-fold
                 titleKey="artemisApp.plagiarism.plagiarismControl"
                 [summary]="
-                    'artemisApp.exercise.form.foldSummary.' + (plagiarismEnabled() && exercise.plagiarismDetectionConfig?.continuousPlagiarismControlEnabled ? 'on' : 'off')
+                    'artemisApp.exercise.form.folds.' + (plagiarismEnabled() && exercise.plagiarismDetectionConfig?.continuousPlagiarismControlEnabled ? 'on' : 'off')
                         | artemisTranslate
                 "
                 [invalid]="!!plagiarismComponent()?.invalidControlNames()?.length"
                 data-testid="plagiarism-fold"
             >
                 <jhi-feature-overlay [enabled]="plagiarismEnabled()" placement="right">
-                    <jhi-exercise-update-plagiarism [exercise]="exercise" [embedded]="true" />
+                    <jhi-exercise-update-plagiarism [exercise]="exercise" />
                 </jhi-feature-overlay>
             </jhi-form-fold>
         }
@@ -168,7 +168,7 @@
             <!-- Only the content knows whether the course uses presentations. -->
             <jhi-form-fold
                 titleKey="artemisApp.exercise.presentationScoreEnabled.title"
-                [summary]="'artemisApp.exercise.form.foldSummary.' + (exercise.presentationScoreEnabled ? 'on' : 'off') | artemisTranslate"
+                [summary]="'artemisApp.exercise.form.folds.' + (exercise.presentationScoreEnabled ? 'on' : 'off') | artemisTranslate"
                 [hidden]="!presentationScore.showPresentationScoreCheckbox()"
                 data-testid="presentation-fold"
             >

@@ -185,6 +185,26 @@
                             (criteriaGenerated)="exerciseState.set(textExercise); editForm.form.markAsDirty()"
                         />
                     </jhi-form-fold>
+                }
+                @if (!isExamMode() && (editorMode.advancedOpened() || textExercise.plagiarismDetectionConfig?.continuousPlagiarismControlEnabled || showPlagiarism())) {
+                    <jhi-form-fold
+                        titleKey="artemisApp.plagiarism.plagiarismControl"
+                        [summary]="
+                            (isPlagiarismEnabled() && textExercise.plagiarismDetectionConfig?.continuousPlagiarismControlEnabled
+                                ? 'artemisApp.exercise.form.folds.on'
+                                : 'artemisApp.exercise.form.folds.off'
+                            ) | artemisTranslate
+                        "
+                        [invalid]="!!exerciseUpdatePlagiarismComponent()?.invalidControlNames()?.length"
+                        [hidden]="!showPlagiarism()"
+                        data-testid="plagiarism-fold"
+                    >
+                        <jhi-feature-overlay [enabled]="isPlagiarismEnabled()" placement="right">
+                            <jhi-exercise-update-plagiarism [(exercise)]="textExercise" />
+                        </jhi-feature-overlay>
+                    </jhi-form-fold>
+                }
+                @if (editorMode.advancedOpened()) {
                     <jhi-form-fold
                         titleKey="artemisApp.exercise.presentationScoreEnabled.title"
                         [summary]="(textExercise.presentationScoreEnabled ? 'artemisApp.exercise.form.folds.on' : 'artemisApp.exercise.form.folds.off') | artemisTranslate"
@@ -194,13 +214,6 @@
                     </jhi-form-fold>
                 }
             </jhi-form-section>
-            @if (!isExamMode() && (editorMode.advancedOpened() || textExercise.plagiarismDetectionConfig?.continuousPlagiarismControlEnabled || showPlagiarism())) {
-                <div class="form-page-panel" [hidden]="!showPlagiarism()">
-                    <jhi-feature-overlay [enabled]="isPlagiarismEnabled()" placement="right">
-                        <jhi-exercise-update-plagiarism [revealInvalidFields]="editorMode.simple()" [(exercise)]="textExercise" />
-                    </jhi-feature-overlay>
-                </div>
-            }
         </div>
     </div>
     <jhi-form-footer

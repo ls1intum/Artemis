@@ -1368,6 +1368,10 @@ export class ProgrammingExerciseUpdateComponent implements OnDestroy, OnInit {
     /** The sections whose heading is in the page, in the order of the page. Returns the same array while nothing changed, because the template binds it. */
     getFormSections(): FormSectionStatus[] {
         const invalidSections = new Set(this.getProblems().map((problem) => problem.section));
+        // Not one of the problems, because those block the save button. The user saves again to have the corrected instructions checked.
+        if (this.exerciseGradingComponent()?.gradingInstructionsInvalid()) {
+            invalidSections.add('grading');
+        }
         const displayedSections: { section: ProgrammingFormSection; empty?: boolean }[] = [
             { section: 'general' },
             { section: 'language' },
