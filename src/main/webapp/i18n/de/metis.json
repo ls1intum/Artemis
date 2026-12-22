@@ -80,7 +80,6 @@
                 "disabled": "Verständnisprüfung ist deaktiviert",
                 "enabledSubtext": "Nach der Abgabefrist werden für jede bewertete Teilnahme Fragen generiert.",
                 "window": {
-                    "title": "Antwortfenster",
                     "help": "Wann Studierende antworten dürfen. Lass den Beginn leer, damit das Fenster direkt nach der Abgabefrist öffnet.",
                     "start": "Beginn des Fensters",
                     "end": "Ende des Fensters"
@@ -98,7 +97,6 @@
                     "noGroups": "Dieser Kurs hat keine Übungsgruppen."
                 },
                 "questions": {
-                    "title": "Fragen",
                     "help": "Hauptfragen werden einmal nach der Abgabefrist generiert; Nachfragen entstehen live, während die Studierenden antworten.",
                     "mainCount": "Hauptfragen pro Studierende:n",
                     "followUpCap": "Nachfragen pro Hauptfrage (höchstens)"
@@ -125,13 +123,11 @@
                     "help": "Lernziele, zu vermeidende Dateien, Formulierungswünsche. Wird sonst niemandem angezeigt."
                 },
                 "timer": {
-                    "title": "Timer",
                     "help": "Das Modell wählt pro Frage ein Zeitlimit innerhalb dieses Bereichs, abhängig von der Komplexität der Frage. Lieber zu viel Zeit als zu wenig.",
                     "min": "Kürzestes Limit (Sekunden)",
                     "max": "Längstes Limit (Sekunden)"
                 },
                 "rating": {
-                    "title": "Bewertung",
                     "scale": "Bewertungsskala",
                     "points5": "5 Punkte (1 = kein Verständnis … 5 = volles Verständnis)",
                     "points7": "7 Punkte",

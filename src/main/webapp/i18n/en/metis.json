@@ -80,7 +80,6 @@
                 "disabled": "Comprehension check is disabled",
                 "enabledSubtext": "Questions are generated for every graded participation after the due date.",
                 "window": {
-                    "title": "Answer window",
                     "help": "When students may answer. Leave the start empty to open right after the due date.",
                     "start": "Window start",
                     "end": "Window end"
@@ -98,7 +97,6 @@
                     "noGroups": "This course has no tutorial groups."
                 },
                 "questions": {
-                    "title": "Questions",
                     "help": "Main questions are generated once after the due date; follow-ups are generated live while the student answers.",
                     "mainCount": "Main questions per student",
                     "followUpCap": "Follow-ups per main question (at most)"
@@ -125,13 +123,11 @@
                     "help": "Learning goals, files to avoid, wording preferences. Shown to nobody else."
                 },
                 "timer": {
-                    "title": "Timer",
                     "help": "The model chooses a time limit per question inside this range, depending on the question's complexity. Better too much time than too little.",
                     "min": "Shortest limit (seconds)",
                     "max": "Longest limit (seconds)"
                 },
                 "rating": {
-                    "title": "Rating",
                     "scale": "Rating scale",
                     "points5": "5 points (1 = no understanding … 5 = full understanding)",
                     "points7": "7 points",

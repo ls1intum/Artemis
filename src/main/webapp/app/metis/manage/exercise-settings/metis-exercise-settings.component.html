@@ -8,21 +8,13 @@
             (ngModelChange)="updateConfig({ enabled: $event })"
         />
         <div class="flex flex-col gap-0.5">
-            <label
-                for="metis-enabled"
-                class="m-0 font-semibold"
-                [jhiTranslate]="config().enabled ? 'artemisApp.metis.settings.enabled' : 'artemisApp.metis.settings.disabled'"
-            ></label>
-            <span class="metis-settings-hint text-sm" jhiTranslate="artemisApp.metis.settings.enabledSubtext"></span>
+            <label for="metis-enabled" class="m-0" [jhiTranslate]="config().enabled ? 'artemisApp.metis.settings.enabled' : 'artemisApp.metis.settings.disabled'"></label>
+            <span class="text-muted-color" jhiTranslate="artemisApp.metis.settings.enabledSubtext"></span>
         </div>
     </div>
 
     @if (config().enabled) {
-        <div class="mt-6 flex flex-col gap-4" data-testid="metis-window-card">
-            <div class="flex flex-col gap-1">
-                <h4 class="m-0 text-sm font-semibold" jhiTranslate="artemisApp.metis.settings.window.title"></h4>
-                <p class="metis-settings-hint m-0 text-sm" jhiTranslate="artemisApp.metis.settings.window.help"></p>
-            </div>
+        <div class="mt-4 flex flex-col gap-4" data-testid="metis-window-card">
             <div class="grid gap-x-5 gap-y-4 grid-cols-[repeat(auto-fill,minmax(max(15rem,calc((100%_-_1.25rem)/2)),1fr))]">
                 <tumaet-ui-date-picker
                     data-testid="metis-window-start"
@@ -45,6 +37,7 @@
                     (inputValidityChange)="onWindowTextValidityChange('windowEnd', $event)"
                 />
             </div>
+            <p id="metis-window-help" class="-mt-2 mb-0 text-muted-color" jhiTranslate="artemisApp.metis.settings.window.help"></p>
             @if (isEndBeforeStart()) {
                 <tumaet-ui-message
                     id="metis-window-order-error"
@@ -54,15 +47,15 @@
                 />
             }
 
-            <div class="flex flex-col gap-1">
-                <h5 class="m-0 form-field-label" jhiTranslate="artemisApp.metis.settings.groupWindows.title"></h5>
-                <p class="metis-settings-hint m-0 text-sm" jhiTranslate="artemisApp.metis.settings.groupWindows.help"></p>
+            <div>
+                <span id="metis-group-windows-label" class="form-field-label block" jhiTranslate="artemisApp.metis.settings.groupWindows.title"></span>
+                <p class="m-0 text-muted-color" jhiTranslate="artemisApp.metis.settings.groupWindows.help"></p>
             </div>
             <!-- A write replaces every window of the exercise, so the rows can only be changed once the stored ones are known. -->
             @if (groupWindowsLoaded()) {
                 @if (groupWindows().length) {
                     <div class="overflow-x-auto">
-                        <table tumAetUiTable size="small" data-testid="metis-group-windows-table">
+                        <table tumAetUiTable size="small" aria-labelledby="metis-group-windows-label" data-testid="metis-group-windows-table">
                             <thead>
                                 <tr>
                                     <th jhiTranslate="artemisApp.metis.settings.groupWindows.group"></th>
@@ -74,7 +67,7 @@
                             <tbody>
                                 @for (groupWindow of groupWindows(); track groupWindow.tutorialGroupId) {
                                     <tr data-testid="metis-group-window-row">
-                                        <td class="font-semibold">{{ groupTitle(groupWindow.tutorialGroupId) }}</td>
+                                        <td>{{ groupTitle(groupWindow.tutorialGroupId) }}</td>
                                         <td>
                                             <tumaet-ui-date-picker
                                                 [inputId]="'metis-group-window-start-' + groupWindow.tutorialGroupId"
@@ -157,18 +150,14 @@
                         </button>
                     </div>
                 } @else if (tutorialGroups().length) {
-                    <p class="metis-settings-hint m-0 text-sm" jhiTranslate="artemisApp.metis.settings.groupWindows.allAssigned"></p>
+                    <p class="m-0 text-muted-color" jhiTranslate="artemisApp.metis.settings.groupWindows.allAssigned"></p>
                 } @else {
-                    <p class="metis-settings-hint m-0 text-sm" jhiTranslate="artemisApp.metis.settings.groupWindows.noGroups"></p>
+                    <p class="m-0 text-muted-color" jhiTranslate="artemisApp.metis.settings.groupWindows.noGroups"></p>
                 }
             }
         </div>
 
-        <div class="mt-6 flex flex-col gap-4" data-testid="metis-questions-card">
-            <div class="flex flex-col gap-1">
-                <h4 class="m-0 text-sm font-semibold" jhiTranslate="artemisApp.metis.settings.questions.title"></h4>
-                <p class="metis-settings-hint m-0 text-sm" jhiTranslate="artemisApp.metis.settings.questions.help"></p>
-            </div>
+        <div class="mt-4 flex flex-col gap-4" data-testid="metis-questions-card">
             <div class="grid grid-cols-1 gap-x-5 gap-y-4 sm:grid-cols-2">
                 <div class="flex flex-col gap-1">
                     <label for="metis-main-question-count" jhiTranslate="artemisApp.metis.settings.questions.mainCount"></label>
@@ -191,9 +180,9 @@
                     />
                 </div>
             </div>
+            <p id="metis-questions-help" class="-mt-2 mb-0 text-muted-color" jhiTranslate="artemisApp.metis.settings.questions.help"></p>
             <div class="flex flex-col gap-1">
                 <span id="metis-answer-length-label" class="form-field-label" jhiTranslate="artemisApp.metis.settings.answerLength.title"></span>
-                <span class="metis-settings-hint text-sm" jhiTranslate="artemisApp.metis.settings.answerLength.help"></span>
                 <tumaet-ui-select-button
                     class="max-w-full self-start overflow-x-auto"
                     data-testid="metis-answer-length"
@@ -206,6 +195,7 @@
                     [ngModel]="config().answerLength"
                     (ngModelChange)="updateConfig({ answerLength: $event })"
                 />
+                <span class="text-muted-color" jhiTranslate="artemisApp.metis.settings.answerLength.help"></span>
             </div>
             <div class="flex flex-col gap-1">
                 <span id="metis-complexity-label" class="form-field-label" jhiTranslate="artemisApp.metis.settings.complexity.title"></span>
@@ -224,7 +214,6 @@
             </div>
             <div class="flex flex-col gap-1">
                 <label for="metis-instructor-hint" jhiTranslate="artemisApp.metis.settings.hint.title"></label>
-                <span id="metis-instructor-hint-help" class="metis-settings-hint text-sm" jhiTranslate="artemisApp.metis.settings.hint.help"></span>
                 <textarea
                     tumAetUiTextarea
                     id="metis-instructor-hint"
@@ -236,14 +225,11 @@
                     (input)="onHintInput($event)"
                     (change)="persistConfig()"
                 ></textarea>
+                <span id="metis-instructor-hint-help" class="text-muted-color" jhiTranslate="artemisApp.metis.settings.hint.help"></span>
             </div>
         </div>
 
-        <div class="mt-6 flex flex-col gap-4" data-testid="metis-timer-card">
-            <div class="flex flex-col gap-1">
-                <h4 class="m-0 text-sm font-semibold" jhiTranslate="artemisApp.metis.settings.timer.title"></h4>
-                <p class="metis-settings-hint m-0 text-sm" jhiTranslate="artemisApp.metis.settings.timer.help"></p>
-            </div>
+        <div class="mt-4 flex flex-col gap-4" data-testid="metis-timer-card">
             <div class="grid grid-cols-1 gap-x-5 gap-y-4 sm:grid-cols-2">
                 <div class="flex flex-col gap-1">
                     <label for="metis-min-seconds" jhiTranslate="artemisApp.metis.settings.timer.min"></label>
@@ -276,6 +262,7 @@
                     />
                 </div>
             </div>
+            <p id="metis-timer-help" class="-mt-2 mb-0 text-muted-color" jhiTranslate="artemisApp.metis.settings.timer.help"></p>
             @if (isMinAboveMax()) {
                 <tumaet-ui-message
                     id="metis-timer-order-error"
@@ -286,8 +273,7 @@
             }
         </div>
 
-        <div class="mt-6 flex flex-col gap-4" data-testid="metis-rating-card">
-            <h4 class="m-0 text-sm font-semibold" jhiTranslate="artemisApp.metis.settings.rating.title"></h4>
+        <div class="mt-4 flex flex-col gap-4" data-testid="metis-rating-card">
             <div class="grid grid-cols-1 gap-x-5 gap-y-4 sm:grid-cols-2">
                 <div class="flex flex-col gap-1">
                     <label for="metis-likert-points" jhiTranslate="artemisApp.metis.settings.rating.scale"></label>
@@ -327,8 +313,8 @@
                 (ngModelChange)="updateConfig({ reviewRequired: $event })"
             />
             <div class="flex flex-col gap-0.5">
-                <label for="metis-review-required" class="m-0 font-semibold" jhiTranslate="artemisApp.metis.settings.review.title"></label>
-                <span class="metis-settings-hint text-sm" jhiTranslate="artemisApp.metis.settings.review.help"></span>
+                <label for="metis-review-required" class="m-0" jhiTranslate="artemisApp.metis.settings.review.title"></label>
+                <span class="text-muted-color" jhiTranslate="artemisApp.metis.settings.review.help"></span>
             </div>
         </div>
 

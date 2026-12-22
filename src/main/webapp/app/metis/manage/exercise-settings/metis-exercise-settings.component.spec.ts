@@ -155,6 +155,14 @@ describe('MetisExerciseSettingsComponent', () => {
         expect(query('[data-testid="metis-enabled-toggle"]')).not.toBeNull();
     });
 
+    it('should explain the fields without headings that repeat their labels', () => {
+        const section: HTMLElement = fixture.nativeElement;
+        expect(section.querySelectorAll('h4, h5')).toHaveLength(0);
+        for (const hint of ['metis-window-help', 'metis-questions-help', 'metis-timer-help']) {
+            expect(section.querySelector(`#${hint}`)).not.toBeNull();
+        }
+    });
+
     it('should switch the check off with the last written limits while the shortest one exceeds the longest', () => {
         component['onSecondsChange']('minSecondsPerQuestion', 400);
         expect(component.invalidField()?.elementId).toBe('metis-min-seconds');
