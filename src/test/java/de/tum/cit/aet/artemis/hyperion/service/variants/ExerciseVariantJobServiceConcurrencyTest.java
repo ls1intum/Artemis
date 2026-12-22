@@ -4,8 +4,11 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
-import java.util.concurrent.CountDownLatch;
-import java.util.concurrent.ExecutorService;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.Callable;
+import java.util.concurrent.CyclicBarrier;
+import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -43,7 +46,7 @@ class ExerciseVariantJobServiceConcurrencyTest {
     }
 
     @RepeatedTest(20)
-    void concurrentHeartbeatsMustNeverRevertACancelRequest() throws InterruptedException {
+    void concurrentHeartbeatsMustNeverRevertACancelRequest() throws InterruptedException, ExecutionException {
         Exercise exercise = mock(Exercise.class);
         when(exercise.getId()).thenReturn(1L);
         when(exercise.getTitle()).thenReturn("Test Exercise");
@@ -52,33 +55,16 @@ class ExerciseVariantJobServiceConcurrencyTest {
         when(user.getLogin()).thenReturn("instructor1");
         VariantJob job = jobService.startJob(user, exercise, mock(VariantGenerationRequestDTO.class));
 
-        int heartbeatThreads = 8;
-        ExecutorService executor = Executors.newFixedThreadPool(heartbeatThreads + 1);
-        CountDownLatch ready = new CountDownLatch(heartbeatThreads + 1);
-        CountDownLatch go = new CountDownLatch(1);
-        try {
-            for (int i = 0; i < heartbeatThreads; i++) {
-                executor.submit(() -> {
-                    ready.countDown();
-                    awaitUninterruptibly(go);
-                    for (int call = 0; call < 200; call++) {
-                        jobService.heartbeat(job.getJobId());
-                    }
-                });
-            }
-            executor.submit(() -> {
-                ready.countDown();
-                awaitUninterruptibly(go);
-                jobService.requestCancel(job.getJobId(), "instructor1");
+        var actions = new ArrayList<Runnable>();
+        for (int i = 0; i < 8; i++) {
+            actions.add(() -> {
+                for (int call = 0; call < 200; call++) {
+                    jobService.heartbeat(job.getJobId());
+                }
             });
-            assertThat(ready.await(5, TimeUnit.SECONDS)).isTrue();
-            go.countDown();
-            executor.shutdown();
-            assertThat(executor.awaitTermination(10, TimeUnit.SECONDS)).isTrue();
         }
-        finally {
-            executor.shutdownNow();
-        }
+        actions.add(() -> jobService.requestCancel(job.getJobId(), "instructor1"));
+        runConcurrently(actions);
 
         assertThat(jobService.isCancelRequested(job.getJobId())).isTrue();
     }
@@ -90,7 +76,7 @@ class ExerciseVariantJobServiceConcurrencyTest {
      * take the job's lock, so exactly one of the two must win.
      */
     @RepeatedTest(20)
-    void aCancelRequestAndTheFinalizingTransitionMustNotBothSucceed() throws InterruptedException {
+    void aCancelRequestAndTheFinalizingTransitionMustNotBothSucceed() throws InterruptedException, ExecutionException {
         Exercise exercise = mock(Exercise.class);
         when(exercise.getId()).thenReturn(1L);
         when(exercise.getTitle()).thenReturn("Test Exercise");
@@ -100,36 +86,17 @@ class ExerciseVariantJobServiceConcurrencyTest {
         VariantJob job = jobService.startJob(user, exercise, mock(VariantGenerationRequestDTO.class));
         jobService.updatePhase(job.getJobId(), VariantJobPhase.VERIFYING);
 
-        ExecutorService executor = Executors.newFixedThreadPool(2);
-        CountDownLatch ready = new CountDownLatch(2);
-        CountDownLatch go = new CountDownLatch(1);
         AtomicBoolean finalizing = new AtomicBoolean();
         AtomicBoolean cancelAccepted = new AtomicBoolean();
-        try {
-            executor.submit(() -> {
-                ready.countDown();
-                awaitUninterruptibly(go);
-                finalizing.set(jobService.enterFinalizingUnlessCancelled(job.getJobId()));
-            });
-            executor.submit(() -> {
-                ready.countDown();
-                awaitUninterruptibly(go);
-                try {
-                    jobService.requestCancel(job.getJobId(), "instructor1");
-                    cancelAccepted.set(true);
-                }
-                catch (ConflictException expectedWhenFinalizingWon) {
-                    cancelAccepted.set(false);
-                }
-            });
-            assertThat(ready.await(5, TimeUnit.SECONDS)).isTrue();
-            go.countDown();
-            executor.shutdown();
-            assertThat(executor.awaitTermination(10, TimeUnit.SECONDS)).isTrue();
-        }
-        finally {
-            executor.shutdownNow();
-        }
+        runConcurrently(List.of(() -> finalizing.set(jobService.enterFinalizingUnlessCancelled(job.getJobId())), () -> {
+            try {
+                jobService.requestCancel(job.getJobId(), "instructor1");
+                cancelAccepted.set(true);
+            }
+            catch (ConflictException expectedWhenFinalizingWon) {
+                cancelAccepted.set(false);
+            }
+        }));
 
         assertThat(finalizing.get() && cancelAccepted.get()).as("an accepted cancellation must not be followed by FINALIZING").isFalse();
         if (cancelAccepted.get()) {
@@ -137,12 +104,21 @@ class ExerciseVariantJobServiceConcurrencyTest {
         }
     }
 
-    private static void awaitUninterruptibly(CountDownLatch latch) {
-        try {
-            latch.await();
+    /** Start all contenders together without reserving a native thread per participant. Propagate worker failures to JUnit. */
+    private static void runConcurrently(List<Runnable> actions) throws InterruptedException, ExecutionException {
+        var start = new CyclicBarrier(actions.size());
+        var tasks = new ArrayList<Callable<Void>>();
+        for (var action : actions) {
+            tasks.add(() -> {
+                start.await(5, TimeUnit.SECONDS);
+                action.run();
+                return null;
+            });
         }
-        catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
+        try (var executor = Executors.newVirtualThreadPerTaskExecutor()) {
+            for (var result : executor.invokeAll(tasks, 10, TimeUnit.SECONDS)) {
+                result.get();
+            }
         }
     }
 }
