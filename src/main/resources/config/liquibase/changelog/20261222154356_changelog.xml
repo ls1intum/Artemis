@@ -104,7 +104,7 @@
         </rollback>
     </changeSet>
 
-    <!-- 20261124081403 copied the conversations to the Spring AI session tables, which releases since 10.8 use. The rollback restores the empty table. -->
+    <!-- 20261124081403 copied the conversations to the Spring AI session tables, which releases since 10.9 use. The rollback restores the empty table. -->
     <changeSet id="20261222154356-10-drop-spring-ai-chat-memory-mysql" author="krusche" dbms="mysql">
         <dropTable tableName="spring_ai_chat_memory"/>
         <rollback>
