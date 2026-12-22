@@ -9,12 +9,13 @@ import { MockComponent, MockProvider } from 'ng-mocks';
 import { EMPTY, of } from 'rxjs';
 import { NgModel } from '@angular/forms';
 import { QuizExerciseUpdateComponent } from 'app/quiz/manage/update/quiz-exercise-update.component';
-import { QuizExercise, QuizMode } from 'app/quiz/shared/entities/quiz-exercise.model';
+import dayjs from 'dayjs/esm';
+import { QuizBatch, QuizExercise, QuizMode } from 'app/quiz/shared/entities/quiz-exercise.model';
 import { MultipleChoiceQuestion } from 'app/quiz/shared/entities/multiple-choice-question.model';
 import { AnswerOption } from 'app/quiz/shared/entities/answer-option.model';
 import { QuizExerciseService } from 'app/quiz/manage/service/quiz-exercise.service';
 import { ExerciseCategory } from 'app/exercise/shared/entities/exercise/exercise-category.model';
-import { DifficultyLevel } from 'app/exercise/shared/entities/exercise/exercise.model';
+import { DifficultyLevel, IncludedInOverallScore } from 'app/exercise/shared/entities/exercise/exercise.model';
 import { Course, CourseInformationSharingConfiguration } from 'app/course/shared/entities/course.model';
 import { AlertService } from 'app/foundation/service/alert.service';
 import { LocalStorageService } from 'app/foundation/service/local-storage.service';
@@ -31,6 +32,16 @@ import { QuizAiGenerationModalComponent } from 'app/hyperion/quiz/quiz-ai-genera
 import { MockRouter } from 'src/test/javascript/spec/helpers/mocks/mock-router';
 import { MockTranslateService } from 'src/test/javascript/spec/helpers/mocks/service/mock-translate.service';
 import { TitleBarTestComponent } from 'test/helpers/title-bar-test.component';
+import { FormFoldComponent } from 'app/shared-ui/form/form-section/form-fold.component';
+import { FormSectionNavigationComponent } from 'app/shared-ui/form/form-section-navigation/form-section-navigation.component';
+import { DifficultyPickerComponent } from 'app/exercise/difficulty-picker/difficulty-picker.component';
+import { IncludedInOverallScorePickerComponent } from 'app/exercise/included-in-overall-score-picker/included-in-overall-score-picker.component';
+import { scrollToFormField, scrollToFormSection } from 'app/shared-ui/form/form-section/form-section-scroll';
+
+vi.mock('app/shared-ui/form/form-section/form-section-scroll', async (importOriginal) => {
+    const original = await importOriginal<typeof import('app/shared-ui/form/form-section/form-section-scroll')>();
+    return Object.assign({}, original, { scrollToFormField: vi.fn(() => true), scrollToFormSection: vi.fn() });
+});
 
 /** Keeps the real title/channel controls and quiz template; only unrelated heavy children are replaced. */
 describe('QuizExerciseUpdateComponent editor modes and title validation', () => {
@@ -126,11 +137,11 @@ describe('QuizExerciseUpdateComponent editor modes and title validation', () => 
                 },
             })
             .compileComponents();
-        fixture = TestBed.createComponent(QuizExerciseUpdateComponent);
-        comp = fixture.componentInstance;
-        // The shell is rendered before the page in it, so the title bar must also cope with a quiz that is not loaded yet.
+        // The title bar comes first, as in the shell. It must cope with a quiz that is not loaded yet, and only the last fixture stays in the document.
         titleBar = TestBed.createComponent(TitleBarTestComponent);
         titleBar.detectChanges();
+        fixture = TestBed.createComponent(QuizExerciseUpdateComponent);
+        comp = fixture.componentInstance;
     });
 
     afterEach(() => {
@@ -213,6 +224,238 @@ describe('QuizExerciseUpdateComponent editor modes and title validation', () => 
         expect(modeSwitch()).toBeNull();
     });
 
+    describe('sections', () => {
+        const names = (titles: string[]) => titles.map((title) => title.split('.').at(-1));
+        const sections = () => names(comp.formSections().map((section) => section.title));
+        const invalidSections = () =>
+            names(
+                comp
+                    .formSections()
+                    .filter((section) => !section.valid)
+                    .map((section) => section.title),
+            );
+        const headings = () => names(Array.from<HTMLElement>(fixture.nativeElement.querySelectorAll('jhi-form-section h3')).map((heading) => heading.id));
+        const query = <T extends HTMLElement>(selector: string) => fixture.nativeElement.querySelector(selector) as T | null;
+        /** Changes the quiz in place, like the form does. */
+        const quiz = async (changes: Partial<QuizExercise>) => {
+            Object.assign(comp.quizExercise(), changes);
+            comp.cacheValidation();
+            await fixture.whenStable();
+        };
+        const useTakenTitle = async () => {
+            await type('field_title', 'Duplicate quiz');
+            respondWithExistingTitles(['Duplicate quiz']);
+            await fixture.whenStable();
+        };
+        const hint = () => query('[data-testid="form-footer-hint"]');
+
+        beforeEach(() => {
+            vi.mocked(scrollToFormField).mockClear().mockReturnValue(true);
+            vi.mocked(scrollToFormSection).mockClear();
+        });
+
+        it('shows the sections in the agreed order', async () => {
+            await open();
+            expect(sections()).toEqual(['general', 'questions', 'schedule', 'grading']);
+            expect(headings()).toEqual(sections());
+            expect(invalidSections()).toEqual([]);
+            const navigation = fixture.debugElement.query(By.directive(FormSectionNavigationComponent)).componentInstance as FormSectionNavigationComponent;
+            expect(navigation.sections()).toBe(comp.formSections());
+        });
+
+        it('has no schedule in exams', async () => {
+            await open({ exam: true });
+            expect(sections()).toEqual(['general', 'questions', 'grading']);
+            expect(headings()).toEqual(sections());
+        });
+
+        it('marks the questions when there is none', async () => {
+            await open();
+            await quiz({ quizQuestions: [] });
+            expect(invalidSections()).toEqual(['questions']);
+        });
+
+        it('marks the questions for an invalid question', async () => {
+            await open();
+            comp.quizExercise().quizQuestions![0].title = '';
+            comp.handleQuestionChanged();
+            expect(invalidSections()).toEqual(['questions']);
+        });
+
+        it('marks the schedule for an invalid duration', async () => {
+            await open();
+            await quiz({ duration: 0 });
+            expect(invalidSections()).toEqual(['schedule']);
+        });
+
+        it('marks general for a title that is already used', async () => {
+            await open();
+            await useTakenTitle();
+            expect(invalidSections()).toEqual(['general']);
+        });
+
+        it('marks general without a title and without a channel name', async () => {
+            await open();
+            await type('field_title', '');
+            expect(invalidSections()).toEqual(['general']);
+            await type('field_title', 'Unique quiz');
+            expect(invalidSections()).toEqual([]);
+            await type('field_channel_name', '');
+            expect(invalidSections()).toEqual(['general']);
+        });
+
+        it('returns the same array while no section changed', async () => {
+            await open();
+            const before = comp.formSections();
+            await type('field_title', 'Another title');
+            expect(comp.formSections()).toBe(before);
+        });
+
+        it.each([
+            { isEditable: false, quizEnded: false, message: 'artemisApp.quizExercise.edit.quizHasStarted' },
+            { isEditable: false, quizEnded: true, message: 'artemisApp.quizExercise.edit.editNotPossibleAfterEnd' },
+        ])('shows a message and no navigation for a quiz that cannot be edited %o', async ({ message, isEditable, quizEnded }) => {
+            await renderSavedQuiz({ isEditable, quizEnded });
+            expect(query(`[jhiTranslate="${message}"]`)).not.toBeNull();
+            expect(query('jhi-form-section-navigation')).toBeNull();
+            expect(query('[data-testid="form-footer"]')).toBeNull();
+            expect(query('jhi-form-section')!.closest('[hidden]')).not.toBeNull();
+        });
+
+        // These hosts only hold dialogs, which open in an overlay. With a box they would add a gap between the sections.
+        it('gives the hosts of the dialogs no box', async () => {
+            await open();
+            expect(query('jhi-exercise-group-timeline-lock')!.classList).toContain('hidden');
+            expect(query('jhi-quiz-ai-generation-modal')!.classList).toContain('hidden');
+        });
+
+        describe('hint in the footer', () => {
+            it('names the title before the questions and jumps to it', async () => {
+                await open();
+                await quiz({ quizQuestions: [], duration: 0 });
+                await type('field_title', '');
+                expect(hint()!.textContent).toContain('artemisApp.exercise.form.footer.fieldsToCorrect');
+                expect(hint()!.querySelector('button')!.textContent).toContain('artemisApp.lecture.title');
+                hint()!.querySelector('button')!.click();
+                expect(scrollToFormField).toHaveBeenCalledExactlyOnceWith('field_title');
+            });
+
+            it.each([
+                ['a title that is already used', useTakenTitle, 'artemisApp.lecture.title', 'field_title'],
+                ['a missing channel name', () => type('field_channel_name', ''), 'artemisApp.lecture.channelName', 'field_channel_name'],
+            ])('names the field for %s', async (_case, makeInvalid, label, elementId) => {
+                await open();
+                await makeInvalid();
+                expect(hint()!.querySelector('button')!.textContent).toContain(label);
+                hint()!.querySelector('button')!.click();
+                expect(scrollToFormField).toHaveBeenCalledExactlyOnceWith(elementId);
+            });
+
+            it.each([
+                [{ quizQuestions: [], duration: 0 }, 'artemisApp.exercise.form.sections.questions'],
+                [{ duration: 0 }, 'artemisApp.exercise.form.sections.schedule'],
+            ])('leads to the topmost section for reasons without a field %o', async (changes, section) => {
+                await open();
+                await quiz(changes);
+                expect(hint()!.querySelector('button')!.textContent).toContain(section);
+                hint()!.querySelector('button')!.click();
+                expect(scrollToFormSection).toHaveBeenCalledExactlyOnceWith(section);
+            });
+
+            it('gives the reason itself in an exam, which has no schedule to lead to', async () => {
+                await open({ exam: true });
+                await quiz({ duration: 0 });
+                expect(invalidSections()).toEqual([]);
+                expect(hint()!.querySelector('button')).toBeNull();
+                expect(hint()!.textContent).toContain('artemisApp.quizExercise.invalidReasons.quizDuration');
+            });
+
+            it('is gone when nothing is to correct, and keeps the save status', async () => {
+                await open();
+                expect(hint()).toBeNull();
+                expect(query('.save-status')!.textContent).toContain('artemisApp.quizExercise.edit.saved');
+                await type('field_title', 'Changed quiz');
+                expect(hint()).toBeNull();
+                expect(query('.save-status')!.textContent).toContain('artemisApp.quizExercise.edit.pendingChanges');
+            });
+
+            it('asks for no correction once the saved quiz has started, because there is none', async () => {
+                await open();
+                await quiz({ quizQuestions: [] });
+                expect(hint()).not.toBeNull();
+                comp.savedEntity.quizBatches = [{ startTime: dayjs().subtract(1, 'minute') } as QuizBatch];
+                comp['watchSavedQuizStart']();
+                await fixture.whenStable();
+                expect(hint()).toBeNull();
+                expect(comp.saveBlockedReasons()).toEqual(['artemisApp.quizExercise.edit.editNotPossibleDuringQuiz']);
+            });
+        });
+
+        it('sets the random order with a checkbox in the questions', async () => {
+            await open();
+            const checkbox = query<HTMLInputElement>('#field_randomizeQuestionOrder')!;
+            expect(names([checkbox.closest('section')!.getAttribute('aria-labelledby')!])).toEqual(['questions']);
+            expect(checkbox.checked).toBe(true);
+            checkbox.click();
+            await fixture.whenStable();
+            expect(comp.quizExercise().randomizeQuestionOrder).toBe(false);
+            expect(comp.pendingChangesCache()).toBe(true);
+        });
+
+        it('folds the competencies in the questions and sums them up', async () => {
+            await open({ configured: true });
+            expect(query('jhi-form-fold')).toBeNull();
+            await changeMode();
+            const fold = query('jhi-form-fold')!;
+            expect(fold.hidden).toBe(true);
+            comp.courseCompetenciesCount.set(3);
+            await fixture.whenStable();
+            expect(fold.hidden).toBe(false);
+            expect(names([fold.closest('section')!.getAttribute('aria-labelledby')!])).toEqual(['questions']);
+            expect((fixture.debugElement.query(By.directive(FormFoldComponent)).componentInstance as FormFoldComponent).summary()).toContain(
+                'artemisApp.exercise.form.folds.linked',
+            );
+        });
+
+        it('saves the difficulty and the score option the user picks', async () => {
+            await open();
+            const difficulty = fixture.debugElement.query(By.directive(DifficultyPickerComponent)).componentInstance as DifficultyPickerComponent;
+            difficulty.setDifficulty(DifficultyLevel.HARD);
+            expect(comp.quizExercise().difficulty).toBe(DifficultyLevel.HARD);
+            expect(comp.pendingChangesCache()).toBe(true);
+            const score = fixture.debugElement.query(By.directive(IncludedInOverallScorePickerComponent)).componentInstance as IncludedInOverallScorePickerComponent;
+            expect(score.allowNotIncluded()).toBe(true);
+            score.includedInOverallScoreChange.emit(IncludedInOverallScore.INCLUDED_AS_BONUS);
+            expect(comp.quizExercise().includedInOverallScore).toBe(IncludedInOverallScore.INCLUDED_AS_BONUS);
+        });
+
+        it('shows the maximum score in the header of the grading', async () => {
+            await open();
+            const maxScore = query('[data-testid="quiz-max-score"]')!;
+            expect(names([maxScore.closest('section')!.getAttribute('aria-labelledby')!])).toEqual(['grading']);
+            expect(maxScore.closest('.form-section-actions')).not.toBeNull();
+            expect(maxScore.textContent).toContain('10');
+        });
+
+        describe('with AI support', () => {
+            beforeEach(() => (comp.hyperionEnabled = true));
+
+            it('offers to generate questions in the header of the questions', async () => {
+                await open();
+                const generate = query<HTMLButtonElement>('[data-testid="quiz-generate-with-ai"]')!;
+                expect(names([generate.closest('section')!.getAttribute('aria-labelledby')!])).toEqual(['questions']);
+                expect(generate.closest('.form-section-actions')).not.toBeNull();
+                generate.click();
+                expect(comp.aiGenerationModalVisible).toBe(true);
+            });
+
+            it.each([{ exam: true }, { imported: true }])('does not offer it with %o', async (options) => {
+                await open(options);
+                expect(query('[data-testid="quiz-generate-with-ai"]')).toBeNull();
+            });
+        });
+    });
+
     it('should keep quiz timing and questions available in Simple and defer the competency picker until Advanced', async () => {
         await open({ configured: true });
         const quiz = comp.quizExercise();
@@ -276,7 +519,7 @@ describe('QuizExerciseUpdateComponent editor modes and title validation', () => 
         expect(controls().simpleMode()).toBe(false);
         expect(fixture.nativeElement.querySelector('#competencies')).toBeNull();
         expect(fixture.nativeElement.querySelector('#quizMode')).toBeNull();
-        expect(fixture.nativeElement.querySelector('[jhiTranslate="artemisApp.exercise.difficulty"]')).toBeTruthy();
+        expect(fixture.nativeElement.querySelector('[jhiTranslate="artemisApp.exercise.difficulty"]').closest('[hidden]')).toBeNull();
         expect(comp.quizQuestionListEditComponent()).toBeTruthy();
     });
 

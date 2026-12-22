@@ -148,11 +148,6 @@
             "options": "Options",
             "explanation": "Explanation",
             "randomizeQuestionOrder": "Present Questions in Random Order",
-            "includedInOverallScoreCourseLabelShort": "Include in Course Score Calculation",
-            "includedInOverallScoreExamLabelShort": "Exam Score Calculation",
-            "includedInScoreYes": "Yes",
-            "includedInScoreBonus": "Bonus",
-            "includedInScoreNo": "No",
             "allowedNumberOfAttempts": "Allowed Number Of Attempts",
             "isVisibleBeforeStart": "Is Visible Before Start",
             "isOpenForPractice": "Is Open For Practice",
@@ -167,19 +162,10 @@
             "hours": "hours",
             "minutes": "minutes",
             "seconds": "seconds",
+            "hoursShort": "h",
             "minutesShort": "min",
             "secondsShort": "s",
             "questions": "Questions",
-            "questionsDescription": "Add and manage questions for this quiz exercise.",
-            "sections": {
-                "settings": {
-                    "title": "Quiz Settings",
-                    "description": "Configure general settings."
-                },
-                "general": "General",
-                "schedule": "Schedule & Mode",
-                "competencies": "Competencies"
-            },
             "noQuestionsFoundCourse": "No questions in Course found",
             "noQuestionsFoundExam": "No questions in Exam found",
             "noMatchingQuestionsFound": "No questions in the Course match the selected criteria",
@@ -392,16 +378,16 @@
             },
             "matchingInfoModalTitle": "Answer Matching Options",
             "quizMode": {
-                "title": "Batch Mode",
-                "synchronized": "Synchronized",
-                "batched": "Batched",
-                "individual": "Individual",
-                "explanation": "Batch Mode controls how students can participate in the quiz.\n\nSynchronized: There is exactly opportunity for all students to participate in the quiz at once.\nBatched: There are multiple opportunities for students to participate in the quiz by using a password.\nIndividual: Students can participate in the quiz by themselves at any time while it is released."
+                "title": "How students join",
+                "synchronized": "All at once",
+                "batched": "In batches",
+                "individual": "Individually",
+                "explanation": "This setting decides how students take part in the quiz.\n\nAll at once: All students take the quiz at the same time.\nIn batches: There are several opportunities to take the quiz. Students join one with a password.\nIndividually: Students take the quiz on their own at any time while it is released."
             },
             "releaseDateExplanation": {
-                "SYNCHRONIZED": "Synchronized: The date when the quiz becomes visible to students. Students cannot see the questions until the start date.",
-                "BATCHED": "Batched: The date when the quiz becomes visible to students. Students cannot see the questions until a batch is started and they enter the password for it.",
-                "INDIVIDUAL": "Individual: The date when the quiz becomes visible to students. Students can start working on the quiz from this time onward"
+                "SYNCHRONIZED": "All at once: The date when the quiz becomes visible to students. Students cannot see the questions until the start date.",
+                "BATCHED": "In batches: The date when the quiz becomes visible to students. Students cannot see the questions until a batch is started and they enter the password for it.",
+                "INDIVIDUAL": "Individually: The date when the quiz becomes visible to students. Students can start working on the quiz from this time onward"
             },
             "startTimeExplanation": "Set the time when the students are able to see the questions and start answering.",
             "addBatch": "Add Batch",

@@ -7,9 +7,7 @@ import { QuizQuestion, QuizQuestionType, ScoringType } from 'app/quiz/shared/ent
 import { MultipleChoiceQuestion } from 'app/quiz/shared/entities/multiple-choice-question.model';
 import { AnswerOption } from 'app/quiz/shared/entities/answer-option.model';
 import { faFileImport } from '@fortawesome/free-solid-svg-icons/faFileImport';
-import { faListUl } from '@fortawesome/free-solid-svg-icons/faListUl';
 import { faPlus } from '@fortawesome/free-solid-svg-icons/faPlus';
-import { faWandMagicSparkles } from '@fortawesome/free-solid-svg-icons/faWandMagicSparkles';
 import { DragAndDropQuestion } from 'app/quiz/shared/entities/drag-and-drop-question.model';
 import { ShortAnswerQuestion } from 'app/quiz/shared/entities/short-answer-question.model';
 import { QuizQuestionEdit } from 'app/quiz/manage/interfaces/quiz-question-edit.interface';
@@ -60,7 +58,6 @@ export class QuizQuestionListEditComponent {
         this.destroyRef.onDestroy(() => (this.destroyed = true));
     }
     onQuestionDeleted = output<QuizQuestion>();
-    onAiGenerateRequested = output<void>();
 
     readonly editMultipleChoiceQuestionComponents = viewChildren<MultipleChoiceQuestionEditComponent>('editMultipleChoice');
 
@@ -73,9 +70,7 @@ export class QuizQuestionListEditComponent {
     readonly SHORT_ANSWER = QuizQuestionType.SHORT_ANSWER;
 
     readonly faPlus = faPlus;
-    readonly faListUl = faListUl;
     readonly faFileImport = faFileImport;
-    readonly faWandMagicSparkles = faWandMagicSparkles;
 
     /** Questions whose AI refinement panel is currently open. */
     protected readonly openRefinementQuestions = new Set<QuizQuestion>();

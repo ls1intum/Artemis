@@ -3,9 +3,9 @@ import { TranslateService } from '@ngx-translate/core';
 import { TumAetUiButtonDirective } from '@tumaet/ui-angular/button';
 import { TumAetUiTagComponent } from '@tumaet/ui-angular/tag';
 import { TumAetUiTooltipDirective } from '@tumaet/ui-angular/tooltip';
-import { ValidationField, ValidationReason } from 'app/exercise/shared/entities/exercise/exercise.model';
+import { ValidationReason } from 'app/exercise/shared/entities/exercise/exercise.model';
 import { FormSectionStatus } from 'app/shared-ui/form/form-section/form-section-status';
-import { scrollToFormField, scrollToFormSection } from 'app/shared-ui/form/form-section/form-section-scroll';
+import { FormFooterHintComponent } from 'app/shared-ui/form/form-footer/form-footer-hint.component';
 import { translateValidationReasons } from 'app/exercise/util/exercise-validation.util';
 import { getCurrentLocaleSignal } from 'app/foundation/util/global.utils';
 import { faBan } from '@fortawesome/free-solid-svg-icons/faBan';
@@ -23,6 +23,7 @@ import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pip
     selector: 'jhi-form-footer',
     templateUrl: 'form-footer.component.html',
     imports: [
+        FormFooterHintComponent,
         TumAetUiTagComponent,
         SwitchEditModeButtonComponent,
         HelpIconComponent,
@@ -77,18 +78,6 @@ export class FormFooterComponent {
         return translateValidationReasons(this.invalidReasons(), this.translateService);
     });
 
-    protected readonly hintTextId = 'form-footer-hint-text';
-
-    /** How many fields the user has to correct. A field can have several reasons. */
-    readonly fieldCount = computed<number>(() => new Set(this.invalidReasons().map((reason) => reason.field?.elementId ?? reason.translateKey)).size);
-
-    /** The field of the first reason. If that reason has none, a later one must not take its place: the hint then names the section. */
-    private readonly firstField = computed<ValidationField | undefined>(() => this.invalidReasons()[0]?.field);
-    private readonly firstInvalidSection = computed<string | undefined>(() => this.sections().find((section) => !section.valid)?.title);
-
-    /** The label of the place the hint leads to. */
-    protected readonly hintLabelKey = computed<string | undefined>(() => this.firstField()?.labelKey ?? this.firstInvalidSection());
-
     protected readonly readyKey = computed<string | undefined>(() => {
         if (this.isSubmitDisabled()) {
             return undefined;
@@ -98,17 +87,6 @@ export class FormFooterComponent {
         }
         return this.isCreation() ? 'artemisApp.exercise.form.footer.readyToCreate' : undefined;
     });
-
-    protected goToFirstProblem(): void {
-        const field = this.firstField();
-        if (field && scrollToFormField(field.elementId)) {
-            return;
-        }
-        const section = this.firstInvalidSection();
-        if (section) {
-            scrollToFormSection(section);
-        }
-    }
 
     onSwitchEditMode() {
         this.switchEditMode()?.();

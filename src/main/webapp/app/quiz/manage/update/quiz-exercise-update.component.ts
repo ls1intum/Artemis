@@ -6,7 +6,7 @@ import { TumAetUiFormFieldComponent } from '@tumaet/ui-angular/form-field';
 import { TumAetUiInputDirective } from '@tumaet/ui-angular/input';
 import { TumAetUiInputNumberComponent } from '@tumaet/ui-angular/input-number';
 import { TumAetUiMessageComponent } from '@tumaet/ui-angular/message';
-import { TumAetUiSelectComponent } from '@tumaet/ui-angular/select';
+import { TumAetUiSelectButtonComponent } from '@tumaet/ui-angular/select-button';
 import { TumAetUiTooltipDirective } from '@tumaet/ui-angular/tooltip';
 import { isExamExerciseRoute } from 'app/exercise/util/exercise-detail-route-context';
 import { JsonPipe } from '@angular/common';
@@ -30,7 +30,7 @@ import { AlertService } from 'app/foundation/service/alert.service';
 import { ComponentCanDeactivate } from 'app/foundation/guard/can-deactivate.model';
 import { QuizQuestion, QuizQuestionType } from 'app/quiz/shared/entities/quiz-question.model';
 import { ScoringType } from 'app/quiz/shared/entities/quiz-question.model';
-import { DifficultyLevel, Exercise, IncludedInOverallScore, ValidationReason } from 'app/exercise/shared/entities/exercise/exercise.model';
+import { Exercise, IncludedInOverallScore, ValidationField, ValidationReason } from 'app/exercise/shared/entities/exercise/exercise.model';
 import { ExerciseService } from 'app/exercise/services/exercise.service';
 import { Course } from 'app/course/shared/entities/course.model';
 import { ExerciseGroupService } from 'app/exam/manage/exercise-groups/exercise-group.service';
@@ -49,11 +49,8 @@ import { CdkScrollable } from '@angular/cdk/scrolling';
 import { QuizExerciseValidationDirective } from 'app/quiz/manage/util/quiz-exercise-validation.directive';
 import { faArrowLeft } from '@fortawesome/free-solid-svg-icons/faArrowLeft';
 import { faCircleNotch } from '@fortawesome/free-solid-svg-icons/faCircleNotch';
-import { faClock } from '@fortawesome/free-solid-svg-icons/faClock';
 import { faExclamationTriangle } from '@fortawesome/free-solid-svg-icons/faExclamationTriangle';
 import { faFloppyDisk } from '@fortawesome/free-solid-svg-icons/faFloppyDisk';
-import { faGear } from '@fortawesome/free-solid-svg-icons/faGear';
-import { faGraduationCap } from '@fortawesome/free-solid-svg-icons/faGraduationCap';
 import { faPaperPlane } from '@fortawesome/free-solid-svg-icons/faPaperPlane';
 import { faPlus } from '@fortawesome/free-solid-svg-icons/faPlus';
 import { faQuestionCircle } from '@fortawesome/free-solid-svg-icons/faQuestionCircle';
@@ -85,10 +82,31 @@ import { AnswerOption } from 'app/quiz/shared/entities/answer-option.model';
 import { MultipleChoiceQuestion } from 'app/quiz/shared/entities/multiple-choice-question.model';
 import { deepClone } from 'app/foundation/util/deep-clone.util';
 import { convertDateFromServer } from 'app/foundation/util/date.utils';
-import { translateValidationReasons } from 'app/exercise/util/exercise-validation.util';
+import { CHANNEL_NAME_FIELD, TITLE_FIELD, translateValidationReasons } from 'app/exercise/util/exercise-validation.util';
+import { FormFooterHintComponent } from 'app/shared-ui/form/form-footer/form-footer-hint.component';
+import { FormFoldComponent } from 'app/shared-ui/form/form-section/form-fold.component';
+import { FormSectionComponent } from 'app/shared-ui/form/form-section/form-section.component';
+import { FormSectionNavigationComponent } from 'app/shared-ui/form/form-section-navigation/form-section-navigation.component';
+import { FormSectionStatus, formSectionKey } from 'app/shared-ui/form/form-section/form-section-status';
+import { DifficultyPickerComponent } from 'app/exercise/difficulty-picker/difficulty-picker.component';
+import { IncludedInOverallScorePickerComponent } from 'app/exercise/included-in-overall-score-picker/included-in-overall-score-picker.component';
+import { isEqual } from 'lodash-es';
 
 /** Largest delay setTimeout accepts before its signed 32-bit truncation makes it fire immediately. */
 const MAX_TIMEOUT_DELAY = 2_147_483_647;
+
+/** The reasons about the schedule. One that is neither about the schedule nor about the title is about the questions. */
+const DURATION_REASON_KEY = 'artemisApp.quizExercise.invalidReasons.quizDuration';
+const DATE_REASON_KEYS = ['artemisApp.quizExercise.dueDateError', 'artemisApp.quizExercise.startTimeError', 'artemisApp.quizExercise.startTimeErrorSynchronized'];
+
+const RELEASE_DATE_FIELD: ValidationField = { labelKey: 'artemisApp.quizExercise.releaseDate', elementId: 'pick-releaseDate-input' };
+const DUE_DATE_FIELD: ValidationField = { labelKey: 'artemisApp.exercise.dueDate', elementId: 'pick-dueDate-input' };
+const START_TIME_LABEL_KEY = 'artemisApp.quizExercise.startTime';
+
+/** The field of a date picker. All but two are for the start time of a batch. */
+function getDateField(elementId: string): ValidationField {
+    return [RELEASE_DATE_FIELD, DUE_DATE_FIELD].find((field) => field.elementId === elementId) ?? { labelKey: START_TIME_LABEL_KEY, elementId };
+}
 
 @Component({
     selector: 'jhi-quiz-exercise-detail',
@@ -126,7 +144,13 @@ const MAX_TIMEOUT_DELAY = 2_147_483_647;
         ExerciseGroupTimelineLockComponent,
         QuizAiGenerationModalComponent,
         JsonPipe,
-        TumAetUiSelectComponent,
+        TumAetUiSelectButtonComponent,
+        DifficultyPickerComponent,
+        IncludedInOverallScorePickerComponent,
+        FormSectionComponent,
+        FormSectionNavigationComponent,
+        FormFoldComponent,
+        FormFooterHintComponent,
     ],
 })
 export class QuizExerciseUpdateComponent extends QuizExerciseValidationDirective implements OnInit, ComponentCanDeactivate {
@@ -175,20 +199,59 @@ export class QuizExerciseUpdateComponent extends QuizExerciseValidationDirective
         const titleChannelName = this.exerciseTitleChannelNameComponent()?.titleChannelNameComponent();
         const reasons: ValidationReason[] = [];
         if (titleChannelName?.isTitleDisallowed()) {
-            reasons.push({ translateKey: 'artemisApp.exercise.form.title.disallowedValue', translateValues: {} });
+            reasons.push({ translateKey: 'artemisApp.exercise.form.title.disallowedValue', translateValues: {}, field: TITLE_FIELD });
         }
         if (titleChannelName?.isChannelFieldDisplayed() && !titleChannelName.channelName()) {
-            reasons.push({ translateKey: 'artemisApp.exercise.form.channelName.empty', translateValues: {} });
+            reasons.push({ translateKey: 'artemisApp.exercise.form.channelName.empty', translateValues: {}, field: CHANNEL_NAME_FIELD });
         }
         return reasons;
     });
 
     /**
-     * Whether a date field holds text that is not a date. A picker keeps its last valid date while its text is not one,
+     * A reason for every date field that holds text that is not a date. A picker keeps its last valid date while its text is not one,
      * so the quiz would otherwise be saved with a date the field shows as invalid. Only the text counts here: the pickers
      * a date error is shown on are invalid for a reason that has its own validation.
      */
-    readonly hasInvalidDateText = computed(() => this.datePickers().some((picker) => !picker.invalid() && !picker.isValid()));
+    private readonly dateTextInvalidReasons = computed<ValidationReason[]>(() =>
+        this.datePickers()
+            .filter((picker) => !picker.invalid() && !picker.isValid())
+            .map((picker) => ({ translateKey: 'entity.dateMissingOrNotValidGeneric', translateValues: {}, field: getDateField(picker.inputId()) })),
+    );
+    readonly hasInvalidDateText = computed(() => this.dateTextInvalidReasons().length > 0);
+
+    /**
+     * The reasons of every section that can have one, in the order of its fields. They come from {@link invalidReasons} and not from the
+     * quiz, because the form changes the quiz in place and then only {@link cacheValidation} notifies.
+     */
+    private readonly sectionInvalidReasons = computed(() => {
+        const reasons = this.invalidReasons();
+        const title = reasons.filter((reason) => reason.field?.elementId === TITLE_FIELD.elementId);
+        const duration = reasons.filter((reason) => reason.translateKey === DURATION_REASON_KEY);
+        const dates = reasons.filter((reason) => DATE_REASON_KEYS.includes(reason.translateKey));
+        return {
+            general: title.concat(this.titleChannelInvalidReasons()),
+            questions: reasons.filter((reason) => ![title, duration, dates].some((others) => others.includes(reason))),
+            // The release date, which only its text can make invalid, is in front of the dates with an error.
+            schedule: duration.concat(this.dateTextInvalidReasons(), dates),
+        };
+    });
+
+    /** The sections in the order of the page. An exam sets the schedule for all its exercises. */
+    readonly formSections = computed<FormSectionStatus[]>(
+        () => {
+            const { general, questions, schedule } = this.sectionInvalidReasons();
+            const sections: FormSectionStatus[] = [
+                { title: formSectionKey('general'), valid: !general.length },
+                { title: formSectionKey('questions'), valid: !questions.length },
+            ];
+            if (!this.isExamMode()) {
+                sections.push({ title: formSectionKey('schedule'), valid: !schedule.length });
+            }
+            sections.push({ title: formSectionKey('grading'), valid: true });
+            return sections;
+        },
+        { equal: isEqual },
+    );
     hyperionEnabled = this.profileService.isModuleFeatureActive(MODULE_FEATURE_HYPERION);
     aiGenerationModalVisible = false;
 
@@ -246,9 +309,6 @@ export class QuizExerciseUpdateComponent extends QuizExerciseValidationDirective
     faWrench = faWrench;
     faWandMagicSparkles = faWandMagicSparkles;
     faPaperPlane = faPaperPlane;
-    faGear = faGear;
-    faClock = faClock;
-    faGraduationCap = faGraduationCap;
     protected readonly faQuestionCircle = faQuestionCircle;
     protected readonly currentTimeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
     faFloppyDisk = faFloppyDisk;
@@ -263,41 +323,6 @@ export class QuizExerciseUpdateComponent extends QuizExerciseValidationDirective
             { label: this.translateService.instant('artemisApp.quizExercise.quizMode.synchronized'), value: QuizMode.SYNCHRONIZED },
             { label: this.translateService.instant('artemisApp.quizExercise.quizMode.batched'), value: QuizMode.BATCHED },
             { label: this.translateService.instant('artemisApp.quizExercise.quizMode.individual'), value: QuizMode.INDIVIDUAL },
-        ];
-    });
-
-    readonly difficultyOptions = computed(() => {
-        this.currentLocale();
-        return [
-            { label: this.translateService.instant('artemisApp.exercise.noDifficulty'), value: null, colorClass: undefined },
-            { label: this.translateService.instant('artemisApp.exercise.easy'), value: DifficultyLevel.EASY, colorClass: 'easy' },
-            { label: this.translateService.instant('artemisApp.exercise.medium'), value: DifficultyLevel.MEDIUM, colorClass: 'medium' },
-            { label: this.translateService.instant('artemisApp.exercise.hard'), value: DifficultyLevel.HARD, colorClass: 'hard' },
-        ];
-    });
-
-    readonly scoreOptionsCourse = computed(() => {
-        this.currentLocale();
-        return [
-            { label: this.translateService.instant('artemisApp.quizExercise.includedInScoreYes'), value: IncludedInOverallScore.INCLUDED_COMPLETELY },
-            { label: this.translateService.instant('artemisApp.quizExercise.includedInScoreBonus'), value: IncludedInOverallScore.INCLUDED_AS_BONUS },
-            { label: this.translateService.instant('artemisApp.quizExercise.includedInScoreNo'), value: IncludedInOverallScore.NOT_INCLUDED },
-        ];
-    });
-
-    readonly scoreOptionsExam = computed(() => {
-        this.currentLocale();
-        return [
-            { label: this.translateService.instant('artemisApp.quizExercise.includedInScoreYes'), value: IncludedInOverallScore.INCLUDED_COMPLETELY },
-            { label: this.translateService.instant('artemisApp.quizExercise.includedInScoreBonus'), value: IncludedInOverallScore.INCLUDED_AS_BONUS },
-        ];
-    });
-
-    readonly randomizeOptions = computed(() => {
-        this.currentLocale();
-        return [
-            { label: this.translateService.instant('artemisApp.exercise.yes'), value: true },
-            { label: this.translateService.instant('artemisApp.exercise.no'), value: false },
         ];
     });
 
@@ -580,6 +605,12 @@ export class QuizExerciseUpdateComponent extends QuizExerciseValidationDirective
 
         this.validateDate();
         return super.cacheValidation();
+    }
+
+    /** @param quizMode the mode the user picked */
+    onQuizModeChange(quizMode: unknown) {
+        this.quizExercise().quizMode = quizMode as QuizMode;
+        this.cacheValidation();
     }
 
     onReleaseDateChange(date: dayjs.Dayjs | undefined) {
@@ -973,14 +1004,20 @@ export class QuizExerciseUpdateComponent extends QuizExerciseValidationDirective
         // isValidQuiz() ignores the date flags even though isSaveDisabled() honours them, so without these the
         // save button can disable with nothing to explain it.
         if (this.quizExercise().dueDateError) {
-            invalidReasons.push({ translateKey: 'artemisApp.quizExercise.dueDateError', translateValues: {} });
+            invalidReasons.push({ translateKey: 'artemisApp.quizExercise.dueDateError', translateValues: {}, field: DUE_DATE_FIELD });
         }
         if (this.hasErrorInQuizBatches()) {
-            invalidReasons.push({
-                translateKey:
-                    this.quizExercise().quizMode === QuizMode.SYNCHRONIZED ? 'artemisApp.quizExercise.startTimeErrorSynchronized' : 'artemisApp.quizExercise.startTimeError',
-                translateValues: {},
-            });
+            if (this.quizExercise().quizMode === QuizMode.SYNCHRONIZED) {
+                const index = this.quizExercise().quizBatches?.findIndex((batch) => batch.startTimeError);
+                invalidReasons.push({
+                    translateKey: 'artemisApp.quizExercise.startTimeErrorSynchronized',
+                    translateValues: {},
+                    field: getDateField(`quiz-batch-start-time-${index}`),
+                });
+            } else {
+                // Only the start time of a quiz that all students take at once has a field.
+                invalidReasons.push({ translateKey: 'artemisApp.quizExercise.startTimeError', translateValues: {} });
+            }
         }
         return super.computeInvalidReasons().concat(invalidReasons);
     }
@@ -1015,18 +1052,24 @@ export class QuizExerciseUpdateComponent extends QuizExerciseValidationDirective
             : this.translateService.instant('artemisApp.quizExercise.edit.editNotPossibleDuringQuiz');
     });
 
+    /** What the user has to correct before the quiz can be saved, in the order of the page. Nothing can be corrected in a quiz that has started. */
+    protected readonly reasonsToCorrect = computed<ValidationReason[]>(() => {
+        if (this.uneditableReason()) {
+            return [];
+        }
+        const { general, questions, schedule } = this.sectionInvalidReasons();
+        return general.concat(questions, schedule);
+    });
+
     /** Everything blocking the save button that can be put into words; empty when nothing is wrong. */
     readonly saveBlockedReasons = computed<string[]>(() => {
         const uneditableReason = this.uneditableReason();
         if (uneditableReason) {
             return [uneditableReason];
         }
-        const reasons = this.invalidReasonTexts().concat(translateValidationReasons(this.titleChannelInvalidReasons(), this.translateService));
-        if (this.hasInvalidDateText()) {
-            this.currentLocale();
-            return reasons.concat(this.translateService.instant('entity.dateMissingOrNotValidGeneric'));
-        }
-        return reasons;
+        this.currentLocale();
+        // Several date fields can have the same reason, which is given once.
+        return [...new Set(translateValidationReasons(this.reasonsToCorrect(), this.translateService))];
     });
 
     readonly isSaveTooltipDisabled = computed<boolean>(() => !this.saveBlockedReasons().length);

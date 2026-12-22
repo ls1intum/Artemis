@@ -8,6 +8,7 @@ import { MockTranslateService } from 'test/helpers/mocks/service/mock-translate.
 import { TranslateService } from '@ngx-translate/core';
 import { provideHttpClient } from '@angular/common/http';
 import { FormFooterComponent } from 'app/shared-ui/form/form-footer/form-footer.component';
+import { FormFooterHintComponent } from 'app/shared-ui/form/form-footer/form-footer-hint.component';
 import { TumAetUiTooltipDirective } from '@tumaet/ui-angular/tooltip';
 import { ValidationReason } from 'app/exercise/shared/entities/exercise/exercise.model';
 import { FormSectionStatus } from 'app/shared-ui/form/form-section/form-section-status';
@@ -358,7 +359,7 @@ describe('FormFooterComponent', () => {
 
         it('counts a field with two reasons once', async () => {
             await render({ isCreation: true, invalidReasons: [packageName, packageName] });
-            expect(comp.fieldCount()).toBe(1);
+            expect((fixture.debugElement.query(By.directive(FormFooterHintComponent)).componentInstance as FormFooterHintComponent).fieldCount()).toBe(1);
         });
 
         it('names the section for a reason without a field', async () => {

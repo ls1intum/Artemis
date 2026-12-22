@@ -1,6 +1,6 @@
 import { Directive, computed, inject, signal } from '@angular/core';
 import { TranslateService } from '@ngx-translate/core';
-import { translateValidationReasons } from 'app/exercise/util/exercise-validation.util';
+import { TITLE_FIELD, translateValidationReasons } from 'app/exercise/util/exercise-validation.util';
 import { getCurrentLocaleSignal } from 'app/foundation/util/global.utils';
 import { QuizExercise, QuizMode } from 'app/quiz/shared/entities/quiz-exercise.model';
 import { QuizQuestion, QuizQuestionType } from 'app/quiz/shared/entities/quiz-question.model';
@@ -137,12 +137,14 @@ export abstract class QuizExerciseValidationDirective {
             invalidReasons.push({
                 translateKey: 'artemisApp.quizExercise.invalidReasons.quizTitle',
                 translateValues: {},
+                field: TITLE_FIELD,
             });
         }
         if (this.quizExercise().title!.length >= MAX_QUIZ_QUESTION_LENGTH_THRESHOLD) {
             invalidReasons.push({
                 translateKey: 'artemisApp.quizExercise.invalidReasons.quizTitleLength',
                 translateValues: { threshold: MAX_QUIZ_QUESTION_LENGTH_THRESHOLD },
+                field: TITLE_FIELD,
             });
         }
         if (!this.quizExercise().duration) {

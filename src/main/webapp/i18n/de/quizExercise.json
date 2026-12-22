@@ -148,11 +148,6 @@
             "options": "Optionen",
             "explanation": "Erklärung",
             "randomizeQuestionOrder": "Fragen in zufälliger Reihenfolge anzeigen",
-            "includedInOverallScoreCourseLabelShort": "Bei Berechnung des Kursergebnisses einbeziehen",
-            "includedInOverallScoreExamLabelShort": "Berechnung des Klausurergebnisses",
-            "includedInScoreYes": "Ja",
-            "includedInScoreBonus": "Bonus",
-            "includedInScoreNo": "Nein",
             "allowedNumberOfAttempts": "Erlaubte Anzahl an Versuchen",
             "isVisibleBeforeStart": "Vor dem Start sichtbar",
             "isOpenForPractice": "Zum Üben freigegeben",
@@ -167,19 +162,10 @@
             "hours": "Stunden",
             "minutes": "Minuten",
             "seconds": "Sekunden",
+            "hoursShort": "Std.",
             "minutesShort": "min",
             "secondsShort": "s",
             "questions": "Fragen",
-            "questionsDescription": "Fragen für diese Quiz-Aufgabe hinzufügen und verwalten.",
-            "sections": {
-                "settings": {
-                    "title": "Quiz-Einstellungen",
-                    "description": "Allgemeine Einstellungen konfigurieren."
-                },
-                "general": "Allgemein",
-                "schedule": "Zeitplan & Modus",
-                "competencies": "Kompetenzen"
-            },
             "noQuestionsFoundCourse": "Keine Fragen in Kurs gefunden",
             "noQuestionsFoundExam": "Keine Fragen in Klausur gefunden",
             "noMatchingQuestionsFound": "Keine Fragen des Kurses entsprechen den Suchkriterien",
@@ -392,15 +378,15 @@
             },
             "matchingInfoModalTitle": "Optionen zum Bewerten von Antworten",
             "quizMode": {
-                "title": "Ausführungsmodus",
-                "synchronized": "Synchronisiert",
-                "batched": "Gruppiert",
+                "title": "Wie Studierende teilnehmen",
+                "synchronized": "Alle gleichzeitig",
+                "batched": "In Gruppen",
                 "individual": "Einzeln",
-                "explanation": "Der Ausführungsmodus bestimmt wie Studierende an einem Quiz teilnehmen können.\n\nSynchronisiert: Alle Studierenden nehmen gleichzeitig an dem Quiz teil.\nGruppiert: Es gibt mehrere Gruppen an denen Studierende mit einem Passwort teilnehmen können.\nEinzeln: Studierende können jederzeit selbstständig an dem Quiz teilnehmen."
+                "explanation": "Diese Einstellung bestimmt, wie Studierende an dem Quiz teilnehmen.\n\nAlle gleichzeitig: Alle Studierenden nehmen gleichzeitig an dem Quiz teil.\nIn Gruppen: Es gibt mehrere Gruppen, an denen Studierende mit einem Passwort teilnehmen können.\nEinzeln: Studierende können jederzeit selbstständig an dem Quiz teilnehmen."
             },
             "releaseDateExplanation": {
-                "SYNCHRONIZED": "Synchronisiert: Das Datum, ab dem das Quiz für die Studierenden in der Aufgabenübersicht sichtbar wird. Die Studierenden können die Fragen erst ab dem Startdatum sehen.",
-                "BATCHED": "Gruppiert: Das Datum, ab dem das Quiz für die Studierenden in der Aufgabenübersicht sichtbar wird. Die Studierenden können die Fragen erst sehen, wenn eine Gruppe gestartet wird und sie das Passwort dafür eingeben.",
+                "SYNCHRONIZED": "Alle gleichzeitig: Das Datum, ab dem das Quiz für die Studierenden in der Aufgabenübersicht sichtbar wird. Die Studierenden können die Fragen erst ab dem Startdatum sehen.",
+                "BATCHED": "In Gruppen: Das Datum, ab dem das Quiz für die Studierenden in der Aufgabenübersicht sichtbar wird. Die Studierenden können die Fragen erst sehen, wenn eine Gruppe gestartet wird und sie das Passwort dafür eingeben.",
                 "INDIVIDUAL": "Einzeln: Das Datum, ab dem das Quiz für die Studierenden in der Aufgabenübersicht sichtbar wird. Die Studierenden können ab diesem Zeitpunkt mit der Bearbeitung beginnen."
             },
             "startTimeExplanation": "Setzen des Zeitpunktes, ab dem die Studierenden die Fragen sehen und mit der Beantwortung beginnen können.",

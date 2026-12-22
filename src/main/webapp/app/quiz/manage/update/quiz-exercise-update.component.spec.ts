@@ -2552,7 +2552,11 @@ describe('QuizExerciseUpdateComponent', () => {
             exercise.dueDateError = true;
             comp.quizExercise.set(exercise);
 
-            expect(comp.computeInvalidReasons()).toContainEqual({ translateKey: 'artemisApp.quizExercise.dueDateError', translateValues: {} });
+            expect(comp.computeInvalidReasons()).toContainEqual({
+                translateKey: 'artemisApp.quizExercise.dueDateError',
+                translateValues: {},
+                field: { labelKey: 'artemisApp.exercise.dueDate', elementId: 'pick-dueDate-input' },
+            });
         });
 
         it('should report a batch start time error as an invalid reason', () => {

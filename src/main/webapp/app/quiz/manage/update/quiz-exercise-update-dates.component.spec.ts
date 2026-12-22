@@ -200,6 +200,98 @@ describe('QuizExerciseUpdateComponent schedule section', () => {
         expect(fixture.nativeElement.querySelector('[data-testid="exercise-group-date-notice"]')).not.toBeNull();
     });
 
+    describe('join mode', () => {
+        const options = () => Array.from<HTMLButtonElement>(fixture.nativeElement.querySelectorAll('#quizMode button'));
+        const selected = () => options().map((option) => option.getAttribute('aria-pressed'));
+
+        it('offers the three modes and shows the one of the quiz without changing it', async () => {
+            await open(QuizMode.BATCHED);
+            const cacheValidation = vi.spyOn(comp, 'cacheValidation');
+            await fixture.whenStable();
+
+            expect(options().map((option) => option.textContent!.trim())).toEqual([
+                'artemisApp.quizExercise.quizMode.synchronized',
+                'artemisApp.quizExercise.quizMode.batched',
+                'artemisApp.quizExercise.quizMode.individual',
+            ]);
+            expect(selected()).toEqual(['false', 'true', 'false']);
+            expect(cacheValidation).not.toHaveBeenCalled();
+            expect(comp.pendingChangesCache()).toBe(false);
+        });
+
+        it('changes the mode only when the user picks another one', async () => {
+            await open(QuizMode.INDIVIDUAL);
+            const cacheValidation = vi.spyOn(comp, 'cacheValidation');
+            options()[2].click();
+            expect(cacheValidation).not.toHaveBeenCalled();
+
+            options()[0].click();
+            await fixture.whenStable();
+
+            expect(comp.quizExercise().quizMode).toBe(QuizMode.SYNCHRONIZED);
+            expect(cacheValidation).toHaveBeenCalledOnce();
+            expect(selected()).toEqual(['true', 'false', 'false']);
+            expect(pickers().map((candidate) => candidate.inputId())).toEqual(['pick-releaseDate-input']);
+        });
+
+        it('is named by its label', async () => {
+            await open(QuizMode.INDIVIDUAL);
+            const group = fixture.nativeElement.querySelector('#quizMode') as HTMLElement;
+            expect(fixture.nativeElement.querySelector(`#${group.getAttribute('aria-labelledby')}`).textContent).toContain('artemisApp.quizExercise.quizMode.title');
+        });
+    });
+
+    describe('section and field to correct', () => {
+        const invalidSections = () =>
+            comp
+                .formSections()
+                .filter((section) => !section.valid)
+                .map((section) => section.title.split('.').at(-1));
+        const hintLabel = () => (fixture.nativeElement.querySelector('[data-testid="form-footer-hint"] button') as HTMLElement | null)?.textContent;
+
+        it('marks the schedule for an invalid due date and names it', async () => {
+            await open(QuizMode.INDIVIDUAL);
+            expect(invalidSections()).toEqual([]);
+            picker('pick-releaseDate-input').value.set(dayjs('2030-06-02T12:00:00'));
+            picker('pick-dueDate-input').value.set(dayjs('2030-06-01T12:00:00'));
+            await fixture.whenStable();
+            expect(invalidSections()).toEqual(['schedule']);
+            expect(hintLabel()).toContain('artemisApp.exercise.dueDate');
+        });
+
+        it('marks the schedule for an invalid start time and names it', async () => {
+            await open(QuizMode.SYNCHRONIZED, true);
+            picker('pick-releaseDate-input').value.set(dayjs('2030-06-02T12:00:00'));
+            picker('quiz-batch-start-time-0').value.set(dayjs('2030-06-01T12:00:00'));
+            await fixture.whenStable();
+            expect(invalidSections()).toEqual(['schedule']);
+            expect(hintLabel()).toContain('artemisApp.quizExercise.startTime');
+        });
+
+        it('leads to the schedule for a batch without a field on the page', async () => {
+            await open(QuizMode.BATCHED);
+            const batch = new QuizBatch();
+            batch.startTime = dayjs('2020-06-01T12:00:00');
+            comp.quizExercise().quizBatches = [batch];
+            comp.cacheValidation();
+            await fixture.whenStable();
+            expect(invalidSections()).toEqual(['schedule']);
+            expect(hintLabel()).toContain('artemisApp.exercise.form.sections.schedule');
+        });
+
+        it('names every date that is not a date, the topmost first, and gives the reason once', async () => {
+            await open(QuizMode.INDIVIDUAL);
+            await type('pick-dueDate-input', 'not a date');
+            expect(invalidSections()).toEqual(['schedule']);
+            expect(hintLabel()).toContain('artemisApp.exercise.dueDate');
+
+            await type('pick-releaseDate-input', 'not a date');
+            expect(hintLabel()).toContain('artemisApp.quizExercise.releaseDate');
+            expect(fixture.nativeElement.querySelector('[data-testid="form-footer-hint"]').textContent).toContain('fieldsToCorrect');
+            expect(comp.saveBlockedReasons()).toHaveLength(1);
+        });
+    });
+
     describe('text that is not a date', () => {
         it('should block saving and explain why while a date field holds such text', async () => {
             await open(QuizMode.INDIVIDUAL);

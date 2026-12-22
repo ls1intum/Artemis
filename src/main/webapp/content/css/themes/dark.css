@@ -154,8 +154,6 @@
     /* Form Footer */
     --update-footer-background: var(--neutral-dark);
     --edit-quiz-footer-background: var(--body-bg);
-    --quiz-exercise-detail-max-score-background: var(--artemis-dark);
-    --quiz-exercise-detail-max-score-color: white;
 
     /* Quiz Exercises */
     --quiz-drag-items-background: var(--neutral-dark-l-5);
