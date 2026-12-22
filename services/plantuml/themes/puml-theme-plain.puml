@@ -1,0 +1,56 @@
+' Replacement for the PlantUML theme "plain", written for Artemis. The renderer does not bundle the original, whose license
+' could not be verified, and loads this file for "!theme plain". Black lines and text on white, without colored fills or
+' shadows. Hyperlinks stay blue.
+<style>
+root {
+  BackgroundColor #FFFFFF
+  FontColor #000000
+  LineColor #000000
+  HyperLinkColor #0000EE
+  Shadowing 0
+}
+document {
+  BackgroundColor #FFFFFF
+  title {
+    FontSize 18
+    LineColor transparent
+    BackgroundColor transparent
+  }
+  header {
+    FontColor #000000
+    LineColor transparent
+    BackgroundColor transparent
+  }
+  footer {
+    FontColor #000000
+    LineColor transparent
+    BackgroundColor transparent
+  }
+  caption {
+    LineColor transparent
+    BackgroundColor transparent
+  }
+  legend {
+    BackgroundColor #FFFFFF
+    LineColor #000000
+  }
+}
+element {
+  BackgroundColor #FFFFFF
+  LineColor #000000
+  LineThickness 1
+}
+arrow {
+  LineColor #000000
+  FontColor #000000
+}
+note {
+  BackgroundColor #FFFFFF
+  LineColor #000000
+}
+activityDiagram {
+  activityBar {
+    BackgroundColor #000000
+  }
+}
+</style>
