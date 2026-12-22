@@ -111,6 +111,8 @@
                 "-Dspring.profiles.active=test,artemis,core,atlas,scheduling,athena,apollon,theia,dev,localci,localvc",
                 "-Dartemis.lti.enabled=true",
                 "-Dartemis.athena.enabled=true",
+                // The PDF export of the exam summary is an exam endpoint, which exists only with the exam PDF renderer.
+                "-Dartemis.exam-pdf.enabled=true",
                 // The application specification covers only the packages that are fully DTO-based. The agent specification is
                 // picked by an annotation instead, so it has to scan everything: the global setting applies to its group too.
                 "-Dspringdoc.packages-to-scan=" + (openApiGroup

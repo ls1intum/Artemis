@@ -5277,6 +5277,37 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/StudentExamForSummary'}
+  /api/exam/courses/{courseId}/exams/{examId}/student-exams/{studentExamId}/summary/pdf:
+    get:
+      tags: [exam-summary-pdf]
+      operationId: getStudentExamSummaryPdf
+      parameters:
+      - name: courseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      - name: examId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      - name: studentExamId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      - name: timeZone
+        in: query
+        required: false
+        schema: {type: string, default: UTC}
+      - name: language
+        in: query
+        required: false
+        schema: {type: string}
+      responses:
+        '200':
+          description: The PDF; its file name is in the Content-Disposition header.
+          content:
+            application/pdf:
+              schema: {type: string, format: binary}
   /api/exam/courses/{courseId}/exams/{examId}/student-exams/{studentExamId}/grade-summary:
     get:
       tags: [student-exam]

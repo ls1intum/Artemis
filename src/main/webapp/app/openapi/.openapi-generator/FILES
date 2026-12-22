@@ -14,6 +14,7 @@ api/complaint-response-api.ts
 api/exam-api.ts
 api/exam-room-distribution-api.ts
 api/exam-room-management-api.ts
+api/exam-summary-pdf-api.ts
 api/exam-user-api.ts
 api/example-submission-api.ts
 api/exercise-group-api.ts

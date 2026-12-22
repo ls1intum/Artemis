@@ -1,4 +1,5 @@
-import { HttpErrorResponse } from '@angular/common/http';
+import { HttpContext, HttpErrorResponse, HttpResponse } from '@angular/common/http';
+import { TranslateService } from '@ngx-translate/core';
 import { Service, inject, signal } from '@angular/core';
 import { faLightbulb } from '@fortawesome/free-solid-svg-icons/faLightbulb';
 import { captureException } from 'app/core/error-reporting/capture-exception';
@@ -6,6 +7,7 @@ import { Exam } from 'app/exam/shared/entities/exam.model';
 import { isRealExam } from 'app/exam/overview/exam.utils';
 import { ExamForOverview } from 'app/exam/shared/entities/exam-for-overview.model';
 import { ExamApi } from 'app/openapi/api/exam-api';
+import { ExamSummaryPdfApi } from 'app/openapi/api/exam-summary-pdf-api';
 import { StudentExamApi } from 'app/openapi/api/student-exam-api';
 import { StudentExamConductionApi } from 'app/openapi/api/student-exam-conduction-api';
 import type { OwnStudentExam } from 'app/openapi/model/own-student-exam';
@@ -24,22 +26,26 @@ import { ExerciseService } from 'app/exercise/services/exercise.service';
 import { LocalStorageService } from 'app/foundation/service/local-storage.service';
 import { SessionStorageService } from 'app/foundation/service/session-storage.service';
 import { BrowserFingerprintService } from 'app/account/fingerprint/browser-fingerprint.service';
+import { SKIP_HTTP_ERROR_ALERT } from 'app/core/interceptor/errorhandler.interceptor';
 import dayjs from 'dayjs/esm';
 import { BehaviorSubject, Observable, Subject, from, of, throwError } from 'rxjs';
 import { catchError, filter, map, switchMap, tap } from 'rxjs/operators';
 import { SidebarCardElement } from 'app/foundation/types/sidebar';
 import { deepClone, hydrate } from 'app/foundation/util/deep-clone.util';
+import { downloadFile } from 'app/foundation/util/download.util';
 
 export type ButtonTooltipType = 'submitted' | 'submittedSubmissionLimitReached' | 'notSubmitted' | 'synced' | 'notSynced' | 'notSavedOrSubmitted' | 'notStarted';
 
 @Service()
 export class ExamParticipationService {
     private examApi = inject(ExamApi);
+    private examSummaryPdfApi = inject(ExamSummaryPdfApi);
     private studentExamApi = inject(StudentExamApi);
     private studentExamConductionApi = inject(StudentExamConductionApi);
     private localStorageService = inject(LocalStorageService);
     private sessionStorageService = inject(SessionStorageService);
     private browserFingerprintService = inject(BrowserFingerprintService);
+    private translateService = inject(TranslateService);
 
     public currentlyLoadedStudentExam = new Subject<StudentExam>();
 
@@ -158,6 +164,29 @@ export class ExamParticipationService {
      */
     public loadStudentExamWithExercisesForSummary(courseId: number, examId: number, studentExamId: number): Observable<StudentExam> {
         return this.getStudentExamFromServer(this.studentExamApi.getStudentExamForSummary(courseId, examId, studentExamId));
+    }
+
+    /**
+     * Lets the server print the summary of a student exam and offers the PDF as a download.
+     * The document has the language of the page and prints its timestamps in the time zone of the browser. The caller tells the user about a failure.
+     *
+     * @param courseId the id of the course the exam is created in
+     * @param examId the id of the exam
+     * @param studentExamId the id of the student exam
+     */
+    public downloadStudentExamSummaryPdf(courseId: number, examId: number, studentExamId: number): Observable<void> {
+        const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+        const language = this.translateService.getCurrentLang() ?? 'en';
+        const context = new HttpContext().set(SKIP_HTTP_ERROR_ALERT, true);
+        return this.examSummaryPdfApi.getStudentExamSummaryPdf(courseId, examId, studentExamId, timeZone, language, { context }).pipe(
+            map((response: HttpResponse<Blob>) => {
+                downloadFile(response.body!, ExamParticipationService.fileNameOf(response) ?? 'exam-summary.pdf');
+            }),
+        );
+    }
+
+    private static fileNameOf(response: HttpResponse<Blob>): string | undefined {
+        return /filename="?([\w.-]+)"?/.exec(response.headers.get('Content-Disposition') ?? '')?.[1];
     }
 
     /**

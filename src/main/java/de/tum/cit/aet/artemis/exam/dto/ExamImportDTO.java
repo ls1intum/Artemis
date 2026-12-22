@@ -43,8 +43,9 @@ public record ExamImportDTO(@JsonUnwrapped @NotNull @Valid ExamUpdateDTO exam, @
      */
     public static ExamImportDTO of(Exam exam, Long courseId) {
         List<ExerciseGroupImportDTO> exerciseGroupDTOs = null;
-        if (exam.getExerciseGroups() != null && !exam.getExerciseGroups().isEmpty()) {
-            exerciseGroupDTOs = exam.getExerciseGroups().stream().map(ExerciseGroupImportDTO::of).toList();
+        var groups = exam.exerciseGroupsIfLoaded();
+        if (groups != null && !groups.isEmpty()) {
+            exerciseGroupDTOs = groups.stream().map(ExerciseGroupImportDTO::of).toList();
         }
 
         return new ExamImportDTO(ExamUpdateDTO.of(exam).withoutId(), courseId, exerciseGroupDTOs);

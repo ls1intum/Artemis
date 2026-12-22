@@ -129,6 +129,7 @@ import de.tum.cit.aet.artemis.exam.dto.SuspiciousExamSessionsDTO;
 import de.tum.cit.aet.artemis.exam.dto.examevent.ExamWideAnnouncementEventDTO;
 import de.tum.cit.aet.artemis.exam.repository.ExamRepository;
 import de.tum.cit.aet.artemis.exam.service.ExamAccessService;
+import de.tum.cit.aet.artemis.exam.service.ExamArchiveService;
 import de.tum.cit.aet.artemis.exam.service.ExamDateService;
 import de.tum.cit.aet.artemis.exam.service.ExamDeletionService;
 import de.tum.cit.aet.artemis.exam.service.ExamDeletionSummaryService;
@@ -190,6 +191,8 @@ public class ExamResource {
 
     private final ExamService examService;
 
+    private final ExamArchiveService examArchiveService;
+
     private final ExamDeletionService examDeletionService;
 
     private final ExamDeletionSummaryService examDeletionSummaryService;
@@ -230,17 +233,18 @@ public class ExamResource {
 
     private final Optional<SearchableEntityWeaviateService> searchableEntityWeaviateService;
 
-    public ExamResource(UserRepository userRepository, CourseRepository courseRepository, ExamService examService, ExamDeletionService examDeletionService,
-            ExamAccessService examAccessService, InstanceMessageSendService instanceMessageSendService, ExamRepository examRepository, SubmissionService submissionService,
-            AuthorizationCheckService authCheckService, ExamDateService examDateService, TutorParticipationRepository tutorParticipationRepository,
-            AssessmentDashboardService assessmentDashboardService, ExamRegistrationService examRegistrationService, ExamImportService examImportService,
-            CustomAuditEventRepository auditEventRepository, ChannelService channelService, ChannelRepository channelRepository, ExerciseRepository exerciseRepository,
-            ExamSessionService examSessionRepository, ExamLiveEventsService examLiveEventsService, StudentExamService studentExamService,
+    public ExamResource(UserRepository userRepository, CourseRepository courseRepository, ExamService examService, ExamArchiveService examArchiveService,
+            ExamDeletionService examDeletionService, ExamAccessService examAccessService, InstanceMessageSendService instanceMessageSendService, ExamRepository examRepository,
+            SubmissionService submissionService, AuthorizationCheckService authCheckService, ExamDateService examDateService,
+            TutorParticipationRepository tutorParticipationRepository, AssessmentDashboardService assessmentDashboardService, ExamRegistrationService examRegistrationService,
+            ExamImportService examImportService, CustomAuditEventRepository auditEventRepository, ChannelService channelService, ChannelRepository channelRepository,
+            ExerciseRepository exerciseRepository, ExamSessionService examSessionRepository, ExamLiveEventsService examLiveEventsService, StudentExamService studentExamService,
             Optional<AutomaticAfterDueDateService> automaticAfterDueDateService, Optional<SearchableEntityWeaviateService> searchableEntityWeaviateServiceOptional,
             StudentParticipationRepository studentParticipationRepository, ExamDeletionSummaryService examDeletionSummaryService) {
         this.userRepository = userRepository;
         this.courseRepository = courseRepository;
         this.examService = examService;
+        this.examArchiveService = examArchiveService;
         this.examDeletionService = examDeletionService;
         this.examDeletionSummaryService = examDeletionSummaryService;
         this.submissionService = submissionService;
@@ -572,7 +576,7 @@ public class ExamResource {
 
         // Import Exam with Exercises and create a channel for the exam. When the client supplies an importId, live progress
         // is reported to the importing user over a websocket so the UI can show a progress dialog while this request runs.
-        ExamImportResultDTO importResult = examImportService.importExamWithExercises(examToBeImported, courseId, importId, userRepository.getCurrentUserLogin());
+        ExamImportResultDTO importResult = examImportService.importExamWithExercises(examToBeImported, importId, userRepository.getCurrentUserLogin());
         ExamIdAndTitleDTO examCopied = importResult.exam();
 
         // The exam is always created. Any exercises that could not be imported are reported in the response body, split
@@ -1511,13 +1515,14 @@ public class ExamResource {
         Exam exam = examRepository.findByIdWithExerciseGroupsElseThrow(examId);
 
         // Ensure that exactly as many exercise groups have been received as are currently related to the exam
-        if (orderedExerciseGroupIds.size() != exam.getExerciseGroups().size()) {
+        var groups = exam.getExerciseGroups();
+        if (orderedExerciseGroupIds.size() != groups.size()) {
             throw new BadRequestAlertException("The number of exercise groups changed", ENTITY_NAME, "numberExerciseGroupsChanged");
         }
 
         // Build a map from ID to managed exercise group for reordering
         var managedGroupsById = new HashMap<Long, ExerciseGroup>();
-        for (ExerciseGroup managedGroup : exam.getExerciseGroups()) {
+        for (ExerciseGroup managedGroup : groups) {
             managedGroupsById.put(managedGroup.getId(), managedGroup);
         }
 
@@ -1534,10 +1539,7 @@ public class ExamResource {
             reorderedManagedGroups.add(managedGroup);
         }
 
-        // Clear and re-add managed entities in the new order to avoid Hibernate 7 dirty-checking NPE
-        // on unmanaged entities with null collection snapshots
-        exam.getExerciseGroups().clear();
-        exam.getExerciseGroups().addAll(reorderedManagedGroups);
+        exam.setExerciseGroups(reorderedManagedGroups);
         examRepository.save(exam);
 
         return ResponseEntity.ok().build();
@@ -1624,7 +1626,7 @@ public class ExamResource {
             throw new BadRequestAlertException("You cannot archive an exam that is not over.", ENTITY_NAME, "examNotOver", true);
         }
 
-        examService.archiveExam(exam);
+        examArchiveService.archiveExam(exam);
         return ResponseEntity.ok().build();
     }
 
